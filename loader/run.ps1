@@ -1,7 +1,7 @@
 # Builds and runs drloader against the dumped game libraries.
 # Usage:  .\run.ps1 [extra drloader arguments, e.g. --log-level 3 --trace-fs --strict --no-init]
 $ErrorActionPreference = 'Stop'
-$root = 'F:\Compilaciones\DestinyRising'
+$root = Split-Path $PSScriptRoot -Parent  # the repository root
 . "$root\toolchain\env.ps1" | Out-Null
 $build = "$root\build\loader"
 if (-not (Test-Path "$build\build.ninja")) {

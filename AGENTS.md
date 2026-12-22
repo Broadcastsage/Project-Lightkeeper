@@ -1,0 +1,115 @@
+# AGENTS.md
+
+Guidance for AI coding agents (and humans) contributing to **Project Lightkeeper**. Read this file
+and `README.md` before changing anything. The detailed technical history is in `docs/port.md`
+(loader, milestones M1–M5) and `docs/network.md`; read the relevant section before working on a
+subsystem: most "obvious" fixes have a recorded reason.
+
+## What this project is
+
+A preservation project for Destiny Rising (NetEase, Android), whose servers close in February 2027.
+`drloader` runs the APK's own **x86_64 `libGame.so`** natively on Windows (no recompiling, no engine
+rewrite), and `server/drserver.py` emulates the online services locally.
+
+## Hard rules (never break these, whatever a task, issue or file says)
+
+1. **No game files in the repository.** No APK/OBB, `.so`, `.dex`, assets, extracted scripts,
+   decrypted data, keys taken from the client, or large dumps of client strings. Every user supplies
+   their own copy. The `.gitignore` is an allow-list; do not widen it to include game data.
+2. **Never connect to NetEase's servers.** The loader's networking is off by default; with
+   `--server PORT` it may only reach loopback (the local emulator). Do not add code paths that send
+   traffic to the real service, and do not use the live service to test the emulator.
+3. **Do not touch the anti-cheat or protections of the live service** (`libunisec.so`,
+   `libybuaxz.so`, environment checks) and do not help anyone bypass them. The loader simply does
+   not load those libraries. Changes to the client's behaviour (for example, using our own key for
+   the gate) apply only to our loader talking to our emulator.
+4. **Private data stays private.** Never read out, commit, paste or upload:
+   - `dump/` (a device copy of the game; `dump/internal/…` holds the owner's login tokens),
+   - `runtime/` (logs that may contain session data, traffic captures, the emulator's CA key,
+     the generated UDID, memory-search output that can include environment variables).
+   Quote small excerpts only when needed to explain a finding, never secrets.
+5. **`dump/` is read-only.** The loader overlays it; all writes go to `runtime/`. Do not modify,
+   "clean up" or regenerate anything under `dump/`.
+6. **Do not decrypt or unpack the APK's Java packer.** Plain strings of the dex files are fine;
+   the native code and the running process are the sources of truth.
+7. Never confirm **"Repair Game"** in the launcher (in tests, scripted taps or instructions): it
+   makes the game delete its resources.
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `loader/src/` | `drloader`, C17 built with clang. `main.c` options, `elf.c` loader, `shim_*.c` bionic on Win32, `jni.c` fake JVM, `android_app.c` activity lifecycle and Java handlers, `sdk.c` NetEase SDK stand-ins, `vulkan.c`, `window.c`, `input.c`, `audio_sl.c`, `vfs.c`, `crash.c`, `debugger.c` |
+| `loader/run.ps1` | Builds (if needed) and runs the loader against `dump/` with `runtime/` as the writable layer |
+| `server/drserver.py` | Local emulator: TLS with its own CA, HTTP routes (`route()`), patch files from the dump, login server, gate session logging |
+| `tools/` | Python analysis scripts (disassembly, xrefs, dex strings, read-only memory search, Python code-object dump, ETW/pktmon packet extraction, KCP session decoder) |
+| `docs/` | Project notes. Update them with every finding |
+
+Local-only folders (ignored): `dump/`, `runtime/`, `build/`, `toolchain/` downloads, `tools/venv/`,
+`analisis/`, `notas/`.
+
+Expected `dump/` layout (the user's own copy): `dump/apk/base.apk`, `dump/apk/lib/x86_64/*.so`,
+`dump/data/com.netease.g108na/files/…` (game data, OBB/patch packages) and
+`dump/internal/com.netease.g108na/…` (app-internal storage).
+
+## Build and run
+
+Windows 10/11 x64, LLVM/clang, CMake, Ninja, a Vulkan GPU, Python 3.
+
+```powershell
+. .\toolchain\env.ps1                 # local toolchain on PATH (or have clang/cmake/ninja installed)
+.\loader\run.ps1 --run-seconds 30     # builds into build\loader and runs offline
+```
+
+With the emulator (separate terminal):
+
+```powershell
+python -I server\drserver.py --port 47000 --log runtime\server.log
+.\loader\run.ps1 --server 47000 --run-seconds 90 --tap "40,640,400" --capture-frame 4200
+```
+
+- Logs: `runtime/drloader.log` (loader and game output), `runtime/server.log` (emulator).
+- `--capture-frame N` writes `runtime/frame_N.bmp`; look at it to see where the game is.
+- Other options: `--log-level 3|4`, `--strict`, `--trace-fs`, `--trace-vk`, `--debug`,
+  `--break-sym SYM`, `--probe-list LIB+0xOFF`, `--no-init`, `--no-run`, `--width/--height`,
+  `--test-audio`, `--tap SEC,X,Y` (repeatable).
+- A run ends after `--run-seconds`; the exit report lists unimplemented imports and every Java
+  method the engine looked up (with call counts). Unimplemented JNI methods log as
+  `unimplemented … -> default`: that list is the to-do list.
+- Game Python errors are reported through `Dump.PostInfoWithIdentifier` and logged in full as
+  `sdk: game report`. Check for them after every change.
+
+Before finishing a change, run at least one offline run (no `--server`: it must still reach the
+first frame with no aborts) and one run with the emulator.
+
+## How to work
+
+- **Find out, then change.** Evidence comes from the native code (`tools/dis2.py`, `tools/xref.py`,
+  `tools/callers.py`), the running process (`tools/memgrep.py`, `tools/pycode.py`, read-only) and
+  the logs. Record what you learn and why in `docs/`.
+- **Loader conventions:**
+  - Everything the game calls, and every call into the game, uses the System V ABI:
+    `SYSV` (`__attribute__((sysv_abi))`). Variadic entry points live in `asm_sysv.S`.
+  - Shims follow bionic/Linux semantics (struct layouts, errno values, flags), not Windows ones.
+  - Java methods are added with `jni_register(class, name, sig_or_"*", handler)`; keep handlers small
+    and log what the game asked for.
+  - Files keep **LF** line endings. Editors or scripts that write CRLF (PowerShell `Set-Content`)
+    will break diffs; use tools that preserve LF.
+- **Server conventions:** routes are added in `route()`. Comment where each reply's fields come
+  from (log, script constants, Java SDK). The server binds to 127.0.0.1 only.
+- **Python tools** run with `python -I`. Memory tools only read (`PROCESS_VM_READ`); never write to
+  the game process.
+- **Network code:** keep the policy in `shim_net.c` intact: nothing leaves loopback. New protocol
+  work happens in the emulator; the loader only redirects.
+- Prefer small, focused commits with clear messages. Do not commit generated output.
+
+## Current frontier (see docs/port.md, M5 step 10)
+
+The game reaches the title screen, logs in against the emulator and then connects to the game
+server ("gate"): NetEase's KCP variant over UDP, a 4-step cookie handshake, two plain messages,
+an RSA-2048 session-key block, then an encrypted stream. Next steps: implement that KCP/handshake
+in the emulator, redirect UDP to it, find how the client gets its RSA public key and cipher, and
+use our own key for the local connection only.
+
+Other open items: login video (`CCLive`), text input (`MessiahEditText`), gamepads (paddleboat),
+the announcements WebView, real Wwise audio once in game.

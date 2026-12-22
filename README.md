@@ -67,6 +67,11 @@ python -I server\drserver.py --port 47000
 Useful options: `--run-seconds N`, `--capture-frame N`, `--tap SEC,X,Y`, `--log-level 3`, `--debug`.
 Do not press **"Repair Game"** in the launcher: it would delete the game's resources.
 
+## Contributing
+
+Contributions are welcome, including AI-assisted ones. Read [`AGENTS.md`](AGENTS.md) first: it has
+the project rules, build/run/debug workflow and conventions, and it is what coding agents should load.
+
 ## Ground rules
 
 - No game assets, binaries or keys are distributed.
