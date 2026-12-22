@@ -28,13 +28,14 @@ const char *jni_str(jobj *s) { return s ? s->str : ""; }
 
 static HANDLE finished;
 static unsigned changes, finishes, errors;
-static const char *expected[] = { "L", "Lu", "Lux", "Lux\xf0\x9f\x98\x80", "Lux" };
+static const char *expected[] = { "L", "Lu", "Lux", "Lux\xf0\x9f\x98\x80", "Lux", "a", "ab", "abc", "xy", "xyz" };
+static const char *expected_finish[] = { "Lux", "xyz" };
 static SYSV void changed(void *env, jobj *self, jobj *s) {
     if (changes >= _countof(expected) || strcmp(s->str, expected[changes])) errors++;
     changes++;
 }
 static SYSV void finish(void *env, jobj *self, jobj *s, uint8_t done) {
-    if (done != 1 || strcmp(s->str, "Lux")) errors++;
+    if (done != 1 || finishes >= _countof(expected_finish) || strcmp(s->str, expected_finish[finishes])) errors++;
     finishes++;
     SetEvent(finished);
 }
@@ -80,6 +81,22 @@ int main(void) {
     SendMessageW(h, WM_KEYUP, VK_RETURN, 0xc0000001);
     CHECK(WaitForSingleObject(finished, 3000) == WAIT_OBJECT_0);
     CHECK(!text_input_active() && !gameplay_keys && !errors && changes == 5 && finishes == 1);
+    fail_alloc = false;
+
+    // At most three UTF-16 units: the surrogate pair does not fit after "ab", the "d" not after "abc".
+    // Then the game replaces the text, as it does with one that is too long for it.
+    jmeth limit = { .name = "setParamInt", .argt = "II", .nargs = 2 }, set = { .name = "setParamChar", .argt = "IL", .nargs = 2 };
+    jobj xy = { .str = "xy" };
+    CHECK(h_show(&m, NULL, args).z);
+    h_param(&limit, NULL, (jval[]){ { .i = 4 }, { .i = 3 } });
+    unsigned more[] = { 'a', 'b', 0xd83d, 0xde00, 'c', 'd' };
+    for (size_t i = 0; i < _countof(more); i++) SendMessageW(h, WM_CHAR, more[i], 1);
+    CHECK(!strcmp(g_text, "abc"));
+    h_param(&set, NULL, (jval[]){ { .i = 9 }, { .l = &xy } });
+    SendMessageW(h, WM_CHAR, 'z', 1);
+    SendMessageW(h, WM_KEYDOWN, VK_RETURN, 1);
+    CHECK(WaitForSingleObject(finished, 3000) == WAIT_OBJECT_0);
+    CHECK(!text_input_active() && !gameplay_keys && !errors && changes == 10 && finishes == 2);
     DestroyWindow(h);
     CloseHandle(t);
     CloseHandle(finished);

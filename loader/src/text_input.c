@@ -29,6 +29,7 @@ static bool g_active;
 static unsigned g_session;
 static char g_text[TEXT_MAX];
 static size_t g_len;
+static size_t g_limit;  // the most UTF-16 units the field takes (setParamInt 4), 0 = no limit
 
 static on_text_fn g_on_text;
 static on_finish_fn g_on_finish;
@@ -72,6 +73,17 @@ static void queue_locked(bool finish) {
     WakeConditionVariable(&g_wake);
 }
 
+static void set_text_locked(const char *text) {
+    size_t n = strlen(text);
+    if (n >= TEXT_MAX) {
+        n = TEXT_MAX - 1;
+        while (n && ((unsigned char)text[n] & 0xC0) == 0x80) n--;  // do not cut a character in half
+    }
+    memcpy(g_text, text, n);
+    g_text[n] = 0;
+    g_len = n;
+}
+
 // ---- keyboard side (window thread) ----
 bool text_input_active(void) {
     AcquireSRWLockShared(&g_lock);
@@ -96,13 +108,24 @@ static size_t utf8_encode(uint32_t c, char out[4]) {
     return 4;
 }
 
+// The length as Android counts it: UTF-16 units.
+static size_t utf16_len(const char *s) {
+    size_t n = 0;
+    for (; *s; s++) {
+        unsigned char c = (unsigned char)*s;
+        if ((c & 0xC0) != 0x80) n += c >= 0xF0 ? 2 : 1;
+    }
+    return n;
+}
+
 // A printable character (a whole code point: the caller joins UTF-16 surrogates).
 void text_input_char(uint32_t c) {
     if (c < 0x20 || (c >= 0x7F && c < 0xA0) || (c >= 0xD800 && c < 0xE000) || c > 0x10FFFF) return;
     char u[4];
     size_t n = utf8_encode(c, u);
     AcquireSRWLockExclusive(&g_lock);
-    if (g_active && g_len + n < TEXT_MAX) {
+    bool fits = g_len + n < TEXT_MAX && (!g_limit || utf16_len(g_text) + (c > 0xFFFF ? 2 : 1) <= g_limit);
+    if (g_active && fits) {
         memcpy(g_text + g_len, u, n);
         g_len += n;
         g_text[g_len] = 0;
@@ -133,27 +156,22 @@ void text_input_key(unsigned vk) {
 #define RET_BOOL(v) do { jval r_ = { 0 }; r_.z = (v); return r_; } while (0)
 
 // showInputView(String, int x10) / showInputViewEx(String, String, int x13), both -> opened. The first
-// string is taken as the field's current text. The integers are only logged: their meaning is not known
-// yet (docs/text_input.md).
+// string is the field's current text. The integers (docs/text_input.md) are only logged: the game draws
+// the text itself.
 H(h_show) {
     char ints[256] = "";
     size_t o = 0;
     for (int i = 0; i < m->nargs && o < sizeof ints - 16; i++)
         if (m->argt[i] == 'I') o += (size_t)snprintf(ints + o, sizeof ints - o, " %d", a[i].i);
     const char *text = jni_str(a[0].l);
-    size_t n = strlen(text);
-    if (n >= TEXT_MAX) {
-        n = TEXT_MAX - 1;
-        while (n && ((unsigned char)text[n] & 0xC0) == 0x80) n--;  // do not cut a character in half
-    }
     text_event *spare = malloc(sizeof *spare + TEXT_MAX);
     bool ready = g_on_text && g_on_finish && spare;
     AcquireSRWLockExclusive(&g_lock);
     text_event *old = g_finish;  // left over if the last field was closed without finishing
     g_finish = spare;
-    memcpy(g_text, text, n);
-    g_text[n] = 0;
-    g_len = n;
+    set_text_locked(text);
+    size_t n = g_len;
+    g_limit = 0;
     g_session++;
     g_active = ready;
     ReleaseSRWLockExclusive(&g_lock);
@@ -169,9 +187,29 @@ H(h_close) {
     LOGI("text input: closeInputView");
     RET_BOOL(1);
 }
+// setParamInt(4, n): the maximum length. setParamChar(9, text): replaces the text; the game trims a text
+// that is too long this way and shows the result when it comes back through OnTextChanged.
 H(h_param) {
-    if (m->argt[1] == 'L') LOGI("text input: %s(%d, %zu bytes)", m->name, a[0].i, strlen(jni_str(a[1].l)));
-    else LOGI("text input: %s(%d, %d)", m->name, a[0].i, m->argt[1] == 'Z' ? a[1].z : a[1].i);
+    if (m->argt[1] == 'L') {
+        const char *text = jni_str(a[1].l);
+        LOGI("text input: %s(%d, %zu bytes)", m->name, a[0].i, strlen(text));
+        if (a[0].i == 9) {
+            AcquireSRWLockExclusive(&g_lock);
+            if (g_active) {
+                set_text_locked(text);
+                queue_locked(false);
+            }
+            ReleaseSRWLockExclusive(&g_lock);
+        }
+    } else {
+        int v = m->argt[1] == 'Z' ? a[1].z : a[1].i;
+        LOGI("text input: %s(%d, %d)", m->name, a[0].i, v);
+        if (m->argt[1] == 'I' && a[0].i == 4) {
+            AcquireSRWLockExclusive(&g_lock);
+            g_limit = v > 0 ? (size_t)v : 0;
+            ReleaseSRWLockExclusive(&g_lock);
+        }
+    }
     return (jval){ 0 };
 }
 H(h_no_keyboard) { return (jval){ 0 }; }  // getKeyboardLeft/Right: nothing covers the screen
