@@ -1,0 +1,28 @@
+# Allow-list: only our own code and docs go in the repository.
+# Never commit game files (APK/OBB/libraries/dex/assets), the device dump (it holds login tokens),
+# runtime data (logs, captures, the emulator's CA key, the generated UDID) or downloaded toolchains.
+/*
+!/.gitignore
+!/README.md
+!/loader/
+!/server/
+!/tools/
+!/docs/
+!/toolchain/
+/toolchain/*
+!/toolchain/env.ps1
+
+# inside the allowed folders
+__pycache__/
+*.pyc
+/tools/venv/
+/tools/*.txt
+/tools/*.pkl
+*.etl
+*.pcap
+*.pcapng
+*.so
+*.apk
+*.obb
+*.dex
+*.log

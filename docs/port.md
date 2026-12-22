@@ -1,0 +1,235 @@
+# Destiny Rising: PC port (native loader)
+
+Date: 2026-12-21. Client 1.3.61482375. Import data comes from `tools/elfdeps.py` (output kept locally, not in the repo).
+
+## Idea
+No recompiling and no rewriting the engine: the APK already contains **`libGame.so` compiled for x86_64**. The port is a Windows program (a "loader") that:
+1. Loads the game's x86_64 ELF `.so` files into memory (custom ELF loader).
+2. Resolves their Android imports with our own implementations on top of Windows (a "bionic shim").
+3. Provides a minimal fake JVM/JNI to call the game's ~120 native methods and answer its calls to Java.
+4. Delivers a window, Vulkan, audio and input from Win32.
+
+Each user supplies their own APK and data (`dump/`). The repo will contain only our own code.
+
+## What libGame.so needs (measured)
+| Subsystem | Imports | Implementation on Windows |
+|---|---|---|
+| libc / libm / pthread | ~560 | Bionic shim on top of the CRT and Win32 (threads, mutex, condvars, files, time) |
+| EGL | 19 | Only if GLES is used. Prefer Vulkan; fallback to ANGLE |
+| Vulkan (dlopen `libvulkan.so`) | — | Real Windows Vulkan; translate `vkCreateAndroidSurfaceKHR` → `vkCreateWin32SurfaceKHR` |
+| libandroid | 35 | `ANativeWindow` (HWND), `AAssetManager` (reads the APK zip), `ALooper`, `AInputQueue` (Win32 events), `ASensor` (empty), `AConfiguration` |
+| OpenSL ES / AAudio (dlopen) | 6 + dlopen | Implement AAudio (small API) on top of WASAPI/miniaudio |
+| liblog | 2 | Redirect to console/file: our main debugging tool |
+| libNgSocialNet.so | NEEDED | NetEase social SDK: stub |
+
+- C++: **libc++ is linked statically** (no `_Z` imports), which simplifies the shim a lot.
+- Java: libGame looks up very few system classes (`Context`, `ApplicationInfo`, `AudioManager`, `AudioTrack`, `Build`, `ClassLoader`) plus its own `com/netease/messiah/*`.
+- Input: includes **paddleboat** (Google's controller/keyboard/mouse library), so the engine already has code paths for mouse, keyboard and gamepad.
+- Entry points: `MessiahNativeActivity.Native*` (lifecycle and surface), `Platform.*`, `Channel.*` (NetEase SDK login/payments, to be replaced with our own login).
+
+## Not loaded
+`libunisec.so` (anti-tamper), `libybuaxz.so` (environment detection), crash reporters, Discord, CC voice, ccplayer (in-game video: revisit later), push, camera. Java loads them; our loader does not. The loader **will never connect to the official servers**: it will only point to our server emulator.
+
+## Technical obstacles
+1. **ABI**: the .so files use the System V convention; Windows uses Microsoft x64. Every shim function is compiled with `__attribute__((sysv_abi))` (clang), and every call from us into the game too. Requires **clang/LLVM**, not MSVC.
+2. **TLS via `fs`**: ~134,700 `fs:0x28` reads (stack canary) and ~7,800 other `fs` accesses. On x64 Windows the `fs` base cannot be set from user mode.
+   - Plan: rewrite `fs:` → `gs:` (prefix 0x64 → 0x65) at load time. `gs:0x28` on Windows is `NT_TIB.ArbitraryUserPointer`, a free per-thread slot, so the canary works unchanged.
+   - The other ~7,800 accesses need analysis with a disassembler (bionic TLS slots: `fs:0` = self, etc.). Android minSdk 26 normally uses emulated TLS (function calls), so `thread_local` should not depend on `fs`.
+3. **Java expectations**: anything the engine asks of Java (paths, screen size, language, network) will be answered by our fake JNI.
+
+## M1 status: COMPLETE (2026-12-21)
+`loader/` (C17 + clang, ~3,000 lines). Command: `loader\run.ps1`. Log: `runtime\drloader.log`.
+
+Result: `libNgSocialNet.so` and `libGame.so` load in ~0.2 s and **all 3,565 constructors** run without crashing.
+
+| | libGame.so | libNgSocialNet.so |
+|---|---|---|
+| Relocations applied | 829,757 | 16,770 |
+| Imports: shim / other lib / weak NULL / stub | 503 / 10 / 4 / 113 | 175 / 0 / 0 / 29 |
+| `fs:0x28`→`gs:0x28` patches | 134,592 | 2,283 |
+| `fs:0`→`gs:0x30` patches | 7 | 0 |
+| Constructors | 3,544 | 21 |
+
+Verified along the way:
+- **C++ exceptions work** inside the game (throw → libunwind via `dl_iterate_phdr` → libc++abi).
+- The game already writes its own logs (`GRP - register_coder…`) through stdout → our log.
+- None of the 142 stubs was called during initialization. `runtime\stubs.tsv` lists them.
+
+Loader components (`loader/src`):
+- `elf.c`: ELF64 mapping, RELA relocations, symbol resolution (shim → other lib → weak NULL → stub), runtime fs→gs patch, protections.
+- `stubs.c`: dynamically generated thunks that log every call to an unimplemented function (`--strict` aborts).
+- `asm_sysv.S`: SysV variadic entry points (printf/scanf/log), setjmp/longjmp, long double via x87.
+- `shim_*.c`: bionic on Win32: memory/mmap, strings, stdlib, math, ctype/UTF-32 wchar, printf engine over SysV va_list, stdio, fd/files/directories/stat with Linux layouts, pthreads (bionic sizes and static initializers), time, dl*, syscall (futex, getrandom, open…), properties.
+- `vfs.c`: Android paths → `runtime\{internal,external,obb,sdcard,rootfs}` (overridable in `runtime\vfs.ini`) + synthetic `/proc` and `/sys` files and `/dev/urandom`.
+- `crash.c`: crash handler that symbolizes against the game's exports and scans the stack.
+
+Known simplifications (revisit if they cause trouble):
+- `thread_local` destructors (`__cxa_thread_atexit_impl`) are not run; signals are never delivered.
+- RELRO is not write-protected; `pread` moves the file pointer; errorcheck mutexes behave as recursive.
+- `scanf` delegates to the CRT, collecting up to 24 pointers; `%Lf` is read as double.
+
+## M2 status: COMPLETE (2026-12-21)
+
+Goal met: the Messiah engine starts, opens its packages from the APK (`Resources.mpk`, `Engine.mpk` + `.mpkinfo`), starts Python and runs its scripts (`XYQ [Info]: … init_script`). The patch checker `MChecker.py` reads `LocalData/Patch/Patch.meta` and the 381,469-entry `mpk_info` from the copied data, and writes its own log in `LocalData/Log/LauncherLog-*.txt`.
+
+How the game starts (found in the native code; the Java layer is packed and was **not** unpacked):
+- `libGame.so` exports `ANativeActivity_onCreate`: the activity is a `NativeActivity`, and its event thread is a `native_app_glue`-style `ALooper` loop.
+- `NativeOnStart` / `NativeOnResume` / `NativeOnSurface*` only act once a global is set from that thread (`0x76fcf00`, written at `libGame+0x3d358a0`).
+- Order the driver (`android_app.c`) follows:
+  1. `NativeRegisterClass`/`NativeRegisterActivity`.
+  2. `NativeRegisterClass` of the 15 `com/netease/messiah/*` classes.
+  3. `ANativeActivity_onCreate`.
+  4. `onStart` → `onResume` → `onNativeWindowCreated` (placeholder window, 1920×1080) → `onWindowFocusChanged`.
+
+**Where it stops (start of M3):** the render factory asks for the `"es2"` backend (OpenGL ES) after `dlopen(libvulkan.so)` and `dlopen(libGLESv3.so)` fail. It gets NULL and the engine dereferences it (`libGame+0x5c73610`). `GraphicConfig.ini` is empty, so the backend is chosen by probing. Giving it a `libvulkan` should take the Vulkan path.
+
+Added in M2:
+- **Overlay VFS** (`vfs.c`, `shim_fs.c`):
+  - Reads come from `runtime\` (writable layer) or else from `dump\` (read-only layer: `dump\internal\…`, `dump\data\…`, `dump\apk`).
+  - Writes go to `runtime\`. Lazy copy-on-write: a dump file opened O_RDWR is read in place and only copied on its first real write. Essential, because the game opens the `Patch*.mpk` files (~2.8 GB each) O_RDWR without writing.
+  - Directory listings merge both layers. Deleting something that only exists in the dump is ignored (logged). Verified: `dump\` was not modified; `runtime\` takes 40 MB.
+  - `vfs.ini` accepts `/prefix = upper | lower`. Options `--dump-root` and `--apk`.
+- **Fake JNI** (`jni.c`, `jni.h`):
+  - All 234 JNIEnv slots (those not implemented are logging stubs) and a JavaVM.
+  - Objects (instance, class, string, array, buffer), per-object and static fields, and `RegisterNatives` recorded.
+  - `Call*Method` in plain, V and A forms; the variadic ones are asm thunks in `asm_sysv.S`.
+  - Unknown Java methods return neutral values and are logged with their arguments. At exit, a report lists every method looked up and its call count.
+  - Handlers so far:
+    - `Context`: paths, assets, `ApplicationInfo`, `ClassLoader`, `getSystemService`.
+    - Static `Build`/`Build$VERSION` fields.
+    - `X.getInstance()` singletons.
+    - `MessiahNativeActivity.getAppFileDirectory()` → `/storage/emulated/0/Android/data/com.netease.g108na/files`, `getDeviceInfo`, `getDensityDpi`, `obbMpkExists`=false.
+- **APK** (`apk.c`): our own ZIP reader plus inflate. `AAssetManager`/`AAsset`/`AAssetDir`; `AAsset_openFileDescriptor64` gives an fd to `/data/app/com.netease.g108na/base.apk` + offset.
+- **Android NDK** (`shim_android.c`):
+  - `ALooper` with real fd polling (pipes, eventfd).
+  - `AConfiguration` (en/US).
+  - Placeholder `ANativeWindow`; sensors absent.
+- **eventfd / epoll / poll** over our fds. Before, a stub `epoll_wait` made the game's event loop spin with 19 million calls.
+- **Network disabled by design** (`shim_net.c`):
+  - `socket`/`connect`/`getaddrinfo`/`gethost*` fail and are logged with the host name; address conversions work.
+  - So far only `gethostbyname(127.0.0.1)` was observed. In an earlier run, a launcher script tried `GetServerTime` via `urlopen` and failed cleanly.
+- **Diagnostics**:
+  - `crash_dump_threads()`, called at the end of the run window, shows where every thread is.
+  - The crash handler also dumps the memory below `rsp`; that is how the `"es2"` name came out.
+  - New tools: `tools/riprefs.py` (who references a global), `tools/callers.py` (who calls an address), `tools/dis.py` (annotated disassembly).
+
+New options: `--run-seconds N` (default 30), `--no-run` (M1 behavior only).
+
+## M3 status (2026-12-21): complete, the launcher renders
+
+With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full launcher with Vulkan at ~57 fps: background, Ghost, the "Repair Game" button and the "Engine activation timed out" dialog. That dialog appears because networking is cut off (`GetServerTime` is refused); unblocking it belongs to M5. Several consecutive runs exit with code 0.
+
+- **Window** (`window.c`): an HWND on its own thread with a message pump and per-monitor DPI. `ANativeWindow_getWidth/Height` return the real client area. When minimized, the last size is kept (a 0x0 size made the engine throw `std::out_of_range`).
+- **Vulkan bridge** (`vulkan.c`, `asm_sysv.S`):
+  - Every function handed to the game is a generated stub that converts SysV to MS (`vk_bridge_int`/`vk_bridge_float`). Callbacks into the game go the other way, through `vk_bridge_rev`.
+  - `VK_KHR_android_surface` becomes `vkCreateWin32SurfaceKHR` on our HWND. Extensions and layers that do not exist on Windows are filtered out.
+  - The system's implicit layers are disabled inside the process; `--vk-layers` keeps them.
+  - Swapchain: identity transform, opaque alpha, and `TRANSFER_SRC` added so frames can be captured.
+- **The silent crash (0xC0000005 with no VEH)**: the engine reserves stack frames larger than 256 KB without stack probes. On Linux the whole stack is mapped; on Windows it only grows page by page through the guard page. The write landed beyond the guard and the kernel could not deliver the exception.
+  - Fix: thread stacks (4 MB minimum) and the main thread's stack (16 MB) are **fully committed** when created.
+  - Diagnosed with `--debug`, a small built-in debugger (`debugger.c`) that relaunches the loader as a debuggee and logs first-chance exceptions with registers and stack (`runtime/debugger.log`).
+- **Fallback marker**: if a run dies during Vulkan start-up, the engine writes `LocalData/vulkan-initialize-failed-fallback.tag` and tries GLES on the next start. There is no GLES on PC, so the loader deletes that marker at start-up.
+- **Corrupt PSO cache (intermittent `std::out_of_range: basic_string` abort, or a fall back to the `"es2"` backend)**: the engine deletes and rewrites `PSOCache/HistoryCache.txt` from several threads. When a deleted file was recreated, the overlay removed its whiteout before the new copy existed, so for an instant the dump's copy showed through again. On top of that, `open` without `O_TRUNC` copied-on-write that old copy, so the PSO list parser (`libGame+0x5c5b440`, `substr(len-16)`) got mixed lines. It failed in 8 runs out of 10.
+  - Fix: recreated files keep their whiteout (the upper layer wins anyway). Copy-up goes to a temporary file followed by an atomic rename. Result: 18 clean runs out of 18.
+  - Found with `--probe-list LIB+0xOFF`, a one-shot breakpoint that dumps the `std::list<std::string>` pointed to by `rbx` and lets the game continue, and with `--break-sym __cxa_throw`, which shows the exception type.
+- **New options**: `--debug`, `--capture-frame N` (saves frame N to `runtime/frame_N.bmp`), `--break-sym SYM` (puts an int3 on a symbol to get the stack at that point), `--trace-vk`, `--vk-layers`, `--width`/`--height`.
+
+## M4 status (2026-12-21): input done; audio implemented and tested separately
+
+- **Input** (`input.c`, `window.c`):
+  - The engine uses the classic NativeActivity API. It gets an `AInputQueue` through `onInputQueueCreated`, attaches it to its `ALooper` and reads with `AInputQueue_getEvent`/`finishEvent`. The queue wakes the looper with a semaphore-mode eventfd: one count per pending event.
+  - The **mouse acts as a finger** on a touch screen (`AINPUT_SOURCE_TOUCHSCREEN`): press = DOWN, drag = MOVE, release = UP. If mouse capture is lost, the finger is lifted.
+  - The **wheel** is a mouse scroll event (`ACTION_SCROLL`, `AXIS_VSCROLL`).
+  - The **keyboard** is translated to `AKEYCODE_*` (Esc = BACK, Enter, arrows = DPAD, letters, digits, F1-F12...). Alt+F4 still closes the window.
+  - Verified with real and simulated clicks: the launcher responds. "Repair Game" opens its dialog, and CANCEL/CONFIRM work.
+  - **Careful:** confirming "Repair Game" would make the game delete its resources (in `runtime`, with whiteouts).
+- **Audio** (`audio_sl.c`): the sound engine is **Wwise** (`g_pAKPluginList`, Opus `_AK`).
+  - On Android, Wwise tries AAudio first. We do not provide it, so it uses **OpenSL ES**: `slCreateEngine`, output mix, audio player and buffer queue, implemented on top of `waveOut`. Each `Enqueue` copies the buffer, and one thread per player calls the game's callback when Windows finishes playing it.
+  - 16-bit PCM and float (`PCM_EX`) are accepted. Without an audio device, buffers are consumed in real time, silently.
+  - **Wwise does not initialize in the launcher**: it starts in the game itself. `--test-audio` exercises the backend the way the game would (SysV calls through the vtables, refilling from the callback): 15 buffers, 440 Hz tone, OK.
+- **New options**: `--tap SEC,X,Y` (simulated tap, repeatable; quote it in PowerShell), `--test-audio`, `--probe-list LIB+0xOFF`.
+- Unimplemented imports: 30 (down from 57). None is called.
+- **Pending for when Wwise starts**: check the game's real sound. The text keyboard (`MessiahEditText`) and gamepads (`paddleboat` registers gamepad/mouse/keyboard callbacks; unused for now) are also still to do.
+
+## M5 status (2026-12-21, in progress): the client talks to our server
+
+- **Loader networking** (`shim_net.c`). **Off** by default. With `--server PORT`:
+  - Sockets are real Winsock sockets, but **loopback only**.
+  - Every host name resolves to a fake IP `127.77.x.y`; the map is written to the log.
+  - TCP connections to those IPs are redirected to the emulator (`127.0.0.1:PORT`), preceded by the line `DRLOADER host port`.
+  - TCP connections to literal public IPs (the game servers come from the client's own server list) are redirected the same way, as `DRLOADER <ip> <port>`. Nothing leaves the machine.
+  - Any other `connect`/`sendto` outside loopback (including UDP to public IPs) is refused and logged. "Any interface" `bind`s become loopback binds.
+  - Supports non-blocking connect, `poll`/`epoll`/`select`, `FIONBIO`, `SO_ERROR`, `sendmsg`/`recvmsg` and `getaddrinfo`/`gethostbyname` (with bionic's structures).
+- **Server** (`server/drserver.py`; start it with `tools\venv\Scripts\python.exe -I server\drserver.py --port 47000`):
+  - Listens on 127.0.0.1 only and logs everything to `runtime/server.log`. **That log is private**: it may contain session data.
+  - Has **its own CA** (`runtime/server_pki/`) and issues a certificate per SNI.
+  - Installs the CA as `runtime/rootfs/usr/local/ssl/cert.pem`, the default path the game's OpenSSL reads. Only our `runtime` layer is touched.
+- **Observed client flow:**
+  1. `GET https://mgbnaeast-g108na.unisdk.easebar.com/g108naxx2gb/sdk/server_time` (urllib, **does not verify the certificate**). `{"code":0, "time":…}` is enough.
+  2. `GET https://who.nie.easebar.com/` (IP geolocation, **verifies** the certificate). A 404 does not bother it.
+  3. "Engine activation": waits for `Channel.NativeOnInitialized(env, channel)`, which the Java SDK sends at start-up on Android. `sdk.c` calls it after the lifecycle, `isInitialized()` returns `true`, and the UDID is local and random (`runtime/sdk_udid.txt`). **Solved: the timeout no longer appears.**
+  4. Device checks: `getAvailableSize()` (in **KB**), `getNetworkType()` = 1 (WiFi), `getCountryCode` = US, `getLanguage` = en.
+  5. Login video: `CCLive.StartLiveWithLocalVideo("Video/Login/login_part1_in.mp4")`, pending.
+  6. **Patches (Orbit, the SDK downloader, `com.netease.download`).** How it works:
+     - The launcher calls `Channel.initOrbit()` and then `downloadExtendFunc({"methodId":"download", "rammode":"true", "downloadid":…, "downfile":[{"targeturl":…, "filepath":…}]})`.
+     - `sdk.c` fetches each `targeturl` from the emulator (`net_local_http_get` in `shim_net.c`, loopback only) and reports it with `Channel.NativeOnDownloadFinish(env, channel, json, size, byte[])`.
+     - The engine dispatches on the **`type`** field (mandatory: without it, it aborts with "Member not exist"):
+       - `"task"` = one file. It reads `code`, `downloadid`, `finished` and `filepath`; the bytes go in the `byte[]`.
+       - `"job"` or `"global"` = end of the request. It is forwarded to the launcher's callback; we use `filepath: "__DOWNLOAD_END__"`.
+     - The other fields and the error codes come from the plain (not packed) Java SDK classes (`classes3-6.dex`), in `DownloadListenerProxy`: `code` 0 = success, 11 = connection error.
+     - The server serves `g108na.update.easebar.com/pl/Global_<x>` from the dump's copy `LocalData/Patch/<x>`. `runtime/server_content/<host>/<path>` takes precedence. `Global_patch_forbidden.txt` → 404, as it should.
+     - Result: **"patchmd5 version equal, skip patch ^_^"** → refresh-repository → shaders → **start-gameplay**.
+  7. **Game start.** Script errors arrive through `Dump.PostInfoWithIdentifier` and are now logged in full (`sdk: game report`). Two loader bugs were fixed:
+     - `localtime(0)` failed west of UTC (1969), because the CRT rejects dates before 1970. It raised `OSError EINVAL` in `Client/Public/Utils/TimeUtil.py`. `shim_time.c` now uses its own calendar arithmetic with Windows' time-zone rules; it also adds `timegm`.
+     - `getFrameRate()` returned 0 (`ZeroDivisionError` in `GameConfig.ApplyFrameLimit`). It now returns the monitor's real refresh rate. `getTotalMemory()` returns RAM in MB.
+  8. **TITLE SCREEN** ("Tap Anywhere to Start", NA server, version 202512181845 | 202612152206) after ~30 s. On the way the game:
+     - calls `Channel.startEnvironment`, `setPropStr` and `setPropInt`;
+     - opens a connection to `s.q.easebar.com:21308` (the server speaks first; not answered yet);
+     - requests `whoami-ipv4.easebar.com/v7` (404);
+     - calls **`Channel.login()`**;
+     - opens the announcements WebView (`g108na-announcement.h5.easebar.com`, not implemented).
+  9. **Login.** When the title screen is tapped:
+     - The game calls `Channel.login()`. `sdk.c` answers the way the SDK does, from another thread: `Channel.NativeOnLogin(env, ch)` and then `NativeOnLoginDoneWithDetail(env, ch, 0)`. It is a local account, with no NetEase account involved.
+     - **Loader bug fixed:** `close()` did not remove the fd from `epoll` sets. When the same number was reused, `EPOLL_CTL_ADD` returned EEXIST and asio closed the new socket without connecting. That is why the engine's HTTP requests after the first one never went out. `shim_fs.c` (`epoll_forget`) now does what Linux does.
+     - The game requests `GET https://sm-g108-25he8v5o-prod-ws.nie.easebar.com:12104/xyq_service/login-server/auth?ns=6001&sauth_json=` (the "xyq_service"; `ns` 6001 = NA).
+     - `LoginManager.OnXyqServerLogined` reads `sauth`, `token` and `pos` from the reply. With no `pos`, the queue screen appears ("Waiting to enter NA. 1 Lightbearers ahead of you"). With `pos: 0` it goes straight to `DoLoginGameServer2`.
+     - The fields come from `tools/pycode.py`, which finds the live Python code objects in memory by their `co_qualname` and lists `co_consts`/`co_names`. It is read-only and does not decompile. In NetEase's build (Python 3.11+) the `str` header is 56 bytes.
+  10. **Gate (next phase).** `GetServerIpPort` takes the game server's IP from the client's server list (34.86.93.193, ports 4502/4504/4505/4506).
+      - The client tries **UDP** first (KCP: there are `kcp_*` and `fec_*` options) and then TCP.
+      - First TCP message from the client: **6 bytes `02 00 00 00 00 00`**. It then waits ~25 s for a reply and closes.
+      - The protocol is NetEase's own (asiocore / `AsioGateClientMgr`, module `Core.RPC.mobilecommon`).
+      - **Traffic captures of a real session** (the owner's own account, on an Android emulator, with Windows' built-in `pktmon` filtered to the game server). The captures themselves are private and not in the repo.
+        - `pktmon etl2pcap` formats nothing on this Windows build (error 0x490, missing manifest). `tools/etwpkt.py` reads the `.etl` through the ETW consumer API (`OpenTrace`/`ProcessTrace`, which also decompresses) and extracts the raw IPv4 packets. `tools/pktflows.py` summarizes flows and `tools/tcpstreams.py` reassembles TCP connections.
+        - The first capture was useless: a game accelerator/VPN on the user's side tunneled all traffic, encrypted. The second one was made without it.
+      - **Real session (login, Haven, the Jiangshi Metro public space):**
+        - The gate was **UDP port 4504 on another address**, not the IP in the client's list; the server or routing picks the address. There is also a UDP latency ping to `34.86.93.193:9999`: the client sends `n+<ms>` plus text padding and the server echoes it.
+        - **4-step handshake**, 30-byte datagrams `conv(4) step(2) data(24)`:
+          - C `ff00` (zeros)
+          - S `ff00` + session id (4) + cookie (20)
+          - C `0001` + id
+          - S `0002` + id + cookie2 (20)
+          - C `0003` + id + cookie2 with byte 17 incremented
+          - S `0004` + 10 bytes
+        - **KCP** with the standard 24-byte header `conv(4) cmd frg wnd(2) ts sn una len`, several segments per datagram. `conv` changes a few bits by direction and packet: it carries flags.
+          - `0x51` = push
+          - `0x56` = ack
+          - `0x55` = ack list (u32 sns)
+          - `0x83`/`0x84`/`0x86` = probes and window, as in the original KCP
+          - `0x85`/`0x87` = a large segment split into an FEC group: `conv cmd group(2) idx(2) piece`. Joining the pieces except the last one (parity) gives back the segment.
+          - `0xa8`/`0xb8` unidentified.
+        - **Plain messages at the start:**
+          - C sn0: `02 00 00 00 00 00`
+          - S sn0: `07 00 00 00 00 00 08 b2 c2 b0 02`
+          - C sn1: 265 bytes starting with `05 01 00 00 01 00 0a 80 02`, i.e. a 9-byte header + **256 = one RSA-2048 block**. Almost certainly the session key exchange.
+        - After that everything is **encrypted**. The first messages of both sides share bytes (`?? 88 32 64 9? 57`), which points to a stream cipher with the same key in both directions.
+        - `libGame.so` has no plain RSA keys (no PEM or DER); look for the key in memory or in the scripts.
+        - Plan for the emulator: speak this KCP, and have **our** loader use a public key of our own, only on the local connection. The live service is not touched.
+        - Tools: `tools/udpdump.py` (datagrams) and `tools/kcpdump.py` (handshake, segments, FEC, messages by sn).
+
+## Milestones
+- **M0, Toolchain**: LLVM/clang + CMake + Ninja.
+- **M1, Loader**: map the ELF, relocations, imports resolved by stubs that **log every call**, `fs`→`gs` rewrite. Goal: run `libGame`'s constructors without crashing.
+- **M2, Engine init**: fake JNI + lifecycle (`NativeRegisterClass`, `NativeOnStart`, `NativeOnSurfaceCreated`), AAssetManager over the APK, data paths pointing to `dump/data`. Goal: engine logs showing it loads scripts/packages.
+- **M3, Image**: HWND + Vulkan. Goal: the first frame / splash.
+- **M4, Input and audio**.
+- **M5, Login and server emulator**: replace `Channel` (SDK) with an offline login, then emulate the gate.

@@ -1,0 +1,346 @@
+"""Destiny Rising server emulator (M5), stage 1: observe.
+
+Listens on 127.0.0.1 only. drloader (started with --server PORT) sends every TCP connection the
+game makes to a named host here, preceded by one line "DRLOADER <host> <port>\n".
+
+For now the emulator records what arrives:
+  - TLS: SNI and ALPN from the ClientHello (the handshake is not answered yet)
+  - plain HTTP: the request line, headers and body, answered with 404
+The log (runtime/server.log) may contain session data from the game: keep it private.
+
+Run: tools\\venv\\Scripts\\python.exe -I server\\drserver.py [--port 47000] [--log runtime\\server.log]
+"""
+import argparse
+import asyncio
+import datetime
+import os
+import shutil
+import ssl
+import struct
+import subprocess
+
+LOG = None
+PKI = None  # set in main()
+
+
+def log(msg):
+    line = f"{datetime.datetime.now():%H:%M:%S.%f}"[:-3] + " " + msg
+    print(line, flush=True)
+    if LOG:
+        LOG.write(line + "\n")
+        LOG.flush()
+
+
+# ---- local PKI: our own CA, and one leaf certificate per host name the game asks for ----
+class Pki:
+    def __init__(self, folder):
+        self.dir = folder
+        os.makedirs(folder, exist_ok=True)
+        self.openssl = shutil.which("openssl") or r"C:\Program Files\Git\usr\bin\openssl.exe"
+        self.ca_key = os.path.join(folder, "ca.key")
+        self.ca_crt = os.path.join(folder, "ca.crt")
+        if not os.path.exists(self.ca_crt):
+            self.run("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", self.ca_key, "-out", self.ca_crt,
+                     "-days", "3650", "-subj", "/CN=drloader local server emulator CA",
+                     "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+            log(f"PKI: created CA {self.ca_crt}")
+        self.contexts = {}
+
+    def run(self, *args):
+        subprocess.run([self.openssl, *args], check=True, capture_output=True)
+
+    def context_for(self, host):
+        host = (host or "localhost").lower()
+        if host in self.contexts:
+            return self.contexts[host]
+        safe = "".join(c if c.isalnum() or c in ".-" else "_" for c in host)
+        key, csr, crt, ext = (os.path.join(self.dir, safe + x) for x in (".key", ".csr", ".crt", ".ext"))
+        if not os.path.exists(crt):
+            with open(ext, "w") as f:
+                f.write(f"subjectAltName=DNS:{host}\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n")
+            self.run("req", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", csr, "-subj", f"/CN={host}")
+            self.run("x509", "-req", "-in", csr, "-CA", self.ca_crt, "-CAkey", self.ca_key, "-CAcreateserial",
+                     "-out", crt, "-days", "825", "-extfile", ext)
+            log(f"PKI: issued certificate for {host}")
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.load_cert_chain(crt, key)
+        self.contexts[host] = ctx
+        return ctx
+
+
+class TlsStream:
+    """Server side TLS over an asyncio stream whose first bytes (the ClientHello) were already read."""
+
+    def __init__(self, reader, writer, first, ctx):
+        self.r, self.w = reader, writer
+        self.inc, self.out = ssl.MemoryBIO(), ssl.MemoryBIO()
+        self.inc.write(first)
+        self.obj = ctx.wrap_bio(self.inc, self.out, server_side=True)
+
+    async def _flush(self):
+        data = self.out.read()
+        if data:
+            self.w.write(data)
+            await self.w.drain()
+
+    async def _fill(self):
+        chunk = await asyncio.wait_for(self.r.read(65536), 15)
+        if not chunk:
+            raise ConnectionError("peer closed")
+        self.inc.write(chunk)
+
+    async def handshake(self):
+        while True:
+            try:
+                self.obj.do_handshake()
+                await self._flush()
+                return
+            except ssl.SSLWantReadError:
+                await self._flush()
+                await self._fill()
+
+    async def read(self, n=65536):
+        while True:
+            try:
+                return self.obj.read(n)
+            except ssl.SSLWantReadError:
+                await self._flush()
+                try:
+                    await self._fill()
+                except ConnectionError:
+                    return b""
+            except ssl.SSLZeroReturnError:
+                return b""
+
+    async def write(self, data):
+        self.obj.write(data)
+        await self._flush()
+
+    async def drain(self):
+        await self._flush()
+
+
+def parse_client_hello(data):
+    """SNI and ALPN of a TLS ClientHello record, or None if incomplete."""
+    if len(data) < 5 or data[0] != 0x16:
+        return None
+    rec_len = struct.unpack(">H", data[3:5])[0]
+    if len(data) < 5 + rec_len:
+        return None
+    hs = data[5:5 + rec_len]
+    if hs[0] != 1:
+        return {"error": f"handshake type {hs[0]}"}
+    p = 4 + 2 + 32  # header, version, random
+    p += 1 + hs[p]  # session id
+    p += 2 + struct.unpack(">H", hs[p:p + 2])[0]  # cipher suites
+    p += 1 + hs[p]  # compression
+    info = {"version": hs[4:6].hex(), "sni": None, "alpn": []}
+    if p + 2 > len(hs):
+        return info
+    end = p + 2 + struct.unpack(">H", hs[p:p + 2])[0]
+    p += 2
+    while p + 4 <= end:
+        et, el = struct.unpack(">HH", hs[p:p + 4])
+        body = hs[p + 4:p + 4 + el]
+        if et == 0 and len(body) > 5:  # server_name
+            n = struct.unpack(">H", body[3:5])[0]
+            info["sni"] = body[5:5 + n].decode("ascii", "replace")
+        elif et == 16 and len(body) > 2:  # ALPN
+            q = 2
+            while q < len(body):
+                n = body[q]
+                info["alpn"].append(body[q + 1:q + 1 + n].decode("ascii", "replace"))
+                q += 1 + n
+        p += 4 + el
+    return info
+
+
+async def read_http(reader, first):
+    data = first
+    while b"\r\n\r\n" not in data:
+        chunk = await asyncio.wait_for(reader.read(65536), 15)
+        if not chunk:
+            break
+        data += chunk
+    head, _, body = data.partition(b"\r\n\r\n")
+    lines = head.decode("latin-1").split("\r\n")
+    headers = {}
+    for l in lines[1:]:
+        k, _, v = l.partition(":")
+        headers[k.strip().lower()] = v.strip()
+    want = int(headers.get("content-length", "0") or 0)
+    while len(body) < want:
+        chunk = await asyncio.wait_for(reader.read(65536), 10)
+        if not chunk:
+            break
+        body += chunk
+    return lines[0], headers, body
+
+
+import hashlib
+import json
+import time
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Where the game's patch CDN content comes from: an override folder first, then the user's own dump.
+CONTENT_DIR = os.path.join(ROOT, "runtime", "server_content")
+DUMP_PATCH_DIR = os.path.join(ROOT, "dump", "data", "com.netease.g108na", "files", "LocalData", "Patch")
+
+
+def cdn_file(host, path):
+    """Local file for a CDN URL, or None. runtime/server_content/<host>/<path> wins; otherwise
+    g108na.update.easebar.com/pl/Global_<name> is the copy the game saved as LocalData/Patch/<name>."""
+    rel = path.lstrip("/").replace("/", os.sep)
+    if ".." in rel.split(os.sep):
+        return None
+    f = os.path.join(CONTENT_DIR, host, rel)
+    if os.path.isfile(f):
+        return f
+    if host.endswith(".update.easebar.com") and path.startswith("/pl/Global_"):
+        f = os.path.join(DUMP_PATCH_DIR, path[len("/pl/Global_"):])
+        if os.path.isfile(f):
+            return f
+    return None
+
+
+def route(host, method, path, headers, body):
+    """(status, content_type, body) for a request, or None for 404. Grows as we learn the protocol."""
+    p = path.split("?", 1)[0]
+    f = cdn_file(host, p)
+    if f and method == "GET":
+        with open(f, "rb") as fh:
+            return 200, "application/octet-stream", fh.read()
+    if p.endswith("/sdk/server_time"):
+        now = int(time.time())
+        return 200, "application/json", json.dumps({"code": 0, "time": now, "server_time": now, "timestamp": now,
+                                                    "data": {"time": now}}).encode()
+    if "/login-server/auth" in p:
+        # Login server ("xyq_service"). LoginManager.OnXyqServerLogined reads "sauth", "token" and
+        # "pos" (position in the entry queue: 0 = go straight to the game server). The token is our
+        # own; the game server emulator is the only one that will ever see it.
+        token = hashlib.sha256(f"local-session-{time.time_ns()}".encode()).hexdigest()
+        return 200, "application/json", json.dumps({"code": 0, "pos": 0, "token": token,
+                                                    "sauth": "local"}).encode()
+    return None
+
+
+async def handle(reader, writer):
+    peer = writer.get_extra_info("peername")
+    try:
+        pre = await asyncio.wait_for(reader.readline(), 5)
+        parts = pre.decode("ascii", "replace").split()
+        if len(parts) != 3 or parts[0] != "DRLOADER":
+            log(f"{peer}: connection without the drloader preamble: {pre[:60]!r}")
+            return
+        host, port = parts[1], int(parts[2])
+        if is_gate(host, port):
+            await gate_session(host, port, reader, writer)
+            return
+        first = await asyncio.wait_for(reader.read(65536), 10)
+        if not first:
+            log(f"[{host}:{port}] closed without data")
+            return
+        if first[0] == 0x16:
+            data = first
+            info = None
+            for _ in range(20):
+                info = parse_client_hello(data)
+                if info is not None:
+                    break
+                data += await asyncio.wait_for(reader.read(65536), 5)
+            log(f"[{host}:{port}] TLS ClientHello: {info}")
+            sni = (info or {}).get("sni") or host
+            tls = TlsStream(reader, writer, data, PKI.context_for(sni))
+            try:
+                await tls.handshake()
+            except (ssl.SSLError, ConnectionError, asyncio.TimeoutError) as e:
+                log(f"[{host}:{port}] TLS handshake failed: {type(e).__name__}: {e}")
+                return
+            log(f"[{host}:{port}] TLS established ({tls.obj.version()}, {tls.obj.cipher()[0]})")
+            stream, scheme = tls, "https"
+            first = await stream.read()
+            if not first:
+                log(f"[{host}:{port}] closed after the handshake")
+                return
+        else:
+            stream, scheme = writer, "http"
+        rd = stream if scheme == "https" else reader
+        req, headers, body = await read_http(rd, first)
+        log(f"[{host}:{port}] {scheme.upper()} {req}")
+        for k, v in headers.items():
+            log(f"    {k}: {v}")
+        if body:
+            log(f"    body ({len(body)} bytes): {body[:2000]!r}")
+        method, path = (req.split(" ") + ["", ""])[:2]
+        r = route(host, method, path, headers, body)
+        if r is None:
+            r = (404, "text/plain", b"not implemented by the drloader server emulator\n")
+            log(f"    -> 404 (unknown endpoint)")
+        else:
+            log(f"    -> {r[0]} {r[2][:300]!r}")
+        status, ctype, payload = r
+        reason = {200: "OK", 404: "Not Found"}.get(status, "OK")
+        resp = (f"HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {len(payload)}\r\n"
+                f"Connection: close\r\n\r\n").encode() + payload
+        stream.write(resp) if scheme == "http" else await stream.write(resp)
+        await stream.drain()
+    except Exception as e:  # keep serving other connections
+        log(f"{peer}: error {type(e).__name__}: {e}")
+    finally:
+        writer.close()
+
+
+# Game servers ("gates") come from the client's own server list as literal IPs with a few ports
+# (seen: 4502, 4504, 4505, 4506; UDP/KCP first, then TCP). The protocol is NetEase's own
+# (asiocore / AsioGateClientMgr) and the server speaks first; for now the emulator records the
+# session.
+def is_gate(host, port):
+    return all(p.isdigit() for p in host.split(".")) and host.count(".") == 3
+
+
+async def gate_session(host, port, reader, writer):
+    log(f"[{host}:{port}] GATE connection opened")
+    total = 0
+    try:
+        while total < 1 << 20:
+            data = await asyncio.wait_for(reader.read(65536), 60)
+            if not data:
+                log(f"[{host}:{port}] GATE closed by the client after {total} bytes")
+                return
+            log(f"[{host}:{port}] GATE <- {len(data)} bytes: {data[:256].hex()}")
+            total += len(data)
+    except asyncio.TimeoutError:
+        log(f"[{host}:{port}] GATE: client silent for 60 s after {total} bytes (it waits for the server)")
+
+
+class UdpLogger(asyncio.DatagramProtocol):
+    def datagram_received(self, data, addr):
+        log(f"UDP from {addr}: {len(data)} bytes {data[:64].hex()}")
+
+
+async def main():
+    global LOG
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=47000)
+    ap.add_argument("--log", default="runtime/server.log")
+    a = ap.parse_args()
+    global PKI
+    LOG = open(a.log, "a", encoding="utf-8")
+    PKI = Pki(os.path.join(os.path.dirname(os.path.abspath(a.log)), "server_pki"))
+    # The game's OpenSSL reads the default CA file /usr/local/ssl/cert.pem, which drloader maps to
+    # runtime/rootfs. Putting our CA there makes the client trust this emulator; nothing else changes.
+    trust = os.path.join(os.path.dirname(os.path.abspath(a.log)), "rootfs", "usr", "local", "ssl", "cert.pem")
+    os.makedirs(os.path.dirname(trust), exist_ok=True)
+    shutil.copyfile(PKI.ca_crt, trust)
+    log(f"=== drserver listening on 127.0.0.1:{a.port}; CA installed as {trust} ===")
+    srv = await asyncio.start_server(handle, "127.0.0.1", a.port)
+    loop = asyncio.get_running_loop()
+    await loop.create_datagram_endpoint(UdpLogger, local_addr=("127.0.0.1", a.port))
+    async with srv:
+        await srv.serve_forever()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

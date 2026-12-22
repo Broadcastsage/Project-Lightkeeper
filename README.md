@@ -1,0 +1,75 @@
+# Project Lightkeeper
+
+A preservation project for **Destiny Rising** (NetEase, Android). The official servers shut down in
+February 2027; this project runs the game on Windows and replaces the online services with a local
+server emulator, so the game stays playable afterwards.
+
+**This repository contains no game files.** Everyone supplies their own legally obtained copy of the
+game (APK, OBB and data). Only our own code and documentation live here.
+
+## How it works
+
+The APK already ships `libGame.so` built for **x86_64**. Instead of recompiling or rewriting the
+engine, `drloader` is a native Windows program that:
+
+1. Loads the game's ELF libraries into memory (custom ELF loader, `fs:`→`gs:` TLS rewrite).
+2. Resolves their Android imports with our own implementations on top of Win32 (a "bionic shim").
+3. Provides a minimal fake JVM/JNI that answers the engine's calls into Java, including the NetEase SDK.
+4. Bridges Vulkan to a Win32 window, mouse/keyboard to Android input events, OpenSL ES to `waveOut`.
+5. Keeps networking **off** by default. With `--server PORT`, every connection goes to the local
+   server emulator on loopback; nothing ever reaches the official servers.
+
+## Status
+
+| Milestone | State |
+|---|---|
+| M0 Toolchain (clang, CMake, Ninja) | done |
+| M1 Loader: libraries load, all constructors run | done |
+| M2 Engine init: fake JNI, APK assets, overlay file system, Python scripts run | done |
+| M3 Image: Vulkan on a Win32 window | done |
+| M4 Input (mouse as touch, keyboard) and audio (OpenSL ES) | done |
+| M5 Server emulator: launcher, patch check, SDK login, login server | **in progress**: the title screen and login work; the game server ("gate") protocol is next |
+
+Details, findings and decisions: [`docs/port.md`](docs/port.md) and [`docs/network.md`](docs/network.md).
+
+## Layout
+
+| Path | What |
+|---|---|
+| `loader/` | `drloader` (C17, clang): ELF loader, bionic shims, JNI, Vulkan, input, audio, SDK |
+| `server/drserver.py` | Local server emulator (HTTP/HTTPS with its own CA, patch files, login, gate logging) |
+| `tools/` | Analysis scripts: disassembly helpers, dex strings, read-only memory search, Python code object dump, ETW/pktmon packet extraction, KCP session decoder |
+| `docs/` | Project notes |
+| `toolchain/env.ps1` | Puts the local toolchain on `PATH` |
+
+Not in the repository (local only): `dump/` (your device copy of the game, which also holds your
+login tokens: **never share it**), `runtime/` (logs, captures, the emulator's CA key), `toolchain/`
+downloads and `build/`.
+
+## Building and running
+
+Requirements: Windows 10/11 x64, LLVM/clang, CMake, Ninja, a Vulkan GPU, Python 3 (for the server).
+
+```powershell
+. .\toolchain\env.ps1
+cmake -S loader -B build\loader -G Ninja
+cmake --build build\loader
+.\loader\run.ps1                       # offline: starts the launcher
+```
+
+With the server emulator (two terminals):
+
+```powershell
+python -I server\drserver.py --port 47000
+.\loader\run.ps1 --server 47000
+```
+
+Useful options: `--run-seconds N`, `--capture-frame N`, `--tap SEC,X,Y`, `--log-level 3`, `--debug`.
+Do not press **"Repair Game"** in the launcher: it would delete the game's resources.
+
+## Ground rules
+
+- No game assets, binaries or keys are distributed.
+- The loader never connects to NetEase's servers, and the project does not touch the live service or
+  its anti-cheat.
+- Captures, logs and dumps of a personal account stay private.

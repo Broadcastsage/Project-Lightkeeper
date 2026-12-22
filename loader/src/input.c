@@ -1,0 +1,259 @@
+// Android input (M4): AInputQueue / AInputEvent / AMotionEvent / AKeyEvent over events produced by the
+// Win32 window (window.c). The mouse acts as one finger on a touchscreen (left button = touching),
+// the wheel is a mouse scroll event, and the keyboard produces Android key codes.
+// The engine attaches the queue to its ALooper; readiness is an eventfd (semaphore mode) that holds
+// one count per pending event.
+#include "common.h"
+#include <windows.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+
+#define MAX_PTRS 4
+typedef struct in_event {
+    struct in_event *next;
+    int32_t type;  // AINPUT_EVENT_TYPE_KEY 1, _MOTION 2
+    int32_t source, device, action, flags, meta;
+    int32_t keycode, repeat;
+    int32_t npointers, ids[MAX_PTRS], button_state;
+    float x[MAX_PTRS], y[MAX_PTRS], vscroll, hscroll;
+    int64_t time_ns;
+} in_event;
+
+typedef struct {
+    SRWLOCK lock;
+    in_event *head, *tail;
+    int fd;  // eventfd: readable while events are pending
+    int pending;
+} in_queue;
+
+static in_queue g_queue = { SRWLOCK_INIT, NULL, NULL, -1, 0 };
+static volatile long g_queue_live;  // set once the engine attached the queue
+
+int shim_eventfd_create(unsigned init, int flags);
+int64_t shim_fd_read(int fd, void *buf, size_t n);
+int64_t shim_fd_write(int fd, const void *buf, size_t n);
+int android_looper_add_fd(void *looper, int fd, int ident, void *cb, void *data);
+int android_looper_remove_fd(void *looper, int fd);
+
+void *input_queue(void) {
+    if (g_queue.fd < 0) g_queue.fd = shim_eventfd_create(0, 1 /* EFD_SEMAPHORE */ | 0x800 /* EFD_NONBLOCK */);
+    return &g_queue;
+}
+
+static int64_t now_ns(void) {
+    LARGE_INTEGER f, c;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&c);
+    return (int64_t)((double)c.QuadPart * 1e9 / (double)f.QuadPart);
+}
+
+static void push(in_event *e) {
+    if (!g_queue_live) { free(e); return; }  // nobody listening yet
+    e->time_ns = now_ns();
+    AcquireSRWLockExclusive(&g_queue.lock);
+    if (g_queue.pending > 512) {  // the engine stopped reading: drop instead of growing forever
+        ReleaseSRWLockExclusive(&g_queue.lock);
+        free(e);
+        return;
+    }
+    if (g_queue.tail) g_queue.tail->next = e; else g_queue.head = e;
+    g_queue.tail = e;
+    g_queue.pending++;
+    ReleaseSRWLockExclusive(&g_queue.lock);
+    uint64_t one = 1;
+    shim_fd_write(g_queue.fd, &one, 8);
+}
+
+// ---- producers (window thread) ----
+static float g_last_x, g_last_y;
+static bool g_touching;
+
+void input_touch(int action, float x, float y) {  // action: 0 down, 1 up, 2 move
+    if ((action == 2 || action == 1) && !g_touching) return;
+    if (action == 1 && x < 0) { x = g_last_x; y = g_last_y; }
+    if (action == 0) g_touching = true;
+    if (action == 1) g_touching = false;
+    in_event *e = calloc(1, sizeof *e);
+    e->type = 2;
+    e->source = 0x1002;  // AINPUT_SOURCE_TOUCHSCREEN
+    e->device = 1;
+    e->action = action;
+    e->npointers = 1;
+    e->ids[0] = 0;
+    e->x[0] = g_last_x = x;
+    e->y[0] = g_last_y = y;
+    push(e);
+}
+
+void input_scroll(float x, float y, float vscroll) {
+    in_event *e = calloc(1, sizeof *e);
+    e->type = 2;
+    e->source = 0x2002;  // AINPUT_SOURCE_MOUSE
+    e->device = 2;
+    e->action = 8;  // AMOTION_EVENT_ACTION_SCROLL
+    e->npointers = 1;
+    e->x[0] = x;
+    e->y[0] = y;
+    e->vscroll = vscroll;
+    push(e);
+}
+
+void input_key(int keycode, bool down, int repeat) {
+    if (!keycode) return;
+    in_event *e = calloc(1, sizeof *e);
+    e->type = 1;
+    e->source = 0x101;  // AINPUT_SOURCE_KEYBOARD
+    e->device = 3;
+    e->action = down ? 0 : 1;
+    e->keycode = keycode;
+    e->repeat = repeat;
+    push(e);
+}
+
+// Windows virtual key -> Android AKEYCODE_*
+int input_keycode_from_vk(unsigned vk) {
+    if (vk >= 'A' && vk <= 'Z') return 29 + (int)(vk - 'A');
+    if (vk >= '0' && vk <= '9') return 7 + (int)(vk - '0');
+    if (vk >= VK_F1 && vk <= VK_F12) return 131 + (int)(vk - VK_F1);
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) return 144 + (int)(vk - VK_NUMPAD0);
+    switch (vk) {
+    case VK_ESCAPE: return 4;  // AKEYCODE_BACK: what the phone's back gesture sends
+    case VK_RETURN: return 66;
+    case VK_SPACE: return 62;
+    case VK_BACK: return 67;  // AKEYCODE_DEL
+    case VK_DELETE: return 112;  // FORWARD_DEL
+    case VK_TAB: return 61;
+    case VK_UP: return 19;
+    case VK_DOWN: return 20;
+    case VK_LEFT: return 21;
+    case VK_RIGHT: return 22;
+    case VK_SHIFT: case VK_LSHIFT: return 59;
+    case VK_RSHIFT: return 60;
+    case VK_CONTROL: case VK_LCONTROL: return 113;
+    case VK_RCONTROL: return 114;
+    case VK_MENU: case VK_LMENU: return 57;
+    case VK_RMENU: return 58;
+    case VK_HOME: return 122;
+    case VK_END: return 123;
+    case VK_PRIOR: return 92;
+    case VK_NEXT: return 93;
+    case VK_OEM_COMMA: return 55;
+    case VK_OEM_PERIOD: return 56;
+    case VK_OEM_MINUS: return 69;
+    case VK_OEM_PLUS: return 70;
+    case VK_OEM_2: return 76;  // slash
+    case VK_OEM_1: return 74;  // semicolon
+    case VK_OEM_7: return 75;  // apostrophe
+    case VK_OEM_4: return 71;  // [
+    case VK_OEM_6: return 72;  // ]
+    case VK_OEM_5: return 73;  // backslash
+    case VK_OEM_3: return 68;  // grave
+    }
+    return 0;
+}
+
+// ---- scripted input for tests: --tap SECONDS,X,Y (repeatable) ----
+typedef struct { double t; float x, y; bool done; } tap_step;
+static tap_step g_taps[32];
+static int g_ntaps;
+void input_script_add(const char *spec) {
+    if (g_ntaps < 32 && sscanf(spec, "%lf,%f,%f", &g_taps[g_ntaps].t, &g_taps[g_ntaps].x, &g_taps[g_ntaps].y) == 3) g_ntaps++;
+    else LOGE("--tap: expected SECONDS,X,Y, got %s", spec);
+}
+void input_script_tick(double elapsed) {
+    for (int i = 0; i < g_ntaps; i++)
+        if (!g_taps[i].done && elapsed >= g_taps[i].t) {
+            g_taps[i].done = true;
+            LOGI("input: scripted tap at (%.0f,%.0f)", g_taps[i].x, g_taps[i].y);
+            input_touch(0, g_taps[i].x, g_taps[i].y);
+            Sleep(80);
+            input_touch(1, g_taps[i].x, g_taps[i].y);
+        }
+}
+
+// ---- AInputQueue ----
+static SYSV void sh_AInputQueue_attachLooper(in_queue *q, void *looper, int ident, void *cb, void *data) {
+    input_queue();
+    android_looper_add_fd(looper, q->fd, ident, cb, data);
+    InterlockedExchange(&g_queue_live, 1);
+    LOGI("input: queue attached to the engine's looper (ident %d)", ident);
+}
+static SYSV void sh_AInputQueue_detachLooper(in_queue *q) {
+    InterlockedExchange(&g_queue_live, 0);
+    LOGI("input: queue detached");
+}
+static SYSV int32_t sh_AInputQueue_getEvent(in_queue *q, in_event **out) {
+    AcquireSRWLockExclusive(&q->lock);
+    in_event *e = q->head;
+    if (e) {
+        q->head = e->next;
+        if (!q->head) q->tail = NULL;
+        q->pending--;
+    }
+    ReleaseSRWLockExclusive(&q->lock);
+    if (!e) { *out = NULL; return -11; }  // -EAGAIN
+    uint64_t v;
+    shim_fd_read(q->fd, &v, 8);  // semaphore: one count per event
+    e->next = NULL;
+    *out = e;
+    return 0;
+}
+static SYSV int32_t sh_AInputQueue_hasEvents(in_queue *q) { return q->head ? 1 : 0; }
+static SYSV int32_t sh_AInputQueue_preDispatchEvent(in_queue *q, in_event *e) { return 0; }  // no IME
+static SYSV void sh_AInputQueue_finishEvent(in_queue *q, in_event *e, int handled) {
+    static volatile long n;
+    long k = InterlockedIncrement(&n);
+    if (k <= 8 || (k & (k - 1)) == 0)
+        LOGI("input: event #%ld %s action %d (%.0f,%.0f key %d) handled=%d", k, e->type == 1 ? "key" : "motion", e->action,
+             e->x[0], e->y[0], e->keycode, handled);
+    free(e);
+}
+
+// ---- AInputEvent / AKeyEvent / AMotionEvent ----
+static SYSV int32_t sh_AInputEvent_getType(const in_event *e) { return e->type; }
+static SYSV int32_t sh_AInputEvent_getSource(const in_event *e) { return e->source; }
+static SYSV int32_t sh_AInputEvent_getDeviceId(const in_event *e) { return e->device; }
+static SYSV int32_t sh_AKeyEvent_getKeyCode(const in_event *e) { return e->keycode; }
+static SYSV int32_t sh_AKeyEvent_getAction(const in_event *e) { return e->action; }
+static SYSV int32_t sh_AKeyEvent_getRepeatCount(const in_event *e) { return e->repeat; }
+static SYSV int32_t sh_AKeyEvent_getFlags(const in_event *e) { return e->flags; }
+static SYSV int32_t sh_AKeyEvent_getMetaState(const in_event *e) { return e->meta; }
+static SYSV int64_t sh_AKeyEvent_getEventTime(const in_event *e) { return e->time_ns; }
+static SYSV int32_t sh_AMotionEvent_getAction(const in_event *e) { return e->action; }
+static SYSV int32_t sh_AMotionEvent_getFlags(const in_event *e) { return e->flags; }
+static SYSV int32_t sh_AMotionEvent_getMetaState(const in_event *e) { return e->meta; }
+static SYSV int32_t sh_AMotionEvent_getButtonState(const in_event *e) { return e->button_state; }
+static SYSV int64_t sh_AMotionEvent_getEventTime(const in_event *e) { return e->time_ns; }
+static SYSV size_t sh_AMotionEvent_getPointerCount(const in_event *e) { return (size_t)e->npointers; }
+static SYSV int32_t sh_AMotionEvent_getPointerId(const in_event *e, size_t i) { return i < MAX_PTRS ? e->ids[i] : 0; }
+static SYSV float sh_AMotionEvent_getX(const in_event *e, size_t i) { return i < MAX_PTRS ? e->x[i] : 0; }
+static SYSV float sh_AMotionEvent_getY(const in_event *e, size_t i) { return i < MAX_PTRS ? e->y[i] : 0; }
+static SYSV float sh_AMotionEvent_getRawX(const in_event *e, size_t i) { return i < MAX_PTRS ? e->x[i] : 0; }
+static SYSV float sh_AMotionEvent_getRawY(const in_event *e, size_t i) { return i < MAX_PTRS ? e->y[i] : 0; }
+static SYSV float sh_AMotionEvent_getPressure(const in_event *e, size_t i) { return 1.0f; }
+static SYSV float sh_AMotionEvent_getSize(const in_event *e, size_t i) { return 0.1f; }
+static SYSV float sh_AMotionEvent_getAxisValue(const in_event *e, int32_t axis, size_t i) {
+    switch (axis) {
+    case 0: return i < MAX_PTRS ? e->x[i] : 0;  // AXIS_X
+    case 1: return i < MAX_PTRS ? e->y[i] : 0;  // AXIS_Y
+    case 2: return 1.0f;  // AXIS_PRESSURE
+    case 9: return e->vscroll;  // AXIS_VSCROLL
+    case 10: return e->hscroll;  // AXIS_HSCROLL
+    }
+    return 0;
+}
+
+const shim_entry shims_input[] = {
+    SHIM(AInputQueue_attachLooper), SHIM(AInputQueue_detachLooper), SHIM(AInputQueue_getEvent),
+    SHIM(AInputQueue_hasEvents), SHIM(AInputQueue_preDispatchEvent), SHIM(AInputQueue_finishEvent),
+    SHIM(AInputEvent_getType), SHIM(AInputEvent_getSource), SHIM(AInputEvent_getDeviceId),
+    SHIM(AKeyEvent_getKeyCode), SHIM(AKeyEvent_getAction), SHIM(AKeyEvent_getRepeatCount), SHIM(AKeyEvent_getFlags),
+    SHIM(AKeyEvent_getMetaState), SHIM(AKeyEvent_getEventTime),
+    SHIM(AMotionEvent_getAction), SHIM(AMotionEvent_getFlags), SHIM(AMotionEvent_getMetaState),
+    SHIM(AMotionEvent_getButtonState), SHIM(AMotionEvent_getEventTime), SHIM(AMotionEvent_getPointerCount),
+    SHIM(AMotionEvent_getPointerId), SHIM(AMotionEvent_getX), SHIM(AMotionEvent_getY), SHIM(AMotionEvent_getRawX),
+    SHIM(AMotionEvent_getRawY), SHIM(AMotionEvent_getPressure), SHIM(AMotionEvent_getSize),
+    SHIM(AMotionEvent_getAxisValue),
+    { 0 }
+};
