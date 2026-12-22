@@ -61,3 +61,12 @@ target_include_directories(drloader PRIVATE "${VK_INCLUDE}")
 target_link_libraries(drloader PRIVATE synchronization bcrypt ws2_32 user32 gdi32 psapi winmm)
 # Android main thread has an 8 MB stack; give ourselves room, fully committed (see shim_pthread.c).
 target_link_options(drloader PRIVATE "SHELL:-Xlinker /STACK:16777216,16777216" -g -Wl,/DEBUG)
+
+# Checks of the libc shims, only built on request: cmake --build build/loader --target libc_test
+get_target_property(TEST_SOURCES drloader SOURCES)
+list(REMOVE_ITEM TEST_SOURCES src/main.c)
+add_executable(libc_test EXCLUDE_FROM_ALL tests/libc_test.c ${TEST_SOURCES})
+foreach(PROPERTY COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LIBRARIES)
+  get_target_property(VALUE drloader ${PROPERTY})
+  set_target_properties(libc_test PROPERTIES ${PROPERTY} "${VALUE}")
+endforeach()

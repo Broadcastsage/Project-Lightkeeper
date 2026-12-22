@@ -58,7 +58,7 @@ Verified along the way:
 Loader components (`loader/src`):
 - `elf.c`: ELF64 mapping, RELA relocations, symbol resolution (shim → other lib → weak NULL → stub), runtime fs→gs patch, protections.
 - `stubs.c`: dynamically generated thunks that log every call to an unimplemented function (`--strict` aborts).
-- `asm_sysv.S`: SysV variadic entry points (printf/scanf/log), setjmp/longjmp, long double via x87.
+- `asm_sysv.S`: SysV variadic entry points (printf/scanf/log), setjmp/longjmp.
 - `shim_*.c`: bionic on Win32: memory/mmap, strings, stdlib, math, ctype/UTF-32 wchar, printf engine over SysV va_list, stdio, fd/files/directories/stat with Linux layouts, pthreads (bionic sizes and static initializers), time, dl*, syscall (futex, getrandom, open…), properties.
 - `vfs.c`: Android paths → `runtime\{internal,external,obb,sdcard,rootfs}` (overridable in `runtime\vfs.ini`) + synthetic `/proc` and `/sys` files and `/dev/urandom`.
 - `crash.c`: crash handler that symbolizes against the game's exports and scans the stack.
@@ -66,7 +66,7 @@ Loader components (`loader/src`):
 Known simplifications (revisit if they cause trouble):
 - `thread_local` destructors (`__cxa_thread_atexit_impl`) are not run; signals are never delivered.
 - RELRO is not write-protected; `pread` moves the file pointer; errorcheck mutexes behave as recursive.
-- `scanf` delegates to the CRT, collecting up to 24 pointers; `%Lf` is read as double.
+- `long double` is calculated as `double`: `%Lf` and `strtold` keep 53 bits. On Android x86_64 it is an IEEE binary128 in an SSE register, not an x87 number.
 
 ## M2 status: COMPLETE (2026-12-21)
 
