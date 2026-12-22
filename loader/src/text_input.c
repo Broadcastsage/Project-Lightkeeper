@@ -134,7 +134,7 @@ void text_input_key(unsigned vk) {
 
 // showInputView(String, int x10) / showInputViewEx(String, String, int x13), both -> opened. The first
 // string is taken as the field's current text. The integers are only logged: their meaning is not known
-// yet (docs/port.md, "Text input").
+// yet (docs/text_input.md).
 H(h_show) {
     char ints[256] = "";
     size_t o = 0;
