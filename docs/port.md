@@ -109,6 +109,8 @@ Added in M2:
   - `AConfiguration` (en/US).
   - Placeholder `ANativeWindow`; sensors absent.
 - **eventfd / epoll / poll** over our fds. Before, a stub `epoll_wait` made the game's event loop spin with 19 million calls.
+  - The game's asio loops register their descriptors edge-triggered (`EPOLLET`). Two threads run one: `io_manager` (the game server's socket) and `MainThread`. Reported as level-triggered, the wake-up eventfd (never read) and a writable socket are always ready, so both threads spun, together with 20 million `epoll_wait` calls in 10 s. `epoll_wait` now reports a change once, and again after the descriptor was used, re-armed or not ready.
+  - asio's timers rely on the timeout of `epoll_wait`, so its deadline must be exact. With `GetTickCount64` (steps of about 15.6 ms), timeouts of 4.5 ms took 8.3 ms and the frames came less evenly.
 - **Network disabled by design** (`shim_net.c`):
   - `socket`/`connect`/`getaddrinfo`/`gethost*` fail and are logged with the host name; address conversions work.
   - So far only `gethostbyname(127.0.0.1)` was observed. In an earlier run, a launcher script tried `GetServerTime` via `urlopen` and failed cleanly.
