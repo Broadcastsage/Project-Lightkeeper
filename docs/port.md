@@ -417,6 +417,24 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       (no inventory yet). The tables were read with `tools/tables.py` (`RoleData`,
       `ReliquaryData`). `DRGATE_PROPS` (a JSON object) adds or replaces player properties, for
       experiments like this one.
+    - **Weapons and inventory (open)**: the character screen's two weapon cards stay at
+      "Loading". What the client reads: `Equip_weaponUid` (slot -> weapon uid; the slots are
+      `UConst.EQUIP_SLOT_KINETIC` "kinetic" and `EQUIP_SLOT_ENERGY` "energy"),
+      `Backpack_weaponData` (uid -> weapon record: `uid`, `weaponID` (a `WeaponData` key, e.g.
+      `aw02b03`; `energyType` 1 kinetic, 2 energy), `level`, `exp`, `enhanceLevel`, `fixPerk`,
+      `masterWorkPerk`, `catalystPerk`, `gotTime`, `isNew`, `isFocus`, `isSpare`, `equipTime`,
+      `bulletNum`, `bulletNumMask`, `ammoNum`, `score`, `dyeColor`, `perkList`,
+      `canSelectFixPerkList`, `canSelectPerkList`, `enhanceCost`, `moduleDict`, `perkLevel`,
+      `resonancePerk`, `exoticResonance`, `perkEchoLevel`) and per role `Role_roleData[roleId]`
+      (`roleId`, `primeLevel`, `equips`, `dresses`, `level`, `exp`, `score`, ...; weapons are put
+      on a role with `Backpack.PutOn(uid, roleID)`). The default weapons of a role are in
+      `RoleData` (`Slot1Weapon`, `Slot2Weapon` of the trial role `g108`).
+      These properties are `PVar` maps, and the emulator cannot assign them yet. In
+      `AoiProp.props` the switch at `libGame.so+0x3012f30` sends opers 44/45 (how `prop_item`
+      encodes a dict or list) to its default case, so they assign nothing; 9 (`area_list`) and
+      10 (`area_map`) check the property's declared type and raise
+      `TypeError [entity: PlayerAvatar] [oper:10] [name: ...]`; 1/2 are accepted but nothing
+      changed on screen. Next: find which oper (or which later message) fills a `PVar` map.
     - **Season**: `Season_seasonID` (`DRGATE_SEASON`, default 6, Season of Revival). Without it the
       player stays in the pre-season, whose title picture is missing (a white box; issue #27).
     - **Fresh setups**: client calls arrive by index, so the names of every `cs_*` handler are
