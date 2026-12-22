@@ -487,7 +487,12 @@ class GateSession:
     def avatar_login(self, roleid):
         """Experimental: create the player's entity (PlayerAvatar). DRGATE_AVATAR=0 turns it off."""
         if os.environ.get("DRGATE_AVATAR", "1") == "1":
-            self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"))
+            avatar = DB.avatars().get(str(roleid), {})
+            props = {"charid": avatar.get("prefabID", ""), "name": avatar.get("name", ""),
+                     "uid": int(roleid), "aid": 1,
+                     "bodyType": avatar.get("bodyType", 0), "voice": avatar.get("voice", 0),
+                     "pronoun": avatar.get("pronoun", 0), "level": 1}
+            self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
 
     def cs_AccountName__FetchNames(self, eid, sex, only_random, language):
         """Character creation asks for suggested names (LoginManager.FetchNames). The reply is
@@ -562,8 +567,8 @@ class GateSession:
         if name == "Account" and os.environ.get("DRGATE_LOGIN", "1") == "1":
             self.account_login()
 
-    def area_create(self, cls):
-        """Create a client entity of class cls; returns its id."""
+    def area_create(self, cls, props=None):
+        """Create a client entity of class cls with initial properties props; returns its id."""
         # Entity ids are text: a BSON ObjectId in base64 (16 characters), like the clientid the client
         # sends in connect_server; the client decodes ids as UTF-8.
         eid = base64.b64encode(object_id())
@@ -572,6 +577,16 @@ class GateSession:
         # libGame.so+0x349c6f0); a global entity goes straight to the class lookup (+0x33d6660).
         body = (pb_field(1, cls.encode()) + pb_field(2, eid) + pb_field(3, guid) +
                 pb_field(4, 1) + pb_field(11, 1))  # nospace
+        if props and os.environ.get("DRGATE_PROPS_IN", "aoi") == "param":
+            body += pb_field(5, prop_item(props))
+        elif props:
+            # Entity properties: AoiProp.props, one PropItem {name, value} each, applied by the
+            # native area manager before init_from_dict (libGame.so+0x33d6b1b -> +0x3012f30).
+            # The param field (5) only becomes the unused bdict argument of init_from_dict.
+            # PropItem.oper selects the operation (switch at +0x3012fde); 0 is ignored.
+            items = b"".join(pb_field(3, pb_field(1, PROP_SET) + pb_field(2, prop_value(k)) + prop_item(v, top=False))
+                             for k, v in props.items())
+            body += pb_field(6, pb_field(1, guid) + items)
         self.log(f"create {cls} {eid.decode()}")
         self.call("area_create_entity", body)
         return eid
@@ -609,6 +624,42 @@ _oid_counter = random.randrange(1 << 24)
 NAME_PARTS = (["Ash", "Brin", "Cael", "Dor", "Eri", "Fen", "Gal", "Hale", "Iro", "Jas", "Kel", "Lio",
                "Mar", "Nyx", "Orr", "Pell", "Quin", "Ros", "Sol", "Tam", "Vex", "Wren", "Yor", "Zan"],
               ["a", "en", "ric", "wyn", "eth", "ion", "ara", "ok", "is", "orn", "ell", "ix"])
+
+
+def prop_value(v):
+    """PropValue -> Python (libGame.so+0x3ee1a30): ivalue (1) -> int, fvalue (2) / dvalue (3) ->
+    float, svalue (4) -> str, or bytes when isbyte (7) is set."""
+    if isinstance(v, bool):
+        return pb_field(1, int(v))
+    if isinstance(v, int):
+        return pb_field(1, v & 0xFFFFFFFFFFFFFFFF)
+    if isinstance(v, float):
+        return struct.pack("<B", 3 << 3 | 1) + struct.pack("<d", v)
+    if isinstance(v, (bytes, bytearray)):
+        return pb_field(4, bytes(v)) + pb_field(7, 1)
+    return pb_field(4, str(v).encode())
+
+
+PROP_LIST, PROP_DICT = 44, 45  # PropItem.oper values the client converts to list / dict
+
+
+PROP_SET = int(os.environ.get("DRGATE_PROP_OPER", "3"))  # unresolved: see docs/port.md M5 step 14
+
+
+def prop_item(v, top=True):
+    """The fields of a PropItem holding v (libGame.so+0x3ee1aa0): oper 45 = dict, its PropDict
+    items carry the key in name and the value in their own fields (+0x36cedc0); oper 44 = list,
+    one PropItem per element; anything else is the PropValue in value. None is sent as an empty
+    item, which the client reads as None."""
+    if isinstance(v, dict):
+        items = b"".join(pb_field(2, pb_field(2, prop_value(k)) + prop_item(x)) for k, x in v.items())
+        return pb_field(1, PROP_DICT) + pb_field(4, items)
+    if isinstance(v, (list, tuple)):
+        items = b"".join(pb_field(2, prop_item(x)) for x in v)
+        return pb_field(1, PROP_LIST) + pb_field(4, items)
+    if v is None:
+        return b""
+    return pb_field(3, prop_value(v))  # (top: unused for now)
 
 
 class GateDb:

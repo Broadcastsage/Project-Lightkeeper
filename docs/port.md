@@ -328,6 +328,38 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `RefreshClientRecorderUploadRate(0)`, with no script errors. The login screen then waits on
       "Loading...": the account still needs the server's login replies (`OnLogin`,
       `GameDBAvatarsRet`, ...). Emulator switch for now: `DRGATE_ENTITY=Account`.
+14. **Login, character creation and the player entity** (2026-12-22).
+    - **Link keepalive.** The client drops a link that receives nothing for ~5 s (timer at
+      `libGame.so+0x3db4870`: per-link last-receive time against a timeout). The real server is
+      never that quiet; the emulator repeats the ack of the last segment after 1 s of silence.
+      With traffic flowing, the client's step-0000 control datagram comes every 5 s, identical
+      within a session (a heartbeat); the emulator echoes it with bit 2 set, like the real
+      server's own (whether that is needed is not confirmed).
+    - **Account login** follows the client: `AllowLoginNow(timestamp, zone, isFullLogin)` (the
+      zone is a pytz name and sets the server time zone; schedule-based components fail without
+      it), the client answers `LoginSAuth(...)` with the login server's token, the server replies
+      `OnLogin(sdkUid, token, aid:int)` and `GameDBAvatarsRet({roleid: info}, username)`. An empty
+      dict opens character creation; `AccountName.FetchNames(sex, onlyRandom, lang)` is answered
+      with `RefreshRandomNewName(usedNames, randomNames, registerName)` (our own generator).
+    - **Character creation**: `ReqCreateAvatar(prefabID, name, faceData)` ->
+      `OnCreateAvatarResult(0, roleId)`; roleId is a ten-digit int in RPCs and a str in the list.
+      Characters are kept in `runtime/gate_db.json`; the list entries need `pub_info`
+      (`teamLevel`, `region`, `name`, `lastOnline`) and `region`. With a character listed the
+      client calls `ReqAvatarLogin(uid)` -> `OnLoginAvatarResult(0, uid, "")`, and waits for the
+      player entity: `area_create_entity` of class `PlayerAvatar`. It is created, its components
+      start and it calls the server (`System.ClientKeepAlive`, `ClientPing`, privacy, QoS, ...).
+    - **Property encoding** (`PropItem`): `PropValue` -> int (`ivalue`), float (`fvalue`,
+      `dvalue`), str (`svalue`, bytes with `isbyte`) (`+0x3ee1a30`); a `PropItem` with `oper` 45 is
+      a dict (its `dict.item` entries carry the key in `name`), 44 a list (`+0x3ee1aa0`).
+      `AreaCreateEntityMsg.param` becomes the `bdict` argument of `init_from_dict`, which the
+      Python side ignores. Entity properties travel in `props` (`AoiProp.props`) and are applied
+      by `+0x3012f30` before `init_from_dict`; that function switches on `oper` (0 = ignored;
+      1 turns the property into an `area_list`, 2 into an `area_map`; 3 and 4 run without errors
+      but the values do not show up yet). The schema of `PlayerAvatar` (live dict of property
+      types: `charid`/`name`/`account` PStr, `uid`/`aid`/`level`/`bodyType`/`voice` PInt,
+      component properties prefixed `Equip_`, `Weapon_`, ...) shows the character id is `uid`
+      and the model is `charid` (a `BaseModel.Data` key; empty -> `KeyError ''` in the dress and
+      audio components). Next: the oper that assigns a value (or the path/flag fields it needs).
 
 ## Milestones
 - **M0, Toolchain**: LLVM/clang + CMake + Ninja.
