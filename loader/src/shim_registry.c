@@ -35,5 +35,6 @@ void *shim_lookup(const char *name) {
     if (!g_sorted) build();
     shim_entry key = { name, NULL };
     shim_entry *e = bsearch(&key, g_sorted, g_count, sizeof key, cmp_name);
-    return e ? e->addr : NULL;
+    void *perf_import(const char *, void *);
+    return e ? perf_import(name, e->addr) : NULL;
 }

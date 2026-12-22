@@ -252,6 +252,10 @@ bool input_pad_add(const char *spec) {
 
 static void scripted_pad(XINPUT_GAMEPAD *g, ULONGLONG now) {
     double elapsed = script_ms / 1000.0;
+    // measuring build: LK_RUN_FROM / LK_RUN_TO (seconds): run forward while turning, which makes circles
+    static double from = -1, to;
+    if (from < 0) { const char *a = getenv("LK_RUN_FROM"), *b = getenv("LK_RUN_TO"); from = a ? atof(a) : 1e9; to = b ? atof(b) : 1e9; }
+    if (elapsed >= from && elapsed < to) { g->sThumbLY = 32767; g->sThumbRX = 20000; }
     for (size_t i = 0; i < nsteps; i++) {
         if (elapsed < steps[i].at) continue;
         size_t b = steps[i].button;
@@ -302,7 +306,7 @@ static DWORD WINAPI poll_pads(void *arg) {
     bool focused = false;
     for (;;) {
         ULONGLONG now = GetTickCount64();
-        bool focus = g_queue_live && window_hwnd() && GetForegroundWindow() == window_hwnd();
+        bool focus = g_queue_live && window_hwnd() && (nsteps || GetForegroundWindow() == window_hwnd());
         for (int id = 0; id < 4; id++) {
             pad_state *p = &pads[id];
             bool fake = !id && nsteps;

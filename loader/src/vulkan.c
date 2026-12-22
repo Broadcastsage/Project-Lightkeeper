@@ -84,6 +84,8 @@ static bool float_args(const char *name) {
     return !strcmp(name, "vkCmdSetLineWidth") || !strcmp(name, "vkCmdSetDepthBias") || !strcmp(name, "vkCmdSetDepthBounds");
 }
 static void *wrap(const char *name, PFN_vkVoidFunction f) {
+    void *perf_vk(const char *, void *);
+    f = (PFN_vkVoidFunction)perf_vk(name, (void *)f);
     return make_stub_named((void *)f, float_args(name) ? (void *)vk_bridge_float : (void *)vk_bridge_int, name);
 }
 static void *wrap_callback(void *sysv_fn) {
@@ -398,7 +400,11 @@ static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
                 break;
             }
     }
-    return real(q, pi);
+    int64_t perf_present_begin(void); void perf_present_end(int64_t);
+    int64_t t0 = perf_present_begin();
+    VkResult r = real(q, pi);
+    perf_present_end(t0);
+    return r;
 }
 
 static SYSV PFN_vkVoidFunction vk_GetInstanceProcAddr(VkInstance inst, const char *name);

@@ -67,7 +67,9 @@ static SYSV int64_t sh_times(l_tms *t) {
 }
 
 // High-resolution sleep: waitable timer with 100 ns resolution.
-static void sleep_ns(int64_t ns) {
+void shim_sleep_ns(int64_t ns);
+static void sleep_ns(int64_t ns) { shim_sleep_ns(ns); }
+void shim_sleep_ns(int64_t ns) {
     if (ns <= 0) { SwitchToThread(); return; }
     static _Thread_local HANDLE timer;
     if (!timer) timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);

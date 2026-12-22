@@ -91,6 +91,7 @@ int main(int argc, char **argv) {
 
     ctype_shim_init();
     system_shim_init();
+    { void perf_init(void); perf_init(); }
     env_init();
     vfs_init();
     if (g_opt.apk_path[0] && !apk_open(g_opt.apk_path)) return 1;

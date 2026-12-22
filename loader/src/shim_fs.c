@@ -29,8 +29,9 @@ typedef struct {
     bool cow;                          // opened for writing but still reading the read-only dump copy
     volatile int64_t counter;          // FD_EVENT
     struct ep_item *ep; int nep;       // FD_EPOLL interest list
+    volatile LONG used;                // read, written or re-armed since an edge-triggered epoll last looked
 } fdent;
-typedef struct ep_item { int fd; uint32_t events; uint64_t data; } ep_item;
+typedef struct ep_item { int fd; uint32_t events; uint64_t data; uint32_t seen; int64_t when; } ep_item;
 #define MAX_FDS 4096
 static fdent g_fds[MAX_FDS];
 static SRWLOCK g_fd_lock = SRWLOCK_INIT;
@@ -253,13 +254,13 @@ static SYSV int sh_openat(int dirfd, const char *path, int flags, int mode) {
 }
 
 static void epoll_forget(int fd);
+static void epoll_wake(int fd);
 static SYSV int sh_close(int fd) {
     fdent *e = fd_get(fd);
     if (!e) return -1;
     if (e->type == FD_CONSOLE) return 0;
     if (e->type == FD_FILE || e->type == FD_PIPE) CloseHandle(e->h);
     if (e->type == FD_MEM) free(e->mem);
-    if (e->type == FD_EPOLL) free(e->ep);
     if (e->type == FD_SOCKET) { LOGD("close(socket fd %d)", fd); net_fd_close((uintptr_t)e->h); }
     epoll_forget(fd);  // as on Linux, a closed fd leaves every epoll interest list
     AcquireSRWLockExclusive(&g_fd_lock);
@@ -295,6 +296,7 @@ int64_t shim_fd_read(int fd, void *buf, size_t n) {
         }
     }
     if (e->type == FD_EPOLL) { SET_ERRNO(L_EINVAL); return -1; }
+    if (e->type == FD_SOCKET) e->used = 1;
     if (e->type == FD_SOCKET) return net_fd_read((uintptr_t)e->h, buf, n, (e->flags & L_O_NONBLOCK) != 0);
     if (e->type == FD_MEM) {
         size_t k = e->memlen - e->mempos < n ? e->memlen - e->mempos : n;
@@ -324,10 +326,13 @@ int64_t shim_fd_write(int fd, const void *buf, size_t n) {
         int64_t add;
         memcpy(&add, buf, 8);
         InterlockedAdd64(&e->counter, add);
+        e->used = 1;
         WakeByAddressAll((void *)&e->counter);
+        epoll_wake(fd);
         return 8;
     }
     if (e->type == FD_MEM || e->type == FD_EPOLL) { SET_ERRNO(L_EBADF); return -1; }
+    if (e->type == FD_SOCKET) e->used = 1;
     if (e->type == FD_SOCKET) return net_fd_write((uintptr_t)e->h, buf, n, (e->flags & L_O_NONBLOCK) != 0);
     if (!cow_materialize(e)) return -1;
     if (e->flags & L_O_APPEND) { LARGE_INTEGER z = { 0 }; SetFilePointerEx(e->h, z, NULL, FILE_END); }
@@ -526,6 +531,7 @@ uintptr_t shim_fd_socket(int fd, int *flags) {
     if (!e) return (uintptr_t)-1;
     if (e->type != FD_SOCKET) { SET_ERRNO(88 /* ENOTSOCK */); return (uintptr_t)-1; }
     if (flags) *flags = e->flags;
+    e->used = 1;
     return (uintptr_t)e->h;
 }
 // poll bits for any fd: sockets ask Winsock, everything else uses the readiness rules below
@@ -565,6 +571,18 @@ int shim_fd_readable(int fd) {
 }
 
 // ---- eventfd / epoll / poll over the readiness above (sockets do not exist: networking is off) ----
+static SRWLOCK g_ep_lock = SRWLOCK_INIT;
+enum { MAX_EPOLLS = 64 };
+static int g_epolls[MAX_EPOLLS], g_nepolls;
+// An eventfd was written: end the wait of every epoll set that has it.
+static void epoll_wake(int fd) {
+    AcquireSRWLockShared(&g_ep_lock);
+    for (int k = 0; k < g_nepolls; k++) {
+        fdent *p = &g_fds[g_epolls[k]];
+        for (int i = 0; i < p->nep; i++) if (p->ep[i].fd == fd) { SetEvent(p->h); break; }
+    }
+    ReleaseSRWLockShared(&g_ep_lock);
+}
 static SYSV int sh_eventfd(unsigned initval, int flags) {
     int fd = fd_alloc(FD_EVENT);
     if (fd < 0) return -1;
@@ -578,14 +596,18 @@ static SYSV int sh_eventfd_read(int fd, uint64_t *v) { return shim_fd_read(fd, v
 static SYSV int sh_eventfd_write(int fd, uint64_t v) { return shim_fd_write(fd, &v, 8) == 8 ? 0 : -1; }
 static SYSV int sh_epoll_create1(int flags) {
     int fd = fd_alloc(FD_EPOLL);
-    if (fd >= 0) snprintf(g_fds[fd].path, sizeof g_fds[fd].path, "epoll");
+    if (fd < 0) return -1;
+    snprintf(g_fds[fd].path, sizeof g_fds[fd].path, "epoll");
+    g_fds[fd].h = CreateEventW(NULL, FALSE, FALSE, NULL);  // ends a wait: see epoll_nap
+    AcquireSRWLockExclusive(&g_ep_lock);
+    if (g_nepolls < MAX_EPOLLS) g_epolls[g_nepolls++] = fd;
+    ReleaseSRWLockExclusive(&g_ep_lock);
     return fd;
 }
 static SYSV int sh_epoll_create(int size) { return sh_epoll_create1(0); }
 #pragma pack(push, 1)
 typedef struct { uint32_t events; uint64_t data; } l_epoll_event;  // packed on x86_64
 #pragma pack(pop)
-static SRWLOCK g_ep_lock = SRWLOCK_INIT;
 static SYSV int sh_epoll_ctl(int epfd, int op, int fd, l_epoll_event *ev) {
     fdent *e = fd_get(epfd);
     if (!e || e->type != FD_EPOLL) { SET_ERRNO(L_EBADF); return -1; }
@@ -597,40 +619,66 @@ static SYSV int sh_epoll_ctl(int epfd, int op, int fd, l_epoll_event *ev) {
         if (i < e->nep) { SET_ERRNO(L_EEXIST); rc = -1; }
         else {
             e->ep = realloc(e->ep, (size_t)(e->nep + 1) * sizeof *e->ep);
-            e->ep[e->nep++] = (ep_item){ fd, ev->events, ev->data };
+            e->ep[e->nep++] = (ep_item){ .fd = fd, .events = ev->events, .data = ev->data };
         }
     } else if (op == 2) {  // EPOLL_CTL_DEL
         if (i < e->nep) e->ep[i] = e->ep[--e->nep];
     } else if (op == 3) {  // EPOLL_CTL_MOD
-        if (i < e->nep) { e->ep[i].events = ev->events; e->ep[i].data = ev->data; }
+        if (i < e->nep) { e->ep[i].events = ev->events; e->ep[i].data = ev->data; e->ep[i].seen = 0; }
         else { SET_ERRNO(L_ENOENT); rc = -1; }
     }
     ReleaseSRWLockExclusive(&g_ep_lock);
+    if (op != 2) SetEvent(e->h);
     return rc;
 }
 // Drop fd from every epoll set. Without this, a reused fd number fails EPOLL_CTL_ADD with EEXIST
 // (asio then closes the new socket before connecting).
 static void epoll_forget(int fd) {
     AcquireSRWLockExclusive(&g_ep_lock);
-    for (int k = 0; k < MAX_FDS; k++) {
-        fdent *p = &g_fds[k];
-        if (p->type != FD_EPOLL || !p->nep) continue;
+    for (int k = 0; k < g_nepolls; k++) {
+        fdent *p = &g_fds[g_epolls[k]];
         for (int i = 0; i < p->nep;)
             if (p->ep[i].fd == fd) p->ep[i] = p->ep[--p->nep];
             else i++;
+        if (g_epolls[k] == fd) {  // the set itself is closed
+            free(p->ep);
+            CloseHandle(p->h);
+            g_epolls[k--] = g_epolls[--g_nepolls];
+        }
     }
     ReleaseSRWLockExclusive(&g_ep_lock);
+}
+// Sockets are polled, so a wait goes in steps of 1 ms, exact to a fraction of that. The set's event ends it early.
+static void epoll_nap(HANDLE wake, int64_t ns) {
+    static _Thread_local HANDLE timer;
+    if (!timer) timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    if (!timer) { WaitForSingleObject(wake, 1); return; }
+    LARGE_INTEGER due;
+    due.QuadPart = -(ns < 1000000 ? ns / 100 + 1 : 10000);  // 100 ns units, negative = from now
+    SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE);
+    WaitForMultipleObjects(2, (HANDLE[]){ wake, timer }, FALSE, INFINITE);
 }
 static SYSV int sh_epoll_wait(int epfd, l_epoll_event *out, int max, int timeout) {
     fdent *e = fd_get(epfd);
     if (!e || e->type != FD_EPOLL) { SET_ERRNO(L_EBADF); return -1; }
+    extern volatile LONG g_exp; extern int64_t shim_clock_ns(int); extern void shim_sleep_ns(int64_t);
     ULONGLONG deadline = GetTickCount64() + (timeout < 0 ? 0 : (ULONGLONG)timeout);
+    int64_t end = shim_clock_ns(1) + (int64_t)timeout * 1000000;
     for (;;) {
         int n = 0;
+        bool edges = (g_exp & 2) != 0;
+        int64_t t = edges ? shim_clock_ns(1) : 0;
         AcquireSRWLockShared(&g_ep_lock);
         for (int i = 0; i < e->nep && n < max; i++) {
-            int bits = shim_fd_poll_bits(e->ep[i].fd);  // EPOLLIN/OUT/ERR/HUP have the poll values
-            uint32_t got = (uint32_t)bits & (e->ep[i].events | 8 | 0x10) & 0x1d;
+            ep_item *it = &e->ep[i];
+            LONG used = edges && it->fd >= 0 && it->fd < MAX_FDS ? InterlockedExchange(&g_fds[it->fd].used, 0) : 0;
+            int bits = shim_fd_poll_bits(it->fd);  // EPOLLIN/OUT/ERR/HUP have the poll values
+            uint32_t got = (uint32_t)bits & (it->events | 8 | 0x10) & 0x1d;
+            if (edges && (it->events & 0x80000000u)) {  // EPOLLET
+                it->seen = used ? 0 : it->seen & got;
+                if (got && !(got & ~it->seen) && t - it->when < 10000000) got = 0;  // repeated after 10 ms, in case an edge was missed
+                if (got) { it->seen = got; it->when = t; }
+            }
             if (got) {
                 out[n].events = got;
                 out[n].data = e->ep[i].data;
@@ -638,8 +686,15 @@ static SYSV int sh_epoll_wait(int epfd, l_epoll_event *out, int max, int timeout
             }
         }
         ReleaseSRWLockShared(&g_ep_lock);
-        if (n || (timeout >= 0 && GetTickCount64() >= deadline)) return n;
-        Sleep(1);
+        if (n) return n;
+        if (g_exp & 4) {
+            int64_t left = end - shim_clock_ns(1);
+            if (timeout >= 0 && left <= 0) return 0;
+            epoll_nap(e->h, timeout < 0 ? 1000000 : left);
+        } else {
+            if (timeout >= 0 && GetTickCount64() >= deadline) return 0;
+            if (edges) shim_sleep_ns(1000000); else Sleep(1);
+        }
     }
 }
 static SYSV int sh_epoll_pwait(int epfd, l_epoll_event *out, int max, int timeout, const void *sig) {

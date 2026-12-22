@@ -42,6 +42,7 @@ add_executable(drloader
   src/gate_key.c
   src/audio_sl.c
   src/cclive.c
+  src/perf.c
   src/asm_sysv.S
 )
 
