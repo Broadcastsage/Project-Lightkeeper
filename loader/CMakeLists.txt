@@ -32,6 +32,8 @@ add_executable(drloader
   src/shim_net.c
   src/window.c
   src/vulkan.c
+  src/vk_astc.c
+  src/astc.c
   src/debugger.c
   src/jni.c
   src/apk.c
