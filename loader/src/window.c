@@ -13,7 +13,32 @@ static HWND g_hwnd;
 static HANDLE g_ready;
 static volatile LONG g_closed;
 static volatile LONG g_cw, g_ch;
+static volatile LONG g_resize_pending;
 static int g_req_w = 1280, g_req_h = 720;
+static bool g_fullscreen;
+static WINDOWPLACEMENT g_windowed_placement = { sizeof g_windowed_placement };
+static DWORD g_windowed_style;
+
+static void set_fullscreen(HWND h, bool fullscreen) {
+    if (fullscreen == g_fullscreen) return;
+    if (fullscreen) {
+        MONITORINFO mi = { sizeof mi };
+        g_windowed_style = (DWORD)GetWindowLongPtrW(h, GWL_STYLE);
+        GetWindowPlacement(h, &g_windowed_placement);
+        GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi);
+        SetWindowLongPtrW(h, GWL_STYLE, g_windowed_style & ~WS_OVERLAPPEDWINDOW);
+        SetWindowPos(h, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
+                     mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top,
+                     SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+    } else {
+        SetWindowLongPtrW(h, GWL_STYLE, g_windowed_style);
+        SetWindowPlacement(h, &g_windowed_placement);
+        SetWindowPos(h, NULL, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+    }
+    g_fullscreen = fullscreen;
+    LOGI("window: %s", fullscreen ? "borderless fullscreen" : "windowed");
+}
 
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
@@ -21,6 +46,16 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (wp == SIZE_MINIMIZED || !LOWORD(lp) || !HIWORD(lp)) return 0;  // keep the last real size
         InterlockedExchange(&g_cw, LOWORD(lp));
         InterlockedExchange(&g_ch, HIWORD(lp));
+        InterlockedExchange(&g_resize_pending, 1);
+        return 0;
+    case WM_DPICHANGED:
+        if (!g_fullscreen) {
+            RECT *suggested = (RECT *)lp;
+            SetWindowPos(h, NULL, suggested->left, suggested->top,
+                         suggested->right - suggested->left, suggested->bottom - suggested->top,
+                         SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        LOGI("window: DPI changed to %u", HIWORD(wp));
         return 0;
     case WM_CLOSE:
         LOGI("window: close requested");
@@ -49,7 +84,13 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         input_scroll((float)pt.x, (float)pt.y, (float)GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA);
         return 0;
     }
-    case WM_KEYDOWN: case WM_SYSKEYDOWN:
+    case WM_SYSKEYDOWN:
+        if (wp == VK_RETURN && !(lp & (1u << 30))) {
+            set_fullscreen(h, !g_fullscreen);
+            return 0;
+        }
+        // fall through
+    case WM_KEYDOWN:
     case WM_KEYUP: case WM_SYSKEYUP: {
         bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) break;  // keep Alt+F4
@@ -60,7 +101,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(h, msg, wp, lp);
 }
 
-typedef struct { int w, h; } win_args;
+typedef struct { int w, h; bool fullscreen; } win_args;
 
 static DWORD WINAPI window_thread(void *p) {
     win_args *a = p;
@@ -83,6 +124,7 @@ static DWORD WINAPI window_thread(void *p) {
         g_cw = c.right; g_ch = c.bottom;
         ShowWindow(g_hwnd, SW_SHOWNORMAL);  // the first call may follow STARTUPINFO (e.g. minimized)
         ShowWindow(g_hwnd, SW_SHOWNORMAL);
+        if (a->fullscreen) set_fullscreen(g_hwnd, true);
         GetClientRect(g_hwnd, &c);
         g_cw = c.right; g_ch = c.bottom;
     }
@@ -95,9 +137,9 @@ static DWORD WINAPI window_thread(void *p) {
     return 0;
 }
 
-bool window_open(int w, int h) {
+bool window_open(int w, int h, bool fullscreen) {
     static win_args a;
-    a.w = w; a.h = h;
+    a.w = w; a.h = h; a.fullscreen = fullscreen;
     g_req_w = w; g_req_h = h;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     g_ready = CreateEventW(NULL, TRUE, FALSE, NULL);
@@ -113,3 +155,4 @@ void window_size(int *w, int *h) {
     *h = g_ch > 0 ? g_ch : g_req_h;
 }
 bool window_closed(void) { return g_closed != 0; }
+bool window_take_resize(void) { return InterlockedExchange(&g_resize_pending, 0) != 0; }
