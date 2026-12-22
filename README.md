@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/banner.webp" alt="Lightkeeper" width="100%"></p>
+
 # Project Lightkeeper
 
 A preservation project for **Destiny Rising** (NetEase, Android). The official servers shut down in
