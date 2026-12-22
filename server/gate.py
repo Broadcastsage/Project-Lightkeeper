@@ -217,6 +217,8 @@ SESSION_FLAGS_WORD = struct.unpack("<I", SESSION_FLAGS)[0]  # bit 5 (0x20) = zst
 STEP2_CONV = bytes.fromhex("5f5f9fac")
 STEP4_CONV = bytes.fromhex(os.environ.get("DRGATE_STEP4_CONV", "5f5f87ac"))
 STEP4_DATA = bytes.fromhex(os.environ.get("DRGATE_STEP4_DATA", "00000000000000000000"))
+CTL0_CONV = bytes.fromhex("1f1f87a8")
+KEEPALIVE = float(os.environ.get("DRGATE_KEEPALIVE", "1.0"))  # seconds of silence before a keepalive
 
 HS_STEPS = (b"\xff\x00", b"\x00\x01", b"\x00\x02", b"\x00\x03", b"\x00\x04")
 PUSH, ACK, ACKLIST, ACK2 = 0x51, 0x56, 0x55, 0x52
@@ -247,13 +249,22 @@ class GateSession:
         self.zc = self.zd = None  # zstd streams once the channel is compressed
         self.seed = None
         self.pending_acks = []
-        self.last_seen = time.monotonic()
+        self.last_seen = self.last_tx = time.monotonic()
 
     def log(self, msg):
         LOGF(f"[gate {self.name}] {msg}")
 
     def send_raw(self, payload):
+        self.last_tx = time.monotonic()
         self.proto.transport.sendto(self.prefix + payload, self.addr)
+
+    def keepalive(self):
+        """The client drops a link that receives nothing for a few seconds (timer at
+        libGame.so+0x3db4870: per-link last-receive time against a timeout, then a step-0000
+        probe and the disconnect). The real server is never quiet that long; when we have nothing
+        to send, repeat the ack of the last segment received."""
+        if self.rcv_nxt and time.monotonic() - self.last_tx > KEEPALIVE:
+            self.send_raw(self.seg(ACK, 0, now_ms(), self.rcv_nxt - 1))
 
     # ---- datagrams from the client ----
     def datagram(self, b):
@@ -262,6 +273,11 @@ class GateSession:
             return self.handshake(b)
         if len(b) >= 6 and b[0] & 1:  # conv bit 0: a control datagram in the handshake format
             self.log(f"control datagram {b[4:6].hex()}: {b.hex()}")
+            if b[4:6] == b"\x00\x00" and not b[0] & 0x04 and os.environ.get("DRGATE_PROBE_ECHO", "1") == "1":
+                # step 0000: sent every 5 s by the client's link timer (libGame.so+0x3db4870), the
+                # same bytes each time within a session. Echoed with bit 2 set, like the real
+                # server's own step-0000 datagram; whether the client needs the echo is unconfirmed.
+                self.send_raw(bytes([b[0] | 0x04]) + b[1:])
             return
         if len(b) >= 9 and b[4] in (0x85, 0x87):
             return self.fec_piece(b)
@@ -429,7 +445,7 @@ class GateSession:
         extra = {k: v for k, v in f.items() if k not in (1, 2, 3, 5, 6, 9, 11)}
         self.log(f"<- {eid.decode(errors='replace')}.{name}({', '.join(repr(a)[:80] for a in args)})"
                  + (f" other fields {extra}" if extra else ""))
-        handler = getattr(self, "cs_" + name, None)
+        handler = getattr(self, "cs_" + name.replace(".", "__"), None)  # "Comp.Method" -> cs_Comp__Method
         if handler:
             handler(eid, *args)
 
@@ -445,6 +461,13 @@ class GateSession:
     # ---- server-side Account (Client/Login/Account.py on the client) ----
     def cs_ReqClientRecorderUploadRate(self, eid):
         self.entity_call("RefreshClientRecorderUploadRate", 0)
+
+    def cs_AccountName__FetchNames(self, eid, sex, only_random, language):
+        """Character creation asks for suggested names (LoginManager.FetchNames). The reply is
+        Account.RefreshRandomNewName(usedNames, randomNames, registerName): randomNames is appended
+        to the male or female suggestion list, registerName (if any) pre-fills the field."""
+        names = [f"{random.choice(NAME_PARTS[0])}{random.choice(NAME_PARTS[1])}" for _ in range(10)]
+        self.entity_call("RefreshRandomNewName", [], names, "")
 
     def rpc(self, idx, body):
         name = SERVICE[idx] if idx < len(SERVICE) else f"method {idx}"
@@ -491,6 +514,13 @@ class GateSession:
         if SESSION_FLAGS_WORD & 0x20:
             self.zc, self.zd = zstd.ZstdCompressor(), zstd.ZstdDecompressor()
         self.call("connect_reply", pb_field(2, 1))  # ConnectServerReply.type = CONNECTED
+        # The real server sends one control datagram in the handshake format ~2.6 s after the handshake
+        # (after the login messages): conv | 0x04 in the first byte, step 0000, ffb968b8e4, then bytes 5-9
+        # of the step-4 data. Mirrored here; no visible effect so far (the disconnect after 5 s was
+        # the link timeout, fixed by GateSession.keepalive).
+        if os.environ.get("DRGATE_CTL0", "1") == "1":
+            self.send_raw(CTL0_CONV + b"\x00\x00" + bytes.fromhex("ffb968b8e4") + STEP4_DATA[5:10] + bytes(14))
+
         if os.environ.get("DRGATE_ENTITY"):
             self.create_player_entity()
 
@@ -510,9 +540,26 @@ class GateSession:
         body = (pb_field(1, name) + pb_field(2, self.entity_id) + pb_field(3, self.entity_guid) +
                 pb_field(4, 1) + pb_field(11, 1))  # nospace: the account lives outside any space
         self.call("area_create_entity", body)
+        if name == b"Account" and os.environ.get("DRGATE_LOGIN", "1") == "1":
+            self.account_login()
+
+    def account_login(self):
+        """Server side of the account login (experimental): Account.OnLogin(sdkUid, access_token,
+        aid), then Account.GameDBAvatarsRet(dictRoles, username) with the list of characters
+        ({roleid: {...}}; empty = none yet). LoginManager.OnAvatarDataPushed reads it."""
+        # aid is an int (AccountManager.OnServerLogin stores it with SetPropInt); a str fails the
+        # client's native argument conversion (ConvertError ... [OnLogin]).
+        self.entity_call("OnLogin", "local", "local", 1)
+        self.entity_call("GameDBAvatarsRet", {}, "local")
 
 
 _oid_counter = random.randrange(1 << 24)
+
+
+# Our own name generator for character creation suggestions.
+NAME_PARTS = (["Ash", "Brin", "Cael", "Dor", "Eri", "Fen", "Gal", "Hale", "Iro", "Jas", "Kel", "Lio",
+               "Mar", "Nyx", "Orr", "Pell", "Quin", "Ros", "Sol", "Tam", "Vex", "Wren", "Yor", "Zan"],
+              ["a", "en", "ric", "wyn", "eth", "ion", "ara", "ok", "is", "orn", "ell", "ix"])
 
 
 def object_id():
@@ -559,3 +606,4 @@ class GateUdp(asyncio.DatagramProtocol):
                     continue
                 if s.snd_buf:
                     s.flush()
+                s.keepalive()

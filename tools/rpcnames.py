@@ -5,7 +5,7 @@
 # the game: keep the output in runtime/ (server/gate.py loads runtime/rpc_names.json).
 import hashlib, json, re, sys
 dump, out = sys.argv[1], sys.argv[2]
-IDENT = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{2,79}$')
+IDENT = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$')  # dotted = Component.Method
 
 def index(name):
     b = hashlib.md5((name + '0').encode()).digest()
