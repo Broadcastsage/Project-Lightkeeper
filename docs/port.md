@@ -353,13 +353,27 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       a dict (its `dict.item` entries carry the key in `name`), 44 a list (`+0x3ee1aa0`).
       `AreaCreateEntityMsg.param` becomes the `bdict` argument of `init_from_dict`, which the
       Python side ignores. Entity properties travel in `props` (`AoiProp.props`) and are applied
-      by `+0x3012f30` before `init_from_dict`; that function switches on `oper` (0 = ignored;
-      1 turns the property into an `area_list`, 2 into an `area_map`; 3 and 4 run without errors
-      but the values do not show up yet). The schema of `PlayerAvatar` (live dict of property
+      by `+0x3012f30` before `init_from_dict`; that function switches on `oper`. The assigning
+      opers are typed: **6 int, 7 float, 8 str** (an int sent with 8 arrives as a str), 9 an
+      `area_list`, 10 an `area_map`; 0 is ignored, 1/2 also create a list/map, 3/4/11 do not
+      store the value. With typed values the player entity initialises with no errors. The schema of `PlayerAvatar` (live dict of property
       types: `charid`/`name`/`account` PStr, `uid`/`aid`/`level`/`bodyType`/`voice` PInt,
       component properties prefixed `Equip_`, `Weapon_`, ...) shows the character id is `uid`
       and the model is `charid` (a `BaseModel.Data` key; empty -> `KeyError ''` in the dress and
-      audio components). Next: the oper that assigns a value (or the path/flag fields it needs).
+      audio components).
+    - **Login step**: `LoginManager.OnUnDoneAvatarLogin` reads the list's `login_step`
+      (`UConst.AvatarLoginStep`: M1 10, M2 20, M2Done 29 = role screen, Done 30); 0 is logged as
+      unknown. The emulator stores characters as Done (the tutorial steps are not emulated).
+    - **Entering a map** (experimental, `DRGATE_SPACENO=<spaceno>`): the server calls
+      `PlayerAvatar.OnTeleportIn(spaceno, spaceid, position, direction, pitchAngle, exData)`;
+      `spaceid` must be an entity id (base64 ObjectId), `TeleportIn` itself is not an RPC.
+      The client then enters the space: it sends `update_pos_info`, `State.EnterState`,
+      `SkillLite.OnSetEnable`, `ChangePerspective`, ... A few seconds later the process
+      crashes inside a block of code the game maps and makes executable at run time from
+      obfuscated code (no readable strings), right after trying to `dlopen`
+      `libAndroidCrashHandler.so`. It looks like part of the game's protection, so per the hard
+      rules it is not analysed further; entering a map stays off by default until there is a
+      way forward that does not involve it.
 
 ## Milestones
 - **M0, Toolchain**: LLVM/clang + CMake + Ninja.

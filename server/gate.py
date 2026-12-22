@@ -472,7 +472,7 @@ class GateSession:
         # a str in the character list (LoginManager.OnAvatarDataPushed: strRoleid = v["roleid"]);
         # ten digits (Account._IsTenDigitNumber).
         roleid = random.randrange(10 ** 9, 10 ** 10)
-        avatar = dict(param, roleid=str(roleid), name=name, prefabID=prefab_id, login_step=0,
+        avatar = dict(param, roleid=str(roleid), name=name, prefabID=prefab_id, login_step=LOGIN_STEP_DONE,
                       tutorial_complete=False, first_game=True, createTime=int(time.time()))
         DB.add_avatar(avatar)
         self.entity_call("OnCreateAvatarResult", 0, roleid)
@@ -493,6 +493,12 @@ class GateSession:
                      "bodyType": avatar.get("bodyType", 0), "voice": avatar.get("voice", 0),
                      "pronoun": avatar.get("pronoun", 0), "level": 1}
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
+            spaceno = int(os.environ.get("DRGATE_SPACENO", "0"))
+            if spaceno:
+                # Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction,
+                # pitchAngle, exData, checkSpace) loads a map on the client.
+                self.entity_call(os.environ.get("DRGATE_TELEPORT", "OnTeleportIn"), spaceno, base64.b64encode(object_id()).decode(), [0.0, 0.0, 0.0], 0.0, 0.0, {},
+                                 eid=self.avatar_id)
 
     def cs_AccountName__FetchNames(self, eid, sex, only_random, language):
         """Character creation asks for suggested names (LoginManager.FetchNames). The reply is
@@ -584,7 +590,7 @@ class GateSession:
             # native area manager before init_from_dict (libGame.so+0x33d6b1b -> +0x3012f30).
             # The param field (5) only becomes the unused bdict argument of init_from_dict.
             # PropItem.oper selects the operation (switch at +0x3012fde); 0 is ignored.
-            items = b"".join(pb_field(3, pb_field(1, PROP_SET) + pb_field(2, prop_value(k)) + prop_item(v, top=False))
+            items = b"".join(pb_field(3, pb_field(1, prop_oper(v)) + pb_field(2, prop_value(k)) + prop_item(v, top=False))
                              for k, v in props.items())
             body += pb_field(6, pb_field(1, guid) + items)
         self.log(f"create {cls} {eid.decode()}")
@@ -643,7 +649,21 @@ def prop_value(v):
 PROP_LIST, PROP_DICT = 44, 45  # PropItem.oper values the client converts to list / dict
 
 
-PROP_SET = int(os.environ.get("DRGATE_PROP_OPER", "8"))  # 8 = assign the value (6 int, 7 float, 1/9 list, 2/10 map)
+# PropItem.oper that assigns an entity property (switch at libGame.so+0x3012f30), by value type:
+# 6 int, 7 float, 8 str (an int sent with 8 arrives as str), 9 area_list, 10 area_map.
+PROP_INT, PROP_FLOAT, PROP_STR, PROP_ALIST, PROP_AMAP = 6, 7, 8, 9, 10
+
+
+def prop_oper(v):
+    if isinstance(v, (bool, int)):
+        return PROP_INT
+    if isinstance(v, float):
+        return PROP_FLOAT
+    if isinstance(v, (list, tuple)):
+        return PROP_ALIST
+    if isinstance(v, dict):
+        return PROP_AMAP
+    return PROP_STR
 
 
 def prop_item(v, top=True):
@@ -660,6 +680,11 @@ def prop_item(v, top=True):
     if v is None:
         return b""
     return pb_field(3, prop_value(v))  # (top: unused for now)
+
+
+# UConst.AvatarLoginStep: M1 10, M2 20, M2Done 29 (opens the role screen), Done 30. The tutorial
+# steps are not emulated: characters start as Done.
+LOGIN_STEP_DONE = 30
 
 
 class GateDb:
@@ -682,6 +707,9 @@ class GateDb:
             a.setdefault("pub_info", {"teamLevel": 1, "region": 0, "name": a.get("name", ""),
                                       "lastOnline": int(time.time())})
             a.setdefault("region", 0)
+            # LoginManager.OnUnDoneAvatarLogin: 0 is not a step ("UnKnown AvatarLoginStep")
+            if not a.get("login_step"):
+                a["login_step"] = LOGIN_STEP_DONE
         return self.data["avatars"]
 
     def add_avatar(self, avatar):

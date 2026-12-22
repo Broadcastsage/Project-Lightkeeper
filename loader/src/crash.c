@@ -15,7 +15,15 @@ static void describe(uintptr_t a, char *out, size_t n) {
             GetModuleFileNameA(m, mod, sizeof mod);
             const char *b = strrchr(mod, '\\');
             snprintf(out, n, "%s+%#llx", b ? b + 1 : mod, (unsigned long long)(a - (uintptr_t)m));
-        } else snprintf(out, n, "%#llx", (unsigned long long)a);
+        } else {
+            // Not an ELF library or a Windows module: say which allocation it belongs to.
+            MEMORY_BASIC_INFORMATION mbi;
+            if (VirtualQuery((LPCVOID)a, &mbi, sizeof mbi))
+                snprintf(out, n, "%#llx (allocation %p+%#llx, protect %#lx, type %#lx)", (unsigned long long)a,
+                         mbi.AllocationBase, (unsigned long long)(a - (uintptr_t)mbi.AllocationBase),
+                         mbi.Protect, mbi.Type);
+            else snprintf(out, n, "%#llx", (unsigned long long)a);
+        }
         return;
     }
     uintptr_t sa = 0;

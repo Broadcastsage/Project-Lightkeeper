@@ -152,7 +152,7 @@ the 4-step handshake, the asiocore RPC (`u32 len + u16 method + protobuf`, defin
 ids = `md5(name + "0")`, msgpack arguments). The account logs in (`AllowLoginNow` ->
 `LoginSAuth` -> `OnLogin`/`GameDBAvatarsRet`), characters can be created and are saved in
 `runtime/gate_db.json`, and logging in with one creates the `PlayerAvatar` entity. Next step: its
-initial properties (`AoiProp.props`; `PropItem.oper` 6 int, 7 float, 8 str), then the space/world. The client's scripts can be read: `tools/pydump.py` dumps the
+initial properties are sent (`PropItem.oper` 6 int, 7 float, 8 str) and it initialises cleanly. Entering a map (`OnTeleportIn`) works but the process then crashes in run-time-mapped obfuscated code (docs/port.md M5 step 14). The client's scripts can be read: `tools/pydump.py` dumps the
 live code objects, `tools/opmap.py` rebuilds NetEase's opcode numbering (CPython 3.11.2) and
 `tools/pydis.py` disassembles them (docs/port.md, M5 step 12). The dump and the table are generated
 from the user's copy and stay in `runtime/`.
