@@ -23,6 +23,7 @@ int net_fd_ioctl(uintptr_t s, int req, uint64_t arg, int *flags);
 typedef struct {
     int type;
     HANDLE h;
+    HANDLE at;                         // FD_FILE: second handle for pread/pwrite, opened when first needed
     int flags;
     char *mem; size_t memlen, mempos;  // FD_MEM (synthetic files)
     char path[512];                    // Android path, for diagnostics and *at() calls
@@ -60,6 +61,11 @@ static fdent *fd_get(int fd) {
     if (fd < 0 || fd >= MAX_FDS || g_fds[fd].type == FD_FREE) { SET_ERRNO(L_EBADF); return NULL; }
     return &g_fds[fd];
 }
+enum { SHARE_ALL = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE };
+static void close_at(fdent *e) {
+    HANDLE h = InterlockedExchangePointer(&e->at, NULL);
+    if (h) CloseHandle(h);
+}
 // Copy-on-write: a dump file opened for writing is read in place; it is copied to the writable layer
 // only on the first real write (the game opens multi-GB packages O_RDWR and never writes to them).
 static bool cow_materialize(fdent *e) {
@@ -74,6 +80,7 @@ static bool cow_materialize(fdent *e) {
     CloseHandle(e->h);
     e->h = h;
     e->cow = false;
+    close_at(e);
     SetFilePointerEx(h, pos, NULL, FILE_BEGIN);
     LOGI("copy-on-write: %s copied to the writable layer", e->path);
     return true;
@@ -258,6 +265,7 @@ static SYSV int sh_close(int fd) {
     if (!e) return -1;
     if (e->type == FD_CONSOLE) return 0;
     if (e->type == FD_FILE || e->type == FD_PIPE) CloseHandle(e->h);
+    close_at(e);
     if (e->type == FD_MEM) free(e->mem);
     if (e->type == FD_EPOLL) free(e->ep);
     if (e->type == FD_SOCKET) { LOGD("close(socket fd %d)", fd); net_fd_close((uintptr_t)e->h); }
@@ -385,6 +393,34 @@ int64_t shim_fd_lseek(int fd, int64_t off, int whence) {
 static SYSV int64_t sh_lseek(int fd, int64_t off, int wh) { return shim_fd_lseek(fd, off, wh); }
 static SYSV int64_t sh_lseek64(int fd, int64_t off, int wh) { return shim_fd_lseek(fd, off, wh); }
 
+// pread and pwrite. Through the normal handle Windows would move the file position that read and write use, and let
+// threads wait for each other, so they have a second one.
+static HANDLE handle_at(fdent *e) {
+    if (e->at) return e->at;
+    DWORD access = e->cow || !(e->flags & 3) ? GENERIC_READ : (e->flags & 3) == L_O_WRONLY ? GENERIC_WRITE : GENERIC_READ | GENERIC_WRITE;
+    HANDLE h = ReOpenFile(e->h, access, SHARE_ALL, FILE_FLAG_OVERLAPPED);
+    if (h == INVALID_HANDLE_VALUE) return e->h;  // deleted while open
+    HANDLE other = InterlockedCompareExchangePointer(&e->at, h, NULL);
+    if (!other) return h;
+    CloseHandle(h);  // another thread was faster
+    return other;
+}
+static int64_t io_at(fdent *e, void *buf, size_t n, int64_t off, bool write) {
+    static SRWLOCK pos_lock = SRWLOCK_INIT;
+    if (off < 0) { SET_ERRNO(L_EINVAL); return -1; }
+    HANDLE h = handle_at(e);
+    OVERLAPPED ov = { .Offset = (DWORD)off, .OffsetHigh = (DWORD)(off >> 32), .hEvent = CreateEventW(NULL, TRUE, FALSE, NULL) };
+    DWORD len = (DWORD)(n > 0x7fffffff ? 0x7fffffff : n), done = 0;
+    LARGE_INTEGER pos = { 0 };
+    if (h == e->h) { AcquireSRWLockExclusive(&pos_lock); SetFilePointerEx(h, pos, &pos, FILE_CURRENT); }
+    BOOL ok = write ? WriteFile(h, buf, len, NULL, &ov) : ReadFile(h, buf, len, NULL, &ov);
+    if (ok || GetLastError() == ERROR_IO_PENDING) ok = GetOverlappedResult(h, &ov, &done, TRUE);
+    DWORD err = ok ? 0 : GetLastError();
+    if (h == e->h) { SetFilePointerEx(h, pos, NULL, FILE_BEGIN); ReleaseSRWLockExclusive(&pos_lock); }
+    CloseHandle(ov.hEvent);
+    if (!ok && err != ERROR_HANDLE_EOF) { SET_ERRNO(errno_from_win32(err)); return -1; }
+    return done;
+}
 static SYSV int64_t sh_pread(int fd, void *buf, size_t n, int64_t off) {
     fdent *e = fd_get(fd);
     if (!e) return -1;
@@ -394,25 +430,15 @@ static SYSV int64_t sh_pread(int fd, void *buf, size_t n, int64_t off) {
         memcpy(buf, e->mem + off, k);
         return (int64_t)k;
     }
-    OVERLAPPED ov = { 0 };
-    ov.Offset = (DWORD)off; ov.OffsetHigh = (DWORD)((uint64_t)off >> 32);
-    DWORD got = 0;
-    if (!ReadFile(e->h, buf, (DWORD)n, &got, &ov)) {
-        if (GetLastError() == ERROR_HANDLE_EOF) return 0;
-        SET_ERRNO(errno_from_win32(GetLastError()));
-        return -1;
-    }
-    return got;
+    if (e->type != FD_FILE) { SET_ERRNO(L_ESPIPE); return -1; }
+    if ((e->flags & 3) == L_O_WRONLY) { SET_ERRNO(L_EBADF); return -1; }
+    return io_at(e, buf, n, off, false);
 }
 static SYSV int64_t sh_pwrite(int fd, const void *buf, size_t n, int64_t off) {
     fdent *e = fd_get(fd);
-    if (!e || e->type != FD_FILE) { SET_ERRNO(L_EBADF); return -1; }
+    if (!e || e->type != FD_FILE || !(e->flags & 3)) { SET_ERRNO(L_EBADF); return -1; }
     if (!cow_materialize(e)) return -1;
-    OVERLAPPED ov = { 0 };
-    ov.Offset = (DWORD)off; ov.OffsetHigh = (DWORD)((uint64_t)off >> 32);
-    DWORD put = 0;
-    if (!WriteFile(e->h, buf, (DWORD)n, &put, &ov)) { SET_ERRNO(errno_from_win32(GetLastError())); return -1; }
-    return put;
+    return io_at(e, (void *)buf, n, off, true);
 }
 
 static SYSV int sh_fstat(int fd, l_stat *st) {
@@ -462,27 +488,26 @@ static SYSV int sh_truncate(const char *path, int64_t len) {
 static SYSV int sh_fsync(int fd) { fdent *e = fd_get(fd); if (e && e->type == FD_FILE) FlushFileBuffers(e->h); return e ? 0 : -1; }
 static SYSV int sh_fdatasync(int fd) { return sh_fsync(fd); }
 
-static SYSV int sh_dup3(int fd, int newfd, int flags);
+static int fd_copy(const fdent *e, int newfd) {
+    fdent *to = &g_fds[newfd];
+    *to = *e;
+    to->at = NULL;
+    if (e->type == FD_FILE || e->type == FD_PIPE)
+        DuplicateHandle(GetCurrentProcess(), e->h, GetCurrentProcess(), &to->h, 0, FALSE, DUPLICATE_SAME_ACCESS);
+    if (e->type == FD_MEM) { to->mem = malloc(e->memlen + 1); memcpy(to->mem, e->mem, e->memlen); }
+    return newfd;
+}
 static SYSV int sh_dup(int fd) {
     fdent *e = fd_get(fd);
     if (!e) return -1;
     int n = fd_alloc(e->type);
-    if (n < 0) return -1;
-    g_fds[n] = *e;
-    if (e->type == FD_FILE || e->type == FD_PIPE)
-        DuplicateHandle(GetCurrentProcess(), e->h, GetCurrentProcess(), &g_fds[n].h, 0, FALSE, DUPLICATE_SAME_ACCESS);
-    if (e->type == FD_MEM) { g_fds[n].mem = malloc(e->memlen + 1); memcpy(g_fds[n].mem, e->mem, e->memlen); }
-    return n;
+    return n < 0 ? -1 : fd_copy(e, n);
 }
 static SYSV int sh_dup3(int fd, int newfd, int flags) {
     fdent *e = fd_get(fd);
     if (!e || newfd < 0 || newfd >= MAX_FDS) { SET_ERRNO(L_EBADF); return -1; }
     if (g_fds[newfd].type != FD_FREE) sh_close(newfd);
-    g_fds[newfd] = *e;
-    if (e->type == FD_FILE || e->type == FD_PIPE)
-        DuplicateHandle(GetCurrentProcess(), e->h, GetCurrentProcess(), &g_fds[newfd].h, 0, FALSE, DUPLICATE_SAME_ACCESS);
-    if (e->type == FD_MEM) { g_fds[newfd].mem = malloc(e->memlen + 1); memcpy(g_fds[newfd].mem, e->mem, e->memlen); }
-    return newfd;
+    return fd_copy(e, newfd);
 }
 static SYSV int sh_fcntl(int fd, int cmd, uint64_t arg) {
     fdent *e = fd_get(fd);
