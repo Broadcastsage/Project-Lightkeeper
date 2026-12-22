@@ -28,11 +28,11 @@ creation and in Settings > Feedback. The meanings come from the scripts (`CUITex
   field has a place and a size, 4 the text is a hint, 8 auto-correct, 0x80 opened with
   `OpenKeyboard3`, which the scripts use on emulators other than MuMu. All fields seen so far pass
   `0 1 -1 128 -1 -1 0 0 0 <color>`.
-- `setParamInt(4, n)`, right after opening, is the maximum length: 200 for the name, 202 for the
-  feedback text. The loader counts UTF-16 units, as Android does.
+- `setParamInt(4, n)`, right after opening, is the maximum length: 200 for the name, and 202 for the
+  feedback text, two more than its own limit. The loader counts UTF-16 units, as Android does.
 - `setParamChar(9, text)` replaces the text. Fields with a counter trim a text that is too long this
-  way and show the result when it comes back through `OnTextChanged`. Not seen in the game yet:
-  these fields first wait for the word filter (`Channel.reviewWords`), which nothing answers.
+  way and show the result when it comes back through `OnTextChanged`. They need an answer from the
+  word filter (`Channel.reviewWords`) for that. Without one, they neither count nor trim.
 - The name has its own rules in the scripts: at most 14 characters ("Length limit exceeded"), and no
   letters such as "ë" or emoji ("Input contains inappropriate contents"). Emoji are also not drawn:
   `Font.CreateTextBitmap` has no handler yet.
