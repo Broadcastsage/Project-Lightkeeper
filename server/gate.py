@@ -594,6 +594,7 @@ class GateSession(prologue.Prologue):
         self.set_props(self.avatar_id, {"joinEtsData": dict.fromkeys(self.scripts, 1)})
         prefabs, places = game_table("BasePrefab/NpcPrefab"), game_table("DestinationMapData")
         pins = [p["Position"] for p in places.values() if p.get("transportSpace") == self.spaceno]
+        goods = game_table("VendorItem")
         for npc in game_table("Ets2Data/NpcEtsExportData").values():
             prefab = prefabs.get(npc["prefabID"])
             if prefab is None or npc["etsName"] not in self.scripts:
@@ -607,6 +608,8 @@ class GateSession(prologue.Prologue):
             pin = places.get(npc["mapDataID"] or prefab["Property"].get("mapDataID"), {})
             if "destinyCard" in pin.get("functionType", []):
                 choices = [(130, "RequestCardBattle"), *choices]  # Challenge to a Duel
+            if not goods:  # the other shops say that they are closed, the card shop fails (CardBattleShopUI)
+                choices = [c for c in choices if c[1] != "EnterCardShop"]
             # with showWeapon (the default) they stand as if they held a rifle; with belongEtsName and
             # entityKey the client finds them in its own copy of the level script (ParseEtsDataMgr): their
             # voice lines, the camera and how near one has to be to talk to them
