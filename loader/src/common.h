@@ -77,7 +77,7 @@ typedef struct {
 } sysv_va;
 uint64_t sysv_va_gp(sysv_va *va);
 double sysv_va_fp(sysv_va *va);
-double sysv_va_ld(sysv_va *va);  // long double (x87) converted to double
+double sysv_va_ld(sysv_va *va);  // long double converted to double
 
 // printf engine. out() receives chunks; returns total length that would have been produced.
 typedef void (*fmt_sink)(void *ctx, const char *s, size_t n);
@@ -98,6 +98,9 @@ char *vfs_synthetic(const char *android_path, size_t *len);
 // UTF-8 <-> UTF-16 helpers
 int utf8_to_w(const char *s, wchar_t *out, int out_chars);
 int w_to_utf8(const wchar_t *s, char *out, int out_bytes);
+// One character, UTF-8 <-> UTF-32, with the results of mbrtowc and wcrtomb (shim_ctype_wchar.c)
+size_t utf8_decode(uint32_t *out, const char *s, size_t n);
+size_t utf8_encode(char *s, uint32_t c);
 
 // ---- Loaded ELF libraries (used by dl*, crash handler) ----
 struct elf_lib;

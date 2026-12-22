@@ -66,8 +66,7 @@ Loader components (`loader/src`):
 Known simplifications (revisit if they cause trouble):
 - `thread_local` destructors (`__cxa_thread_atexit_impl`) are not run; signals are never delivered.
 - RELRO is not write-protected; `pread` moves the file pointer; errorcheck mutexes behave as recursive.
-- `scanf` delegates to the CRT, collecting up to 24 pointers; `%Lf` is read as double.
-- `long double` is calculated as `double`: `strtold` keeps 53 bits. On Android x86_64 it is an IEEE binary128 in an SSE register, not an x87 number.
+- `long double` is calculated as `double`: `%Lf` and `strtold` keep 53 bits. On Android x86_64 it is an IEEE binary128 in an SSE register, not an x87 number.
 
 ## M2 status: COMPLETE (2026-12-21)
 
