@@ -23,3 +23,29 @@ All 15 intervals had nonzero peaks. At 88.2 seconds the player had submitted 351
 completed 3515 and retained four. The queue never drained completely, Windows reported no
 write errors and the silent fallback was inactive. This confirms delivery to waveOut.
 Speaker output and sound quality still require a listening test.
+
+## Failed Windows submissions
+
+A rejected waveOutWrite can leave a header without WHDR_DONE. The old drain loop then waited
+indefinitely for the queue head, preventing the next mixer callback. A failed prepare also
+led to a write attempt. Mocking either failure with 20 ms buffers produced zero callbacks
+in 500 ms before the fix.
+
+The first failure now switches just that player to silent playback. The loader resets the
+device, attempts to release prepared headers, and tracks queued lengths separately so it
+can continue without reusing driver buffers. Both this path and startup without a device
+use buffer length and bytes per second to schedule refills. They do not reopen the device.
+After the warning, completion counts show mixer progress only. If the driver still owns
+buffers at destruction, the loader retains that player's storage to avoid a use-after-free.
+
+Run the isolated test on Windows from the repository root with clang on PATH.
+
+```powershell
+clang loader/tests/audio_failure.c -lwinmm -o build/audio_failure.exe
+.\build\audio_failure.exe
+```
+
+The test injects failed preparation, failed first write and failure with a preceding buffer
+in flight. It checks that the player stops submitting to Windows, releases prepared headers
+and continues callbacks at approximately the expected rate for 20 ms and 80 ms buffers.
+No audio device or game files are needed. Physical device removal remains untested.
