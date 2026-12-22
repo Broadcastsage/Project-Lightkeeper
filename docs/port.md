@@ -304,6 +304,11 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
     - `tools/pydis.py runtime/pycode_all.json runtime/opmap.json PATTERN [--file]` disassembles
       like `dis` (consts, names, locals, jumps, exception table); specialised instructions show as
       their base opcode with `*`.
+    - `tools/tables.py runtime/pycode_all.json [NAME ...]` prints the game's data tables
+      (`Client/Data/*.py`: spaces, map pins, items, weapons, quests, shops, seasons, ...) as JSON.
+      Each module passes one bytes constant to `taggeddict`; the format is described in the tool.
+      The tables name the ids and fields that the client expects from the server. The game loads
+      some of them only when it needs them. Like the dump, the output stays in `runtime/`.
     Findings so far: `AsioGateClient.connect_reply` only sets `status` (`ST_CONNECTED` when the
     type is `REPLYTYPE_CONNECTED`). `AsioGateClient` has **no Python `create_entity`**: the native
     gate client builds the entity from the classes registered with `asiocore.regist_class(name,
