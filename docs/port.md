@@ -109,7 +109,7 @@ Added in M2:
   - `socket`/`connect`/`getaddrinfo`/`gethost*` fail and are logged with the host name; address conversions work.
   - So far only `gethostbyname(127.0.0.1)` was observed. In an earlier run, a launcher script tried `GetServerTime` via `urlopen` and failed cleanly.
 - **Diagnostics**:
-  - `crash_dump_threads()`, called at the end of the run window, shows where every thread is.
+  - `crash_dump_threads()`, called at the end of the run window, shows where every thread is. It only copies registers and stack while a thread is suspended and logs after resuming it: the thread may hold the log's lock.
   - The crash handler also dumps the memory below `rsp`; that is how the `"es2"` name came out.
   - New tools: `tools/riprefs.py` (who references a global), `tools/callers.py` (who calls an address), `tools/dis.py` (annotated disassembly).
 
