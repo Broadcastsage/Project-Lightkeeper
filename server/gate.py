@@ -218,6 +218,7 @@ STEP2_CONV = bytes.fromhex("5f5f9fac")
 STEP4_CONV = bytes.fromhex(os.environ.get("DRGATE_STEP4_CONV", "5f5f87ac"))
 STEP4_DATA = bytes.fromhex(os.environ.get("DRGATE_STEP4_DATA", "00000000000000000000"))
 CTL0_CONV = bytes.fromhex("1f1f87a8")
+SERVER_ZONE = os.environ.get("DRGATE_ZONE", "UTC")  # pytz time zone name sent in AllowLoginNow
 KEEPALIVE = float(os.environ.get("DRGATE_KEEPALIVE", "1.0"))  # seconds of silence before a keepalive
 
 HS_STEPS = (b"\xff\x00", b"\x00\x01", b"\x00\x02", b"\x00\x03", b"\x00\x04")
@@ -576,9 +577,25 @@ class GateSession:
         return eid
 
     def account_login(self):
-        """Server side of the account login (experimental): Account.OnLogin(sdkUid, access_token,
-        aid), then Account.GameDBAvatarsRet(dictRoles, username) with the list of characters
-        ({roleid: {...}}; empty = none yet). LoginManager.OnAvatarDataPushed reads it."""
+        """Server side of the account login. First Account.AllowLoginNow(timestamp, zone,
+        isFullLogin): it sets the server time zone (TimeUtil.UpdateServerTimezone, a pytz name; the
+        player's components need it) and makes the client send its login (LoginSAuth with the
+        sauth from the login server, or LoginDirectly / DebugLogin), answered by login_reply."""
+        self.entity_call("AllowLoginNow", int(time.time()), SERVER_ZONE, True)
+
+    def cs_LoginSAuth(self, eid, *args):
+        self.login_reply()
+
+    def cs_LoginDirectly(self, eid, *args):
+        self.login_reply()
+
+    def cs_DebugLogin(self, eid, *args):
+        self.login_reply()
+
+    def login_reply(self):
+        """Account.OnLogin(sdkUid, access_token, aid), then Account.GameDBAvatarsRet(dictRoles,
+        username) with the characters ({roleid: {...}}; empty = none yet), read by
+        LoginManager.OnAvatarDataPushed."""
         # aid is an int (AccountManager.OnServerLogin stores it with SetPropInt); a str fails the
         # client's native argument conversion (ConvertError ... [OnLogin]).
         self.entity_call("OnLogin", "local", "local", 1)
@@ -609,6 +626,11 @@ class GateDb:
         os.replace(tmp, self.path)
 
     def avatars(self):
+        for a in self.data["avatars"].values():
+            # LoginManager.UploadLoginInfo reads pub_info["teamLevel"/"region"/"name"/"lastOnline"]
+            a.setdefault("pub_info", {"teamLevel": 1, "region": 0, "name": a.get("name", ""),
+                                      "lastOnline": int(time.time())})
+            a.setdefault("region", 0)
         return self.data["avatars"]
 
     def add_avatar(self, avatar):
