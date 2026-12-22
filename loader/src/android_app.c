@@ -294,8 +294,8 @@ int android_run(struct elf_lib *game, int seconds, int width, int height) {
     jni_init();
     void sdk_register(void);
     sdk_register();
-    register_handlers();
     register_webview(game);
+    register_handlers();
 
     g_activity = jni_new_object("com/netease/game/MessiahNativeActivity", "MessiahNativeActivity");
     g_app_context = jni_new_object("android/app/Application", "Application");
