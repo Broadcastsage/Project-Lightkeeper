@@ -409,6 +409,14 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `MainBloodNewUI.SetHpProgress` divides by `maxhp`) and `Reliquary_nowReliquaryID`
       (`DRGATE_RELIQUARY`, default 108; `NewDoubleJumpAdapterComponent` looks it up in
       `ReliquaryData`).
+    - **Current role**: `Role_roleID`, the `RoleData` key of the playable character: `"h"` plus
+      the reliquary id (`h108` for 108; the `g…` entries are trial roles). Without it the Ghost
+      menu's CHARACTERS button opened the list with `roleID ''` and failed in
+      `CharacterListUI.UpdateCurRoleReliquaryRedDot` (`TypeError 'NoneType' object is not
+      subscriptable`); with it the character screen shows Estela. Weapons still show "Loading"
+      (no inventory yet). The tables were read with `tools/tables.py` (`RoleData`,
+      `ReliquaryData`). `DRGATE_PROPS` (a JSON object) adds or replaces player properties, for
+      experiments like this one.
     - **Season**: `Season_seasonID` (`DRGATE_SEASON`, default 6, Season of Revival). Without it the
       player stays in the pre-season, whose title picture is missing (a white box; issue #27).
     - **Fresh setups**: client calls arrive by index, so the names of every `cs_*` handler are

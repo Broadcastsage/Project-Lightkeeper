@@ -503,6 +503,7 @@ class GateSession:
         """Experimental: create the player's entity (PlayerAvatar). DRGATE_AVATAR=0 turns it off."""
         if os.environ.get("DRGATE_AVATAR", "1") == "1":
             avatar = DB.avatars().get(str(roleid), {})
+            reliquary = int(os.environ.get("DRGATE_RELIQUARY", "108"))
             props = {"charid": avatar.get("prefabID", ""), "name": avatar.get("name", ""),
                      "uid": int(roleid), "aid": 1,
                      "bodyType": avatar.get("bodyType", 0), "voice": avatar.get("voice", 0),
@@ -510,10 +511,16 @@ class GateSession:
                      # MainBloodNewUI.SetHpProgress divides by maxhp
                      "hp": 100.0, "maxhp": 100.0, "shield": 100.0, "maxshield": 100.0,
                      # the playable character (ReliquaryData key); skills and jumps come from it
-                     "Reliquary_nowReliquaryID": int(os.environ.get("DRGATE_RELIQUARY", "108")),
+                     "Reliquary_nowReliquaryID": reliquary,
+                     # the current role (RoleData key "h" + reliquary; the "g" ones are trial roles).
+                     # Without it Ghost -> Characters fails in
+                     # CharacterListUI.UpdateCurRoleReliquaryRedDot (roleID '')
+                     "Role_roleID": f"h{reliquary}",
                      # current season (issue #27): without it the player stays in the pre-season,
                      # whose title picture is missing; 6 = Season of Revival, live until 2026-12-24
                      "Season_seasonID": int(os.environ.get("DRGATE_SEASON", "6"))}
+            # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
+            props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
             if spaceno:
