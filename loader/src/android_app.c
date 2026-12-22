@@ -305,6 +305,8 @@ static void clear_vulkan_fallback_marker(void) {
 int android_run(struct elf_lib *game, int seconds, int width, int height) {
     clear_vulkan_fallback_marker();
     jni_init();
+    void cclive_register(struct elf_lib *game);
+    cclive_register(game);
     void sdk_register(void);
     sdk_register();
     register_webview(game);
