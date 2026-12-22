@@ -5,8 +5,8 @@ What a new account goes through before and after creating its character, reconst
 tables (`tools/tables.py`, output in `runtime/tables/`). Times are positions in that recording.
 Quest titles are given in English as the client shows them; objectives are paraphrased.
 
-This is the reference for what the emulator has to reproduce for a fresh account. Today
-`server/gate.py` skips all of it: a new character goes straight into Haven, as
+This is the reference for what the emulator has to reproduce for a fresh account. By default
+`server/gate.py` skips all of it (`DRGATE_PROLOGUE=1` starts it, see below): a new character goes straight into Haven, as
 Wolf (`h308`) with the two starting weapons.
 
 ## Order of events
@@ -67,14 +67,55 @@ Wolf (`h308`) with the two starting weapons.
   - task group 69140291 "主线剧情/Chapter1" holds 10002, 10153, 10154, 20501, 10155, 10156 and 10157;
   - task 10000 ("角色任务/Wolf/Prologue") is Wolf's own role quest.
 
-  Which quest title belongs to which task id is still open. The titles are ids of the localisation
-  files, which no tool reads yet. A likely match: 10001 is the Resurrection → Sabikis line, and
-  10002 is "A Great Expedition".
+  Task 10001 is the quest *after* the character is created ("The City of Light", 23:00 to 32:30):
+  its steps are the viewing platform, a talk, the weapons screen, another talk, the city gate and a
+  success in the mission `M2`. It is not the library mission.
+
+## How the prologue starts
+
+The server drives it, before the character has a name or a face:
+
+1. The character list holds a character with `login_step` 10 (`UConst.AvatarLoginStep`: M1 10, M2 20,
+   M2Done 29, Done 30). `LoginManager.OnUnDoneAvatarLogin` logs in with it at once.
+2. The server creates the player with `AvatarLogin_step` 10 and `Dungeon_dgNo` 602201. The number has
+   to be there from the start: as a later change, `QuickMsgComponent` fails because there is no space.
+3. `OnTeleportIn` into space 6022 (`Story_Resurrection_v2`) with `{"dungeon": 602201}` as exData.
+   A dungeon is a space plus that entry. The client then plays the `startVideoData` of the dungeon
+   by itself: `starmap_open`, the narrated intro.
+4. The client reports `Movie.PlayVideoOver("starmap_open")` and `AvatarLogin.OnM1VideoEnd()`. The
+   server's answer is the property `AvatarLogin_isM1VideoEnd`: with it, the intro is not played again.
+5. `OpenUIFromEts("CreateRoleFastUI", 0, {})` opens the body type and voice screen. Its arrow sends
+   `AvatarLogin.SelectAvatarFeature(bodyType, voice, pronoun)` and `Apperance.OnUIClose`.
+6. The player stands in the library.
+
+The mission `M2` ("Unsheathed") is dungeon 601901 in space 6019, with the start movie
+`iec_m2_intro_new`.
+
+`DRGATE_PROLOGUE=1` does steps 1 to 6 for a new player (it needs `DungeonData` and `SpaceData` in
+`runtime/tables`). To try it without touching your characters, set `DRGATE_DB` to a new file. It is off by
+default because the mission cannot be finished yet. The order of steps 5 and 6 is ours: the
+recording shows the choice before the library, and the emulator opens the screen once the map is loaded.
+The ammunition also shows 0/0 there.
+
+## Quests
+
+- The server starts, updates and ends each step with component RPCs. For a start:
+  `Task.StartTaskNodeFromServer(taskID, nodeID, data, isRecover, firstRun)`; nodeID is a str. The client
+  answers with `Task.TryFinishTaskNode(taskID, nodeID, data)`.
+- The steps of a quest are in `Universal.UData.TaskFlowData.taskData_<id>`: `StartNodeID`,
+  `FinishNodeID` and `NodeData` (`Type`, `Param`, and the next nodes in `Output.__out__`). The client loads
+  that module when the quest starts. `tools/livetable.py` prints it from the running game.
+- The first node (`TaskActivate`) and the last one (`TaskFinishNode`) have no text. Sent to the client, the first
+  fails with KeyError `style1_type`: the server has to pass over it.
+- `DRGATE_CALLS`, a JSON list of `[method, args...]`, is sent to the player when it is in the place. In
+  Haven, `[["Task.StartTaskNodeFromServer", 10001, "8qbP8B3QPgzgzCnMDp9cKD", {}, false, true]]`
+  is accepted without errors, but the quest tracker stays empty. Probably the player's own quest data
+  (`TaskProperties`) has to list the quest as accepted.
 
 ## Open questions for the emulator
 
-- How the client starts the pre-creation part (intro, body type and voice, the library mission).
-  It may be a local flow, or one the server drives before `CreateRole`.
-- Which RPCs start and complete a quest step, and which property holds quest state.
+- What drives the objectives inside the library. It is not a `TaskData` quest; the dungeon names the level
+  script `Resurrection` (`startEvent`), and `StartEtsTaskNode` is the matching RPC.
+- The names and format of the properties that hold the player's quests.
 - How the "Unsheathed" mission is launched (the campaign screen, `combatId`, dungeon tables) and how
   the server grants its rewards ("Items acquired").

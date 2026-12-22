@@ -508,7 +508,8 @@ class GateSession:
             # 308 = Wolf, the role a new account starts with (RoleData h308 is the only initRole);
             # docs/prologue.md
             reliquary = int(os.environ.get("DRGATE_RELIQUARY", "308"))
-            props = {"charid": avatar.get("prefabID", ""), "name": avatar.get("name", ""),
+            # without a prefab (no role screen yet) the player's Audio component fails
+            props = {"charid": avatar.get("prefabID") or DEFAULT_PREFAB, "name": avatar.get("name", ""),
                      "uid": int(roleid), "aid": 1,
                      "bodyType": avatar.get("bodyType", 0), "voice": avatar.get("voice", 0),
                      "pronoun": avatar.get("pronoun", 0), "level": 1,
@@ -525,14 +526,31 @@ class GateSession:
                      "Season_seasonID": SEASON,
                      "Season_showedSeasonID": avatar.get("showedSeasonID", 0)}
             props.update(loadout(roleid, reliquary))
+            step = avatar.get("login_step", LOGIN_STEP_DONE)
+            props["AvatarLogin_step"] = step
+            if step == LOGIN_STEP_M1:  # as a later change, its listeners fail: there is no space yet
+                props["Dungeon_dgNo"] = PROLOGUE_M1
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
-            if spaceno:
+            if step == LOGIN_STEP_M1:
+                self.enter_dungeon(PROLOGUE_M1)
+            elif spaceno:
                 self.enter_space(spaceno, SPAWN, 0.0)
 
-    def enter_space(self, spaceno, position, direction):
+    def enter_dungeon(self, dungeon):
+        """Experimental: a dungeon (DungeonData) is a space plus {"dungeon": id} in exData. The client
+        plays its startVideoData by itself (VideoController.TryDungeonStartMovie)."""
+        spaceno = game_table("DungeonData").get(str(dungeon), {}).get("spaceno")
+        place = game_table("SpaceData").get(str(spaceno))
+        if place is None:
+            self.log(f"dungeon {dungeon}: DungeonData and SpaceData are missing in runtime/tables (tools/tables.py)")
+            return
+        x, y, z, yaw = place["location"][0][:4]
+        self.enter_space(spaceno, [x, y, z], yaw, {"dungeon": dungeon})
+
+    def enter_space(self, spaceno, position, direction, ex_data=None):
         """Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction, pitchAngle,
         exData, checkSpace) loads a map on the client. It also works while the player is in another
         space, or elsewhere in the same one."""
@@ -541,7 +559,7 @@ class GateSession:
             self.set_props(self.avatar_id, {"joinEtsData": {}})
             self.scripts, self.people = [], set()
         self.entity_call(os.environ.get("DRGATE_TELEPORT", "OnTeleportIn"), spaceno, self.space_id,
-                         position, direction, 0.0, {}, eid=self.avatar_id)
+                         position, direction, 0.0, ex_data or {}, eid=self.avatar_id)
 
     def show_people(self):
         """The people of a place belong to its level scripts (SpaceData, serverSpaceEvents).
@@ -591,6 +609,25 @@ class GateSession:
     def cs_Space__OnTeleportDone(self, eid, *rest):
         """The player stands in the new space, after the login too."""
         self.show_people()
+
+    def cs_AvatarLogin__OnM1VideoEnd(self, eid, *rest):
+        """The narrated intro of the first mission is over."""
+        self.set_props(self.avatar_id, {"AvatarLogin_isM1VideoEnd": True})
+
+    def cs_AvatarLogin__SelectAvatarFeature(self, eid, body_type, voice, pronoun):
+        """The arrow of the body type and voice screen (LoginManager.OnCreateBodyDone)."""
+        chosen = {"bodyType": body_type, "voice": voice, "pronoun": pronoun}
+        self.avatar.update(chosen)
+        self.avatar.setdefault("pub_info", {}).update(chosen)
+        DB.save()
+        self.set_props(self.avatar_id, chosen)
+
+    def cs_Space__OnTeleportDoneSec(self, eid, *rest):
+        if self.avatar.get("login_step") == LOGIN_STEP_M1:
+            self.entity_call("OpenUIFromEts", "CreateRoleFastUI", 0, {}, eid=self.avatar_id)
+        # DRGATE_CALLS: [[method, args...], ...] sent to the player once it is in the place, for experiments
+        for name, *args in json.loads(os.environ.get("DRGATE_CALLS") or "[]"):
+            self.entity_call(name, *args, eid=self.avatar_id)
 
     def cs_State__GetStateDataFromClient(self, eid, who, *rest):
         """The client asks for the states of an entity it has created (EntityState.RequestInitServerStateData).
@@ -864,6 +901,10 @@ SEASON = int(os.environ.get("DRGATE_SEASON", "6"))  # see GateSession.avatar_log
 # visitors come from, except for these (prefabID: degrees, 0 = north):
 NPC_YAW = {"n2100": 180.0, "n2138": 180.0}  # Radegast and Morgran: the throne faces south
 
+# DRGATE_PROLOGUE=1: new players start in the first mission instead of the role screen. Experimental:
+# nothing drives its objectives yet, so it cannot be finished (docs/prologue.md).
+PROLOGUE = os.environ.get("DRGATE_PROLOGUE", "0") == "1"
+
 # Where the player appears with DRGATE_SPACENO (x, y, z; y is up). The default is a spot on the
 # ground of space 100101.
 SPAWN = [float(v) for v in os.environ.get("DRGATE_SPAWN", "-31,6,110").split(",")]
@@ -882,8 +923,10 @@ def game_table(name):
 
 
 # UConst.AvatarLoginStep: M1 10, M2 20, M2Done 29 (opens the role screen), Done 30. The tutorial
-# steps are not emulated: characters start as M2Done.
-LOGIN_STEP_M2DONE, LOGIN_STEP_DONE = 29, 30
+# steps are not emulated: characters start as M2Done (but see PROLOGUE).
+LOGIN_STEP_M1, LOGIN_STEP_M2DONE, LOGIN_STEP_DONE = 10, 29, 30
+DEFAULT_PREFAB = "a803"  # what the role screen sends for body type 0
+PROLOGUE_M1 = 602201  # DungeonData: the first mission (docs/prologue.md)
 
 
 def new_roleid():
@@ -933,7 +976,8 @@ class GateDb:
         (body, face, hair, name). With an empty list and isFullLogin, client 1.4 asks for a
         character without a name by itself (issue #29)."""
         if not self.data["avatars"]:
-            self.add_avatar({"roleid": str(new_roleid()), "name": "", "login_step": LOGIN_STEP_M2DONE})
+            self.add_avatar({"roleid": str(new_roleid()), "name": "",
+                             "login_step": LOGIN_STEP_M1 if PROLOGUE else LOGIN_STEP_M2DONE})
 
     def add_avatar(self, avatar):
         self.data["avatars"][avatar["roleid"]] = avatar
