@@ -254,6 +254,49 @@ static void files(void) {
     CHECK(p_rmdir(P("d")) == 0 && p_rmdir(P("e")) == 0);
 }
 
+static double now_ms(void) {
+    LARGE_INTEGER t, f;
+    QueryPerformanceCounter(&t);
+    QueryPerformanceFrequency(&f);
+    return 1000.0 * t.QuadPart / f.QuadPart;
+}
+// An eventfd in two epoll sets, edge-triggered and never read, as asio does it
+static void epolls(void) {
+    enum { READABLE = 1, ADD = 1, MOD = 3 };
+    typedef struct __attribute__((packed)) { uint32_t events; uint64_t data; } event_t;
+    FN(int, epoll_create1, int);
+    FN(int, epoll_ctl, int, int, int, event_t *);
+    FN(int, epoll_wait, int, event_t *, int, int);
+    FN(int, eventfd, unsigned, int);
+    FN(int, eventfd_read, int, uint64_t *);
+    FN(int, eventfd_write, int, uint64_t);
+    FN(int, close, int);
+#define WAIT(set) p_epoll_wait(set, &got, 1, 0)
+    int a = p_epoll_create1(0), b = p_epoll_create1(0), fd = p_eventfd(0, 0);
+    event_t edge = { READABLE | 0x80000000, 7 }, level = { READABLE, 8 }, got = { 0 };
+    CHECK(!p_epoll_ctl(a, ADD, fd, &edge) && !p_epoll_ctl(b, ADD, fd, &edge) && WAIT(a) == 0 && WAIT(b) == 0);
+    for (int i = 0; i < 3; i++) {
+        int first, second, again;
+        double start;
+        do {
+            start = now_ms();
+            p_eventfd_write(fd, 1);
+            first = WAIT(a);
+            second = WAIT(b);
+            again = WAIT(a) + WAIT(b);
+        } while (now_ms() - start > 5);  // interrupted: a change may be reported again after 10 ms
+        CHECK(first == 1 && second == 1 && again == 0 && got.events == READABLE && got.data == 7);
+    }
+    CHECK(!p_epoll_ctl(a, MOD, fd, &edge) && WAIT(a) == 1);  // re-armed
+    CHECK(!p_epoll_ctl(b, MOD, fd, &level) && WAIT(b) == 1 && WAIT(b) == 1 && got.data == 8);
+    uint64_t n = 0;
+    CHECK(!p_eventfd_read(fd, &n) && n >= 3 && WAIT(a) == 0 && WAIT(b) == 0);
+    double start = now_ms();
+    CHECK(p_epoll_wait(a, &got, 1, 20) == 0 && now_ms() - start >= 20);
+    p_close(fd);
+    CHECK(WAIT(a) == 0 && !p_close(a) && !p_close(b));
+}
+
 int main(void) {
     char temp[MAX_PATH];
     GetTempPathA(sizeof temp, temp);
@@ -272,6 +315,7 @@ int main(void) {
     long_double();
     streams();
     files();
+    epolls();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed != 0;
 }
