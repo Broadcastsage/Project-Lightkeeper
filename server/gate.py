@@ -640,12 +640,14 @@ class GateSession:
             # native area manager before init_from_dict (libGame.so+0x33d6b1b -> +0x3012f30).
             # The param field (5) only becomes the unused bdict argument of init_from_dict.
             # PropItem.oper selects the operation (switch at +0x3012fde); 0 is ignored.
-            items = b"".join(pb_field(3, pb_field(1, prop_oper(v)) + pb_field(2, prop_value(k)) + prop_item(v, top=False))
-                             for k, v in props.items())
-            body += pb_field(6, pb_field(1, guid) + items)
+            body += pb_field(6, aoi_prop(guid, props))
         self.log(f"create {cls} {eid.decode()}")
         self.call("area_create_entity", body)
         return eid
+
+    def set_props(self, eid, props):
+        """Change properties of an entity the client already has; its listeners (AddPropertyNotify) run."""
+        self.call("update_aoi_props", aoi_prop(self.guids[eid], props))
 
     def account_login(self):
         """Server side of the account login. First Account.AllowLoginNow(timestamp, zone,
@@ -730,6 +732,27 @@ def prop_item(v, top=True):
     if v is None:
         return b""
     return pb_field(3, prop_value(v))  # (top: unused for now)
+
+
+def prop_field(v, name=None, element=True):
+    """A PropItem {oper, name, value or items} of an entity property. oper is prop_oper's number for
+    the property itself; the elements of a list or map (libGame.so+0x30201b0) have their own:
+    34 int, 35 float, 36 str, 37 list, 38 map. In a map, name is the key (int or str)."""
+    name = pb_field(2, prop_value(name)) if name is not None else b""
+    if v is None:  # no oper: the client skips a property like that, and an element becomes None
+        return name
+    if isinstance(v, dict):
+        value = pb_field(4, b"".join(pb_field(2, prop_field(x, k)) for k, x in v.items()))
+    elif isinstance(v, (list, tuple)):
+        value = pb_field(4, b"".join(pb_field(2, prop_field(x)) for x in v))
+    else:
+        value = pb_field(3, prop_value(v))
+    return pb_field(1, prop_oper(v) + (28 if element else 0)) + name + value
+
+
+def aoi_prop(guid, props):
+    """AoiProp {guid, props}: properties of an entity."""
+    return pb_field(1, guid) + b"".join(pb_field(3, prop_field(v, k, element=False)) for k, v in props.items())
 
 
 # Where the player appears with DRGATE_SPACENO (x, y, z; y is up). The default is a spot on the

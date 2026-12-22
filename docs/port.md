@@ -380,7 +380,10 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       by `+0x3012f30` before `init_from_dict`; that function switches on `oper`. The assigning
       opers are typed: **6 int, 7 float, 8 str** (an int sent with 8 arrives as a str), 9 an
       `area_list`, 10 an `area_map`; 0 is ignored, 1/2 also create a list/map, 3/4/11 do not
-      store the value. With typed values the player entity initialises with no errors. The schema of `PlayerAvatar` (live dict of property
+      store the value. The elements of a list or map need an oper too (`+0x30201b0`): 34 int, 35
+      float, 36 str, 37 list, 38 map. `IGateClient.update_aoi_props` (`AoiProp`) changes
+      properties later, and the client's listeners run.
+      With typed values the player entity initialises with no errors. The schema of `PlayerAvatar` (live dict of property
       types: `charid`/`name`/`account` PStr, `uid`/`aid`/`level`/`bodyType`/`voice` PInt,
       component properties prefixed `Equip_`, `Weapon_`, ...) shows the character id is `uid`
       and the model is `charid` (a `BaseModel.Data` key; empty -> `KeyError ''` in the dress and
@@ -429,12 +432,12 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       (`roleId`, `primeLevel`, `equips`, `dresses`, `level`, `exp`, `score`, ...; weapons are put
       on a role with `Backpack.PutOn(uid, roleID)`). The default weapons of a role are in
       `RoleData` (`Slot1Weapon`, `Slot2Weapon` of the trial role `g108`).
-      These properties are `PVar` maps, and the emulator cannot assign them yet. In
-      `AoiProp.props` the switch at `libGame.so+0x3012f30` sends opers 44/45 (how `prop_item`
-      encodes a dict or list) to its default case, so they assign nothing; 9 (`area_list`) and
-      10 (`area_map`) check the property's declared type and raise
-      `TypeError [entity: PlayerAvatar] [oper:10] [name: ...]`; 1/2 are accepted but nothing
-      changed on screen. Next: find which oper (or which later message) fills a `PVar` map.
+      These properties are maps of maps, which `AoiProp` carries (see the opers above). Tried with
+      two weapons in `DRGATE_PROPS`: the cards show them once `Role_roleData` has the current
+      role with `roleId`, `level`, `exp` and `equips` (slot -> weapon uid), and in the open world
+      the HUD shows both slots. The loaded bullets come from `bulletNumMask` (the client fills
+      `bulletNum` from it, `BackpackComponent._InitAllEquipData`), the reserve from `ammoNum`.
+      Open: a weapon in the character's hands, and shooting.
     - **Season**: `Season_seasonID` (`DRGATE_SEASON`, default 6, Season of Revival). Without it the
       player stays in the pre-season, whose title picture is missing (a white box; issue #27).
     - **Fast travel** (issue #34): a tap on the radar opens the map, and FAST TRAVEL on a pin calls
