@@ -72,6 +72,12 @@ From a Google Play install, which consists of several APK files, it builds the s
 `drloader` opens. It leaves `dump/internal` out. Run it again after every download or update of the
 game: it copies what changed. `--check` compares the copy with the emulator byte for byte.
 
+**After updating `dump/`** (with this tool or by hand), move or delete
+`runtime\external\files\LocalData\Patch\*.mpkinfo`. The game rewrites those patch indexes, and
+`runtime/` is the upper layer, so old copies there hide the new ones in `dump/`. An index that does
+not match its `.mpk` makes the game read its own files wrongly; the visible result is
+"Failed to acquire server info" (error 10050) on the title screen.
+
 ### 3.3 Toolchain
 
 Either install clang, CMake and Ninja system-wide, or place them like this and load them per
