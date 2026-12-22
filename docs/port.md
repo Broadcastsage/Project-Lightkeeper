@@ -355,13 +355,19 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
     - **Account login** follows the client: `AllowLoginNow(timestamp, zone, isFullLogin)` (the
       zone is a pytz name and sets the server time zone; schedule-based components fail without
       it), the client answers `LoginSAuth(...)` with the login server's token, the server replies
-      `OnLogin(sdkUid, token, aid:int)` and `GameDBAvatarsRet({roleid: info}, username)`. An empty
-      dict opens character creation; `AccountName.FetchNames(sex, onlyRandom, lang)` is answered
-      with `RefreshRandomNewName(usedNames, randomNames, registerName)` (our own generator).
+      `OnLogin(sdkUid, token, aid:int)` and `GameDBAvatarsRet({roleid: info}, username)`. A new
+      player gets an unfinished character (`login_step` M2Done), for which the client opens the
+      full role screen (body, face, hair, name). An empty dict does that only in client 1.3: with
+      isFullLogin, 1.4 asks for a character without a name by itself (`'noName': True`), and
+      without isFullLogin it opens only the name screen (issue #29).
+      `AccountName.FetchNames(sex, onlyRandom, lang)` is answered with
+      `RefreshRandomNewName(usedNames, randomNames, registerName)` (our own generator).
     - **Character creation**: `ReqCreateAvatar(prefabID, name, faceData)` ->
       `OnCreateAvatarResult(0, roleId)`; roleId is a ten-digit int in RPCs and a str in the list.
+      With isFullLogin, `faceData["uid"]` is the unfinished character to complete.
       Characters are kept in `runtime/gate_db.json`; the list entries need `pub_info`
-      (`teamLevel`, `region`, `name`, `lastOnline`) and `region`. With a character listed the
+      (`teamLevel`, `region`, `name`, `lastOnline`; for the role screen also `bodyType`, `voice`,
+      `pronoun`) and `region`. With a finished character listed the
       client calls `ReqAvatarLogin(uid)` -> `OnLoginAvatarResult(0, uid, "")`, and waits for the
       player entity: `area_create_entity` of class `PlayerAvatar`. It is created, its components
       start and it calls the server (`System.ClientKeepAlive`, `ClientPing`, privacy, QoS, ...).
@@ -380,7 +386,8 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       audio components).
     - **Login step**: `LoginManager.OnUnDoneAvatarLogin` reads the list's `login_step`
       (`UConst.AvatarLoginStep`: M1 10, M2 20, M2Done 29 = role screen, Done 30); 0 is logged as
-      unknown. The emulator stores characters as Done (the tutorial steps are not emulated).
+      unknown. The emulator does not emulate the tutorial steps: a character is M2Done until its
+      creation and Done from then on.
     - **Entering a map** (`DRGATE_SPACENO`, default 100101, the Tower; 0 = stay at the
       character list): the server calls `PlayerAvatar.OnTeleportIn(spaceno, spaceid, position,
       direction, pitchAngle, exData)`; `spaceid` must be an entity id (base64 ObjectId),
