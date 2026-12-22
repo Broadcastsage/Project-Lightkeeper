@@ -412,13 +412,13 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       happens in (`runtime/crash_alloc.bin`) for this kind of diagnosis.
     - **Player properties needed in the world**: `hp`/`maxhp`/`shield`/`maxshield` (floats;
       `MainBloodNewUI.SetHpProgress` divides by `maxhp`) and `Reliquary_nowReliquaryID`
-      (`DRGATE_RELIQUARY`, default 108; `NewDoubleJumpAdapterComponent` looks it up in
+      (`DRGATE_RELIQUARY`, default 308, Wolf; `NewDoubleJumpAdapterComponent` looks it up in
       `ReliquaryData`).
     - **Current role**: `Role_roleID`, the `RoleData` key of the playable character: `"h"` plus
-      the reliquary id (`h108` for 108; the `g…` entries are trial roles). Without it the Ghost
+      the reliquary id (`h308` for 308; the `g…` entries are trial roles). Without it the Ghost
       menu's CHARACTERS button opened the list with `roleID ''` and failed in
       `CharacterListUI.UpdateCurRoleReliquaryRedDot` (`TypeError 'NoneType' object is not
-      subscriptable`); with it the character screen shows Estela. Weapons still show "Loading"
+      subscriptable`); with it the character screen shows the role. Weapons still showed "Loading"
       (no inventory yet). The tables were read with `tools/tables.py` (`RoleData`,
       `ReliquaryData`). `DRGATE_PROPS` (a JSON object) adds or replaces player properties, for
       experiments like this one.
@@ -432,10 +432,11 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `exoticResonance`, `perkEchoLevel`) and `Role_roleData[roleId]` (`roleId`, `primeLevel`,
       `equips`, `dresses`, `level`, `exp`, `score`, ...; weapons are put on a role with
       `Backpack.PutOn(uid, roleID)`). These are map properties, which reach the client since the
-      element opers 34-38 (PR #35). `gate.loadout` gives the role the weapons of its trial version in
-      `RoleData` (`g108`: `Slot1Weapon` `aw02b03`, `Slot2Weapon` `aw16b01`; `WeaponData.energyType`
-      1 kinetic, 2 energy), or those two without the user's tables. The screen then shows Estela
-      with a pulse rifle and a machine gun at level 1, and she is listed as owned.
+      element opers 34-38 (PR #35). `gate.loadout` gives the role its own weapons in
+      `RoleData` (`h308`: `Slot1Weapon` `aw01c02`, `Slot2Weapon` `aw13c02`; `WeaponData.energyType`
+      1 kinetic, 2 energy), else those of its trial version (`g…`), or Wolf's two without the user's
+      tables. The screen then shows Wolf, the role a new account starts with (`docs/prologue.md`),
+      with an auto rifle and a grenade launcher at level 1, listed as owned.
     - **Season**: `Season_seasonID` (`DRGATE_SEASON`, default 6, Season of Revival). Without it the
       player stays in the pre-season, whose title picture is missing (a white box; issue #27). The
       season's start screen comes back after every login and travel while

@@ -6,7 +6,8 @@ tables (`tools/tables.py`, output in `runtime/tables/`). Times are positions in 
 Quest titles are given in English as the client shows them; objectives are paraphrased.
 
 This is the reference for what the emulator has to reproduce for a fresh account. Today
-`server/gate.py` skips all of it: a new character goes straight into Haven as Estela (`h108`).
+`server/gate.py` skips all of it: a new character goes straight into Haven, as
+Wolf (`h308`) with the two starting weapons.
 
 ## Order of events
 
@@ -53,7 +54,7 @@ This is the reference for what the emulator has to reproduce for a fresh account
 ## What the data tables say
 
 - **Wolf is role `h308`** (reliquary 308). It is the only `RoleData` entry with `initRole` true, so
-  it is the role a new account starts with, not Estela (`h108`), which `gate.py` uses now.
+  it is the role a new account starts with, and the default of `gate.py` (`DRGATE_RELIQUARY`).
 - Wolf starts with two broken weapons, as in the recording:
   - `aw01c02` (`energyType` 1, kinetic): the "Broken Type 301" auto rifle;
   - `aw13c02` (`energyType` 2, energy): a broken grenade launcher.

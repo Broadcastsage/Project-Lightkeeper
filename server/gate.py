@@ -505,7 +505,9 @@ class GateSession:
         """Experimental: create the player's entity (PlayerAvatar). DRGATE_AVATAR=0 turns it off."""
         if os.environ.get("DRGATE_AVATAR", "1") == "1":
             self.avatar = avatar = DB.avatars().get(str(roleid), {})
-            reliquary = int(os.environ.get("DRGATE_RELIQUARY", "108"))
+            # 308 = Wolf, the role a new account starts with (RoleData h308 is the only initRole);
+            # docs/prologue.md
+            reliquary = int(os.environ.get("DRGATE_RELIQUARY", "308"))
             props = {"charid": avatar.get("prefabID", ""), "name": avatar.get("name", ""),
                      "uid": int(roleid), "aid": 1,
                      "bodyType": avatar.get("bodyType", 0), "voice": avatar.get("voice", 0),
@@ -817,8 +819,9 @@ def aoi_prop(guid, props):
     return pb_field(1, guid) + b"".join(pb_field(3, prop_field(v, k, element=False)) for k, v in props.items())
 
 
-# The weapons of a role when the user has no RoleData table (those of 108, Estela)
-DEFAULT_WEAPONS = ["aw02b03", "aw16b01"]
+# The weapons of a role when the user has no RoleData table (those of 308, Wolf: a broken auto rifle and
+# a broken grenade launcher, as a new player starts)
+DEFAULT_WEAPONS = ["aw01c02", "aw13c02"]
 
 
 def weapon_record(uid, weapon_id, now):
@@ -835,11 +838,14 @@ def loadout(roleid, reliquary):
     """The role and its two weapons, for the character screen (Ghost -> CHARACTERS).
     Role_roleData[roleId].equips and Equip_weaponUid map a slot (UConst.EQUIP_SLOT_KINETIC "kinetic",
     EQUIP_SLOT_ENERGY "energy") to a weapon uid; Backpack_weaponData holds the weapons by uid.
-    The weapons are those of the role's trial version in RoleData ("g" + reliquary: Slot1Weapon,
-    Slot2Weapon); WeaponData's energyType says the slot (1 kinetic, 2 energy)."""
+    The weapons are the role's own in RoleData ("h" + reliquary: Slot1Weapon, Slot2Weapon), or else those
+    of its trial version ("g" + reliquary); WeaponData's energyType says the slot (1 kinetic, 2 energy)."""
     role, now = f"h{reliquary}", int(time.time())
-    trial = game_table("RoleData").get(f"g{reliquary}", {})
-    ids = [trial[k] for k in ("Slot1Weapon", "Slot2Weapon") if k in trial] or DEFAULT_WEAPONS
+    roles = game_table("RoleData")
+    ids = []
+    for key in (f"h{reliquary}", f"g{reliquary}"):
+        ids = ids or [roles.get(key, {})[k] for k in ("Slot1Weapon", "Slot2Weapon") if k in roles.get(key, {})]
+    ids = ids or DEFAULT_WEAPONS
     weapons, equips = {}, {}
     for n, weapon_id in enumerate(ids):
         energy = game_table("WeaponData").get(weapon_id, {}).get("energyType", n + 1)
