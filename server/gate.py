@@ -481,10 +481,12 @@ class GateSession:
         """Character creation (START). The reply is Account.OnCreateAvatarResult(erroCode, roleId);
         0 = UConst.CreateAvatarDefines.CREATE_AVATAR_SUCC (assumed). The character is kept in
         runtime/gate_db.json and listed by GameDBAvatarsRet at the next login."""
-        # roleId is an int in the RPC (a str fails the client's conversion; it calls str(roleId)) and
-        # a str in the character list (LoginManager.OnAvatarDataPushed: strRoleid = v["roleid"]);
-        # ten digits (Account._IsTenDigitNumber).
-        roleid = random.randrange(10 ** 9, 10 ** 10)
+        # With isFullLogin, param["uid"] is the unfinished character the creation screen was opened for
+        # (GateDb.offer_character): complete that one. Otherwise add a new one.
+        param = dict(param)
+        roleid = int(param.pop("uid", 0) or 0)
+        if DB.avatars().get(str(roleid), {}).get("login_step") != LOGIN_STEP_M2DONE:
+            roleid = new_roleid()
         avatar = dict(param, roleid=str(roleid), name=name, prefabID=prefab_id, login_step=LOGIN_STEP_DONE,
                       tutorial_complete=False, first_game=True, createTime=int(time.time()))
         DB.add_avatar(avatar)
@@ -644,11 +646,11 @@ class GateSession:
 
     def login_reply(self):
         """Account.OnLogin(sdkUid, access_token, aid), then Account.GameDBAvatarsRet(dictRoles,
-        username) with the characters ({roleid: {...}}; empty = none yet), read by
-        LoginManager.OnAvatarDataPushed."""
+        username) with the characters ({roleid: {...}}), read by LoginManager.OnAvatarDataPushed."""
         # aid is an int (AccountManager.OnServerLogin stores it with SetPropInt); a str fails the
         # client's native argument conversion (ConvertError ... [OnLogin]).
         self.entity_call("OnLogin", "local", "local", 1)
+        DB.offer_character()
         self.entity_call("GameDBAvatarsRet", DB.avatars(), "local")
 
 
@@ -716,8 +718,15 @@ def prop_item(v, top=True):
 SPAWN = [float(v) for v in os.environ.get("DRGATE_SPAWN", "-31,6,110").split(",")]
 
 # UConst.AvatarLoginStep: M1 10, M2 20, M2Done 29 (opens the role screen), Done 30. The tutorial
-# steps are not emulated: characters start as Done.
-LOGIN_STEP_DONE = 30
+# steps are not emulated: characters start as M2Done.
+LOGIN_STEP_M2DONE, LOGIN_STEP_DONE = 29, 30
+
+
+def new_roleid():
+    """roleId is an int in the RPC (a str fails the client's conversion; it calls str(roleId)) and a
+    str in the character list (LoginManager.OnAvatarDataPushed: strRoleid = v["roleid"]); ten digits
+    (Account._IsTenDigitNumber)."""
+    return random.randrange(10 ** 9, 10 ** 10)
 
 
 # The client's calls arrive by index, so every method the emulator handles must be in RPC_NAMES or
@@ -745,11 +754,22 @@ class GateDb:
             # LoginManager.UploadLoginInfo reads pub_info["teamLevel"/"region"/"name"/"lastOnline"]
             a.setdefault("pub_info", {"teamLevel": 1, "region": 0, "name": a.get("name", ""),
                                       "lastOnline": int(time.time())})
+            # OnUnDoneAvatarLogin opens the role screen with these (body type 0 or 1; the other two
+            # are what client 1.4 picks for body type 0)
+            for key, default in ("bodyType", 0), ("voice", 2), ("pronoun", 2):
+                a["pub_info"].setdefault(key, a.get(key, default))
             a.setdefault("region", 0)
             # LoginManager.OnUnDoneAvatarLogin: 0 is not a step ("UnKnown AvatarLoginStep")
             if not a.get("login_step"):
                 a["login_step"] = LOGIN_STEP_DONE
         return self.data["avatars"]
+
+    def offer_character(self):
+        """A new player gets an unfinished character: for it, the client opens the full role screen
+        (body, face, hair, name). With an empty list and isFullLogin, client 1.4 asks for a
+        character without a name by itself (issue #29)."""
+        if not self.data["avatars"]:
+            self.add_avatar({"roleid": str(new_roleid()), "name": "", "login_step": LOGIN_STEP_M2DONE})
 
     def add_avatar(self, avatar):
         self.data["avatars"][avatar["roleid"]] = avatar
