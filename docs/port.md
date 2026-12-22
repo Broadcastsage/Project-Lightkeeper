@@ -274,9 +274,35 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
           info)` (same signature as `AsioGateClient.destroy_entity`). The class naming (`Md5OrIndex`)
           and the `info` encoding (msgpack is on) are not known yet: the emulator can send a test
           entity with `DRGATE_ENTITY=<class>` (`DRGATE_ENTITY_MD5=raw|hex`). The game's Python log is
-          silent in release builds, and its bytecode uses **remapped opcodes** (the first instruction
-          is `0xb5`, not `RESUME`; caches look like CPython 3.11/3.12), so reading the scripts' logic
-          needs the opcode table rebuilt first (`tools/pycode.py --raw` dumps code objects).
+          silent in release builds, and its bytecode uses **remapped opcodes** (see step 12).
+
+12. **Reading the client's Python (opcode table).** The game embeds CPython **3.11.2** (paths in
+    the binary) with NetEase's own opcode numbers. Rebuilt in three steps, all from the user's copy:
+    - `tools/pydump.py PID runtime/pycode_all.json` dumps every live code object (~73,000 after
+      login: qualname, file, consts, names, locals, bytecode, exception table). The dump holds the
+      game's scripts in compiled form and stays in `runtime/`.
+    - `tools/opmap.py runtime/pycode_all.json dump/apk/lib/x86_64/libGame.so runtime/opmap.json
+      --py311 <any CPython 3.11>`: the frozen standard library (importlib, os, codecs, encodings,
+      ...) and the `Lib/*.py` modules are CPython's own sources, so compiling them with 3.11 and
+      pairing instruction by instruction gives the numbering (~4,000 functions, 93 opcodes, no
+      conflicts). The interpreter's `_PyOpcode_Caches`/`_PyOpcode_Deopt` arrays (found as the
+      256-byte tables that agree with it) list the 110 base opcodes and the specialised families;
+      the 16 the stdlib never uses (match, async for, except*, ...) are named from their handlers
+      in the computed-goto table `opcode_targets` (evidence in the tool). The table is generated,
+      not committed.
+    - `tools/pydis.py runtime/pycode_all.json runtime/opmap.json PATTERN [--file]` disassembles
+      like `dis` (consts, names, locals, jumps, exception table); specialised instructions show as
+      their base opcode with `*`.
+    Findings so far: `AsioGateClient.connect_reply` only sets `status` (`ST_CONNECTED` when the
+    type is `REPLYTYPE_CONNECTED`). `AsioGateClient` has **no Python `create_entity`**: the native
+    gate client builds the entity from the classes registered with `asiocore.regist_class(name,
+    cls)` (done by `AsioArea.InitClassAsioProperties` from each class's `OnEntityClassRegistered`)
+    and then calls `on_create_entity(entity)`. The account entity class is `Account`
+    (`Client/Login/Account.py`; `Init` stores `Game.PlayerAccount` and sends
+    `ReqClientRecorderUploadRate`). Sending `create_entity` with type md5 = `"Account"` or
+    `md5("Account")` creates nothing yet (`Account.Init` never runs); the native path logs
+    `[asiocore] create unregisted entity: %s` when the type is not found
+    (`libGame.so+0x33d6f3a`). How the type is keyed is the next thing to find.
 
 ## Milestones
 - **M0, Toolchain**: LLVM/clang + CMake + Ninja.
