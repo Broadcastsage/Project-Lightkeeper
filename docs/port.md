@@ -390,6 +390,15 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `MainBloodNewUI.SetHpProgress` divides by `maxhp`) and `Reliquary_nowReliquaryID`
       (`DRGATE_RELIQUARY`, default 108; `NewDoubleJumpAdapterComponent` looks it up in
       `ReliquaryData`).
+    - **Season**: `Season_seasonID` (`DRGATE_SEASON`, default 6, Season of Revival). Without it the
+      player stays in the pre-season, whose title picture is missing (a white box; issue #27).
+    - **Fresh setups**: client calls arrive by index, so the names of every `cs_*` handler are
+      registered at start-up; before, without `runtime/rpc_names.json`, `LoginSAuth` was never
+      handled and the client showed error 10050 (issue #1).
+    - **Emulator UDP on Windows**: keepalives sent to a client that has exited come back as ICMP
+      port unreachable; with the default `SIO_UDP_CONNRESET` the next receive fails and asyncio's
+      proactor stops reading the socket, so the next run hung at "Loading..." on the title
+      screen. The gate socket now has that report switched off (`gate.udp_socket`).
     - **Pings.** Entity RPCs to a component use the client-side component name: the client
       calls `System.ClientPing(ts, rtt)` and is answered with `PlayerSystem.ClientPong(ts)`
       (`PlayerSystemComponent.IsTimeOut`). Once in a space the client also sends the gate

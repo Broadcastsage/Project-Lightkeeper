@@ -23,8 +23,10 @@ import base64
 import hashlib
 import os
 import random
+import socket
 import struct
 import subprocess
+import sys
 import time
 import json
 from compression import zstd
@@ -506,7 +508,10 @@ class GateSession:
                      # MainBloodNewUI.SetHpProgress divides by maxhp
                      "hp": 100.0, "maxhp": 100.0, "shield": 100.0, "maxshield": 100.0,
                      # the playable character (ReliquaryData key); skills and jumps come from it
-                     "Reliquary_nowReliquaryID": int(os.environ.get("DRGATE_RELIQUARY", "108"))}
+                     "Reliquary_nowReliquaryID": int(os.environ.get("DRGATE_RELIQUARY", "108")),
+                     # current season (issue #27): without it the player stays in the pre-season,
+                     # whose title picture is missing; 6 = Season of Revival, live until 2026-12-24
+                     "Season_seasonID": int(os.environ.get("DRGATE_SEASON", "6"))}
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
             if spaceno:
@@ -715,6 +720,12 @@ SPAWN = [float(v) for v in os.environ.get("DRGATE_SPAWN", "-31,6,110").split(","
 LOGIN_STEP_DONE = 30
 
 
+# The client's calls arrive by index, so every method the emulator handles must be in RPC_NAMES or
+# its handler never runs (a fresh setup has no runtime/rpc_names.json; issue #1).
+RPC_NAMES.update({rpc_index(n[3:].replace("__", ".")): n[3:].replace("__", ".")
+                  for n in vars(GateSession) if n.startswith("cs_")})
+
+
 class GateDb:
     """The emulator's saved state (characters), a JSON file in runtime/."""
     def __init__(self, path):
@@ -756,6 +767,21 @@ def object_id():
     return struct.pack(">I", int(time.time())) + os.urandom(5) + _oid_counter.to_bytes(3, "big")
 
 
+def udp_socket(host, port):
+    """The gate's UDP socket. On Windows a datagram sent to a port that is no longer open (a client
+    that has exited, still getting keepalives) comes back as ICMP port unreachable; by default that
+    makes the next receive fail with WSAECONNRESET, and asyncio's proactor then stops reading the
+    socket, so the next client is never heard. SIO_UDP_CONNRESET off ignores those reports."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    if sys.platform == "win32":
+        import ctypes
+        off, ret = ctypes.c_uint32(0), ctypes.c_uint32(0)
+        ctypes.windll.ws2_32.WSAIoctl(sock.fileno(), 0x9800000C, ctypes.byref(off), 4, None, 0,
+                                      ctypes.byref(ret), None, None)  # SIO_UDP_CONNRESET
+    sock.bind((host, port))
+    return sock
+
+
 class GateUdp(asyncio.DatagramProtocol):
     def __init__(self):
         self.sessions = {}
@@ -763,6 +789,9 @@ class GateUdp(asyncio.DatagramProtocol):
     def connection_made(self, transport):
         self.transport = transport
         asyncio.get_running_loop().create_task(self.ticker())
+
+    def error_received(self, exc):
+        LOGF(f"gate UDP: {type(exc).__name__}: {exc}")
 
     def datagram_received(self, data, addr):
         if len(data) < 6:
