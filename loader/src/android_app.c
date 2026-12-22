@@ -46,6 +46,41 @@ static jobj *file_obj(const char *path) {
 #define RET_INT(v) do { jval r_ = { 0 }; r_.i = (v); return r_; } while (0)
 #define RET_BOOL(v) do { jval r_ = { 0 }; r_.z = (v); return r_; } while (0)
 
+// The announcements view has no renderer. Return a distinct handle so the native
+// failure callback can find the right listener. Never open or log the requested URL.
+#define WEBVIEW "com/netease/messiah/MessiahWebView"
+typedef SYSV void (*web_fail_fn)(void *env, jclass_s *cls, int32_t id, jobj *url);
+static web_fail_fn web_fail;
+
+H(h_web_create) {
+    static LONG next_id;
+    int id = InterlockedIncrement(&next_id);
+    LOGI("webview: create %d", id);
+    RET_INT(id);
+}
+H(h_web_config) {
+    LOGD("webview: %s on %d", m->name, a[0].i);
+    return (jval){ 0 };
+}
+H(h_web_load) {
+    LOGI("webview: offline, reporting didFailLoading for %d", a[0].i);
+    web_fail(g_jni_env, jni_class(WEBVIEW), a[0].i, a[1].l);
+    return (jval){ 0 };
+}
+
+static void register_webview(struct elf_lib *game) {
+    web_fail = (web_fail_fn)elf_sym(game, "Java_com_netease_messiah_MessiahWebView_didFailLoading");
+    if (!web_fail) {
+        LOGW("webview: didFailLoading unavailable");
+        return;
+    }
+    jni_register(WEBVIEW, "createWebView", "(Ljava/lang/String;)I", h_web_create);
+    jni_register(WEBVIEW, "setBackgroundColor", "(II)V", h_web_config);
+    jni_register(WEBVIEW, "setVisible", "(IZZ)V", h_web_config);
+    jni_register(WEBVIEW, "setJavascriptInterfaceScheme", "(ILjava/lang/String;)V", h_web_config);
+    jni_register(WEBVIEW, "loadUrl", "(ILjava/lang/String;Z)V", h_web_load);
+}
+
 H(h_getFilesDir) { RET_OBJ(file_obj(INTERNAL_DIR "/files")); }
 H(h_getCacheDir) { RET_OBJ(file_obj(INTERNAL_DIR "/cache")); }
 H(h_getDataDir) { RET_OBJ(file_obj(INTERNAL_DIR)); }
@@ -260,6 +295,7 @@ int android_run(struct elf_lib *game, int seconds, int width, int height) {
     void sdk_register(void);
     sdk_register();
     register_handlers();
+    register_webview(game);
 
     g_activity = jni_new_object("com/netease/game/MessiahNativeActivity", "MessiahNativeActivity");
     g_app_context = jni_new_object("android/app/Application", "Application");
