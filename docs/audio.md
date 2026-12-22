@@ -49,3 +49,6 @@ The test injects failed preparation, failed first write and failure with a prece
 in flight. It checks that the player stops submitting to Windows, releases prepared headers
 and continues callbacks at approximately the expected rate for 20 ms and 80 ms buffers.
 No audio device or game files are needed. Physical device removal remains untested.
+If a removed device stops completing queued buffers without reporting a submission error,
+the mixer could still stall. No callback would request the next write, so the fallback
+would never start. This behavior has not been observed on hardware.
