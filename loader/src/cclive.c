@@ -34,6 +34,7 @@ H(h_start) {
     if (g_loops == 1 && g_notify) {
         HANDLE t = CreateThread(NULL, 4 << 20, completed_thread, (void *)(intptr_t)session, 0, NULL);
         if (t) CloseHandle(t);
+        else LOGW("video: no thread to report the end from; the launcher will wait for it");
     }
     return (jval){ 0 };
 }
