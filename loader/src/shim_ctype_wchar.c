@@ -19,6 +19,9 @@ static SYSV int sh_isspace(int c) { return c == ' ' || (c >= 9 && c <= 13); }
 static SYSV int sh_isxdigit(int c) { return (c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'f'); }
 static SYSV int sh_tolower(int c) { return sh_isupper(c) ? c + 32 : c; }
 static SYSV int sh_toupper(int c) { return sh_islower(c) ? c - 32 : c; }
+// libc++'s ctype<char>::do_toupper/do_tolower call these for every character.
+static SYSV int sh_tolower_l(int c, void *l) { return sh_tolower(c); }
+static SYSV int sh_toupper_l(int c, void *l) { return sh_toupper(c); }
 static SYSV int sh_isdigit_l(int c, void *l) { return c >= '0' && c <= '9'; }
 static SYSV int sh_islower_l(int c, void *l) { return sh_islower(c); }
 static SYSV int sh_isupper_l(int c, void *l) { return sh_isupper(c); }
@@ -244,6 +247,7 @@ static SYSV uint32_t sh_towupper_l(uint32_t c, void *l) { return c < 0x10000 ? t
 const shim_entry shims_ctype_wchar[] = {
     SHIM(isalnum), SHIM(isalpha), SHIM(iscntrl), SHIM(isgraph), SHIM(islower), SHIM(isupper), SHIM(ispunct),
     SHIM(isspace), SHIM(isxdigit), SHIM(tolower), SHIM(toupper), SHIM(isdigit_l), SHIM(islower_l),
+    SHIM(tolower_l), SHIM(toupper_l),
     SHIM(isupper_l), SHIM(isxdigit_l), SHIM_AS(_ctype_, &g_ctype_ptr),
     SHIM(newlocale), SHIM(freelocale), SHIM(uselocale), SHIM(setlocale), SHIM(localeconv),
     SHIM(__ctype_get_mb_cur_max),

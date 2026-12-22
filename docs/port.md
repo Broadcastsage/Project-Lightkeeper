@@ -115,6 +115,12 @@ Added in M2:
 
 New options: `--run-seconds N` (default 30), `--no-run` (M1 behavior only).
 
+### `toupper_l` / `tolower_l` (2026-12-21)
+libc++'s `ctype<char>::do_toupper` calls `toupper_l` (`libGame.so+0x637cb1b` in client 1.0.55905540).
+It was not implemented, so it returned 0 for every character: 551 calls in a 90 s emulator run, the
+first ones during the constructors. Both functions now do the ASCII conversion that `toupper` and
+`tolower` already did. In the same run afterwards, no unimplemented import is called.
+
 ## M3 status (2026-12-21): complete, the launcher renders
 
 With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full launcher with Vulkan at ~57 fps: background, Ghost, the "Repair Game" button and the "Engine activation timed out" dialog. That dialog appears because networking is cut off (`GetServerTime` is refused); unblocking it belongs to M5. Several consecutive runs exit with code 0.
