@@ -29,6 +29,7 @@ import subprocess
 import sys
 import time
 import json
+import math
 from compression import zstd
 
 import mpack
@@ -255,6 +256,7 @@ class GateSession:
         self.rx = self.tx = None  # RC4 states once the session key is set
         self.zc = self.zd = None
         self.guids = {}  # entity id -> guid  # zstd streams once the channel is compressed
+        self.scripts, self.people = [], set()  # level scripts and characters of the place (show_people)
         self.seed = None
         self.pending_acks = []
         self.last_seen = self.last_tx = time.monotonic()
@@ -531,8 +533,48 @@ class GateSession:
         """Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction, pitchAngle,
         exData, checkSpace) loads a map on the client. It also works while the player is in another
         space, or elsewhere in the same one."""
-        self.entity_call(os.environ.get("DRGATE_TELEPORT", "OnTeleportIn"), spaceno, base64.b64encode(object_id()).decode(),
+        self.spaceno, self.space_id = spaceno, base64.b64encode(object_id()).decode()
+        if self.scripts:  # the bystanders of the old place go; the client drops the characters by itself
+            self.set_props(self.avatar_id, {"joinEtsData": {}})
+            self.scripts, self.people = [], set()
+        self.entity_call(os.environ.get("DRGATE_TELEPORT", "OnTeleportIn"), spaceno, self.space_id,
                          position, direction, 0.0, {}, eid=self.avatar_id)
+
+    def show_people(self):
+        """The people of a place belong to its level scripts (SpaceData, serverSpaceEvents).
+        Bystanders: the client creates those of every script in the player's joinEtsData by itself
+        (OfflineObjMgr, OfflineStaticNpcData). Characters (NpcEtsExportData) are entities of the
+        server; their looks, name and icon come from NpcPrefab."""
+        self.scripts = game_table("SpaceData").get(str(self.spaceno), {}).get("serverSpaceEvents", [])
+        if not self.scripts:
+            return
+        self.set_props(self.avatar_id, {"joinEtsData": dict.fromkeys(self.scripts, 1)})
+        prefabs = game_table("BasePrefab/NpcPrefab")
+        pins = [p["Position"] for p in game_table("DestinationMapData").values() if p.get("transportSpace") == self.spaceno]
+        for npc in game_table("Ets2Data/NpcEtsExportData").values():
+            prefab = prefabs.get(npc["prefabID"])
+            if prefab is None or npc["etsName"] not in self.scripts:
+                continue
+            x, y, z = npc["position"]
+            yaw = NPC_YAW.get(npc["prefabID"])
+            if yaw is None:  # towards the nearest pin
+                to = min(pins, key=lambda p: math.dist((x, z), (p[0], p[2])), default=(x, y, z + 1))
+                yaw = math.degrees(math.atan2(to[0] - x, to[2] - z))
+            # with showWeapon (the default) they stand as if they held a rifle
+            self.people.add(self.create_in_space("Npc", dict(
+                prefab["Property"], prefabID=npc["prefabID"], rotation=[0.0, yaw, 0.0], showWeapon=False,
+                idleAnim=prefab["Conf"]["loopAnim"]), (x, y, z)))
+
+    def create_in_space(self, cls, props, position):
+        """Create an entity of class cls in the place the player is in."""
+        eid = base64.b64encode(object_id())
+        guid = self.guids[eid] = random.randrange(1, 1 << 62)
+        xyz = b"".join(struct.pack("<Bf", i << 3 | 5, v) for i, v in enumerate(position, 1))
+        place = pb_field(2, pb_field(1, guid) + pb_field(4, xyz))  # AoiProp.pos: PositionInfo {guid, pos}
+        # type 0 = CT_ENTITY, an entity of the space spaceid (field 12)
+        self.call("area_create_entity", pb_field(1, cls.encode()) + pb_field(2, eid) + pb_field(3, guid) + pb_field(4, 0) +
+                  pb_field(6, aoi_prop(guid, props) + place) + pb_field(12, self.space_id.encode()))
+        return eid
 
     # ---- server-side PlayerAvatar ----
     def cs_Map__InteractPin(self, eid, pin, *rest):
@@ -542,6 +584,17 @@ class GateSession:
             self.enter_space(to["transportSpace"], to.get("transportPosition", to["Position"])[:3], to.get("transportYaw", 0.0))
         else:
             self.log(f"fast travel to {pin}: no such place in runtime/tables/DestinationMapData.json (tools/tables.py)")
+
+    def cs_Space__OnTeleportDone(self, eid, *rest):
+        """The player stands in the new space, after the login too."""
+        self.show_people()
+
+    def cs_State__GetStateDataFromClient(self, eid, who, *rest):
+        """The client asks for the states of an entity it has created (EntityState.RequestInitServerStateData).
+        The characters of a place are in the state Interact: only there idleAnim and showWeapon apply."""
+        if who.encode() in self.people:
+            self.entity_call("State.SyncStateData", eid.decode(), {"activeStateKeys": ["LowerIdle", "Interact"], "activeStateParams": {},
+                                                                  "suspendStateKeys": [], "suspendStateParams": {}}, eid=who.encode())
 
     def cs_Season__SetShowedSeason(self, eid, *rest):
         """The start screen of the season has opened (SeasonS4Component.PopSeasonHud). It comes back
@@ -764,6 +817,10 @@ def aoi_prop(guid, props):
 
 
 SEASON = int(os.environ.get("DRGATE_SEASON", "6"))  # see GateSession.avatar_login
+
+# No table of the client says where a character looks. They look at the nearest fast travel pin, where
+# visitors come from, except for these (prefabID: degrees, 0 = north):
+NPC_YAW = {"n2100": 180.0, "n2138": 180.0}  # Radegast and Morgran: the throne faces south
 
 # Where the player appears with DRGATE_SPACENO (x, y, z; y is up). The default is a spot on the
 # ground of space 100101.

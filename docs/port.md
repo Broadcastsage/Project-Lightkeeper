@@ -449,6 +449,20 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `OnTeleportIn` to the pin's `transportSpace` and position, which works from any place to any
       other. It reads them from the user's own table (step 12); without it the button does nothing:
       `tools/tables.py runtime/pycode_all.json DestinationMapData --out runtime/tables`.
+    - **The people of a place** (issue #36) belong to its level scripts, `serverSpaceEvents` in the
+      table `SpaceData`. Bystanders (`OfflineStaticNpcData`) and sounds are made by the client
+      itself, for every script in the player's map property `joinEtsData` ({script: 1};
+      `OfflineObjMgr.CreateStaticEntity`). Characters (`Ets2Data/NpcEtsExportData`) are entities of
+      the server: `area_create_entity` with class `Npc`, type `CT_ENTITY`, a position and the
+      `spaceid` of the last `OnTeleportIn`, sent after `Space.OnTeleportDone`. Their looks, name and
+      icon are the `Property` of `BasePrefab/NpcPrefab`; without `charid` the client raises
+      `KeyError ''`. `rotation` is [0, degrees, 0], 0 = north. No table says where they look. The
+      client drops them at the next travel.
+      About a second later the client asks for their states (`State.GetStateDataFromClient(id)`).
+      The answer is `State.SyncStateData(player id, state data)` on the character. In the state
+      `Interact`, `showWeapon` and `idleAnim` apply; without it they stand as if they held a rifle.
+      The emulator needs these tables in `runtime/tables`: `DestinationMapData SpaceData
+      BasePrefab/NpcPrefab Ets2Data/NpcEtsExportData`. A dump made in Haven has all four.
     - **Fresh setups**: client calls arrive by index, so the names of every `cs_*` handler are
       registered at start-up; before, without `runtime/rpc_names.json`, `LoginSAuth` was never
       handled and the client showed error 10050 (issue #1).
