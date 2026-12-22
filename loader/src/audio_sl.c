@@ -48,6 +48,9 @@ struct sl_obj {
     void *cb_ctx;
     uint32_t bytes_per_sec;
     uint64_t played_bytes;
+    // Debug counters under lock. Never retain samples for diagnostics.
+    bool pcm16;
+    unsigned submitted, completed, empty, peak, write_errors;
 };
 
 static bool iid_is(const void *iid, const sl_guid *g) { return iid && !memcmp(iid, g, sizeof *g); }
@@ -65,6 +68,11 @@ static void player_drain(sl_obj *o, bool callbacks) {
         h->dwFlags = 0;
         o->head = (o->head + 1) % NBUF;
         o->count--;
+        if (callbacks && !o->mute_cb && g_log_level >= LOG_DEBUG) {
+            o->completed++;
+            // The refill callback may enqueue immediately. This alone does not prove a glitch.
+            if (!o->count && o->play_state == 3) o->empty++;
+        }
         bq_callback cb = o->cb;
         void *ctx = o->cb_ctx;
         LeaveCriticalSection(&o->lock);
@@ -73,6 +81,7 @@ static void player_drain(sl_obj *o, bool callbacks) {
 }
 static DWORD WINAPI player_thread(void *p) {
     sl_obj *o = p;
+    ULONGLONG next_report = GetTickCount64() + 5000;
     while (!o->quit) {
         if (o->wo) WaitForSingleObject(o->ev, 50);
         else {  // no audio device: consume buffers in real time so the game's mixer keeps running
@@ -82,6 +91,17 @@ static DWORD WINAPI player_thread(void *p) {
             LeaveCriticalSection(&o->lock);
         }
         player_drain(o, true);
+        if (g_log_level >= LOG_DEBUG && GetTickCount64() >= next_report) {
+            EnterCriticalSection(&o->lock);
+            unsigned submitted = o->submitted, completed = o->completed, empty = o->empty;
+            unsigned errors = o->write_errors, peak = o->peak;
+            int queued = o->count;
+            o->peak = 0;
+            LeaveCriticalSection(&o->lock);
+            LOGD("audio stats: player=%p submitted=%u completed=%u queued=%d empty=%u errors=%u peak16=%d",
+                 (void *)o, submitted, completed, queued, empty, errors, o->pcm16 ? (int)peak : -1);
+            next_report = GetTickCount64() + 5000;
+        }
     }
     return 0;
 }
@@ -131,12 +151,23 @@ static SYSV SLresult bq_Enqueue(void *self, const void *buf, uint32_t size) {
         o->cap[i] = size;
     }
     memcpy(h->lpData, buf, size);  // the game may reuse its buffer once the callback fires; copy now
+    if (g_log_level >= LOG_DEBUG) {
+        o->submitted++;
+        if (o->pcm16) {
+            const int16_t *samples = (const int16_t *)h->lpData;
+            for (size_t j = 0; j < size / sizeof *samples; j++) {
+                unsigned magnitude = (unsigned)abs((int)samples[j]);
+                if (magnitude > o->peak) o->peak = magnitude;
+            }
+        }
+    }
     h->dwBufferLength = size;
     h->dwFlags = 0;
     o->count++;
     if (o->wo) {
-        waveOutPrepareHeader(o->wo, h, sizeof *h);
-        waveOutWrite(o->wo, h, sizeof *h);
+        MMRESULT prepared = waveOutPrepareHeader(o->wo, h, sizeof *h);
+        MMRESULT written = waveOutWrite(o->wo, h, sizeof *h);
+        if (prepared || written) o->write_errors++;
     }
     LeaveCriticalSection(&o->lock);
     return SL_OK;
@@ -232,6 +263,7 @@ static SYSV SLresult eng_CreateAudioPlayer(void *self, void **out, const sl_data
     wf.nBlockAlign = (WORD)(channels * bits / 8);
     wf.nAvgBytesPerSec = rate * wf.nBlockAlign;
     o->bytes_per_sec = wf.nAvgBytesPerSec;
+    o->pcm16 = bits == 16 && !is_float;
     o->ev = CreateEventW(NULL, FALSE, FALSE, NULL);
     MMRESULT r = waveOutOpen(&o->wo, WAVE_MAPPER, &wf, (DWORD_PTR)o->ev, 0, CALLBACK_EVENT);
     if (r != MMSYSERR_NOERROR) {
