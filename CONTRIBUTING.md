@@ -72,6 +72,9 @@ From a Google Play install, which consists of several APK files, it builds the s
 `drloader` opens. It leaves `dump/internal` out. Run it again after every download or update of the
 game: it copies what changed. `--check` compares the copy with the emulator byte for byte.
 
+`py -3.14 -I tools\packs.py` then lists the optional packs (voices, languages, skins, ...) that your copy
+lacks. It only reads the game's own lists and downloads nothing.
+
 ### 3.3 Toolchain
 
 Either install clang, CMake and Ninja system-wide, or place them like this and load them per
@@ -145,7 +148,7 @@ Useful options: `--log-level 3|4`, `--trace-fs`, `--trace-vk`, `--tap SEC,X,Y`,
 | `loader/src/window.c`, `input.c`, `vulkan.c`, `audio_sl.c` | Window, mouse/keyboard, graphics, audio |
 | `server/drserver.py` | HTTP/TLS services and login |
 | `server/gate.py` | The game server ("gate"); currently owned by the maintainer, see below |
-| `tools/` | Copying the game out of MuMu Player (`mumudump.py`). Analysis scripts: disassembly (`dis2.py`), cross-references (`xref.py`, `callers.py`), dex strings (`dexstr.py`), read-only memory search (`memgrep.py`, `pycode.py`) |
+| `tools/` | Copying the game out of MuMu Player (`mumudump.py`), listing missing packs (`packs.py`). Analysis scripts: disassembly (`dis2.py`), cross-references (`xref.py`, `callers.py`), dex strings (`dexstr.py`), read-only memory search (`memgrep.py`, `pycode.py`) |
 | `docs/` | Notes. Every finding goes here |
 
 ## 6. Open tasks you can pick
