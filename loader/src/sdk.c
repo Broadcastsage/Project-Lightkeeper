@@ -119,6 +119,14 @@ static DWORD WINAPI orbit_task(void *arg) {
     jni_cb_finish on_file = (jni_cb_finish)elf_sym(g_game, "Java_com_netease_messiah_Channel_NativeOnDownloadFinish");
     jni_cb_str on_json = (jni_cb_str)elf_sym(g_game, "Java_com_netease_messiah_Channel_NativeOnDownloadFinishJson");
     const char *files = strstr(req, "\"downfile\"");
+    if (!files) {
+        // The in-game download centre ("type": "patch") sends "downlist" instead: a list of archives that only
+        // NetEase's CDN has. Told that the job is finished, the game finds them missing and asks again at once,
+        // 100 to 300 times a second. Leave the request open, like a download that is still waiting.
+        LOGW("sdk: orbit: resource packs cannot be downloaded offline; request left open");
+        free(req);
+        return 0;
+    }
     int total = 0, ok = 0;
     long long total_bytes = 0;
     for (const char *p = files ? strchr(files, '[') : NULL; p && (p = strchr(p, '{')); ) {
