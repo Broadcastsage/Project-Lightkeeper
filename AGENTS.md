@@ -104,15 +104,17 @@ first frame with no aborts) and one run with the emulator.
   work happens in the emulator; the loader only redirects.
 - Prefer small, focused commits with clear messages. Do not commit generated output.
 
-## Current frontier (see docs/port.md, M5 steps 10-13)
+## Current frontier (see docs/port.md, M5 steps 10-14)
 
 The game reaches the title screen, logs in against the emulator and connects to the game server
 ("gate") emulated in `server/gate.py`: NetEase's KCP variant over UDP (redirected by `shim_net.c`),
 the 4-step handshake, the asiocore RPC (`u32 len + u16 method + protobuf`, definitions printed by
 `tools/protodesc.py`), the RSA session key (the client uses the emulator's key through
 `loader/src/gate_key.c`) and RC4; the zstd-compressed channel, the account entity (`area_create_entity`) and entity RPCs (method
-ids = `md5(name + "0")`, msgpack arguments). Next step: the server's login replies to `Account`
-(`OnLogin`, `GameDBAvatarsRet`, avatar creation and selection). The client's scripts can be read: `tools/pydump.py` dumps the
+ids = `md5(name + "0")`, msgpack arguments). The account logs in (`AllowLoginNow` ->
+`LoginSAuth` -> `OnLogin`/`GameDBAvatarsRet`), characters can be created and are saved in
+`runtime/gate_db.json`, and logging in with one creates the `PlayerAvatar` entity. Next step: its
+initial properties (`AoiProp.props`; which `PropItem.oper` assigns a value), then the space/world. The client's scripts can be read: `tools/pydump.py` dumps the
 live code objects, `tools/opmap.py` rebuilds NetEase's opcode numbering (CPython 3.11.2) and
 `tools/pydis.py` disassembles them (docs/port.md, M5 step 12). The dump and the table are generated
 from the user's copy and stay in `runtime/`.
