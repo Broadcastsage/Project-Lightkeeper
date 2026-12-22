@@ -81,3 +81,5 @@ typedef struct elf_lib {
 elf_lib *elf_load(const char *path);
 // Runs DT_INIT and DT_INIT_ARRAY.
 void elf_run_init(elf_lib *l);
+// Rewrites bionic TLS accesses (fs:[0x28], fs:[0]) in a code range; see elf.c.
+void elf_patch_fs_range(uint8_t *start, uint8_t *stop, size_t *n_canary, size_t *n_self);

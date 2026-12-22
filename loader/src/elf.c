@@ -145,19 +145,22 @@ static bool apply_rela(elf_lib *l, const Elf64_Rela *r, size_t n, uintptr_t *cac
 //   mov reg, fs:[0x28]  (stack canary)  -> mov reg, gs:[0x28]  (NT_TIB.ArbitraryUserPointer, free per-thread slot)
 //   op  reg, fs:[0]     (TLS self ptr)  -> op  reg, gs:[0x30]  (NT_TIB.Self, unique per thread)
 // The byte patterns were checked against a full disassembly (tools/fsscan.py): exact match.
-static void patch_fs(elf_lib *l) {
-    uint8_t *p = (uint8_t *)l->text_start, *end = (uint8_t *)l->text_end - 9;
+void elf_patch_fs_range(uint8_t *start, uint8_t *stop, size_t *n_canary, size_t *n_self) {
+    uint8_t *p = start, *end = stop - 9;
     for (; p <= end; p++) {
         if (p[0] != 0x64 || (p[1] != 0x48 && p[1] != 0x4c)) continue;
         uint8_t op = p[2], modrm = p[3];
         if ((modrm & 0xC7) != 0x04 || p[4] != 0x25) continue;   // mod=00 rm=100 + SIB disp32 (absolute)
         uint32_t disp; memcpy(&disp, p + 5, 4);
-        if (op == 0x8b && disp == 0x28) { p[0] = 0x65; l->n_fs_canary++; p += 8; }
+        if (op == 0x8b && disp == 0x28) { p[0] = 0x65; (*n_canary)++; p += 8; }
         else if ((op == 0x8b || op == 0x3b) && disp == 0) {
-            p[0] = 0x65; disp = 0x30; memcpy(p + 5, &disp, 4); l->n_fs_self++; p += 8;
-            LOGD("%s: fs:[0] -> gs:[0x30] at +%#llx", l->name, (unsigned long long)(p - 8 - l->base));
+            p[0] = 0x65; disp = 0x30; memcpy(p + 5, &disp, 4); (*n_self)++; p += 8;
         }
     }
+}
+
+static void patch_fs(elf_lib *l) {
+    elf_patch_fs_range((uint8_t *)l->text_start, (uint8_t *)l->text_end, &l->n_fs_canary, &l->n_fs_self);
 }
 
 static void build_exports(elf_lib *l) {

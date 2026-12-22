@@ -1,5 +1,6 @@
 // malloc family, mem* functions and mmap/mprotect.
 #include "common.h"
+#include "elf.h"
 #include <windows.h>
 #include <stdlib.h>
 
@@ -160,6 +161,18 @@ static SYSV int sh_munmap(void *addr, size_t len) {
 
 static SYSV int sh_mprotect(void *addr, size_t len, int prot) {
     DWORD old;
+    // Code that the game maps itself (it loads some libraries with its own loader) gets the same TLS
+    // rewrite as the libraries we load: bionic reads the stack canary from fs:[0x28].
+    if ((prot & L_PROT_EXEC) && !elf_find_by_addr((uintptr_t)addr)) {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (VirtualQuery(addr, &mbi, sizeof mbi) && mbi.State == MEM_COMMIT &&
+            VirtualProtect(addr, len, PAGE_READWRITE, &old)) {
+            size_t canary = 0, self = 0;
+            elf_patch_fs_range(addr, (uint8_t *)addr + len, &canary, &self);
+            if (canary || self)
+                LOGI("mprotect(%p, %zu, exec): run-time code, fs patches: canary %zu, self %zu", addr, len, canary, self);
+        }
+    }
     if (!VirtualProtect(addr, len, prot_to_win(prot), &old)) {
         // Decommitted range being re-enabled
         if (VirtualAlloc(addr, len, MEM_COMMIT, prot_to_win(prot))) return 0;

@@ -6,6 +6,28 @@
 
 void stub_report(void);
 
+int g_crash_dump_alloc;  // --crash-dump-alloc
+
+// Writes the private allocation that holds `a` (code made at run time) to runtime\crash_alloc.bin.
+static void dump_allocation(uintptr_t a) {
+    MEMORY_BASIC_INFORMATION mbi;
+    if (!VirtualQuery((LPCVOID)a, &mbi, sizeof mbi) || mbi.Type != MEM_PRIVATE) return;
+    uint8_t *base = mbi.AllocationBase, *p = base;
+    char path[1100];
+    snprintf(path, sizeof path, "%s\\crash_alloc.bin", g_opt.data_root);
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    size_t total = 0;
+    while (VirtualQuery(p, &mbi, sizeof mbi) && mbi.AllocationBase == base) {
+        if (mbi.State == MEM_COMMIT && !(mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD))) fwrite(p, 1, mbi.RegionSize, f);
+        else { static const uint8_t z[4096]; for (size_t i = 0; i < mbi.RegionSize; i += sizeof z) fwrite(z, 1, sizeof z, f); }
+        total += mbi.RegionSize;
+        p += mbi.RegionSize;
+    }
+    fclose(f);
+    log_msg(LOG_ERR, "crash", "  wrote allocation %p (%zu bytes) to %s", base, total, path);
+}
+
 static void describe(uintptr_t a, char *out, size_t n) {
     elf_lib *l = elf_find_by_addr(a);
     if (!l) {
@@ -184,6 +206,7 @@ static LONG CALLBACK veh(EXCEPTION_POINTERS *ep) {
     char d[512];
     describe(c->Rip, d, sizeof d);
     log_msg(LOG_ERR, "crash", "==== exception %#lx at %s (thread %lu)", code, d, GetCurrentThreadId());
+    if (g_crash_dump_alloc && !elf_find_by_addr(c->Rip)) dump_allocation(c->Rip);
     if (code == EXCEPTION_ACCESS_VIOLATION)
         log_msg(LOG_ERR, "crash", "  %s address %#llx", ep->ExceptionRecord->ExceptionInformation[0] == 0 ? "read" :
                 ep->ExceptionRecord->ExceptionInformation[0] == 1 ? "write" : "execute",

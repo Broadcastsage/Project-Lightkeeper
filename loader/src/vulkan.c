@@ -245,6 +245,9 @@ static SYSV VkResult vk_CreateInstance_track(const VkInstanceCreateInfo *ci, con
 
 // ---- frame capture (--capture-frame N): copies swapchain image N to <data_root>\frame_N.bmp ----
 int g_vk_capture_frame;  // 0 = off
+// --capture-at SEC (repeatable): capture the first frame presented after SEC seconds of run time.
+double g_vk_capture_at[8];
+int g_vk_capture_at_n;
 static struct { VkQueue q; uint32_t family; } g_queues[16];
 static int g_nqueues;
 static struct { VkSwapchainKHR sc; VkFormat fmt; VkExtent2D ext; uint32_t n; VkImage img[16]; } g_sc;
@@ -380,9 +383,21 @@ static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
     if (!real) real = (PFN_vkQueuePresentKHR)p_gdpa(g_dev, "vkQueuePresentKHR");
     long n = InterlockedIncrement(&g_presents);
     if (n == 1) LOGI("vulkan: first frame presented");
-    if (n == 60 || n == 600 || n == 3600) LOGI("vulkan: %ld frames presented", n);
+    if (n == 60 || n == 600 || n % 1800 == 0) LOGI("vulkan: %ld frames presented", n);
     if (g_vk_capture_frame && n == g_vk_capture_frame && pi->swapchainCount && pi->pSwapchains[0] == g_sc.sc)
         capture(q, pi->pImageIndices[0], (int)n);
+    if (g_vk_capture_at_n && pi->swapchainCount && pi->pSwapchains[0] == g_sc.sc) {
+        static ULONGLONG t0;
+        if (!t0) t0 = GetTickCount64();
+        double t = (double)(GetTickCount64() - t0) / 1000.0;
+        for (int i = 0; i < g_vk_capture_at_n; i++)
+            if (g_vk_capture_at[i] > 0 && t >= g_vk_capture_at[i]) {
+                LOGI("vulkan: capture at %.0f s (run time %.1f s) is frame %ld", g_vk_capture_at[i], t, n);
+                g_vk_capture_at[i] = 0;
+                capture(q, pi->pImageIndices[0], (int)n);
+                break;
+            }
+    }
     return real(q, pi);
 }
 

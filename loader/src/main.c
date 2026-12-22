@@ -51,6 +51,11 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--trace-fs")) g_opt.trace_fs = true;
         else if (!strcmp(argv[i], "--no-init")) run_init = false;
         else if (!strcmp(argv[i], "--no-run")) run_app = false;
+        else if (!strcmp(argv[i], "--capture-at") && i + 1 < argc) {
+            extern double g_vk_capture_at[8]; extern int g_vk_capture_at_n;
+            if (g_vk_capture_at_n < 8) g_vk_capture_at[g_vk_capture_at_n++] = atof(argv[++i]); else i++;
+        }
+        else if (!strcmp(argv[i], "--crash-dump-alloc")) { extern int g_crash_dump_alloc; g_crash_dump_alloc = 1; }
         else if (!strcmp(argv[i], "--capture-frame") && i + 1 < argc) { extern int g_vk_capture_frame; g_vk_capture_frame = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--vk-layers")) { extern bool g_vk_keep_layers; g_vk_keep_layers = true; }
         else if (!strcmp(argv[i], "--trace-vk")) { extern unsigned char g_vk_trace; g_vk_trace = 1; }
