@@ -185,7 +185,73 @@ static void streams(void) {
     CHECK(p_fscanf(f, "%lf", &x) == 1 && x == 1.5 && p_getc(f) == 'e' && p_getc(f) == '+' && p_getc(f) == 'x');
     CHECK(p_fscanf(f, "%lf", &x) == -1);
     p_fclose(f);
+    f = p_fopen(path, "a");
+    CHECK(p_ftell(f) == 45);  // the size, before anything is written
+    p_fclose(f);
     p_unlink(path);
+}
+
+static void files(void) {
+    enum { WRONLY = 1, RDWR = 2, CREAT = 0x40, TRUNC = 0x200, DIRECTORY = 0x10000 };
+    FN(int, open, const char *, int, int);
+    FN(int, close, int);
+    FN(int64_t, read, int, void *, size_t);
+    FN(int64_t, write, int, const void *, size_t);
+    FN(int64_t, pread, int, void *, size_t, int64_t);
+    FN(int64_t, pwrite, int, const void *, size_t, int64_t);
+    FN(int64_t, lseek, int, int64_t, int);
+    FN(int, dup, int);
+    FN(int, ftruncate, int, int64_t);
+    FN(int, posix_fallocate, int, int64_t, int64_t);
+    FN(int, mkdir, const char *, uint32_t);
+    FN(int, rmdir, const char *);
+    FN(int, unlink, const char *);
+    FN(int, rename, const char *, const char *);
+#define P(name) "/data/user/0/com.netease.g108na/libc_test_" name
+#define FAILS(call, error) (ERRNO = 0, (call) == -1 && ERRNO == (error))
+    char b[20] = "";
+    int f = p_open(P("a"), RDWR | CREAT | TRUNC, 0644);
+    CHECK(p_write(f, "0123456789", 10) == 10 && p_lseek(f, 3, 0) == 3);
+    CHECK(p_pread(f, b, 2, 7) == 2 && !memcmp(b, "78", 2) && p_lseek(f, 0, 1) == 3);
+    CHECK(p_pwrite(f, "AB", 2, 1) == 2 && p_read(f, b, 3) == 3 && !memcmp(b, "345", 3));
+    CHECK(p_pread(f, b, 9, 0) == 9 && !memcmp(b, "0AB345678", 9));
+    CHECK(p_pread(f, b, 5, 100) == 0 && FAILS(p_pread(f, b, 1, -1), L_EINVAL));
+    int g = p_dup(f);
+    CHECK(p_pread(g, b, 1, 1) == 1 && b[0] == 'A' && p_close(f) == 0 && p_pread(g, b, 1, 2) == 1 && b[0] == 'B');
+    CHECK(p_posix_fallocate(g, 0, 5) == 0 && p_lseek(g, 0, 2) == 10);
+    CHECK(p_posix_fallocate(g, 90, 10) == 0 && p_lseek(g, 0, 2) == 100);
+    CHECK(FAILS(p_lseek(g, 0, 9), L_EINVAL));
+
+    f = p_open(P("b"), WRONLY | CREAT | TRUNC, 0644);
+    CHECK(p_write(f, "new", 3) == 3 && FAILS(p_read(f, b, 1), L_EBADF) && FAILS(p_pread(f, b, 1, 0), L_EBADF));
+    p_close(f);
+    f = p_open(P("b"), 0, 0);
+    CHECK(FAILS(p_write(f, "x", 1), L_EBADF) && FAILS(p_pwrite(f, "x", 1, 0), L_EBADF) && FAILS(p_ftruncate(f, 1), L_EINVAL));
+    CHECK(p_rename(P("b"), P("a")) == 0);  // both are open
+    CHECK(p_pread(g, b, 1, 1) == 1 && b[0] == 'A' && p_pread(f, b, 3, 0) == 3 && !memcmp(b, "new", 3));
+    p_close(f);
+    f = p_open(P("a"), 0, 0);
+    CHECK(p_read(f, b, 9) == 3 && !memcmp(b, "new", 3));
+    CHECK(p_unlink(P("a")) == 0 && FAILS(p_open(P("a"), 0, 0), L_ENOENT));  // still open
+    CHECK(p_pread(f, b, 2, 1) == 2 && !memcmp(b, "ew", 2) && p_lseek(f, 0, 1) == 3);
+    p_close(f);
+    p_close(g);
+
+    p_mkdir(P("d"), 0755);
+    p_mkdir(P("e"), 0755);
+    p_close(p_open(P("a"), WRONLY | CREAT, 0644));
+    CHECK(FAILS(p_open(P("d"), RDWR, 0), L_EISDIR) && FAILS(p_open(P("a"), DIRECTORY, 0), L_ENOTDIR));
+    CHECK(FAILS(p_unlink(P("d")), L_EISDIR) && FAILS(p_rmdir(P("a")), L_ENOTDIR));
+    CHECK(FAILS(p_rename(P("a"), P("d")), L_EISDIR) && FAILS(p_rename(P("d"), P("a")), L_ENOTDIR));
+    CHECK(p_rename(P("d"), P("e")) == 0 && FAILS(p_rmdir(P("d")), L_ENOENT));  // onto an empty folder
+    p_rename(P("a"), P("e/a"));
+    p_mkdir(P("d"), 0755);
+    CHECK(FAILS(p_rename(P("d"), P("e")), L_ENOTEMPTY));
+    f = p_open(P("d"), 0, 0);
+    CHECK(f >= 0 && FAILS(p_read(f, b, 1), L_EISDIR));
+    p_close(f);
+    p_unlink(P("e/a"));
+    CHECK(p_rmdir(P("d")) == 0 && p_rmdir(P("e")) == 0);
 }
 
 int main(void) {
@@ -205,6 +271,7 @@ int main(void) {
     scan();
     long_double();
     streams();
+    files();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed != 0;
 }
