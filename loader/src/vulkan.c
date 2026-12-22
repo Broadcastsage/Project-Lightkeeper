@@ -405,8 +405,10 @@ static void capture(VkQueue q, uint32_t image_index, int frame) {
 static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
     static PFN_vkQueuePresentKHR real;
     if (!real) real = (PFN_vkQueuePresentKHR)p_gdpa(g_dev, "vkQueuePresentKHR");
-    for (uint32_t i = 0; i < pi->swapchainCount; i++)
-        if (swapchain_size_changed(pi->pSwapchains[i])) return VK_ERROR_OUT_OF_DATE_KHR;
+    // A swapchain of the old window size is still presented and reported out of date afterwards:
+    // the present has to run so that its wait semaphores are consumed (the engine reuses them).
+    bool stale = false;
+    for (uint32_t i = 0; i < pi->swapchainCount; i++) stale |= swapchain_size_changed(pi->pSwapchains[i]);
     long n = InterlockedIncrement(&g_presents);
     if (n == 1) LOGI("vulkan: first frame presented");
     if (n == 60 || n == 600 || n % 1800 == 0) LOGI("vulkan: %ld frames presented", n);
@@ -424,7 +426,8 @@ static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
                 break;
             }
     }
-    return real(q, pi);
+    VkResult r = real(q, pi);
+    return stale && r >= 0 ? VK_ERROR_OUT_OF_DATE_KHR : r;
 }
 
 static SYSV PFN_vkVoidFunction vk_GetInstanceProcAddr(VkInstance inst, const char *name);
