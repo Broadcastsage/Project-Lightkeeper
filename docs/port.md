@@ -437,6 +437,11 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       changed on screen. Next: find which oper (or which later message) fills a `PVar` map.
     - **Season**: `Season_seasonID` (`DRGATE_SEASON`, default 6, Season of Revival). Without it the
       player stays in the pre-season, whose title picture is missing (a white box; issue #27).
+    - **Fast travel** (issue #34): a tap on the radar opens the map, and FAST TRAVEL on a pin calls
+      `Map.InteractPin(pin)`, a key of the table `DestinationMapData`. The emulator answers with
+      `OnTeleportIn` to the pin's `transportSpace` and position, which works from any place to any
+      other. It reads them from the user's own table (step 12); without it the button does nothing:
+      `tools/tables.py runtime/pycode_all.json DestinationMapData --out runtime/tables`.
     - **Fresh setups**: client calls arrive by index, so the names of every `cs_*` handler are
       registered at start-up; before, without `runtime/rpc_names.json`, `LoginSAuth` was never
       handled and the client showed error 10050 (issue #1).

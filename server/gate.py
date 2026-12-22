@@ -524,12 +524,24 @@ class GateSession:
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
             if spaceno:
-                # Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction,
-                # pitchAngle, exData, checkSpace) loads a map on the client.
-                self.entity_call(os.environ.get("DRGATE_TELEPORT", "OnTeleportIn"), spaceno, base64.b64encode(object_id()).decode(), SPAWN, 0.0, 0.0, {},
-                                 eid=self.avatar_id)
+                self.enter_space(spaceno, SPAWN, 0.0)
+
+    def enter_space(self, spaceno, position, direction):
+        """Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction, pitchAngle,
+        exData, checkSpace) loads a map on the client. It also works while the player is in another
+        space, or elsewhere in the same one."""
+        self.entity_call(os.environ.get("DRGATE_TELEPORT", "OnTeleportIn"), spaceno, base64.b64encode(object_id()).decode(),
+                         position, direction, 0.0, {}, eid=self.avatar_id)
 
     # ---- server-side PlayerAvatar ----
+    def cs_Map__InteractPin(self, eid, pin, *rest):
+        """FAST TRAVEL on the map (RadarMapComponent.TransportInMap); pin is a DestinationMapData key."""
+        to = game_table("DestinationMapData").get(pin, {})
+        if "transportSpace" in to:
+            self.enter_space(to["transportSpace"], to.get("transportPosition", to["Position"])[:3], to.get("transportYaw", 0.0))
+        else:
+            self.log(f"fast travel to {pin}: no such place in runtime/tables/DestinationMapData.json (tools/tables.py)")
+
     def cs_System__ClientPing(self, eid, ts, *rest):
         """PlayerSystemComponent: without PlayerSystem.ClientPong(ts) the client counts the link as dead
         (IsTimeOut, DISCONNECT_CHECK_TIME) and shows "Network unstable" (error 11250)."""
@@ -723,6 +735,19 @@ def prop_item(v, top=True):
 # Where the player appears with DRGATE_SPACENO (x, y, z; y is up). The default is a spot on the
 # ground of space 100101.
 SPAWN = [float(v) for v in os.environ.get("DRGATE_SPAWN", "-31,6,110").split(",")]
+
+# The game's data tables as JSON, from the user's own copy: tools/tables.py DUMP NAME --out runtime/tables
+TABLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "tables")
+
+
+def game_table(name):
+    """A data table of the game, its keys as str; empty if the user has not made it."""
+    path = os.path.join(TABLES, name + ".json")
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
 
 # UConst.AvatarLoginStep: M1 10, M2 20, M2Done 29 (opens the role screen), Done 30. The tutorial
 # steps are not emulated: characters start as M2Done.
