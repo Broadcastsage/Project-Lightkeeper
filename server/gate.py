@@ -246,7 +246,8 @@ class GateSession:
         self.fec = {}             # (cmd, group) -> {idx: piece}
         self.inbuf = b""          # RPC stream from the client (decrypted)
         self.rx = self.tx = None  # RC4 states once the session key is set
-        self.zc = self.zd = None  # zstd streams once the channel is compressed
+        self.zc = self.zd = None
+        self.guids = {}  # entity id -> guid  # zstd streams once the channel is compressed
         self.seed = None
         self.pending_acks = []
         self.last_seen = self.last_tx = time.monotonic()
@@ -453,7 +454,7 @@ class GateSession:
         """Call a method of a client entity (IGateClient.entity_method, AreaMessage MT_GAME_CLIENT)."""
         eid = eid or self.entity_id
         RPC_NAMES.setdefault(rpc_index(name), name)
-        body = (pb_field(1, eid) + pb_field(2, self.entity_guid) + pb_field(3, pb_field(2, zigzag(rpc_index(name)))) +
+        body = (pb_field(1, eid) + pb_field(2, self.guids[eid]) + pb_field(3, pb_field(2, zigzag(rpc_index(name)))) +
                 pb_field(6, 1) + pb_field(9, 1) + pb_field(11, mpack.pack(list(args))))
         self.log(f"-> {eid.decode()}.{name}({', '.join(repr(a)[:80] for a in args)})")
         self.call("entity_method", body)
@@ -461,6 +462,31 @@ class GateSession:
     # ---- server-side Account (Client/Login/Account.py on the client) ----
     def cs_ReqClientRecorderUploadRate(self, eid):
         self.entity_call("RefreshClientRecorderUploadRate", 0)
+
+    def cs_ReqCreateAvatar(self, eid, prefab_id, name, param):
+        """Character creation (START). The reply is Account.OnCreateAvatarResult(erroCode, roleId);
+        0 = UConst.CreateAvatarDefines.CREATE_AVATAR_SUCC (assumed). The character is kept in
+        runtime/gate_db.json and listed by GameDBAvatarsRet at the next login."""
+        # roleId is an int in the RPC (a str fails the client's conversion; it calls str(roleId)) and
+        # a str in the character list (LoginManager.OnAvatarDataPushed: strRoleid = v["roleid"]);
+        # ten digits (Account._IsTenDigitNumber).
+        roleid = random.randrange(10 ** 9, 10 ** 10)
+        avatar = dict(param, roleid=str(roleid), name=name, prefabID=prefab_id, login_step=0,
+                      tutorial_complete=False, first_game=True, createTime=int(time.time()))
+        DB.add_avatar(avatar)
+        self.entity_call("OnCreateAvatarResult", 0, roleid)
+        self.avatar_login(roleid)
+
+    def cs_ReqAvatarLogin(self, eid, uid, *rest):
+        """Log in with an existing character: Account.OnLoginAvatarResult(erroCode, roleId,
+        detailStr), 0 = LoginAvatarDefines.LOGIN_AVATAR_SUCC (assumed)."""
+        self.entity_call("OnLoginAvatarResult", 0, int(uid), "")
+        self.avatar_login(int(uid))
+
+    def avatar_login(self, roleid):
+        """Experimental: create the player's entity (PlayerAvatar). DRGATE_AVATAR=0 turns it off."""
+        if os.environ.get("DRGATE_AVATAR", "1") == "1":
+            self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"))
 
     def cs_AccountName__FetchNames(self, eid, sex, only_random, language):
         """Character creation asks for suggested names (LoginManager.FetchNames). The reply is
@@ -530,18 +556,24 @@ class GateSession:
         # area_create_entity (AreaCreateEntityMsg): the native area manager looks the class up by
         # name among those registered with asiocore.regist_class, calls init_from_dict and then
         # on_create_entity. DRGATE_ENTITY=<class> turns this on.
-        name = os.environ["DRGATE_ENTITY"].encode()
+        name = os.environ["DRGATE_ENTITY"]
+        self.entity_id = self.area_create(name)
+        if name == "Account" and os.environ.get("DRGATE_LOGIN", "1") == "1":
+            self.account_login()
+
+    def area_create(self, cls):
+        """Create a client entity of class cls; returns its id."""
         # Entity ids are text: a BSON ObjectId in base64 (16 characters), like the clientid the client
         # sends in connect_server; the client decodes ids as UTF-8.
-        self.entity_id = base64.b64encode(object_id())
-        self.entity_guid = random.randrange(1, 1 << 62)
+        eid = base64.b64encode(object_id())
+        guid = self.guids[eid] = random.randrange(1, 1 << 62)
         # type CT_GLOBAL (1): CT_ENTITY needs a loaded space (area manager lambda at
         # libGame.so+0x349c6f0); a global entity goes straight to the class lookup (+0x33d6660).
-        body = (pb_field(1, name) + pb_field(2, self.entity_id) + pb_field(3, self.entity_guid) +
-                pb_field(4, 1) + pb_field(11, 1))  # nospace: the account lives outside any space
+        body = (pb_field(1, cls.encode()) + pb_field(2, eid) + pb_field(3, guid) +
+                pb_field(4, 1) + pb_field(11, 1))  # nospace
+        self.log(f"create {cls} {eid.decode()}")
         self.call("area_create_entity", body)
-        if name == b"Account" and os.environ.get("DRGATE_LOGIN", "1") == "1":
-            self.account_login()
+        return eid
 
     def account_login(self):
         """Server side of the account login (experimental): Account.OnLogin(sdkUid, access_token,
@@ -550,7 +582,7 @@ class GateSession:
         # aid is an int (AccountManager.OnServerLogin stores it with SetPropInt); a str fails the
         # client's native argument conversion (ConvertError ... [OnLogin]).
         self.entity_call("OnLogin", "local", "local", 1)
-        self.entity_call("GameDBAvatarsRet", {}, "local")
+        self.entity_call("GameDBAvatarsRet", DB.avatars(), "local")
 
 
 _oid_counter = random.randrange(1 << 24)
@@ -560,6 +592,32 @@ _oid_counter = random.randrange(1 << 24)
 NAME_PARTS = (["Ash", "Brin", "Cael", "Dor", "Eri", "Fen", "Gal", "Hale", "Iro", "Jas", "Kel", "Lio",
                "Mar", "Nyx", "Orr", "Pell", "Quin", "Ros", "Sol", "Tam", "Vex", "Wren", "Yor", "Zan"],
               ["a", "en", "ric", "wyn", "eth", "ion", "ara", "ok", "is", "orn", "ell", "ix"])
+
+
+class GateDb:
+    """The emulator's saved state (characters), a JSON file in runtime/."""
+    def __init__(self, path):
+        self.path = path
+        self.data = {"avatars": {}}
+        if os.path.exists(path):
+            self.data = json.load(open(path, encoding="utf-8"))
+
+    def save(self):
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.data, f, indent=1)
+        os.replace(tmp, self.path)
+
+    def avatars(self):
+        return self.data["avatars"]
+
+    def add_avatar(self, avatar):
+        self.data["avatars"][avatar["roleid"]] = avatar
+        self.save()
+
+
+DB = GateDb(os.environ.get("DRGATE_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                                                     "runtime", "gate_db.json")))
 
 
 def object_id():
