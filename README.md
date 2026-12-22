@@ -71,7 +71,7 @@ Do not press **"Repair Game"** in the launcher: it would delete the game's resou
 
 ## Contributing
 
-Contributions are welcome, including AI-assisted ones. Read [`AGENTS.md`](AGENTS.md) first: it has
+Contributions are welcome, including AI-assisted ones. Start with [`CONTRIBUTING.md`](CONTRIBUTING.md) (setup and open tasks) and read [`AGENTS.md`](AGENTS.md): it has
 the project rules, build/run/debug workflow and conventions, and it is what coding agents should load.
 
 ## Ground rules
