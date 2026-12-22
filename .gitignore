@@ -6,6 +6,7 @@
 !/.gitattributes
 !/README.md
 !/AGENTS.md
+!/CONTRIBUTING.md
 !/loader/
 !/server/
 !/tools/
