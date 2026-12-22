@@ -26,7 +26,7 @@ void input_gamepad_rumble(int pad, int left, int right, int left_ms, int right_m
 
 static connected_fn g_connected;
 static disconnected_fn g_disconnected;
-static jobj *volatile g_manager;   // the engine's GameControllerManager, once it says it is ready
+static _Atomic(jobj *) g_manager;  // the engine's GameControllerManager, once it says it is ready (set on its thread)
 
 // Tells the game about a controller. False if the engine is not ready for it yet: try again later.
 bool gamepad_connect(int pad) {
