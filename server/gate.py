@@ -643,7 +643,7 @@ def prop_value(v):
 PROP_LIST, PROP_DICT = 44, 45  # PropItem.oper values the client converts to list / dict
 
 
-PROP_SET = int(os.environ.get("DRGATE_PROP_OPER", "3"))  # unresolved: see docs/port.md M5 step 14
+PROP_SET = int(os.environ.get("DRGATE_PROP_OPER", "8"))  # 8 = assign the value (6 int, 7 float, 1/9 list, 2/10 map)
 
 
 def prop_item(v, top=True):
