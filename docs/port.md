@@ -439,7 +439,11 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `bulletNum` from it, `BackpackComponent._InitAllEquipData`), the reserve from `ammoNum`.
       Open: a weapon in the character's hands, and shooting.
     - **Season**: `Season_seasonID` (`DRGATE_SEASON`, default 6, Season of Revival). Without it the
-      player stays in the pre-season, whose title picture is missing (a white box; issue #27).
+      player stays in the pre-season, whose title picture is missing (a white box; issue #27). The
+      season's start screen comes back after every login and travel while
+      `Season_showedSeasonID` is lower. The client calls `Season.SetShowedSeason` when it opens
+      the screen; the emulator keeps that with the character (`showedSeasonID`) and changes the
+      property in the client.
     - **Fast travel** (issue #34): a tap on the radar opens the map, and FAST TRAVEL on a pin calls
       `Map.InteractPin(pin)`, a key of the table `DestinationMapData`. The emulator answers with
       `OnTeleportIn` to the pin's `transportSpace` and position, which works from any place to any

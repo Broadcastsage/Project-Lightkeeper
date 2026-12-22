@@ -502,7 +502,7 @@ class GateSession:
     def avatar_login(self, roleid):
         """Experimental: create the player's entity (PlayerAvatar). DRGATE_AVATAR=0 turns it off."""
         if os.environ.get("DRGATE_AVATAR", "1") == "1":
-            avatar = DB.avatars().get(str(roleid), {})
+            self.avatar = avatar = DB.avatars().get(str(roleid), {})
             reliquary = int(os.environ.get("DRGATE_RELIQUARY", "108"))
             props = {"charid": avatar.get("prefabID", ""), "name": avatar.get("name", ""),
                      "uid": int(roleid), "aid": 1,
@@ -518,7 +518,8 @@ class GateSession:
                      "Role_roleID": f"h{reliquary}",
                      # current season (issue #27): without it the player stays in the pre-season,
                      # whose title picture is missing; 6 = Season of Revival, live until 2026-12-24
-                     "Season_seasonID": int(os.environ.get("DRGATE_SEASON", "6"))}
+                     "Season_seasonID": SEASON,
+                     "Season_showedSeasonID": avatar.get("showedSeasonID", 0)}
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
@@ -541,6 +542,13 @@ class GateSession:
             self.enter_space(to["transportSpace"], to.get("transportPosition", to["Position"])[:3], to.get("transportYaw", 0.0))
         else:
             self.log(f"fast travel to {pin}: no such place in runtime/tables/DestinationMapData.json (tools/tables.py)")
+
+    def cs_Season__SetShowedSeason(self, eid, *rest):
+        """The start screen of the season has opened (SeasonS4Component.PopSeasonHud). It comes back
+        after every login and travel while Season_showedSeasonID is lower than Season_seasonID."""
+        self.avatar["showedSeasonID"] = SEASON
+        DB.save()
+        self.set_props(eid, {"Season_showedSeasonID": SEASON})
 
     def cs_System__ClientPing(self, eid, ts, *rest):
         """PlayerSystemComponent: without PlayerSystem.ClientPong(ts) the client counts the link as dead
@@ -754,6 +762,8 @@ def aoi_prop(guid, props):
     """AoiProp {guid, props}: properties of an entity."""
     return pb_field(1, guid) + b"".join(pb_field(3, prop_field(v, k, element=False)) for k, v in props.items())
 
+
+SEASON = int(os.environ.get("DRGATE_SEASON", "6"))  # see GateSession.avatar_login
 
 # Where the player appears with DRGATE_SPACENO (x, y, z; y is up). The default is a spot on the
 # ground of space 100101.
