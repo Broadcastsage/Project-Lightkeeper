@@ -104,6 +104,44 @@ first frame with no aborts) and one run with the emulator.
   work happens in the emulator; the loader only redirects.
 - Prefer small, focused commits with clear messages. Do not commit generated output.
 
+## Working in parallel: what is free and what is reserved
+
+The maintainer is working on the game server emulator right now. To avoid conflicting changes,
+contributors (people and agents) should pick work from the **free** list and leave the **reserved**
+areas alone unless the maintainer asks otherwise. Announce what you take in an issue before you
+start, so two people do not do the same thing. Setup and task details: `CONTRIBUTING.md`.
+
+**Reserved (do not change for now):**
+
+- `server/gate.py` and `server/mpack.py`: the gate protocol, the account and player entities,
+  entity RPCs and properties, the character database (`runtime/gate_db.json` format).
+- `loader/src/gate_key.c` and the UDP/KCP redirect in `loader/src/shim_net.c`.
+- `docs/port.md` M5 steps 10 onwards and the "Current frontier" section below (add your own
+  findings in a new section or a new file under `docs/` instead).
+
+**Free (contributions welcome):**
+
+- **Text input** (`MessiahEditText`): typing in the game's text fields with the PC keyboard
+  (`loader/src/android_app.c`, `window.c`, `input.c`).
+- **Gamepads** (paddleboat): XInput controllers fed into the engine's controller support
+  (`input.c`, new JNI handlers).
+- **Login video** (`CCLive`): at least report it finished cleanly; ideally play it (Media
+  Foundation).
+- **Announcements WebView**: close or fail it cleanly through the expected callbacks, or serve a
+  local page from `server/drserver.py` (a new `route()`; that file is free except for the lines that
+  start the gate).
+- **Unimplemented Java methods and imports** listed in a run's exit report, outside the gate code.
+- **Window, graphics and audio**: resizing, fullscreen, DPI, Vulkan issues on other GPUs,
+  OpenSL ES / Wwise audio (`window.c`, `vulkan.c`, `audio_sl.c`).
+- **Tools** in `tools/` (new scripts or improvements; keep them read-only towards the game
+  process).
+- **Documentation**: `README.md`, `CONTRIBUTING.md`, new notes under `docs/`, setup guides, fixes
+  to anything that was unclear.
+- **Testing** on other hardware, with issues that include the relevant log lines (no secrets).
+
+If a free task turns out to need a change in a reserved area, open an issue describing the change
+instead of making it; the maintainer will fit it in.
+
 ## Current frontier (see docs/port.md, M5 steps 10-14)
 
 The game reaches the title screen, logs in against the emulator and connects to the game server
@@ -114,7 +152,7 @@ the 4-step handshake, the asiocore RPC (`u32 len + u16 method + protobuf`, defin
 ids = `md5(name + "0")`, msgpack arguments). The account logs in (`AllowLoginNow` ->
 `LoginSAuth` -> `OnLogin`/`GameDBAvatarsRet`), characters can be created and are saved in
 `runtime/gate_db.json`, and logging in with one creates the `PlayerAvatar` entity. Next step: its
-initial properties (`AoiProp.props`; which `PropItem.oper` assigns a value), then the space/world. The client's scripts can be read: `tools/pydump.py` dumps the
+initial properties (`AoiProp.props`; `PropItem.oper` 6 int, 7 float, 8 str), then the space/world. The client's scripts can be read: `tools/pydump.py` dumps the
 live code objects, `tools/opmap.py` rebuilds NetEase's opcode numbering (CPython 3.11.2) and
 `tools/pydis.py` disassembles them (docs/port.md, M5 step 12). The dump and the table are generated
 from the user's copy and stay in `runtime/`.
