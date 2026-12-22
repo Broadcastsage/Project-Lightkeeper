@@ -30,9 +30,10 @@ typedef struct {
     bool cow;                          // opened for writing but still reading the read-only dump copy
     volatile int64_t counter;          // FD_EVENT
     struct ep_item *ep; int nep;       // FD_EPOLL interest list; h is an event that ends its wait
-    volatile LONG used;                // read, written or otherwise used since an epoll set last looked
+    SRWLOCK look;                      // held by the epoll_wait that goes through the list
+    volatile LONG uses;                // counts reads, writes and other uses, for the epoll sets fd is in
 } fdent;
-typedef struct ep_item { int fd; uint32_t events; uint64_t data; uint32_t seen; int64_t when; } ep_item;
+typedef struct ep_item { int fd; uint32_t events; uint64_t data; uint32_t seen; LONG uses; int64_t when; } ep_item;
 #define MAX_FDS 4096
 static fdent g_fds[MAX_FDS];
 static SRWLOCK g_fd_lock = SRWLOCK_INIT;
@@ -307,7 +308,7 @@ int64_t shim_fd_read(int fd, void *buf, size_t n) {
         }
     }
     if (e->type == FD_EPOLL) { SET_ERRNO(L_EINVAL); return -1; }
-    if (e->type == FD_SOCKET) { e->used = 1; return net_fd_read((uintptr_t)e->h, buf, n, (e->flags & L_O_NONBLOCK) != 0); }
+    if (e->type == FD_SOCKET) { InterlockedIncrement(&e->uses); return net_fd_read((uintptr_t)e->h, buf, n, (e->flags & L_O_NONBLOCK) != 0); }
     if (e->type == FD_MEM) {
         size_t k = e->memlen - e->mempos < n ? e->memlen - e->mempos : n;
         memcpy(buf, e->mem + e->mempos, k);
@@ -338,12 +339,12 @@ int64_t shim_fd_write(int fd, const void *buf, size_t n) {
         memcpy(&add, buf, 8);
         InterlockedAdd64(&e->counter, add);
         WakeByAddressAll((void *)&e->counter);
-        e->used = 1;
+        InterlockedIncrement(&e->uses);
         epoll_wake(fd);
         return 8;
     }
     if (e->type == FD_MEM || e->type == FD_EPOLL) { SET_ERRNO(L_EBADF); return -1; }
-    if (e->type == FD_SOCKET) { e->used = 1; return net_fd_write((uintptr_t)e->h, buf, n, (e->flags & L_O_NONBLOCK) != 0); }
+    if (e->type == FD_SOCKET) { InterlockedIncrement(&e->uses); return net_fd_write((uintptr_t)e->h, buf, n, (e->flags & L_O_NONBLOCK) != 0); }
     if (!cow_materialize(e)) return -1;
     if (e->type == FD_FILE && !(e->flags & 3)) { SET_ERRNO(L_EBADF); return -1; }
     if (e->flags & L_O_APPEND) { LARGE_INTEGER z = { 0 }; SetFilePointerEx(e->h, z, NULL, FILE_END); }
@@ -570,7 +571,7 @@ uintptr_t shim_fd_socket(int fd, int *flags) {
     if (!e) return (uintptr_t)-1;
     if (e->type != FD_SOCKET) { SET_ERRNO(88 /* ENOTSOCK */); return (uintptr_t)-1; }
     if (flags) *flags = e->flags;
-    e->used = 1;
+    InterlockedIncrement(&e->uses);
     return (uintptr_t)e->h;
 }
 // poll bits for any fd: sockets ask Winsock, everything else uses the readiness rules below
@@ -697,10 +698,9 @@ int64_t shim_clock_ns(int clk);
 static void epoll_nap(HANDLE wake, int64_t ns) {
     static _Thread_local HANDLE timer;
     if (!timer) timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-    if (!timer) { WaitForSingleObject(wake, 1); return; }
     LARGE_INTEGER due;
     due.QuadPart = -(ns < 1000000 ? ns / 100 + 1 : 10000);  // in 100 ns; negative = from now
-    SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE);
+    if (!timer || !SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) { WaitForSingleObject(wake, 1); return; }
     WaitForMultipleObjects(2, (HANDLE[]){ wake, timer }, FALSE, INFINITE);
 }
 static SYSV int sh_epoll_wait(int epfd, l_epoll_event *out, int max, int timeout) {
@@ -710,15 +710,17 @@ static SYSV int sh_epoll_wait(int epfd, l_epoll_event *out, int max, int timeout
     for (;; now = shim_clock_ns(1)) {
         int n = 0;
         AcquireSRWLockShared(&g_ep_lock);
+        AcquireSRWLockExclusive(&e->look);  // two threads may wait on the same set
         for (int i = 0; i < e->nep && n < max; i++) {
             ep_item *it = &e->ep[i];
-            LONG used = InterlockedExchange(&g_fds[it->fd].used, 0);  // before looking, so that later use counts again
+            LONG uses = g_fds[it->fd].uses;  // before looking, so that later use counts again
             uint32_t got = (uint32_t)shim_fd_poll_bits(it->fd) & (it->events | 8 | 0x10) & 0x1d;  // EPOLLIN/OUT/ERR/HUP have the poll values
             if (it->events & L_EPOLLET) {
                 // A change is reported once. asio relies on that: its wake-up eventfd is never read, and its sockets
                 // are nearly always writable. Polling only sees states, so a bit counts as new again after the
                 // descriptor was used, re-armed or not ready, and every 10 ms in case a change was missed.
-                it->seen = used ? 0 : it->seen & got;
+                it->seen = uses != it->uses ? 0 : it->seen & got;
+                it->uses = uses;
                 if (!(got & ~it->seen) && now - it->when < 10000000) continue;
                 it->seen = got;
                 it->when = now;
@@ -729,6 +731,7 @@ static SYSV int sh_epoll_wait(int epfd, l_epoll_event *out, int max, int timeout
                 n++;
             }
         }
+        ReleaseSRWLockExclusive(&e->look);
         ReleaseSRWLockShared(&g_ep_lock);
         if (n) return n;
         int64_t left = timeout < 0 ? 1000000 : end - shim_clock_ns(1);
