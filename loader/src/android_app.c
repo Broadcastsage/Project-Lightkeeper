@@ -264,6 +264,8 @@ int android_run(struct elf_lib *game, int seconds, int width, int height) {
     g_activity = jni_new_object("com/netease/game/MessiahNativeActivity", "MessiahNativeActivity");
     g_app_context = jni_new_object("android/app/Application", "Application");
     g_asset_mgr = jni_new_object("android/content/res/AssetManager", "AssetManager");
+    void text_input_register(struct elf_lib *game);
+    text_input_register(game);
 
     // 1) What the Java side does in onCreate before handing control to native code.
     call_reg(game, "Java_com_netease_game_MessiahNativeActivity_NativeRegisterClass", jni_class("com/netease/game/MessiahNativeActivity"));

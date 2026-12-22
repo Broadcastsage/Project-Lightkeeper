@@ -8,6 +8,9 @@ void input_touch(int action, float x, float y);
 void input_scroll(float x, float y, float vscroll);
 void input_key(int keycode, bool down, int repeat);
 int input_keycode_from_vk(unsigned vk);
+bool text_input_active(void);
+void text_input_char(uint32_t codepoint);
+void text_input_key(unsigned vk);
 
 static HWND g_hwnd;
 static HANDLE g_ready;
@@ -16,7 +19,33 @@ static volatile LONG g_cw, g_ch;
 static int g_req_w = 1280, g_req_h = 720;
 
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    static bool game_down[256];
+    static uint32_t high;
     switch (msg) {
+    case WM_KILLFOCUS:
+        high = 0;
+        for (unsigned vk = 0; vk < 256; ++vk) {
+            if (game_down[vk]) input_key(input_keycode_from_vk(vk), false, 0);
+            game_down[vk] = false;
+        }
+        break;
+    case WM_CHAR: {
+        // TranslateMessage delivers UTF-16 code units to a Unicode window.
+        uint32_t c = (uint16_t)wp, prev = high;
+        high = 0;
+        if (!text_input_active()) break;
+        if (c >= 0xd800 && c <= 0xdbff) {
+            high = c;
+            return 0;
+        }
+        if (c >= 0xdc00 && c <= 0xdfff) {
+            if (!prev) return 0;
+            c = 0x10000 + ((prev - 0xd800) << 10) + (c - 0xdc00);
+        }
+        if (c >= 0x20 && (c < 0x7f || c >= 0xa0))
+            for (unsigned n = LOWORD(lp); n; --n) text_input_char(c);
+        return 0;
+    }
     case WM_SIZE:
         if (wp == SIZE_MINIMIZED || !LOWORD(lp) || !HIWORD(lp)) return 0;  // keep the last real size
         InterlockedExchange(&g_cw, LOWORD(lp));
@@ -53,7 +82,18 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYUP: case WM_SYSKEYUP: {
         bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) break;  // keep Alt+F4
-        input_key(input_keycode_from_vk((unsigned)wp), down, down && (lp & (1 << 30)) ? 1 : 0);
+        if (wp >= 256) break;
+        bool repeat = down && (lp & (1 << 30));
+        // A field may open or close between a key press and its release.
+        if (down && text_input_active()) {
+            high = 0;
+            if (wp == VK_BACK || (!repeat && (wp == VK_RETURN || wp == VK_ESCAPE)))
+                text_input_key((unsigned)wp);
+            return 0;
+        }
+        if ((!down || repeat) && !game_down[wp]) return 0;
+        game_down[wp] = down;
+        input_key(input_keycode_from_vk((unsigned)wp), down, repeat);
         return 0;
     }
     }
