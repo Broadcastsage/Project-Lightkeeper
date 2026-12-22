@@ -171,7 +171,11 @@ CONV_M = KCP_MAGIC2 | 1
 # whose body is itself a frame stream (u32 len + u16 method + protobuf) for this service.
 GAME_SERVICE = ["connect_server", "entity_message", "client_lose_connection", "forward_entity_message",
                 "gate_callback", "reg_gateserver", "reg_md5_index", "update_pos_info", "interest_entity",
-                "entity_method", "forward_entity_method", "forward_game_method", "migrate_method"]
+                "entity_method", "forward_entity_method", "forward_game_method", "migrate_method",
+                "migrate_reply", "migrate_entity_method", "migrate_db_find_doc", "migrate_db_update_doc",
+                "migrate_db_find_and_modify_doc", "migrate_db_count_doc", "migrate_db_insert_doc",
+                "migrate_db_oper_index", "migrate_db_delete_doc", "migrate_db_create_collection",
+                "migrate_on_write_to_db", "migrate_db_finished", "traceroute", "ping"]
 TO_GAME = 0x8000
 
 
@@ -434,6 +438,13 @@ class GateSession:
             else:
                 self.log(f"<- game {name} ({len(body)} bytes) {body[:96].hex()}")
 
+    def on_game_ping(self, f):
+        """Ping{clientid, entityid, stamp} every 2 s once in a space; echoed through IGateClient.ping
+        (PlayerSystemComponent.on_protobuf_ping). Unanswered, the client decides the network is
+        lagging and ends with "Network unstable" (error 11250)."""
+        self.call("ping", pb_field(1, f.get(1, [b""])[0]) + pb_field(2, f.get(2, [b""])[0]) +
+                  pb_field(3, f.get(3, [0])[0]))
+
     def on_game_entity_method(self, f):
         """AreaMessage from the client: an entity calling a method of its server-side twin."""
         eid = f.get(1, [b""])[0]
@@ -491,14 +502,27 @@ class GateSession:
             props = {"charid": avatar.get("prefabID", ""), "name": avatar.get("name", ""),
                      "uid": int(roleid), "aid": 1,
                      "bodyType": avatar.get("bodyType", 0), "voice": avatar.get("voice", 0),
-                     "pronoun": avatar.get("pronoun", 0), "level": 1}
+                     "pronoun": avatar.get("pronoun", 0), "level": 1,
+                     # MainBloodNewUI.SetHpProgress divides by maxhp
+                     "hp": 100.0, "maxhp": 100.0, "shield": 100.0, "maxshield": 100.0,
+                     # the playable character (ReliquaryData key); skills and jumps come from it
+                     "Reliquary_nowReliquaryID": int(os.environ.get("DRGATE_RELIQUARY", "108"))}
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
-            spaceno = int(os.environ.get("DRGATE_SPACENO", "0"))
+            spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
             if spaceno:
                 # Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction,
                 # pitchAngle, exData, checkSpace) loads a map on the client.
-                self.entity_call(os.environ.get("DRGATE_TELEPORT", "OnTeleportIn"), spaceno, base64.b64encode(object_id()).decode(), [0.0, 0.0, 0.0], 0.0, 0.0, {},
+                self.entity_call(os.environ.get("DRGATE_TELEPORT", "OnTeleportIn"), spaceno, base64.b64encode(object_id()).decode(), SPAWN, 0.0, 0.0, {},
                                  eid=self.avatar_id)
+
+    # ---- server-side PlayerAvatar ----
+    def cs_System__ClientPing(self, eid, ts, *rest):
+        """PlayerSystemComponent: without PlayerSystem.ClientPong(ts) the client counts the link as dead
+        (IsTimeOut, DISCONNECT_CHECK_TIME) and shows "Network unstable" (error 11250)."""
+        self.entity_call("PlayerSystem.ClientPong", ts, eid=eid)  # client-side component name
+
+    def cs_System__ClientKeepAlive(self, eid, *rest):
+        pass
 
     def cs_AccountName__FetchNames(self, eid, sex, only_random, language):
         """Character creation asks for suggested names (LoginManager.FetchNames). The reply is
@@ -559,7 +583,7 @@ class GateSession:
         if os.environ.get("DRGATE_CTL0", "1") == "1":
             self.send_raw(CTL0_CONV + b"\x00\x00" + bytes.fromhex("ffb968b8e4") + STEP4_DATA[5:10] + bytes(14))
 
-        if os.environ.get("DRGATE_ENTITY"):
+        if os.environ.get("DRGATE_ENTITY", "Account") not in ("", "none"):
             self.create_player_entity()
 
     def create_player_entity(self):
@@ -567,8 +591,8 @@ class GateSession:
         # (AsioGateFirstClient) has no create_entity method, so entities come through
         # area_create_entity (AreaCreateEntityMsg): the native area manager looks the class up by
         # name among those registered with asiocore.regist_class, calls init_from_dict and then
-        # on_create_entity. DRGATE_ENTITY=<class> turns this on.
-        name = os.environ["DRGATE_ENTITY"]
+        # on_create_entity. DRGATE_ENTITY=<class> picks the class (default Account; none = off).
+        name = os.environ.get("DRGATE_ENTITY", "Account")
         self.entity_id = self.area_create(name)
         if name == "Account" and os.environ.get("DRGATE_LOGIN", "1") == "1":
             self.account_login()
@@ -681,6 +705,10 @@ def prop_item(v, top=True):
         return b""
     return pb_field(3, prop_value(v))  # (top: unused for now)
 
+
+# Where the player appears with DRGATE_SPACENO (x, y, z; y is up). The default is a spot on the
+# ground of space 100101.
+SPAWN = [float(v) for v in os.environ.get("DRGATE_SPAWN", "-31,6,110").split(",")]
 
 # UConst.AvatarLoginStep: M1 10, M2 20, M2Done 29 (opens the role screen), Done 30. The tutorial
 # steps are not emulated: characters start as Done.

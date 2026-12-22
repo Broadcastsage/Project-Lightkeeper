@@ -69,11 +69,12 @@ python -I server\drserver.py --port 47000 --log runtime\server.log
 ```
 
 - Logs: `runtime/drloader.log` (loader and game output), `runtime/server.log` (emulator).
-- `--capture-frame N` writes `runtime/frame_N.bmp`; look at it to see where the game is.
+- `--capture-frame N` writes `runtime/frame_N.bmp`; `--capture-at SEC` (repeatable) captures the
+  first frame after SEC seconds instead. Look at it to see where the game is.
 - Other options: `--log-level 3|4`, `--strict`, `--trace-fs`, `--trace-vk`, `--debug`,
   `--break-sym SYM`, `--probe-list LIB+0xOFF`, `--no-init`, `--no-run`, `--width/--height`,
   `--test-audio`, `--tap SEC,X,Y` (repeatable), `--trace-at LIB+0xOFF[@N]` (log registers at a
-  native address, repeatable).
+  native address, repeatable), `--crash-dump-alloc` (save the private allocation a crash happens in).
 - A run ends after `--run-seconds`; the exit report lists unimplemented imports and every Java
   method the engine looked up (with call counts). Unimplemented JNI methods log as
   `unimplemented … -> default`: that list is the to-do list.
@@ -151,8 +152,8 @@ the 4-step handshake, the asiocore RPC (`u32 len + u16 method + protobuf`, defin
 `loader/src/gate_key.c`) and RC4; the zstd-compressed channel, the account entity (`area_create_entity`) and entity RPCs (method
 ids = `md5(name + "0")`, msgpack arguments). The account logs in (`AllowLoginNow` ->
 `LoginSAuth` -> `OnLogin`/`GameDBAvatarsRet`), characters can be created and are saved in
-`runtime/gate_db.json`, and logging in with one creates the `PlayerAvatar` entity. Next step: its
-initial properties are sent (`PropItem.oper` 6 int, 7 float, 8 str) and it initialises cleanly. Entering a map (`OnTeleportIn`) works but the process then crashes in run-time-mapped obfuscated code (docs/port.md M5 step 14). The client's scripts can be read: `tools/pydump.py` dumps the
+`runtime/gate_db.json`, and logging in with one creates the `PlayerAvatar` entity. Its
+initial properties are sent (`PropItem.oper` 6 int, 7 float, 8 str) and it initialises cleanly. The player then enters a map (`OnTeleportIn`, the Tower by default) and the game runs in Haven with the HUD, pings answered and no errors (docs/port.md M5 step 14). Next: the world content the server must send (quests, inventory, NPCs, other spaces). The client's scripts can be read: `tools/pydump.py` dumps the
 live code objects, `tools/opmap.py` rebuilds NetEase's opcode numbering (CPython 3.11.2) and
 `tools/pydis.py` disassembles them (docs/port.md, M5 step 12). The dump and the table are generated
 from the user's copy and stay in `runtime/`.

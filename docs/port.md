@@ -333,7 +333,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
     - First exchange: `Account.Init` sends `ReqClientRecorderUploadRate()`, the emulator answers
       `RefreshClientRecorderUploadRate(0)`, with no script errors. The login screen then waits on
       "Loading...": the account still needs the server's login replies (`OnLogin`,
-      `GameDBAvatarsRet`, ...). Emulator switch for now: `DRGATE_ENTITY=Account`.
+      `GameDBAvatarsRet`, ...). `DRGATE_ENTITY` picks the first entity (default `Account`; `none` stops after the handshake).
 14. **Login, character creation and the player entity** (2026-12-22).
     - **Link keepalive.** The client drops a link that receives nothing for ~5 s (timer at
       `libGame.so+0x3db4870`: per-link last-receive time against a timeout). The real server is
@@ -370,16 +370,33 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
     - **Login step**: `LoginManager.OnUnDoneAvatarLogin` reads the list's `login_step`
       (`UConst.AvatarLoginStep`: M1 10, M2 20, M2Done 29 = role screen, Done 30); 0 is logged as
       unknown. The emulator stores characters as Done (the tutorial steps are not emulated).
-    - **Entering a map** (experimental, `DRGATE_SPACENO=<spaceno>`): the server calls
-      `PlayerAvatar.OnTeleportIn(spaceno, spaceid, position, direction, pitchAngle, exData)`;
-      `spaceid` must be an entity id (base64 ObjectId), `TeleportIn` itself is not an RPC.
-      The client then enters the space: it sends `update_pos_info`, `State.EnterState`,
-      `SkillLite.OnSetEnable`, `ChangePerspective`, ... A few seconds later the process
-      crashes inside a block of code the game maps and makes executable at run time from
-      obfuscated code (no readable strings), right after trying to `dlopen`
-      `libAndroidCrashHandler.so`. It looks like part of the game's protection, so per the hard
-      rules it is not analysed further; entering a map stays off by default until there is a
-      way forward that does not involve it.
+    - **Entering a map** (`DRGATE_SPACENO`, default 100101, the Tower; 0 = stay at the
+      character list): the server calls `PlayerAvatar.OnTeleportIn(spaceno, spaceid, position,
+      direction, pitchAngle, exData)`; `spaceid` must be an entity id (base64 ObjectId),
+      `TeleportIn` itself is not an RPC. The spawn point (`DRGATE_SPAWN`, default `-31,6,110`)
+      is a position the client recorded in that space; (0,0,0) is under water. The client then
+      sends `update_pos_info`, `State.EnterState('Teleport')`, `SetSpaceChangeFinished`,
+      `Space.OnTeleportDone`, `AvatarLogin.OnLoginProcessComplete`, ... and shows the season
+      screen and then the HUD in Haven.
+    - **Crash after entering (fixed)**: a few seconds in, the process crashed reading
+      `fs:[0x28]` inside a 565 KB block of code that the game maps itself (an ELF loaded by its
+      own loader at `libGame+0x3785930`, header wiped) and makes executable with `mprotect`.
+      `fs:[0x28]` is bionic's stack canary; on Windows `fs` is not set up, so the same rewrite
+      the loader applies to every library (`fs:` -> `gs:`, `elf_patch_fs_range`) is now applied
+      in `sh_mprotect` to non-ELF memory that becomes executable. Nothing in that code is
+      skipped or changed otherwise. `--crash-dump-alloc` saves the private allocation a crash
+      happens in (`runtime/crash_alloc.bin`) for this kind of diagnosis.
+    - **Player properties needed in the world**: `hp`/`maxhp`/`shield`/`maxshield` (floats;
+      `MainBloodNewUI.SetHpProgress` divides by `maxhp`) and `Reliquary_nowReliquaryID`
+      (`DRGATE_RELIQUARY`, default 108; `NewDoubleJumpAdapterComponent` looks it up in
+      `ReliquaryData`).
+    - **Pings.** Entity RPCs to a component use the client-side component name: the client
+      calls `System.ClientPing(ts, rtt)` and is answered with `PlayerSystem.ClientPong(ts)`
+      (`PlayerSystemComponent.IsTimeOut`). Once in a space the client also sends the gate
+      method 26 `ping` (`Ping{clientid, entityid, stamp}`, every 2 s); the emulator echoes it
+      through `IGateClient.ping`. Without that echo the HUD shows no latency and, after a
+      while, "Network unstable. Please try again. Error Code: 11250" (BACK / RETRY). With it
+      the HUD shows 1 ms and the game stays in Haven with no errors.
 
 ## Milestones
 - **M0, Toolchain**: LLVM/clang + CMake + Ninja.
