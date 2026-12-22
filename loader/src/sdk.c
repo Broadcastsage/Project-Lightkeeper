@@ -232,6 +232,10 @@ H(h_extendFunc) {  // generic SDK extension calls: record in full to learn which
     return r;
 }
 
+// Analytics, floating windows and other things of the SDK that have no use here
+H(h_not_needed) { return (jval){ 0 }; }
+H(h_getIMEI) { RET_OBJ(jni_new_string("")); }  // apps get none since Android 10
+
 void sdk_register(void) {
     load_udid();
     jni_register("com/netease/messiah/Channel", "isInitialized", "*", h_isInitialized);
@@ -246,6 +250,9 @@ void sdk_register(void) {
     jni_register("com/netease/messiah/Channel", "downloadExtendFunc", "*", h_downloadExtendFunc);
     jni_register("com/netease/messiah/Channel", "initOrbit", "*", h_initOrbit);
     jni_register("com/netease/messiah/Dump", "PostInfoWithIdentifier", "*", h_postInfo);
+    static const char *const not_needed[] = { "trackCustomEvent", "uploadUserInfo", "startEnvironment", "showCompactView", "gameSuccessLogin" };
+    for (size_t i = 0; i < sizeof not_needed / sizeof *not_needed; i++) jni_register("com/netease/messiah/Channel", not_needed[i], "*", h_not_needed);
+    jni_register("com/netease/messiah/Channel", "getIMEI", "*", h_getIMEI);
 }
 
 // Called once the activity is running: the Java SDK would now report that it finished initializing.

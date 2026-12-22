@@ -99,6 +99,9 @@ Added in M2:
     - Static `Build`/`Build$VERSION` fields.
     - `X.getInstance()` singletons.
     - `MessiahNativeActivity.getAppFileDirectory()` → `/storage/emulated/0/Android/data/com.netease.g108na/files`, `getDeviceInfo`, `getDensityDpi`, `obbMpkExists`=false.
+    - `Platform.getBatteryLevel()` (in percent), `isBatteryCharging()`, `isLowPowerMode()`: the PC's own battery.
+    - `Platform.getDeviceInfo()`: `brand#model#Android version`. The scripts split it at `#` and look for the model in their lists of known devices (graphics level, frame rates, notch, tablet layout). The engine keeps the answer in a 256-byte buffer, and while that is empty it asks again every time.
+    - Accepted without effect: analytics, floating windows and similar calls to `Channel`, `Push` and `Dump`.
 - **APK** (`apk.c`): our own ZIP reader plus inflate. `AAssetManager`/`AAsset`/`AAssetDir`; `AAsset_openFileDescriptor64` gives an fd to `/data/app/com.netease.g108na/base.apk` + offset.
 - **Android NDK** (`shim_android.c`):
   - `ALooper` with real fd polling (pipes, eventfd).
