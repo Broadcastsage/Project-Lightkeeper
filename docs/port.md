@@ -300,9 +300,34 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
     and then calls `on_create_entity(entity)`. The account entity class is `Account`
     (`Client/Login/Account.py`; `Init` stores `Game.PlayerAccount` and sends
     `ReqClientRecorderUploadRate`). Sending `create_entity` with type md5 = `"Account"` or
-    `md5("Account")` creates nothing yet (`Account.Init` never runs); the native path logs
-    `[asiocore] create unregisted entity: %s` when the type is not found
-    (`libGame.so+0x33d6f3a`). How the type is keyed is the next thing to find.
+    `md5("Account")` does nothing: see step 13.
+13. **The account entity and entity RPCs** (2026-12-22). Found with a new loader option,
+    `--trace-at LIB+0xOFF[@N]` (repeatable): it plants an `int3`, logs the registers, what they
+    point to and the return addresses for the first N hits, and re-arms itself with the trap flag.
+    - **Compressed channel.** After sending `connect_server` the client calls
+      `enable_compressor(True)` (`AsioGateClient.on_server_connected`); from then on every message,
+      both ways, is one zstd stream for the whole session, flushed at each message, and RC4 is
+      applied on top. Bit 5 (0x20) of the session options word sent in the handshake selects it.
+      Without it the client silently drops every reply after `connect_server`.
+    - **Ids are text**: a base64 BSON ObjectId (16 characters), like the client id. Binary ids raise
+      `UnicodeDecodeError` in the client.
+    - The client's gate handler is `AsioGateFirstClient`, which has no `create_entity`: the account
+      comes with **`area_create_entity`** (`AreaCreateEntityMsg`: name = class name `"Account"`, id,
+      guid, `type = CT_GLOBAL` (1), `nospace`). `CT_ENTITY` needs a loaded space (lambda at
+      `libGame.so+0x349c6f0`); a global entity goes straight to the class lookup and creation
+      (`+0x33d6660`), and `Account.Init` runs.
+    - **Entity RPCs.** The client calls server methods with frame method `0x8000`, whose body is a
+      frame of `IGameService` (`entity_method`, index 9, `AreaMessage`); the server calls client
+      methods with `IGateClient.entity_method` (`AreaMessage` with type `MT_GAME_CLIENT`). The method
+      is `Md5OrIndex.index` (zigzag varint): `low31(md5(name + salt)[-4:])` read big endian
+      (`Client/Core/RPC/RpcIndex.py`), and both salts (`SEND_RPC_SALT`, `RECV_RPC_SALT`) are `"0"`.
+      Arguments are a msgpack array in `smsgpack` (field 11, `isarray` set). `server/mpack.py` is
+      a small msgpack codec; `tools/rpcnames.py` hashes every identifier in the code dump into
+      `runtime/rpc_names.json` so the emulator log names the client's calls.
+    - First exchange: `Account.Init` sends `ReqClientRecorderUploadRate()`, the emulator answers
+      `RefreshClientRecorderUploadRate(0)`, with no script errors. The login screen then waits on
+      "Loading...": the account still needs the server's login replies (`OnLogin`,
+      `GameDBAvatarsRet`, ...). Emulator switch for now: `DRGATE_ENTITY=Account`.
 
 ## Milestones
 - **M0, Toolchain**: LLVM/clang + CMake + Ninja.

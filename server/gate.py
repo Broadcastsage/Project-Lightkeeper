@@ -19,12 +19,17 @@ the same prefix. Layers, as recorded from the real client (docs/port.md, M5 step
    session key (RC4 is the default crypter; the emulator checks the first decrypted frame).
 """
 import asyncio
+import base64
 import hashlib
 import os
 import random
 import struct
 import subprocess
 import time
+import json
+from compression import zstd
+
+import mpack
 
 LOGF = print  # replaced by drserver.log
 
@@ -162,6 +167,41 @@ CONV_C = CONV_H & ~1
 CONV_M = KCP_MAGIC2 | 1
 
 
+# IGameService: the client reaches the game service through the gate with frame method 0x8000,
+# whose body is itself a frame stream (u32 len + u16 method + protobuf) for this service.
+GAME_SERVICE = ["connect_server", "entity_message", "client_lose_connection", "forward_entity_message",
+                "gate_callback", "reg_gateserver", "reg_md5_index", "update_pos_info", "interest_entity",
+                "entity_method", "forward_entity_method", "forward_game_method", "migrate_method"]
+TO_GAME = 0x8000
+
+
+# Entity RPC method ids: Md5OrIndex.index = the low 31 bits of the last 4 bytes (big endian) of
+# md5(name + salt) (Client/Core/RPC/RpcIndex.py calculate_rpc_index). The client's SEND_RPC_SALT and
+# RECV_RPC_SALT are both "0".
+RPC_SALT = "0"
+
+
+def rpc_index(name):
+    b = hashlib.md5((name + RPC_SALT).encode()).digest()
+    return ((b[-4] & 0x7F) << 24) | (b[-3] << 16) | (b[-2] << 8) | b[-1]
+
+
+# index -> name for logging the client's calls: runtime/rpc_names.json (from tools/rpcnames.py, built
+# from the user's own dump) if present, plus every method the emulator implements.
+RPC_NAMES = {}
+_names = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "rpc_names.json")
+if os.path.exists(_names):
+    RPC_NAMES.update({int(k): v for k, v in json.load(open(_names, encoding="utf-8")).items()})
+
+
+def zigzag(n):
+    return (n << 1) ^ (n >> 63)
+
+
+def unzigzag(n):
+    return (n >> 1) ^ -(n & 1)
+
+
 def make_conv(handshake):
     base = CONV_H if handshake else CONV_C
     return struct.pack("<I", (random.getrandbits(32) & ~CONV_M) | (base & CONV_M) | (1 if handshake else 0))
@@ -173,6 +213,7 @@ def make_conv(handshake):
 # setup, bit 0 a socket flag. Random bytes here made every session pick different options. This is
 # the word the real server sent (encryption on, no FEC frames from the client).
 SESSION_FLAGS = bytes.fromhex(os.environ.get("DRGATE_FLAGS", "a727c206"))
+SESSION_FLAGS_WORD = struct.unpack("<I", SESSION_FLAGS)[0]  # bit 5 (0x20) = zstd channel
 STEP2_CONV = bytes.fromhex("5f5f9fac")
 STEP4_CONV = bytes.fromhex(os.environ.get("DRGATE_STEP4_CONV", "5f5f87ac"))
 STEP4_DATA = bytes.fromhex(os.environ.get("DRGATE_STEP4_DATA", "00000000000000000000"))
@@ -203,6 +244,7 @@ class GateSession:
         self.fec = {}             # (cmd, group) -> {idx: piece}
         self.inbuf = b""          # RPC stream from the client (decrypted)
         self.rx = self.tx = None  # RC4 states once the session key is set
+        self.zc = self.zd = None  # zstd streams once the channel is compressed
         self.seed = None
         self.pending_acks = []
         self.last_seen = time.monotonic()
@@ -332,11 +374,19 @@ class GateSession:
         idx = CLIENT[method]
         frame = struct.pack("<IH", 2 + len(body), idx) + body
         self.log(f"-> {method} ({len(body)} bytes) {body[:64].hex()}")
+        if self.zc:  # one zstd stream for the whole channel, flushed at every message
+            frame = self.zc.compress(frame, zstd.ZstdCompressor.FLUSH_BLOCK)
         self.send_message(self.tx.crypt(frame) if self.tx else frame)
 
     def message(self, msg):
         if self.rx:
             msg = self.rx.crypt(msg)
+        if self.zd:
+            try:
+                msg = self.zd.decompress(msg)
+            except zstd.ZstdError as e:
+                self.log(f"zstd: cannot decompress a {len(msg)}-byte message ({e}): {msg[:32].hex()}")
+                return
         self.inbuf += msg
         while len(self.inbuf) >= 6:
             n, idx = struct.unpack_from("<IH", self.inbuf)
@@ -348,7 +398,53 @@ class GateSession:
                 return
             body = self.inbuf[6:4 + n]
             self.inbuf = self.inbuf[4 + n:]
-            self.rpc(idx, body)
+            if idx == TO_GAME:
+                self.game_message(body)
+            else:
+                self.rpc(idx, body)
+
+    def game_message(self, data):
+        i = 0
+        while i + 6 <= len(data):
+            n, m = struct.unpack_from("<IH", data, i)
+            body = data[i + 6:i + 4 + n]
+            i += 4 + n
+            name = GAME_SERVICE[m] if m < len(GAME_SERVICE) else f"method {m}"
+            handler = getattr(self, "on_game_" + name, None)
+            if handler:
+                handler(pb_parse(body))
+            else:
+                self.log(f"<- game {name} ({len(body)} bytes) {body[:96].hex()}")
+
+    def on_game_entity_method(self, f):
+        """AreaMessage from the client: an entity calling a method of its server-side twin."""
+        eid = f.get(1, [b""])[0]
+        meth = pb_parse(f.get(3, [b""])[0])
+        md5 = meth.get(1, [b""])[0]
+        index = unzigzag(meth[2][0]) if 2 in meth else None
+        name = md5.decode(errors="replace") if md5 else RPC_NAMES.get(index, f"#{index}")
+        args = []
+        if 11 in f:
+            args = mpack.unpack(f[11][0])
+        extra = {k: v for k, v in f.items() if k not in (1, 2, 3, 5, 6, 9, 11)}
+        self.log(f"<- {eid.decode(errors='replace')}.{name}({', '.join(repr(a)[:80] for a in args)})"
+                 + (f" other fields {extra}" if extra else ""))
+        handler = getattr(self, "cs_" + name, None)
+        if handler:
+            handler(eid, *args)
+
+    def entity_call(self, name, *args, eid=None):
+        """Call a method of a client entity (IGateClient.entity_method, AreaMessage MT_GAME_CLIENT)."""
+        eid = eid or self.entity_id
+        RPC_NAMES.setdefault(rpc_index(name), name)
+        body = (pb_field(1, eid) + pb_field(2, self.entity_guid) + pb_field(3, pb_field(2, zigzag(rpc_index(name)))) +
+                pb_field(6, 1) + pb_field(9, 1) + pb_field(11, mpack.pack(list(args))))
+        self.log(f"-> {eid.decode()}.{name}({', '.join(repr(a)[:80] for a in args)})")
+        self.call("entity_method", body)
+
+    # ---- server-side Account (Client/Login/Account.py on the client) ----
+    def cs_ReqClientRecorderUploadRate(self, eid):
+        self.entity_call("RefreshClientRecorderUploadRate", 0)
 
     def rpc(self, idx, body):
         name = SERVICE[idx] if idx < len(SERVICE) else f"method {idx}"
@@ -387,23 +483,43 @@ class GateSession:
                  f"entityid {f.get(4, [b''])[0].hex()}, opt {f.get(6, [None])[0]}")
         if os.environ.get("DRGATE_HOLD_CONNECT"):  # debugging: keep the client waiting
             return
+        # Compressed channel. Right after sending connect_server the client calls
+        # enable_compressor(True) (AsioGateClient.on_server_connected, zipped_channel = 3 = zstd).
+        # With option bit 5 in the handshake (zstd) every later message, both ways, is one zstd
+        # stream for the whole session, flushed per message, then RC4: the client feeds each
+        # decrypted KCP message to ZSTD_decompressStream.
+        if SESSION_FLAGS_WORD & 0x20:
+            self.zc, self.zd = zstd.ZstdCompressor(), zstd.ZstdDecompressor()
         self.call("connect_reply", pb_field(2, 1))  # ConnectServerReply.type = CONNECTED
         if os.environ.get("DRGATE_ENTITY"):
             self.create_player_entity()
 
     def create_player_entity(self):
-        # Experimental: the first server entity (the account). create_entity(EntityInfo{type:
-        # Md5OrIndex, id, info}); the client hands md5, index, id and info to Python. Class name and
-        # info encoding are still being worked out (DRGATE_ENTITY / DRGATE_ENTITY_MD5).
+        # Experimental: the first server entity (the account). The client's gate handler
+        # (AsioGateFirstClient) has no create_entity method, so entities come through
+        # area_create_entity (AreaCreateEntityMsg): the native area manager looks the class up by
+        # name among those registered with asiocore.regist_class, calls init_from_dict and then
+        # on_create_entity. DRGATE_ENTITY=<class> turns this on.
         name = os.environ["DRGATE_ENTITY"].encode()
-        md5 = name
-        if os.environ.get("DRGATE_ENTITY_MD5") == "raw":
-            md5 = hashlib.md5(name).digest()
-        elif os.environ.get("DRGATE_ENTITY_MD5") == "hex":
-            md5 = hashlib.md5(name).hexdigest().encode()
-        self.entity_id = os.urandom(12)
-        info = b"\x80"  # msgpack: empty map
-        self.call("create_entity", pb_field(2, pb_field(1, md5)) + pb_field(3, self.entity_id) + pb_field(4, info))
+        # Entity ids are text: a BSON ObjectId in base64 (16 characters), like the clientid the client
+        # sends in connect_server; the client decodes ids as UTF-8.
+        self.entity_id = base64.b64encode(object_id())
+        self.entity_guid = random.randrange(1, 1 << 62)
+        # type CT_GLOBAL (1): CT_ENTITY needs a loaded space (area manager lambda at
+        # libGame.so+0x349c6f0); a global entity goes straight to the class lookup (+0x33d6660).
+        body = (pb_field(1, name) + pb_field(2, self.entity_id) + pb_field(3, self.entity_guid) +
+                pb_field(4, 1) + pb_field(11, 1))  # nospace: the account lives outside any space
+        self.call("area_create_entity", body)
+
+
+_oid_counter = random.randrange(1 << 24)
+
+
+def object_id():
+    """A 12-byte BSON ObjectId: 4-byte time, 5 random bytes, 3-byte counter."""
+    global _oid_counter
+    _oid_counter = (_oid_counter + 1) & 0xFFFFFF
+    return struct.pack(">I", int(time.time())) + os.urandom(5) + _oid_counter.to_bytes(3, "big")
 
 
 class GateUdp(asyncio.DatagramProtocol):

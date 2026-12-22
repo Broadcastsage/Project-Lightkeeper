@@ -79,8 +79,82 @@ static void probe_dump_list(const uint8_t *head) {
     log_msg(LOG_INFO, "probe", "  %d entries", i);
 }
 
+// --trace-at LIB+0xOFF[@N] (repeatable): each time the address runs (at most N times, default TRACE_HITS) logs the
+// argument and callee-saved registers, the memory they point at (hex, and libc++ strings) and the
+// return addresses on the stack, then continues. The breakpoint is put back after one single step.
+#define TRACE_MAX 32
+#define TRACE_HITS 6
+static struct { uint8_t *at; uint8_t orig; int hits, max; char name[80]; } g_trace[TRACE_MAX];
+static int g_ntrace;
+static _Thread_local int g_rearm = -1;
+static void patch_byte(uint8_t *at, uint8_t v) {
+    DWORD old;
+    if (!VirtualProtect(at, 1, PAGE_EXECUTE_READWRITE, &old)) return;
+    *at = v;
+    VirtualProtect(at, 1, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), at, 1);
+}
+static bool readable(const void *p, size_t n);
+void crash_add_trace(uint8_t *at, const char *name, int max) {
+    if (g_ntrace >= TRACE_MAX) return;
+    g_trace[g_ntrace].max = max > 0 ? max : TRACE_HITS;
+    g_trace[g_ntrace].at = at; g_trace[g_ntrace].orig = *at;
+    snprintf(g_trace[g_ntrace].name, sizeof g_trace[g_ntrace].name, "%s", name);
+    g_ntrace++;
+    patch_byte(at, 0xCC);
+}
+static void trace_mem(const char *reg, uint64_t v) {
+    const uint8_t *p = (const uint8_t *)v;
+    if (v < 0x10000 || !readable(p, 32)) return;
+    char hex[3 * 32 + 1], asc[33];
+    for (int i = 0; i < 32; i++) {
+        snprintf(hex + i * 3, 4, "%02x ", p[i]);
+        asc[i] = p[i] >= 32 && p[i] < 127 ? (char)p[i] : '.';
+    }
+    asc[32] = 0;
+    log_msg(LOG_INFO, "trace", "    %s -> %s %s", reg, hex, asc);
+    if (p[0] & 1) {  // libc++ long string {cap|1, size, data}
+        size_t len = *(const size_t *)(p + 8);
+        const char *d = *(const char *const *)(p + 16);
+        if (len && len < 256 && readable(d, len)) {
+            char h[3 * 64 + 1] = "";
+            for (size_t i = 0; i < len && i < 64; i++) snprintf(h + i * 3, 4, "%02x ", (uint8_t)d[i]);
+            log_msg(LOG_INFO, "trace", "    %s as std::string (%zu): %s", reg, len, h);
+        }
+    }
+}
+static bool trace_hit(EXCEPTION_POINTERS *ep) {
+    CONTEXT *c = ep->ContextRecord;
+    DWORD code = ep->ExceptionRecord->ExceptionCode;
+    if (code == EXCEPTION_SINGLE_STEP && g_rearm >= 0) {
+        patch_byte(g_trace[g_rearm].at, 0xCC);
+        g_rearm = -1;
+        c->EFlags &= ~0x100u;
+        return true;
+    }
+    if (code != EXCEPTION_BREAKPOINT) return false;
+    for (int i = 0; i < g_ntrace; i++) {
+        if ((uint8_t *)c->Rip != g_trace[i].at) continue;
+        log_msg(LOG_INFO, "trace", "== %s hit %d (thread %lu)", g_trace[i].name, g_trace[i].hits + 1, GetCurrentThreadId());
+        log_msg(LOG_INFO, "trace", "  rdi=%016llx rsi=%016llx rdx=%016llx rcx=%016llx r8=%016llx r9=%016llx",
+                c->Rdi, c->Rsi, c->Rdx, c->Rcx, c->R8, c->R9);
+        log_msg(LOG_INFO, "trace", "  rax=%016llx rbx=%016llx r12=%016llx r13=%016llx r14=%016llx r15=%016llx",
+                c->Rax, c->Rbx, c->R12, c->R13, c->R14, c->R15);
+        const char *nm[] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9", "rax", "rbx", "r12", "r13", "r14", "r15"};
+        uint64_t rv[] = {c->Rdi, c->Rsi, c->Rdx, c->Rcx, c->R8, c->R9, c->Rax, c->Rbx, c->R12, c->R13, c->R14, c->R15};
+        for (int r = 0; r < 12; r++) trace_mem(nm[r], rv[r]);
+        NT_TIB *tib = (NT_TIB *)NtCurrentTeb();
+        scan_range(c->Rsp, (uintptr_t)tib->StackBase, 8, LOG_INFO, "trace");
+        patch_byte(g_trace[i].at, g_trace[i].orig);
+        if (++g_trace[i].hits < g_trace[i].max) { g_rearm = i; c->EFlags |= 0x100u; }
+        return true;
+    }
+    return false;
+}
+
 static LONG CALLBACK veh(EXCEPTION_POINTERS *ep) {
     DWORD code = ep->ExceptionRecord->ExceptionCode;
+    if (g_ntrace && trace_hit(ep)) return EXCEPTION_CONTINUE_EXECUTION;
     if (code == EXCEPTION_BREAKPOINT && g_probe && (uint8_t *)ep->ContextRecord->Rip == g_probe) {
         uint8_t *at = g_probe;
         g_probe = NULL;

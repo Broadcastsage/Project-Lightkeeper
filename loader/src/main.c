@@ -41,6 +41,7 @@ int main(int argc, char **argv) {
     bool run_init = true, run_app = true;
     int run_seconds = 30, width = 1280, height = 720;
     const char *break_sym = NULL, *probe_at = NULL;
+    const char *trace_at[32]; int ntrace = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--lib-dir") && i + 1 < argc) snprintf(g_opt.lib_dir, sizeof g_opt.lib_dir, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--data-root") && i + 1 < argc) snprintf(g_opt.data_root, sizeof g_opt.data_root, "%s", argv[++i]);
@@ -59,6 +60,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--run-seconds") && i + 1 < argc) run_seconds = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--break-sym") && i + 1 < argc) break_sym = argv[++i];
         else if (!strcmp(argv[i], "--probe-list") && i + 1 < argc) probe_at = argv[++i];
+        else if (!strcmp(argv[i], "--trace-at") && i + 1 < argc) { if (ntrace < 32) trace_at[ntrace++] = argv[i + 1]; i++; }
         else if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--height") && i + 1 < argc) height = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--log-level") && i + 1 < argc) g_log_level = atoi(argv[++i]);
@@ -113,6 +115,17 @@ int main(int argc, char **argv) {
                 uint8_t *at = loaded[i]->base + strtoull(plus + 1, NULL, 16);
                 crash_set_probe(at);
                 LOGI("probe set at %s (%p)", probe_at, (void *)at);
+            }
+    }
+    for (int t = 0; t < ntrace; t++) {  // "libGame.so+0x3eb4fa0[@N]": log registers each time it runs
+        const char *plus = strchr(trace_at[t], '+');
+        for (int i = 0; plus && i < nlibs; i++)
+            if (!strncmp(loaded[i]->name, trace_at[t], (size_t)(plus - trace_at[t]))) {
+                extern void crash_add_trace(uint8_t *, const char *, int);
+                uint8_t *at = loaded[i]->base + strtoull(plus + 1, NULL, 16);
+                const char *n = strchr(plus, '@');
+                crash_add_trace(at, trace_at[t], n ? atoi(n + 1) : 0);
+                LOGI("trace point set at %s (%p)", trace_at[t], (void *)at);
             }
     }
     if (run_init) {
