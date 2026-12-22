@@ -522,6 +522,7 @@ class GateSession:
                      # whose title picture is missing; 6 = Season of Revival, live until 2026-12-24
                      "Season_seasonID": SEASON,
                      "Season_showedSeasonID": avatar.get("showedSeasonID", 0)}
+            props.update(loadout(roleid, reliquary))
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
@@ -814,6 +815,41 @@ def prop_field(v, name=None, element=True):
 def aoi_prop(guid, props):
     """AoiProp {guid, props}: properties of an entity."""
     return pb_field(1, guid) + b"".join(pb_field(3, prop_field(v, k, element=False)) for k, v in props.items())
+
+
+# The weapons of a role when the user has no RoleData table (those of 108, Estela)
+DEFAULT_WEAPONS = ["aw02b03", "aw16b01"]
+
+
+def weapon_record(uid, weapon_id, now):
+    """A weapon in Backpack_weaponData: the fields of its schema (live PlayerAvatar property types),
+    a new level 1 weapon without perks."""
+    return {"uid": uid, "weaponID": weapon_id, "level": 1, "exp": 0, "enhanceLevel": 0, "fixPerk": "",
+            "masterWorkPerk": "", "catalystPerk": "", "gotTime": now, "isNew": 0, "isFocus": False,
+            "isSpare": False, "equipTime": now, "bulletNum": 0, "bulletNumMask": 0, "ammoNum": 0, "score": 0,
+            "dyeColor": 0, "perkList": [], "canSelectFixPerkList": [], "canSelectPerkList": [], "enhanceCost": {},
+            "moduleDict": {}, "perkLevel": [], "resonancePerk": {}, "exoticResonance": {}, "perkEchoLevel": 0}
+
+
+def loadout(roleid, reliquary):
+    """The role and its two weapons, for the character screen (Ghost -> CHARACTERS).
+    Role_roleData[roleId].equips and Equip_weaponUid map a slot (UConst.EQUIP_SLOT_KINETIC "kinetic",
+    EQUIP_SLOT_ENERGY "energy") to a weapon uid; Backpack_weaponData holds the weapons by uid.
+    The weapons are those of the role's trial version in RoleData ("g" + reliquary: Slot1Weapon,
+    Slot2Weapon); WeaponData's energyType says the slot (1 kinetic, 2 energy)."""
+    role, now = f"h{reliquary}", int(time.time())
+    trial = game_table("RoleData").get(f"g{reliquary}", {})
+    ids = [trial[k] for k in ("Slot1Weapon", "Slot2Weapon") if k in trial] or DEFAULT_WEAPONS
+    weapons, equips = {}, {}
+    for n, weapon_id in enumerate(ids):
+        energy = game_table("WeaponData").get(weapon_id, {}).get("energyType", n + 1)
+        slot = "energy" if energy == 2 else "kinetic"
+        uid = f"{roleid}w{n + 1}"
+        weapons[uid] = weapon_record(uid, weapon_id, now)
+        equips.setdefault(slot, uid)
+    return {"Backpack_weaponData": weapons, "Equip_weaponUid": equips,
+            "Role_roleData": {role: {"roleId": role, "level": 1, "exp": 0, "primeLevel": 0, "equips": equips,
+                                     "dresses": {}, "showHelmet": True, "isNew": False}}}
 
 
 SEASON = int(os.environ.get("DRGATE_SEASON", "6"))  # see GateSession.avatar_login

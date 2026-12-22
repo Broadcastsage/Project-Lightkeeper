@@ -422,24 +422,20 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       (no inventory yet). The tables were read with `tools/tables.py` (`RoleData`,
       `ReliquaryData`). `DRGATE_PROPS` (a JSON object) adds or replaces player properties, for
       experiments like this one.
-    - **Weapons and inventory (open)**: the character screen's two weapon cards stay at
-      "Loading". What the client reads: `Equip_weaponUid` (slot -> weapon uid; the slots are
-      `UConst.EQUIP_SLOT_KINETIC` "kinetic" and `EQUIP_SLOT_ENERGY` "energy"),
-      `Backpack_weaponData` (uid -> weapon record: `uid`, `weaponID` (a `WeaponData` key, e.g.
-      `aw02b03`; `energyType` 1 kinetic, 2 energy), `level`, `exp`, `enhanceLevel`, `fixPerk`,
-      `masterWorkPerk`, `catalystPerk`, `gotTime`, `isNew`, `isFocus`, `isSpare`, `equipTime`,
-      `bulletNum`, `bulletNumMask`, `ammoNum`, `score`, `dyeColor`, `perkList`,
-      `canSelectFixPerkList`, `canSelectPerkList`, `enhanceCost`, `moduleDict`, `perkLevel`,
-      `resonancePerk`, `exoticResonance`, `perkEchoLevel`) and per role `Role_roleData[roleId]`
-      (`roleId`, `primeLevel`, `equips`, `dresses`, `level`, `exp`, `score`, ...; weapons are put
-      on a role with `Backpack.PutOn(uid, roleID)`). The default weapons of a role are in
-      `RoleData` (`Slot1Weapon`, `Slot2Weapon` of the trial role `g108`).
-      These properties are maps of maps, which `AoiProp` carries (see the opers above). Tried with
-      two weapons in `DRGATE_PROPS`: the cards show them once `Role_roleData` has the current
-      role with `roleId`, `level`, `exp` and `equips` (slot -> weapon uid), and in the open world
-      the HUD shows both slots. The loaded bullets come from `bulletNumMask` (the client fills
-      `bulletNum` from it, `BackpackComponent._InitAllEquipData`), the reserve from `ammoNum`.
-      Open: a weapon in the character's hands, and shooting.
+    - **Weapons on the character screen**: the screen's two weapon cards read
+      `Equip_weaponUid` (slot -> weapon uid; slots `UConst.EQUIP_SLOT_KINETIC` "kinetic" and
+      `EQUIP_SLOT_ENERGY` "energy"), `Backpack_weaponData` (uid -> weapon record: `uid`, `weaponID`
+      (a `WeaponData` key), `level`, `exp`, `enhanceLevel`, `fixPerk`, `masterWorkPerk`,
+      `catalystPerk`, `gotTime`, `isNew`, `isFocus`, `isSpare`, `equipTime`, `bulletNum`,
+      `bulletNumMask`, `ammoNum`, `score`, `dyeColor`, `perkList`, `canSelectFixPerkList`,
+      `canSelectPerkList`, `enhanceCost`, `moduleDict`, `perkLevel`, `resonancePerk`,
+      `exoticResonance`, `perkEchoLevel`) and `Role_roleData[roleId]` (`roleId`, `primeLevel`,
+      `equips`, `dresses`, `level`, `exp`, `score`, ...; weapons are put on a role with
+      `Backpack.PutOn(uid, roleID)`). These are map properties, which reach the client since the
+      element opers 34-38 (PR #35). `gate.loadout` gives the role the weapons of its trial version in
+      `RoleData` (`g108`: `Slot1Weapon` `aw02b03`, `Slot2Weapon` `aw16b01`; `WeaponData.energyType`
+      1 kinetic, 2 energy), or those two without the user's tables. The screen then shows Estela
+      with a pulse rifle and a machine gun at level 1, and she is listed as owned.
     - **Season**: `Season_seasonID` (`DRGATE_SEASON`, default 6, Season of Revival). Without it the
       player stays in the pre-season, whose title picture is missing (a white box; issue #27). The
       season's start screen comes back after every login and travel while
