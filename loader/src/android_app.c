@@ -313,8 +313,9 @@ static void callback(const char *name, void *fn, int kind, void *arg) {
 }
 
 void *android_fake_window(void);  // shim_android.c
-bool window_open(int w, int h);
+bool window_open(int w, int h, bool fullscreen);
 bool window_closed(void);
+bool window_take_resize(void);
 
 // The engine marks Vulkan as failed when a run ends during Vulkan start-up and then falls back to
 // OpenGL ES for a while. There is no GLES path on PC, so the marker is cleared before each start.
@@ -325,7 +326,7 @@ static void clear_vulkan_fallback_marker(void) {
         LOGI("cleared the engine's Vulkan-failed fallback marker (no GLES backend on PC)");
 }
 
-int android_run(struct elf_lib *game, int seconds, int width, int height) {
+int android_run(struct elf_lib *game, int seconds, int width, int height, bool fullscreen) {
     clear_vulkan_fallback_marker();
     jni_init();
     void cclive_register(struct elf_lib *game);
@@ -373,7 +374,7 @@ int android_run(struct elf_lib *game, int seconds, int width, int height) {
     // 3) The usual sequence once the activity becomes visible.
     callback("onStart", g_cb.onStart, 0, NULL);
     callback("onResume", g_cb.onResume, 0, NULL);
-    if (!window_open(width, height)) return 1;
+    if (!window_open(width, height, fullscreen)) return 1;
     callback("onNativeWindowCreated", g_cb.onNativeWindowCreated, 2, android_fake_window());
     callback("onWindowFocusChanged", g_cb.onWindowFocusChanged, 1, (void *)1);
     void *input_queue(void);
@@ -388,6 +389,8 @@ int android_run(struct elf_lib *game, int seconds, int width, int height) {
     for (;;) {
         double elapsed = (double)(GetTickCount64() - t0) / 1000.0;
         if ((seconds > 0 && elapsed >= seconds) || window_closed()) break;
+        if (window_take_resize())
+            callback("onNativeWindowResized", g_cb.onNativeWindowResized, 2, android_fake_window());
         input_script_tick(elapsed);
         Sleep(50);
     }
