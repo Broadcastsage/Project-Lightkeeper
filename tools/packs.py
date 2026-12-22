@@ -12,6 +12,9 @@
 import argparse, base64, collections, glob, json, os, sys
 
 
+UNKNOWN = 'the lists are damaged, or scrambled in a way this tool does not know'
+
+
 def read(path):
     with open(path, 'rb') as f: return f.read()
 
@@ -30,7 +33,7 @@ def find_values(paths):
         try: json.loads(unscramble(b, head, tail))
         except ValueError: continue
         return head, tail
-    sys.exit('the lists are scrambled in a way this tool does not know')
+    sys.exit(UNKNOWN)
 
 
 ap = argparse.ArgumentParser(description="Lists the game's optional packs that a copy lacks (read-only, no downloads).")
@@ -46,8 +49,10 @@ info = found[0]
 newest = max(glob.glob(os.path.join(glob.escape(info), '*', 'tag_size.txt')))  # the folders are named after the patch, a date
 values = find_values([newest] + sorted(glob.glob(os.path.join(glob.escape(os.path.dirname(newest)), '*_INFO.txt'))))
 
-size = json.loads(unscramble(read(newest), *values))
-have = {unscramble(base64.b64decode(line), *values).decode() for line in read(os.path.join(info, 'PackageTags_Has_Down.txt')).split()}
+try:
+    size = json.loads(unscramble(read(newest), *values))
+    have = {unscramble(base64.b64decode(line), *values).decode() for line in read(os.path.join(info, 'PackageTags_Has_Down.txt')).split()}
+except ValueError: sys.exit(UNKNOWN)
 missing = sorted(set(size) - have)
 
 print(f'{info}\nlist of patch {os.path.basename(os.path.dirname(newest))}: {len(size)} packs, {sum(size.values()) / 1e9:.1f} GB')
