@@ -257,13 +257,26 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
         - **Result**: on one port configuration the full chain works: handshake → `seed_request` →
           `seed_reply` → `session_key` (decrypted, seed matches) → `session_key_ok` → `connect_server`
           (RC4-decrypted, a fresh `clientid`) → our `connect_reply(CONNECTED)`.
-        - **Open**: the client picks one of ports 4501–4507 at random and the transport varies between
-          sessions: plain KCP without encryption (sends `connect_server` directly), KCP wrapped in a
-          20-byte FEC frame (cmd `0x13`, handled), a "short head" segment format (wnd 1 byte, header
-          18 bytes; not decoded yet), and sessions where the client stays silent after step 4. The
-          step-2/4 replies use the real server's conv values and zero data; what the step-4 data
-          selects is still to be found. After `connect_reply` the server must create the player's
-          entities (`create_entity`, `entity_message`): that is the game-logic layer, next.
+        - **Session options come from the server.** The 4 bytes after the step in the server's `ff00`
+          and `0002` replies are an option word, not a session id (client handler near
+          `libGame.so+0x3e94850`): bit 2 = enforce encryption (seed/session key/RC4), bit 6 = an FEC
+          setup, bits 7 and 29 other connection flags, bit 0 a socket flag. With random bytes there
+          every session came out different (plain, FEC frames `0x13`, a 1-byte-wnd "short head", or
+          silence). The emulator now sends the real server's word `a727c206`; every session is then
+          encrypted, on any port, and reaches `connect_reply`.
+        - The client's own connection settings (`LoginUtils.CONNECT_CONFIG`, read live with
+          `tools/pycode.py PID kcp_short_head --dict`): `enforce_encryption` True, `zipped_channel` 3,
+          `protocol` KCP, `unreliable` False, `fec`/`fec_xorc`/`fec_dynamic` True, `msgpack` True,
+          `kcp_short_head` False, `connected_timeout` 10.
+        - **Next: the game layer.** After `connect_reply` the client waits for the server to create
+          its first entity. `mb_gate_client::create_entity` builds a native entity
+          (`libGame.so+0x3f04f00`) and then calls the Python handler `create_entity(md5, index, eid,
+          info)` (same signature as `AsioGateClient.destroy_entity`). The class naming (`Md5OrIndex`)
+          and the `info` encoding (msgpack is on) are not known yet: the emulator can send a test
+          entity with `DRGATE_ENTITY=<class>` (`DRGATE_ENTITY_MD5=raw|hex`). The game's Python log is
+          silent in release builds, and its bytecode uses **remapped opcodes** (the first instruction
+          is `0xb5`, not `RESUME`; caches look like CPython 3.11/3.12), so reading the scripts' logic
+          needs the opcode table rebuilt first (`tools/pycode.py --raw` dumps code objects).
 
 ## Milestones
 - **M0, Toolchain**: LLVM/clang + CMake + Ninja.

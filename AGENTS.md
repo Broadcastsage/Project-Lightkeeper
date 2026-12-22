@@ -109,9 +109,10 @@ The game reaches the title screen, logs in against the emulator and connects to 
 ("gate") emulated in `server/gate.py`: NetEase's KCP variant over UDP (redirected by `shim_net.c`),
 the 4-step handshake, the asiocore RPC (`u32 len + u16 method + protobuf`, definitions printed by
 `tools/protodesc.py`), the RSA session key (the client uses the emulator's key through
-`loader/src/gate_key.c`) and RC4. Next steps: decode the remaining transport variants (KCP "short
-head", what the step-4 data selects) and implement the game layer after `connect_reply`
-(`create_entity`, `entity_message`), reading the client scripts (`tools/pycode.py --uses`).
+`loader/src/gate_key.c`) and RC4; every session reaches `connect_reply`. Next step: the game layer
+(`create_entity`, `entity_message`). The client's bytecode uses remapped opcodes: rebuilding that
+table (from `tools/pycode.py --raw` dumps of functions whose behaviour is known) is what unlocks
+reading its scripts.
 
 Other open items: login video (`CCLive`), text input (`MessiahEditText`), gamepads (paddleboat),
 the announcements WebView, real Wwise audio once in game.

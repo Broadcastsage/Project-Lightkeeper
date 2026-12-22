@@ -2,7 +2,8 @@
 # co_qualname is the given text in the running drloader process and prints their co_consts and
 # co_names tuples (strings, numbers, nested code). No decompiling: just what the code refers to.
 # With --uses, finds instead the code objects whose co_names/co_consts tuple holds the text (the
-# functions that call or mention a name).
+# functions that call or mention a name). --raw also hexdumps each code object. With --dict, prints the live dicts that have the text as a
+# key (their str-keyed entries: key -> value).
 import ctypes, ctypes.wintypes as w, re, struct, sys
 k = ctypes.WinDLL('kernel32', use_last_error=True)
 class MBI(ctypes.Structure):
@@ -12,7 +13,7 @@ k.OpenProcess.restype = w.HANDLE
 k.VirtualQueryEx.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.POINTER(MBI), ctypes.c_size_t]
 k.ReadProcessMemory.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
 sys.stdout.reconfigure(encoding='utf-8')
-pid = int(sys.argv[1]); names = sys.argv[2].split('|'); USES = '--uses' in sys.argv
+pid = int(sys.argv[1]); names = sys.argv[2].split('|'); USES = '--uses' in sys.argv; DICT = '--dict' in sys.argv
 h = k.OpenProcess(0x0410, False, pid)
 
 def rd(a, n):
@@ -58,6 +59,10 @@ def show(obj, depth=0):
             return '(' + ', '.join(show(q(obj + 24 + 8 * i), depth + 1) for i in range(min(n, 40))) + ')'
         return '<frozenset>'
     if t == 'code': return '<code>'
+    if t == 'function':  # PyFunctionObject: globals, builtins, name, qualname, code
+        qn = q(obj + 0x28); co = q(obj + 0x30)
+        fn = pystr(q(co + 0x70)) if co and tname(co) == 'code' else None
+        return f'<function {pystr(qn) if qn else "?"} ({fn})>'
     if t == 'bytes':
         n = q(obj + 16); b = rd(obj + 32, min(n, 2048)) if n else b''
         return f'<bytes {n}: {b!r}>' if b is not None else f'<bytes {n}>'
@@ -91,6 +96,27 @@ def find_ptrs(objs):
             for mt in re.finditer(re.escape(p), data):
                 if not mt.start() % 8: out.append((base + mt.start(), v))
     return out
+if DICT:  # dict entries: {key, value} (16 bytes, str-keyed tables) or {hash, key, value} (24 bytes)
+    done = set()
+    def is_key(a):
+        return q(a) > 0x10000 and tname(q(a)) == 'str'
+    for fld, nm in find_ptrs(want):
+        best = None
+        for stride in (16, 24):
+            start = fld
+            while is_key(start - stride): start -= stride
+            n = 0
+            while is_key(start + n * stride) and n < 400: n += 1
+            if not best or n > best[2]: best = (stride, start, n)
+        stride, start, n = best
+        if start in done: continue
+        done.add(start)
+        print(f'== dict entries with key {nm!r} @ {start:x} ({n} entries, stride {stride})')
+        for i in range(n):
+            a = start + i * stride
+            v = q(a + 8)
+            print(f'  {pystr(q(a))!r}: {show(v) if v > 0x10000 else v}')
+    sys.exit(0)
 if USES:  # string -> tuples holding it -> code objects holding those tuples
     tuples = {}
     for fld, nm in find_ptrs(want):
@@ -124,4 +150,7 @@ for base, size in regions:
                             print(f'  +{off:#x} tuple[{n}]: ' + ', '.join(items))
                         elif tn == 'str':
                             print(f'  +{off:#x} str: {pystr(p)!r}')
+                    if '--raw' in sys.argv:  # the object's first 0x200 bytes (co_code is inline at the end)
+                        raw = rd(o, 0x200) or b''
+                        for i in range(0, len(raw), 32): print(f'  {i:#05x}: {raw[i:i + 32].hex()}')
                     break

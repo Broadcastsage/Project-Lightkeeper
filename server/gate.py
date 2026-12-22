@@ -19,6 +19,7 @@ the same prefix. Layers, as recorded from the real client (docs/port.md, M5 step
    session key (RC4 is the default crypter; the emulator checks the first decrypted frame).
 """
 import asyncio
+import hashlib
 import os
 import random
 import struct
@@ -166,6 +167,12 @@ def make_conv(handshake):
     return struct.pack("<I", (random.getrandbits(32) & ~CONV_M) | (base & CONV_M) | (1 if handshake else 0))
 
 
+# The 4 bytes after the step in the server's ff00/0002 replies are not a session id but an option
+# word the client applies (handlers around libGame.so+0x3e94850): bit 2 = enforce session encryption
+# (seed/session key/RC4), bit 7 and bit 29 set other connection flags, bit 6 switches to an FEC
+# setup, bit 0 a socket flag. Random bytes here made every session pick different options. This is
+# the word the real server sent (encryption on, no FEC frames from the client).
+SESSION_FLAGS = bytes.fromhex(os.environ.get("DRGATE_FLAGS", "a727c206"))
 STEP2_CONV = bytes.fromhex("5f5f9fac")
 STEP4_CONV = bytes.fromhex(os.environ.get("DRGATE_STEP4_CONV", "5f5f87ac"))
 STEP4_DATA = bytes.fromhex(os.environ.get("DRGATE_STEP4_DATA", "00000000000000000000"))
@@ -185,7 +192,7 @@ class GateSession:
         ip = ".".join(str(x) for x in prefix[:4])
         self.name = f"{ip}:{prefix[4] << 8 | prefix[5]}"
         self.conv = None          # raw 4 conv bytes the client last used
-        self.sid = os.urandom(4)
+        self.sid = SESSION_FLAGS
         self.cookie = os.urandom(20)
         self.cookie2 = os.urandom(20)
         self.rcv_nxt = 0
@@ -237,9 +244,8 @@ class GateSession:
         elif step == b"\x00\x01":
             self.send_raw(STEP2_CONV + b"\x00\x02" + self.sid + self.cookie2)
         elif step == b"\x00\x03":
-            # The step-4 datagram also selects session options (KCP head format, FEC): random
-            # bits there made the client pick a different segment format each time. These are the
-            # values the real server sent; which bit means what is still to be worked out.
+            # conv and data as the real server sent them (the client stores the 10 data bytes and
+            # echoes them in its control datagrams)
             self.send_raw(STEP4_CONV + b"\x00\x04" + STEP4_DATA + bytes(14))
             self.log("handshake complete")
 
@@ -379,7 +385,25 @@ class GateSession:
         typ = f.get(2, [0])[0]
         self.log(f"connect_server: type {typ}, clientid {f.get(3, [b''])[0].hex()}, "
                  f"entityid {f.get(4, [b''])[0].hex()}, opt {f.get(6, [None])[0]}")
+        if os.environ.get("DRGATE_HOLD_CONNECT"):  # debugging: keep the client waiting
+            return
         self.call("connect_reply", pb_field(2, 1))  # ConnectServerReply.type = CONNECTED
+        if os.environ.get("DRGATE_ENTITY"):
+            self.create_player_entity()
+
+    def create_player_entity(self):
+        # Experimental: the first server entity (the account). create_entity(EntityInfo{type:
+        # Md5OrIndex, id, info}); the client hands md5, index, id and info to Python. Class name and
+        # info encoding are still being worked out (DRGATE_ENTITY / DRGATE_ENTITY_MD5).
+        name = os.environ["DRGATE_ENTITY"].encode()
+        md5 = name
+        if os.environ.get("DRGATE_ENTITY_MD5") == "raw":
+            md5 = hashlib.md5(name).digest()
+        elif os.environ.get("DRGATE_ENTITY_MD5") == "hex":
+            md5 = hashlib.md5(name).hexdigest().encode()
+        self.entity_id = os.urandom(12)
+        info = b"\x80"  # msgpack: empty map
+        self.call("create_entity", pb_field(2, pb_field(1, md5)) + pb_field(3, self.entity_id) + pb_field(4, info))
 
 
 class GateUdp(asyncio.DatagramProtocol):
