@@ -107,10 +107,15 @@ static sfile *new_sfile(int fd) {
     return f;
 }
 
-static SYSV void *sh_fopen(const char *path, const char *mode) {
+static int open_mode(const char *path, const char *mode) {
     int flags = parse_mode(mode);
-    if (flags < 0) { SET_ERRNO(L_EINVAL); return NULL; }
+    if (flags < 0) { SET_ERRNO(L_EINVAL); return -1; }
     int fd = shim_open_fd(path, flags, 0666);
+    if (fd >= 0 && mode[0] == 'a') shim_fd_lseek(fd, 0, 2);  // for ftell and reading
+    return fd;
+}
+static SYSV void *sh_fopen(const char *path, const char *mode) {
+    int fd = open_mode(path, mode);
     LOGD("fopen(%s, %s) -> fd %d", path, mode, fd);
     return fd < 0 ? NULL : new_sfile(fd);
 }
@@ -131,8 +136,7 @@ static SYSV void *sh_freopen(const char *path, const char *mode, void *fp) {
     sfile *f = to_sfile(fp);
     if (!f) return NULL;
     if (!path) return fp;
-    int flags = parse_mode(mode);
-    int fd = shim_open_fd(path, flags, 0666);
+    int fd = open_mode(path, mode);
     if (fd < 0) return NULL;
     if (f->fd > 2) close_fd(f->fd);
     f->fd = fd; f->eof = f->err = false; f->rlen = f->rpos = 0;
