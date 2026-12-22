@@ -1,0 +1,421 @@
+"""Game server ("gate") emulator: NetEase's KCP variant over UDP and the asiocore RPC on top of it.
+
+drloader redirects every UDP datagram the game sends to a public address to the emulator's UDP port,
+prefixed with 6 bytes: the intended destination (IPv4 address, port; network order). Replies carry
+the same prefix. Layers, as recorded from the real client (docs/port.md, M5 step 10):
+
+1. Handshake: 30-byte datagrams conv(4) step(2) data(24).
+   C ff00 -> S ff00 id(4) cookie(20) -> C 0001 id -> S 0002 id cookie2(20) -> C 0003 cookie2' -> S 0004.
+2. KCP segments: conv(4) cmd(1) frg(1) wnd(2) ts(4) sn(4) una(4) len(4) data, several per datagram.
+   cmd 0x51 push, 0x56 ack, 0x55 ack list (cumulative una is what we use). The client may wrap
+   segments in XOR-FEC groups (cmd 0x85/0x87): conv(4) cmd(1) group(2) idx(2) piece; the data pieces
+   concatenated are ordinary segments.
+3. RPC frames on the KCP message stream: u32 length (of what follows) + u16 method index + protobuf
+   (client_gate.proto, package mobile.server). IGateService methods are client -> server,
+   IGateClient methods are server -> client.
+4. Session key: the client asks for a seed (seed_request), gets SessionSeed, and sends SessionKey
+   encrypted with the RSA login key. drloader makes the client use this emulator's key (see
+   loader/src/gate_key.c), so we can read it. From then on both directions are encrypted with the
+   session key (RC4 is the default crypter; the emulator checks the first decrypted frame).
+"""
+import asyncio
+import os
+import random
+import struct
+import subprocess
+import time
+
+LOGF = print  # replaced by drserver.log
+
+
+# ---- minimal protobuf ----
+def pb_varint(v):
+    v &= (1 << 64) - 1
+    out = bytearray()
+    while True:
+        b = v & 0x7F
+        v >>= 7
+        if v:
+            out.append(b | 0x80)
+        else:
+            out.append(b)
+            return bytes(out)
+
+
+def pb_field(num, value):
+    if isinstance(value, (bytes, bytearray)):
+        return pb_varint(num << 3 | 2) + pb_varint(len(value)) + bytes(value)
+    if isinstance(value, bool) or isinstance(value, int):
+        return pb_varint(num << 3) + pb_varint(int(value))
+    raise TypeError(value)
+
+
+def pb_parse(b):
+    """{field: [values]} with varints as int and length-delimited as bytes."""
+    out = {}
+    i = 0
+    while i < len(b):
+        key = shift = 0
+        while True:
+            c = b[i]; i += 1
+            key |= (c & 0x7F) << shift; shift += 7
+            if not c & 0x80:
+                break
+        fn, wt = key >> 3, key & 7
+        if wt == 0:
+            v = shift = 0
+            while True:
+                c = b[i]; i += 1
+                v |= (c & 0x7F) << shift; shift += 7
+                if not c & 0x80:
+                    break
+        elif wt == 2:
+            n = shift = 0
+            while True:
+                c = b[i]; i += 1
+                n |= (c & 0x7F) << shift; shift += 7
+                if not c & 0x80:
+                    break
+            v = bytes(b[i:i + n]); i += n
+        elif wt == 1:
+            v = bytes(b[i:i + 8]); i += 8
+        elif wt == 5:
+            v = bytes(b[i:i + 4]); i += 4
+        else:
+            raise ValueError(f"wire type {wt}")
+        out.setdefault(fn, []).append(v)
+    return out
+
+
+# ---- RC4 ----
+class Rc4:
+    def __init__(self, key):
+        s = list(range(256))
+        j = 0
+        for i in range(256):
+            j = (j + s[i] + key[i % len(key)]) & 0xFF
+            s[i], s[j] = s[j], s[i]
+        self.s, self.i, self.j = s, 0, 0
+
+    def crypt(self, data):
+        s, i, j = self.s, self.i, self.j
+        out = bytearray(len(data))
+        for k, c in enumerate(data):
+            i = (i + 1) & 0xFF
+            j = (j + s[i]) & 0xFF
+            s[i], s[j] = s[j], s[i]
+            out[k] = c ^ s[(s[i] + s[j]) & 0xFF]
+        self.i, self.j = i, j
+        return bytes(out)
+
+
+# ---- the emulator's RSA login key (never the official one) ----
+class LoginKey:
+    def __init__(self, folder, openssl):
+        self.openssl = openssl
+        self.key = os.path.join(folder, "gate_login.key")
+        self.pub = os.path.join(folder, "gate_login.pub")
+        if not os.path.exists(self.pub):
+            subprocess.run([openssl, "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048",
+                            "-out", self.key], check=True, capture_output=True)
+            subprocess.run([openssl, "pkey", "-in", self.key, "-pubout", "-out", self.pub],
+                           check=True, capture_output=True)
+            LOGF(f"GATE: created the emulator's login key {self.pub}")
+        with open(self.pub, "rb") as f:
+            self.pem = f.read()
+
+    def decrypt(self, blob):
+        """(padding, plaintext). Raw RSA first, then the padding is read from the result: OpenSSL 3
+        answers a wrong PKCS#1 guess with random bytes instead of an error, so do not guess."""
+        r = subprocess.run([self.openssl, "pkeyutl", "-decrypt", "-inkey", self.key,
+                            "-pkeyopt", "rsa_padding_mode:none"], input=blob, capture_output=True)
+        if r.returncode or not r.stdout:
+            return None, None
+        raw = r.stdout.rjust(len(blob), b"\0")
+        if raw[:2] == b"\0\2" and b"\0" in raw[2:]:
+            return "pkcs1", raw[raw.index(b"\0", 2) + 1:]
+        if raw[0] == 0:
+            r = subprocess.run([self.openssl, "pkeyutl", "-decrypt", "-inkey", self.key,
+                                "-pkeyopt", "rsa_padding_mode:oaep"], input=blob, capture_output=True)
+            if r.returncode == 0 and r.stdout:
+                return "oaep", r.stdout
+        return "none", raw
+
+
+LOGIN_KEY = None
+
+SERVICE = ["seed_request", "session_key", "connect_server", "entity_message", "reg_md5_index",
+           "update_pos_info", "interest_entity", "traceroute", "ctrl_message"]
+CLIENT = {name: i for i, name in enumerate(
+    ["seed_reply", "session_key_ok", "connect_reply", "create_entity", "destroy_entity", "entity_message",
+     "chat_to_client", "reg_md5_index", "update_aoi_info", "update_aoi_guid", "update_aoi_props",
+     "entity_method", "area_create_entity", "filter_entity_method", "set_space_data", "traceroute", "ping"])}
+
+# conv words (client build 1.3.61482375; AsioGateClient.__init__ calls
+# asiocore.set_kcp_sync_magic(679942943, 1675735946)). The native code keeps
+#   handshake conv H = magic1 | 0x80000001, data conv C = H & ~1, mask M = magic2 | 1
+# and a peer's conv is valid when ((conv ^ H or C) & M) == 0: the bits outside M are random.
+KCP_MAGIC1, KCP_MAGIC2 = 679942943, 1675735946
+CONV_H = KCP_MAGIC1 | 0x80000001
+CONV_C = CONV_H & ~1
+CONV_M = KCP_MAGIC2 | 1
+
+
+def make_conv(handshake):
+    base = CONV_H if handshake else CONV_C
+    return struct.pack("<I", (random.getrandbits(32) & ~CONV_M) | (base & CONV_M) | (1 if handshake else 0))
+
+
+STEP2_CONV = bytes.fromhex("5f5f9fac")
+STEP4_CONV = bytes.fromhex(os.environ.get("DRGATE_STEP4_CONV", "5f5f87ac"))
+STEP4_DATA = bytes.fromhex(os.environ.get("DRGATE_STEP4_DATA", "00000000000000000000"))
+
+HS_STEPS = (b"\xff\x00", b"\x00\x01", b"\x00\x02", b"\x00\x03", b"\x00\x04")
+PUSH, ACK, ACKLIST, ACK2 = 0x51, 0x56, 0x55, 0x52
+MSS = 960
+
+
+def now_ms():
+    return int(time.monotonic() * 1000) & 0xFFFFFFFF
+
+
+class GateSession:
+    def __init__(self, proto, addr, prefix):
+        self.proto, self.addr, self.prefix = proto, addr, prefix
+        ip = ".".join(str(x) for x in prefix[:4])
+        self.name = f"{ip}:{prefix[4] << 8 | prefix[5]}"
+        self.conv = None          # raw 4 conv bytes the client last used
+        self.sid = os.urandom(4)
+        self.cookie = os.urandom(20)
+        self.cookie2 = os.urandom(20)
+        self.rcv_nxt = 0
+        self.rcv_buf = {}         # sn -> (frg, data)
+        self.frags = b""
+        self.snd_nxt = 0
+        self.snd_buf = {}         # sn -> [segment bytes, last sent ms, times]
+        self.fec = {}             # (cmd, group) -> {idx: piece}
+        self.inbuf = b""          # RPC stream from the client (decrypted)
+        self.rx = self.tx = None  # RC4 states once the session key is set
+        self.seed = None
+        self.pending_acks = []
+        self.last_seen = time.monotonic()
+
+    def log(self, msg):
+        LOGF(f"[gate {self.name}] {msg}")
+
+    def send_raw(self, payload):
+        self.proto.transport.sendto(self.prefix + payload, self.addr)
+
+    # ---- datagrams from the client ----
+    def datagram(self, b):
+        self.last_seen = time.monotonic()
+        if len(b) == 30 and b[4:6] in HS_STEPS:
+            return self.handshake(b)
+        if len(b) >= 6 and b[0] & 1:  # conv bit 0: a control datagram in the handshake format
+            self.log(f"control datagram {b[4:6].hex()}: {b.hex()}")
+            return
+        if len(b) >= 9 and b[4] in (0x85, 0x87):
+            return self.fec_piece(b)
+        if len(b) >= 20 and b[4] == 0x13:
+            # FEC frame seen on some ports: conv(4) 13 kind(1) u16 group, u16 index, u16 header
+            # size (20), u32 ts, u32 length, then ordinary segments. Kind 1 carries data; other
+            # kinds (parity) are skipped: loopback loses nothing.
+            hdr = struct.unpack_from("<H", b, 10)[0]
+            ln = struct.unpack_from("<I", b, 16)[0]
+            if b[5] == 1 and 20 <= hdr <= len(b):
+                self.segments(b[hdr:hdr + ln])
+            self.flush()
+            return
+        self.segments(b)
+        self.flush()
+
+    def handshake(self, b):
+        conv, step, data = b[:4], b[4:6], b[6:]
+        self.log(f"handshake {step.hex()} conv {conv.hex()}")
+        if step == b"\xff\x00":
+            self.send_raw(struct.pack("<I", CONV_H) + b"\xff\x00" + self.sid + self.cookie)
+        elif step == b"\x00\x01":
+            self.send_raw(STEP2_CONV + b"\x00\x02" + self.sid + self.cookie2)
+        elif step == b"\x00\x03":
+            # The step-4 datagram also selects session options (KCP head format, FEC): random
+            # bits there made the client pick a different segment format each time. These are the
+            # values the real server sent; which bit means what is still to be worked out.
+            self.send_raw(STEP4_CONV + b"\x00\x04" + STEP4_DATA + bytes(14))
+            self.log("handshake complete")
+
+    def fec_piece(self, b):
+        key = (b[4], b[5:7])
+        idx = struct.unpack_from("<H", b, 7)[0] & 0x3F
+        group = self.fec.setdefault(key, {})
+        group[idx] = b[9:]
+        joined = b""
+        i = 0
+        while i in group:
+            joined += group[i]
+            i += 1
+            self.segments(joined, quiet=True)  # parity or partial data is rejected by the checks
+        if len(self.fec) > 64:
+            self.fec.pop(next(iter(self.fec)))
+        self.flush()
+
+    def segments(self, b, quiet=False):
+        off = 0
+        while off + 24 <= len(b):
+            conv = b[off:off + 4]
+            cmd, frg, wnd, ts, sn, una, ln = struct.unpack_from("<BBHIIII", b, off + 4)
+            if cmd in (ACK, ACK2):  # the client's acks carry len 1 and no data
+                ln = 0
+            if cmd not in (PUSH, ACK, ACKLIST, ACK2) or ln > len(b) - off - 24 or ln > 65536:
+                if not quiet:
+                    self.log(f"unknown segment cmd {cmd:#x} ({len(b) - off} bytes): {b[off:off + 200].hex()}")
+                return
+            data = b[off + 24:off + 24 + ln]
+            off += 24 + ln
+            self.conv = conv
+            self.ack_upto(una)
+            if cmd == PUSH:
+                self.pending_acks.append((ts, sn))
+                if sn >= self.rcv_nxt and sn not in self.rcv_buf:
+                    self.rcv_buf[sn] = (frg, data)
+            elif cmd in (ACK, ACK2):
+                self.snd_buf.pop(sn, None)
+        while self.rcv_nxt in self.rcv_buf:
+            frg, data = self.rcv_buf.pop(self.rcv_nxt)
+            self.rcv_nxt += 1
+            self.frags += data
+            if frg == 0:
+                msg, self.frags = self.frags, b""
+                self.message(msg)
+
+    def ack_upto(self, una):
+        for sn in [s for s in self.snd_buf if s < una]:
+            del self.snd_buf[sn]
+
+    # ---- KCP output ----
+    def seg(self, cmd, frg, ts, sn, data=b""):
+        return struct.pack("<I", CONV_C) + struct.pack("<BBHIIII", cmd, frg, 128, ts, sn, self.rcv_nxt, len(data)) + data
+
+    def flush(self):
+        out = b""
+        for ts, sn in self.pending_acks:
+            out += self.seg(ACK, 0, ts, sn)
+        self.pending_acks = []
+        t = now_ms()
+        for sn in sorted(self.snd_buf):
+            ent = self.snd_buf[sn]
+            if ent[1] is None or (t - ent[1]) & 0xFFFFFFFF > 300:
+                if len(out) + len(ent[0]) > 1200 and out:
+                    self.send_raw(out)
+                    out = b""
+                out += ent[0]
+                ent[1] = t
+                ent[2] += 1
+        if out:
+            self.send_raw(out)
+
+    def send_message(self, msg):
+        parts = [msg[i:i + MSS] for i in range(0, len(msg), MSS)] or [b""]
+        for k, p in enumerate(parts):
+            sn = self.snd_nxt
+            self.snd_nxt += 1
+            self.snd_buf[sn] = [self.seg(PUSH, len(parts) - 1 - k, now_ms(), sn, p), None, 0]
+        self.flush()
+
+    # ---- RPC ----
+    def call(self, method, body=b""):
+        idx = CLIENT[method]
+        frame = struct.pack("<IH", 2 + len(body), idx) + body
+        self.log(f"-> {method} ({len(body)} bytes) {body[:64].hex()}")
+        self.send_message(self.tx.crypt(frame) if self.tx else frame)
+
+    def message(self, msg):
+        if self.rx:
+            msg = self.rx.crypt(msg)
+        self.inbuf += msg
+        while len(self.inbuf) >= 6:
+            n, idx = struct.unpack_from("<IH", self.inbuf)
+            if n < 2 or n > 1 << 24:
+                self.log(f"bad RPC frame header {self.inbuf[:16].hex()}: stream lost")
+                self.inbuf = b""
+                return
+            if len(self.inbuf) < 4 + n:
+                return
+            body = self.inbuf[6:4 + n]
+            self.inbuf = self.inbuf[4 + n:]
+            self.rpc(idx, body)
+
+    def rpc(self, idx, body):
+        name = SERVICE[idx] if idx < len(SERVICE) else f"method {idx}"
+        self.log(f"<- {name} ({len(body)} bytes) {body[:96].hex()}")
+        handler = getattr(self, "on_" + name, None)
+        if handler:
+            handler(pb_parse(body))
+
+    def on_seed_request(self, f):
+        self.seed = random.randrange(1 << 20, 1 << 31)
+        self.call("seed_reply", pb_field(1, self.seed))
+
+    def on_session_key(self, f):
+        blob = f.get(1, [b""])[0]
+        mode, plain = LOGIN_KEY.decrypt(blob)
+        if plain is None:
+            self.log(f"session key: cannot decrypt {len(blob)} bytes with the emulator's key "
+                     "(is the client using it? see 'gate key' in drloader.log)")
+            return
+        try:
+            sk = pb_parse(plain)
+        except (IndexError, ValueError):
+            self.log(f"session key: RSA padding {mode} gave no SessionKey ({len(plain)} bytes): {plain.hex()}")
+            return
+        key = sk.get(2, [b""])[0]
+        seed = sk.get(3, [None])[0]
+        crypto = sk.get(5, [0])[0]
+        self.log(f"session key: padding {mode}, {len(key)}-byte key, seed {seed} "
+                 f"({'matches' if seed == self.seed else 'DOES NOT match ' + str(self.seed)}), crypto {crypto}")
+        self.rx, self.tx = Rc4(key), Rc4(key)
+        self.call("session_key_ok")
+
+    def on_connect_server(self, f):
+        typ = f.get(2, [0])[0]
+        self.log(f"connect_server: type {typ}, clientid {f.get(3, [b''])[0].hex()}, "
+                 f"entityid {f.get(4, [b''])[0].hex()}, opt {f.get(6, [None])[0]}")
+        self.call("connect_reply", pb_field(2, 1))  # ConnectServerReply.type = CONNECTED
+
+
+class GateUdp(asyncio.DatagramProtocol):
+    def __init__(self):
+        self.sessions = {}
+
+    def connection_made(self, transport):
+        self.transport = transport
+        asyncio.get_running_loop().create_task(self.ticker())
+
+    def datagram_received(self, data, addr):
+        if len(data) < 6:
+            return
+        prefix, payload = data[:6], data[6:]
+        port = prefix[4] << 8 | prefix[5]
+        if port == 9999:  # latency probe: "n+<ms>" plus padding, echoed back
+            self.transport.sendto(data, addr)
+            return
+        key = (addr, prefix)
+        s = self.sessions.get(key)
+        if s is None:
+            s = self.sessions[key] = GateSession(self, addr, prefix)
+            s.log(f"new UDP session from {addr}")
+        try:
+            s.datagram(payload)
+        except Exception as e:  # keep the emulator running
+            s.log(f"error {type(e).__name__}: {e}")
+
+    async def ticker(self):
+        while True:
+            await asyncio.sleep(0.1)
+            t = time.monotonic()
+            for key, s in list(self.sessions.items()):
+                if t - s.last_seen > 120:
+                    s.log("session idle for 120 s: dropped")
+                    del self.sessions[key]
+                    continue
+                if s.snd_buf:
+                    s.flush()

@@ -4,7 +4,12 @@
 //    Every host name resolves to a private fake address 127.77.x.y (one per name). A TCP connection
 //    to such an address goes to our local server emulator at 127.0.0.1:PORT, which first receives
 //    one line "DRLOADER <host> <port>\n" saying what the game meant to reach. Other loopback
-//    addresses are reached directly (the game gate we hand out). Anything else is refused, so even a
+//    addresses are reached directly (the game gate we hand out). A TCP connection to a literal public
+//    address (the client's own server list) is redirected the same way.
+//  - UDP (the game gate is KCP over UDP): datagrams for a public IPv4 address or a fake address go to
+//    the emulator's UDP port (the same PORT on 127.0.0.1) with a 6-byte prefix, the intended
+//    destination (4 address bytes, 2 port bytes, network order). Replies carry the same prefix, which
+//    is removed again and reported to the game as the sender. Anything else is refused, so even a
 //    hard-coded official IP cannot be reached.
 #include "common.h"
 #include <winsock2.h>
@@ -147,6 +152,54 @@ static bool allowed_dest(const any_addr *a, const char *what) {
     return false;
 }
 
+// ---- UDP redirection to the emulator ----
+// Per fd: whether the socket talks to the emulator (then every datagram carries the 6-byte prefix)
+// and, for a connected socket, the destination the game connected to.
+#define UDP_MAX_FD 4096
+static struct { volatile long on; uint8_t peer[6]; } g_udp[UDP_MAX_FD];
+static bool v4_mapped_public(const any_addr *a) {
+    const uint8_t *b = a->in6.sin6_addr.s6_addr;
+    static const uint8_t pre[12] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff };
+    return a->sa.sa_family == AF_INET6 && !memcmp(b, pre, 12) && b[12] != 127;
+}
+// Is this a destination we redirect (public IPv4, IPv4-mapped IPv6 or fake host)? Fills the prefix.
+static bool udp_redirect_target(const any_addr *a, uint8_t pre[6]) {
+    if (a->sa.sa_family == AF_INET) {
+        const uint8_t *ip = (const uint8_t *)&a->in.sin_addr;
+        if (ip[0] == 127 && !host_for_fake_ip(ip)) return false;  // real loopback: direct
+        memcpy(pre, ip, 4);
+        memcpy(pre + 4, &a->in.sin_port, 2);
+        return true;
+    }
+    if (v4_mapped_public(a)) {
+        memcpy(pre, a->in6.sin6_addr.s6_addr + 12, 4);
+        memcpy(pre + 4, &a->in6.sin6_port, 2);
+        return true;
+    }
+    return false;
+}
+// The emulator's UDP endpoint, in the socket's own family.
+static int emu_udp_addr(int family, any_addr *out) {
+    memset(out, 0, sizeof *out);
+    if (family == AF_INET6) {
+        out->in6.sin6_family = AF_INET6;
+        out->in6.sin6_port = htons((u_short)g_net_server_port);
+        out->in6.sin6_addr.s6_addr[10] = out->in6.sin6_addr.s6_addr[11] = 0xff;
+        out->in6.sin6_addr.s6_addr[12] = 127;
+        out->in6.sin6_addr.s6_addr[15] = 1;
+        return (int)sizeof out->in6;
+    }
+    out->in.sin_family = AF_INET;
+    out->in.sin_port = htons((u_short)g_net_server_port);
+    out->in.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    return (int)sizeof out->in;
+}
+static void log_udp_redirect(int fd, const uint8_t pre[6], const char *how) {
+    static volatile long logged;
+    if (InterlockedIncrement(&logged) > 40) return;
+    LOGI("net: udp fd %d %s %u.%u.%u.%u:%u (via server emulator)", fd, how, pre[0], pre[1], pre[2], pre[3], pre[4] << 8 | pre[5]);
+}
+
 // ---- socket fds ----
 static SOCKET sock_of(int fd, int *flags) {
     uintptr_t s = shim_fd_socket(fd, flags);
@@ -230,6 +283,11 @@ static SYSV int sh_socket(int domain, int type, int proto) {
     ioctlsocket(s, FIONBIO, &one);
     int fd = shim_fd_new_socket((uintptr_t)s, (type & L_SOCK_NONBLOCK) ? L_O_NONBLOCK : 0);
     if (fd < 0) { closesocket(s); return -1; }
+    if (fd < UDP_MAX_FD) g_udp[fd].on = 0;
+    if (af == AF_INET6) {  // IPv4-mapped destinations (the emulator) must be reachable from v6 sockets
+        DWORD off = 0;
+        setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, (const char *)&off, sizeof off);
+    }
     LOGD("socket(%s, %s) = fd %d", af == AF_INET ? "inet" : "inet6", st == SOCK_STREAM ? "tcp" : "udp", fd);
     return fd;
 }
@@ -258,7 +316,19 @@ static SYSV int sh_connect(int fd, const void *a, uint32_t l) {
         inet_ntop(AF_INET, &dst.in.sin_addr, ipname, sizeof ipname);
         host = ipname;
     }
-    if (!host && !allowed_dest(&dst, type == SOCK_DGRAM ? "udp connection" : "connection")) return -1;
+    uint8_t pre[6];
+    if (type == SOCK_DGRAM && fd < UDP_MAX_FD && udp_redirect_target(&dst, pre)) {
+        // connected UDP socket: connect it to the emulator, remember where the game meant to go
+        memcpy(g_udp[fd].peer, pre, 6);
+        g_udp[fd].on = 1;
+        log_udp_redirect(fd, pre, "connect ->");
+        dlen = emu_udp_addr(dst.sa.sa_family, &dst);
+        host = NULL;
+    } else if (type == SOCK_DGRAM && fd < UDP_MAX_FD) {
+        g_udp[fd].on = 0;
+    }
+    if (type == SOCK_STREAM && !host && !allowed_dest(&dst, "connection")) return -1;
+    if (type != SOCK_STREAM && !allowed_dest(&dst, "udp connection")) return -1;
     if (host && type == SOCK_STREAM) {
         // A named host: connect to the emulator (loopback, immediate) and tell it the intended target.
         any_addr emu = { 0 };
@@ -285,9 +355,6 @@ static SYSV int sh_connect(int fd, const void *a, uint32_t l) {
         }
         LOGI("net: tcp fd %d -> %s:%u (via server emulator)", fd, host, ntohs(dst.in.sin_port));
         return 0;
-    }
-    if (host && type == SOCK_DGRAM && host != ipname) {
-        LOGI("net: udp fd %d connect -> %s:%u (fake address, not redirected yet)", fd, host, ntohs(dst.in.sin_port));
     }
     int r = connect(s, &dst.sa, dlen);
     if (!r) return 0;
@@ -351,21 +418,39 @@ static int64_t do_send(int fd, const void *b, size_t n, int f, const void *to, u
     if (s == INVALID_SOCKET) return -1;
     any_addr dst;
     int dl = 0;
+    const uint8_t *pre = NULL;  // the emulator prefix, when redirected
+    uint8_t pre_to[6];
     if (to) {
         dl = addr_from_linux(to, tl, &dst);
         if (dl < 0) { SET_ERRNO(L_EAFNOSUPPORT); return -1; }
-        if (!allowed_dest(&dst, "datagram")) return -1;
-        const char *h = dst.sa.sa_family == AF_INET ? host_for_fake_ip((const uint8_t *)&dst.in.sin_addr) : NULL;
-        static volatile long logged;
-        if (h && InterlockedIncrement(&logged) <= 20)
-            LOGI("net: udp fd %d sendto %s:%u, %zu bytes", fd, h, ntohs(dst.in.sin_port), n);
+        if (fd < UDP_MAX_FD && udp_redirect_target(&dst, pre_to)) {
+            if (!g_udp[fd].on) log_udp_redirect(fd, pre_to, "sendto");
+            g_udp[fd].on = 1;
+            pre = pre_to;
+            dl = emu_udp_addr(dst.sa.sa_family, &dst);
+        } else if (!allowed_dest(&dst, "datagram")) return -1;
+    } else if (fd < UDP_MAX_FD && g_udp[fd].on) {
+        pre = g_udp[fd].peer;
+    }
+    const void *out = b;
+    size_t outn = n;
+    char stackbuf[2048];
+    char *heap = NULL;
+    if (pre) {
+        char *p = n + 6 <= sizeof stackbuf ? stackbuf : (heap = malloc(n + 6));
+        if (!p) { SET_ERRNO(L_EMSGSIZE); return -1; }
+        memcpy(p, pre, 6);
+        memcpy(p + 6, b, n);
+        out = p;
+        outn = n + 6;
     }
     bool nb = (flags & L_O_NONBLOCK) || (f & 0x40);
     for (;;) {
-        int r = to ? sendto(s, b, (int)n, f & 1, &dst.sa, dl) : send(s, b, (int)n, f & 1);
-        if (r >= 0) return r;
+        int r = to ? sendto(s, out, (int)outn, f & 1, &dst.sa, dl) : send(s, out, (int)outn, f & 1);
+        if (r >= 0) { free(heap); return pre ? (r >= 6 ? r - 6 : 0) : r; }
         int w = WSAGetLastError();
         if (w == WSAEWOULDBLOCK && !nb) { wait_ready(s, POLLWRNORM, -1); continue; }
+        free(heap);
         SET_ERRNO(w == WSAECONNRESET || w == WSAECONNABORTED ? L_EPIPE : errno_from_wsa(w));
         return -1;
     }
@@ -375,17 +460,53 @@ static int64_t do_recv(int fd, void *b, size_t n, int f, void *from, uint32_t *f
     SOCKET s = sock_of(fd, &flags);
     if (s == INVALID_SOCKET) return -1;
     bool nb = (flags & L_O_NONBLOCK) || (f & 0x40);
+    bool red = fd < UDP_MAX_FD && g_udp[fd].on;
     for (;;) {
         any_addr src;
         int sl = sizeof src;
-        int r = from ? recvfrom(s, b, (int)n, f & 3, &src.sa, &sl) : recv(s, b, (int)n, f & 3);
-        if (r >= 0) {
-            if (from) addr_to_linux(&src, sl, from, fl);
-            return r;
+        if (red) {  // datagram from the emulator: strip the prefix, report it as the sender
+            char stackbuf[2048];
+            char *p = n + 6 <= sizeof stackbuf ? stackbuf : malloc(n + 6);
+            if (!p) { SET_ERRNO(L_EMSGSIZE); return -1; }
+            int r = recvfrom(s, p, (int)(n + 6), f & 3, &src.sa, &sl);
+            if (r >= 6) {
+                int k = r - 6;
+                memcpy(b, p + 6, k);
+                if (from) {
+                    any_addr peer;
+                    memset(&peer, 0, sizeof peer);
+                    if (src.sa.sa_family == AF_INET6) {
+                        peer.in6.sin6_family = AF_INET6;
+                        peer.in6.sin6_addr.s6_addr[10] = peer.in6.sin6_addr.s6_addr[11] = 0xff;
+                        memcpy(peer.in6.sin6_addr.s6_addr + 12, p, 4);
+                        memcpy(&peer.in6.sin6_port, p + 4, 2);
+                        sl = sizeof peer.in6;
+                    } else {
+                        peer.in.sin_family = AF_INET;
+                        memcpy(&peer.in.sin_addr, p, 4);
+                        memcpy(&peer.in.sin_port, p + 4, 2);
+                        sl = sizeof peer.in;
+                    }
+                    addr_to_linux(&peer, sl, from, fl);
+                }
+                if (p != stackbuf) free(p);
+                return k;
+            }
+            if (p != stackbuf) free(p);
+            if (r >= 0) continue;  // runt datagram: drop
+        } else {
+            int r = from ? recvfrom(s, b, (int)n, f & 3, &src.sa, &sl) : recv(s, b, (int)n, f & 3);
+            if (r >= 0) {
+                if (from) addr_to_linux(&src, sl, from, fl);
+                return r;
+            }
         }
         int w = WSAGetLastError();
         if (w == WSAEWOULDBLOCK && !nb) { wait_ready(s, POLLRDNORM, -1); continue; }
-        if (w == WSAECONNRESET && from) continue;  // UDP: ICMP port unreachable from an earlier send
+        if (w == WSAECONNRESET && (from || red)) {  // UDP: ICMP port unreachable from an earlier send
+            if (nb) { SET_ERRNO(L_EAGAIN); return -1; }
+            continue;
+        }
         if ((w == WSAECONNRESET || w == WSAECONNABORTED) && !from) return 0;
         if (w == WSAEMSGSIZE) return (int64_t)n;  // datagram truncated: Linux returns the truncated size
         SET_ERRNO(errno_from_wsa(w));

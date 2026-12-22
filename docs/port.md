@@ -225,6 +225,45 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
         - `libGame.so` has no plain RSA keys (no PEM or DER); look for the key in memory or in the scripts.
         - Plan for the emulator: speak this KCP, and have **our** loader use a public key of our own, only on the local connection. The live service is not touched.
         - Tools: `tools/udpdump.py` (datagrams) and `tools/kcpdump.py` (handshake, segments, FEC, messages by sn).
+    11. **The gate, emulated (first working session).** Everything below was found in the client
+        (protobuf descriptors in `libGame.so`, live Python code objects, disassembly), not in the capture.
+        - **Protocol definitions**: `libGame.so` embeds the serialized `.proto` files.
+          `tools/protodesc.py lib.so client_gate.proto common.proto` prints them: `IGateService`
+          (client → server: `seed_request`, `session_key`, `connect_server`, `entity_message`, …) and
+          `IGateClient` (server → client: `seed_reply`, `session_key_ok`, `connect_reply`,
+          `create_entity`, …), package `mobile.server`.
+        - **RPC frame** on the KCP message stream: `u32 length` (of what follows) + `u16 method index`
+          (position of the method in its service) + protobuf body. The capture's openings decode as
+          `seed_request()`, `seed_reply(SessionSeed{seed})` and `session_key(EncryptString{256 bytes})`.
+        - **Login key**: `Client/Core/RPC/AsioGateClient.py` passes an RSA public key (PEM, from the
+          connection settings `clientconf['loginkey']`) to the native `asiocore.set_login_key(key, ispub)`.
+          With `--server`, `loader/src/gate_key.c` replaces that method's entry in asiocore's Python
+          method table (found by name at run time; the game's code is not patched) with a function that
+          gives the native encrypter **the emulator's** public key, fetched over loopback from
+          `http://drloader.local/gate-login-key`. The emulator creates the key pair in
+          `runtime/server_pki/gate_login.*`. The official key is never used or stored.
+        - **Session key**: `SessionKey{random_padding_header, session_key, seed, random_padding_tail,
+          crypto}` encrypted with RSA **OAEP**. The key is 20 bytes; with `crypto` 0 both directions
+          use **RC4** with that key (each direction its own state), covering whole RPC frames.
+        - **conv words**: `AsioGateClient.__init__` calls `asiocore.set_kcp_sync_magic(679942943, 1675735946)`.
+          The native code keeps H = magic1 | 0x80000001 (handshake), C = H & ~1 (data) and the mask
+          M = magic2 | 1; a peer's conv is accepted when `((conv ^ H or C) & M) == 0`. The other bits
+          are random, which is why the conv seemed to "change by packet". Conv bit 0 marks
+          handshake/control datagrams (byte 4 = state, byte 5 = step).
+        - **UDP redirect** (`shim_net.c`): datagrams to a public IPv4 (or IPv4-mapped IPv6) address or
+          a fake host go to the emulator's UDP port with a 6-byte prefix naming the intended
+          destination; replies carry it back and the game sees the original sender. The latency
+          probe to port 9999 is echoed.
+        - **Result**: on one port configuration the full chain works: handshake → `seed_request` →
+          `seed_reply` → `session_key` (decrypted, seed matches) → `session_key_ok` → `connect_server`
+          (RC4-decrypted, a fresh `clientid`) → our `connect_reply(CONNECTED)`.
+        - **Open**: the client picks one of ports 4501–4507 at random and the transport varies between
+          sessions: plain KCP without encryption (sends `connect_server` directly), KCP wrapped in a
+          20-byte FEC frame (cmd `0x13`, handled), a "short head" segment format (wnd 1 byte, header
+          18 bytes; not decoded yet), and sessions where the client stays silent after step 4. The
+          step-2/4 replies use the real server's conv values and zero data; what the step-4 data
+          selects is still to be found. After `connect_reply` the server must create the player's
+          entities (`create_entity`, `entity_message`): that is the game-logic layer, next.
 
 ## Milestones
 - **M0, Toolchain**: LLVM/clang + CMake + Ninja.

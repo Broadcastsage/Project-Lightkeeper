@@ -18,6 +18,10 @@ import shutil
 import ssl
 import struct
 import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script folder out
+import gate  # noqa: E402
 
 LOG = None
 PKI = None  # set in main()
@@ -216,6 +220,10 @@ def route(host, method, path, headers, body):
         now = int(time.time())
         return 200, "application/json", json.dumps({"code": 0, "time": now, "server_time": now, "timestamp": now,
                                                     "data": {"time": now}}).encode()
+    if host == "drloader.local" and p == "/gate-login-key":
+        # drloader's own request (loader/src/gate_key.c): the public half of the emulator's gate
+        # login key, which the client then uses instead of the official one.
+        return 200, "application/x-pem-file", gate.LOGIN_KEY.pem
     if "/login-server/auth" in p:
         # Login server ("xyq_service"). LoginManager.OnXyqServerLogined reads "sauth", "token" and
         # "pos" (position in the entry queue: 0 = go straight to the game server). The token is our
@@ -315,11 +323,6 @@ async def gate_session(host, port, reader, writer):
         log(f"[{host}:{port}] GATE: client silent for 60 s after {total} bytes (it waits for the server)")
 
 
-class UdpLogger(asyncio.DatagramProtocol):
-    def datagram_received(self, data, addr):
-        log(f"UDP from {addr}: {len(data)} bytes {data[:64].hex()}")
-
-
 async def main():
     global LOG
     ap = argparse.ArgumentParser()
@@ -337,7 +340,9 @@ async def main():
     log(f"=== drserver listening on 127.0.0.1:{a.port}; CA installed as {trust} ===")
     srv = await asyncio.start_server(handle, "127.0.0.1", a.port)
     loop = asyncio.get_running_loop()
-    await loop.create_datagram_endpoint(UdpLogger, local_addr=("127.0.0.1", a.port))
+    gate.LOGF = log
+    gate.LOGIN_KEY = gate.LoginKey(PKI.dir, PKI.openssl)
+    await loop.create_datagram_endpoint(gate.GateUdp, local_addr=("127.0.0.1", a.port))
     async with srv:
         await srv.serve_forever()
 

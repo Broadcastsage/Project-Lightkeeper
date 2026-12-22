@@ -38,6 +38,7 @@ add_executable(drloader
   src/android_app.c
   src/input.c
   src/sdk.c
+  src/gate_key.c
   src/audio_sl.c
   src/asm_sysv.S
 )

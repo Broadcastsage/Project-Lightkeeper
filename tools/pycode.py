@@ -1,6 +1,8 @@
-# pycode.py PID qualname[|qualname...]: read-only. Finds the live Python code objects whose
+# pycode.py PID qualname[|qualname...] [--uses]: read-only. Finds the live Python code objects whose
 # co_qualname is the given text in the running drloader process and prints their co_consts and
 # co_names tuples (strings, numbers, nested code). No decompiling: just what the code refers to.
+# With --uses, finds instead the code objects whose co_names/co_consts tuple holds the text (the
+# functions that call or mention a name).
 import ctypes, ctypes.wintypes as w, re, struct, sys
 k = ctypes.WinDLL('kernel32', use_last_error=True)
 class MBI(ctypes.Structure):
@@ -10,7 +12,7 @@ k.OpenProcess.restype = w.HANDLE
 k.VirtualQueryEx.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.POINTER(MBI), ctypes.c_size_t]
 k.ReadProcessMemory.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
 sys.stdout.reconfigure(encoding='utf-8')
-pid = int(sys.argv[1]); names = sys.argv[2].split('|')
+pid = int(sys.argv[1]); names = sys.argv[2].split('|'); USES = '--uses' in sys.argv
 h = k.OpenProcess(0x0410, False, pid)
 
 def rd(a, n):
@@ -56,7 +58,9 @@ def show(obj, depth=0):
             return '(' + ', '.join(show(q(obj + 24 + 8 * i), depth + 1) for i in range(min(n, 40))) + ')'
         return '<frozenset>'
     if t == 'code': return '<code>'
-    if t == 'bytes': return '<bytes>'
+    if t == 'bytes':
+        n = q(obj + 16); b = rd(obj + 32, min(n, 2048)) if n else b''
+        return f'<bytes {n}: {b!r}>' if b is not None else f'<bytes {n}>'
     return f'<{t}>'
 
 # 1) unicode objects with the qualname text
@@ -78,6 +82,24 @@ for base, size in regions:
                 if q(o + 16) == len(nm) and tname(o) == 'str':
                     want[o] = nm
 # 2) code objects pointing at them: scan for the pointer, check nearby tuples
+def find_ptrs(objs):
+    pk = {struct.pack('<Q', o): v for o, v in objs.items()}; out = []
+    for base, size in regions:
+        data = rd(base, size)
+        if not data: continue
+        for p, v in pk.items():
+            for mt in re.finditer(re.escape(p), data):
+                if not mt.start() % 8: out.append((base + mt.start(), v))
+    return out
+if USES:  # string -> tuples holding it -> code objects holding those tuples
+    tuples = {}
+    for fld, nm in find_ptrs(want):
+        for back in range(24, 24 + 8 * 400, 8):
+            o = fld - back
+            if tname(o) == 'tuple':
+                if 24 + 8 * q(o + 16) > back: tuples[o] = nm
+                break
+    want = tuples
 targets = {struct.pack('<Q', o): nm for o, nm in want.items()}
 seen = set()
 for base, size in regions:

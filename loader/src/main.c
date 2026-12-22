@@ -125,7 +125,11 @@ int main(int argc, char **argv) {
         for (int i = 0; i < nlibs; i++) if (strstr(libs[i], "libGame")) game = loaded[i];
         if (!game) LOGE("libGame.so not loaded: nothing to run");
         else if (!g_opt.apk_path[0]) LOGE("--apk is required to run the game");
-        else rc = android_run(game, run_seconds, width, height);
+        else {
+            extern void gate_key_install(elf_lib *game);
+            gate_key_install(game);  // --server only: the gate login key of the local emulator
+            rc = android_run(game, run_seconds, width, height);
+        }
     }
     stub_report();
     return rc;

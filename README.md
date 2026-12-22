@@ -28,7 +28,7 @@ engine, `drloader` is a native Windows program that:
 | M2 Engine init: fake JNI, APK assets, overlay file system, Python scripts run | done |
 | M3 Image: Vulkan on a Win32 window | done |
 | M4 Input (mouse as touch, keyboard) and audio (OpenSL ES) | done |
-| M5 Server emulator: launcher, patch check, SDK login, login server | **in progress**: the title screen and login work; the game server ("gate") protocol is next |
+| M5 Server emulator: launcher, patch check, SDK login, login server | **in progress**: title screen, login and the game server ("gate") connection (KCP, session key, RC4) work; the game layer after connecting is next |
 
 Details, findings and decisions: [`docs/port.md`](docs/port.md) and [`docs/network.md`](docs/network.md).
 

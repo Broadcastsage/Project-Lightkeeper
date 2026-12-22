@@ -39,10 +39,10 @@ rewrite), and `server/drserver.py` emulates the online services locally.
 
 | Path | What |
 |---|---|
-| `loader/src/` | `drloader`, C17 built with clang. `main.c` options, `elf.c` loader, `shim_*.c` bionic on Win32, `jni.c` fake JVM, `android_app.c` activity lifecycle and Java handlers, `sdk.c` NetEase SDK stand-ins, `vulkan.c`, `window.c`, `input.c`, `audio_sl.c`, `vfs.c`, `crash.c`, `debugger.c` |
+| `loader/src/` | `drloader`, C17 built with clang. `main.c` options, `elf.c` loader, `shim_*.c` bionic on Win32, `jni.c` fake JVM, `android_app.c` activity lifecycle and Java handlers, `sdk.c` NetEase SDK stand-ins, `gate_key.c` the emulator's gate login key (`--server` only), `vulkan.c`, `window.c`, `input.c`, `audio_sl.c`, `vfs.c`, `crash.c`, `debugger.c` |
 | `loader/run.ps1` | Builds (if needed) and runs the loader against `dump/` with `runtime/` as the writable layer |
-| `server/drserver.py` | Local emulator: TLS with its own CA, HTTP routes (`route()`), patch files from the dump, login server, gate session logging |
-| `tools/` | Python analysis scripts (disassembly, xrefs, dex strings, read-only memory search, Python code-object dump, ETW/pktmon packet extraction, KCP session decoder) |
+| `server/` | Local emulator. `drserver.py`: TLS with its own CA, HTTP routes (`route()`), patch files from the dump, login server. `gate.py`: the game server (UDP/KCP, handshake, RPC, session key) |
+| `tools/` | Python analysis scripts (disassembly, xrefs, dex strings, read-only memory search, Python code-object dump, native Python method tables, embedded protobuf descriptors, ETW/pktmon packet extraction, KCP session decoder) |
 | `docs/` | Project notes. Update them with every finding |
 
 Local-only folders (ignored): `dump/`, `runtime/`, `build/`, `toolchain/` downloads, `tools/venv/`,
@@ -103,13 +103,15 @@ first frame with no aborts) and one run with the emulator.
   work happens in the emulator; the loader only redirects.
 - Prefer small, focused commits with clear messages. Do not commit generated output.
 
-## Current frontier (see docs/port.md, M5 step 10)
+## Current frontier (see docs/port.md, M5 steps 10-11)
 
-The game reaches the title screen, logs in against the emulator and then connects to the game
-server ("gate"): NetEase's KCP variant over UDP, a 4-step cookie handshake, two plain messages,
-an RSA-2048 session-key block, then an encrypted stream. Next steps: implement that KCP/handshake
-in the emulator, redirect UDP to it, find how the client gets its RSA public key and cipher, and
-use our own key for the local connection only.
+The game reaches the title screen, logs in against the emulator and connects to the game server
+("gate") emulated in `server/gate.py`: NetEase's KCP variant over UDP (redirected by `shim_net.c`),
+the 4-step handshake, the asiocore RPC (`u32 len + u16 method + protobuf`, definitions printed by
+`tools/protodesc.py`), the RSA session key (the client uses the emulator's key through
+`loader/src/gate_key.c`) and RC4. Next steps: decode the remaining transport variants (KCP "short
+head", what the step-4 data selects) and implement the game layer after `connect_reply`
+(`create_entity`, `entity_message`), reading the client scripts (`tools/pycode.py --uses`).
 
 Other open items: login video (`CCLive`), text input (`MessiahEditText`), gamepads (paddleboat),
 the announcements WebView, real Wwise audio once in game.
