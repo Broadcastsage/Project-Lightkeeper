@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <string.h>
+#include <emmintrin.h>
 
 // Calling convention of the Android .so files (System V AMD64). Every function the game calls
 // into, and every game function pointer we call, must use it.
@@ -56,6 +57,16 @@ void *shim_calloc(size_t a, size_t b);
 void *shim_realloc(void *p, size_t n);
 void shim_free(void *p);
 char *shim_strdup(const char *s);
+
+// ---- Numbers from text with bionic's rules and errno (shim_stdlib.c) ----
+uint64_t shim_parse_int(const char *s, char **end, int base, bool is_signed);
+double shim_parse_double(const char *s, char **end);
+float shim_parse_float(const char *s, char **end);
+
+// ---- long double ----
+// IEEE binary128 on Android x86_64, passed and returned in an SSE register like __m128i. The shims work with double.
+__m128i shim_double_to_ld(double v);
+double shim_ld_to_double(__m128i v);
 
 // ---- SysV va_list (as passed by the game to vsnprintf & co.) ----
 typedef struct {
