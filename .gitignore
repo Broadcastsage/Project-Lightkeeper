@@ -3,6 +3,7 @@
 # runtime data (logs, captures, the emulator's CA key, the generated UDID) or downloaded toolchains.
 /*
 !/.gitignore
+!/.gitattributes
 !/README.md
 !/AGENTS.md
 !/CLAUDE.md
