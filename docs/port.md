@@ -448,10 +448,31 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `OnTeleportIn` to the pin's `transportSpace` and position, which works from any place to any
       other. It reads them from the user's own table (step 12); without it the button does nothing:
       `tools/tables.py runtime/pycode_all.json DestinationMapData --out runtime/tables`.
-    - **The people of a place** (issue #36) belong to its level scripts, `serverSpaceEvents` in the
-      table `SpaceData`. Bystanders (`OfflineStaticNpcData`) and sounds are made by the client
-      itself, for every script in the player's map property `joinEtsData` ({script: 1};
-      `OfflineObjMgr.CreateStaticEntity`). Characters (`Ets2Data/NpcEtsExportData`) are entities of
+    - **What every player has a copy of** (issue #42): chests, Light butterflies, bystanders,
+      sounds and areas such as deep water. The client makes them from its own tables
+      (`Ets2Data/Offline*`), for the level scripts that the player takes part in. The names of the
+      scripts are in `SpaceData`: `commonSpaceEvents`, `serverSpaceEvents` and
+      `serverSpaceTaskOppositePhaseEvents` (the last ones not during a mission). Three map
+      properties of the player say which:
+      `joinEtsData` {script: 1} for chests and butterflies (`DestinationComponent.RefreshOfflineBox`)
+      and bystanders (`OfflineObjMgr.CreateStaticEntity`),
+      `ClientOfflineLogic_offlineAudioDataMap` {script: [entity key, ...]} for sounds, and
+      `ClientOfflineLogic_landmineByVolumeMap` (the same) for areas. The client drops everything at
+      a travel, so they are sent again after `Space.OnTeleportDone`.
+      A chest (or butterfly) calls `Destination.OnInteractDestEntity(treasureID, 1)` when it is opened.
+      The client does not put it back while its id is in `Destination_normalBoxCDData` (a chest, for
+      `removePickedAvatarTime` = 600 s) or in `Destination_offlineBoxRecord` (a butterfly, for good;
+      the emulator keeps it with the character: `collected`). There is no loot yet.
+      Too long in deep water calls `ClientOfflineLogic.OnLeaveVolumeAfterTime(script, entity key,
+      space)`. In the live game the player dies; the emulator puts the player back on land.
+    - **One entry of a map property**: `update_aoi_props` with a `PropItem` whose `path` is the name
+      of the property and whose `name` is the key. The opers are the ones for a property (6 int, 7
+      float, ...), also for a new key; 4 deletes the entry, and 3 empties the whole map (table of the
+      switch: `libGame.so+0x1871214`). Only then does the client run the callbacks of the map
+      itself (`on_modify`, for example `PlayerAvatar._OnChangeJoinEtsData`). When the whole map is
+      replaced (oper 10), it has the new value but does not run them.
+    - **The people of a place** (issue #36) belong to its level scripts, too (`serverSpaceEvents`).
+      Characters (`Ets2Data/NpcEtsExportData`) are entities of
       the server: `area_create_entity` with class `Npc`, type `CT_ENTITY`, a position and the
       `spaceid` of the last `OnTeleportIn`, sent after `Space.OnTeleportDone`. Their looks, name and
       icon are the `Property` of `BasePrefab/NpcPrefab`; without `charid` the client raises
@@ -468,8 +489,9 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `stand_interaction_idle`, `stand_interaction_exit`. The cameras are made for these: Radegast
       sits on the throne (`radegas_sit_idle`), Bazinet works on a rifle.
       The emulator needs these tables in `runtime/tables`: `DestinationMapData SpaceData
-      BasePrefab/NpcPrefab Ets2Data/NpcEtsExportData VendorType VendorItem`. A dump made in Haven
-      has all six.
+      BasePrefab/NpcPrefab Ets2Data/NpcEtsExportData VendorType VendorItem`, and for the chests, sounds
+      and areas `Ets2Data/OfflineTreasureBoxData Ets2Data/OfflineAudioPrefabData
+      Ets2Data/OfflineLandMineData`. A dump made in Haven has all of them.
     - **Talking to them** (issue #36): near a character the client calls
       `Interact.PreGetInteractChoiceList()` on it. The prompt appears when the player has got
       `InteractAvatar.OnReciveInteractChoiceList(id, choices, 0)`. `choices` can be empty: the client

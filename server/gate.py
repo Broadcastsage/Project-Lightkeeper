@@ -258,7 +258,8 @@ class GateSession(prologue.Prologue):
         self.rx = self.tx = None  # RC4 states once the session key is set
         self.zc = self.zd = None
         self.guids = {}  # entity id -> guid  # zstd streams once the channel is compressed
-        self.scripts, self.people = [], set()  # level scripts and characters of the place (show_people)
+        self.scripts, self.people = [], set()  # level scripts and characters of the place
+        self.arrived = False  # the player stands in the place (OnTeleportDone), no longer on the way
         self.prologue_init()
         self.avatar_id = None  # the player
         path = os.environ.get("DRGATE_CONSOLE", "")
@@ -536,7 +537,9 @@ class GateSession(prologue.Prologue):
                      "Guide_triggeredTutor": dict.fromkeys(avatar.get("guides", []), True),
                      # The activities (FunOpenData "Gameplay") are open. Elsewhere a missing state means open
                      # too, but not in ActivityMainUIProxy. The rewards they preview (RewardDetail) begin at 1.
-                     "FunctionOpen_funStateDict": {2015: 0}, "Reward_rewardLevel": 1}
+                     "FunctionOpen_funStateDict": {2015: 0}, "Reward_rewardLevel": 1,
+                     # the butterflies the player has touched
+                     "Destination_offlineBoxRecord": dict.fromkeys(avatar.get("collected", []), 1)}
             props.update(loadout(roleid, reliquary))
             step = avatar.get("login_step", LOGIN_STEP_DONE)
             props["AvatarLogin_step"] = step
@@ -576,28 +579,39 @@ class GateSession(prologue.Prologue):
         """Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction, pitchAngle,
         exData, checkSpace) loads a map on the client. It also works while the player is in another
         space, or elsewhere in the same one."""
-        self.spaceno, self.space_id = spaceno, base64.b64encode(object_id()).decode()
-        if self.scripts:  # the bystanders of the old place go; the client drops the characters by itself
-            self.set_props(self.avatar_id, {"joinEtsData": {}})
+        self.spaceno, self.space_id, self.arrived = spaceno, base64.b64encode(object_id()).decode(), False
+        if self.scripts:  # the client drops everything of the old place by itself
+            self.set_props(self.avatar_id, {name: {} for name in PLACE_MAPS})
             self.scripts, self.people = [], set()
         self.entity_call(os.environ.get("DRGATE_TELEPORT", "OnTeleportIn"), spaceno, self.space_id,
                          position, direction, 0.0, ex_data or {}, eid=self.avatar_id)
 
+    def join_scripts(self):
+        """The part of a place that every player has a copy of. The client creates it on its own, for the
+        level scripts (SpaceData) that the player takes part in (joinEtsData): chests and butterflies
+        (DestinationComponent, OfflineTreasureBoxData) and the bystanders (OfflineObjMgr,
+        OfflineStaticNpcData). For sounds and areas, it wants to know which ones: the entity keys
+        (ClientOfflineLogicComponent)."""
+        place = game_table("SpaceData").get(str(self.spaceno), {})
+        self.scripts = [s for key in ("commonSpaceEvents", "serverSpaceEvents", "serverSpaceTaskOppositePhaseEvents")
+                        for s in place.get(key, [])]
+        for name, table in PLACE_MAPS.items():
+            entities = game_table(table) if table else {}
+            self.set_map(self.avatar_id, name, {s: list(entities[s]) if table else 1
+                                                for s in self.scripts if not table or s in entities})
+
     def show_people(self):
-        """The people of a place belong to its level scripts (SpaceData, serverSpaceEvents).
-        Bystanders: the client creates those of every script in the player's joinEtsData by itself
-        (OfflineObjMgr, OfflineStaticNpcData). Characters (NpcEtsExportData) are entities of the
-        server; their looks, name and icon come from NpcPrefab."""
-        self.scripts = game_table("SpaceData").get(str(self.spaceno), {}).get("serverSpaceEvents", [])
-        if not self.scripts:
+        """The characters of a place belong to its level scripts (SpaceData, serverSpaceEvents) and are
+        entities of the server (NpcEtsExportData); their looks, name and icon come from NpcPrefab."""
+        scripts = game_table("SpaceData").get(str(self.spaceno), {}).get("serverSpaceEvents", [])
+        if not scripts:
             return
-        self.set_props(self.avatar_id, {"joinEtsData": dict.fromkeys(self.scripts, 1)})
         prefabs, places = game_table("BasePrefab/NpcPrefab"), game_table("DestinationMapData")
         pins = [p["Position"] for p in places.values() if p.get("transportSpace") == self.spaceno]
         goods = game_table("VendorItem")
         for npc in game_table("Ets2Data/NpcEtsExportData").values():
             prefab = prefabs.get(npc["prefabID"])
-            if prefab is None or npc["etsName"] not in self.scripts:
+            if prefab is None or npc["etsName"] not in scripts:
                 continue
             x, y, z = npc["position"]
             yaw = NPC_YAW.get(npc["prefabID"])
@@ -652,7 +666,41 @@ class GateSession(prologue.Prologue):
 
     def cs_Space__OnTeleportDone(self, eid, *rest):
         """The player stands in the new space, after the login too."""
+        self.arrived = True
+        self.join_scripts()
         self.show_people()
+
+    def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):
+        """The player has opened a chest or touched a butterfly (OfflineTreasureBoxData), and the client has
+        removed it. A chest is back after removePickedAvatarTime (600 s), a butterfly (-1) never."""
+        box = game_table("Ets2Data/OfflineTreasureBoxData").get(str(key))
+        if kind != 1 or box is None:  # UConst.DestClientEntityType: 1 NORMAL_BOX, 2 COLLECTION, 3 COLLECT_DESTRUCTIBLE
+            return
+        wait = box["removePickedAvatarTime"]
+        if wait > 0:
+            self.set_attr(eid, ["Destination_normalBoxCDData", key], int(time.time()) + wait)
+            asyncio.get_running_loop().call_later(wait, self.set_attr, eid, ["Destination_normalBoxCDData", key], None)
+        else:
+            self.avatar["collected"] = sorted({*self.avatar.get("collected", []), key})
+            DB.save()
+            self.set_attr(eid, ["Destination_offlineBoxRecord", key], 1)
+
+    def cs_ClientOfflineLogic__OnLeaveVolumeAfterTime(self, eid, script, key, *rest):
+        """The player has been in deep water, in an abyss or out of bounds for too long (OfflineLandMineData).
+        In the live game this is a death. Here the player only comes back to the spot that the area names, or
+        to the one for everybody who falls out of the place (fallRebornPos: x, y, z, yaw)."""
+        if not self.arrived:  # areas can overlap, and each of them calls
+            return
+        area = game_table("Ets2Data/OfflineLandMineData").get(script, {}).get(key, {})
+        spots = [spot["landminePos"] for spot in area.get("revivePosList", [])]
+        if spots:
+            here = area["position"]
+            to, yaw = min(spots, key=lambda p: math.dist(p, here)), math.radians(area.get("teleportAngle", 0.0))
+        else:
+            *to, yaw = game_table("SpaceData").get(str(self.spaceno), {}).get("fallRebornPos", [*SPAWN, 0.0])
+        self.enter_space(self.spaceno, to, yaw)
+
+    cs_ClientOfflineLogic__OnLeaveVolumeAfterTimeTeleport = cs_ClientOfflineLogic__OnLeaveVolumeAfterTime
 
     def cs_AvatarLogin__OnM1VideoEnd(self, eid, *rest):
         """The narrated intro of the first mission is over."""
@@ -850,12 +898,22 @@ class GateSession(prologue.Prologue):
 
     def set_attr(self, eid, path, value, oper=None):
         """Change one field inside a property: path is [property, ..., field]. Listeners of the field run
-        (custom_property_notify), which those of the property do not (PropItem.path)."""
+        (custom_property_notify), which those of the property do not (PropItem.path). In a map, the field is a key,
+        which can be new, and None deletes it."""
         *path, name = path
         item = prop_field(value, name, element=False) + b"".join(pb_field(6, prop_value(p)) for p in path)
-        if oper:
+        if value is None:
+            item = pb_field(1, PROP_DELETE) + item
+        elif oper:
             item = pb_field(1, oper) + item[2:]
         self.call("update_aoi_props", pb_field(1, self.guids[eid]) + pb_field(3, item))
+
+    def set_map(self, eid, name, value):
+        """Replace a map property. The client runs the callbacks of the map itself (on_modify, such as
+        PlayerAvatar._OnChangeJoinEtsData) only when one entry changes, so the last one follows on its own."""
+        self.set_props(eid, {name: value})
+        for key in list(value)[-1:]:
+            self.set_attr(eid, [name, key], value[key])
 
     def account_login(self):
         """Server side of the account login. First Account.AllowLoginNow(timestamp, zone,
@@ -911,7 +969,8 @@ PROP_LIST, PROP_DICT = 44, 45  # PropItem.oper values the client converts to lis
 
 # PropItem.oper that assigns an entity property (switch at libGame.so+0x3012f30), by value type:
 # 6 int, 7 float, 8 str (an int sent with 8 arrives as str), 9 area_list, 10 area_map.
-PROP_INT, PROP_FLOAT, PROP_STR, PROP_ALIST, PROP_AMAP = 6, 7, 8, 9, 10
+# With PropItem.path (the name of a map property) they set one entry of the map, 4 deletes it, and 3 empties the map.
+PROP_INT, PROP_FLOAT, PROP_STR, PROP_ALIST, PROP_AMAP, PROP_DELETE = 6, 7, 8, 9, 10, 4
 
 
 def prop_read(b):
@@ -1089,6 +1148,12 @@ def interact_cfg(choice, panel):
 # DRGATE_PROLOGUE=1: new players play the first mission before the role screen (server/prologue.py,
 # docs/prologue.md). It needs the game's tables in runtime/tables.
 PROLOGUE = os.environ.get("DRGATE_PROLOGUE", "0") == "1"
+
+# The player's properties that say which parts of a place's level scripts the client creates by itself
+# (GateSession.join_scripts), and the tables with the entities of the last two.
+PLACE_MAPS = {"joinEtsData": None,
+              "ClientOfflineLogic_offlineAudioDataMap": "Ets2Data/OfflineAudioPrefabData",
+              "ClientOfflineLogic_landmineByVolumeMap": "Ets2Data/OfflineLandMineData"}
 
 # Where the player appears with DRGATE_SPACENO (x, y, z; y is up). The default is a spot on the
 # ground of space 100101.

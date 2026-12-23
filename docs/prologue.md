@@ -140,12 +140,14 @@ calls `Movie.FreezeTime(False)`. We do it at the first use of the ability, as in
 
 | oper | Meaning in a change |
 |---|---|
-| 6, 7, 8, 9, 10 | replace an **existing** element with an int, float, str, list or map |
-| 1-4, 11, 43 | other operations on maps |
+| 6, 7, 8, 9, 10 | set an element to an int, float, str, list or map; it can be a new one |
+| 3 | empty the map |
+| 4 | delete an element |
+| 1, 2, 11, 43 | other operations on maps |
 | 20-33 | operations on lists |
 | 34-39 | nothing; they are only valid inside the first value of a container |
 
-We know no way to add an element. So everything the player will find is there from the login, empty: `Equip_weaponUid`
+The mission does not add elements. Everything the player will find is there from the login, empty: `Equip_weaponUid`
 `{"kinetic": "", "energy": "", "superability": ""}` and an ability slot with `skillID` 0. The listeners run for the
 element, not when the whole property is replaced.
 
