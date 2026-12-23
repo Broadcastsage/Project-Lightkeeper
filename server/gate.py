@@ -1275,10 +1275,16 @@ def pb_float(v):
     return struct.unpack("<f", v if isinstance(v, bytes) else struct.pack("<I", v))[0]
 
 
+MISSING = set()  # the tables that we have asked for
+
+
 def game_table(name):
     """A data table of the game, its keys as str; empty if the user has not made it."""
     path = os.path.join(TABLES, name + ".json")
     if not os.path.exists(path):
+        if name not in MISSING:
+            MISSING.add(name)
+            LOGF(f"runtime/tables/{name}.json is missing (tools/gamedata.py makes it)")
         return {}
     with open(path, encoding="utf-8") as f:
         return json.load(f)
