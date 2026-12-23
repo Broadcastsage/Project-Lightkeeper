@@ -36,6 +36,7 @@ from compression import zstd
 import abilities
 import characters
 import combat
+import draws
 import enemies
 import mpack
 import prologue
@@ -275,6 +276,7 @@ class GateSession(prologue.Prologue, quests.Handlers):
         self.characters = characters.Characters(self)
         self.rewards = rewards.Rewards(self)
         self.shops = shops.Shops(self)
+        self.draws = draws.Draws(self)
         self.quests = quests.Quests(self)
         self.prologue_init()
         self.avatar_id = None  # the player
@@ -552,6 +554,7 @@ class GateSession(prologue.Prologue, quests.Handlers):
                      # and its battle pass, whose shop fails without it (BattlePassShopUI); the live server's number
                      "Seasonpass_seasonID": SEASON_PASS,
                      "Guide_triggeredTutor": dict.fromkeys(avatar.get("guides", []), True),
+                     "Guide_likeGuideInfo": {"triggerCnt": 1000},  # never ask for a review in the app store
                      # The activities (FunOpenData "Gameplay") are open. Elsewhere a missing state means open
                      # too, but not in ActivityMainUIProxy. The rewards they preview (RewardDetail) begin at 1.
                      "FunctionOpen_funStateDict": {2015: 0}, "Reward_rewardLevel": 1,
@@ -567,7 +570,7 @@ class GateSession(prologue.Prologue, quests.Handlers):
                              Backpack_weaponData=found["Backpack_weaponData"])
                 if avatar.get("prologue_step"):
                     props["AvatarLogin_isM1VideoEnd"] = True  # not the narrated intro again
-            props.update(self.rewards.props(props), **self.combat.props(role), **self.shops.props(), **self.quests.props())
+            props.update(self.rewards.props(props), **self.combat.props(role), **self.shops.props(), **self.draws.props(), **self.quests.props())
             self.weapons = props["Backpack_weaponData"]
             if not mission:
                 self.characters.ready(props)
@@ -820,6 +823,22 @@ class GateSession(prologue.Prologue, quests.Handlers):
 
     def cs_Item__UseItem(self, eid, item, number=1, how=None, *rest):
         self.rewards.use(item, number, how or {})
+
+    def cs_Gacha__StartGacha(self, eid, pool, multi, *rest):
+        self.draws.draw(pool, multi)
+
+    def cs_Gacha__ConvertAndGacha(self, eid, silver, leaves, product, pool, multi, *rest):
+        """The player has not enough charms and takes Lumia Leaves for the rest. (Nobody has silver here.)"""
+        self.draws.draw(pool, multi, leaves)
+
+    def cs_Gacha__ReceiveTreasureCardReward(self, eid, card, *rest):
+        self.draws.claim(card)
+
+    def cs_Gacha__ReceivePoolCollectReward(self, eid, pool, *rest):
+        self.draws.claim_all(pool)
+
+    def cs_Gacha__StandardSelfSelect(self, eid, item, *rest):
+        self.draws.choose(item)
 
     def cs_ItemBreakDown__BreakDownEquip(self, eid, uid, *rest):
         self.rewards.break_down([uid])

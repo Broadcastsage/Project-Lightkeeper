@@ -1,6 +1,6 @@
 """The characters that the player can be: Wolf, Ikora and the others (CHARACTERS in the menu).
 
-On the live server he got them one by one. The way to them (DRAW) is not there yet, so everybody has all of them.
+On the live server he got them one by one, from the draws (draws.py). Here everybody has all of them.
 Tables: RoleData (what a character looks like, the weapons he begins with), ReliquaryData (his skills, see abilities.py)."""
 import functools
 import time

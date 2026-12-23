@@ -280,7 +280,7 @@ class Rewards:
         if reward:
             self.give(reward)
 
-    def give(self, *rewards, **more):
+    def give(self, *rewards, show=True, **more):
         """Roll these rewards, keep what they hold and show it. more: {reward: what it holds as well}."""
         session, avatar, got = self.session, self.session.avatar, {}
         found = collections.defaultdict(collections.Counter, more)
@@ -315,7 +315,7 @@ class Rewards:
         self.tell()
         got = {reward: {kind: dict(+things) if kind == BAG_OTHER else things for kind, things in shown.items()}
                for reward, shown in got.items()}
-        if any(things for shown in got.values() for things in shown.values()):
+        if show and any(things for shown in got.values() for things in shown.values()):
             session.entity_call("Item.OnReceiveItems", got, eid=session.avatar_id)
 
     def allowed(self, reward):

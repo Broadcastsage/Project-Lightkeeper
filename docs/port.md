@@ -533,6 +533,29 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       other shops empty.
       Not there yet: the live server's choice of Wu Ming's cards (six at a time; here he sells all of them); a place for
       engrams (bag 90), titles, plaques and chat frames, so nobody can buy these; and wearing the cosmetics.
+    - **Draws** (DRAW in the menu, issue #55, `server/draws.py`) as in a recording of the live game (docs/recordings.md).
+      `GachaPoolData` has the pools and `GachaRewardData[pool]` the cards that can be in them. The server deals a deck of ten
+      cards (keys of `GachaRewardData`) for each pool: `Gacha_poolReward` {pool: the cards that are left}, `Gacha_selectReward`
+      (those that are gone) and `Gacha_postReward` (the new ones for the next deck). The client shows a pool that has a deck
+      and is open (`ScheduleData`).
+      `Gacha.StartGacha(pool, True for ten)` costs charms (`currency`); for the ones that he does not have, the player can give
+      180 Lumia Leaves each: `Gacha.ConvertAndGacha(silver, leaves, product, pool, ten)`. Each draw takes a random card of
+      the deck. Besides, there can be a mythic character, with the chance `GachaSSRWeightData[n]` in the nth draw since the
+      last one (`Gacha_standardGachaCount`, `Gacha_featuredGachaCount`, `Gacha_eventPoolGachaCounts`: the next n).
+      The answer is `Gacha.MultiGachaResult(pool, result)` with (`UConst.GachaResultType`) 1: the cards, 2: {number of the
+      draw: the card of a mythic character}, 3 and 4: what comes with the card and with the mythic character ({number:
+      {item: how many}}), 5: what was in a random pack ({number: [pack, item, how many]}), 7: the parts of illustrations, a
+      list as JSON ([part, what comes with it, what the player gets if he had it]). `Gacha.SingleGachaResult` has the same
+      without the numbers. For a character that one has there are his Light Crystal and 18 Fortuna Crystals, for everything
+      else 20 Fortuna Dust.
+      How the live server deals a deck, no recording shows. We put one legendary character into every deck, and choose the
+      others so that the averages are those under DETAILS (11.3 % legendary characters, 32.9 % cosmetics).
+      Not there yet: the pools for ornaments (2001 and 2002, with a counter for luck instead of a deck), and
+      buying the rest of an illustration (`Gacha.UnlockTreasureCard`).
+    - **Every part of the game can have its own clock**: `System_systemTimeOffsets` {part: seconds} on the player. A
+      recording has 58 parts, all with 0 (`gacha`, `live_ops_event`, `season`, `shop_vendor`, `flash_event`, `rank` and so on).
+      So the server can open what `ScheduleData` has closed. The draws use this: the last banner ends on December 24, 2026,
+      and after that they come back, another one each week. `DRGATE_DRAWS=1005` opens this pool, a week before its end.
     - **Rewards** (`server/rewards.py`). The client has the tables of all rewards, because it shows
       previews of them. For a chest or butterfly: `entityRewardIndex` -> `DestBoxRewardData.rewardID` -> the
       drops in `RewardDetail[rewardID]`. `dropID` is an item or the name of a list in `RewardDrop`, from which
