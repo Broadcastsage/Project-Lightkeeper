@@ -523,7 +523,24 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
         (`Guide.ClientTriggerGuidance(guide)`), and until it is done one cannot talk to anybody. The
         client then calls `Guide.RecordGuidanceProgress(guide)`. It shows the guide again until it is
         in `Guide_triggeredTutor` ({guide: True}); the emulator keeps that with the character.
-      Buying, duels and matchmaking are not answered yet.
+      Duels and matchmaking are not answered yet.
+    - **Buying** (issue #55, `server/shops.py`) as in recordings of the live game (docs/recordings.md). The client calls
+      `ShopVendor.OnBuy(shop, goods, times)`. `VendorItem` has the price (`currencyNum` of `currency`), what one gets for it
+      (`count` of `itemId`; `weaponLevel` is the gear level of a weapon) and the limit: `purchaseLimit` times (-1: as often
+      as one likes) in the time of `refreshType` (`UConst.VendorRefreshTypeCls`). The server counts in
+      `ShopVendor_dailyRecord`, `_weekRecord`, `_monthRecord`, `_seasonRecord`, `_battlePassRecord` or `_lifeRecord`
+      ({goods: times}), and the shop shows what is left. It takes the price, adds the item and answers
+      `ShopVendor.BuyResult(shop, goods, times, True, 0)` and `Item.OnReceiveItems({showType: ...})` (`VendorType`).
+      Some bundles the server opens by itself (`ItemData.directUse`): the player gets what is in the reward
+      `clsParam.reward`, or `clsParam.itemDict`. Cosmetics are {item: since when} in properties of their own
+      (`rewards.WARDROBE`), and cards for duels {card: {"cardID": card}} in `DestinyCard_cardData`.
+      Other bundles and chests the player opens in the inventory: `Item.UseItem(item, number, how)`. Where he has the choice,
+      `how` is {"index": {key in `RewardDetail`: how many}}. The server answers `Item.OnUseItem({item: number}, True)` and
+      gives him what was inside.
+      The shop of the battle pass needs `Seasonpass_seasonID` (12 in December 2026). Without it, it fails and leaves the
+      other shops empty.
+      Not there yet: the live server's choice of Wu Ming's cards (six at a time; here he sells all of them); a place for
+      engrams (bag 90), titles, plaques and chat frames, so nobody can buy these; and wearing the cosmetics.
     - **Rewards** (`server/rewards.py`). The client has the tables of all rewards, because it shows
       previews of them. For a chest or butterfly: `entityRewardIndex` -> `DestBoxRewardData.rewardID` -> the
       drops in `RewardDetail[rewardID]`. `dropID` is an item or the name of a list in `RewardDrop`, from which
