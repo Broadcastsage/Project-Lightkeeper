@@ -41,6 +41,7 @@ import mpack
 import prologue
 import quests
 import rewards
+import shops
 
 LOGF = print  # replaced by drserver.log
 
@@ -273,6 +274,7 @@ class GateSession(prologue.Prologue, quests.Handlers):
         self.abilities = abilities.Abilities(self)
         self.characters = characters.Characters(self)
         self.rewards = rewards.Rewards(self)
+        self.shops = shops.Shops(self)
         self.quests = quests.Quests(self)
         self.prologue_init()
         self.avatar_id = None  # the player
@@ -547,6 +549,8 @@ class GateSession(prologue.Prologue, quests.Handlers):
                      # whose title picture is missing; 6 = Season of Revival, live until 2026-12-24
                      "Season_seasonID": SEASON,
                      "Season_showedSeasonID": avatar.get("showedSeasonID", 0),
+                     # and its battle pass, whose shop fails without it (BattlePassShopUI); the live server's number
+                     "Seasonpass_seasonID": SEASON_PASS,
                      "Guide_triggeredTutor": dict.fromkeys(avatar.get("guides", []), True),
                      # The activities (FunOpenData "Gameplay") are open. Elsewhere a missing state means open
                      # too, but not in ActivityMainUIProxy. The rewards they preview (RewardDetail) begin at 1.
@@ -563,14 +567,14 @@ class GateSession(prologue.Prologue, quests.Handlers):
                              Backpack_weaponData=found["Backpack_weaponData"])
                 if avatar.get("prologue_step"):
                     props["AvatarLogin_isM1VideoEnd"] = True  # not the narrated intro again
-            props.update(self.rewards.props(props), **self.combat.props(role), **self.quests.props())
+            props.update(self.rewards.props(props), **self.combat.props(role), **self.shops.props(), **self.quests.props())
             self.weapons = props["Backpack_weaponData"]
             if not mission:
                 self.characters.ready(props)
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
-            self.open_shops()
+            self.shops.open()
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
             if mission:
                 reached = avatar.get("prologue_step")
@@ -660,18 +664,6 @@ class GateSession(prologue.Prologue, quests.Handlers):
             **npc_moves(None if quest else npc["prefabID"], prefab["Conf"]["loopAnim"])), (x, y, z))
         self.people.add(eid)
         return eid
-
-    def open_shops(self):
-        """Every shop (VendorType) that is not part of an event is open, with all its goods (VendorItem).
-        The client has their names and prices in its own tables; what is on sale comes from the server:
-        ReceiveGoodsInfo, and ShopVendor_shopRefreshData for a shop whose goods change (scheduleID)."""
-        shops = {int(key): shop for key, shop in game_table("VendorType").items() if "eventNo" not in shop}
-        goods = {shop: [] for shop in shops}
-        for key, item in game_table("VendorItem").items():
-            goods.get(item["shop"], []).append(int(key))
-        changing = {key: goods[key] for key, shop in shops.items() if "scheduleID" in shop}
-        self.set_props(self.avatar_id, {"ShopVendor_openShopData": dict.fromkeys(shops, 1), "ShopVendor_shopRefreshData": changing})
-        self.entity_call("ShopVendor.ReceiveGoodsInfo", {g: {} for key in goods for g in goods[key]}, eid=self.avatar_id)
 
     def create_in_space(self, cls, props, position):
         """Create an entity of class cls in the place the player is in."""
@@ -822,6 +814,12 @@ class GateSession(prologue.Prologue, quests.Handlers):
 
     def cs_Backpack__CheckNewEquip(self, eid, uid, *rest):
         self.rewards.seen(uid)
+
+    def cs_ShopVendor__OnBuy(self, eid, shop, goods, times, *rest):
+        self.shops.buy(shop, goods, times)
+
+    def cs_Item__UseItem(self, eid, item, number=1, how=None, *rest):
+        self.rewards.use(item, number, how or {})
 
     def cs_ItemBreakDown__BreakDownEquip(self, eid, uid, *rest):
         self.rewards.break_down([uid])
@@ -1196,6 +1194,7 @@ def loadout(roleid, reliquary, ids=()):
 
 LOG_ARG = int(os.environ.get("DRGATE_LOG_ARG", "80"))  # characters of each argument in the log
 SEASON = int(os.environ.get("DRGATE_SEASON", "6"))  # see GateSession.avatar_login
+SEASON_PASS = 12  # the battle pass of season 6, from a recording of December 2026
 
 # Where the characters look, in degrees (0 = north, 90 = east), read from the client's own copy of the level scripts
 # (Edit.localDirection in NewHaven_npcLayout, LvCtrl_veridia, test_jsc_city_POI_npc). Others look at the nearest pin.
