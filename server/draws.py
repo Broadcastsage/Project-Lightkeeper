@@ -33,7 +33,7 @@ CRYSTALS = 7  # as many of a character's Light Crystals are of use (ItemData.max
 
 def pools():
     """Those that we know how to deal for: {pool: GachaPoolData}. (Ornaments have a counter for luck instead of a deck.)"""
-    return {int(pool): data for pool, data in gate.game_table("GachaPoolData").items() if data["type"] != ORNAMENTS}
+    return {int(pool): data for pool, data in gate.game_table("GachaPoolData").items() if data["type"] != ORNAMENTS and cards(pool)}
 
 
 def cards(pool):
@@ -94,24 +94,30 @@ class Draws:
                 "Gacha_newbie30GuaranteeFlag": self.state.get("newbie", True)}
 
     def deck(self, pool):
-        """The ten cards of a pool: those that are left, those that are gone, and the new ones that come for them."""
-        deck = self.state.setdefault("decks", {}).setdefault(str(pool), {"cards": [], "drawn": [], "next": []})
+        """The ten cards of a pool: those that are left, those that are gone, and the new ones that come for them. (Another
+        version of the game can have other cards.)"""
+        deck, known = self.state.setdefault("decks", {}).setdefault(str(pool), {"cards": [], "drawn": [], "next": []}), cards(pool)
+        deck.update({name: [key for key in keys if key in known] for name, keys in deck.items()})
         while len(deck["cards"]) + len(deck["drawn"]) < DECK:
             deck["cards"].append(self.deal(pool, deck["cards"]))
         return deck
 
     def deal(self, pool, deck, before=()):
         """The next card for a deck; before: the cards of the deck in use. One of the ten is always a legendary character:
-        that is our guess, and with it the averages are what the game says."""
-        found = cards(pool)
+        that is our guess, and with it the averages are what the game says. When the player has everything of a tier, the
+        others take its place, and when nothing new is left at all, he gets something again."""
+        found = {key: card for key, card in cards(pool).items() if card["tier"] in CHANCES}
+        new = [key for key, card in found.items() if self.wanted(card) and not ("preItem" in card and key in (*deck, *before))]
+        left = collections.defaultdict(list)
+        for key in new or found:
+            left[found[key]["tier"]].append(key)
         if any(found[key]["tier"] == LEGENDARY for key in deck):
             chance = (CHANCES[LEGENDARY] * DECK / 100 - 1) / ((DECK - 1) / 2)  # for each card after it, 4.5 on average
         else:
             chance = 1 / (DECK - len(deck))
-        others = {tier: weight for tier, weight in CHANCES.items() if tier != LEGENDARY}
-        tier = LEGENDARY if random.random() < chance else random.choices([*others], [*others.values()])[0]
-        return random.choice([key for key, card in found.items() if card["tier"] == tier and self.wanted(card)
-                              and not ("preItem" in card and key in (*deck, *before))])
+        others = {tier: weight for tier, weight in CHANCES.items() if tier != LEGENDARY and tier in left}
+        legendary = not others or LEGENDARY in left and random.random() < chance
+        return random.choice(left[LEGENDARY if legendary else random.choices([*others], [*others.values()])[0]])
 
     def wanted(self, thing):
         """An ornament is only for a character that the player has (everybody has those of characters.everybody), and nobody
@@ -126,10 +132,11 @@ class Draws:
     def draw(self, pool, multi, leaves=0):
         """The player draws one card or ten. leaves: Lumia Leaves for the charms that he does not have."""
         session, data, times = self.session, pools().get(pool), DECK if multi else 1
-        if data is None or not self.pay(data, times, leaves):
+        deck = data and self.deck(pool)  # there have to be cards before he pays
+        if not deck or not self.pay(data, times, leaves):
             session.log(f"cannot draw {times} x from pool {pool}")
             return
-        deck, drawn, parts, result, found = self.deck(pool), [], [], collections.defaultdict(dict), collections.Counter()
+        drawn, parts, result, found = [], [], collections.defaultdict(dict), collections.Counter()
         wardrobe = session.avatar.setdefault("wardrobe", {})
         history, now = self.state.setdefault("history", {}).setdefault(str(pool), []), int(time.time()) + self.offset
         for n in range(1, times + 1):
@@ -211,7 +218,8 @@ class Draws:
     def unpack(self, pack):
         """What is in a random pack: (item, number)."""
         weights = rewards.entry("GachaRandomGridWeight", pack)["tierWeights"]
-        found = [thing for thing in rewards.entry("GachaRandomGridData", pack).values() if weights.get(str(thing["tier"])) and self.wanted(thing)]
+        found = [thing for thing in rewards.entry("GachaRandomGridData", pack).values() if weights.get(str(thing["tier"]))]
+        found = [*filter(self.wanted, found)] or found  # who has everything gets something again
         tiers = sorted({thing["tier"] for thing in found})
         tier = random.choices(tiers, [weights[str(tier)] for tier in tiers])[0]
         thing = random.choice([thing for thing in found if thing["tier"] == tier])
