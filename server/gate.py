@@ -21,6 +21,7 @@ the same prefix. Layers, as recorded from the real client (docs/port.md, M5 step
 import asyncio
 import base64
 import hashlib
+import importlib
 import os
 import random
 import socket
@@ -33,6 +34,7 @@ import math
 from compression import zstd
 
 import mpack
+import prologue
 
 LOGF = print  # replaced by drserver.log
 
@@ -237,7 +239,7 @@ def now_ms():
     return int(time.monotonic() * 1000) & 0xFFFFFFFF
 
 
-class GateSession:
+class GateSession(prologue.Prologue):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -257,6 +259,10 @@ class GateSession:
         self.zc = self.zd = None
         self.guids = {}  # entity id -> guid  # zstd streams once the channel is compressed
         self.scripts, self.people = [], set()  # level scripts and characters of the place (show_people)
+        self.prologue_init()
+        self.avatar_id = None  # the player
+        path = os.environ.get("DRGATE_CONSOLE", "")
+        self.console_at = os.path.getsize(path) if os.path.exists(path) else 0  # how far that file has been read
         self.seed = None
         self.pending_acks = []
         self.last_seen = self.last_tx = time.monotonic()
@@ -459,8 +465,10 @@ class GateSession:
         args = []
         if 11 in f:
             args = mpack.unpack(f[11][0])
-        extra = {k: v for k, v in f.items() if k not in (1, 2, 3, 5, 6, 9, 11)}
-        self.log(f"<- {eid.decode(errors='replace')}.{name}({', '.join(repr(a)[:80] for a in args)})"
+        elif 4 in f:  # AreaMessage.param: the arguments as a PropItem (with bytes, vectors or many floats)
+            args = prop_read(f[4][0]) or []
+        extra = {k: v for k, v in f.items() if k not in (1, 2, 3, 4, 5, 6, 9, 11)}
+        self.log(f"<- {eid.decode(errors='replace')}.{name}({', '.join(repr(a)[:LOG_ARG] for a in args)})"
                  + (f" other fields {extra}" if extra else ""))
         handler = getattr(self, "cs_" + name.replace(".", "__"), None)  # "Comp.Method" -> cs_Comp__Method
         if handler:
@@ -472,7 +480,7 @@ class GateSession:
         RPC_NAMES.setdefault(rpc_index(name), name)
         body = (pb_field(1, eid) + pb_field(2, self.guids[eid]) + pb_field(3, pb_field(2, zigzag(rpc_index(name)))) +
                 pb_field(6, 1) + pb_field(9, 1) + pb_field(11, mpack.pack(list(args))))
-        self.log(f"-> {eid.decode()}.{name}({', '.join(repr(a)[:80] for a in args)})")
+        self.log(f"-> {eid.decode()}.{name}({', '.join(repr(a)[:LOG_ARG] for a in args)})")
         self.call("entity_method", body)
 
     # ---- server-side Account (Client/Login/Account.py on the client) ----
@@ -530,25 +538,34 @@ class GateSession:
             props["AvatarLogin_step"] = step
             if step == LOGIN_STEP_M1:  # as a later change, its listeners fail: there is no space yet
                 props["Dungeon_dgNo"] = PROLOGUE_M1
+                props.update(prologue.skills(later=[prologue.FLAMES_SKILL]), **prologue.HEALTH)
+                # the weapons he finds on the way are in the backpack already, in no slot (Prologue.give_weapon)
+                found = loadout(roleid, reliquary, [prologue.RIFLE, prologue.LAUNCHER, prologue.SWORD])
+                props.update(Equip_weaponUid={"kinetic": "", "energy": "", "superability": ""},
+                             Backpack_weaponData=found["Backpack_weaponData"])
+                if avatar.get("prologue_step"):
+                    props["AvatarLogin_isM1VideoEnd"] = True  # not the narrated intro again
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
             if step == LOGIN_STEP_M1:
-                self.enter_dungeon(PROLOGUE_M1)
+                reached = avatar.get("prologue_step")
+                self.enter_dungeon(PROLOGUE_M1, prologue.STORY[reached]["back"] if reached else None)
             elif spaceno:
                 self.enter_space(spaceno, SPAWN, 0.0)
 
-    def enter_dungeon(self, dungeon):
+    def enter_dungeon(self, dungeon, start=None):
         """Experimental: a dungeon (DungeonData) is a space plus {"dungeon": id} in exData. The client
-        plays its startVideoData by itself (VideoController.TryDungeonStartMovie)."""
+        plays its startVideoData by itself (VideoController.TryDungeonStartMovie). start: position and yaw."""
         spaceno = game_table("DungeonData").get(str(dungeon), {}).get("spaceno")
         place = game_table("SpaceData").get(str(spaceno))
         if place is None:
             self.log(f"dungeon {dungeon}: DungeonData and SpaceData are missing in runtime/tables (tools/tables.py)")
             return
         x, y, z, yaw = place["location"][0][:4]
-        self.enter_space(spaceno, [x, y, z], yaw, {"dungeon": dungeon})
+        position, yaw = start or ([x, y, z], yaw)
+        self.enter_space(spaceno, list(position), yaw, {"dungeon": dungeon})
 
     def enter_space(self, spaceno, position, direction, ex_data=None):
         """Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction, pitchAngle,
@@ -621,10 +638,15 @@ class GateSession:
         self.avatar.setdefault("pub_info", {}).update(chosen)
         DB.save()
         self.set_props(self.avatar_id, chosen)
+        if self.avatar.get("login_step") == LOGIN_STEP_M1 and self.step < 0:
+            self.next_step()
 
     def cs_Space__OnTeleportDoneSec(self, eid, *rest):
-        if self.avatar.get("login_step") == LOGIN_STEP_M1:
-            self.entity_call("OpenUIFromEts", "CreateRoleFastUI", 0, {}, eid=self.avatar_id)
+        if self.avatar.get("login_step") == LOGIN_STEP_M1 and self.step < 0:
+            if self.avatar.get("prologue_step"):
+                self.resume(self.avatar["prologue_step"])
+            else:
+                self.entity_call("OpenUIFromEts", "CreateRoleFastUI", 0, {}, eid=self.avatar_id)
         # DRGATE_CALLS: [[method, args...], ...] sent to the player once it is in the place, for experiments
         for name, *args in json.loads(os.environ.get("DRGATE_CALLS") or "[]"):
             self.entity_call(name, *args, eid=self.avatar_id)
@@ -632,6 +654,8 @@ class GateSession:
     def cs_State__GetStateDataFromClient(self, eid, who, *rest):
         """The client asks for the states of an entity it has created (EntityState.RequestInitServerStateData).
         The characters of a place are in the state Interact: only there idleAnim and showWeapon apply."""
+        if who.encode() in self.monsters:
+            self.monster_state(eid, who.encode())
         if who.encode() in self.people:
             self.entity_call("State.SyncStateData", eid.decode(), {"activeStateKeys": ["LowerIdle", "Interact"], "activeStateParams": {},
                                                                   "suspendStateKeys": [], "suspendStateParams": {}}, eid=who.encode())
@@ -649,7 +673,37 @@ class GateSession:
         self.entity_call("PlayerSystem.ClientPong", ts, eid=eid)  # client-side component name
 
     def cs_System__ClientKeepAlive(self, eid, *rest):
-        pass
+        """Once a second. DRGATE_CONSOLE names a file for experiments with a running game: each line appended to it is
+        ["call", method, args...], ["props", {...}], ["attr", [property, ..., field], value]
+        or ["create", class, {...}, [x, y, z]] for the player."""
+        path = os.environ.get("DRGATE_CONSOLE")
+        if not path or not self.avatar_id or not os.path.exists(path):
+            return
+        with open(path, encoding="utf-8") as f:
+            f.seek(self.console_at)
+            lines = f.readlines()
+            self.console_at = f.tell()
+        for line in filter(str.strip, lines):
+            try:
+                kind, *args = json.loads(line)
+                if kind == "call":
+                    self.entity_call(args[0], *args[1:], eid=self.avatar_id)
+                elif kind == "props":
+                    self.set_props(self.avatar_id, args[0])
+                elif kind == "attr":
+                    self.set_attr(self.avatar_id, *args)
+                elif kind == "reload":  # this file or prologue.py has changed: go on with the new code
+                    importlib.reload(prologue)
+                    module = sys.modules[type(self).__module__]
+                    keep = {k: getattr(module, k) for k in ("LOGF", "LOGIN_KEY")}
+                    importlib.reload(module).__dict__.update(keep)
+                    self.__class__ = getattr(module, type(self).__name__)
+                elif kind == "create":
+                    self.log(f"console: created {self.create_in_space(*args).decode()}")
+                else:
+                    self.console(kind, args)
+            except (ValueError, KeyError, TypeError, IndexError) as e:
+                self.log(f"console: {line.strip()[:80]}: {e!r}")
 
     def cs_AccountName__FetchNames(self, eid, sex, only_random, language):
         """Character creation asks for suggested names (LoginManager.FetchNames). The reply is
@@ -750,6 +804,15 @@ class GateSession:
         """Change properties of an entity the client already has; its listeners (AddPropertyNotify) run."""
         self.call("update_aoi_props", aoi_prop(self.guids[eid], props))
 
+    def set_attr(self, eid, path, value, oper=None):
+        """Change one field inside a property: path is [property, ..., field]. Listeners of the field run
+        (custom_property_notify), which those of the property do not (PropItem.path)."""
+        *path, name = path
+        item = prop_field(value, name, element=False) + b"".join(pb_field(6, prop_value(p)) for p in path)
+        if oper:
+            item = pb_field(1, oper) + item[2:]
+        self.call("update_aoi_props", pb_field(1, self.guids[eid]) + pb_field(3, item))
+
     def account_login(self):
         """Server side of the account login. First Account.AllowLoginNow(timestamp, zone,
         isFullLogin): it sets the server time zone (TimeUtil.UpdateServerTimezone, a pytz name; the
@@ -805,6 +868,33 @@ PROP_LIST, PROP_DICT = 44, 45  # PropItem.oper values the client converts to lis
 # PropItem.oper that assigns an entity property (switch at libGame.so+0x3012f30), by value type:
 # 6 int, 7 float, 8 str (an int sent with 8 arrives as str), 9 area_list, 10 area_map.
 PROP_INT, PROP_FLOAT, PROP_STR, PROP_ALIST, PROP_AMAP = 6, 7, 8, 9, 10
+
+
+def prop_read(b):
+    """The Python value of a PropItem (the inverse of prop_item)."""
+    f = pb_parse(b)
+    if f.get(1, [0])[0] in (PROP_LIST, PROP_DICT):
+        items = pb_parse(f[4][0]).get(2, []) if 4 in f else []
+        if f[1][0] == PROP_LIST:
+            return [prop_read(i) for i in items]
+        return {prop_scalar(pb_parse(i)[2][0]): prop_read(i) for i in items}
+    return prop_scalar(f[3][0]) if 3 in f else None
+
+
+def prop_scalar(b):
+    """The Python value of a PropValue (the inverse of prop_value)."""
+    f = pb_parse(b)
+    if 1 in f:
+        v = f[1][0]
+        return v - (1 << 64) if v >> 63 else v
+    if 2 in f or 3 in f:
+        v = f[2][0] if 2 in f else f[3][0]
+        if isinstance(v, (bytes, bytearray)):
+            return struct.unpack("<f" if len(v) == 4 else "<d", v)[0]
+        return struct.unpack("<f", struct.pack("<I", v))[0] if 2 in f else struct.unpack("<d", struct.pack("<Q", v))[0]
+    if 4 in f:
+        return bytes(f[4][0]) if 7 in f else f[4][0].decode(errors="replace")
+    return None
 
 
 def prop_oper(v):
@@ -866,20 +956,19 @@ def weapon_record(uid, weapon_id, now):
     a new level 1 weapon without perks."""
     return {"uid": uid, "weaponID": weapon_id, "level": 1, "exp": 0, "enhanceLevel": 0, "fixPerk": "",
             "masterWorkPerk": "", "catalystPerk": "", "gotTime": now, "isNew": 0, "isFocus": False,
-            "isSpare": False, "equipTime": now, "bulletNum": 0, "bulletNumMask": 0, "ammoNum": 0, "score": 0,
+            "isSpare": False, "equipTime": now, "bulletNum": 30, "bulletNumMask": 0, "ammoNum": 180, "score": 0,
             "dyeColor": 0, "perkList": [], "canSelectFixPerkList": [], "canSelectPerkList": [], "enhanceCost": {},
             "moduleDict": {}, "perkLevel": [], "resonancePerk": {}, "exoticResonance": {}, "perkEchoLevel": 0}
 
 
-def loadout(roleid, reliquary):
+def loadout(roleid, reliquary, ids=()):
     """The role and its two weapons, for the character screen (Ghost -> CHARACTERS).
     Role_roleData[roleId].equips and Equip_weaponUid map a slot (UConst.EQUIP_SLOT_KINETIC "kinetic",
     EQUIP_SLOT_ENERGY "energy") to a weapon uid; Backpack_weaponData holds the weapons by uid.
     The weapons are the role's own in RoleData ("h" + reliquary: Slot1Weapon, Slot2Weapon), or else those
-    of its trial version ("g" + reliquary); WeaponData's energyType says the slot (1 kinetic, 2 energy)."""
+    of its trial version ("g" + reliquary), unless given (ids); WeaponData's energyType says the slot (1 kinetic, 2 energy)."""
     role, now = f"h{reliquary}", int(time.time())
     roles = game_table("RoleData")
-    ids = []
     for key in (f"h{reliquary}", f"g{reliquary}"):
         ids = ids or [roles.get(key, {})[k] for k in ("Slot1Weapon", "Slot2Weapon") if k in roles.get(key, {})]
     ids = ids or DEFAULT_WEAPONS
@@ -895,14 +984,15 @@ def loadout(roleid, reliquary):
                                      "dresses": {}, "showHelmet": True, "isNew": False}}}
 
 
+LOG_ARG = int(os.environ.get("DRGATE_LOG_ARG", "80"))  # characters of each argument in the log
 SEASON = int(os.environ.get("DRGATE_SEASON", "6"))  # see GateSession.avatar_login
 
 # No table of the client says where a character looks. They look at the nearest fast travel pin, where
 # visitors come from, except for these (prefabID: degrees, 0 = north):
 NPC_YAW = {"n2100": 180.0, "n2138": 180.0}  # Radegast and Morgran: the throne faces south
 
-# DRGATE_PROLOGUE=1: new players start in the first mission instead of the role screen. Experimental:
-# nothing drives its objectives yet, so it cannot be finished (docs/prologue.md).
+# DRGATE_PROLOGUE=1: new players play the first mission before the role screen (server/prologue.py,
+# docs/prologue.md). It needs the game's tables in runtime/tables.
 PROLOGUE = os.environ.get("DRGATE_PROLOGUE", "0") == "1"
 
 # Where the player appears with DRGATE_SPACENO (x, y, z; y is up). The default is a spot on the
@@ -911,6 +1001,11 @@ SPAWN = [float(v) for v in os.environ.get("DRGATE_SPAWN", "-31,6,110").split(","
 
 # The game's data tables as JSON, from the user's own copy: tools/tables.py DUMP NAME --out runtime/tables
 TABLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "tables")
+
+
+def pb_float(v):
+    """The value of a float field as pb_parse gives it."""
+    return struct.unpack("<f", v if isinstance(v, bytes) else struct.pack("<I", v))[0]
 
 
 def game_table(name):

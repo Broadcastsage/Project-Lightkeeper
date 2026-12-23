@@ -6,8 +6,9 @@ tables (`tools/tables.py`, output in `runtime/tables/`). Times are positions in 
 Quest titles are given in English as the client shows them; objectives are paraphrased.
 
 This is the reference for what the emulator has to reproduce for a fresh account. By default
-`server/gate.py` skips all of it (`DRGATE_PROLOGUE=1` starts it, see below): a new character goes straight into Haven, as
-Wolf (`h308`) with the two starting weapons.
+`server/gate.py` skips the first mission: a new character goes straight into Haven, as Wolf (`h308`) with the two
+starting weapons. With `DRGATE_PROLOGUE=1` a new account plays it first (0:00 to 22:30 of the table, see
+"The first mission in the emulator").
 
 ## Order of events
 
@@ -91,11 +92,95 @@ The server drives it, before the character has a name or a face:
 The mission `M2` ("Unsheathed") is dungeon 601901 in space 6019, with the start movie
 `iec_m2_intro_new`.
 
-`DRGATE_PROLOGUE=1` does steps 1 to 6 for a new player (it needs `DungeonData` and `SpaceData` in
-`runtime/tables`). To try it without touching your characters, set `DRGATE_DB` to a new file. It is off by
-default because the mission cannot be finished yet. The order of steps 5 and 6 is ours: the
-recording shows the choice before the library, and the emulator opens the screen once the map is loaded.
-The ammunition also shows 0/0 there.
+The order of steps 5 and 6 is ours: the recording shows the choice before the library, and the emulator opens the
+screen once the map is loaded.
+
+## The first mission in the emulator
+
+`server/prologue.py` plays the mission from the first cutscene to the creation of the character. To try it without
+touching your characters, set `DRGATE_DB` to a new file:
+
+```powershell
+$env:DRGATE_PROLOGUE = "1"; $env:DRGATE_DB = "runtime\prologue_db.json"
+python -I server\drserver.py --port 47000 --log runtime\server.log
+```
+
+and in another terminal `.\loader\run.ps1 --server 47000 --touch-keys` (see `window.md` for the keys). It needs these
+tables in `runtime/tables`: `DungeonData`, `SpaceData`, `WeaponData`, `RoleData`, `SkillLite/SkillInfo`,
+`BasePrefab/MonsterPrefab` and `BasePrefab/NpcPrefab`.
+
+`STORY` is the mission as a list of steps: a `movie`, a place to `go` to or a `fight`. A step can also give a weapon
+(`gun`) or the sword's ability (`skill`), move Zev, bring the militia, and be a checkpoint (`back`). A
+checkpoint is where the player returns to after a fall below `floor`, and where it goes on after closing the game
+(`prologue_step` in the character file). Positions, enemies and films are those of the level script
+`Resurrection`: the client loads it when an entity names it in `belongEtsName`, and `tools/livetable.py` can print it then.
+
+What is not like the original:
+
+- **The enemies stand still and do not attack.** The player cannot die.
+- The Walker has one health bar, not legs and a core. Damages are ours, except the sword's 276.
+- No tutorial hints, no voices of the militia, no doors or other machinery of the level script.
+
+### Objectives
+
+`Task.StartEtsTaskNode(node, kind, data, {})` shows an objective with its mark; `Task.EndEtsTaskNode(node, True)` ends it.
+The client says when the player has arrived with `Task.TryFinishEtsTaskNode(node)`; the server also looks at the position
+(`update_pos_info`, ten times a second while the player moves).
+
+### Films
+
+The server sets the fields of the property `Movie_curMovie`; the client answers `Movie.PlayMontageOver(movie)`. The client
+listens to the fields, not to the whole property. In `iec_m1_wanjiabajian_new` the player draws the sword with two swipes (up,
+then along the blade). That scene leaves the player **frozen**, sword in hand (its cue `OnMontageFreeze`), until the server
+calls `Movie.FreezeTime(False)`. We do it at the first use of the ability, as in the recording.
+
+### Changing maps (dictionaries) that are properties
+
+`PropItem.oper` in a change (`update_aoi_props`), from the switch in `libGame.so` that applies them:
+
+| oper | Meaning in a change |
+|---|---|
+| 6, 7, 8, 9, 10 | replace an **existing** element with an int, float, str, list or map |
+| 1-4, 11, 43 | other operations on maps |
+| 20-33 | operations on lists |
+| 34-39 | nothing; they are only valid inside the first value of a container |
+
+We know no way to add an element. So everything the player will find is there from the login, empty: `Equip_weaponUid`
+`{"kinetic": "", "energy": "", "superability": ""}` and an ability slot with `skillID` 0. The listeners run for the
+element, not when the whole property is replaced.
+
+### Weapons
+
+- A weapon is in the hands after three things: its uid in `Equip_weaponUid`, its ammunition (`bulletNum`, `ammoNum` in
+  `Backpack_weaponData`), and `State.Handle(31, {"slot", "withAction": True, "sync": True, "weaponID"})`.
+- It does not fire until it has been reloaded once. `State.Handle(239, {...})` makes the player reload it.
+- After a reload the client sends `Weapon.OnReloadEnd(slot)` and waits for the new numbers. It only hears changes, so the
+  server first sends what was left. Shots are counted from `SkillLite` command 5 with key 210.
+- Without the relic weapon (`relic308`) in the slot `superability`, casting the ability gives "create weapon error".
+
+### Skills and the double jump
+
+- `SkillLite_skillData` and `Slot_slotData` (key: the skill's `FireType`) are the skills and their buttons. The button shows
+  `curEnergy + (now - refreshTime) * rate`, up to `maxEnergy`; `rate` is the sum of `rateData[...]["rate"]`. The client counts by
+  itself; on a cast the server sets `curEnergy` and `refreshTime`. An `endTime` of -1 means for ever.
+- Wolf's Flames is skill 1792 (`FireType` 51), with 13 s of recharge (`SkillLiteParamData` `308_a2_01`).
+- **The double jump is skill 200002 for everybody** (`Const.DEFAULT_SKILL_DOUBLEJUMP_ID`), together with `doubleJumpEnable` and
+  `Role_showJump`. The other jump skills (200004 to 200006) only say which kind it is; the client finds that by itself
+  from `ReliquaryData.jumpType`. With one of those in its place the button works but there is no second
+  jump: 2 m instead of 7, and the gaps of the library cannot be crossed.
+
+### Hits
+
+`SkillLite.HandleTotalSkillLiteEventFromRPC` brings `[owner, command, data]`. Command 1 is the start of a skill (key 10), 2 an
+effect or bullet (key 1 its number, 14 the bullet), 3 a hit with its targets (key 21) and position (27). The sword's
+flames and the fist name nobody: the server has to find who they reach, from the start and direction (keys 106
+and 107) or from where the player stands. `Behavior.ShowDamageHintList` shows the number, and the state command 50 with `type`, `dir`,
+`zone` and `elementType` makes the enemy fall.
+
+### The end
+
+`OnKickout("M2Done")` with `login_step` 29 saved. The client connects again by itself, and
+`LoginManager.OnUnDoneAvatarLogin` opens the customisation screen. Then a name, START and Haven, as without the prologue.
 
 ## Quests
 
@@ -114,8 +199,6 @@ The ammunition also shows 0/0 there.
 
 ## Open questions for the emulator
 
-- What drives the objectives inside the library. It is not a `TaskData` quest; the dungeon names the level
-  script `Resurrection` (`startEvent`), and `StartEtsTaskNode` is the matching RPC.
 - The names and format of the properties that hold the player's quests.
 - How the "Unsheathed" mission is launched (the campaign screen, `combatId`, dungeon tables) and how
   the server grants its rewards ("Items acquired").
