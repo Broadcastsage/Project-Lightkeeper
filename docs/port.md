@@ -181,7 +181,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
   2. `GET https://who.nie.easebar.com/` (IP geolocation, **verifies** the certificate). A 404 does not bother it.
   3. "Engine activation": waits for `Channel.NativeOnInitialized(env, channel)`, which the Java SDK sends at start-up on Android. `sdk.c` calls it after the lifecycle, `isInitialized()` returns `true`, and the UDID is local and random (`runtime/sdk_udid.txt`). **Solved: the timeout no longer appears.**
   4. Device checks: `getAvailableSize()` (in **KB**), `getNetworkType()` = 1 (WiFi), `getCountryCode` = US, `getLanguage` = en.
-  5. Login video: `CCLive.StartLiveWithLocalVideo("Video/Login/login_part1_in.mp4")`, pending.
+  5. Login video: `CCLive.StartLiveWithLocalVideo("Video/Login/login_part1_in.mp4")`; played since 2026-12-22 (docs/login_video.md).
   6. **Patches (Orbit, the SDK downloader, `com.netease.download`).** How it works:
      - The launcher calls `Channel.initOrbit()` and then `downloadExtendFunc({"methodId":"download", "rammode":"true", "downloadid":…, "downfile":[{"targeturl":…, "filepath":…}]})`.
      - `sdk.c` fetches each `targeturl` from the emulator (`net_local_http_get` in `shim_net.c`, loopback only) and reports it with `Channel.NativeOnDownloadFinish(env, channel, json, size, byte[])`.

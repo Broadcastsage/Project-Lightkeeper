@@ -186,18 +186,10 @@ people do not do the same work.
   `GameActivity`/`InputEvent` calls it expects) and feed it from XInput in `input.c`.
 - **Done when:** a connected controller is detected and moves the cursor / menus.
 
-### C. Login video (`CCLive`)
+### C. Videos (`CCLive`): done
 
-**Goal:** the intro video plays instead of being skipped.
-
-- The launcher calls `CCLive.StartLiveWithLocalVideo("Video/Login/login_part1_in.mp4")`
-  (`docs/port.md`, M5 step 5 of the observed flow). It is a Java-side player that the loader does not provide yet.
-- Find the methods the engine calls and the callbacks it expects (start, frame/texture, finished).
-  The simplest acceptable version reports the video as finished immediately and cleanly; the full
-  version decodes the MP4 (for example with Windows Media Foundation) into the texture the engine
-  provides.
-- **Done when:** no errors around `CCLive` in the log, and the flow continues normally (bonus: the
-  video is visible).
+The loader plays the title video, the intro of the prologue and the rest with Media Foundation
+(`docs/login_video.md`).
 
 ### D. Announcements WebView
 

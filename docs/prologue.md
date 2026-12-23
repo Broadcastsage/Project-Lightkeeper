@@ -81,7 +81,7 @@ The server drives it, before the character has a name or a face:
    to be there from the start: as a later change, `QuickMsgComponent` fails because there is no space.
 3. `OnTeleportIn` into space 6022 (`Story_Resurrection_v2`) with `{"dungeon": 602201}` as exData.
    A dungeon is a space plus that entry. The client then plays the `startVideoData` of the dungeon
-   by itself: `starmap_open`, the narrated intro.
+   by itself: `starmap_open`, the narrated intro (a video, see `login_video.md`).
 4. The client reports `Movie.PlayVideoOver("starmap_open")` and `AvatarLogin.OnM1VideoEnd()`. The
    server's answer is the property `AvatarLogin_isM1VideoEnd`: with it, the intro is not played again.
 5. `OpenUIFromEts("CreateRoleFastUI", 0, {})` opens the body type and voice screen. Its arrow sends
