@@ -88,3 +88,14 @@ the project rules, build/run/debug workflow and conventions, and it is what codi
 - The loader never connects to NetEase's servers, and the project does not touch the live service or
   its anti-cheat.
 - Captures, logs and dumps of a personal account stay private.
+
+## License
+
+The code and documentation of this project are licensed under the
+[GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only). You can use, change and share them. If you
+distribute a modified version, or let people play on a server that runs one, you must offer them its source code under
+the same license.
+
+An additional permission allows combining the project with the game's own closed-source client. The license covers only
+our work: it gives no rights to Destiny Rising, its files or its trademarks, which belong to their respective owners.
+This project is not affiliated with NetEase or Bungie. Details: [`NOTICE.md`](NOTICE.md).
