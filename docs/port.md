@@ -464,7 +464,8 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `removePickedAvatarTime` = 600 s) or in `Destination_offlineBoxRecord` (a butterfly, for good;
       the emulator keeps it with the character: `collected`). What is in it: see Rewards.
       Too long in deep water calls `ClientOfflineLogic.OnLeaveVolumeAfterTime(script, entity key,
-      space)`. In the live game the player dies; the emulator puts the player back on land.
+      space)`. That is a death (see Fights). Some areas only bring the player back
+      (`OnLeaveVolumeAfterTimeTeleport`).
     - **One entry of a map property**: `update_aoi_props` with a `PropItem` whose `path` is the name
       of the property and whose `name` is the key. The opers are the ones for a property (6 int, 7
       float, ...), also for a new key; 4 deletes the entry, and 3 empties the whole map (table of the
@@ -491,7 +492,9 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       The emulator needs these tables in `runtime/tables`: `DestinationMapData SpaceData
       BasePrefab/NpcPrefab Ets2Data/NpcEtsExportData VendorType VendorItem`, and for the chests, sounds
       and areas `Ets2Data/OfflineTreasureBoxData Ets2Data/OfflineAudioPrefabData
-      Ets2Data/OfflineLandMineData`, for the enemies `BasePrefab/MonsterPrefab`, for the rewards
+      Ets2Data/OfflineLandMineData`, for the enemies `BasePrefab/MonsterPrefab`, for the fights (see there)
+      `SkillLite/SkillInfo RoleData WeaponData FixPerkData BulletData MonsterDifficultyConfigData
+      MonsterLevelGrowthData CombatSceneData DungeonData BaseModel MonsterWeakSpotData`, for the rewards
       `DestBoxRewardData RewardDetail RewardDrop RewardControlData ItemData ItemTypeData ItemClassData
       RoleTeamLevelData ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData
       WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData`. A dump made in Haven has all of them.
@@ -563,6 +566,45 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       RedSea_Human_Battle --levels runtime/levels` saves them. Single enemies (`Monster`) have a prefab
       there, groups (`BatchSpawn`) only a point. Who belongs to a group is our guess, except for what the
       names say (巡逻 patrol, 狙击 sniper, 2-4 the fourth group of wave 2). A video of a place can correct it.
+    - **Fights** (`server/combat.py`). The client does most of it; the server says when an enemy shoots and
+      what a hit costs.
+      A shot of an enemy is two calls to it, one right after the other: `State.HandleFromRPC(220, {"skillID",
+      "rseed", "targetID"})` and `Skill.RpcSkillTimelineAction({"frameID", "skillID", "harmID", "cidList",
+      "maxCount", "curCount", "isWarnFire", "entitiesInfo"})`. The skill is `Skill.shootSkillID` of the prefab, and
+      the frame the one in `SunshineData/MonsterSkillData/<skill>` that makes a bullet (`NonPlayerCreateBullet`;
+      snipers have `NonPlayerSnipe`, which aims for two seconds and wants `entityIDList` instead of
+      `entitiesInfo`). `harmID` has to be text. `cidList` [{1: n}] gives the bullet its number. With `maxCount`
+      and `curCount`, the shots of a burst and which one this is, the client makes the first ones miss
+      (`ShootAccuracy.py`), and all of them with `isWarnFire`.
+      Bursts and pauses are in `MonsterDifficultyConfigData[DifficultyTemplate][level]` (`emitNum`,
+      `emitInterval`, `GlobalCd`, `warnFireRound`). `CombatSceneData` has the level for each place; an enemy
+      needs its `combatSceneId`, or the client reports an error.
+      The client reports hits with `SkillLite.HandleTotalSkillLiteEventFromRPC([[entity, command, data], ...])`,
+      those of the player's bullets and those of the enemies in the property `SkillLite_assistReportList`:
+      command 3 and {1: n, 16: [{21: who was hit, 26: body part, 27: position}]}. An event without an entity
+      has the one of the event before.
+      What a hit costs: `BulletData.maxHitDamage` times 1 + `MonsterLevelGrowthData.baseSkillAttack` times
+      `attackMulti1` of the place. The shield catches it first; from the health it takes only half
+      (`DamageHPShieldData`). Both come back 4 and 2.5 seconds after the last hit (ConstData), by
+      `shieldAutoRecover` and `hpAutoRecover` a second (`RoleData`); `RoleTeamLevelData` has how much there is.
+      The other way round it is `FixPerkData[fixPerkPropID].Bullet.maxHitDamageMonster`, less with the distance
+      (`hitRange`, `maxDecayRange`, `minDamageRatio`), and `hitRatio` times that for a precise hit: on a bone of the
+      weak spots of the enemy (`BaseModel.Conf.bodyPartList`, `MonsterWeakSpotData`), which it has to have as
+      `WeakSpot_weakSpotData` {name: {"weakSpotName", "state"}}. `CombatUtils.py` below `Universal/UPublic` is
+      code that the live server shared with the client: formulas are best looked up there.
+      Without `finalValue` {"maxHP", "maxShield"} the health bars of the enemies stay full, and the client
+      reports a division by 0 when the player's health changes.
+      The player dies with `State.Handle(50, {"fromEntityID", "fallDead", "rebornPosition", ...})`. The client opens
+      the screen by itself and asks who it was (`Revive.ReqSyncKillInfo`, answer `Revive.SyncDeadInfo`), counts down, and
+      calls `Revive.Revive` when the player taps. Then come `OnTeleportIn` for the same space and
+      `State.Handle(53)`. A fall, or too long in deep water, is a death too.
+      Our own: enemies of level 1 with their health of level 1 (the places have more, for players with
+      better weapons), three that shoot at the same time, 60 m and 3 minutes until a group is back, a
+      magazine for each kill (in the live game one had to pick it up). Not there yet: blows (Wretches only
+      have a spear), cover, grenades, enemies that come closer, loot.
+      The client loads the data of a skill with the first enemy that has it. `DRGATE_LEVELS=1` gets it to load
+      all of them, after the level scripts; then make a dump (`tools/pydump.py`) and
+      `tools/tables.py DUMP "SunshineData/MonsterSkillData/*" --out runtime/tables`.
     - **Fresh setups**: client calls arrive by index, so the names of every `cs_*` handler are
       registered at start-up; before, without `runtime/rpc_names.json`, `LoginSAuth` was never
       handled and the client showed error 10050 (issue #1).

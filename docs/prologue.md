@@ -107,17 +107,17 @@ python -I server\drserver.py --port 47000 --log runtime\server.log
 
 and in another terminal `.\loader\run.ps1 --server 47000 --touch-keys` (see `window.md` for the keys). It needs these
 tables in `runtime/tables`: `DungeonData`, `SpaceData`, `WeaponData`, `RoleData`, `SkillLite/SkillInfo`,
-`BasePrefab/MonsterPrefab` and `BasePrefab/NpcPrefab`.
+`BasePrefab/MonsterPrefab` and `BasePrefab/NpcPrefab`, and for enemies that shoot those of "Fights" in `port.md`.
 
 `STORY` is the mission as a list of steps: a `movie`, a place to `go` to or a `fight`. A step can also give a weapon
 (`gun`) or the sword's ability (`skill`), move Zev, bring the militia, and be a checkpoint (`back`). A
-checkpoint is where the player returns to after a fall below `floor`, and where it goes on after closing the game
+checkpoint is where the player returns to after a fall below `floor` or a death, and where it goes on after closing the game
 (`prologue_step` in the character file). Positions, enemies and films are those of the level script
 `Resurrection`: the client loads it when an entity names it in `belongEtsName`, and `tools/livetable.py` can print it then.
 
 What is not like the original:
 
-- **The enemies stand still and do not attack.** The player cannot die.
+- **The enemies stand still.** They shoot, but the Wretches with their spears and the Walker do nothing yet.
 - The Walker has one health bar, not legs and a core. Damages are ours, except the sword's 276.
 - No tutorial hints, no voices of the militia, no doors or other machinery of the level script.
 
