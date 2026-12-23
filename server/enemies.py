@@ -261,7 +261,6 @@ class Enemies:
             enemy.pos = enemy.to
             self.stop(enemy)
         self.session.places[enemy.eid] = enemy.pos
-        self.session.places[enemy.eid] = enemy.pos
         return position_info(self.session.guids[enemy.eid], enemy.pos, enemy.yaw, speed)
 
     def turn(self, enemy, player):
