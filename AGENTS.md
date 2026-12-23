@@ -71,7 +71,7 @@ python -I server\drserver.py --port 47000 --log runtime\server.log
 - Logs: `runtime/drloader.log` (loader and game output), `runtime/server.log` (emulator).
 - `--capture-frame N` writes `runtime/frame_N.bmp`; `--capture-at SEC` (repeatable) captures the
   first frame after SEC seconds instead. Look at it to see where the game is.
-- Other options: `--log-level 3|4`, `--strict`, `--trace-fs`, `--trace-vk`, `--debug`,
+- Other options: `--touch-keys`, `--log-level 3|4`, `--strict`, `--trace-fs`, `--trace-vk`, `--debug`,
   `--break-sym SYM`, `--probe-list LIB+0xOFF`, `--no-init`, `--no-run`, `--width/--height`,
   `--test-audio`, `--tap SEC,X,Y` (repeatable), `--trace-at LIB+0xOFF[@N]` (log registers at a
   native address, repeatable), `--crash-dump-alloc` (save the private allocation a crash happens in).

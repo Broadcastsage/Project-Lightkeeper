@@ -8,6 +8,7 @@ void input_touch(int action, float x, float y);
 void input_scroll(float x, float y, float vscroll);
 void input_key(int keycode, bool down, int repeat);
 int input_keycode_from_vk(unsigned vk);
+bool input_touch_key(unsigned vk, bool down);
 
 static HWND g_hwnd;
 static HANDLE g_ready;
@@ -61,6 +62,11 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         LOGI("window: close requested");
         InterlockedExchange(&g_closed, 1);
         return 0;
+    case WM_APP + 64: {
+        extern volatile LONG g_vk_capture_now;
+        InterlockedExchange(&g_vk_capture_now, 1);
+        return 0;
+    }
     case WM_ERASEBKGND:
         return 1;  // Vulkan presents the whole client area
     // ---- input (M4): the mouse is one finger on the touchscreen ----
@@ -94,6 +100,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYUP: case WM_SYSKEYUP: {
         bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) break;  // keep Alt+F4
+        if (input_touch_key((unsigned)wp, down)) return 0;
         input_key(input_keycode_from_vk((unsigned)wp), down, down && (lp & (1 << 30)) ? 1 : 0);
         return 0;
     }
