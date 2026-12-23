@@ -254,7 +254,10 @@ class Rewards:
         level, xp = avatar.get("teamLevel", 1), avatar.get("teamExp", 0) + number
         while level + 1 in team_levels() and xp >= team_levels()[level]["exp"]:
             level, xp = level + 1, xp - team_levels()[level]["exp"]
+        more = level > avatar.get("teamLevel", 1)
         avatar.update(teamLevel=level, teamExp=xp)
         avatar.setdefault("pub_info", {})["teamLevel"] = level  # for the character list
         self.session.set_props(self.session.avatar_id, {"TeamLevel_level": level, "TeamLevel_exp": xp,
                                                         "Reward_rewardLevel": reward_level(level)})
+        if more:
+            self.session.set_props(self.session.avatar_id, self.session.combat.props())

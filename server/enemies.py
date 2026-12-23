@@ -1,5 +1,5 @@
-"""The enemies of a place (issue #42): they stand at their places, patrol, and turn to the player when they
-see him. They do not fight yet.
+"""The enemies of a place (issue #42): they stand at their places, patrol, turn to the player when they see
+him, and shoot (combat.py).
 
 Their places are in the level scripts of the place (SpaceData, serverSpaceEvents), which tools/livetable.py
 saves from the running game to runtime/levels. A single enemy (Monster) has its prefab there. A group
@@ -18,6 +18,7 @@ import re
 import struct
 import time
 
+import combat
 import gate
 
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
@@ -28,18 +29,26 @@ CAMPS = {"Fallen": 3, "Cabal": 4, "Hive": 5, "Vex": 6}  # UConst.CampRelation (2
 
 RACES = {1002: "Fallen", 1003: "Cabal"}  # the first four digits of a place: Jiangshi, the Red Sea
 SOLDIERS = {"Fallen": ["Dreg_Pistol", "Dreg_Pistol", "Vandal_Rifle", "Wretch_Spear"],
-            "Cabal": ["Legionary_SlugRifle", "Legionary_SlugRifle", "Phalanx_SlugRifle", "Psion_SniperRifle"]}
+            "Cabal": ["Legionary_SlugRifle", "Legionary_SlugRifle", "Phalanx_SlugRifle"]}
 SNIPERS = {"Fallen": "Vandal_WireRifle", "Cabal": "Psion_SniperRifle"}
+ARMED = [*{f"Common_{race}_{kind}_Normal" for race in SOLDIERS for kind in [*SOLDIERS[race], SNIPERS[race]]},
+         "Destination_Cabal_Centurion_BFG_MiniBoss_RS", "M1_Fallen_Shank_Normal_FastRun"]  # DRGATE_LEVELS: all that shoot
 
 NEAR, FAR = 100.0, 130.0  # metres from the player where a group appears and disappears
 WALK, TURN = 1.5, math.radians(20)  # metres a second; the most that the legs turn in one step
 STEP = 0.1  # seconds between two positions (UConst.NONPLAYER_SYN_INTERVAL)
 FORGET = 6.0  # seconds without seeing the player until a group goes on
+RETURN, UNSEEN = 180.0, 60.0  # seconds until a group that was killed is back, and how far away the player must be; ours
 
 
 class Enemy:
-    def __init__(self, eid, pos, yaw, perception):
-        self.eid, self.pos, self.yaw, self.perception = eid, pos, yaw, perception
+    def __init__(self, eid, prefab_id, pos, yaw, scene):
+        self.eid, self.prefab_id, self.pos, self.yaw = eid, prefab_id, pos, yaw
+        self.perception = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Perception", {})
+        self.gun = combat.gun(prefab_id, scene)
+        self.shot = self.shots = 0  # of a burst
+        self.warns, self.warnings = False, 0  # it misses on purpose, and how often it will
+        self.shoots = 0.0  # when it shoots again
         self.to = None  # where it is walking to
         self.wait = math.inf  # when it goes on; it cannot walk before the client has asked for its states
         self.sees, self.turning = 0, False
@@ -57,12 +66,14 @@ class Group:
     def __init__(self, prefabs, point, yaw):
         self.prefabs, self.points, self.yaw, self.patrol = prefabs, [point], yaw, False
         self.members, self.alert, self.changed = [], False, 0.0  # changed: when it last saw what alert says
+        self.once = False  # it does not come back (the enemies of a mission)
+        self.back = 0.0  # when it can come back after the player has killed it
 
 
 def level_groups(spaceno):
     """The groups of a place, from its level scripts."""
     race, groups = RACES.get(spaceno // 100), []
-    for script in gate.game_table("SpaceData").get(str(spaceno), {}).get("serverSpaceEvents", []) if race else []:
+    for script in combat.table("SpaceData").get(str(spaceno), {}).get("serverSpaceEvents", []) if race else []:
         path = os.path.join(LEVELS, script + ".json")
         if not os.path.exists(path):
             continue
@@ -101,7 +112,8 @@ def level_groups(spaceno):
 class Enemies:
     """The enemies that a session's player can meet."""
     def __init__(self, session):
-        self.session, self.groups, self.prefabs = session, [], {}
+        self.session, self.groups = session, []
+        self.safe = None  # where no enemy saw the player the last time
         self.since, self.scripts = 0.0, []  # DRGATE_LEVELS
 
     def leave(self):
@@ -109,52 +121,61 @@ class Enemies:
         self.groups = []
 
     def arrive(self):
-        self.since = time.monotonic()
-        self.prefabs = self.prefabs or gate.game_table("BasePrefab/MonsterPrefab")
-        self.groups = level_groups(self.session.spaceno) if self.prefabs else []
+        self.since, self.safe = time.monotonic(), self.session.position
+        self.groups += level_groups(self.session.spaceno) if combat.table("BasePrefab/MonsterPrefab") else []
         if os.environ.get("DRGATE_LEVELS") == "1":
-            self.scripts = sorted({script for spaceno, place in gate.game_table("SpaceData").items()
-                                   if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])})
+            self.scripts = ARMED + sorted({script for spaceno, place in combat.table("SpaceData").items()
+                                           if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])})
 
     def load_level(self):
-        """DRGATE_LEVELS=1: the client loads the level scripts of all places one by one, so that
-        tools/livetable.py --levels can save them. It loads one for an entity that names it: here for a
-        character far below the player."""
-        looks = next(iter(gate.game_table("BasePrefab/NpcPrefab").values()), {}).get("Property", {})
-        x, y, z = self.session.position
-        self.session.create_in_space("Npc", dict(looks, belongEtsName=self.scripts.pop(), entityKey="none"), (x, y - 60, z))
+        """DRGATE_LEVELS=1: the client loads the level scripts of all places and the skills of the enemies one by one,
+        so that the tools can save them. It loads a script for an entity that names it, and a skill for an enemy
+        that has it: here far below the player."""
+        name, (x, y, z) = self.scripts.pop(), self.session.position
+        if name in ARMED:
+            self.session.create_monster(name, (x, y - 60, z))
+        else:
+            looks = next(iter(combat.table("BasePrefab/NpcPrefab").values()), {}).get("Property", {})
+            self.session.create_in_space("Npc", dict(looks, belongEtsName=name, entityKey="none"), (x, y - 60, z))
 
     def find(self, eid):
         """The enemy with this entity id, or None."""
         return next((e for group in self.groups for e in group.members if e.eid == eid), None)
 
+    def add(self, prefab_id, position, yaw=0.0, *hp):
+        """An enemy of a mission. It comes only once."""
+        group = Group([prefab_id], position, math.radians(yaw))
+        group.once = True
+        group.members.append(self.enemy(prefab_id, position, group.yaw, *hp))
+        self.groups.append(group)
+        return group.members[0].eid
+
+    def enemy(self, prefab_id, position, yaw, *hp):
+        eid = self.session.create_monster(prefab_id, position, math.degrees(yaw), *hp)
+        return Enemy(eid, prefab_id, list(position), yaw, self.session.combat.scene)
+
     def create(self, group):
         n = len(group.prefabs)
         for i, prefab_id in enumerate(group.prefabs):
-            prefab = self.prefabs.get(prefab_id)
+            prefab = combat.table("BasePrefab/MonsterPrefab").get(prefab_id)
             if prefab is None:
                 continue
             x, y, z = group.points[0]
             if n > 1:  # around the point
                 x, z = x + 2 * math.sin(math.tau * i / n), z + 2 * math.cos(math.tau * i / n)
-            eid = self.session.create_in_space("Monster", dict(
-                prefab["Property"], prefabID=prefab_id, rotation=[0.0, math.degrees(group.yaw), 0.0], level=1,
-                hp=100.0, maxhp=100.0, camp=CAMPS.get(prefab["Property"].get("race"), 3),
-                # without its weapons the client raises KeyErrors
-                Weapon_weapons={weapon: {"isShow": True} for weapon in prefab.get("weaponIDList", [])}), (x, y, z))
-            group.members.append(Enemy(eid, [x, y, z], group.yaw, prefab.get("Perception", {})))
+            group.members.append(self.enemy(prefab_id, [x, y, z], group.yaw,
+                                            combat.health(prefab_id, self.session.combat.scene),
+                                            CAMPS.get(prefab["Property"].get("race"), 3)))
 
     def remove(self, group):
         for e in group.members:
             self.session.remove_entity(e.eid)
         group.members, group.alert = [], False
 
-    def ready(self, enemy):
-        """The client asks for the states of an enemy that it has created. It is invisible until then."""
-        self.session.entity_call("State.SyncStateData", self.session.avatar_id.decode(), {
-            "activeStateKeys": ["Alive", "LowerIdle"], "activeStateParams": {},
-            "suspendStateKeys": [], "suspendStateParams": {}}, eid=enemy.eid)
-        enemy.wait = time.monotonic() + random.uniform(2, 8)
+    def ready(self, eid):
+        """The client has the states of an enemy: from now on it can walk."""
+        if enemy := self.find(eid):
+            enemy.wait = time.monotonic() + random.uniform(2, 8)
 
     def walk(self, enemy, to):
         enemy.to = to
@@ -172,6 +193,8 @@ class Enemies:
         for e in group.members:
             if alert and e.to:
                 self.stop(e)
+            if alert and e.gun:
+                e.warnings = random.randint(*e.gun.warnings)
             self.session.set_props(e.eid, {"targetID": self.session.avatar_id.decode(), "faceType": FACE_ENTITY} if alert else
                                    {"targetID": "", "faceType": FACE_DIRECTION, "focusDir": e.yaw})
 
@@ -182,25 +205,43 @@ class Enemies:
             return
         if self.scripts and now - self.since > 10:  # before, a change of joinEtsData throws them out again
             self.load_level()
-        for group in self.groups:
+        hidden, changed = True, False
+        for group in self.groups[:]:
             away = math.dist(player, group.points[0])
-            if not group.members and away < NEAR:
-                self.create(group)
-            elif group.members and away > FAR:
+            here = [e for e in group.members if e.eid in self.session.monsters]
+            if group.members and not here:  # the player has killed them all
+                group.back = now + RETURN
+                if group.once:
+                    self.groups.remove(group)
+            group.members = here
+            if group.once:
+                pass
+            elif here and away > FAR:
                 self.remove(group)
-            seen = [e.notices(player) for e in group.members if e.sees & IN_SIGHT]
+            elif not here and away < NEAR and now > group.back and (away > UNSEEN or not group.back):
+                self.create(group)
+            alive = [e for e in group.members if self.session.monsters[e.eid] > 0]
+            seen = [e.notices(player) for e in alive if e.sees & IN_SIGHT and not self.session.combat.dead]
+            hidden = hidden and not seen and away > UNSEEN / 2
             if bool(seen) == group.alert:
                 group.changed = now
             elif now - group.changed > min(seen, default=FORGET):
                 self.notice(group, bool(seen))
-            for e in group.members:
+                changed = True
+            for e in alive:
                 if e.to:
                     moved.append(self.advance(e))
                 elif group.alert:
                     self.turn(e, player)
+                    if seen and e.sees & IN_SIGHT:
+                        self.session.combat.shoot(e, math.dist(player, e.pos), now)
                 elif group.patrol and now > e.wait:
                     x, y, z = random.choice(group.points)
                     self.walk(e, [x + random.uniform(-2, 2), y, z + random.uniform(-2, 2)])
+        if hidden and not self.session.combat.dead:
+            self.safe = player
+        if changed:
+            self.session.combat.watch([e for group in self.groups if group.alert for e in group.members])
         if moved:
             self.session.call("update_aoi_info", b"".join(gate.pb_field(1, info) for info in moved), quiet=True)
 
@@ -212,6 +253,7 @@ class Enemies:
         else:
             enemy.pos = enemy.to
             self.stop(enemy)
+        self.session.places[enemy.eid] = enemy.pos
         return position_info(self.session.guids[enemy.eid], enemy.pos, enemy.yaw, WALK)
 
     def turn(self, enemy, player):

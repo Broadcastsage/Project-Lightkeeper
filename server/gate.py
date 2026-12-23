@@ -33,6 +33,7 @@ import json
 import math
 from compression import zstd
 
+import combat
 import enemies
 import mpack
 import prologue
@@ -262,8 +263,10 @@ class GateSession(prologue.Prologue):
         self.guids = {}  # entity id -> guid  # zstd streams once the channel is compressed
         self.scripts, self.people = [], set()  # level scripts and characters of the place
         self.arrived = False  # the player stands in the place (OnTeleportDone), no longer on the way
+        self.filled = None  # the space that has its characters and enemies
         self.in_space = {}  # entity id -> its area_create_entity message, for the entities of the place
         self.enemies = enemies.Enemies(self)
+        self.combat = combat.Combat(self)
         self.rewards = rewards.Rewards(self)
         self.prologue_init()
         self.avatar_id = None  # the player
@@ -547,7 +550,7 @@ class GateSession(prologue.Prologue):
                      "FunctionOpen_funStateDict": {2015: 0}, "Reward_rewardLevel": 1,
                      # the butterflies the player has touched
                      "Destination_offlineBoxRecord": dict.fromkeys(avatar.get("collected", []), 1)}
-            props.update(loadout(roleid, reliquary))
+            props.update(loadout(roleid, reliquary), **prologue.skills())
             step = avatar.get("login_step", LOGIN_STEP_DONE)
             props["AvatarLogin_step"] = step
             if step == LOGIN_STEP_M1:  # as a later change, its listeners fail: there is no space yet
@@ -559,7 +562,9 @@ class GateSession(prologue.Prologue):
                              Backpack_weaponData=found["Backpack_weaponData"])
                 if avatar.get("prologue_step"):
                     props["AvatarLogin_isM1VideoEnd"] = True  # not the narrated intro again
-            props.update(self.rewards.props(props["Backpack_weaponData"]))
+            self.equipped = {slot: (uid, props["Backpack_weaponData"][uid]["weaponID"])
+                             for slot, uid in props["Equip_weaponUid"].items() if uid}
+            props.update(self.rewards.props(props["Backpack_weaponData"]), **self.combat.props(f"h{reliquary}"))
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
@@ -589,6 +594,7 @@ class GateSession(prologue.Prologue):
         space, or elsewhere in the same one."""
         self.spaceno, self.space_id, self.arrived = spaceno, base64.b64encode(object_id()).decode(), False
         self.position, self.in_space = tuple(position), {}  # the client only tells it when the player moves
+        self.dungeon = (ex_data or {}).get("dungeon")
         self.enemies.leave()
         if self.scripts:  # the client drops everything of the old place by itself
             self.set_props(self.avatar_id, {name: {} for name in PLACE_MAPS})
@@ -683,12 +689,16 @@ class GateSession(prologue.Prologue):
             self.log(f"fast travel to {pin}: no such place in runtime/tables/DestinationMapData.json (tools/tables.py)")
 
     def cs_Space__OnTeleportDone(self, eid, *rest):
-        """The player stands in the new space, after the login too."""
+        """The player stands in the new space, after the login too, or in another spot of the same one."""
         self.arrived = True
+        if self.filled == self.space_id:
+            return
+        self.filled = self.space_id
         self.rewards.new_day()  # the client leaves out the chests when the player has opened enough of them today
         self.join_scripts()
         self.show_people()
         self.enemies.arrive()
+        self.combat.arrive()
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):
         """The player has opened a chest or touched a butterfly (OfflineTreasureBoxData), and the client has
@@ -709,22 +719,23 @@ class GateSession(prologue.Prologue):
     def cs_Backpack__ChangeArtifactFragmentIsNewFlag(self, eid, uid, *rest):
         self.rewards.seen(uid)
 
-    def cs_ClientOfflineLogic__OnLeaveVolumeAfterTime(self, eid, script, key, *rest):
-        """The player has been in deep water, in an abyss or out of bounds for too long (OfflineLandMineData).
-        In the live game this is a death. Here the player only comes back to the spot that the area names, or
-        to the one for everybody who falls out of the place (fallRebornPos: x, y, z, yaw)."""
-        if not self.arrived:  # areas can overlap, and each of them calls
-            return
+    def way_back(self, script="", key=""):
+        """Where a player comes back, position and yaw: the nearest spot that an area (OfflineLandMineData) names, or
+        else the one for everybody who falls out of the place (fallRebornPos)."""
         area = game_table("Ets2Data/OfflineLandMineData").get(script, {}).get(key, {})
         spots = [spot["landminePos"] for spot in area.get("revivePosList", [])]
         if spots:
-            here = area["position"]
-            to, yaw = min(spots, key=lambda p: math.dist(p, here)), math.radians(area.get("teleportAngle", 0.0))
-        else:
-            *to, yaw = game_table("SpaceData").get(str(self.spaceno), {}).get("fallRebornPos", [*SPAWN, 0.0])
-        self.enter_space(self.spaceno, to, yaw)
+            return min(spots, key=lambda p: math.dist(p, area["position"])), math.radians(area.get("teleportAngle", 0.0))
+        *to, yaw = game_table("SpaceData").get(str(self.spaceno), {}).get("fallRebornPos", [*SPAWN, 0.0])
+        return to, yaw
 
-    cs_ClientOfflineLogic__OnLeaveVolumeAfterTimeTeleport = cs_ClientOfflineLogic__OnLeaveVolumeAfterTime
+    def cs_ClientOfflineLogic__OnLeaveVolumeAfterTime(self, eid, script, key, *rest):
+        """The player has been in deep water, in an abyss or out of bounds for too long: this is a death."""
+        self.combat.fall(*self.way_back(script, key))
+
+    def cs_ClientOfflineLogic__OnLeaveVolumeAfterTimeTeleport(self, eid, script, key, *rest):
+        """The same, but an area of this kind only brings the player back."""
+        self.teleport(*self.way_back(script, key))
 
     def cs_AvatarLogin__OnM1VideoEnd(self, eid, *rest):
         """The narrated intro of the first mission is over."""
@@ -746,6 +757,9 @@ class GateSession(prologue.Prologue):
                 self.resume(self.avatar["prologue_step"])
             else:
                 self.entity_call("OpenUIFromEts", "CreateRoleFastUI", 0, {}, eid=self.avatar_id)
+        elif self.equipped and not game_table("SpaceData").get(str(self.spaceno), {}).get("NonCombatArea"):
+            self.arm()
+            self.draw(self.slot or next(iter(self.equipped)))
         # DRGATE_CALLS: [[method, args...], ...] sent to the player once it is in the place, for experiments
         for name, *args in json.loads(os.environ.get("DRGATE_CALLS") or "[]"):
             self.entity_call(name, *args, eid=self.avatar_id)
@@ -755,16 +769,22 @@ class GateSession(prologue.Prologue):
         The characters of a place are in the state Interact: only there idleAnim and showWeapon apply."""
         if who.encode() in self.monsters:
             self.monster_state(eid, who.encode())
+            self.enemies.ready(who.encode())
         elif who.encode() in self.people:
             self.entity_call("State.SyncStateData", eid.decode(), {"activeStateKeys": ["LowerIdle", "Interact"], "activeStateParams": {},
                                                                   "suspendStateKeys": [], "suspendStateParams": {}}, eid=who.encode())
-        elif enemy := self.enemies.find(who.encode()):
-            self.enemies.ready(enemy)
 
     def cs_Perception__UpdateCandidateDataPacked(self, eid, who, flags):
         """What an enemy sees, whenever it changes (NonPlayerPerceptionComponent)."""
         if enemy := self.enemies.find(eid):
             enemy.sees = flags
+
+    def cs_Revive__ReqSyncKillInfo(self, eid, *rest):
+        self.combat.report()
+
+    def cs_Revive__Revive(self, eid, *rest):
+        """The player is dead and has tapped the screen."""
+        self.combat.revive()
 
     def cs_Interact__PreGetInteractChoiceList(self, eid, *rest):
         """The player has come near something: what can be done with it? The client adds the choices of
@@ -1339,5 +1359,6 @@ class GateUdp(asyncio.DatagramProtocol):
                 s.keepalive()
                 try:
                     s.enemies.tick()
+                    s.combat.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running
                     s.log(f"enemies: error {type(e).__name__}: {e}")
