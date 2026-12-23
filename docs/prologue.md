@@ -153,11 +153,13 @@ element, not when the whole property is replaced.
 
 ### Weapons
 
-- A weapon is in the hands after three things: its uid in `Equip_weaponUid`, its ammunition (`bulletNum`, `ammoNum` in
-  `Backpack_weaponData`), and `State.Handle(31, {"slot", "withAction": True, "sync": True, "weaponID"})`.
-- It does not fire until it has been reloaded once. `State.Handle(239, {...})` makes the player reload it.
-- After a reload the client sends `Weapon.OnReloadEnd(slot)` and waits for the new numbers. It only hears changes, so the
-  server first sends what was left. Shots are counted from `SkillLite` command 5 with key 210.
+- A weapon is in the hands after three things: its uid in `Equip_weaponUid`, its ammunition in `Backpack_weaponData`, and
+  `State.Handle(31, {"slot", "withAction": True, "sync": True, "weaponID"})`.
+- The ammunition, as in the recordings of the live server: `ammoNum` is what is in reserve, `bulletNumMask` what is in the
+  magazine. The client counts by itself and is ahead of the server, so with every shot the server sends the number of that shot
+  (`SkillLite` command 5, key 210) `<< 10 |` the bullets that are left; the client leaves out what is older than its last
+  shot. After a reload (`Weapon.OnReloadEnd(slot)`) it is minus the full magazine. `bulletNum` does nothing: with only that,
+  a weapon did not fire until it had been reloaded once.
 - Without the relic weapon (`relic308`) in the slot `superability`, casting the ability gives "create weapon error".
 
 ### Skills and the double jump
