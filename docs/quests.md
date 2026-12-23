@@ -31,7 +31,7 @@ Without the script, the server says so in its log and there is no quest; nothing
 |---|---|
 | The quests the player has | `Task_taskData[id]` = `{taskID, taskAcceptStatus: 2, firstShow, finishIdxs, nodeMap: {node: {nodeID, customData}}}` |
 | The quest on the screen | `Task_topTask` |
-| Finished quests | `Task_finishedTaskRecord[id]` |
+| Finished quests | `Task_finishedTaskRecord[id]` = `{taskID}`: a record, a number is an error |
 | "Primary Quest Start" | `Task.AcceptTask(id)` |
 | A step begins, changes, ends | `Task.StartTaskNodeFromServer(id, node, {customData}, isRecover, firstRun)`, `UpdateTaskNodeFromServer(id, node, {customData})`, `EndTaskNodeFromServer(id, node, 0)` |
 
@@ -73,8 +73,9 @@ quest before the characters of the place are created (`Quests.prepare`).
 
 Viewing platform; talk to Radegast (reward: Cognitum Carbine and 500 Glimmer); equip the carbine; talk to him again;
 travel to the city gate; "Unsheathed", whose screen opens at the gate. `LAUNCH` there calls a method we have no name for
-(index 1773534942) on the entity of the gate, with `(100100, "M2")`. Mission M2 is dungeon 601901; the emulator does not
-have it yet, so the quest stops here.
+(index 1773534942) on the entity of the gate, with `(100100, "M2")`. Mission M2 is dungeon 601901: docs/unsheathed.md. Once
+it is won, the player gets `RewardDetail["Mission_M2"]`, the step `TaskGamePlaySuccess` ends, and the next quest, 10002 "A
+Great Expedition", brings him to the market of Haven.
 
 Left out: `ex_delItems` (the broken starting rifle is not taken away), `ex_unLockNewFuncs` (everything is unlocked
 already), `ets_switch` (switches in level scripts), `Task.GetNpcPosData` (not answered). In the recording, which is of

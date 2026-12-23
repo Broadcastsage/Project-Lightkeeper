@@ -604,6 +604,7 @@ class GateSession(prologue.Prologue, quests.Handlers):
         self.spaceno, self.space_id, self.arrived = spaceno, base64.b64encode(object_id()).decode(), False
         self.position, self.in_space = tuple(position), {}  # the client only tells it when the player moves
         self.dungeon = (ex_data or {}).get("dungeon")
+        self.begin_mission(self.dungeon)
         self.enemies.leave()
         for uid in list(self.rewards.ground):
             self.rewards.remove(uid)
@@ -734,6 +735,8 @@ class GateSession(prologue.Prologue, quests.Handlers):
     def way_back(self, script="", key=""):
         """Where a player comes back, position and yaw: the nearest spot that an area (OfflineLandMineData) names, or
         else the one for everybody who falls out of the place (fallRebornPos)."""
+        if self.back:  # the checkpoint of a mission
+            return self.back
         area = game_table("Ets2Data/OfflineLandMineData").get(script, {}).get(key, {})
         spots = [spot["landminePos"] for spot in area.get("revivePosList", [])]
         if spots:
@@ -772,7 +775,9 @@ class GateSession(prologue.Prologue, quests.Handlers):
         elif self.equipped and not game_table("SpaceData").get(str(self.spaceno), {}).get("NonCombatArea"):
             self.arm()
             self.draw(self.slot or next(iter(self.equipped)))
-        elif self.step < 0:  # nobody has a weapon in his hands in Haven; in the mission, back at a checkpoint, he keeps them
+            if self.story and self.step < 0:
+                self.next_step()
+        elif not self.beginner:  # nobody has a weapon in his hands in Haven; in the mission, back at a checkpoint, he keeps them
             self.ammo = {}
         # DRGATE_CALLS: [[method, args...], ...] sent to the player once it is in the place, for experiments
         for name, *args in json.loads(os.environ.get("DRGATE_CALLS") or "[]"):
@@ -904,6 +909,7 @@ class GateSession(prologue.Prologue, quests.Handlers):
                 elif kind == "attr":
                     self.set_attr(self.avatar_id, *args)
                 elif kind == "reload":  # this file, prologue.py or quests.py has changed: go on with the new code
+                    importlib.reload(sys.modules["unsheathed"])
                     importlib.reload(prologue)
                     self.quests.__class__ = importlib.reload(quests).Quests
                     module = sys.modules[type(self).__module__]
