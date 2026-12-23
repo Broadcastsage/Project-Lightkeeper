@@ -491,7 +491,10 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       The emulator needs these tables in `runtime/tables`: `DestinationMapData SpaceData
       BasePrefab/NpcPrefab Ets2Data/NpcEtsExportData VendorType VendorItem`, and for the chests, sounds
       and areas `Ets2Data/OfflineTreasureBoxData Ets2Data/OfflineAudioPrefabData
-      Ets2Data/OfflineLandMineData`. A dump made in Haven has all of them.
+      Ets2Data/OfflineLandMineData`, for the enemies `BasePrefab/MonsterPrefab`. A dump made in Haven has
+      all of them.
+      When the client is still missing an entity a few seconds after a travel, it asks for it
+      (`Space.RefreshAoiEntityListToClient([ids])`), and the emulator sends it once more.
     - **Talking to them** (issue #36): near a character the client calls
       `Interact.PreGetInteractChoiceList()` on it. The prompt appears when the player has got
       `InteractAvatar.OnReciveInteractChoiceList(id, choices, 0)`. `choices` can be empty: the client
@@ -514,6 +517,29 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
         client then calls `Guide.RecordGuidanceProgress(guide)`. It shows the guide again until it is
         in `Guide_triggeredTutor` ({guide: True}); the emulator keeps that with the character.
       Buying, duels and matchmaking are not answered yet.
+    - **Enemies** (issue #42, `server/enemies.py`) are entities of the server as well: class `Monster`,
+      the `Property` of the enemy in `BasePrefab/MonsterPrefab`, `prefabID`, `rotation`, `level`, `hp`,
+      `maxhp`, `camp` (`UConst.CampRelation`: 2 the player, 3 Fallen, 4 Cabal, 5 Hive, 6 Vex; without it
+      the health bar is green) and `Weapon_weapons` {weapon: {"isShow": true}} for the `weaponIDList` of
+      the prefab. Their states are `Alive` and `LowerIdle`.
+      `State.HandleFromRPC(command, data)` on the enemy tells it what to do; the commands are the numbers
+      of `StateCmdType`. 180 (`MOVE_NORMAL`) with {"exArgs": {"path": [[x, y, z], ...]}, "moveMode":
+      "Patrol"} starts a walk and 5 (`IDLE`) ends it. In between, the server sends the position ten times a
+      second (`update_aoi_info`, `AoiInfo.pos`: a `PositionInfo` {guid, pos, dir, speed, stamp} for each
+      enemy; the stamp is a clock in ms, of which 15 bits count). Positions without the command move
+      nothing. `State.EnterStateFromRPC` does not exist for monsters.
+      With `targetID` (the player's entity id) and `faceType` 1 it looks and aims at the player, with
+      `faceType` 0 in the direction `focusDir`. The upper body turns by 90 degrees at most; `yawAngle` turns
+      the whole body at once. The client does the seeing: `Perception.UpdateCandidateDataPacked(player id,
+      flags)` from the enemy, 4 = in sight, 2 = close and in front, 1 = the player is invisible.
+      An entity leaves the place with `update_aoi_guid` (`AoiGuid`, remove = field 5) or `destroy_entity`
+      (`EntityInfo`, id = field 3).
+    - **Where the enemies stand** is in the level scripts of a place, which no table of the client has. They
+      belong in `runtime/levels`: start the game with `DRGATE_LEVELS=1` and stand in any place for half a
+      minute, so that the client loads the scripts of all places. Then `tools/livetable.py PID
+      RedSea_Human_Battle --levels runtime/levels` saves them. Single enemies (`Monster`) have a prefab
+      there, groups (`BatchSpawn`) only a point. Who belongs to a group is our guess, except for what the
+      names say (巡逻 patrol, 狙击 sniper, 2-4 the fourth group of wave 2). A video of a place can correct it.
     - **Fresh setups**: client calls arrive by index, so the names of every `cs_*` handler are
       registered at start-up; before, without `runtime/rpc_names.json`, `LoginSAuth` was never
       handled and the client showed error 10050 (issue #1).

@@ -33,6 +33,7 @@ import json
 import math
 from compression import zstd
 
+import enemies
 import mpack
 import prologue
 
@@ -260,6 +261,8 @@ class GateSession(prologue.Prologue):
         self.guids = {}  # entity id -> guid  # zstd streams once the channel is compressed
         self.scripts, self.people = [], set()  # level scripts and characters of the place
         self.arrived = False  # the player stands in the place (OnTeleportDone), no longer on the way
+        self.in_space = {}  # entity id -> its area_create_entity message, for the entities of the place
+        self.enemies = enemies.Enemies(self)
         self.prologue_init()
         self.avatar_id = None  # the player
         path = os.environ.get("DRGATE_CONSOLE", "")
@@ -403,10 +406,11 @@ class GateSession(prologue.Prologue):
         self.flush()
 
     # ---- RPC ----
-    def call(self, method, body=b""):
+    def call(self, method, body=b"", quiet=False):
         idx = CLIENT[method]
         frame = struct.pack("<IH", 2 + len(body), idx) + body
-        self.log(f"-> {method} ({len(body)} bytes) {body[:64].hex()}")
+        if not quiet:
+            self.log(f"-> {method} ({len(body)} bytes) {body[:64].hex()}")
         if self.zc:  # one zstd stream for the whole channel, flushed at every message
             frame = self.zc.compress(frame, zstd.ZstdCompressor.FLUSH_BLOCK)
         self.send_message(self.tx.crypt(frame) if self.tx else frame)
@@ -524,6 +528,7 @@ class GateSession(prologue.Prologue):
                      "pronoun": avatar.get("pronoun", 0), "level": 1,
                      # MainBloodNewUI.SetHpProgress divides by maxhp
                      "hp": 100.0, "maxhp": 100.0, "shield": 100.0, "maxshield": 100.0,
+                     "camp": 2,  # UConst.CampRelation: without it, the enemies' health bars are green
                      # the playable character (ReliquaryData key); skills and jumps come from it
                      "Reliquary_nowReliquaryID": reliquary,
                      # the current role (RoleData key "h" + reliquary; the "g" ones are trial roles).
@@ -580,6 +585,8 @@ class GateSession(prologue.Prologue):
         exData, checkSpace) loads a map on the client. It also works while the player is in another
         space, or elsewhere in the same one."""
         self.spaceno, self.space_id, self.arrived = spaceno, base64.b64encode(object_id()).decode(), False
+        self.position, self.in_space = tuple(position), {}  # the client only tells it when the player moves
+        self.enemies.leave()
         if self.scripts:  # the client drops everything of the old place by itself
             self.set_props(self.avatar_id, {name: {} for name in PLACE_MAPS})
             self.scripts, self.people = [], set()
@@ -651,9 +658,17 @@ class GateSession(prologue.Prologue):
         xyz = b"".join(struct.pack("<Bf", i << 3 | 5, v) for i, v in enumerate(position, 1))
         place = pb_field(2, pb_field(1, guid) + pb_field(4, xyz))  # AoiProp.pos: PositionInfo {guid, pos}
         # type 0 = CT_ENTITY, an entity of the space spaceid (field 12)
-        self.call("area_create_entity", pb_field(1, cls.encode()) + pb_field(2, eid) + pb_field(3, guid) + pb_field(4, 0) +
-                  pb_field(6, aoi_prop(guid, props) + place) + pb_field(12, self.space_id.encode()))
+        self.in_space[eid] = (pb_field(1, cls.encode()) + pb_field(2, eid) + pb_field(3, guid) + pb_field(4, 0) +
+                              pb_field(6, aoi_prop(guid, props) + place) + pb_field(12, self.space_id.encode()))
+        self.call("area_create_entity", self.in_space[eid])
         return eid
+
+    def cs_Space__RefreshAoiEntityListToClient(self, eid, missing):
+        """The client has lost entities (GGameController.CheckRequestEntity): when many come at once, soon after
+        a travel, some do not get created. It wants them again."""
+        for who in missing:
+            if who.encode() in self.in_space:
+                self.call("area_create_entity", self.in_space[who.encode()])
 
     # ---- server-side PlayerAvatar ----
     def cs_Map__InteractPin(self, eid, pin, *rest):
@@ -669,6 +684,7 @@ class GateSession(prologue.Prologue):
         self.arrived = True
         self.join_scripts()
         self.show_people()
+        self.enemies.arrive()
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):
         """The player has opened a chest or touched a butterfly (OfflineTreasureBoxData), and the client has
@@ -731,9 +747,16 @@ class GateSession(prologue.Prologue):
         The characters of a place are in the state Interact: only there idleAnim and showWeapon apply."""
         if who.encode() in self.monsters:
             self.monster_state(eid, who.encode())
-        if who.encode() in self.people:
+        elif who.encode() in self.people:
             self.entity_call("State.SyncStateData", eid.decode(), {"activeStateKeys": ["LowerIdle", "Interact"], "activeStateParams": {},
                                                                   "suspendStateKeys": [], "suspendStateParams": {}}, eid=who.encode())
+        elif enemy := self.enemies.find(who.encode()):
+            self.enemies.ready(enemy)
+
+    def cs_Perception__UpdateCandidateDataPacked(self, eid, who, flags):
+        """What an enemy sees, whenever it changes (NonPlayerPerceptionComponent)."""
+        if enemy := self.enemies.find(eid):
+            enemy.sees = flags
 
     def cs_Interact__PreGetInteractChoiceList(self, eid, *rest):
         """The player has come near something: what can be done with it? The client adds the choices of
@@ -1306,3 +1329,7 @@ class GateUdp(asyncio.DatagramProtocol):
                 if s.snd_buf:
                     s.flush()
                 s.keepalive()
+                try:
+                    s.enemies.tick()
+                except Exception as e:  # keep the emulator running
+                    s.log(f"enemies: error {type(e).__name__}: {e}")
