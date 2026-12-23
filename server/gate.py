@@ -36,6 +36,7 @@ from compression import zstd
 import enemies
 import mpack
 import prologue
+import rewards
 
 LOGF = print  # replaced by drserver.log
 
@@ -263,6 +264,7 @@ class GateSession(prologue.Prologue):
         self.arrived = False  # the player stands in the place (OnTeleportDone), no longer on the way
         self.in_space = {}  # entity id -> its area_create_entity message, for the entities of the place
         self.enemies = enemies.Enemies(self)
+        self.rewards = rewards.Rewards(self)
         self.prologue_init()
         self.avatar_id = None  # the player
         path = os.environ.get("DRGATE_CONSOLE", "")
@@ -557,6 +559,7 @@ class GateSession(prologue.Prologue):
                              Backpack_weaponData=found["Backpack_weaponData"])
                 if avatar.get("prologue_step"):
                     props["AvatarLogin_isM1VideoEnd"] = True  # not the narrated intro again
+            props.update(self.rewards.props(props["Backpack_weaponData"]))
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
@@ -682,6 +685,7 @@ class GateSession(prologue.Prologue):
     def cs_Space__OnTeleportDone(self, eid, *rest):
         """The player stands in the new space, after the login too."""
         self.arrived = True
+        self.rewards.new_day()  # the client leaves out the chests when the player has opened enough of them today
         self.join_scripts()
         self.show_people()
         self.enemies.arrive()
@@ -700,6 +704,10 @@ class GateSession(prologue.Prologue):
             self.avatar["collected"] = sorted({*self.avatar.get("collected", []), key})
             DB.save()
             self.set_attr(eid, ["Destination_offlineBoxRecord", key], 1)
+        self.rewards.open_box(box)
+
+    def cs_Backpack__ChangeArtifactFragmentIsNewFlag(self, eid, uid, *rest):
+        self.rewards.seen(uid)
 
     def cs_ClientOfflineLogic__OnLeaveVolumeAfterTime(self, eid, script, key, *rest):
         """The player has been in deep water, in an abyss or out of bounds for too long (OfflineLandMineData).
