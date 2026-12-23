@@ -161,7 +161,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
   - **Wwise does not initialize in the launcher**: it starts in the game itself. `--test-audio` exercises the backend the way the game would (SysV calls through the vtables, refilling from the callback): 15 buffers, 440 Hz tone, OK.
 - **New options**: `--tap SEC,X,Y` (simulated tap, repeatable; quote it in PowerShell), `--test-audio`, `--probe-list LIB+0xOFF`.
 - Unimplemented imports: 30 (down from 57). None is called.
-- **Pending for when Wwise starts**: check the game's real sound. The text keyboard (`MessiahEditText`) and gamepads (`paddleboat` registers gamepad/mouse/keyboard callbacks; unused for now) are also still to do.
+- **Pending for when Wwise starts**: check the game's real sound. Gamepads (`paddleboat` registers gamepad/mouse/keyboard callbacks; unused for now) are also still to do. The text fields (`MessiahEditText`) work since `docs/text_input.md`.
 
 ## M5 status (2026-12-21, in progress): the client talks to our server
 

@@ -9,6 +9,9 @@ void input_scroll(float x, float y, float vscroll);
 void input_key(int keycode, bool down, int repeat);
 int input_keycode_from_vk(unsigned vk);
 bool input_touch_key(unsigned vk, bool down);
+bool text_input_active(void);
+void text_input_char(uint32_t codepoint);
+void text_input_key(unsigned vk);
 
 static HWND g_hwnd;
 static HANDLE g_ready;
@@ -41,8 +44,43 @@ static void set_fullscreen(HWND h, bool fullscreen) {
     LOGI("window: %s", fullscreen ? "borderless fullscreen" : "windowed");
 }
 
+// A key for the game: a finger on the touch control it stands for (--touch-keys), or the key itself.
+static void game_key(unsigned vk, bool down, bool repeat) {
+    if (!input_touch_key(vk, down)) input_key(input_keycode_from_vk(vk), down, repeat);
+}
+
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    // A key belongs to the game or to the text field from its press to its release. WM_CHAR only names the
+    // key by its scan code (0 = unknown, for example a character sent by another program).
+    static bool game_down[256], game_scan[512];
+    static uint32_t high;
     switch (msg) {
+    case WM_KILLFOCUS:
+        high = 0;
+        for (unsigned vk = 0; vk < 256; ++vk) {
+            if (game_down[vk]) game_key(vk, false, false);
+            game_down[vk] = false;
+        }
+        memset(game_scan, 0, sizeof game_scan);
+        break;
+    case WM_CHAR: {
+        // TranslateMessage delivers UTF-16 code units to a Unicode window.
+        uint32_t c = (uint16_t)wp, prev = high;
+        high = 0;
+        if (!text_input_active()) break;
+        if (game_scan[lp >> 16 & 0x1ff]) return 0;  // held since before the field opened
+        if (c >= 0xd800 && c <= 0xdbff) {
+            high = c;
+            return 0;
+        }
+        if (c >= 0xdc00 && c <= 0xdfff) {
+            if (!prev) return 0;
+            c = 0x10000 + ((prev - 0xd800) << 10) + (c - 0xdc00);
+        }
+        if (c >= 0x20 && (c < 0x7f || c >= 0xa0))
+            for (unsigned n = LOWORD(lp); n; --n) text_input_char(c);
+        return 0;
+    }
     case WM_SIZE:
         if (wp == SIZE_MINIMIZED || !LOWORD(lp) || !HIWORD(lp)) return 0;  // keep the last real size
         InterlockedExchange(&g_cw, LOWORD(lp));
@@ -100,8 +138,27 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYUP: case WM_SYSKEYUP: {
         bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) break;  // keep Alt+F4
-        if (input_touch_key((unsigned)wp, down)) return 0;
-        input_key(input_keycode_from_vk((unsigned)wp), down, down && (lp & (1 << 30)) ? 1 : 0);
+        if (wp >= 256) break;
+        bool repeat = down && (lp & (1 << 30));
+        unsigned scan = lp >> 16 & 0x1ff;
+        // A field may open or close between a key press and its release.
+        if (down && text_input_active()) {
+            high = 0;
+            if (game_down[wp]) {
+                if (repeat) return 0;
+                game_key((unsigned)wp, false, false);  // a new press: its release was missed
+                game_down[wp] = false;
+            }
+            game_scan[scan] = false;
+            if (wp == VK_BACK || (!repeat && (wp == VK_RETURN || wp == VK_ESCAPE)))
+                text_input_key((unsigned)wp);
+            return 0;
+        }
+        if (!down) game_scan[scan] = false;
+        if ((!down || repeat) && !game_down[wp]) return 0;
+        game_down[wp] = down;
+        if (scan) game_scan[scan] = down;
+        game_key((unsigned)wp, down, repeat);
         return 0;
     }
     }

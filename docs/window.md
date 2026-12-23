@@ -29,6 +29,8 @@ with the mouse), jump and shoot at the same time. It is a stopgap until the game
 | 1, 2 | abilities |
 | X | super |
 
+While a text field of the game is open, all keys type there (`docs/text_input.md`).
+
 The buttons are at their default places; if you move them in the game's settings, the keys miss them.
 
 For tests, the window message `WM_APP + 64` captures the next frame into `runtime\`, like `--capture-frame`.

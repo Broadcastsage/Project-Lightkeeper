@@ -122,8 +122,6 @@ start, so two people do not do the same thing. Setup and task details: `CONTRIBU
 
 **Free (contributions welcome):**
 
-- **Text input** (`MessiahEditText`): typing in the game's text fields with the PC keyboard
-  (`loader/src/android_app.c`, `window.c`, `input.c`).
 - **Gamepads** (paddleboat): XInput controllers fed into the engine's controller support
   (`input.c`, new JNI handlers).
 - **Announcements WebView**: close or fail it cleanly through the expected callbacks, or serve a
@@ -156,5 +154,5 @@ live code objects, `tools/opmap.py` rebuilds NetEase's opcode numbering (CPython
 `tools/pydis.py` disassembles them and `tools/tables.py` prints the data tables (docs/port.md, M5
 step 12). The dump and everything made from it are the user's copy and stay in `runtime/`.
 
-Other open items: text input (`MessiahEditText`), gamepads (paddleboat),
+Other open items: gamepads (paddleboat),
 the announcements WebView, real Wwise audio once in game.

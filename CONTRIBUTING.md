@@ -163,18 +163,9 @@ These do not touch `server/gate.py`, which the maintainer is changing right now 
 prevent conflicts). Comment on, or open, an issue with the task's name before you start, so two
 people do not do the same work.
 
-### A. Text input (`MessiahEditText`) — recommended first task
+### A. Text input (`MessiahEditText`) — done
 
-**Goal:** typing in the game's text fields (for example the character name) with the PC keyboard.
-
-- On Android the engine opens a native text field through Java (`MessiahEditText` and related
-  methods). Run the game, open a text field and check the exit report and the `unimplemented`
-  lines for the Java methods it asks for.
-- Implement them in `loader/src/android_app.c` with `jni_register(...)`: keep the current text,
-  feed it from `WM_CHAR` / `WM_KEYDOWN` in `window.c`/`input.c`, and send it back through the
-  native callbacks the engine registered (find them with the logs and `tools/xref.py`).
-- **Done when:** you can type a character name and it appears in the field; Enter confirms;
-  Backspace works; no new aborts.
+The PC keyboard types in the game's text fields: `loader/src/text_input.c`, `docs/text_input.md`.
 
 ### B. Gamepads (paddleboat)
 
