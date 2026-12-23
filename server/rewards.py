@@ -209,14 +209,15 @@ class Rewards:
             if tell:
                 self.session.set_attr(self.session.avatar_id, ["Reward_dailyCounts", int(control)], None)
 
-    def props(self, gear, role):
-        """The properties for the login. gear: those of the weapons that every player begins with (gate.loadout)."""
+    def props(self, gear):
+        """The properties for the login. gear: those of the weapons that every character begins with (gate.loadout)."""
         avatar = self.session.avatar
         weapons = {uid: weapon for uid, weapon in gear["Backpack_weaponData"].items()
-                   if weapon["weaponID"] not in avatar.get("gone", [])}  # those he has dismantled
-        for slot, uid in avatar.get("equips", {}).get(role, {}).items():
-            if uid in weapons or uid in avatar.get("weapons", {}):
-                gear["Equip_weaponUid"][slot] = gear["Role_roleData"][role]["equips"][slot] = uid
+                   if not {uid, weapon["weaponID"]} & {*avatar.get("gone", [])}}  # those he has dismantled
+        for role, equips in avatar.get("equips", {}).items():
+            for slot, uid in equips.items():
+                if role in gear["Role_roleData"] and (uid in weapons or uid in avatar.get("weapons", {})):
+                    gear["Role_roleData"][role]["equips"][slot] = uid
         wallet, bags = {}, {name: {} for name in BAGS.values()}
         for item, number in numbers(avatar.get("items", {})).items():
             cls, bag, _ = items().get(item, (None, None, 0))
@@ -336,16 +337,16 @@ class Rewards:
     def break_down(self, uids):
         """The player dismantles weapons and mods for what ItemData says (rewardID), and artifacts for dust."""
         session, avatar, rewards, exp = self.session, self.session.avatar, [], 0
-        worn = [uid for uid, _ in session.equipped.values()]
+        worn = {uid for equips in session.characters.equips.values() for uid in equips.values()}
         for bag, (saved, name, grids, _) in RECORDS.items():
             owned = avatar.setdefault(saved, {})
             for uid in [uid for uid in uids if uid in self.bags[grids] and uid not in worn]:
                 record = owned.pop(uid, None)
                 if bag == WEAPON:
                     weapon = session.weapons.pop(uid)
-                    if record is None:  # one that the player began with
+                    if record is None:  # one that a character began with
                         record = weapon
-                        avatar.setdefault("gone", []).append(record["weaponID"])
+                        avatar.setdefault("gone", []).append(uid)
                 more, quality = worth(record) if bag == ARTIFACT else (0, GOLDEN)
                 exp += more
                 if quality == GOLDEN:
@@ -409,12 +410,8 @@ class Rewards:
         weapon = self.session.weapons.get(uid, {}).get("weaponID")
         if weapon is None:
             return
-        slot = gate.weapon_slot(weapon)
-        self.session.avatar.setdefault("equips", {}).setdefault(role, {})[slot] = uid
-        gate.DB.save()
-        self.session.set_attr(self.session.avatar_id, ["Role_roleData", role, "equips", slot], uid)
-        self.session.set_attr(self.session.avatar_id, ["Equip_weaponUid", slot], uid)
-        self.session.take(slot, uid)
+        if role in self.session.characters.equips:
+            self.session.characters.equip(role, gate.weapon_slot(weapon), uid)
 
     def seen(self, uid):
         """The player has looked at a new artifact or weapon in the inventory: its red dot goes."""

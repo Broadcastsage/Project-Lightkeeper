@@ -130,7 +130,7 @@ def magazine(weapon_id):
     never run dry in the client's eyes, and get ten in reserve, as in the recording of the first mission."""
     arm, _ = weapon(weapon_id)
     size = int(arm.get("capacity", 30))
-    return size, math.ceil(size * arm.get("maxBulletNum", 11)) - size
+    return size, math.ceil(size * (arm.get("maxBulletNum") or 11)) - size
 
 
 class Combat:
@@ -168,13 +168,17 @@ class Combat:
         """The health of the player, at the login and with a new team level: that of the level, and how fast his role
         (RoleData) gets it back."""
         level = table("RoleTeamLevelData").get(str(self.session.avatar.get("teamLevel", 1)), {})
-        role = table("RoleData").get(role, {})
+        self.recover(role)
         self.full = {"hp": float(level.get("baseHp", 250)), "shield": float(level.get("baseShield", 500))}
-        self.recovery = {"hp": role.get("hpAutoRecover", 50.0), "shield": role.get("shieldAutoRecover", 125.0)}
         self.life = dict(self.full)
         # finalValue: without it the client divides by 0 when the health changes
         return {**self.life, "maxhp": self.full["hp"], "maxshield": self.full["shield"],
                 "finalValue": {"maxHP": self.full["hp"], "maxShield": self.full["shield"]}}
+
+    def recover(self, role):
+        """Every character has his own pace."""
+        role = table("RoleData").get(role, {})
+        self.recovery = {"hp": role.get("hpAutoRecover", 50.0), "shield": role.get("shieldAutoRecover", 125.0)}
 
     # ---- the enemies ----
     def watch(self, enemies):
@@ -212,6 +216,10 @@ class Combat:
         self.life.update(life)
         self.session.set_props(self.session.avatar_id, life)
 
+    def heal(self, amount):
+        if amount and not self.dead and self.life["hp"] < self.full["hp"]:
+            self.show(hp=min(self.full["hp"], self.life["hp"] + amount))
+
     def hit(self, number):
         """A bullet of an enemy has hit the player. The shield catches it first."""
         enemy, now = self.bullets.pop(number, None), time.monotonic()
@@ -225,11 +233,11 @@ class Combat:
             # back to the last checkpoint of the mission, or to where no enemy saw him
             self.die(enemy, self.session.back or (self.session.enemies.safe, self.session.yaw))
 
-    def strength(self, uid, explosion, prefab_id, hit):
-        """What a hit of the player's weapon costs an enemy, and whether it was a precise one."""
+    def strength(self, uid, explosion, prefab_id, hit, share=1.0):
+        """What a hit of the player's weapon costs an enemy, and whether it was a precise one. share: of a blow with a sword."""
         weapon_id, level = (self.session.weapons[uid][key] for key in ("weaponID", "level"))
         _, bullet = weapon(weapon_id)
-        amount = bullet.get("maxHitDamageMonster", 25.0) * better(weapon_id, level)
+        amount = bullet.get("maxHitDamageMonster", 25.0) * better(weapon_id, level) * share
         if explosion:
             return bullet.get("maxExplosiveDamageMonster", 0.0) * better(weapon_id, level) + amount, False
         near, far = bullet.get("hitRange", 0.0), bullet.get("maxDecayRange", 0.0)

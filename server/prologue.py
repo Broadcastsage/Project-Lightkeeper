@@ -129,11 +129,12 @@ def table(name):
     return combat.table(name)
 
 
-def skills(ids=(SHOOT_SKILL, MELEE_SKILL), later=()):
+def skills(ids=(SHOOT_SKILL, MELEE_SKILL), later=(), buttons={}):
     """The skills of the player and the buttons (slots) they are on. SkillLite_skillData maps a skill id to its record,
     Slot_slotData the fire type (UConst.FireTypeEnum: 0 shoot, 1 melee, 9 jump, 3 super, 50 and up the abilities) to
     the skill of that button; without slot 0 there is no fire button. `later`: skills
-    the player learns on the way (Prologue.learn); their slots are there from the start, without a skill."""
+    the player learns on the way (Prologue.learn); their slots are there from the start, without a skill. buttons: skill ->
+    button (UConst.UIEnum), if it is not the one in the table."""
     info = table("SkillLite/SkillInfo")
     data, slots = {}, {}
     for skill in (*ids, JUMP_SKILL, *later):
@@ -144,7 +145,7 @@ def skills(ids=(SHOOT_SKILL, MELEE_SKILL), later=()):
         learnt = skill not in later
         # what the button gets back every second; the client adds it by itself. Without it there is only one double jump
         rate = full / ({FLAMES_SKILL: FLAMES_COOLDOWN, JUMP_SKILL: JUMP_COOLDOWN}.get(skill) or abilities.number(conf.get("cd")) or math.inf)
-        data[skill] = {"skillID": skill, "enable": True, "button": conf.get("buttonEnum", 0), "servercid": 0, "cid": 0, "args": {}}
+        data[skill] = {"skillID": skill, "enable": True, "button": buttons.get(skill, conf.get("buttonEnum", 0)), "servercid": 0, "cid": 0, "args": {}}
         slots[kind] = {"fireType": kind, "skillID": skill if learnt else 0, "curEnergy": full, "maxEnergy": full,
                        "useEnergy": float(conf.get("useEnergy", 0)), "rateData": {"base": {"rate": rate, "endTime": -1.0}}, "refreshTime": 0.0,
                        "disable": False, "forbid": False, "stopRecover": False}
@@ -386,6 +387,8 @@ class Prologue:
     def cs_Weapon__OnSetWeapon(self, eid, slot, *rest):
         self.slot = slot
         self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
+        if self.step < 0 and slot in self.equipped:
+            self.abilities.hold(self.equipped[slot][1])
 
     def cs_Weapon__OnReloadEnd(self, eid, slot, *rest):
         if slot in self.ammo:
@@ -440,7 +443,7 @@ class Prologue:
             if command == CMD_START and data.get(KEY_SKILL) == FLAMES_SKILL:
                 self.unfreeze()
             if command == CMD_START and data.get(KEY_SKILL) != JUMP_SKILL:
-                self.abilities.cast(data.get(KEY_SKILL))
+                self.abilities.cast(data.get(KEY_SKILL), data.get(KEY_ID))
             if command == CMD_EFFECT:
                 self.abilities.spell(data)
             if self.step >= 0 and command == CMD_START and data.get(KEY_SKILL) == MELEE_SKILL and self.position:
@@ -460,9 +463,10 @@ class Prologue:
                     if self.step >= 0:  # in the mission, where the sword and the fist are a strike
                         if data.get(KEY_ID) not in self.abilities.spells:
                             self.damage(monster, hit, GRENADE_DAMAGE if grenade else HIT_DAMAGE)
-                    elif not self.abilities.hit(data.get(KEY_ID), monster, hit) and self.slot in self.ammo and (
-                            enemy := self.enemies.find(monster)):
-                        self.damage(monster, hit, *self.combat.strength(self.ammo[self.slot][0], grenade, enemy.prefab_id, hit))
+                    else:
+                        share = self.abilities.hit(data.get(KEY_ID), monster, hit)
+                        if share and self.slot in self.ammo and (enemy := self.enemies.find(monster)):
+                            self.damage(monster, hit, *self.combat.strength(self.ammo[self.slot][0], grenade, enemy.prefab_id, hit, share))
 
     def strike(self, start, direction, length, width, amount, most=None):
         """A blow the client leaves to the server: it hurts the enemies (the `most` nearest) that are less than

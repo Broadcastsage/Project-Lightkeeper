@@ -660,8 +660,25 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       Ours: in a Super the player loses half as much as usual (the game says "high damage resistance").
       `tools/tables.py` does not find this table. With the player in a place, `tools/livetable.py PID
       Data.SkillLite.CustomLE.SkillLiteTransformData --out runtime/tables/SkillLiteTransformData.json` saves it.
-      Not there yet: the finisher, the second forms of the abilities (Wolf's "Lupine Nature"), passive skills, and what the
-      hits of the other characters cost.
+      Not there yet: the finisher, the second forms of the abilities (Wolf's "Lupine Nature") and passive skills.
+    - **The other characters** (issue #49, `server/characters.py`). The CHARACTERS screen shows the entries of
+      `Role_roleData` {role: {"roleId", "level", "equips" {slot: uid}, ...}}. We give everybody the 22 that are `isFormal`
+      in `RoleData`; on the live server a player gets them one by one, and the way to them (DRAW) is not there yet.
+      SELECT calls `Role.SwitchRole(role)`. The answer, in this order: `Role_preSwitchRoleID`; the entries of
+      `Equip_weaponUid`; the old skills and buttons out and the new ones in, entry by entry; `Role_roleID`,
+      `Reliquary_nowReliquaryID`, `charid` (the model) and `bodyType`; `Reliquary.ReliquarySwitchFinish(number)`; and
+      `Role_preSwitchRoleID` empty again. Then the player draws his weapon.
+      `Backpack.PutOn(uid, role)` can be for any of them. If another one carries the weapon, the two swap. The screen
+      follows `Role.SwitchRoleEquip(role, slot, old uid, new uid)`.
+      Skills belong to the weapon in the hands, too: `weaponSkillLiteID` in `WeaponData` is the shot, which is not the same
+      for all guns. A sword has a light blow there, a heavy one in `weaponRSkillLiteID` (`FireType` 5) and the parry in
+      `weaponDefenseSkillLiteID` (14). The heavy one costs an enemy `maxNonChargedDamageRatioPVE` times as much
+      (`FixPerkData`), and `maxChargedDamageRatioPVE` times with all the energy of the sword. That it uses this energy up
+      is ours.
+      Not there yet: Jaren marks nobody with Vows, and his Super does not aim by itself; whatever the server has to put into
+      the place (Estela's illusions, Helhest's drones, Ning Fei's clones, Rossi-11's gate, all barriers); what the abilities
+      do besides damage (pull, blind, protect; only Attal's and Cassian's healing is there); and the second uses of an
+      ability that the server offers for a moment (`FireType` 53 to 55).
     - **Fresh setups**: client calls arrive by index, so the names of every `cs_*` handler are
       registered at start-up; before, without `runtime/rpc_names.json`, `LoginSAuth` was never
       handled and the client showed error 10050 (issue #1).

@@ -34,6 +34,7 @@ import math
 from compression import zstd
 
 import abilities
+import characters
 import combat
 import enemies
 import mpack
@@ -269,6 +270,7 @@ class GateSession(prologue.Prologue):
         self.enemies = enemies.Enemies(self)
         self.combat = combat.Combat(self)
         self.abilities = abilities.Abilities(self)
+        self.characters = characters.Characters(self)
         self.rewards = rewards.Rewards(self)
         self.prologue_init()
         self.avatar_id = None  # the player
@@ -525,23 +527,20 @@ class GateSession(prologue.Prologue):
         """Experimental: create the player's entity (PlayerAvatar). DRGATE_AVATAR=0 turns it off."""
         if os.environ.get("DRGATE_AVATAR", "1") == "1":
             self.avatar = avatar = DB.avatars().get(str(roleid), {})
-            # 308 = Wolf, the role a new account starts with (RoleData h308 is the only initRole);
-            # docs/prologue.md
-            reliquary = int(os.environ.get("DRGATE_RELIQUARY", "308"))
-            # without a prefab (no role screen yet) the player's Audio component fails
-            props = {"charid": avatar.get("prefabID") or DEFAULT_PREFAB, "name": avatar.get("name", ""),
-                     "uid": int(roleid), "aid": 1,
-                     "bodyType": avatar.get("bodyType", 0), "voice": avatar.get("voice", 0),
+            step = avatar.get("login_step", LOGIN_STEP_DONE)
+            mission = step == LOGIN_STEP_M1
+            # who plays: a new account starts as Wolf (docs/prologue.md). DRGATE_RELIQUARY: somebody else, for experiments
+            role = characters.WOLF if mission else avatar.get("role", characters.WOLF)
+            if os.environ.get("DRGATE_RELIQUARY"):
+                role = "h" + os.environ["DRGATE_RELIQUARY"]
+            # Role_roleID, Role_roleData: without them Ghost -> Characters fails in
+            # CharacterListUI.UpdateCurRoleReliquaryRedDot (roleID '')
+            props = {**self.characters.props(roleid, role, alone=mission), "name": avatar.get("name", ""),
+                     "uid": int(roleid), "aid": 1, "voice": avatar.get("voice", 0),
                      "pronoun": avatar.get("pronoun", 0), "level": 1,
                      # MainBloodNewUI.SetHpProgress divides by maxhp
                      "hp": 100.0, "maxhp": 100.0, "shield": 100.0, "maxshield": 100.0,
                      "camp": 2,  # UConst.CampRelation: without it, the enemies' health bars are green
-                     # the playable character (ReliquaryData key); skills and jumps come from it
-                     "Reliquary_nowReliquaryID": reliquary,
-                     # the current role (RoleData key "h" + reliquary; the "g" ones are trial roles).
-                     # Without it Ghost -> Characters fails in
-                     # CharacterListUI.UpdateCurRoleReliquaryRedDot (roleID '')
-                     "Role_roleID": f"h{reliquary}",
                      # current season (issue #27): without it the player stays in the pre-season,
                      # whose title picture is missing; 6 = Season of Revival, live until 2026-12-24
                      "Season_seasonID": SEASON,
@@ -552,32 +551,26 @@ class GateSession(prologue.Prologue):
                      "FunctionOpen_funStateDict": {2015: 0}, "Reward_rewardLevel": 1,
                      # the butterflies the player has touched
                      "Destination_offlineBoxRecord": dict.fromkeys(avatar.get("collected", []), 1)}
-            props.update(loadout(roleid, reliquary),
-                         **prologue.skills([prologue.SHOOT_SKILL, prologue.MELEE_SKILL, *abilities.of(reliquary)]))
-            step = avatar.get("login_step", LOGIN_STEP_DONE)
             props["AvatarLogin_step"] = step
-            if step == LOGIN_STEP_M1:  # as a later change, its listeners fail: there is no space yet
+            if mission:  # as a later change, its listeners fail: there is no space yet
                 props["Dungeon_dgNo"] = PROLOGUE_M1
                 props.update(prologue.skills(later=[prologue.FLAMES_SKILL]), **prologue.HEALTH)
                 # the weapons he finds on the way are in the backpack already, in no slot (Prologue.give_weapon)
-                found = loadout(roleid, reliquary, [prologue.RIFLE, prologue.LAUNCHER, prologue.SWORD])
+                found = loadout(roleid, int(role[1:]), [prologue.RIFLE, prologue.LAUNCHER, prologue.SWORD])
                 props.update(Equip_weaponUid={"kinetic": "", "energy": "", "superability": ""},
                              Backpack_weaponData=found["Backpack_weaponData"])
                 if avatar.get("prologue_step"):
                     props["AvatarLogin_isM1VideoEnd"] = True  # not the narrated intro again
-            props.update(self.rewards.props(props, f"h{reliquary}"), **self.combat.props(f"h{reliquary}"))
+            props.update(self.rewards.props(props), **self.combat.props(role))
             self.weapons = props["Backpack_weaponData"]
-            self.equipped = {slot: (uid, self.weapons[uid]["weaponID"]) for slot, uid in props["Equip_weaponUid"].items() if uid}
-            if step != LOGIN_STEP_M1 and (relic := game_table("ReliquaryData").get(str(reliquary), {}).get("weaponID")):
-                uid = f"{roleid}w3"  # what he takes into his hands for an ability, such as Wolf's sword; not in his bag
-                props["Backpack_weaponData"] = {**self.weapons, uid: weapon_record(uid, relic, int(time.time()))}
-                props["Equip_weaponUid"] = {**props["Equip_weaponUid"], "superability": uid}
+            if not mission:
+                self.characters.ready(props)
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
             self.open_shops()
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
-            if step == LOGIN_STEP_M1:
+            if mission:
                 reached = avatar.get("prologue_step")
                 self.enter_dungeon(PROLOGUE_M1, prologue.STORY[reached]["back"] if reached else None)
             elif spaceno:
@@ -777,6 +770,10 @@ class GateSession(prologue.Prologue):
 
     def cs_SuperAbility__OnExitTransform(self, eid, *rest):
         self.abilities.leave()
+
+    def cs_Role__SwitchRole(self, eid, role, *rest):
+        """CHARACTERS -> SELECT."""
+        self.characters.take(role)
 
     def cs_State__GetStateDataFromClient(self, eid, who, *rest):
         """The client asks for the states of an entity it has created (EntityState.RequestInitServerStateData).
@@ -1173,7 +1170,7 @@ def loadout(roleid, reliquary, ids=()):
     weapons, equips = {}, {}
     for n, weapon_id in enumerate(ids):
         slot = weapon_slot(weapon_id, n + 1)
-        uid = f"{roleid}w{n + 1}"
+        uid = f"{roleid}{role if role != characters.WOLF else ''}w{n + 1}"
         weapons[uid] = weapon_record(uid, weapon_id, now)
         equips.setdefault(slot, uid)
     return {"Backpack_weaponData": weapons, "Equip_weaponUid": equips,
