@@ -42,10 +42,10 @@ RETURN, UNSEEN = 180.0, 60.0  # seconds until a group that was killed is back, a
 
 
 class Enemy:
-    def __init__(self, eid, prefab_id, pos, yaw, scene):
+    def __init__(self, eid, prefab_id, pos, yaw, fight):
         self.eid, self.prefab_id, self.pos, self.yaw = eid, prefab_id, pos, yaw
         self.perception = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Perception", {})
-        self.gun = combat.gun(prefab_id, scene)
+        self.gun = combat.gun(prefab_id, fight.scene, fight.level)
         self.shot = self.shots = 0  # of a burst
         self.warns, self.warnings = False, 0  # it misses on purpose, and how often it will
         self.shoots = 0.0  # when it shoots again
@@ -152,7 +152,7 @@ class Enemies:
 
     def enemy(self, prefab_id, position, yaw, *hp):
         eid = self.session.create_monster(prefab_id, position, math.degrees(yaw), *hp)
-        return Enemy(eid, prefab_id, list(position), yaw, self.session.combat.scene)
+        return Enemy(eid, prefab_id, list(position), yaw, self.session.combat)
 
     def create(self, group):
         n = len(group.prefabs)
@@ -164,7 +164,7 @@ class Enemies:
             if n > 1:  # around the point
                 x, z = x + 2 * math.sin(math.tau * i / n), z + 2 * math.cos(math.tau * i / n)
             group.members.append(self.enemy(prefab_id, [x, y, z], group.yaw,
-                                            combat.health(prefab_id, self.session.combat.scene),
+                                            combat.health(prefab_id, self.session.combat.scene, self.session.combat.level),
                                             CAMPS.get(prefab["Property"].get("race"), 3)))
 
     def remove(self, group):
