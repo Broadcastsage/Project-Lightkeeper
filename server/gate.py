@@ -269,6 +269,7 @@ class GateSession(prologue.Prologue, quests.Handlers):
         self.arrived = False  # the player stands in the place (OnTeleportDone), no longer on the way
         self.filled = None  # the space that has its characters and enemies
         self.in_space = {}  # entity id -> its area_create_entity message, for the entities of the place
+        self.landed = True  # the player stands on the ground, or is in the air
         self.enemies = enemies.Enemies(self)
         self.combat = combat.Combat(self)
         self.abilities = abilities.Abilities(self)
@@ -798,7 +799,17 @@ class GateSession(prologue.Prologue, quests.Handlers):
     def cs_Perception__UpdateCandidateDataPacked(self, eid, who, flags):
         """What an enemy sees, whenever it changes (NonPlayerPerceptionComponent)."""
         if enemy := self.enemies.find(eid):
-            enemy.sees = flags
+            self.enemies.look(enemy, flags)
+
+    def cs_Skill__ReportSkillTimelineActionData(self, eid, report, *rest):
+        """The blow of an enemy has hit somebody."""
+        self.combat.struck(eid, report.get("skillID"), report.get("frameID"), report.get("data", {}).get("hitInfoList", []))
+
+    def cs_MoveAnimation__SyncMoveAnimationPos(self, eid, position, *rest):
+        self.enemies.moved(eid, position)
+
+    def cs_Behavior__OnLandedChanged(self, eid, landed, *rest):
+        self.landed = landed
 
     def cs_Revive__ReqSyncKillInfo(self, eid, *rest):
         self.combat.report()
