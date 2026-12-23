@@ -462,7 +462,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       A chest (or butterfly) calls `Destination.OnInteractDestEntity(treasureID, 1)` when it is opened.
       The client does not put it back while its id is in `Destination_normalBoxCDData` (a chest, for
       `removePickedAvatarTime` = 600 s) or in `Destination_offlineBoxRecord` (a butterfly, for good;
-      the emulator keeps it with the character: `collected`). There is no loot yet.
+      the emulator keeps it with the character: `collected`). What is in it: see Rewards.
       Too long in deep water calls `ClientOfflineLogic.OnLeaveVolumeAfterTime(script, entity key,
       space)`. In the live game the player dies; the emulator puts the player back on land.
     - **One entry of a map property**: `update_aoi_props` with a `PropItem` whose `path` is the name
@@ -491,8 +491,10 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       The emulator needs these tables in `runtime/tables`: `DestinationMapData SpaceData
       BasePrefab/NpcPrefab Ets2Data/NpcEtsExportData VendorType VendorItem`, and for the chests, sounds
       and areas `Ets2Data/OfflineTreasureBoxData Ets2Data/OfflineAudioPrefabData
-      Ets2Data/OfflineLandMineData`, for the enemies `BasePrefab/MonsterPrefab`. A dump made in Haven has
-      all of them.
+      Ets2Data/OfflineLandMineData`, for the enemies `BasePrefab/MonsterPrefab`, for the rewards
+      `DestBoxRewardData RewardDetail RewardDrop RewardControlData ItemData ItemTypeData ItemClassData
+      RoleTeamLevelData ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData
+      WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData`. A dump made in Haven has all of them.
       When the client is still missing an entity a few seconds after a travel, it asks for it
       (`Space.RefreshAoiEntityListToClient([ids])`), and the emulator sends it once more.
     - **Talking to them** (issue #36): near a character the client calls
@@ -517,6 +519,27 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
         client then calls `Guide.RecordGuidanceProgress(guide)`. It shows the guide again until it is
         in `Guide_triggeredTutor` ({guide: True}); the emulator keeps that with the character.
       Buying, duels and matchmaking are not answered yet.
+    - **Rewards** (`server/rewards.py`). The client has the tables of all rewards, because it shows
+      previews of them. For a chest or butterfly: `entityRewardIndex` -> `DestBoxRewardData.rewardID` -> the
+      drops in `RewardDetail[rewardID]`. `dropID` is an item or the name of a list in `RewardDrop`, from which
+      one is picked by `weight` at a time; `dropWeight` is how many (0.15: in 15 of 100 cases); `Rate` is a
+      probability; of the drops with the same `Group` there is only one, by `Weight`. A drop can be for some
+      team levels (`levelS` to `levelE`) or reward levels (`rankRange`; `RoleTeamLevelData.rewardLevel`), and
+      `LV` is the gear level. `RewardDetail["Mission_M2"]` is just what the recording in docs/prologue.md
+      shows. `RewardControlData` has the limits: 10 chests a day in Jiangshi and 20 in the Red Sea. The
+      client counts along in `Reward_dailyCounts` {controlId: times}, and removes all chests at the limit.
+    - **What the player owns.** `ItemData.itemType` -> `ItemTypeData.itemClass` -> `ItemClassData.bagType` says in
+      which bag an item lies (`UConst.BackpackStruct`): the property `Backpack_bagGrowMaterial` and so on,
+      {"grids": {item: number}, "sortMode": 3, "usedCapacity": n}. Glimmer, Lumia Leaf and Silver are in
+      `Currency_currencyData` {item: number}, the team level and its XP in `TeamLevel_level` and `TeamLevel_exp`
+      (`TeamLevel_openLevel`: the highest level that the server allows). Weapons, artifacts and weapon mods
+      are records with an id of their own (uid) in `Backpack_weaponData`, `Backpack_artifactFragmentData` and
+      `Backpack_weaponModuleData`; their bags (`bagWeapon`, `bagArtifact`, `bagModule`) list them as {uid: 1}, and
+      without that the inventory does not show them. `Backpack_latestItems` is a list, the newest last. To
+      change one entry of a map inside of a map (`grids`), a `PropItem` has a `path` for each of them.
+      `Item.OnReceiveItems({reward: {type: ...}})` shows what the player has got, in the way that
+      `RewardSourceData` has for the reward (`rewardUI`), and then the team XP. The types are
+      `UConst.SendItemType`: 1 {item: number}, and lists of uids for 2 weapons, 3 artifacts and 7 mods.
     - **Enemies** (issue #42, `server/enemies.py`) are entities of the server as well: class `Monster`,
       the `Property` of the enemy in `BasePrefab/MonsterPrefab`, `prefabID`, `rotation`, `level`, `hp`,
       `maxhp`, `camp` (`UConst.CampRelation`: 2 the player, 3 Fallen, 4 Cabal, 5 Hive, 6 Vex; without it
