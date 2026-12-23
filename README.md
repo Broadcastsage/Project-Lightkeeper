@@ -74,7 +74,7 @@ Haven is empty, and there are no enemies. `tools/gamedata.py` takes them from th
    minute and run `python -I tools\gamedata.py` again: now it also gets the places of the enemies.
 3. Close both. From now on start them as always (`$env:DRGATE_LEVELS = ""` in that terminal).
 
-Useful options: `--touch-keys` (WASD, Space, E... press the touch buttons, see `docs/window.md`), `--run-seconds N`, `--capture-frame N`, `--tap SEC,X,Y`, `--log-level 3`, `--debug`.
+Useful options: `--touch-keys` (WASD, Space, E... press the touch buttons, see `docs/window.md`), `--mouse` (the game's own mouse and keyboard controls, see `docs/mouse.md`), `--run-seconds N`, `--capture-frame N`, `--tap SEC,X,Y`, `--log-level 3`, `--debug`.
 Do not press **"Repair Game"** in the launcher: it would delete the game's resources.
 
 ## Contributing

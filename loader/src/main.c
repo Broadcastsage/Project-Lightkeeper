@@ -22,7 +22,7 @@ static void usage(void) {
     fprintf(stderr,
             "drloader --lib-dir <dir> --data-root <dir> [--dump-root <dir>] [--apk base.apk] [--strict] [--trace-fs]\n"
             "         [--log-level 0-4] [--no-init] [--no-run] [--run-seconds N (0 = until closed)]\n"
-            "         [--width W] [--height H] [--fullscreen] [--touch-keys] [lib.so ...]\n"
+            "         [--width W] [--height H] [--fullscreen] [--touch-keys | --mouse] [lib.so ...]\n"
             "  default libraries: libNgSocialNet.so libGame.so (dependencies first)\n");
 }
 
@@ -50,6 +50,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--apk") && i + 1 < argc) snprintf(g_opt.apk_path, sizeof g_opt.apk_path, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--strict")) g_opt.strict = true;
         else if (!strcmp(argv[i], "--trace-fs")) g_opt.trace_fs = true;
+        else if (!strcmp(argv[i], "--mouse")) { extern bool g_window_mouse; g_window_mouse = true; }
         else if (!strcmp(argv[i], "--no-init")) run_init = false;
         else if (!strcmp(argv[i], "--no-run")) run_app = false;
         else if (!strcmp(argv[i], "--capture-at") && i + 1 < argc) {
@@ -84,6 +85,11 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--log-level") && i + 1 < argc) g_log_level = atoi(argv[++i]);
         else if (argv[i][0] != '-' && nlibs < 16) libs[nlibs++] = argv[i];
         else { usage(); return 2; }
+    }
+    extern bool g_touch_keys, g_window_mouse;
+    if (g_touch_keys && g_window_mouse) {
+        fprintf(stderr, "--touch-keys (touch controls) and --mouse (PC controls) exclude each other\n");
+        return 2;
     }
     if (!g_opt.lib_dir[0] || !g_opt.data_root[0]) { usage(); return 2; }
     if (!nlibs) { libs[nlibs++] = "libNgSocialNet.so"; libs[nlibs++] = "libGame.so"; }

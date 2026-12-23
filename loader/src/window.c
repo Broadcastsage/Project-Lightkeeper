@@ -49,11 +49,94 @@ static void game_key(unsigned vk, bool down, bool repeat) {
     if (!input_touch_key(vk, down)) input_key(input_keycode_from_vk(vk), down, repeat);
 }
 
+// ---- --mouse: a real mouse for the game's own PC controls, instead of a finger ----
+bool g_window_mouse;
+void input_mouse(int action, float x, float y, int buttons);
+void input_mouse_relative(float dx, float dy, int buttons);
+#define WM_LOCK_CURSOR (WM_APP + 1)
+static bool g_locked;       // window thread only
+static int g_mouse_held;    // buttons reported as held: 1 left, 2 right, 4 middle
+static POINT g_mouse_at;
+
+void window_lock_cursor(bool lock) { if (g_window_mouse && g_hwnd) PostMessageW(g_hwnd, WM_LOCK_CURSOR, lock, 0); }
+
+static void clip_cursor(HWND h, bool on) {
+    RECT r;
+    if (!on || !GetClientRect(h, &r)) { ClipCursor(NULL); return; }
+    MapWindowPoints(h, NULL, (POINT *)&r, 2);
+    ClipCursor(&r);
+}
+
+static void mouse_button(HWND h, int button, bool down) {
+    if (down == !!(g_mouse_held & button)) return;
+    if (down && !g_mouse_held) SetCapture(h);
+    g_mouse_held ^= button;
+    input_mouse(down ? 11 : 12, (float)g_mouse_at.x, (float)g_mouse_at.y, g_mouse_held);
+    if (!g_mouse_held) ReleaseCapture();
+}
+
+static bool mouse_message(HWND h, UINT msg, WPARAM wp, LPARAM lp, LRESULT *res) {
+    *res = 0;
+    switch (msg) {
+    case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN:
+    case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP:
+        if (!g_locked) g_mouse_at = (POINT){ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        mouse_button(h, msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP ? 1 : msg == WM_RBUTTONDOWN || msg == WM_RBUTTONUP ? 2 : 4,
+                     msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN || msg == WM_MBUTTONDOWN);
+        return true;
+    case WM_MOUSEMOVE:
+        if (g_locked) return true;  // WM_INPUT has the movement
+        if (g_mouse_at.x == GET_X_LPARAM(lp) && g_mouse_at.y == GET_Y_LPARAM(lp)) return true;
+        g_mouse_at = (POINT){ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        input_mouse(g_mouse_held ? 2 : 7, (float)g_mouse_at.x, (float)g_mouse_at.y, g_mouse_held);
+        return true;
+    case WM_CAPTURECHANGED:
+        for (int b = 1; b <= 4; b <<= 1) {
+            if (!(g_mouse_held & b)) continue;
+            g_mouse_held &= ~b;
+            input_mouse(12, (float)g_mouse_at.x, (float)g_mouse_at.y, g_mouse_held);
+        }
+        return true;
+    case WM_INPUT: {
+        RAWINPUT ri;
+        UINT n = sizeof ri;
+        if (g_locked && GetForegroundWindow() == h &&
+            GetRawInputData((HRAWINPUT)lp, RID_INPUT, &ri, &n, sizeof(RAWINPUTHEADER)) != (UINT)-1 &&
+            ri.header.dwType == RIM_TYPEMOUSE && !(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) &&
+            (ri.data.mouse.lLastX || ri.data.mouse.lLastY))
+            input_mouse_relative((float)ri.data.mouse.lLastX, (float)ri.data.mouse.lLastY, g_mouse_held);
+        return false;  // DefWindowProc frees the raw input
+    }
+    case WM_LOCK_CURSOR:
+        if (g_locked == !!wp) return true;
+        g_locked = !!wp;
+        LOGI("window: cursor %s", g_locked ? "captured by the game" : "released");
+        clip_cursor(h, g_locked && GetForegroundWindow() == h);
+        SetCursor(g_locked ? NULL : LoadCursorW(NULL, (LPCWSTR)IDC_ARROW));
+        return true;
+    case WM_SETCURSOR:
+        if (!g_locked || LOWORD(lp) != HTCLIENT || GetForegroundWindow() != h) return false;
+        SetCursor(NULL);
+        *res = TRUE;
+        return true;
+    case WM_SETFOCUS:
+        if (g_locked) clip_cursor(h, true);
+        return false;
+    case WM_WINDOWPOSCHANGED:  // moved, resized or fullscreen: the rectangle to stay in is another one
+        if (g_locked && GetForegroundWindow() == h) clip_cursor(h, true);
+        return false;
+    case WM_KILLFOCUS: clip_cursor(h, false); if (g_mouse_held) ReleaseCapture(); return false;
+    }
+    return false;
+}
+
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     // A key belongs to the game or to the text field from its press to its release. WM_CHAR only names the
     // key by its scan code (0 = unknown, for example a character sent by another program).
     static bool game_down[256], game_scan[512];
     static uint32_t high;
+    LRESULT res;
+    if (g_window_mouse && mouse_message(h, msg, wp, lp, &res)) return res;
     switch (msg) {
     case WM_KILLFOCUS:
         high = 0;
@@ -191,6 +274,10 @@ static DWORD WINAPI window_thread(void *p) {
         if (a->fullscreen) set_fullscreen(g_hwnd, true);
         GetClientRect(g_hwnd, &c);
         g_cw = c.right; g_ch = c.bottom;
+    }
+    if (g_hwnd && g_window_mouse) {
+        RAWINPUTDEVICE mouse = { 1, 2, 0, g_hwnd };  // generic desktop, mouse
+        if (!RegisterRawInputDevices(&mouse, 1, sizeof mouse)) LOGW("window: no raw mouse input (%lu)", GetLastError());
     }
     SetEvent(g_ready);
     MSG msg;
