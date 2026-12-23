@@ -10,8 +10,7 @@ This program is distributed in the hope that it will be useful, but WITHOUT ANY 
 warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
 details. The full text is in [`LICENSE`](LICENSE).
 
-Unless a file says otherwise, this applies to every file in this repository except the banner image
-(`docs/images/banner.webp`), which is not covered by this license.
+Unless a file says otherwise, this applies to every file in this repository, including the banner image.
 
 SPDX-License-Identifier: AGPL-3.0-only (plus the additional permission below)
 
