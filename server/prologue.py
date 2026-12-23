@@ -12,6 +12,7 @@ import math
 import os
 import time
 
+import abilities
 import combat
 import gate  # the module that imports this one: used only when a session runs
 
@@ -132,8 +133,7 @@ def skills(ids=(SHOOT_SKILL, MELEE_SKILL), later=()):
     """The skills of the player and the buttons (slots) they are on. SkillLite_skillData maps a skill id to its record,
     Slot_slotData the fire type (UConst.FireTypeEnum: 0 shoot, 1 melee, 9 jump, 3 super, 50 and up the abilities) to
     the skill of that button; without slot 0 there is no fire button. `later`: skills
-    the player learns on the way (Prologue.learn). A change can replace an element of these maps but not add one, so
-    their slots are there from the start, without a skill."""
+    the player learns on the way (Prologue.learn); their slots are there from the start, without a skill."""
     info = table("SkillLite/SkillInfo")
     data, slots = {}, {}
     for skill in (*ids, JUMP_SKILL, *later):
@@ -143,7 +143,7 @@ def skills(ids=(SHOOT_SKILL, MELEE_SKILL), later=()):
         kind, full = conf.get("FireType", 0), float(conf.get("maxEnergy", 0))
         learnt = skill not in later
         # what the button gets back every second; the client adds it by itself. Without it there is only one double jump
-        rate = full / {FLAMES_SKILL: FLAMES_COOLDOWN, JUMP_SKILL: JUMP_COOLDOWN}.get(skill, math.inf)
+        rate = full / ({FLAMES_SKILL: FLAMES_COOLDOWN, JUMP_SKILL: JUMP_COOLDOWN}.get(skill) or abilities.number(conf.get("cd")) or math.inf)
         data[skill] = {"skillID": skill, "enable": True, "button": conf.get("buttonEnum", 0), "servercid": 0, "cid": 0, "args": {}}
         slots[kind] = {"fireType": kind, "skillID": skill if learnt else 0, "curEnergy": full, "maxEnergy": full,
                        "useEnergy": float(conf.get("useEnergy", 0)), "rateData": {"base": {"rate": rate, "endTime": -1.0}}, "refreshTime": 0.0,
@@ -390,6 +390,7 @@ class Prologue:
 
     def cs_Weapon__OnSetWeapon(self, eid, slot, *rest):
         self.slot = slot
+        self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
         if slot in self.ammo and slot not in self.loaded:
             self.loaded.add(slot)
             asyncio.get_running_loop().call_later(1.2, self.load)
@@ -449,12 +450,13 @@ class Prologue:
                 continue
             if command == CMD_START and data.get(KEY_SKILL) == FLAMES_SKILL:
                 self.unfreeze()
-                slot = ["Slot_slotData", table("SkillLite/SkillInfo")[str(FLAMES_SKILL)]["FireType"]]
-                self.set_attr(self.avatar_id, [*slot, "curEnergy"], 0.0)
-                self.set_attr(self.avatar_id, [*slot, "refreshTime"], time.time())
-            if command == CMD_START and data.get(KEY_SKILL) == MELEE_SKILL and self.position:
+            if command == CMD_START and data.get(KEY_SKILL) != JUMP_SKILL:
+                self.abilities.cast(data.get(KEY_SKILL))
+            if command == CMD_EFFECT:
+                self.abilities.spell(data)
+            if self.step >= 0 and command == CMD_START and data.get(KEY_SKILL) == MELEE_SKILL and self.position:
                 self.strike(self.position, (0.0, 0.0, 0.0), 0.0, FIST_REACH, FIST_DAMAGE, 1)
-            if command == CMD_EFFECT and KEY_FROM in data and KEY_DIRECTION in data:  # the flames of the sword
+            if self.step >= 0 and command == CMD_EFFECT and KEY_FROM in data and KEY_DIRECTION in data:  # the flames of the sword
                 self.strike(data[KEY_FROM], data[KEY_DIRECTION], SWORD_REACH, SWORD_WIDTH, SWORD_DAMAGE)
             if command == CMD_EFFECT and (data.get(KEY_BULLET) == GRENADE or combat.explodes(data.get(KEY_BULLET))):
                 self.grenades.add(data.get(KEY_ID))
@@ -464,9 +466,11 @@ class Prologue:
                 grenade = data.get(KEY_ID) in self.grenades
                 for hit in hits_in(data):
                     monster = hit[KEY_TARGET_ID].encode()
-                    if self.step >= 0:  # in the mission
-                        self.damage(monster, hit, GRENADE_DAMAGE if grenade else HIT_DAMAGE)
-                    elif self.slot in self.ammo and (enemy := self.enemies.find(monster)):
+                    if self.step >= 0:  # in the mission, where the sword and the fist are a strike
+                        if data.get(KEY_ID) not in self.abilities.spells:
+                            self.damage(monster, hit, GRENADE_DAMAGE if grenade else HIT_DAMAGE)
+                    elif not self.abilities.hit(data.get(KEY_ID), monster, hit) and self.slot in self.ammo and (
+                            enemy := self.enemies.find(monster)):
                         self.damage(monster, hit, *self.combat.strength(self.ammo[self.slot][0], grenade, enemy.prefab_id, hit))
 
     def strike(self, start, direction, length, width, amount, most=None):

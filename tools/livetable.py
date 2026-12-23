@@ -1,6 +1,7 @@
 # livetable.py PID MODULE [--out FILE]: read-only. Prints the global variables of a Python module that is
 # loaded in the running drloader process as JSON, nested dicts and lists included. For data the game loads
-# late or frees the code of, which tools/tables.py cannot rebuild (the quests: with quest 10001 started,
+# late or frees the code of, which tools/tables.py cannot rebuild (the Supers of the characters:
+# MODULE = Data.SkillLite.CustomLE.SkillLiteTransformData; the quests: with quest 10001 started,
 # MODULE = Universal.UData.TaskFlowData.taskData_10001). The result is game data: keep it below runtime/.
 import ctypes, ctypes.wintypes as w, json, re, struct, sys
 k = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -21,7 +22,7 @@ def rd(a, n):
     return b.raw
 def q(a):
     b = rd(a, 8); return struct.unpack('<Q', b)[0] if b else 0
-types = {}
+types, TAGGED = {}, 'taggeddict.taggeddict'
 def tname(o):
     t = q(o + 8)
     if t not in types:
@@ -57,6 +58,13 @@ def value(o, depth=0):
         if t in ('list', 'tuple') and q(o + 16) < 1 << 20:
             first = q(o + 24) if t == 'list' else o + 24
             return [value(q(first + 8 * i), depth + 1) for i in range(q(o + 16))]
+        if t == TAGGED:  # the game's own dict: a hash table of (key, value); the low 4 bits of both are a tag
+            at, left, out = q(o + 16), q(o + 24), {}
+            while left and (pair := rd(at, 16)):
+                a, b = (x & ~15 for x in struct.unpack('<QQ', pair))
+                if a and b: out[str(value(a, depth + 1))] = value(b, depth + 1); left -= 1
+                at += 16
+            return out
     return f'<{t}>'
 
 regions, addr, m = [], 0, MBI()
@@ -77,7 +85,7 @@ for name in names:
         for i in range(4096):  # __name__ is the first global of a module
             key, val = q(a - 8 + 16 * i), q(a + 16 * i)
             if not key or tname(key) != 'str': break
-            if val and not text(key).startswith('__') and tname(val) in ('dict', 'list', 'tuple', 'str', 'int', 'bool', 'float'): out[text(key)] = value(val)
+            if val and not text(key).startswith('__') and tname(val) in ('dict', TAGGED, 'list', 'tuple', 'str', 'int', 'bool', 'float'): out[text(key)] = value(val)
         if len(out) < 2: continue  # its __spec__
         s = json.dumps(out, indent=1, ensure_ascii=False)
         if '--out' in sys.argv: open(sys.argv[sys.argv.index('--out') + 1], 'w', encoding='utf-8', newline='\n').write(s); print(', '.join(out))

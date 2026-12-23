@@ -33,6 +33,7 @@ import json
 import math
 from compression import zstd
 
+import abilities
 import combat
 import enemies
 import mpack
@@ -267,6 +268,7 @@ class GateSession(prologue.Prologue):
         self.in_space = {}  # entity id -> its area_create_entity message, for the entities of the place
         self.enemies = enemies.Enemies(self)
         self.combat = combat.Combat(self)
+        self.abilities = abilities.Abilities(self)
         self.rewards = rewards.Rewards(self)
         self.prologue_init()
         self.avatar_id = None  # the player
@@ -550,7 +552,8 @@ class GateSession(prologue.Prologue):
                      "FunctionOpen_funStateDict": {2015: 0}, "Reward_rewardLevel": 1,
                      # the butterflies the player has touched
                      "Destination_offlineBoxRecord": dict.fromkeys(avatar.get("collected", []), 1)}
-            props.update(loadout(roleid, reliquary), **prologue.skills())
+            props.update(loadout(roleid, reliquary),
+                         **prologue.skills([prologue.SHOOT_SKILL, prologue.MELEE_SKILL, *abilities.of(reliquary)]))
             step = avatar.get("login_step", LOGIN_STEP_DONE)
             props["AvatarLogin_step"] = step
             if step == LOGIN_STEP_M1:  # as a later change, its listeners fail: there is no space yet
@@ -565,6 +568,10 @@ class GateSession(prologue.Prologue):
             props.update(self.rewards.props(props, f"h{reliquary}"), **self.combat.props(f"h{reliquary}"))
             self.weapons = props["Backpack_weaponData"]
             self.equipped = {slot: (uid, self.weapons[uid]["weaponID"]) for slot, uid in props["Equip_weaponUid"].items() if uid}
+            if step != LOGIN_STEP_M1 and (relic := game_table("ReliquaryData").get(str(reliquary), {}).get("weaponID")):
+                uid = f"{roleid}w3"  # what he takes into his hands for an ability, such as Wolf's sword; not in his bag
+                props["Backpack_weaponData"] = {**self.weapons, uid: weapon_record(uid, relic, int(time.time()))}
+                props["Equip_weaponUid"] = {**props["Equip_weaponUid"], "superability": uid}
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
@@ -768,10 +775,16 @@ class GateSession(prologue.Prologue):
         for name, *args in json.loads(os.environ.get("DRGATE_CALLS") or "[]"):
             self.entity_call(name, *args, eid=self.avatar_id)
 
+    def cs_SuperAbility__OnExitTransform(self, eid, *rest):
+        self.abilities.leave()
+
     def cs_State__GetStateDataFromClient(self, eid, who, *rest):
         """The client asks for the states of an entity it has created (EntityState.RequestInitServerStateData).
         The characters of a place are in the state Interact: only there idleAnim and showWeapon apply."""
-        if who.encode() in self.monsters:
+        if who.encode() == self.avatar_id:  # without an answer he is in no state at all, and cannot use an ability
+            self.entity_call("State.SyncStateData", who, {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {},
+                                                          "suspendStateKeys": [], "suspendStateParams": {}}, eid=self.avatar_id)
+        elif who.encode() in self.monsters:
             self.monster_state(eid, who.encode())
             self.enemies.ready(who.encode())
         elif who.encode() in self.people:
@@ -1390,5 +1403,6 @@ class GateUdp(asyncio.DatagramProtocol):
                 try:
                     s.enemies.tick()
                     s.combat.tick(time.monotonic())
+                    s.abilities.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running
                     s.log(f"enemies: error {type(e).__name__}: {e}")
