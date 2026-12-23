@@ -300,7 +300,7 @@ class Prologue:
 
     def on_game_update_pos_info(self, f):
         """Ten times a second while the player moves: {1: id, 2: PositionInfo {4: Vector3, 5: Vector3, the direction}}."""
-        if f.get(1, [None])[0] != self.avatar_id:
+        if f.get(1, [None])[0] != self.avatar_id or not self.arrived:  # on the way, it is a position in the old place
             return
         info = gate.pb_parse(f[2][0])
         if 4 not in info:
@@ -447,6 +447,7 @@ class Prologue:
     def remove_entity(self, eid):
         """An entity of the place leaves it."""
         guid = self.guids.pop(eid, None)
+        self.in_space.pop(eid, None)
         self.monsters.pop(eid, None)
         self.places.pop(eid, None)
         self.people.discard(eid)
