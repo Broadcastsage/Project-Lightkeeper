@@ -24,7 +24,7 @@ KEY_SKILL = 10  # in a CMD_START
 KEY_SHOT = 210  # in a CMD_SKILL: the number of the shot
 KEY_TARGET_ID, KEY_HIT_POS, KEY_HIT_WEAK, KEY_HIT_RATIO, KEY_ELEMENT_TYPE, KEY_SOURCE_TYPE, KEY_IS_KILLED = \
     21, 27, 40, 51, 87, 103, 168
-STATE_SWITCH, STATE_DIE, STATE_RELOAD = 31, 50, 239
+STATE_SWITCH, STATE_DIE = 31, 50
 NODE_TARGET_POS, NODE_KILL_MONSTER = 1, 4
 CAMP_FALLEN, CAMP_FRIEND = 3, 204  # CampRelation; the players are 2
 SHOOT_SKILL, MELEE_SKILL = 100001, 120003  # WeaponData.weaponSkillLiteID of the guns; ReliquaryData.activeSkill_3
@@ -189,7 +189,8 @@ class Prologue:
         self.fell = 0.0  # when that was
         self.slot, self.ammo = "", {}  # the weapon in the hands; slot -> [uid, weapon, bullets loaded, in reserve]
         self.weapons = {}  # those the player owns: uid -> record
-        self.equipped, self.loaded = {}, set()  # slot -> (uid, weapon); the slots whose weapon has been loaded once
+        self.shot = 0  # the number of the player's last shot
+        self.equipped = {}  # slot -> (uid, weapon)
 
     # ---- the story ----
     def next_step(self, number=None):
@@ -273,7 +274,7 @@ class Prologue:
             self.quest = step.get("quest", self.quest)
             self.back, self.floor = step.get("back", self.back), step.get("floor", self.floor)
             self.zev_at = step.get("zev", self.zev_at)
-            if "gun" in step:  # one after the other: each has to be drawn and loaded
+            if "gun" in step:  # one after the other: each has to be drawn
                 asyncio.get_running_loop().call_later(wait, self.give_weapon, step["gun"])
                 wait += 4
             if "skill" in step:
@@ -332,8 +333,7 @@ class Prologue:
 
     def give_weapon(self, weapon):
         """The player finds a weapon (WeaponData key) and draws it. Both are in the backpack from the start and their
-        slots are there but empty: a slot is an element of a map, sent as such (PropItem oper 8). bulletNum counts
-        only as a later change."""
+        slots are there but empty: a slot is an element of a map, sent as such (PropItem oper 8)."""
         uid = f"{self.avatar['roleid']}w{(RIFLE, LAUNCHER).index(weapon) + 1}"
         slot = "energy" if weapon == LAUNCHER else "kinetic"
         self.set_attr(self.avatar_id, ["Equip_weaponUid", slot], uid)
@@ -342,16 +342,9 @@ class Prologue:
         self.draw(slot)
 
     def draw(self, slot):
-        """The player takes a weapon into his hands. His body and hands appear with the first one too. A weapon that
-        has never been loaded does not fire (the reason in the client is not known yet), so he loads it."""
+        """The player takes a weapon into his hands. His body and hands appear with the first one too."""
         self.entity_call("State.Handle", STATE_SWITCH, {"slot": slot, "withAction": True, "sync": True,
                                                         "weaponID": self.ammo[slot][1]}, eid=self.avatar_id)
-        self.loaded.add(slot)
-        asyncio.get_running_loop().call_later(1.2, self.load)
-
-    def load(self):
-        self.entity_call("State.Handle", STATE_RELOAD, {"firstBullet": False, "longTouch": False, "ratio": 1.45,
-                                                        "specialReload": 0}, eid=self.avatar_id)
 
     def arm(self):
         """Full magazines for the weapons the player has, when he comes to a place or back to life."""
@@ -360,9 +353,8 @@ class Prologue:
             self.show_ammo(slot)
 
     def take(self, slot, uid):
-        """Another weapon in this slot. The player loads it when he draws it."""
+        """Another weapon in this slot."""
         self.equipped[slot] = uid, self.weapons[uid]["weaponID"]
-        self.loaded.discard(slot)
         if self.ammo:  # they are loaded, so this is not Haven
             self.ammo[slot] = [*self.equipped[slot], *magazine(self.equipped[slot][1])]
             self.show_ammo(slot)
@@ -383,27 +375,24 @@ class Prologue:
                 ammo[3] = min(ammo[3] + size, reserve)
                 self.show_ammo(slot)
 
-    def show_ammo(self, slot):
+    def show_ammo(self, slot, reloaded=False):
+        """The bullets of a weapon, as the live server tells the client. Those in the magazine (bulletNumMask) come with the
+        number of the last shot (<< 10): the client counts by itself and is ahead, so it leaves out older news. After a
+        reload they are negative. ammoNum: those in reserve."""
         uid, _, loaded, reserve = self.ammo[slot]
-        self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "bulletNum"], loaded)
+        self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "bulletNumMask"], -loaded if reloaded else self.shot << 10 | loaded)
         self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "ammoNum"], reserve)
 
     def cs_Weapon__OnSetWeapon(self, eid, slot, *rest):
         self.slot = slot
         self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
-        if slot in self.ammo and slot not in self.loaded:
-            self.loaded.add(slot)
-            asyncio.get_running_loop().call_later(1.2, self.load)
 
     def cs_Weapon__OnReloadEnd(self, eid, slot, *rest):
-        """The reload is over: the client waits for the new bullets. It only listens to a change, so it is first told
-        what it had left."""
         if slot in self.ammo:
-            self.show_ammo(slot)
             _, weapon, loaded, reserve = self.ammo[slot]
             taken = min(magazine(weapon)[0] - loaded, reserve)
             self.ammo[slot][2:] = loaded + taken, reserve - taken
-            self.show_ammo(slot)
+            self.show_ammo(slot, reloaded=True)
 
     def create_person(self, prefab_id, position, yaw=0.0, **props):
         prefab = table("BasePrefab/NpcPrefab")[prefab_id]
@@ -461,7 +450,9 @@ class Prologue:
             if command == CMD_EFFECT and (data.get(KEY_BULLET) == GRENADE or combat.explodes(data.get(KEY_BULLET))):
                 self.grenades.add(data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
+                self.shot = data[KEY_SHOT]
                 self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
+                self.show_ammo(self.slot)
             if command == CMD_HIT:
                 grenade = data.get(KEY_ID) in self.grenades
                 for hit in hits_in(data):
@@ -532,7 +523,7 @@ class Prologue:
         elif kind == "set":
             setattr(self, *args)
         elif kind == "ammo":  # start again with full magazines
-            self.slot, self.ammo, self.loaded = "kinetic", {}, set()
+            self.slot, self.ammo = "kinetic", {}
             for weapon in args[0]:
                 self.give_weapon(weapon)
         elif kind == "step":
