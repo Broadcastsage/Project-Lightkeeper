@@ -37,7 +37,9 @@ WARDROBE = {"dressGhost": "Dress_ghostBag", "dressVehicle": "Dress_vehicleBag", 
             "dressHelmet": "Dress_helmetBag", "dressWeapon": "Equip_acquiredWeaponSkins", "teleportEffect": "Dress_teleportEffectBag",
             "facialExpression": "Emote_emoteBag", "emoteBubble": "Emote_bubbleBag"}
 ORNAMENT = "dressRole"  # how a character looks: the same, but with more to it (Dress_dressBag)
-CARD, CARDS = "destinyCard", 13000000  # a card's number in ItemData is this much higher than the one in the deck
+# Cards for duels, other pictures for them, and their backs: the property, and the number in clsParam
+DUEL = {"destinyCard": ("DestinyCard_cardData", "cardID"), "destinyCardFace": ("DestinyCard_cardFaceData", "cardFaceID"),
+        "destinyCardBack": ("DestinyCard_cardBackData", "cardBackID")}
 COUNTS = {0: "lifeCounts", 1: "dailyCounts"}  # UConst.RewardRefreshType
 LATEST = 30  # places under LATEST ACQUISITIONS in the inventory
 # Bundles that the live server opened by itself ("Random Destination Weapon"). For the legendary one the game has a list
@@ -203,7 +205,7 @@ def dust(exp):
 def fits(item):
     """Whether there is a place for this item (Rewards.give)."""
     cls, bag, _ = items().get(item, (None, None, 0))
-    return bool(cls in (*WALLET, *WARDROBE, ORNAMENT, CARD, TEAM_XP) or bag in BAGS or bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
+    return bool(cls in (*WALLET, *WARDROBE, *DUEL, ORNAMENT, TEAM_XP) or bag in BAGS or bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
 
 
 def numbers(d):
@@ -261,7 +263,8 @@ class Rewards:
                                          for uid, record in records.items()}
             bags[bag] = dict.fromkeys(records, 1)
         props.update({"Backpack_" + bag: bag_property(grids) for bag, grids in bags.items()})
-        props.update({name: {} for name in WARDROBE.values()}, Dress_dressBag={}, DestinyCard_cardData={})
+        props.update({name: {} for name in WARDROBE.values()}, Dress_dressBag={}, DestinyCard_cardData={}, DestinyCard_cardFaceData={},
+                     DestinyCard_cardBackData={0: {"new": 0}})
         for item, since in numbers(avatar.get("wardrobe", {})).items():
             name, key, value = self.place(item, since)
             props[name][key] = value
@@ -300,7 +303,7 @@ class Rewards:
                     shown[BAG_OTHER][item] += number
                 elif cls in WALLET or bag in BAGS:
                     shown[BAG_OTHER][item] += self.add(cls, bag, item, number, most)
-                elif cls in WARDROBE or cls in (ORNAMENT, CARD):
+                elif cls in WARDROBE or cls in DUEL or cls == ORNAMENT:
                     since = avatar.setdefault("wardrobe", {}).setdefault(str(item), int(time.time()))
                     name, key, value = self.place(item, since)
                     session.set_attr(session.avatar_id, [name, key], value)
@@ -330,8 +333,10 @@ class Rewards:
     def place(self, item, since):
         """Where something of the wardrobe is kept: the property, the key and the value."""
         cls = items()[item][0]
-        if cls == CARD:
-            return "DestinyCard_cardData", item - CARDS, {"cardID": item - CARDS}
+        if cls in DUEL:
+            name, number = DUEL[cls]
+            key = entry("ItemData", item)["clsParam"][number]
+            return name, key, {"cardID": key} if number == "cardID" else {"new": 1}
         return ("Dress_dressBag", item, {"time": since}) if cls == ORNAMENT else (WARDROBE[cls], item, since)
 
     def add(self, cls, bag, item, number, most):

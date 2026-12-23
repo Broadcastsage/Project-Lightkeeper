@@ -533,7 +533,8 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `ShopVendor.BuyResult(shop, goods, times, True, 0)` and `Item.OnReceiveItems({showType: ...})` (`VendorType`).
       Some bundles the server opens by itself (`ItemData.directUse`): the player gets what is in the reward
       `clsParam.reward`, or `clsParam.itemDict`. Cosmetics are {item: since when} in properties of their own
-      (`rewards.WARDROBE`), and cards for duels {card: {"cardID": card}} in `DestinyCard_cardData`.
+      (`rewards.WARDROBE`). Cards for duels are {card: {"cardID": card}} in `DestinyCard_cardData` (`clsParam.cardID`), and
+      other faces for them {face: {"new": 1}} in `DestinyCard_cardFaceData`.
       Other bundles and chests the player opens in the inventory: `Item.UseItem(item, number, how)`. Where he has the choice,
       `how` is {"index": {key in `RewardDetail`: how many}}. The server answers `Item.OnUseItem({item: number}, True)` and
       gives him what was inside.
