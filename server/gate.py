@@ -1034,7 +1034,7 @@ def new_roleid():
 # The client's calls arrive by index, so every method the emulator handles must be in RPC_NAMES or
 # its handler never runs (a fresh setup has no runtime/rpc_names.json; issue #1).
 RPC_NAMES.update({rpc_index(n[3:].replace("__", ".")): n[3:].replace("__", ".")
-                  for n in vars(GateSession) if n.startswith("cs_")})
+                  for n in dir(GateSession) if n.startswith("cs_")})  # dir: with those of Prologue
 
 
 class GateDb:
