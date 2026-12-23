@@ -76,7 +76,10 @@ int main(void) {
     CHECK(next(MOUSE, 11, 1, 50, 60) && next(MOUSE, 12, 0, 50, 60) && empty());
     // Captured by the game: positions stop, clicks stay where the cursor was.
     SendMessageW(h, WM_LOCK_CURSOR, 1, 0);
-    CHECK(g_locked);
+    CHECK(!g_locked);  // no raw input: a captured cursor could not aim
+    g_raw_mouse = true;
+    SendMessageW(h, WM_LOCK_CURSOR, 1, 0);
+    CHECK(g_locked && !g_clipped);  // the window is in the background: the cursor is not ours to hold
     SEND(WM_MOUSEMOVE, 70, 80);
     CHECK(empty());
     SEND(WM_LBUTTONDOWN, 70, 80);

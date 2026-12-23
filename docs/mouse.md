@@ -22,16 +22,26 @@ loader sent the mouse as a finger on a touch screen, so the game stayed with its
 - The game asks for the cursor with `com/netease/messiah/Platform.lockCursor(Z)`. The loader then hides it, keeps it
   in the window and reads the movement as raw input (`WM_INPUT`), without the acceleration of Windows.
 - Losing the focus frees the cursor and releases the held buttons. The cursor is caught again with the focus.
+  Only a clip that this window made is taken away, and without raw input the cursor is never captured.
 - A mouse can report up to 8000 times a second. Movement that the engine has not read yet is added up in one event, so
-  the queue (512 events) cannot fill up and lose a button release.
+  movement alone cannot fill the queue (512 events) and lose a button release. Other events can still fill it if the
+  engine stops reading.
 - `--tap` stays a finger.
 
 ## Tests
 
 - Played with client 1.0.55905540 on 2026-12-22, with the first version of this change: PC mode in Haven, with WASD,
   sprint, looking around with the mouse and the key hints on the screen.
-- **Not yet tested in the game since it moved to the current main**, nor with clients 1.3 and 1.4. Once it is, decide
-  whether it becomes the default.
+- Played with client 1.3.61482375 and the emulator on 2026-12-23, on main `9df5cac` plus this change. The title screen
+  takes the click. In Haven the HUD shows the keys (TAB, ALT, ENTER, 1 to 5), the game captures the cursor, and Alt
+  frees it. Walking and sprinting work. In Jiangshi the server got bullet impacts, reloads and abilities, and the
+  Super; no script errors there. Haven is a place without combat: the guns stay away, with 0 ammo, so test shooting
+  elsewhere (`DRGATE_SPACENO=100201`, `DRGATE_SPAWN=-576.21,25.46,276.01`).
+- Fireteam (the menu) stops with a script error, `'NoneType' object has no attribute 'teamNo'`, since the emulator has no
+  team data. It stays on the screen while the game holds the cursor. That is not about the mouse.
+- Alt+Tab while aiming, with the button let go in the other window: back in the game, aiming is off and the mouse turns
+  the camera without a click.
+- Open: client 1.4, and whether `--mouse` becomes the default.
 - `loader/tests/mouse_test.c` sends mouse messages to the real window code and checks the events in the queue:
 
 ```powershell

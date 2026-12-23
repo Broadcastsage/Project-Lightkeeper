@@ -55,6 +55,8 @@ void input_mouse(int action, float x, float y, int buttons);
 void input_mouse_relative(float dx, float dy, int buttons);
 #define WM_LOCK_CURSOR (WM_APP + 1)
 static bool g_locked;       // window thread only
+static bool g_raw_mouse;    // WM_INPUT works: without it a captured cursor could not aim
+static bool g_clipped;      // the clip of the cursor is ours; another program may have its own
 static int g_mouse_held;    // buttons reported as held: 1 left, 2 right, 4 middle
 static POINT g_mouse_at;
 
@@ -62,9 +64,13 @@ void window_lock_cursor(bool lock) { if (g_window_mouse && g_hwnd) PostMessageW(
 
 static void clip_cursor(HWND h, bool on) {
     RECT r;
-    if (!on || !GetClientRect(h, &r)) { ClipCursor(NULL); return; }
+    if (!on || !GetClientRect(h, &r)) {
+        if (g_clipped) ClipCursor(NULL);
+        g_clipped = false;
+        return;
+    }
     MapWindowPoints(h, NULL, (POINT *)&r, 2);
-    ClipCursor(&r);
+    if (ClipCursor(&r)) g_clipped = true;
 }
 
 static void mouse_button(HWND h, int button, bool down) {
@@ -108,7 +114,7 @@ static bool mouse_message(HWND h, UINT msg, WPARAM wp, LPARAM lp, LRESULT *res) 
         return false;  // DefWindowProc frees the raw input
     }
     case WM_LOCK_CURSOR:
-        if (g_locked == !!wp) return true;
+        if (g_locked == !!wp || (wp && !g_raw_mouse)) return true;
         g_locked = !!wp;
         LOGI("window: cursor %s", g_locked ? "captured by the game" : "released");
         clip_cursor(h, g_locked && GetForegroundWindow() == h);
@@ -181,6 +187,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_CLOSE:
         LOGI("window: close requested");
+        clip_cursor(h, false);
         InterlockedExchange(&g_closed, 1);
         return 0;
     case WM_APP + 64: {
@@ -277,7 +284,8 @@ static DWORD WINAPI window_thread(void *p) {
     }
     if (g_hwnd && g_window_mouse) {
         RAWINPUTDEVICE mouse = { 1, 2, 0, g_hwnd };  // generic desktop, mouse
-        if (!RegisterRawInputDevices(&mouse, 1, sizeof mouse)) LOGW("window: no raw mouse input (%lu)", GetLastError());
+        g_raw_mouse = RegisterRawInputDevices(&mouse, 1, sizeof mouse);
+        if (!g_raw_mouse) LOGW("window: no raw mouse input (%lu), the cursor stays free", GetLastError());
     }
     SetEvent(g_ready);
     MSG msg;
