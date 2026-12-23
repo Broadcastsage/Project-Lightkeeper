@@ -532,7 +532,11 @@ class GateSession(prologue.Prologue):
                      # current season (issue #27): without it the player stays in the pre-season,
                      # whose title picture is missing; 6 = Season of Revival, live until 2026-12-24
                      "Season_seasonID": SEASON,
-                     "Season_showedSeasonID": avatar.get("showedSeasonID", 0)}
+                     "Season_showedSeasonID": avatar.get("showedSeasonID", 0),
+                     "Guide_triggeredTutor": dict.fromkeys(avatar.get("guides", []), True),
+                     # The activities (FunOpenData "Gameplay") are open. Elsewhere a missing state means open
+                     # too, but not in ActivityMainUIProxy. The rewards they preview (RewardDetail) begin at 1.
+                     "FunctionOpen_funStateDict": {2015: 0}, "Reward_rewardLevel": 1}
             props.update(loadout(roleid, reliquary))
             step = avatar.get("login_step", LOGIN_STEP_DONE)
             props["AvatarLogin_step"] = step
@@ -548,6 +552,7 @@ class GateSession(prologue.Prologue):
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
+            self.open_shops()
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
             if step == LOGIN_STEP_M1:
                 reached = avatar.get("prologue_step")
@@ -587,8 +592,9 @@ class GateSession(prologue.Prologue):
         if not self.scripts:
             return
         self.set_props(self.avatar_id, {"joinEtsData": dict.fromkeys(self.scripts, 1)})
-        prefabs = game_table("BasePrefab/NpcPrefab")
-        pins = [p["Position"] for p in game_table("DestinationMapData").values() if p.get("transportSpace") == self.spaceno]
+        prefabs, places = game_table("BasePrefab/NpcPrefab"), game_table("DestinationMapData")
+        pins = [p["Position"] for p in places.values() if p.get("transportSpace") == self.spaceno]
+        goods = game_table("VendorItem")
         for npc in game_table("Ets2Data/NpcEtsExportData").values():
             prefab = prefabs.get(npc["prefabID"])
             if prefab is None or npc["etsName"] not in self.scripts:
@@ -598,10 +604,31 @@ class GateSession(prologue.Prologue):
             if yaw is None:  # towards the nearest pin
                 to = min(pins, key=lambda p: math.dist((x, z), (p[0], p[2])), default=(x, y, z + 1))
                 yaw = math.degrees(math.atan2(to[0] - x, to[2] - z))
-            # with showWeapon (the default) they stand as if they held a rifle
+            choices = NPC_CHOICES.get(npc["prefabID"], [])
+            pin = places.get(npc["mapDataID"] or prefab["Property"].get("mapDataID"), {})
+            if "destinyCard" in pin.get("functionType", []):
+                choices = [(130, "RequestCardBattle"), *choices]  # Challenge to a Duel
+            if not goods:  # the other shops say that they are closed, the card shop fails (CardBattleShopUI)
+                choices = [c for c in choices if c[1] != "EnterCardShop"]
+            # with showWeapon (the default) they stand as if they held a rifle; with belongEtsName and
+            # entityKey the client finds them in its own copy of the level script (ParseEtsDataMgr): their
+            # voice lines, the camera and how near one has to be to talk to them
             self.people.add(self.create_in_space("Npc", dict(
-                prefab["Property"], prefabID=npc["prefabID"], rotation=[0.0, yaw, 0.0], showWeapon=False,
-                idleAnim=prefab["Conf"]["loopAnim"]), (x, y, z)))
+                prefab["Property"], prefabID=npc["prefabID"], belongEtsName=npc["etsName"], entityKey=npc["entityKey"],
+                rotation=[0.0, yaw, 0.0], showWeapon=False, Interact_cfgs=[interact_cfg(*c) for c in choices],
+                **npc_moves(npc["prefabID"], prefab["Conf"]["loopAnim"])), (x, y, z)))
+
+    def open_shops(self):
+        """Every shop (VendorType) that is not part of an event is open, with all its goods (VendorItem).
+        The client has their names and prices in its own tables; what is on sale comes from the server:
+        ReceiveGoodsInfo, and ShopVendor_shopRefreshData for a shop whose goods change (scheduleID)."""
+        shops = {int(key): shop for key, shop in game_table("VendorType").items() if "eventNo" not in shop}
+        goods = {shop: [] for shop in shops}
+        for key, item in game_table("VendorItem").items():
+            goods.get(item["shop"], []).append(int(key))
+        changing = {key: goods[key] for key, shop in shops.items() if "scheduleID" in shop}
+        self.set_props(self.avatar_id, {"ShopVendor_openShopData": dict.fromkeys(shops, 1), "ShopVendor_shopRefreshData": changing})
+        self.entity_call("ShopVendor.ReceiveGoodsInfo", {g: {} for key in goods for g in goods[key]}, eid=self.avatar_id)
 
     def create_in_space(self, cls, props, position):
         """Create an entity of class cls in the place the player is in."""
@@ -660,12 +687,29 @@ class GateSession(prologue.Prologue):
             self.entity_call("State.SyncStateData", eid.decode(), {"activeStateKeys": ["LowerIdle", "Interact"], "activeStateParams": {},
                                                                   "suspendStateKeys": [], "suspendStateParams": {}}, eid=who.encode())
 
+    def cs_Interact__PreGetInteractChoiceList(self, eid, *rest):
+        """The player has come near something: what can be done with it? The client adds the choices of
+        its Interact_cfgs by itself; the list is for more, such as those of a mission. Until the answer
+        there is no prompt."""
+        self.entity_call("InteractAvatar.OnReciveInteractChoiceList", eid.decode(), [], 0, eid=self.avatar_id)
+
+    def cs_Interact__OnInteractEnd(self, eid, choice, *rest):
+        """The player has chosen something (an InteractData key). The answer lets the client open its panel."""
+        self.entity_call("InteractAvatar.OnInteractAct", choice, eid.decode(), eid=self.avatar_id)
+
     def cs_Season__SetShowedSeason(self, eid, *rest):
         """The start screen of the season has opened (SeasonS4Component.PopSeasonHud). It comes back
         after every login and travel while Season_showedSeasonID is lower than Season_seasonID."""
         self.avatar["showedSeasonID"] = SEASON
         DB.save()
         self.set_props(eid, {"Season_showedSeasonID": SEASON})
+
+    def cs_Guide__RecordGuidanceProgress(self, eid, guide, *rest):
+        """The player has followed a guide (GuideInfo), such as the first look at the Black Market.
+        The client shows it again until it is in Guide_triggeredTutor."""
+        self.avatar["guides"] = sorted({*self.avatar.get("guides", []), guide})
+        DB.save()
+        self.set_props(eid, {"Guide_triggeredTutor": dict.fromkeys(self.avatar["guides"], True)})
 
     def cs_System__ClientPing(self, eid, ts, *rest):
         """PlayerSystemComponent: without PlayerSystem.ClientPong(ts) the client counts the link as dead
@@ -987,9 +1031,60 @@ def loadout(roleid, reliquary, ids=()):
 LOG_ARG = int(os.environ.get("DRGATE_LOG_ARG", "80"))  # characters of each argument in the log
 SEASON = int(os.environ.get("DRGATE_SEASON", "6"))  # see GateSession.avatar_login
 
-# No table of the client says where a character looks. They look at the nearest fast travel pin, where
-# visitors come from, except for these (prefabID: degrees, 0 = north):
-NPC_YAW = {"n2100": 180.0, "n2138": 180.0}  # Radegast and Morgran: the throne faces south
+# Where the characters look, in degrees (0 = north, 90 = east), read from the client's own copy of the level scripts
+# (Edit.localDirection in NewHaven_npcLayout, LvCtrl_veridia, test_jsc_city_POI_npc). Others look at the nearest pin.
+NPC_YAW = {"n2050": -172, "n2060": 176, "n2070": 143, "n2100": -175, "n2120": -49, "n2133": 180, "n2135": -132,
+           "n2138": -175, "n2139": 82, "n2146": -110, "n2147": -22, "n2217": 133,  # Haven
+           "NPC_Kris": 2, "n2110": 160, "n2333": -160, "n2372": -67, "n2373": -50, "n2374": -51, "n2375": 45,
+           "n2376": 180,  # Red Sea Rift
+           "n2080": -170, "n2090": -92, "n2169": 140, "n2170": 108, "n2171": -70, "n2172": 79, "n2173": -36,
+           "n2174": 152, "n2175": -6, "n2176": 163, "n2177": 144, "n2194": 135}  # Jiangshi
+
+# The names of a character's own animations begin with this (AnimActOnFace, NPCItem; mostly the name of the
+# skeleton in BaseModel). The others stand as NpcPrefab says.
+NPC_MOVES = {"n2050": "drifter_stand", "n2060": "eris_stand", "n2070": "skorri_stand", "n2080": "muying_stand",
+             "n2090": "ayuela_stand", "n2100": "radegas_sit", "n2110": "saladin_stand", "n2120": "kevarrh_stand",
+             "n2133": "speaker_stand", "n2135": "bazinet_stand", "n2146": "daria26_stand", "n2147": "mishra_stand",
+             "n2175": "child_stand", "n2197": "thintank_stand", "n2198": "xander_stand", "n2217": "donovan_stand",
+             "n2333": "shara_stand"}
+
+
+def npc_moves(prefab_id, idle):
+    """What a character does while it waits and while one talks to it (NPCInteractComponent)."""
+    name = NPC_MOVES.get(prefab_id)
+    if name is None:
+        return {"idleAnim": idle}
+    return {"idleAnim": name + "_idle", "idleAnim1": name + "_idle1", "idleAnim2": name + "_idle2",
+            "stand_interaction": name + "_interaction", "stand_interaction_idle": name + "_interaction_idle",
+            "stand_interaction_exit": name + "_interaction_exit"}
+
+
+# What one can do with a character: prefabID -> (InteractData key, PanelJumpLogic key). The client has the texts and
+# the panels, but not who offers what. That is matched by the names in the two tables, by the names of the voice
+# lines and by the character's functionType on the map. show_people adds the duel (130).
+NPC_CHOICES = {
+    "n2050": [(132, "EnterCardShop"), (158, "BlackMarketerInteractive")],  # Wu Ming: Card Vendor, Black Market
+    "n2060": [(180, "Vendor_ARTIFACT")],  # Saoirse: Artifact Institute
+    "n2080": [(77, "RenownReward_JSM")],  # Mu Ying: Your Reputation (Jiangshi)
+    "n2100": [(39, "")],  # Lord Radegast: Talk (a guess)
+    "n2120": [(13, "ActivityPanel_PVE_Strike")],  # Kevarrh: Strike Entrance
+    "n2133": [(131, "CheckCardCompetitorLevel")],  # the Speaker: View Duelist Level
+    "n2135": [(114, "Vendor_WEAPON")],  # Bazinet: Decrypt Engrams
+    "n2138": [(63, "ActivityPanel_PVE_AzrimsPrey")],  # Morgran: Morgran's Prey
+    "n2139": [(50, "ActivityPanel_PVE_DC_Total"), (56, "Vendor_DC")],  # Xur: Enter the Realm of the IX, Paraverse
+    "n2146": [(119, "Exchange_FISH"), (118, "ExchangeFishUI"), (155, "FishLevelUI"),
+              (156, "FishSkillUI")],  # Pandora-7: Fishing Supplies, Exchange Fish, Fishing Level, Fishing Ability
+    "n2177": [(122, "Vendor_TREASURE_BEACON")],  # Ata: Specialty Exchange
+    "n2217": [(135, "Vendor_TROVE")],  # Donovan-17: Donovan's Exchange
+    "n2333": [(77, "RenownReward1")],  # Shira: Your Reputation (Red Sea Rift)
+    "n2373": [(122, "Vendor_TREASURE_BEACON_REDSEA")],  # Ahmed: Specialty Exchange
+}
+
+
+def interact_cfg(choice, panel):
+    """An element of an entity's Interact_cfgs: a choice (InteractData key) and the panel it opens."""
+    return {"interactID": choice, "num": -1, "interactResult": {"haveInteractResult": bool(panel), "jumpToPanelID": panel}}
+
 
 # DRGATE_PROLOGUE=1: new players play the first mission before the role screen (server/prologue.py,
 # docs/prologue.md). It needs the game's tables in runtime/tables.

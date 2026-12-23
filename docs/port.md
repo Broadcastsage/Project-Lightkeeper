@@ -455,13 +455,43 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       the server: `area_create_entity` with class `Npc`, type `CT_ENTITY`, a position and the
       `spaceid` of the last `OnTeleportIn`, sent after `Space.OnTeleportDone`. Their looks, name and
       icon are the `Property` of `BasePrefab/NpcPrefab`; without `charid` the client raises
-      `KeyError ''`. `rotation` is [0, degrees, 0], 0 = north. No table says where they look. The
-      client drops them at the next travel.
+      `KeyError ''`. `rotation` is [0, degrees, 0], 0 = north; where they look is only in the level
+      scripts (`Edit.localDirection`). The client drops them at the next travel.
       About a second later the client asks for their states (`State.GetStateDataFromClient(id)`).
       The answer is `State.SyncStateData(player id, state data)` on the character. In the state
       `Interact`, `showWeapon` and `idleAnim` apply; without it they stand as if they held a rifle.
+      With `belongEtsName` and `entityKey` (`etsName` and `entityKey` in `NpcEtsExportData`) the
+      client finds a character in its own copy of the level script (`ParseEtsDataMgr`) and takes the
+      rest from there: what they say when one passes, comes or leaves, the camera of a conversation
+      and how near one has to be. Many have their own animations, named after their skeleton
+      (`kevarrh_stand_idle`): `idleAnim`, `idleAnim1`, `idleAnim2`, `stand_interaction`,
+      `stand_interaction_idle`, `stand_interaction_exit`. The cameras are made for these: Radegast
+      sits on the throne (`radegas_sit_idle`), Bazinet works on a rifle.
       The emulator needs these tables in `runtime/tables`: `DestinationMapData SpaceData
-      BasePrefab/NpcPrefab Ets2Data/NpcEtsExportData`. A dump made in Haven has all four.
+      BasePrefab/NpcPrefab Ets2Data/NpcEtsExportData VendorType VendorItem`. A dump made in Haven
+      has all six.
+    - **Talking to them** (issue #36): near a character the client calls
+      `Interact.PreGetInteractChoiceList()` on it. The prompt appears when the player has got
+      `InteractAvatar.OnReciveInteractChoiceList(id, choices, 0)`. `choices` can be empty: the client
+      adds what is in the character's property `Interact_cfgs`, a list of `{interactID, num: -1,
+      interactResult: {haveInteractResult, jumpToPanelID}}` with keys of `InteractData` and
+      `PanelJumpLogic`. Without any there is no prompt. A choice comes as
+      `Interact.OnInteractEnd(interactID)`, and `InteractAvatar.OnInteractAct(interactID, id)` on the
+      player opens the panel. The client does not say who offers what: `gate.NPC_CHOICES` is matched
+      by names, and the duel is for those with `destinyCard` in `DestinationMapData.functionType`.
+      What the panels need from the server:
+      - Shops: `ShopVendor_openShopData` ({shop: 1}, `VendorType`) and
+        `ShopVendor.ReceiveGoodsInfo({good: {}})` (`VendorItem`; the client fills in the rest from its
+        table). A shop with a `scheduleID` (109, Wu Ming's cards) has its goods in
+        `ShopVendor_shopRefreshData` ({shop: [goods]}).
+      - Activities: `FunctionOpen_funStateDict` {2015: 0}, or `ActivityMainUIProxy` does not open, and
+        `Reward_rewardLevel` from 1, or the previews report `the configuration is incorrect! ...
+        rewardLevel:0`.
+      - Guides: some panels start one when they open for the first time
+        (`Guide.ClientTriggerGuidance(guide)`), and until it is done one cannot talk to anybody. The
+        client then calls `Guide.RecordGuidanceProgress(guide)`. It shows the guide again until it is
+        in `Guide_triggeredTutor` ({guide: True}); the emulator keeps that with the character.
+      Buying, duels and matchmaking are not answered yet.
     - **Fresh setups**: client calls arrive by index, so the names of every `cs_*` handler are
       registered at start-up; before, without `runtime/rpc_names.json`, `LoginSAuth` was never
       handled and the client showed error 10050 (issue #1).
