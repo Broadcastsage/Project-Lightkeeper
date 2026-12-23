@@ -159,6 +159,7 @@ class Combat:
     def arrive(self):
         """In a new place nothing hurts for a moment, either."""
         self.bullets.clear()
+        self.session.abilities.leave()
         self.watch([])
         self.depth = table("SpaceData").get(str(self.session.spaceno), {}).get("fallDeadHeight", -math.inf)
         self.stand_up(self.session.yaw)
@@ -216,7 +217,7 @@ class Combat:
         enemy, now = self.bullets.pop(number, None), time.monotonic()
         if enemy is None or self.dead or now < self.hurt:
             return
-        self.hurt, damage = now, enemy.gun.damage
+        self.hurt, damage = now, enemy.gun.damage * self.session.abilities.guard
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.show(shield=self.life["shield"] - caught, hp=max(0.0, self.life["hp"] - left * HEALTH_RATE))
@@ -262,6 +263,7 @@ class Combat:
     def die(self, enemy, back):
         self.dead, self.killer, self.back = True, enemy, back
         self.bullets.clear()
+        self.session.abilities.leave()
         # DieActionInfoKey: without type, dir, zone and elementType DeadState fails. The client loads the surroundings
         # of rebornPosition while it counts down
         self.session.entity_call("State.Handle", STATE_DIE, {

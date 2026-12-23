@@ -498,7 +498,8 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `DestBoxRewardData RewardDetail RewardDrop RewardControlData ItemData ItemTypeData ItemClassData
       RoleTeamLevelData ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData
       WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData PerkDropData WeaponLevelAttr
-      ArtifactLevelExpLaunchData ArtifactAttrLaunchData`. A dump made in Haven has all of them.
+      ArtifactLevelExpLaunchData ArtifactAttrLaunchData`, for the abilities `ReliquaryData SkillLiteParamData`. A dump
+      made in Haven has all of them. One more for the abilities comes from `tools/livetable.py` (see there).
       When the client is still missing an entity a few seconds after a travel, it asks for it
       (`Space.RefreshAoiEntityListToClient([ids])`), and the emulator sends it once more.
     - **Talking to them** (issue #36): near a character the client calls
@@ -631,6 +632,36 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       become Artifactual Dust, as much as their level and attributes are worth
       (`EquipUtils.GetArtifactBreakDownExp`). The answer, `Backpack.VerifyBreakDownMultiItem(True, {"items",
       "equips"})`, closes the dialog; for weapon mods both lists have to be empty.
+    - **Abilities and the Super** (issue #49, `server/abilities.py`). A skill of the player is an entry in
+      `SkillLite_skillData` and one in `Slot_slotData`, which is its button (`FireType` in `SkillLite/SkillInfo`).
+      `ReliquaryData` says which ones a character has: `activeSkill_1`, `activeSkill_2`, `superAbility`. The client counts
+      their energy by itself, `rateData.base.rate` a second; `cd` is how long that takes in seconds, or "@" and the name of a
+      number in `SkillLiteParamData`. It takes a new `curEnergy` (of `refreshTime`) only after `Slot.UpdateSlot([button], True)`.
+      What the player takes into his hands for his abilities (`weaponID`, Wolf's sword) has to be in
+      `Equip_weaponUid.superability`.
+      Nothing of this works while the player has no state. The client asks for it after the login
+      (`State.GetStateDataFromClient` with his own id). Without an answer he can walk and shoot, but an ability does
+      nothing and reports nothing, because none of its states (`SelfMoveStateMask`) is there. `LowerIdle` and `UpperIdle`
+      are enough.
+      In `HandleTotalSkillLiteEventFromRPC`, command 1 is a skill that starts ({10: skill, 1: n}), 2 an effect that comes
+      of it ({3: of which number, 1: n, 11: spell}), and 3 whom the effect n has hit. Not every hit hurts: the Flames look
+      for a target (spell 2068), fly there (1142) and explode (1143). The client's copy of the spells has no damages. The
+      numbers are in `SkillLiteParamData` (`PVEVal` for skill level 1; `note` is Chinese and says what it is), and
+      `abilities.HURTS` says which one belongs to which spell. A hit that costs 0 is shown as "IMMUNE". The rest is in the
+      texts of the game (`detailedDesc` in `SkillInfo`): Wolf's strike is ready again at once if it kills, and each blow of
+      his Super costs an enemy 10 % more than the last one, up to twice as much.
+      Burning is a buff of the enemy: `BuffLite_syncBuffData` {n: {"cid": n, "buffID", "buffLevel", "stackNum", "casterID"}}
+      and `BuffLite_detailBuffData` {n: {"cid": n, "startTime", "endTime", "duration", ...}}. `SkillLite/BuffInfo` has them all.
+      The Supers that last are in `SkillLiteTransformData`. When one starts, the server gives the player its attack
+      (`ReplaceSkills`; a button shows the last skill it was given, so the fire button has it now), slot 10 with what is left
+      of `maxEnergy` in `keepEnergy` seconds, and `SuperAbility_transformID`. At the end it sets `SuperAbility_preExiting`.
+      The client finishes the blow and calls `SuperAbility.OnExitTransform(id)`, and the server takes everything back.
+      The player then draws the weapon in `Weapon_usingSlot`, so the server sets that with every `Weapon.OnSetWeapon(slot)`.
+      Ours: in a Super the player loses half as much as usual (the game says "high damage resistance").
+      `tools/tables.py` does not find this table. With the player in a place, `tools/livetable.py PID
+      Data.SkillLite.CustomLE.SkillLiteTransformData --out runtime/tables/SkillLiteTransformData.json` saves it.
+      Not there yet: the finisher, the second forms of the abilities (Wolf's "Lupine Nature"), passive skills, and what the
+      hits of the other characters cost.
     - **Fresh setups**: client calls arrive by index, so the names of every `cs_*` handler are
       registered at start-up; before, without `runtime/rpc_names.json`, `LoginSAuth` was never
       handled and the client showed error 10050 (issue #1).
