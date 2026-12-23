@@ -21,9 +21,6 @@ KEY_ID, KEY_HIT_PART, KEY_HIT_POS = 1, 26, 27  # USkillLiteContextKey.LogicConte
 # How hard a place is (CombatSceneData), by the first four digits of its number: Jiangshi, the Red Sea. A mission has
 # its own in DungeonData
 SCENES = {1002: "目的地江石站", 1003: "目的地红海"}
-# Of the enemies: ours. The game has 10 for those two places, and three times the health, but that counts on what the
-# player has made of his weapons by then
-LEVEL = "1"
 HEALTH_AFTER, SHIELD_AFTER = 2.5, 4.0  # seconds without a hit until they recover (LEAVE_BATTLE_STATE_INTERVAL_HP, _SHIELD)
 # What a hit takes from the shield and from the health of a player: DamageHPShieldData, rate 3 and 1, the same for
 # everything that hits (CombatUtils.CalcDamageRateForHPShield)
@@ -60,16 +57,22 @@ def by_rank(prefab, numbers):
     return numbers[min(prefab.get("numericTier", 1), len(numbers)) - 1]
 
 
-def health(prefab_id, scene):
-    """Of an enemy."""
+def growth(level):
+    """What an enemy of this level has: baseHp and baseSkillAttack, for each rank."""
+    return table("MonsterLevelGrowthData").get("1", {}).get(str(level), {})
+
+
+def health(prefab_id, scene, level):
+    """Of an enemy. The places have a factor for it (hpSurvivalMulti1), which we leave out: it counts on what a player has
+    made of his weapons by then."""
     prefab = table("BasePrefab/MonsterPrefab").get(prefab_id, {})
     ratio = rules(prefab, scene).get("Property", {}).get("initMaxHpRatio", 1.0)
-    return ratio * by_rank(prefab, table("MonsterLevelGrowthData").get("1", {}).get(LEVEL, {}).get("baseHp", [100.0]))
+    return ratio * by_rank(prefab, growth(level).get("baseHp", [100.0]))
 
 
 class Gun:
     """How an enemy shoots."""
-    def __init__(self, prefab, scene, skill, frame, seconds):
+    def __init__(self, prefab, scene, level, skill, frame, seconds):
         self.skill, self.frame, self.snipes = skill, frame["frameId"], frame["Type"] == "NonPlayerSnipe"
         conf = rules(prefab, scene)
         self.burst = conf.get("emitNum", [1, 3])  # shots one after the other
@@ -77,21 +80,22 @@ class Gun:
         self.first, self.pause = conf.get("firstEmitInterval", [0.0, 0.0]), conf.get("GlobalCd", 1.5)
         self.interval = [seconds + wait for wait in conf.get("emitInterval", [0.0, 0.0])]
         self.reach = table("WeaponData").get(prefab["weaponIDList"][0], {}).get("absoluteDistance", [0.0, 50.0])[1]
-        growth = table("MonsterLevelGrowthData").get("1", {}).get(LEVEL, {}).get("baseSkillAttack", [0.0])
         self.damage = (table("BulletData").get(str(frame.get("bulletID")), {}).get("maxHitDamage", 0.0) *
-                       (1 + by_rank(prefab, growth)) * conf.get("Property", {}).get("initSkillAttackRatio", 1.0) *
+                       (1 + by_rank(prefab, growth(level).get("baseSkillAttack", [0.0]))) *
+                       conf.get("Property", {}).get("initSkillAttackRatio", 1.0) *
                        by_rank(prefab, table("CombatSceneData").get(scene, {}).get("attackMulti1", [1.0])))
 
 
 @functools.lru_cache(maxsize=None)
-def gun(prefab_id, scene):
+def gun(prefab_id, scene, level):
     """The gun of an enemy; None if it has none, or if its tables are missing."""
     prefab = table("BasePrefab/MonsterPrefab").get(prefab_id, {})
     for skill in prefab.get("Skill", {}).get("shootSkillID") or []:
         data = table("SunshineData/MonsterSkillData/" + skill)
         for frame in frames(data.get("skillList")):
             if frame.get("Type") in ("NonPlayerCreateBullet", "NonPlayerSnipe"):
-                return Gun(prefab, scene, skill, frame, data["skillData"].get("totalTime", {}).get("mainTrackList", 0.25))
+                seconds = data["skillData"].get("totalTime", {}).get("mainTrackList", 0.25)
+                return Gun(prefab, scene, level, skill, frame, seconds)
     return None
 
 
@@ -109,11 +113,24 @@ def weapon(weapon_id):
     return perk.get("Weapon", {}), perk.get("Bullet", {})
 
 
+@functools.lru_cache(maxsize=None)
+def explodes(bullet):
+    """Whether this is a grenade or a rocket."""
+    return bool(table("BulletData").get(str(bullet), {}).get("hitExplode"))
+
+
+def better(weapon_id, level):
+    """How much more damage a weapon does with its gear level."""
+    quality = table("ItemData").get(str(table("WeaponData").get(weapon_id, {}).get("itemID")), {}).get("quality", 3)
+    return table("WeaponLevelAttr").get(str(quality), {}).get(str(level), {}).get("incValue", 1.0)
+
+
 def magazine(weapon_id):
-    """Bullets: loaded, and in reserve (a weapon without maxBulletNum has ten magazines)."""
+    """Bullets: loaded, and in reserve. maxBulletNum says how many magazines that is together; the weapons without it
+    never run dry in the client's eyes, and get ten in reserve, as in the recording of the first mission."""
     arm, _ = weapon(weapon_id)
     size = int(arm.get("capacity", 30))
-    return size, int(size * arm.get("maxBulletNum", 10))
+    return size, math.ceil(size * arm.get("maxBulletNum", 11)) - size
 
 
 class Combat:
@@ -133,6 +150,11 @@ class Combat:
         """CombatSceneData, how hard this place is; the client asks for it too (combatSceneId of each enemy)."""
         dungeon = table("DungeonData").get(str(self.session.dungeon), {}) if self.session.dungeon else {}
         return dungeon.get("combatSceneId") or SCENES.get(self.session.spaceno // 100, "default")
+
+    @property
+    def level(self):
+        """Of the enemies: in the open world that of the player (ours), in a mission 1."""
+        return 1 if self.session.dungeon else self.session.avatar.get("teamLevel", 1)
 
     def arrive(self):
         """In a new place nothing hurts for a moment, either."""
@@ -202,12 +224,13 @@ class Combat:
             # back to the last checkpoint of the mission, or to where no enemy saw him
             self.die(enemy, self.session.back or (self.session.enemies.safe, self.session.yaw))
 
-    def strength(self, weapon_id, explosion, prefab_id, hit):
+    def strength(self, uid, explosion, prefab_id, hit):
         """What a hit of the player's weapon costs an enemy, and whether it was a precise one."""
+        weapon_id, level = (self.session.weapons[uid][key] for key in ("weaponID", "level"))
         _, bullet = weapon(weapon_id)
+        amount = bullet.get("maxHitDamageMonster", 25.0) * better(weapon_id, level)
         if explosion:
-            return bullet.get("maxExplosiveDamageMonster", 0.0) + bullet.get("maxHitDamageMonster", 0.0), False
-        amount = bullet.get("maxHitDamageMonster", 25.0)
+            return bullet.get("maxExplosiveDamageMonster", 0.0) * better(weapon_id, level) + amount, False
         near, far = bullet.get("hitRange", 0.0), bullet.get("maxDecayRange", 0.0)
         away = math.dist(self.session.position, hit.get(KEY_HIT_POS) or self.session.position)
         if near < far and away > near:  # CombatUtils._CalcWeaponHitDistanceRatio

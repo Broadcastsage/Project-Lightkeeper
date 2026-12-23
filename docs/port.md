@@ -497,7 +497,8 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       MonsterLevelGrowthData CombatSceneData DungeonData BaseModel MonsterWeakSpotData`, for the rewards
       `DestBoxRewardData RewardDetail RewardDrop RewardControlData ItemData ItemTypeData ItemClassData
       RoleTeamLevelData ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData
-      WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData`. A dump made in Haven has all of them.
+      WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData PerkDropData WeaponLevelAttr
+      ArtifactLevelExpLaunchData ArtifactAttrLaunchData`. A dump made in Haven has all of them.
       When the client is still missing an entity a few seconds after a travel, it asks for it
       (`Space.RefreshAoiEntityListToClient([ids])`), and the emulator sends it once more.
     - **Talking to them** (issue #36): near a character the client calls
@@ -539,7 +540,9 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       are records with an id of their own (uid) in `Backpack_weaponData`, `Backpack_artifactFragmentData` and
       `Backpack_weaponModuleData`; their bags (`bagWeapon`, `bagArtifact`, `bagModule`) list them as {uid: 1}, and
       without that the inventory does not show them. `Backpack_latestItems` is a list, the newest last. To
-      change one entry of a map inside of a map (`grids`), a `PropItem` has a `path` for each of them.
+      change one entry of a map inside of a map (`grids`), a `PropItem` has a `path` for each of them. The
+      inventory, while it is open, and some red dots only look again when the server calls
+      `Backpack.BagItemChanged({bag: [item or uid]})`.
       `Item.OnReceiveItems({reward: {type: ...}})` shows what the player has got, in the way that
       `RewardSourceData` has for the reward (`rewardUI`), and then the team XP. The types are
       `UConst.SendItemType`: 1 {item: number}, and lists of uids for 2 weapons, 3 artifacts and 7 mods.
@@ -598,13 +601,36 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       the screen by itself and asks who it was (`Revive.ReqSyncKillInfo`, answer `Revive.SyncDeadInfo`), counts down, and
       calls `Revive.Revive` when the player taps. Then come `OnTeleportIn` for the same space and
       `State.Handle(53)`. A fall, or too long in deep water, is a death too.
-      Our own: enemies of level 1 with their health of level 1 (the places have more, for players with
-      better weapons), three that shoot at the same time, 60 m and 3 minutes until a group is back, a
-      magazine for each kill (in the live game one had to pick it up). Not there yet: blows (Wretches only
-      have a spear), cover, grenades, enemies that come closer, loot.
+      Our own: the enemies of a place have the team level of the player and the health of that level (the
+      places have a factor for it, for players with better weapons), three shoot at the same time, a group is
+      back after 3 minutes when the player is 60 m away. Not there yet: blows (Wretches only have a spear),
+      cover, grenades, enemies that come closer.
       The client loads the data of a skill with the first enemy that has it. `DRGATE_LEVELS=1` gets it to load
       all of them, after the level scripts; then make a dump (`tools/pydump.py`) and
       `tools/tables.py DUMP "SunshineData/MonsterSkillData/*" --out runtime/tables`.
+    - **What the enemies leave behind** (`Rewards.leave`) is in `CombatSceneData[place].rewardDrop`, with a
+      chance for each thing. For normal enemies, in both places: 3,000 Glimmer (5 %), a rare engram (0.8 %) and
+      a legendary one (0.2 %). For elites (we take those with a `numericTier` above 1): a legendary engram
+      (0.5 %). What lies on the ground is an entry in `SpaceDrop_dropData`: {uid: {"itemID", "pos", "owner",
+      "destroyTime" (Unix time)}}. The client throws it up, shows it, and calls `SpaceDrop.PickDrops([uid])`
+      when the player walks over it; heavy ammunition (item 9000003) only when he has room for it: `bulletNum` +
+      `ammoNum` below capacity times `maxBulletNum`. `RewardDrop` has lists for heavy ammunition with chances
+      from 10 to 100 % (`Battle_01` to `_07`), but nothing says which enemy has which; ours: normal ones 10 %,
+      elites 60 %. Primary weapons always count as full. Ours, too: one more magazine for them with every kill.
+      An engram names its reward (`ItemData.itemArgs`). That is a "Random Destination Weapon" (items 5200130 and
+      5200131), which the live server opened itself. For the legendary one there are lists in `RewardDrop`
+      (`Weapon_legend_explore_JSM` and `_RS`); for the rare one we take every rare weapon there is.
+    - **Weapons, and what one no longer wants.** A weapon that is found has one perk from each group of
+      `WeaponData.AccPerk` (`PerkDropData`), in `perkList`, and a gear level: the highest one of
+      `WeaponLevelAttr` that the team level allows. Its `incValue` is the factor for the damage. What explodes
+      (`BulletData.hitExplode`) does `maxExplosiveDamageMonster` as well. `isNew` is the red dot; it goes with
+      `Backpack.CheckNewEquip(uid)`. `Backpack.PutOn(uid, role)` equips it:
+      `Role_roleData[role].equips[slot]` and `Equip_weaponUid[slot]`, then ammunition.
+      `ItemBreakDown.BreakDownMultiItem(items, [[bag, uid], ...], [[bag, uid], ...], stickers, [uid, ...])`
+      dismantles weapons, artifacts and weapon mods. Weapons and mods give `ItemData.rewardID`; artifacts
+      become Artifactual Dust, as much as their level and attributes are worth
+      (`EquipUtils.GetArtifactBreakDownExp`). The answer, `Backpack.VerifyBreakDownMultiItem(True, {"items",
+      "equips"})`, closes the dialog; for weapon mods both lists have to be empty.
     - **Fresh setups**: client calls arrive by index, so the names of every `cs_*` handler are
       registered at start-up; before, without `runtime/rpc_names.json`, `LoginSAuth` was never
       handled and the client showed error 10050 (issue #1).

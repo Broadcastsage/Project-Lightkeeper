@@ -562,9 +562,9 @@ class GateSession(prologue.Prologue):
                              Backpack_weaponData=found["Backpack_weaponData"])
                 if avatar.get("prologue_step"):
                     props["AvatarLogin_isM1VideoEnd"] = True  # not the narrated intro again
-            self.equipped = {slot: (uid, props["Backpack_weaponData"][uid]["weaponID"])
-                             for slot, uid in props["Equip_weaponUid"].items() if uid}
-            props.update(self.rewards.props(props["Backpack_weaponData"]), **self.combat.props(f"h{reliquary}"))
+            props.update(self.rewards.props(props, f"h{reliquary}"), **self.combat.props(f"h{reliquary}"))
+            self.weapons = props["Backpack_weaponData"]
+            self.equipped = {slot: (uid, self.weapons[uid]["weaponID"]) for slot, uid in props["Equip_weaponUid"].items() if uid}
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
@@ -596,6 +596,8 @@ class GateSession(prologue.Prologue):
         self.position, self.in_space = tuple(position), {}  # the client only tells it when the player moves
         self.dungeon = (ex_data or {}).get("dungeon")
         self.enemies.leave()
+        for uid in list(self.rewards.ground):
+            self.rewards.remove(uid)
         if self.scripts:  # the client drops everything of the old place by itself
             self.set_props(self.avatar_id, {name: {} for name in PLACE_MAPS})
             self.scripts, self.people = [], set()
@@ -760,6 +762,8 @@ class GateSession(prologue.Prologue):
         elif self.equipped and not game_table("SpaceData").get(str(self.spaceno), {}).get("NonCombatArea"):
             self.arm()
             self.draw(self.slot or next(iter(self.equipped)))
+        else:  # nobody has a weapon in his hands in Haven
+            self.ammo = {}
         # DRGATE_CALLS: [[method, args...], ...] sent to the player once it is in the place, for experiments
         for name, *args in json.loads(os.environ.get("DRGATE_CALLS") or "[]"):
             self.entity_call(name, *args, eid=self.avatar_id)
@@ -785,6 +789,28 @@ class GateSession(prologue.Prologue):
     def cs_Revive__Revive(self, eid, *rest):
         """The player is dead and has tapped the screen."""
         self.combat.revive()
+
+    def cs_SpaceDrop__PickDrops(self, eid, uids, *rest):
+        """The player has walked over something that an enemy has left."""
+        for uid in uids:
+            self.rewards.pick_up(uid)
+
+    def cs_Backpack__CheckNewEquip(self, eid, uid, *rest):
+        self.rewards.seen(uid)
+
+    def cs_ItemBreakDown__BreakDownEquip(self, eid, uid, *rest):
+        self.rewards.break_down([uid])
+
+    def cs_ItemBreakDown__BreakDownMultiItem(self, eid, items, weapons, artifacts, stickers, modules, *rest):
+        """The player dismantles what he has marked in the inventory. Weapons and artifacts come as [bag, uid]. The
+        answer closes the dialog; the screen of the weapon mods only takes note of it when it names nothing else."""
+        equips = [uid for _, uid in [*weapons, *artifacts]]
+        self.rewards.break_down([*equips, *modules])
+        self.entity_call("Backpack.VerifyBreakDownMultiItem", True, {"items": [], "equips": equips}, eid=self.avatar_id)
+
+    def cs_Backpack__PutOn(self, eid, uid, role, *rest):
+        """The player has chosen another weapon (character screen, RoleComponent.RequestSwitchRoleWeapon)."""
+        self.rewards.put_on(uid, role)
 
     def cs_Interact__PreGetInteractChoiceList(self, eid, *rest):
         """The player has come near something: what can be done with it? The client adds the choices of
@@ -1115,12 +1141,17 @@ def weapon_record(uid, weapon_id, now):
             "moduleDict": {}, "perkLevel": [], "resonancePerk": {}, "exoticResonance": {}, "perkEchoLevel": 0}
 
 
+def weapon_slot(weapon_id, default=1):
+    """WeaponData's energyType: 1 kinetic, 2 energy."""
+    return "energy" if combat.table("WeaponData").get(weapon_id, {}).get("energyType", default) == 2 else "kinetic"
+
+
 def loadout(roleid, reliquary, ids=()):
     """The role and its two weapons, for the character screen (Ghost -> CHARACTERS).
     Role_roleData[roleId].equips and Equip_weaponUid map a slot (UConst.EQUIP_SLOT_KINETIC "kinetic",
     EQUIP_SLOT_ENERGY "energy") to a weapon uid; Backpack_weaponData holds the weapons by uid.
     The weapons are the role's own in RoleData ("h" + reliquary: Slot1Weapon, Slot2Weapon), or else those
-    of its trial version ("g" + reliquary), unless given (ids); WeaponData's energyType says the slot (1 kinetic, 2 energy)."""
+    of its trial version ("g" + reliquary), unless given (ids)."""
     role, now = f"h{reliquary}", int(time.time())
     roles = game_table("RoleData")
     for key in (f"h{reliquary}", f"g{reliquary}"):
@@ -1128,8 +1159,7 @@ def loadout(roleid, reliquary, ids=()):
     ids = ids or DEFAULT_WEAPONS
     weapons, equips = {}, {}
     for n, weapon_id in enumerate(ids):
-        energy = game_table("WeaponData").get(weapon_id, {}).get("energyType", n + 1)
-        slot = "energy" if energy == 2 else "kinetic"
+        slot = weapon_slot(weapon_id, n + 1)
         uid = f"{roleid}w{n + 1}"
         weapons[uid] = weapon_record(uid, weapon_id, now)
         equips.setdefault(slot, uid)

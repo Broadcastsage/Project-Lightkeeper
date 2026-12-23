@@ -188,6 +188,7 @@ class Prologue:
         self.frozen = False
         self.fell = 0.0  # when that was
         self.slot, self.ammo = "", {}  # the weapon in the hands; slot -> [uid, weapon, bullets loaded, in reserve]
+        self.weapons = {}  # those the player owns: uid -> record
         self.equipped, self.loaded = {}, set()  # slot -> (uid, weapon); the slots whose weapon has been loaded once
 
     # ---- the story ----
@@ -358,18 +359,29 @@ class Prologue:
             self.ammo[slot] = [uid, weapon, *magazine(weapon)]
             self.show_ammo(slot)
 
+    def take(self, slot, uid):
+        """Another weapon in this slot. The player loads it when he draws it."""
+        self.equipped[slot] = uid, self.weapons[uid]["weaponID"]
+        self.loaded.discard(slot)
+        if self.ammo:  # they are loaded, so this is not Haven
+            self.ammo[slot] = [*self.equipped[slot], *magazine(self.equipped[slot][1])]
+            self.show_ammo(slot)
+            if slot == self.slot:
+                self.draw(slot)
+
     def learn(self, skill):
         """A new ability: its button gets it (see `later` of skills). It comes with the sword."""
         self.set_attr(self.avatar_id, ["Equip_weaponUid", "superability"], f"{self.avatar['roleid']}w3")
         for kind, slot in skills([skill])["Slot_slotData"].items():
             self.set_attr(self.avatar_id, ["Slot_slotData", kind], slot, gate.PROP_AMAP)
 
-    def reload_reserve(self):
-        """Another magazine for each weapon. In the live game one had to pick it up (SpaceDrop.BulletDrop)."""
+    def more_ammo(self, kind):
+        """Another magazine for the weapons with this ammoType (WeaponData): 1 primary, 3 heavy."""
         for slot, ammo in self.ammo.items():
-            size, reserve = magazine(ammo[1])
-            ammo[3] = min(ammo[3] + size, reserve)
-            self.show_ammo(slot)
+            if table("WeaponData").get(ammo[1], {}).get("ammoType", 1) == kind:
+                size, reserve = magazine(ammo[1])
+                ammo[3] = min(ammo[3] + size, reserve)
+                self.show_ammo(slot)
 
     def show_ammo(self, slot):
         uid, _, loaded, reserve = self.ammo[slot]
@@ -409,7 +421,7 @@ class Prologue:
         hidden until its state (State.SyncStateData) has Alive."""
         prefab = table("BasePrefab/MonsterPrefab")[prefab_id]
         weapons = {w: {"weaponID": w, "isShow": True, "attachBone": "", "exoticResonance": {}} for w in prefab.get("weaponIDList", [])}
-        eid = self.create_in_space("Monster", dict(prefab["Property"], prefabID=prefab_id, hp=hp, maxhp=hp, level=1, camp=camp,
+        eid = self.create_in_space("Monster", dict(prefab["Property"], prefabID=prefab_id, hp=hp, maxhp=hp, level=self.combat.level, camp=camp,
                                                    rotation=[0.0, yaw, 0.0], Weapon_weapons=weapons,
                                                    finalValue={"maxHP": hp},  # for its health bar
                                                    combatSceneId=self.combat.scene, WeakSpot_weakSpotData={
@@ -444,7 +456,7 @@ class Prologue:
                 self.strike(self.position, (0.0, 0.0, 0.0), 0.0, FIST_REACH, FIST_DAMAGE, 1)
             if command == CMD_EFFECT and KEY_FROM in data and KEY_DIRECTION in data:  # the flames of the sword
                 self.strike(data[KEY_FROM], data[KEY_DIRECTION], SWORD_REACH, SWORD_WIDTH, SWORD_DAMAGE)
-            if command == CMD_EFFECT and data.get(KEY_BULLET) == GRENADE:
+            if command == CMD_EFFECT and (data.get(KEY_BULLET) == GRENADE or combat.explodes(data.get(KEY_BULLET))):
                 self.grenades.add(data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
@@ -455,7 +467,7 @@ class Prologue:
                     if self.step >= 0:  # in the mission
                         self.damage(monster, hit, GRENADE_DAMAGE if grenade else HIT_DAMAGE)
                     elif self.slot in self.ammo and (enemy := self.enemies.find(monster)):
-                        self.damage(monster, hit, *self.combat.strength(self.ammo[self.slot][1], grenade, enemy.prefab_id, hit))
+                        self.damage(monster, hit, *self.combat.strength(self.ammo[self.slot][0], grenade, enemy.prefab_id, hit))
 
     def strike(self, start, direction, length, width, amount, most=None):
         """A blow the client leaves to the server: it hurts the enemies (the `most` nearest) that are less than
@@ -480,8 +492,9 @@ class Prologue:
                 KEY_ELEMENT_TYPE: 0, KEY_IS_KILLED: hp <= 0}
         self.entity_call("Behavior.ShowDamageHintList", [[monster.decode(), info, amount]], eid=self.avatar_id)
         if hp <= 0:
-            if self.step < 0:  # he leaves the player some bullets
-                self.reload_reserve()
+            if self.step < 0 and (enemy := self.enemies.find(monster)):
+                self.more_ammo(1)
+                self.rewards.leave(enemy.prefab_id, self.places[monster])
             # DieActionInfoKey: without type, dir, zone and elementType DeadState.NormalDead fails
             self.entity_call("State.Handle", STATE_DIE, {"fromEntityID": self.avatar_id.decode(), "type": 0, "dir": 0,
                                                          "zone": "", "elementType": 0}, eid=monster)
