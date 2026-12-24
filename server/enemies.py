@@ -172,7 +172,8 @@ class Enemies:
         self.since, self.safe = time.monotonic(), self.session.position
         self.groups += level_groups(self.session.spaceno) if combat.table("BasePrefab/MonsterPrefab") else []
         if os.environ.get("DRGATE_LEVELS") == "1":
-            self.session.quests.load(quests.FIRST)
+            for quest in quests.STORY:
+                self.session.quests.load(quest)
             self.scripts = ARMED + sorted({script for spaceno, place in combat.table("SpaceData").items()
                                            if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])})
 

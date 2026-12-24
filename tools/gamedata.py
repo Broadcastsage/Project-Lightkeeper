@@ -26,12 +26,12 @@ TABLES = {  # what the emulator has them for
     'rewards': 'ItemData ItemTypeData ItemClassData RoleTeamLevelData DestBoxRewardData RewardDetail RewardDrop RewardControlData '
                'ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData ArtifactLevelExpLaunchData '
                'ArtifactAttrLaunchData WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData',
-    'quests': 'TargetListenData Ets2Data/PyNeedEtsData taskData_10001',
+    'quests': 'TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData taskData_10001 taskData_10002',
     'recordings (tools/recording.py)': 'UPropertyPath',
 }
 LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformData',  # only livetable.py finds these
         'UPropertyPath': 'Universal.UPublic.UPropertyPath',
-        'taskData_10001': 'Universal.UData.TaskFlowData.taskData_10001'}
+        'taskData_10001': 'Universal.UData.TaskFlowData.taskData_10001', 'taskData_10002': 'Universal.UData.TaskFlowData.taskData_10002'}
 SKILLS = 'SunshineData/MonsterSkillData'
 SCRIPT = 'RedSea_Human_Battle'  # one of the level scripts; livetable.py finds the others next to it
 
