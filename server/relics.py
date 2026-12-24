@@ -122,7 +122,7 @@ class Relics:
             relic["reliquaryID"] = int(role[1:])
         self.measure(tell=False)
         for role, data in props["Role_roleData"].items():
-            data["maxScore"] = self.saved(role)["maxScore"]
+            data["maxScore"] = self.saved(role).get("maxScore", 0)  # 0 without the tables
         return {"Role_starRoleList": list(self.session.avatar.get("stars", [])),
                 "Reliquary_nowReliquaryDataDict": {"skillActiveLevelData": self.active(self.session.characters.role)},
                 "Reliquary_specialityItemDict": {role: self.crystals(role) for role in characters.everybody() if self.crystals(role)}}

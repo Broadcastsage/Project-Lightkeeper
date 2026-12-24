@@ -184,7 +184,7 @@ class Enemies:
             for quest in quests.STORY:
                 self.session.quests.load(quest)
             armed, scripts = self.session.strikes.needs()
-            self.scripts = [*ARMED, *armed, *scripts, *haven.THINGS, *sorted(
+            self.scripts = [*ARMED, *armed, *scripts, *haven.THINGS, "Haven_Fishing", *sorted(
                 {script for spaceno, place in combat.table("SpaceData").items()
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])})]
 
