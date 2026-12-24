@@ -366,9 +366,11 @@ class Combat:
 
     def struck(self, eid, skill, frame, hits):
         """The client reports whom a blow has hit."""
-        enemy = self.session.enemies.find(eid)
-        if enemy and skill in enemy.blows and any(hit.get("targetID") == self.session.avatar_id.decode() for hit in hits):
-            self.wound(enemy, enemy.blows[skill].damage.get(frame, 0.0), skill)
+        enemy, sparrow = self.session.enemies.find(eid), self.session.sparrow
+        if enemy and skill in enemy.blows:
+            reached = {(hit.get("targetID") or "").encode() for hit in hits}
+            for whom in [who for who, at in ((self, self.session.avatar_id), (sparrow, sparrow.eid)) if at in reached]:
+                whom.wound(enemy, enemy.blows[skill].damage.get(frame, 0.0), skill)
 
     # ---- the player ----
     def show(self, **life):
@@ -380,10 +382,10 @@ class Combat:
             self.session.strikes.counts[HEALED] += min(amount, self.full["hp"] - self.life["hp"])
             self.show(hp=min(self.full["hp"], self.life["hp"] + amount))
 
-    def hit(self, number):
-        """A bullet of an enemy has hit the player."""
+    def hit(self, number, whom=None):
+        """A bullet of an enemy has hit the player. whom: or his Sparrow."""
         if bullet := self.bullets.pop(number, None):
-            self.wound(*bullet)
+            (whom or self).wound(*bullet)
 
     def wound(self, enemy, damage, skill):
         """What a hit costs the player. The shield catches it first. enemy: None if it is the ground that hurts him."""
@@ -439,6 +441,7 @@ class Combat:
         self.session.abilities.leave()
         self.session.strikes.drop()
         self.session.fishing.put_away()
+        self.session.sparrow.send_away()
         # DieActionInfoKey: without type, dir, zone and elementType DeadState fails. The client loads the surroundings
         # of rebornPosition while it counts down
         self.session.entity_call("State.Handle", STATE_DIE, {

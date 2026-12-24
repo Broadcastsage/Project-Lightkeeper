@@ -48,6 +48,7 @@ import prologue
 import quests
 import rewards
 import shops
+import sparrow
 import strikes
 
 LOGF = print  # replaced by drserver.log
@@ -255,7 +256,7 @@ def now_ms():
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes.Handlers, football.Handlers, haven.Handlers,
-                  bounties.Handlers, fishing.Handlers):
+                  bounties.Handlers, fishing.Handlers, sparrow.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -293,6 +294,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.haven = haven.Haven(self)
         self.bounties = bounties.Bounties(self)
         self.fishing = fishing.Fishing(self)
+        self.sparrow = sparrow.Sparrow(self)
         self.prologue_init()
         self.avatar_id = None  # the player
         path = os.environ.get("DRGATE_CONSOLE", "")
@@ -641,6 +643,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.football.leave()
         self.haven.leave()
         self.fishing.leave()
+        self.sparrow.leave()
         for uid in list(self.rewards.ground):
             self.rewards.remove(uid)
         if self.scripts:  # the client drops everything of the old place by itself
@@ -1530,5 +1533,6 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.abilities.tick(time.monotonic())
                     s.bounties.tick(time.monotonic())
                     s.fishing.tick(time.monotonic())
+                    s.sparrow.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running
                     s.log(f"enemies: error {type(e).__name__}: {e}")
