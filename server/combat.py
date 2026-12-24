@@ -438,6 +438,7 @@ class Combat:
         self.bullets.clear()
         self.session.abilities.leave()
         self.session.strikes.drop()
+        self.session.fishing.put_away()
         # DieActionInfoKey: without type, dir, zone and elementType DeadState fails. The client loads the surroundings
         # of rebornPosition while it counts down
         self.session.entity_call("State.Handle", STATE_DIE, {

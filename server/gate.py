@@ -39,6 +39,7 @@ import characters
 import combat
 import draws
 import enemies
+import fishing
 import football
 import handbook
 import haven
@@ -254,7 +255,7 @@ def now_ms():
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes.Handlers, football.Handlers, haven.Handlers,
-                  bounties.Handlers):
+                  bounties.Handlers, fishing.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -291,6 +292,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.football = football.Football(self)
         self.haven = haven.Haven(self)
         self.bounties = bounties.Bounties(self)
+        self.fishing = fishing.Fishing(self)
         self.prologue_init()
         self.avatar_id = None  # the player
         path = os.environ.get("DRGATE_CONSOLE", "")
@@ -594,7 +596,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             self.weapons = props["Backpack_weaponData"]
             if not mission:
                 self.characters.ready(props)
-                props.update(self.bounties.props())
+                props.update(**self.bounties.props(), **self.fishing.props())
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),
@@ -638,6 +640,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.strikes.leave()
         self.football.leave()
         self.haven.leave()
+        self.fishing.leave()
         for uid in list(self.rewards.ground):
             self.rewards.remove(uid)
         if self.scripts:  # the client drops everything of the old place by itself
@@ -754,6 +757,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.strikes.arrive()
         self.football.arrive()
         self.haven.arrive()
+        self.fishing.arrive()
         self.quests.arrive()
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):
@@ -1335,8 +1339,8 @@ NPC_CHOICES = {
     "n2135": [(114, "Vendor_WEAPON")],  # Bazinet: Decrypt Engrams
     "n2138": [(63, "ActivityPanel_PVE_AzrimsPrey")],  # Morgran: Morgran's Prey
     "n2139": [(50, "ActivityPanel_PVE_DC_Total"), (56, "Vendor_DC")],  # Xur: Enter the Realm of the IX, Paraverse
-    "n2146": [(119, "Exchange_FISH"), (118, "ExchangeFishUI"), (155, "FishLevelUI"),
-              (156, "FishSkillUI")],  # Pandora-7: Fishing Supplies, Exchange Fish, Fishing Level, Fishing Ability
+    "n2146": [(184, "GachaUI"), (155, "FishLevelUI"), (156, "FishSkillUI"),
+              (161, "Exchange_FISH")],  # Pandora-7, as in a recording: the draws, Fishing Level, Fishing Ability, Fishing Supplies
     "n2177": [(122, "Vendor_TREASURE_BEACON")],  # Ata: Specialty Exchange
     "n2217": [(135, "Vendor_TROVE")],  # Donovan-17: Donovan's Exchange
     "n2333": [(77, "RenownReward1")],  # Shira: Your Reputation (Red Sea Rift)
@@ -1525,5 +1529,6 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.combat.tick(time.monotonic())
                     s.abilities.tick(time.monotonic())
                     s.bounties.tick(time.monotonic())
+                    s.fishing.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running
                     s.log(f"enemies: error {type(e).__name__}: {e}")

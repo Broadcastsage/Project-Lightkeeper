@@ -29,6 +29,7 @@ WALLET = "glimmer", "primaryCurrency", "secondaryCurrency"  # UConst.ItemClass.C
 TEAM_XP = "teamLevelExp"
 TRAINING = "trainingScore"  # New Light XP, for the Handbook
 REPUTATION = "bountyExp"  # for the bounties
+ROD = "fishRod"
 WEAPON, ARTIFACT, MOD = 30, 70, 100  # bags with records: the name in the database, the property, UConst.SendItemType
 RECORDS = {WEAPON: ("weapons", "weaponData", "bagWeapon", 2),
            ARTIFACT: ("artifacts", "artifactFragmentData", "bagArtifact", 3),
@@ -206,7 +207,7 @@ def dust(exp):
 def fits(item):
     """Whether there is a place for this item (Rewards.give)."""
     cls, bag, _ = items().get(item, (None, None, 0))
-    return bool(cls in (*WALLET, *WARDROBE, *DUEL, ORNAMENT, TEAM_XP, TRAINING) or bag in BAGS or bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
+    return bool(cls in (*WALLET, *WARDROBE, *DUEL, ORNAMENT, TEAM_XP, TRAINING, ROD) or bag in BAGS or bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
 
 
 def numbers(d):
@@ -307,6 +308,10 @@ class Rewards:
                     shown[BAG_OTHER][item] += number
                 elif cls == REPUTATION:
                     session.bounties.learn(number)
+                    shown[BAG_OTHER][item] += number
+                elif cls == ROD:
+                    for _ in range(number):
+                        session.fishing.add_rod(item)
                     shown[BAG_OTHER][item] += number
                 elif cls in WALLET or bag in BAGS:
                     shown[BAG_OTHER][item] += self.add(cls, bag, item, number, most)

@@ -17,7 +17,7 @@ import characters, draws, gate, handbook, quests, rewards
 
 # What the emulator does not run, or only a part of it, but the client has a screen for: it gets this back as it was. Names of
 # components, or of single properties. Nothing about other players is here.
-KEPT = set("""AIEmote Achievement Archive AttachmentProcess BlackMarketer Communication Destination DestinyCard Dress DungeonCrawl Emote Fish
+KEPT = set("""AIEmote Achievement Archive AttachmentProcess BlackMarketer Communication Destination DestinyCard Dress DungeonCrawl Emote
     Head Item MasterS4 PersonalInterface Plaque Prestige PrestigeRacing RealmStrike Role_starRoleList RoleStory SeasonS4 SeasonTreasury
     Seasonpass TeamLevel TowerDefenseOG Trove Tutorial WeaponCatalyst WeaponEnhance WeaponExoticResonance WeaponModule""".split())
 
@@ -75,6 +75,16 @@ def drawn(me):
     return state
 
 
+def fishing(me):
+    """What he has fished (Fishing.props, the other way round). Which rewards of his levels he has got is not said here: it comes as
+    a call, so they count as got."""
+    level, rods = me.get("Fish_level", 1), me.get("Fish_fishRods", {})
+    return {"rods": rods, "last": max(rods, default=0), "fish": me.get("Fish_hadFishes", {}), "level": level, "xp": me.get("Fish_exp", 0),
+            "claimed": list(range(1, level + 1)), "extra": [me.get("Fish_addLoopLevelCount", 0), me.get("Fish_hadGainLoopLevelCount", 0)],
+            "album": me.get("Fish_hadAcquireProgressIndex", 0), "abilities": sorted(me.get("Fish_activeSkills", {})),
+            "rod": me.get("Fish_curHoldingRodUID", 0), "bait": me.get("Fish_curFishBaitId", 0)}
+
+
 def avatar(me):
     """The character as the emulator saves it (GateDb)."""
     uid, roles, items = str(me["uid"]), me.get("Role_roleData", {}), dict(me.get("Currency_currencyData", {}))
@@ -96,7 +106,7 @@ def avatar(me):
         "equips": {role: {slot: gun for slot, gun in data.get("equips", {}).items() if slot in ("kinetic", "energy")} for role, data in roles.items()},
         "gone": [gun for role in roles for gun in gate.loadout(uid, int(role[1:]))["Backpack_weaponData"]],  # those he has are in the recording
         "guides": sorted(me.get("Guide_triggeredTutor", {})), "collected": sorted(me.get("Destination_offlineBoxRecord", {})),
-        "finished": me.get("Gameplay_finishGameplays", {}), "draws": drawn(me),
+        "finished": me.get("Gameplay_finishGameplays", {}), "draws": drawn(me), "fishing": fishing(me),
         "rewardCounts": {"lifeCounts": {control: [n, 0] for control, n in me.get("Reward_lifeCounts", {}).items()}},
         "handbook": {"level": level, "ready": waiting, "score": me.get("HandBook_trainingScore", 0),
                      "claimed": [t for t in targets if t not in waiting and t not in me.get("HandBook_listenTargets", {})]},
