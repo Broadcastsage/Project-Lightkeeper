@@ -12,7 +12,7 @@ only leaves out its own things, and the server's log says so.
 |---|---|---|
 | benches and chairs | `InteractDressEntity` (`FootBall`) | the choice 157, *Sit*. The server puts the player into `currentUseAvatarID`, and the client seats him (`dressID`). When he moves: `AvatarLeaveDress()`, and the server empties it |
 | arcade machines in the bar | `GameArcadeEntity` (`FootBall`) | `EnterGameArcade()`, then `currentUseAvatarID` as above, and the client starts its game. `LeaveGameArcade()` |
-| the bounty board | `InteractEntity` (`NewHaven_npcLayout`) | the choice 178 opens the screen `Bounty`. There are no bounties yet |
+| the bounty board | `InteractEntity` (`NewHaven_npcLayout`) | the choice 178 opens the screen `Bounty` ([bounties.md](bounties.md)) |
 | the archives | `InteractEntity` (`NewHaven_npcLayout`) | the choice 7 opens the films of the seasons (`DataTimelineUI`) |
 | a cat | `InteractDressPairEntity` (`Haven_collection`) | see below |
 | chickens | `HarmlessAnimal` (`FootBall`) | the client does it all |

@@ -53,6 +53,8 @@ Different from what the emulator sends, although the client understands both:
   order, and an ability is one message.
 - **Names of properties are numbers.** Field 8 of a `PropValue` is the place of the name in `UPropertyPath.Data`, from 1.
   In `area_create_entity` they are text.
+- **What kind a property is** is its `oper` in `area_create_entity`: 39 int, 40 float, 41 str, 42 list, 43 map. The client wants that
+  kind in every change (6 to 10), or it reports a `TypeError` and the property stays as it was.
 - **Lists.** With the path of a list: `oper` 12 empties it, 20 (int), 22 (str) and 26 (list) add an element, 25 removes the
   one at the index in the name, 29 (int) and 31 (str) replace it.
 - **Ammunition**: `Backpack_weaponData.<uid>.bulletNumMask` after every shot: the number of the shot `<< 10 |` the bullets

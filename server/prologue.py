@@ -584,7 +584,7 @@ class Prologue:
         if self.slot in self.ammo and (enemy := self.enemies.find(monster)):
             uid, weapon, *_ = self.ammo[self.slot]
             level = self.weapons.get(uid, {}).get("level", 1)
-            self.damage(monster, hit, *self.combat.strength(weapon, level, grenade, enemy.prefab_id, hit, share))
+            self.damage(monster, hit, *self.combat.strength(weapon, level, grenade, enemy.prefab_id, hit, share), how=weapon)
 
     def strike(self, start, direction, length, width, amount, most=None):
         """A blow the client leaves to the server: it hurts the enemies (the `most` nearest) that are less than
@@ -604,12 +604,15 @@ class Prologue:
         return (monster in self.fight[1:] and self.monsters.get(self.fight[0], 0) > 0 and
                 "guard" in self.story[self.step])
 
-    def damage(self, monster, hit, amount, weak=False):
+    def damage(self, monster, hit, amount, weak=False, how=None):
+        """how: the id of the weapon, or the number of the skill."""
         hp, enemy = self.monsters.get(monster, 0), self.enemies.find(monster)
         if hp <= 0 or enemy and enemy.immune or self.guarded(monster):
             return
         if enemy:
             self.strikes.dealt(enemy, min(hp, amount))
+            if not self.beginner:
+                self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)
         hp = self.monsters[monster] = max(0.0, hp - amount)
         self.set_props(monster, {"hp": hp})
         info = {KEY_HIT_POS: hit.get(KEY_HIT_POS), KEY_HIT_WEAK: weak, KEY_HIT_RATIO: 1.0, KEY_SOURCE_TYPE: 1,

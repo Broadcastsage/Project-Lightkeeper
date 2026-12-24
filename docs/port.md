@@ -561,7 +561,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       drops in `RewardDetail[rewardID]`. `dropID` is an item or the name of a list in `RewardDrop`, from which
       one is picked by `weight` at a time; `dropWeight` is how many (0.15: in 15 of 100 cases); `Rate` is a
       probability; of the drops with the same `Group` there is only one, by `Weight`. A drop can be for some
-      team levels (`levelS` to `levelE`) or reward levels (`rankRange`; `RoleTeamLevelData.rewardLevel`), and
+      reward levels (`rankRange`, or `levelS` to `levelE`; a team level has its own in `RoleTeamLevelData.rewardLevel`), and
       `LV` is the gear level. `RewardDetail["Mission_M2"]` is just what the recording in docs/prologue.md
       shows. `RewardControlData` has the limits: 10 chests a day in Jiangshi and 20 in the Red Sea. The
       client counts along in `Reward_dailyCounts` {controlId: times}, and removes all chests at the limit.

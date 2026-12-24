@@ -29,6 +29,7 @@ TABLES = {  # what the emulator has them for
                'ArtifactAttrLaunchData WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData',
     'quests': 'TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData taskData_10001 taskData_10002',
     'strikes': 'ActivityRuleData GameplayRewardData',
+    'bounties': 'BountyTypeData BountyTaskData BountyCondStringData BountyWeekRewardData BountySeasonRewardData',
     'recordings (tools/recording.py)': 'UPropertyPath',
 }
 LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformData',  # only livetable.py finds these

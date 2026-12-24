@@ -34,6 +34,7 @@ import math
 from compression import zstd
 
 import abilities
+import bounties
 import characters
 import combat
 import draws
@@ -252,7 +253,8 @@ def now_ms():
     return int(time.monotonic() * 1000) & 0xFFFFFFFF
 
 
-class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes.Handlers, football.Handlers, haven.Handlers):
+class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes.Handlers, football.Handlers, haven.Handlers,
+                  bounties.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -288,6 +290,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.strikes = strikes.Strikes(self)
         self.football = football.Football(self)
         self.haven = haven.Haven(self)
+        self.bounties = bounties.Bounties(self)
         self.prologue_init()
         self.avatar_id = None  # the player
         path = os.environ.get("DRGATE_CONSOLE", "")
@@ -591,6 +594,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             self.weapons = props["Backpack_weaponData"]
             if not mission:
                 self.characters.ready(props)
+                props.update(self.bounties.props())
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),
@@ -1087,9 +1091,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             item = pb_field(1, oper) + item[2:]
         self.call("update_aoi_props", pb_field(1, self.guids[eid]) + pb_field(3, item))
 
-    def list_append(self, eid, name, number):
-        """A number more in a list property. Its listeners run only for a change like this one, not when it is replaced."""
-        self.set_attr(eid, [name, 0], number, LIST_APPEND)
+    def list_append(self, eid, name, value):
+        """A number or a text more in a list property. Its listeners run only for a change like this one, not when it is replaced."""
+        self.set_attr(eid, [name, 0], value, LIST_APPEND + (2 if isinstance(value, str) else 0))
 
     def list_pop(self, eid, name, index):
         self.set_attr(eid, [name, index], index, LIST_POP)
@@ -1520,5 +1524,6 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.strikes.tick(time.monotonic())
                     s.combat.tick(time.monotonic())
                     s.abilities.tick(time.monotonic())
+                    s.bounties.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running
                     s.log(f"enemies: error {type(e).__name__}: {e}")

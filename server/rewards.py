@@ -28,6 +28,7 @@ BAGS = {20: "bagCurrency", 40: "bagGrowMaterial", 50: "bagConsumeItem", 80: "bag
 WALLET = "glimmer", "primaryCurrency", "secondaryCurrency"  # UConst.ItemClass.CURRENCY_ITEM: Glimmer, Lumia Leaf, Silver
 TEAM_XP = "teamLevelExp"
 TRAINING = "trainingScore"  # New Light XP, for the Handbook
+REPUTATION = "bountyExp"  # for the bounties
 WEAPON, ARTIFACT, MOD = 30, 70, 100  # bags with records: the name in the database, the property, UConst.SendItemType
 RECORDS = {WEAPON: ("weapons", "weaponData", "bagWeapon", 2),
            ARTIFACT: ("artifacts", "artifactFragmentData", "bagArtifact", 3),
@@ -104,9 +105,8 @@ def roll(reward, level):
     rank = reward_level(level)
     drops, groups = [], collections.defaultdict(list)
     for drop in entry("RewardDetail", reward).values():
-        low, high = drop.get("rankRange", (rank, rank))
-        if (drop.get("deprecated") or "dropID" not in drop or not low <= rank <= high
-                or not drop.get("levelS", level) <= level <= drop.get("levelE", level)):
+        low, high = drop.get("rankRange") or (drop.get("levelS", rank), drop.get("levelE", rank))  # as RewardManager does it
+        if drop.get("deprecated") or "dropID" not in drop or not low <= rank <= high:
             continue
         if "Group" in drop:
             groups[drop["Group"]].append(drop)
@@ -304,6 +304,9 @@ class Rewards:
                     shown[BAG_OTHER][item] += number
                 elif cls == TRAINING:
                     session.handbook.learn(number)
+                    shown[BAG_OTHER][item] += number
+                elif cls == REPUTATION:
+                    session.bounties.learn(number)
                     shown[BAG_OTHER][item] += number
                 elif cls in WALLET or bag in BAGS:
                     shown[BAG_OTHER][item] += self.add(cls, bag, item, number, most)
