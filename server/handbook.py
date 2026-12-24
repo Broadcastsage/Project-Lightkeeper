@@ -54,6 +54,11 @@ def grown(session, c):
     return sum(levels[place] - 1 for levels in session.relics.levels.values() for place in places)
 
 
+def dressed(session, c):
+    """How many characters wear so many artifacts of this gear level."""
+    return roles(session, lambda role, _: sum(a["level"] >= c.get("equipLv", 0) for a in session.artifacts.worn(role)) >= c.get("needModuleNum", 1))
+
+
 def roles(session, enough):
     """How many characters it is true for."""
     return sum(enough(role, levels) for role, levels in session.relics.levels.items())
@@ -63,6 +68,7 @@ COUNTED = {"TaskStepSuccess": lambda session, c: step_done(session, c["taskID"],
            "EquipCondWeaponNum": lambda session, c: weapons_worn(session, c.get("equipLv", 0), c.get("equipQuality", 0), c.get("roleID")),
            "TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1),
            "SkillLevelUp": grown,
+           "EquipCondArtifactRoleNum": dressed,
            "SkillLevelRoleNum": lambda session, c: roles(session, lambda role, levels: max(levels[place] for place in relics.GROWING) >= c["skillLevel"]),
            "UnlockSpecialRoleNum": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.TRAITS) >= c["specialNum"]),
            "UnlockReliquaryPassiveSkill2": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.MASTERY) > 0),

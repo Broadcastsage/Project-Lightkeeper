@@ -34,6 +34,7 @@ import math
 from compression import zstd
 
 import abilities
+import artifacts
 import bounties
 import characters
 import combat
@@ -257,7 +258,7 @@ def now_ms():
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes.Handlers, football.Handlers, haven.Handlers,
-                  bounties.Handlers, fishing.Handlers, sparrow.Handlers, relics.Handlers):
+                  bounties.Handlers, fishing.Handlers, sparrow.Handlers, relics.Handlers, artifacts.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -297,6 +298,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.fishing = fishing.Fishing(self)
         self.sparrow = sparrow.Sparrow(self)
         self.relics = relics.Relics(self)
+        self.artifacts = artifacts.Artifacts(self)
         self.prologue_init()
         self.avatar_id = None  # the player
         path = os.environ.get("DRGATE_CONSOLE", "")
@@ -595,14 +597,14 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
                              Backpack_weaponData=found["Backpack_weaponData"])
                 if avatar.get("prologue_step"):
                     props["AvatarLogin_isM1VideoEnd"] = True  # not the narrated intro again
-            props.update(self.rewards.props(props), **self.combat.props(role), **self.shops.props(), **self.draws.props(), **self.quests.props(),
+            props.update(self.rewards.props(props), **self.combat.props(), **self.shops.props(), **self.draws.props(), **self.quests.props(),
                          **self.handbook.props())
             eid = base64.b64encode(object_id())
             props.update(strikes.team(eid.decode(), avatar, role))
             self.weapons = props["Backpack_weaponData"]
             if not mission:
                 self.characters.ready(props)
-                props.update(**self.bounties.props(), **self.fishing.props(), **self.relics.props(props))
+                props.update(**self.bounties.props(), **self.fishing.props(), **self.relics.props(props), **self.artifacts.login())
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),
