@@ -27,6 +27,7 @@ import gate
 BAGS = {20: "bagCurrency", 40: "bagGrowMaterial", 50: "bagConsumeItem", 80: "bagPropTask", 110: "bagSticker", 120: "bagRoleFragment"}  # UConst.BackpackStruct
 WALLET = "glimmer", "primaryCurrency", "secondaryCurrency"  # UConst.ItemClass.CURRENCY_ITEM: Glimmer, Lumia Leaf, Silver
 TEAM_XP = "teamLevelExp"
+TRAINING = "trainingScore"  # New Light XP, for the Handbook
 WEAPON, ARTIFACT, MOD = 30, 70, 100  # bags with records: the name in the database, the property, UConst.SendItemType
 RECORDS = {WEAPON: ("weapons", "weaponData", "bagWeapon", 2),
            ARTIFACT: ("artifacts", "artifactFragmentData", "bagArtifact", 3),
@@ -205,7 +206,7 @@ def dust(exp):
 def fits(item):
     """Whether there is a place for this item (Rewards.give)."""
     cls, bag, _ = items().get(item, (None, None, 0))
-    return bool(cls in (*WALLET, *WARDROBE, *DUEL, ORNAMENT, TEAM_XP) or bag in BAGS or bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
+    return bool(cls in (*WALLET, *WARDROBE, *DUEL, ORNAMENT, TEAM_XP, TRAINING) or bag in BAGS or bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
 
 
 def numbers(d):
@@ -300,6 +301,9 @@ class Rewards:
                     shown[RECORDS[bag][3]] += filter(None, [self.add_record(bag, item, gear) for _ in range(number)])
                 elif cls == TEAM_XP:
                     self.team_xp(number)
+                    shown[BAG_OTHER][item] += number
+                elif cls == TRAINING:
+                    session.handbook.learn(number)
                     shown[BAG_OTHER][item] += number
                 elif cls in WALLET or bag in BAGS:
                     shown[BAG_OTHER][item] += self.add(cls, bag, item, number, most)
@@ -530,3 +534,5 @@ class Rewards:
                                                         "Reward_rewardLevel": reward_level(level)})
         if more:
             self.session.set_props(self.session.avatar_id, self.session.combat.props())
+            self.session.handbook.check()
+            self.session.quests.grown()

@@ -7,13 +7,19 @@ import math
 
 import combat
 import gate
+import handbook
 
-FIRST = 10001  # The City of Light, the quest after the prologue
+STORY = FIRST, *_ = 10001, 10002  # The City of Light, the quest after the prologue; A Great Expedition
 ACCEPTED = 2  # UConst.TaskAcceptStatus
 TASK_DIALOG, FROM_TASK = 1, 2  # UConst.InteractUIChoiceEnum, DialogFromEnum
 MISSIONS = {"M2": 601901}  # the screen of a mission (jumpToPanelID) -> DungeonData key
 NEAR = 4.0  # metres; ours
+TALK_AFTER = 1.0  # seconds until a conversation that begins by itself, after the one before; ours
 END_SUCCESS = 0  # EndTaskNodeFromServer: the step ends with its message on the screen
+# Who stands where once a step is done: quest -> [(idx of the step, keys in NpcEtsExportData)]. The level script moves them with
+# its switches (ets_switch), which the client's copy names but does not explain; the places are those of the recording.
+SCENES = {10002: [(1, ("rio2KyCUv8iYTQxSca3UGM", "YxqDibh7Q2B35W99PWvd66"))]}  # Radegast and Kevarrh, inside the Archives
+LEVEL = 1  # UConst.AchievementType: a TaskNewbie waits for a chapter of the Handbook; the other kind for a team level
 SILENT = "TaskActivate", "TaskDelay"  # steps that are the server's own: nothing for the player to do
 
 
@@ -64,6 +70,8 @@ class Quests:
     # ---- the state the client has of a quest ----
     def custom(self, quest):
         param, count = self.node(quest)["Param"], self.active()[str(quest)].get("count", 0)
+        if self.node(quest)["Type"] == "TaskNewbie":
+            return {"TaskNewbie_value": self.newbie(param)}
         if "targetID" not in param:
             return {}
         done = count >= listener(param["targetID"]).get("targetValue", 1)
@@ -75,17 +83,31 @@ class Quests:
         return {"taskID": quest, "taskAcceptStatus": ACCEPTED, "firstShow": True, "finishIdxs": saved["done"],
                 "nodeMap": {saved["node"]: {"nodeID": saved["node"], "customData": self.custom(quest)}}}
 
+    def newbie(self, param):
+        """How far the player is with a TaskNewbie, which wants param["num"] of it."""
+        return self.session.handbook.level() if param["achievementType"] == LEVEL else self.session.avatar.get("teamLevel", 1)
+
     # ---- the course of a quest ----
     def prepare(self):
         """Before the characters of a place are created: a new player gets the first quest. Its people must be known by then
         (doubles)."""
         self.people = {}
         self.fresh = set()  # quests to be announced
-        if not self.session.dungeon and not self.active() and str(FIRST) not in self.session.avatar.get("questsDone", {}):
+        if self.session.dungeon:
+            return
+        done = self.session.avatar.get("questsDone", {})
+        if not self.active() and str(FIRST) not in done:
             self.take(FIRST)
+        for quest in [int(q) for finished in done if script(int(finished)) for q in script(int(finished))["TaskData"].get("postTask", [])]:
+            if script(quest) and str(quest) not in {**self.active(), **done}:  # there was no script for it when it should have begun
+                self.take(quest)
 
     def arrive(self):
         """The player is in another place, or has logged in."""
+        for dialog in self.talks:  # a conversation that the player left by travelling: it begins again
+            self.session.set_attr(self.session.avatar_id, ["Dialog_dialogData", dialog], None)
+        self.talks.clear()
+        self.session.handbook.check()
         if self.session.dungeon:
             return
         for quest in map(int, list(self.active())):
@@ -131,6 +153,9 @@ class Quests:
         saved, node = self.active()[str(quest)], self.node(quest)
         if "idx" in node["Param"]:
             saved["done"].append(node["Param"]["idx"])
+        if any(name.startswith(handbook.UNLOCK) for name in node["Param"].get("ex_unLockNewFuncs", [])):
+            self.session.handbook.open()
+        self.session.handbook.check()
         following = node["Output"]["__out__"]
         if len(following) > 1:
             self.session.log(f"quest {quest}: {saved['node']} goes on in {len(following)} ways, only the first is followed")
@@ -140,6 +165,8 @@ class Quests:
     def start(self, quest, first=False, recover=False):
         """The client gets the step the quest is at."""
         session, saved, node = self.session, self.active()[str(quest)], self.node(quest)
+        if node["Param"].get("achievementType") == LEVEL:  # a player who was at this step before there was a Handbook
+            session.handbook.open()
         session.set_attr(session.avatar_id, ["Task_taskData", quest], self.record(quest))
         if quest not in self.told and not session.avatar.get("topTask"):
             session.avatar["topTask"] = quest
@@ -154,6 +181,29 @@ class Quests:
         self.offer()
         if node["Type"] == "TaskTeleport":
             self.travel(quest, node)
+        elif node["Type"] == "TaskTalk" and node["Param"].get("skipNpc"):  # nobody to walk up to: it follows by itself
+            self.session.later(TALK_AFTER, self.session.step, functools.partial(self.speak, quest, saved["node"]))
+        elif node["Type"] == "TaskNewbie":
+            self.train(quest, node)
+
+    def train(self, quest, node):
+        """The quest waits until the player has got further in the Handbook, or has a higher team level."""
+        param, book = node["Param"], self.session.handbook
+        if param["achievementType"] == LEVEL and not handbook.chapters():
+            self.session.log(f"quest {quest}: no runtime/tables/HandBookChapterData.json, it goes on without the Handbook (docs/quests.md)")
+        elif self.newbie(param) < param["num"]:
+            if param["achievementType"] == LEVEL:
+                book.show_season(False)
+            return
+        book.show_season(True)
+        self.finish(quest, self.active()[str(quest)]["node"])
+
+    def grown(self):
+        """The player has reached the next chapter of the Handbook, or another team level."""
+        for quest in map(int, list(self.active())):
+            if quest in self.told and script(quest) and self.node(quest)["Type"] == "TaskNewbie":
+                self.session.set_attr(self.session.avatar_id, ["Task_taskData", quest], self.record(quest))
+                self.train(quest, self.node(quest))
 
     def finish(self, quest, node_id):
         """The player has done a step."""
@@ -163,6 +213,7 @@ class Quests:
         param = self.node(quest)["Param"]
         self.leave_node(quest)
         self.pass_over(quest)
+        self.show_people(quest)
         self.call("Task.EndTaskNodeFromServer", quest, node_id, END_SUCCESS)
         if param.get("reward"):
             self.session.rewards.give(*param["reward"])
@@ -180,9 +231,12 @@ class Quests:
         session.set_attr(session.avatar_id, ["Task_finishedTaskRecord", quest], {"taskID": quest})
         if quest in self.told:  # deleting what is not there is an error for the client
             session.set_attr(session.avatar_id, ["Task_taskData", quest], None)
+        self.call("Task.TaskSuccess", quest)  # its line leaves the screen; the next quest would only replace it
         session.log(f"quest {quest}: finished")
         for following in script(quest)["TaskData"].get("postTask", []):
             self.accept(int(following))
+        if not session.avatar.get("topTask"):  # nothing follows
+            session.set_props(session.avatar_id, {"Task_topTask": 0})
 
     def props(self):
         """What the client has to know from the login on."""
@@ -190,18 +244,28 @@ class Quests:
 
     # ---- people ----
     def cast(self, quest):
-        """Who the player talks to in this quest: his key in the level script, for the map he is in."""
-        return {key for node in script(quest)["NodeData"].values() if place_of(node) == self.session.spaceno
-                for key in node["Param"].get("npc", {}).get("entity", [])}
+        """Who the player meets at this point of the quest: keys in the level script, for the map he is in."""
+        nodes = [node for node in script(quest)["NodeData"].values() if place_of(node) == self.session.spaceno]
+        for idx, keys in reversed(SCENES.get(quest, [])):
+            if idx in self.active()[str(quest)]["done"]:
+                return set(keys) if nodes else set()
+        return {key for node in nodes for key in node["Param"].get("npc", {}).get("entity", [])}
 
     def doubles(self):
         """Characters that are somewhere else because of a quest (NpcPrefab keys): not in their usual place as well."""
         people = characters()
-        return {people[key]["prefabID"] for quest in self.active() if script(int(quest)) for key in self.cast(int(quest)) if key in people}
+        keys = {key for quest in map(int, self.active()) if script(quest) for key in self.cast(quest).union(
+            *(later for _, later in SCENES.get(quest, []) if self.cast(quest)))}
+        return {people[key]["prefabID"] for key in keys if key in people}
 
     def show_people(self, quest):
-        people = characters()
-        for key in self.cast(quest) & set(people) - set(self.people.values()):
+        people, cast = characters(), self.cast(quest)
+        gone = {key for _, keys in SCENES.get(quest, []) for key in keys} | {
+            key for node in script(quest)["NodeData"].values() for key in node["Param"].get("npc", {}).get("entity", [])}
+        for eid in [eid for eid, key in self.people.items() if key in gone - cast]:
+            del self.people[eid]
+            self.session.remove_entity(eid)
+        for key in cast & set(people) - set(self.people.values()):
             if eid := self.session.create_character(people[key], quest=True):
                 self.people[eid] = key
 
@@ -240,11 +304,21 @@ class Quests:
         """The player has chosen to talk about a quest. A conversation begins when it appears in Dialog_dialogData
         (DialogComponent._OnDialogDictSet)."""
         for choice in self.choices(who):
-            if choice["id"] == dialog and dialog not in self.talks:
-                self.talks.add(dialog)
-                self.session.set_attr(self.session.avatar_id, ["Dialog_dialogData", dialog],
-                                      {"id": dialog, "fromType": FROM_TASK, "taskID": choice["taskID"],
-                                       "taskNodeID": choice["taskNodeID"], "entityID": who.decode()})
+            if choice["id"] == dialog:
+                self.begin(dialog, choice["taskID"], choice["taskNodeID"], who)
+
+    def begin(self, dialog, quest, node_id, who):
+        if dialog not in self.talks:
+            self.talks.add(dialog)
+            self.session.set_attr(self.session.avatar_id, ["Dialog_dialogData", dialog],
+                                  {"id": dialog, "fromType": FROM_TASK, "taskID": quest, "taskNodeID": node_id, "entityID": who.decode()})
+
+    def speak(self, quest, node_id):
+        """A conversation that nobody has to be asked for (skipNpc), if the player is still at that step."""
+        if self.active().get(str(quest), {}).get("node") == node_id:
+            there = {key: eid for eid, key in self.people.items()}
+            who = next((there[key] for _, keys in SCENES.get(quest, []) for key in keys if key in there), self.session.avatar_id)
+            self.begin(self.node(quest)["Param"]["dialogID"], quest, node_id, who)
 
     def talked(self, dialog):
         """The conversation is over."""

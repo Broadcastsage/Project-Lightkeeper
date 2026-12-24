@@ -38,6 +38,7 @@ import characters
 import combat
 import draws
 import enemies
+import handbook
 import mpack
 import prologue
 import quests
@@ -247,7 +248,7 @@ def now_ms():
     return int(time.monotonic() * 1000) & 0xFFFFFFFF
 
 
-class GateSession(prologue.Prologue, quests.Handlers):
+class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -278,6 +279,7 @@ class GateSession(prologue.Prologue, quests.Handlers):
         self.shops = shops.Shops(self)
         self.draws = draws.Draws(self)
         self.quests = quests.Quests(self)
+        self.handbook = handbook.Handbook(self)
         self.prologue_init()
         self.avatar_id = None  # the player
         path = os.environ.get("DRGATE_CONSOLE", "")
@@ -557,7 +559,7 @@ class GateSession(prologue.Prologue, quests.Handlers):
                      "Guide_likeGuideInfo": {"triggerCnt": 1000},  # never ask for a review in the app store
                      # The activities (FunOpenData "Gameplay") are open. Elsewhere a missing state means open
                      # too, but not in ActivityMainUIProxy. The rewards they preview (RewardDetail) begin at 1.
-                     "FunctionOpen_funStateDict": {2015: 0}, "Reward_rewardLevel": 1,
+                     "FunctionOpen_funStateDict": {2015: 0, **self.handbook.functions()}, "Reward_rewardLevel": 1,
                      # the butterflies the player has touched
                      "Destination_offlineBoxRecord": dict.fromkeys(avatar.get("collected", []), 1)}
             props["AvatarLogin_step"] = step
@@ -570,7 +572,8 @@ class GateSession(prologue.Prologue, quests.Handlers):
                              Backpack_weaponData=found["Backpack_weaponData"])
                 if avatar.get("prologue_step"):
                     props["AvatarLogin_isM1VideoEnd"] = True  # not the narrated intro again
-            props.update(self.rewards.props(props), **self.combat.props(role), **self.shops.props(), **self.draws.props(), **self.quests.props())
+            props.update(self.rewards.props(props), **self.combat.props(role), **self.shops.props(), **self.draws.props(), **self.quests.props(),
+                         **self.handbook.props())
             self.weapons = props["Backpack_weaponData"]
             if not mission:
                 self.characters.ready(props)
@@ -646,7 +649,7 @@ class GateSession(prologue.Prologue, quests.Handlers):
         if prefab is None:
             return None
         x, y, z = npc["position"]
-        yaw = NPC_YAW.get(npc["prefabID"])
+        yaw = NPC_YAW.get(npc["entityKey"], NPC_YAW.get(npc["prefabID"]))
         if yaw is None:  # towards the nearest pin
             pins = [p["Position"] for p in places.values() if p.get("transportSpace") == self.spaceno]
             to = min(pins, key=lambda p: math.dist((x, z), (p[0], p[2])), default=(x, y, z + 1))
@@ -911,6 +914,7 @@ class GateSession(prologue.Prologue, quests.Handlers):
                 elif kind == "reload":  # this file, prologue.py or quests.py has changed: go on with the new code
                     importlib.reload(sys.modules["unsheathed"])
                     importlib.reload(prologue)
+                    self.handbook.__class__ = importlib.reload(handbook).Handbook
                     self.quests.__class__ = importlib.reload(quests).Quests
                     module = sys.modules[type(self).__module__]
                     keep = {k: getattr(module, k) for k in ("LOGF", "LOGIN_KEY")}
@@ -1034,6 +1038,13 @@ class GateSession(prologue.Prologue, quests.Handlers):
             item = pb_field(1, oper) + item[2:]
         self.call("update_aoi_props", pb_field(1, self.guids[eid]) + pb_field(3, item))
 
+    def list_append(self, eid, name, number):
+        """A number more in a list property. Its listeners run only for a change like this one, not when it is replaced."""
+        self.set_attr(eid, [name, 0], number, LIST_APPEND)
+
+    def list_pop(self, eid, name, index):
+        self.set_attr(eid, [name, index], index, LIST_POP)
+
     def set_map(self, eid, name, value):
         """Replace a map property. The client runs the callbacks of the map itself (on_modify, such as
         PlayerAvatar._OnChangeJoinEtsData) only when one entry changes, so the last one follows on its own."""
@@ -1097,6 +1108,9 @@ PROP_LIST, PROP_DICT = 44, 45  # PropItem.oper values the client converts to lis
 # 6 int, 7 float, 8 str (an int sent with 8 arrives as str), 9 area_list, 10 area_map.
 # With PropItem.path (the name of a map property) they set one entry of the map, 4 deletes it, and 3 empties the map.
 PROP_INT, PROP_FLOAT, PROP_STR, PROP_ALIST, PROP_AMAP, PROP_DELETE = 6, 7, 8, 9, 10, 4
+# The same for a list property (switch at libGame.so+0x3012ff6, table +0x1870704): 12 empties it, 14-18 insert an element
+# (int, float, str, list, map), 20-24 append one, 25 takes one out, 26 extends it, 27 assigns it, 29-33 replace an element.
+LIST_APPEND, LIST_POP = 20, 25
 
 
 def prop_read(b):
@@ -1228,7 +1242,9 @@ NPC_YAW = {"n2050": -172, "n2060": 176, "n2070": 143, "n2100": -175, "n2120": -4
            "NPC_Kris": 2, "n2110": 160, "n2333": -160, "n2372": -67, "n2373": -50, "n2374": -51, "n2375": 45,
            "n2376": 180,  # Red Sea Rift
            "n2080": -170, "n2090": -92, "n2169": 140, "n2170": 108, "n2171": -70, "n2172": 79, "n2173": -36,
-           "n2174": 152, "n2175": -6, "n2176": 163, "n2177": 144, "n2194": 135}  # Jiangshi
+           "n2174": 152, "n2175": -6, "n2176": 163, "n2177": 144, "n2194": 135,  # Jiangshi
+           # "A Great Expedition" (PQ-C0-02, by entityKey): Radegast at the door and inside, Kevarrh
+           "MpTY2VrWJfMdyoW6pB5FuR": 145, "rio2KyCUv8iYTQxSca3UGM": 171, "YxqDibh7Q2B35W99PWvd66": -18}
 
 # The names of a character's own animations begin with this (AnimActOnFace, NPCItem; mostly the name of the
 # skeleton in BaseModel). The others stand as NpcPrefab says.

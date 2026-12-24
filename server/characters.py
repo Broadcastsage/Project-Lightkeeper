@@ -108,3 +108,4 @@ class Characters:
             session.entity_call("Role.SwitchRoleEquip", other, slot, uid if mine == old else old, mine, eid=me)
         gate.DB.save()
         session.quests.event("ChangeEquip", itemID=rewards.item_of("weapons", session.weapons[uid]))
+        session.handbook.check()
