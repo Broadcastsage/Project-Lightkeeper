@@ -6,7 +6,12 @@ import heapq
 import math
 
 STEP = 2.0  # metres: more than that from one square to the next is a wall or an abyss
-LEDGE, SLOPE = 3.0, 0.25  # who stands higher up than that (metres, or a part of the distance) does not just walk down
+LEDGE, SLOPE = 3.0, 0.1  # who stands higher up than that (metres, or a part of the distance) does not just walk down
+
+
+def level(a, b):
+    """Whether one can walk straight from a to b, if there is no wall. If not, one of them stands on a balcony or the like."""
+    return abs(a[1] - b[1]) < max(LEDGE, math.dist(a, b) * SLOPE)
 
 
 class Ground:

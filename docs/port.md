@@ -579,7 +579,9 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       With `targetID` (the player's entity id) and `faceType` 1 it looks and aims at the player, with
       `faceType` 0 in the direction `focusDir`. The upper body turns by 90 degrees at most; `yawAngle` turns
       the whole body at once. The client does the seeing: `Perception.UpdateCandidateDataPacked(player id,
-      flags)` from the enemy, 4 = in sight, 2 = close and in front, 1 = the player is invisible.
+      flags)` from the enemy, 4 = in sight, 2 = close and in front, 1 = the player is invisible. It only does so
+      when that changes. A player farther away than `visualAreaRadius` (70 m for most) is dropped without a
+      message (`NonPlayerPerceptionComponent.OnPopCandidate`), so the server has to forget him there by itself.
       An entity leaves the place with `update_aoi_guid` (`AoiGuid`, remove = field 5) or `destroy_entity`
       (`EntityInfo`, id = field 3).
     - **Where the enemies stand** is in the level scripts of a place, which no table of the client has. They
@@ -632,8 +634,10 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       of a strike, because the prefab only names it (`AI`): a soldier walks two to six metres now and then and comes
       closer until he is 10 to 25 metres away, a sniper only steps aside, who has just a blade runs to the player,
       everybody strikes when the player is near enough. When they do not see him any more, they go to where he was,
-      and later back to their posts. Who stands on a ledge more than three metres above him stays there. Not there
-      yet: cover, grenades.
+      and later back to their posts. Nobody goes more than 40 m from there. Straight to the player they only go when
+      he is less than three metres (or a tenth of the distance) higher or lower. Otherwise they need a way that we
+      know, or they would walk down from a balcony through the air. Those that fly may do that. Not there yet:
+      cover, grenades.
       The client loads the data of a shot with the first enemy that has it, and that of a blow when an enemy strikes.
       `DRGATE_LEVELS=1` gets it to load all of them, after the level scripts.
     - **What the enemies leave behind** (`Rewards.leave`) is in `CombatSceneData[place].rewardDrop`, with a

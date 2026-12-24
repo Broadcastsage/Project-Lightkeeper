@@ -55,6 +55,7 @@ SOLDIER, SNIPER = (10.0, 25.0), (15.0, 60.0)  # metres from the player, at least
 CLOSE = 2.0  # metres: nobody walks closer to the player
 LEASH = 40.0  # metres: so far an enemy goes from its post
 LOST = 1.5  # seconds without seeing the player until it goes to where he was
+FLYERS = "Shank", "Servitor", "Harpy", "Wizard"  # in the names of the prefabs, the tables do not say it
 LAG = 0.5  # seconds: so old can be what the client says about what an enemy sees
 
 
@@ -75,6 +76,8 @@ class Enemy:
     def __init__(self, eid, prefab_id, pos, yaw, fight):
         self.eid, self.prefab_id, self.pos, self.yaw = eid, prefab_id, pos, yaw
         self.perception = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Perception", {})
+        self.sight = self.perception.get("visualAreaRadius", 30.0)  # metres: it does not see any farther
+        self.flies = any(kind in prefab_id for kind in FLYERS)
         self.gun = combat.gun(prefab_id, fight.scene, fight.level)
         self.blows = combat.blows(prefab_id, fight.scene, fight.level)
         self.shot = self.shots = 0  # of a burst
@@ -86,8 +89,14 @@ class Enemy:
         self.seeks = False  # it goes to where the player was
         self.post = None  # where it is walking to from a door
         self.wait = math.inf  # when it goes on; it cannot walk before the client has asked for its states
-        self.sees, self.turning = 0, False
+        self.sees, self.turning = 0, False  # sees: what the client has said (PackedCandidateData)
         self.seen = self.lost = 0.0  # since when it sees the player, or does not see him any more
+        self.sure = 0.0  # from when on that is right again, after the player was somewhere else at once
+
+    @property
+    def in_sight(self):
+        """Whether it sees the player."""
+        return bool(self.sees & IN_SIGHT) and time.monotonic() > self.sure
 
     def notices(self, player):
         """Seconds until it is sure to have seen the player, as in NonPlayerPerceptionComponent.UpdateCandidateData."""
@@ -275,6 +284,8 @@ class Enemies:
         player, now, moved = self.session.position, time.monotonic(), []
         if player is None:
             return
+        if not self.session.arrived:
+            self.lose(now)
         if self.scripts and now - self.since > 10:  # before, a change of joinEtsData throws them out again
             self.load_level()
         for e in self.shown:
@@ -296,7 +307,12 @@ class Enemies:
             elif not here and away < NEAR and now > group.back and (away > UNSEEN or not group.back):
                 self.create(group)
             alive = [e for e in group.members if self.session.monsters[e.eid] > 0]
-            seen = [e.notices(player) for e in alive if e.sees & IN_SIGHT and not self.session.combat.dead]
+            for e in alive:
+                # The client forgets a player who is farther away than an enemy sees, and does not say so. The 10 metres are
+                # for a player who comes: he must not be there for the client already, and not yet for us
+                if e.sees and math.dist(e.pos, player) > e.sight + 10:
+                    self.look(e, 0)
+            seen = [e.notices(player) for e in alive if e.in_sight and not self.session.combat.dead]
             hidden = hidden and not seen and away > UNSEEN / 2
             if seen:
                 group.spot = player
@@ -326,6 +342,16 @@ class Enemies:
         if moved:
             self.session.call("update_aoi_info", b"".join(gate.pb_field(1, info) for info in moved), quiet=True)
 
+    def lose(self, now):
+        """The player is on his way to another spot, or back from the dead: nobody follows him there. What the client has said
+        about who sees him is old for a moment."""
+        self.trail.clear()
+        for group in self.groups:
+            for e in group.members:
+                e.sure = now + 2 * LAG
+                if group.alert and e.way and not e.post:
+                    self.stop(e, True)
+
     def learn(self, player, now):
         """Where one can walk (ground.py)."""
         if self.trail and self.session.landed and math.dist(self.trail[-1], player) < 3:  # more is a teleport
@@ -333,13 +359,12 @@ class Enemies:
         self.trail.append(player)
         then = self.trail[0]
         for e in (e for group in self.groups if group.alert for e in group.members):
-            if e.sees & IN_SIGHT and now - e.seen > 2 * LAG and random.random() < STEP / LAG:
-                if abs(e.pos[1] - then[1]) < max(ground.LEDGE, math.dist(e.pos, then) * ground.SLOPE):
-                    self.ground.learn(e.pos, then, 1)
+            if e.in_sight and now - e.seen > 2 * LAG and random.random() < STEP / LAG and ground.level(e.pos, then):
+                self.ground.learn(e.pos, then, 1)
 
     def fight(self, enemy, group, player, now):
         """What an enemy does when its group has seen the player."""
-        sees, away = enemy.sees & IN_SIGHT, math.dist(enemy.pos, player)
+        sees, away = enemy.in_sight, math.dist(enemy.pos, player)
         if enemy.strike or enemy.post or self.session.combat.dead:
             return
         skill = sees and self.session.combat.blow(enemy, away, now)
@@ -359,16 +384,21 @@ class Enemies:
                 enemy.away, enemy.seeks = True, not sees
                 self.walk(enemy, *way)
 
+    def towards(self, enemy, player):
+        """The way to a player that an enemy sees: straight ahead. Down from a balcony, or up there, only one that we know."""
+        return [player] if enemy.flies or ground.level(enemy.pos, player) else self.ground.way(enemy.pos, player)
+
     def charge(self, enemy, group, player, sees):
-        """The way of an enemy that only strikes: straight to the player."""
-        way = [player] if sees else self.ground.way(enemy.pos, group.spot)
-        return way and math.dist(enemy.pos, way[-1]) > combat.REACH and (shorter([enemy.pos, *way], -CLOSE), RUN)
+        """The way of an enemy that only strikes: to the player."""
+        way = self.towards(enemy, player) if sees else self.ground.way(enemy.pos, group.spot)
+        if way and math.dist(enemy.pos, way[-1]) > combat.REACH and self.allowed(enemy, way[-1]):
+            return shorter([enemy.pos, *way], -CLOSE), RUN
 
     def better(self, enemy, group, player, sees, now):
         """The way to a better place for an enemy with a gun, and whether it runs there."""
         away, (least, most) = math.dist(enemy.pos, player), SNIPER if enemy.gun.snipes else SOLDIER
         if not sees or away > most + STEPS[1]:
-            way = [player] if sees else self.ground.way(enemy.pos, group.spot) if now - enemy.lost > LOST else None
+            way = self.towards(enemy, player) if sees else self.ground.way(enemy.pos, group.spot) if now - enemy.lost > LOST else None
             way = way and shorter([enemy.pos, *way], 2 * STEPS[1])
             while way and self.crowded(enemy, group, way[-1]):  # not all to the same place
                 way = shorter([enemy.pos, *way], -2.5) if math.dist(enemy.pos, way[-1]) > 4 else None
