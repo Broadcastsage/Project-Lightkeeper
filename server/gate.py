@@ -38,6 +38,7 @@ import artifacts
 import bounties
 import characters
 import combat
+import conditions
 import draws
 import enemies
 import fishing
@@ -299,6 +300,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.sparrow = sparrow.Sparrow(self)
         self.relics = relics.Relics(self)
         self.artifacts = artifacts.Artifacts(self)
+        self.conditions = conditions.Conditions(self)
         self.prologue_init()
         self.avatar_id = None  # the player
         path = os.environ.get("DRGATE_CONSOLE", "")
@@ -767,7 +769,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.football.arrive()
         self.haven.arrive()
         self.fishing.arrive()
-        self.relics.tell()
+        self.conditions.arrive()
         self.quests.arrive()
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):

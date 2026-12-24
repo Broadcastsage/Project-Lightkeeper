@@ -74,7 +74,8 @@ COUNTED = {"TaskStepSuccess": lambda session, c: step_done(session, c["taskID"],
            "UnlockReliquaryPassiveSkill2": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.MASTERY) > 0),
            "UnlockPassiveSkill2RoleNum": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.MASTERY) >= c["skillLevel"]),
            "UnlockReliquaryTalent": lambda session, c: sum(session.relics.number(role, relics.TALENTS) for role in session.relics.levels),
-           "ScoreRoleNum": lambda session, c: roles(session, lambda role, _: session.relics.saved(role).get("maxScore", 0) >= c["score"])}
+           "ScoreRoleNum": lambda session, c: roles(session, lambda role, _: session.relics.saved(role).get("maxScore", 0) >= c["score"]),
+           "FishLevelUp": lambda session, c: session.fishing.saved["level"]}
 
 
 class Handbook:
@@ -107,7 +108,8 @@ class Handbook:
             return {}
         state, self.season = self.state(), True
         self.told = {t: 0 for level in chapters() for t in targets(level) if t not in state["ready"] + state["claimed"]}
-        return {"HandBook_chapterLevel": state["level"], "HandBook_listenTargets": dict(self.told), "HandBook_trainingScore": state["score"],
+        # 1 from the start, as in recordings: pages that name a chapter fail with 0
+        return {"HandBook_chapterLevel": max(1, state["level"]), "HandBook_listenTargets": dict(self.told), "HandBook_trainingScore": state["score"],
                 "HandBook_targetRewardData": list(state["ready"]), "HandBook_chapterRewardData": []}
 
     def functions(self):
@@ -150,6 +152,7 @@ class Handbook:
                 self.session.log(f"handbook: target {target} is done")
                 self.session.set_attr(me, ["HandBook_listenTargets", target], None)
                 self.session.list_append(me, "HandBook_targetRewardData", target)
+        self.session.conditions.check()
 
     def claim(self, *wishes):
         """The rewards of these targets."""
@@ -183,7 +186,6 @@ class Handbook:
         self.session.list_pop(self.session.avatar_id, "HandBook_chapterRewardData", 0)
         self.session.rewards.give(chapters()[chapter]["chapterReward"])
         self.session.quests.grown()
-        self.session.relics.tell()
 
     def learn(self, number):
         """New Light XP (rewards.py)."""

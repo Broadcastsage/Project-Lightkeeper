@@ -60,7 +60,7 @@ then sends the same call: the server has to do it as well (`rewards.ways`): a ch
 
 **Steps back.** `ReqSkillLevelReset`, `ResetPassiveSkill2`, `ResetSpecialNode` and `RequestResetAllSkill` give back all that was paid (the client shows it before;
 the reward is called `RoleSkillLevelReset`). The answers are `RoleSkillReset`, `RolePassiveSkill2Reset`, `RoleSpecialReset` and `RoleAllSkillReset`. That ends
-with chapter 7-2 of the Handbook, number 22 (condition 85001).
+with chapter 7-2 of the Handbook, number 22 ([condition](#conditions) 85001).
 
 **The Overview page** has two small buttons with calls of their own: `Role.SetStarRole(role, on)`, a star for the player's favorites, which come first in the
 list (`Role_starRoleList`), and `Dress.SetHelmetShowFlag(role, on)`, with or without the helmet (`showHelmet` in `Role_roleData`).
@@ -130,6 +130,17 @@ abilities, Supers and elements, and how much less a hit hurts, from near and fro
 
 **Not there yet:** the skills of the artifacts and of the attributes in a fight ("Casting Signature Abilities grants more weapon damage"), Refactor (from gear
 level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
+
+## Conditions
+
+"Reach Team Lv. 21": the client does not look itself whether the player may do something. It asks a set of bits (`ConditionListenComponent.IsConditionUnlocked`),
+by the numbers in `UnlockConditionData`: for the weapons 32006 (stars), 30304 (gear level), 30301 (mods) and one for each level of a mod; for the goods of some
+shops; and for many pages. The live server sends the bits at the login, in a form that we cannot read (`ConditionListen__BITSET_unlockCondData`), and then one by
+one, as we do from the start: `ConditionListen.BitsetAutoSyncFunc("unlockCondData", number, True)`. `EventConditionUnlock` then opens the page.
+
+`server/conditions.py` looks at them after the login and whenever something changes that the Handbook waits for as well. It knows the team level, the chapter
+of the Handbook, targets (`TargetListenData`), quests, missions, characters and their Power; `orLogic` says whether one of several is enough. What needs a
+season, the clan or the battle pass is never met.
 
 ## Power
 

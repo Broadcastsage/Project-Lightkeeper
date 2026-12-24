@@ -6,7 +6,6 @@ to know from the server at which pond the player stands, what he holds, what has
 Tables of the client: ClanFishData (all that can be on the hook), ClanFishRodData, ClanFishBaitData, ClanFishSkillData,
 ClanFishLevelData and ClanFishProgressData; DestinationMapData says which pond is where. How the live server chose is not in the
 client, but many of its numbers are (ClanFishCommonData)."""
-import functools
 import math
 import random
 import time
@@ -54,14 +53,6 @@ def pond_at(position):
     """The number of a pond: that of the nearest one on the map."""
     ponds = [(math.dist(place["Position"], position), place["fishPondId"]) for place in combat.table("DestinationMapData").values() if place.get("fishPondId")]
     return min(ponds, default=(0, 0))[1]
-
-
-@functools.lru_cache(None)
-def unlocks():
-    """{condition: fishing level}. Some goods of the fishing shop have a condition (UnlockConditionData)."""
-    targets = combat.table("TargetListenData")
-    wanted = {int(number): targets.get(str(data.get("targetID")), {}) for number, data in combat.table("UnlockConditionData").items()}
-    return {number: target["targetValue"] for number, target in wanted.items() if target.get("listenEvent") == "FishLevelUp"}
 
 
 def pick(weights):
@@ -118,7 +109,7 @@ class Fishing:
             return
         if not self.told:
             self.told = True
-            self.tell_level(self.saved["claimed"])
+            self.tell_claimed(*self.saved["claimed"])
         for script in gate.game_table("SpaceData").get(str(self.session.spaceno), {}).get("serverSpaceEvents", []):
             if "Fishing" not in script:
                 continue
@@ -329,14 +320,11 @@ class Fishing:
             else:
                 saved["extra"][0] += 1
         self.session.set_props(self.session.avatar_id, {"Fish_exp": saved["xp"], "Fish_level": saved["level"], "Fish_addLoopLevelCount": saved["extra"][0]})
-        self.tell_level()
+        self.session.handbook.check()
 
-    def tell_level(self, claimed=()):
-        """What his level unlocks, and which rewards he has got: both are sets of bits, which have a call of their own."""
-        for condition, level in unlocks().items():
-            if level <= self.saved["level"]:
-                self.session.entity_call("ConditionListen.BitsetAutoSyncFunc", "unlockCondData", condition, True, eid=self.session.avatar_id)
-        for level in claimed:
+    def tell_claimed(self, *levels):
+        """Which rewards he has got: a set of bits, which has a call of its own."""
+        for level in levels:
             self.session.entity_call("Fish.BitsetAutoSyncFunc", "gainLevelData", level - 1, True, eid=self.session.avatar_id)
 
     def claim(self, level):
@@ -344,7 +332,7 @@ class Fishing:
         saved, data = self.saved, table("Level").get(str(level), {})
         if data.get("rewardID") and level <= saved["level"] and level not in saved["claimed"]:
             saved["claimed"].append(level)
-            self.tell_level([level])
+            self.tell_claimed(level)
             self.session.rewards.give(data["rewardID"])
 
     def claim_extra(self):

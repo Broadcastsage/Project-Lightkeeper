@@ -32,7 +32,7 @@ MOST, LAST_LEVELS, FOR_LAST = 18, 17, 80  # ConstData.CHARACTER_SKLV_LIMIT; 17 a
 # legendary one (ReliquaryUtil.TRAIT_UNLOCK_COND, WEAPON_MASTERY_UNLOCK_COND)
 TRAIT_LEVELS = 15, 46, 71
 MASTERY_POWER, LESS, MASTERY_LEVELS = (19910, 27530, 33300), 500, (66, 80)
-RESETS, NO_RESETS = 22, 85001  # from this chapter of the Handbook on, nobody can take his steps back (UnlockConditionData)
+RESETS = 22  # from this chapter of the Handbook on, nobody can take his steps back (condition 85001)
 # What the perks of a weapon count for its Power, by their rarity (ConstData.WEAPON_PERK_BASE_SCORE, WEAPON_FEATURE_PERK_BASE_SCORE),
 # and a level of one (WEAPON_PERK_ENHANCE_SCORE). Only traits count (PerkItemData.perkType)
 PERKS, FEATURES, PERK_LEVEL, TRAIT = {3: 300, 4: 350, 5: 800, 6: 1600}, {3: 100, 4: 130, 5: 500, 6: 500}, 40, 2
@@ -91,7 +91,7 @@ def weapon_power(weapon):
 class Relics:
     """Those of a session's characters. Saved in avatar["roles"], where tools/character.py puts those of a recording too."""
     def __init__(self, session):
-        self.session, self.told = session, False
+        self.session = session
         self.levels = {}  # role -> {place: level}
 
     @property
@@ -227,12 +227,6 @@ class Relics:
             session.set_attr(session.avatar_id, ["Role_roleData", role, "primeLevel"], level)
 
     # ---- and back ----
-    def tell(self):
-        """The client offers to take steps back until it hears of this condition, which is one of a set of bits."""
-        if self.session.handbook.level() >= RESETS and not self.told:
-            self.told = True
-            self.session.entity_call("ConditionListen.BitsetAutoSyncFunc", "unlockCondData", NO_RESETS, True, eid=self.session.avatar_id)
-
     def reset(self, role, places, call, *args):
         """The player takes these steps back, and has all that they cost."""
         if role not in self.levels or self.session.handbook.level() >= RESETS:
