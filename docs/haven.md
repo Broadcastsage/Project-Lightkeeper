@@ -16,6 +16,7 @@ only leaves out its own things, and the server's log says so.
 | the archives | `InteractEntity` (`NewHaven_npcLayout`) | the choice 7 opens the films of the seasons (`DataTimelineUI`) |
 | a cat | `InteractDressPairEntity` (`Haven_collection`) | see below |
 | chickens | `HarmlessAnimal` (`FootBall`) | the client does it all |
+| the gate to the Realm of the IX | `SceneModelEffect` (`NewHaven_npcLayout`) | hidden until the story comes to it, in 10164 ([quests.md](quests.md), "Who is away"). In front of it is a `SpaceRadar`: the live server noticed there that somebody walks in. What it did then we do not know |
 | flags, birds, the globe | `SceneModelEffect` (`Haven_Flag`), `SceneEffect` (`NewHaven_npcLayout`) | birds come by now and then: `createTime` and `nextPlayTime`, after `randomMin` to `randomMax` seconds |
 | the names of places | `POILandmineMgr` (`Haven_LvCtrl`) | the client shows the name when the player comes in |
 

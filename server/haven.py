@@ -15,7 +15,7 @@ HAVEN = 100101
 SEAT, ARCADE, CAT, ANIMAL, EFFECT = "InteractDressEntity", "GameArcadeEntity", "InteractDressPairEntity", "HarmlessAnimal", "SceneEffect"
 # Which things of a level script there are, by class. Of the others the recordings do not show whether they were there
 THINGS = {
-    "NewHaven_npcLayout": ("InteractEntity", "NarrativeEntity", EFFECT),
+    "NewHaven_npcLayout": ("InteractEntity", "NarrativeEntity", EFFECT, "SceneModelEffect"),  # the last one: the gate to the Realm of the IX
     "Haven_LvCtrl": ("POILandmineMgr",),
     "Haven_Flag": ("SceneModelEffect",),
     "FootBall": (SEAT, ARCADE, ANIMAL),

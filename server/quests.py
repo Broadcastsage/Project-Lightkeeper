@@ -10,6 +10,7 @@ import combat
 import gate
 import handbook
 import steps
+import strikes
 
 FIRST = 10001  # The City of Light, the quest after the prologue
 ACCEPTED = 2  # UConst.TaskAcceptStatus
@@ -27,6 +28,7 @@ END_SUCCESS = 0  # EndTaskNodeFromServer: the step ends with its message on the 
 SCENES = {10002: [(1, ("PQ-C0-02_rio2KyCUv8iYTQxSca3UGM", "PQ-C0-02_YxqDibh7Q2B35W99PWvd66"))]}  # Radegast and Kevarrh, inside the Archives
 MAIN = 4  # UConst.TaskTypeEnum: a quest of the story
 LEVEL = 1  # UConst.AchievementType: a TaskNewbie waits for a chapter of the Handbook; the other kind for a team level
+SWITCHES = {"View_X _off": 1, "PQ_Gate_Off": 1}  # those of a new player, as recorded: Xûr and the gate to the Realm of the IX come with 10164
 SILENT = "TaskActivate", "TaskDelay"  # steps that are the server's own: nothing for the player to do
 BY_CLIENT = "TaskTargetPos", "TaskTargetListen", "TaskGuideComplete", "TaskItemNum"  # those that the client reports as done
 
@@ -49,6 +51,17 @@ def characters():
     """The characters of all places. The keys are the names of their level script and of the entity: the same one can be in several
     scripts, each time in another spot."""
     return combat.table("Ets2Data/NpcEtsExportData")
+
+
+@functools.lru_cache(maxsize=None)
+def hidden_by(key):
+    """The switches of the story that hide a character: their names are in its level script (TaskBehavior)."""
+    npc = characters()[key]
+    try:
+        thing = strikes.level(npc["etsName"]).things.get(npc["entityKey"], {})
+    except OSError:  # we do not have that script
+        return ()
+    return tuple((thing.get("TaskBehavior") or {}).get("invisibleKeys") or ())
 
 
 def person(key):
@@ -137,6 +150,22 @@ def asks(node):
     return bool(node["Param"].get("node_phaseNotifyAvatar") or node["Param"].get("needConfirm"))
 
 
+def flip(switches, param, end=False):
+    """A step deletes and sets some of the switches of the story when it begins, and deletes some at its end."""
+    for each in param.get("bbListDelEnd" if end else "bbListDel") or []:
+        switches.pop(each["key"], None)
+    for each in () if end else param.get("bbList") or []:
+        switches[each["key"]] = each["value"]
+
+
+def clean(switches, quest):
+    """The quest is over: some of the switches that it has set go with it."""
+    for node in script(quest)["NodeData"].values():
+        for each in node["Param"].get("bbList") or []:
+            if each.get("deleteOnTaskFinish"):
+                switches.pop(each["key"], None)
+
+
 def people_in(param):
     """The characters that a step names: keys in NpcEtsExportData."""
     named = [param.get(name) or {} for name in ("npc", "target", "moveNpc")]
@@ -157,6 +186,7 @@ class Quests:
         self.inside = 0  # the quest that the place he is in is only there for (Task_phaseTaskId)
         self.lacks = set()  # the quests that we do not have the script of
         self.talks = set()  # the conversations in Dialog_dialogData
+        self.on = {}  # the switches that the client knows
         self.told = set()  # quests whose current step the client has got since the login
         self.shown = 0  # the quest that the client has as the followed one (Task_topTask)
 
@@ -336,6 +366,7 @@ class Quests:
             self.missing(quest)
             return False
         self.active()[str(quest)] = {"node": script(quest)["StartNodeID"], "done": []}
+        flip(self.switches(), self.node(quest)["Param"])
         self.pass_over(quest)
         self.fresh.add(quest)
         return True
@@ -381,7 +412,9 @@ class Quests:
         following = node["Output"].get("__out__") or end
         if len(following) > 1:
             self.session.log(f"quest {quest}: {saved['node']} goes on in {len(following)} ways, only the first is followed")
+        flip(self.switches(), node["Param"], end=True)
         saved["node"] = following[0]
+        flip(self.switches(), self.node(quest)["Param"])
         saved.pop("count", None)
 
     def start(self, quest, recover=False):
@@ -523,6 +556,7 @@ class Quests:
 
     def complete(self, quest):
         session = self.session
+        clean(self.switches(), quest)
         del self.active()[str(quest)]
         self.finished()[str(quest)] = 1
         if session.avatar.get("topTask") == quest:
@@ -539,10 +573,44 @@ class Quests:
 
     def props(self):
         """What the client has to know from the login on."""
-        self.shown = self.session.avatar.get("topTask") or 0
+        self.shown, self.on = self.session.avatar.get("topTask") or 0, dict(self.switches())
         return {"Dialog_dialogData": {}, "Communication_unlockTimeRecord": {int(number): since for number, (since, _) in self.calls().items()},
+                "Blackboard_blackboard": {"task": {"systemKey": "task", "customData": dict(self.on)}},
                 "Task_topTask": self.shown,
                 "Task_finishedTaskRecord": {int(q): {"taskID": int(q)} for q in self.session.avatar.get("questsDone", {})}}
+
+    # ---- who is away ----
+    def switches(self):
+        """The switches of the story, {name: value}. An older save does not have them: they follow from what the player has done."""
+        avatar = self.session.avatar
+        if "switches" not in avatar:
+            found = avatar["switches"] = dict(SWITCHES)
+            for quest in filter(script, map(int, [*self.finished(), *self.active()])):
+                now = self.active().get(str(quest), {}).get("node")
+                for at in places(quest):
+                    flip(found, script(quest)["NodeData"][at]["Param"])
+                    if at == now:
+                        break
+                    flip(found, script(quest)["NodeData"][at]["Param"], end=True)
+                if not now:
+                    clean(found, quest)
+        return avatar["switches"]
+
+    def hide(self, cast):
+        """The client hides who or what has the name of a switch that is on (TaskBehavior.invisibleKeys), whatever its value is. cast: the
+        people whom the quests need: nobody of them is hidden."""
+        needed = {name for key in cast.values() for name in hidden_by(key)}
+        on, me = {name: value for name, value in self.switches().items() if name not in needed}, self.session.avatar_id
+        changed = [name for name in {**self.on, **on} if on.get(name) != self.on.get(name)]
+        for name in changed:
+            self.session.set_attr(me, ["Blackboard_blackboard", "task", "customData", name], on.get(name))
+        if changed:  # it only looks when this changes (BlackboardComponent)
+            self.session.set_props(me, {"Blackboard_blackboardValueForClientNotify": {"task": sorted(changed)}})
+        self.on = on
+
+    def hidden(self, key):
+        """Whether the client hides this character."""
+        return any(name in self.on for name in hidden_by(key))
 
     # ---- people ----
     def cast(self, quest):
@@ -588,6 +656,7 @@ class Quests:
         if self.loading():
             return
         cast, before = self.everybody(), {}
+        self.hide(cast)
         for there in (self.people, self.standing):
             for eid, key in list(there.items()):
                 if cast.get(person(key), key) != key:
@@ -629,7 +698,7 @@ class Quests:
         """The client asks for the choices of a character only when the player comes near him. If he is there already, they
         have to change with the step."""
         for eid, key in (*self.people.items(), *self.standing.items()):
-            if math.dist(self.session.position, characters()[key]["position"]) < NEAR:
+            if math.dist(self.session.position, characters()[key]["position"]) < NEAR and not self.hidden(key):
                 self.call("InteractAvatar.OnReciveInteractChoiceList", eid.decode(), self.choices(eid), 0)
 
     def choices(self, eid):
