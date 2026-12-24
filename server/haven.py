@@ -6,6 +6,7 @@ import asyncio
 import random
 import time
 
+import combat
 import gate
 import rewards
 import strikes
@@ -22,6 +23,8 @@ THINGS = {
 }
 SIT, SEATED, PET = 157, 6409902, 148  # InteractData; and how one sits then (dressID)
 READY = 1 << 20  # Status_state of something that can be used
+LIKES = "tagBodyType", "tagColorType", "tagPlaceType"  # ClanFishData: a fish can be of up to three types
+THANKS = "Treasure_cat_fish"  # RewardDetail: for the right fish
 # What the player can do with a thing: the choice (InteractData), the screen it opens (PanelJumpLogic), what the client checks
 # first (kind, number), and more of its properties
 USABLE = {
@@ -61,6 +64,7 @@ class Haven:
             things = {key: thing for key, thing in level.things.items() if thing["Type"] in classes}
             if CAT in classes:  # of the cats, one comes, every day another one
                 things = dict([random.Random(rewards.today()).choice(sorted(things.items()))]) if things else {}
+                self.session.set_props(self.session.avatar_id, {"Destination_catExtraItemObtained": self.session.avatar.get("catFed") == rewards.today()})
             for key, thing in things.items():
                 self.create(level, key, thing)
 
@@ -101,6 +105,20 @@ class Haven:
         """The player pets the cat: in one of several ways (InteractDressPairData)."""
         self.session.set_props(eid, {"index": random.choice(self.used[eid]["succDresses"])})
 
+    def feed(self, eid, fish):
+        """He gives the cat a fish. Every day it likes another type; the client says which one when it is the wrong fish, and he has that
+        one back. For the right one there is a present, once a day."""
+        session, me, fishes = self.session, self.session.avatar_id, combat.table("ClanFishData")
+        want = random.Random(rewards.today()).choice(sorted({data[like] for data in fishes.values() for like in LIKES if data.get(like)}))
+        likes = want in [fishes.get(str(fish), {}).get(like) for like in LIKES] and session.rewards.pay(fish, 1)
+        session.entity_call("Destination.CommitFishResult", likes, fish, want, eid=me)
+        session.set_props(eid, {"index": random.choice(self.used[eid]["succDresses" if likes else "failDresses"])})
+        if likes:
+            session.rewards.tell()
+            session.avatar["catFed"] = rewards.today()
+            session.set_props(me, {"Destination_catExtraItemObtained": True})
+            session.rewards.give(THANKS)
+
     def free(self, eid):
         if eid in self.used:
             self.session.set_props(eid, {"currentUseAvatarID": "", **({"index": 0} if "succDresses" in self.used[eid] else {})})
@@ -121,4 +139,4 @@ class Handlers:
     def cs_CommitFish(self, eid, fish=0, *rest):
         """He has chosen a fish for the cat, or 0: he only pets it."""
         if "succDresses" in self.haven.used.get(eid, {}):
-            self.haven.pet(eid)
+            self.haven.feed(eid, fish) if fish else self.haven.pet(eid)

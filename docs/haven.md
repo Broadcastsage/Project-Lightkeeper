@@ -30,7 +30,10 @@ So every day has its cat (chance decides which).
 | Client | Server |
 |---|---|
 | the choice 148 | `currentUseAvatarID`: the player kneels down |
-| `CommitFish(fish)`: he gives it a fish, or `CommitFish(0)`: he only pets it | `index`, one of `succDresses` (`InteractDressPairData`): what the two of them do now |
+| `CommitFish(fish)`: he gives it a fish, or `CommitFish(0)`: he only pets it | `index`, one of `succDresses` (`InteractDressPairData`): what the two of them do now. With a fish also `Destination.CommitFishResult(right, fish, type)` |
 | `AvatarLeaveDress()` at the end | `index` 0 and an empty `currentUseAvatarID` |
 
-`failDresses` are for a cat that does not like the fish. There are no fish yet.
+`failDresses` are for a cat that does not like the fish ([fishing.md](fishing.md)). What it wants "changes from day to day", says the client's help: one of
+the types of `ClanFishData` (`tagBodyType`, `tagColorType`, `tagPlaceType`; a fish can be of up to three). When it is the wrong fish, `type` tells the player
+which one the cat wants, and he keeps his fish. For the right one there is a present (`Treasure_cat_fish`). After that he can only pet the cat
+(`Destination_catExtraItemObtained`), until the next day: that is ours.
