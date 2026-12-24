@@ -36,6 +36,8 @@ add_executable(drloader
   src/vk_astc.c
   src/astc.c
   src/debugger.c
+  src/perf.c
+  src/prefetch.c
   src/jni.c
   src/apk.c
   src/android_app.c

@@ -10,6 +10,7 @@
 #include <windows.h>
 #include <vulkan/vulkan.h>
 #include "common.h"
+#include "perf.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -430,7 +431,27 @@ static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
             }
     }
     VkResult r = real(q, pi);
+    if (g_perf) perf_frame();
     return stale && r >= 0 ? VK_ERROR_OUT_OF_DATE_KHR : r;
+}
+
+static SYSV VkResult vk_CreateGraphicsPipelines(VkDevice d, VkPipelineCache cache, uint32_t n, const VkGraphicsPipelineCreateInfo *ci,
+                                                const VkAllocationCallbacks *a, VkPipeline *out) {
+    static PFN_vkCreateGraphicsPipelines real;
+    if (!real) real = (PFN_vkCreateGraphicsPipelines)p_gdpa(d, "vkCreateGraphicsPipelines");
+    int64_t t = perf_start();
+    VkResult r = real(d, cache, n, ci, a, out);
+    perf_end(PERF_PIPELINE, t, 0);
+    return r;
+}
+static SYSV VkResult vk_CreateComputePipelines(VkDevice d, VkPipelineCache cache, uint32_t n, const VkComputePipelineCreateInfo *ci,
+                                               const VkAllocationCallbacks *a, VkPipeline *out) {
+    static PFN_vkCreateComputePipelines real;
+    if (!real) real = (PFN_vkCreateComputePipelines)p_gdpa(d, "vkCreateComputePipelines");
+    int64_t t = perf_start();
+    VkResult r = real(d, cache, n, ci, a, out);
+    perf_end(PERF_PIPELINE, t, 0);
+    return r;
 }
 
 static SYSV PFN_vkVoidFunction vk_GetInstanceProcAddr(VkInstance inst, const char *name);
@@ -449,6 +470,8 @@ static const struct { const char *name; void *fn; } g_custom[] = {
     { "vkCreateSwapchainKHR", (void *)vk_CreateSwapchainKHR },
     { "vkAcquireNextImageKHR", (void *)vk_AcquireNextImageKHR },
     { "vkQueuePresentKHR", (void *)vk_QueuePresentKHR },
+    { "vkCreateGraphicsPipelines", (void *)vk_CreateGraphicsPipelines },
+    { "vkCreateComputePipelines", (void *)vk_CreateComputePipelines },
 };
 static void *custom(const char *name) {
     for (size_t i = 0; i < sizeof g_custom / sizeof *g_custom; i++) if (!strcmp(g_custom[i].name, name)) return g_custom[i].fn;

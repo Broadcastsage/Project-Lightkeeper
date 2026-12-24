@@ -1,6 +1,7 @@
 // malloc family, mem* functions and mmap/mprotect.
 #include "common.h"
 #include "elf.h"
+#include "perf.h"
 #include <windows.h>
 #include <stdlib.h>
 
@@ -127,6 +128,7 @@ static SYSV void *sh_mmap(void *addr, size_t len, int prot, int flags, int fd, i
     bool wr = (prot & L_PROT_WRITE) && (flags & L_MAP_SHARED);
     HANDLE fh = wr ? fd_to_handle_for_write(fd) : fd_to_handle(fd);
     if (fh == INVALID_HANDLE_VALUE) { SET_ERRNO(L_EBADF); return L_MAP_FAILED; }
+    int64_t t = perf_start();
     HANDLE m = CreateFileMappingW(fh, NULL, wr ? PAGE_READWRITE : (prot & L_PROT_WRITE) ? PAGE_WRITECOPY : PAGE_READONLY, 0, 0, NULL);
     if (!m) { SET_ERRNO(errno_from_win32(GetLastError())); return L_MAP_FAILED; }
     DWORD access = wr ? FILE_MAP_WRITE : (prot & L_PROT_WRITE) ? FILE_MAP_COPY : FILE_MAP_READ;
@@ -138,6 +140,7 @@ static SYSV void *sh_mmap(void *addr, size_t len, int prot, int flags, int fd, i
         SET_ERRNO(errno_from_win32(GetLastError()));
         return L_MAP_FAILED;
     }
+    perf_end(PERF_MAP, t, (int64_t)len);
     maps_add(p, len, true);
     return p;
 }

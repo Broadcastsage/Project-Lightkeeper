@@ -399,6 +399,8 @@ int android_run(struct elf_lib *game, int seconds, int width, int height, bool f
         input_script_tick(elapsed);
         Sleep(50);
     }
+    void prefetch_save(void);
+    prefetch_save();
     void crash_dump_threads(void);
     crash_dump_threads();
     jni_report();

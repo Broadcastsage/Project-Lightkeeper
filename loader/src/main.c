@@ -22,7 +22,7 @@ static void usage(void) {
     fprintf(stderr,
             "drloader --lib-dir <dir> --data-root <dir> [--dump-root <dir>] [--apk base.apk] [--strict] [--trace-fs]\n"
             "         [--log-level 0-4] [--no-init] [--no-run] [--run-seconds N (0 = until closed)]\n"
-            "         [--width W] [--height H] [--fullscreen] [--touch-keys | --mouse] [lib.so ...]\n"
+            "         [--width W] [--height H] [--fullscreen] [--touch-keys | --mouse] [--perf] [--walk FROM,TO] [--no-prefetch] [lib.so ...]\n"
             "  default libraries: libNgSocialNet.so libGame.so (dependencies first)\n");
 }
 
@@ -51,6 +51,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--strict")) g_opt.strict = true;
         else if (!strcmp(argv[i], "--trace-fs")) g_opt.trace_fs = true;
         else if (!strcmp(argv[i], "--mouse")) { extern bool g_window_mouse; g_window_mouse = true; }
+        else if (!strcmp(argv[i], "--no-prefetch")) { extern bool g_prefetch; g_prefetch = false; }
+        else if (!strcmp(argv[i], "--perf")) { extern bool g_perf; g_perf = true; }
         else if (!strcmp(argv[i], "--no-init")) run_init = false;
         else if (!strcmp(argv[i], "--no-run")) run_app = false;
         else if (!strcmp(argv[i], "--capture-at") && i + 1 < argc) {
@@ -69,6 +71,10 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "--pad: expected SECONDS,BUTTON\n");
                 return 2;
             }
+        }
+        else if (!strcmp(argv[i], "--walk")) {
+            bool input_walk_add(const char *);
+            if (i + 1 >= argc || !input_walk_add(argv[++i])) { fprintf(stderr, "--walk: expected FROM,TO in seconds\n"); return 2; }
         }
         else if (!strcmp(argv[i], "--tap") && i + 1 < argc) { void input_script_add(const char *); input_script_add(argv[++i]); }
         else if (!strcmp(argv[i], "--run-seconds") && i + 1 < argc) run_seconds = atoi(argv[++i]);
@@ -105,6 +111,8 @@ int main(int argc, char **argv) {
     system_shim_init();
     env_init();
     vfs_init();
+    void prefetch_start(void);
+    if (run_app) prefetch_start();
     if (g_opt.apk_path[0] && !apk_open(g_opt.apk_path)) return 1;
 
     elf_lib *loaded[16];
