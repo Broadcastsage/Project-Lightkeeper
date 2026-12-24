@@ -15,6 +15,7 @@ import combat
 import gate
 import relics
 import rewards
+import weaponry
 
 HANDBOOK, SEASON = 2046, 2049  # FunOpenData; in FunctionOpen_funStateDict 0 is open, 1 locked, and a missing one open
 UNLOCK = "80032_"  # its unlockCond, and how a step of a quest names it (ex_unLockNewFuncs)
@@ -59,6 +60,21 @@ def dressed(session, c):
     return roles(session, lambda role, _: sum(a["level"] >= c.get("equipLv", 0) for a in session.artifacts.worn(role)) >= c.get("needModuleNum", 1))
 
 
+def owned(session, condition):
+    """How many weapons of a rarity he has. Some of these targets ask for more than that."""
+    return sum(weaponry.quality(weapon) == str(condition.get("equipQuality")) for weapon in session.weapons.values()) if len(condition) == 1 else 0
+
+
+def won(session, condition):
+    """How often he has won a mission of this number, or of one of these kinds. Some of these targets ask for more than that."""
+    if {*condition} - {"gamePlayId", "gamePlayType"}:
+        return 0
+    kinds = condition.get("gamePlayType", [])
+    kinds = kinds if isinstance(kinds, list) else [kinds]
+    return sum(times for play, times in session.avatar.get("finished", {}).items() if int(play) == condition.get("gamePlayId")
+               or combat.table("ActivityRuleData").get(play, {}).get("gameplayType") in kinds)
+
+
 def roles(session, enough):
     """How many characters it is true for."""
     return sum(enough(role, levels) for role, levels in session.relics.levels.items())
@@ -74,7 +90,11 @@ COUNTED = {"TaskStepSuccess": lambda session, c: step_done(session, c["taskID"],
            "UnlockReliquaryPassiveSkill2": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.MASTERY) > 0),
            "UnlockPassiveSkill2RoleNum": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.MASTERY) >= c["skillLevel"]),
            "UnlockReliquaryTalent": lambda session, c: sum(session.relics.number(role, relics.TALENTS) for role in session.relics.levels),
-           "ScoreRoleNum": lambda session, c: roles(session, lambda role, _: session.relics.saved(role).get("maxScore", 0) >= c["score"])}
+           "ScoreRoleNum": lambda session, c: roles(session, lambda role, _: session.relics.saved(role).get("maxScore", 0) >= c["score"]),
+           "FishLevelUp": lambda session, c: session.fishing.saved["level"],
+           "GetStarLevelWeapon": lambda session, c: sum(weapon["enhanceLevel"] >= c["level"] for weapon in session.weapons.values()),
+           "WeaponModuleBuild": lambda session, c: sum(len(weapon["moduleDict"]) for weapon in session.weapons.values()),
+           "AcquireNewEquip": owned, "GamePlaySucceed": won}
 
 
 class Handbook:
@@ -107,7 +127,8 @@ class Handbook:
             return {}
         state, self.season = self.state(), True
         self.told = {t: 0 for level in chapters() for t in targets(level) if t not in state["ready"] + state["claimed"]}
-        return {"HandBook_chapterLevel": state["level"], "HandBook_listenTargets": dict(self.told), "HandBook_trainingScore": state["score"],
+        # 1 from the start, as in recordings: pages that name a chapter fail with 0
+        return {"HandBook_chapterLevel": max(1, state["level"]), "HandBook_listenTargets": dict(self.told), "HandBook_trainingScore": state["score"],
                 "HandBook_targetRewardData": list(state["ready"]), "HandBook_chapterRewardData": []}
 
     def functions(self):
@@ -150,6 +171,7 @@ class Handbook:
                 self.session.log(f"handbook: target {target} is done")
                 self.session.set_attr(me, ["HandBook_listenTargets", target], None)
                 self.session.list_append(me, "HandBook_targetRewardData", target)
+        self.session.conditions.check()
 
     def claim(self, *wishes):
         """The rewards of these targets."""
@@ -183,7 +205,6 @@ class Handbook:
         self.session.list_pop(self.session.avatar_id, "HandBook_chapterRewardData", 0)
         self.session.rewards.give(chapters()[chapter]["chapterReward"])
         self.session.quests.grown()
-        self.session.relics.tell()
 
     def learn(self, number):
         """New Light XP (rewards.py)."""

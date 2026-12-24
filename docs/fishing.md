@@ -63,8 +63,7 @@ that the fish is gone. `Fish.ReqExitFishTransform()` puts the rod away; the clie
 | `Fish.ReqNesting(pond)` | he makes a baiting spot, for one item 5850001 |
 
 Some goods of the fishing shop are locked until a fishing level (`VendorItem.conditionID` -> `UnlockConditionData` -> `TargetListenData`, event `FishLevelUp`).
-The client only asks whether the condition is met: that is another set of bits, `ConditionListen.BitsetAutoSyncFunc("unlockCondData", condition, True)`. All
-other goods with a condition can be unlocked in the same way.
+The client only asks whether the condition is met: docs/upgrades.md, *Conditions*.
 
 ## The rules
 

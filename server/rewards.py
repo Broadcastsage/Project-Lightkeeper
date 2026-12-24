@@ -269,6 +269,7 @@ class Rewards:
         self.bags = {}  # what the client knows to be in them: {name: {item or uid: how many}}
         self.moved = collections.defaultdict(list)  # what came or went since we last said so: {bag: [item or uid]}
         self.ground = {}  # what lies there: uid -> item
+        self.first = set()  # the weapons that the characters began with; those that are lost are noted in avatar["gone"]
 
     def counts(self, kind):
         """How often the player has had the rewards with a limit: {controlId: (times, the day of the last one)}."""
@@ -288,6 +289,7 @@ class Rewards:
         avatar = self.session.avatar
         weapons = {uid: weapon for uid, weapon in gear["Backpack_weaponData"].items()
                    if not {uid, weapon["weaponID"]} & {*avatar.get("gone", [])}}  # those he has dismantled
+        self.first = {*weapons}
         for role, equips in avatar.get("equips", {}).items():
             for slot, uid in equips.items():
                 if role in gear["Role_roleData"] and (uid in weapons or uid in avatar.get("weapons", {})):
@@ -307,6 +309,10 @@ class Rewards:
             props["Backpack_" + name] = {uid: {k: numbers(v) if isinstance(v, dict) else v for k, v in record.items()}
                                          for uid, record in records.items()}
             bags[bag] = dict.fromkeys(records, 1)
+        for uid, weapon in props["Backpack_weaponData"].items():
+            weapon.update({name: weapon[name] or perk for name, perk in gate.weapon_record(uid, weapon["weaponID"], 0).items() if name in ("fixPerk", "masterWorkPerk")})
+            if uid in avatar.get("weapons", {}):  # one record from now on: what changes in it is saved
+                avatar["weapons"][uid] = weapon
         props.update({"Backpack_" + bag: bag_property(grids) for bag, grids in bags.items()})
         props.update({name: {} for name in WARDROBE.values()}, Dress_dressBag={}, DestinyCard_cardData={}, DestinyCard_cardFaceData={},
                      DestinyCard_cardBackData={0: {"new": 0}})
@@ -473,6 +479,8 @@ class Rewards:
             return None
         if perks:
             record["perkList"] = perks
+        if bag == MOD:
+            record["refining"] = self.session.weaponry.levels.get(str(record["id"]), 1)
         record["uid"] = uid = gate.object_id().hex()
         self.session.avatar.setdefault(saved, {})[uid] = record
         if bag == WEAPON:
@@ -507,23 +515,25 @@ class Rewards:
         avatar = self.session.avatar
         if bag == ARTIFACT:
             self.session.artifacts.tag(uid)
+        elif bag == WEAPON:
+            self.session.weaponry.empty(uid)
+        elif bag == MOD:
+            self.session.weaponry.tag(uid)
         avatar["latestItems"] = [thing for thing in avatar.get("latestItems", []) if thing != uid]
         self.put(bag, grids, uid, None)
         self.session.set_attr(self.session.avatar_id, ["Backpack_" + name, uid], None)
-        return avatar.setdefault(saved, {}).pop(uid, None)
+        if uid in self.first:
+            avatar.setdefault("gone", []).append(uid)
+        record = avatar.setdefault(saved, {}).pop(uid, None)
+        return self.session.weapons.pop(uid) if bag == WEAPON else record
 
     def break_down(self, uids):
         """The player dismantles weapons and mods for what ItemData says (rewardID), and artifacts for dust."""
-        session, avatar, rewards, exp = self.session, self.session.avatar, [], 0
-        worn = {uid for equips in session.characters.equips.values() for uid in equips.values()}
+        session, rewards, exp = self.session, [], 0
         for bag, (saved, _, grids, _) in RECORDS.items():
-            for uid in [uid for uid in uids if uid in self.bags[grids] and uid not in worn and not session.artifacts.kept(uid)]:
+            free = {WEAPON: session.weaponry.free, ARTIFACT: lambda uid: not session.artifacts.kept(uid), MOD: session.weaponry.unused}[bag]
+            for uid in [uid for uid in uids if uid in self.bags[grids] and free(uid)]:
                 record = self.lose(bag, uid)
-                if bag == WEAPON:
-                    weapon = session.weapons.pop(uid)
-                    if record is None:  # one that a character began with
-                        record = weapon
-                        avatar.setdefault("gone", []).append(uid)
                 more, quality = worth(record) if bag == ARTIFACT else (0, GOLDEN)
                 exp += more
                 if quality == GOLDEN:

@@ -103,7 +103,8 @@ def avatar(me):
         "teamLevel": me.get("TeamLevel_level", 1), "teamExp": me.get("TeamLevel_exp", 0), "items": items,
         "weapons": records(me, "weaponData", None),
         "artifacts": records(me, "artifactFragmentData", ARTIFACT), "artifactTags": dict(me.get("Backpack_artifactTag", {})),
-        "mods": records(me, "weaponModuleData", MOD),
+        "mods": records(me, "weaponModuleData", MOD), "modLevels": {str(mod): level for mod, level in me.get("WeaponModule_refiningLevel", {}).items()},
+        "modTags": dict(me.get("Backpack_weaponModuleTag", {})),
         "latestItems": list(me.get("Backpack_latestItems", [])), "wardrobe": wardrobe(me), "stars": list(me.get("Role_starRoleList", [])),
         "equips": {role: {slot: gun for slot, gun in data.get("equips", {}).items() if slot in ("kinetic", "energy")} for role, data in roles.items()},
         "gone": [gun for role in roles for gun in gate.loadout(uid, int(role[1:]))["Backpack_weaponData"]],  # those he has are in the recording
