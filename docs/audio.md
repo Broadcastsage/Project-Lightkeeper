@@ -58,4 +58,7 @@ clang loader/tests/audio_test.c -lole32 -o build/audio_test.exe
 
 `drloader --test-audio` plays a tone on the real device.
 
+In the game (client 1.3.61482375 with the emulator, 2026-12-24): 75 seconds of sound up to and in Haven, 3519 buffers,
+`starved=0`, `empty=0`, one device opened. It sounds right to the ear.
+
 Not tested yet: a real change of device while the game plays, and how the delay compares with `waveOut`.
