@@ -196,4 +196,5 @@ def main():
             print(line, file=out)
 
 
-main()
+if __name__ == '__main__':
+    main()
