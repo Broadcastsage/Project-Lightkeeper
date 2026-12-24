@@ -364,7 +364,10 @@ class Strikes:
             self.session.set_attr(player, ["Team_teamData", "teamMemberDict", player.decode(), name], value)
 
     def match(self, gameplay):
-        """The player wants to play a strike, or any one of a playlist. 0: he does not want to any more."""
+        """The player wants to play a strike, or any one of a playlist, or to race. 0: he does not want to any more."""
+        if self.session.race.known(gameplay):
+            self.plan, self.until = self.session.race.search(gameplay), 0.0
+            return
         self.plan, found = None, [g for g in rules(gameplay).get("gamePlayList") or [gameplay] if self.known(g)]
         if found:
             self.plan, self.until = self.search(gameplay, random.choice(found)), 0.0
@@ -413,7 +416,8 @@ class Strikes:
     def again(self):
         """The player starts his strike once more, after its end or in the middle of it."""
         if self.gameplay:
-            self.plan, self.until = self.start(self.gameplay), 0.0
+            race = self.session.race
+            self.plan, self.until = (race.search if race.known(self.gameplay) else self.start)(self.gameplay), 0.0
 
     def enter(self, gameplay):
         """The player starts a strike."""
@@ -889,7 +893,9 @@ class Handlers:
 
     def cs_Match__SyncMatchLoadingProgress(self, eid, percent, *rest):
         """The loading screen shows how far everybody is."""
-        self.entity_call("Match.SyncMatchLoadingProgress", {self.avatar_id.decode(): percent}, eid=self.avatar_id)
+        self.race.loaded = percent
+        self.entity_call("Match.SyncMatchLoadingProgress", {
+            self.avatar_id.decode(): percent, **{eid.decode(): 100 for eid in self.race.racers if eid != self.avatar_id}}, eid=self.avatar_id)
 
     def cs_Dungeon__OnPlayerExitDungeon(self, eid, *rest):
         self.strikes.exit()

@@ -25,6 +25,7 @@ import combat
 import gate
 import ground
 import haven
+import races
 
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
 IDLE, ALIVE, BORN_DONE, ENTER_SPACE, MOVE_NORMAL = 5, 49, 52, 146, 180  # StateCmdType
@@ -122,7 +123,7 @@ class Group:
         self.once = False  # it does not come back (the enemies of a mission)
         self.name, self.props = None, {}  # in the level script of a strike; more properties of its enemies
         self.spot = None  # where the player was when one of them saw him last
-        self.back = 0.0  # when it can come back after the player has killed it
+        self.back, self.rest = 0.0, RETURN  # when it can come back after the player has killed it, and so many seconds later
 
 
 def level_groups(spaceno):
@@ -183,7 +184,7 @@ class Enemies:
         if os.environ.get("DRGATE_LEVELS") == "1":
             armed, scripts = self.session.strikes.needs()
             quests = [*map(int, combat.table("TaskData"))]
-            self.scripts = [*ARMED, *armed, *dict.fromkeys([*scripts, *haven.THINGS, "Haven_Fishing", *sorted(
+            self.scripts = [*ARMED, *armed, *dict.fromkeys([*scripts, *haven.THINGS, "Haven_Fishing", *races.scripts(), *sorted(
                 {script for spaceno, place in combat.table("SpaceData").items()
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])}),
                 # those of the quests that say which enemy stands at a certain spot
@@ -362,7 +363,7 @@ class Enemies:
             away = math.dist(player, group.points[0])
             here = [e for e in group.members if e.eid in self.session.monsters]
             if group.members and not here:  # the player has killed them all
-                group.back = now + RETURN
+                group.back = now + group.rest
                 if group.once:
                     self.groups.remove(group)
             group.members = here

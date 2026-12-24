@@ -49,4 +49,6 @@ all), `takeHarm` (1 for all), `damage`, `harmMulti` and `harmRange`.
   nothing about that. How the two numbers belong together, how fast that is, and that it happens once a second are ours.
 - When nobody sits on it, it stays for `maxIdleTime` (10 s).
 
-Not there yet: the races (`SparrowRace…`), a second player on the back seat (`Vehicle.Ride`, `UnRide`), and the choice of another Sparrow in the wardrobe.
+Which one a character rides he can choose before a race ([races.md](races.md)).
+
+Not there yet: a second player on the back seat (`Vehicle.Ride`, `UnRide`), and the choice of another Sparrow in the wardrobe.
