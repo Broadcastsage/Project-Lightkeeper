@@ -454,7 +454,7 @@ class Prologue:
         self.draw(slot)
 
     def draw(self, slot):
-        """The player takes a weapon into his hands. His body and hands appear with the first one too."""
+        """The player takes a weapon into his hands."""
         self.entity_call("State.Handle", STATE_SWITCH, {"slot": slot, "withAction": True, "sync": True,
                                                         "weaponID": self.ammo[slot][1]}, eid=self.avatar_id)
 
