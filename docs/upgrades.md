@@ -1,6 +1,7 @@
 # Upgrades: how a character gets stronger
 
-`server/relics.py`. Client 1.4.64158322. So far: Relic Abilities, the Talent Tree, Ascend and the Power. Artifacts and weapons are to follow.
+`server/relics.py`, `server/artifacts.py`. Client 1.4.64158322. So far: Relic Abilities, the Talent Tree, Ascend, artifacts and the Power. Weapons are to
+follow.
 
 ## The pages
 
@@ -67,14 +68,72 @@ list (`Role_starRoleList`), and `Dress.SetHelmetShowFlag(role, on)`, with or wit
 ## What the levels do
 
 `SkillLiteParamData` has the numbers of the abilities for each level (`PVEVal`, `PVEVal_2` to `PVEVal_18`), and in `skillID` whose level counts. At level 18 an
-ability does four times the damage of level 1. The formulas of the client add nothing to that (`SkillParamFormulaData`: all of them are `base`).
+ability does four times the damage of level 1. The client itself adds nothing to that (`SkillParamFormulaData`: all of them are `base`), so we do not know how
+the live server came to its damage.
+
+**The team level** makes a character stronger as well (`RoleTeamLevelData`): `baseHp`, `baseShield`, and Defense and Skill Strength on the Overview page
+(`baseDefence`, `baseAbility`). Constants for those two are in the client (`ConstData`), but no formula. We use them like this (`combat.toughness`, `.skilled`),
+and **the formulas are ours**:
+
+- an ability does `1 + Skill Strength / ABILITY_EFFECT_RATIO (125)` times its damage;
+- a hit costs the player `1 - Defense / (Defense + DEFENSE_LEVEL (15) * level of the enemy + DEFENSE_CONST (250))` of what it would.
+
+Nothing changes at team level 1, where both are 0. At level 60 abilities do 3.17 times as much, and 0.76 of a hit gets through. It fits the enemies: at level 60
+they have 8.5 times the health of level 1, a weapon of that gear level does 3.9 times the damage, and an ability with the level that is allowed then 7.8 times.
 
 **Not there yet:** what the server would have to do for the traits, Weapon Mastery, the talents and Ascend in a fight. They can be unlocked, count for the
 Power and for the Handbook, and the client knows about them.
 
+## Artifacts
+
+A character wears one artifact in each of four places: `Role_roleData[role].artifactDict`, {place: id in `Backpack_artifactFragmentData`}. Nobody else can wear
+the same one; the client asks before it takes one away from another character.
+
+An artifact has points for some attributes (`randAttr`; `ArtifactAttrLaunchData`), a gear level, and a skill of its own (`ArtifactModuleLaunchData`). From
+season 4 on the gear level never changes. What the points of all four come to is sent for the character that the player is now:
+
+- **`Artifact_effectAttr`**, {attribute: points}. The client makes shares of them (`ArtifactComponent.ChangePropertyParam`). There are two kinds: so much for
+  each point (`value_PVE`), or `formulaX * points / (0.55 * points + 90)`, with `1.15 * (team level - 80)` more below the line after level 80.
+- **`Artifact_skillLevel`**, {skill: level}: for the skills of the artifacts, all with the level that the sum of the points reaches (`ArtifactS4LevelUpData`),
+  and for the skill of each attribute (`ArtifactS4AttrLevelUpData`). Both tables have a page for each gear level; the highest one that he wears counts.
+- **`Artifact_suitSkillLevel`**, the same for suits (`suitID`, `ArtifactS5SuitData`): level 1 with two artifacts of a suit and 5 with four.
+- **`finalValue`**: `maxHP` and `maxShield` with everything, while `maxhp` and `maxshield` stay those of the team level. From team level 71 on the sum of the
+  points also makes an artifact class (`ArtifactS4ClassLevelExpData`): so much more health, shield, defence and damage. Then health is
+  `(maxhp + addHp) * (1 + share of attribute 104)`, and the shield the same with 105.
+
+Other players in our recordings show all of this, and the server gets the same levels and health for them: for example 1877.876 health at team level 109.
+
+| Call | Answer |
+|---|---|
+| `Artifact.PutOnArtifactFragment(role, place, id, inherit, force)` | `Artifact.PutOnRefresh(role, place, id, the one before)` |
+| `Artifact.PutOffArtifactFragment(role, place)` | `Artifact.PutOffRefresh(role, place, id)` |
+| `Artifact.PutOnArtifactFragmentQuick(role, {place: id}, inherit)` | `Artifact.PutOnAllRefresh(role, {place: id})` |
+| `Artifact.PutOffArtifactFragmentQuick(role)` | `Artifact.PutOffAllRefresh(role)` |
+| `Artifact.RefineArtifact(id, {item or id: how many})` | `Artifact.StrengthenArtifactRes(id)` |
+| `Artifact.RevertRefine(id)` | `Artifact.RevertRefineCB(id)` |
+| `Artifact.RandAttrID(id, another id)` | `Artifact_attrRandResult[id]` = [an attribute of it, a new one] |
+| `Artifact.RandAttrIDConfirm(id, take)` | that entry goes |
+| `Artifact.TransferAttr(id, another id, refined)` | `Artifact.TransferArtifactRes(id)` |
+| `Backpack.SetArtifactTag(id, tag)`: 0 nothing, 1 locked, 2 to throw away | `Backpack_artifactTag[id]` |
+
+**Ascend** (`refine` in the code, `enLevel` in the data; the stars) takes Artifactual Dust and other artifacts of the same place, and half a Glimmer for each
+point (`EquipUtils.GetArtifactEnhanceResult`): from gear level 60 on, up to three stars there, four at 70 and five at 80, each worth 20 % more points
+(`ArtifactStarLevelUpData`). What is too much for the last star comes back as `ArtifactEquipLevelOver`. When a star is taken back, or the artifact is dismantled,
+all of it comes back in dust, and above gear level 60 only 70 %.
+
+**Attribute Transfer and Point Transfer** use up another artifact with the same name and quality, and what `CostData` says (`artifact_transfer_3` to `_6`). The
+first one puts "one not-repeated attribute at random" in the place of another one, and the player decides whether he takes it. The second one gives the
+attributes the points that the other artifact has, in the order of their numbers.
+
+**In a fight** the server uses the shares that need no more than a number: how fast health comes back, healing, the damage of Primary and Power weapons, of
+abilities, Supers and elements, and how much less a hit hurts, from near and from afar. That they are added up is ours.
+
+**Not there yet:** the skills of the artifacts and of the attributes in a fight ("Casting Signature Abilities grants more weapon damage"), Refactor (from gear
+level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
+
 ## Power
 
 The yellow number over a character (`CharacterUtil.GetRoleScore`): the team level (`RoleTeamLevelData.score`), his two weapons, his abilities
-(`RelicScoreData`), and 4000 or 3500 for the Talent Tree of a mythic or a legendary character. A weapon counts what `WeaponLevelAttr` says for its level and
-quality, and its perks by their rarity. With this the server gets the Power that a recording of a new player shows (6930). `Role_roleData[role].maxScore` is the highest one that the character
-has had. Artifacts and mods do not count yet.
+(`RelicScoreData`), 4000 or 3500 for the Talent Tree of a mythic or a legendary character, and his artifacts (`ScoreUtils.CalArtifactScoreNew`). A weapon
+counts what `WeaponLevelAttr` says for its level and quality, and its perks by their rarity. With this the server gets the Power that a recording of a new player
+shows (6930). `Role_roleData[role].maxScore` is the highest one that the character has had. Mods do not count yet.

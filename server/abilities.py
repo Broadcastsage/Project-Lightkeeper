@@ -168,12 +168,14 @@ class Abilities:
             row = row + 1 if now - last < seconds else 0
             self.blows[enemy] = row, now
             cost *= 1 + min(row * more, most)
+        stronger = self.session.combat.skilled(self.place(self.skills.get(effect)))
         if spell in HURTS:
-            self.session.damage(enemy, hit, cost, how=self.skills.get(effect))
+            self.session.damage(enemy, hit, cost * stronger, how=self.skills.get(effect))
         if spell in AGAIN and self.session.monsters.get(enemy, 0) <= 0:
             self.charge(info(AGAIN[spell]), info(AGAIN[spell])["maxEnergy"])
         if spell in BURNS:
-            self.burn(enemy, *map(self.number, BURNS[spell]), self.skills.get(effect))
+            cost, seconds = map(self.number, BURNS[spell])
+            self.burn(enemy, cost * stronger, seconds, self.skills.get(effect))
         return 0.0
 
     def burn(self, enemy, cost, seconds, skill):

@@ -11,12 +11,14 @@ finds out whether it hits, and shows it. The server decides when an enemy shoots
 - the burst of an exploding Shank is the server's alone: the client only shows it.
 The numbers are those of the game's tables, or of its ConstData where a comment names it."""
 import asyncio
+import collections
 import functools
 import itertools
 import math
 import random
 import time
 
+import artifacts
 import gate
 
 STATE_DIE, STATE_REBORN, STATE_SHOOT, STATE_STRIKE, STATE_STRUCK, STATE_LAST_WORDS = 50, 53, 220, 222, 223, 396  # UConst.StateCmdType
@@ -29,6 +31,8 @@ HEALTH_AFTER, SHIELD_AFTER = 2.5, 4.0  # seconds without a hit until they recove
 # What a hit takes from the shield and from the health of a player: DamageHPShieldData, rate 3 and 1, the same for
 # everything that hits (CombatUtils.CalcDamageRateForHPShield)
 SHIELD_RATE, HEALTH_RATE = 1.0, 0.5
+DEFENCE_LEVEL, DEFENCE, SKILL = 15.0, 250.0, 125.0  # DEFENSE_LEVEL, DEFENSE_CONST, ABILITY_EFFECT_RATIO: see Combat.toughness, .skilled
+FAR, NEAR = 30.0, 15.0  # metres: DEC_FAR_DAMAGE_RANGE, DEC_CLOSE_DAMAGE_RANGE
 SHOOTERS = 3  # enemies that shoot at the same time; ours
 PAUSE = 1.0  # seconds between two blows of an enemy; ours
 REACH, LEAP = 2.5, 5.0  # metres: from there a blow hits, and from there the leap of an enemy that only has a blade; measured
@@ -213,6 +217,7 @@ class Combat:
         self.numbers, self.bullets = itertools.count(1), {}  # number -> who has shot it
         self.enemies = []  # those that have seen the player
         self.life, self.full, self.recovery = {}, {}, {}  # hp and shield: now, at most, back in a second
+        self.defence, self.skill, self.bonuses, self.more = 0, 0, collections.Counter(), 0.0  # see grow
         self.hurt = 0.0  # when the player was hit last
         self.dead, self.killer = False, None  # killer: the enemy, and its skill
         self.back = None  # where the player comes back: position, yaw
@@ -239,16 +244,41 @@ class Combat:
         self.depth = table("SpaceData").get(str(self.session.spaceno), {}).get("fallDeadHeight", -math.inf)
         self.stand_up(self.session.yaw)
 
-    def props(self, role="h308"):
-        """The health of the player, at the login and with a new team level: that of the level, and how fast his role
-        (RoleData) gets it back."""
-        level = table("RoleTeamLevelData").get(str(self.session.avatar.get("teamLevel", 1)), {})
-        self.recover(role)
-        self.full = {"hp": float(level.get("baseHp", 250)), "shield": float(level.get("baseShield", 500))}
-        self.life = dict(self.full)
+    def props(self):
+        """The health of the player, at the login and with a new team level."""
+        self.recover(self.session.characters.role)
+        self.life = {}
+        return self.grow()
+
+    def grow(self):
+        """How strong the player is now: the numbers of his team level, and what his artifacts add. Returns what the client
+        shows of it."""
+        level, more = table("RoleTeamLevelData").get(str(self.session.avatar.get("teamLevel", 1)), {}), self.session.artifacts.artifact_class()
+        hp, shield = float(level.get("baseHp", 250)), float(level.get("baseShield", 500))
+        self.bonuses, self.more = self.session.artifacts.bonuses(), more.get("addDamage", 0.0)
+        self.defence, self.skill = level.get("baseDefence", 0) + more.get("addDefence", 0), level.get("baseAbility", 0)
+        self.full = {"hp": (hp + more.get("addHp", 0)) * (1 + self.bonuses[artifacts.HEALTH]),
+                     "shield": (shield + more.get("addShield", 0)) * (1 + self.bonuses[artifacts.SHIELD])}
+        self.life = {name: min(self.life.get(name, most), most) for name, most in self.full.items()}
         # finalValue: without it the client divides by 0 when the health changes
-        return {**self.life, "maxhp": self.full["hp"], "maxshield": self.full["shield"],
-                "finalValue": {"maxHP": self.full["hp"], "maxShield": self.full["shield"]}}
+        return {**self.life, "maxhp": hp, "maxshield": shield, "finalValue": {"maxHP": self.full["hp"], "maxShield": self.full["shield"]}}
+
+    def force(self, element, *kinds):
+        """How much more than its number something of the player's hurts, thanks to his artifacts. That the bonuses for a hit are
+        added up, and that the artifact class counts on top of them, is ours."""
+        return (1 + sum(self.bonuses[kind] for kind in (*kinds, artifacts.ELEMENTS.get(element)))) * (1 + self.more)
+
+    def skilled(self, place):
+        """The same for an ability, which grows with his skill strength, too (Overview page). place: Abilities.place."""
+        kind = {"superAbility": artifacts.SUPERS, "activeSkill_1": artifacts.SIGNATURE, "activeSkill_2": artifacts.SIGNATURE}.get(place)
+        element = table("RoleData").get(self.session.characters.role, {}).get("elementType")
+        return (1 + self.skill / SKILL) * self.force(element, artifacts.ABILITIES, kind)
+
+    def toughness(self, enemy):
+        """How much of a hit gets through to him: his defence (the constants are the game's, the formula is ours) and his artifacts."""
+        away = math.dist(self.session.position, enemy.pos)
+        less = self.bonuses[artifacts.FAR] if away > FAR else self.bonuses[artifacts.CLOSE] if away < NEAR else 0.0
+        return (1 - self.defence / (self.defence + DEFENCE_LEVEL * self.level + DEFENCE)) * (1 - self.bonuses[artifacts.TOUGH]) * (1 - less)
 
     def recover(self, role):
         """Every character has his own pace."""
@@ -378,6 +408,7 @@ class Combat:
         self.session.set_props(self.session.avatar_id, life)
 
     def heal(self, amount):
+        amount *= 1 + self.bonuses[artifacts.HEALING]
         if amount and not self.dead and self.life["hp"] < self.full["hp"]:
             self.session.strikes.counts[HEALED] += min(amount, self.full["hp"] - self.life["hp"])
             self.show(hp=min(self.full["hp"], self.life["hp"] + amount))
@@ -392,7 +423,7 @@ class Combat:
         now = time.monotonic()
         if self.dead or now < self.hurt:
             return
-        self.hurt, damage = now, damage * self.session.abilities.guard
+        self.hurt, damage = now, damage * self.session.abilities.guard * (self.toughness(enemy) if enemy else 1.0)
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.session.strikes.counts[TAKEN] += caught + min(self.life["hp"], left * HEALTH_RATE)
@@ -404,9 +435,11 @@ class Combat:
     def strength(self, weapon_id, level, explosion, prefab_id, hit, share=1.0):
         """What a hit of the player's weapon costs an enemy, and whether it was a precise one. share: of a blow with a sword."""
         _, bullet = weapon(weapon_id)
-        amount = bullet.get("maxHitDamageMonster", 25.0) * better(weapon_id, level) * share
+        kind = artifacts.POWER if self.session.slot == "energy" else artifacts.PRIMARY
+        grown = better(weapon_id, level) * share * self.force(table("WeaponData").get(weapon_id, {}).get("elementType"), kind)
+        amount = bullet.get("maxHitDamageMonster", 25.0) * grown
         if explosion:
-            return bullet.get("maxExplosiveDamageMonster", 0.0) * better(weapon_id, level) * share, False
+            return bullet.get("maxExplosiveDamageMonster", 0.0) * grown, False
         near, far = bullet.get("hitRange", 0.0), bullet.get("maxDecayRange", 0.0)
         away = math.dist(self.session.position, hit.get(KEY_HIT_POS) or self.session.position)
         if near < far and away > near:  # CombatUtils._CalcWeaponHitDistanceRatio
@@ -423,7 +456,8 @@ class Combat:
         if self.session.position[1] < self.depth:
             self.fall(*self.session.way_back())
             return
-        more = {name: min(self.full[name], self.life[name] + self.recovery[name] * 0.1)
+        pace = {"hp": 1 + self.bonuses[artifacts.RECOVERY], "shield": 1.0}
+        more = {name: min(self.full[name], self.life[name] + self.recovery[name] * pace[name] * 0.1)
                 for name, after in (("hp", HEALTH_AFTER), ("shield", SHIELD_AFTER))
                 if self.life[name] < self.full[name] and now - self.hurt > after}
         if more:

@@ -21,6 +21,7 @@ import math
 import random
 import time
 
+import artifacts
 import combat
 import gate
 
@@ -193,14 +194,24 @@ def worth(artifact):
     quality = next((a["quality"] for a in gate.game_table("ArtifactModuleLaunchData").values() if a["id"] == artifact["id"]), 0)
     level = gate.game_table("ArtifactLevelExpLaunchData").get(str(quality), {}).get(str(artifact["level"]), {})
     attrs = [int(points * entry("ArtifactAttrLaunchData", a).get("power", 1)) for a, points in artifact["randAttr"].items()]
-    return math.ceil((level.get("power", 0) + sum(attrs)) / 10) * 10, quality
+    return rounded(level.get("power", 0) + sum(attrs) + int(artifacts.refund(artifact))), quality
+
+
+@functools.lru_cache(None)
+def dust_sizes():
+    """The kinds of dust that there are, the smallest first: [(what one is worth, item)]."""
+    return sorted((data["clsParam"]["exp"], int(item)) for item, data in gate.game_table("ItemData").items() if data.get("itemType") == DUST)
+
+
+def rounded(exp):
+    """As much as can be paid in dust."""
+    return math.ceil(exp / 10) * 10
 
 
 def dust(exp):
     """So much of it in the three kinds that there are: {(item, None): how many}."""
-    kinds = [(data["clsParam"]["exp"], int(item)) for item, data in gate.game_table("ItemData").items() if data.get("itemType") == DUST]
     found = collections.Counter()
-    for size, item in sorted(kinds, reverse=True):
+    for size, item in reversed(dust_sizes()):
         found[item, None], exp = divmod(exp, size)
     return +found
 
@@ -490,14 +501,24 @@ class Rewards:
             self.session.entity_call("Backpack.BagItemChanged", dict(self.moved), eid=self.session.avatar_id)
             self.moved.clear()
 
+    def lose(self, bag, uid):
+        """A weapon, an artifact or a mod is gone. Returns what it was."""
+        saved, name, grids, _ = RECORDS[bag]
+        avatar = self.session.avatar
+        if bag == ARTIFACT:
+            self.session.artifacts.tag(uid)
+        avatar["latestItems"] = [thing for thing in avatar.get("latestItems", []) if thing != uid]
+        self.put(bag, grids, uid, None)
+        self.session.set_attr(self.session.avatar_id, ["Backpack_" + name, uid], None)
+        return avatar.setdefault(saved, {}).pop(uid, None)
+
     def break_down(self, uids):
         """The player dismantles weapons and mods for what ItemData says (rewardID), and artifacts for dust."""
         session, avatar, rewards, exp = self.session, self.session.avatar, [], 0
         worn = {uid for equips in session.characters.equips.values() for uid in equips.values()}
-        for bag, (saved, name, grids, _) in RECORDS.items():
-            owned = avatar.setdefault(saved, {})
-            for uid in [uid for uid in uids if uid in self.bags[grids] and uid not in worn]:
-                record = owned.pop(uid, None)
+        for bag, (saved, _, grids, _) in RECORDS.items():
+            for uid in [uid for uid in uids if uid in self.bags[grids] and uid not in worn and not session.artifacts.kept(uid)]:
+                record = self.lose(bag, uid)
                 if bag == WEAPON:
                     weapon = session.weapons.pop(uid)
                     if record is None:  # one that a character began with
@@ -507,9 +528,6 @@ class Rewards:
                 exp += more
                 if quality == GOLDEN:
                     rewards.append(entry("ItemData", item_of(saved, record)).get("rewardID"))
-                self.put(bag, grids, uid, None)
-                session.set_attr(session.avatar_id, ["Backpack_" + name, uid], None)
-        avatar["latestItems"] = [thing for thing in avatar.get("latestItems", []) if thing not in uids]
         self.give(*filter(None, rewards), **({DUST_REWARD: dust(exp)} if exp else {}))
 
     def random_weapon(self, bundle):
