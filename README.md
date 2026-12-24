@@ -30,7 +30,7 @@ engine, `drloader` is a native Windows program that:
 | M2 Engine init: fake JNI, APK assets, overlay file system, Python scripts run | done |
 | M3 Image: Vulkan on a Win32 window | done |
 | M4 Input (mouse as touch, keyboard) and audio (OpenSL ES) | done |
-| M5 Server emulator: launcher, patch check, SDK login, login server, game server | **in progress**: you can log in, play the first mission (`docs/prologue.md`) and begin the first quest (`docs/quests.md`), walk through Haven and talk to its people, and travel to other places with chests, enemies and loot, as any of 22 characters with most of their abilities. The shops and the draws work. Next: more quests, strikes |
+| M5 Server emulator: launcher, patch check, SDK login, login server, game server | **in progress**: you can log in, play the first mission (`docs/prologue.md`) and begin the first quest (`docs/quests.md`), walk through Haven and talk to its people, and travel to other places with chests, enemies and loot, as any of 22 characters with most of their abilities. The shops and the draws work, and a first strike does (`docs/strikes.md`). Next: more quests and strikes |
 
 Details, findings and decisions: [`docs/port.md`](docs/port.md) and [`docs/network.md`](docs/network.md).
 
@@ -70,8 +70,9 @@ The emulator reads the game's own tables from your copy: who stands where, what 
 Haven is empty, and there are no enemies. `tools/gamedata.py` takes them from the running game, once (it only reads):
 
 1. Start both as above, log in, and when you stand in Haven: `python -I tools\gamedata.py`
-2. Close both. Start the emulator with `$env:DRGATE_LEVELS = "1"` set in its terminal, and the game. Stand in Haven for a
-   minute and run `python -I tools\gamedata.py` again: now it also gets the places of the enemies.
+2. Close both. Start the emulator with `$env:DRGATE_LEVELS = "1"` set in its terminal, and the game. Stand in Haven until
+   the emulator says that the client has loaded everything (one to two minutes), and run `python -I tools\gamedata.py`
+   again: now it also gets the places and the skills of the enemies.
 3. Close both. From now on start them as always (`$env:DRGATE_LEVELS = ""` in that terminal).
 
 Useful options: `--touch-keys` (WASD, Space, E... press the touch buttons, see `docs/window.md`), `--mouse` (the game's own mouse and keyboard controls, see `docs/mouse.md`), `--run-seconds N`, `--capture-frame N`, `--tap SEC,X,Y`, `--log-level 3`, `--debug`.

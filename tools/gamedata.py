@@ -4,9 +4,10 @@
 # livetable.py and rpcnames.py for the running drloader (PID is only needed when there are several).
 #
 #   1. Start the emulator and the game, log in, and run this when you stand in Haven. It takes about three minutes.
-#   2. The client loads the level scripts (where the enemies stand), the skills of the enemies and the scripts of the
-#      quests only when it needs them. With the tables of step 1 the emulator can make it load them all: start both
-#      again, the emulator with DRGATE_LEVELS=1, stand in Haven for a minute, and run this once more.
+#   2. The client loads the level scripts (where the enemies stand, and what is in a strike), the skills of the enemies
+#      and the scripts of the quests only when it needs them. With the tables of step 1 the emulator can make it load
+#      them all: start both again, the emulator with DRGATE_LEVELS=1, stand in Haven until it says that the client has
+#      loaded everything (one to two minutes), and run this once more.
 #
 # It says at the end what is still missing. The files are the game's own data: they stay in runtime/ and are never
 # committed.
@@ -27,6 +28,7 @@ TABLES = {  # what the emulator has them for
                'ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData ArtifactLevelExpLaunchData '
                'ArtifactAttrLaunchData WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData',
     'quests': 'TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData taskData_10001 taskData_10002',
+    'strikes': 'ActivityRuleData GameplayRewardData',
     'recordings (tools/recording.py)': 'UPropertyPath',
 }
 LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformData',  # only livetable.py finds these
@@ -34,6 +36,7 @@ LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformDat
         'taskData_10001': 'Universal.UData.TaskFlowData.taskData_10001', 'taskData_10002': 'Universal.UData.TaskFlowData.taskData_10002'}
 SKILLS = 'SunshineData/MonsterSkillData'
 SCRIPT = 'RedSea_Human_Battle'  # one of the level scripts; livetable.py finds the others next to it
+STRIKE = 'JSS2'  # that of a strike. Whoever made the files before the emulator had strikes lacks it
 
 
 def path(*names): return os.path.normpath(os.path.join(RUNTIME, *names))
@@ -58,10 +61,11 @@ os.makedirs(path('tables'), exist_ok=True)
 dump = path('gamedata_dump.json')
 if not tool('The scripts of the game, about two minutes', 'pydump.py', pid, dump):
     sys.exit('The scripts of the game could not be read. Does the player stand in Haven?')
-tool('Its tables', 'tables.py', dump, *(n for n in names if n not in LIVE), SKILLS + '/*', '--out', path('tables'))
+tool('Its tables', 'tables.py', dump, *(n for n in names if n not in LIVE), '--out', path('tables'))
 tool('The names of its calls', 'rpcnames.py', dump, path('rpc_names.json'))
 os.remove(dump)
 for name, module in LIVE.items(): tool(name, 'livetable.py', pid, module, '--out', table(name))
+tool('The skills of the enemies', 'livetable.py', pid, f'Data.{SKILLS.replace("/", ".")}.*', '--out', path('tables', *SKILLS.split('/')))
 tool('The level scripts', 'livetable.py', pid, SCRIPT, '--levels', path('levels'))
 
 print()
@@ -70,6 +74,6 @@ for what, group in TABLES.items():
     print(f'{what}: ' + (f'still missing: {" ".join(missing)}' if missing else 'complete'))
 levels, skills = (len(glob.glob(path(*p, '*.json'))) for p in (['levels'], ['tables', *SKILLS.split('/')]))
 print(f'level scripts: {levels}, skills of the enemies: {skills}')
-if not levels or not skills:
+if not skills or not os.path.exists(path('levels', STRIKE + '.json')):
     print('Next: close the game and the emulator. Start the emulator with DRGATE_LEVELS=1 ($env:DRGATE_LEVELS = "1") and the\n'
-          'game, stand in Haven for a minute, and run this again.')
+          'game, stand in Haven until the emulator says that the client has loaded everything, and run this again.')

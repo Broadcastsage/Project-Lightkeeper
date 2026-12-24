@@ -7,7 +7,11 @@
 # places, as in ParseEtsDataMgr._etsName2Data. SpaceData and DungeonData (startEvent) name the scripts. The
 # client loads one for an entity that names it in belongEtsName. --levels FOLDER saves it and all others that are
 # loaded, one NAME.json each (FOLDER = runtime/levels).
+# MODULE can also be all modules of a package that are loaded (Data.SunshineData.MonsterSkillData.*, a table for each
+# blow of an enemy). --out is a folder then, and gets their tables, one NAME.json each.
 import ctypes, ctypes.wintypes as w, json, os, re, struct, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tables import Table, text_keys
 k = ctypes.WinDLL('kernel32', use_last_error=True)
 class MBI(ctypes.Structure):
     _fields_ = [('BaseAddress', ctypes.c_void_p), ('AllocationBase', ctypes.c_void_p), ('AllocationProtect', w.DWORD),
@@ -73,6 +77,10 @@ def value(o, depth=0):
                 if a and b: out[str(value(a, depth + 1))] = value(b, depth + 1); left -= 1
                 at += 16
             return out
+    if t == 'bindict.bindict':  # a table. This is a whole one if its pairs come right after the root
+        o = q(o + 16); blob, start, pairs = rd(q(o) + 32, q(q(o) + 16)), q(o + 16), q(o + 64)
+        root = struct.unpack('<I', rd(start, 4) or bytes(4))[0]
+        if blob and root < pairs - start < root + 16: return text_keys(Table(blob).root())
     return f'<{t}>'
 
 regions, addr, m = [], 0, MBI()
@@ -96,6 +104,26 @@ def scripts(a):  # the entries (name, script) of _etsName2Data lie next to each 
     while is_script(q(a - 8)): a -= 16
     while is_script(q(a + 8)): yield text(q(a)), q(a + 8); a += 16
 
+def modules(a, step):  # sys.modules is a dict: its entries (name, module) lie next to each other, with gaps. a is one of them
+    for a in range(a, a + (step << 15), step):
+        if tname(q(a)) == 'str':
+            if tname(q(a + 8)) == 'module': yield text(q(a)), q(a + 8)
+        elif q(a) or q(a + 8): break
+
+if module.endswith('.*'):
+    prefix, folder = module[:-1], sys.argv[sys.argv.index('--out') + 1]
+    for name in {a - hdr for a in scan(prefix.encode()) for hdr in (56, 48, 40) if tname(a - hdr) == 'str'}:
+        at = next((a for a in scan(struct.pack('<Q', name)) if a % 8 == 0 and tname(q(a + 8)) == 'module'), None)
+        if at: break
+    else: sys.exit(f'{module} is not loaded in process {pid}')
+    os.makedirs(folder, exist_ok=True)
+    found = {name: m for step in (-16, 16) for name, m in modules(at, step) if name.startswith(prefix)}
+    for name, m in found.items():
+        data = {text(a): b for a, b in entries(q(q(m + 16) + 32)) if a and b}
+        with open(os.path.join(folder, name[len(prefix):] + '.json'), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(value(data['Data']), f, indent=1, ensure_ascii=False)
+    print(f'{len(found)} tables -> {folder}'); sys.exit(0)
+
 names = {a - hdr for a in scan(module.encode() + b'\0') for hdr in (56, 48, 40) if q(a - hdr + 16) == len(module) and tname(a - hdr) == 'str'}
 levels = {}
 for name in names:
@@ -111,7 +139,7 @@ for name in names:
         for i in range(4096):  # __name__ is the first global of a module
             key, val = q(a - 8 + 16 * i), q(a + 16 * i)
             if not key or tname(key) != 'str': break
-            if val and not text(key).startswith('__') and tname(val) in ('dict', TAGGED, 'list', 'tuple', 'str', 'int', 'bool', 'float'): out[text(key)] = value(val)
+            if val and not text(key).startswith('__') and tname(val) in ('dict', TAGGED, 'bindict.bindict', 'list', 'tuple', 'str', 'int', 'bool', 'float'): out[text(key)] = value(val)
         if len(out) < 2: continue  # its __spec__
         save(out, ', '.join(out))
 if levels:

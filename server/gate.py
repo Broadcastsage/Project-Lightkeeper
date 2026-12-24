@@ -44,6 +44,7 @@ import prologue
 import quests
 import rewards
 import shops
+import strikes
 
 LOGF = print  # replaced by drserver.log
 
@@ -248,7 +249,7 @@ def now_ms():
     return int(time.monotonic() * 1000) & 0xFFFFFFFF
 
 
-class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers):
+class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -281,6 +282,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers):
         self.draws = draws.Draws(self)
         self.quests = quests.Quests(self)
         self.handbook = handbook.Handbook(self)
+        self.strikes = strikes.Strikes(self)
         self.prologue_init()
         self.avatar_id = None  # the player
         path = os.environ.get("DRGATE_CONSOLE", "")
@@ -550,6 +552,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers):
                      # MainBloodNewUI.SetHpProgress divides by maxhp
                      "hp": 100.0, "maxhp": 100.0, "shield": 100.0, "maxshield": 100.0,
                      "camp": 2,  # UConst.CampRelation: without it, the enemies' health bars are green
+                     "aoiLevels": [0],  # of the things that he sees; a strike can hide parts of the scene only in these
                      # current season (issue #27): without it the player stays in the pre-season,
                      # whose title picture is missing; 6 = Season of Revival, live until 2026-12-24
                      "Season_seasonID": SEASON,
@@ -561,6 +564,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers):
                      # The activities (FunOpenData "Gameplay") are open. Elsewhere a missing state means open
                      # too, but not in ActivityMainUIProxy. The rewards they preview (RewardDetail) begin at 1.
                      "FunctionOpen_funStateDict": {2015: 0, **self.handbook.functions()}, "Reward_rewardLevel": 1,
+                     "Gameplay_finishGameplays": {int(k): v for k, v in avatar.get("finished", {}).items()},
                      # the butterflies the player has touched
                      "Destination_offlineBoxRecord": dict.fromkeys(avatar.get("collected", []), 1)}
             props["AvatarLogin_step"] = step
@@ -575,12 +579,14 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers):
                     props["AvatarLogin_isM1VideoEnd"] = True  # not the narrated intro again
             props.update(self.rewards.props(props), **self.combat.props(role), **self.shops.props(), **self.draws.props(), **self.quests.props(),
                          **self.handbook.props())
+            eid = base64.b64encode(object_id())
+            props.update(strikes.team(eid.decode(), avatar, role))
             self.weapons = props["Backpack_weaponData"]
             if not mission:
                 self.characters.ready(props)
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
-            self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props)
+            self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props, eid)
             self.shops.open()
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
             if mission:
@@ -589,9 +595,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers):
             elif spaceno:
                 self.enter_space(spaceno, SPAWN, 0.0)
 
-    def enter_dungeon(self, dungeon, start=None):
+    def enter_dungeon(self, dungeon, start=None, **more):
         """Experimental: a dungeon (DungeonData) is a space plus {"dungeon": id} in exData. The client
-        plays its startVideoData by itself (VideoController.TryDungeonStartMovie). start: position and yaw."""
+        plays its startVideoData by itself (VideoController.TryDungeonStartMovie). start: position and yaw.
+        more: other exData."""
         spaceno = game_table("DungeonData").get(str(dungeon), {}).get("spaceno")
         place = game_table("SpaceData").get(str(spaceno))
         if place is None:
@@ -599,7 +606,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers):
             return
         x, y, z, yaw = place["location"][0][:4]
         position, yaw = start or ([x, y, z], yaw)
-        self.enter_space(spaceno, list(position), yaw, {"dungeon": dungeon})
+        self.enter_space(spaceno, list(position), yaw, {"dungeon": dungeon, **more})
 
     def enter_space(self, spaceno, position, direction, ex_data=None):
         """Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction, pitchAngle,
@@ -610,11 +617,15 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers):
         self.dungeon = (ex_data or {}).get("dungeon")
         self.begin_mission(self.dungeon)
         self.enemies.leave()
+        self.strikes.leave()
         for uid in list(self.rewards.ground):
             self.rewards.remove(uid)
         if self.scripts:  # the client drops everything of the old place by itself
             self.set_props(self.avatar_id, {name: {} for name in PLACE_MAPS})
             self.scripts, self.people = [], set()
+        if ex_data and ex_data.get("isMatchEnter"):
+            # a player who goes to a match leaves first: the menus close, and the loading screen shows who comes (matchData)
+            self.entity_call("OnTeleportOut", spaceno, position, direction, ex_data, eid=self.avatar_id)
         self.entity_call(os.environ.get("DRGATE_TELEPORT", "OnTeleportIn"), spaceno, self.space_id,
                          position, direction, 0.0, ex_data or {}, eid=self.avatar_id)
 
@@ -625,8 +636,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers):
         OfflineStaticNpcData). For sounds and areas, it wants to know which ones: the entity keys
         (ClientOfflineLogicComponent)."""
         place = game_table("SpaceData").get(str(self.spaceno), {})
+        dungeon = game_table("DungeonData").get(str(self.dungeon), {}) if self.dungeon else {}
         self.scripts = [s for key in ("commonSpaceEvents", "serverSpaceEvents", "serverSpaceTaskOppositePhaseEvents")
-                        for s in place.get(key, [])]
+                        for s in place.get(key, [])] + dungeon.get("startEvent", [])
         for name, table in PLACE_MAPS.items():
             entities = game_table(table) if table else {}
             self.set_map(self.avatar_id, name, {s: list(entities[s]) if table else 1
@@ -709,12 +721,15 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers):
         if self.filled == self.space_id:
             return
         self.filled = self.space_id
+        for state in (enemies.IDLE, enemies.ALIVE, enemies.ENTER_SPACE):  # the live server does it at every arrival
+            self.entity_call("State.HandleFromRPC", state, eid=self.avatar_id)
         self.rewards.new_day()  # the client leaves out the chests when the player has opened enough of them today
         self.join_scripts()
         self.quests.prepare()
         self.show_people()
         self.enemies.arrive()
         self.combat.arrive()
+        self.strikes.arrive()
         self.quests.arrive()
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):
@@ -737,9 +752,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers):
         self.rewards.seen(uid)
 
     def way_back(self, script="", key=""):
-        """Where a player comes back, position and yaw: the nearest spot that an area (OfflineLandMineData) names, or
-        else the one for everybody who falls out of the place (fallRebornPos)."""
-        if self.back:  # the checkpoint of a mission
+        """Where a player comes back, position and yaw: the last checkpoint of a mission or a strike, the nearest spot that an area
+        (OfflineLandMineData) names, or else the one for everybody who falls out of the place (fallRebornPos)."""
+        if self.back:
             return self.back
         area = game_table("Ets2Data/OfflineLandMineData").get(script, {}).get(key, {})
         spots = [spot["landminePos"] for spot in area.get("revivePosList", [])]
@@ -882,6 +897,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers):
     def cs_Interact__OnInteractEnd(self, eid, choice, *rest):
         """The player has chosen something (an InteractData key). The answer lets the client open its panel."""
         self.entity_call("InteractAvatar.OnInteractAct", choice, eid.decode(), eid=self.avatar_id)
+        self.strikes.use(eid)
 
     def cs_Season__SetShowedSeason(self, eid, *rest):
         """The start screen of the season has opened (SeasonS4Component.PopSeasonHud). It comes back
@@ -1011,11 +1027,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers):
         if name == "Account" and os.environ.get("DRGATE_LOGIN", "1") == "1":
             self.account_login()
 
-    def area_create(self, cls, props=None):
+    def area_create(self, cls, props=None, eid=None):
         """Create a client entity of class cls with initial properties props; returns its id."""
         # Entity ids are text: a BSON ObjectId in base64 (16 characters), like the clientid the client
         # sends in connect_server; the client decodes ids as UTF-8.
-        eid = base64.b64encode(object_id())
+        eid = eid or base64.b64encode(object_id())
         guid = self.guids[eid] = random.randrange(1, 1 << 62)
         # type CT_GLOBAL (1): CT_ENTITY needs a loaded space (area manager lambda at
         # libGame.so+0x349c6f0); a global entity goes straight to the class lookup (+0x33d6660).
@@ -1472,6 +1488,7 @@ class GateUdp(asyncio.DatagramProtocol):
                 s.keepalive()
                 try:
                     s.enemies.tick()
+                    s.strikes.tick(time.monotonic())
                     s.combat.tick(time.monotonic())
                     s.abilities.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running

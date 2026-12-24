@@ -364,6 +364,7 @@ class Prologue:
 
     def cs_Movie__PlayMontageOver(self, eid, movie, *rest):
         self.set_attr(self.avatar_id, ["Movie_curMovie", "movieID"], "")
+        self.strikes.film_over(movie)
         if 0 <= self.step < len(self.story) and self.story[self.step].get("movie") == movie:
             self.next_step()
         if any(step.get("movie") == movie and "freezes" in step for step in self.story):
@@ -519,9 +520,9 @@ class Prologue:
         self.zev = self.create_person("NPC_Zev", position, npcNickName="3757510135")
 
     # ---- combat ----
-    def create_monster(self, prefab_id, position, yaw=0.0, hp=100.0, camp=CAMP_FALLEN):
+    def create_monster(self, prefab_id, position, yaw=0.0, hp=100.0, camp=CAMP_FALLEN, **more):
         """An enemy (MonsterPrefab). Its weapons have to be listed, or the client reports an error. It stays
-        hidden until its state (State.SyncStateData) has Alive."""
+        hidden until its state (State.SyncStateData) has Alive. more: other properties"""
         prefab = table("BasePrefab/MonsterPrefab")[prefab_id]
         weapons = {w: {"weaponID": w, "isShow": True, "attachBone": "", "exoticResonance": {}} for w in prefab.get("weaponIDList", [])}
         eid = self.create_in_space("Monster", dict(prefab["Property"], prefabID=prefab_id, hp=hp, maxhp=hp, level=self.combat.level, camp=camp,
@@ -529,14 +530,15 @@ class Prologue:
                                                    finalValue={"maxHP": hp},  # for its health bar
                                                    combatSceneId=self.combat.scene, WeakSpot_weakSpotData={
                                                        name: {"weakSpotName": name, "state": spot["initialState"]}
-                                                       for name, spot in combat.weak_spots(prefab_id).items()}), position)
+                                                       for name, spot in combat.weak_spots(prefab_id).items()}, **more), position)
         self.monsters[eid] = self.full[eid] = hp
         self.places[eid] = position
         return eid
 
     def monster_state(self, eid, who):
+        active, data, waiting = self.enemies.states(who)
         self.entity_call("State.SyncStateData", eid.decode(), dict(
-            activeStateKeys=["LowerIdle", "Alive"], activeStateParams={}, suspendStateKeys=[], suspendStateParams={},
+            activeStateKeys=active, activeStateParams=data, suspendStateKeys=waiting, suspendStateParams={},
             subActiveStateKeys=[], subActiveStateParams={}, subSuspendStateKeys=[], subSuspendStateParams={}), eid=who)
 
     def cs_SkillLite__HandleTotalSkillLiteEventFromRPC(self, eid, events, *rest):
@@ -603,9 +605,11 @@ class Prologue:
                 "guard" in self.story[self.step])
 
     def damage(self, monster, hit, amount, weak=False):
-        hp = self.monsters.get(monster, 0)
-        if hp <= 0 or self.guarded(monster):
+        hp, enemy = self.monsters.get(monster, 0), self.enemies.find(monster)
+        if hp <= 0 or enemy and enemy.immune or self.guarded(monster):
             return
+        if enemy:
+            self.strikes.dealt(enemy, min(hp, amount))
         hp = self.monsters[monster] = max(0.0, hp - amount)
         self.set_props(monster, {"hp": hp})
         info = {KEY_HIT_POS: hit.get(KEY_HIT_POS), KEY_HIT_WEAK: weak, KEY_HIT_RATIO: 1.0, KEY_SOURCE_TYPE: 1,
@@ -621,13 +625,17 @@ class Prologue:
                 self.marked = None  # the mark goes there too
                 self.mark_enemy()
         if hp <= 0:
-            if not self.beginner and (enemy := self.enemies.find(monster)):
+            if not self.beginner and enemy:
                 self.more_ammo(1)
+                self.strikes.kills += 1
                 self.rewards.leave(enemy.prefab_id, self.places[monster])
-            # DieActionInfoKey: without type, dir, zone and elementType DeadState.NormalDead fails
-            self.entity_call("State.Handle", STATE_DIE, {"fromEntityID": self.avatar_id.decode(), "type": 0, "dir": 0,
-                                                         "zone": "", "elementType": 0}, eid=monster)
-            asyncio.get_running_loop().call_later(6, self.remove_entity, monster)
+            if enemy and enemy.bursts:
+                self.combat.burst(enemy)
+            else:
+                # DieActionInfoKey: without type, dir, zone and elementType DeadState.NormalDead fails
+                self.entity_call("State.Handle", STATE_DIE, {"fromEntityID": self.avatar_id.decode(), "type": 0, "dir": 0,
+                                                             "zone": "", "elementType": 0}, eid=monster)
+                asyncio.get_running_loop().call_later(6, self.remove_entity, monster)
             step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
             if "fight" in step and monster in self.fight:
                 self.mark_enemy()
