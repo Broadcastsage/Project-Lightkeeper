@@ -329,8 +329,9 @@ class Enemies:
                     self.fight(e, group, player, now)
                 elif e.way or now < e.wait:
                     pass
-                elif e.away:
+                elif e.away and math.dist(e.pos, e.home) < CLOSE:
                     e.away = False
+                elif e.away:  # until it is there: else its post would be where it sees the player again on the way
                     self.walk(e, self.ground.way(e.pos, e.home) or [e.home])
                 elif group.patrol:
                     x, y, z = random.choice(group.points)
