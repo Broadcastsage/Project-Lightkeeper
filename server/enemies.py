@@ -25,7 +25,6 @@ import combat
 import gate
 import ground
 import haven
-import quests
 
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
 IDLE, ALIVE, BORN_DONE, ENTER_SPACE, MOVE_NORMAL = 5, 49, 52, 146, 180  # StateCmdType
@@ -60,6 +59,7 @@ LOST = 1.5  # seconds without seeing the player until it goes to where he was
 FLYERS = "Shank", "Servitor", "Harpy", "Wizard"  # in the names of the prefabs, the tables do not say it
 LAG = 0.5  # seconds: so old can be what the client says about what an enemy sees
 CROWD = 6  # DRGATE_LEVELS: so many show their blows at the same time
+CONVERSATIONS = "DialogData"  # and this is not a level script
 
 
 @functools.lru_cache(maxsize=None)
@@ -181,17 +181,21 @@ class Enemies:
         self.since, self.safe = time.monotonic(), self.session.position
         self.groups += level_groups(self.session.spaceno) if combat.table("BasePrefab/MonsterPrefab") else []
         if os.environ.get("DRGATE_LEVELS") == "1":
-            for quest in quests.STORY:
-                self.session.quests.load(quest)
             armed, scripts = self.session.strikes.needs()
-            self.scripts = [*ARMED, *armed, *scripts, *haven.THINGS, "Haven_Fishing", *sorted(
+            quests = [*map(int, combat.table("TaskData"))]
+            self.scripts = [*ARMED, *armed, *dict.fromkeys([*scripts, *haven.THINGS, "Haven_Fishing", *sorted(
                 {script for spaceno, place in combat.table("SpaceData").items()
-                 if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])})]
+                 if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])}),
+                # those of the quests that say which enemy stands at a certain spot
+                *(script for script, things in combat.table("Ets2Data/PyNeedEtsData").items()
+                  if any(thing["entityType"] == "Monster" for thing in things.values()))]),
+                *(quests[at:at + 10] for at in range(0, len(quests), 10)), CONVERSATIONS]
 
     def load_level(self, now):
-        """DRGATE_LEVELS=1: the client loads the level scripts of all places and strikes and the skills of the enemies one by one,
-        so that tools/gamedata.py can save them. It loads a script for an entity that names it, and a skill for an enemy that
-        uses it: here far below the player, and only a few at a time. When there are many, the client leaves some out."""
+        """DRGATE_LEVELS=1: the client loads the names of the conversations, the scripts of all quests, the level scripts and the skills
+        of the enemies one after the other, so that tools/gamedata.py can save them. It looks up the conversations when it hears what one
+        can do with a character, and loads a level script for an entity that names it, and a skill for an enemy that uses it: here far
+        below the player, and only a few at a time. When there are many, the client leaves some out."""
         for enemy in [enemy for enemy, until in self.shown.items() if now > until]:
             self.session.remove_entity(enemy.eid)
             del self.shown[enemy]
@@ -200,7 +204,13 @@ class Enemies:
         if not self.scripts or len(self.shown) >= CROWD:
             return
         name, (x, y, z) = self.scripts.pop(), self.session.position
-        if name in combat.table("BasePrefab/MonsterPrefab"):
+        if name == CONVERSATIONS:
+            for eid in [*self.session.quests.standing][:1]:
+                self.session.entity_call("InteractAvatar.OnReciveInteractChoiceList", eid.decode(), [], 0, eid=self.session.avatar_id)
+        elif isinstance(name, list):
+            for quest in name:
+                self.session.quests.load(quest)
+        elif name in combat.table("BasePrefab/MonsterPrefab"):
             enemy, fight = self.enemy(name, (x, y - 60, z), 0.0), self.session.combat
             enemy.blows.update(combat.skills(name, fight.scene, fight.level, tuple(
                 combat.table("BasePrefab/MonsterPrefab")[name].get("Skill", {}).get("shootSkillID") or [])))
@@ -228,6 +238,7 @@ class Enemies:
         group.name, group.once, group.props = name, True, props
         self.groups.append(group)
         self.create(group, arrival)
+        return group
 
     def alive(self, names=None):
         """The enemies that are not dead, without the boss, or those that are in these groups of a strike."""

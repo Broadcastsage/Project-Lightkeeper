@@ -363,14 +363,15 @@ class Prologue:
         if seconds:
             asyncio.get_running_loop().call_later(seconds, lambda: self.step == step and what())
 
-    def play_movie(self, movie):
-        """The client listens to the fields of Movie_curMovie, not to the property. movieType 0 is a TimelineMovieData key."""
-        self.set_attr(self.avatar_id, ["Movie_curMovie", "movieType"], 0)
+    def play_movie(self, movie, kind=0):
+        """The client listens to the fields of Movie_curMovie, not to the property. movieType 0 is a TimelineMovieData key, 1 a video."""
+        self.set_attr(self.avatar_id, ["Movie_curMovie", "movieType"], kind)
         self.set_attr(self.avatar_id, ["Movie_curMovie", "movieID"], movie)
 
     def cs_Movie__PlayMontageOver(self, eid, movie, *rest):
         self.set_attr(self.avatar_id, ["Movie_curMovie", "movieID"], "")
         self.strikes.film_over(movie)
+        self.quests.film_over(movie)
         if 0 <= self.step < len(self.story) and self.story[self.step].get("movie") == movie:
             self.next_step()
         if any(step.get("movie") == movie and "freezes" in step for step in self.story):
@@ -436,7 +437,7 @@ class Prologue:
             self.next_step()
 
     def teleport(self, position, yaw=0.0):
-        self.position, self.arrived = tuple(position), False
+        self.position, self.arrived, self.settled = tuple(position), False, False
         self.entity_call("OnTeleportIn", self.spaceno, self.space_id, list(position), yaw, 0.0, {}, eid=self.avatar_id)
 
     def give_weapon(self, weapon):

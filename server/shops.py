@@ -72,3 +72,4 @@ class Shops:
         if fine:
             source = gate.game_table("VendorType").get(str(shop), {}).get("showType", "BuyInShop")
             session.rewards.give(**{source: {(data["itemId"], data.get("weaponLevel")): data["count"] * times}})
+            session.quests.event("ShopBuy", shopId=shop)

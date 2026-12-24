@@ -178,6 +178,13 @@ class Draws:
             fields[PARTS] = json.dumps(parts if multi else parts[0])
         session.entity_call("Gacha.MultiGachaResult" if multi else "Gacha.SingleGachaResult", pool,
                             {CARDS: drawn if multi else drawn[0], **fields}, eid=session.avatar_id)
+        session.quests.event("Gachaed")
+
+    def treat(self):
+        """A quest waits for a draw: a player who cannot pay for one gets what it costs."""
+        data, owned = next((data for data in pools().values() if data["type"] == STANDARD), None), self.session.avatar.get("items", {})
+        if data and owned.get(str(data["currency"]), 0) + owned.get(str(data.get("exchangeCurrency", 0)), 0) < data["currencyNum"]:
+            self.session.rewards.give(Quest={(data["currency"], None): data["currencyNum"]})
 
     def pay(self, data, times, leaves):
         items, owned, price = self.session.rewards, self.session.avatar.get("items", {}), data["currencyNum"] * times

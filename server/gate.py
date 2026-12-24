@@ -281,6 +281,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.guids = {}  # entity id -> guid  # zstd streams once the channel is compressed
         self.scripts, self.people = [], set()  # level scripts and characters of the place
         self.arrived = False  # the player stands in the place (OnTeleportDone), no longer on the way
+        self.settled = False  # and the loading screen is gone (OnTeleportDoneSec)
         self.filled = None  # the space that has its characters and enemies
         self.in_space = {}  # entity id -> its area_create_entity message, for the entities of the place
         self.landed = True  # the player stands on the ground, or is in the air
@@ -645,7 +646,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         """Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction, pitchAngle,
         exData, checkSpace) loads a map on the client. It also works while the player is in another
         space, or elsewhere in the same one."""
-        self.spaceno, self.space_id, self.arrived = spaceno, base64.b64encode(object_id()).decode(), False
+        self.spaceno, self.space_id, self.arrived, self.settled = spaceno, base64.b64encode(object_id()).decode(), False, False
         self.position, self.in_space = tuple(position), {}  # the client only tells it when the player moves
         self.dungeon = (ex_data or {}).get("dungeon")
         self.begin_mission(self.dungeon)
@@ -684,12 +685,12 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
     def show_people(self):
         """The characters of a place belong to its level scripts (SpaceData, serverSpaceEvents) and are
         entities of the server (NpcEtsExportData); their looks, name and icon come from NpcPrefab."""
-        scripts = game_table("SpaceData").get(str(self.spaceno), {}).get("serverSpaceEvents", [])
+        scripts = level_scripts(self.spaceno)
         if not scripts:
             return
-        away = self.quests.doubles()
-        for npc in game_table("Ets2Data/NpcEtsExportData").values():
-            if npc["etsName"] in scripts and npc["prefabID"] not in away:
+        cast = self.quests.everybody()  # who is somewhere else because of a quest is not in his usual place as well
+        for key, npc in game_table("Ets2Data/NpcEtsExportData").items():
+            if npc["etsName"] in scripts and cast.get(npc["prefabID"], key) == key:
                 self.create_character(npc)
 
     def create_character(self, npc, quest=False):
@@ -720,6 +721,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             rotation=[0.0, yaw, 0.0], showWeapon=False, Interact_cfgs=[interact_cfg(*c) for c in choices],
             **npc_moves(None if quest else npc["prefabID"], prefab["Conf"]["loopAnim"])), (x, y, z))
         self.people.add(eid)
+        if not quest:
+            self.quests.standing[eid] = f"{npc['etsName']}_{npc['entityKey']}"
         return eid
 
     def create_in_space(self, cls, props, position):
@@ -829,6 +832,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             self.next_step()
 
     def cs_Space__OnTeleportDoneSec(self, eid, *rest):
+        self.settled = True
         if self.avatar.get("login_step") == LOGIN_STEP_M1 and self.step < 0:
             if self.avatar.get("prologue_step"):
                 self.resume(prologue.checkpoint(self.avatar["prologue_step"]))
@@ -943,6 +947,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.strikes.use(eid)
         self.football.use(eid)
         self.haven.use(eid)
+        self.quests.use(eid, choice)
 
     def cs_Season__SetShowedSeason(self, eid, *rest):
         """The start screen of the season has opened (SeasonS4Component.PopSeasonHud). It comes back
@@ -1342,16 +1347,15 @@ def npc_moves(prefab_id, idle):
 
 # What one can do with a character: prefabID -> (InteractData key, PanelJumpLogic key). The client has the texts and
 # the panels, but not who offers what. That is matched by the names in the two tables, by the names of the voice
-# lines and by the character's functionType on the map. show_people adds the duel (130).
+# lines and by the character's functionType on the map. show_people adds the duel (130). Radegast and Morgran share a spot at the
+# throne and have nothing here: in a recording Morgran has nothing to choose, and Radegast only what two old quests want (11002, 11003).
 NPC_CHOICES = {
     "n2050": [(132, "EnterCardShop"), (158, "BlackMarketerInteractive")],  # Wu Ming: Card Vendor, Black Market
     "n2060": [(180, "Vendor_ARTIFACT")],  # Saoirse: Artifact Institute
     "n2080": [(77, "RenownReward_JSM")],  # Mu Ying: Your Reputation (Jiangshi)
-    "n2100": [(39, "")],  # Lord Radegast: Talk (a guess)
     "n2120": [(13, "ActivityPanel_PVE_Strike")],  # Kevarrh: Strike Entrance
     "n2133": [(131, "CheckCardCompetitorLevel")],  # the Speaker: View Duelist Level
     "n2135": [(114, "Vendor_WEAPON")],  # Bazinet: Decrypt Engrams
-    "n2138": [(63, "ActivityPanel_PVE_AzrimsPrey")],  # Morgran: Morgran's Prey
     "n2139": [(50, "ActivityPanel_PVE_DC_Total"), (56, "Vendor_DC")],  # Xur: Enter the Realm of the IX, Paraverse
     "n2146": [(184, "GachaUI"), (155, "FishLevelUI"), (156, "FishSkillUI"),
               (161, "Exchange_FISH")],  # Pandora-7, as in a recording: the draws, Fishing Level, Fishing Ability, Fishing Supplies
@@ -1360,6 +1364,12 @@ NPC_CHOICES = {
     "n2333": [(77, "RenownReward1")],  # Shira: Your Reputation (Red Sea Rift)
     "n2373": [(122, "Vendor_TREASURE_BEACON_REDSEA")],  # Ahmed: Specialty Exchange
 }
+
+
+def level_scripts(spaceno):
+    """The level scripts of a place that its characters belong to."""
+    place = combat.table("SpaceData").get(str(spaceno), {})
+    return [*place.get("serverSpaceEvents", []), *place.get("serverSpacePhaseEvents", [])]
 
 
 def interact_cfg(choice, panel):
@@ -1446,7 +1456,12 @@ class GateDb:
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.data, f, indent=1)
-        os.replace(tmp, self.path)
+        for _ in range(20):
+            try:
+                return os.replace(tmp, self.path)
+            except PermissionError:  # Windows: another program reads the file at this moment (OneDrive, a virus scanner)
+                time.sleep(0.02)
+        LOGF(f"{self.path} is in use, nothing was saved. The next time everything is")
 
     def avatars(self):
         for a in self.data["avatars"].values():
