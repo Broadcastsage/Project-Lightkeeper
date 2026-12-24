@@ -15,7 +15,10 @@ import time
 
 import abilities
 import combat
+import enemies
 import gate  # the module that imports this one: used only when a session runs
+import unsheathed
+from missions import some
 
 # UConst.LogicFlowCmd, USkillLiteContextKey.LogicContextKeyCode, UConst.StateCmdType, UConst.EtsTaskNodeType
 CMD_START, CMD_EFFECT, CMD_HIT, CMD_SKILL = 1, 2, 3, 5
@@ -78,18 +81,14 @@ def door(place):
     return x + place[0] - near[0] + random.uniform(-0.7, 0.7), y, z + place[2] - near[2] + random.uniform(-0.7, 0.7)
 
 
-def some(number, prefab, place, yaw):
-    """A group: side by side, 1.5 m apart."""
-    x, y, z = place
-    across = [(i - (number - 1) / 2) * 1.5 for i in range(number)]
-    return [(prefab, (x + a * math.cos(math.radians(yaw)), y, z - a * math.sin(math.radians(yaw))), yaw) for a in across]
-
-
 # The mission, one step after another. A step has one of
 #   movie   a TimelineMovieData key; goes on when it is over
 #   go      an objective text; goes on when the player is within `range` (4) metres of `at`
 #   fight   an objective text; goes on when all `enemies` (prefab, place, direction[, hp]) are dead. `help`: others that
-#           come when the first one has less than this share of its health, and leave when it is dead
+#           come when the first one has less than this share of its health, and leave when it is dead; a third value is the
+#           place the first one goes to then. `guard`: while the first one lives, nothing hurts the others
+#   freezes the scene of a movie leaves the player in slow motion, which we have to end
+#   hold    seconds to go through, with the objective `text` at `at` and `waves`: (after how many seconds, enemies)
 # and before that, if it has them:
 #   quest   the title of the objectives from here on
 #   zev     the place the Ghost waits at
@@ -166,6 +165,8 @@ STORY = [
                *some(3, SHANK, (-553.2, 103.8, 727.6), 172), *some(3, SHANK, (-534.1, 105.6, 740.5), 172)])]},
     {"movie": "iec_m1_outro_new"},
 ]
+M1, M2 = 602201, 601901  # DungeonData
+MISSIONS = {M1: STORY, M2: unsheathed.STORY}
 
 
 def table(name):
@@ -223,6 +224,7 @@ class Prologue:
         self.places = {}  # where each one stands (they do not walk)
         self.grenades = set()  # the numbers of those in the air
         self.position, self.yaw = None, 0.0  # where the player is, and which way he looks
+        self.mission = None  # the dungeon whose story runs
         self.step = -1
         self.node = None  # id of the objective on screen
         self.zev = None  # his entity
@@ -238,6 +240,21 @@ class Prologue:
         self.shot = 0  # the number of the player's last shot
         self.equipped = {}  # slot -> (uid, weapon)
 
+    @property
+    def story(self):
+        return MISSIONS.get(self.mission, [])
+
+    @property
+    def beginner(self):
+        """In the first mission the player has only what he finds, and the sword and the fist are a strike of ours."""
+        return self.mission == M1
+
+    def begin_mission(self, dungeon):
+        """The player is on the way to another place. dungeon: DungeonData key, None in the open world."""
+        self.mission, self.step = dungeon if dungeon in MISSIONS else None, -1
+        self.node = self.marked = self.zev = self.zev_at = self.back = None
+        self.fight, self.helpers, self.to_come, self.floor = [], [], [], -1000.0
+
     # ---- the story ----
     def next_step(self, number=None):
         """Go on to the next step of STORY (or to step `number`)."""
@@ -247,16 +264,17 @@ class Prologue:
             self.remove_entity(monster)
         self.helpers, self.to_come = [], []
         self.step = self.step + 1 if number is None else number
-        if self.step >= len(STORY):
+        if self.step >= len(self.story):
             self.finish()
             return
-        step = STORY[self.step]
+        step = self.story[self.step]
         self.quest = step.get("quest", self.quest)
         self.back, self.floor = step.get("back", self.back), step.get("floor", self.floor)
         self.log(f"prologue: step {self.step} {json.dumps(step)[:200]}")
         if "back" in step:  # a checkpoint fills the reserve
-            self.avatar["prologue_step"] = self.step
-            gate.DB.save()
+            if self.beginner:
+                self.avatar["prologue_step"] = self.step
+                gate.DB.save()
             for slot, ammo in self.ammo.items():
                 ammo[3] = magazine(ammo[1])[1]
                 self.show_ammo(slot)
@@ -276,6 +294,11 @@ class Prologue:
         elif "fight" in step:
             self.fight, self.to_come = self.enter(step["enemies"]), list(step.get("help", []))
             self.mark_enemy()
+        elif "hold" in step:
+            self.start_node(NODE_TARGET_POS, self.quest, step["text"], step["at"], 1)
+            for wait, enemies in step["waves"]:
+                self.later(wait or 0.1, self.step, functools.partial(self.reinforce, enemies))
+            self.later(step["hold"], self.step, self.held)
         self.later(step.get("timeout", 300 if "movie" in step else 0), self.step, self.next_step)
 
     def enter(self, enemies):
@@ -283,14 +306,44 @@ class Prologue:
         return [self.enemies.add(prefab, place, yaw, *(hp or [combat.health(prefab, self.combat.scene, self.combat.level)]), door=door(place))
                 for prefab, place, yaw, *hp in enemies]
 
+    def held(self):
+        """A fight or the time of a defence is over; a dead player gets up first."""
+        if self.combat.dead:
+            self.later(1, self.step, self.held)
+        else:
+            self.next_step()
+
+    def reinforce(self, enemies):
+        self.helpers += self.enter(enemies)
+
     def unfreeze(self):
         """The scene of the sword leaves the player frozen, holding it, until the server says otherwise: the first
         use of the ability does (the client's OnMontageFreeze cue and Movie.FreezeTime)."""
         if self.frozen:
             self.frozen = False
-            self.entity_call("Movie.FreezeTime", False, eid=self.avatar_id)
+            self.go_on()
+
+    def go_on(self):
+        self.entity_call("Movie.FreezeTime", False, eid=self.avatar_id)
 
     def finish(self):
+        if not self.beginner:
+            self.log(f"mission {self.mission}: won")
+            self.start_node(NODE_TARGET_POS, self.quest, "Mission Complete", self.position, 1)
+            self.later(5, self.step, self.leave_mission)
+            return
+        self.leave_prologue()
+
+    def leave_mission(self):
+        """Back to the place that DungeonData names, unless the quest has somewhere else to go."""
+        dungeon = self.mission
+        self.end_node()
+        self.quests.won(dungeon)
+        if self.mission:
+            to = table("DungeonData")[str(dungeon)]["exitPosition"]
+            self.enter_space(to[0], to[1][:3], to[1][3])
+
+    def leave_prologue(self):
         """The mission is over: the player logs in again and gets the role screen. The client does it by itself when
         it is put out for this reason (UConst.AvatarKickoutReason, LoginManager.OnUnDoneAvatarLogin)."""
         self.log("prologue: end of the story")
@@ -311,20 +364,23 @@ class Prologue:
 
     def cs_Movie__PlayMontageOver(self, eid, movie, *rest):
         self.set_attr(self.avatar_id, ["Movie_curMovie", "movieID"], "")
-        if 0 <= self.step < len(STORY) and STORY[self.step].get("movie") == movie:
+        if 0 <= self.step < len(self.story) and self.story[self.step].get("movie") == movie:
             self.next_step()
+        if any(step.get("movie") == movie and "freezes" in step for step in self.story):
+            # a moment after this the client stops the time. Once it goes on, the scene ends (and stops it) once more
+            asyncio.get_running_loop().call_later(0.2, self.go_on)
 
     def start_node(self, kind, title, text, position, reach):
         """An objective: its text on the left and its mark in the world."""
         self.node = f"prologue{self.step}"
         self.entity_call("Task.StartEtsTaskNode", self.node, kind, {
-            "taskTitle": title, "nodeTitle": text, "nodeDesc": text, "style1_type": "Text",
+            "taskTitle": title, "nodeTitle": title, "nodeDesc": text, "style1_type": "Text",
             "targetType": 1, "position": list(position), "shapeType": 1, "range": reach, "guideModType": 1}, {}, eid=self.avatar_id)
 
     def resume(self, number):
         """Go on from a checkpoint after a new login, with what the player had found by then."""
         self.step, wait = number, 0
-        for step in STORY[:number]:
+        for step in self.story[:number]:
             self.quest = step.get("quest", self.quest)
             self.back, self.floor = step.get("back", self.back), step.get("floor", self.floor)
             self.zev_at = step.get("zev", self.zev_at)
@@ -335,7 +391,7 @@ class Prologue:
                 self.learn(step["skill"])
             if "militia" in step:
                 self.create_militia()
-        if self.zev_at and "zev" not in STORY[number]:
+        if self.zev_at and "zev" not in self.story[number]:
             self.move_zev(self.zev_at)
         self.later(wait or 0.1, number, functools.partial(self.next_step, number))
 
@@ -349,7 +405,7 @@ class Prologue:
         if alive and alive[0] != self.marked:
             self.end_node()
             self.marked = alive[0]
-            self.start_node(NODE_TARGET_POS, self.quest, STORY[self.step]["fight"],
+            self.start_node(NODE_TARGET_POS, self.quest, self.story[self.step]["fight"],
                             self.enemies.find(self.marked).post or self.places[self.marked], 1)
 
     def end_node(self):
@@ -358,7 +414,7 @@ class Prologue:
             self.node = None
 
     def cs_Task__TryFinishEtsTaskNode(self, eid, node, *rest):
-        if node == self.node and "go" in STORY[self.step]:
+        if node == self.node and self.step < len(self.story) and "go" in self.story[self.step]:  # "Mission Complete" is after the last
             self.next_step()
 
     def on_game_update_pos_info(self, f):
@@ -374,7 +430,7 @@ class Prologue:
         self.yaw = gate.pb_float(yaw[1][0]) if 1 in yaw else 0.0
         if os.environ.get("DRGATE_CONSOLE"):
             self.log(f"position {self.position} {self.yaw}")
-        step = STORY[self.step] if 0 <= self.step < len(STORY) else {}
+        step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
         if self.position[1] < self.floor and self.back and time.monotonic() > self.fell + 2:
             self.log("prologue: fell, back to the last checkpoint")
             self.fell = time.monotonic()
@@ -441,7 +497,7 @@ class Prologue:
     def cs_Weapon__OnSetWeapon(self, eid, slot, *rest):
         self.slot = slot
         self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
-        if self.step < 0 and slot in self.equipped:
+        if not self.beginner and slot in self.equipped:
             self.abilities.hold(self.equipped[slot][1])
 
     def cs_Weapon__OnReloadEnd(self, eid, slot, *rest):
@@ -500,9 +556,9 @@ class Prologue:
                 self.abilities.cast(data.get(KEY_SKILL), data.get(KEY_ID))
             if command == CMD_EFFECT:
                 self.abilities.spell(data)
-            if self.step >= 0 and command == CMD_START and data.get(KEY_SKILL) == MELEE_SKILL and self.position:
+            if self.beginner and command == CMD_START and data.get(KEY_SKILL) == MELEE_SKILL and self.position:
                 self.strike(self.position, (0.0, 0.0, 0.0), 0.0, FIST_REACH, FIST_DAMAGE, 1)
-            if self.step >= 0 and command == CMD_EFFECT and KEY_FROM in data and KEY_DIRECTION in data:  # the flames of the sword
+            if self.beginner and command == CMD_EFFECT and KEY_FROM in data and KEY_DIRECTION in data:  # the flames of the sword
                 self.strike(data[KEY_FROM], data[KEY_DIRECTION], SWORD_REACH, SWORD_WIDTH, SWORD_DAMAGE)
             if command == CMD_EFFECT and (data.get(KEY_BULLET) == GRENADE or combat.explodes(data.get(KEY_BULLET))):
                 self.grenades.add(data.get(KEY_ID))
@@ -514,7 +570,7 @@ class Prologue:
                 grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
                 for hit in hits_in(data):
                     monster = hit[KEY_TARGET_ID].encode()
-                    if self.step >= 0:  # in the mission, where the sword and the fist are a strike
+                    if self.beginner:  # there the sword and the fist are a strike
                         if data.get(KEY_ID) not in self.abilities.spells:
                             self.shoot(monster, hit, grenade)
                     else:
@@ -541,9 +597,14 @@ class Prologue:
         for _, monster, body in sorted(reached)[:most]:
             self.damage(monster, {KEY_HIT_POS: list(body)}, amount)
 
+    def guarded(self, monster):
+        """A Servitor makes the others immune."""
+        return (monster in self.fight[1:] and self.monsters.get(self.fight[0], 0) > 0 and
+                "guard" in self.story[self.step])
+
     def damage(self, monster, hit, amount, weak=False):
         hp = self.monsters.get(monster, 0)
-        if hp <= 0:
+        if hp <= 0 or self.guarded(monster):
             return
         hp = self.monsters[monster] = max(0.0, hp - amount)
         self.set_props(monster, {"hp": hp})
@@ -551,20 +612,27 @@ class Prologue:
                 KEY_ELEMENT_TYPE: 0, KEY_IS_KILLED: hp <= 0}
         self.entity_call("Behavior.ShowDamageHintList", [[monster.decode(), info, amount]], eid=self.avatar_id)
         if monster in self.fight[:1] and self.to_come and hp < self.to_come[0][0] * self.full[monster]:
-            self.helpers += self.enter(self.to_come.pop(0)[1])
+            _, others, *place = self.to_come.pop(0)
+            self.reinforce(others)
+            if place and hp > 0:
+                boss = self.enemies.find(monster)
+                boss.post = list(place[0])
+                self.enemies.walk(boss, [boss.post], enemies.RUN)
+                self.marked = None  # the mark goes there too
+                self.mark_enemy()
         if hp <= 0:
-            if self.step < 0 and (enemy := self.enemies.find(monster)):
+            if not self.beginner and (enemy := self.enemies.find(monster)):
                 self.more_ammo(1)
                 self.rewards.leave(enemy.prefab_id, self.places[monster])
             # DieActionInfoKey: without type, dir, zone and elementType DeadState.NormalDead fails
             self.entity_call("State.Handle", STATE_DIE, {"fromEntityID": self.avatar_id.decode(), "type": 0, "dir": 0,
                                                          "zone": "", "elementType": 0}, eid=monster)
             asyncio.get_running_loop().call_later(6, self.remove_entity, monster)
-            step = STORY[self.step] if 0 <= self.step < len(STORY) else {}
+            step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
             if "fight" in step and monster in self.fight:
                 self.mark_enemy()
                 if not any(self.monsters.get(m, 0) > 0 for m in self.fight):
-                    self.later(1.5, self.step, self.next_step)
+                    self.later(1.5, self.step, self.held)
 
     def remove_entity(self, eid):
         """An entity of the place leaves it."""
@@ -583,8 +651,11 @@ class Prologue:
         if kind == "monster":
             self.log(f"console: monster {self.enemies.add(*args).decode()}")
         elif kind == "kill":  # the enemies of this step
-            for monster in self.fight:
+            for monster in self.fight + self.helpers:
                 self.damage(monster, {}, 1e9)
+        elif kind == "hurt":  # by so much, and which of them
+            amount, number = (*args, 0)[:2]
+            self.damage(self.fight[number], {}, amount)
         elif kind == "skill":
             self.learn(*args)
         elif kind == "set":
@@ -601,6 +672,8 @@ class Prologue:
             self.teleport(*args)
         elif kind == "travel":  # map, position, yaw: the same with the loading screen, for places farther away
             self.enter_space(*args)
+        elif kind == "dungeon":  # DungeonData key
+            self.enter_dungeon(*args)
         elif kind == "quest":  # the client loads the script of this quest, for tools/livetable.py
             self.quests.load(*args)
         else:

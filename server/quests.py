@@ -11,6 +11,7 @@ import gate
 FIRST = 10001  # The City of Light, the quest after the prologue
 ACCEPTED = 2  # UConst.TaskAcceptStatus
 TASK_DIALOG, FROM_TASK = 1, 2  # UConst.InteractUIChoiceEnum, DialogFromEnum
+MISSIONS = {"M2": 601901}  # the screen of a mission (jumpToPanelID) -> DungeonData key
 NEAR = 4.0  # metres; ours
 END_SUCCESS = 0  # EndTaskNodeFromServer: the step ends with its message on the screen
 SILENT = "TaskActivate", "TaskDelay"  # steps that are the server's own: nothing for the player to do
@@ -176,15 +177,16 @@ class Quests:
         session.avatar.setdefault("questsDone", {})[str(quest)] = 1
         session.avatar.pop("topTask", None)
         gate.DB.save()
-        session.set_attr(session.avatar_id, ["Task_finishedTaskRecord", quest], 1)
-        session.set_attr(session.avatar_id, ["Task_taskData", quest], None)
+        session.set_attr(session.avatar_id, ["Task_finishedTaskRecord", quest], {"taskID": quest})
+        if quest in self.told:  # deleting what is not there is an error for the client
+            session.set_attr(session.avatar_id, ["Task_taskData", quest], None)
         session.log(f"quest {quest}: finished")
         for following in script(quest)["TaskData"].get("postTask", []):
             self.accept(int(following))
 
     def props(self):
         """What the client has to know from the login on."""
-        return {"Dialog_dialogData": {}, "Task_finishedTaskRecord": {int(q): 1 for q in self.session.avatar.get("questsDone", {})}}
+        return {"Dialog_dialogData": {}, "Task_finishedTaskRecord": {int(q): {"taskID": int(q)} for q in self.session.avatar.get("questsDone", {})}}
 
     # ---- people ----
     def cast(self, quest):
@@ -267,6 +269,17 @@ class Quests:
                 self.session.set_attr(self.session.avatar_id, ["Task_taskData", quest], self.record(quest))
                 self.call("Task.UpdateTaskNodeFromServer", quest, saved["node"], {"customData": self.custom(quest)})
 
+    def won(self, dungeon):
+        """The player has won a mission (DungeonData key)."""
+        for quest in map(int, list(self.active())):
+            if script(quest) and self.node(quest)["Type"] == "TaskGamePlaySuccess" and MISSIONS.get(self.panel(quest)) == dungeon:
+                self.session.rewards.give(f"Mission_{self.panel(quest)}")
+                self.finish(quest, self.active()[str(quest)]["node"])
+
+    def panel(self, quest):
+        """The screen that opens at the entrance of the mission of this step."""
+        return next((c["jumpToPanelID"] for added in self.node(quest)["Param"].get("autoAddInteract_cfgs", []) for c in added["cfgs"]), None)
+
     def travel(self, quest, node):
         """The quest brings the player somewhere."""
         session, param, node_id = self.session, node["Param"], self.active()[str(quest)]["node"]
@@ -299,6 +312,11 @@ class Handlers:
             if kind in ("TaskTargetPos", "TaskTargetListen"):  # the others are for us to say
                 self.quests.finish(quest, node)
 
+    def launch(self, eid, interact, panel, *rest):
+        """LAUNCH on the screen of a mission."""
+        if panel in MISSIONS:
+            self.enter_dungeon(MISSIONS[panel])
+
     def cs_Task__SetTopTask(self, eid, quest, *rest):
         self.avatar["topTask"] = quest
         gate.DB.save()
@@ -312,3 +330,6 @@ class Handlers:
 
     def cs_Dialog__FinishDialog(self, eid, dialog, *rest):
         self.quests.talked(dialog)
+
+
+setattr(Handlers, "cs_#1773534942", Handlers.launch)  # we have no name for it: method id 1773534942

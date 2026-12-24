@@ -170,12 +170,15 @@ Two traps:
 The client says when the player has arrived with `Task.TryFinishEtsTaskNode(node)`; the server also looks at the position
 (`update_pos_info`, ten times a second while the player moves).
 
+In `Task.StartEtsTaskNode` the big line on the screen is `nodeTitle` and the small one `nodeDesc`; `taskTitle` is not shown.
+
 ### Films
 
 The server sets the fields of the property `Movie_curMovie`; the client answers `Movie.PlayMontageOver(movie)`. The client
 listens to the fields, not to the whole property. In `iec_m1_wanjiabajian_new` the player draws the sword with two swipes (up,
 then along the blade). That scene leaves the player **frozen**, sword in hand (its cue `OnMontageFreeze`), until the server
-calls `Movie.FreezeTime(False)`. We do it at the first use of the ability, as in the recording.
+calls `Movie.FreezeTime(False)`. We do it at the first use of the ability, as in the recording. (In `iec_m2_mid01` the use
+of the ability is a part of the scene: docs/unsheathed.md.)
 
 ### Changing maps (dictionaries) that are properties
 
