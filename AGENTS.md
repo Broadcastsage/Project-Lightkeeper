@@ -39,7 +39,7 @@ rewrite), and `server/drserver.py` emulates the online services locally.
 
 | Path | What |
 |---|---|
-| `loader/src/` | `drloader`, C17 built with clang. `main.c` options, `elf.c` loader, `shim_*.c` bionic on Win32, `jni.c` fake JVM, `android_app.c` activity lifecycle and Java handlers, `sdk.c` NetEase SDK stand-ins, `gate_key.c` the emulator's gate login key (`--server` only), `vulkan.c`, `window.c`, `input.c`, `audio_sl.c`, `cclive.c` and `video_player.c` the game's videos (docs/login_video.md), `vfs.c`, `crash.c`, `debugger.c` |
+| `loader/src/` | `drloader`, C17 built with clang. `main.c` options, `elf.c` loader, `shim_*.c` bionic on Win32, `jni.c` fake JVM, `android_app.c` activity lifecycle and Java handlers, `sdk.c` NetEase SDK stand-ins, `gate_key.c` the emulator's gate login key (`--server` only), `vulkan.c`, `window.c`, `input.c`, `audio_sl.c`, `cclive.c` and `video_player.c` the game's videos (docs/login_video.md), `vfs.c`, `prefetch.c` reads the packages ahead and `perf.c` measures frames (docs/performance.md), `crash.c`, `debugger.c` |
 | `loader/run.ps1` | Builds (if needed) and runs the loader against `dump/` with `runtime/` as the writable layer |
 | `launcher/` | `lightkeeper.exe`, Rust without dependencies: starts the emulator and the loader together (docs/launcher.md) |
 | `server/` | Local emulator. `drserver.py`: TLS with its own CA, HTTP routes (`route()`), patch files from the dump, login server. `gate.py`: the game server (UDP/KCP, handshake, RPC, session key) |

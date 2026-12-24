@@ -345,6 +345,8 @@ static void pad_events(int id, pad_state *p, XINPUT_GAMEPAD g, bool reset) {
 // Scripted slot zero uses the same connection delay and state differencing as hardware.
 static struct { double at; size_t button; ULONGLONG until; } steps[32];
 static size_t nsteps;
+static double walk_from, walk_to;  // --walk
+#define SCRIPTED (nsteps || walk_to > 0)
 static volatile LONG script_ms = -1;
 
 bool input_pad_add(const char *spec) {
@@ -361,8 +363,15 @@ bool input_pad_add(const char *spec) {
     return false;
 }
 
+// --walk FROM,TO: the left stick forward and the right one a little to the side, so the character runs in a wide circle.
+bool input_walk_add(const char *spec) {
+    char extra;
+    return sscanf(spec, "%lf,%lf%c", &walk_from, &walk_to, &extra) == 2 && walk_from >= 0 && walk_to > walk_from;
+}
+
 static void scripted_pad(XINPUT_GAMEPAD *g, ULONGLONG now) {
     double elapsed = script_ms / 1000.0;
+    if (elapsed >= walk_from && elapsed < walk_to) { g->sThumbLY = 32767; g->sThumbRX = 20000; }
     for (size_t i = 0; i < nsteps; i++) {
         if (elapsed < steps[i].at) continue;
         size_t b = steps[i].button;
@@ -381,7 +390,7 @@ static SRWLOCK motor_lock = SRWLOCK_INIT;
 static struct { WORD speed; ULONGLONG until; } motors[4][2];
 
 void input_gamepad_rumble(int pad, int left, int right, int left_ms, int right_ms) {
-    if ((unsigned)pad >= 4 || (!pad && nsteps)) return;
+    if ((unsigned)pad >= 4 || (!pad && SCRIPTED)) return;
     ULONGLONG now = GetTickCount64();
     AcquireSRWLockExclusive(&motor_lock);
     for (int i = 0; i < 2; i++) {
@@ -416,7 +425,7 @@ static DWORD WINAPI poll_pads(void *arg) {
         bool focus = g_queue_live && window_hwnd() && GetForegroundWindow() == window_hwnd();
         for (int id = 0; id < 4; id++) {
             pad_state *p = &pads[id];
-            bool fake = !id && nsteps;
+            bool fake = !id && SCRIPTED;
             if (now < p->next_poll) continue;
             XINPUT_STATE s = {0};
             if (!fake && (!get || get(id, &s) != ERROR_SUCCESS)) {
@@ -458,7 +467,7 @@ void input_script_add(const char *spec) {
     else LOGE("--tap: expected SECONDS,X,Y, got %s", spec);
 }
 void input_script_tick(double elapsed) {
-    if (nsteps) InterlockedExchange(&script_ms, (LONG)(elapsed * 1000));
+    if (SCRIPTED) InterlockedExchange(&script_ms, (LONG)(elapsed * 1000));
     for (int i = 0; i < g_ntaps; i++)
         if (!g_taps[i].done && elapsed >= g_taps[i].t) {
             g_taps[i].done = true;
