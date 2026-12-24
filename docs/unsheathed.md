@@ -38,10 +38,13 @@ Captains, the Servitor and Sabikis shoot only with `SunshineData/MonsterSkillDat
 play up to Sabikis once, then make a dump (`tools/pydump.py`) and
 `tools/tables.py DUMP "SunshineData/MonsterSkillData/*" --out runtime/tables`.
 
+Blows need `MS_Wretch_Spear_05` to `_09`, `MS_Dreg_Pistol_01`, `MS_Vandal_01` and `MS_Captain_02` from the same place. The
+client loads them when an enemy strikes, or all at once with `DRGATE_LEVELS=1` ("Fights" in `port.md`). Without them a blow is
+only shown and does not hurt.
+
 ## Not there
 
 - The Skiffs that bring the enemies of the defence, and doors: enemies appear at their places, gates stand as the map has them.
 - The Solar shields of the Captains (and the lesson about them), and the short scenes of the Ghost and of Fallen at work.
-- Blows: Wretches, and Captains close by, do not hurt.
 - "Stay close to Zev": the time goes on wherever the player is, and Zev cannot be hurt.
 - The choice to leave at the end; the player goes after 5 seconds. Who leaves in the middle starts again.
