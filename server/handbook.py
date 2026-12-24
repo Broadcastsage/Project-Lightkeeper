@@ -8,13 +8,15 @@ targets have to be there, those of the later chapters too.
 
 A target is not counted when something happens, but read from what the player has done and owns: what he did before the
 chapter began counts too. The live server's rule for that is unknown; this one is ours. The events in COUNTED are those the
-server knows; targets that wait for others stay unfinished (the log says which)."""
+server knows. The story waits for the chapters (quests.py), so a target that a chapter cannot do without and that the server has
+nothing for yet, such as a mode that is missing, is done when its chapter begins (the log says which)."""
 import functools
 
 import combat
 import gate
 import relics
 import rewards
+import strikes
 import weaponry
 
 HANDBOOK, SEASON = 2046, 2049  # FunOpenData; in FunctionOpen_funStateDict 0 is open, 1 locked, and a missing one open
@@ -35,7 +37,7 @@ def wanted(target):
 
 
 # ---- how far the player is: event of a target -> how often it has happened ----
-def step_done(session, quest, step):
+def step_done(session, quest, step=None):
     """Quests that are over do not keep their steps."""
     avatar = session.avatar
     return int(str(quest) in avatar.get("questsDone", {}) or step in avatar.get("quests", {}).get(str(quest), {}).get("done", []))
@@ -67,12 +69,24 @@ def owned(session, condition):
 
 def won(session, condition):
     """How often he has won a mission of this number, or of one of these kinds. Some of these targets ask for more than that."""
-    if {*condition} - {"gamePlayId", "gamePlayType"}:
-        return 0
-    kinds = condition.get("gamePlayType", [])
-    kinds = kinds if isinstance(kinds, list) else [kinds]
-    return sum(times for play, times in session.avatar.get("finished", {}).items() if int(play) == condition.get("gamePlayId")
-               or combat.table("ActivityRuleData").get(play, {}).get("gameplayType") in kinds)
+    return sum(times for play, times in session.avatar.get("finished", {}).items() if meant(int(play), condition))
+
+
+def meant(play, condition):
+    """Whether an activity is one that a target or a quest waits for."""
+    rules = combat.table("ActivityRuleData").get(str(play), {})
+    facts = {"gamePlayId": play, "gamePlayType": rules.get("gameplayType"), "gamePlayDifficulty": rules.get("difficulty")}
+    return bool(condition) and all(name in facts and (facts[name] in value if isinstance(value, list) else facts[name] == value)
+                                   for name, value in condition.items())
+
+
+@functools.lru_cache(None)
+def possible(target):
+    """Whether the server has what a target waits for."""
+    want = wanted(target)
+    if want.get("listenEvent") == "GamePlaySucceed":
+        return any(strikes.course(int(play)) and meant(int(play), want.get("condition", {})) for play in combat.table("ActivityRuleData"))
+    return want.get("listenEvent") in COUNTED
 
 
 def roles(session, enough):
@@ -94,7 +108,8 @@ COUNTED = {"TaskStepSuccess": lambda session, c: step_done(session, c["taskID"],
            "FishLevelUp": lambda session, c: session.fishing.saved["level"],
            "GetStarLevelWeapon": lambda session, c: sum(weapon["enhanceLevel"] >= c["level"] for weapon in session.weapons.values()),
            "WeaponModuleBuild": lambda session, c: sum(len(weapon["moduleDict"]) for weapon in session.weapons.values()),
-           "AcquireNewEquip": owned, "GamePlaySucceed": won}
+           "AcquireNewEquip": owned, "GamePlaySucceed": won,
+           "ReceiveReward": lambda session, c: sum(session.avatar.get("received", {}).get(reward, 0) for reward in c["rewardNo"])}
 
 
 class Handbook:
@@ -110,6 +125,11 @@ class Handbook:
 
     def level(self):
         return self.state()["level"]
+
+    def quests(self):
+        """Those that the targets of the chapters so far ask for."""
+        found = [wanted(t) for level in range(1, self.level() + 1) for t in targets(level)]
+        return {want["condition"]["taskID"] for want in found if want.get("listenEvent") == "TaskStepSuccess"}
 
     def count(self, target):
         """At most as often as the target wants it."""
@@ -156,9 +176,12 @@ class Handbook:
     def check(self):
         """Something has changed that targets may wait for."""
         state, me, ready = self.state(), self.session.avatar_id, []
+        must = [t for level in range(1, self.level() + 1) for t in targets(level, ("mustTargets",)) if t in self.told and not possible(t)]
+        if must:
+            self.session.log(f"handbook: nothing counts yet for targets {must}, they are done")
         for target in [t for level in range(1, self.level() + 1) for t in targets(level) if t in self.told]:
             count = self.count(target)
-            if count >= wanted(target).get("targetValue", 1):
+            if count >= wanted(target).get("targetValue", 1) or target in must:
                 del self.told[target]
                 ready.append(target)
             elif count != self.told[target]:
@@ -195,9 +218,6 @@ class Handbook:
         state["level"] = chapter + 1
         gate.DB.save()
         self.session.log(f"handbook: chapter {chapter} is over")
-        waiting = [t for t in targets(chapter + 1) if wanted(t).get("listenEvent") not in COUNTED]
-        if waiting:
-            self.session.log(f"handbook: nothing counts yet for targets {waiting} of chapter {chapter + 1}")
         # the client works out the new chapter when HandBook_chapterRewardData changes (_OnChapterRewardReceive)
         self.session.list_append(self.session.avatar_id, "HandBook_chapterRewardData", chapter)
         self.tell(chapterLevel=state["level"])
@@ -205,6 +225,13 @@ class Handbook:
         self.session.list_pop(self.session.avatar_id, "HandBook_chapterRewardData", 0)
         self.session.rewards.give(chapters()[chapter]["chapterReward"])
         self.session.quests.grown()
+
+    def receive(self, reward):
+        """The player has got a reward (RewardDetail) that targets wait for."""
+        got = self.session.avatar.setdefault("received", {})
+        got[reward] = got.get(reward, 0) + 1
+        gate.DB.save()
+        self.check()
 
     def learn(self, number):
         """New Light XP (rewards.py)."""

@@ -295,6 +295,7 @@ class Bounties:
         gate.DB.save()
         self.tell()
         self.session.rewards.give(table("TypeData")[key[0]]["rewardID"])
+        self.session.handbook.receive(table("TypeData")[key[0]]["rewardID"])
 
     def learn(self, number):
         """More reputation: an item of a reward (rewards.py)."""

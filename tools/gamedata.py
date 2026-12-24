@@ -3,11 +3,11 @@
 # are no enemies, chests, shops, abilities or other characters. Read-only towards the game: it runs pydump.py, tables.py,
 # livetable.py and rpcnames.py for the running drloader (PID is only needed when there are several).
 #
-#   1. Start the emulator and the game, log in, and run this when you stand in Haven. It takes about three minutes.
-#   2. The client loads the level scripts (where the enemies stand, what is in a strike, the football), the skills of the enemies
-#      and the scripts of the quests only when it needs them. With the tables of step 1 the emulator can make it load
-#      them all: start both again, the emulator with DRGATE_LEVELS=1, stand in Haven until it says that the client has
-#      loaded everything (one to two minutes), and run this once more.
+#   1. Start the emulator and the game, log in, and run this when you stand in Haven. It takes about four minutes.
+#   2. The client loads the level scripts (where the enemies stand, what is in a strike, the football), the skills of the enemies,
+#      the scripts of the quests and the names of their conversations only when it needs them. With the tables of step 1 the
+#      emulator can make it load them all: start both again, the emulator with DRGATE_LEVELS=1, stand in Haven until it says that
+#      the client has loaded everything (two to three minutes), and run this once more (about eight minutes).
 #
 # It says at the end what is still missing. The files are the game's own data: they stay in runtime/ and are never
 # committed.
@@ -27,7 +27,7 @@ TABLES = {  # what the emulator has them for
     'rewards': 'ItemData ItemTypeData ItemClassData RoleTeamLevelData DestBoxRewardData RewardDetail RewardDrop RewardControlData '
                'ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData ArtifactLevelExpLaunchData '
                'ArtifactAttrLaunchData WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData',
-    'quests': 'TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData taskData_10001 taskData_10002',
+    'quests': 'TaskData TaskPassData TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData CommunicationData DialogData',
     'strikes': 'ActivityRuleData GameplayRewardData',
     'bounties': 'BountyTypeData BountyTaskData BountyCondStringData BountyWeekRewardData BountySeasonRewardData',
     'fishing': 'ClanFishData ClanFishRodData ClanFishBaitData ClanFishSkillData ClanFishLevelData ClanFishProgressData '
@@ -42,8 +42,9 @@ TABLES = {  # what the emulator has them for
 }
 LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformData',  # only livetable.py finds these
         'UPropertyPath': 'Universal.UPublic.UPropertyPath',
-        'taskData_10001': 'Universal.UData.TaskFlowData.taskData_10001', 'taskData_10002': 'Universal.UData.TaskFlowData.taskData_10002'}
+        'DialogData': 'Data.DialogFlowData.DialogData'}
 SKILLS = 'SunshineData/MonsterSkillData'
+QUESTS, FEW = 'Universal.UData.TaskFlowData.*', 50  # a client that has not loaded them all has those of the player: a few
 SCRIPT = 'RedSea_Human_Battle'  # one of the level scripts; livetable.py finds the others next to it
 LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing'  # those of a strike and of Haven. Whoever made the files before that lacks them
 
@@ -74,6 +75,7 @@ tool('Its tables', 'tables.py', dump, *(n for n in names if n not in LIVE), '--o
 tool('The names of its calls', 'rpcnames.py', dump, path('rpc_names.json'))
 os.remove(dump)
 for name, module in LIVE.items(): tool(name, 'livetable.py', pid, module, '--out', table(name))
+tool('The scripts of the quests', 'livetable.py', pid, QUESTS, '--out', path('tables'))
 tool('The skills of the enemies', 'livetable.py', pid, f'Data.{SKILLS.replace("/", ".")}.*', '--out', path('tables', *SKILLS.split('/')))
 tool('The level scripts', 'livetable.py', pid, SCRIPT, '--levels', path('levels'))
 
@@ -81,8 +83,9 @@ print()
 for what, group in TABLES.items():
     missing = [name for name in group.split() if not os.path.exists(table(name))]
     print(f'{what}: ' + (f'still missing: {" ".join(missing)}' if missing else 'complete'))
-levels, skills = (len(glob.glob(path(*p, '*.json'))) for p in (['levels'], ['tables', *SKILLS.split('/')]))
-print(f'level scripts: {levels}, skills of the enemies: {skills}')
-if not skills or not all(os.path.exists(path('levels', name + '.json')) for name in LATER):
+levels, skills, quests = (len(glob.glob(path(*p))) for p in (
+    ['levels', '*.json'], ['tables', *SKILLS.split('/'), '*.json'], ['tables', 'taskData_*.json']))
+print(f'level scripts: {levels}, skills of the enemies: {skills}, scripts of quests: {quests}')
+if not skills or quests < FEW or not all(os.path.exists(path('levels', name + '.json')) for name in LATER):
     print('Next: close the game and the emulator. Start the emulator with DRGATE_LEVELS=1 ($env:DRGATE_LEVELS = "1") and the\n'
           'game, stand in Haven until the emulator says that the client has loaded everything, and run this again.')
