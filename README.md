@@ -17,7 +17,7 @@ engine, `drloader` is a native Windows program that:
 1. Loads the game's ELF libraries into memory (custom ELF loader, `fs:`→`gs:` TLS rewrite).
 2. Resolves their Android imports with our own implementations on top of Win32 (a "bionic shim").
 3. Provides a minimal fake JVM/JNI that answers the engine's calls into Java, including the NetEase SDK.
-4. Bridges Vulkan to a Win32 window, mouse/keyboard to Android input events, OpenSL ES to `waveOut`.
+4. Bridges Vulkan to a Win32 window, mouse/keyboard to Android input events, OpenSL ES to WASAPI.
 5. Keeps networking **off** by default. With `--server PORT`, every connection goes to the local
    server emulator on loopback; nothing ever reaches the official servers.
 
