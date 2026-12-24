@@ -420,7 +420,7 @@ class Prologue:
 
     def on_game_update_pos_info(self, f):
         """Ten times a second while the player moves: {1: id, 2: PositionInfo {4: Vector3, 5: Vector3, the direction}}."""
-        if f.get(1, [None])[0] != self.avatar_id or not self.arrived:  # on the way, it is a position in the old place
+        if f.get(1, [b""])[0] not in (self.avatar_id, self.sparrow.ridden) or not self.arrived:  # on the way, it is one in the old place
             return
         info = gate.pb_parse(f[2][0])
         if 4 not in info:
@@ -549,8 +549,11 @@ class Prologue:
         for *who, command, data in events:
             owner = who[0] if who else owner
             if owner != self.avatar_id.decode():
-                if command == CMD_HIT and any(hit[KEY_TARGET_ID] == self.avatar_id.decode() for hit in hits_in(data)):
+                reached = {hit[KEY_TARGET_ID].encode() for hit in hits_in(data)} if command == CMD_HIT else ()
+                if self.avatar_id in reached:
                     self.combat.hit(data.get(KEY_ID))
+                elif self.sparrow.eid in reached:
+                    self.combat.hit(data.get(KEY_ID), self.sparrow)
                 continue
             if command == CMD_START and data.get(KEY_SKILL) == FLAMES_SKILL:
                 self.unfreeze()
