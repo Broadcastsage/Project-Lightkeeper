@@ -438,7 +438,9 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       1 kinetic, 2 energy), else those of its trial version (`g…`), or Wolf's two without the user's
       tables. The screen then shows Wolf, the role a new account starts with (`docs/prologue.md`),
       with an auto rifle and a grenade launcher at level 1, listed as owned.
-    - **Season**: `Season_seasonID` (`DRGATE_SEASON`, default 6, Season of Revival). Without it the
+    - **Season**: `Season_seasonID` (6 Season of Revival, 7 Season of Afterglow, which began on 2026-12-24).
+      It is the newest one in the user's table `BountySeasonRewardData`: after an update of the game, run
+      `tools/gamedata.py` again. `DRGATE_SEASON` picks another one. Without it the
       player stays in the pre-season, whose title picture is missing (a white box; issue #27). The
       season's start screen comes back after every login and travel while
       `Season_showedSeasonID` is lower. The client calls `Season.SetShowedSeason` when it opens
@@ -530,8 +532,8 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       Other bundles and chests the player opens in the inventory: `Item.UseItem(item, number, how)`. Where he has the choice,
       `how` is {"index": {key in `RewardDetail`: how many}}. The server answers `Item.OnUseItem({item: number}, True)` and
       gives him what was inside.
-      The shop of the battle pass needs `Seasonpass_seasonID` (12 in December 2026). Without it, it fails and leaves the
-      other shops empty.
+      The shop of the battle pass needs `Seasonpass_seasonID` (12 at the end of season 6; 13 and 14 belong to
+      season 7, and the emulator sends 13). Without it, it fails and leaves the other shops empty.
       Not there yet: the live server's choice of Wu Ming's cards (six at a time; here he sells all of them); a place for
       engrams (bag 90), titles, plaques and chat frames, so nobody can buy these; and wearing the cosmetics.
     - **Draws** (DRAW in the menu, issue #55, `server/draws.py`) as in a recording of the live game (docs/recordings.md).

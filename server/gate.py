@@ -576,7 +576,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
                      "camp": 2,  # UConst.CampRelation: without it, the enemies' health bars are green
                      "aoiLevels": [0],  # of the things that he sees; a strike can hide parts of the scene only in these
                      # current season (issue #27): without it the player stays in the pre-season,
-                     # whose title picture is missing; 6 = Season of Revival, live until 2026-12-24
+                     # whose title picture is missing; 6 = Season of Revival, 7 = Season of
+                     # Afterglow, live since 2026-12-24
                      "Season_seasonID": SEASON,
                      "Season_showedSeasonID": avatar.get("showedSeasonID", 0),
                      # and its battle pass, whose shop fails without it (BattlePassShopUI); the live server's number
@@ -1308,8 +1309,6 @@ def loadout(roleid, reliquary, ids=()):
 
 
 LOG_ARG = int(os.environ.get("DRGATE_LOG_ARG", "80"))  # characters of each argument in the log
-SEASON = int(os.environ.get("DRGATE_SEASON", "6"))  # see GateSession.avatar_login
-SEASON_PASS = 12  # the battle pass of season 6, from a recording of December 2026
 
 # Where the characters look, in degrees (0 = north, 90 = east), read from the client's own copy of the level scripts
 # (Edit.localDirection in NewHaven_npcLayout, LvCtrl_veridia, test_jsc_city_POI_npc). Others look at the nearest pin.
@@ -1408,6 +1407,12 @@ def game_table(name):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
 
+
+# The newest season that the user's copy has (a copy from before 2026-12-24 ends with 6); see GateSession.avatar_login
+SEASON = int(os.environ.get("DRGATE_SEASON") or max(map(int, game_table("BountySeasonRewardData")), default=7))
+# Its battle pass. 12 is from a recording of December 2026. BattlePassSeasonData gives season 7 the passes 13 and 14, one
+# for each half, as 11 and 12 in season 6; the second half begins on 2027-01-28 (SeasonData.partTwoTime)
+SEASON_PASS = 12 if SEASON == 6 else 13
 
 # UConst.AvatarLoginStep: M1 10, M2 20, M2Done 29 (opens the role screen), Done 30. The tutorial
 # steps are not emulated: characters start as M2Done (but see PROLOGUE).
