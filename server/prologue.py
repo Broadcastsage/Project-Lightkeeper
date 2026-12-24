@@ -629,6 +629,7 @@ class Prologue:
             if not self.beginner and enemy:
                 self.more_ammo(1)
                 self.strikes.kills += 1
+                self.race.killed()
                 self.rewards.leave(enemy.prefab_id, self.places[monster])
             if enemy and enemy.bursts:
                 self.combat.burst(enemy)

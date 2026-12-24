@@ -7,9 +7,13 @@ import math
 import time
 
 import combat
+import gate
 
 FIRST = {"vehicleHP": 1500, "maxIdleTime": 10.0, "damage": 100.0, "harmMulti": 20.0, "harmRange": 2.0}  # those of v1020, without the table
 GETS_OFF, SPEEDS_UP, SLOWS_DOWN = 98, 107, 108  # UConst.StateCmdType: EXIT_DRIVER_MODE, ENTER_ and EXIT_DRIVER_SPEED_MODE
+MINE = 6000001  # ItemData: the one that every player has
+PLAIN = "v1001"  # what an item looks like that DressData does not know (EquipUtils.GetVehicleCharIDByItemID)
+DRESSES = {"helmet": 0, "roleDress": 0, "ghost": 6110001, "teleportEffect": 0, "reliquary": 0}  # what else a new player wears, as recorded
 FAST, AGAIN = 5.0, 1.0  # so fast it hurts whom it runs over (metres a second), and nobody twice within so many seconds: ours
 
 
@@ -24,6 +28,7 @@ class Sparrow:
     """That of a session's player."""
     def __init__(self, session):
         self.session = session
+        self.items = {}  # character -> the item (ItemData) that he rides
         self.numbers, self.hp, self.until = FIRST, 0.0, 0.0  # until: when it goes if nobody sits on it
         self.leave()
 
@@ -32,6 +37,38 @@ class Sparrow:
         self.eid = self.ridden = None  # ridden: the same entity id while he sits on it
         self.fast, self.at, self.hits = False, None, {}  # at: where he was, and when; hits: enemy -> when he was run over
 
+    # ---- which one it is ----
+    def props(self, props):
+        """For the login: fills in Role_roleData, and gives the other properties."""
+        saved = self.session.avatar.get("sparrows", {})
+        for role, data in props["Role_roleData"].items():
+            data["dresses"] = dict(data.get("dresses") or {})  # those of a character that comes from the live game
+            self.items[role] = data["dresses"]["vehicle"] = saved.get(role) or data["dresses"].get("vehicle") or MINE
+        props["Dress_vehicleBag"].setdefault(MINE, int(time.time()))
+        return {"Dress_dressData": {**DRESSES, **props.get("Dress_dressData", {}), "vehicle": self.item()}}
+
+    def item(self):
+        """That of the character who the player is now."""
+        return self.items.get(self.session.characters.role, MINE)
+
+    def model(self, item=None):
+        return combat.table("DressData").get(str(item or self.item()), {}).get("vehicleID", PLAIN)
+
+    def choose(self, item, role, everybody=False):
+        """This character rides another one from now on, or everybody does."""
+        session, me = self.session, self.session.avatar_id
+        for each in [*self.items] if everybody else [role] if role in self.items else []:
+            self.items[each] = session.avatar.setdefault("sparrows", {})[each] = item
+            session.set_attr(me, ["Role_roleData", each, "dresses", "vehicle"], item)
+        gate.DB.save()
+        self.show()
+        session.entity_call("Vehicle.OnRoleVehicleChanged", item, role, eid=me)
+
+    def show(self):
+        """The player is somebody else, or rides something else."""
+        self.session.set_attr(self.session.avatar_id, ["Dress_dressData", "vehicle"], self.item())
+
+    # ---- in the open world ----
     def call(self, data):
         """He calls it. As soon as it is there, the client gets on by itself (isFirstBorn)."""
         session, me = self.session, self.session.avatar_id.decode()
@@ -45,6 +82,12 @@ class Sparrow:
         self.stay()
         session.set_props(session.avatar_id, {"Vehicle_summonVehicleID": self.eid.decode()})
 
+    def race(self, eid):
+        """He sits on this one, in a race: it runs over whom it meets, and he cannot get off."""
+        self.eid = self.ridden = eid
+        self.numbers = {**FIRST, **combat.table("VehicleParams").get(self.model(), {})}
+        self.hp = self.numbers["vehicleHP"]
+
     def stay(self):
         """It waits for him."""
         self.until = time.monotonic() + self.numbers["maxIdleTime"]
@@ -57,7 +100,7 @@ class Sparrow:
 
     def get_off(self):
         """The client asks for it, and waits: for the player himself it does nothing when driverID changes (VehicleBase._OnSteerVehicle)."""
-        if self.ridden:
+        if self.ridden and not self.session.race.data:
             session, me = self.session, self.session.avatar_id
             self.ridden = None
             self.stay()
@@ -67,8 +110,8 @@ class Sparrow:
                 session.entity_call("State.Handle", command, {"vehicleID": self.eid.decode()}, eid=me)
 
     def wound(self, enemy, damage, skill):
-        """A bullet or a blow of an enemy has hit it, not him."""
-        if self.eid:
+        """A bullet or a blow of an enemy has hit it, not him. In a race that costs nothing (ours)."""
+        if self.eid and not self.session.race.data:
             self.hp = max(0.0, self.hp - damage)
             self.session.set_props(self.eid, {"hp": self.hp})
             if not self.hp:  # the client throws him off
@@ -104,6 +147,10 @@ class Sparrow:
 
 class Handlers:
     """The client's calls about the Sparrow, for GateSession."""
+    def choose_sparrow(self, eid, item, role, everybody=False, *rest):
+        self.sparrow.choose(int(item), role, bool(everybody))
+        self.race.chosen()
+
     def cs_Vehicle__Summon(self, eid, data, *rest):
         self.sparrow.call(data)
 
@@ -127,3 +174,6 @@ class Handlers:
 
     def cs_SyncByClient(self, eid, *rest):
         """How it leans and steers, for the other players."""
+
+
+setattr(Handlers, "cs_#1567368857", Handlers.choose_sparrow)  # we have no name for it: method id 1567368857

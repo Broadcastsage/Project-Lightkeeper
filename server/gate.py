@@ -48,6 +48,7 @@ import haven
 import mpack
 import prologue
 import quests
+import races
 import relics
 import rewards
 import shops
@@ -260,7 +261,8 @@ def now_ms():
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes.Handlers, football.Handlers, haven.Handlers,
-                  bounties.Handlers, fishing.Handlers, sparrow.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers):
+                  bounties.Handlers, fishing.Handlers, sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers,
+                  weaponry.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -295,6 +297,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.quests = quests.Quests(self)
         self.handbook = handbook.Handbook(self)
         self.strikes = strikes.Strikes(self)
+        self.race = races.Race(self)
         self.football = football.Football(self)
         self.haven = haven.Haven(self)
         self.bounties = bounties.Bounties(self)
@@ -610,7 +613,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             self.weapons = props["Backpack_weaponData"]
             if not mission:
                 self.characters.ready(props)
-                props.update(**self.bounties.props(), **self.fishing.props(), **self.relics.props(props), **self.artifacts.login())
+                props.update(**self.bounties.props(), **self.fishing.props(), **self.relics.props(props), **self.artifacts.login(),
+                             **self.sparrow.props(props), **races.EXPEDITION)
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),
@@ -646,12 +650,14 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         """Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction, pitchAngle,
         exData, checkSpace) loads a map on the client. It also works while the player is in another
         space, or elsewhere in the same one."""
+        out = bool(self.race.data) or bool(ex_data and ex_data.get("isMatchEnter"))
         self.spaceno, self.space_id, self.arrived, self.settled = spaceno, base64.b64encode(object_id()).decode(), False, False
         self.position, self.in_space = tuple(position), {}  # the client only tells it when the player moves
         self.dungeon = (ex_data or {}).get("dungeon")
         self.begin_mission(self.dungeon)
         self.enemies.leave()
         self.strikes.leave()
+        self.race.leave()
         self.football.leave()
         self.haven.leave()
         self.fishing.leave()
@@ -661,9 +667,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         if self.scripts:  # the client drops everything of the old place by itself
             self.set_props(self.avatar_id, {name: {} for name in PLACE_MAPS})
             self.scripts, self.people = [], set()
-        if ex_data and ex_data.get("isMatchEnter"):
-            # a player who goes to a match leaves first: the menus close, and the loading screen shows who comes (matchData)
-            self.entity_call("OnTeleportOut", spaceno, position, direction, ex_data, eid=self.avatar_id)
+        if out:
+            # a player who goes to a match leaves first: the menus close, and the loading screen shows who comes (matchData). On the way
+            # out of a race its display closes
+            self.entity_call("OnTeleportOut", spaceno, position, direction, ex_data or {}, eid=self.avatar_id)
         self.entity_call(os.environ.get("DRGATE_TELEPORT", "OnTeleportIn"), spaceno, self.space_id,
                          position, direction, 0.0, ex_data or {}, eid=self.avatar_id)
 
@@ -725,10 +732,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             self.quests.standing[eid] = f"{npc['etsName']}_{npc['entityKey']}"
         return eid
 
-    def create_in_space(self, cls, props, position):
-        """Create an entity of class cls in the place the player is in. Where it looks (the property "rotation", in degrees) also
-        comes with its place, in radians. Most classes do well without that, but the goals of the football do not."""
-        eid = base64.b64encode(object_id())
+    def create_in_space(self, cls, props, position, eid=None):
+        """Create an entity of class cls in the place the player is in, with this id or a new one. Where it looks (the property
+        "rotation", in degrees) also comes with its place, in radians. Most classes do well without that, but the goals of the football
+        do not."""
+        eid = eid or base64.b64encode(object_id())
         guid = self.guids[eid] = random.randrange(1, 1 << 62)
         xyz = b"".join(struct.pack("<Bf", i << 3 | 5, v) for i, v in enumerate(position, 1))
         turn = struct.pack("<Bf", 1 << 3 | 5, math.remainder(math.radians((props.get("rotation") or (0, 0, 0))[1]), math.tau))
@@ -772,6 +780,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.enemies.arrive()
         self.combat.arrive()
         self.strikes.arrive()
+        self.race.arrive()
         self.football.arrive()
         self.haven.arrive()
         self.fishing.arrive()
@@ -1561,6 +1570,7 @@ class GateUdp(asyncio.DatagramProtocol):
                 try:
                     s.enemies.tick()
                     s.strikes.tick(time.monotonic())
+                    s.race.tick(time.monotonic())
                     s.combat.tick(time.monotonic())
                     s.abilities.tick(time.monotonic())
                     s.bounties.tick(time.monotonic())
