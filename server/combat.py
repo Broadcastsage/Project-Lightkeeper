@@ -7,8 +7,10 @@ finds out whether it hits, and shows it. The server decides when an enemy shoots
 - cidList gives the bullet a number. The client reports its hit under that number, together with the player's own
   (SkillLite.HandleTotalSkillLiteEventFromRPC), if the enemy is in the player's SkillLite_assistReportList;
 - a blow is State.HandleFromRPC(STATE_STRIKE, its skill), and Skill.RpcSkillTimelineAction when the enemy leaps to the
-  player. The client reports whom it has hit (Skill.ReportSkillTimelineActionData).
+  player. The client reports whom it has hit (Skill.ReportSkillTimelineActionData);
+- the burst of an exploding Shank is the server's alone: the client only shows it.
 The numbers are those of the game's tables, or of its ConstData where a comment names it."""
+import asyncio
 import functools
 import itertools
 import math
@@ -17,7 +19,7 @@ import time
 
 import gate
 
-STATE_DIE, STATE_REBORN, STATE_SHOOT, STATE_STRIKE, STATE_STRUCK = 50, 53, 220, 222, 223  # UConst.StateCmdType
+STATE_DIE, STATE_REBORN, STATE_SHOOT, STATE_STRIKE, STATE_STRUCK, STATE_LAST_WORDS = 50, 53, 220, 222, 223, 396  # UConst.StateCmdType
 KEY_ID, KEY_HIT_PART, KEY_HIT_POS = 1, 26, 27  # USkillLiteContextKey.LogicContextKeyCode
 
 # How hard a place is (CombatSceneData), by the first four digits of its number: Jiangshi, the Red Sea. A mission has
@@ -30,6 +32,24 @@ SHIELD_RATE, HEALTH_RATE = 1.0, 0.5
 SHOOTERS = 3  # enemies that shoot at the same time; ours
 PAUSE = 1.0  # seconds between two blows of an enemy; ours
 REACH, LEAP = 2.5, 5.0  # metres: from there a blow hits, and from there the leap of an enemy that only has a blade; measured
+# The frames of a skill that wait for the server: an enemy leaps, or goes somewhere; a beam; an effect at a place; a bullet;
+# and the skill goes on with another phase
+LEAPS, GOES, BEAM, THERE, TRANSITION = (
+    "NonPlayer" + name for name in ("ActionMotionCtrl", "AddMotion", "Laser", "AddEffectWithPosFrame", "TrackListTransition"))
+BULLETS = ("NonPlayerCreateBullet", "NonPlayerSnipe")
+WAIT = (LEAPS, GOES, BEAM, THERE, TRANSITION, *BULLETS)
+MAIN = "mainTrackList"  # the first phase
+MORE = {"Strike2_Fallen_PrimeServitor_Default_MiniBoss": ["MS_Primeservitor_Default_30"],  # skills that only the recording shows
+        "Strike2_Fallen_Servitor_Bigmom": ["MS_Primeservitor_Default_0" + n for n in "01346789"]}
+# An enemy with this passive skill blows itself up. How far that reaches and how long after the last hit it happens is from a
+# recording, but nobody was hurt there: that it costs as much as a heavy blow, and half of it at the edge, is ours
+BURSTS = {"passiveskill_s15101": "MS_Shank_Exploder_00"}
+BLAST, BLAST_DAMAGE, FUSE = 5.0, 150.0, 0.17  # metres; seconds
+BLAST_BUFF, BLAST_CID, BLAST_SOUND, BLAST_SHAKE = 1103, 1, 400093, 2000  # what it looks and sounds like (BuffInfo, BoomCamEffect)
+SERVER_ONLY = 2  # UConst.WorkFlowDataEventType
+# What the result of a strike counts (ResultTypeData): damage to common enemies, elites and bosses (for each rank, see rules),
+# health that has come back, and damage taken
+DEALT, HEALED, TAKEN = (1001, 1002, 1002, 1002, 1003, 1003), 2002, 3001
 SAFE = 3.0  # seconds after the player has come back in which nothing hurts (PVE_REVIVE_BUFF_DURATION)
 
 
@@ -102,32 +122,54 @@ def gun(prefab_id, scene, level):
     for skill in prefab.get("Skill", {}).get("shootSkillID") or []:
         data = table("SunshineData/MonsterSkillData/" + skill)
         for frame in frames(data.get("skillList")):
-            if frame.get("Type") in ("NonPlayerCreateBullet", "NonPlayerSnipe"):
+            if frame.get("Type") in BULLETS:
                 seconds = data["skillData"].get("totalTime", {}).get("mainTrackList", 0.25)
                 return Gun(prefab, scene, level, skill, frame, seconds)
     return None
 
 
+def timeline(data):
+    """The frames of a skill that the client leaves to the server, each with the seconds until it begins, and how long the
+    skill takes. A skill can have several phases (skillList); a transition leads from one to the next."""
+    phase, start, parts, times = MAIN, 0.0, [], data.get("skillData", {}).get("totalTime", {})
+    for _ in range(4):
+        own = sorted(((frame.get("time", 0.0), frame) for frame in frames(data.get("skillList", {}).get(phase))), key=lambda f: f[0])
+        end = next((begin for begin, frame in own if frame.get("Type") == TRANSITION), math.inf)
+        parts += [(start + begin, frame) for begin, frame in own if frame.get("Type") in WAIT and begin <= end]
+        if end == math.inf:
+            break
+        start, phase = start + end, parts[-1][1]["targetPhase"]
+    return parts, start + times.get(phase, 2.0)
+
+
 class Blow:
-    """How an enemy strikes."""
+    """How an enemy strikes, or does something else that takes a while."""
     def __init__(self, prefab, scene, level, data):
-        parts = list(frames(data.get("skillList")))
-        self.seconds = data.get("skillData", {}).get("totalTime", {}).get("mainTrackList", 2.0)
-        self.damage = {part["frameId"]: event["damageData"]["avatarRatio"] * strength(prefab, scene, level)  # of each hit
-                       for part in parts for event in part.get("trigger_event", []) if event.get("event") == 1}
-        # the client waits for the server to say when the enemy leaps, and when it stops
-        self.leaps = [(part.get("time", 0.0), part["duration"], part["frameId"])
-                      for part in parts if part.get("Type") == "NonPlayerActionMotionCtrl"]
-        far = not prefab["Skill"].get("shootSkillID") and any(seconds > 0.7 for _, seconds, _ in self.leaps)
-        self.reach = LEAP if far else REACH
+        self.parts, self.seconds = timeline(data)
+        self.shoots = data.get("skillData", {}).get("Type") == "MonsterShootSkillMeta"  # it is a kind of shot for the client
+        self.workflow = data.get("skillData", {}).get("workflow")  # a script that only the live server had
+        self.damage = {frame["frameId"]: event["damageData"]["avatarRatio"] * strength(prefab, scene, level)  # of each hit
+                       for frame in frames(data.get("skillList"))
+                       for event in frame.get("trigger_event", []) if event.get("event") == 1}
+        far = not prefab["Skill"].get("shootSkillID") and any(
+            frame["Type"] == LEAPS and frame["duration"] > 0.7 for _, frame in self.parts)
+        self.reach = max((frame.get("radius", 30.0) for _, frame in self.parts if frame["Type"] == BEAM), default=LEAP if far else REACH)
 
 
 @functools.lru_cache(maxsize=None)
-def blows(prefab_id, scene, level):
-    """The blows of an enemy, by skill."""
+def skills(prefab_id, scene, level, names):
+    """These skills of an enemy, by name."""
     prefab = table("BasePrefab/MonsterPrefab").get(prefab_id, {})
-    return {skill: Blow(prefab, scene, level, table("SunshineData/MonsterSkillData/" + skill))
-            for skill in prefab.get("Skill", {}).get("meleeSkills") or []}
+    return {name: Blow(prefab, scene, level, table("SunshineData/MonsterSkillData/" + name)) for name in names}
+
+
+def blows(prefab_id, scene, level):
+    """What an enemy can do to the player besides shooting: his blows, and the beam that some have instead of a gun."""
+    skill = table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Skill", {})
+    burst = [BURSTS[name] for name in skill.get("passiveSkills") or [] if name in BURSTS]
+    found = skills(prefab_id, scene, level, (*(skill.get("meleeSkills") or []), *burst, *MORE.get(prefab_id, [])))
+    beams = skills(prefab_id, scene, level, tuple(skill.get("shootSkillID") or []))
+    return {**found, **{name: blow for name, blow in beams.items() if any(frame["Type"] == BEAM for _, frame in blow.parts)}}
 
 
 @functools.lru_cache(maxsize=None)
@@ -180,11 +222,13 @@ class Combat:
     def scene(self):
         """CombatSceneData, how hard this place is; the client asks for it too (combatSceneId of each enemy)."""
         dungeon = table("DungeonData").get(str(self.session.dungeon), {}) if self.session.dungeon else {}
-        return dungeon.get("combatSceneId") or SCENES.get(self.session.spaceno // 100, "default")
+        return self.session.strikes.scene or dungeon.get("combatSceneId") or SCENES.get(self.session.spaceno // 100, "default")
 
     @property
     def level(self):
-        """Of the enemies: in the open world that of the player (ours), in a mission 1."""
+        """Of the enemies: in the open world that of the player (ours), and in a mission 1."""
+        if self.session.strikes.scene:
+            return self.session.strikes.enemy_level
         return 1 if self.session.dungeon else self.session.avatar.get("teamLevel", 1)
 
     def arrive(self):
@@ -233,7 +277,7 @@ class Combat:
         enemy.shot += 1
         enemy.shoots = now + (random.uniform(*gun.interval) if enemy.shot < enemy.shots else gun.interval[1] + gun.pause)
         number, player = next(self.numbers), self.session.avatar_id.decode()
-        self.bullets[number] = enemy
+        self.bullets[number] = enemy, gun.damage, gun.skill
         self.bullets.pop(number - 100, None)  # long gone
         self.session.entity_call("State.HandleFromRPC", STATE_SHOOT, {
             "skillID": gun.skill, "rseed": random.randrange(1 << 30), "targetID": player}, eid=enemy.eid)
@@ -247,26 +291,78 @@ class Combat:
         skills = [skill for skill, blow in enemy.blows.items() if away < blow.reach]
         return random.choice(skills) if skills and now > enemy.shoots else None
 
-    def strike(self, enemy, skill, now):
-        """An enemy strikes at the player."""
+    def strike(self, enemy, skill, now, to=None, up=0.0):
+        """An enemy strikes at the player. to: where a skill takes it, so far above this point."""
         blow, number, player, stamp = enemy.blows[skill], str(next(self.numbers)), self.session.avatar_id.decode(), time.time()
         enemy.shoots = now + blow.seconds + PAUSE
+        goal = {"targetPos": list(to)} if to else {}
+        above = {"targetPos": [to[0], to[1] + up, to[2]]} if to else {}
+        if blow.workflow:
+            key = "skill_" + skill
+            self.session.set_attr(enemy.eid, ["WorkFlow_workflowData", key], {
+                "workflowKey": key, "workflowName": blow.workflow, "eventType": SERVER_ONLY}, gate.PROP_AMAP)
         enemy.strike += [
-            (now, "State.HandleFromRPC", STATE_STRIKE, {
+            (now, "State.HandleFromRPC", STATE_SHOOT if blow.shoots else STATE_STRIKE, {
                 "skillID": skill, "harmID": number, "rseed": random.randrange(1 << 30), "meleeCid": next(self.numbers),
-                "targetID": player, "timeStamp": stamp, "enterTimeStamp": stamp}),
+                "targetID": player, "timeStamp": stamp, "enterTimeStamp": stamp, **goal}),
             (now + blow.seconds, "State.HandleFromRPC", STATE_STRUCK, {"skillID": skill})]
-        for begin, seconds, frame in blow.leaps:
-            enemy.strike += [
-                (now + begin, "Skill.RpcSkillTimelineAction", {"frameID": frame, "skillID": skill, "harmID": number, "targetID": player}),
-                (now + begin + seconds, "Skill.RpcSkillTimelineAction", {"frameID": frame, "skillID": skill, "isEnd": True})]
+        for begin, frame in blow.parts:
+            what, start, call = frame["Type"], now + begin, {"frameID": frame["frameId"], "skillID": skill, "harmID": number}
+            more = ({"targetID": player} if what == LEAPS else above if what == GOES else goal if what == THERE else
+                    {"entityIDList": [player], "cid": next(self.numbers)} if what == BEAM else {})
+            if what in BULLETS:
+                shot = next(self.numbers)
+                self.bullets[shot] = enemy, blow.damage.get(frame["frameId"], 0.0), skill
+                more = {"cidList": [{KEY_ID: shot}], "maxCount": 1, "curCount": 1, "isWarnFire": False,
+                        "entityIDList": [player], "entitiesInfo": {player: {"visible": True}}}
+            enemy.strike.append((start, "Skill.RpcSkillTimelineAction", {**call, **more}))
+            if what == TRANSITION:
+                enemy.strike.append((start, "Skill.RpcSyncJumpTrackGroup", MAIN, frame["frameId"], *[frame["targetPhase"]] * 2))
+            elif what in (LEAPS, GOES, BEAM):
+                enemy.strike.append((start + frame["duration"], "Skill.RpcSkillTimelineAction", {**call, "isEnd": True}))
+            if what == GOES and to:
+                enemy.strike.append((start + frame["duration"], self.session.enemies.put, enemy, above["targetPos"]))
+        if skill in BURSTS.values():
+            enemy.strike.append((now + blow.seconds, self.burst, enemy))
         enemy.strike.sort(key=lambda call: call[0])
 
     def go_on(self, enemy, now):
         """The parts of its blow whose time has come."""
         while enemy.strike and enemy.strike[0][0] <= now:
-            _, method, *args = enemy.strike.pop(0)
-            self.session.entity_call(method, *args, eid=enemy.eid)
+            _, what, *args = enemy.strike.pop(0)
+            if callable(what):
+                what(*args)
+            else:
+                self.session.entity_call(what, *args, eid=enemy.eid)
+
+    def burst(self, enemy):
+        """An exploding Shank goes off, because it is at the player or because he has shot it."""
+        eid, end = enemy.eid, {"type": 0, "dir": 0, "zone": "", "elementType": 0, "pos": list(enemy.pos)}
+        if enemy.strike:
+            enemy.strike.clear()
+            self.session.entity_call("State.HandleFromRPC", STATE_STRUCK, {"abortSkill": True, "skillID": BURSTS[enemy.bursts]}, eid=eid)
+        self.session.monsters[eid] = 0.0
+        self.session.set_props(eid, {"hp": 0.0})
+        self.session.entity_call("State.Handle", STATE_LAST_WORDS, end, eid=eid)
+        self.session.entity_call("Audio.PlaySkillEventByServer", BLAST_SOUND, eid=eid)
+        self.session.set_attr(eid, ["BuffLite_syncBuffData", BLAST_CID], {
+            "buffID": BLAST_BUFF, "stackNum": 1, "casterID": eid.decode(), "cid": BLAST_CID, "buffLevel": 1}, gate.PROP_AMAP)
+        asyncio.get_running_loop().call_later(FUSE, self.blast, enemy, end)
+
+    def blast(self, enemy, end):
+        """It hurts the player if he is near, and sets off the others."""
+        if enemy.eid not in self.session.monsters or self.session.position is None:
+            return
+        self.session.entity_call("Behavior.HandleWFExplodeShake", BLAST_SHAKE, end["pos"], BLAST, 2.0, eid=enemy.eid)
+        self.session.entity_call("State.Handle", STATE_DIE, {**end, "dir": 4}, eid=enemy.eid)
+        asyncio.get_running_loop().call_later(6, self.session.remove_entity, enemy.eid)
+        for other in self.session.enemies.alive():
+            if other.bursts and math.dist(other.pos, enemy.pos) < BLAST:
+                self.session.damage(other.eid, {}, self.session.monsters[other.eid])
+        away = math.dist(self.session.position, enemy.pos)
+        if away < BLAST and enemy.in_sight:
+            prefab = table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {})
+            self.wound(enemy, BLAST_DAMAGE * (1 - away / BLAST / 2) * strength(prefab, self.scene, self.level), enemy.bursts)
 
     def struck(self, eid, skill, frame, hits):
         """The client reports whom a blow has hit."""
@@ -281,25 +377,27 @@ class Combat:
 
     def heal(self, amount):
         if amount and not self.dead and self.life["hp"] < self.full["hp"]:
+            self.session.strikes.counts[HEALED] += min(amount, self.full["hp"] - self.life["hp"])
             self.show(hp=min(self.full["hp"], self.life["hp"] + amount))
 
     def hit(self, number):
         """A bullet of an enemy has hit the player."""
-        if enemy := self.bullets.pop(number, None):
-            self.wound(enemy, enemy.gun.damage, enemy.gun.skill)
+        if bullet := self.bullets.pop(number, None):
+            self.wound(*bullet)
 
     def wound(self, enemy, damage, skill):
-        """What a hit costs the player. The shield catches it first."""
+        """What a hit costs the player. The shield catches it first. enemy: None if it is the ground that hurts him."""
         now = time.monotonic()
         if self.dead or now < self.hurt:
             return
         self.hurt, damage = now, damage * self.session.abilities.guard
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
+        self.session.strikes.counts[TAKEN] += caught + min(self.life["hp"], left * HEALTH_RATE)
         self.show(shield=self.life["shield"] - caught, hp=max(0.0, self.life["hp"] - left * HEALTH_RATE))
         if self.life["hp"] <= 0:
             # back to the last checkpoint of the mission, or to where no enemy saw him
-            self.die((enemy, skill), self.session.back or (self.session.enemies.safe, self.session.yaw))
+            self.die(enemy and (enemy, skill), self.session.back or (self.session.enemies.safe, self.session.yaw))
 
     def strength(self, weapon_id, level, explosion, prefab_id, hit, share=1.0):
         """What a hit of the player's weapon costs an enemy, and whether it was a precise one. share: of a blow with a sword."""
@@ -339,6 +437,7 @@ class Combat:
         self.dead, self.killer, self.back = True, killer, back
         self.bullets.clear()
         self.session.abilities.leave()
+        self.session.strikes.drop()
         # DieActionInfoKey: without type, dir, zone and elementType DeadState fails. The client loads the surroundings
         # of rebornPosition while it counts down
         self.session.entity_call("State.Handle", STATE_DIE, {

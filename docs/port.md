@@ -662,7 +662,9 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       know, or they would walk down from a balcony through the air. Those that fly may do that. Not there yet:
       cover, grenades.
       The client loads the data of a shot with the first enemy that has it, and that of a blow when an enemy strikes.
-      `DRGATE_LEVELS=1` gets it to load all of them, after the level scripts.
+      `DRGATE_LEVELS=1` gets it to load all of them, after the level scripts. `tools/livetable.py PID
+      "Data.SunshineData.MonsterSkillData.*" --out FOLDER` saves them. A dump lacks some, as the client frees the code of
+      a module that it has loaded.
     - **What the enemies leave behind** (`Rewards.leave`) is in `CombatSceneData[place].rewardDrop`, with a
       chance for each thing. For normal enemies, in both places: 3,000 Glimmer (5 %), a rare engram (0.8 %) and
       a legendary one (0.2 %). For elites (we take those with a `numericTier` above 1): a legendary engram

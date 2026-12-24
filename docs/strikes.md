@@ -1,0 +1,109 @@
+# Strikes
+
+How a strike runs in the client, and how `server/strikes.py` runs it. The first one is **The Pit** (dungeon 300301, map
+3003), alone, from the menu to the chest. Client 1.4.64158322.
+
+## Who has what
+
+The client has the map, the **level script** (`JSS2`: every door, effect, enemy group and return point by name, with its
+place), the texts, the film, the music and the skills of the enemies. It does not have the **course**: what comes when, how
+many, and when a door opens. That ran on the live server.
+
+So the course is written down in `COURSES`, one step after another, from a recording of the live strike
+([recordings.md](recordings.md)). What the recording does not show is ours, and marked so in the code.
+
+Another strike needs a recording of it, from the start to the chest. The live servers close on February 21, 2027. After
+that no course can be found out any more.
+
+## Getting the data
+
+`tools/gamedata.py` makes everything, as for the other enemies: with `DRGATE_LEVELS=1` the client also loads the level
+scripts of the strikes and the skills of their enemies. Without the script of a strike, the client says that it is not
+available, and the server's log says why.
+
+## From the menu into the strike
+
+| Client | Server |
+|---|---|
+| `Gameplay.GetMatchHealth(id)` when START MATCHING is tapped | `Gameplay.GetMatchHealthCB(id, status)`. With 1 (few players) the client asks whether to post a listing |
+| `Gameplay.SetGamePlay(id, True)` | `Gameplay_gameplayID`, `Match_confirmTime` and `Gameplay_activityState` 1: "searching" |
+| | `Match.MatchSuccess`, state 12, then `Match_avatarState`, `Match_confirmDict` and state 2: the window with READY |
+| `Match.ConfirmOperate(True)` | `Match_avatarState[player]` 1, state 4, then the journey |
+| `Match.CancelMatch()` | state 0 |
+| `Match.ConfirmOperate(False)` | `Match_avatarState[player]` 2 and state 0. The client shows who has declined and closes the window after 3 s |
+| `Match.SyncMatchLoadingProgress(percent)` | the same back, as `{player: percent}` |
+
+`ActivityRuleData` says which dungeons an activity has, and how hard they are (`combatSceneId`); a playlist lists its
+activities. The Pit is 1300201 (Normal) and 1300202 (Heroic). `team()` gives the player a fireteam of one. The client only
+takes that when the player is created, and `teamJoinList` has to be a list.
+
+The journey is `OnTeleportOut` with `isMatchEnter` and `matchData` (it closes the menu and opens the loading screen), and
+then `OnTeleportIn` as always. `Match.MatchLoaded` closes the loading screen. Two things to know:
+
+- The **film** (`startMovieData` in `DungeonData`) has to be in `Movie_curMovie` before that, set as a whole. The client then
+  plays it by itself, and `Movie.PlayMontageOver` says that it is over, or skipped.
+- After `OnTeleportOut` the client does not show the player any more until he is teleported once more, when the loading screen
+  is gone. So the strike begins with a teleport to the start.
+
+## The course
+
+A step is a dict. Its comment in `strikes.py` has all keys; the main ones are `text` (the objective: the client looks it up in
+its own language), `enemies`, `events`, `back` (where the player comes back) and what ends it: an area (`go`), the enemies,
+the orbs, a time, or the boss.
+
+- **Enemies** come at a time, when the player enters an area, or when others are dead. `State` *Born* (51) shows how: out of a
+  door (4), or with a jump over an edge (3), in so many seconds.
+- A step ends when its enemies are dead, but not always all: `left` and `until` are from the recording.
+- **Areas**: the client has their middle, but not their size. Where it is known, it is from where the recorded player was.
+- **The objective** is an entry of `Task_taskUIControlNodes`. `style1_type` 3 gives it a counter.
+
+## Things in a strike
+
+`create_in_space(class, properties)` with the name of the script (`belongEtsName`) and the key of the thing (`instanceID`,
+`entityKey`; for a group of enemies `belongSpawnKey`). The client has the rest.
+
+| Thing | Class | How |
+|---|---|---|
+| Door | `EffectDoor` | `Status_state` |
+| Ray between two things | `LinkEffectMgrEntity` | which ones is in the script; `takeEffectID` -1 |
+| Orb | `InteractWeaponEntity` | carried: `Interact_carryOwnerID`, and the player gets a weapon for it and other buttons (`SkillLiteTransformData`) |
+| Terminal | `InteractSubmitorEntity` | `Status_state`, `Interact_open` |
+| Lid of the shaft | `AnimationEntity` | `beginTime`, then `action` "AnimationOpen" |
+| Middle floor | `BrokenFloor` | `Status_state` 4 shakes, 3 breaks |
+| Air that slows down a fall | `BufferZoneEntity` | `Speeds` |
+| A model of the map that has to go | `modelVisibleDict` of `DungeonStrikeDataEntity` | then its `OnModelVisibleChange()`. The player needs `aoiLevels` [0] |
+| Chest | `UniversalTreasureBox` | `Dungeon_canPickReward` lets the player open it |
+
+**Floors that hurt** (`hurts`): the electric lid, as long as it is shut, and the poisoned water at the bottom of the shaft.
+The script has them as areas (`伤害电流`, `伤害毒水1` to `7`). How much they hurt is ours.
+
+**The boss** (`Boss`) does one thing after another: `fight()` is a generator that yields how long it waits. His skills are
+timelines (`MonsterSkillData`) with frames that wait for the server, see port.md, "Fights". `protectedParts` makes him
+immune. When and how often he does what follows the recording; with a third of his health left he calls six Servitors.
+
+**Exploding Shanks** fly to the player and burst. All of that was the server's: `State` 222 with their skill, one second
+later 396 ("last words"), buff 1103, which shows the explosion, and 0.17 s later 50 (dead) with `dir` 4. It reaches 5 m and
+sets off others. What it costs the player is ours: nobody was hit in the recording.
+
+## The end
+
+`Dungeon.Succeed({...})` gives the result: the MVP, the time, and in `avatarInfo` the numbers of each player. They have the
+numbers of `ResultTypeData`; what the screen calls them, and what is in the recording:
+
+| Number | What |
+|---|---|
+| 1001, 1002, 1003 | damage to common enemies, elites and bosses. By `numericTier`: 1, 2 to 4, 5 and 6. In the recording 1003 of the whole team is the health of the two bosses, to the point |
+| 2001, 2002 | healing for others, and for the player himself |
+| 3001, 3002 | damage taken. The recording has only the first; the second one is "by shield" |
+| `entryTypeDict` | the sums: 1 damage, 2 healing, 3 damage taken |
+| `recordResultData` | the best the player has ever had: the same three, and `totalTime` |
+
+The chest holds `GameplayRewardData[activity].Normal`: `first_replace` at the first time, then `default`. With
+`Gameplay_activityState` 0 the player can start the strike again from there. `Dungeon.OnPlayerExitDungeon` is the way out,
+`Gameplay_finishGameplays` counts.
+
+## Not there yet
+
+- Other players and bots. The live server filled up with bots after 14 seconds.
+- Other strikes: they need a recording.
+- The void and solar shields of the Heroic version.
