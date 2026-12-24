@@ -38,6 +38,7 @@ import characters
 import combat
 import draws
 import enemies
+import football
 import handbook
 import mpack
 import prologue
@@ -208,6 +209,7 @@ def rpc_index(name):
 # index -> name for logging the client's calls: runtime/rpc_names.json (from tools/rpcnames.py, built
 # from the user's own dump) if present, plus every method the emulator implements.
 RPC_NAMES = {}
+QUIET = "ReqSyncByClient", "RespSyncByClient"  # not in the log: as long as a ball rolls, ten a second (football.py)
 _names = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "rpc_names.json")
 if os.path.exists(_names):
     RPC_NAMES.update({int(k): v for k, v in json.load(open(_names, encoding="utf-8")).items()})
@@ -249,7 +251,7 @@ def now_ms():
     return int(time.monotonic() * 1000) & 0xFFFFFFFF
 
 
-class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes.Handlers):
+class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes.Handlers, football.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -283,6 +285,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.quests = quests.Quests(self)
         self.handbook = handbook.Handbook(self)
         self.strikes = strikes.Strikes(self)
+        self.football = football.Football(self)
         self.prologue_init()
         self.avatar_id = None  # the player
         path = os.environ.get("DRGATE_CONSOLE", "")
@@ -493,8 +496,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         elif 4 in f:  # AreaMessage.param: the arguments as a PropItem (with bytes, vectors or many floats)
             args = prop_read(f[4][0]) or []
         extra = {k: v for k, v in f.items() if k not in (1, 2, 3, 4, 5, 6, 9, 11)}
-        self.log(f"<- {eid.decode(errors='replace')}.{name}({', '.join(repr(a)[:LOG_ARG] for a in args)})"
-                 + (f" other fields {extra}" if extra else ""))
+        if name not in QUIET:
+            self.log(f"<- {eid.decode(errors='replace')}.{name}({', '.join(repr(a)[:LOG_ARG] for a in args)})"
+                     + (f" other fields {extra}" if extra else ""))
         handler = getattr(self, "cs_" + name.replace(".", "__"), None)  # "Comp.Method" -> cs_Comp__Method
         if handler:
             handler(eid, *args)
@@ -505,8 +509,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         RPC_NAMES.setdefault(rpc_index(name), name)
         body = (pb_field(1, eid) + pb_field(2, self.guids[eid]) + pb_field(3, pb_field(2, zigzag(rpc_index(name)))) +
                 pb_field(6, 1) + pb_field(9, 1) + pb_field(11, mpack.pack(list(args))))
-        self.log(f"-> {eid.decode()}.{name}({', '.join(repr(a)[:LOG_ARG] for a in args)})")
-        self.call("entity_method", body)
+        if name not in QUIET:
+            self.log(f"-> {eid.decode()}.{name}({', '.join(repr(a)[:LOG_ARG] for a in args)})")
+        self.call("entity_method", body, quiet=name in QUIET)
 
     # ---- server-side Account (Client/Login/Account.py on the client) ----
     def cs_ReqClientRecorderUploadRate(self, eid):
@@ -618,6 +623,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.begin_mission(self.dungeon)
         self.enemies.leave()
         self.strikes.leave()
+        self.football.leave()
         for uid in list(self.rewards.ground):
             self.rewards.remove(uid)
         if self.scripts:  # the client drops everything of the old place by itself
@@ -686,11 +692,13 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         return eid
 
     def create_in_space(self, cls, props, position):
-        """Create an entity of class cls in the place the player is in."""
+        """Create an entity of class cls in the place the player is in. Where it looks (the property "rotation", in degrees) also
+        comes with its place, in radians. Most classes do well without that, but the goals of the football do not."""
         eid = base64.b64encode(object_id())
         guid = self.guids[eid] = random.randrange(1, 1 << 62)
         xyz = b"".join(struct.pack("<Bf", i << 3 | 5, v) for i, v in enumerate(position, 1))
-        place = pb_field(2, pb_field(1, guid) + pb_field(4, xyz))  # AoiProp.pos: PositionInfo {guid, pos}
+        turn = struct.pack("<Bf", 1 << 3 | 5, math.remainder(math.radians((props.get("rotation") or (0, 0, 0))[1]), math.tau))
+        place = pb_field(2, pb_field(1, guid) + pb_field(4, xyz) + pb_field(5, turn))  # AoiProp.pos: PositionInfo
         # type 0 = CT_ENTITY, an entity of the space spaceid (field 12)
         self.in_space[eid] = (pb_field(1, cls.encode()) + pb_field(2, eid) + pb_field(3, guid) + pb_field(4, 0) +
                               pb_field(6, aoi_prop(guid, props) + place) + pb_field(12, self.space_id.encode()))
@@ -730,6 +738,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.enemies.arrive()
         self.combat.arrive()
         self.strikes.arrive()
+        self.football.arrive()
         self.quests.arrive()
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):
@@ -898,6 +907,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         """The player has chosen something (an InteractData key). The answer lets the client open its panel."""
         self.entity_call("InteractAvatar.OnInteractAct", choice, eid.decode(), eid=self.avatar_id)
         self.strikes.use(eid)
+        self.football.use(eid)
 
     def cs_Season__SetShowedSeason(self, eid, *rest):
         """The start screen of the season has opened (SeasonS4Component.PopSeasonHud). It comes back
@@ -1079,6 +1089,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         for key in list(value)[-1:]:
             self.set_attr(eid, [name, key], value[key])
 
+    def empty_map(self, eid, name):
+        """Empty a map property. The client runs the callback of the map (on_modify), which {} in its place would not do."""
+        self.call("update_aoi_props", pb_field(1, self.guids[eid]) + pb_field(3, pb_field(1, PROP_CLEAR) + pb_field(6, prop_value(name))))
+
     def account_login(self):
         """Server side of the account login. First Account.AllowLoginNow(timestamp, zone,
         isFullLogin): it sets the server time zone (TimeUtil.UpdateServerTimezone, a pytz name; the
@@ -1134,7 +1148,7 @@ PROP_LIST, PROP_DICT = 44, 45  # PropItem.oper values the client converts to lis
 # PropItem.oper that assigns an entity property (switch at libGame.so+0x3012f30), by value type:
 # 6 int, 7 float, 8 str (an int sent with 8 arrives as str), 9 area_list, 10 area_map.
 # With PropItem.path (the name of a map property) they set one entry of the map, 4 deletes it, and 3 empties the map.
-PROP_INT, PROP_FLOAT, PROP_STR, PROP_ALIST, PROP_AMAP, PROP_DELETE = 6, 7, 8, 9, 10, 4
+PROP_INT, PROP_FLOAT, PROP_STR, PROP_ALIST, PROP_AMAP, PROP_DELETE, PROP_CLEAR = 6, 7, 8, 9, 10, 4, 3
 # The same for a list property (switch at libGame.so+0x3012ff6, table +0x1870704): 12 empties it, 14-18 insert an element
 # (int, float, str, list, map), 20-24 append one, 25 takes one out, 26 extends it, 27 assigns it, 29-33 replace an element.
 LIST_APPEND, LIST_POP = 20, 25
