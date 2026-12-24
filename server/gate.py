@@ -584,6 +584,13 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             self.weapons = props["Backpack_weaponData"]
             if not mission:
                 self.characters.ready(props)
+            # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
+            # In Haven, and before the first weapon in the first mission, it takes these
+            props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),
+                                                                 bulletNumMask=25)}  # loaded, or the client reloads them for ever
+            props["Equip_weaponUid"][NO_WEAPON] = BARE_HANDS
+            props["Equip_showWeaponItems"] = {NO_WEAPON: {"weaponID": BARE_HANDS}}
+            props["Weapon_usingSlot"] = NO_WEAPON
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props, eid)
@@ -793,7 +800,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
                 self.entity_call("OpenUIFromEts", "CreateRoleFastUI", 0, {}, eid=self.avatar_id)
         elif self.equipped and not game_table("SpaceData").get(str(self.spaceno), {}).get("NonCombatArea"):
             self.arm()
-            self.draw(self.slot or next(iter(self.equipped)))
+            self.draw(self.slot if self.slot in self.equipped else next(iter(self.equipped)))
             if self.story and self.step < 0:
                 self.next_step()
         elif not self.beginner:  # nobody has a weapon in his hands in Haven; in the mission, back at a checkpoint, he keeps them
@@ -1332,6 +1339,9 @@ PLACE_MAPS = {"joinEtsData": None,
 # Where the player appears with DRGATE_SPACENO (x, y, z; y is up). The default is a spot on the
 # ground of space 100101.
 SPAWN = [float(v) for v in os.environ.get("DRGATE_SPAWN", "-31,6,110").split(",")]
+
+# A player without a weapon in his hands: the slot (UConst.EQUIP_SLOT_EMPTYHAND) and what he has there (WeaponData)
+NO_WEAPON, BARE_HANDS = "emptyhand", "aw00000"
 
 # The game's data tables as JSON, from the user's own copy: tools/tables.py DUMP NAME --out runtime/tables
 TABLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "tables")

@@ -207,6 +207,10 @@ element, not when the whole property is replaced.
   shot. After a reload (`Weapon.OnReloadEnd(slot)`) it is minus the full magazine. `bulletNum` does nothing: with only that,
   a weapon did not fire until it had been reloaded once.
 - Without the relic weapon (`relic308`) in the slot `superability`, casting the ability gives "create weapon error".
+- Bare hands are a weapon too, `aw00000`: a record in `Backpack_tempWeaponData`, its uid in the slot `emptyhand` of
+  `Equip_weaponUid`, and `Weapon_usingSlot` `emptyhand`. The client does not show the player before he has a weapon in his hands
+  (`WeaponComponent.IsEntityAndWeaponReady`), so without this one he cannot be seen until he finds the first, and in Haven not
+  until he has been somewhere else. Its magazine (`bulletNumMask`) must not be empty, or the client reloads for ever.
 
 ### Skills and the double jump
 
