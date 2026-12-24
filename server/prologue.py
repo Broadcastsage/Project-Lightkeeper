@@ -214,12 +214,16 @@ def hits_in(data):
             yield from hits_in(value)
 
 
+def target(position, reach):
+    """What an objective to go somewhere needs."""
+    return {"targetType": 1, "position": list(position), "shapeType": 1, "range": reach}
+
+
 class Prologue:
     """Part of GateSession. Its state is made by prologue_init."""
 
     def prologue_init(self):
         self.monsters = {}  # enemies: entity id -> hp
-        self.marked = None  # the enemy the mark is on
         self.full = {}  # and at the beginning
         self.places = {}  # where each one stands (they do not walk)
         self.grenades = set()  # the numbers of those in the air
@@ -252,7 +256,7 @@ class Prologue:
     def begin_mission(self, dungeon):
         """The player is on the way to another place. dungeon: DungeonData key, None in the open world."""
         self.mission, self.step = dungeon if dungeon in MISSIONS else None, -1
-        self.node = self.marked = self.zev = self.zev_at = self.back = None
+        self.node = self.zev = self.zev_at = self.back = None
         self.fight, self.helpers, self.to_come, self.floor = [], [], [], -1000.0
 
     # ---- the story ----
@@ -290,12 +294,14 @@ class Prologue:
         if "movie" in step:
             self.play_movie(step["movie"])
         elif "go" in step:
-            self.start_node(NODE_TARGET_POS, self.quest, step["go"], step["at"], step.get("range", 4))
+            self.start_node(NODE_TARGET_POS, self.quest, step["go"], **target(step["at"], step.get("range", 4)))
         elif "fight" in step:
             self.fight, self.to_come = self.enter(step["enemies"]), list(step.get("help", []))
-            self.mark_enemy()
+            # the client itself marks every enemy of these kinds (killType 2) that is alive
+            self.start_node(NODE_KILL_MONSTER, self.quest, step["fight"], killType=2, num=len(step["enemies"]),
+                            prefabIDs=sorted({prefab for prefab, *_ in step["enemies"]}))
         elif "hold" in step:
-            self.start_node(NODE_TARGET_POS, self.quest, step["text"], step["at"], 1)
+            self.start_node(NODE_TARGET_POS, self.quest, step["text"], **target(step["at"], 1))
             for wait, enemies in step["waves"]:
                 self.later(wait or 0.1, self.step, functools.partial(self.reinforce, enemies))
             self.later(step["hold"], self.step, self.held)
@@ -329,7 +335,7 @@ class Prologue:
     def finish(self):
         if not self.beginner:
             self.log(f"mission {self.mission}: won")
-            self.start_node(NODE_TARGET_POS, self.quest, "Mission Complete", self.position, 1)
+            self.start_node(NODE_TARGET_POS, self.quest, "Mission Complete", **target(self.position, 1))
             self.later(5, self.step, self.leave_mission)
             return
         self.leave_prologue()
@@ -371,12 +377,11 @@ class Prologue:
             # a moment after this the client stops the time. Once it goes on, the scene ends (and stops it) once more
             asyncio.get_running_loop().call_later(0.2, self.go_on)
 
-    def start_node(self, kind, title, text, position, reach):
-        """An objective: its text on the left and its mark in the world."""
+    def start_node(self, kind, title, text, **more):
+        """An objective: its text on the left and its marks in the world."""
         self.node = f"prologue{self.step}"
         self.entity_call("Task.StartEtsTaskNode", self.node, kind, {
-            "taskTitle": title, "nodeTitle": title, "nodeDesc": text, "style1_type": "Text",
-            "targetType": 1, "position": list(position), "shapeType": 1, "range": reach, "guideModType": 1}, {}, eid=self.avatar_id)
+            "taskTitle": title, "nodeTitle": title, "nodeDesc": text, "style1_type": "Text", "guideModType": 1, **more}, {}, eid=self.avatar_id)
 
     def resume(self, number):
         """Go on from a checkpoint after a new login, with what the player had found by then."""
@@ -399,15 +404,6 @@ class Prologue:
     def create_militia(self):
         for name, place in MILITIA.items():
             self.create_person(name, place)
-
-    def mark_enemy(self):
-        """The mark of a fight is on the first enemy that is alive."""
-        alive = [m for m in self.fight if self.monsters.get(m, 0) > 0]
-        if alive and alive[0] != self.marked:
-            self.end_node()
-            self.marked = alive[0]
-            self.start_node(NODE_TARGET_POS, self.quest, self.story[self.step]["fight"],
-                            self.enemies.find(self.marked).post or self.places[self.marked], 1)
 
     def end_node(self):
         if self.node:
@@ -622,8 +618,6 @@ class Prologue:
                 boss = self.enemies.find(monster)
                 boss.post = list(place[0])
                 self.enemies.walk(boss, [boss.post], enemies.RUN)
-                self.marked = None  # the mark goes there too
-                self.mark_enemy()
         if hp <= 0:
             if not self.beginner and enemy:
                 self.more_ammo(1)
@@ -637,10 +631,8 @@ class Prologue:
                                                              "zone": "", "elementType": 0}, eid=monster)
                 asyncio.get_running_loop().call_later(6, self.remove_entity, monster)
             step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
-            if "fight" in step and monster in self.fight:
-                self.mark_enemy()
-                if not any(self.monsters.get(m, 0) > 0 for m in self.fight):
-                    self.later(1.5, self.step, self.held)
+            if "fight" in step and monster in self.fight and not any(self.monsters.get(m, 0) > 0 for m in self.fight):
+                self.later(1.5, self.step, self.held)
 
     def remove_entity(self, eid):
         """An entity of the place leaves it."""
