@@ -166,9 +166,12 @@ Two traps:
 
 ### Objectives
 
-`Task.StartEtsTaskNode(node, kind, data, {})` shows an objective with its mark; `Task.EndEtsTaskNode(node, True)` ends it.
-The client says when the player has arrived with `Task.TryFinishEtsTaskNode(node)`; the server also looks at the position
-(`update_pos_info`, ten times a second while the player moves).
+`Task.StartEtsTaskNode(node, kind, data, {})` shows an objective with its mark; `Task.EndEtsTaskNode(node, True)` ends it. The
+same node must not start twice without an end: that is a script error. There are two kinds here:
+
+- 1: go there (`position`, `range`). The client says when the player has arrived with `Task.TryFinishEtsTaskNode(node)`; the
+  server also looks at the position (`update_pos_info`, ten times a second while the player moves).
+- 4: a fight. With `killType` 2 and the `prefabIDs` of its enemies, the client marks all of them that are alive.
 
 In `Task.StartEtsTaskNode` the big line on the screen is `nodeTitle` and the small one `nodeDesc`; `taskTitle` is not shown.
 
