@@ -367,7 +367,8 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `RefreshRandomNewName(usedNames, randomNames, registerName)` (our own generator).
     - **Character creation**: `ReqCreateAvatar(prefabID, name, faceData)` ->
       `OnCreateAvatarResult(0, roleId)`; roleId is a ten-digit int in RPCs and a str in the list.
-      With isFullLogin, `faceData["uid"]` is the unfinished character to complete.
+      With isFullLogin, `faceData["uid"]` is the unfinished character to complete. `faceId` and `faceCreateData` in it
+      are the face: the client gets them back at the login as `Head_faceID` and `Head_faceCreateData`, and shows it in Haven.
       Characters are kept in `runtime/gate_db.json`; the list entries need `pub_info`
       (`teamLevel`, `region`, `name`, `lastOnline`; for the role screen also `bodyType`, `voice`,
       `pronoun`) and `region`. With a finished character listed the

@@ -46,6 +46,7 @@ import haven
 import mpack
 import prologue
 import quests
+import relics
 import rewards
 import shops
 import sparrow
@@ -256,7 +257,7 @@ def now_ms():
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes.Handlers, football.Handlers, haven.Handlers,
-                  bounties.Handlers, fishing.Handlers, sparrow.Handlers):
+                  bounties.Handlers, fishing.Handlers, sparrow.Handlers, relics.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -295,6 +296,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.bounties = bounties.Bounties(self)
         self.fishing = fishing.Fishing(self)
         self.sparrow = sparrow.Sparrow(self)
+        self.relics = relics.Relics(self)
         self.prologue_init()
         self.avatar_id = None  # the player
         path = os.environ.get("DRGATE_CONSOLE", "")
@@ -576,8 +578,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
                      "Guide_triggeredTutor": dict.fromkeys(avatar.get("guides", []), True),
                      "Guide_likeGuideInfo": {"triggerCnt": 1000},  # never ask for a review in the app store
                      # The activities (FunOpenData "Gameplay") are open. Elsewhere a missing state means open
-                     # too, but not in ActivityMainUIProxy. The rewards they preview (RewardDetail) begin at 1.
-                     "FunctionOpen_funStateDict": {2015: 0, **self.handbook.functions()}, "Reward_rewardLevel": 1,
+                     # too, but not in ActivityMainUIProxy, and not for the pages of the Characters screen. The rewards
+                     # that the activities preview (RewardDetail) begin at 1.
+                     "FunctionOpen_funStateDict": {**dict.fromkeys((2015, *relics.PAGES), 0), **self.handbook.functions()},
+                     "Reward_rewardLevel": 1,
                      "Gameplay_finishGameplays": {int(k): v for k, v in avatar.get("finished", {}).items()},
                      # the butterflies the player has touched
                      "Destination_offlineBoxRecord": dict.fromkeys(avatar.get("collected", []), 1)}
@@ -598,7 +602,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             self.weapons = props["Backpack_weaponData"]
             if not mission:
                 self.characters.ready(props)
-                props.update(**self.bounties.props(), **self.fishing.props())
+                props.update(**self.bounties.props(), **self.fishing.props(), **self.relics.props(props))
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),
@@ -761,6 +765,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.football.arrive()
         self.haven.arrive()
         self.fishing.arrive()
+        self.relics.tell()
         self.quests.arrive()
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):

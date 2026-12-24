@@ -33,6 +33,8 @@ TABLES = {  # what the emulator has them for
     'fishing': 'ClanFishData ClanFishRodData ClanFishBaitData ClanFishSkillData ClanFishLevelData ClanFishProgressData '
                'UnlockConditionData',
     'the Sparrow': 'VehicleParams',
+    'upgrades': 'CostData RelicScoreData TalentScoreData TalentUnlockData RolePrimeLevelData RoleFragmentData WeaponStarAcquisitionData '
+                'PerkItemData ItemComposeData PanelJumpLogic',
     'recordings (tools/recording.py)': 'UPropertyPath',
 }
 LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformData',  # only livetable.py finds these

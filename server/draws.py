@@ -16,6 +16,7 @@ import time
 
 import characters
 import gate
+import relics
 import rewards
 
 STANDARD, LIMITED, ORNAMENTS, EVENT = range(4)  # GachaPoolTypeCls: always open; one character for some weeks (also EVENT)
@@ -28,7 +29,6 @@ LEAVES = 180  # the price of a charm, if one has none (GachaUtil.GACHA_ITEM_EXCH
 CHEAPER, DISCOUNT = 5, 0.8  # a new player gets ten draws for the price of eight, so many times (The Rising Lights)
 CHOICE = 180  # after so many draws from The Rising Lights the player can choose a mythic character
 HISTORY = 200  # so many draws of a pool are in DRAW HISTORY
-CRYSTALS = 7  # as many of a character's Light Crystals are of use (ItemData.maxStack of the character)
 
 
 def pools():
@@ -209,11 +209,11 @@ class Draws:
         return random.choice([key for key, card in cards(pool).items() if card["tier"] == MYTHIC])
 
     def again(self, item, energy):
-        """Everybody has all characters. For another one he gets the character's Light Crystal, as long as it is of use, and
-        Fortuna Crystals (18 for a legendary one in the recording; 36 for a mythic one is our guess)."""
-        crystal = characters.everybody().get(self.role(item), {}).get("constellationItem")
-        useful = crystal and self.session.avatar.get("items", {}).get(str(crystal), 0) < CRYSTALS
-        return {**({crystal: 1} if useful else {}), FORTUNA_CRYSTAL: energy}
+        """Everybody has all characters. For another one he gets the character's Light Crystal, as long as the Talent Tree can use
+        it, and Fortuna Crystals (18 for a legendary one in the recording; 36 for a mythic one is our guess)."""
+        role = self.role(item)
+        useful = role in characters.everybody() and relics.crystal(role) and self.session.relics.wanted(role) > 0
+        return {**({relics.crystal(role): 1} if useful else {}), FORTUNA_CRYSTAL: energy}
 
     def unpack(self, pack):
         """What is in a random pack: (item, number)."""
