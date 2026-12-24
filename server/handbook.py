@@ -15,6 +15,7 @@ import combat
 import gate
 import relics
 import rewards
+import weaponry
 
 HANDBOOK, SEASON = 2046, 2049  # FunOpenData; in FunctionOpen_funStateDict 0 is open, 1 locked, and a missing one open
 UNLOCK = "80032_"  # its unlockCond, and how a step of a quest names it (ex_unLockNewFuncs)
@@ -59,6 +60,21 @@ def dressed(session, c):
     return roles(session, lambda role, _: sum(a["level"] >= c.get("equipLv", 0) for a in session.artifacts.worn(role)) >= c.get("needModuleNum", 1))
 
 
+def owned(session, condition):
+    """How many weapons of a rarity he has. Some of these targets ask for more than that."""
+    return sum(weaponry.quality(weapon) == str(condition.get("equipQuality")) for weapon in session.weapons.values()) if len(condition) == 1 else 0
+
+
+def won(session, condition):
+    """How often he has won a mission of this number, or of one of these kinds. Some of these targets ask for more than that."""
+    if {*condition} - {"gamePlayId", "gamePlayType"}:
+        return 0
+    kinds = condition.get("gamePlayType", [])
+    kinds = kinds if isinstance(kinds, list) else [kinds]
+    return sum(times for play, times in session.avatar.get("finished", {}).items() if int(play) == condition.get("gamePlayId")
+               or combat.table("ActivityRuleData").get(play, {}).get("gameplayType") in kinds)
+
+
 def roles(session, enough):
     """How many characters it is true for."""
     return sum(enough(role, levels) for role, levels in session.relics.levels.items())
@@ -75,7 +91,10 @@ COUNTED = {"TaskStepSuccess": lambda session, c: step_done(session, c["taskID"],
            "UnlockPassiveSkill2RoleNum": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.MASTERY) >= c["skillLevel"]),
            "UnlockReliquaryTalent": lambda session, c: sum(session.relics.number(role, relics.TALENTS) for role in session.relics.levels),
            "ScoreRoleNum": lambda session, c: roles(session, lambda role, _: session.relics.saved(role).get("maxScore", 0) >= c["score"]),
-           "FishLevelUp": lambda session, c: session.fishing.saved["level"]}
+           "FishLevelUp": lambda session, c: session.fishing.saved["level"],
+           "GetStarLevelWeapon": lambda session, c: sum(weapon["enhanceLevel"] >= c["level"] for weapon in session.weapons.values()),
+           "WeaponModuleBuild": lambda session, c: sum(len(weapon["moduleDict"]) for weapon in session.weapons.values()),
+           "AcquireNewEquip": owned, "GamePlaySucceed": won}
 
 
 class Handbook:

@@ -82,10 +82,11 @@ def weapon_power(weapon):
     """What a weapon counts (ScoreUtils.CalWeaponBaseAndEnhanceScore)."""
     quality = str(rewards.entry("ItemData", rewards.item_of("weapons", weapon)).get("quality"))
     perks = [combat.table("PerkItemData").get(perk, {}) for perk in weapon["perkList"]]
+    star = combat.table("WeaponStarAcquisitionData").get(quality, {}).get(str(weapon["enhanceLevel"]), {})
     return (combat.table("WeaponLevelAttr").get(quality, {}).get(str(weapon["level"]), {}).get("score", 0)
             + FEATURES.get(combat.table("PerkItemData").get(weapon["masterWorkPerk"], {}).get("rarity"), 0)
             + sum(PERKS.get(perk.get("rarity"), 0) for perk in perks if perk.get("perkType") == TRAIT) + PERK_LEVEL * sum(weapon["perkLevel"])
-            + combat.table("WeaponStarAcquisitionData").get(quality, {}).get(str(weapon["enhanceLevel"]), {}).get("enhanceScore", 0))
+            + star.get("enhanceScore" if weapon["level"] <= 80 else "seasonEnhanceScore", 0))
 
 
 class Relics:
@@ -260,7 +261,7 @@ class Relics:
         weapons = [session.weapons[uid] for uid in session.characters.equips.get(role, {}).values() if uid in session.weapons]
         column = "legendTalentRating" if mythic(role) else "mysticTalentRating"
         talents = [0, *(n + 1 for n, place in enumerate(TALENTS) if levels[place])]
-        return (combat.table("RoleTeamLevelData").get(str(self.team_level), {}).get("score", 0) + sum(map(weapon_power, weapons))
+        return (combat.table("RoleTeamLevelData").get(str(self.team_level), {}).get("score", 0) + sum(map(session.weaponry.power, weapons))
                 + sum(table.get(str(levels[place]), {}).get("activeScore", 0) for place in GROWING)
                 + table.get(str(levels[PASSIVE]), {}).get("passiveScore", 0)
                 + sum(table.get("1", {}).get("specialityScore", 0) for place in TRAITS if levels[place])

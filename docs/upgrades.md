@@ -1,7 +1,7 @@
 # Upgrades: how a character gets stronger
 
-`server/relics.py`, `server/artifacts.py`. Client 1.4.64158322. So far: Relic Abilities, the Talent Tree, Ascend, artifacts and the Power. Weapons are to
-follow.
+`server/relics.py`, `server/artifacts.py`, `server/weaponry.py`, `server/conditions.py`. Client 1.4.64158322: Relic Abilities, the Talent Tree, Ascend,
+artifacts, weapons with their mods, the Power, and the conditions that the client waits for.
 
 ## The pages
 
@@ -131,6 +131,41 @@ abilities, Supers and elements, and how much less a hit hurts, from near and fro
 **Not there yet:** the skills of the artifacts and of the attributes in a fight ("Casting Signature Abilities grants more weapon damage"), Refactor (from gear
 level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
 
+## Weapons
+
+The Weapons page of a character has three pages behind it. All of them wait for the property that changes, in `Backpack_weaponData[id]`; there are no answers.
+
+| Call | Changes | What it takes |
+|---|---|---|
+| `WeaponEnhance.EnhanceWeapon(id, [], star)` | `enhanceLevel` | `WeaponStarAcquisitionData[quality][star].cost`: a price for each kind of weapon (`GunTypeData.weaponRole`); a gear level (`WeaponStarData`): 15, 41, 61, 71, 80 |
+| `WeaponEnhance.PeelOffWeaponEnhance(id)` | `enhanceLevel` 0 | gives the price of all stars back (`EhancePeelOff`), of a mythic or an exotic weapon only 90 % of the Glimmer |
+| `WeaponEnhance.InfusionWeapon(id, {id or item: how many})` | `level`, `exp` | see below |
+| `WeaponModule.SetWeaponModule(id, slot, id of a mod or "")` | `moduleDict`, and `usingWeapon` of the mod | nothing |
+| `WeaponModule.RefiningResult(kind of mod, level, ids)` | `refining` of all mods of that kind | `WeaponModuleRefiningCostData[quality][level]` |
+| `Backpack.FocusItem(id, on)` | `isFocus` | nothing: a locked weapon is neither dismantled nor used up |
+| `Backpack.SetWeaponModuleTag(id of a mod, tag)` | `Backpack_weaponModuleTag[id]` | nothing: 1 locks the mod in the same way |
+
+**Stars.** Each one makes the weapon hurt more (`weaponDamageIncRate`: 70 % with all five, an exotic weapon 100 %): the client shows the damage of the bullet times
+`WeaponLevelAttr.incValue` times one and that share, and the server counts the same (`combat.better`). Client 1.4 has no visible button to take them back.
+
+**Gear level.** Other weapons of the same rarity bring points, if their gear level is higher than the one that this weapon has by then, and for mythic and
+exotic weapons also cores (`weaponExp`); every point costs 0.8 Glimmer. `WeaponLevelData` says how many a level takes, what a weapon of that level is worth, and
+which team level it needs (`EquipUtils.GetWeaponInfusionResult`). From 80 on all five stars are needed and there is one level for each season; in the highest
+one of the season the stars begin anew with one (`WeaponElevationUtils._GetTargetEnhanceLvAfterElevation`).
+
+**Mods** are for a scope, a magazine or ammunition (slots 1 to 3) of certain kinds of weapons (`WeaponModuleData`). One mod can be in several weapons, but a
+weapon can only have one that is an adept mod. All mods of one kind are refined together: `WeaponModule_refiningLevel`, {kind: level}; the page waits for this
+property. From level 11 on some of the mods themselves are part of the price (`sameModuleNum`). In a fight the server uses their shares for the damage of all
+hits, body shots, precise hits and explosions, against weak and strong enemies, and by the distance. That they are added up is ours.
+
+A weapon that comes to the player also has the perks of its kind now, `fixPerk` and `masterWorkPerk` (`WeaponData.fixPerkPropID`, `featurePerk`), as in the
+recordings: the second one is shown first under *Traits & Perks*, and counts for the Power.
+
+**Ours:** the points that are too many for the highest gear level come back in cores (`WeaponEquipLevelOver`), where there are some for that rarity.
+
+**Not there yet:** what mods and perks do besides ("reload faster after a kill"), the catalysts of exotic weapons, and what comes at team level 80 (Perk Echo).
+Forging and inheriting are switched off in this client.
+
 ## Conditions
 
 "Reach Team Lv. 21": the client does not look itself whether the player may do something. It asks a set of bits (`ConditionListenComponent.IsConditionUnlocked`),
@@ -146,5 +181,6 @@ season, the clan or the battle pass is never met.
 
 The yellow number over a character (`CharacterUtil.GetRoleScore`): the team level (`RoleTeamLevelData.score`), his two weapons, his abilities
 (`RelicScoreData`), 4000 or 3500 for the Talent Tree of a mythic or a legendary character, and his artifacts (`ScoreUtils.CalArtifactScoreNew`). A weapon
-counts what `WeaponLevelAttr` says for its level and quality, and its perks by their rarity. With this the server gets the Power that a recording of a new player
-shows (6930). `Role_roleData[role].maxScore` is the highest one that the character has had. Mods do not count yet.
+counts what `WeaponLevelAttr` says for its level and quality, its stars (`enhanceScore`), its perks by their rarity, and its mods (`power` and `eachPower`,
+times their level). With this the server gets the Power that a recording of a new player shows (6930). `Role_roleData[role].maxScore` is the highest one that the
+character has had.

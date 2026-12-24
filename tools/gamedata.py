@@ -35,6 +35,7 @@ TABLES = {  # what the emulator has them for
     'the Sparrow': 'VehicleParams',
     'upgrades': 'CostData RelicScoreData TalentScoreData TalentUnlockData RolePrimeLevelData RoleFragmentData WeaponStarAcquisitionData '
                 'PerkItemData ItemComposeData PanelJumpLogic',
+    'weapons that get better': 'WeaponStarData WeaponLevelData GunTypeData WeaponModuleRefiningCostData',
     'artifacts': 'ArtifactStarLevelUpData ArtifactS4LevelUpData ArtifactS4AttrLevelUpData ArtifactS4ClassLevelExpData ArtifactGildExpData '
                  'ArtifactS5SuitData',
     'recordings (tools/recording.py)': 'UPropertyPath',

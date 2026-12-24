@@ -582,8 +582,8 @@ class Prologue:
     def shoot(self, monster, hit, grenade, share=1.0):
         if self.slot in self.ammo and (enemy := self.enemies.find(monster)):
             uid, weapon, *_ = self.ammo[self.slot]
-            level = self.weapons.get(uid, {}).get("level", 1)
-            self.damage(monster, hit, *self.combat.strength(weapon, level, grenade, enemy.prefab_id, hit, share), how=weapon)
+            mine = self.weapons.get(uid, {"weaponID": weapon})
+            self.damage(monster, hit, *self.combat.strength(mine, grenade, enemy.prefab_id, hit, share), how=weapon)
 
     def strike(self, start, direction, length, width, amount, most=None):
         """A blow the client leaves to the server: it hurts the enemies (the `most` nearest) that are less than

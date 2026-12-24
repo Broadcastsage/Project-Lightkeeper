@@ -196,10 +196,12 @@ def explodes(bullet):
     return bool(table("BulletData").get(str(bullet), {}).get("hitExplode"))
 
 
-def better(weapon_id, level):
-    """How much more damage a weapon does with its gear level."""
-    quality = table("ItemData").get(str(table("WeaponData").get(weapon_id, {}).get("itemID")), {}).get("quality", 3)
-    return table("WeaponLevelAttr").get(str(quality), {}).get(str(level), {}).get("incValue", 1.0)
+def better(weapon):
+    """How much more damage a weapon does with its gear level and its stars (WeaponListItemData._GetBulletDamageF)."""
+    quality = str(table("ItemData").get(str(table("WeaponData").get(weapon["weaponID"], {}).get("itemID")), {}).get("quality", 3))
+    level, star = weapon.get("level", 1), table("WeaponStarAcquisitionData").get(quality, {}).get(str(weapon.get("enhanceLevel", 0)), {})
+    more = star.get("weaponDamageIncRate" if level <= 80 else "seasonWeaponDamageIncRate", 0)
+    return table("WeaponLevelAttr").get(quality, {}).get(str(level), {}).get("incValue", 1.0) * (1 + more)
 
 
 def magazine(weapon_id):
@@ -432,21 +434,22 @@ class Combat:
             # back to the last checkpoint of the mission, or to where no enemy saw him
             self.die(enemy and (enemy, skill), self.session.back or (self.session.enemies.safe, self.session.yaw))
 
-    def strength(self, weapon_id, level, explosion, prefab_id, hit, share=1.0):
-        """What a hit of the player's weapon costs an enemy, and whether it was a precise one. share: of a blow with a sword."""
-        _, bullet = weapon(weapon_id)
+    def strength(self, mine, explosion, prefab_id, hit, share=1.0):
+        """What a hit of the player's weapon costs an enemy, and whether it was a precise one. mine: the weapon's record; share: of a
+        blow with a sword."""
+        _, bullet = weapon(mine["weaponID"])
         kind = artifacts.POWER if self.session.slot == "energy" else artifacts.PRIMARY
-        grown = better(weapon_id, level) * share * self.force(table("WeaponData").get(weapon_id, {}).get("elementType"), kind)
-        amount = bullet.get("maxHitDamageMonster", 25.0) * grown
+        part, away = hit.get(KEY_HIT_PART), math.dist(self.session.position, hit.get(KEY_HIT_POS) or self.session.position)
+        weak = not explosion and any(part == name or part in spot["activeBoneList"] for name, spot in weak_spots(prefab_id).items() if spot["isWeak"])
+        grown = (better(mine) * share * self.force(table("WeaponData").get(mine["weaponID"], {}).get("elementType"), kind)
+                 * (1 + self.session.weaponry.extra(mine, prefab_id, away, weak, explosion)))
         if explosion:
             return bullet.get("maxExplosiveDamageMonster", 0.0) * grown, False
+        amount = bullet.get("maxHitDamageMonster", 25.0) * grown
         near, far = bullet.get("hitRange", 0.0), bullet.get("maxDecayRange", 0.0)
-        away = math.dist(self.session.position, hit.get(KEY_HIT_POS) or self.session.position)
         if near < far and away > near:  # CombatUtils._CalcWeaponHitDistanceRatio
             least = bullet.get("minDamageRatio", 1.0)
             amount *= max(least, 1 - (away - near) * (1 - least) / (far - near))
-        part = hit.get(KEY_HIT_PART)
-        weak = any(part == name or part in spot["activeBoneList"] for name, spot in weak_spots(prefab_id).items() if spot["isWeak"])
         return amount * (bullet.get("hitRatio", 1.0) if weak else 1.0), weak
 
     def tick(self, now):

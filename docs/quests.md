@@ -108,9 +108,9 @@ nothing past that has been tried. A character that finished a quest before the s
 ## The Handbook
 
 `HandBookChapterData` has the 23 chapters: their targets, the rewards of each target and of the chapter. `TargetListenData` says which
-event a target waits for. `server/handbook.py` follows both, so a later chapter works without new code if its events are known. The
-server counts three kinds now: `TaskStepSuccess`, `EquipCondWeaponNum` and `TeamLevelChange`. For any other the log says "nothing
-counts yet for targets".
+event a target waits for. `server/handbook.py` follows both, so a later chapter works without new code if its events are known
+(`COUNTED`: levels, weapons with their stars and mods, artifacts, upgrades of the characters, won missions). For any other the log
+says "nothing counts yet for targets".
 
 | Property | What |
 |---|---|

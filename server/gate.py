@@ -53,6 +53,7 @@ import rewards
 import shops
 import sparrow
 import strikes
+import weaponry
 
 LOGF = print  # replaced by drserver.log
 
@@ -259,7 +260,7 @@ def now_ms():
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes.Handlers, football.Handlers, haven.Handlers,
-                  bounties.Handlers, fishing.Handlers, sparrow.Handlers, relics.Handlers, artifacts.Handlers):
+                  bounties.Handlers, fishing.Handlers, sparrow.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -300,6 +301,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.sparrow = sparrow.Sparrow(self)
         self.relics = relics.Relics(self)
         self.artifacts = artifacts.Artifacts(self)
+        self.weaponry = weaponry.Weaponry(self)
         self.conditions = conditions.Conditions(self)
         self.prologue_init()
         self.avatar_id = None  # the player
@@ -600,7 +602,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
                 if avatar.get("prologue_step"):
                     props["AvatarLogin_isM1VideoEnd"] = True  # not the narrated intro again
             props.update(self.rewards.props(props), **self.combat.props(), **self.shops.props(), **self.draws.props(), **self.quests.props(),
-                         **self.handbook.props())
+                         **self.handbook.props(), **self.weaponry.props())
             eid = base64.b64encode(object_id())
             props.update(strikes.team(eid.decode(), avatar, role))
             self.weapons = props["Backpack_weaponData"]
@@ -1269,9 +1271,10 @@ DEFAULT_WEAPONS = ["aw01c02", "aw13c02"]
 
 def weapon_record(uid, weapon_id, now):
     """A weapon in Backpack_weaponData: the fields of its schema (live PlayerAvatar property types),
-    a new level 1 weapon without perks."""
-    return {"uid": uid, "weaponID": weapon_id, "level": 1, "exp": 0, "enhanceLevel": 0, "fixPerk": "",
-            "masterWorkPerk": "", "catalystPerk": "", "gotTime": now, "isNew": 0, "isFocus": False,
+    a new level 1 weapon, only with the perks that every one of its kind has."""
+    data = combat.table("WeaponData").get(weapon_id, {})
+    return {"uid": uid, "weaponID": weapon_id, "level": 1, "exp": 0, "enhanceLevel": 0, "fixPerk": data.get("fixPerkPropID") or "",
+            "masterWorkPerk": data.get("featurePerk") or "", "catalystPerk": "", "gotTime": now, "isNew": 0, "isFocus": False,
             "isSpare": False, "equipTime": now, "bulletNum": 30, "bulletNumMask": 0, "ammoNum": 180, "score": 0,
             "dyeColor": 0, "perkList": [], "canSelectFixPerkList": [], "canSelectPerkList": [], "enhanceCost": {},
             "moduleDict": {}, "perkLevel": [], "resonancePerk": {}, "exoticResonance": {}, "perkEchoLevel": 0}
