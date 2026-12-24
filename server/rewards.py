@@ -104,9 +104,8 @@ def roll(reward, level):
     rank = reward_level(level)
     drops, groups = [], collections.defaultdict(list)
     for drop in entry("RewardDetail", reward).values():
-        low, high = drop.get("rankRange", (rank, rank))
-        if (drop.get("deprecated") or "dropID" not in drop or not low <= rank <= high
-                or not drop.get("levelS", level) <= level <= drop.get("levelE", level)):
+        low, high = drop.get("rankRange") or (drop.get("levelS", rank), drop.get("levelE", rank))  # as RewardManager does it
+        if drop.get("deprecated") or "dropID" not in drop or not low <= rank <= high:
             continue
         if "Group" in drop:
             groups[drop["Group"]].append(drop)
