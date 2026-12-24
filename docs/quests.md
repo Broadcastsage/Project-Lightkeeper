@@ -173,6 +173,29 @@ is visited before the weapons screen, and Radegast is at the gate at the end.
 client names but does not explain, so which step moves them is taken from the recording. Kevarrh stands 2.5 m beside the place where
 the player arrives and looks at Radegast, not at the player. That is what the client's own level script says.
 
+## Who is away
+
+The story hides people and things, and brings them back. In the level script a character has the names of switches (`TaskBehavior.invisibleKeys`).
+The client hides him while one of these names is in the player's `Blackboard_blackboard["task"]["customData"]`, whatever its value is. It only
+looks when `Blackboard_blackboardValueForClientNotify` changes.
+
+| In a step | |
+|---|---|
+| `bbListDel`, then `bbList` | names that go and come when it begins. Those with `deleteOnTaskFinish` go with the end of the quest |
+| `bbListDelEnd` | names that go when it ends |
+
+| Name | Who | |
+|---|---|---|
+| `View_X _off`, `PQ_Gate_Off` | Xûr, and the gate to the Realm of the IX in Haven | on from the beginning, as recorded; 10164 takes them away |
+| `Xur1_Off`, `Xur2_Off`, `Xur3_Off` | the places where Xûr is during 10164 | 10164 |
+| `PQ_M_OFF`, `PQ_R_OFF` | Morgran and Radegast at the throne | 10165, and Morgran in 20312 |
+| `Agan_OFF`, `JSM_MY_OFF` | Agan the dog and Mu Ying in Jiangshi | from 10154 on; she comes back in the same quest, he in 20301 |
+| `Saladin_Hide` | Saladin | 20703 |
+| `PQ7-OFF1`, `PQ7-OFF2`, `Maru_Off1`, `Maru_Off2`, `GH_off`, `JG16_OFF` | bystanders and things | 10202, 210404, 210303, 20302 |
+
+The server keeps them in `runtime/gate_db.json` (`switches`). In a save from before that they follow from the quests that the player
+has done. It leaves out the names of somebody whom a quest needs in his usual place at the moment: that is ours.
+
 ## The Handbook
 
 `HandBookChapterData` has the 23 chapters: their targets, the rewards of each target and of the chapter. `TargetListenData` says which
@@ -219,9 +242,6 @@ If `HandBookChapterData.json` is missing, the log says so and the quest goes on 
 - The missions of the story after "Unsheathed".
 - The switches of the level scripts: doors, machines and characters that should change with a step stay as they are. Who stands where
   after a step (`SCENES`) is only known for 10002.
-- Who is hidden during a quest. A character of a level script can have names in `TaskBehavior.invisibleKeys` (Radegast on his throne:
-  `PQ_R_OFF`), which the live server gives him as `TaskBehavior_invisibleKeys`. The client hides him while one of them is in the
-  player's `Blackboard_blackboard["task"]["customData"]`. `bbList` of a step puts names there, `bbListDel` takes them off (10 quests).
 - A step can go on in several ways (choices in a conversation). Only the first is followed, and the log says so.
 - Quest 20820 and the seven after it.
 - Calls that come by themselves (`unlockCond` in `CommunicationData`), without a quest.
