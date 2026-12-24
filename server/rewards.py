@@ -35,6 +35,7 @@ RECORDS = {WEAPON: ("weapons", "weaponData", "bagWeapon", 2),
            ARTIFACT: ("artifacts", "artifactFragmentData", "bagArtifact", 3),
            MOD: ("mods", "weaponModuleData", "bagModule", 7)}
 BAG_OTHER = 1  # UConst.SendItemType of everything else
+CRYSTAL = "talentItem"  # the class of the Light Crystals; the Talent Tree looks for them in a property of its own
 # What the player has once: the class of the item, and the property that says since when (as in a recording)
 WARDROBE = {"dressGhost": "Dress_ghostBag", "dressVehicle": "Dress_vehicleBag", "dressRelic": "Dress_reliquarySkinBag",
             "dressHelmet": "Dress_helmetBag", "dressWeapon": "Equip_acquiredWeaponSkins", "teleportEffect": "Dress_teleportEffectBag",
@@ -202,6 +203,37 @@ def dust(exp):
     for size, item in sorted(kinds, reverse=True):
         found[item, None], exp = divmod(exp, size)
     return +found
+
+
+@functools.lru_cache(None)
+def ways(item):
+    """How the client makes this material of others (ItemUtil.SmartCheckCostMachine): [(what it takes, how many come out)]. A
+    chest that has it to choose from, a recipe, and something that is dismantled into it."""
+    found = []
+    for access in entry("ItemData", item).get("accessData2", ()):
+        jump = entry("PanelJumpLogic", access.get("access")).get("Target", {})
+        chest = jump.get("data") if jump.get("key") == "BackpackSwitchItemID" else None
+        drops = entry("RewardDetail", (entry("ItemData", chest).get("clsParam") or {}).get("reward")).values()
+        found += [({chest: 1}, int(drop["dropWeight"])) for drop in drops if drop.get("dropID") == str(item)]
+    for recipe in gate.game_table("ItemComposeData").values():
+        if recipe["composeItemID"] == item and "limitNum" not in recipe and "costNum1" in recipe:
+            found.append(({recipe["cost1"]: recipe["costNum1"], recipe.get("costCurrency", 0): recipe.get("costCurrencyNum", 0)}, 1))
+    for other, data in gate.game_table("ItemData").items():
+        drops = entry("RewardDetail", data["rewardID"]).values() if data.get("itemType") == entry("ItemData", item).get("itemType") and "rewardID" in data else ()
+        found += [({int(other): 1}, int(drop["dropWeight"])) for drop in drops if drop.get("dropID") == str(item)]
+    return found
+
+
+def make_up(had, cost):
+    """What the player has (a Counter) after he has made what he lacks for this price, as far as he can."""
+    have = had.copy()
+    for item, number in cost.items():
+        for takes, gives in ways(item) if have[item] < number else ():
+            times = min(math.ceil((number - have[item]) / gives), *((have[i] - cost[i]) // n for i, n in takes.items() if n))
+            if times > 0:
+                have[item] += times * gives
+                have.subtract({i: n * times for i, n in takes.items()})
+    return have
 
 
 def fits(item):
@@ -382,6 +414,23 @@ class Rewards:
             owned.pop(str(item), None)
         return True
 
+    def spend(self, cost, make=False):
+        """The player pays: {item: how many}. False, and he keeps everything, if he does not have it all. make: what is missing
+        may be made of other things ("Auto-Compensate Materials" on the pages for upgrades, which show what it will be)."""
+        had = collections.Counter(numbers(self.session.avatar.get("items", {})))
+        cost = collections.Counter({int(item): number for item, number in cost.items()})
+        have = make_up(had, cost) if make else had
+        if any(have[item] < number for item, number in cost.items()):
+            return False
+        have = have - cost
+        for item in had | have:
+            if have[item] < had[item]:
+                self.pay(item, had[item] - have[item])
+            elif have[item] > had[item]:
+                self.add(*items()[item][:2], item, have[item] - had[item], items()[item][2])
+        self.tell()
+        return True
+
     def use(self, item, number, how):
         """The player opens chests or bundles in the inventory. how: what he takes, where he has the choice ({"index":
         {key in RewardDetail: how many}})."""
@@ -431,6 +480,8 @@ class Rewards:
             grids[thing] = number
         self.session.set_attr(self.session.avatar_id, ["Backpack_" + name, "grids", thing], number)
         self.session.set_attr(self.session.avatar_id, ["Backpack_" + name, "usedCapacity"], len(grids))
+        if items().get(thing, [None])[0] == CRYSTAL:
+            self.session.set_attr(self.session.avatar_id, ["Reliquary_specialityItemDict", entry("ItemData", thing)["clsParam"]["roleID"]], number or 0)
         self.moved[bag].append(thing)
 
     def tell(self):
@@ -542,5 +593,6 @@ class Rewards:
                                                         "Reward_rewardLevel": reward_level(level)})
         if more:
             self.session.set_props(self.session.avatar_id, self.session.combat.props())
+            self.session.relics.measure()
             self.session.handbook.check()
             self.session.quests.grown()

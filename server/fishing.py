@@ -260,7 +260,7 @@ class Fishing:
 
     def feed(self, pond):
         """He makes a baiting spot: for a while, rarer fish come to this pond."""
-        if self.ponds.get(self.pond) == pond and self.spend({FEED: 1}):
+        if self.ponds.get(self.pond) == pond and self.session.rewards.spend({FEED: 1}):
             self.saved["fed"][str(pond)] = until = int(time.time()) + FED
             self.session.set_attr(self.session.avatar_id, ["Fish_nestingInfo", pond], until)
             gate.DB.save()
@@ -369,7 +369,7 @@ class Fishing:
         known, data = self.saved["abilities"], table("Skill").get(str(skill))
         if data is None or skill in known or data.get("preId") and data["preId"] not in known:
             return
-        if self.spend(data["consumeItems"]):
+        if self.session.rewards.spend(data["consumeItems"]):
             known.append(skill)
             self.session.set_attr(self.session.avatar_id, ["Fish_activeSkills", skill], {}, gate.PROP_AMAP)
             gate.DB.save()
@@ -384,22 +384,12 @@ class Fishing:
         self.session.empty_map(self.session.avatar_id, "Fish_activeSkills")
         self.session.rewards.give(FishSkillReset=points)
 
-    def spend(self, cost):
-        """Whether he could pay it: {item: how many}."""
-        owned = self.session.avatar.get("items", {})
-        if any(owned.get(str(item), 0) < number for item, number in cost.items()):
-            return False
-        for item, number in cost.items():
-            self.session.rewards.pay(int(item), number)
-        self.session.rewards.tell()
-        return True
-
     # ---- his fish ----
     def sell(self, fish):
         """{fish: how many}, for tokens."""
         got = {}
         for number, count in fish.items():
-            if count > 0 and self.spend({number: count}):
+            if count > 0 and self.session.rewards.spend({number: count}):
                 for item, each in table()[str(number)]["sellItems"].items():
                     got[int(item), None] = got.get((int(item), None), 0) + each * count
         if got:

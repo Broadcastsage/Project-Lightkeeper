@@ -13,12 +13,12 @@
 import argparse, os, sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # not first: tools/dis.py is not Python's dis
 import recording  # with it, server/ is in the path
-import characters, draws, gate, handbook, quests, rewards
+import characters, draws, gate, handbook, quests, relics, rewards
 
 # What the emulator does not run, or only a part of it, but the client has a screen for: it gets this back as it was. Names of
 # components, or of single properties. Nothing about other players is here.
 KEPT = set("""AIEmote Achievement Archive AttachmentProcess BlackMarketer Communication Destination DestinyCard Dress DungeonCrawl Emote
-    Head Item MasterS4 PersonalInterface Plaque Prestige PrestigeRacing RealmStrike Role_starRoleList RoleStory SeasonS4 SeasonTreasury
+    Head Item MasterS4 PersonalInterface Plaque Prestige PrestigeRacing RealmStrike RoleStory SeasonS4 SeasonTreasury
     Seasonpass TeamLevel TowerDefenseOG Trove Tutorial WeaponCatalyst WeaponEnhance WeaponExoticResonance WeaponModule""".split())
 
 
@@ -90,6 +90,7 @@ def avatar(me):
     uid, roles, items = str(me["uid"]), me.get("Role_roleData", {}), dict(me.get("Currency_currencyData", {}))
     for name in rewards.BAGS.values():
         items.update(me.get("Backpack_" + name, {}).get("grids", {}))
+    items.update({relics.crystal(role): number for role, number in me.get("Reliquary_specialityItemDict", {}).items()})
     level = me.get("HandBook_chapterLevel", 0)
     waiting = list(me.get("HandBook_targetRewardData", []))
     targets = [t for chapter in handbook.chapters() if chapter <= level for t in handbook.targets(chapter)]
@@ -102,7 +103,7 @@ def avatar(me):
         "teamLevel": me.get("TeamLevel_level", 1), "teamExp": me.get("TeamLevel_exp", 0), "items": items,
         "weapons": records(me, "weaponData", None),
         "artifacts": records(me, "artifactFragmentData", ARTIFACT), "mods": records(me, "weaponModuleData", MOD),
-        "latestItems": list(me.get("Backpack_latestItems", [])), "wardrobe": wardrobe(me),
+        "latestItems": list(me.get("Backpack_latestItems", [])), "wardrobe": wardrobe(me), "stars": list(me.get("Role_starRoleList", [])),
         "equips": {role: {slot: gun for slot, gun in data.get("equips", {}).items() if slot in ("kinetic", "energy")} for role, data in roles.items()},
         "gone": [gun for role in roles for gun in gate.loadout(uid, int(role[1:]))["Backpack_weaponData"]],  # those he has are in the recording
         "guides": sorted(me.get("Guide_triggeredTutor", {})), "collected": sorted(me.get("Destination_offlineBoxRecord", {})),

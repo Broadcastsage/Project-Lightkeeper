@@ -59,10 +59,11 @@ SUPER_GUARD = 0.5  # what hits the player in a Super costs him only that much; o
 
 
 @functools.lru_cache(None)
-def number(name):
-    """A number of a skill: "@308_a1_01" is one in SkillLiteParamData (that of skill level 1)."""
+def number(name, level=1):
+    """A number of a skill: "@308_a1_01" is one in SkillLiteParamData. What hurts and what heals grows with the level."""
     if isinstance(name, str) and name.startswith("@"):
-        return combat.table("SkillLiteParamData").get(name[1:], {}).get("PVEVal", 0.0)
+        data = combat.table("SkillLiteParamData").get(name[1:], {})
+        return data.get(f"PVEVal_{level}", data.get("PVEVal", 0.0))
     return name or 0.0
 
 
@@ -139,6 +140,11 @@ class Abilities:
                     self.set(name, key, value=now[key])
         self.known = new
 
+    def number(self, name):
+        """The same, at the level of the ability that it belongs to (relics.py)."""
+        skill = isinstance(name, str) and combat.table("SkillLiteParamData").get(name[1:], {}).get("skillID")
+        return number(name, self.session.relics.level(skill) if skill else 1)
+
     def spell(self, data):
         """An effect of the player begins."""
         if KEY_SPELL in data and KEY_ID in data:
@@ -155,9 +161,9 @@ class Abilities:
             return 1.0
         if skill.get("clsName") == "SkillSword":
             return self.blow if skill["FireType"] == HEAVY else 1.0
-        cost = number(HURTS.get(spell)) or prologue.FIST_DAMAGE
+        cost = self.number(HURTS.get(spell)) or prologue.FIST_DAMAGE
         if spell in GROWS:
-            more, most, seconds = map(number, GROWS[spell])
+            more, most, seconds = map(self.number, GROWS[spell])
             row, last = self.blows.get(enemy, (0, 0.0))
             row = row + 1 if now - last < seconds else 0
             self.blows[enemy] = row, now
@@ -167,7 +173,7 @@ class Abilities:
         if spell in AGAIN and self.session.monsters.get(enemy, 0) <= 0:
             self.charge(info(AGAIN[spell]), info(AGAIN[spell])["maxEnergy"])
         if spell in BURNS:
-            self.burn(enemy, *map(number, BURNS[spell]), self.skills.get(effect))
+            self.burn(enemy, *map(self.number, BURNS[spell]), self.skills.get(effect))
         return 0.0
 
     def burn(self, enemy, cost, seconds, skill):
@@ -205,7 +211,7 @@ class Abilities:
             self.charge(conf, conf["maxEnergy"] - conf["useEnergy"])
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:
             self.swing()
-        self.session.combat.heal(number(HEALS.get(skill)))
+        self.session.combat.heal(self.number(HEALS.get(skill)))
         if form(skill) and not self.form:
             self.enter(form(skill))
 

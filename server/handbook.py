@@ -13,6 +13,7 @@ import functools
 
 import combat
 import gate
+import relics
 import rewards
 
 HANDBOOK, SEASON = 2046, 2049  # FunOpenData; in FunctionOpen_funStateDict 0 is open, 1 locked, and a missing one open
@@ -47,9 +48,27 @@ def weapons_worn(session, level=0, quality=0, role=None):
         not quality or rewards.entry("ItemData", rewards.item_of("weapons", weapon)).get("quality", 0) >= quality) for weapon in found)
 
 
+def grown(session, c):
+    """How many steps the abilities of these kinds have gone up (SkillInfo.SkillType: 3 the Super, 4 the others)."""
+    places = [place for kind, places in ((3, [relics.SUPER]), (4, [relics.FIRST, relics.SECOND])) if kind in c.get("skillType", (3, 4)) for place in places]
+    return sum(levels[place] - 1 for levels in session.relics.levels.values() for place in places)
+
+
+def roles(session, enough):
+    """How many characters it is true for."""
+    return sum(enough(role, levels) for role, levels in session.relics.levels.items())
+
+
 COUNTED = {"TaskStepSuccess": lambda session, c: step_done(session, c["taskID"], c["stepIdx"]),
            "EquipCondWeaponNum": lambda session, c: weapons_worn(session, c.get("equipLv", 0), c.get("equipQuality", 0), c.get("roleID")),
-           "TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1)}
+           "TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1),
+           "SkillLevelUp": grown,
+           "SkillLevelRoleNum": lambda session, c: roles(session, lambda role, levels: max(levels[place] for place in relics.GROWING) >= c["skillLevel"]),
+           "UnlockSpecialRoleNum": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.TRAITS) >= c["specialNum"]),
+           "UnlockReliquaryPassiveSkill2": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.MASTERY) > 0),
+           "UnlockPassiveSkill2RoleNum": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.MASTERY) >= c["skillLevel"]),
+           "UnlockReliquaryTalent": lambda session, c: sum(session.relics.number(role, relics.TALENTS) for role in session.relics.levels),
+           "ScoreRoleNum": lambda session, c: roles(session, lambda role, _: session.relics.saved(role).get("maxScore", 0) >= c["score"])}
 
 
 class Handbook:
@@ -158,6 +177,7 @@ class Handbook:
         self.session.list_pop(self.session.avatar_id, "HandBook_chapterRewardData", 0)
         self.session.rewards.give(chapters()[chapter]["chapterReward"])
         self.session.quests.grown()
+        self.session.relics.tell()
 
     def learn(self, number):
         """New Light XP (rewards.py)."""
