@@ -716,8 +716,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         if not quest:
             choices = NPC_CHOICES.get(npc["prefabID"], [])
             pin = places.get(npc["mapDataID"] or prefab["Property"].get("mapDataID"), {})
-            if "destinyCard" in pin.get("functionType", []):
-                choices = [(130, "RequestCardBattle"), *choices]  # Challenge to a Duel
+            if "destinyCard" in pin.get("functionType", []) and DUEL not in choices:
+                choices = [DUEL, *choices]
             if not combat.table("VendorItem"):  # the other shops say that they are closed, the card shop fails (CardBattleShopUI)
                 choices = [c for c in choices if c[1] != "EnterCardShop"]
         # with showWeapon (the default) they stand as if they held a rifle; with belongEtsName and
@@ -1358,12 +1358,13 @@ def npc_moves(prefab_id, idle):
 # the panels, but not who offers what. That is matched by the names in the two tables, by the names of the voice
 # lines and by the character's functionType on the map. show_people adds the duel (130). Radegast and Morgran share a spot at the
 # throne and have nothing here: in a recording Morgran has nothing to choose, and Radegast only what two old quests want (11002, 11003).
+DUEL = 130, "RequestCardBattle"  # Challenge to a Duel
 NPC_CHOICES = {
-    "n2050": [(132, "EnterCardShop"), (158, "BlackMarketerInteractive")],  # Wu Ming: Card Vendor, Black Market
+    "n2050": [(158, "BlackMarketerInteractive"), DUEL, (131, "CheckCardCompetitorLevel"),
+              (132, "EnterCardShop")],  # Wu Ming, as in a recording: Black Market, the duel, View Duelist Level, Card Vendor
     "n2060": [(180, "Vendor_ARTIFACT")],  # Saoirse: Artifact Institute
     "n2080": [(77, "RenownReward_JSM")],  # Mu Ying: Your Reputation (Jiangshi)
     "n2120": [(13, "ActivityPanel_PVE_Strike")],  # Kevarrh: Strike Entrance
-    "n2133": [(131, "CheckCardCompetitorLevel")],  # the Speaker: View Duelist Level
     "n2135": [(114, "Vendor_WEAPON")],  # Bazinet: Decrypt Engrams
     "n2139": [(50, "ActivityPanel_PVE_DC_Total"), (56, "Vendor_DC")],  # Xur: Enter the Realm of the IX, Paraverse
     "n2146": [(184, "GachaUI"), (155, "FishLevelUI"), (156, "FishSkillUI"),
