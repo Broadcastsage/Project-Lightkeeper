@@ -57,8 +57,10 @@ class Characters:
     def props(self, roleid, role, alone=False):
         """For the login: who plays, and all of them with their weapons. alone: only that one."""
         self.role, avatar = role, self.session.avatar
+        # Wolf's face, as the player has made it on the role screen: one sees it in Haven. The client needs both, or none
+        face = {"Head_faceID": avatar["faceId"], "Head_faceCreateData": avatar["faceCreateData"]} if avatar.get("faceCreateData") else {}
         # kept, roles: of a character that comes from the live game (tools/character.py)
-        props = {**({} if alone else unpack(avatar.get("kept", {}))), **self.looks(), "Backpack_weaponData": {}, "Role_roleData": {}}
+        props = {**face, **({} if alone else unpack(avatar.get("kept", {}))), **self.looks(), "Backpack_weaponData": {}, "Role_roleData": {}}
         for each in [role] if alone else {role: None, **everybody()}:
             gear = gate.loadout(roleid, int(each[1:]))
             gear["Role_roleData"][each].update(unpack(avatar.get("roles", {}).get(each, {})))
