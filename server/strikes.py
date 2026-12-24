@@ -171,12 +171,18 @@ class Level:
         return self.things[self.keys[name]]
 
     def position(self, name):
-        return self[name]["Property"].get("position") or self[name]["Edit"]["localPosition"]
+        return self.place(self[name])
 
     def rotation(self, name):
+        return self.turn(self[name])
+
+    def place(self, thing):
+        return thing["Property"].get("position") or thing["Edit"]["localPosition"]
+
+    def turn(self, thing):
         """Degrees around x, y and z. Directions are relative to the parent."""
-        x, y, z = self[name]["Edit"].get("localDirection") or (0.0, 0.0, 0.0)
-        parent = self.things.get(self[name]["Edit"].get("parent"))
+        x, y, z = thing["Edit"].get("localDirection") or (0.0, 0.0, 0.0)
+        parent = self.things.get(thing["Edit"].get("parent"))
         while parent:
             y += (parent["Edit"].get("localDirection") or (0.0, 0.0, 0.0))[1]
             parent = self.things.get(parent["Edit"].get("parent"))
