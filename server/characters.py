@@ -24,6 +24,21 @@ def relic(role):
     return combat.table("ReliquaryData").get(role[1:], {}).get("weaponID")
 
 
+def pack(value):
+    """A property for the database. That is JSON, where the keys of a map are texts: one that is a number becomes "7", and a
+    text that looks like a number "'7"."""
+    if isinstance(value, dict):
+        return {("'" + key if key.lstrip("-").isdigit() or key[:1] == "'" else key) if isinstance(key, str) else str(key): pack(more)
+                for key, more in value.items()}
+    return [pack(more) for more in value] if isinstance(value, (list, tuple)) else value
+
+
+def unpack(value):
+    if isinstance(value, dict):
+        return {key[1:] if key[:1] == "'" else int(key) if key.lstrip("-").isdigit() else key: unpack(more) for key, more in value.items()}
+    return [unpack(more) for more in value] if isinstance(value, list) else value
+
+
 class Characters:
     """Those of a session's player."""
     def __init__(self, session):
@@ -41,10 +56,12 @@ class Characters:
 
     def props(self, roleid, role, alone=False):
         """For the login: who plays, and all of them with their weapons. alone: only that one."""
-        self.role = role
-        props = {**self.looks(), "Backpack_weaponData": {}, "Role_roleData": {}}
+        self.role, avatar = role, self.session.avatar
+        # kept, roles: of a character that comes from the live game (tools/character.py)
+        props = {**({} if alone else unpack(avatar.get("kept", {}))), **self.looks(), "Backpack_weaponData": {}, "Role_roleData": {}}
         for each in [role] if alone else {role: None, **everybody()}:
             gear = gate.loadout(roleid, int(each[1:]))
+            gear["Role_roleData"][each].update(unpack(avatar.get("roles", {}).get(each, {})))
             for name in ("Backpack_weaponData", "Role_roleData"):
                 props[name].update(gear[name])
         return props
