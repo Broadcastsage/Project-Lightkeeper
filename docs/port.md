@@ -590,10 +590,21 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       second (`update_aoi_info`, `AoiInfo.pos`: a `PositionInfo` {guid, pos, dir, speed, stamp} for each
       enemy; the stamp is a clock in ms, of which 15 bits count). Positions without the command move
       nothing. `State.EnterStateFromRPC` does not exist for monsters.
+      In a fight `moveMode` is "Chase" and `Behavior_posture` says how the enemy moves: "MoveF" is a walk in any
+      direction with the eyes on the player, "RunF" a run (`faceType` 5: it looks where it goes).
+      `SetMoveNavPath([...])` gives an enemy that already runs another way. The speeds are
+      `BaseModel[charid].TempProperty` (`walkspeed`, `runspeed`) times the `scale` of the prefab, exactly those of
+      the live server.
+      The client puts a walking enemy on the ground when the height is wrong by up to about four metres, but it
+      lets it walk through walls. The live server had a map of the ground (`WorldData/Navigate/<place>.navmap`),
+      which is not in the packages. So `server/ground.py` learns where one can walk: where the player has been, and
+      between him and an enemy that sees him.
       With `targetID` (the player's entity id) and `faceType` 1 it looks and aims at the player, with
       `faceType` 0 in the direction `focusDir`. The upper body turns by 90 degrees at most; `yawAngle` turns
       the whole body at once. The client does the seeing: `Perception.UpdateCandidateDataPacked(player id,
-      flags)` from the enemy, 4 = in sight, 2 = close and in front, 1 = the player is invisible.
+      flags)` from the enemy, 4 = in sight, 2 = close and in front, 1 = the player is invisible. It only does so
+      when that changes. A player farther away than `visualAreaRadius` (70 m for most) is dropped without a
+      message (`NonPlayerPerceptionComponent.OnPopCandidate`), so the server has to forget him there by itself.
       An entity leaves the place with `update_aoi_guid` (`AoiGuid`, remove = field 5) or `destroy_entity`
       (`EntityInfo`, id = field 3).
     - **Where the enemies stand** is in the level scripts of a place, which no table of the client has. They
@@ -611,6 +622,13 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `entitiesInfo`). `harmID` has to be text. `cidList` [{1: n}] gives the bullet its number. With `maxCount`
       and `curCount`, the shots of a burst and which one this is, the client makes the first ones miss
       (`ShootAccuracy.py`), and all of them with `isWarnFire`.
+      A blow is `State.HandleFromRPC(222, {"skillID", "harmID", "rseed", "meleeCid", "targetID", "timeStamp",
+      "enterTimeStamp"})` with one of `Skill.meleeSkills`; 223 with the skill ends it. Most of them have a
+      `NonPlayerActionMotionCtrl`, the leap to the player, for which the client waits: at its `time` it wants
+      `Skill.RpcSkillTimelineAction({"frameID", "skillID", "harmID", "targetID"})`, and after its `duration` the same with
+      "isEnd". Without that the enemy strikes where it stands, and half of the blows never hit. The client says whom
+      a blow has hit with `Skill.ReportSkillTimelineActionData({"skillID", "frameID", "data": {"hitInfoList":
+      [{"targetID", ...}]}})`, and where a leap has taken the enemy with `MoveAnimation.SyncMoveAnimationPos(position, ...)`.
       Bursts and pauses are in `MonsterDifficultyConfigData[DifficultyTemplate][level]` (`emitNum`,
       `emitInterval`, `GlobalCd`, `warnFireRound`). `CombatSceneData` has the level for each place; an enemy
       needs its `combatSceneId`, or the client reports an error.
@@ -618,8 +636,8 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       those of the player's bullets and those of the enemies in the property `SkillLite_assistReportList`:
       command 3 and {1: n, 16: [{21: who was hit, 26: body part, 27: position}]}. An event without an entity
       has the one of the event before.
-      What a hit costs: `BulletData.maxHitDamage` times 1 + `MonsterLevelGrowthData.baseSkillAttack` times
-      `attackMulti1` of the place. The shield catches it first; from the health it takes only half
+      What a hit costs: `BulletData.maxHitDamage`, or for a blow `damageData.avatarRatio` of the frame that has hit,
+      times 1 + `MonsterLevelGrowthData.baseSkillAttack` times `attackMulti1` of the place. The shield catches it first; from the health it takes only half
       (`DamageHPShieldData`). Both come back 4 and 2.5 seconds after the last hit (ConstData), by
       `shieldAutoRecover` and `hpAutoRecover` a second (`RoleData`); `RoleTeamLevelData` has how much there is.
       The other way round it is `FixPerkData[fixPerkPropID].Bullet.maxHitDamageMonster`, less with the distance
@@ -635,10 +653,16 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `State.Handle(53)`. A fall, or too long in deep water, is a death too.
       Our own: the enemies of a place have the team level of the player and the health of that level (the
       places have a factor for it, for players with better weapons), three shoot at the same time, a group is
-      back after 3 minutes when the player is 60 m away. Not there yet: blows (Wretches only have a spear),
-      cover, grenades, enemies that come closer.
-      The client loads the data of a skill with the first enemy that has it. `DRGATE_LEVELS=1` gets it to load
-      all of them, after the level scripts.
+      back after 3 minutes when the player is 60 m away. What an enemy does next is ours as well, after a recording
+      of a strike, because the prefab only names it (`AI`): a soldier walks two to six metres now and then and comes
+      closer until he is 10 to 25 metres away, a sniper only steps aside, who has just a blade runs to the player,
+      everybody strikes when the player is near enough. When they do not see him any more, they go to where he was,
+      and later back to their posts. Nobody goes more than 40 m from there. Straight to the player they only go when
+      he is less than three metres (or a tenth of the distance) higher or lower. Otherwise they need a way that we
+      know, or they would walk down from a balcony through the air. Those that fly may do that. Not there yet:
+      cover, grenades.
+      The client loads the data of a shot with the first enemy that has it, and that of a blow when an enemy strikes.
+      `DRGATE_LEVELS=1` gets it to load all of them, after the level scripts.
     - **What the enemies leave behind** (`Rewards.leave`) is in `CombatSceneData[place].rewardDrop`, with a
       chance for each thing. For normal enemies, in both places: 3,000 Glimmer (5 %), a rare engram (0.8 %) and
       a legendary one (0.2 %). For elites (we take those with a `numericTier` above 1): a legendary engram

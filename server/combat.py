@@ -1,11 +1,13 @@
-"""Fights: the enemies shoot at the player, who loses health, recovers, dies and comes back (docs/port.md, "Fights").
+"""Fights: the enemies shoot and strike at the player, who loses health, recovers, dies and comes back (docs/port.md, "Fights").
 
 The client does most of it: it plays the shot of an enemy, lets the bullet fly as inaccurately as the game wants it,
 finds out whether it hits, and shows it. The server decides when an enemy shoots and what a hit costs:
 - a shot is two calls to the enemy, one right after the other: State.HandleFromRPC(STATE_SHOOT, its skill) and
   Skill.RpcSkillTimelineAction, which plays the one frame of the skill that makes the bullet;
 - cidList gives the bullet a number. The client reports its hit under that number, together with the player's own
-  (SkillLite.HandleTotalSkillLiteEventFromRPC), if the enemy is in the player's SkillLite_assistReportList.
+  (SkillLite.HandleTotalSkillLiteEventFromRPC), if the enemy is in the player's SkillLite_assistReportList;
+- a blow is State.HandleFromRPC(STATE_STRIKE, its skill), and Skill.RpcSkillTimelineAction when the enemy leaps to the
+  player. The client reports whom it has hit (Skill.ReportSkillTimelineActionData).
 The numbers are those of the game's tables, or of its ConstData where a comment names it."""
 import functools
 import itertools
@@ -15,7 +17,7 @@ import time
 
 import gate
 
-STATE_DIE, STATE_REBORN, STATE_SHOOT = 50, 53, 220  # UConst.StateCmdType
+STATE_DIE, STATE_REBORN, STATE_SHOOT, STATE_STRIKE, STATE_STRUCK = 50, 53, 220, 222, 223  # UConst.StateCmdType
 KEY_ID, KEY_HIT_PART, KEY_HIT_POS = 1, 26, 27  # USkillLiteContextKey.LogicContextKeyCode
 
 # How hard a place is (CombatSceneData), by the first four digits of its number: Jiangshi, the Red Sea. A mission has
@@ -26,6 +28,8 @@ HEALTH_AFTER, SHIELD_AFTER = 2.5, 4.0  # seconds without a hit until they recove
 # everything that hits (CombatUtils.CalcDamageRateForHPShield)
 SHIELD_RATE, HEALTH_RATE = 1.0, 0.5
 SHOOTERS = 3  # enemies that shoot at the same time; ours
+PAUSE = 1.0  # seconds between two blows of an enemy; ours
+REACH, LEAP = 2.5, 5.0  # metres: from there a blow hits, and from there the leap of an enemy that only has a blade; measured
 SAFE = 3.0  # seconds after the player has come back in which nothing hurts (PVE_REVIVE_BUFF_DURATION)
 
 
@@ -70,6 +74,13 @@ def health(prefab_id, scene, level):
     return ratio * by_rank(prefab, growth(level).get("baseHp", [100.0]))
 
 
+def strength(prefab, scene, level):
+    """How much more than its bullet or its blade an enemy costs."""
+    return ((1 + by_rank(prefab, growth(level).get("baseSkillAttack", [0.0]))) *
+            rules(prefab, scene).get("Property", {}).get("initSkillAttackRatio", 1.0) *
+            by_rank(prefab, table("CombatSceneData").get(scene, {}).get("attackMulti1", [1.0])))
+
+
 class Gun:
     """How an enemy shoots."""
     def __init__(self, prefab, scene, level, skill, frame, seconds):
@@ -81,9 +92,7 @@ class Gun:
         self.interval = [seconds + wait for wait in conf.get("emitInterval", [0.0, 0.0])]
         self.reach = table("WeaponData").get(prefab["weaponIDList"][0], {}).get("absoluteDistance", [0.0, 50.0])[1]
         self.damage = (table("BulletData").get(str(frame.get("bulletID")), {}).get("maxHitDamage", 0.0) *
-                       (1 + by_rank(prefab, growth(level).get("baseSkillAttack", [0.0]))) *
-                       conf.get("Property", {}).get("initSkillAttackRatio", 1.0) *
-                       by_rank(prefab, table("CombatSceneData").get(scene, {}).get("attackMulti1", [1.0])))
+                       strength(prefab, scene, level))
 
 
 @functools.lru_cache(maxsize=None)
@@ -97,6 +106,28 @@ def gun(prefab_id, scene, level):
                 seconds = data["skillData"].get("totalTime", {}).get("mainTrackList", 0.25)
                 return Gun(prefab, scene, level, skill, frame, seconds)
     return None
+
+
+class Blow:
+    """How an enemy strikes."""
+    def __init__(self, prefab, scene, level, data):
+        parts = list(frames(data.get("skillList")))
+        self.seconds = data.get("skillData", {}).get("totalTime", {}).get("mainTrackList", 2.0)
+        self.damage = {part["frameId"]: event["damageData"]["avatarRatio"] * strength(prefab, scene, level)  # of each hit
+                       for part in parts for event in part.get("trigger_event", []) if event.get("event") == 1}
+        # the client waits for the server to say when the enemy leaps, and when it stops
+        self.leaps = [(part.get("time", 0.0), part["duration"], part["frameId"])
+                      for part in parts if part.get("Type") == "NonPlayerActionMotionCtrl"]
+        far = not prefab["Skill"].get("shootSkillID") and any(seconds > 0.7 for _, seconds, _ in self.leaps)
+        self.reach = LEAP if far else REACH
+
+
+@functools.lru_cache(maxsize=None)
+def blows(prefab_id, scene, level):
+    """The blows of an enemy, by skill."""
+    prefab = table("BasePrefab/MonsterPrefab").get(prefab_id, {})
+    return {skill: Blow(prefab, scene, level, table("SunshineData/MonsterSkillData/" + skill))
+            for skill in prefab.get("Skill", {}).get("meleeSkills") or []}
 
 
 @functools.lru_cache(maxsize=None)
@@ -141,7 +172,7 @@ class Combat:
         self.enemies = []  # those that have seen the player
         self.life, self.full, self.recovery = {}, {}, {}  # hp and shield: now, at most, back in a second
         self.hurt = 0.0  # when the player was hit last
-        self.dead, self.killer = False, None
+        self.dead, self.killer = False, None  # killer: the enemy, and its skill
         self.back = None  # where the player comes back: position, yaw
         self.depth = -math.inf  # below it the player has fallen out of the place
 
@@ -211,6 +242,38 @@ class Combat:
             "maxCount": enemy.shots, "curCount": enemy.shot, "isWarnFire": enemy.warns,
             **({"entityIDList": [player]} if gun.snipes else {"entitiesInfo": {player: {"visible": True}}})}, eid=enemy.eid)
 
+    def blow(self, enemy, away, now):
+        """The skill of a blow with which an enemy can hit the player now, or None."""
+        skills = [skill for skill, blow in enemy.blows.items() if away < blow.reach]
+        return random.choice(skills) if skills and now > enemy.shoots else None
+
+    def strike(self, enemy, skill, now):
+        """An enemy strikes at the player."""
+        blow, number, player, stamp = enemy.blows[skill], str(next(self.numbers)), self.session.avatar_id.decode(), time.time()
+        enemy.shoots = now + blow.seconds + PAUSE
+        enemy.strike += [
+            (now, "State.HandleFromRPC", STATE_STRIKE, {
+                "skillID": skill, "harmID": number, "rseed": random.randrange(1 << 30), "meleeCid": next(self.numbers),
+                "targetID": player, "timeStamp": stamp, "enterTimeStamp": stamp}),
+            (now + blow.seconds, "State.HandleFromRPC", STATE_STRUCK, {"skillID": skill})]
+        for begin, seconds, frame in blow.leaps:
+            enemy.strike += [
+                (now + begin, "Skill.RpcSkillTimelineAction", {"frameID": frame, "skillID": skill, "harmID": number, "targetID": player}),
+                (now + begin + seconds, "Skill.RpcSkillTimelineAction", {"frameID": frame, "skillID": skill, "isEnd": True})]
+        enemy.strike.sort(key=lambda call: call[0])
+
+    def go_on(self, enemy, now):
+        """The parts of its blow whose time has come."""
+        while enemy.strike and enemy.strike[0][0] <= now:
+            _, method, *args = enemy.strike.pop(0)
+            self.session.entity_call(method, *args, eid=enemy.eid)
+
+    def struck(self, eid, skill, frame, hits):
+        """The client reports whom a blow has hit."""
+        enemy = self.session.enemies.find(eid)
+        if enemy and skill in enemy.blows and any(hit.get("targetID") == self.session.avatar_id.decode() for hit in hits):
+            self.wound(enemy, enemy.blows[skill].damage.get(frame, 0.0), skill)
+
     # ---- the player ----
     def show(self, **life):
         self.life.update(life)
@@ -221,17 +284,22 @@ class Combat:
             self.show(hp=min(self.full["hp"], self.life["hp"] + amount))
 
     def hit(self, number):
-        """A bullet of an enemy has hit the player. The shield catches it first."""
-        enemy, now = self.bullets.pop(number, None), time.monotonic()
-        if enemy is None or self.dead or now < self.hurt:
+        """A bullet of an enemy has hit the player."""
+        if enemy := self.bullets.pop(number, None):
+            self.wound(enemy, enemy.gun.damage, enemy.gun.skill)
+
+    def wound(self, enemy, damage, skill):
+        """What a hit costs the player. The shield catches it first."""
+        now = time.monotonic()
+        if self.dead or now < self.hurt:
             return
-        self.hurt, damage = now, enemy.gun.damage * self.session.abilities.guard
+        self.hurt, damage = now, damage * self.session.abilities.guard
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.show(shield=self.life["shield"] - caught, hp=max(0.0, self.life["hp"] - left * HEALTH_RATE))
         if self.life["hp"] <= 0:
             # back to the last checkpoint of the mission, or to where no enemy saw him
-            self.die(enemy, self.session.back or (self.session.enemies.safe, self.session.yaw))
+            self.die((enemy, skill), self.session.back or (self.session.enemies.safe, self.session.yaw))
 
     def strength(self, weapon_id, level, explosion, prefab_id, hit, share=1.0):
         """What a hit of the player's weapon costs an enemy, and whether it was a precise one. share: of a blow with a sword."""
@@ -267,19 +335,20 @@ class Combat:
             self.show(hp=0.0, shield=0.0)
             self.die(None, (position, yaw))
 
-    def die(self, enemy, back):
-        self.dead, self.killer, self.back = True, enemy, back
+    def die(self, killer, back):
+        self.dead, self.killer, self.back = True, killer, back
         self.bullets.clear()
         self.session.abilities.leave()
         # DieActionInfoKey: without type, dir, zone and elementType DeadState fails. The client loads the surroundings
         # of rebornPosition while it counts down
         self.session.entity_call("State.Handle", STATE_DIE, {
-            "fromEntityID": enemy.eid.decode() if enemy else "", "fallDead": enemy is None, "rebornPosition": list(back[0]),
+            "fromEntityID": killer[0].eid.decode() if killer else "", "fallDead": killer is None, "rebornPosition": list(back[0]),
             "type": 0, "dir": 0, "zone": "", "elementType": 0}, eid=self.session.avatar_id)
 
     def report(self):
         """The screen of the dead asks who it was: the enemy (MonsterPrefab) and its skill, or nobody."""
-        who = {"skillID": self.killer.gun.skill, "elementType": 0, "killerInfo": {"id": self.killer.prefab_id}} if self.killer else {}
+        enemy, skill = self.killer or (None, None)
+        who = {"skillID": skill, "elementType": 0, "killerInfo": {"id": enemy.prefab_id}} if enemy else {}
         self.session.entity_call("Revive.SyncDeadInfo", {"pve": True, **who}, eid=self.session.avatar_id)
 
     def revive(self):

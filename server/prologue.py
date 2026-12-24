@@ -15,6 +15,7 @@ import time
 
 import abilities
 import combat
+import enemies
 import gate  # the module that imports this one: used only when a session runs
 import unsheathed
 from missions import some
@@ -611,12 +612,12 @@ class Prologue:
                 KEY_ELEMENT_TYPE: 0, KEY_IS_KILLED: hp <= 0}
         self.entity_call("Behavior.ShowDamageHintList", [[monster.decode(), info, amount]], eid=self.avatar_id)
         if monster in self.fight[:1] and self.to_come and hp < self.to_come[0][0] * self.full[monster]:
-            _, enemies, *place = self.to_come.pop(0)
-            self.reinforce(enemies)
+            _, others, *place = self.to_come.pop(0)
+            self.reinforce(others)
             if place and hp > 0:
                 boss = self.enemies.find(monster)
                 boss.post = list(place[0])
-                self.enemies.walk(boss, boss.post, "Chase")
+                self.enemies.walk(boss, [boss.post], enemies.RUN)
                 self.marked = None  # the mark goes there too
                 self.mark_enemy()
         if hp <= 0:

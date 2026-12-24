@@ -107,7 +107,7 @@ python -I server\drserver.py --port 47000 --log runtime\server.log
 
 and in another terminal `.\loader\run.ps1 --server 47000 --touch-keys` (see `window.md` for the keys). It needs these
 tables in `runtime/tables`: `DungeonData`, `SpaceData`, `WeaponData`, `RoleData`, `SkillLite/SkillInfo`,
-`BasePrefab/MonsterPrefab` and `BasePrefab/NpcPrefab`, and for enemies that shoot those of "Fights" in `port.md`.
+`BasePrefab/MonsterPrefab` and `BasePrefab/NpcPrefab`, and for enemies that fight those of "Fights" in `port.md`.
 
 `STORY` is the mission as a list of steps: a `movie`, a place to `go` to or a `fight`. A step can also give a weapon
 (`gun`) or the sword's ability (`skill`), move Zev, bring the militia, and be a checkpoint (`back`). A
@@ -117,7 +117,7 @@ checkpoint is where the player returns to after a fall below `floor` or a death,
 
 What is not like the original:
 
-- **The enemies stand still.** They shoot, but the Wretches with their spears and the Walker do nothing yet.
+- **The Walker does nothing yet.** The others come closer, shoot and strike, but how they move is ours ("Fights" in `port.md`).
 - The Walker has one health bar, not legs and a core, and 5,000 health instead of 16,825, because its weak spots do not count
   yet. The damage of the fist (60) is ours.
 - No tutorial hints, no voices of the militia, no doors or other machinery of the level script.
@@ -151,7 +151,7 @@ The enemies of the theatre and the square do not appear at their posts. Each gro
 come out, seen from the post: `capsuleModelBornAngleYaw`, `capsuleModelBornAnglePitch` and `capsuleModelBornDistance`. In the
 theatre these places are the two doors above the stands (the script calls them "fog door, left" and "right"), in the square a
 shutter and the far side. `DOORS` in `prologue.py` has them by post. An enemy is created at its door and goes to its post with
-`moveMode` "Chase" (`Enemy.post`), at 7 m/s, which is ours. It shoots when it is there. Where the angle points at the open sky
+`moveMode` "Chase" (`Enemy.post`), as fast as it runs. It fights when it is there. Where the angle points at the open sky
 (the default, 50 m straight up) the enemy is at its post from the start.
 
 The dark fog at the back of these rooms belongs to the map. The script has more fog and an invisible wall in the doors
