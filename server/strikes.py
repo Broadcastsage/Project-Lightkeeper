@@ -534,6 +534,7 @@ class Strikes:
         self.create("UniversalTreasureBox", "宝箱", **CHEST, GuideUI_avatars=[player.decode()])
         session.set_attr(player, ["Dungeon_canPickReward", self.chest], [self.things["宝箱"].decode()])
         session.entity_call("Dungeon.Succeed", result, eid=player)
+        session.bounties.won(rules(self.gameplay))
         self.state(0, IDLE)  # so that he can play it again from there
         self.course = None
 

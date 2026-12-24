@@ -163,16 +163,16 @@ class Abilities:
             self.blows[enemy] = row, now
             cost *= 1 + min(row * more, most)
         if spell in HURTS:
-            self.session.damage(enemy, hit, cost)
+            self.session.damage(enemy, hit, cost, how=self.skills.get(effect))
         if spell in AGAIN and self.session.monsters.get(enemy, 0) <= 0:
             self.charge(info(AGAIN[spell]), info(AGAIN[spell])["maxEnergy"])
         if spell in BURNS:
-            self.burn(enemy, *map(number, BURNS[spell]))
+            self.burn(enemy, *map(number, BURNS[spell]), self.skills.get(effect))
         return 0.0
 
-    def burn(self, enemy, cost, seconds):
+    def burn(self, enemy, cost, seconds, skill):
         now = time.time()
-        self.fires[enemy] = [time.monotonic() + seconds, time.monotonic() + 1, cost]
+        self.fires[enemy] = [time.monotonic() + seconds, time.monotonic() + 1, cost, skill]
         self.session.set_attr(enemy, ["BuffLite_syncBuffData", FIRE], {
             "cid": FIRE, "buffID": FIRE, "buffLevel": 1, "stackNum": 1, "casterID": self.session.avatar_id.decode()})
         self.session.set_attr(enemy, ["BuffLite_detailBuffData", FIRE], {
@@ -185,9 +185,20 @@ class Abilities:
         self.set("Slot_slotData", conf["FireType"], "refreshTime", value=time.time())
         self.session.entity_call("Slot.UpdateSlot", [conf["FireType"]], True, eid=self.session.avatar_id)
 
+    def place(self, skill):
+        """Which of the character's skills this is (ReliquaryData): activeSkill_3 is his way to hit, superAbility the Super."""
+        character = combat.table("ReliquaryData").get(self.session.characters.role[1:], {})
+        for name in ("activeSkill_3", "activeSkill_1", "activeSkill_2", "superAbility"):
+            skills = character.get(name) or []
+            if skill in map(int, skills if isinstance(skills, list) else [skills]):
+                return name
+        return "superAbility" if self.form and skill in self.form["ReplaceSkills"] else None
+
     def cast(self, skill, effect):
         """The player uses a skill."""
         conf = info(skill)
+        if not self.form and self.place(skill) == "superAbility":
+            self.session.bounties.super = 0
         self.skills[effect] = skill
         self.skills.pop(effect - 1000, None)
         if conf.get("useEnergy"):
@@ -228,13 +239,13 @@ class Abilities:
 
     def tick(self, now):
         """Ten times a second."""
-        for enemy, (until, again, cost) in list(self.fires.items()):
+        for enemy, (until, again, cost, skill) in list(self.fires.items()):
             if self.session.monsters.get(enemy, 0) <= 0:  # the client puts out the fires of the dead
                 del self.fires[enemy]
             elif now >= again:
                 self.fires[enemy][1] += 1
                 x, y, z = self.session.places[enemy]
-                self.session.damage(enemy, {prologue.KEY_HIT_POS: [x, y + 1.0, z]}, cost)
+                self.session.damage(enemy, {prologue.KEY_HIT_POS: [x, y + 1.0, z]}, cost, how=skill)
                 if again >= until and self.fires.pop(enemy):
                     self.session.set_attr(enemy, ["BuffLite_syncBuffData", FIRE], None)
                     self.session.set_attr(enemy, ["BuffLite_detailBuffData", FIRE], None)
