@@ -30,7 +30,7 @@ engine, `drloader` is a native Windows program that:
 | M2 Engine init: fake JNI, APK assets, overlay file system, Python scripts run | done |
 | M3 Image: Vulkan on a Win32 window | done |
 | M4 Input (mouse as touch, keyboard) and audio (OpenSL ES) | done |
-| M5 Server emulator: launcher, patch check, SDK login, login server, game server | **in progress**: you can log in, play the first mission (`docs/prologue.md`) and begin the first quest (`docs/quests.md`), walk through Haven, talk to its people and play football (`docs/football.md`), and travel to other places with chests, enemies and loot, as any of 22 characters with most of their abilities. The shops and the draws work, and a first strike does (`docs/strikes.md`). Next: more quests and strikes |
+| M5 Server emulator: launcher, patch check, SDK login, login server, game server | **in progress**: you can log in, play the first mission (`docs/prologue.md`) and begin the first quest (`docs/quests.md`), walk through Haven, talk to its people, play football (`docs/football.md`), sit down, play the arcade machines and pet the cat (`docs/haven.md`), and travel to other places with chests, enemies and loot, as any of 22 characters with most of their abilities. The shops and the draws work, and a first strike does (`docs/strikes.md`). Next: more quests and strikes |
 
 Details, findings and decisions: [`docs/port.md`](docs/port.md) and [`docs/network.md`](docs/network.md).
 

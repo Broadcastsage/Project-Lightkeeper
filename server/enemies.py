@@ -22,9 +22,9 @@ import struct
 import time
 
 import combat
-import football
 import gate
 import ground
+import haven
 import quests
 
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
@@ -184,7 +184,7 @@ class Enemies:
             for quest in quests.STORY:
                 self.session.quests.load(quest)
             armed, scripts = self.session.strikes.needs()
-            self.scripts = [*ARMED, *armed, *scripts, football.SCRIPT, *sorted(
+            self.scripts = [*ARMED, *armed, *scripts, *haven.THINGS, *sorted(
                 {script for spaceno, place in combat.table("SpaceData").items()
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])})]
 
