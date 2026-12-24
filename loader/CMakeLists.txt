@@ -44,6 +44,7 @@ add_executable(drloader
   src/sdk.c
   src/gate_key.c
   src/audio_sl.c
+  src/audio_out.c
   src/cclive.c
   src/video_player.c
   src/asm_sysv.S
@@ -62,7 +63,7 @@ else()
 endif()
 message(STATUS "Vulkan headers: ${VK_INCLUDE}")
 target_include_directories(drloader PRIVATE "${VK_INCLUDE}")
-target_link_libraries(drloader PRIVATE synchronization bcrypt ws2_32 user32 gdi32 psapi winmm ole32 mfuuid)
+target_link_libraries(drloader PRIVATE synchronization bcrypt ws2_32 user32 gdi32 psapi winmm avrt ole32 mfuuid)
 # Android main thread has an 8 MB stack; give ourselves room, fully committed (see shim_pthread.c).
 target_link_options(drloader PRIVATE "SHELL:-Xlinker /STACK:16777216,16777216" -g -Wl,/DEBUG)
 

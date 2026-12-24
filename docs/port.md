@@ -156,7 +156,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
   - Verified with real and simulated clicks: the launcher responds. "Repair Game" opens its dialog, and CANCEL/CONFIRM work.
   - **Careful:** confirming "Repair Game" would make the game delete its resources (in `runtime`, with whiteouts).
 - **Audio** (`audio_sl.c`): the sound engine is **Wwise** (`g_pAKPluginList`, Opus `_AK`).
-  - On Android, Wwise tries AAudio first. We do not provide it, so it uses **OpenSL ES**: `slCreateEngine`, output mix, audio player and buffer queue, implemented on top of `waveOut`. Each `Enqueue` copies the buffer, and one thread per player calls the game's callback when Windows finishes playing it.
+  - On Android, Wwise tries AAudio first. We do not provide it, so it uses **OpenSL ES**: `slCreateEngine`, output mix, audio player and buffer queue, implemented on top of WASAPI (`audio_out.c`; `waveOut` until 2026-12-24, see `docs/audio.md`). Each `Enqueue` copies the buffer, and one thread per player calls the game's callback when the device has taken it.
   - 16-bit PCM and float (`PCM_EX`) are accepted. Without an audio device, buffers are consumed in real time, silently.
   - **Wwise does not initialize in the launcher**: it starts in the game itself. `--test-audio` exercises the backend the way the game would (SysV calls through the vtables, refilling from the callback): 15 buffers, 440 Hz tone, OK.
 - **New options**: `--tap SEC,X,Y` (simulated tap, repeatable; quote it in PowerShell), `--test-audio`, `--probe-list LIB+0xOFF`.
