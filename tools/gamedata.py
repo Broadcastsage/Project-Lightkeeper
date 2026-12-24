@@ -32,7 +32,7 @@ TABLES = {  # what the emulator has them for
     'bounties': 'BountyTypeData BountyTaskData BountyCondStringData BountyWeekRewardData BountySeasonRewardData',
     'fishing': 'ClanFishData ClanFishRodData ClanFishBaitData ClanFishSkillData ClanFishLevelData ClanFishProgressData '
                'UnlockConditionData',
-    'the Sparrow': 'VehicleParams',
+    'the Sparrow and the races': 'VehicleParams DressData SparrowRaceData',
     'upgrades': 'CostData RelicScoreData TalentScoreData TalentUnlockData RolePrimeLevelData RoleFragmentData WeaponStarAcquisitionData '
                 'PerkItemData ItemComposeData PanelJumpLogic',
     'weapons that get better': 'WeaponStarData WeaponLevelData GunTypeData WeaponModuleRefiningCostData',
@@ -46,7 +46,7 @@ LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformDat
 SKILLS = 'SunshineData/MonsterSkillData'
 QUESTS, FEW = 'Universal.UData.TaskFlowData.*', 50  # a client that has not loaded them all has those of the player: a few
 SCRIPT = 'RedSea_Human_Battle'  # one of the level scripts; livetable.py finds the others next to it
-LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing'  # those of a strike and of Haven. Whoever made the files before that lacks them
+LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing', 'race_02'  # of a strike, of Haven and a race. Who made the files before lacks them
 
 
 def path(*names): return os.path.normpath(os.path.join(RUNTIME, *names))
