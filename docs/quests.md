@@ -45,7 +45,7 @@ Without the script, the server says so in its log and there is no quest; nothing
 | `TaskTalk` | the conversation is over |
 | `TaskTargetListen` | the event of `TargetListenData[targetID]` has happened often enough, such as `ChangeEquip` with a certain item. The server counts (`customData.targetProcess`); with `waitHud` 1 the client reports back at the main screen |
 | `TaskTeleport` | the server moves the player |
-| `TaskGamePlaySuccess` | a mission is won: **not yet**. `autoAddInteract_cfgs` is the way in ("Start Mission") |
+| `TaskGamePlaySuccess` | the mission is won (`Quests.won`). `autoAddInteract_cfgs` is the way in ("Start Mission") |
 | `TaskFinishNode` | the end; the quests in `postTask` begin |
 
 ### Conversations

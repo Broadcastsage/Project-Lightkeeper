@@ -306,7 +306,7 @@ class Prologue:
                 for prefab, place, yaw, *hp in enemies]
 
     def held(self):
-        """The time of a defence is over; a dead player gets up first."""
+        """A fight or the time of a defence is over; a dead player gets up first."""
         if self.combat.dead:
             self.later(1, self.step, self.held)
         else:
@@ -413,7 +413,7 @@ class Prologue:
             self.node = None
 
     def cs_Task__TryFinishEtsTaskNode(self, eid, node, *rest):
-        if node == self.node and "go" in self.story[self.step]:
+        if node == self.node and self.step < len(self.story) and "go" in self.story[self.step]:  # "Mission Complete" is after the last
             self.next_step()
 
     def on_game_update_pos_info(self, f):
@@ -631,7 +631,7 @@ class Prologue:
             if "fight" in step and monster in self.fight:
                 self.mark_enemy()
                 if not any(self.monsters.get(m, 0) > 0 for m in self.fight):
-                    self.later(1.5, self.step, self.next_step)
+                    self.later(1.5, self.step, self.held)
 
     def remove_entity(self, eid):
         """An entity of the place leaves it."""
