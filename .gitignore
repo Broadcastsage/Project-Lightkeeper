@@ -10,6 +10,7 @@
 !/LICENSE
 !/NOTICE.md
 !/loader/
+!/launcher/
 !/server/
 !/tools/
 !/docs/
@@ -21,6 +22,7 @@
 __pycache__/
 *.pyc
 /tools/venv/
+/launcher/target/
 /tools/*.txt
 /tools/*.pkl
 *.etl

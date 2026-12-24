@@ -39,6 +39,7 @@ Details, findings and decisions: [`docs/port.md`](docs/port.md) and [`docs/netwo
 | Path | What |
 |---|---|
 | `loader/` | `drloader` (C17, clang): ELF loader, bionic shims, JNI, Vulkan, input, audio, SDK |
+| `launcher/` | `lightkeeper.exe` (Rust): starts the server and the game together (`docs/launcher.md`) |
 | `server/drserver.py` | Local server emulator (HTTP/HTTPS with its own CA, patch files, login, gate logging) |
 | `tools/` | Copying your game out of MuMu Player (`mumudump.py`), listing the packs it lacks (`packs.py`), making the files that the emulator needs from it (`gamedata.py`); analysis scripts: disassembly helpers, dex strings, read-only memory search, Python code object dump, ETW/pktmon packet extraction, KCP session decoder |
 | `docs/` | Project notes |
@@ -65,6 +66,8 @@ With the server emulator (two terminals):
 python -I server\drserver.py --port 47000
 .\loader\run.ps1 --server 47000
 ```
+
+Or both at once, with one program: [`docs/launcher.md`](docs/launcher.md).
 
 The emulator reads the game's own tables from your copy: who stands where, what things cost, what a hit does. Without them
 Haven is empty, and there are no enemies. `tools/gamedata.py` takes them from the running game, once (it only reads):
