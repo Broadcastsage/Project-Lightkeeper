@@ -175,6 +175,8 @@ H(h_dump_device_info) {
     snprintf(s, sizeof s, "total_mem=%.1fGB", GlobalMemoryStatusEx(&ms) ? ms.ullTotalPhys / 1073741824.0 : 8.0);
     RET_OBJ(jni_new_string(s));
 }
+void window_lock_cursor(bool lock);
+H(h_lock_cursor) { window_lock_cursor(a[0].z); return (jval){ 0 }; }
 H(h_getNetworkType) { RET_INT(1); }  // ConnectivityManager.TYPE_WIFI
 H(h_getCountryCode) { RET_OBJ(jni_new_string("US")); }
 H(h_getLanguage) { RET_OBJ(jni_new_string("en")); }
@@ -251,6 +253,7 @@ static void register_handlers(void) {
     jni_register("com/netease/game/MessiahNativeActivity", "isGameInMultiWindowMode", "*", h_ret_false);
     jni_register("com/netease/game/MessiahNativeActivity", "unzipAssets", "*", h_void);
     jni_register("com/netease/game/MessiahNativeActivity", "GetBuildId", "*", h_empty_string);
+    jni_register("com/netease/messiah/Platform", "lockCursor", "*", h_lock_cursor);
     jni_register("com/netease/messiah/Dump", "getDeviceInfo", "()Ljava/lang/String;", h_dump_device_info);
     jni_register("com/netease/messiah/Dump", "setEntityParam", "*", h_void);  // labels for crash reports
     jni_register("com/netease/messiah/Dump", "extendFunc", "*", h_void);      // switches ANR reports on

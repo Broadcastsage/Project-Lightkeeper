@@ -1,6 +1,6 @@
 // Android input (M4): AInputQueue / AInputEvent / AMotionEvent / AKeyEvent over events produced by the
 // Win32 window (window.c). The mouse acts as one finger on a touchscreen (left button = touching),
-// the wheel is a mouse scroll event, and the keyboard produces Android key codes.
+// or as a real mouse with --mouse (docs/mouse.md); the wheel is a mouse scroll event, and the keyboard produces Android key codes.
 // The engine attaches the queue to its ALooper; readiness is an eventfd (semaphore mode) that holds
 // one count per pending event.
 #include "common.h"
@@ -12,6 +12,8 @@
 #include <string.h>
 
 #define MAX_PTRS 4
+#define MOUSE 0x2002            // AINPUT_SOURCE_MOUSE
+#define MOUSE_RELATIVE 0x20004  // AINPUT_SOURCE_MOUSE_RELATIVE
 typedef struct in_event {
     struct in_event *next;
     int32_t type;  // AINPUT_EVENT_TYPE_KEY 1, _MOTION 2
@@ -55,6 +57,20 @@ static void push(in_event *e) {
     if (!g_queue_live) { free(e); return; }  // nobody listening yet
     e->time_ns = now_ns();
     AcquireSRWLockExclusive(&g_queue.lock);
+    // A mouse can report 8000 times a second: movement joins the last event while the engine has not read it, so
+    // that it cannot fill the queue and push out a button release.
+    in_event *t = g_queue.tail;
+    if (t && e->type == 2 && t->type == 2 && e->source == t->source && e->action == t->action &&
+        e->button_state == t->button_state &&
+        (e->source == MOUSE_RELATIVE || (e->source == MOUSE && (e->action == 2 || e->action == 7)))) {
+        bool add = e->source == MOUSE_RELATIVE;
+        t->x[0] = add ? t->x[0] + e->x[0] : e->x[0];
+        t->y[0] = add ? t->y[0] + e->y[0] : e->y[0];
+        t->time_ns = e->time_ns;
+        ReleaseSRWLockExclusive(&g_queue.lock);
+        free(e);
+        return;
+    }
     if (g_queue.pending > 512) {  // the engine stopped reading: drop instead of growing forever
         ReleaseSRWLockExclusive(&g_queue.lock);
         free(e);
@@ -152,10 +168,42 @@ bool input_touch_key(unsigned vk, bool down) {  // false: not one of these keys
     return false;
 }
 
+// --mouse: a real mouse instead of a finger. action: 2 move (button held), 7 hover, 11 button press,
+// 12 button release; buttons: 1 left, 2 right, 4 middle, all held after the event. The engine ignores
+// the plain down and up of a mouse.
+void input_mouse(int action, float x, float y, int buttons) {
+    in_event *e = calloc(1, sizeof *e);
+    if (!e) return;
+    e->type = 2;
+    e->source = MOUSE;
+    e->device = 2;
+    e->action = action;
+    e->npointers = 1;
+    e->button_state = buttons;
+    e->x[0] = x;
+    e->y[0] = y;
+    push(e);
+}
+
+// Movement while the game has captured the pointer (Platform.lockCursor).
+void input_mouse_relative(float dx, float dy, int buttons) {
+    in_event *e = calloc(1, sizeof *e);
+    if (!e) return;
+    e->type = 2;
+    e->source = MOUSE_RELATIVE;
+    e->device = 2;
+    e->action = 2;
+    e->npointers = 1;
+    e->button_state = buttons;
+    e->x[0] = dx;
+    e->y[0] = dy;
+    push(e);
+}
+
 void input_scroll(float x, float y, float vscroll) {
     in_event *e = calloc(1, sizeof *e);
     e->type = 2;
-    e->source = 0x2002;  // AINPUT_SOURCE_MOUSE
+    e->source = MOUSE;
     e->device = 2;
     e->action = 8;  // AMOTION_EVENT_ACTION_SCROLL
     e->npointers = 1;
@@ -497,6 +545,8 @@ static SYSV float sh_AMotionEvent_getAxisValue(const in_event *e, int32_t axis, 
     case 0: return i < MAX_PTRS ? e->x[i] : 0;  // AXIS_X
     case 1: return i < MAX_PTRS ? e->y[i] : 0;  // AXIS_Y
     case 2: return 1.0f;  // AXIS_PRESSURE
+    case 27: return e->source == MOUSE_RELATIVE && !i ? e->x[0] : 0;  // AXIS_RELATIVE_X
+    case 28: return e->source == MOUSE_RELATIVE && !i ? e->y[0] : 0;  // AXIS_RELATIVE_Y
     case 9: return e->vscroll;  // AXIS_VSCROLL
     case 10: return e->hscroll;  // AXIS_HSCROLL
     }

@@ -14,6 +14,8 @@ static int gameplay_keys, gameplay_held;
 void log_msg(int level, const char *tag, const char *fmt, ...) {}
 void input_touch(int action, float x, float y) {}
 void input_scroll(float x, float y, float v) {}
+void input_mouse(int action, float x, float y, int buttons) {}
+void input_mouse_relative(float dx, float dy, int buttons) {}
 void input_key(int code, bool down, int repeat) { gameplay_keys++; if (!repeat) gameplay_held += down ? 1 : -1; }
 static bool touch_keys;
 static int touch_held;

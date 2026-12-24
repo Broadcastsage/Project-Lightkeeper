@@ -16,7 +16,8 @@ uses the new client extent when the engine creates its replacement swapchain.
 ## Playing the touch controls with a keyboard
 
 With `--touch-keys` some keys are fingers on the game's touch buttons, each its own finger, so one can walk, turn (drag
-with the mouse), jump and shoot at the same time. It is a stopgap until the game's own PC controls work (issue #17).
+with the mouse), jump and shoot at the same time. It is a stopgap until the game's own PC controls (`--mouse`, see `mouse.md`) are
+tested on every client. The two options exclude each other.
 
 | Key | Button |
 |---|---|
