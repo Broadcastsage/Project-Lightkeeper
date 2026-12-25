@@ -47,6 +47,7 @@ import handbook
 import haven
 import missions
 import mpack
+import platforms
 import prologue
 import quests
 import races
@@ -304,6 +305,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.bounties = bounties.Bounties(self)
         self.fishing = fishing.Fishing(self)
         self.sparrow = sparrow.Sparrow(self)
+        self.platforms = platforms.Platforms(self)
         self.relics = relics.Relics(self)
         self.artifacts = artifacts.Artifacts(self)
         self.weaponry = weaponry.Weaponry(self)
@@ -663,6 +665,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.haven.leave()
         self.fishing.leave()
         self.sparrow.leave()
+        self.platforms.leave()
         for uid in list(self.rewards.ground):
             self.rewards.remove(uid)
         if self.scripts:  # the client drops everything of the old place by itself

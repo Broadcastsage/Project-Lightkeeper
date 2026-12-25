@@ -35,6 +35,9 @@ MANY = 0.6  # so many of the names have to say something for it to count
 GAPS, ASTRAY = 3, 2.0  # numbers that leave out so many others were given with care: 10, 20, 30; unless the way gets so many times as long
 DETOUR = 60.0  # metres: a return point with a number that would mean such a detour was added later
 LONE = 100.0  # metres
+SHORTEST, FARTHEST, WIDE = 2.0, 600.0, 3.4  # metres: of the way of a platform; how wide one is that somebody can stand on
+RAILS = 1.17
+BEND = 0.06  # so much longer the way of a platform can be than the straight one
 FALL = 40.0  # metres below everything else: the player has fallen out of the level
 BOSSES, ARENA = 5, 110.0  # MonsterPrefab.numericTier from which on one is a boss; metres around the last one: who comes there after him helps him
 NEARBY, DEEP = 120.0, 80.0  # metres: what is not farther from a stretch of the way, and not deeper, tells how deep it goes there
@@ -46,9 +49,13 @@ RETURN, STORED = re.compile("复活|出生|[Rr]evive|[Rr]eborn|\\[RP\\]"), re.co
 MARK, LAND = re.compile("位置标记|位置记录"), 60.0  # places that the makers marked, to begin there; metres: who is taken to a fight comes there
 # Entity types: where the player comes back, where he begins, and what throws him somewhere
 POINTS, BORN, PAD = ("ProcessRebornPoint", "RebornPoint"), "BornPoint", "ParabolaLauncherPad"
-WAY, RIDE = "MonsterAIPath", re.compile("玩家路径|路径-玩家")  # entity type and names of the ways that he rides
+WAY, RIDDEN = "MonsterAIPath", re.compile("玩家路径|路径-玩家")  # entity type and names of the ways that he rides
 GATE = "VexGate"  # and the gates of the Vex. The client throws him by itself, but asks the server to take him through a gate
 THROWS = PAD, "CabalManCannonPad"
+MOVING = "MovingPlatformEntity", "DynamicPlatformEntity"
+RIDE, SWING, STAY = "ride", "swing", "stay"  # what a platform does: it carries him, it goes to and fro, or it only has to be there
+RAIL = re.compile("轨道")
+LIFT, HOPS, SCENERY = re.compile("电梯"), re.compile("跳跳乐|循环"), re.compile("表演|怪物|定位用|掉落|封门|Boss$")
 CHEST = "UniversalTreasureBox"  # what waits at the end of a strike, an operation or a raid
 ACTORS = re.compile("样本|测试|演员|表演用|不开AI|父对象|引用对象|观众|至暗|开场表演")  # who only plays a part, or none at all; who watches; the hard form
 # The name of a film says whose it is, "iec_m7_outro_new", "iec_tan2_intro_new", "gc_iec_m12_boss", and of which quest, "iec_jaren_quest003"
@@ -214,6 +221,88 @@ def ways(dungeon):
         if to and any(to):
             found[key] = tuple(place(thing)), tuple(to), math.radians(thing["Edit"].get("direction") or 0.0)
     return found
+
+
+@functools.lru_cache(None)
+def platforms(dungeon):
+    """What moves: {key: (RIDE, SWING or STAY, its stops)}. A level script has where a platform begins, and for the map where it ends
+    (positionNavEnd). What it does in between is ours."""
+    things, found = script(dungeon), {}
+    people = [place(thing) for thing in things.values() if thing["Type"] in ("BatchSpawn", *POINTS) and place(thing)]
+    for key, thing in things.items():
+        name, own = thing["Edit"].get("editName") or "", thing["Property"]
+        if thing["Type"] not in MOVING or not place(thing) or SCENERY.search(name):
+            continue
+        start, end = tuple(place(thing)), tuple(own.get("positionNavEnd") or ())
+        away = math.dist(start, end) if any(end) else 0.0
+        if not SHORTEST < away < FARTHEST:
+            if thing["Edit"].get("isStartEntity"):
+                found[key] = STAY, [start]
+            continue
+        upright = math.hypot(end[0] - start[0], end[2] - start[2]) < SHORTEST
+        size = sorted(own.get("mapExportSize") or (0.0, 0.0, 0.0))
+        if HOPS.search(name):
+            found[key] = SWING, [start, end]
+        elif not upright or LIFT.search(name) or end[1] > start[1] and size[1] > WIDE:
+            found[key] = RIDE, [start, end]
+        else:  # a floor that comes up or down somewhere in between: it is where the others are
+            level = min(people, key=lambda spot: min(math.dist(spot, start), math.dist(spot, end)), default=end)[1]
+            found[key] = STAY, [start if thing["Edit"].get("isStartEntity") else min((start, end), key=lambda spot: abs(spot[1] - level))]
+    model = {key: things[key]["Property"].get("charid") for key in found}
+    for key in list(found):  # one that begins near the way of another like it, and ends there as well, is its next stop
+        how, begin, end = found[key][0], found[key][1][0], found[key][1][-1]
+        for other, (kind, stops) in found.items():
+            if key != other and how == kind == RIDE and model[key] == model[other] and math.dist(end, stops[-1]) < ONTO and (
+                    math.dist(begin, stops[0]) > SHORTEST) and detour(begin, begin, stops[0], stops[-1]) < max(
+                    SHORTEST, BEND * math.dist(stops[0], stops[-1])):
+                del found[key]
+                stops.insert(1, begin)
+                stops.sort(key=lambda stop, start=stops[0]: math.dist(stop, start))
+                break
+    return found
+
+
+@functools.lru_cache(None)
+def rails(dungeon, start, end):
+    """The way of a platform between two stops. Some run on rails with bends, and all along those stand areas where one dies. In between it
+    goes straight."""
+    if math.dist(start, end) < HOP:
+        return [end]
+    spots = [start, *(tuple(place(thing)) for thing in script(dungeon).values() if RAIL.search(thing["Edit"].get("editName") or "")), end]
+    spots[1:-1] = [(x, start[1], z) for x, y, z in spots[1:-1] if abs(y - start[1]) < STEP] if abs(end[1] - start[1]) < STEP else []
+    far, open_, before = {0: 0.0}, [(0.0, 0)], {}
+    while open_:  # some short hops are better than a long one: RAILS is just enough for the map that has rails
+        so_far, at = heapq.heappop(open_)
+        for other, spot in enumerate(spots) if so_far <= far[at] else ():
+            cost = so_far + sum(abs(a - b) for a, b in zip(spots[at], spot)) ** RAILS  # they run along the axes
+            if other != at and cost < far.get(other, math.inf):
+                far[other], before[other] = cost, at
+                heapq.heappush(open_, (cost, other))
+    way = [len(spots) - 1]
+    while before[way[0]]:
+        way.insert(0, before[way[0]])
+    return bends([start, *(spots[at] for at in way)])[1:]
+
+
+def bends(way):
+    """The same way without the points that are not real bends."""
+    if len(way) < 3:
+        return way
+    (x, _, z), (u, _, w) = way[0], way[-1]
+    long = math.hypot(u - x, w - z) or 1.0
+    off, at = max((abs((u - x) * (z - c) - (x - a) * (w - z)) / long, at) for at, (a, _, c) in enumerate(way[1:-1], 1))
+    return [way[0], way[-1]] if off < STEP + 2 else bends(way[:at + 1])[:-1] + bends(way[at:])
+
+
+def middles(thing, stops):
+    """How far it is from the place of a platform to where one stands on it, at each of its stops. It can turn on its way."""
+    first, last = (tuple(thing["Property"].get(name) or (0.0, 0.0, 0.0)) for name in ("mapExportOffset", "mapExportOffsetEnd"))
+    return [first] * (len(stops) - 1) + [last if len(stops) > 1 else first]
+
+
+def shifted(spot, way):
+    """A place, and so far away from it."""
+    return tuple(a + b for a, b in zip(spot, way))
 
 
 def number(pattern, text):
@@ -439,7 +528,7 @@ def origin(things, placed, names, born):
     """Where the player begins: (place, direction). A mission that he rides through begins with his way. Another one begins at its BornPoint, if
     it has one: DungeonData.bornPos (born) is sometimes that of the mission that it is a copy of."""
     ways = sorted((number(r"(\d+)$", names[key]) or 0, [node["Property"]["node"] for node in things[key]["Property"].get("nodeList") or []])
-                  for key in placed if things[key]["Type"] == WAY and RIDE.search(names[key]))
+                  for key in placed if things[key]["Type"] == WAY and RIDDEN.search(names[key]))
     if ways and len(ways[0][1]) > 1:
         first, then = ways[0][1][:2]
         return tuple(first), math.atan2(then[0] - first[0], then[2] - first[2])
@@ -508,8 +597,10 @@ def plan(dungeon):
         fighters = {key: one for key, one in fighters.items() if one[1] or key in bosses or min(math.dist(one[2], home) for home in homes) < LONE}
     if not fighters:
         return []
-    rides = not space.get("enableCallVehicle") and any(things[key]["Type"] == WAY and RIDE.search(names[key]) for key in placed)
-    ground = Ground(placed.values(), rides, [(start, end) for start, end, _ in ways(dungeon).values()])
+    rides = not space.get("enableCallVehicle") and any(things[key]["Type"] == WAY and RIDDEN.search(names[key]) for key in placed)
+    ground = Ground(placed.values(), rides, [(start, end) for start, end, _ in ways(dungeon).values()] + [
+        pair for key, (how, stops) in platforms(dungeon).items() if how == RIDE
+        for pair in itertools.pairwise(map(shifted, stops, middles(things[key], stops)))])
     start, yaw = origin(things, placed, names, data.get("bornPos", {}).get("2", where[0]))
     back = route(start, returns, team)
     course = order(fighters, [start, *(placed[key] for key in back)], bosses if team else None)
