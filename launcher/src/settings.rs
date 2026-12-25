@@ -41,6 +41,8 @@ pub struct Settings {
     pub save: String,
     /// One of `upscale_modes`, or empty
     pub upscale: String,
+    /// A made picture between two of the game. It counts only with a mode of FSR 3.1.
+    pub frame_generation: bool,
     /// "es", "en", or empty for that of Windows
     pub language: String,
 }
@@ -55,6 +57,7 @@ impl Default for Settings {
             touch: false,
             save: String::new(),
             upscale: String::new(),
+            frame_generation: false,
             language: String::new(),
         }
     }
@@ -83,6 +86,7 @@ impl Settings {
                 "controls" => s.touch = value == "touch",
                 "save" => s.save = value.into(),
                 "upscale" => s.upscale = value.into(),
+                "frame_generation" => s.frame_generation = value == "yes",
                 "language" if LANGUAGES.contains(&value) => s.language = value.into(),
                 _ => {}
             }
@@ -92,7 +96,7 @@ impl Settings {
 
     fn text(&self) -> String {
         format!(
-            "size={}x{}\nfullscreen={}\nfull_size={}\ncontrols={}\nsave={}\nupscale={}\nlanguage={}\n",
+            "size={}x{}\nfullscreen={}\nfull_size={}\ncontrols={}\nsave={}\nupscale={}\nframe_generation={}\nlanguage={}\n",
             self.width,
             self.height,
             if self.fullscreen { "yes" } else { "no" },
@@ -100,6 +104,7 @@ impl Settings {
             if self.touch { "touch" } else { "mouse" },
             self.save,
             self.upscale,
+            if self.frame_generation { "yes" } else { "no" },
             self.language
         )
     }
@@ -126,12 +131,14 @@ impl Settings {
     /// The options for drloader. Those of the command line win: a size there also means a window.
     /// `upscalers`: the modes that the loader knows. With another one it would refuse to start.
     /// `draw_size`: the size of the monitor, if the loader can draw at another size than that of the window.
+    /// `frame_generation`: the loader has it.
     pub fn game_options(
         &self,
         given: &[String],
         touch_given: bool,
         upscalers: &[String],
         draw_size: Option<(u32, u32)>,
+        frame_generation: bool,
     ) -> Vec<String> {
         let has = |names: &[&str]| given.iter().any(|a| names.contains(&a.as_str()));
         let mut list: Vec<String> = Vec::new();
@@ -157,6 +164,11 @@ impl Settings {
         if !has(&["--upscale"]) && upscalers.contains(&self.upscale) {
             list.extend(["--upscale".into(), self.upscale.clone()]);
         }
+        let mode = |args: &[String]| args.iter().rposition(|a| a == "--upscale").and_then(|n| args.get(n + 1).cloned());
+        let fsr3 = mode(given).or_else(|| mode(&list)).is_some_and(|mode| mode.starts_with("fsr3-"));
+        if self.frame_generation && frame_generation && fsr3 && !has(&["--frame-generation", "--frame-generation-always"]) {
+            list.push("--frame-generation".into());
+        }
         list.extend_from_slice(given);
         list
     }
@@ -176,6 +188,7 @@ mod tests {
             touch: true,
             save: "Año 2 = x".into(),
             upscale: "a".into(),
+            frame_generation: true,
             language: "en".into(),
         };
         assert_eq!(Settings::parse(&s.text()), s);
@@ -183,9 +196,17 @@ mod tests {
 
     #[test]
     fn nonsense_is_left_out() {
-        for text in
-            ["", "size=", "size=x", "size=0x0", "size=99999x1", "size=-1x5\nhello\n=\n", "fullscreen=\u{0}", "language=xx", "full_size=4K"]
-        {
+        for text in [
+            "",
+            "size=",
+            "size=x",
+            "size=0x0",
+            "size=99999x1",
+            "size=-1x5\nhello\n=\n",
+            "fullscreen=\u{0}",
+            "language=xx",
+            "full_size=4K",
+        ] {
             assert_eq!(Settings::parse(text), Settings::default(), "{text:?}");
         }
     }
@@ -201,7 +222,7 @@ mod tests {
     #[test]
     fn the_command_line_wins() {
         let list = |s: &Settings, given: &[&str], touch| {
-            s.game_options(&given.iter().map(|a| a.to_string()).collect::<Vec<_>>(), touch, &["fsr3-quality".into()], None)
+            s.game_options(&given.iter().map(|a| a.to_string()).collect::<Vec<_>>(), touch, &["fsr3-quality".into()], None, true)
         };
         let s = Settings::default();
         assert_eq!(list(&s, &[], false), ["--width", "1280", "--height", "720", "--mouse"]);
@@ -211,13 +232,32 @@ mod tests {
         assert_eq!(list(&s, &["--width", "800"], true), ["--width", "800"]);
         let s = Settings { upscale: "fsr3-quality".into(), ..Settings::default() };
         assert_eq!(list(&s, &["--fullscreen"], true), ["--upscale", "fsr3-quality", "--fullscreen"]);
-        assert!(!s.game_options(&[], false, &["fsr1-quality".into()], None).contains(&"--upscale".into()));
+        assert!(!s.game_options(&[], false, &["fsr1-quality".into()], None, true).contains(&"--upscale".into()));
+    }
+
+    #[test]
+    fn frame_generation_goes_with_fsr_3() {
+        let has = |s: &Settings, given: &[&str], known| {
+            let given: Vec<_> = given.iter().map(|a| a.to_string()).collect();
+            let list = s.game_options(&given, true, &["fsr3-quality".into(), "fsr1-quality".into()], None, known);
+            list.iter().filter(|a| *a == "--frame-generation").count()
+        };
+        let s = Settings { frame_generation: true, upscale: "fsr3-quality".into(), ..Settings::default() };
+        assert_eq!(has(&s, &[], true), 1);
+        assert_eq!(has(&s, &[], false), 0); // an older loader would refuse to start
+        assert_eq!(has(&s, &["--frame-generation"], true), 1);
+        assert_eq!(has(&s, &["--upscale", "fsr1-quality"], true), 0);
+        assert_eq!(has(&Settings { frame_generation: false, ..s.clone() }, &[], true), 0);
+        for upscale in ["", "fsr1-quality", "fsr3-native"] {
+            assert_eq!(has(&Settings { upscale: upscale.into(), ..s.clone() }, &[], true), 0, "{upscale}");
+            // or not known
+        }
     }
 
     #[test]
     fn the_game_can_draw_more_than_the_monitor_has() {
         let list = |s: &Settings, given: &[&str], monitor| {
-            s.game_options(&given.iter().map(|a| a.to_string()).collect::<Vec<_>>(), true, &[], monitor)
+            s.game_options(&given.iter().map(|a| a.to_string()).collect::<Vec<_>>(), true, &[], monitor, true)
         };
         let monitor = Some((1920, 1080));
         let s = Settings { fullscreen: true, full_size: Some((3840, 2160)), ..Settings::default() };

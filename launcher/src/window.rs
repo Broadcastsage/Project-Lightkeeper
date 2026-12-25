@@ -100,6 +100,7 @@ extern "system" {
 }
 #[link(name = "gdi32")]
 extern "system" {
+    fn GetDeviceCaps(dc: Handle, index: i32) -> i32;
     fn SetDIBitsToDevice(
         dc: Handle,
         x: i32,
@@ -127,6 +128,16 @@ extern "system" {
 /// The size of the main monitor, in its own pixels (see app.manifest)
 pub fn monitor() -> (u32, u32) {
     unsafe { (GetSystemMetrics(0) as u32, GetSystemMetrics(1) as u32) }
+}
+
+/// How often the main monitor shows a picture in a second; 0 if Windows does not say
+pub fn refresh() -> u32 {
+    unsafe {
+        let dc = GetDC(null_mut());
+        let rate = GetDeviceCaps(dc, 116); // VREFRESH, where 0 and 1 are "that of the hardware"
+        ReleaseDC(null_mut(), dc);
+        u32::try_from(rate).ok().filter(|rate| *rate > 1).unwrap_or(0)
+    }
 }
 
 /// The loader's window: a game that somebody started, with or without this program
