@@ -130,9 +130,10 @@ otherwise soldiers of the race that lives there (ours). At most six at a time, t
 
 ### Missions
 
-`TaskGamePlaySuccess` waits for a mission (`ActivityRuleData`). The server has "Unsheathed" and the strikes. Any strike counts for a
-quest that wants one, as most of them are not there yet. Any other mission is passed over: at its entrance the player taps `LAUNCH` and
-it counts as won; without an entrance it does so after a moment. The log says which.
+`TaskGamePlaySuccess` waits for a mission (`ActivityRuleData`). The server has "Unsheathed", a strike, and makes the other missions of the
+story and of the characters from their level scripts ([missions.md](missions.md)). Any strike counts for a quest that wants one, as most
+of them are not there yet. Anything else, or a mission whose level script is missing, is passed over: at its entrance the player taps
+`LAUNCH` and it counts as won; without an entrance it does so after a moment. The log says which.
 
 ### SKIP
 
@@ -237,9 +238,8 @@ If `HandBookChapterData.json` is missing, the log says so and the quest goes on 
 ## What is ours, and what is missing
 
 - Ours: who comes in a fight, how many at a time and where from; that a step which waits for a signal goes on when the player is there;
-  that a place is held after 20 s; that only the followed quest brings the player somewhere; a missing mission counts as won; a player
+  that a place is held after 20 s; that only the followed quest brings the player somewhere; a mission that is not there counts as won; a player
   who has nothing for the draw that a quest wants gets what it costs.
-- The missions of the story after "Unsheathed".
 - The switches of the level scripts: doors, machines and characters that should change with a step stay as they are. Who stands where
   after a step (`SCENES`) is only known for 10002.
 - A step can go on in several ways (choices in a conversation). Only the first is followed, and the log says so.
