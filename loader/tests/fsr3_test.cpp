@@ -158,6 +158,7 @@ int main(int argc, char **argv) {
                 const float T = 0.5774f, A = (float)DW / DH; auto basis = [](const float *c, float *f, float *r) { f[0] = sinf(c[3]); f[1] = 0; f[2] = cosf(c[3]); r[0] = f[2]; r[1] = 0; r[2] = -f[0]; };
                 float F[3], R[3], f1[3], r1[3], u[41] = {}; basis(now.cam, F, R); basis(was.cam, f1, r1); memcpy(u, now.cam, 12); u[4] = SW; u[5] = SH; u[6] = DW; u[7] = DH;
                 for (int k = 0; k < 3; k++) { float up = k == 1; u[8 + k] = r1[k] / (A * T); u[12 + k] = up / T; u[16 + k] = u[20 + k] = f1[k]; u[24 + k] = 2 * A * T * R[k]; u[28 + k] = -2 * T * up; u[32 + k] = F[k] - A * T * R[k] + T * up; }
+                for (int k = 24; k < 36; k++) u[k] *= 500;  // to the far plane
                 for (int row = 0; row < 4; row++) for (int k = 0; k < 3; k++) u[8 + row * 4 + 3] -= u[8 + row * 4 + k] * was.cam[k];
                 u[36] = jx; u[37] = jy; u[38] = 0.9f; u[39] = 0.5f; u[40] = 0.9f;  // the last three are a guess: the game's were not read
                 memcpy(ubo, u, sizeof u);

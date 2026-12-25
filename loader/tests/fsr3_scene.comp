@@ -67,5 +67,5 @@ void main() {
     imageStore(color, at, vec4(n > 1 ? sum / n : c, 1));
     imageStore(depth, at, vec4(NEAR * (FAR - z) / (z * (FAR - NEAR))));
     imageStore(motion, at, vec4(was - uv, 0, 0));
-    imageStore(linear_depth, at, vec4(z));
+    imageStore(linear_depth, at, vec4(z / FAR));  // as the engine: the far plane is 1
 }

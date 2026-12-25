@@ -2,6 +2,9 @@
 // with a list of values per option where the highest priority counts. No game file is needed.
 #include "../src/render_options.c"
 bool g_fsr1;  // of fsr1.c
+bool g_fsr3;  // of fsr3_game.c
+static const char *failure;
+const char *fsr3_game_failure(void) { return failure; }
 
 int g_log_level;
 static char logged[8192];
@@ -56,7 +59,11 @@ int main(void) {
     static const char *const modes[][2] = { { "sgsr-balanced", "0.6" }, { "sgsr-performance", "0.5" }, { "sgsr-quality", "0.6667" } };
     for (int i = 0; i < 3; i++) CHECK(strstr(render_upscale_modes(), modes[i][0]) && render_upscale_add(modes[i][0]) && !strcmp(g_opts[0].value, modes[i][1]) && g_nopts == 2);
     CHECK(!g_fsr1 && render_upscale_add("fsr1-balanced") && g_fsr1 && !strcmp(g_opts[0].value, "0.6") && !strcmp(g_opts[1].value, "True") && g_nopts == 2);
-    CHECK(render_upscale_add("sgsr-quality") && !g_fsr1);
+    CHECK(render_upscale_add("sgsr-quality") && !g_fsr1 && !g_fsr3);
+    CHECK(strstr(render_upscale_modes(), "fsr3-quality") && render_upscale_add("fsr3-performance") && g_fsr3 && g_fsr1 && !strcmp(g_opts[0].value, "0.5") && !strcmp(g_opts[1].value, "False"));
+    CHECK(g_nopts == 8 && !strcmp(g_opts[2].name, "EnableTSAA") && !strcmp(g_opts[2].value, "True") && !strcmp(g_opts[3].name, "EnableSMAA") && !strcmp(g_opts[3].value, "False"));
+    g_nopts = 2;
+    CHECK(render_upscale_add("sgsr-quality") && !g_fsr1 && !g_fsr3 && g_nopts == 2);
     CHECK(render_option_add("EnableTemporalUpsampling=on") && !strcmp(g_opts[2].value, "True"));
     CHECK(render_option_add("EnableMergeAMDFSRSharpen=on") && render_option_add("EnableAMDFSREASU=on") && g_nopts == 5);
 
@@ -107,6 +114,16 @@ int main(void) {
     CHECK(said("EnableMergeAMDFSRSharpen = True accepted") && said("no option \"EnableAMDFSREASU\""));
     script_sets(1, "0.8"); script_sets(2, "False");                                 // the scripts set theirs again
     CHECK(*(float *)(engine + ENGINE_OPTIONS + 0x14) == 0.6667f && engine[ENGINE_OPTIONS + 0x158] == 1);
+
+    // FSR 3.1 fails while the game runs: FSR 1 at once, and only once
+    script_sets(0, "False"); engine[ENGINE_OPTIONS + 0x134] = 0; best[0] = -1;
+    int had = sets;
+    failure = "test";
+    render_options_tick();
+    CHECK(sets == had + 2 && engine[ENGINE_OPTIONS + 0x134] == 1 && engine[ENGINE_OPTIONS + 0x25a] == 0 && said("FSR 1 in the place of FSR 3.1 (test)"));
+    render_options_tick();
+    CHECK(sets == had + 2);
+    sets = 6;
 
     // something stronger than ours is noticed
     *(float *)(engine + ENGINE_OPTIONS + 0x14) = 1;

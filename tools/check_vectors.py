@@ -1,6 +1,6 @@
 """Checks the frames saved by --dump-frame: do depth, constants and vectors really say where each pixel was a frame before?
 Each pixel is looked up in the frame before it with several readings of the data; the right one gives the smallest difference.
-Run: python tools/check_vectors.py runtime/frames/0.json    Needs numpy. The files are the user's game data: do not share them."""
+Run: python -I tools/check_vectors.py runtime/frames/0.json    Needs numpy. The files are the user's game data: do not share them."""
 import json, os, sys
 import numpy as np
 

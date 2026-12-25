@@ -12,6 +12,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+extern bool g_fsr3;                   // fsr3_game.h, without the Vulkan headers
+const char *fsr3_game_failure(void);
+
 enum { MAX_OPTIONS = 32, PRIORITY = 255, TAG = 250, TEXT = 22 /* a short libc++ string */ };
 typedef struct { char name[64], value[TEXT + 1]; uint8_t *prop; uint8_t want[16], seen[16]; size_t size; } option;
 static option g_opts[MAX_OPTIONS];
@@ -62,19 +65,28 @@ bool render_option_add(const char *spec) {
 }
 
 // The scale of each side. All of them give even sizes at 720 and 1080 lines.
-static const struct { const char *mode, *scale; bool fsr1; } g_modes[] = {
+static const struct { const char *mode, *scale; bool fsr1, fsr3; } g_modes[] = {
     { "sgsr-quality", "0.6667", false }, { "sgsr-balanced", "0.6", false }, { "sgsr-performance", "0.5", false },
     { "fsr1-quality", "0.6667", true }, { "fsr1-balanced", "0.6", true }, { "fsr1-performance", "0.5", true },  // fsr1.c changes SGSR's shader
+    { "fsr3-quality", "0.6667", true, true }, { "fsr3-balanced", "0.6", true, true }, { "fsr3-performance", "0.5", true, true },  // fsr3_game.c
 };
+// FSR 3.1 takes the place of the engine's temporal scaler: that one on, with its jitter (at most half a pixel, 16 positions) and vectors.
+static const char *const g_temporal[][3] = {  // name, for FSR 3.1, for FSR 1 instead
+    { "EnableTSAA", "True", "False" }, { "EnableSMAA", "False", "True" }, { "EnableTemporalUpsampling", "True", "False" }, { "EnableVBuffer", "True", "False" },
+    { "JitterOffset", "0.25", "0" }, { "TAASamples", "16X", "4X" }, { "EnableSGSR", "False", "True" } };
 bool render_upscale_add(const char *mode) {
     for (size_t i = 0; i < sizeof g_modes / sizeof *g_modes; i++) {
         if (strcmp(g_modes[i].mode, mode)) continue;
         g_fsr1 = g_modes[i].fsr1;
-        return add("ScreenScale", 11, g_modes[i].scale) && add("EnableSGSR", 10, "True");
+        g_fsr3 = g_modes[i].fsr3;
+        bool ok = add("ScreenScale", 11, g_modes[i].scale);
+        if (!g_fsr3) return ok && add("EnableSGSR", 10, "True");
+        for (size_t k = 0; k < sizeof g_temporal / sizeof *g_temporal; k++) ok = add(g_temporal[k][0], strlen(g_temporal[k][0]), g_temporal[k][1]) && ok;
+        return ok;
     }
     return false;
 }
-const char *render_upscale_modes(void) { return "sgsr-quality, sgsr-balanced, sgsr-performance, fsr1-quality, fsr1-balanced, fsr1-performance"; }
+const char *render_upscale_modes(void) { return "sgsr-quality, sgsr-balanced, sgsr-performance, fsr1-quality, fsr1-balanced, fsr1-performance, fsr3-quality, fsr3-balanced, fsr3-performance"; }
 
 static const uint8_t *rel32(const uint8_t *at) {  // the target of a rip-relative operand that ends its instruction
     int32_t rel;
@@ -193,14 +205,23 @@ void render_options_frame(void) { g_presented = 1; }
 // From the main thread's looper. The first time, once there is a picture, sets the options; then looks every 5 s
 // whether the engine still has them.
 void render_options_tick(void) {
-    static bool done;
+    static bool done, over;
     static ULONGLONG next;
     if (!g_set || !g_presented) return;
     ULONGLONG now = GetTickCount64();
-    if (now < next) return;
+    bool go_over = fsr3_game_failure() && !over;
+    if (now < next && !go_over) return;
     next = now + 5000;
     uint8_t *engine = *g_engine, *cls = *g_class;
     if (!readable(engine, ENGINE_MANAGER + 0x40) || !cls) return;
+    if (go_over) {  // FSR 3.1 cannot be used: FSR 1 at the same scale
+        over = true;
+        for (size_t k = 0; k < sizeof g_temporal / sizeof *g_temporal; k++) {
+            add(g_temporal[k][0], strlen(g_temporal[k][0]), g_temporal[k][2]);
+            for (int i = 0; done && i < g_nopts; i++) if (!strcmp(g_opts[i].name, g_temporal[k][0])) set_one(&g_opts[i], engine, cls);
+        }
+        LOGI("render options: FSR 1 in the place of FSR 3.1 (%s)", fsr3_game_failure());
+    }
     if (!done) {
         done = true;
         for (int i = 0; i < g_nopts; i++) set_one(&g_opts[i], engine, cls);

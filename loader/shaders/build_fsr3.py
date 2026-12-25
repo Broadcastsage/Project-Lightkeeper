@@ -27,6 +27,7 @@ for name, file, sharp, number in PASSES:
     full, small = (os.path.join(TMP, 'fsr3_' + name + s) for s in ('.spv', '_s.spv'))
     defs = ['-DFFX_GPU=1', '-DFFX_GLSL=1', '-DFFX_FSR3UPSCALER_OPTION_APPLY_SHARPENING=%d' % sharp]
     defs += ['-DFFX_FSR3UPSCALER_OPTION_%s=%d' % o for o in FIXED.items()]
+    if name == 'luma_instability': defs.append('-Drgba8=rgba16f')  # AMD's GLSL names another format than the one its code makes this texture with
     gpu = os.path.join(AMD, 'FidelityFX', 'gpu')
     run('glslc', '-fshader-stage=compute', '--target-env=vulkan1.1', '-O', '-g', '-I', gpu, '-I', os.path.join(gpu, 'fsr3upscaler'), *defs,
         os.path.join(AMD, 'passes', 'ffx_fsr3upscaler_%s_pass.glsl' % file), '-o', full)

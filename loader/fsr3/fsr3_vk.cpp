@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <new>
 #define VK_NO_PROTOTYPES
 #include "fsr3_vk.h"
 #include <FidelityFX/host/ffx_fsr3upscaler.h>
@@ -211,7 +210,7 @@ static FfxErrorCode b_pipeline(FfxInterface *b, FfxEffect, FfxPass pass, uint32_
         l[n].binding = 1000 + i; l[n].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER; l[n].descriptorCount = 1;
         l[n].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT; l[n].pImmutableSamplers = &f->samplers[i];
     }
-    pipeline *p = new (std::nothrow) pipeline();
+    pipeline *p = (pipeline *)calloc(1, sizeof *p);
     if (!p) return FFX_ERROR_OUT_OF_MEMORY;
     out->pipeline = (FfxPipeline)p;
     VkDescriptorSetLayoutCreateInfo sl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, NULL, 0, n, l };
@@ -236,7 +235,7 @@ static FfxErrorCode b_pipeline_end(FfxInterface *b, FfxPipelineState *s, FfxUInt
     if (p->pipe) f->DestroyPipeline(f->device, p->pipe, NULL);
     if (p->layout) f->DestroyPipelineLayout(f->device, p->layout, NULL);
     if (p->set) f->DestroyDescriptorSetLayout(f->device, p->set, NULL);
-    delete p;
+    free(p);
     s->pipeline = NULL;
     return FFX_OK;
 }

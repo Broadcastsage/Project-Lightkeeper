@@ -19,9 +19,7 @@ extern void vk_bridge_int(void), vk_bridge_float(void), vk_bridge_rev(void);
 #include "fsr1.h"
 void *vk_watch_hook(const char *name, void *fn);  // vk_watch.c
 void vk_watch_frame(void);
-void *frame_dump_hook(const char *name, void *fn, bool sysv);  // frame_dump.c: --dump-frame
-void frame_dump_present(void);
-void frame_dump_device(VkPhysicalDevice pd, VkDevice dev, VkInstance inst, PFN_vkGetInstanceProcAddr gipa, PFN_vkGetDeviceProcAddr gdpa);
+#include "fsr3_game.h"  // --upscale fsr3-*, and vk_follow.h: --dump-frame
 void *vk_astc_hook(const char *name, void *fn);  // vk_astc.c: ASTC textures on GPUs without ASTC
 void vk_astc_device(VkPhysicalDevice pd, VkDevice dev, VkInstance inst, PFN_vkGetInstanceProcAddr gipa, PFN_vkGetDeviceProcAddr gdpa);
 void *window_hwnd(void);
@@ -99,7 +97,7 @@ static void *wrap(const char *name, PFN_vkVoidFunction f) {
     if (!hook) hook = fsr1_hook(name, (void *)f);  // --upscale fsr1-*
     void *next = hook ? hook : (void *)f, *watch = vk_watch_hook(name, next);  // --perf
     bool ours = watch != next || hook;
-    void *dump = frame_dump_hook(name, watch, ours);  // --dump-frame
+    void *dump = vk_follow_hook(name, watch, ours);  // --upscale fsr3-*, --dump-frame
     if (dump != watch || ours) return dump;
     return make_stub_named((void *)f, float_args(name) ? (void *)vk_bridge_float : (void *)vk_bridge_int, name);
 }
@@ -214,8 +212,8 @@ static SYSV VkResult vk_CreateDevice(VkPhysicalDevice pd, const VkDeviceCreateIn
     VkDeviceCreateInfo c = *ci;
     c.enabledExtensionCount = ne; c.ppEnabledExtensionNames = exts;
     c.enabledLayerCount = 0; c.ppEnabledLayerNames = NULL;
-    VkResult r = real(pd, &c, NULL, out);
-    if (r == VK_SUCCESS) { g_pd = pd; g_dev = *out; vk_astc_device(pd, *out, inst, p_gipa, p_gdpa); frame_dump_device(pd, *out, inst, p_gipa, p_gdpa); }
+    VkResult r = real(pd, fsr3_game_features(pd, inst, p_gipa, &c), NULL, out);
+    if (r == VK_SUCCESS) { g_pd = pd; g_dev = *out; vk_astc_device(pd, *out, inst, p_gipa, p_gdpa); frame_dump_device(pd, *out, inst, p_gipa, p_gdpa); fsr3_game_device(pd, *out, inst, p_gipa, p_gdpa); }
     // Drivers and implicit layers may install their own first-chance exception handlers; put ours
     // back in front so crashes in game code are still reported.
     void crash_install(void);
@@ -487,7 +485,7 @@ static const struct { const char *name; void *fn; } g_custom[] = {
     { "vkCreateComputePipelines", (void *)vk_CreateComputePipelines },
 };
 static void *custom(const char *name) {
-    for (size_t i = 0; i < sizeof g_custom / sizeof *g_custom; i++) if (!strcmp(g_custom[i].name, name)) return frame_dump_hook(name, vk_watch_hook(name, g_custom[i].fn), true);
+    for (size_t i = 0; i < sizeof g_custom / sizeof *g_custom; i++) if (!strcmp(g_custom[i].name, name)) return vk_follow_hook(name, vk_watch_hook(name, g_custom[i].fn), true);
     return NULL;
 }
 static bool android_only(const char *name) { return strstr(name, "ANDROID") || strstr(name, "Android"); }

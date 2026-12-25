@@ -18,6 +18,7 @@ FSR 1 in the place of the SGSR shader. An unknown mode ends the loader with an e
 | `sgsr-performance` | 0.5 | 960x540 | no |
 | `fsr1-quality` | 0.6667 | 1280x720 | yes, one run |
 | `fsr1-balanced`, `fsr1-performance` | 0.6, 0.5 | 1152x648, 960x540 | no |
+| `fsr3-quality`, `fsr3-balanced`, `fsr3-performance` | 0.6667, 0.6, 0.5 | as above | no: `docs/fsr3.md` |
 
 `--sharpen` adds RCAS, the sharpening half of FSR 1, to the `fsr1-*` modes. It costs about five times more (below), so it
 is off by default, and it has not been tried with the game. If the engine's shader is not the expected one, SGSR stays and the log says so.

@@ -1,6 +1,7 @@
 # FSR 3.1 (AMD) as an upscaler
 
-State: works in a program of our own. **Not connected to the game yet.** Upscaling only; frame generation is not included.
+State: connected (`--upscale fsr3-quality`, off by default) and tested with frames saved from the game, but **not run inside the game
+yet**. `fsr3-balanced` and `fsr3-performance` are only tested with a scene of our own. Upscaling only; frame generation is not included.
 Why FSR 3.1 and what the engine offers: `docs/upscaling.md`.
 
 ## What is here
@@ -43,6 +44,8 @@ that see one frame only.
   smoothed input, and about 1.7 dB better than FSR 1 on the same input.
 - FSR 3.1 costs about 0.7 ms more than FSR 1. At 120 fps a frame has 8.3 ms.
 - AMD recommends 18 jitter positions at this scale; the game has 4. That costs about 1.4 dB in a still picture, less in movement.
+- With validation on, AMD's `luma_instability` pass names the format rgba8 for a texture that its own C++ makes as RGBA16F.
+  `build_fsr3.py` compiles it with rgba16f; the pictures are the same on this GPU.
 - The engine's scaler was run locally with the game's own shader (not in the repository). Its three blend settings were not read
   from the game, so nine combinations were tried; the range is what they gave. The ones that keep the picture calm are the
   blurry ones. It reads the new frame with a plain bilinear filter and does not take the jitter out, which fits the blur seen in
@@ -50,7 +53,7 @@ that see one frame only.
 
 ## Finding the game's textures (`--dump-frame SEC`, `loader/src/frame_dump.c`)
 
-**Not run with the game yet.** Seen in the runs of 2026-12-25 (`EnableTemporalUpsampling`, SMAA off): the engine's temporal scaler
+Seen in the runs of 2026-12-25 (`EnableTemporalUpsampling`, SMAA off): the engine's temporal scaler
 is one draw at 1920x1080 right after tone mapping, and the vectors have a pass of their own at 1280x720 (R16G16F and D32S8) that
 only moving objects write. So everything FSR 3.1 needs can be found from these two passes:
 
@@ -63,16 +66,65 @@ only moving objects write. So everything FSR 3.1 needs can be found from these t
 | jitter | the constants, `cJitterSamples` |
 | output | the first attachment of the scaler's pass |
 
-- The scaler is known by the names in its shader; images, views, passes and descriptor sets are followed from their creation. No
-  memory of the game is read or changed. Render targets are made with "can be copied" added, only with this option.
+- The scaler is known by the names in its shader; images, views, passes and descriptor sets are followed from their creation
+  (`vk_follow.c`, shared with `fsr3_game.c`). Render targets are made with "can be copied" added, only with these options.
 - After SEC seconds (repeatable, up to 4 times) it copies these pictures of three frames in a row to `runtime/frames`. They are
   pictures of the game: they stay on the user's computer.
-- `python tools/check_vectors.py runtime/frames/0.json` looks every pixel up in the frame before it, with several readings of the
+- `python -I tools/check_vectors.py runtime/frames/0.json` looks every pixel up in the frame before it, with several readings of the
   vectors and the jitter (sign, axis, with or without the camera). The right reading gives the smallest difference. It also gives
   the angle of the lens and the near and far planes, which FSR 3.1 asks for. The camera must be moving.
 - `loader/tests/frame_dump_test.cpp` draws our scene with the same passes and checks all of it without the game
   (`--target frame_dump_test`): the tool finds the right reading, 60 degrees, near 0.1 and far 500, as drawn, and Vulkan's
   validation layer has no complaints.
 
-Next: one run with the game for these frames, then the pass that joins both kinds of vectors, then FSR 3.1 in the place of the
-engine's scaler. The output needs "can be written by compute shaders" when it is made, or a copy.
+### Read from the game (2026-12-25, `ScreenScale=0.6667`, two times three frames in a row, the player running)
+
+- The vectors, the jitter and the camera read as in the table in the four pairs of frames: the tool says OK. The vectors of
+  objects are the whole movement (camera included), in texture coordinates, was minus is, without jitter.
+- The distance goes along the view and is 1 at the far plane: 1500 units. Near is 0.04, the angle 62.5 degrees.
+- Moving objects cover 7.5 to 8.3 % of the pixels. The rest has the value 10.
+- The engine's blend settings: 0.999 and 0.001, and 0.671 for the still picture.
+- `TAASamples` is 4. The type `ETAASamples` also has `8X` and `16X`.
+- No image can be written by compute shaders. The output alternates between two images, B10G11R11 like the colour.
+
+## In the game (`loader/src/fsr3_game.c`)
+
+| Mode | Scale | At 1920x1080 | Tested in the game |
+|---|---|---|---|
+| `fsr3-quality` | 0.6667 | 1280x720 | no |
+| `fsr3-balanced` | 0.6 | 1152x648 | no |
+| `fsr3-performance` | 0.5 | 960x540 | no |
+
+A mode sets `EnableTSAA`, `EnableTemporalUpsampling` and `EnableVBuffer` on, `EnableSMAA` and `EnableSGSR` off, `JitterOffset` 0.25 and
+`TAASamples` 16X, so the engine makes everything for its temporal scaler. Then, per frame:
+
+1. After the pass of the vectors, they are copied: the engine may use that image for something else later.
+2. The scaler's one draw is left out.
+3. When its pass ends, `fsr3_inputs.comp` joins the vectors of the camera and of objects, and makes depth with near = 1 from the distance.
+4. FSR 3.1 runs, into an image of our own, which is copied to the pass's target. The HUD is drawn later, at full size, as before.
+5. What the engine had bound for compute is bound again.
+
+`--sharpen` adds RCAS at 0.5. The history is dropped at the start, after half a second without a frame, and when the camera jumps
+more than 10 units.
+
+The jitter must be known when the commands are recorded, so the constants are read where the game has them mapped. That they were
+already complete then is an assumption until the game confirms it: for the first 300 frames the GPU copies the jitter that it really
+gets, and it is compared 16 frames later.
+
+### When something does not fit
+
+- One frame (sizes, an image or constants that are not as expected): the engine's own scaler draws it.
+- From the start or for good: `EnableTSAA`, `EnableTemporalUpsampling` and `EnableVBuffer` go off, `EnableSMAA` and `EnableSGSR` on, and FSR 1 scales
+  from the same size (`docs/upscaling.md`). The log says `fsr3: ...; going over to FSR 1`. The reasons: the GPU lacks the storage
+  formats, FSR 3.1 cannot be made or reports an error, the engine's scaler does not fit for 600 frames, the constants change after
+  being read 5 times, or the loader was built without a C++ compiler.
+- Not noticed: a client whose temporal scaler has other names. Then the engine's own scaler stays.
+
+### Tested without the game
+
+- `frame_dump_test` with `FSR3=1`: our scene through all of it, at the three sizes, no complaint of the validation layer. With `FSR3=late`
+  the constants change after the draw, and it goes over to FSR 1. `render_options_test` checks the options of both ways.
+- `REPLAY=FILE`: the frames saved from the game, back and forth, 40 frames, so that the history fills. Edges and fine detail are cleaner than
+  with the engine's scaler, and less jagged than with FSR 1 on the same frames. Those frames have no SMAA, so this is worse for FSR 1
+  than the game is. In the frames in their real order the player is clean; backwards the vectors of objects are only approximate.
+- Not known without the game: the cost, long movement, fast objects, effects without vectors (particles, water), menus and loading.
