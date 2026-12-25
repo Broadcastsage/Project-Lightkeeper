@@ -80,3 +80,21 @@ foreach(PROPERTY COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LI
   get_target_property(VALUE drloader ${PROPERTY})
   set_target_properties(libc_test PROPERTIES ${PROPERTY} "${VALUE}")
 endforeach()
+
+# FSR 3.1 without the game, on request: cmake --build build/loader --target fsr3_test. See docs/fsr3.md.
+include(CheckLanguage)
+check_language(CXX)
+if(CMAKE_CXX_COMPILER)
+  enable_language(CXX)
+  add_library(fsr3 STATIC EXCLUDE_FROM_ALL fsr3/fsr3_vk.cpp fsr3/amd/src/ffx_fsr3upscaler.cpp
+    fsr3/amd/src/ffx_object_management.cpp fsr3/amd/src/ffx_assert.cpp fsr3/amd/src/ffx_message.cpp)
+  set_source_files_properties(fsr3/amd/src/ffx_fsr3upscaler.cpp fsr3/amd/src/ffx_object_management.cpp fsr3/amd/src/ffx_assert.cpp
+    fsr3/amd/src/ffx_message.cpp PROPERTIES COMPILE_OPTIONS -w)  # AMD's, unchanged
+  target_compile_features(fsr3 PUBLIC cxx_std_17)
+  target_compile_definitions(fsr3 PUBLIC _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(fsr3 PRIVATE -O2 -fno-exceptions -fno-rtti -Wall -Wextra -Wno-missing-field-initializers -Wno-missing-braces)
+  target_include_directories(fsr3 PUBLIC "${VK_INCLUDE}" fsr3 fsr3/amd fsr3/amd/src)
+  add_executable(fsr3_test EXCLUDE_FROM_ALL tests/fsr3_test.cpp)
+  target_compile_options(fsr3_test PRIVATE -O2 -Wno-missing-braces)
+  target_link_libraries(fsr3_test PRIVATE fsr3 "${VK_INCLUDE}/../Lib/vulkan-1.lib" user32)
+endif()
