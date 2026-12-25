@@ -6,6 +6,7 @@
 // MRender.SetRenderOptionByTag, so it stays. That function takes the value as text and calls no Python. No code of the
 // game is changed. If the code does not look as expected, nothing is set and the log says so.
 #include "render_options.h"
+#include "fsr1.h"
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -61,17 +62,19 @@ bool render_option_add(const char *spec) {
 }
 
 // The scale of each side. All of them give even sizes at 720 and 1080 lines.
-static const struct { const char *mode, *scale; } g_modes[] = {
-    { "sgsr-quality", "0.6667" }, { "sgsr-balanced", "0.6" }, { "sgsr-performance", "0.5" },
+static const struct { const char *mode, *scale; bool fsr1; } g_modes[] = {
+    { "sgsr-quality", "0.6667", false }, { "sgsr-balanced", "0.6", false }, { "sgsr-performance", "0.5", false },
+    { "fsr1-quality", "0.6667", true }, { "fsr1-balanced", "0.6", true }, { "fsr1-performance", "0.5", true },  // fsr1.c changes SGSR's shader
 };
 bool render_upscale_add(const char *mode) {
     for (size_t i = 0; i < sizeof g_modes / sizeof *g_modes; i++) {
         if (strcmp(g_modes[i].mode, mode)) continue;
+        g_fsr1 = g_modes[i].fsr1;
         return add("ScreenScale", 11, g_modes[i].scale) && add("EnableSGSR", 10, "True");
     }
     return false;
 }
-const char *render_upscale_modes(void) { return "sgsr-quality, sgsr-balanced, sgsr-performance"; }
+const char *render_upscale_modes(void) { return "sgsr-quality, sgsr-balanced, sgsr-performance, fsr1-quality, fsr1-balanced, fsr1-performance"; }
 
 static const uint8_t *rel32(const uint8_t *at) {  // the target of a rip-relative operand that ends its instruction
     int32_t rel;

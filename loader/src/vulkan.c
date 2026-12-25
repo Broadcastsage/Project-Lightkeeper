@@ -16,6 +16,7 @@
 #include <stdlib.h>
 
 extern void vk_bridge_int(void), vk_bridge_float(void), vk_bridge_rev(void);
+#include "fsr1.h"
 void *vk_watch_hook(const char *name, void *fn);  // vk_watch.c
 void vk_watch_frame(void);
 void *vk_astc_hook(const char *name, void *fn);  // vk_astc.c: ASTC textures on GPUs without ASTC
@@ -92,6 +93,7 @@ static bool float_args(const char *name) {
 }
 static void *wrap(const char *name, PFN_vkVoidFunction f) {
     void *hook = f ? vk_astc_hook(name, (void *)f) : NULL;
+    if (!hook) hook = fsr1_hook(name, (void *)f);  // --upscale fsr1-*
     void *next = hook ? hook : (void *)f, *watch = vk_watch_hook(name, next);  // --perf
     if (watch != next || hook) return watch;
     return make_stub_named((void *)f, float_args(name) ? (void *)vk_bridge_float : (void *)vk_bridge_int, name);

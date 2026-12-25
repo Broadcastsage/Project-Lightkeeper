@@ -8,15 +8,18 @@ Both are off by default; without them the loader does nothing new.
 ```
 
 `--upscale MODE` draws the world with fewer pixels and turns on the engine's own SGSR (Snapdragon GSR), which scales and
-sharpens in one step. The HUD keeps the full size. An unknown mode ends the loader with an error that lists the modes.
+sharpens in one step. The HUD keeps the full size. The `fsr1-*` modes do the same, but the loader gives the driver AMD's
+FSR 1 in the place of the SGSR shader. An unknown mode ends the loader with an error that lists the modes.
 
 | Mode | `ScreenScale` | At 1920x1080 | Tried with the game |
 |---|---|---|---|
 | `sgsr-quality` | 0.6667 | 1280x720 | yes, with the same two values given through `--render-option` |
 | `sgsr-balanced` | 0.6 | 1152x648 | no |
 | `sgsr-performance` | 0.5 | 960x540 | no |
+| `fsr1-quality`, `fsr1-balanced`, `fsr1-performance` | the same three | the same three | **no: experimental, never seen in the game** |
 
-There were `fsr1-*` modes for a short time. They are gone because they did not do FSR 1, only its sharpening (see below).
+`--sharpen` adds RCAS, the sharpening half of FSR 1, to the `fsr1-*` modes. It costs about five times more (below), so it
+is off by default. If the engine's shader is not the expected one, SGSR stays and the log says so.
 
 `--render-option NAME=VALUE` (repeatable) sets any plain option of the engine's `RenderOptions`: a number, or `on`/`off`.
 `NAME=?` only writes the value to the log, also when it changes. It is for tests. If a name is given twice, also through `--upscale`, the later one counts.
@@ -68,30 +71,54 @@ Read in the code; the runs below agree with it where they could tell:
 - The shader for SGSR was not in the local caches before. After the run it is in `compiled.vlk` of the test copy, so the
   game gets variants that are missing. Where from was not looked at, nor whether it could get `FSR`.
 
-## A real FSR 1: the way to do it (not written yet)
+## FSR 1 in the place of SGSR (`fsr1.c`, `loader/shaders/`)
 
-FSR 1 is EASU (scaling) and then RCAS (sharpening), both under the MIT licence.
+FSR 1 is EASU (scaling) and then RCAS (sharpening). The code is AMD's own, unchanged (MIT, see `NOTICE.md`); `fsr1.frag` only
+connects it to the resources of the SGSR shader. `loader/shaders/build.ps1` checks AMD's files, compiles and validates both
+versions and writes `loader/src/fsr1_spv.h`. It is needed only after a change of the shader.
 
-**Recommended: our own shader in the place of SGSR's.** Read from the SGSR shader in the test copy, it fits well:
+- The SGSR shader has one texture (set 1, binding 1, `SourceLinear0`), one block of 16 bytes (set 1, binding 0, `sgsrParam0`:
+  width, height, 1/width, 1/height of the source), the texture coordinates at location 0 and one colour out. EASU needs no more.
+- `fsr1.c` finds it in `vkCreateShaderModule` by the name `sgsrParam0`, checks exactly that interface and gives the driver
+  ours. No memory of the game is changed. If the check fails or the driver refuses ours, the game's shader is used.
+- `vk_watch.c` still counts the replaced shader as "SGSR"; the line "FSR 1 (...) takes the place of the SGSR shader" tells.
+- RCAS needs the neighbours in the scaled picture, and SGSR and the HUD share one pass, so nothing can be put between them.
+  With `--sharpen` the shader computes EASU five times instead.
+- **Not used: the engine's EASU.** The loader would have to write `+0x32b` in the pass before each setup. The variant may not
+  exist, and the engine then does not sharpen in that pass.
 
-- It has one texture (set 1, binding 1, `SourceLinear0`), one block of 16 bytes (set 1, binding 0, `sgsrParam0`: width,
-  height, 1/width, 1/height of the source), the texture coordinates at location 0 and one colour out. EASU needs no more.
-- `vk_watch.c` already recognises that shader in `vkCreateShaderModule`. There the loader can give the driver ours instead.
-  No memory of the game is changed, and the HUD is drawn afterwards as now.
-- RCAS needs the neighbours in the scaled picture. In the SGSR run there was only one pass per frame at 1920x1080, so SGSR and
-  the HUD share it and nothing can be put between them. Two ways: compute EASU five times in the same shader (simple, more
-  load), or do EASU into a picture of our own before that pass and only RCAS in it (less load, but the loader has to follow
-  descriptors and command buffers). Start with EASU alone, then the first way, and measure.
+Measured without the game (`loader/tests/fsr1_image_test.c`, a pattern of our own, 1280x720 to 1920x1080, RX 5700 XT):
 
-**Not recommended: the engine's EASU.** The loader would have to write `+0x32b` in the pass before each setup. The variant may
-not exist, and the engine then does not sharpen in that pass.
+| Shader | PSNR against the full-size pattern | GPU time per picture |
+|---|---|---|
+| plain enlargement (bilinear) | 30.66 dB | 0.02 ms |
+| SGSR | 31.55 dB | 0.04 ms |
+| FSR 1, EASU | 33.76 dB | 0.18 ms |
+| FSR 1, EASU and RCAS | 34.04 dB | 0.96 ms |
 
-To confirm, the first three with one run of the game:
+At 120 fps a picture has 8.3 ms. SGSR saved about 10 points of load, roughly 0.8 ms, so RCAS done this way would probably use
+up the whole saving. EASU alone gives most of the quality for about 2 points. The pattern is only lines and edges, so this
+does not say how the game looks. `fsr1_test.c` checks the replacement: the game's shader and valid ones are accepted, eight
+wrong ones refused, and damaged code does not crash.
 
-- that the source is the 1280x720 picture in format 37 (8 bits, after tone mapping); EASU needs colours like that;
-- that no other place uses the SGSR shader, and that a replaced shader is not refused or cached;
-- the look and the load of EASU alone, and of EASU five times plus RCAS;
-- without the game: that our SPIR-V has exactly the interface above.
+## Next test with the game: one run (needs a new yes from the owner of the PC)
+
+**The run of 2026-12-25 with `fsr1-quality` says nothing about FSR 1.** The test folder had lost its link `dump`, so the
+emulator answered 404 for the patch list and the game stayed at "Network error: 1004". No world, no SGSR shader, nothing to
+replace. Ask the emulator for the patch list before opening the game.
+
+Start from a fresh copy of the save and a separate `runtime`, as before, 1920x1080, `--perf`, about 2 minutes:
+
+- `--upscale fsr1-quality`, with the same taps. Stand still until 106 s, then `--walk 106,130`.
+- **One capture only**, `--capture-at 96`, the place and time of the earlier standing pictures. A capture stops the game for about
+  0.63 s, so leave 94-98 s out of the load and frame times.
+- Compare with the SGSR run of 2026-12-25 (same place, 14.9 % load); it does not have to be repeated.
+- It counts as good if the log says that FSR 1 took the place of the SGSR shader, the pass at 1920x1080 is still one per
+  frame, there are no new errors, the HUD is as sharp as before, and the picture is at least as good as with SGSR.
+- Still to confirm with it: that the source is the 1280x720 picture in format 37 (8 bits, after tone mapping), which EASU needs,
+  and that no other place uses the SGSR shader.
+
+`--sharpen`, `balanced` and `performance` can wait.
 
 ## Runs with the game, 2026-12-25
 
@@ -102,7 +129,7 @@ every 2 s: standing at 94-104 s (5 samples), running at 108-128 s (10 samples).
 | Run | World drawn at | Seen in the passes | Load standing / running | Median frame | Detail |
 |---|---|---|---|---|---|
 | normal | 1920x1080 | none of the upscalers | 25.0 % / 24.8 % | 8.3 ms | 31.1, 34.0, 14.5 |
-| `ScreenScale=0.6667` and the four FSR options (the old `fsr1-quality`) | 1280x720 | RCAS once per frame, EASU never | 14.4 % / 14.1 % | 8.3 ms | 21.0, 22.6, 9.5 |
+| `ScreenScale=0.6667` and the four FSR options (an earlier `fsr1-quality`, now removed) | 1280x720 | RCAS once per frame, EASU never | 14.4 % / 14.1 % | 8.3 ms | 21.0, 22.6, 9.5 |
 | `ScreenScale=0.6667`, `EnableTSAA`, `EnableTemporalUpsampling` | 1280x720 | one more pass at 1920x1080 | 15.8 % / 15.4 % | 8.3 ms | 8.9, 9.7, 4.8 |
 | `ScreenScale=0.6667`, `EnableSGSR` | 1280x720 | SGSR once per frame | 14.9 % / 14.5 % | 8.3 ms | 26.5, 30.0, 11.1 |
 

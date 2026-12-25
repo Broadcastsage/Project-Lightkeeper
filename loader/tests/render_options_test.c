@@ -1,6 +1,7 @@
 // The real render_options.c against a stand-in engine: the same structures and the same piece of code that it looks for,
 // with a list of values per option where the highest priority counts. No game file is needed.
 #include "../src/render_options.c"
+bool g_fsr1;  // of fsr1.c
 
 int g_log_level;
 static char logged[8192];
@@ -49,11 +50,13 @@ int main(void) {
     CHECK(!g_render_options);
     CHECK(!render_option_add("ScreenScale") && !render_option_add("=1") && !render_option_add("ScreenScale="));
     CHECK(!render_option_add("ScreenScale=12345678901234567890123"));
-    CHECK(!render_upscale_add("sgsr") && !render_upscale_add("fsr1-quality") && !render_upscale_add("") && !g_render_options);
+    CHECK(!render_upscale_add("sgsr") && !render_upscale_add("fsr1") && !render_upscale_add("") && !g_render_options);
     CHECK(render_option_add("ScreenScale=0.9") && render_upscale_add("sgsr-quality") && g_nopts == 2);
     CHECK(!strcmp(g_opts[0].value, "0.6667") && !strcmp(g_opts[1].name, "EnableSGSR") && !strcmp(g_opts[1].value, "True"));  // the later one counts
     static const char *const modes[][2] = { { "sgsr-balanced", "0.6" }, { "sgsr-performance", "0.5" }, { "sgsr-quality", "0.6667" } };
     for (int i = 0; i < 3; i++) CHECK(strstr(render_upscale_modes(), modes[i][0]) && render_upscale_add(modes[i][0]) && !strcmp(g_opts[0].value, modes[i][1]) && g_nopts == 2);
+    CHECK(!g_fsr1 && render_upscale_add("fsr1-balanced") && g_fsr1 && !strcmp(g_opts[0].value, "0.6") && !strcmp(g_opts[1].value, "True") && g_nopts == 2);
+    CHECK(render_upscale_add("sgsr-quality") && !g_fsr1);
     CHECK(render_option_add("EnableTemporalUpsampling=on") && !strcmp(g_opts[2].value, "True"));
     CHECK(render_option_add("EnableMergeAMDFSRSharpen=on") && render_option_add("EnableAMDFSREASU=on") && g_nopts == 5);
 

@@ -35,6 +35,7 @@ add_executable(drloader
   src/vulkan.c
   src/vk_astc.c
   src/vk_watch.c
+  src/fsr1.c
   src/astc.c
   src/debugger.c
   src/perf.c

@@ -24,7 +24,7 @@ static void usage(void) {
             "drloader --lib-dir <dir> --data-root <dir> [--dump-root <dir>] [--apk base.apk] [--strict] [--trace-fs]\n"
             "         [--log-level 0-4] [--no-init] [--no-run] [--run-seconds N (0 = until closed)]\n"
             "         [--width W] [--height H] [--fullscreen] [--touch-keys | --mouse] [--perf] [--walk FROM,TO] [--no-prefetch]\n"
-            "         [--upscale MODE] [--render-option NAME=VALUE (repeatable)] [lib.so ...]\n"
+            "         [--upscale MODE] [--sharpen] [--render-option NAME=VALUE (repeatable)] [lib.so ...]\n"
             "  default libraries: libNgSocialNet.so libGame.so (dependencies first)\n");
 }
 
@@ -61,6 +61,7 @@ int main(int argc, char **argv) {
                 return 2;
             }
         }
+        else if (!strcmp(argv[i], "--sharpen")) { extern bool g_fsr1_sharpen; g_fsr1_sharpen = true; }
         else if (!strcmp(argv[i], "--render-option")) {
             if (++i >= argc || !render_option_add(argv[i])) {
                 fprintf(stderr, "--render-option: expected NAME=VALUE (values of up to 22 characters), not \"%s\"\n", i < argc ? argv[i] : "");

@@ -1,6 +1,7 @@
 // With --perf: which sizes the game draws at, and whether the shaders of the engine's upscalers are really used.
 // Off by default; then the game gets the driver's functions. See docs/upscaling.md.
 #include "perf.h"
+#include "fsr1.h"
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -46,7 +47,8 @@ static bool contains(const uint8_t *p, size_t n, const char *s) {
 }
 
 static SYSV VkResult h_CreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo *ci, const VkAllocationCallbacks *a, VkShaderModule *out) {
-    VkResult r = real_module(d, ci, a, out);
+    typedef SYSV VkResult (*next_fn)(VkDevice, const VkShaderModuleCreateInfo *, const VkAllocationCallbacks *, VkShaderModule *);
+    VkResult r = g_fsr1 ? ((next_fn)real_module)(d, ci, a, out) : real_module(d, ci, a, out);  // fsr1.c's own hook is System V
     if (r != VK_SUCCESS) return r;
     int kind = -1;
     for (int k = 0; k < KINDS && kind < 0; k++) if (contains((const uint8_t *)ci->pCode, ci->codeSize, g_kinds[k].constant)) kind = k;
