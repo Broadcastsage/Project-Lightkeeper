@@ -24,6 +24,20 @@ have to include the source of the game client.
 
 This permission is only about the code of this project. It gives no right to copy or share any part of the game.
 
+## Code from others
+
+- **AMD FidelityFX Super Resolution 1.0**: `loader/shaders/ffx_a.h` and `loader/shaders/ffx_fsr1.h`, unchanged, from
+  <https://github.com/GPUOpen-Effects/FidelityFX-FSR>, commit `a21ffb8f6c13233ba336352bdff293894c706575`, folder `ffx-fsr`.
+  Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved. `ffx_a.h` also uses concepts that are
+  Copyright (c) 2014 Michal Drobot. MIT license for both; the full text is at the top of each file. It also covers the
+  parts of them compiled into `loader/src/fsr1_spv.h` and `drloader.exe`. The MIT license is compatible with the AGPL-3.0.
+- **AMD FidelityFX SDK 1.1.4 (FSR 3.1.4, upscaling only)**: everything in `loader/fsr3/amd/`, from
+  <https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK>, tag `v1.1.4`, commit `c6efa6bf7f2027b3ec94f28578bb5965eabb9e55`.
+  Only the line endings (LF) and the folders were changed. Copyright (C) 2024 Advanced Micro Devices, Inc. MIT license; the full
+  text is at the top of each file and in `loader/fsr3/amd/LICENSE.txt`. It also covers the parts compiled into
+  `loader/fsr3/fsr3_spv.h`. None of AMD's binaries are used.
+- This project is not affiliated with, or endorsed by, AMD.
+
 ## What this license does not cover
 
 - **The game.** Destiny Rising, its files, characters, story, names and trademarks belong to their respective owners.

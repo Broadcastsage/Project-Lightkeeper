@@ -5,6 +5,7 @@
 // Each user supplies their own copy of the game (APK libraries + data). Nothing from the game ships here.
 #include "common.h"
 #include "elf.h"
+#include "render_options.h"
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,7 +23,8 @@ static void usage(void) {
     fprintf(stderr,
             "drloader --lib-dir <dir> --data-root <dir> [--dump-root <dir>] [--apk base.apk] [--strict] [--trace-fs]\n"
             "         [--log-level 0-4] [--no-init] [--no-run] [--run-seconds N (0 = until closed)]\n"
-            "         [--width W] [--height H] [--fullscreen] [--touch-keys | --mouse] [--perf] [--walk FROM,TO] [--no-prefetch] [lib.so ...]\n"
+            "         [--width W] [--height H] [--fullscreen] [--touch-keys | --mouse] [--perf] [--walk FROM,TO] [--no-prefetch]\n"
+            "         [--upscale MODE] [--sharpen] [--render-option NAME=VALUE (repeatable)] [--dump-frame SEC] [lib.so ...]\n"
             "  default libraries: libNgSocialNet.so libGame.so (dependencies first)\n");
 }
 
@@ -53,11 +55,28 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--mouse")) { extern bool g_window_mouse; g_window_mouse = true; }
         else if (!strcmp(argv[i], "--no-prefetch")) { extern bool g_prefetch; g_prefetch = false; }
         else if (!strcmp(argv[i], "--perf")) { extern bool g_perf; g_perf = true; }
+        else if (!strcmp(argv[i], "--upscale")) {
+            if (++i >= argc || !render_upscale_add(argv[i])) {
+                fprintf(stderr, "--upscale: unknown mode \"%s\"; the modes are %s\n", i < argc ? argv[i] : "", render_upscale_modes());
+                return 2;
+            }
+        }
+        else if (!strcmp(argv[i], "--sharpen")) { extern bool g_fsr1_sharpen; g_fsr1_sharpen = true; }
+        else if (!strcmp(argv[i], "--render-option")) {
+            if (++i >= argc || !render_option_add(argv[i])) {
+                fprintf(stderr, "--render-option: expected NAME=VALUE (values of up to 22 characters), not \"%s\"\n", i < argc ? argv[i] : "");
+                return 2;
+            }
+        }
         else if (!strcmp(argv[i], "--no-init")) run_init = false;
         else if (!strcmp(argv[i], "--no-run")) run_app = false;
         else if (!strcmp(argv[i], "--capture-at") && i + 1 < argc) {
             extern double g_vk_capture_at[8]; extern int g_vk_capture_at_n;
             if (g_vk_capture_at_n < 8) g_vk_capture_at[g_vk_capture_at_n++] = atof(argv[++i]); else i++;
+        }
+        else if (!strcmp(argv[i], "--dump-frame") && i + 1 < argc) {
+            extern double g_frame_dump_at[4]; extern int g_frame_dump_n;
+            if (g_frame_dump_n < 4) g_frame_dump_at[g_frame_dump_n++] = atof(argv[++i]); else i++;
         }
         else if (!strcmp(argv[i], "--crash-dump-alloc")) { extern int g_crash_dump_alloc; g_crash_dump_alloc = 1; }
         else if (!strcmp(argv[i], "--capture-frame") && i + 1 < argc) { extern int g_vk_capture_frame; g_vk_capture_frame = atoi(argv[++i]); }
@@ -173,6 +192,7 @@ int main(int argc, char **argv) {
         else {
             extern void gate_key_install(elf_lib *game);
             gate_key_install(game);  // --server only: the gate login key of the local emulator
+            render_options_install(game);  // --upscale, --render-option
             rc = android_run(game, run_seconds, width, height, fullscreen);
         }
     }

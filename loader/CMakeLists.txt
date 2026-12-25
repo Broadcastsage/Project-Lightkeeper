@@ -34,9 +34,15 @@ add_executable(drloader
   src/text_input.c
   src/vulkan.c
   src/vk_astc.c
+  src/vk_watch.c
+  src/frame_dump.c
+  src/vk_follow.c
+  src/fsr3_game.c
+  src/fsr1.c
   src/astc.c
   src/debugger.c
   src/perf.c
+  src/render_options.c
   src/prefetch.c
   src/jni.c
   src/apk.c
@@ -77,3 +83,29 @@ foreach(PROPERTY COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LI
   get_target_property(VALUE drloader ${PROPERTY})
   set_target_properties(libc_test PROPERTIES ${PROPERTY} "${VALUE}")
 endforeach()
+
+# FSR 3.1 is C++ (AMD's): without a C++ compiler the modes fsr3-* go over to FSR 1. Its tests without the game, on request:
+# cmake --build build/loader --target fsr3_test frame_dump_test. See docs/fsr3.md.
+include(CheckLanguage)
+check_language(CXX)
+if(CMAKE_CXX_COMPILER)
+  enable_language(CXX)
+  add_library(fsr3 STATIC fsr3/fsr3_vk.cpp fsr3/amd/src/ffx_fsr3upscaler.cpp
+    fsr3/amd/src/ffx_object_management.cpp fsr3/amd/src/ffx_assert.cpp fsr3/amd/src/ffx_message.cpp)
+  set_source_files_properties(fsr3/amd/src/ffx_fsr3upscaler.cpp fsr3/amd/src/ffx_object_management.cpp fsr3/amd/src/ffx_assert.cpp
+    fsr3/amd/src/ffx_message.cpp PROPERTIES COMPILE_OPTIONS -w)  # AMD's, unchanged
+  target_compile_features(fsr3 PUBLIC cxx_std_17)
+  target_compile_definitions(fsr3 PUBLIC _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(fsr3 PRIVATE -O2 -fno-exceptions -fno-rtti -Wall -Wextra -Wno-missing-field-initializers -Wno-missing-braces)
+  target_include_directories(fsr3 PUBLIC "${VK_INCLUDE}" fsr3 fsr3/amd fsr3/amd/src)
+  target_link_libraries(drloader PRIVATE fsr3)
+  target_compile_definitions(drloader PRIVATE DR_FSR3)
+  add_executable(fsr3_test EXCLUDE_FROM_ALL tests/fsr3_test.cpp)
+  target_compile_options(fsr3_test PRIVATE -O2 -Wno-missing-braces)
+  target_link_libraries(fsr3_test PRIVATE fsr3 "${VK_INCLUDE}/../Lib/vulkan-1.lib" user32)
+  add_executable(frame_dump_test EXCLUDE_FROM_ALL tests/frame_dump_test.cpp src/frame_dump.c src/vk_follow.c src/fsr3_game.c)
+  target_compile_features(frame_dump_test PRIVATE cxx_std_17)
+  target_compile_definitions(frame_dump_test PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX DR_FSR3)
+  target_include_directories(frame_dump_test PRIVATE "${VK_INCLUDE}")
+  target_link_libraries(frame_dump_test PRIVATE fsr3 "${VK_INCLUDE}/../Lib/vulkan-1.lib")
+endif()
