@@ -557,8 +557,16 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       buying the rest of an illustration (`Gacha.UnlockTreasureCard`).
     - **Every part of the game can have its own clock**: `System_systemTimeOffsets` {part: seconds} on the player. A
       recording has 58 parts, all with 0 (`gacha`, `live_ops_event`, `season`, `shop_vendor`, `flash_event`, `rank` and so on).
-      So the server can open what `ScheduleData` has closed. The draws use this: the last banner ends on December 24, 2026,
-      and after that they come back, another one each week. `DRGATE_DRAWS=1005` opens this pool, a week before its end.
+      So the server can open what `ScheduleData` has closed. The draws use this for the banner where the player chooses the
+      mythic character himself (pool 1012 of Season 7, in the game's own schedule from January 28 to February 22, 2027): the
+      clock of the draws stays in its first week, so it is open now and never closes. All pools share that one clock, and no
+      other banner with a limited time is open in these weeks. `DRGATE_DRAWS=1005` opens this pool instead, a week before its end;
+      `DRGATE_DRAWS=weekly` opens the pools on their dates, and after the last one they come back, another one each week. So does
+      a copy of the game whose tables have no pool to choose in.
+    - **The banner with a choice** has `isOptional` and `optionalRoleList` in `GachaPoolData`. The client sends
+      `Gacha.SetOptionalRole(pool, role)` and reads the choice from `Gacha_optionalSelections` {pool: role}; without one it does not
+      let the player draw. The card with `isDynamicRole` is then this character, and the thing with `isDynamicFragment` in a random
+      pack his fragment. Read from the client's code, not from a recording.
     - **Rewards** (`server/rewards.py`). The client has the tables of all rewards, because it shows
       previews of them. For a chest or butterfly: `entityRewardIndex` -> `DestBoxRewardData.rewardID` -> the
       drops in `RewardDetail[rewardID]`. `dropID` is an item or the name of a list in `RewardDrop`, from which

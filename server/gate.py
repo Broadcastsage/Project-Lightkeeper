@@ -965,6 +965,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """The player has not enough charms and takes Lumia Leaves for the rest. (Nobody has silver here.)"""
         self.draws.draw(pool, multi, leaves)
 
+    def cs_Gacha__SetOptionalRole(self, eid, pool, role, *rest):
+        self.draws.select(pool, role)
+
     def cs_Gacha__ReceiveTreasureCardReward(self, eid, card, *rest):
         self.draws.claim(card)
 
