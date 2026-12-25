@@ -47,3 +47,32 @@ that see one frame only.
   from the game, so nine combinations were tried; the range is what they gave. The ones that keep the picture calm are the
   blurry ones. It reads the new frame with a plain bilinear filter and does not take the jitter out, which fits the blur seen in
   the game.
+
+## Finding the game's textures (`--dump-frame SEC`, `loader/src/frame_dump.c`)
+
+**Not run with the game yet.** Seen in the runs of 2026-12-25 (`EnableTemporalUpsampling`, SMAA off): the engine's temporal scaler
+is one draw at 1920x1080 right after tone mapping, and the vectors have a pass of their own at 1280x720 (R16G16F and D32S8) that
+only moving objects write. So everything FSR 3.1 needs can be found from these two passes:
+
+| Needed | Where |
+|---|---|
+| colour | the scaler's set 1, binding 1 (`sScreenSampler`) |
+| depth, near = 1 | the depth attachment of the pass of the vectors |
+| vectors of objects | the first attachment of that pass; 9 or more means "not a moving object" |
+| vectors of the camera | from the scaler's constants: `CameraPos`, `vWBasisX/Y/Z`, `lastViewProjTex` and binding 4, the distance |
+| jitter | the constants, `cJitterSamples` |
+| output | the first attachment of the scaler's pass |
+
+- The scaler is known by the names in its shader; images, views, passes and descriptor sets are followed from their creation. No
+  memory of the game is read or changed. Render targets are made with "can be copied" added, only with this option.
+- After SEC seconds (repeatable, up to 4 times) it copies these pictures of three frames in a row to `runtime/frames`. They are
+  pictures of the game: they stay on the user's computer.
+- `python tools/check_vectors.py runtime/frames/0.json` looks every pixel up in the frame before it, with several readings of the
+  vectors and the jitter (sign, axis, with or without the camera). The right reading gives the smallest difference. It also gives
+  the angle of the lens and the near and far planes, which FSR 3.1 asks for. The camera must be moving.
+- `loader/tests/frame_dump_test.cpp` draws our scene with the same passes and checks all of it without the game
+  (`--target frame_dump_test`): the tool finds the right reading, 60 degrees, near 0.1 and far 500, as drawn, and Vulkan's
+  validation layer has no complaints.
+
+Next: one run with the game for these frames, then the pass that joins both kinds of vectors, then FSR 3.1 in the place of the
+engine's scaler. The output needs "can be written by compute shaders" when it is made, or a copy.
