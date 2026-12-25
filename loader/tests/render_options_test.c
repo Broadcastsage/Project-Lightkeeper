@@ -2,7 +2,7 @@
 // with a list of values per option where the highest priority counts. No game file is needed.
 #include "../src/render_options.c"
 bool g_fsr1;  // of fsr1.c
-bool g_fsr3;  // of fsr3_game.c
+bool g_fsr3, g_dlss;  // of fsr3_game.c
 static const char *failure;
 const char *fsr3_game_failure(void) { return failure; }
 
@@ -67,6 +67,11 @@ int main(void) {
     // changes while the game runs
     CHECK(!render_upscale_next("fsr9") && render_upscale_next("fsr3-balanced") && render_upscale_next("none") && !render_upscale_next("fsr3-quality") && render_upscale_next("fsr1-balanced"));
     CHECK(!strcmp(g_opts[0].value, "1"));
+#ifdef DR_DLSS
+    CHECK(strstr(render_upscale_modes(), "dlss-quality") && render_upscale_add("dlss-quality") && g_dlss && g_fsr3 && !strcmp(g_opts[0].value, "0.6667"));
+#else
+    CHECK(!strstr(render_upscale_modes(), "dlss") && !render_upscale_add("dlss-quality") && !g_dlss);
+#endif
     g_nchanges = 0;
     g_nopts = 2;
     CHECK(render_upscale_add("sgsr-quality") && !render_upscale_next("fsr3-quality") && !g_native && !g_fsr1 && !g_fsr3 && g_nopts == 2);

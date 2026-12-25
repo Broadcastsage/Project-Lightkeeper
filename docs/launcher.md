@@ -64,8 +64,8 @@ on, if it uses these names. A slider has the qualities, with the size at which t
 of the width and of the height), balanced (0.6), quality (two thirds) and, only for FSR 3.1, native. Another upscaler
 keeps the quality if it has it. Two of FSR 3.1 have their own text: performance makes at most 1.7 times the size that is
 drawn (1632x918 on a 1920x1080 screen) and the game enlarges the rest, and native only smooths the edges and is heavier
-than no upscaler (`fsr3.md`). No loader has a mode of DLSS yet (2026-12-25), and the launcher does not check whether the
-card can do it. A choice that the loader does not know is kept, but not passed on.
+than no upscaler (`fsr3.md`). A loader has the modes of DLSS only if
+you built it with your own copy of NVIDIA's SDK (`dlss.md`); without a card for it, FSR 3.1 takes its place. The window does not offer `dlss-native`. A choice that the loader does not know is kept, but not passed on.
 
 Tab, Enter and Escape work too: Enter plays from the first page.
 

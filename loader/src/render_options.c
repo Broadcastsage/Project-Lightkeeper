@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+extern bool g_dlss;                   // fsr3_game.h
 extern bool g_fsr3;                   // fsr3_game.h, without the Vulkan headers
 const char *fsr3_game_failure(void);
 
@@ -65,11 +66,15 @@ bool render_option_add(const char *spec) {
 }
 
 // The scale of each side. All of them give even sizes at 720 and 1080 lines.
-static const struct { const char *mode, *scale; bool fsr1, fsr3; } g_modes[] = {
+static const struct { const char *mode, *scale; bool fsr1, fsr3, dlss; } g_modes[] = {
     { "sgsr-quality", "0.6667", false }, { "sgsr-balanced", "0.6", false }, { "sgsr-performance", "0.5", false },
     { "fsr1-quality", "0.6667", true }, { "fsr1-balanced", "0.6", true }, { "fsr1-performance", "0.5", true },  // fsr1.c changes SGSR's shader
     { "fsr3-quality", "0.6667", true, true }, { "fsr3-balanced", "0.6", true, true }, { "fsr3-performance", "0.5", true, true },  // fsr3_game.c
     { "fsr3-native", "1", true, true },  // nothing is scaled: FSR 3.1 only smooths the edges, in the place of SMAA
+#ifdef DR_DLSS  // only in a loader that was built with NVIDIA's SDK, so the launcher offers it only then (docs/dlss.md)
+    { "dlss-quality", "0.6667", true, true, true }, { "dlss-balanced", "0.6", true, true, true }, { "dlss-performance", "0.5", true, true, true },
+    { "dlss-native", "1", true, true, true },
+#endif
 };
 static bool g_native;
 // FSR 3.1 takes the place of the engine's temporal scaler: that one on, with its jitter (at most half a pixel, 16 positions) and vectors.
@@ -81,6 +86,7 @@ bool render_upscale_add(const char *mode) {
         if (strcmp(g_modes[i].mode, mode)) continue;
         g_fsr1 = g_modes[i].fsr1;
         g_fsr3 = g_modes[i].fsr3;
+        g_dlss = g_modes[i].dlss;
         g_native = !strcmp(g_modes[i].scale, "1");
         bool ok = add("ScreenScale", 11, g_modes[i].scale);
         if (!g_fsr3) return ok && add("EnableSGSR", 10, "True");
@@ -95,7 +101,7 @@ enum { CHANGES = 12 };
 static const char *g_changes[CHANGES];
 static int g_nchanges, g_changed;
 static volatile LONG g_asked;
-static bool is_fsr3(const char *mode) { return !strncmp(mode, "fsr3-", 5); }
+static bool is_fsr3(const char *mode) { return !strncmp(mode, "fsr3-", 5) || !strncmp(mode, "dlss-", 5); }
 bool render_upscale_next(const char *mode) {
     bool known = !strcmp(mode, "none");
     for (size_t i = 0; i < sizeof g_modes / sizeof *g_modes; i++) known |= !strcmp(mode, g_modes[i].mode);
@@ -105,7 +111,11 @@ bool render_upscale_next(const char *mode) {
     return g_render_options = true;
 }
 void render_upscale_change(void) { InterlockedIncrement(&g_asked); }
-const char *render_upscale_modes(void) { return "sgsr-quality, sgsr-balanced, sgsr-performance, fsr1-quality, fsr1-balanced, fsr1-performance, fsr3-native, fsr3-quality, fsr3-balanced, fsr3-performance"; }
+const char *render_upscale_modes(void) { return "sgsr-quality, sgsr-balanced, sgsr-performance, fsr1-quality, fsr1-balanced, fsr1-performance, fsr3-native, fsr3-quality, fsr3-balanced, fsr3-performance"
+#ifdef DR_DLSS
+    ", dlss-native, dlss-quality, dlss-balanced, dlss-performance"
+#endif
+    ; }
 
 static const uint8_t *rel32(const uint8_t *at) {  // the target of a rip-relative operand that ends its instruction
     int32_t rel;

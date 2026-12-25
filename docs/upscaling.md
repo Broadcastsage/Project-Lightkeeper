@@ -10,7 +10,7 @@ Both are off by default; without them the loader does nothing new.
 `--upscale MODE` draws the world with fewer pixels and turns on the engine's own SGSR (Snapdragon GSR), which scales and
 sharpens in one step. The HUD keeps the full size. The `fsr1-*` modes do the same, but the loader gives the driver AMD's
 FSR 1 in the place of the SGSR shader. The `fsr3-*` modes put AMD's FSR 3.1 in the place of the engine's temporal scaler
-(`docs/fsr3.md`). An unknown mode ends the loader with an error that lists the modes.
+(`docs/fsr3.md`). The `dlss-*` modes are only there in a loader that you build with your own copy of NVIDIA's SDK (`docs/dlss.md`). An unknown mode ends the loader with an error that lists the modes.
 
 | Mode | `ScreenScale` | At 1920x1080 | Tried with the game |
 |---|---|---|---|

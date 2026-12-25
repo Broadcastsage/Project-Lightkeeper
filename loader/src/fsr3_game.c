@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-bool g_fsr3;
+bool g_fsr3, g_dlss;
 void (*fsr3_game_made)(VkCommandBuffer cb, const frame_gen_scene *s);
 static const char *volatile g_failure;
 const char *fsr3_game_failure(void) { return g_failure; }
@@ -24,8 +24,12 @@ void fsr3_game_device(VkPhysicalDevice pd, VkDevice dev, VkInstance inst, PFN_vk
 void fsr3_game_vectors(VkCommandBuffer cb, const view_info *v, const image_info *i, VkImageLayout layout) {}
 bool fsr3_game_draw(const recording *t) { return false; }
 bool fsr3_game_pass(VkCommandBuffer cb, const recording *t) { return false; }
+uint32_t fsr3_game_instance(const char **names, uint32_t room) { return 0; }
 #else
 #include "../fsr3/fsr3_vk.h"
+#ifdef DR_DLSS
+#include "../dlss/dlss_vk.h"
+#endif
 #include "fsr3_inputs_spv.h"
 
 extern bool g_fsr1_sharpen;  // --sharpen
@@ -41,6 +45,40 @@ OWN(X)
 #undef X
 static struct { VkPhysicalDevice pd; VkDevice dev; VkInstance inst; PFN_vkGetInstanceProcAddr gipa; PFN_vkGetDeviceProcAddr gdpa; } g_vk;
 static VkPhysicalDeviceMemoryProperties g_mem;
+static bool g_ngx;  // NVIDIA's library has started
+
+// ---- DLSS: the same frames, another scaler (docs/dlss.md). Whatever fails, FSR 3.1 takes its place ----
+#ifdef DR_DLSS
+static void no_dlss(const char *why) { if (g_dlss) LOGW("dlss: %s; FSR 3.1 takes its place", why); g_dlss = false; }
+uint32_t fsr3_game_instance(const char **names, uint32_t room) { return g_dlss ? dlss_extensions(VK_NULL_HANDLE, VK_NULL_HANDLE, names, room, no_dlss) : 0; }
+// Adds the extensions that NVIDIA's library asks for, and the feature that belongs to one of them.
+static void dlss_features(VkPhysicalDevice pd, VkInstance inst, PFN_vkGetInstanceProcAddr gipa, VkDeviceCreateInfo *c) {
+    enum { MOST = 128, WANTED = 16 };
+    static const char *all[MOST];
+    static VkPhysicalDeviceBufferDeviceAddressFeatures address = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES };
+    static VkExtensionProperties have[512];
+    const char *want[WANTED];
+    uint32_t n = c->enabledExtensionCount, nhave = 512, nwant = dlss_extensions(inst, pd, want, WANTED, no_dlss);
+    if (!g_dlss || n + nwant > MOST) return;
+    ((PFN_vkEnumerateDeviceExtensionProperties)gipa(inst, "vkEnumerateDeviceExtensionProperties"))(pd, NULL, &nhave, have);
+    if (n) memcpy(all, c->ppEnabledExtensionNames, n * sizeof *all);
+    bool by_address = false;
+    for (uint32_t i = 0; i < nwant; i++) {
+        bool there = false, asked = false;
+        for (uint32_t k = 0; k < nhave; k++) there |= !strcmp(have[k].extensionName, want[i]);
+        for (uint32_t k = 0; k < n; k++) asked |= !strcmp(all[k], want[i]);
+        if (!there) { LOGW("dlss: %s is missing", want[i]); no_dlss("the GPU or its driver lacks an extension"); return; }
+        by_address |= !strcmp(want[i], VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME);
+        if (!asked) { all[n++] = want[i]; LOGI("dlss: device extension %s added", want[i]); }
+    }
+    for (VkBaseOutStructure *p = (VkBaseOutStructure *)c->pNext; p; p = p->pNext)
+        if (p->sType == address.sType || p->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES) by_address = false;  // the game's own choice
+    if (by_address) { address.bufferDeviceAddress = VK_TRUE; address.pNext = (void *)c->pNext; c->pNext = &address; }
+    c->enabledExtensionCount = n; c->ppEnabledExtensionNames = all;
+}
+#else
+uint32_t fsr3_game_instance(const char **names, uint32_t room) { return 0; }
+#endif
 
 // The features that FSR 3.1's shaders use, added to what the game asks for. Frame generation also reads images without a format.
 const VkDeviceCreateInfo *fsr3_game_features(VkPhysicalDevice pd, VkInstance inst, PFN_vkGetInstanceProcAddr gipa, VkDeviceCreateInfo *c) {
@@ -51,6 +89,9 @@ const VkDeviceCreateInfo *fsr3_game_features(VkPhysicalDevice pd, VkInstance ins
     VkBool32 read = has.shaderStorageImageReadWithoutFormat && fsr3_game_made;
     if (fsr3_game_made && !read) { LOGW("frame generation: the GPU cannot read its image formats; it is not used"); g_frame_generation = false; }
     if (!has.shaderStorageImageExtendedFormats || !has.shaderStorageImageWriteWithoutFormat) { fsr3_game_fail("the GPU cannot write the image formats of FSR 3.1"); return c; }
+#ifdef DR_DLSS
+    if (g_dlss) dlss_features(pd, inst, gipa, c);
+#endif
     for (VkBaseOutStructure *p = (VkBaseOutStructure *)c->pNext; p; p = p->pNext) {
         if (p->sType != VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2) continue;
         VkPhysicalDeviceFeatures *g = &((VkPhysicalDeviceFeatures2 *)p)->features;  // the game's own list, for this call
@@ -116,12 +157,16 @@ void fsr3_game_device(VkPhysicalDevice pd, VkDevice dev, VkInstance inst, PFN_vk
     ((PFN_vkGetPhysicalDeviceMemoryProperties)gipa(inst, "vkGetPhysicalDeviceMemoryProperties"))(pd, &g_mem);
     g_vk.pd = pd; g_vk.dev = dev; g_vk.inst = inst; g_vk.gipa = gipa; g_vk.gdpa = gdpa;
     if (!ok || !make_own()) fsr3_game_fail("its own Vulkan objects could not be made");
-    else LOGI("fsr3: ready; waiting for the engine's temporal scaler");
+#ifdef DR_DLSS
+    if (!g_failure && g_dlss && dlss_start(gipa, inst, pd, gdpa, dev, no_dlss)) LOGI("dlss: ready");
+    g_ngx = g_dlss;
+#endif
+    if (!g_failure) LOGI("fsr3: ready; waiting for the engine's temporal scaler");
 }
 
 // ---- what depends on the size ----
 typedef struct { VkImage image; VkDeviceMemory memory; VkImageView view; } picture;
-typedef struct { fsr3 *f; picture objects, depth, vectors, out; uint32_t w, h, ow, oh; VkFormat format; bool fresh; } scaler;
+typedef struct { bool made; fsr3 *f; void *dlss; picture objects, depth, vectors, out; uint32_t w, h, ow, oh; VkFormat format; bool fresh; } scaler;
 static scaler g_now, g_old;       // g_old waits until the GPU has finished with it
 static uint32_t g_old_until, g_frame;
 static void say(const char *s) { LOGW("fsr3: %s", s); }
@@ -144,19 +189,29 @@ static void drop_picture(picture *p) {
 }
 static void drop(scaler *s) {
     fsr3_destroy(s->f);
+#ifdef DR_DLSS
+    dlss_destroy(s->dlss);
+#endif
     drop_picture(&s->objects); drop_picture(&s->depth); drop_picture(&s->vectors); drop_picture(&s->out);
     memset(s, 0, sizeof *s);
+}
+static bool make_fsr3(scaler *s) {
+    return (s->f = fsr3_create(g_vk.gipa, g_vk.inst, g_vk.pd, g_vk.gdpa, g_vk.dev, (fsr3_size){ s->w, s->h }, (fsr3_size){ s->ow, s->oh }, 5, say));
 }
 static bool make(scaler *s, uint32_t w, uint32_t h, uint32_t ow, uint32_t oh, VkFormat format) {
     VkFormatProperties p;
     ((PFN_vkGetPhysicalDeviceFormatProperties)g_vk.gipa(g_vk.inst, "vkGetPhysicalDeviceFormatProperties"))(g_vk.pd, format, &p);
     if (!(p.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT)) { LOGW("fsr3: compute shaders cannot write format %d", format); return false; }
+    s->made = true;
     s->w = w; s->h = h; s->ow = ow; s->oh = oh; s->format = format; s->fresh = true;
     const VkImageUsageFlags both = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    return make_picture(&s->objects, VK_FORMAT_R16G16_SFLOAT, w, h, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT) &&
+    bool ok = make_picture(&s->objects, VK_FORMAT_R16G16_SFLOAT, w, h, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT) &&
            make_picture(&s->depth, VK_FORMAT_R32_SFLOAT, w, h, both) && make_picture(&s->vectors, VK_FORMAT_R16G16_SFLOAT, w, h, both) &&
-           make_picture(&s->out, format, ow, oh, both | VK_IMAGE_USAGE_TRANSFER_SRC_BIT) &&
-           (s->f = fsr3_create(g_vk.gipa, g_vk.inst, g_vk.pd, g_vk.gdpa, g_vk.dev, (fsr3_size){ w, h }, (fsr3_size){ ow, oh }, 5, say));
+           make_picture(&s->out, format, ow, oh, both | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+#ifdef DR_DLSS
+    if (ok && g_dlss && g_ngx && (s->dlss = dlss_create(w, h, ow, oh))) return true;
+#endif
+    return ok && make_fsr3(s);
 }
 
 // ---- barriers ----
@@ -171,14 +226,14 @@ static void wait(VkCommandBuffer cb, uint32_t n, const VkImageMemoryBarrier *b) 
 static const VkImageLayout GEN = VK_IMAGE_LAYOUT_GENERAL, UNDEF = VK_IMAGE_LAYOUT_UNDEFINED, FROM = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, TO = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 
 // ---- one frame ----
-static struct { VkCommandBuffer objects_in; float c[CONSTANTS]; view_info target; bool ready; } g_do;
+static struct { VkCommandBuffer objects_in; float c[CONSTANTS]; view_info color, target; bool ready; } g_do;
 static struct { float jitter[2]; bool waiting; } g_expect[KEEP];
 static LONGLONG g_last_time;
 static float g_last_at[3], g_last_view[3];
 static int g_refused, g_frames_done, g_wrong;
 
 void fsr3_game_vectors(VkCommandBuffer cb, const view_info *v, const image_info *i, VkImageLayout layout) {
-    if (!g_now.f || i->w >> v->mip != g_now.w || i->h >> v->mip != g_now.h || v->format != VK_FORMAT_R16G16_SFLOAT || !(i->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || layout == UNDEF) return;
+    if (!g_now.made || i->w >> v->mip != g_now.w || i->h >> v->mip != g_now.h || v->format != VK_FORMAT_R16G16_SFLOAT || !(i->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || layout == UNDEF) return;
     VkImageMemoryBarrier b[2] = { turn(v->image, layout, FROM, v->mip, v->layer), turn(g_now.objects.image, UNDEF, GEN, 0, 0) };
     wait(cb, 2, b);
     VkImageCopy c = { { VK_IMAGE_ASPECT_COLOR_BIT, v->mip, v->layer, 1 }, { 0 }, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { 0 }, { g_now.w, g_now.h, 1 } };
@@ -219,18 +274,20 @@ bool fsr3_game_draw(const recording *t) {
     for (int i = 0; i < 3; i++) middle[i] = k[32 + i] + (k[24 + i] + k[28 + i]) / 2;
     far_plane = length3(middle);
     if (!(k[4] == (float)w && k[5] == (float)h && fabsf(k[36]) <= 1 && fabsf(k[37]) <= 1 && far_plane > 1 && far_plane < 1e6f && length3(k + 28) > 0)) return refuse("the constants are not as expected");
-    if (g_now.f && (g_now.w != w || g_now.h != h || g_now.ow != ow || g_now.oh != oh || g_now.format != tv.format)) {
-        if (g_old.f) return refuse("the size changes again");
+    if (g_now.made && (g_now.w != w || g_now.h != h || g_now.ow != ow || g_now.oh != oh || g_now.format != tv.format || !!g_now.dlss != (g_dlss && g_ngx))) {
+        if (g_old.made && g_frame + (uint32_t)g_refused > g_old_until) drop(&g_old);  // refused frames count too: without ours none would end the wait
+        if (g_old.made) return refuse("the size changes again");
         g_old = g_now; g_old_until = g_frame + KEEP;
         memset(&g_now, 0, sizeof g_now);
         g_do.objects_in = VK_NULL_HANDLE;
     }
-    if (!g_now.f) {
+    if (!g_now.made) {
         if (!make(&g_now, w, h, ow, oh, tv.format)) { drop(&g_now); fsr3_game_fail("FSR 3.1 could not be started"); return false; }
-        LOGI("fsr3: FSR 3.1 in the place of the engine's scaler, %ux%u to %ux%u, format %d, far plane %.0f", w, h, ow, oh, tv.format, far_plane);
+        LOGI("fsr3: %s in the place of the engine's scaler, %ux%u to %ux%u, format %d, far plane %.0f", g_now.dlss ? "DLSS" : "FSR 3.1", w, h, ow, oh, tv.format, far_plane);
     }
     if (!constants_hold()) { fsr3_game_fail("the constants change after they are read"); return false; }
     g_do.target = tv;
+    g_do.color = cv;
     return g_do.ready = true;
 }
 bool fsr3_game_pass(VkCommandBuffer cb, const recording *t) {
@@ -239,7 +296,7 @@ bool fsr3_game_pass(VkCommandBuffer cb, const recording *t) {
     scaler *s = &g_now;
     const float *k = g_do.c;
     uint32_t n = g_frame++;
-    if (g_old.f && g_frame > g_old_until) drop(&g_old);
+    if (g_old.made && g_frame > g_old_until) drop(&g_old);
     bool objects = g_do.objects_in == cb;
     g_do.objects_in = VK_NULL_HANDLE;
 
@@ -278,8 +335,27 @@ bool fsr3_game_pass(VkCommandBuffer cb, const recording *t) {
         .fov_y = 2 * atanf(length3(k + 28) / 2 / push.far_plane), .frame_ms = ms < 1 ? 1 : ms > 100 ? 100 : ms, .sharpness = g_fsr1_sharpen ? 0.5f : -1,
         .reset = s->fresh || ms > 500 || length3(moved) > 10 };  // a new place: the last picture is of no use
     s->fresh = false;
-    bool drawn = fsr3_record(s->f, cb, &f);
-    if (!drawn) fsr3_game_fail("FSR 3.1 reported an error");
+    bool drawn = false;
+#ifdef DR_DLSS
+    if (s->dlss) {  // it reads our pictures in the layout for that
+        const VkImageLayout READ = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        b[0] = turn(s->depth.image, GEN, READ, 0, 0); b[1] = turn(s->vectors.image, GEN, READ, 0, 0);
+        wait(cb, 2, b);
+        dlss_frame d = { .color = { g_do.color.image, f.color.view, g_do.color.format, g_do.color.mip, g_do.color.layer, s->w, s->h },
+            .depth = { s->depth.image, s->depth.view, VK_FORMAT_R32_SFLOAT, 0, 0, s->w, s->h }, .motion = { s->vectors.image, s->vectors.view, VK_FORMAT_R16G16_SFLOAT, 0, 0, s->w, s->h },
+            .output = { s->out.image, s->out.view, s->format, 0, 0, s->ow, s->oh }, .jitter_x = f.jitter_x, .jitter_y = f.jitter_y,
+            .motion_x = f.motion_x, .motion_y = f.motion_y, .frame_ms = f.frame_ms, .reset = f.reset };
+        drawn = dlss_record(s->dlss, cb, &d);
+        b[0] = turn(s->depth.image, READ, GEN, 0, 0); b[1] = turn(s->vectors.image, READ, GEN, 0, 0);  // frame generation and FSR 3.1 read them so
+        wait(cb, 2, b);
+        if (!drawn) {
+            f.reset = true;
+            if (!make_fsr3(s)) fsr3_game_fail("FSR 3.1 could not be started");
+            s->dlss = NULL;  // not destroyed: earlier frames may still use it
+        }
+    }
+#endif
+    if (!drawn && s->f && !(drawn = fsr3_record(s->f, cb, &f))) fsr3_game_fail("FSR 3.1 reported an error");
     // Two pictures with a cut between them have none in the middle: another place, or more than 25 degrees in one frame
     float along = (middle[0] * g_last_view[0] + middle[1] * g_last_view[1] + middle[2] * g_last_view[2]) / (length3(middle) * length3(g_last_view) + 1e-9f);
     memcpy(g_last_view, middle, sizeof middle);

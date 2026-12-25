@@ -160,6 +160,13 @@ static SYSV VkResult vk_CreateInstance(const VkInstanceCreateInfo *ci, const VkA
         if (ok) exts[ne++] = e;
         else LOGW("vulkan: instance extension %s not available on this PC, dropped", e);
     }
+    const char *more[16];
+    for (uint32_t i = 0, m = fsr3_game_instance(more, 16); i < m && ne < 62; i++) {  // --upscale dlss-*
+        bool ok = false;
+        for (uint32_t k = 0; k < n; k++) ok |= !strcmp(have[k].extensionName, more[i]);
+        for (uint32_t k = 0; k < ne; k++) if (!strcmp(exts[k], more[i])) ok = false;  // the game asks for it too
+        if (ok) exts[ne++] = more[i];
+    }
     free(have);
     uint32_t nl = 0;
     enum_lay(&nl, NULL);

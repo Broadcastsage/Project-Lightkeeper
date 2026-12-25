@@ -4,6 +4,8 @@
 #include "frame_gen.h"
 extern bool g_fsr3;                    // a mode fsr3-* was chosen and nothing has failed
 const char *fsr3_game_failure(void);   // why it cannot be used, or NULL; render_options.c then goes over to FSR 1
+extern bool g_dlss;                    // a mode dlss-* (docs/dlss.md): everything as for FSR 3.1, but NVIDIA's DLSS makes the picture
+uint32_t fsr3_game_instance(const char **names, uint32_t room);  // extensions of the instance that the mode needs
 void fsr3_game_fail(const char *why);
 const VkDeviceCreateInfo *fsr3_game_features(VkPhysicalDevice pd, VkInstance inst, PFN_vkGetInstanceProcAddr gipa, VkDeviceCreateInfo *c);
 void fsr3_game_device(VkPhysicalDevice pd, VkDevice dev, VkInstance inst, PFN_vkGetInstanceProcAddr gipa, PFN_vkGetDeviceProcAddr gdpa);
