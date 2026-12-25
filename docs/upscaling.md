@@ -9,7 +9,8 @@ Both are off by default; without them the loader does nothing new.
 
 `--upscale MODE` draws the world with fewer pixels and turns on the engine's own SGSR (Snapdragon GSR), which scales and
 sharpens in one step. The HUD keeps the full size. The `fsr1-*` modes do the same, but the loader gives the driver AMD's
-FSR 1 in the place of the SGSR shader. An unknown mode ends the loader with an error that lists the modes.
+FSR 1 in the place of the SGSR shader. The `fsr3-*` modes put AMD's FSR 3.1 in the place of the engine's temporal scaler
+(`docs/fsr3.md`). An unknown mode ends the loader with an error that lists the modes.
 
 | Mode | `ScreenScale` | At 1920x1080 | Tried with the game |
 |---|---|---|---|
@@ -21,7 +22,7 @@ FSR 1 in the place of the SGSR shader. An unknown mode ends the loader with an e
 | `fsr3-quality` | 0.6667 | 1280x720 | yes, one run: `docs/fsr3.md` |
 | `fsr3-balanced`, `fsr3-performance` | 0.6, 0.5 | 1152x648, 960x540 | no |
 
-`--sharpen` adds RCAS, the sharpening half of FSR 1, to the `fsr1-*` modes. It costs about five times more (below), so it
+`--sharpen` adds RCAS, the sharpening half of FSR 1, to the `fsr1-*` modes, and FSR 3.1's own to the `fsr3-*` ones. With FSR 1 it costs about five times more (below), so it
 is off by default, and it has not been tried with the game. If the engine's shader is not the expected one, SGSR stays and the log says so.
 
 `--render-option NAME=VALUE` (repeatable) sets any plain option of the engine's `RenderOptions`: a number, or `on`/`off`.
@@ -111,7 +112,7 @@ The server reads the game files from `dump` in its own folder. Without it, it an
 at "Network error: 1004" (one run on 2026-12-25 was lost to this; it says nothing about upscaling). Ask the server for the
 patch list first. Use few captures: each one stops the game for about 0.63 s and pulls the average load down.
 
-Not tried yet: `--sharpen`, `balanced`, `performance`, and FSR 1 in moving pictures (its only capture is a standing one).
+Not tried yet: `--sharpen`, all the `balanced` and `performance` modes, and FSR 1 in moving pictures (its only capture is a standing one).
 
 ## Runs with the game, 2026-12-25
 
@@ -135,8 +136,8 @@ is only a help next to looking at the pictures.
   not be read: the length of a name was read as 64 bits, but it is 32 bits followed by the hash. Fixed before the second run.
 - FSR mode: stair steps on diagonal edges and foliage, thin lines on the far stairs lost.
 - Temporal: smooth edges but clearly blurred. No double images in the two moving pictures, which is not enough to rule out
-  trails. `JitterOffset` read 0 at 20 s, before the world was loaded. Whether there is jitter, and motion vectors, is not known.
-- SGSR: the cleanest edges of the three and closest to normal; some fine detail turns into blotches (hair, leaves).
+  trails. `JitterOffset` read 0 at 20 s, before the world was loaded. Jitter and motion vectors were found later (`docs/fsr3.md`).
+- SGSR: the cleanest edges of these three runs and closest to normal; some fine detail turns into blotches (hair, leaves).
 - FSR 1 (EASU): the log says that it took the place of the SGSR shader, once in the whole run. Passes and sizes are those of the
   SGSR run, no game reports, no crash, no frame over 25 ms after 104 s. The colours match the normal picture; which texture the
   shader reads was not traced, only that the 1280x720 pictures are there.
