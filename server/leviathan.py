@@ -12,6 +12,7 @@ import combat
 import gate
 import ground
 import missions
+import orbs
 
 TYPE, ENTITY = 999, "RaidLeviathanDataEntity"  # ActivityRuleData.gameplayType
 SCRIPTS = "LeviathanFlagship", "LeviathanFlagship3"  # the second one is that of the Normal Fair Play Mode
@@ -40,7 +41,7 @@ SEES, HIGH, LATE = 55.0, 30.0, 45.0  # metres: so near enemies come; seconds wit
 CROWD, ALONE = 14, 0.5  # so many enemies at the same time, and so much of their damage for one player; ours
 AROUND = 8.0  # metres: so near an area is no place where one has to be; ours
 FULL, EACH = 9, 3  # motes for a brazier, and what an enemy leaves: 3 in the video, the other one is ours
-STRIKES = 14.0  # metres: from there the energy of a brazier breaks a shield; ours
+AROUND_DEVICE = 14.0  # metres: enemies as near as that wear the device down; ours
 WEARS = 5.0  # seconds in which the device loses one hundredth while there are enemies around it; ours
 FIRES = {ARC: "e32407", SOLAR: "e32517", VOID: "e32519"}
 
@@ -145,16 +146,20 @@ def start(place):
 class Leviathan:
     """The run of a session's player."""
     def __init__(self, session):
-        self.session = session
+        self.session, self.orb = session, None
         self.leave()
 
     def leave(self):
+        if self.orb:
+            self.orb.put_away()
         self.data, self.plan, self.until, self.place = None, None, 0.0, None
         self.fires, self.lit = {}, {}  # brazier -> the entity of its fire; -> the element that it burns with
         self.crystals = {}  # entity -> (element, spot)
         self.held = None  # the element of the crystal or the energy that he carries
         self.gaze, self.stares = 0, math.inf  # how often he has been looked at, and when that happens again
+        self.wards = {}  # enemies with a shield: id -> (enemy, element)
         self.motes, self.filled = {}, {}  # those that he carries; those in a brazier of the Narrow Encounter
+        self.orb = None  # the orb of the Narrow Encounter
         self.to_come, self.quiet = [], 0.0  # enemies that wait until he is near; since when nobody has been there
         self.tasks, self.device, self.health, self.wears = [], None, 100, math.inf
 
@@ -183,12 +188,14 @@ class Leviathan:
         self.until = time.monotonic() + 1.0
 
     def tick(self, now):
+        if self.orb:
+            self.orb.tick(now)
         if self.plan and now >= self.until:
             self.until = now + next(self.plan, math.inf)
         if self.data and self.session.position is not None and not self.session.combat.dead:
             self.take()
             self.stare(now)
-            if now > self.wears and any(math.dist(enemy.pos, CENTRE) < STRIKES for enemy in self.session.enemies.alive()):
+            if now > self.wears and any(math.dist(enemy.pos, CENTRE) < AROUND_DEVICE for enemy in self.session.enemies.alive()):
                 self.wears = now + WEARS
                 self.wear()
 
@@ -381,10 +388,10 @@ class Leviathan:
         self.motes, self.stares = dict.fromkeys(ELEMENTS, 0), time.monotonic() + GAZES
         crowd = people(self.place, "MonsterT0")
         guarded, shields = [one for one in crowd if one[0].startswith("Head")], random.sample([*elements.values()], 4)
-        self.to_come, wards = [one for one in crowd if one not in guarded], {}
+        self.to_come, self.wards = [one for one in crowd if one not in guarded], {}
         for (_, prefab, spot, yaw), element in zip(guarded, shields):
             enemy = self.come("warded", prefab, spot, yaw)
-            wards[enemy.eid] = enemy, element
+            self.wards[enemy.eid] = enemy, element
             self.ward(enemy, element)
         told = False
         while self.session.enemies.alive(["warded"]):
@@ -392,25 +399,20 @@ class Leviathan:
                 self.crowd("MonsterT0/左边" if random.random() < 0.5 else "MonsterT0/右边")
                 self.to_come = [one for one in self.to_come if not one[0].startswith("Head")]
             for number, element in elements.items():
-                if self.near(spots[number], REACH) and not self.held:
+                if self.near(spots[number], REACH):
                     if self.motes[element]:
                         self.filled[number] += self.motes[element]
                         self.motes[element] = 0
                         self.session.set_attr(self.data, ["avatarFragmentData", me, "fragmentNumMap", element], 0, gate.PROP_INT)
                         self.burn(number, spots[number], element, "小火" if self.filled[number] < FULL / 2 else "中火")
                         self.calm()
-                    if self.filled[number] >= FULL and any(shield == element for _, shield in wards.values()):
+                    if self.filled[number] >= FULL and not self.orb and any(shield == element for _, shield in self.wards.values()):
                         self.filled[number] -= FULL
                         self.burn(number, spots[number], element, "大火")
-                        self.carry(element)
+                        self.orb = orbs.Orb(self.session, element, spots[number], self.strike)
                         if not told:
                             told = True
                             self.tell(ORBS, BREAK)
-            for eid, (enemy, element) in [*wards.items()]:
-                if self.held == element and self.near(enemy.pos, STRIKES):
-                    del wards[eid]
-                    self.ward(enemy, element, False)
-                    self.carry(None)
             yield 0.4
         yield from self.won()
 
@@ -424,6 +426,26 @@ class Leviathan:
 
     def share(self, enemy):
         return self.session.monsters.get(enemy.eid, 0.0) / self.session.full.get(enemy.eid, 1.0)
+
+    def use(self, eid):
+        """He has used something."""
+        if self.orb and eid == self.orb.eid:
+            self.orb.take()
+
+    def fallen(self):
+        """He has died: the orb that he carried is back at its brazier."""
+        if self.orb and self.orb.own:
+            self.orb.lie(self.orb.home)
+
+    def strike(self, eid):
+        """The orb has hit an enemy. Says whether that has broken his shield."""
+        enemy, element = self.wards.get(eid, (None, None))
+        if not enemy or element != self.orb.element:
+            return False
+        del self.wards[eid]
+        self.ward(enemy, element, False)
+        self.orb = None
+        return True
 
     def cornered(self):
         """Dadaak cannot be hurt from half of his health on, until the war beast is dead."""
@@ -522,6 +544,8 @@ class Leviathan:
         self.stares, self.wears, self.to_come = math.inf, math.inf, []
         self.tell()
         self.carry(None)
+        if self.orb:
+            self.orb = self.orb.remove()
         self.calm()
 
     def won(self):

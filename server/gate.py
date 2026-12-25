@@ -998,10 +998,28 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """The player has chosen something (an InteractData key). The answer lets the client open its panel."""
         self.entity_call("InteractAvatar.OnInteractAct", choice, eid.decode(), eid=self.avatar_id)
         self.strikes.use(eid)
+        self.leviathan.use(eid)
         self.nine.use(eid)
         self.football.use(eid)
         self.haven.use(eid)
         self.quests.use(eid, choice)
+
+    # An orb that the player has thrown (orbs.py). The client says where it is, and what it has hit
+    def cs_MissileEntity__CalibrationEntityPosition(self, eid, *rest):
+        if self.leviathan.orb and eid == self.leviathan.orb.eid:
+            self.leviathan.orb.fly()
+
+    def cs_MissileEntity__OnHitEnemy(self, eid, enemy, spot, *rest):
+        if self.leviathan.orb and eid == self.leviathan.orb.eid:
+            self.leviathan.orb.land(spot, enemy.encode())
+
+    def cs_MissileEntity__OnHitScene(self, eid, spot, *rest):
+        if self.leviathan.orb and eid == self.leviathan.orb.eid:
+            self.leviathan.orb.land(spot)
+
+    def cs_MissileEntity__OnEnterFallDeadHeight(self, eid, *rest):
+        if self.leviathan.orb and eid == self.leviathan.orb.eid:
+            self.leviathan.orb.land()
 
     def cs_Season__SetShowedSeason(self, eid, *rest):
         """The start screen of the season has opened (SeasonS4Component.PopSeasonHud). It comes back
