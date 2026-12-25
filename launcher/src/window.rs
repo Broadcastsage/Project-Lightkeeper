@@ -124,6 +124,11 @@ extern "system" {
     fn GetModuleHandleW(name: *const u16) -> Handle;
 }
 
+/// The size of the main monitor, in its own pixels (see app.manifest)
+pub fn monitor() -> (u32, u32) {
+    unsafe { (GetSystemMetrics(0) as u32, GetSystemMetrics(1) as u32) }
+}
+
 /// The loader's window: a game that somebody started, with or without this program
 pub fn game_is_open() -> bool {
     // SAFETY: the name ends with a zero.
@@ -224,8 +229,7 @@ pub fn show(
         SendMessageW(window, 0x80, 0, icon as isize); // WM_SETICON: small and big
         SendMessageW(window, 0x80, 1, icon as isize);
 
-        let monitor = (GetSystemMetrics(0) as u32, GetSystemMetrics(1) as u32);
-        let mut ui = Ui::new(settings.clone(), saves, game, checks, monitor, system_is_spanish(), in_use);
+        let mut ui = Ui::new(settings.clone(), saves, game, checks, monitor(), system_is_spanish(), in_use);
         let info = PictureInfo { size: 40, w, h: -h, planes: 1, bits: 32, rest: [0; 6] };
         let start = Instant::now();
         let mut last = 0.0;

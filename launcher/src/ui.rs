@@ -30,14 +30,24 @@ const ROW: f32 = 58.0;
 pub const SIZES: [(u32, u32); 8] =
     [(1280, 720), (1366, 768), (1600, 900), (1920, 1080), (2560, 1080), (2560, 1440), (3440, 1440), (3840, 2160)];
 
-/// The sizes that fit on the monitor as a window, and the chosen one, whatever it is
-fn sizes(monitor: (u32, u32), chosen: (u32, u32)) -> Vec<(u32, u32)> {
-    let mut list: Vec<_> = SIZES.into_iter().filter(|s| s.0 < monitor.0 && s.1 < monitor.1).collect();
-    if !list.contains(&chosen) {
-        list.push(chosen);
-        list.sort();
-    }
+/// The sizes to choose from: those that fit on the monitor as a window, or with `any` also the larger ones, but none that
+/// is wider in shape than the monitor. And the chosen one, whatever it is.
+fn sizes(monitor: (u32, u32), chosen: (u32, u32), any: bool) -> Vec<(u32, u32)> {
+    let shape = |s: (u32, u32)| s.0 as f32 / s.1 as f32;
+    let fits = |s: &(u32, u32)| s.0 < monitor.0 && s.1 < monitor.1 || any && shape(*s) < shape(monitor) * 1.01;
+    let mut list: Vec<_> = SIZES.into_iter().filter(fits).chain([chosen]).collect();
+    list.sort();
+    list.dedup();
     list
+}
+
+fn size_name(size: (u32, u32)) -> String {
+    let name = match size {
+        (2560, 1440) => "  ·  2K",
+        (3840, 2160) => "  ·  4K",
+        _ => "",
+    };
+    format!("{} x {}{name}", size.0, size.1)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -77,6 +87,8 @@ pub struct Checks {
     pub python: bool,
     /// The values of `--upscale` that the loader knows
     pub upscalers: Vec<String>,
+    /// The loader has `--draw-size`: the game can draw at another size than that of the window
+    pub draw_size: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -638,7 +650,13 @@ impl<'a> Ui<'a> {
         let how = format!(
             "{}  ·  {}{}  ·  {}",
             self.save_name(&s.save),
-            if s.fullscreen { self.tr("full screen", "pantalla completa").into() } else { format!("{} x {}", s.width, s.height) },
+            if s.fullscreen {
+                let size = s.full_size.filter(|size| self.checks.draw_size && *size != self.monitor);
+                let size = size.map(|size| format!(", {}", size_name(size))).unwrap_or_default();
+                format!("{}{size}", self.tr("full screen", "pantalla completa"))
+            } else {
+                size_name((s.width, s.height))
+            },
             self.upscaler().map(|u| format!("  ·  {}", u.1)).unwrap_or_default(),
             if s.touch {
                 self.tr("touch controls", "controles táctiles")
@@ -889,18 +907,52 @@ impl<'a> Ui<'a> {
         let mut y = self.begin(c, self.tr("Graphics", "Gráficos"));
         let right = LIST.right() - 12.0;
         let full = self.settings.fullscreen;
-        let now = if full { self.monitor } else { (self.settings.width, self.settings.height) };
-        let hint = if full {
+        let (monitor, any) = (self.monitor, self.checks.draw_size);
+        let now = if full {
+            self.settings.full_size.filter(|_| any).unwrap_or(monitor)
+        } else {
+            (self.settings.width, self.settings.height)
+        };
+        let larger = now.0 > monitor.0 || now.1 > monitor.1;
+        let hint = if full && !any {
             self.tr("Full screen always has that of the monitor.", "A pantalla completa es siempre la del monitor.")
+        } else if full && now == monitor {
+            self.tr("That of your monitor.", "La de tu monitor.")
+        } else if full && larger {
+            self.tr(
+                "More than your monitor has: a sharper picture, but much heavier.",
+                "Mayor que la de tu monitor: imagen más nítida, pero exige mucho más.",
+            )
+        } else if full {
+            self.tr(
+                "Less than your monitor has: lighter, but a softer picture.",
+                "Menor que la de tu monitor: exige menos, pero la imagen es menos nítida.",
+            )
+        } else if any && larger {
+            self.tr(
+                "Sharper, but much heavier. The window is made to fit on the screen.",
+                "Más nítida, pero exige mucho más. La ventana se ajusta para caber en la pantalla.",
+            )
+        } else if any && (now.0 == monitor.0 || now.1 == monitor.1) {
+            self.tr("The window is made to fit on the screen.", "La ventana se ajusta para caber en la pantalla.")
         } else {
             self.tr("The size of the window of the game.", "El tamaño de la ventana del juego.")
         };
         let top = self.row(c, &mut y, true, false, self.tr("Resolution", "Resolución"), hint, 260.0);
-        let step = self.chooser(c, "size", right, top, &format!("{} x {}", now.0, now.1), !full);
+        let step = self.chooser(c, "size", right, top, &size_name(now), !full || any);
         if step != 0 {
-            let list = sizes(self.monitor, now);
+            let mut list = sizes(monitor, now, any);
+            if full && !list.contains(&monitor) {
+                list.push(monitor);
+                list.sort();
+            }
             let at = list.iter().position(|s| *s == now).unwrap_or(0) as i32 + step;
-            (self.settings.width, self.settings.height) = list[at.rem_euclid(list.len() as i32) as usize];
+            let size = list[at.rem_euclid(list.len() as i32) as usize];
+            if full {
+                self.settings.full_size = Some(size).filter(|size| *size != monitor);
+            } else {
+                (self.settings.width, self.settings.height) = size;
+            }
         }
         let hint = self.tr("Alt+Enter changes it in the game too.", "Alt+Intro también la cambia dentro del juego.");
         let top = self.row(c, &mut y, true, false, self.tr("Full screen", "Pantalla completa"), hint, 80.0);
@@ -1260,7 +1312,12 @@ mod tests {
 
         fn with(saves: &'a Saves, game: &'a Game, parts: (bool, bool), in_use: &'a dyn Fn() -> bool) -> Player<'a> {
             let checks =
-                Checks { loader: true, python: true, upscalers: ["sgsr-quality", "fsr1-quality"].map(String::from).to_vec() };
+                Checks {
+                    loader: true,
+                    python: true,
+                    upscalers: ["sgsr-quality", "fsr1-quality"].map(String::from).to_vec(),
+                    draw_size: false,
+                };
             let mut ui = Ui::new(Settings::default(), saves, game, checks, (1920, 1080), true, in_use);
             ui.parts = parts;
             let mut p = Player { ui, canvas: Canvas::new(1120, 680, 1.0), time: OPENING };
@@ -1314,9 +1371,12 @@ mod tests {
 
     #[test]
     fn only_sizes_that_fit_and_the_chosen_one() {
-        assert_eq!(sizes((1920, 1080), (1280, 720)), [(1280, 720), (1366, 768), (1600, 900)]);
-        assert_eq!(sizes((1920, 1080), (1000, 500)), [(1000, 500), (1280, 720), (1366, 768), (1600, 900)]);
-        assert_eq!(sizes((800, 600), (1280, 720)), [(1280, 720)]);
+        assert_eq!(sizes((1920, 1080), (1280, 720), false), [(1280, 720), (1366, 768), (1600, 900)]);
+        assert_eq!(sizes((1920, 1080), (1000, 500), false), [(1000, 500), (1280, 720), (1366, 768), (1600, 900)]);
+        assert_eq!(sizes((800, 600), (1280, 720), false), [(1280, 720)]);
+        let all = [(1280, 720), (1366, 768), (1600, 900), (1920, 1080), (2560, 1440), (3840, 2160)];
+        assert_eq!(sizes((1920, 1080), (1920, 1080), true), all); // and not the wide ones
+        assert_eq!(sizes((3440, 1440), (1280, 720), true), SIZES);
     }
 
     #[test]
@@ -1417,6 +1477,39 @@ mod tests {
         p.click("upscaler:");
         p.click("upscale:");
         assert_eq!(p.ui.settings.upscale, "");
+    }
+
+    #[test]
+    fn the_game_can_have_a_larger_picture_than_the_monitor() {
+        let (_, saves) = folder("larger");
+        let mut p = Player::new(&saves, &|| false);
+        p.ui.checks.draw_size = true;
+        p.ui.checks.upscalers = crate::settings::upscale_modes();
+        p.click("page Graphics");
+        p.click("fullscreen:");
+        assert_eq!(p.ui.settings.full_size, None); // that of the monitor until another one is chosen
+        p.click("size:1");
+        assert_eq!(p.ui.settings.full_size, Some((2560, 1440)));
+        p.picture("2k.bmp");
+        p.click("size:1");
+        p.click("upscaler:");
+        p.click("upscale:fsr3");
+        p.picture("4k.bmp");
+        assert_eq!(p.ui.settings.full_size, Some((3840, 2160)));
+        p.click("page Play");
+        p.picture("play-4k.bmp");
+        p.click("page Graphics");
+        p.click("size:-1");
+        p.click("size:-1");
+        assert_eq!(p.ui.settings.full_size, None);
+        p.click("size:-1");
+        assert_eq!(p.ui.settings.full_size, Some((1600, 900)));
+        // The window has a size of its own
+        p.click("fullscreen:");
+        assert_eq!((p.ui.settings.width, p.ui.settings.height), (1280, 720));
+        p.click("size:-1");
+        assert_eq!((p.ui.settings.width, p.ui.settings.height), (3840, 2160));
+        p.picture("window-4k.bmp");
     }
 
     #[test]
@@ -1528,7 +1621,7 @@ mod tests {
         p.ui.refresh();
         p.draw(&[]);
         assert!(!p.can("play") && !p.draw(&[Event::Key(13, false)]).play);
-        p.ui.checks = Checks { loader: false, python: false, upscalers: vec![] };
+        p.ui.checks = Checks { loader: false, python: false, upscalers: vec![], draw_size: false };
         p.picture("missing.bmp");
         assert!(!p.can("play"));
     }

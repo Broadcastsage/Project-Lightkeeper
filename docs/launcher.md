@@ -32,8 +32,11 @@ The files that the emulator needs for people, enemies and shops are another step
 
 ### Settings and saves
 
-- **Graphics:** the resolution, which is the size of the window (those that fit on the monitor), or full screen. Full screen always has the size
-  of the monitor: `drloader --fullscreen` is a window without borders. Alt+Enter changes between both in the game.
+- **Graphics:** the resolution, up to 1920x1080, 2K (2560x1440) and 4K (3840x2160), and full screen, which is a window
+  without borders. The window and full screen each have their own resolution; full screen starts with that of the
+  monitor. The game can draw more, or less, than the screen has: then the launcher passes `--draw-size` (see
+  `window.md`), also for a window that would not fit. With a loader without that option only the sizes that fit can be
+  chosen, and full screen has that of the monitor. Alt+Enter changes between both in the game, and keeps `--draw-size`.
 - **Graphics, upscaler:** none, FSR 3.1, FSR 1, SGSR or DLSS (`drloader --upscale MODE`). See below.
 - **Controls:** the game's own mouse and keyboard controls (`--mouse`, see `mouse.md`), or its touch controls
   (`--touch-keys`, see `window.md`).

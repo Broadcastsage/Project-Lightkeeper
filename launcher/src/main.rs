@@ -113,11 +113,12 @@ impl Paths {
         Game::new(&self.dump, &self.runtime)
     }
 
-    /// The modes of upscaling that the loader that was built knows. Their names are texts in the program.
-    fn upscalers(&self) -> Vec<String> {
+    /// What the loader that was built knows: the modes of upscaling, and whether it has `--draw-size`. The names are
+    /// texts in the program.
+    fn known(&self) -> (Vec<String>, bool) {
         let program = fs::read(&self.loader).unwrap_or_default();
         let known = |mode: &str| program.windows(mode.len()).any(|part| part == mode.as_bytes());
-        upscale_modes().into_iter().filter(|mode| known("--upscale") && known(mode)).collect()
+        (upscale_modes().into_iter().filter(|mode| known("--upscale") && known(mode)).collect(), known("--draw-size"))
     }
 
     /// What is missing, in words for the player.
@@ -306,11 +307,16 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         }
         settings.save.clear();
     }
-    let upscalers = paths.upscalers();
+    let (upscalers, draw_size) = paths.known();
     if !options.play {
         // The server keeps the save in its memory and writes it again: no changes to the files while it runs
         let port = options.port.unwrap_or(DEFAULT_PORT);
-        let checks = ui::Checks { loader: paths.loader.is_file(), python: python.is_some(), upscalers: upscalers.clone() };
+        let checks = ui::Checks {
+            loader: paths.loader.is_file(),
+            python: python.is_some(),
+            upscalers: upscalers.clone(),
+            draw_size,
+        };
         let in_use = || window::game_is_open() || !port_is_free(port);
         let play = window::show(&mut settings, &saves, &paths.game(), checks, &in_use)?;
         SPANISH.store(settings.spanish(win::system_is_spanish()), Ordering::Relaxed);
@@ -351,7 +357,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     }
     log.line(&format!("server: process {}, port {port}", server.id()));
 
-    let game = settings.game_options(&options.game, options.touch, &upscalers);
+    let game = settings.game_options(&options.game, options.touch, &upscalers, draw_size.then(window::monitor));
     let result = play(&paths, port, &game, &job, &mut server, log);
     // Its save is written to a second file that then replaces the first, so it can be stopped at any time.
     let _ = server.kill();

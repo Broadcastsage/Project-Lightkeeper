@@ -5,6 +5,7 @@
 
 int g_log_level;
 volatile LONG g_vk_capture_now;
+void render_upscale_change(void) {}
 void log_msg(int level, const char *tag, const char *fmt, ...) {}
 bool text_input_active(void) { return false; }
 void text_input_char(uint32_t c) {}
