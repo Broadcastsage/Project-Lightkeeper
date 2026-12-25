@@ -109,7 +109,7 @@ class Draws:
                 **self.counts()}
 
     def open(self):
-        """After the login: the pool that never closes says so, where the others count down the days. (Its end is in the client's tables.)"""
+        """After the login: the pool that never closes says so, where the others have a countdown and dates. (Its end is in the client's tables.)"""
         if pool := kept():
             hotfix.send(self.session, hotfix.long_term(pool))
 

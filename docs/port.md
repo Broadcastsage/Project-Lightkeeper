@@ -574,7 +574,11 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `PlayerAvatar.DoHotfix` hides the error, `Account.DoHotfix` logs it), so `hotfix.py` puts the instructions together with the
       numbers in the user's `runtime/opmap.json` (`tools/opmap.py`, step 12). Without that file the banner counts down. The text
       is the client's own, `TID_GameEvent_PY_All_LongTimeOpen`, seen in the game in English ("Long term"), Spanish ("Largo plazo"), Japanese
-      and both kinds of Chinese. DETAILS still has the dates of the schedule.
+      and both kinds of Chinese.
+      The same call takes the dates out of DETAILS (`DetailTitleItemUI.SetData`: the first line of the text, which only says when the
+      draws start and end; `CUIRichText.getString` gives it with `{end_year}` and so on not filled in, and that is how the line is known)
+      and puts "Long term" above the draw history (`GachaRuleUI.SwitchPool`), only for this pool. In a language where the dates are not in
+      the first line the text stays whole.
     - **Rewards** (`server/rewards.py`). The client has the tables of all rewards, because it shows
       previews of them. For a chest or butterfly: `entityRewardIndex` -> `DestBoxRewardData.rewardID` -> the
       drops in `RewardDetail[rewardID]`. `dropID` is an item or the name of a list in `RewardDrop`, from which
