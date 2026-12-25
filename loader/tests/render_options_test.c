@@ -80,8 +80,8 @@ int main(void) {
     put(float_type + TYPE_NAME, "float\0          "); float_type[TYPE_SIZE] = 4; float_type[TYPE_PLAIN] = 1; put(float_type + TYPE_TEXT, float_text);
     put(bool_text + TEXT_PARSE, (void *)parse_bool); put(float_text + TEXT_PARSE, (void *)parse_float);
     for (int i = 0; i < 4; i++) {
-        uint64_t n = strlen(fields[i].name);
-        memcpy(names[i] + NAME_LEN, &n, 8); memcpy(names[i] + NAME_CHARS, fields[i].name, n);
+        uint32_t n[2] = { (uint32_t)strlen(fields[i].name), 0x5bd1e995 };          // length and hash
+        memcpy(names[i] + NAME_LEN, n, 8); memcpy(names[i] + NAME_CHARS, fields[i].name, n[0]);
         put(props[i] + PROP_NAME, names[i]); put(props[i] + PROP_GET, (void *)get); put(props[i] + PROP_TYPE, fields[i].is_float ? float_type : bool_type);
         prop_list[i] = props[i];
     }
@@ -111,6 +111,11 @@ int main(void) {
     deaf = true; engine[ENGINE_OPTIONS + 0x134] = 1;
     set_one(&g_opts[1], engine, cls);
     CHECK(!strcmp(g_opts[1].name, "EnableSGSR") && said("EnableSGSR = False NOT accepted"));
+    // NAME=? reads and does not set
+    int before = sets;
+    CHECK(render_option_add("ScreenScale=?"));
+    set_one(&g_opts[0], engine, cls);
+    CHECK(sets == before && said("ScreenScale is 1 (float)"));
     printf("render options: all checks passed\n");
     return 0;
 }

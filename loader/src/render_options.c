@@ -122,9 +122,9 @@ static uint8_t *find_prop(uint8_t *cls, const char *name) {
     size_t len = strlen(name);
     for (int i = 0; i < count; i++) {
         uint8_t *prop = ptr_at(props, i * sizeof(void *)), *str = prop ? ptr_at(prop, PROP_NAME) : NULL;
-        uint64_t n;
+        uint32_t n;  // the hash of the name follows
         if (!readable(str, NAME_CHARS + len)) continue;
-        memcpy(&n, str + NAME_LEN, 8);
+        memcpy(&n, str + NAME_LEN, 4);
         if (n == len && !memcmp(str + NAME_CHARS, name, len)) return prop;
     }
     return NULL;
@@ -140,6 +140,10 @@ static void describe(char *out, size_t n, const char *type, const uint8_t *raw, 
     else snprintf(out, n, "%zu bytes, first %02x %02x %02x %02x", size, raw[0], raw[1], raw[2], raw[3]);
 }
 
+static const char *type_name(const uint8_t *type) {
+    const char *kind = (const char *)ptr_at(type, TYPE_NAME);
+    return readable(kind, 16) ? kind : "?";
+}
 static void set_one(option *o, uint8_t *engine, uint8_t *cls) {
     uint8_t *prop = find_prop(cls, o->name), *type = prop ? ptr_at(prop, PROP_TYPE) : NULL;
     if (!prop) { LOGE("render options: the engine has no option \"%s\"", o->name); return; }
@@ -152,8 +156,18 @@ static void set_one(option *o, uint8_t *engine, uint8_t *cls) {
         LOGE("render options: %s cannot be set from text", o->name);
         return;
     }
-    const char *kind = (const char *)ptr_at(type, TYPE_NAME);
-    if (!readable(kind, 16)) kind = "?";
+    const char *kind = type_name(type);
+    if (!strcmp(o->value, "?")) {  // only read it
+        _Alignas(16) uint8_t raw[16] = { 0 };
+        char is[48];
+        get(prop, engine + ENGINE_OPTIONS, raw);
+        describe(is, sizeof is, kind, raw, size);
+        LOGI("render options: %s is %s (%s)", o->name, is, kind);
+        o->prop = prop;
+        o->size = size;
+        memcpy(o->seen, raw, 16);
+        return;
+    }
     cxx_string s = { 0 };
     s.size2 = (uint8_t)(strlen(o->value) * 2);
     memcpy(s.s, o->value, strlen(o->value));
@@ -199,7 +213,11 @@ void render_options_tick(void) {
         ((get_fn)ptr_at(o->prop, PROP_GET))(o->prop, engine + ENGINE_OPTIONS, raw);
         if (!memcmp(raw, o->seen, o->size)) continue;
         memcpy(o->seen, raw, 16);
-        if (memcmp(raw, o->want, o->size)) LOGW("render options: the game changed %s; it no longer has the value %s", o->name, o->value);
+        if (!strcmp(o->value, "?")) {
+            char is[48];
+            describe(is, sizeof is, type_name(ptr_at(o->prop, PROP_TYPE)), raw, o->size);
+            LOGI("render options: %s is now %s", o->name, is);
+        } else if (memcmp(raw, o->want, o->size)) LOGW("render options: the game changed %s; it no longer has the value %s", o->name, o->value);
         else LOGI("render options: %s has the value %s again", o->name, o->value);
     }
 }

@@ -17,9 +17,10 @@ with an error that lists the modes.
 | `fsr1-performance` | 0.5 | 960x540 |
 
 `--render-option NAME=VALUE` (repeatable) sets any plain option of the engine's `RenderOptions`: a number, or `on`/`off`.
-It is for tests. If a name is given twice, also through `--upscale`, the later one counts.
+`NAME=?` only writes the value to the log, also when it changes. It is for tests. If a name is given twice, also through `--upscale`, the later one counts.
 
-**State on 2026-12-25: not yet tried with the game.** The code compiles, and its test runs it against a stand-in engine.
+**State on 2026-12-25: tried with the game, four runs in Haven (below).** The options are accepted and stay, and the
+internal size really changes. SGSR works and looks best. The `fsr1` modes only sharpen: EASU does not run.
 
 ## How the values get to the engine
 
@@ -48,7 +49,7 @@ render options: the game changed ScreenScale; it no longer has the value 0.6667
 
 ## What the engine does with them
 
-Read in the code, not seen running:
+Read in the code; the runs below agree with it where they could tell:
 
 | Option | Offset | Who reads it |
 |---|---|---|
@@ -58,54 +59,42 @@ Read in the code, not seen running:
 | `EnableTemporalUpsampling` | `0x25a` | `0x2e6bcf0`, only if the option at `+0` is off; also the constants of the frame |
 | `EnableAMDFSR`, `EnableAMDFSREASU`, `EnableAMDFSRSharpen` | `0x150`-`0x152` | nobody found |
 
-- **The scaling half of FSR 1 (EASU) may not be reachable.** The last pass has the code for it (variant `FSR`,
-  `fsrCon0` to `fsrCon3`), but its switch, `+0x32b` of the pass, is set to 0 when the pass is made and no other write to it
-  was found. A search in the code can miss a write through a copied structure. If that is how it is, the `fsr1` modes are a
-  smaller picture, scaled the plain way and sharpened with RCAS. They switch on the other three options as well, in case
-  the engine does read them.
-- `Screen.cache` of the user's copy has two shaders with `fsrCon0`, and none with `fsrCon1` (EASU) or `sgsrParam0` (SGSR).
-  The variants that are missing there may be in the packages; if not, SGSR shows a wrong picture or nothing changes.
-- If EASU is out of reach, the way left is our own FSR 1 pass in `vulkan.c`, before the picture is presented.
+- **The scaling half of FSR 1 (EASU) does not run.** The last pass has the code for it (variant `FSR`, `fsrCon0` to
+  `fsrCon3`), but its switch, `+0x32b` of the pass, is set to 0 when the pass is made and no other write to it was found.
+  With all four FSR options accepted, no shader with `fsrCon1` was made. So the `fsr1` modes are a smaller picture, scaled
+  the plain way and sharpened with RCAS.
+- The shader for SGSR is not in the `Screen.cache` that was looked at, but the game does find or make it.
+- A real FSR 1 would need our own EASU pass in `vulkan.c`, before the HUD is drawn.
 
-## Tests to do with the game
+## Runs with the game, 2026-12-25
 
-Up to 4 runs of 2 minutes. Each needs the consent of the owner of the PC. This PC reaches its limit of 120 fps in Haven at
-1280x720, so frames per second alone would show no difference: run at 1920x1080 and note the load of the GPU.
+Client 1.3.61482375, RX 5700 XT, 1920x1080 full screen at 120 Hz, local emulator, a copy of a save, one run of 132 s each.
+Same taps, standing in Haven until 106 s, then `--walk 106,130`. Load is the 3D engine use of the game's process, sampled
+every 2 s: standing at 94-104 s (5 samples), running at 108-128 s (10 samples).
 
-Preparation, once:
+| Run | World drawn at | Seen in the passes | Load standing / running | Median frame | Detail |
+|---|---|---|---|---|---|
+| normal | 1920x1080 | none of the upscalers | 25.0 % / 24.8 % | 8.3 ms | 31.1, 34.0, 14.5 |
+| `--upscale fsr1-quality` | 1280x720 | RCAS once per frame, EASU never | 14.4 % / 14.1 % | 8.3 ms | 21.0, 22.6, 9.5 |
+| `ScreenScale=0.6667`, `EnableTSAA`, `EnableTemporalUpsampling` | 1280x720 | one more pass at 1920x1080 | 15.8 % / 15.4 % | 8.3 ms | 8.9, 9.7, 4.8 |
+| `ScreenScale=0.6667`, `EnableSGSR` | 1280x720 | SGSR once per frame | 14.9 % / 14.5 % | 8.3 ms | 26.5, 30.0, 11.1 |
 
-1. Close the game and the emulator. A test copy needs `dump` and `toolchain` as links to the real ones; remove the links
-   before deleting such a folder. Copy `runtime\external` and `runtime\gate_db.json` to the `runtime` of a test copy. Never
-   test with the real save. Start the emulator from the test copy, with `DRGATE_DB` at the copied save.
-2. Start the emulator again before each run with a fresh copy of the save, so that all runs begin at the same place.
-3. Let the PC rest, with nothing else on the screen. The order below, one after another.
+"Detail" is the standard deviation of a Laplacian over three areas of the standing picture. Sharpening raises it too, so it
+is only a help next to looking at the pictures.
 
-Common part of the command:
+- All options were accepted, and none changed afterwards. No game reports and no crash. In the normal run the options could
+  not be read: the length of a name was read as 64 bits, but it is 32 bits followed by the hash. Fixed before the second run.
+- FSR mode: stair steps on diagonal edges and foliage, thin lines on the far stairs lost.
+- Temporal: smooth edges but clearly blurred. No double images in the two moving pictures, which is not enough to rule out
+  trails. `JitterOffset` read 0 at 20 s, before the world was loaded. Whether there is jitter, and motion vectors, is not known.
+- SGSR: the cleanest edges of the three and closest to normal; some fine detail turns into blotches (hair, leaves).
+- The HUD is as sharp in all four: it is drawn at 1920x1080 after the scaling.
+- All runs sit at the limit of 120 fps, so there is no gain in fps to see on this PC. The load depends on the clock of the
+  GPU, which was not recorded, so the saving is approximate.
+- About every 10 s one frame took some 630 ms, in the normal run too, so it does not come from the upscaling. Cause not looked at.
 
-```powershell
-.\loader\run.ps1 --server 47000 --fullscreen --run-seconds 120 --perf --capture-at 90 --capture-at 110
-```
-
-plus the taps that enter with the character. The measured runs of docs/performance.md tapped (640,620) at 1280x720 every 4 s
-from 20 to 76 s; at 1920x1080 that is `--tap 20,960,930 --tap 24,960,930` and so on.
-
-| | Added to the command | Question |
-|---|---|---|
-| 1 | nothing | the reference |
-| 2 | `--upscale fsr1-quality` | are the options accepted, do they stay, and is there RCAS or full FSR 1 |
-| 3 | `--render-option ScreenScale=0.6667 --render-option EnableTSAA=on --render-option EnableTemporalUpsampling=on` | does the temporal upsampling work, and are there trails while moving |
-| 4 | `--render-option ScreenScale=0.6667 --render-option EnableSGSR=on` | is there a shader for SGSR, as an alternative to EASU |
-
-During seconds 90 to 115 of each run, the load of the GPU:
-
-```powershell
-(Get-Counter '\GPU Engine(*engtype_3D)\Utilization Percentage' -SampleInterval 1 -MaxSamples 25).CounterSamples | Group-Object Timestamp | ForEach-Object { ($_.Group | Measure-Object CookedValue -Sum).Sum } | Measure-Object -Average
-```
-
-For each run keep: the `render options:` lines, the last `perf` lines, any `sdk: game report`, the two pictures and the load.
-Compare the pictures at full size: edges, thin lines, text of the HUD (is it as sharp
-as in run 1?). A run counts as good with no new errors, all options accepted and kept, and less load than run 1. Stop after run 2 if
-`ScreenScale` is not accepted: the other two depend on it.
+With `--perf`, `vk_watch.c` writes these to the log: render target sizes, passes per frame by size, and how often a pipeline
+with the constants of EASU, RCAS or SGSR is bound.
 
 ## Test without the game
 
