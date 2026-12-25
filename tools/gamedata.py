@@ -35,7 +35,7 @@ TABLES = {  # what the emulator has them for
     'Operation Cordon': 'ScheduleMultipleData RealmStrikePeriodData RealmStrikeLevelData RealmStrikeDiffcultyData RealmStrikePassUnlockData '
                         'RealmStrikeStarRewardData RealmStrikeAffixGroupData PrestigeModifierData',
     'the Realm of the Nine': 'DungeonCrawlData DungeonCrawlGroupConfData DungeonCrawlLevelData DungeonCrawlPerkData DungeonCrawlPerkUpData '
-                             'GameplayModifierData',
+                             'GameplayModifierData AbyssTowerData AbyssChallengeEnvData DCRoleTowerData',
     'fishing': 'ClanFishData ClanFishRodData ClanFishBaitData ClanFishSkillData ClanFishLevelData ClanFishProgressData '
                'UnlockConditionData',
     'the Sparrow and the races': 'VehicleParams DressData SparrowRaceData',
