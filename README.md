@@ -39,7 +39,7 @@ Details, findings and decisions: [`docs/port.md`](docs/port.md) and [`docs/netwo
 | Path | What |
 |---|---|
 | `loader/` | `drloader` (C17, clang): ELF loader, bionic shims, JNI, Vulkan, input, audio, SDK |
-| `launcher/` | `lightkeeper.exe` (Rust): starts the server and the game together (`docs/launcher.md`) |
+| `launcher/` | `lightkeeper.exe` (Rust): options and saves in a window, then the server and the game together (`docs/launcher.md`) |
 | `server/drserver.py` | Local server emulator (HTTP/HTTPS with its own CA, patch files, login, gate logging) |
 | `tools/` | Copying your game out of MuMu Player (`mumudump.py`), listing the packs it lacks (`packs.py`), making the files that the emulator needs from it (`gamedata.py`); analysis scripts: disassembly helpers, dex strings, read-only memory search, Python code object dump, ETW/pktmon packet extraction, KCP session decoder |
 | `docs/` | Project notes |

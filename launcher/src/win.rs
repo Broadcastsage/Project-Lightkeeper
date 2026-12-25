@@ -4,7 +4,10 @@ use std::io;
 use std::os::windows::io::AsRawHandle;
 use std::process::Child;
 
-type Handle = *mut c_void;
+pub type Handle = *mut c_void;
+
+/// SYSTEMTIME: year, month, day of the week, day, hour, minute, second, milliseconds
+type SystemTime = [u16; 8];
 
 #[repr(C)]
 #[derive(Default)]
@@ -44,13 +47,16 @@ extern "system" {
     fn CreateMutexW(security: *const c_void, owner: i32, name: *const u16) -> Handle;
     fn GetLastError() -> u32;
     fn AttachConsole(process: u32) -> i32;
+    fn GetLocalTime(time: *mut SystemTime);
+    fn FileTimeToSystemTime(file_time: *const u64, time: *mut SystemTime) -> i32;
+    fn SystemTimeToTzSpecificLocalTime(zone: *const c_void, universal: *const SystemTime, local: *mut SystemTime) -> i32;
 }
 #[link(name = "user32")]
 extern "system" {
     fn MessageBoxW(window: Handle, text: *const u16, title: *const u16, kind: u32) -> i32;
 }
 
-fn wide(s: &str) -> Vec<u16> {
+pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 
@@ -96,4 +102,27 @@ pub fn use_parent_console() {
 pub fn error_box(text: &str) {
     // SAFETY: both strings end with a zero and outlive the call. 0x10 is the error icon.
     unsafe { MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide("Project Lightkeeper").as_ptr(), 0x10) };
+}
+
+fn time_text(t: SystemTime) -> String {
+    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t[0], t[1], t[3], t[4], t[5], t[6])
+}
+
+/// The local time, in a form that sorts
+pub fn now() -> String {
+    let mut t = SystemTime::default();
+    // SAFETY: it fills the structure.
+    unsafe { GetLocalTime(&mut t) };
+    time_text(t)
+}
+
+/// The same for the time of a file (100 ns since 1601)
+pub fn local_time(file_time: u64) -> String {
+    let (mut universal, mut local) = (SystemTime::default(), SystemTime::default());
+    // SAFETY: FILETIME has the layout of a little-endian u64 and needs less alignment; both structures get filled.
+    unsafe {
+        FileTimeToSystemTime(&file_time, &mut universal);
+        SystemTimeToTzSpecificLocalTime(std::ptr::null(), &universal, &mut local);
+    }
+    time_text(local)
 }

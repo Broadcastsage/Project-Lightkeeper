@@ -1,9 +1,15 @@
-//! One program to play: it starts the local server emulator, waits until it answers, starts the game, and stops the
-//! server when the game ends. See docs/launcher.md.
+//! One program to play: a window with the options and the saves, and then the local server emulator and the game. It
+//! waits until the server answers, starts the game, and stops the server when the game ends. See docs/launcher.md.
 #![windows_subsystem = "windows"]
 
+mod json;
+mod saves;
+mod settings;
 mod win;
+mod window;
 
+use saves::Saves;
+use settings::Settings;
 use std::env;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -19,13 +25,14 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// The first start makes the emulator's certificates and keys, which takes a few seconds.
 const SERVER_START: Duration = Duration::from_secs(60);
 
-const HELP: &str = "lightkeeper [--root DIR] [--port N] [--check] [--no-dialogs] [drloader options]
+const HELP: &str = "lightkeeper [--play] [--root DIR] [--port N] [--check] [--no-dialogs] [drloader options]
+  --play         start the game at once, with what was chosen in the window the last time
   --root DIR     the folder of the project (default: found from where this program is)
   --port N       port of the local server (default: 47000, or a free one if that is taken)
   --check        only look whether everything is there
   --no-dialogs   report errors in the terminal and the log only
-All other options go to drloader, for example --fullscreen or --width 1920 --height 1080. The game gets its own mouse
-and keyboard controls (--mouse) unless --touch-keys or --touch is given; --touch is the mouse as a finger.";
+All other options go to drloader, for example --fullscreen or --width 1920 --height 1080. They also start the game at
+once, and win over what was chosen in the window: --mouse, --touch-keys, or --touch (only the mouse, as a finger).";
 
 #[derive(Default, Debug, PartialEq)]
 struct Options {
@@ -34,12 +41,13 @@ struct Options {
     check: bool,
     no_dialogs: bool,
     help: bool,
+    play: bool,
+    touch: bool,
     game: Vec<String>,
 }
 
 fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> {
     let mut o = Options::default();
-    let mut touch = false;
     let mut args = args.into_iter();
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -51,14 +59,13 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> {
             "--check" => o.check = true,
             "--no-dialogs" => o.no_dialogs = true,
             "--help" | "-h" => o.help = true,
-            "--touch" => touch = true,
+            "--play" => o.play = true,
+            "--touch" => o.touch = true,
             "--server" => return Err("--server is chosen by this program; use --port".into()),
             _ => o.game.push(a),
         }
     }
-    if !touch && !o.game.iter().any(|a| a == "--mouse" || a == "--touch-keys") {
-        o.game.push("--mouse".into());
-    }
+    o.play |= o.touch || !o.game.is_empty();
     Ok(o)
 }
 
@@ -223,6 +230,32 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         return Ok(());
     }
 
+    let file = paths.runtime.join("launcher.ini");
+    let saves = Saves::new(&paths.runtime);
+    let mut settings = Settings::load(&file);
+    if !saves.exists(&settings.save) {
+        if options.play {
+            return Err(format!("The save \"{}\" is not there any more. Choose another one in the window.", settings.save));
+        }
+        settings.save.clear();
+    }
+    if !options.play {
+        // The server keeps the save in its memory and writes it again: no changes to the files while it runs
+        let port = options.port.unwrap_or(DEFAULT_PORT);
+        let in_use = || window::game_is_open() || !port_is_free(port);
+        let play = window::show(&mut settings, &saves, &in_use)?;
+        if let Err(e) = settings.store(&file) {
+            log.line(&format!("{}: {e}", file.display()));
+        }
+        if !play {
+            log.line("closed without playing");
+            return Ok(());
+        }
+    }
+    // A DRGATE_DB of the environment is for who starts the game without the window
+    let save = env::var_os("DRGATE_DB").filter(|_| options.play).map_or_else(|| saves.path(&settings.save), PathBuf::from);
+    log.line(&format!("save: {}", save.display()));
+
     let port = choose_port(options.port)?;
     let output = paths.runtime.join("server.out.txt");
     let out = File::create(&output).map_err(|e| format!("{}: {e}", output.display()))?;
@@ -233,6 +266,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         .arg(paths.root.join(r"server\drserver.py"))
         .args(["--port", &port.to_string(), "--log"])
         .arg(paths.runtime.join("server.log"))
+        .env("DRGATE_DB", &save)
         .current_dir(&paths.root)
         .creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::null())
@@ -246,7 +280,8 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     }
     log.line(&format!("server: process {}, port {port}", server.id()));
 
-    let result = play(&paths, port, options, &job, &mut server, log);
+    let game = settings.game_options(&options.game, options.touch);
+    let result = play(&paths, port, &game, &job, &mut server, log);
     // Its save is written to a second file that then replaces the first, so it can be stopped at any time.
     let _ = server.kill();
     let _ = server.wait();
@@ -254,13 +289,13 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     result.map_err(|e| format!("{e}\n\nDetails: {} and {}", paths.runtime.join("drloader.log").display(), output.display()))
 }
 
-fn play(paths: &Paths, port: u16, options: &Options, job: &win::Job, server: &mut Child, log: &mut Log) -> Result<(), String> {
+fn play(paths: &Paths, port: u16, options: &[String], job: &win::Job, server: &mut Child, log: &mut Log) -> Result<(), String> {
     wait_for_server(server, port, SERVER_START)?;
-    let mut game = game_command(paths, port, &options.game).spawn().map_err(|e| format!("The game could not be started: {e}"))?;
+    let mut game = game_command(paths, port, options).spawn().map_err(|e| format!("The game could not be started: {e}"))?;
     if let Err(e) = job.add(&game) {
         log.line(&format!("the game is not tied to this program: {e}"));
     }
-    log.line(&format!("game: process {}, options {}", game.id(), options.game.join(" ")));
+    log.line(&format!("game: process {}, options {}", game.id(), options.join(" ")));
     let (status, server_end) = wait_for_game(&mut game, server).map_err(|e| e.to_string())?;
     log.line(&format!("game: ended ({status})"));
     if let Some(end) = server_end {
@@ -310,15 +345,16 @@ mod tests {
     fn unknown_options_go_to_the_game() {
         let o = args(&["--port", "5000", "--width", "1920", "--fullscreen"]).unwrap();
         assert_eq!(o.port, Some(5000));
-        assert_eq!(o.game, ["--width", "1920", "--fullscreen", "--mouse"]);
+        assert_eq!(o.game, ["--width", "1920", "--fullscreen"]);
     }
 
     #[test]
-    fn the_player_chooses_the_controls() {
-        assert_eq!(args(&[]).unwrap().game, ["--mouse"]);
-        assert_eq!(args(&["--mouse"]).unwrap().game, ["--mouse"]);
-        assert_eq!(args(&["--touch-keys"]).unwrap().game, ["--touch-keys"]);
-        assert!(args(&["--touch"]).unwrap().game.is_empty());
+    fn options_for_the_game_start_it_without_the_window() {
+        for (list, play) in
+            [(&[][..], false), (&["--port", "5000"], false), (&["--play"], true), (&["--touch"], true), (&["--mouse"], true)]
+        {
+            assert_eq!(args(list).unwrap().play, play, "{list:?}");
+        }
     }
 
     #[test]

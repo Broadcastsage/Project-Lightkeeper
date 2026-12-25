@@ -1,8 +1,31 @@
 # One program to play: `lightkeeper.exe`
 
-`launcher/` is a small Rust program that replaces the two terminals. Start it with a double click: it starts the
-server, waits until it is ready, starts the game, and stops the server when you close the game. It has no window of
-its own; errors appear in a message box.
+`launcher/` is a small Rust program that replaces the two terminals. A double click opens a window
+with the options and the saves. **Play** starts the server, waits until it is ready, starts the game, and stops the
+server when you close the game. Errors appear in a message box.
+
+## The window
+
+It is in Spanish if Windows is, and in English otherwise. What you choose is kept in `runtime\launcher.ini`.
+
+- **Display:** the size of the window (those that fit on the monitor), or full screen. Full screen always has the size
+  of the monitor: `drloader --fullscreen` is a window without borders. Alt+Enter changes between both in the game.
+- **Controls:** the game's own mouse and keyboard controls (`--mouse`, see `mouse.md`), or its touch controls
+  (`--touch-keys`, see `window.md`).
+- **Saves:** you play with the selected one. You can make a new one, back up, delete and restore.
+
+The main save is `runtime\gate_db.json`, the one that `drserver.py` uses by itself. The others are
+`runtime\saves\NAME.json`; the server gets the chosen one in `DRGATE_DB`. Backups are
+`runtime\saves\backups\NAME\TIME.json` (`gate_db` for the main one). The window never removes a save: **Delete** moves
+it to the backups, and **Restore** first moves there what the save has now. Backups are small and are never deleted; you
+can do that by hand. A save holds what the server knows (characters, items, progress); the settings of the game itself
+are the same for all.
+
+The server keeps the save in its memory and writes all of it again, so backing up, deleting and restoring are refused
+while the window of a game is open or the port of the server is taken.
+
+There is room for **upscaling**, which is not shown until there is a way that works in the game. For each one, add its
+`drloader --upscale` value and its name to `UPSCALERS` in `launcher/src/settings.rs`.
 
 ## Build
 
@@ -13,7 +36,8 @@ cargo build --release --manifest-path launcher\Cargo.toml
 ```
 
 The program is `launcher\target\release\lightkeeper.exe`. It looks for the project's folder upwards from where it is, so
-it works anywhere inside it; from elsewhere, use `--root`. It has no dependencies besides the standard library.
+it works anywhere inside it; from elsewhere, use `--root`. It has no dependencies besides the standard library and
+Windows itself.
 
 It does not build the loader. After you change or update `loader/`, build it as before (`loader\run.ps1`, or
 `cmake --build build\loader`).
@@ -22,15 +46,16 @@ It does not build the loader. After you change or update `loader/`, build it as 
 
 | Option | What |
 |---|---|
+| `--play` | start the game at once, with what was chosen in the window the last time |
 | `--root DIR` | the project's folder |
 | `--port N` | the port of the server; without it 47000, or a free one if that is taken |
 | `--check` | only look whether everything is there |
 | `--no-dialogs` | errors go to the terminal and the log only |
-| `--touch` | the mouse is a finger, as with `loader\run.ps1` |
+| `--touch` | only the mouse, as a finger, as with `loader\run.ps1` |
 | anything else | goes to `drloader`: `--fullscreen`, `--width 1920`, `--touch-keys`, ... |
 
-Unlike `run.ps1`, it turns on the game's own mouse and keyboard controls (`--mouse`, see `mouse.md`), unless `--touch`
-or `--touch-keys` is given. The `DRGATE_...` variables of its environment reach the server.
+Options for the game (the last two rows) also start it at once, and win over what was chosen in the window. The
+`DRGATE_...` variables of its environment reach the server; `DRGATE_DB` only without the window, which chooses the save.
 
 ## How it works
 
@@ -46,7 +71,11 @@ or `--touch-keys` is given. The `DRGATE_...` variables of its environment reach 
 
 ## Tests
 
-`cargo test --manifest-path launcher\Cargo.toml` checks the options, the search for the folder and the choice of the
-port. On 2026-12-24 the program ran with the real server and a stand-in for `drloader` that asks the server for its
-key: normal end, an error of the game, a server that dies, a taken port, a second launcher, and a launcher that is
-killed (no server stays behind). Not tested yet: the game itself started this way.
+`cargo test --manifest-path launcher\Cargo.toml` checks the options, `launcher.ini`, the saves (new, delete, restore,
+broken files, names), the search for the folder and the choice of the port.
+
+On 2026-12-24 the program ran with the real server and a stand-in for `drloader` that asks the server for its key:
+normal end, an error of the game, a server that dies, a taken port, a second launcher, and a launcher that is killed (no
+server stays behind). On 2026-12-25 a script pressed every button of the window in a folder with made-up saves, with the
+real server and a stand-in for the game that only writes down its options. Not tested yet: the game itself started from
+the window, and a screen with a scale other than 100 %.
