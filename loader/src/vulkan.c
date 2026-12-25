@@ -344,7 +344,7 @@ static void surface_size(VkSurfaceCapabilitiesKHR *c) {
     int w, h, cw, ch;
     window_size(&w, &h);
     window_client_size(&cw, &ch);
-    if (w == cw && h == ch) return;
+    if ((w == cw && h == ch) || !c->currentExtent.width) return;  // 0: minimized, and the engine waits
     VkExtent2D e = { (uint32_t)w, (uint32_t)h };
     c->currentExtent = c->minImageExtent = c->maxImageExtent = e;
 }
@@ -360,11 +360,31 @@ static SYSV VkResult vk_GetSurfaceCapabilities2(VkPhysicalDevice pd, const VkPhy
     if (!r) surface_size(&out->surfaceCapabilities);
     return r;
 }
+// The engine goes on with a frame after an acquire that failed: its commands wait for the semaphore, which nobody would
+// signal, and the next vkDeviceWaitIdle never ends. So a failed acquire signals it here, and the present of that frame
+// only waits. The engine makes a new swapchain ten frames later. See docs/window.md.
+static VkQueue g_present_queue;
+static bool g_no_image;
+static void only_sync(VkQueue q, uint32_t waits, const VkSemaphore *wait, VkSemaphore signal, VkFence fence) {
+    VkPipelineStageFlags at[8];
+    for (int i = 0; i < 8; i++) at[i] = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO, NULL, waits < 8 ? waits : 8, wait, at, 0, NULL, signal ? 1 : 0, &signal };
+    VkResult r = ((PFN_vkQueueSubmit)p_gdpa(g_dev, "vkQueueSubmit"))(q, 1, &si, fence);
+    if (r) LOGE("vulkan: the semaphores of a frame without an image: %d", r);
+}
 static SYSV VkResult vk_AcquireNextImageKHR(VkDevice dev, VkSwapchainKHR sc, uint64_t timeout,
                                             VkSemaphore semaphore, VkFence fence, uint32_t *index) {
-    if (swapchain_size_changed(sc)) return VK_ERROR_OUT_OF_DATE_KHR;
     PFN_vkAcquireNextImageKHR real = (PFN_vkAcquireNextImageKHR)p_gdpa(dev, "vkAcquireNextImageKHR");
-    return real(dev, sc, timeout, semaphore, fence, index);
+    uint32_t n;
+    // The engine looks at the size of the surface before every frame. With --draw-size that is always the same, so it is
+    // told here that the window has another size.
+    VkResult r = draw_size_images(sc, &n) && swapchain_size_changed(sc) ? VK_ERROR_OUT_OF_DATE_KHR
+                                                                       : real(dev, sc, timeout, semaphore, fence, index);
+    if (r == VK_SUBOPTIMAL_KHR) r = VK_SUCCESS;  // there is an image, but the engine takes it for a failure
+    g_no_image = r == VK_ERROR_OUT_OF_DATE_KHR;
+    VkQueue q = g_present_queue ? g_present_queue : g_nqueues ? g_queues[0].q : VK_NULL_HANDLE;
+    if (g_no_image && q) only_sync(q, 0, NULL, semaphore, fence);
+    return r;
 }
 static uint32_t find_mem(VkPhysicalDevice pd, uint32_t bits, VkMemoryPropertyFlags want) {
     PFN_vkGetPhysicalDeviceMemoryProperties gm = (void *)p_gipa(g_vk_last_instance, "vkGetPhysicalDeviceMemoryProperties");
@@ -468,6 +488,11 @@ static void capture(VkQueue q, uint32_t image_index, int frame) {
 static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
     static PFN_vkQueuePresentKHR real;
     if (!real) real = (PFN_vkQueuePresentKHR)p_gdpa(g_dev, "vkQueuePresentKHR");
+    g_present_queue = q;
+    if (g_no_image && pi->swapchainCount == 1) {
+        if (pi->waitSemaphoreCount) only_sync(q, pi->waitSemaphoreCount, pi->pWaitSemaphores, VK_NULL_HANDLE, VK_NULL_HANDLE);
+        return VK_ERROR_OUT_OF_DATE_KHR;
+    }
     // A swapchain of the old window size is still presented and reported out of date afterwards:
     // the present has to run so that its wait semaphores are consumed (the engine reuses them).
     bool stale = false;

@@ -28,6 +28,16 @@ black bars. Without `--width` and `--height` the window gets the shape of the pi
 - The modes of `--upscale` are a part of this size: `fsr3-quality` at 3840x2160 draws the world at 2560x1440.
 - With the same size as the window nothing is copied, as before.
 
+### When the size of the window changes
+
+The engine looks at the size of the surface at the start of every frame and makes a new swapchain if it is another one. It acquires
+the image late in the frame (`0x2e651eb`), and any result but 0 is a failure for it, also `VK_SUBOPTIMAL_KHR`: it takes image 0,
+goes on, and makes a new swapchain ten frames later (`0x2e6528a`). The commands of that frame wait for the semaphore of the
+acquire, which a failed acquire never signals, so the `vkDeviceWaitIdle` before the new swapchain (`0x3d01a96`) never ended and
+the picture stood still. That could happen at every change of size, if it came in the middle of a frame, and with `--draw-size` it
+happened at the second Alt+Enter in the game (2026-12-25). Now `vulkan.c` signals the semaphore itself when an acquire
+fails, the present of that frame only waits for its own semaphores, and an image that is only not optimal is a good one.
+
 `loader/tests/draw_size_test.c` runs this code on the real driver with a hidden window, without the game: it draws a pattern
 and reads what is shown, with larger, smaller and other shapes, and counts what Vulkan's validation layer says (it needs the
 SDK's layer):
@@ -35,9 +45,14 @@ SDK's layer):
 ```powershell
 cmake --build build/loader --target draw_size_test
 .\build\loader\draw_size_test.exe
+.\build\loader\draw_size_test.exe --resize            # a window that is seen: 40 times Alt+Enter, minimize and restore,
+.\build\loader\draw_size_test.exe --resize 3840x2160  # with frames made as the engine makes them
 ```
 
-2026-12-25, RX 5700 XT: all right, no complaints. Not tried in the game yet.
+2026-12-25, RX 5700 XT, screen of 1920x1080 at 120 Hz: all right, no complaints. In the game, in Haven and in full screen,
+3840x2160 and 2560x1440 with `--upscale fsr3-quality` ran at 120 fps, the limit of the screen (median 8.3 ms, 99 % under 9.2 ms),
+with the HUD at its usual size and no game reports. At 2560x1440 six Alt+Enter each took about 0.09 s. Not tried: 4K in fights and
+other zones, the mouse in a menu, and other graphics cards.
 
 ## Playing the touch controls with a keyboard
 

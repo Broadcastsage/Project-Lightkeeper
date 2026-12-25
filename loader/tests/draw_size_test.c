@@ -152,6 +152,7 @@ static VkResult frame(VkExtent2D e, VkImage read, uint32_t want, VkExtent2D wind
         OK(VK(vkQueueWaitIdle)(queue));
         VK(vkFreeCommandBuffers)(dev, pool, 1u, &cb);
     }
+    OK(VK(vkQueueWaitIdle)(queue));  // a failed acquire signals the semaphore too
     VK(vkDestroySemaphore)(dev, got, NULL);
     VK(vkDestroySemaphore)(dev, drawn, NULL);
     return r;
@@ -198,8 +199,87 @@ static void at(float x, float y, float gx, float gy) {
     CHECK(fabsf(p.x - gx) < .01f && fabsf(p.y - gy) < .01f);
 }
 
-int main(void) {
+// --resize [WxH]: a window that is seen, drawn to as the engine does it (docs/window.md), while Alt+Enter comes again and
+// again: a new swapchain when the surface has another size at the start of a frame, or ten frames after an acquire that
+// failed; and after such an acquire the frame goes on with image 0, and waits for the semaphore of the acquire.
+static volatile LONG g_step, g_frames;
+static DWORD WINAPI keys(void *unused) {
+    for (int i = 0; i < 40; i++) {
+        if (i % 8 == 6) ShowWindowAsync(g_hwnd, SW_MINIMIZE);
+        else if (i % 8 == 7) ShowWindowAsync(g_hwnd, SW_RESTORE);
+        else PostMessageW(g_hwnd, WM_SYSKEYDOWN, VK_RETURN, 0x20000001);
+        LONG was = g_frames;
+        for (int t = 0; g_frames < was + 25; t++) {
+            if (t > 400) { printf("change %d: stopped at step %ld\n", i + 1, g_step); fflush(stdout); TerminateProcess(GetCurrentProcess(), 1); }
+            Sleep(10);
+        }
+        Sleep(i * 7 % 40);
+    }
+    printf("40 changes of the window: right, %d complaints\n", complaints);
+    fflush(stdout);
+    TerminateProcess(GetCurrentProcess(), complaints != 0);
+    return 0;
+}
+static int resize(const char *draw) {
+    CHECK(!draw || window_draw_size(draw));
+    CHECK(window_open(draw ? 0 : 1280, draw ? 0 : 720, true));
+    start();
+    VkExtent2D e = swapchain();
+    VkSemaphoreCreateInfo si = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+    VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, NULL, VK_FENCE_CREATE_SIGNALED_BIT };
+    VkSemaphore got[3], drawn[3];
+    VkFence done[3];
+    VkCommandBuffer cbs[3] = { 0 };
+    for (int i = 0; i < 3; i++) {
+        OK(VK(vkCreateSemaphore)(dev, &si, NULL, &got[i]));
+        OK(VK(vkCreateSemaphore)(dev, &si, NULL, &drawn[i]));
+        OK(VK(vkCreateFence)(dev, &fi, NULL, &done[i]));
+    }
+    CloseHandle(CreateThread(NULL, 0, keys, NULL, 0, NULL));
+    int skip = 0;
+    for (unsigned n = 0;; g_frames++) {
+        VkSurfaceCapabilitiesKHR caps;
+        OK(VK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)(pd, surface, &caps));
+        if (!caps.currentExtent.width) skip = 10, e = caps.currentExtent;  // minimized
+        if (skip > 1) { skip--; Sleep(8); continue; }
+        if (skip || caps.currentExtent.width != e.width || caps.currentExtent.height != e.height) {
+            skip = 0;
+            g_step = 1;
+            OK(VK(vkDeviceWaitIdle)(dev));
+            VK(vkDestroySwapchainKHR)(dev, sc, NULL);
+            sc = VK_NULL_HANDLE;
+            g_step = 2;
+            e = swapchain();
+        }
+        unsigned f = n++ % 3;
+        g_step = 3;
+        OK(VK(vkWaitForFences)(dev, 1u, &done[f], 1u, UINT64_MAX));
+        OK(VK(vkResetFences)(dev, 1u, &done[f]));
+        if (cbs[f]) VK(vkFreeCommandBuffers)(dev, pool, 1u, &cbs[f]);
+        Sleep(2);  // most of the frame is drawn before the acquire
+        uint32_t i = UINT32_MAX;
+        g_step = 4;
+        if (VK(vkAcquireNextImageKHR)(dev, sc, UINT64_MAX, got[f], (VkFence)VK_NULL_HANDLE, &i)) skip = 10, i = 0;
+        VkCommandBuffer cb = cbs[f] = begin();
+        change(cb, images[i], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        VkClearColorValue c = { { (float)(n % 120) / 120, .2f, .4f, 1 } };
+        VkImageSubresourceRange all = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        VK(vkCmdClearColorImage)(cb, images[i], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &c, 1u, &all);
+        change(cb, images[i], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+        OK(VK(vkEndCommandBuffer)(cb));
+        VkPipelineStageFlags at = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+        VkSubmitInfo sub = { VK_STRUCTURE_TYPE_SUBMIT_INFO, NULL, 1, &got[f], &at, 1, &cb, 1, &drawn[f] };
+        g_step = 5;
+        OK(VK(vkQueueSubmit)(queue, 1u, &sub, done[f]));
+        VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, NULL, 1, &drawn[f], 1, &sc, &i };
+        g_step = 6;
+        VK(vkQueuePresentKHR)(queue, &pi);
+    }
+}
+
+int main(int argc, char **argv) {
     g_log_level = LOG_WARN;
+    if (argc > 1 && !strcmp(argv[1], "--resize")) return resize(argc > 2 ? argv[2] : NULL);
     CHECK(!window_draw_size("4K") && !window_draw_size("1920x") && !window_draw_size("1920x1080p") && !window_draw_size("100x100") && !g_draw_w);
     at(5, 6, 5, 6);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
