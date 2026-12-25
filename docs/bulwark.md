@@ -59,17 +59,29 @@ when; the client turns it, lets it shoot and shows the hits, and reports nothing
 
 ## The effects
 
-| | From its text |
+All thirty towers do what their texts say, with what each star adds. The effects, from `TowerRichTextLinkData`:
+
+| | |
 |---|---|
-| Scorch | 50 Solar damage a second for each stack, up to 10 of them, for 6 seconds. Every fourth shot of a Muqam M25 on average |
-| Scorched Earth | 6 metres, 75 Solar damage every 2 seconds, 20 % slower, for 6 seconds. Grenades of a Hobak G16 with two stars and more |
-| the aura of a Can-Can A10 | the towers in 30 metres shoot in spite of Dark Fog; with more stars their damage grows |
-| Shielded, Dark Fog, Invisibility, Warping | what some enemies of a wave have (`monsterAffix`): they take less damage; towers near them do not shoot; towers do not aim at them; nothing hurts them for a moment after a hit |
+| Scorch | 50 Solar damage a second for each of up to 10 stacks |
+| Scorched Earth | on the ground, 6 metres: 75 Solar damage every 2 seconds, 20 % slower |
+| Bleed, Lacerate | 15 and 200 damage a second, and 15 % and 20 % more from everything |
+| Jolt | 200 Arc damage to 4 enemies in 10 metres |
+| Volatile | 300 Void damage around the enemy, every 2 seconds |
+| Slowdown | 35 % slower, twice at most |
+| Paralysis, Knockout | it stands still. Bosses and "Unstoppable" enemies do not feel the first one |
+| Gravitational Field | pulls those in 7 metres to its middle |
+| Shielded, Dark Fog, Invisibility, Warping | what some enemies of a wave have (`monsterAffix`): they take less damage; towers near them do not shoot; towers do not aim at them; nothing hurts them for a moment after a hit. Some towers take it from them, or have an aura against it |
 | Accelerated, Protector, Unstoppable, Growing, Breaker, Regeneration, Flying, Blink | what kinds of enemies can do (`monsterAbility`) |
 
-The range and the pace of a tower are the only things of this that the client has to know: `syncAttrDict` of the tower, `{targetRangeInc: metres,
+The client shows some of them when the enemy has the buff for it (`BuffInfo`, for tower defense): `BuffLite_syncBuffData` and `BuffLite_detailBuffData`.
+
+The range and the pace of a tower are the only things of a tower that the client has to know: `syncAttrDict`, `{targetRangeInc: metres,
 fireSpeedPct: 0.3}`. The signs over the places where the enemies come from show what is in the next round (`affixList`, `abilityList`, names of
 `TowerDefMonsterHintData`), and the client explains each one by itself when it comes for the first time.
+
+Not there: what a tower drops (Polymer, the runes of a Foxtrot M1, the slag of a Slag Launcher M33, the explosives of a Double-Clap Dance XF-14, the
+charms of a Nocturne XG-4), and what the last star of a Gungnir XR-0 adds.
 
 ## The shop ("Chip Decryption")
 
@@ -113,8 +125,7 @@ fragments (`overflowCnt`), but not before.
 
 ## Not there yet
 
-- What the other 27 towers do besides their usual shots. They can be built already.
 - The proficiency of a tower, and the end of a season, which takes all cards away.
 - Elemental shields of the enemies (`elementShieldIndex`), and Polymer to pick up.
-- That one sees the effects on an enemy or on the ground. So far only the numbers of the damage show them.
+- That one sees all effects: those on the ground, and those whose buff has no picture.
 - The stages for a fireteam, and "Evolution".

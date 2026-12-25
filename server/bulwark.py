@@ -335,11 +335,18 @@ class Bulwark:
         self.tokens -= cost
         self.deal()
         self.mine(shopGoldCnt=self.tokens, itemList=list(self.had), itemPerkList=list(self.fight.chips))
-        for one in self.towers.values():
-            self.at(one, [])  # its pace can be another one now
-            self.session.set_props(one.eid, {"syncAttrDict": self.fight.adjust(one)})
+        self.adjust()
 
     # ---- the towers ----
+    def adjust(self):
+        """Their range and their pace, when there is another chip or another aura."""
+        for one in self.towers.values():
+            now = self.fight.adjust(one)
+            if now != one.synced:
+                one.synced = now
+                self.at(one, [])
+                self.session.set_props(one.eid, {"syncAttrDict": now})
+
     def build(self, creator, number):
         cost = tower(number).get("uplevelCnt", {}).get("1")
         if creator not in self.creators or number not in self.offered() or cost is None or cost > self.gold or any(
@@ -349,12 +356,13 @@ class Bulwark:
         one = Tower(None, creator, number, place)
         eid = self.session.create_in_space("BaseTower", {
             "groupID": tower(number)["groupID"], "towerID": number, "ownerID": self.session.avatar_id.decode(), "targetIDList": [],
-            "beginAttackTime": 0.0, "creatTime": time.time(), "syncAttrDict": self.fight.adjust(one), "itemPerkList": [], "level": 1,
+            "beginAttackTime": 0.0, "creatTime": time.time(), "syncAttrDict": {}, "itemPerkList": [], "level": 1,
             "defaultYaw": math.radians(yaw), "alwaysAttackRPC": False, "hookEntityID": "", "rotation": [0.0, yaw, 0.0]}, place)
         one.eid, self.towers[eid] = eid, one
         self.session.set_props(creator, {"curTowerid": eid.decode()})
         self.pay(-cost)
         self.mine(towerCnt=len(self.towers))
+        self.adjust()
 
     def on(self, creator):
         """The tower that stands there."""
@@ -376,9 +384,10 @@ class Bulwark:
             self.session.set_props(creator, {"curTowerid": ""})
             self.session.remove_entity(one.eid)
             self.mine(towerCnt=len(self.towers))
+            self.adjust()
 
     def reach(self, one, enemy):
-        if enemy not in self.walking or enemy.immune or self.walking[enemy].affix == "invisibility":
+        if enemy not in self.walking or enemy.immune or not self.fight.seen(enemy):
             return False
         return math.dist((one.place[0], one.place[2]), (enemy.pos[0], enemy.pos[2])) < one.reach
 
@@ -395,6 +404,8 @@ class Bulwark:
             how = one.data["targetSelectMethod"]
             others.sort(key=(lambda enemy: -self.session.monsters[enemy.eid]) if how == "HpHigh" else
                         lambda enemy: math.dist(enemy.pos, one.place) * (-1 if how == "Far" else 1))
+            if how == "Buff":  # who is shielded, or not marked yet
+                others.sort(key=lambda enemy: self.fight.last(one, self.walking[enemy]))
             kept += others[:many - len(kept)]
         if kept != one.targets:
             self.at(one, kept)
@@ -409,15 +420,7 @@ class Bulwark:
     def fire(self, one, now):
         while one.targets and now >= one.began + one.when(one.shot) + one.data["fireAnimTime"] / one.pace:
             one.shot += 1
-            hit, blast = one.damage
-            for target in list(one.targets):
-                near, wide = target.pos, one.bullet.get("expBulletExplosionRadius", 0.0)
-                if one.bullet.get("targetType") == "Scene":  # the client does not know where such a shot goes
-                    self.session.entity_call("ExplodeOnPos", list(near), math.dist(near, one.place) / one.bullet["bulletSpeed"], eid=one.eid)
-                around = [enemy for enemy in self.walking if blast and math.dist(enemy.pos, near) < wide]
-                for enemy in {target, *around}:
-                    self.fight.hit(one, enemy, hit if enemy is target else 0.0, blast if enemy in around else 0.0)
-                self.fight.landed(one, near, now)
+            self.fight.shoot(one, now)
 
     def damage(self, most):
         """The page with the damage: of the player [name, character, damage], and of the towers [number, group, tower, level, damage]."""
