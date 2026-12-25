@@ -506,10 +506,15 @@ class Combat:
 
     def revive(self):
         """The player has tapped the screen: back on his feet."""
-        if self.dead:
+        if self.dead and not self.session.strikes.over:
             position, yaw = self.back
             self.session.teleport(position, yaw)
             self.stand_up(yaw)
+
+    def wake(self):
+        """He leaves the place dead."""
+        if self.dead:
+            self.stand_up(0.0)
 
     def stand_up(self, yaw):
         self.hurt = time.monotonic() + SAFE
