@@ -19,6 +19,7 @@ import combat
 import enemies
 import gate  # the module that imports this one: used only when a session runs
 import missions
+import nine
 import strikes
 import unsheathed
 from missions import some
@@ -188,7 +189,7 @@ MISSIONS = {M1: STORY, M2: unsheathed.STORY}
 def story_of(dungeon):
     """The course of a mission: one that is written down here, or one that is made from its level script (missions.plan). Of a strike that is
     written down strikes.py takes care."""
-    return MISSIONS.get(dungeon) or ([] if dungeon in strikes.COURSES else missions.plan(dungeon))
+    return MISSIONS.get(dungeon) or ([] if dungeon in strikes.COURSES else missions.plan(dungeon) or nine.plan(dungeon))
 
 
 def begin(dungeon):
@@ -385,6 +386,9 @@ class Prologue:
     def finish(self):
         if not self.beginner:
             self.log(f"mission {self.mission}: won")
+            if self.nine.tower:
+                self.nine.cleared()
+                return
             if self.strikes.gameplay:
                 self.strikes.won()
                 return
@@ -820,6 +824,7 @@ class Prologue:
             return
         self.way = math.inf, 0.0, self.way[2]
         if enemy:
+            amount *= self.nine.stronger(monster, enemy, weak, how)
             self.strikes.dealt(enemy, min(hp, amount))
             if not self.beginner:
                 self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)
@@ -841,6 +846,7 @@ class Prologue:
             if not self.beginner and enemy:
                 self.more_ammo(1)
                 self.strikes.kills += 1
+                self.nine.killed(enemy)
                 self.race.killed()
                 self.rewards.leave(enemy.prefab_id, self.places[monster])
             if enemy and enemy.bursts:

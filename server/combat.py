@@ -237,7 +237,8 @@ class Combat:
     def scene(self):
         """CombatSceneData, how hard this place is; the client asks for it too (combatSceneId of each enemy)."""
         dungeon = table("DungeonData").get(str(self.session.dungeon), {}) if self.session.dungeon else {}
-        return self.session.strikes.scene or dungeon.get("combatSceneId") or SCENES.get(self.session.spaceno // 100, "default")
+        return self.session.strikes.scene or self.session.nine.scene or dungeon.get("combatSceneId") or SCENES.get(
+            self.session.spaceno // 100, "default")
 
     @property
     def level(self):
@@ -438,7 +439,8 @@ class Combat:
         now = time.monotonic()
         if self.dead or now < self.hurt:
             return
-        self.hurt, damage = now, damage * self.session.abilities.guard * (self.toughness(enemy) * self.session.cordon.harder()[1] if enemy else 1.0)
+        harder = self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder if enemy else 1.0
+        self.hurt, damage = now, damage * self.session.abilities.guard * harder
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.session.strikes.counts[TAKEN] += caught + min(self.life["hp"], left * HEALTH_RATE)
@@ -490,6 +492,7 @@ class Combat:
         self.bullets.clear()
         self.session.abilities.leave()
         self.session.strikes.drop()
+        self.session.nine.died()
         self.session.fishing.put_away()
         self.session.sparrow.send_away()
         # DieActionInfoKey: without type, dir, zone and elementType DeadState fails. The client loads the surroundings
