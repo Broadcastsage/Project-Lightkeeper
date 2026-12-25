@@ -24,7 +24,7 @@ static void usage(void) {
             "drloader --lib-dir <dir> --data-root <dir> [--dump-root <dir>] [--apk base.apk] [--strict] [--trace-fs]\n"
             "         [--log-level 0-4] [--no-init] [--no-run] [--run-seconds N (0 = until closed)]\n"
             "         [--width W] [--height H] [--fullscreen] [--touch-keys | --mouse] [--perf] [--walk FROM,TO] [--no-prefetch]\n"
-            "         [--upscale MODE] [--sharpen] [--render-option NAME=VALUE (repeatable)] [--dump-frame SEC] [lib.so ...]\n"
+            "         [--upscale MODE] [--upscale-next MODE (repeatable)] [--sharpen] [--render-option NAME=VALUE (repeatable)] [--dump-frame SEC] [lib.so ...]\n"
             "  default libraries: libNgSocialNet.so libGame.so (dependencies first)\n");
 }
 
@@ -58,6 +58,12 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--upscale")) {
             if (++i >= argc || !render_upscale_add(argv[i])) {
                 fprintf(stderr, "--upscale: unknown mode \"%s\"; the modes are %s\n", i < argc ? argv[i] : "", render_upscale_modes());
+                return 2;
+            }
+        }
+        else if (!strcmp(argv[i], "--upscale-next")) {
+            if (++i >= argc || !render_upscale_next(argv[i])) {
+                fprintf(stderr, "--upscale-next: expected a mode of --upscale or none, fsr3-* only right after fsr3-*, not \"%s\"\n", i < argc ? argv[i] : "");
                 return 2;
             }
         }

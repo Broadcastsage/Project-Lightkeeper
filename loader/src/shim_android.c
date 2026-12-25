@@ -110,7 +110,7 @@ static SYSV int sh_ALooper_removeFd(alooper *l, int fd) {
 }
 static SYSV int sh_ALooper_pollOnce(int timeout_ms, int *out_fd, int *out_events, void **out_data) {
     alooper *l = t_looper;
-    if (g_render_options && l) render_options_tick();
+    if (g_render_options && l) render_options_tick(false);
     ULONGLONG deadline = GetTickCount64() + (timeout_ms < 0 ? 0 : (ULONGLONG)timeout_ms);
     for (;;) {
         if (l) {
@@ -131,6 +131,7 @@ static SYSV int sh_ALooper_pollOnce(int timeout_ms, int *out_fd, int *out_events
             }
         }
         if (timeout_ms >= 0 && GetTickCount64() >= deadline) return -3;  // ALOOPER_POLL_TIMEOUT
+        if (g_render_options && l) render_options_tick(true);
         Sleep(1);
     }
 }

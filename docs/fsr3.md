@@ -1,7 +1,7 @@
 # FSR 3.1 (AMD) as an upscaler
 
-State: `--upscale fsr3-quality` (off by default) works in the game, one run of 132 s. In that scene it **does not save GPU load**
-(below). `fsr3-balanced` and `fsr3-performance` are only tested with a scene of our own. Upscaling only; frame generation is not included.
+State: `--upscale fsr3-*` (off by default) works in the game: `fsr3-quality` in two runs, the other three for 11 seconds each in one run.
+`fsr3-quality` **does not save GPU load** (below), and `fsr3-native` costs more than the normal picture. Upscaling only; frame generation is not included.
 Why FSR 3.1 and what the engine offers: `docs/upscaling.md`.
 
 ## What is here
@@ -92,8 +92,9 @@ only moving objects write. So everything FSR 3.1 needs can be found from these t
 | Mode | Scale | At 1920x1080 | Tested in the game |
 |---|---|---|---|
 | `fsr3-quality` | 0.6667 | 1280x720 | yes, one run |
-| `fsr3-balanced` | 0.6 | 1152x648 | no |
-| `fsr3-performance` | 0.5 | 960x540 | no |
+| `fsr3-balanced` | 0.6 | 1152x648 | yes, 11 s |
+| `fsr3-performance` | 0.5 | 960x540, see below | yes, 11 s |
+| `fsr3-native` | 1 | 1920x1080 | yes, 11 s |
 
 A mode sets `EnableTSAA`, `EnableTemporalUpsampling` and `EnableVBuffer` on, `EnableSMAA` and `EnableSGSR` off, `JitterOffset` 0.25 and
 `TAASamples` 16X, so the engine makes everything for its temporal scaler. Then, per frame:
@@ -103,6 +104,10 @@ A mode sets `EnableTSAA`, `EnableTemporalUpsampling` and `EnableVBuffer` on, `En
 3. When its pass ends, `fsr3_inputs.comp` joins the vectors of the camera and of objects, and makes depth with near = 1 from the distance.
 4. FSR 3.1 runs, into an image of our own, which is copied to the pass's target. The HUD is drawn later, at full size, as before.
 5. What the engine had bound for compute is bound again.
+
+With `fsr3-performance` the output is not 1920x1080 but 1632x918, which the engine then enlarges, so it is softer than it could be: for its
+temporal scaler the engine makes a target of at most 1.7 times the world's size (`0x4da4e26`). Seen in the game too. At 0.6 and above the limit
+does not count. It is a constant in the game's code, so it stays as it is.
 
 `--sharpen` adds RCAS at 0.5. The history is dropped at the start, after half a second without a frame, and when the camera jumps
 more than 10 units.
@@ -115,14 +120,69 @@ later. In the run with the game all of them were right.
 
 - One frame (sizes, an image or constants that are not as expected): the engine's own scaler draws it.
 - From the start or for good: `EnableTSAA`, `EnableTemporalUpsampling` and `EnableVBuffer` go off, `EnableSMAA` and `EnableSGSR` on, and FSR 1 scales
-  from the same size (`docs/upscaling.md`). The log says `fsr3: ...; going over to FSR 1`. The reasons: the GPU lacks the storage
+  from the same size (`docs/upscaling.md`). The log says `render options: FSR 1 in the place of FSR 3.1 (...)`. `fsr3-native` goes back to the normal picture instead: the same options with
+  the values the game had (SMAA on, SGSR off). It happens on the game's main thread. Before, that thread looked only when some input
+  came, so the fall-back waited for a key or a touch. With a failure forced in a test build, FSR 1 was on 21 ms later, without input. The reasons: the GPU lacks the storage
   formats, FSR 3.1 cannot be made or reports an error, the engine's scaler does not fit for 600 frames, the constants change after
   being read 5 times, or the loader was built without a C++ compiler.
 - Not noticed: a client whose temporal scaler has other names. Then the engine's own scaler stays.
 
+### `fsr3-native`: only smooth edges
+
+The world is drawn at the full size, and FSR 3.1 takes the place of SMAA. It costs more than the normal picture and saves nothing. AMD asks for
+8 jitter positions times the square of the scale, so this mode sets `TAASamples` 8X; 16 positions measured the same.
+
+Does the engine run its temporal scaler when nothing is scaled? Yes, by its code (client 1.3.61482375) and in the game, where FSR 3.1 ran from 1920x1080 to 1920x1080:
+
+- `0x2e6bcf0` says whether the upsampling is on: the option at `+0` off and `EnableTemporalUpsampling` on. The scale is not looked at.
+- `0x4da4dc0` builds the pass. It notes whether `ScreenScale` is below 1, but with the upsampling on it takes the same path without asking for
+  that. The target then has the size of the window. The pass itself (`0x4d82990`) does not read that note.
+- `0x4d7647d` turns the pass on with `0x2e6bd00`, which reads `EnableTSAA` and others, not the scale.
+- `0x2e6b980` makes the jitter. With the upsampling on it is a Halton series of `TAASamples` positions, whatever the scale.
+
+If the pass does not come after all, the log lacks `fsr3: FSR 3.1 in the place of the engine's scaler`, and the picture has no smooth edges, because
+SMAA is off.
+
+Measured with our scene as above, RX 5700 XT, 1920x1080. SMAA was not measured, as it is not in the repository: it works on a picture with one
+sample per pixel, so expect it between the first two rows.
+
+| Picture | Still | Camera moves | Only objects move | GPU time |
+|---|---|---|---|---|
+| 1 sample per pixel | 30.4 | 30.3 | 30.3 | - |
+| 4 samples per pixel | 37.4 | 37.3 | 37.4 | - |
+| `fsr3-native` | **37.9** | 32.4 | 36.2 | 1.41 ms |
+| `fsr3-native`, sharpening 0.5 | 36.5 | 32.4 | 35.9 | 1.48 ms |
+| `fsr3-quality`, for comparison | 32.5 | 28.9 | 30.8 | 0.89 ms |
+
+Still, it is as good as 4 samples per pixel; while the camera moves it is softer. 1.41 ms is 17 % of a frame at 120 fps.
+
+### All modes in one run
+
+2026-12-25, Haven, 1920x1080, RX 5700 XT, screen of 120 Hz, 11 s per mode. GPU load of the game (3D engine), average of 2 to 5 readings of one second:
+
+| Mode | World to output | Standing | Running | Place |
+|---|---|---|---|---|
+| `fsr3-native` | 1920x1080 to 1920x1080 | 41 % | 40 % | A |
+| `fsr3-quality` | 1280x720 to 1920x1080 | 26 % | 27 % | B |
+| `fsr3-balanced` | 1152x648 to 1920x1080 | 24 % | 24 % | C |
+| `fsr3-performance` | 960x540 to 1632x918 | 22 % | 22 % | D |
+| `fsr1-performance` | 960x540 to 1920x1080 | 17 % | 17 % | E |
+| `fsr1-balanced` | 1152x648 to 1920x1080 | 19 % | 19 % | E |
+| `sgsr-balanced` | 1152x648 to 1920x1080 | 18 % | 17 % | E |
+| `sgsr-performance` | 960x540 to 1920x1080 | 15 % | 15 % | E |
+| normal | 1920x1080 | 28 % | 28 % | E |
+
+- All ran at 120 fps, the limit of the screen, apart from one frame of about 0.65 s when a picture was saved. The HUD kept the full size.
+- The character did not come back to the same place, so only the rows with the same letter compare exactly. At place A the normal picture took
+  about 25 % in an earlier run, so `fsr3-native` costs about 16 points more.
+- At place E, FSR 1 has clean but soft edges, and at 0.5 it loses fine detail. SGSR is crisper, with visible steps on slanted edges, more so
+  at 0.5. The normal picture has more detail than all four. The FSR 3.1 modes were not compared with it at the same place.
+- `fsr1-performance` was reached through the forced fall-back. SGSR and FSR 1 were in one run thanks to a test build that keeps both shaders.
+- Not measured: ghosting in fast movement, fights, other places, other graphics cards.
+
 ### Tested without the game
 
-- `frame_dump_test` with `FSR3=1`: our scene through all of it, at the three sizes, no complaint of the validation layer. With `FSR3=late`
+- `frame_dump_test` with `FSR3=1`: our scene through all of it, at the four sizes, and with the size changing while it runs, no complaint of the validation layer. With `FSR3=late`
   the constants change after the draw, and it goes over to FSR 1. `render_options_test` checks the options of both ways.
 - `REPLAY=FILE`: the frames saved from the game, back and forth, 40 frames, so that the history fills. Edges and fine detail are cleaner than
   with the engine's scaler, and less jagged than with FSR 1 on the same frames. Those frames have no SMAA, so this is worse for FSR 1

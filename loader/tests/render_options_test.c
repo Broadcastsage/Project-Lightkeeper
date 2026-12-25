@@ -62,8 +62,14 @@ int main(void) {
     CHECK(render_upscale_add("sgsr-quality") && !g_fsr1 && !g_fsr3);
     CHECK(strstr(render_upscale_modes(), "fsr3-quality") && render_upscale_add("fsr3-performance") && g_fsr3 && g_fsr1 && !strcmp(g_opts[0].value, "0.5") && !strcmp(g_opts[1].value, "False"));
     CHECK(g_nopts == 8 && !strcmp(g_opts[2].name, "EnableTSAA") && !strcmp(g_opts[2].value, "True") && !strcmp(g_opts[3].name, "EnableSMAA") && !strcmp(g_opts[3].value, "False"));
+    CHECK(strstr(render_upscale_modes(), "fsr3-native") && render_upscale_add("fsr3-native") && g_fsr3 && g_native && !strcmp(g_opts[0].value, "1") && g_nopts == 8);
+    for (int i = 0; i < 8; i++) if (!strcmp(g_opts[i].name, "TAASamples")) CHECK(!strcmp(g_opts[i].value, "8X"));
+    // changes while the game runs
+    CHECK(!render_upscale_next("fsr9") && render_upscale_next("fsr3-balanced") && render_upscale_next("none") && !render_upscale_next("fsr3-quality") && render_upscale_next("fsr1-balanced"));
+    CHECK(!strcmp(g_opts[0].value, "1"));
+    g_nchanges = 0;
     g_nopts = 2;
-    CHECK(render_upscale_add("sgsr-quality") && !g_fsr1 && !g_fsr3 && g_nopts == 2);
+    CHECK(render_upscale_add("sgsr-quality") && !render_upscale_next("fsr3-quality") && !g_native && !g_fsr1 && !g_fsr3 && g_nopts == 2);
     CHECK(render_option_add("EnableTemporalUpsampling=on") && !strcmp(g_opts[2].value, "True"));
     CHECK(render_option_add("EnableMergeAMDFSRSharpen=on") && render_option_add("EnableAMDFSREASU=on") && g_nopts == 5);
 
@@ -99,16 +105,16 @@ int main(void) {
         prop_list[i] = props[i];
     }
     cls[CLASS_COUNT] = 4; put(cls + CLASS_PROPS, prop_list);
-    render_options_tick();
+    render_options_tick(false);
     CHECK(!sets);                                                                   // no picture yet
     render_options_frame();
-    render_options_tick();
+    render_options_tick(false);
     CHECK(!sets);                                                                   // no engine yet
     *evar = engine; *cvar = cls;
     script_sets(1, "1.0"); script_sets(0, "False");
     sets = 0;
     Sleep(5100);
-    render_options_tick();
+    render_options_tick(false);
     CHECK(sets == 4);
     CHECK(said("ScreenScale = 0.6667 accepted (float, was 1, now 0.6667)") && said("EnableSGSR = True accepted (bool, was 0, now 1)"));
     CHECK(said("EnableMergeAMDFSRSharpen = True accepted") && said("no option \"EnableAMDFSREASU\""));
@@ -119,16 +125,34 @@ int main(void) {
     script_sets(0, "False"); engine[ENGINE_OPTIONS + 0x134] = 0; best[0] = -1;
     int had = sets;
     failure = "test";
-    render_options_tick();
+    render_options_tick(false);
     CHECK(sets == had + 2 && engine[ENGINE_OPTIONS + 0x134] == 1 && engine[ENGINE_OPTIONS + 0x25a] == 0 && said("FSR 1 in the place of FSR 3.1 (test)"));
-    render_options_tick();
+    render_options_tick(false);
     CHECK(sets == had + 2);
+    sets = 6;
+
+    // the same without scaling: the normal picture
+    script_sets(3, "False"); best[0] = best[3] = -1;
+    CHECK(render_upscale_add("fsr3-native") && render_upscale_next("none"));
+    change_mode("fsr3-native", engine, cls);
+    CHECK(said("fsr3-native is left out"));
+    failure = NULL;
+    change_mode("fsr3-native", engine, cls);
+    CHECK(*(float *)(engine + ENGINE_OPTIONS + 0x14) == 1 && engine[ENGINE_OPTIONS + 0x134] == 0 && engine[ENGINE_OPTIONS + 0x25a] == 1 && g_fsr3);
+    render_options_tick(true);
+    CHECK(!said("now none"));  // not asked for yet
+    render_upscale_change();
+    render_options_tick(true);  // while the looper waits, without input
+    CHECK(said("now none") && !g_fsr3 && engine[ENGINE_OPTIONS + 0x134] == 0 && engine[ENGINE_OPTIONS + 0x25a] == 0);
+    g_nchanges = 0;
+    change_mode("sgsr-quality", engine, cls);
+    CHECK(*(float *)(engine + ENGINE_OPTIONS + 0x14) == 0.6667f && engine[ENGINE_OPTIONS + 0x134] == 1);
     sets = 6;
 
     // something stronger than ours is noticed
     *(float *)(engine + ENGINE_OPTIONS + 0x14) = 1;
     Sleep(5100);
-    render_options_tick();
+    render_options_tick(false);
     CHECK(sets == 6 && said("the game changed ScreenScale"));
     // and an engine that does not take the value
     deaf = true; engine[ENGINE_OPTIONS + 0x134] = 0;

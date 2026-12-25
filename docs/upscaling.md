@@ -15,18 +15,25 @@ FSR 1 in the place of the SGSR shader. The `fsr3-*` modes put AMD's FSR 3.1 in t
 | Mode | `ScreenScale` | At 1920x1080 | Tried with the game |
 |---|---|---|---|
 | `sgsr-quality` | 0.6667 | 1280x720 | yes, with the same two values given through `--render-option` |
-| `sgsr-balanced` | 0.6 | 1152x648 | no |
-| `sgsr-performance` | 0.5 | 960x540 | no |
+| `sgsr-balanced` | 0.6 | 1152x648 | yes, 11 s |
+| `sgsr-performance` | 0.5 | 960x540 | yes, 11 s |
 | `fsr1-quality` | 0.6667 | 1280x720 | yes, one run |
-| `fsr1-balanced`, `fsr1-performance` | 0.6, 0.5 | 1152x648, 960x540 | no |
-| `fsr3-quality` | 0.6667 | 1280x720 | yes, one run: `docs/fsr3.md` |
-| `fsr3-balanced`, `fsr3-performance` | 0.6, 0.5 | 1152x648, 960x540 | no |
+| `fsr1-balanced`, `fsr1-performance` | 0.6, 0.5 | 1152x648, 960x540 | yes, 11 s each |
+| `fsr3-quality` | 0.6667 | 1280x720 | yes, two runs: `docs/fsr3.md` |
+| `fsr3-balanced`, `fsr3-performance` | 0.6, 0.5 | 1152x648, 960x540 | yes, 11 s each |
+| `fsr3-native` | 1 | 1920x1080: smooth edges only, costs more than normal | yes, 11 s: `docs/fsr3.md` |
 
 `--sharpen` adds RCAS, the sharpening half of FSR 1, to the `fsr1-*` modes, and FSR 3.1's own to the `fsr3-*` ones. With FSR 1 it costs about five times more (below), so it
 is off by default, and it has not been tried with the game. If the engine's shader is not the expected one, SGSR stays and the log says so.
 
 `--render-option NAME=VALUE` (repeatable) sets any plain option of the engine's `RenderOptions`: a number, or `on`/`off`.
 `NAME=?` only writes the value to the log, also when it changes. It is for tests. If a name is given twice, also through `--upscale`, the later one counts.
+
+The GPU load of all modes, from one run, is in `docs/fsr3.md` ("All modes in one run").
+
+`--upscale-next MODE` (repeatable) is for tests: each window message `WM_APP+65` goes on to the next of these modes, to compare several in one
+run; `none` is the normal picture. The `fsr3-*` modes must come first, because FSR 3.1 follows what the game makes from
+the start. SGSR and FSR 1 cannot be in the same run: the shader is replaced when it is made.
 
 **State on 2026-12-25: tried with the game, five runs in Haven (below).** The options are accepted and stay, and the
 internal size really changes. SGSR and our FSR 1 both work: FSR 1 has the cleaner edges, SGSR looks crisper and costs a bit

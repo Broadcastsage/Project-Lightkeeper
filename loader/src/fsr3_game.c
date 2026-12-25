@@ -12,7 +12,7 @@ static const char *volatile g_failure;
 const char *fsr3_game_failure(void) { return g_failure; }
 void fsr3_game_fail(const char *why) {
     if (g_failure) return;
-    LOGW("fsr3: %s; going over to FSR 1", why);
+    LOGW("fsr3: %s; it is not used any more", why);
     g_fsr3 = false;
     g_failure = why;
 }
