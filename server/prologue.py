@@ -392,8 +392,8 @@ class Prologue:
 
     def go_out(self):
         """The player leaves the mission, at the end or by the door on the right of the screen."""
-        to = table("DungeonData")[str(self.mission)]["exitPosition"]
-        self.enter_space(to[0], to[1][:3], to[1][3])
+        space, (*place, yaw) = table("DungeonData")[str(self.mission)].get("exitPosition") or (100101, (*gate.SPAWN, 0.0))  # else to Haven
+        self.enter_space(space, place, yaw)
 
     def leave_prologue(self):
         """The mission is over: the player logs in again and gets the role screen. The client does it by itself when
