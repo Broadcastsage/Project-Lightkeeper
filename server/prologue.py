@@ -788,6 +788,8 @@ class Prologue:
                     monster = hit[KEY_TARGET_ID].encode()
                     if self.legacy.hit(monster, data.get(KEY_ID) in self.abilities.spells):
                         pass
+                    elif self.trove.quests.hit(monster):
+                        pass
                     elif self.beginner:  # there the sword and the fist are a strike
                         if data.get(KEY_ID) not in self.abilities.spells:
                             self.shoot(monster, hit, grenade)

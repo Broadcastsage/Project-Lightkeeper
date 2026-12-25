@@ -1,6 +1,6 @@
 # Shifting Gates
 
-`server/trove.py`. Activities > Season, 7000103 (and 7000101 for high ranks), dungeon 490101. In the client it is "Trove", `gameplayType` 20.
+`server/trove.py`, with the quests in `contracts.py` and the detectors in `detectors.py`. Activities > Season, 7000103 (and 7000101 for high ranks), dungeon 490101. In the client it is "Trove", `gameplayType` 20.
 
 Six fireteams of three collect Data for eight minutes. **Here is one player and nobody else**, so he plays against the clock.
 
@@ -13,6 +13,26 @@ Six fireteams of three collect Data for eight minutes. **Here is one player and 
 5. When he dies he loses up to 25 pieces, which lie there for 30 seconds.
 6. In the last 90 seconds everything leaves twice as much, and he can carry 200.
 7. When the time is over what he still carries does not count. He is on top of the tower, the page with the result comes, and there is a chest.
+
+## Quests
+
+A beacon stands on the right and on the left side of the sector. Whoever starts one has to
+
+- shoot three spheres in the air (8 pieces of Data), or
+- find a chest nearby (5), or
+- hold a point (8). Now and then a few enemies come.
+
+Then there is another one on the same side. In the last four minutes there is a golden one as well: five spheres (20), or two points (10 each).
+
+The names in the level scripts say this: where each thing is, "掉落块8" what lies there afterwards, "10%干扰怪" how often enemies come, and "右1" to
+"右4" and "左1" to "左4" in which order they go on.
+
+## Detectors
+
+There is one in the middle of each sector. Whoever holds the point under it makes it work for 75 seconds, and it throws out Data every five. Enemies
+come three times. Ten seconds before the end the client says that it will soon shut down, and a minute later there is one again.
+
+The level script `S2_Trove_play` has the 75 and the 5 seconds, how far the Data flies (6 to 12 metres) and all places.
 
 ## Where it comes from
 
@@ -28,8 +48,10 @@ There is no recording of a match.
 | how many come, how many at the same time, when a group is there again, which race is in which sector | ours |
 | High-Value Targets: who and where | `S2_Trove_monster`. One at a time, a minute between two, and 20 pieces are ours |
 | which gate of the tower leads where | ours |
+| quests: seconds to hold a point, until the next one, and when the golden ones begin; that one hit is enough for a sphere | ours |
+| detectors: when they are there, seconds to hold the point, two pieces at a time, and the enemies | ours |
 
-`S2_Trove_monster` and the contracts (`S2_Trove_area_1` to `3`) are in no list of the client's tables, so the server names them itself for
+`S2_Trove_monster` and the quests (`S2_Trove_area_1` to `3`) are in no list of the client's tables, so the server names them itself for
 `DRGATE_LEVELS` (`tools/gamedata.py`). Whoever made the files before needs them once more: without them the activity does not open.
 
 ## What the client wants
@@ -39,10 +61,13 @@ There is no recording of a match.
 | `matchData.avatarData` | `troveRank`, or the loading screen stops for good. `gameplayEvent`: a number of `TroveGameplayEventData`. Without it the film never ends for the client, and the page with the result cannot be closed |
 | `TroveDataEntity.startTime`, `endTime`, `doubleTime` | the clock; until when everything counts twice |
 | `TroveDataEntity.troveScore` | `{camp: {campID, teamScore, preScore, ranking, blueprints}}`. `preScore` is what he carries |
-| `TroveDataEntity.showIcons` | what the map shows: keys of `Ets2Data/TroveMapIconData` |
+| `TroveDataEntity.showIcons`, `hideIcons` | what the map shows, by the keys of `Ets2Data/TroveMapIconData`. Gates and terminals need nothing, and `hideIcons` takes one away. `showIcons` (`{key: 1}`) is for what comes and goes, the quests and the detectors: with a gate or a terminal in it the client fails, and shows none of the others either |
 | `Trove_areaFlag` of the player | 1 Arcology, 2 Ice Field, 3 Aeronautic Campus: opens the list on the left |
 | `camp` of the player | 101, the first of `ActivityRuleData.teamCamp`. After the match it is 2 again |
 | buff 1718 | its stacks are the Data that he carries |
+| `OccupyPointPVE` | `statusCode` (`UConst.OccupyStatus`), `entityIDList` with the player, and `CProgress_point`, `_rate` (per second) and `_refreshTime`: the client counts on by itself |
+| `Destructible` (a sphere) | `Status_state` 0 is its look, an effect. It needs a `charid`, also an empty one (`s3127`), or the client cannot make it |
+| `TroveDataEntity.activeMiners` | `{key: {entityKey, startTime, endTime}}`: the clock on the left. `nextDropTime` of the `TroveMiner`: it opens |
 | `SpaceDrop.PickSceneDrops([ids])` | he has walked over Data (other things on the ground come with `PickDrops`). The answer is `PickSceneDropSuccess(id)` |
 | `Interact.OnInteractEnd(1015)` | he has used a terminal |
 | `Dungeon.Succeed` | `campRanking`, and 4009 in `avatarInfo`: the Data that he has stored |
@@ -53,7 +78,8 @@ own at the end of its turning; the card with the event comes all the same.
 ## Not there yet
 
 - The other fireteams, and so the ranking: he is always first, and has no rank of a season.
-- Contracts, detectors and drills.
+- On the big map only the gates are to be seen, although the list on the left knows the detector.
+- The shield that a golden quest gives, and the walls around a detector.
 - The Shifting Shrines with their Prime Anomaly, and the Data Nucleus.
 - The events: Counterattack, Restricted Submission, Plasma Trap and the others.
 - Light Cones, weekly challenges, Translation Credits, and the better rewards for more Data (`trove_lv_1` and so on).
