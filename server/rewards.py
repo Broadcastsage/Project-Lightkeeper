@@ -30,6 +30,7 @@ WALLET = "glimmer", "primaryCurrency", "secondaryCurrency"  # UConst.ItemClass.C
 TEAM_XP = "teamLevelExp"
 TRAINING = "trainingScore"  # New Light XP, for the Handbook
 REPUTATION = "bountyExp"  # for the bounties
+SEASON_XP = "seasonExpS4"
 ROD = "fishRod"
 WEAPON, ARTIFACT, MOD = 30, 70, 100  # bags with records: the name in the database, the property, UConst.SendItemType
 RECORDS = {WEAPON: ("weapons", "weaponData", "bagWeapon", 2),
@@ -250,7 +251,7 @@ def make_up(had, cost):
 def fits(item):
     """Whether there is a place for this item (Rewards.give)."""
     cls, bag, _ = items().get(item, (None, None, 0))
-    return bool(cls in (*WALLET, *WARDROBE, *DUEL, ORNAMENT, TEAM_XP, TRAINING, ROD) or bag in BAGS or bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
+    return bool(cls in (*WALLET, *WARDROBE, *DUEL, ORNAMENT, TEAM_XP, TRAINING, SEASON_XP, ROD) or bag in BAGS or bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
 
 
 def numbers(d):
@@ -354,6 +355,9 @@ class Rewards:
                     shown[BAG_OTHER][item] += number
                 elif cls == TRAINING:
                     session.handbook.learn(number)
+                    shown[BAG_OTHER][item] += number
+                elif cls == SEASON_XP:
+                    session.season.learn(number)
                     shown[BAG_OTHER][item] += number
                 elif cls == REPUTATION:
                     session.bounties.learn(number)
@@ -614,6 +618,9 @@ class Rewards:
         level, xp = avatar.get("teamLevel", 1), avatar.get("teamExp", 0) + number
         while level + 1 in team_levels() and xp >= team_levels()[level]["exp"]:
             level, xp = level + 1, xp - team_levels()[level]["exp"]
+        if level + 1 not in team_levels():
+            xp, more = 0, xp
+            self.session.season.learn(more)
         more = level > avatar.get("teamLevel", 1)
         avatar.update(teamLevel=level, teamExp=xp)
         avatar.setdefault("pub_info", {})["teamLevel"] = level  # for the character list

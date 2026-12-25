@@ -639,7 +639,8 @@ class Strikes:
         self.treasure()
         session.entity_call("Dungeon.Succeed", result, eid=player)
         session.bounties.won(rules(self.gameplay))
-        session.handbook.check()
+        session.handbook.receive(self.found)
+        session.season.won(self.gameplay, seconds)
         session.quests.won_strike(self.gameplay)
         self.state(0, IDLE)  # so that he can play it again from there
         self.course, self.events = None, []
