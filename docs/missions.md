@@ -42,7 +42,7 @@ down by hand, from recordings ([prologue.md](prologue.md), [unsheathed.md](unshe
    the original had a lift, a gate or a launch pad. The pads and the gates of the Vex are in the level script, with the place where
    they lead (`ways()`): the server puts them there, and they are goals on the way (`stretch()`). The client throws the player by
    itself; at a gate it asks the server (`OnEnterGate`). We put all of them there from the start; when the live server did is not
-   known. Where there is neither, the player is taken to the next point (`take`): lifts and moving platforms are still missing.
+   known. Where there is neither, nor a lift (below), the player is taken to the next point (`take`).
 7. **Rides.** Where the map allows it (`SpaceData.enableCallVehicle`), he can call his Sparrow. In "The Chase" he cannot, and gets one.
 8. **Areas** (`shut()`). Only those that are there from the start (`isStartEntity`) are on, and none that the way leads into: we do not
    know when the live server turned the others on and off.
@@ -65,6 +65,30 @@ happened and where):
   back where he stood last (`comeback`), does not have to get to what is within 60 m of that place, and the enemies there come to him
   (`go_around`). The client says when he takes off and lands (`Behavior.OnLandedChanged`).
 - How deep a fall may be is worked out for each stretch of the way, from what is around it (`floor`).
+
+## Lifts and moving platforms
+
+`server/platforms.py`, from `missions.platforms()`. The level scripts have 179 `MovingPlatformEntity` and 42 `DynamicPlatformEntity`:
+where each one begins, and for the map of the game where it ends (`positionNavEnd`). When it moves and how fast is not in there.
+
+- The client does not move them. It follows the places that the server sends ten times a second (`update_aoi_info`), as for an enemy.
+- **Getting on.** The server notices that the player stands on one and calls `EnterTriggerRadar(player)` on it. The client answers with
+  `GetOnPlatform(x, y, z, yaw, ...)`, his place on the platform, and waits for his property `platformId`. From then on his positions are
+  those on the platform. `LeaveTriggerRadar` and `GetOffPlatform` end that. While he stands still, the client says nothing.
+- `platformIdx` has to be another number for each of them.
+- Whoever leaves the place while he is on one has to lose his `platformId` first, or his positions stay those on the platform.
+- `mapExportOffset` leads from its place to the middle of what one stands on, `mapExportOffsetEnd` the same at the end, and
+  `directionNavEnd` is how it is turned there (0 also means that nobody has set it).
+
+What each one does is ours (`RIDE`, `SWING`, `STAY`):
+
+- A lift, or what goes across: it leaves a second after the player gets on, if he has to go where it leads. It comes back to him if he
+  waits at the other end. Several alike on one way are the stops of one lift.
+- The small ones of the jumping parts ("跳跳乐") go to and fro.
+- One that runs on rails follows them. The rails are not in the level script, but the areas along them in which one dies are ("轨道").
+- It does not leave while there is something to do where it is, a fight for example.
+- A floor that rises or sinks somewhere in between is where the others around it are.
+- 5 m/s, or faster if the way would take more than 25 s.
 
 ## What the client needs
 

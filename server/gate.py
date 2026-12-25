@@ -35,23 +35,30 @@ from compression import zstd
 
 import abilities
 import artifacts
+import battlepass
 import bounties
 import characters
 import combat
+import commander
 import conditions
+import cordon
 import draws
 import enemies
 import fishing
 import football
 import handbook
 import haven
+import highs
 import missions
+import nine
 import mpack
+import platforms
 import prologue
 import quests
 import races
 import relics
 import rewards
+import season
 import shops
 import sparrow
 import strikes
@@ -250,6 +257,9 @@ STEP4_CONV = bytes.fromhex(os.environ.get("DRGATE_STEP4_CONV", "5f5f87ac"))
 STEP4_DATA = bytes.fromhex(os.environ.get("DRGATE_STEP4_DATA", "00000000000000000000"))
 CTL0_CONV = bytes.fromhex("1f1f87a8")
 SERVER_ZONE = os.environ.get("DRGATE_ZONE", "UTC")  # pytz time zone name sent in AllowLoginNow
+# When the live server opened: the worldwide release, 2025-08-28 (UTC). Some schedules of the client (ScheduleData, "4,[ST]09:00:00")
+# count the days from there; the raids open on the fourth
+OPENED = 1756339200
 KEEPALIVE = float(os.environ.get("DRGATE_KEEPALIVE", "1.0"))  # seconds of silence before a keepalive
 
 HS_STEPS = (b"\xff\x00", b"\x00\x01", b"\x00\x02", b"\x00\x03", b"\x00\x04")
@@ -261,9 +271,9 @@ def now_ms():
     return int(time.monotonic() * 1000) & 0xFFFFFFFF
 
 
-class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes.Handlers, football.Handlers, haven.Handlers,
-                  bounties.Handlers, fishing.Handlers, sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers,
-                  weaponry.Handlers):
+class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
+                  commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
+                  sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -297,6 +307,12 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.draws = draws.Draws(self)
         self.quests = quests.Quests(self)
         self.handbook = handbook.Handbook(self)
+        self.season = season.Season(self)
+        self.battlepass = battlepass.BattlePass(self)
+        self.cordon = cordon.Cordon(self)
+        self.commander = commander.Commander(self)
+        self.highs = highs.Highs(self)
+        self.nine = nine.Nine(self)
         self.strikes = strikes.Strikes(self)
         self.race = races.Race(self)
         self.football = football.Football(self)
@@ -304,6 +320,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.bounties = bounties.Bounties(self)
         self.fishing = fishing.Fishing(self)
         self.sparrow = sparrow.Sparrow(self)
+        self.platforms = platforms.Platforms(self)
         self.relics = relics.Relics(self)
         self.artifacts = artifacts.Artifacts(self)
         self.weaponry = weaponry.Weaponry(self)
@@ -614,8 +631,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             self.weapons = props["Backpack_weaponData"]
             if not mission:
                 self.characters.ready(props)
-                props.update(**self.bounties.props(), **self.fishing.props(), **self.relics.props(props), **self.artifacts.login(),
-                             **self.sparrow.props(props), **races.EXPEDITION)
+                props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
+                             **self.artifacts.login(), **self.sparrow.props(props), **races.EXPEDITION)
+                props.update(self.season.props())  # after all that its quests can ask for
+                props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(),
+                              "Gameplay_highRewardDict": self.highs.all()})
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),
@@ -626,6 +646,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props, eid)
+            self.entity_call("ServerOpenTimestamp", OPENED, SERVER_ZONE, "", eid=eid)  # first: the client remembers what is open
             self.shops.open()
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
             if mission:
@@ -647,11 +668,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         position, yaw = start or prologue.begin(dungeon) or ([x, y, z], yaw)
         self.enter_space(spaceno, list(position), yaw, {"dungeon": dungeon, **more})
 
-    def enter_space(self, spaceno, position, direction, ex_data=None):
+    def enter_space(self, spaceno, position, direction, ex_data=None, out=False):
         """Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction, pitchAngle,
         exData, checkSpace) loads a map on the client. It also works while the player is in another
         space, or elsewhere in the same one."""
-        out = bool(self.race.data) or bool(ex_data and ex_data.get("isMatchEnter"))
+        out = out or bool(self.race.data) or bool(ex_data and ex_data.get("isMatchEnter"))
         self.spaceno, self.space_id, self.arrived, self.settled = spaceno, base64.b64encode(object_id()).decode(), False, False
         self.position, self.in_space = tuple(position), {}  # the client only tells it when the player moves
         self.dungeon = (ex_data or {}).get("dungeon")
@@ -663,6 +684,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.haven.leave()
         self.fishing.leave()
         self.sparrow.leave()
+        self.platforms.leave()
         for uid in list(self.rewards.ground):
             self.rewards.remove(uid)
         if self.scripts:  # the client drops everything of the old place by itself
@@ -670,7 +692,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             self.scripts, self.people = [], set()
         if out:
             # a player who goes to a match leaves first: the menus close, and the loading screen shows who comes (matchData). On the way
-            # out of a race its display closes
+            # out of a race or the Legendary Campaign its display closes
             self.entity_call("OnTeleportOut", spaceno, position, direction, ex_data or {}, eid=self.avatar_id)
         self.entity_call(os.environ.get("DRGATE_TELEPORT", "OnTeleportIn"), spaceno, self.space_id,
                          position, direction, 0.0, ex_data or {}, eid=self.avatar_id)
@@ -783,6 +805,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.enemies.arrive()
         self.combat.arrive()
         self.strikes.arrive()
+        self.nine.arrive()
         self.race.arrive()
         self.football.arrive()
         self.haven.arrive()
@@ -958,6 +981,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         """The player has chosen something (an InteractData key). The answer lets the client open its panel."""
         self.entity_call("InteractAvatar.OnInteractAct", choice, eid.decode(), eid=self.avatar_id)
         self.strikes.use(eid)
+        self.nine.use(eid)
         self.football.use(eid)
         self.haven.use(eid)
         self.quests.use(eid, choice)
@@ -1129,8 +1153,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.call("update_aoi_props", pb_field(1, self.guids[eid]) + pb_field(3, item))
 
     def list_append(self, eid, name, value):
-        """A number or a text more in a list property. Its listeners run only for a change like this one, not when it is replaced."""
-        self.set_attr(eid, [name, 0], value, LIST_APPEND + (2 if isinstance(value, str) else 0))
+        """A number, a text or a map more in a list property. Its listeners run only for a change like this one, not when it is replaced."""
+        self.set_attr(eid, [name, 0], value, LIST_APPEND + (4 if isinstance(value, dict) else 2 if isinstance(value, str) else 0))
 
     def list_pop(self, eid, name, index):
         self.set_attr(eid, [name, index], index, LIST_POP)
@@ -1575,6 +1599,8 @@ class GateUdp(asyncio.DatagramProtocol):
                 try:
                     s.enemies.tick()
                     s.strikes.tick(time.monotonic())
+                    s.nine.tick(time.monotonic())
+                    s.season.tick(time.monotonic())
                     s.race.tick(time.monotonic())
                     s.combat.tick(time.monotonic())
                     s.abilities.tick(time.monotonic())

@@ -103,6 +103,28 @@ The chest holds `GameplayRewardData[activity].Normal`: `first_replace` at the fi
 `Gameplay_activityState` 0 the player can start the strike again from there. `Dungeon.OnPlayerExitDungeon` is the way out,
 `Gameplay_finishGameplays` counts.
 
+On top come XP and Glimmer for the Energy that an activity costs: `Energy_Reward_<focusFactor>` (`GameplayRewardData`, `RewardDetail`). The
+character gets that much proficiency too. A recording of a strike shows how it goes (`rewards.Rewards.won`):
+
+- `Role_roleData[role].proficiency` and `proficiencyLevel` (`RoleProficiencyData`), and `Dungeon.GameplayAddProficiency(50, 20)` for the page
+  with the character in the results. What the 20 were for is not known; we send 0.
+- `Item.OnReceiveBoxItems(chest, {reward: {type: ...}, "Energy_Reward_50": {type: ...}})`, which the client confirms with
+  `Item.EnsureReceiveBoxItems(chest)`.
+- `Dungeon_rewardInfo` `{"Strike_Normal": {itemDict, equipData: {weapon: level}, moduleData}, "Focus_reward": {...}}` and
+  `Dungeon_rewardDone` 1: the page with the rewards. They are empty again when he leaves.
+
+Some activities have a better reward a few times a week (`server/highs.py`): `GameplayRewardData[activity].Normal.weekly`, instead of
+`default`. The rule is in the client (`GameplayUtil._GetGameplayNormalRewardImp`), and the recording fits: `Strike_Heroic_high`, and
+`Gameplay_highRewardDict.1 = 19` afterwards.
+
+- `Gameplay_highRewardDict` is `{number: how many are left}`. An activity has its number from `ActivityTierData[gameplayType].highRewardId`;
+  `GameRewardControlData` says how often (by reward level) and whether for a day or a week.
+- Heroic strikes and operations have 20 a week together, from reward level 101 on, and raids have three from the beginning.
+- The reward levels 101 to 110 are those of the season (`RewardLevelCfg`): 101 from team level 81 on, and one more for each stage of the season at
+  team level 110. A Normal strike has nothing for them, so there the server gives what level 8 has; that is ours.
+
+The Energy itself is not taken: we have none. A bounty gives proficiency too, 10 for a high-value one and 3 for a common one, as in the recordings.
+
 ## Not there yet
 
 - Other players and bots. The live server filled up with bots after 14 seconds.
@@ -127,3 +149,32 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   same, the client stops at the loading screen.
 - **Everything that makes them special is missing**: what the bosses do, plates, orbs, and the tasks of a raid that need several players.
   Nobody knows the rules of those from the client alone.
+
+## What is open in the menu
+
+The client works that out by itself, from the schedules of its tables (`ScheduleData`). Some of them count the days since the server opened:
+"4,[ST]09:00:00" is the fourth day at nine. The server says when that was with `ServerOpenTimestamp(time, zone, "")`, right after it has
+created the player: the client asks its schedules once and remembers the answer. Without that call it takes today, and the raids ("Gauntlet:
+Onslaught", schedule 326001) stay locked. We say 2025-08-28, the day of the worldwide release (`gate.OPENED`).
+
+Some entries of the menu stand for another activity every day (`gamePlayListRotate` in `ActivityRuleData`): the raid and its hard form, one
+operation and one strike for experts. Which one it is, the client reads from `Gameplay_rotateGameplay`, `{entry: activity}`. Without it, it shows a
+page without a name and says "Unavailable at the moment". The page counts down to the next change, at the daily refresh. The order in which they
+come is ours, and who plays past that hour has the old ones until the next login.
+
+## The Legendary Campaign
+
+`ActivityRuleData.gameplayType` 27: sixteen missions of the story in a hard form, alone. They have their own level scripts and run like the
+strikes that nobody has recorded.
+
+| Property of the player | |
+|---|---|
+| `Gameplay_legendMissionList` | the pages that are open (`entranceID`). Without it the page only says "LOADING" |
+| `Gameplay_LMTaskDict` | the two times to beat, under 7 and under 10 minutes: 0, or -2 with the reward (`UConst.LMTaskState`). Four missions share theirs |
+| `Gameplay_lmWeeklyItemLimit` | the Infusion Cores of this week by page. Until there are twelve, there are more of them in the chest (`GameplayRewardData`, `weekly`) |
+
+- The state of the mission is a `DungeonLegendaryCampaignDataEntity`. `gameStartTime` starts the clock on the screen, `gameEndTime` stops it.
+- `reviveTime` is how often the player can still come back: two times (`DungeonNumericalData` 35, `wipeOutLimit`). After that
+  `Dungeon.Failed` with a result like that of `Dungeon.Succeed` ends the mission.
+- **What is ours**: all sixteen are open from the beginning. The rewards for the times come by themselves with the result, no recording shows how
+  the live server gave them. A fall does not cost a revive, because we do not know every platform. The special enemies ("Shinkas") are missing.

@@ -19,6 +19,7 @@ import combat
 import enemies
 import gate  # the module that imports this one: used only when a session runs
 import missions
+import nine
 import strikes
 import unsheathed
 from missions import some
@@ -188,7 +189,7 @@ MISSIONS = {M1: STORY, M2: unsheathed.STORY}
 def story_of(dungeon):
     """The course of a mission: one that is written down here, or one that is made from its level script (missions.plan). Of a strike that is
     written down strikes.py takes care."""
-    return MISSIONS.get(dungeon) or ([] if dungeon in strikes.COURSES else missions.plan(dungeon))
+    return MISSIONS.get(dungeon) or ([] if dungeon in strikes.COURSES else missions.plan(dungeon) or nine.plan(dungeon))
 
 
 def begin(dungeon):
@@ -354,7 +355,7 @@ class Prologue:
         """The enemies of a fight, with the health of the tables. If they wait where he cannot get, they come to him."""
         shift = self.nearer(enemies[0][1]) if self.hole else (0.0, 0.0, 0.0)
         return [self.enemies.add(prefab, tuple(a + b for a, b in zip(place, shift)), yaw,
-                                 *(hp or [combat.health(prefab, self.combat.scene, self.combat.level)]), door=door(place))
+                                 *(hp or [combat.health(prefab, self.combat.scene, self.combat.level) * self.cordon.harder()[0]]), door=door(place))
                 for prefab, place, yaw, *hp in enemies]
 
     def nearer(self, place):
@@ -385,6 +386,9 @@ class Prologue:
     def finish(self):
         if not self.beginner:
             self.log(f"mission {self.mission}: won")
+            if self.nine.tower:
+                self.nine.cleared()
+                return
             if self.strikes.gameplay:
                 self.strikes.won()
                 return
@@ -506,8 +510,15 @@ class Prologue:
         self.position = tuple(gate.pb_float(at[i][0]) if i in at else 0.0 for i in (1, 2, 3))
         yaw = gate.pb_parse(info[5][0]) if 5 in info else {}
         self.yaw = gate.pb_float(yaw[1][0]) if 1 in yaw else 0.0
+        if self.platforms.on:  # then it is his place on the platform
+            self.position, self.yaw = self.platforms.stands(self.position), self.yaw + self.platforms.on.yaw
+        self.platforms.feel()
         if os.environ.get("DRGATE_CONSOLE"):
             self.log(f"position {self.position} {self.yaw}")
+        self.gets_somewhere()
+
+    def gets_somewhere(self):
+        """The player is in another place now, on his feet or on a platform."""
         step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
         self.feel_ground()
         if self.position[1] < self.floor and self.back and not self.combat.dead and time.monotonic() > self.fell + 2:
@@ -524,9 +535,10 @@ class Prologue:
 
     # ---- a mission that is made from its level script: nobody has checked whether the player gets everywhere ----
     def furnish(self):
-        """The launch pads and the gates of the Vex (missions.ways)."""
+        """The launch pads and the gates of the Vex (missions.ways), the lifts and the moving platforms."""
         self.gates = {}
         things = missions.script(self.mission) if self.mission and self.mission not in MISSIONS else {}
+        self.platforms.furnish(things, self.mission if things else 0)
         for key, (at, to, yaw) in missions.ways(self.mission).items() if things else ():
             if things[key]["Type"] == missions.GATE:
                 gate_ = self.create_in_space(missions.GATE, {
@@ -536,6 +548,12 @@ class Prologue:
                 self.create_in_space(things[key]["Type"], {
                     **missions.ids(things, key), **{name: things[key]["Property"][name] for name in PAD_KNOWS if name in things[key]["Property"]},
                     "Status_state": PAD_WORKS}, at)
+
+    def cs_GetOnPlatform(self, eid, x, y, z, *rest):
+        self.platforms.get_on(eid, x, y, z)
+
+    def cs_GetOffPlatform(self, eid, x, y, z, *rest):
+        self.platforms.get_off()
 
     def cs_OnEnterGate(self, eid, who, *rest):
         """The player goes through a gate of the Vex."""
@@ -552,7 +570,7 @@ class Prologue:
         now = time.monotonic()
         if not self.mission or self.mission in MISSIONS or self.watching:
             return
-        if not self.landed or self.combat.dead:
+        if not self.landed or self.combat.dead or self.platforms.on:
             self.air = now
         elif now - self.air > FIRM:
             self.brought = None
@@ -630,6 +648,7 @@ class Prologue:
     def teleport(self, position, yaw=0.0):
         if self.sparrow.ridden:  # it would stay behind, and pull him back
             self.sparrow.send_away()
+        self.platforms.get_off()
         self.position, self.arrived, self.settled = tuple(position), False, False
         self.brought, self.air = self.position, time.monotonic()  # if there is no ground, the client says so at once
         self.entity_call("OnTeleportIn", self.spaceno, self.space_id, list(position), yaw, 0.0, {}, eid=self.avatar_id)
@@ -696,6 +715,7 @@ class Prologue:
         if slot in self.ammo:
             _, weapon, loaded, reserve = self.ammo[slot]
             taken = min(magazine(weapon)[0] - loaded, reserve)
+            self.nine.gifts.reloaded(loaded / max(1, magazine(weapon)[0]))
             self.ammo[slot][2:] = loaded + taken, reserve - taken
             self.show_ammo(slot, reloaded=True)
 
@@ -805,9 +825,12 @@ class Prologue:
             return
         self.way = math.inf, 0.0, self.way[2]
         if enemy:
+            amount *= self.nine.gifts.stronger(monster, enemy, weak, how)
             self.strikes.dealt(enemy, min(hp, amount))
             if not self.beginner:
                 self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)
+                if hp <= amount:
+                    self.season.happened("KillMonster")
         hp = self.monsters[monster] = max(0.0, hp - amount)
         self.set_props(monster, {"hp": hp})
         info = {KEY_HIT_POS: hit.get(KEY_HIT_POS), KEY_HIT_WEAK: weak, KEY_HIT_RATIO: 1.0, KEY_SOURCE_TYPE: 1,
@@ -824,6 +847,7 @@ class Prologue:
             if not self.beginner and enemy:
                 self.more_ammo(1)
                 self.strikes.kills += 1
+                self.nine.gifts.killed(monster, enemy, weak, how)
                 self.race.killed()
                 self.rewards.leave(enemy.prefab_id, self.places[monster])
             if enemy and enemy.bursts:
@@ -834,6 +858,8 @@ class Prologue:
                                                              "zone": "", "elementType": 0}, eid=monster)
                 asyncio.get_running_loop().call_later(6, self.remove_entity, monster)
                 self.beaten(monster)
+        if enemy:
+            self.nine.gifts.struck(monster, amount, weak, how)
 
     def beaten(self, monster):
         """An enemy is dead: by the player, or because it has blown itself up. With the last one the fight is over."""

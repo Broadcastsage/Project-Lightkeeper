@@ -14,6 +14,7 @@ import bounties
 import combat
 import gate
 import rewards
+import season
 import strikes
 
 # Fish_state (UConst.GuildFishState): nothing, he holds his rod, the float is in the water, something bites, he reels it in, he has it
@@ -302,6 +303,8 @@ class Fishing:
         self.wear()
         self.learn(data["exp"] * several)
         gate.DB.save()
+        session.season.happened("FishFishingFinish")
+        session.season.play(season.FISHING)
 
     def look_at(self, fish):
         """He has looked at a new fish in the notes: no red dot any more."""

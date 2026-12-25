@@ -464,6 +464,7 @@ class Race:
             "totalTime": me.seconds or self.rule("totalTime"), "leaveTime": LEAVE, "delayResultUI": 0, "hightRewrad": False, "taskFlag": False,
             "recordResultData": dict(best), "avatarInfo": {racer.eid.decode(): self.result(racer) for racer in self.racers.values()}}, eid=player)
         session.set_attr(player, ["Gameplay_finishGameplays", gameplay], done[str(gameplay)], gate.PROP_INT)
+        session.season.won(gameplay, me.seconds or math.inf)
         session.strikes.state(0, strikes.IDLE)
         session.set_props(self.data, {"isFinish": 1})
         self.go_to(OVER)

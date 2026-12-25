@@ -30,12 +30,19 @@ WALLET = "glimmer", "primaryCurrency", "secondaryCurrency"  # UConst.ItemClass.C
 TEAM_XP = "teamLevelExp"
 TRAINING = "trainingScore"  # New Light XP, for the Handbook
 REPUTATION = "bountyExp"  # for the bounties
+SEASON_XP = "seasonExpS4"
+PASS_XP = "battlePassExp"
 ROD = "fishRod"
 WEAPON, ARTIFACT, MOD = 30, 70, 100  # bags with records: the name in the database, the property, UConst.SendItemType
 RECORDS = {WEAPON: ("weapons", "weaponData", "bagWeapon", 2),
            ARTIFACT: ("artifacts", "artifactFragmentData", "bagArtifact", 3),
            MOD: ("mods", "weaponModuleData", "bagModule", 7)}
 BAG_OTHER = 1  # UConst.SendItemType of everything else
+BEFORE_SEASON = 8  # the highest reward level before those of the season
+ENERGY = "Energy_Reward_"  # and what an activity costs (cost): XP and Glimmer that it gives on top (ConstData.FOCUS__EXTRA_REWARD)
+# What the screen at the end of a run lists (Dungeon_rewardInfo): the names of its two parts as in a recording, and of what is in them
+RUN, COST = "Strike_Normal", "Focus_reward"
+LISTS = {BAG_OTHER: "itemDict", 2: "equipData", 3: "artifactData", 7: "moduleData"}
 CRYSTAL = "talentItem"  # the class of the Light Crystals; the Talent Tree looks for them in a property of its own
 # What the player has once: the class of the item, and the property that says since when (as in a recording)
 WARDROBE = {"dressGhost": "Dress_ghostBag", "dressVehicle": "Dress_vehicleBag", "dressRelic": "Dress_reliquarySkinBag",
@@ -82,11 +89,20 @@ def team_levels():
     return {int(level): data for level, data in gate.game_table("RoleTeamLevelData").items()}
 
 
-def reward_level(level):
-    return team_levels().get(level, {}).get("rewardLevel", 1)
+def reward_level(level, stage=1):
+    """That of a team level: 1 to 8, and from team level 81 on those of the season's stages, 101 to 110 (RewardLevelCfg)."""
+    found = [int(rank) for rank, data in gate.game_table("RewardLevelCfg").items()
+             if data["teamLevel"] <= level and data.get("seasonLevel", 1) <= stage]
+    return max(found, default=team_levels().get(level, {}).get("rewardLevel", 1))
 
 
 @functools.lru_cache(None)
+def cost(gameplay):
+    """The Energy that an activity costs in the live game (ActivityUIHelper.GetPinnacleBonusCostByGameplayID)."""
+    ways = combat.table("GameplayRewardData").get(str(gameplay), {}).values()
+    return next((way["focusFactor"] for kinds in ways for way in kinds.values() if way.get("focusFactor")), 0)
+
+
 def limit(reward):
     """(controlId, how often, RewardRefreshType) of a reward; None if a player can always have it."""
     for control, rewards in gate.game_table("RewardControlData").items():
@@ -103,14 +119,19 @@ def weighted(choices, weight="weight"):
     return random.choices(choices, [choice.get(weight, 1) for choice in choices])[0]
 
 
-def roll(reward, level):
-    """What a reward holds this time for a player of this team level: {(item, gear level): how many}."""
-    rank = reward_level(level)
+def drops_at(reward, rank):
+    """The rows of a reward for a reward level, as RewardManager chooses them."""
+    def inside(drop):
+        low, high = drop.get("rankRange") or (drop.get("levelS", rank), drop.get("levelE", rank))
+        return "dropID" in drop and not drop.get("deprecated") and low <= rank <= high
+    return [drop for drop in entry("RewardDetail", reward).values() if inside(drop)]
+
+
+def roll(reward, rank, times=1.0):
+    """What a reward holds this time at this reward level: {(item, gear level): how many}. times: so much of it. Some have nothing for the
+    levels of the season, such as the Normal strikes: then it is what the highest one before them gives, which is ours."""
     drops, groups = [], collections.defaultdict(list)
-    for drop in entry("RewardDetail", reward).values():
-        low, high = drop.get("rankRange") or (drop.get("levelS", rank), drop.get("levelE", rank))  # as RewardManager does it
-        if drop.get("deprecated") or "dropID" not in drop or not low <= rank <= high:
-            continue
+    for drop in drops_at(reward, rank) or drops_at(reward, min(rank, BEFORE_SEASON)):
         if "Group" in drop:
             groups[drop["Group"]].append(drop)
         elif random.random() < drop.get("Rate", 1.0):
@@ -118,7 +139,7 @@ def roll(reward, level):
     drops += [weighted(group, "Weight") for group in groups.values()]
     found = collections.Counter()
     for drop in drops:
-        number, gear = int(drop["dropWeight"] + random.random()), drop.get("LV")  # 0.15: in 15 of 100 cases
+        number, gear = int(drop["dropWeight"] * times + random.random()), drop.get("LV")  # 0.15: in 15 of 100 cases
         if drop["dropID"].isdigit():
             found[int(drop["dropID"]), gear] += number
         elif picks := list(entry("RewardDrop", drop["dropID"]).values()):
@@ -127,14 +148,14 @@ def roll(reward, level):
     return found
 
 
-def unpacked(things, level):
+def unpacked(things, rank):
     """The same things, but with what is in the bundles that the live server opens by itself (directUse)."""
     found = collections.Counter()
     for (item, gear), number in things.items():
         inside = (entry("ItemData", item).get("directUse") and entry("ItemData", item).get("clsParam")) or {}
         if "reward" in inside:
             for _ in range(number):
-                found += unpacked(roll(inside["reward"], level), level)
+                found += unpacked(roll(inside["reward"], rank), rank)
         elif "itemDict" in inside:
             found += collections.Counter({(int(i), None): n * number for i, n in inside["itemDict"].items()})
         else:
@@ -250,7 +271,7 @@ def make_up(had, cost):
 def fits(item):
     """Whether there is a place for this item (Rewards.give)."""
     cls, bag, _ = items().get(item, (None, None, 0))
-    return bool(cls in (*WALLET, *WARDROBE, *DUEL, ORNAMENT, TEAM_XP, TRAINING, ROD) or bag in BAGS or bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
+    return bool(cls in (*WALLET, *WARDROBE, *DUEL, ORNAMENT, TEAM_XP, TRAINING, SEASON_XP, PASS_XP, ROD) or bag in BAGS or bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
 
 
 def numbers(d):
@@ -269,7 +290,12 @@ class Rewards:
         self.bags = {}  # what the client knows to be in them: {name: {item or uid: how many}}
         self.moved = collections.defaultdict(list)  # what came or went since we last said so: {bag: [item or uid]}
         self.ground = {}  # what lies there: uid -> item
+        self.run = {}  # what he has got where he is, for the screen at the end: Dungeon_rewardInfo
         self.first = set()  # the weapons that the characters began with; those that are lost are noted in avatar["gone"]
+
+    @property
+    def rank(self):
+        return reward_level(self.session.avatar.get("teamLevel", 1), self.session.season.state()["stage"])
 
     def counts(self, kind):
         """How often the player has had the rewards with a limit: {controlId: (times, the day of the last one)}."""
@@ -303,7 +329,7 @@ class Rewards:
                 bags[BAGS[bag]][item] = number
         props = {"Currency_currencyData": wallet, "Backpack_latestItems": avatar.get("latestItems", []),
                  "TeamLevel_level": avatar.get("teamLevel", 1), "TeamLevel_exp": avatar.get("teamExp", 0),
-                 "TeamLevel_openLevel": max(team_levels(), default=1), "Reward_rewardLevel": reward_level(avatar.get("teamLevel", 1))}
+                 "TeamLevel_openLevel": max(team_levels(), default=1), "Reward_rewardLevel": self.rank}
         for saved, name, bag, _ in RECORDS.values():
             records = {**(weapons if saved == "weapons" else {}), **avatar.get(saved, {})}
             props["Backpack_" + name] = {uid: {k: numbers(v) if isinstance(v, dict) else v for k, v in record.items()}
@@ -331,15 +357,38 @@ class Rewards:
         if reward:
             self.give(reward)
 
-    def give(self, *rewards, show=True, **more):
-        """Roll these rewards, keep what they hold and show it. more: {reward: what it holds as well}."""
+    def won(self, gameplay, reward, box=None):
+        """He has got the reward of an activity, from this chest: that, what its cost is worth, and proficiency of his character. The screen at
+        the end lists it all."""
+        session, price = self.session, cost(gameplay)
+        if price:
+            session.characters.practise(price)
+            session.entity_call("Dungeon.GameplayAddProficiency", price, 0, eid=session.avatar_id)
+        got = self.give(reward, *[ENERGY + str(price)] * (price > 0), box=box)
+        for name, shown in got.items():
+            kinds = self.run.setdefault(COST if name.startswith(ENERGY) else RUN, {})
+            for kind, things in filter(lambda one: one[1] and one[0] in LISTS, shown.items()):
+                saved = next((saved for saved, _, _, number in RECORDS.values() if number == kind), None)
+                new = things if saved is None else {uid: session.avatar[saved][uid].get("level", 1) for uid in things}
+                kinds[LISTS[kind]] = dict(collections.Counter(kinds.get(LISTS[kind], {})) + collections.Counter(new))
+        session.set_props(session.avatar_id, {"Dungeon_rewardInfo": self.run})
+        session.set_props(session.avatar_id, {"Dungeon_rewardDone": 1})
+
+    def left(self):
+        """He has left the place, so the list is empty again."""
+        self.run = {}
+        self.session.set_props(self.session.avatar_id, {"Dungeon_rewardInfo": {}, "Dungeon_rewardDone": 0})
+
+    def give(self, *rewards, show=True, times=1.0, box=None, **more):
+        """Roll these rewards, keep what they hold and show it. more: {reward: what it holds as well}. times: see roll. box: the chest that it
+        comes from."""
         session, avatar, got = self.session, self.session.avatar, {}
         found = collections.defaultdict(collections.Counter, more)
         for reward in filter(self.allowed, rewards):
-            found[reward] += roll(reward, avatar.get("teamLevel", 1))
+            found[reward] += roll(reward, self.rank, times)
         for reward, things in found.items():
             shown = got[reward] = collections.defaultdict(list, {BAG_OTHER: collections.Counter()})
-            for (item, gear), number in unpacked(things, avatar.get("teamLevel", 1)).items():
+            for (item, gear), number in unpacked(things, self.rank).items():
                 cls, bag, most = items().get(item, (None, None, 0))
                 if item in (RARE_WEAPON, LEGENDARY_WEAPON):
                     picks = [(WEAPON, *self.random_weapon(item)) for _ in range(number)]
@@ -354,6 +403,12 @@ class Rewards:
                     shown[BAG_OTHER][item] += number
                 elif cls == TRAINING:
                     session.handbook.learn(number)
+                    shown[BAG_OTHER][item] += number
+                elif cls == SEASON_XP:
+                    session.season.learn(number)
+                    shown[BAG_OTHER][item] += number
+                elif cls == PASS_XP:
+                    session.battlepass.learn(item, number)
                     shown[BAG_OTHER][item] += number
                 elif cls == REPUTATION:
                     session.bounties.learn(number)
@@ -377,7 +432,11 @@ class Rewards:
         got = {reward: {kind: dict(+things) if kind == BAG_OTHER else things for kind, things in shown.items()}
                for reward, shown in got.items()}
         if show and any(things for shown in got.values() for things in shown.values()):
-            session.entity_call("Item.OnReceiveItems", got, eid=session.avatar_id)
+            if box:
+                session.entity_call("Item.OnReceiveBoxItems", box.decode(), got, eid=session.avatar_id)
+            else:
+                session.entity_call("Item.OnReceiveItems", got, eid=session.avatar_id)
+        return got
 
     def allowed(self, reward):
         """Count a reward that has a limit; False when the player has had it too often."""
@@ -462,7 +521,7 @@ class Rewards:
             drop = drops[str(index)]
             found[int(drop["dropID"]), drop.get("LV")] += int(drop["dropWeight"]) * times
         for _ in range(0 if chosen else number):
-            found += roll(reward, self.session.avatar.get("teamLevel", 1))
+            found += roll(reward, self.rank)
         self.session.entity_call("Item.OnUseItem", {item: number}, True, eid=self.session.avatar_id)
         self.give(OpenChooseBoxItem=found)
 
@@ -614,13 +673,17 @@ class Rewards:
         level, xp = avatar.get("teamLevel", 1), avatar.get("teamExp", 0) + number
         while level + 1 in team_levels() and xp >= team_levels()[level]["exp"]:
             level, xp = level + 1, xp - team_levels()[level]["exp"]
+        if level + 1 not in team_levels():
+            xp, more = 0, xp
+            self.session.season.learn(more)
         more = level > avatar.get("teamLevel", 1)
         avatar.update(teamLevel=level, teamExp=xp)
         avatar.setdefault("pub_info", {})["teamLevel"] = level  # for the character list
         self.session.set_props(self.session.avatar_id, {"TeamLevel_level": level, "TeamLevel_exp": xp,
-                                                        "Reward_rewardLevel": reward_level(level)})
+                                                        "Reward_rewardLevel": self.rank})
         if more:
             self.session.set_props(self.session.avatar_id, self.session.combat.props())
+            self.session.highs.tell()
             self.session.relics.measure()
             self.session.handbook.check()
             self.session.quests.grown()

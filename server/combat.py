@@ -237,7 +237,8 @@ class Combat:
     def scene(self):
         """CombatSceneData, how hard this place is; the client asks for it too (combatSceneId of each enemy)."""
         dungeon = table("DungeonData").get(str(self.session.dungeon), {}) if self.session.dungeon else {}
-        return self.session.strikes.scene or dungeon.get("combatSceneId") or SCENES.get(self.session.spaceno // 100, "default")
+        return self.session.strikes.scene or self.session.nine.scene or dungeon.get("combatSceneId") or SCENES.get(
+            self.session.spaceno // 100, "default")
 
     @property
     def level(self):
@@ -438,10 +439,13 @@ class Combat:
         now = time.monotonic()
         if self.dead or now < self.hurt:
             return
-        self.hurt, damage = now, damage * self.session.abilities.guard * (self.toughness(enemy) if enemy else 1.0)
+        harder = self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder if enemy else 1.0
+        self.hurt, damage = now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * harder
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.session.strikes.counts[TAKEN] += caught + min(self.life["hp"], left * HEALTH_RATE)
+        if 0 < self.life["shield"] <= caught:
+            self.session.nine.gifts.broken()
         self.show(shield=self.life["shield"] - caught, hp=max(0.0, self.life["hp"] - left * HEALTH_RATE))
         if self.life["hp"] <= 0:
             # back to the last checkpoint of the mission, or to where no enemy saw him
@@ -474,7 +478,7 @@ class Combat:
             return
         pace = {"hp": 1 + self.bonuses[artifacts.RECOVERY], "shield": 1.0}
         more = {name: min(self.full[name], self.life[name] + self.recovery[name] * pace[name] * 0.1)
-                for name, after in (("hp", HEALTH_AFTER), ("shield", SHIELD_AFTER))
+                for name, after in (("hp", HEALTH_AFTER), ("shield", SHIELD_AFTER * self.session.nine.gifts.rested))
                 if self.life[name] < self.full[name] and now - self.hurt > after}
         if more:
             self.show(**more)
@@ -490,6 +494,7 @@ class Combat:
         self.bullets.clear()
         self.session.abilities.leave()
         self.session.strikes.drop()
+        self.session.nine.died()
         self.session.fishing.put_away()
         self.session.sparrow.send_away()
         # DieActionInfoKey: without type, dir, zone and elementType DeadState fails. The client loads the surroundings
@@ -506,10 +511,15 @@ class Combat:
 
     def revive(self):
         """The player has tapped the screen: back on his feet."""
-        if self.dead:
+        if self.dead and not self.session.strikes.over:
             position, yaw = self.back
             self.session.teleport(position, yaw)
             self.stand_up(yaw)
+
+    def wake(self):
+        """He leaves the place dead."""
+        if self.dead:
+            self.stand_up(0.0)
 
     def stand_up(self, yaw):
         self.hurt = time.monotonic() + SAFE

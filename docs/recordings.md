@@ -39,11 +39,16 @@ python -I tools\character.py C:\path\to\recording.zip --look    says what is in 
 python -I tools\character.py C:\path\to\recording.zip           puts it into runtime\gate_db.json; close the emulator first
 ```
 
+The server also does it by itself: put your recording into `runtime\recordings`, and start the game as usual. When the server starts, it brings
+over the characters in there that it does not have yet (`server/newcomers.py`), and leaves everything else as it is; `runtime\server.log` says
+what it found. Put only your own recordings there.
+
 The character is next to those that the emulator has already: when there are several, the client asks at the login who it shall be.
 
 - His characters with their levels and looks, weapons, artifacts, weapon mods, bags, wardrobe, draws, finished quests, tutorials and so on
-  become what the emulator saves about a character. The level of a character and the perks of weapons do nothing here yet, but they
-  are there.
+  become what the emulator saves about a character.
+- So does what he has done in the season, its Battle Pass, Operation Cordon, the Realm of the Nine and the Legendary Campaign, as long as it is
+  the same season and the same cycle here. What is counted by the week or the day begins anew.
 - What the emulator does not run, but the client shows (achievements, titles, statistics, the fish he has caught), is kept as it was:
   `KEPT` in the tool, `kept` in the database, and the client gets it back at the login (`Characters.props`).
 - Nothing about other players is taken over: no friends, no clan, no chat, no mail.
