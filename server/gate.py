@@ -604,6 +604,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                      # current season (issue #27): without it the player stays in the pre-season,
                      # whose title picture is missing; 6 = Season of Revival, 7 = Season of
                      # Afterglow, live since 2026-12-24
+                     "TowerDefense_scheAffixID": bulwark.schedule(),
                      "Season_seasonID": SEASON,
                      "Season_showedSeasonID": avatar.get("showedSeasonID", 0),
                      # and its battle pass, whose shop fails without it (BattlePassShopUI); the live server's number

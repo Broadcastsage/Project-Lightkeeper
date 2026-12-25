@@ -1,10 +1,11 @@
 # Bulwark Ops
 
-`server/bulwark.py`. Activities > Season: a tower defense. Enemies walk along a path to the base, and the player builds towers beside it and shoots,
-too. In the client it is `TowerDefense` (`Client/Addons/TowerDefense`), its type (`ActivityRuleData.gameplayType`) is 37.
+`server/bulwark.py` has the course, the shop and the buildings, `server/towers.py` what the towers and the enemies do to each other.
+Activities > Season: a tower defense. Enemies walk along a path to the base, and the player builds towers beside it and shoots, too. In the client it
+is `TowerDefense` (`Client/Addons/TowerDefense`), its type (`ActivityRuleData.gameplayType`) is 37.
 
-The nine stages for one player are there (3500101 to 3500109, "Normal"). The endless ones (3500110, and for a fireteam 3500201 to 3500206) have a
-shop, too, and are not there yet.
+The nine stages for one player are there (3500101 to 3500109, "Normal"), and the endless one (3500110). Those for a fireteam (3500201 to
+3500206) and the "Evolution" one (3500114) are not.
 
 ## Where what comes from
 
@@ -15,9 +16,12 @@ shop, too, and are not there yet.
 | speed, damage to the base (`TowerDefMonsterConfigData`) and health of the enemies (`MonsterDifficultyConfigData`: `TD_…`, level 1 as the scene `default` has it) | the properties and calls below | that they do not shoot |
 | damage, range, targets and prices of the towers and what an upgrade adds (`TowerInternalData`, `TowerExternalData`, `TowerBulletData`) | | which towers he has: those with `isInitial` |
 | the places for the towers and the paths (level scripts `TowerDefense_solo_map…`) | | that all weapons count as new ones, without upgrades |
+| which races and which special enemies the endless stage has now (`ScheduleMultipleData` 201005, `TowerDefensePerkGroupData`) | | what the special enemies do in numbers (`OURS` in `towers.py`); the texts only say what it is |
+| the chips, how often each kind comes (`shopItemPickData`), and in which rounds there are new ones (`openShop`); a boss is worth one chip (`shopGoldCnt`) | that a chip changes the cards, and that new ones cost 200 | which of the chips there are: 59 to 101 of `TowerShopData`. It has older ones with the same effects, too |
+| what an effect does, and how often it comes: from the texts of the towers, chips and effects | | that the enemies get 1.2 times the health with every round after the 15th. From there on the table has the same wave for all rounds |
 
-There is no recording of it yet. That the numbers fit together says a simple count: somebody who only builds, and never shoots, wins six of the nine
-stages and loses the other three in the second or the third round.
+There is no recording of it yet. That the numbers fit together says a simple count: somebody who only builds, and never shoots, wins the first five
+stages and loses the other four in the second or the third round. With all chips he comes to about round 30 of the endless one.
 
 ## The data entity
 
@@ -52,9 +56,39 @@ when; the client turns it, lets it shoot and shows the hits, and reports nothing
 - A shot does `baseDamage`, divided between the hit and the explosion as `expBulletHitDmgWeight` and `expBulletExplosionDmgWeight` say.
   `level2` and `level3` add to it: 1 the hit, 2 the explosion.
 
+## The effects
+
+| | From its text |
+|---|---|
+| Scorch | 50 Solar damage a second for each stack, up to 10 of them, for 6 seconds. Every fourth shot of a Muqam M25 on average |
+| Scorched Earth | 6 metres, 75 Solar damage every 2 seconds, 20 % slower, for 6 seconds. Grenades of a Hobak G16 with two stars and more |
+| the aura of a Can-Can A10 | the towers in 30 metres shoot in spite of Dark Fog; with more stars their damage grows |
+| Shielded, Dark Fog, Invisibility, Warping | what some enemies of a wave have (`monsterAffix`): they take less damage; towers near them do not shoot; towers do not aim at them; nothing hurts them for a moment after a hit |
+| Accelerated, Protector, Unstoppable, Growing, Breaker, Regeneration, Flying, Blink | what kinds of enemies can do (`monsterAbility`) |
+
+The range and the pace of a tower are the only things of this that the client has to know: `syncAttrDict` of the tower, `{targetRangeInc: metres,
+fireSpeedPct: 0.3}`. The signs over the places where the enemies come from show what is in the next round (`affixList`, `abilityList`, names of
+`TowerDefMonsterHintData`), and the client explains each one by itself when it comes for the first time.
+
+## The shop ("Chip Decryption")
+
+In the rounds with `openShop` (4, 6, 8, 10, 12, 14). Of the player:
+
+| Property | |
+|---|---|
+| `TowerDefense_shopItemInfo` | `{shopItem: [{itemID, isValid, isLock}], isFreeChoice}`: the three cards. The client opens the page in the first of these rounds, if they are there by then, and whenever `shopGoldCnt` grows |
+| `TowerDefense_shopGoldCnt` | "Remaining decryptions" |
+| `TowerDefense_itemList`, `TowerDefense_itemPerkList` | the chips that he has, and their perks |
+| `TowerDefense_scheAffixID` | which enemies there are now |
+
+Its calls are `TowerDefense.BuyItem(card)` and `RefreshShopItems()`. A chip that is only for one tower, or for an effect that none of his towers has,
+does not come.
+
+The endless stage is over when the base is lost. For every three rounds it gives its reward ("Every 3 rounds grants"); under three it is a defeat.
+
 ## Not there yet
 
-- The endless stages, their shop and their boxes.
-- What the towers do besides damage: fire, scorched earth, auras (`TowerAuraData`, `triggerList`), and what the enemies can do (`monsterAbility`,
-  `monsterAffix`: shields, fog, speed, …).
-- The Bulwark Ops level, the archive with the other towers and their stars, and the weekly tasks.
+- The other towers, their stars and the archive, the Research Caches, the Bulwark Ops level and the tasks and rewards of a week.
+- Elemental shields of the enemies (`elementShieldIndex`), and Polymer to pick up.
+- That one sees the effects on an enemy or on the ground. So far only the numbers of the damage show them.
+- The stages for a fireteam, and "Evolution".
