@@ -113,6 +113,16 @@ character gets that much proficiency too. A recording of a strike shows how it g
 - `Dungeon_rewardInfo` `{"Strike_Normal": {itemDict, equipData: {weapon: level}, moduleData}, "Focus_reward": {...}}` and
   `Dungeon_rewardDone` 1: the page with the rewards. They are empty again when he leaves.
 
+Some activities have a better reward a few times a week (`server/highs.py`): `GameplayRewardData[activity].Normal.weekly`, instead of
+`default`. The rule is in the client (`GameplayUtil._GetGameplayNormalRewardImp`), and the recording fits: `Strike_Heroic_high`, and
+`Gameplay_highRewardDict.1 = 19` afterwards.
+
+- `Gameplay_highRewardDict` is `{number: how many are left}`. An activity has its number from `ActivityTierData[gameplayType].highRewardId`;
+  `GameRewardControlData` says how often (by reward level) and whether for a day or a week.
+- Heroic strikes and operations have 20 a week together, from reward level 101 on, and raids have three from the beginning.
+- The reward levels 101 to 110 are those of the season (`RewardLevelCfg`): 101 from team level 81 on, and one more for each stage of the season at
+  team level 110. A Normal strike has nothing for them, so there the server gives what level 8 has; that is ours.
+
 The Energy itself is not taken: we have none. A bounty gives proficiency too, 10 for a high-value one and 3 for a common one, as in the recordings.
 
 ## Not there yet

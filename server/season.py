@@ -210,6 +210,7 @@ class Season:
                     self.told[quest] = self.count(quest)
                     self.session.set_attr(self.session.avatar_id, ["SeasonS4_questListenTargets", quest], self.told[quest], gate.PROP_INT)
             self.tell(seasonPhase=state["stage"])
+            self.session.set_props(self.session.avatar_id, {"Reward_rewardLevel": self.session.rewards.rank})
             self.go_on()
 
     def finish(self, quest):

@@ -103,7 +103,7 @@ class Commander:
             way = ways.get("default") or ways.get("choose1") or {}
             # what an activity costs is worth the same, no matter how strong they are
             energy = rewards.ENERGY + str(rewards.cost(operation(team["gameplay"])["finalGameplayID"]))
-            more = rewards.roll(energy, self.session.avatar.get("teamLevel", 1))
+            more = rewards.roll(energy, self.session.rewards.rank)
             self.session.rewards.give(way.get("rewardID"), times=team["share"], **{energy: more})
         self.tell(gone=back)
 

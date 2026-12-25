@@ -399,6 +399,7 @@ class Strikes:
         self.revives, self.over, self.done = 0, False, False  # how often he can still come back, in the Legendary Campaign; it is lost; it is won
         self.boss, self.data = None, None  # data: the entity with the state of the strike
         self.found, self.box = None, None  # what is in the chest, and its name in the level script
+        self.better = False  # whether it is one of the better rewards of a week (highs.py)
         self.film = None  # the one at the start, until it is over
         self.carried, self.own = None, ""  # the orb that the player carries, and the slot of the weapon he had in his hands
 
@@ -438,7 +439,7 @@ class Strikes:
     def legend_won(self, seconds):
         """The page of the mission has less to give now."""
         session, state, page = self.session, self.legend(), rules(self.gameplay)["entranceID"]
-        found = sum(number for (item, _), number in rewards.roll(self.found, session.avatar.get("teamLevel", 1)).items() if item == CORE)
+        found = sum(number for (item, _), number in rewards.roll(self.found, session.rewards.rank).items() if item == CORE)
         session.set_props(self.data, {"gameEndTime": time.time()})
         if self.cores() < CORES_A_WEEK:
             state["cores"][str(page)] = min(CORES_A_WEEK, self.cores() + found)
@@ -564,12 +565,18 @@ class Strikes:
         return rules(self.gameplay).get("combatSceneId") if self.level else None
 
     def reward(self):
-        """What is in the chest (RewardDetail): something special at the first time."""
+        """What is in the chest (RewardDetail): something special at the first time, and something better a few times a week."""
         ways = combat.table("GameplayRewardData").get(str(self.gameplay), {}).get("Normal", {})
-        first = not self.session.avatar.get("finished", {}).get(str(self.gameplay))
         if self.legendary and "weekly" in ways and self.cores() < CORES_A_WEEK:
             return ways["weekly"]["rewardID"]
-        return (first and ways.get("first_replace") or ways.get("default") or {}).get("rewardID", "Strike_Normal")
+        way, self.better = self.session.highs.way(self.gameplay)
+        return way.get("rewardID", "Strike_Normal")
+
+    def hand_out(self, box=None):
+        self.session.rewards.won(self.gameplay, self.found, box)
+        if self.better:
+            self.better = False
+            self.session.highs.take(self.gameplay)
 
     def arrive(self):
         """The player stands in a new place."""
@@ -710,7 +717,7 @@ class Strikes:
                              roleSettleEmoteSlots={}, curRankTitle={}, showDynamic=0, haloEffectLevel=0, signFlag=0, rolePrimeLevel=0,
                              roleAwokeFlag=0, entryTypeDict=sums)
         return {"isSucceed": won, "mvp": session.avatar_id.decode(), "gameplayID": self.gameplay, "logicEndTime": time.time(),
-                "totalTime": seconds, "leaveTime": LEAVE, "delayResultUI": LEAVE - 120.0, "hightRewrad": False, "taskFlag": False,
+                "totalTime": seconds, "leaveTime": LEAVE, "delayResultUI": LEAVE - 120.0, "hightRewrad": self.better, "taskFlag": False,
                 "recordResultData": {int(kind) if kind.isdigit() else kind: n for kind, n in best.items()},
                 "avatarInfo": {session.avatar_id.decode(): {**counts, **player}}}
 
@@ -721,7 +728,7 @@ class Strikes:
         boxes = [name for name in self.level.keys if self.level[name]["Type"] == missions.CHEST]
         self.box = min(boxes, key=lambda name: math.dist(self.level.position(name), session.position), default=None)
         if self.box is None:
-            session.rewards.won(self.gameplay, self.found)
+            self.hand_out()
             return
         x, y, z = session.position
         beside = None if math.dist(self.level.position(self.box), session.position) < FAR else (
@@ -913,7 +920,7 @@ class Strikes:
         elif name and name == self.box:
             self.session.set_props(eid, {"Status_state": OPENED, "GuideUI_visible": 0})
             self.session.set_attr(self.session.avatar_id, ["Dungeon_canPickReward", self.chest], None)
-            self.session.rewards.won(self.gameplay, self.found, eid)
+            self.hand_out(eid)
             self.things.pop(name)
         return name is not None
 
