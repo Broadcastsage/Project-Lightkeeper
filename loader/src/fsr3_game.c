@@ -8,6 +8,7 @@
 #include <string.h>
 
 bool g_fsr3;
+void (*fsr3_game_made)(VkCommandBuffer cb, const frame_gen_scene *s);
 static const char *volatile g_failure;
 const char *fsr3_game_failure(void) { return g_failure; }
 void fsr3_game_fail(const char *why) {
@@ -41,21 +42,25 @@ OWN(X)
 static struct { VkPhysicalDevice pd; VkDevice dev; VkInstance inst; PFN_vkGetInstanceProcAddr gipa; PFN_vkGetDeviceProcAddr gdpa; } g_vk;
 static VkPhysicalDeviceMemoryProperties g_mem;
 
-// The two features that FSR 3.1's shaders use, added to what the game asks for.
+// The features that FSR 3.1's shaders use, added to what the game asks for. Frame generation also reads images without a format.
 const VkDeviceCreateInfo *fsr3_game_features(VkPhysicalDevice pd, VkInstance inst, PFN_vkGetInstanceProcAddr gipa, VkDeviceCreateInfo *c) {
     static VkPhysicalDeviceFeatures f;
     if (!g_fsr3) return c;
     VkPhysicalDeviceFeatures has;
     ((PFN_vkGetPhysicalDeviceFeatures)gipa(inst, "vkGetPhysicalDeviceFeatures"))(pd, &has);
+    VkBool32 read = has.shaderStorageImageReadWithoutFormat && fsr3_game_made;
+    if (fsr3_game_made && !read) { LOGW("frame generation: the GPU cannot read its image formats; it is not used"); g_frame_generation = false; }
     if (!has.shaderStorageImageExtendedFormats || !has.shaderStorageImageWriteWithoutFormat) { fsr3_game_fail("the GPU cannot write the image formats of FSR 3.1"); return c; }
     for (VkBaseOutStructure *p = (VkBaseOutStructure *)c->pNext; p; p = p->pNext) {
         if (p->sType != VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2) continue;
         VkPhysicalDeviceFeatures *g = &((VkPhysicalDeviceFeatures2 *)p)->features;  // the game's own list, for this call
         g->shaderStorageImageExtendedFormats = g->shaderStorageImageWriteWithoutFormat = VK_TRUE;
+        g->shaderStorageImageReadWithoutFormat |= read;
         return c;
     }
     if (c->pEnabledFeatures) f = *c->pEnabledFeatures; else memset(&f, 0, sizeof f);
     f.shaderStorageImageExtendedFormats = f.shaderStorageImageWriteWithoutFormat = VK_TRUE;
+    f.shaderStorageImageReadWithoutFormat |= read;
     c->pEnabledFeatures = &f;
     return c;
 }
@@ -169,7 +174,7 @@ static const VkImageLayout GEN = VK_IMAGE_LAYOUT_GENERAL, UNDEF = VK_IMAGE_LAYOU
 static struct { VkCommandBuffer objects_in; float c[CONSTANTS]; view_info target; bool ready; } g_do;
 static struct { float jitter[2]; bool waiting; } g_expect[KEEP];
 static LONGLONG g_last_time;
-static float g_last_at[3];
+static float g_last_at[3], g_last_view[3];
 static int g_refused, g_frames_done, g_wrong;
 
 void fsr3_game_vectors(VkCommandBuffer cb, const view_info *v, const image_info *i, VkImageLayout layout) {
@@ -273,7 +278,15 @@ bool fsr3_game_pass(VkCommandBuffer cb, const recording *t) {
         .fov_y = 2 * atanf(length3(k + 28) / 2 / push.far_plane), .frame_ms = ms < 1 ? 1 : ms > 100 ? 100 : ms, .sharpness = g_fsr1_sharpen ? 0.5f : -1,
         .reset = s->fresh || ms > 500 || length3(moved) > 10 };  // a new place: the last picture is of no use
     s->fresh = false;
-    if (!fsr3_record(s->f, cb, &f)) fsr3_game_fail("FSR 3.1 reported an error");
+    bool drawn = fsr3_record(s->f, cb, &f);
+    if (!drawn) fsr3_game_fail("FSR 3.1 reported an error");
+    // Two pictures with a cut between them have none in the middle: another place, or more than 25 degrees in one frame
+    float along = (middle[0] * g_last_view[0] + middle[1] * g_last_view[1] + middle[2] * g_last_view[2]) / (length3(middle) * length3(g_last_view) + 1e-9f);
+    memcpy(g_last_view, middle, sizeof middle);
+    if (fsr3_game_made && drawn) {
+        frame_gen_scene made = { s->out.image, s->depth.view, s->vectors.view, s->w, s->h, s->ow, s->oh, k[36], k[37], NEAR_PLANE, push.far_plane, f.fov_y, f.frame_ms, f.reset || ms > 100 || length3(moved) > 3 || along < 0.906f };
+        fsr3_game_made(cb, &made);
+    }
 
     // to the engine's target, whose layout after the pass stays
     VkImageLayout last = t->pass.last[0];

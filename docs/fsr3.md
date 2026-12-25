@@ -1,13 +1,13 @@
 # FSR 3.1 (AMD) as an upscaler
 
 State: `--upscale fsr3-*` (off by default) works in the game: `fsr3-quality` in two runs, the other three for 11 seconds each in one run.
-`fsr3-quality` **does not save GPU load** (below), and `fsr3-native` costs more than the normal picture. Upscaling only; frame generation is not included.
+`fsr3-quality` **does not save GPU load** (below), and `fsr3-native` costs more than the normal picture. Frame generation: `docs/frame_generation.md`.
 Why FSR 3.1 and what the engine offers: `docs/upscaling.md`.
 
 ## What is here
 
-- `loader/fsr3/amd/`: AMD's code from the FidelityFX SDK 1.1.4 (MIT, `NOTICE.md`), only the files the upscaler needs.
-- `loader/fsr3/fsr3_vk.cpp`, `fsr3_vk.h`: a small Vulkan backend of our own under AMD's `ffx_fsr3upscaler.cpp`. AMD's backend serves
+- `loader/fsr3/amd/`: AMD's code from the FidelityFX SDK 1.1.4 (MIT, `NOTICE.md`), only the files that are used.
+- `loader/fsr3/fsr3_vk.cpp`, `fsr3_vk.h` and `ffx_vk.cpp`: the upscaler on a small Vulkan backend of our own under AMD's `ffx_fsr3upscaler.cpp`. AMD's backend serves
   all its effects and wants its own shader compiler; ours has the few things this effect uses. It works on a device that
   belongs to somebody else (the game's).
 - `loader/shaders/build_fsr3.py`: compiles AMD's nine passes with `glslc`, checks them with `spirv-val` and writes

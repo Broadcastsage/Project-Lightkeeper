@@ -42,12 +42,13 @@ static bool get(table *t, uint64_t key, void *out, size_t size) {
 // ---- the next function: the loader's own hook (System V) or the driver's ----
 #define FUNCTIONS(X) X(CreateImage) X(CreateBuffer) X(CreateImageView) X(CreateShaderModule) X(CreateGraphicsPipelines) X(CreateRenderPass) \
     X(CreateRenderPass2KHR) X(CreateFramebuffer) X(UpdateDescriptorSets) X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdBeginRenderPass) \
-    X(CmdDraw) X(CmdDrawIndexed) X(CmdEndRenderPass) X(BindBufferMemory) X(BindBufferMemory2) X(BindBufferMemory2KHR) X(MapMemory) X(UnmapMemory)
+    X(CmdDraw) X(CmdDrawIndexed) X(CmdEndRenderPass) X(BindBufferMemory) X(BindBufferMemory2) X(BindBufferMemory2KHR) X(MapMemory) X(UnmapMemory) X(QueueSubmit)
 #define X(n) static struct { void *fn; bool sysv; } next_##n;
 FUNCTIONS(X)
 #undef X
 #define NEXT(n, ...) (next_##n.sysv ? ((__typeof__(h_##n) *)next_##n.fn)(__VA_ARGS__) : ((PFN_vk##n)next_##n.fn)(__VA_ARGS__))
 
+void (*follow_submit)(VkQueue q, uint32_t n, const VkSubmitInfo *si);
 static _Thread_local recording t;
 static bool active(void) { return g_fsr3 || frame_dump_active(); }
 
@@ -237,6 +238,10 @@ static SYSV VkResult h_MapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize o, V
 static SYSV void h_UnmapMemory(VkDevice d, VkDeviceMemory m) {
     if (g_fsr3) { mapped_info i = { 0 }; SET(g_mapped, m, i); }
     NEXT(UnmapMemory, d, m);
+}
+static SYSV VkResult h_QueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *si, VkFence f) {
+    if (follow_submit) follow_submit(q, n, si);
+    return NEXT(QueueSubmit, q, n, si, f);
 }
 const void *follow_read(VkBuffer b, VkDeviceSize at, size_t n) {
     buffer_info i;

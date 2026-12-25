@@ -39,6 +39,7 @@ add_executable(drloader
   src/frame_dump.c
   src/vk_follow.c
   src/fsr3_game.c
+  src/frame_gen.c
   src/fsr1.c
   src/astc.c
   src/debugger.c
@@ -99,9 +100,10 @@ include(CheckLanguage)
 check_language(CXX)
 if(CMAKE_CXX_COMPILER)
   enable_language(CXX)
-  add_library(fsr3 STATIC fsr3/fsr3_vk.cpp fsr3/amd/src/ffx_fsr3upscaler.cpp
-    fsr3/amd/src/ffx_object_management.cpp fsr3/amd/src/ffx_assert.cpp fsr3/amd/src/ffx_message.cpp)
-  set_source_files_properties(fsr3/amd/src/ffx_fsr3upscaler.cpp fsr3/amd/src/ffx_object_management.cpp fsr3/amd/src/ffx_assert.cpp
+  add_library(fsr3 STATIC fsr3/ffx_vk.cpp fsr3/fsr3_vk.cpp fsr3/framegen_vk.cpp fsr3/amd/src/ffx_fsr3upscaler.cpp
+    fsr3/amd/src/ffx_opticalflow.cpp fsr3/amd/src/ffx_frameinterpolation.cpp fsr3/amd/src/ffx_object_management.cpp fsr3/amd/src/ffx_assert.cpp fsr3/amd/src/ffx_message.cpp)
+  set_source_files_properties(fsr3/amd/src/ffx_fsr3upscaler.cpp fsr3/amd/src/ffx_opticalflow.cpp fsr3/amd/src/ffx_frameinterpolation.cpp
+    fsr3/amd/src/ffx_object_management.cpp fsr3/amd/src/ffx_assert.cpp
     fsr3/amd/src/ffx_message.cpp PROPERTIES COMPILE_OPTIONS -w)  # AMD's, unchanged
   target_compile_features(fsr3 PUBLIC cxx_std_17)
   target_compile_definitions(fsr3 PUBLIC _CRT_SECURE_NO_WARNINGS)
@@ -117,4 +119,18 @@ if(CMAKE_CXX_COMPILER)
   target_compile_definitions(frame_dump_test PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX DR_FSR3)
   target_include_directories(frame_dump_test PRIVATE "${VK_INCLUDE}")
   target_link_libraries(frame_dump_test PRIVATE fsr3 "${VK_INCLUDE}/../Lib/vulkan-1.lib")
+  add_executable(framegen_test EXCLUDE_FROM_ALL tests/framegen_test.cpp)
+  target_compile_options(framegen_test PRIVATE -O2 -Wno-missing-braces -Wno-missing-field-initializers)
+  target_link_libraries(framegen_test PRIVATE fsr3 "${VK_INCLUDE}/../Lib/vulkan-1.lib" user32 gdi32)
+  # --frame-generation in a small window, without the game: cmake --build build/loader --target frame_gen_test
+  add_executable(frame_gen_test EXCLUDE_FROM_ALL tests/frame_gen_test.c ${TEST_SOURCES})
+  foreach(PROPERTY COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LIBRARIES)
+    get_target_property(VALUE drloader ${PROPERTY})
+    set_target_properties(frame_gen_test PROPERTIES ${PROPERTY} "${VALUE}")
+  endforeach()
+  add_executable(pace_test EXCLUDE_FROM_ALL tests/pace_test.cpp)
+  target_compile_features(pace_test PRIVATE cxx_std_17)
+  target_compile_definitions(pace_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+  target_include_directories(pace_test PRIVATE "${VK_INCLUDE}")
+  target_link_libraries(pace_test PRIVATE "${VK_INCLUDE}/../Lib/vulkan-1.lib" user32 winmm)
 endif()

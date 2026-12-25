@@ -29,6 +29,8 @@ VkDeviceSize follow_constants(const recording *t);            // where the scale
 const void *follow_read(VkBuffer b, VkDeviceSize at, size_t n);  // where the game has this part of a buffer mapped, or NULL
 int follow_vectors(const pass_info *p, int *depth);           // the attachment with vectors, or -1
 
+extern void (*follow_submit)(VkQueue q, uint32_t n, const VkSubmitInfo *si);  // told of what the game submits
+
 // frame_dump.c
 extern int g_frame_dump_n;
 bool frame_dump_active(void);

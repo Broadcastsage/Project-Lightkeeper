@@ -24,7 +24,7 @@ static void usage(void) {
             "drloader --lib-dir <dir> --data-root <dir> [--dump-root <dir>] [--apk base.apk] [--strict] [--trace-fs]\n"
             "         [--log-level 0-4] [--no-init] [--no-run] [--run-seconds N (0 = until closed)]\n"
             "         [--width W] [--height H] [--draw-size WxH] [--fullscreen] [--touch-keys | --mouse] [--perf] [--walk FROM,TO] [--no-prefetch]\n"
-            "         [--upscale MODE] [--upscale-next MODE (repeatable)] [--sharpen] [--render-option NAME=VALUE (repeatable)] [--dump-frame SEC] [lib.so ...]\n"
+            "         [--upscale MODE] [--upscale-next MODE (repeatable)] [--sharpen] [--render-option NAME=VALUE (repeatable)] [--frame-generation] [--dump-frame SEC] [lib.so ...]\n"
             "  default libraries: libNgSocialNet.so libGame.so (dependencies first)\n");
 }
 
@@ -114,6 +114,11 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "--draw-size: expected WIDTHxHEIGHT, from 320x180 to 7680x4320, not \"%s\"\n", i < argc ? argv[i] : "");
                 return 2;
             }
+        }
+        else if (!strcmp(argv[i], "--frame-generation") || !strcmp(argv[i], "--frame-generation-always")) {
+            extern bool g_frame_generation, g_frame_generation_always;
+            g_frame_generation = true;
+            if (argv[i][18]) g_frame_generation_always = true;
         }
         else if (!strcmp(argv[i], "--fullscreen")) fullscreen = true;
         else if (!strcmp(argv[i], "--touch-keys")) {

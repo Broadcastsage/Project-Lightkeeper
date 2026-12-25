@@ -215,8 +215,10 @@ static SYSV VkResult vk_CreateDevice(VkPhysicalDevice pd, const VkDeviceCreateIn
     VkDeviceCreateInfo c = *ci;
     c.enabledExtensionCount = ne; c.ppEnabledExtensionNames = exts;
     c.enabledLayerCount = 0; c.ppEnabledLayerNames = NULL;
+    if (g_frame_generation && !g_fsr3) { LOGW("frame generation: it needs a mode --upscale fsr3-*; it is not used"); g_frame_generation = false; }
+    if (g_frame_generation) { fsr3_game_made = frame_gen_record; follow_submit = frame_gen_submit; }
     VkResult r = real(pd, fsr3_game_features(pd, inst, p_gipa, &c), NULL, out);
-    if (r == VK_SUCCESS) { g_pd = pd; g_dev = *out; vk_astc_device(pd, *out, inst, p_gipa, p_gdpa); draw_size_device(pd, *out, inst, p_gipa, p_gdpa); frame_dump_device(pd, *out, inst, p_gipa, p_gdpa); fsr3_game_device(pd, *out, inst, p_gipa, p_gdpa); }
+    if (r == VK_SUCCESS) { g_pd = pd; g_dev = *out; vk_astc_device(pd, *out, inst, p_gipa, p_gdpa); draw_size_device(pd, *out, inst, p_gipa, p_gdpa); frame_dump_device(pd, *out, inst, p_gipa, p_gdpa); fsr3_game_device(pd, *out, inst, p_gipa, p_gdpa); frame_gen_device(pd, *out, inst, p_gipa, p_gdpa); }
     // Drivers and implicit layers may install their own first-chance exception handlers; put ours
     // back in front so crashes in game code are still reported.
     void crash_install(void);
@@ -300,17 +302,18 @@ static SYSV VkResult vk_CreateSwapchainKHR(VkDevice dev, const VkSwapchainCreate
     window_size(&gw, &gh);
     VkExtent2D draw = { (uint32_t)gw, (uint32_t)gh };
     bool other_size = draw.width != c.imageExtent.width || draw.height != c.imageExtent.height;
-    if (other_size) c.imageUsage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (other_size || g_frame_generation) c.imageUsage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     // Android pre-rotation / inherited alpha have no meaning on a desktop window
     c.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
     if (c.compositeAlpha != VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) c.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     VkResult r = real(dev, &c, NULL, out);
     LOGI("vulkan: vkCreateSwapchainKHR %ux%u format %d, %u images, present mode %d = %d", c.imageExtent.width, c.imageExtent.height,
          c.imageFormat, c.minImageCount, c.presentMode, r);
+    VkRect2D place = { { 0, 0 }, c.imageExtent };
     if (r == VK_SUCCESS && other_size) {
         int x, y, w, h;
         window_picture((int)c.imageExtent.width, (int)c.imageExtent.height, &x, &y, &w, &h);
-        VkRect2D place = { { x, y }, { (uint32_t)w, (uint32_t)h } };
+        place = (VkRect2D){ { x, y }, { (uint32_t)w, (uint32_t)h } };
         r = draw_size_create(&c, *out, draw, place);
         if (r) { ((PFN_vkDestroySwapchainKHR)p_gdpa(dev, "vkDestroySwapchainKHR"))(dev, *out, NULL); *out = VK_NULL_HANDLE; }
     }
@@ -322,6 +325,7 @@ static SYSV VkResult vk_CreateSwapchainKHR(VkDevice dev, const VkSwapchainCreate
         gi(dev, *out, &g_sc.n, g_sc.img);
         const VkImage *ours = draw_size_images(*out, &g_sc.n);
         if (ours) memcpy(g_sc.img, ours, g_sc.n * sizeof *ours);
+        frame_gen_swapchain(&c, *out, g_sc.ext, place, g_sc.img, g_sc.n);
     }
     return r;
 }
@@ -335,6 +339,7 @@ static SYSV VkResult vk_GetSwapchainImagesKHR(VkDevice dev, VkSwapchainKHR sc, u
     return *n < have ? VK_INCOMPLETE : VK_SUCCESS;
 }
 static SYSV void vk_DestroySwapchainKHR(VkDevice dev, VkSwapchainKHR sc, const VkAllocationCallbacks *a) {
+    frame_gen_swapchain_gone(sc);
     draw_size_destroy(sc);
     if (sc && sc == g_sc.sc) g_sc.sc = VK_NULL_HANDLE;
     ((PFN_vkDestroySwapchainKHR)p_gdpa(dev, "vkDestroySwapchainKHR"))(dev, sc, NULL);
@@ -372,14 +377,17 @@ static void only_sync(VkQueue q, uint32_t waits, const VkSemaphore *wait, VkSema
     VkResult r = ((PFN_vkQueueSubmit)p_gdpa(g_dev, "vkQueueSubmit"))(q, 1, &si, fence);
     if (r) LOGE("vulkan: the semaphores of a frame without an image: %d", r);
 }
+static void waited(int64_t since) { frame_gen_waited((double)(perf_now() - since) / 1e6); }
 static SYSV VkResult vk_AcquireNextImageKHR(VkDevice dev, VkSwapchainKHR sc, uint64_t timeout,
                                             VkSemaphore semaphore, VkFence fence, uint32_t *index) {
     PFN_vkAcquireNextImageKHR real = (PFN_vkAcquireNextImageKHR)p_gdpa(dev, "vkAcquireNextImageKHR");
     uint32_t n;
+    int64_t t = g_frame_generation ? perf_now() : 0;
     // The engine looks at the size of the surface before every frame. With --draw-size that is always the same, so it is
     // told here that the window has another size.
     VkResult r = draw_size_images(sc, &n) && swapchain_size_changed(sc) ? VK_ERROR_OUT_OF_DATE_KHR
                                                                        : real(dev, sc, timeout, semaphore, fence, index);
+    if (t) waited(t);
     if (r == VK_SUBOPTIMAL_KHR) r = VK_SUCCESS;  // there is an image, but the engine takes it for a failure
     g_no_image = r == VK_ERROR_OUT_OF_DATE_KHR;
     VkQueue q = g_present_queue ? g_present_queue : g_nqueues ? g_queues[0].q : VK_NULL_HANDLE;
@@ -394,15 +402,14 @@ static uint32_t find_mem(VkPhysicalDevice pd, uint32_t bits, VkMemoryPropertyFla
         if ((bits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & want) == want) return i;
     return 0;
 }
-static void capture(VkQueue q, uint32_t image_index, int frame) {
-    if (!g_dev || image_index >= g_sc.n) return;
+static void capture_image(VkQueue q, VkImage image, VkImageLayout layout, VkExtent2D e, VkFormat format, int frame, const char *what) {
     uint32_t family = 0;
     for (int i = 0; i < g_nqueues; i++) if (g_queues[i].q == q) family = g_queues[i].family;
     DEV_FN(vkQueueWaitIdle); DEV_FN(vkCreateBuffer); DEV_FN(vkGetBufferMemoryRequirements); DEV_FN(vkAllocateMemory);
     DEV_FN(vkBindBufferMemory); DEV_FN(vkCreateCommandPool); DEV_FN(vkAllocateCommandBuffers); DEV_FN(vkBeginCommandBuffer);
     DEV_FN(vkCmdPipelineBarrier); DEV_FN(vkCmdCopyImageToBuffer); DEV_FN(vkEndCommandBuffer); DEV_FN(vkQueueSubmit);
     DEV_FN(vkMapMemory); DEV_FN(vkDestroyCommandPool); DEV_FN(vkDestroyBuffer); DEV_FN(vkFreeMemory);
-    uint32_t w = g_sc.ext.width, h = g_sc.ext.height;
+    uint32_t w = e.width, h = e.height;
     VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
     bi.size = (VkDeviceSize)w * h * 4;
     bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
@@ -429,17 +436,17 @@ static void capture(VkQueue q, uint32_t image_index, int frame) {
     vkBeginCommandBuffer(cb, &cbi);
     VkImageMemoryBarrier b = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
     b.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT; b.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-    b.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR; b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    b.oldLayout = layout; b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    b.image = g_sc.img[image_index];
+    b.image = image;
     b.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; b.subresourceRange.levelCount = 1; b.subresourceRange.layerCount = 1;
     vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &b);
     VkBufferImageCopy rg = { 0 };
     rg.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; rg.imageSubresource.layerCount = 1;
     rg.imageExtent.width = w; rg.imageExtent.height = h; rg.imageExtent.depth = 1;
-    vkCmdCopyImageToBuffer(cb, g_sc.img[image_index], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buf, 1, &rg);
+    vkCmdCopyImageToBuffer(cb, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buf, 1, &rg);
     b.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT; b.dstAccessMask = 0;
-    b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL; b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL; b.newLayout = layout;
     vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, NULL, 0, NULL, 1, &b);
     vkEndCommandBuffer(cb);
     vkQueueWaitIdle(q);
@@ -450,9 +457,9 @@ static void capture(VkQueue q, uint32_t image_index, int frame) {
     uint8_t *px = NULL;
     vkMapMemory(g_dev, mem, 0, bi.size, 0, (void **)&px);
     if (px) {
-        bool rgba = g_sc.fmt == VK_FORMAT_R8G8B8A8_UNORM || g_sc.fmt == VK_FORMAT_R8G8B8A8_SRGB;
+        bool rgba = format == VK_FORMAT_R8G8B8A8_UNORM || format == VK_FORMAT_R8G8B8A8_SRGB;
         char path[1200];
-        snprintf(path, sizeof path, "%s\\frame_%d.bmp", g_opt.data_root, frame);
+        snprintf(path, sizeof path, "%s\\frame_%d%s.bmp", g_opt.data_root, frame, what);
         FILE *f = fopen(path, "wb");
         if (f) {
             uint32_t row = w * 3, pad = (4 - row % 4) % 4, size = (row + pad) * h;
@@ -478,12 +485,15 @@ static void capture(VkQueue q, uint32_t image_index, int frame) {
             }
             free(line);
             fclose(f);
-            LOGI("vulkan: frame %d captured to %s (%ux%u, format %d)", frame, path, w, h, g_sc.fmt);
+            LOGI("vulkan: frame %d captured to %s (%ux%u, format %d)", frame, path, w, h, format);
         }
     }
     vkDestroyCommandPool(g_dev, pool, NULL);
     vkDestroyBuffer(g_dev, buf, NULL);
     vkFreeMemory(g_dev, mem, NULL);
+}
+static void capture(VkQueue q, uint32_t image_index, int frame) {
+    if (g_dev && image_index < g_sc.n) capture_image(q, g_sc.img[image_index], VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, g_sc.ext, g_sc.fmt, frame, "");
 }
 static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
     static PFN_vkQueuePresentKHR real;
@@ -495,15 +505,15 @@ static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
     }
     // A swapchain of the old window size is still presented and reported out of date afterwards:
     // the present has to run so that its wait semaphores are consumed (the engine reuses them).
-    bool stale = false;
+    bool stale = false, captured = false;
     for (uint32_t i = 0; i < pi->swapchainCount; i++) stale |= swapchain_size_changed(pi->pSwapchains[i]);
     long n = InterlockedIncrement(&g_presents);
     if (n == 1) LOGI("vulkan: first frame presented");
     if (n == 60 || n == 600 || n % 1800 == 0) LOGI("vulkan: %ld frames presented", n);
     if (g_vk_capture_frame && n == g_vk_capture_frame && pi->swapchainCount && pi->pSwapchains[0] == g_sc.sc)
-        capture(q, pi->pImageIndices[0], (int)n);
+        capture(q, pi->pImageIndices[0], (int)n), captured = true;
     if (g_vk_capture_now && pi->swapchainCount && pi->pSwapchains[0] == g_sc.sc && InterlockedExchange(&g_vk_capture_now, 0))
-        capture(q, pi->pImageIndices[0], (int)n);
+        capture(q, pi->pImageIndices[0], (int)n), captured = true;
     if (g_vk_capture_at_n && pi->swapchainCount && pi->pSwapchains[0] == g_sc.sc) {
         static ULONGLONG t0;
         if (!t0) t0 = GetTickCount64();
@@ -512,14 +522,30 @@ static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
             if (g_vk_capture_at[i] > 0 && t >= g_vk_capture_at[i]) {
                 LOGI("vulkan: capture at %.0f s (run time %.1f s) is frame %ld", g_vk_capture_at[i], t, n);
                 g_vk_capture_at[i] = 0;
-                capture(q, pi->pImageIndices[0], (int)n);
+                capture(q, pi->pImageIndices[0], (int)n), captured = true;
                 break;
             }
     }
     uint32_t family = 0;
     for (int i = 0; i < g_nqueues; i++) if (g_queues[i].q == q) family = g_queues[i].family;
-    VkPresentInfoKHR shown;
-    VkResult r = real(q, draw_size_present(q, family, pi, &shown) ? &shown : pi);
+    VkPresentInfoKHR shown, waiting;
+    VkResult r = VK_SUCCESS;
+    if (captured) frame_gen_hitch();
+    frame_gen_did did = stale ? FRAME_GEN_NONE : frame_gen_present(q, family, pi, &waiting, &r);
+    if (did == FRAME_GEN_WAIT) pi = &waiting;
+    VkImage made, scene;
+    VkExtent2D size;
+    if (captured && frame_gen_last(&made, &scene, &size)) {
+        capture_image(q, made, VK_IMAGE_LAYOUT_GENERAL, size, VK_FORMAT_R8G8B8A8_UNORM, (int)n, "_made");
+        capture_image(q, scene, VK_IMAGE_LAYOUT_GENERAL, size, VK_FORMAT_R8G8B8A8_UNORM, (int)n, "_scene");
+        frame_gen_hitch();  // these took their time as well
+    }
+    if (did != FRAME_GEN_DONE) {
+        bool copied = draw_size_present(q, family, pi, &shown);
+        int64_t t = g_frame_generation ? perf_now() : 0;
+        r = real(q, copied ? &shown : pi);
+        if (t) waited(t);
+    }
     if (g_perf) { perf_frame(); vk_watch_frame(); }
     frame_dump_present();
     if (g_render_options) render_options_frame();
