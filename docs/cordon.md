@@ -25,7 +25,8 @@ Component `RealmStrike`. Without `isUnlock` a tap on the card does nothing but s
 - `affixGroupData` `{tower: {challengeAffixs, decAffixs, incAffixs}}`; `SetAffix(tower, kind, modifiers)`.
 - `ReceiveFirstReward(tower, stages)`, `ReceiveStarReward(stars)`.
 - `Gameplay.RealmStrikeSetGamePlay(tower, stage, activity, matching, _)` starts it. LAUNCH takes the player's own modifiers. With START MATCHING
-  he votes for one of two presets, and `Match.ConfirmOperate(True, gear)` says which: 1 `sConf`, 2 `aConf`.
+  he votes for one of two presets, and `Match.ConfirmOperate(True, gear)` says which: 1 `sConf`, 2 `aConf`. The window before a run shows the two
+  presets when `Match_isMatchStart` is 1, else the modifiers of the leader (`Match_confirmDict`: `is_leader`, `realmLevel`, `realmAffixGroup`).
 
 ## A run
 

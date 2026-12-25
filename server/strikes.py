@@ -379,6 +379,7 @@ class Strikes:
         self.gameplay = None  # what he plays or wants to play (ActivityRuleData)
         self.today = {}  # which of several activities some entries of the menu stand for
         self.plan, self.until, self.ready = None, 0.0, False  # the way into it, and until when it waits; what he has said
+        self.voting = True
         self.leave()
 
     def leave(self):
@@ -457,8 +458,10 @@ class Strikes:
         for name, value in (("gameplayID", gameplay), ("activityState", state)):
             self.session.set_attr(player, ["Team_teamData", "teamMemberDict", player.decode(), name], value)
 
-    def match(self, gameplay):
-        """The player wants to play a strike, or any one of a playlist, or to race. 0: he does not want to any more."""
+    def match(self, gameplay, voting=True):
+        """The player wants to play a strike, or any one of a playlist, or to race. 0: he does not want to any more. voting: with others who
+        look for a fireteam too. In Operation Cordon they vote for the modifiers then."""
+        self.voting = voting
         if self.session.race.known(gameplay):
             self.plan, self.until = self.session.race.search(gameplay), 0.0
             return
@@ -493,8 +496,9 @@ class Strikes:
         self.session.set_map(player, "Match_avatarState", {me: 0})
         self.session.set_map(player, "Match_confirmDict", {me: {
             "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "teamLevel": avatar.get("teamLevel", 1), "camp": 2, "confirmState": 0,
-            "chapterLevel": 1, "season_level": 1, "plaqueID": 0, "curTitle": 0, "curRankTitle": {}, "guildBrief": "", "psRank": 0, "troveRank": 0}})
-        self.state(strike, CONFIRMING, confirmTime=time.time(), isMatchStart=1)
+            "chapterLevel": 1, "season_level": 1, "plaqueID": 0, "curTitle": 0, "curRankTitle": {}, "guildBrief": "", "psRank": 0, "troveRank": 0,
+            **(self.session.cordon.wishes() if rules(strike).get("gameplayType") == cordon.TYPE else {})}})
+        self.state(strike, CONFIRMING, confirmTime=time.time(), isMatchStart=int(self.voting))
         start = time.monotonic()
         while not self.ready and time.monotonic() < start + CONFIRM:
             yield 0.2

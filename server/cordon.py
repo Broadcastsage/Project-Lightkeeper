@@ -166,6 +166,10 @@ class Cordon:
             self.with_ = {"challengeAffixs": group[hard][0], "decAffixs": group[hard][1], "incAffixs": group[own]}
 
     # ---- a run ----
+    def wishes(self):
+        """What the window before a run shows of him as the leader of the fireteam."""
+        return {"is_leader": True, "realmLevel": self.wish[1], "realmAffixGroup": self.with_}
+
     def modifiers(self, kind):
         """Those that count at his stage."""
         most = {"challengeAffixs": "challengeAffixNum", "decAffixs": "decAffixNum", "incAffixs": "incAffixNum"}[kind]
@@ -234,12 +238,12 @@ class Cordon:
 class Handlers:
     """The client's calls about Operation Cordon, for GateSession."""
     def cs_Gameplay__RealmStrikeSetGamePlay(self, eid, tower, level, gameplay, matching, *rest):
-        """START MATCHING, where the preset S is chosen until he votes, or LAUNCH, with his own modifiers."""
+        """START MATCHING, or LAUNCH with his own modifiers. Who does not vote gets the preset S; that is ours."""
         if level <= self.cordon.state()["towers"].get(str(tower), {}).get("open", 0):
             self.cordon.wish, self.cordon.with_ = (tower, level), self.cordon.state()["modifiers"][str(tower)]
             if matching:
                 self.cordon.preset(1)
-            self.strikes.match(gameplay)
+            self.strikes.match(gameplay, matching)
 
     def cs_RealmStrike__AfterShowPoster(self, eid, *rest):
         self.cordon.seen()
