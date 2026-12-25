@@ -52,6 +52,7 @@ import handbook
 import haven
 import highs
 import legacy
+import leviathan
 import missions
 import nine
 import mpack
@@ -319,6 +320,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.highs = highs.Highs(self)
         self.nine = nine.Nine(self)
         self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
+        self.leviathan = leviathan.Leviathan(self)
         self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
         self.race = races.Race(self)
@@ -691,6 +693,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.prey.leave()
         self.legacy.leave()
         self.bulwark.leave()
+        self.leviathan.leave()
         self.race.leave()
         self.football.leave()
         self.haven.leave()
@@ -720,6 +723,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.scripts = [s for key in ("commonSpaceEvents", "serverSpaceEvents", "serverSpaceTaskOppositePhaseEvents")
                         for s in place.get(key, [])] + dungeon.get("startEvent", [])
         shut = missions.shut(self.mission) if self.mission and self.mission not in prologue.MISSIONS else ()
+        if leviathan.raid(self.dungeon):  # its map is one of the open world, whose areas are in the way
+            self.scripts, shut = dungeon["startEvent"], leviathan.shut(self.dungeon)
         for name, table in PLACE_MAPS.items():
             entities = game_table(table) if table else {}
             self.set_map(self.avatar_id, name, {s: [key for key in entities[s] if key not in shut] if table else 1
@@ -1618,6 +1623,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.prey.tick(time.monotonic())
                     s.legacy.tick(time.monotonic())
                     s.bulwark.tick(time.monotonic())
+                    s.leviathan.tick(time.monotonic())
                     s.nine.tick(time.monotonic())
                     s.season.tick(time.monotonic())
                     s.race.tick(time.monotonic())

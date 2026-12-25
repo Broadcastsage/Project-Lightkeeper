@@ -536,10 +536,10 @@ class Prologue:
     # ---- a mission that is made from its level script: nobody has checked whether the player gets everywhere ----
     def furnish(self):
         """The launch pads and the gates of the Vex (missions.ways), the lifts and the moving platforms."""
-        self.gates = {}
-        things = missions.script(self.mission) if self.mission and self.mission not in MISSIONS else {}
-        self.platforms.furnish(things, self.mission if things else 0)
-        for key, (at, to, yaw) in missions.ways(self.mission).items() if things else ():
+        self.gates, place = {}, self.mission or self.strikes.game is self.leviathan and self.dungeon
+        things = missions.script(place) if place and place not in MISSIONS else {}
+        self.platforms.furnish(things, place if things else 0)
+        for key, (at, to, yaw) in missions.ways(place).items() if things else ():
             if things[key]["Type"] == missions.GATE:
                 gate_ = self.create_in_space(missions.GATE, {
                     **missions.ids(things, key), "targetPos": list(to), "targetDirection": yaw, "Status_state": GATE_OPEN}, at)
@@ -855,6 +855,7 @@ class Prologue:
                 self.prey.killed(enemy, weak, how)
                 self.legacy.killed(enemy)
                 self.bulwark.killed(enemy)
+                self.leviathan.killed(enemy)
                 self.race.killed()
                 self.rewards.leave(enemy.prefab_id, self.places[monster])
             if enemy and enemy.bursts:

@@ -20,6 +20,7 @@ import cordon
 import enemies
 import gate
 import legacy
+import leviathan
 import missions
 import prey
 import prologue
@@ -235,7 +236,8 @@ ORB = {"sunshinePrefabID": "Strike2Ball", "scale": 2.0, **usable(84, 200045, (8,
 TERMINAL = {"sunshinePrefabID": "Strike2Transmission", **usable(67, 200047, (4, ""), transformsLiteExit=[int(CARRY)])}
 
 
-GAMES = {"prey": prey, "legacy": legacy, "bulwark": bulwark}  # activities with a course of their own: what the session calls them
+# Activities with a course of their own: what the session calls them
+GAMES = {"prey": prey, "legacy": legacy, "bulwark": bulwark, "leviathan": leviathan}
 
 
 def rules(gameplay):
