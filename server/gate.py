@@ -49,6 +49,7 @@ import football
 import handbook
 import haven
 import highs
+import legacy
 import missions
 import nine
 import mpack
@@ -314,7 +315,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.commander = commander.Commander(self)
         self.highs = highs.Highs(self)
         self.nine = nine.Nine(self)
-        self.prey = prey.Prey(self)
+        self.prey, self.legacy = prey.Prey(self), legacy.Legacy(self)
         self.strikes = strikes.Strikes(self)
         self.race = races.Race(self)
         self.football = football.Football(self)
@@ -683,6 +684,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.enemies.leave()
         self.strikes.leave()
         self.prey.leave()
+        self.legacy.leave()
         self.race.leave()
         self.football.leave()
         self.haven.leave()
@@ -1608,6 +1610,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.enemies.tick()
                     s.strikes.tick(time.monotonic())
                     s.prey.tick(time.monotonic())
+                    s.legacy.tick(time.monotonic())
                     s.nine.tick(time.monotonic())
                     s.season.tick(time.monotonic())
                     s.race.tick(time.monotonic())

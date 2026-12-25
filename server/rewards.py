@@ -24,6 +24,7 @@ import time
 import artifacts
 import combat
 import gate
+import legacy
 
 BAGS = {20: "bagCurrency", 40: "bagGrowMaterial", 50: "bagConsumeItem", 80: "bagPropTask", 110: "bagSticker", 120: "bagRoleFragment"}  # UConst.BackpackStruct
 WALLET = "glimmer", "primaryCurrency", "secondaryCurrency"  # UConst.ItemClass.CURRENCY_ITEM: Glimmer, Lumia Leaf, Silver
@@ -644,6 +645,8 @@ class Rewards:
         item = self.remove(uid)
         if item == HEAVY_AMMO:
             self.session.more_ammo(3)
+        elif item == legacy.ITEM:
+            self.session.legacy.pick()
         elif item:
             self.give(entry("ItemData", item).get("itemArgs", {}).get("reward"))
 

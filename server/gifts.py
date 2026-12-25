@@ -25,6 +25,11 @@ FLIGHT, ARROW, REACH, WIDTH, EXTRA = 0.6, 0.15, 60.0, 2.5, 5.0
 SLASH, LEFT, SOONER = 7.0, 0.3, 0.2
 
 
+def element(session, weapon=None):
+    """That of a weapon, or else of what the character does."""
+    return (combat.table("WeaponData").get(weapon, {}) if weapon else combat.table("RoleData").get(session.characters.role, {})).get("elementType")
+
+
 class Mark:
     """Something that an enemy suffers from."""
     def __init__(self, now):
@@ -117,8 +122,7 @@ class Gifts:
         quick = quick + 1 if now - max(skilled, shot) < QUICK else 0
         health = session.monsters[monster] / max(1.0, session.full[monster])
         life, away = session.combat.life["hp"] / session.combat.full["hp"], math.dist(session.position, enemy.pos)
-        kind = combat.table("WeaponData").get(how, {}).get("elementType") if gun else combat.table("RoleData").get(
-            session.characters.role, {}).get("elementType")
+        kind = element(session, how if gun else None)
         if n := one("tp068"):  # on enemies that have more than so much health
             more += n["num_1"] * (health > n["num_0"])
         if n := one("tp317"):  # or less
