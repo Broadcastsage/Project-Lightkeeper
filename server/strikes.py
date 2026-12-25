@@ -396,7 +396,7 @@ class Strikes:
         self.kills, self.deaths, self.started = 0, 0, 0.0
         self.counts = collections.Counter()  # damage and healing (combat.DEALT, HEALED, TAKEN)
         self.orbs, self.filled = {}, 0  # orb -> the terminal it belongs in; how many are there
-        self.revives, self.over = 0, False  # how often he can still come back, in the Legendary Campaign; it has ended
+        self.revives, self.over, self.done = 0, False, False  # how often he can still come back, in the Legendary Campaign; it is lost; it is won
         self.boss, self.data = None, None  # data: the entity with the state of the strike
         self.found, self.box = None, None  # what is in the chest, and its name in the level script
         self.film = None  # the one at the start, until it is over
@@ -458,12 +458,15 @@ class Strikes:
         for name, value in (("gameplayID", gameplay), ("activityState", state)):
             self.session.set_attr(player, ["Team_teamData", "teamMemberDict", player.decode(), name], value)
 
-    def match(self, gameplay, voting=True):
+    def match(self, gameplay, voting=True, again=False):
         """The player wants to play a strike, or any one of a playlist, or to race. 0: he does not want to any more. voting: with others who
-        look for a fireteam too. In Operation Cordon they vote for the modifiers then."""
+        look for a fireteam too. In Operation Cordon they vote for the modifiers then. again: he goes on in a tower of the Realm of the Nine."""
         self.voting = voting
         if self.session.race.known(gameplay):
             self.plan, self.until = self.session.race.search(gameplay), 0.0
+            return
+        if self.session.nine.known(gameplay):
+            self.plan, self.until = self.climb(gameplay, again), 0.0
             return
         gameplay = self.today.get(gameplay, gameplay)
         self.plan, found = None, [g for g in rules(gameplay).get("gamePlayList") or [gameplay] if self.known(g)]
@@ -512,9 +515,19 @@ class Strikes:
         self.enter(strike)
         self.state(strike, PLAYING, **SEARCH)
 
+    def climb(self, gameplay, again):
+        """Into a tower of the Realm of the Nine (nine.py). There he is alone."""
+        self.state(gameplay, STARTING, confirmTime=-1.0)
+        yield 1.0
+        self.gameplay = gameplay
+        self.session.nine.begin(gameplay, again)
+        self.state(gameplay, PLAYING, **SEARCH)
+
     def again(self):
         """The player starts his strike once more, after its end or in the middle of it."""
-        if self.gameplay:
+        if self.session.nine.known(self.gameplay):
+            self.match(self.gameplay)
+        elif self.gameplay:
             race = self.session.race
             self.plan, self.until = (race.search if race.known(self.gameplay) else self.start)(self.gameplay), 0.0
 
@@ -638,7 +651,7 @@ class Strikes:
 
     def won(self):
         """The boss is dead: the others give up, the result is on the screen, and there is a chest."""
-        if self.over:
+        if self.over or self.done:
             return
         session, player = self.session, self.session.avatar_id
         session.log("strike: won")
@@ -646,7 +659,7 @@ class Strikes:
         if self.cordon and not self.session.cordon.won():
             self.lost()
             return
-        self.over = True
+        self.done = True
         self.found, result = self.reward(), self.result(seconds)
         for enemy in session.enemies.alive():
             session.damage(enemy.eid, {}, session.monsters[enemy.eid])
@@ -933,7 +946,7 @@ class Strikes:
     def drop(self):
         """The player has died: an orb is back at its place. A fall does not cost a revive: we do not know all platforms."""
         self.deaths += 1
-        if self.legendary and self.data and not self.over and self.session.combat.killer:
+        if self.legendary and self.data and not self.over and not self.done and self.session.combat.killer:
             if self.revives:
                 self.revives -= 1
                 self.session.set_props(self.data, {"reviveTime": self.revives})

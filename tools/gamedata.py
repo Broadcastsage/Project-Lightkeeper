@@ -34,6 +34,8 @@ TABLES = {  # what the emulator has them for
                   'SeasonCasualRewardData BattlePassSeasonData BattlePassRewardData BattlePassTaskData',
     'Operation Cordon': 'ScheduleMultipleData RealmStrikePeriodData RealmStrikeLevelData RealmStrikeDiffcultyData RealmStrikePassUnlockData '
                         'RealmStrikeStarRewardData RealmStrikeAffixGroupData PrestigeModifierData',
+    'the Realm of the Nine': 'DungeonCrawlData DungeonCrawlGroupConfData DungeonCrawlLevelData DungeonCrawlPerkData DungeonCrawlPerkUpData '
+                             'GameplayModifierData',
     'fishing': 'ClanFishData ClanFishRodData ClanFishBaitData ClanFishSkillData ClanFishLevelData ClanFishProgressData '
                'UnlockConditionData',
     'the Sparrow and the races': 'VehicleParams DressData SparrowRaceData',
@@ -50,8 +52,8 @@ LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformDat
 SKILLS = 'SunshineData/MonsterSkillData'
 QUESTS, FEW = 'Universal.UData.TaskFlowData.*', 50  # a client that has not loaded them all has those of the player: a few
 SCRIPT = 'RedSea_Human_Battle'  # one of the level scripts; livetable.py finds the others next to it
-LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing', 'race_02', 'M3'  # of a strike, of Haven, a race, a mission. Who made the
-# files before lacks them
+LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing', 'race_02', 'M3', 'dc_end4'  # of a strike, of Haven, a race, a mission, the
+# Realm of the Nine. Who made the files before lacks them
 
 
 def path(*names): return os.path.normpath(os.path.join(RUNTIME, *names))

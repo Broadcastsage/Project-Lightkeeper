@@ -48,6 +48,7 @@ import football
 import handbook
 import haven
 import missions
+import nine
 import mpack
 import platforms
 import prologue
@@ -268,9 +269,9 @@ def now_ms():
     return int(time.monotonic() * 1000) & 0xFFFFFFFF
 
 
-class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, strikes.Handlers, football.Handlers, haven.Handlers,
-                  bounties.Handlers, fishing.Handlers, sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers,
-                  weaponry.Handlers):
+class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
+                  strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers, sparrow.Handlers, races.Handlers,
+                  relics.Handlers, artifacts.Handlers, weaponry.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -307,6 +308,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.season = season.Season(self)
         self.battlepass = battlepass.BattlePass(self)
         self.cordon = cordon.Cordon(self)
+        self.nine = nine.Nine(self)
         self.strikes = strikes.Strikes(self)
         self.race = races.Race(self)
         self.football = football.Football(self)
@@ -628,7 +630,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
                              **self.artifacts.login(), **self.sparrow.props(props), **races.EXPEDITION)
                 props.update(self.season.props())  # after all that its quests can ask for
-                props.update({**self.battlepass.props(), **self.cordon.props()})
+                props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props()})
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),
@@ -798,6 +800,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.enemies.arrive()
         self.combat.arrive()
         self.strikes.arrive()
+        self.nine.arrive()
         self.race.arrive()
         self.football.arrive()
         self.haven.arrive()
@@ -973,6 +976,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """The player has chosen something (an InteractData key). The answer lets the client open its panel."""
         self.entity_call("InteractAvatar.OnInteractAct", choice, eid.decode(), eid=self.avatar_id)
         self.strikes.use(eid)
+        self.nine.use(eid)
         self.football.use(eid)
         self.haven.use(eid)
         self.quests.use(eid, choice)
@@ -1590,6 +1594,7 @@ class GateUdp(asyncio.DatagramProtocol):
                 try:
                     s.enemies.tick()
                     s.strikes.tick(time.monotonic())
+                    s.nine.tick(time.monotonic())
                     s.season.tick(time.monotonic())
                     s.race.tick(time.monotonic())
                     s.combat.tick(time.monotonic())
