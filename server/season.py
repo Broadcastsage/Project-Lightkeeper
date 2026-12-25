@@ -10,6 +10,7 @@ counted from the beginning of the season on, for the later stages too; that is o
 have yet stay open."""
 import datetime
 import functools
+import operator
 import time
 
 import bounties
@@ -22,6 +23,7 @@ import rewards
 KINDS = {1: "active", 2: "challenge", 3: "experience", 4: "cultivate"}  # UConst.SeasonQuestType, and what their properties are called
 ADVENTURES, CASUAL = 1, 5  # gamePlayGroup: strikes and what is like them; the races and other things for in between
 FISHING = 33  # the gameplayType that the casual points know it under
+COMPARE = {"==": operator.eq, "!=": operator.ne, ">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt}
 MINUTE = 60.0
 
 
@@ -54,9 +56,11 @@ def group(gameplay):
 
 
 def fits(facts, condition):
-    """Whether something that has happened is what a quest waits for. ghTime: in so many seconds."""
-    return all(name in facts and (facts[name] <= value if name == "ghTime" else facts[name] in (value if isinstance(value, list) else [value]))
-               for name, value in condition.items())
+    """Whether something that has happened is what a quest waits for. ghTime: in so many seconds. customEnum: name -> what to compare it by, and
+    with what."""
+    return all(name in facts and COMPARE[how](facts[name], value) for name, (how, value) in condition.get("customEnum", {}).items()) and all(
+        name in facts and (facts[name] <= value if name == "ghTime" else facts[name] in (value if isinstance(value, list) else [value]))
+        for name, value in condition.items() if name != "customEnum")
 
 
 def strong(session, condition):
@@ -168,12 +172,12 @@ class Season:
         if new:
             self.check()
 
-    def won(self, gameplay, seconds):
-        """He has finished an activity."""
+    def won(self, gameplay, seconds, **facts):
+        """He has finished an activity. facts: what there is to say about it besides."""
         kind = combat.table("ActivityRuleData").get(str(gameplay), {}).get("gameplayType")
         role = combat.table("RoleData").get(self.session.characters.role, {})
         self.happened("GamePlaySucceed", gamePlayId=gameplay, gamePlayType=kind, gamePlayGroup=group(gameplay), ghTime=seconds,
-                      roleType=role.get("roleType"), roleElementType=role.get("elementType"))
+                      roleType=role.get("roleType"), roleElementType=role.get("elementType"), **facts)
         self.happened("CompleteDungeon", gameplayId=gameplay)
         self.play(kind)
 

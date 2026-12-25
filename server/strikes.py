@@ -15,6 +15,7 @@ import time
 
 import bounties
 import combat
+import cordon
 import enemies
 import gate
 import missions
@@ -238,7 +239,7 @@ def rules(gameplay):
 
 def course(gameplay):
     """The dungeon of an activity, when we know what happens there: it is written down (COURSES), or missions.py works it out."""
-    places = rules(gameplay).get("dungeonList") or []
+    places = [cordon.dungeon(gameplay)] if rules(gameplay).get("gameplayType") == cordon.TYPE else rules(gameplay).get("dungeonList") or []
     return next((dungeon for dungeon in places if dungeon in COURSES or dungeon in missions.dungeons(missions.TEAMS)), None)
 
 
@@ -378,6 +379,7 @@ class Strikes:
         self.gameplay = None  # what he plays or wants to play (ActivityRuleData)
         self.today = {}  # which of several activities some entries of the menu stand for
         self.plan, self.until, self.ready = None, 0.0, False  # the way into it, and until when it waits; what he has said
+        self.voting = True
         self.leave()
 
     def leave(self):
@@ -394,7 +396,7 @@ class Strikes:
         self.kills, self.deaths, self.started = 0, 0, 0.0
         self.counts = collections.Counter()  # damage and healing (combat.DEALT, HEALED, TAKEN)
         self.orbs, self.filled = {}, 0  # orb -> the terminal it belongs in; how many are there
-        self.revives, self.over = 0, False  # how often he can still come back, in the Legendary Campaign; it is lost
+        self.revives, self.over = 0, False  # how often he can still come back, in the Legendary Campaign; it has ended
         self.boss, self.data = None, None  # data: the entity with the state of the strike
         self.found, self.box = None, None  # what is in the chest, and its name in the level script
         self.film = None  # the one at the start, until it is over
@@ -426,6 +428,10 @@ class Strikes:
     def legendary(self):
         return rules(self.gameplay).get("gameplayType") == LEGENDARY
 
+    @property
+    def cordon(self):
+        return rules(self.gameplay).get("gameplayType") == cordon.TYPE
+
     def cores(self):
         return self.legend()["cores"].get(str(rules(self.gameplay).get("entranceID")), 0)
 
@@ -452,8 +458,10 @@ class Strikes:
         for name, value in (("gameplayID", gameplay), ("activityState", state)):
             self.session.set_attr(player, ["Team_teamData", "teamMemberDict", player.decode(), name], value)
 
-    def match(self, gameplay):
-        """The player wants to play a strike, or any one of a playlist, or to race. 0: he does not want to any more."""
+    def match(self, gameplay, voting=True):
+        """The player wants to play a strike, or any one of a playlist, or to race. 0: he does not want to any more. voting: with others who
+        look for a fireteam too. In Operation Cordon they vote for the modifiers then."""
+        self.voting = voting
         if self.session.race.known(gameplay):
             self.plan, self.until = self.session.race.search(gameplay), 0.0
             return
@@ -488,8 +496,9 @@ class Strikes:
         self.session.set_map(player, "Match_avatarState", {me: 0})
         self.session.set_map(player, "Match_confirmDict", {me: {
             "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "teamLevel": avatar.get("teamLevel", 1), "camp": 2, "confirmState": 0,
-            "chapterLevel": 1, "season_level": 1, "plaqueID": 0, "curTitle": 0, "curRankTitle": {}, "guildBrief": "", "psRank": 0, "troveRank": 0}})
-        self.state(strike, CONFIRMING, confirmTime=time.time(), isMatchStart=1)
+            "chapterLevel": 1, "season_level": 1, "plaqueID": 0, "curTitle": 0, "curRankTitle": {}, "guildBrief": "", "psRank": 0, "troveRank": 0,
+            **(self.session.cordon.wishes() if rules(strike).get("gameplayType") == cordon.TYPE else {})}})
+        self.state(strike, CONFIRMING, confirmTime=time.time(), isMatchStart=int(self.voting))
         start = time.monotonic()
         while not self.ready and time.monotonic() < start + CONFIRM:
             yield 0.2
@@ -561,7 +570,8 @@ class Strikes:
         self.data = self.session.create_in_space(kind, {
             "createTime": now, "gameplayID": self.gameplay, "dungeonNo": self.session.dungeon, "gameTime": -1.0,
             "spaceid": self.session.space_id, "modelVisibleDict": {0: {}}, "avatarInfo": {self.session.avatar_id.decode(): self.player()},
-            **({"initReviveTime": REVIVES, "reviveTime": REVIVES} if self.legendary else {})}, self.session.position)
+            **({"initReviveTime": REVIVES, "reviveTime": REVIVES} if self.legendary else {}),
+            **(self.session.cordon.run() if self.cordon else {})}, self.session.position)
         self.session.set_props(self.data, {"startTime": now, "endTime": now + 1e6, "playerAvatarCnt": 1, "isDungeonStart": 1})
         self.started = now
         self.since = time.monotonic()
@@ -585,6 +595,9 @@ class Strikes:
         if self.legendary:  # the clock on the screen starts
             self.started = time.time()
             self.session.set_props(self.data, {"gameStartTime": self.started})
+        if self.cordon:
+            self.started = time.time()
+            self.session.cordon.begin()
         if self.course:
             start = self.course["start"]
             self.session.teleport(self.level.position(start), math.radians(self.level.rotation(start)[1]))
@@ -625,9 +638,15 @@ class Strikes:
 
     def won(self):
         """The boss is dead: the others give up, the result is on the screen, and there is a chest."""
+        if self.over:
+            return
         session, player = self.session, self.session.avatar_id
         session.log("strike: won")
         seconds = time.time() - self.started
+        if self.cordon and not self.session.cordon.won():
+            self.lost()
+            return
+        self.over = True
         self.found, result = self.reward(), self.result(seconds)
         for enemy in session.enemies.alive():
             session.damage(enemy.eid, {}, session.monsters[enemy.eid])
@@ -640,19 +659,24 @@ class Strikes:
         session.entity_call("Dungeon.Succeed", result, eid=player)
         session.bounties.won(rules(self.gameplay))
         session.handbook.receive(self.found)
-        session.season.won(self.gameplay, seconds)
+        session.season.won(self.gameplay, seconds, **(session.cordon.facts if self.cordon else {}))
         session.quests.won_strike(self.gameplay)
-        self.state(0, IDLE)  # so that he can play it again from there
+        self.ended()
         self.course, self.events = None, []
 
     def lost(self):
-        """He has died once too often in the Legendary Campaign. The result has the way out, and CHALLENGE AGAIN."""
+        """He has died once too often in the Legendary Campaign, or his score in Operation Cordon is too low. The result has the way out,
+        and CHALLENGE AGAIN."""
         session = self.session
         session.log("strike: lost")
-        session.set_props(self.data, {"gameEndTime": time.time(), "isFinish": 1})
+        session.set_props(self.data, {**({"gameEndTime": time.time()} if self.legendary else {}), "isFinish": 1})
         session.entity_call("Dungeon.Failed", self.result(time.time() - self.started, False), eid=session.avatar_id)
-        self.state(0, IDLE)
+        self.ended()
         self.over = True
+
+    def ended(self):
+        """So that he can play it again from there. The client still looks up the stage of Operation Cordon by its activity."""
+        self.state(self.gameplay if self.cordon else 0, IDLE)
 
     def result(self, seconds, won=True):
         """What the screen after a strike shows: the numbers of the player, and the best that he has ever had here."""
@@ -983,6 +1007,8 @@ class Strikes:
             self.until = now + next(self.plan, math.inf)
         if not self.level or not self.session.arrived or self.session.position is None:
             return
+        if self.cordon:
+            self.session.cordon.tick(now)
         if self.boss:
             self.boss.tick(now)
         for event in self.events[:]:
@@ -1019,6 +1045,8 @@ class Handlers:
 
     def cs_Match__ConfirmOperate(self, eid, ready, *rest):
         """READY or REJECT. The client shows who has said no, and closes the window after three seconds."""
+        if ready and rest:
+            self.cordon.preset(rest[0])
         self.strikes.ready = ready
         self.set_attr(self.avatar_id, ["Match_avatarState", self.avatar_id.decode()], 1 if ready else 2)
         if not ready:
