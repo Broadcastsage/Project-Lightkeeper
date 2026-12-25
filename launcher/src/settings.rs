@@ -11,6 +11,9 @@ pub const UPSCALERS: [(&str, &str); 4] = [("fsr3", "FSR 3.1"), ("fsr1", "FSR 1")
 /// (docs/upscaling.md). From the least to the most.
 pub const QUALITIES: [(&str, f32); 4] = [("performance", 0.5), ("balanced", 0.6), ("quality", 0.6667), ("native", 1.0)];
 
+/// The engine gives FSR 3.1 a target of at most this many times the size that it draws (docs/fsr3.md)
+pub const FSR3_LIMIT: f32 = 1.7;
+
 /// All values of `--upscale` that the window can give
 pub fn upscale_modes() -> Vec<String> {
     let all = UPSCALERS.iter().flat_map(|u| QUALITIES.iter().map(move |q| (u.0, q.0)));

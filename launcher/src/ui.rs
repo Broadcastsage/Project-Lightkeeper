@@ -5,7 +5,7 @@ use crate::backdrop::{opening, Backdrop, OPENING};
 use crate::canvas::{alpha, rect, Canvas, Colour, Font, Image, Rect};
 use crate::game::{Game, Problem, Task};
 use crate::saves::{valid_name, Backup, Save, Saves, State};
-use crate::settings::{has_quality, Settings, LANGUAGES, QUALITIES, UPSCALERS};
+use crate::settings::{has_quality, Settings, FSR3_LIMIT, LANGUAGES, QUALITIES, UPSCALERS};
 use std::io;
 use std::path::PathBuf;
 
@@ -946,7 +946,15 @@ impl<'a> Ui<'a> {
         let now = self.settings.upscale.split_once('-').map_or("", |m| m.1).to_string();
         let scale = QUALITIES.iter().find(|q| q.0 == now).map_or(1.0, |q| q.1);
         let part = |n: u32| (n as f32 * scale).round() as u32;
-        let detail = format!("{} {} x {}.", self.tr("Drawn at", "Se dibuja a"), part(size.0), part(size.1));
+        let mut detail = format!("{} {} x {}.", self.tr("Drawn at", "Se dibuja a"), part(size.0), part(size.1));
+        if way == "fsr3" && scale * FSR3_LIMIT < 1.0 {
+            // The game enlarges the rest of the way itself
+            let made = |n: u32| (n as f32 * scale * FSR3_LIMIT).round() as u32;
+            let to = self.tr("FSR makes", "FSR lo sube a");
+            detail = format!("{} {} {} x {}.", detail, to, made(size.0), made(size.1));
+        } else if now == "native" {
+            detail = self.tr("Smoother edges. Heavier than None.", "Bordes más suaves. Exige más que Ninguno.").into();
+        }
         let heading = self.tr("Quality of the upscaler", "Calidad del reescalador");
         let top = self.row(c, y, true, false, heading, &detail, 480.0);
         let stops: Vec<_> = QUALITIES.into_iter().filter(|q| has_quality(way, q.0)).collect();
@@ -1423,6 +1431,9 @@ mod tests {
         assert_eq!(p.ui.settings.upscale, "fsr3-quality");
         p.click("quality:balanced");
         assert_eq!(p.ui.settings.upscale, "fsr3-balanced");
+        p.click("quality:performance");
+        p.picture("fsr3-performance.bmp");
+        p.click("quality:balanced");
         // Pulled to the end, also when the mouse leaves the line
         let place = |p: &Player, id: &str| p.ui.buttons.iter().find(|b| b.0 == id).unwrap().1.centre();
         let (from, to) = (place(&p, "quality:balanced"), place(&p, "quality:native"));
