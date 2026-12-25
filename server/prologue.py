@@ -45,6 +45,11 @@ HEALTH = {"hp": 250.0, "maxhp": 250.0, "shield": 500.0, "maxshield": 500.0}  # a
 GRENADE = 2210  # the bullet of the launcher
 LOST = 90.0  # seconds of walking without getting any closer: then there is no way (search_way)
 FALLS, FIRM = 3, 1.0  # so often he falls in the same step: then he does not get there; seconds on the ground until it counts (comeback)
+PAD_WORKS, GATE_OPEN = 2, 6 << 40  # Status_state (UConst.SceneEntityStatus)
+# What the client hears from the server about a launch pad (ParabolaLauncherPadProperty)
+PAD_KNOWS = ("charid", "launcherUseTime", "calibrationRBRadius", "startPosUseOffset", "startPosOffset", "startPos", "endPos", "arch", "initSpeed",
+             "accSpeed", "archRot", "applyRot", "turnDist", "targetYaw", "adsorbSpeed", "adsorbAccSpeed", "startAudioID", "inertiaDuration",
+             "startScreenEffect", "midScreenEffect", "endScreenEffect", "lockCamera", "cameraLockPos", "disableCCT", "enablePreloadPivots")
 HOLE, BESIDE = 60.0, 15.0  # metres around a place without ground where he cannot get; so far in front of him enemies stand that wait there
 SWORD_DAMAGE, SWORD_REACH, SWORD_WIDTH = 276.0, 20.0, 2.5
 FIST_DAMAGE, FIST_REACH = 60.0, 4.0
@@ -257,6 +262,7 @@ class Prologue:
         self.fight = []  # the enemies of this step
         self.helpers, self.to_come = [], []  # and the `help` that has come, and that has not
         self.back, self.floor = None, -1000.0
+        self.gates = {}  # those of the Vex: entity id -> (where it leads, direction)
         self.frozen = False
         self.fell, self.falls = 0.0, 0  # when that was, and how often in this step
         self.stood = collections.deque(maxlen=5)  # where he had ground under his feet: (place, direction), the last one at the end
@@ -512,6 +518,25 @@ class Prologue:
             self.search_enemies()
 
     # ---- a mission that is made from its level script: nobody has checked whether the player gets everywhere ----
+    def furnish(self):
+        """The launch pads and the gates of the Vex (missions.ways)."""
+        self.gates = {}
+        things = missions.script(self.mission) if self.mission and self.mission not in MISSIONS else {}
+        for key, (at, to, yaw) in missions.ways(self.mission).items() if things else ():
+            if things[key]["Type"] == missions.GATE:
+                gate_ = self.create_in_space(missions.GATE, {
+                    **missions.ids(things, key), "targetPos": list(to), "targetDirection": yaw, "Status_state": GATE_OPEN}, at)
+                self.gates[gate_] = to, yaw
+            else:
+                self.create_in_space(things[key]["Type"], {
+                    **missions.ids(things, key), **{name: things[key]["Property"][name] for name in PAD_KNOWS if name in things[key]["Property"]},
+                    "Status_state": PAD_WORKS}, at)
+
+    def cs_OnEnterGate(self, eid, who, *rest):
+        """The player goes through a gate of the Vex."""
+        if eid in self.gates:
+            self.teleport(*self.gates[eid])
+
     def touch_ground(self):
         """The client says that he has taken off, or landed (Behavior.OnLandedChanged). If he stands still then, it says nothing more."""
         self.air = time.monotonic()

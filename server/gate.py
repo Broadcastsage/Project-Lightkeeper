@@ -779,6 +779,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         self.join_scripts()
         self.quests.prepare()
         self.show_people()
+        self.furnish()
         self.enemies.arrive()
         self.combat.arrive()
         self.strikes.arrive()
