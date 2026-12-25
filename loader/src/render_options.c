@@ -62,19 +62,16 @@ bool render_option_add(const char *spec) {
 
 // The scale of each side. All of them give even sizes at 720 and 1080 lines.
 static const struct { const char *mode, *scale; } g_modes[] = {
-    { "fsr1-quality", "0.6667" }, { "fsr1-balanced", "0.6" }, { "fsr1-performance", "0.5" },
+    { "sgsr-quality", "0.6667" }, { "sgsr-balanced", "0.6" }, { "sgsr-performance", "0.5" },
 };
 bool render_upscale_add(const char *mode) {
     for (size_t i = 0; i < sizeof g_modes / sizeof *g_modes; i++) {
         if (strcmp(g_modes[i].mode, mode)) continue;
-        static const char *const on[] = { "EnableAMDFSR", "EnableAMDFSREASU", "EnableAMDFSRSharpen", "EnableMergeAMDFSRSharpen" };
-        bool ok = add("ScreenScale", 11, g_modes[i].scale) && add("EnableSGSR", 10, "False");  // SGSR would take its place
-        for (size_t k = 0; k < sizeof on / sizeof *on; k++) ok = ok && add(on[k], strlen(on[k]), "True");
-        return ok;
+        return add("ScreenScale", 11, g_modes[i].scale) && add("EnableSGSR", 10, "True");
     }
     return false;
 }
-const char *render_upscale_modes(void) { return "fsr1-quality, fsr1-balanced, fsr1-performance"; }
+const char *render_upscale_modes(void) { return "sgsr-quality, sgsr-balanced, sgsr-performance"; }
 
 static const uint8_t *rel32(const uint8_t *at) {  // the target of a rip-relative operand that ends its instruction
     int32_t rel;

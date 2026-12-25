@@ -49,10 +49,13 @@ int main(void) {
     CHECK(!g_render_options);
     CHECK(!render_option_add("ScreenScale") && !render_option_add("=1") && !render_option_add("ScreenScale="));
     CHECK(!render_option_add("ScreenScale=12345678901234567890123"));
-    CHECK(!render_upscale_add("fsr1") && !render_upscale_add("") && !g_render_options);
-    CHECK(render_option_add("ScreenScale=0.9") && render_upscale_add("fsr1-quality") && g_nopts == 6);
-    CHECK(!strcmp(g_opts[0].value, "0.6667"));                                      // the later one counts
-    CHECK(render_option_add("EnableTemporalUpsampling=on") && !strcmp(g_opts[6].value, "True"));
+    CHECK(!render_upscale_add("sgsr") && !render_upscale_add("fsr1-quality") && !render_upscale_add("") && !g_render_options);
+    CHECK(render_option_add("ScreenScale=0.9") && render_upscale_add("sgsr-quality") && g_nopts == 2);
+    CHECK(!strcmp(g_opts[0].value, "0.6667") && !strcmp(g_opts[1].name, "EnableSGSR") && !strcmp(g_opts[1].value, "True"));  // the later one counts
+    static const char *const modes[][2] = { { "sgsr-balanced", "0.6" }, { "sgsr-performance", "0.5" }, { "sgsr-quality", "0.6667" } };
+    for (int i = 0; i < 3; i++) CHECK(strstr(render_upscale_modes(), modes[i][0]) && render_upscale_add(modes[i][0]) && !strcmp(g_opts[0].value, modes[i][1]) && g_nopts == 2);
+    CHECK(render_option_add("EnableTemporalUpsampling=on") && !strcmp(g_opts[2].value, "True"));
+    CHECK(render_option_add("EnableMergeAMDFSRSharpen=on") && render_option_add("EnableAMDFSREASU=on") && g_nopts == 5);
 
     // the code that is searched for, in a block near to the variables it points at
     uint8_t *mem = VirtualAlloc(NULL, 0x4000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
@@ -92,12 +95,12 @@ int main(void) {
     render_options_tick();
     CHECK(!sets);                                                                   // no engine yet
     *evar = engine; *cvar = cls;
-    script_sets(1, "1.0"); script_sets(0, "True");
+    script_sets(1, "1.0"); script_sets(0, "False");
     sets = 0;
     Sleep(5100);
     render_options_tick();
     CHECK(sets == 4);
-    CHECK(said("ScreenScale = 0.6667 accepted (float, was 1, now 0.6667)") && said("EnableSGSR = False accepted (bool, was 1, now 0)"));
+    CHECK(said("ScreenScale = 0.6667 accepted (float, was 1, now 0.6667)") && said("EnableSGSR = True accepted (bool, was 0, now 1)"));
     CHECK(said("EnableMergeAMDFSRSharpen = True accepted") && said("no option \"EnableAMDFSREASU\""));
     script_sets(1, "0.8"); script_sets(2, "False");                                 // the scripts set theirs again
     CHECK(*(float *)(engine + ENGINE_OPTIONS + 0x14) == 0.6667f && engine[ENGINE_OPTIONS + 0x158] == 1);
@@ -108,9 +111,9 @@ int main(void) {
     render_options_tick();
     CHECK(sets == 6 && said("the game changed ScreenScale"));
     // and an engine that does not take the value
-    deaf = true; engine[ENGINE_OPTIONS + 0x134] = 1;
+    deaf = true; engine[ENGINE_OPTIONS + 0x134] = 0;
     set_one(&g_opts[1], engine, cls);
-    CHECK(!strcmp(g_opts[1].name, "EnableSGSR") && said("EnableSGSR = False NOT accepted"));
+    CHECK(!strcmp(g_opts[1].name, "EnableSGSR") && said("EnableSGSR = True NOT accepted"));
     // NAME=? reads and does not set
     int before = sets;
     CHECK(render_option_add("ScreenScale=?"));

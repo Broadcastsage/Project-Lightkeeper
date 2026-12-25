@@ -3,24 +3,26 @@
 Both are off by default; without them the loader does nothing new.
 
 ```powershell
-.\loader\run.ps1 --server 47000 --fullscreen --upscale fsr1-quality
-.\loader\run.ps1 --server 47000 --render-option ScreenScale=0.6667 --render-option EnableSGSR=on
+.\loader\run.ps1 --server 47000 --fullscreen --upscale sgsr-quality
+.\loader\run.ps1 --server 47000 --render-option ScreenScale=0.8 --render-option EnableSGSR=on
 ```
 
-`--upscale MODE` renders with fewer pixels and turns on the engine's own FSR 1 options. An unknown mode ends the loader
-with an error that lists the modes.
+`--upscale MODE` draws the world with fewer pixels and turns on the engine's own SGSR (Snapdragon GSR), which scales and
+sharpens in one step. The HUD keeps the full size. An unknown mode ends the loader with an error that lists the modes.
 
-| Mode | `ScreenScale` | At 1920x1080 |
-|---|---|---|
-| `fsr1-quality` | 0.6667 | 1280x720 |
-| `fsr1-balanced` | 0.6 | 1152x648 |
-| `fsr1-performance` | 0.5 | 960x540 |
+| Mode | `ScreenScale` | At 1920x1080 | Tried with the game |
+|---|---|---|---|
+| `sgsr-quality` | 0.6667 | 1280x720 | yes, with the same two values given through `--render-option` |
+| `sgsr-balanced` | 0.6 | 1152x648 | no |
+| `sgsr-performance` | 0.5 | 960x540 | no |
+
+There were `fsr1-*` modes for a short time. They are gone because they did not do FSR 1, only its sharpening (see below).
 
 `--render-option NAME=VALUE` (repeatable) sets any plain option of the engine's `RenderOptions`: a number, or `on`/`off`.
 `NAME=?` only writes the value to the log, also when it changes. It is for tests. If a name is given twice, also through `--upscale`, the later one counts.
 
 **State on 2026-12-25: tried with the game, four runs in Haven (below).** The options are accepted and stay, and the
-internal size really changes. SGSR works and looks best. The `fsr1` modes only sharpen: EASU does not run.
+internal size really changes. SGSR works and looks best. With the FSR options only the sharpening runs, not EASU.
 
 ## How the values get to the engine
 
@@ -59,12 +61,37 @@ Read in the code; the runs below agree with it where they could tell:
 | `EnableTemporalUpsampling` | `0x25a` | `0x2e6bcf0`, only if the option at `+0` is off; also the constants of the frame |
 | `EnableAMDFSR`, `EnableAMDFSREASU`, `EnableAMDFSRSharpen` | `0x150`-`0x152` | nobody found |
 
-- **The scaling half of FSR 1 (EASU) does not run.** The last pass has the code for it (variant `FSR`, `fsrCon0` to
-  `fsrCon3`), but its switch, `+0x32b` of the pass, is set to 0 when the pass is made and no other write to it was found.
-  With all four FSR options accepted, no shader with `fsrCon1` was made. So the `fsr1` modes are a smaller picture, scaled
-  the plain way and sharpened with RCAS.
-- The shader for SGSR is not in the `Screen.cache` that was looked at, but the game does find or make it.
-- A real FSR 1 would need our own EASU pass in `vulkan.c`, before the HUD is drawn.
+- **The scaling half of FSR 1 (EASU) does not run.** With all four FSR options accepted, no shader with `fsrCon1` was made.
+  Its switch is the byte `+0x32b` of the last pass. `0x2cd6ef7` hands it to the shader as the variant `FSR`, and
+  `0x2cd7cd3` fills `fsrCon0` to `fsrCon3` if it is on. It is set to 0 when the pass is made, and no other write was found.
+- If that byte is on, `0x5b915e7` turns the sharpening in the same pass (`MergeFSRSharpen`) off.
+- The shader for SGSR was not in the local caches before. After the run it is in `compiled.vlk` of the test copy, so the
+  game gets variants that are missing. Where from was not looked at, nor whether it could get `FSR`.
+
+## A real FSR 1: the way to do it (not written yet)
+
+FSR 1 is EASU (scaling) and then RCAS (sharpening), both under the MIT licence.
+
+**Recommended: our own shader in the place of SGSR's.** Read from the SGSR shader in the test copy, it fits well:
+
+- It has one texture (set 1, binding 1, `SourceLinear0`), one block of 16 bytes (set 1, binding 0, `sgsrParam0`: width,
+  height, 1/width, 1/height of the source), the texture coordinates at location 0 and one colour out. EASU needs no more.
+- `vk_watch.c` already recognises that shader in `vkCreateShaderModule`. There the loader can give the driver ours instead.
+  No memory of the game is changed, and the HUD is drawn afterwards as now.
+- RCAS needs the neighbours in the scaled picture. In the SGSR run there was only one pass per frame at 1920x1080, so SGSR and
+  the HUD share it and nothing can be put between them. Two ways: compute EASU five times in the same shader (simple, more
+  load), or do EASU into a picture of our own before that pass and only RCAS in it (less load, but the loader has to follow
+  descriptors and command buffers). Start with EASU alone, then the first way, and measure.
+
+**Not recommended: the engine's EASU.** The loader would have to write `+0x32b` in the pass before each setup. The variant may
+not exist, and the engine then does not sharpen in that pass.
+
+To confirm, the first three with one run of the game:
+
+- that the source is the 1280x720 picture in format 37 (8 bits, after tone mapping); EASU needs colours like that;
+- that no other place uses the SGSR shader, and that a replaced shader is not refused or cached;
+- the look and the load of EASU alone, and of EASU five times plus RCAS;
+- without the game: that our SPIR-V has exactly the interface above.
 
 ## Runs with the game, 2026-12-25
 
@@ -75,7 +102,7 @@ every 2 s: standing at 94-104 s (5 samples), running at 108-128 s (10 samples).
 | Run | World drawn at | Seen in the passes | Load standing / running | Median frame | Detail |
 |---|---|---|---|---|---|
 | normal | 1920x1080 | none of the upscalers | 25.0 % / 24.8 % | 8.3 ms | 31.1, 34.0, 14.5 |
-| `--upscale fsr1-quality` | 1280x720 | RCAS once per frame, EASU never | 14.4 % / 14.1 % | 8.3 ms | 21.0, 22.6, 9.5 |
+| `ScreenScale=0.6667` and the four FSR options (the old `fsr1-quality`) | 1280x720 | RCAS once per frame, EASU never | 14.4 % / 14.1 % | 8.3 ms | 21.0, 22.6, 9.5 |
 | `ScreenScale=0.6667`, `EnableTSAA`, `EnableTemporalUpsampling` | 1280x720 | one more pass at 1920x1080 | 15.8 % / 15.4 % | 8.3 ms | 8.9, 9.7, 4.8 |
 | `ScreenScale=0.6667`, `EnableSGSR` | 1280x720 | SGSR once per frame | 14.9 % / 14.5 % | 8.3 ms | 26.5, 30.0, 11.1 |
 
@@ -91,7 +118,10 @@ is only a help next to looking at the pictures.
 - The HUD is as sharp in all four: it is drawn at 1920x1080 after the scaling.
 - All runs sit at the limit of 120 fps, so there is no gain in fps to see on this PC. The load depends on the clock of the
   GPU, which was not recorded, so the saving is approximate.
-- About every 10 s one frame took some 630 ms, in the normal run too, so it does not come from the upscaling. Cause not looked at.
+- After loading (from 45 s) each run has exactly three frames over 40 ms, of 631 to 640 ms. They are the three `--capture-at`
+  pictures: each ends within 1 ms of the line "captured to". **The test itself made them, not the game.** `capture()` waits for
+  the GPU and then reads and writes the picture on the thread that presents. Which part is slow was not measured; the likely
+  one is reading 8 MB byte by byte from memory that was not asked for as cached.
 
 With `--perf`, `vk_watch.c` writes these to the log: render target sizes, passes per frame by size, and how often a pipeline
 with the constants of EASU, RCAS or SGSR is bound.
