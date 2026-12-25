@@ -914,8 +914,8 @@ impl<'a> Ui<'a> {
             Some((_, name)) => {
                 let about = match name {
                     "FSR 3.1" => self.tr(
-                        "AMD, for any card. Uses earlier pictures too.",
-                        "De AMD, para cualquier tarjeta. Usa también las imágenes anteriores.",
+                        "AMD. The best picture, but it may not be faster.",
+                        "De AMD. La mejor imagen, pero puede no ir más rápido.",
                     ),
                     "FSR 1" => self.tr("AMD, for any card. Clean edges.", "De AMD, para cualquier tarjeta. Bordes limpios."),
                     "SGSR" => self.tr("That of the game itself. The lightest.", "El del propio juego. El más ligero."),
