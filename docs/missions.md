@@ -1,0 +1,85 @@
+# Missions of the story
+
+How `server/missions.py` makes the course of a mission from what the client knows of it. The first two missions are written
+down by hand, from recordings ([prologue.md](prologue.md), [unsheathed.md](unsheathed.md)). All others use this. Client
+1.4.64158322, game data 202612222252.
+
+## Who has what
+
+| | Where |
+|---|---|
+| what stands in the mission, and where: return points, groups of enemies, single enemies | the level scripts of the dungeon (`DungeonData.startEvent`, `runtime/levels`) |
+| who fights there, and how many of each kind | `DungeonMonstersData` |
+| the films at the beginning, in between and at the end | `TimelineMovieData`, by the space of the mission and by their names |
+| where the player begins, and where he goes afterwards | `DungeonData.bornPos["2"]` and `exitPosition`. The first place of the map (`SpaceData.location`) is not always one where one can stand |
+| how strong the enemies are | `CombatSceneData`, by `DungeonData.combatSceneId`: a certain level (3 in the third mission, 80 from the eleventh on), or that of the player within limits. 998 means that the scene has none of its own; then we take that of the player |
+| where one dies or has to turn back | `OfflineLandMineData`; the client watches the areas that the server names (`ClientOfflineLogic_landmineByVolumeMap`) |
+| what the enemies can do | `MonsterSkillData`. The client only loads what it meets, so `gamedata.py` shows it 67 of them that have all skills of the others between them (`kinds()`) |
+| **what comes when**, who belongs to which group, what lifts, gates and machines do, the phases of the bosses | nobody any more: that ran on the live server |
+
+## How the course is worked out
+
+`plan(dungeon)` returns a list of steps, as `prologue.Prologue` runs them (`movie`, `go`, `fight`).
+
+1. **The way.** It begins at the `BornPoint` of the level script, or at `bornPos` if there is none. The two missions that the player
+   rides through begin with his way ("路径-玩家", "玩家路径1"). The return points are numbered by their makers (`复活点3`), or their
+   folders are. One that was added later has a high number, but stands where it belongs: `route()` moves such points when that makes
+   the way a lot shorter.
+2. **The groups.** Many names say to which part of the mission a group belongs, and its wave: `4-第二波近战2` is part 4,
+   second wave, fists. In some missions words do it: "approach", "encounter", "void", "crossing" (`STAGES`). If enough of them do,
+   that is the order; otherwise the groups come along the way (`order()`).
+3. **Who stands where.** The names also say who a group is: sniper, captain, Dreg, exploding. The enemies of
+   `DungeonMonstersData` are spread over the groups that fit. Bosses that have no place of their own wait in the last groups, one in
+   each (`cast()`).
+4. **Fights.** Groups of the same part and wave that stand close together are one fight, with at most 9 enemies and one boss. A
+   mission ends with the last of its great bosses (`MonsterPrefab.numericTier` 6; 5 is a small one): who would come after him within
+   110 m helps him, one group after the other as his health goes down (`last_boss()`). That is ours.
+5. **Films** (`films()`, `show()`). A place has also the films of other missions that lead there. The names tell whose a film is:
+   `iec_m7_outro_new`, `iec_tan2_intro_new`, `iec_jaren_quest003`. The first one comes at the start, those with "outro" at the end,
+   one with "boss" when the player gets to the boss. Some leave him at a certain place (`endPos`), where the next part begins, and a
+   few level scripts have a mark for one (`[R]IEC播放`). The others are spread evenly; that is ours.
+6. **Gaps.** The level scripts have something every few metres. Where there is nothing for 90 m, or the way goes straight up,
+   the original had a lift, a gate or a launch pad. There the player is taken to the next point (`take`).
+7. **Rides.** Where the map allows it (`SpaceData.enableCallVehicle`), he can call his Sparrow. In "The Chase" he cannot, and gets one.
+8. **Areas** (`shut()`). Only those that are there from the start (`isStartEntity`) are on, and none that the way leads into: we do not
+   know when the live server turned the others on and off.
+
+So the places, the enemies, their numbers and the films are those of the game. The order is, as far as the names tell it.
+Who stands in which group is ours, and so are the texts of the objectives, which are only general ones. **We have no recording of
+any of these missions.** They have been run from start to end by a script that jumps from goal to goal and kills the enemies by
+command: that shows that a mission does not get stuck, not that it feels like the original, or that one can walk everywhere.
+A recording is worth more than all of this.
+
+## When the player cannot get on
+
+Nobody has walked through all of this, and some of it cannot be reached: in the eighth mission, for example, two platforms of a room
+are not there, since nothing in the level script makes them. So that nobody gets stuck (`Prologue`; the log says each time what
+happened and where):
+
+- He walks for 90 s and does not get any closer to the next point: he is taken there (`search_way`).
+- He walks for 90 s in a fight and does not hurt anybody: the enemies that are left come to him (`search_enemies`).
+- He falls: he comes back at the last return point. If he falls from there as well, or three times, there is no ground. Then he comes
+  back where he stood last (`comeback`), does not have to get to what is within 60 m of that place, and the enemies there come to him
+  (`go_around`). The client says when he takes off and lands (`Behavior.OnLandedChanged`).
+- How deep a fall may be is worked out for each stretch of the way, from what is around it (`floor`).
+
+## What the client needs
+
+- **`Dungeon_dgNo`**, the number of the dungeon. Without it the client does not know that it is in a mission, and shows the
+  quest instead of the objective (`TaskSidebarNewUIProxy._GetShrinkSidebarDataList`, `Dungeon.InDungeon`).
+- The objectives use texts that the client has in every language: `TID_ReusableTerms_wn` "Go to the indicated location." and
+  `TID_ReusableTerms_a4` "Defeat the combatants."
+- For a film the client shows another part of the map, and the ground below the player can be gone meanwhile. A fall during a film does
+  not kill him; after it he is put back to the last return point, as always.
+- A film with an `endPos` ends there. If that is far away, the client asks for it: `Movie.TeleportWhenClientMovieEnd(film)`
+  (`MovieComponent._OnLeaveMovie`).
+- `UpdateSafePos(place)`: where the player had ground under his feet last. The client wants to hear it from the server, as the property
+  `lastsafepos`: when he dies in the air, his Ghost waits there (`AvatarBehavior.UpdateSafePos`).
+- LAUNCH: the quest's line says "Open Screen", which opens the page of the mission, or there is an entrance in the world.
+  Both end in the call with the index 1773534942 and the name of the page, for example `M3`.
+- The door on the right of the screen: `Dungeon.OnPlayerExitDungeon` and `Gameplay.TryExitDungeon`.
+
+## A course of its own for a mission
+
+A mission that somebody has recorded can get one at any time: a list like `unsheathed.STORY`, and a line in
+`prologue.MISSIONS`. It is then used instead of the one that is worked out.

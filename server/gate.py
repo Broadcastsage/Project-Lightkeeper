@@ -45,6 +45,7 @@ import fishing
 import football
 import handbook
 import haven
+import missions
 import mpack
 import prologue
 import quests
@@ -643,7 +644,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             self.log(f"dungeon {dungeon}: DungeonData and SpaceData are missing in runtime/tables (tools/tables.py)")
             return
         x, y, z, yaw = place["location"][0][:4]
-        position, yaw = start or ([x, y, z], yaw)
+        position, yaw = start or prologue.begin(dungeon) or ([x, y, z], yaw)
         self.enter_space(spaceno, list(position), yaw, {"dungeon": dungeon, **more})
 
     def enter_space(self, spaceno, position, direction, ex_data=None):
@@ -684,9 +685,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         dungeon = game_table("DungeonData").get(str(self.dungeon), {}) if self.dungeon else {}
         self.scripts = [s for key in ("commonSpaceEvents", "serverSpaceEvents", "serverSpaceTaskOppositePhaseEvents")
                         for s in place.get(key, [])] + dungeon.get("startEvent", [])
+        shut = missions.shut(self.mission) if self.mission and self.mission not in prologue.MISSIONS else ()
         for name, table in PLACE_MAPS.items():
             entities = game_table(table) if table else {}
-            self.set_map(self.avatar_id, name, {s: list(entities[s]) if table else 1
+            self.set_map(self.avatar_id, name, {s: [key for key in entities[s] if key not in shut] if table else 1
                                                 for s in self.scripts if not table or s in entities})
 
     def show_people(self):
@@ -810,13 +812,13 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         """Where a player comes back, position and yaw: the last checkpoint of a mission or a strike, the nearest spot that an area
         (OfflineLandMineData) names, or else the one for everybody who falls out of the place (fallRebornPos)."""
         if self.back:
-            return self.back
+            return self.comeback()
         area = game_table("Ets2Data/OfflineLandMineData").get(script, {}).get(key, {})
         spots = [spot["landminePos"] for spot in area.get("revivePosList", [])]
         if spots:
             return min(spots, key=lambda p: math.dist(p, area["position"])), math.radians(area.get("teleportAngle", 0.0))
-        *to, yaw = game_table("SpaceData").get(str(self.spaceno), {}).get("fallRebornPos", [*SPAWN, 0.0])
-        return to, yaw
+        x, y, z, yaw, *_ = game_table("SpaceData").get(str(self.spaceno), {}).get("fallRebornPos", [*SPAWN, 0.0])  # some have a fifth number
+        return [x, y, z], yaw
 
     def cs_ClientOfflineLogic__OnLeaveVolumeAfterTime(self, eid, script, key, *rest):
         """The player has been in deep water, in an abyss or out of bounds for too long: this is a death."""
@@ -892,6 +894,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
 
     def cs_Behavior__OnLandedChanged(self, eid, landed, *rest):
         self.landed = landed
+        self.touch_ground()
 
     def cs_Revive__ReqSyncKillInfo(self, eid, *rest):
         self.combat.report()

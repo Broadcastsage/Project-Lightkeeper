@@ -27,6 +27,7 @@ KEY_ID, KEY_HIT_PART, KEY_HIT_POS = 1, 26, 27  # USkillLiteContextKey.LogicConte
 # How hard a place is (CombatSceneData), by the first four digits of its number: Jiangshi, the Red Sea. A mission has
 # its own in DungeonData
 SCENES = {1002: "目的地江石站", 1003: "目的地红海"}
+HIGHEST = 100  # level. A scene with 998 has none of its own
 HEALTH_AFTER, SHIELD_AFTER = 2.5, 4.0  # seconds without a hit until they recover (LEAVE_BATTLE_STATE_INTERVAL_HP, _SHIELD)
 # What a hit takes from the shield and from the health of a player: DamageHPShieldData, rate 3 and 1, the same for
 # everything that hits (CombatUtils.CalcDamageRateForHPShield)
@@ -54,6 +55,7 @@ SERVER_ONLY = 2  # UConst.WorkFlowDataEventType
 # What the result of a strike counts (ResultTypeData): damage to common enemies, elites and bosses (for each rank, see rules),
 # health that has come back, and damage taken
 DEALT, HEALED, TAKEN = (1001, 1002, 1002, 1002, 1003, 1003), 2002, 3001
+FLYERS = "Shank", "Servitor", "Harpy", "Wizard"  # in the names of the prefabs, the tables do not say it
 SAFE = 3.0  # seconds after the player has come back in which nothing hurts (PVE_REVIVE_BUFF_DURATION)
 
 
@@ -149,6 +151,7 @@ def timeline(data):
 class Blow:
     """How an enemy strikes, or does something else that takes a while."""
     def __init__(self, prefab, scene, level, data):
+        self.known = bool(data)  # we have its data (tools/gamedata.py). Otherwise it would be an error for the client
         self.parts, self.seconds = timeline(data)
         self.shoots = data.get("skillData", {}).get("Type") == "MonsterShootSkillMeta"  # it is a kind of shot for the client
         self.workflow = data.get("skillData", {}).get("workflow")  # a script that only the live server had
@@ -167,12 +170,17 @@ def skills(prefab_id, scene, level, names):
     return {name: Blow(prefab, scene, level, table("SunshineData/MonsterSkillData/" + name)) for name in names}
 
 
-def blows(prefab_id, scene, level):
-    """What an enemy can do to the player besides shooting: his blows, and the beam that some have instead of a gun."""
+@functools.lru_cache(maxsize=None)
+def named(prefab_id):
+    """The names of the skills of an enemy (MonsterSkillData): his blows, and those that shoot."""
     skill = table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Skill", {})
     burst = [BURSTS[name] for name in skill.get("passiveSkills") or [] if name in BURSTS]
-    found = skills(prefab_id, scene, level, (*(skill.get("meleeSkills") or []), *burst, *MORE.get(prefab_id, [])))
-    beams = skills(prefab_id, scene, level, tuple(skill.get("shootSkillID") or []))
+    return (*(skill.get("meleeSkills") or []), *burst, *MORE.get(prefab_id, [])), tuple(skill.get("shootSkillID") or [])
+
+
+def blows(prefab_id, scene, level):
+    """What an enemy can do to the player besides shooting: his blows, and the beam that some have instead of a gun."""
+    found, beams = (skills(prefab_id, scene, level, names) for names in named(prefab_id))
     return {**found, **{name: blow for name, blow in beams.items() if any(frame["Type"] == BEAM for _, frame in blow.parts)}}
 
 
@@ -233,10 +241,14 @@ class Combat:
 
     @property
     def level(self):
-        """Of the enemies: in the open world that of the player (ours), and in a mission 1."""
-        if self.session.strikes.scene:
-            return self.session.strikes.enemy_level
-        return 1 if self.session.dungeon else self.session.avatar.get("teamLevel", 1)
+        """Of the enemies: in the open world that of the player (ours). A strike or a mission has a certain one, or that of the player as far
+        as it allows it (CombatSceneData)."""
+        mine, scene = self.session.avatar.get("teamLevel", 1), table("CombatSceneData").get(self.scene, {})
+        if not self.session.dungeon:
+            return mine
+        if not scene.get("dynamicLevel", True) and scene["level"][0] <= HIGHEST:
+            return scene["level"][0]
+        return max(scene.get("minMonsterLevel", 1), min(scene.get("maxMonsterLevel", HIGHEST), mine))
 
     def arrive(self):
         """In a new place nothing hurts for a moment, either."""
@@ -320,7 +332,7 @@ class Combat:
 
     def blow(self, enemy, away, now):
         """The skill of a blow with which an enemy can hit the player now, or None."""
-        skills = [skill for skill, blow in enemy.blows.items() if away < blow.reach]
+        skills = [skill for skill, blow in enemy.blows.items() if blow.known and away < blow.reach]
         return random.choice(skills) if skills and now > enemy.shoots else None
 
     def strike(self, enemy, skill, now, to=None, up=0.0):
@@ -380,6 +392,7 @@ class Combat:
         self.session.set_attr(eid, ["BuffLite_syncBuffData", BLAST_CID], {
             "buffID": BLAST_BUFF, "stackNum": 1, "casterID": eid.decode(), "cid": BLAST_CID, "buffLevel": 1}, gate.PROP_AMAP)
         asyncio.get_running_loop().call_later(FUSE, self.blast, enemy, end)
+        self.session.beaten(eid)
 
     def blast(self, enemy, end):
         """It hurts the player if he is near, and sets off the others."""
@@ -456,7 +469,7 @@ class Combat:
         """Ten times a second: health and shield come back."""
         if self.dead or not self.life or not self.session.arrived:
             return
-        if self.session.position[1] < self.depth:
+        if self.session.position[1] < self.depth and not self.session.watching:
             self.fall(*self.session.way_back())
             return
         pace = {"hp": 1 + self.bonuses[artifacts.RECOVERY], "shield": 1.0}
@@ -467,8 +480,8 @@ class Combat:
             self.show(**more)
 
     def fall(self, position, yaw):
-        """The player has fallen into an abyss, or drowned. He comes back there."""
-        if not self.dead and self.session.arrived:
+        """The player has fallen into an abyss, or drowned. He comes back there. During a film the ground can be gone: that does not count."""
+        if not self.dead and self.session.arrived and not self.session.watching:
             self.show(hp=0.0, shield=0.0)
             self.die(None, (position, yaw))
 

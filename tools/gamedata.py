@@ -7,7 +7,7 @@
 #   2. The client loads the level scripts (where the enemies stand, what is in a strike, the football), the skills of the enemies,
 #      the scripts of the quests and the names of their conversations only when it needs them. With the tables of step 1 the
 #      emulator can make it load them all: start both again, the emulator with DRGATE_LEVELS=1, stand in Haven until it says that
-#      the client has loaded everything (two to three minutes), and run this once more (about eight minutes).
+#      the client has loaded everything (about three minutes), and run this once more (about eight minutes).
 #
 # It says at the end what is still missing. The files are the game's own data: they stay in runtime/ and are never
 # committed.
@@ -28,7 +28,7 @@ TABLES = {  # what the emulator has them for
                'ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData ArtifactLevelExpLaunchData '
                'ArtifactAttrLaunchData WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData',
     'quests': 'TaskData TaskPassData TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData CommunicationData DialogData',
-    'strikes': 'ActivityRuleData GameplayRewardData',
+    'strikes and missions': 'ActivityRuleData GameplayRewardData DungeonMonstersData TimelineMovieData',
     'bounties': 'BountyTypeData BountyTaskData BountyCondStringData BountyWeekRewardData BountySeasonRewardData',
     'fishing': 'ClanFishData ClanFishRodData ClanFishBaitData ClanFishSkillData ClanFishLevelData ClanFishProgressData '
                'UnlockConditionData',
@@ -46,7 +46,8 @@ LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformDat
 SKILLS = 'SunshineData/MonsterSkillData'
 QUESTS, FEW = 'Universal.UData.TaskFlowData.*', 50  # a client that has not loaded them all has those of the player: a few
 SCRIPT = 'RedSea_Human_Battle'  # one of the level scripts; livetable.py finds the others next to it
-LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing', 'race_02'  # of a strike, of Haven and a race. Who made the files before lacks them
+LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing', 'race_02', 'M3'  # of a strike, of Haven, a race, a mission. Who made the
+# files before lacks them
 
 
 def path(*names): return os.path.normpath(os.path.join(RUNTIME, *names))
