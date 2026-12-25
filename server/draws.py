@@ -179,6 +179,7 @@ class Draws:
         session.entity_call("Gacha.MultiGachaResult" if multi else "Gacha.SingleGachaResult", pool,
                             {CARDS: drawn if multi else drawn[0], **fields}, eid=session.avatar_id)
         session.quests.event("Gachaed")
+        session.season.happened("Gachaed", len(drawn))
 
     def treat(self):
         """A quest waits for a draw: a player who cannot pay for one gets what it costs."""

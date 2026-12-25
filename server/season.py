@@ -83,6 +83,7 @@ READ = {"SeasonLoginPassDay": lambda season, c: season.state()["days"],
         "SeasonPlaytimeAdd": lambda season, c: int(season.state()["minutes"]),
         "SeasonLevelChange": lambda season, c: season.state()["level"],
         "SeasonStageUp": lambda season, c: season.state()["stage"],
+        "BPLevelUp": lambda season, c: season.session.battlepass.level(),
         "FinishSeasonTask": lambda season, c: len(season.state()["ready"]) + len(season.state()["claimed"]),
         "RoleScoreChange": lambda season, c: strongest(season.session, c), "ScoreRoleNum": lambda season, c: strong(season.session, c),
         "GotRoleNum": lambda season, c: len(season.session.relics.levels), "OwnItem": lambda season, c: different(season.session, c)}
@@ -158,7 +159,8 @@ class Season:
         return found if want.get("isSubRepeat") or not want.get("isSub") else min(found, want.get("targetValue", 1))
 
     def happened(self, event, number=1, **facts):
-        """Something that quests may wait for."""
+        """Something that quests may wait for, those of the battle pass too."""
+        self.session.battlepass.happened(event, number, **facts)
         counts, new = self.state()["counts"], False
         for target, want in counted().items():
             if want["listenEvent"] == event and fits(facts, want.get("condition") or {}):
@@ -169,7 +171,9 @@ class Season:
     def won(self, gameplay, seconds):
         """He has finished an activity."""
         kind = combat.table("ActivityRuleData").get(str(gameplay), {}).get("gameplayType")
-        self.happened("GamePlaySucceed", gamePlayId=gameplay, gamePlayType=kind, gamePlayGroup=group(gameplay), ghTime=seconds)
+        role = combat.table("RoleData").get(self.session.characters.role, {})
+        self.happened("GamePlaySucceed", gamePlayId=gameplay, gamePlayType=kind, gamePlayGroup=group(gameplay), ghTime=seconds,
+                      roleType=role.get("roleType"), roleElementType=role.get("elementType"))
         self.happened("CompleteDungeon", gameplayId=gameplay)
         self.play(kind)
 
@@ -217,6 +221,7 @@ class Season:
         if self.session.arrived and now > self.since + MINUTE:
             self.state()["minutes"] += bool(self.since)
             self.since = now
+            self.session.battlepass.tick()
             self.check()
 
     # ---- the casual points: the page of the activities shows them ----
