@@ -13,7 +13,8 @@ frames than the screen shows, but at least 60:
 - it starts after 2 s at 72 frames a second or more, below 92 % of the rate of the screen (110 at 120 Hz); 72 because making the pictures costs time;
 - it stops below 57 for a second (or 50 for half a second). 57 and not 60, because at 120 Hz the game never makes more than 60 with it;
 - it stops when the game could fill the screen by itself again;
-- a start that does not hold for 5 s doubles the wait before the next one, up to a minute, and asks for more frames;
+- a start that does not hold for 5 s doubles the wait before the next one, up to a minute, and asks for more frames (5 % more than it had) for the next 3 minutes.
+  That time doubles with each start in a row that fails, up to 48 minutes; another quality or size of the picture begins anew;
 - it stops in menus, loads and without data from the upscaler. Menus are found by comparing 16 rows of the picture with and without the interface: less
   than 40 % equal is a menu (or the two have other colours, which only the game can tell);
 - no made picture after a cut: another place, more than 3 m or 25 degrees in a frame, or 100 ms;
@@ -61,8 +62,23 @@ game makes 120 frames a second by itself.
   frames a second, 4K, places with fights.
 
 KIexster also played it by hand, with it forced, without it, and in the normal mode drawing at 3840x2160 on the same screen, and saw nothing wrong. In the last
-one it was ready (world 2560x1440, 327 MB) but did not start in the 24 s that the world was on the screen; the log did not keep the frames a second, so why is
-not known.
+one it was ready (world 2560x1440, 327 MB) but did not start in the 24 s that the world was on the screen, as in the run at 4K below: the game filled the screen.
+
+### By itself, drawing at 4K
+
+2026-12-25, one run in Haven with `--frame-generation`, 3840x2160 shown on 1920x1080 at 120 Hz, the quality changed during the run:
+
+| Quality | Frames a second | Card in use | Frame generation |
+|---|---|---|---|
+| `fsr3-quality` (world 2560x1440) | 120 | 85 % | off: the game fills the screen |
+| `fsr3-native` (world 3840x2160), standing | 78 to 80 | 97 % | on by itself 1.9 s after the change, off 0.5 s later at 44 frames a second |
+| `fsr3-native`, running | 74 to 77 | 97 % | off |
+| `fsr3-quality` again | 120 | 89 % | off: the game fills the screen |
+
+So the start by itself works, but it does not hold there: a frame took 12.5 ms with the card full, the made picture 7 ms more (below), and 60 frames a
+second leave 16.7. By that sum the game needs about 103 frames a second without it at 4K on this card, and above 110 it is off as not needed. The 72 of the rule
+fit 1080p (2 ms). The rule does not know the card, so it tries, and that costs half a second of fewer frames. The first version tried again every 3 minutes;
+now it becomes rare (above; only tested without the game). Not seen in the game yet: a place where it starts by itself and stays on.
 
 Window message `WM_APP+66` turns it off and on again, for comparisons.
 
