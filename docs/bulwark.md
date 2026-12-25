@@ -1,6 +1,7 @@
 # Bulwark Ops
 
-`server/bulwark.py` has the course, the shop and the buildings, `server/towers.py` what the towers and the enemies do to each other.
+`server/bulwark.py` has the course, the shop and the buildings, `server/towers.py` what the towers and the enemies do to each other,
+and `server/archive.py` which towers the player has.
 Activities > Season: a tower defense. Enemies walk along a path to the base, and the player builds towers beside it and shoots, too. In the client it
 is `TowerDefense` (`Client/Addons/TowerDefense`), its type (`ActivityRuleData.gameplayType`) is 37.
 
@@ -14,7 +15,7 @@ The nine stages for one player are there (3500101 to 3500109, "Normal"), and the
 | gold at the beginning, health of the base, how many towers (`TowerDefDungeonConfData`) | what a shot does: the client shows the same numbers on the page of a tower | the gold for an enemy: 50 times its `goldWeight` |
 | the rounds: who, how many, and when (`TowerDefWaveConfigData`, `TowerDefMonsterWaveData`), and the race of a stage (`TowerDefensePerkGroupData`) | the pace of the shots | the time to build: 45 seconds before the first round, 30 before the others |
 | speed, damage to the base (`TowerDefMonsterConfigData`) and health of the enemies (`MonsterDifficultyConfigData`: `TD_…`, level 1 as the scene `default` has it) | the properties and calls below | that they do not shoot |
-| damage, range, targets and prices of the towers and what an upgrade adds (`TowerInternalData`, `TowerExternalData`, `TowerBulletData`) | | which towers he has: those with `isInitial` |
+| damage, range, targets and prices of the towers and what an upgrade adds (`TowerInternalData`, `TowerExternalData`, `TowerBulletData`) | | |
 | the places for the towers and the paths (level scripts `TowerDefense_solo_map…`) | | that all weapons count as new ones, without upgrades |
 | which races and which special enemies the endless stage has now (`ScheduleMultipleData` 201005, `TowerDefensePerkGroupData`) | | what the special enemies do in numbers (`OURS` in `towers.py`); the texts only say what it is |
 | the chips, how often each kind comes (`shopItemPickData`), and in which rounds there are new ones (`openShop`); a boss is worth one chip (`shopGoldCnt`) | that a chip changes the cards, and that new ones cost 200 | which of the chips there are: 59 to 101 of `TowerShopData`. It has older ones with the same effects, too |
@@ -86,9 +87,34 @@ does not come.
 
 The endless stage is over when the base is lost. For every three rounds it gives its reward ("Every 3 rounds grants"); under three it is a defeat.
 
+## The Tower Archive
+
+All of it is in properties of the player, `TowerDefenseOG_…`. The page only looks at a map or a list again when something in it changes.
+
+| Property | |
+|---|---|
+| `towerData`, `towerBag` | `{tower: its stars}` and `{tower: {stars: how many cards}}`. One begins with the three towers with `isInitial` |
+| `treasureCnt`, `gTreasureProgress` | `{1: Research Caches, 2: Advanced Research Caches}`, and the fragments. 100 of them are an advanced one |
+| `curGachaResult` | `[[tower, how many]]`: three cards, of which he has to choose one |
+| `level`, `exp`, `levelReward`, `levelRepeatReward` | the Bulwark Ops level, 1000 XP each; the levels whose reward waits; how many wait after the last level |
+| `weeklyTask`, `towerCollection` | `{task: how far, or -1 when it is done, or -2 when he has had its reward}` |
+
+- **A cache** (`OpenTreasure(kind, …)`) has three cards. `TowerDefGachaWeightData` says how likely each rarity is and how many cards it gives. In one of
+  four cases the player chooses one of them (`ChoseGachaLuckyIndex(index)`) and gets 2 to 5 times as many (`TowerCommonData.GACHA_LUCKY_…`). The answer is
+  `TowerDefense.ChoseGachaLuckyIndexRes(index, times, cards, fragments)`, with -1 and -1 when there was nothing to choose.
+- **Stars** (`TowerUpgrade(tower, stars)`, `TowerUpgradeAll()`): so many cards with the same stars become one with one more, and give some fragments
+  (`TowerDefUpgradeData`). In a stage he builds the towers with the best stars that he has.
+- **XP**: 250 for a stage, and for every three rounds of the endless one; not more than 15000 in a week (`TowerCommonData`).
+- **Rewards**: `GiveLevelReward(level)`, `GiveAllLevelReward()`, `GiveWeeklyTaskReward(task, or 35001 for all rounds of the endless stage)`,
+  `GiveTowerCollectionReward(task, or 0 for all)`. What the tasks count is in `TargetListenData` (`TDFinishBattlePhase`).
+
+Ours: that the new card with more stars stays in the bag, so that it counts for the next star, and that cards of a tower with all stars become
+fragments (`overflowCnt`), but not before.
+
 ## Not there yet
 
-- The other towers, their stars and the archive, the Research Caches, the Bulwark Ops level and the tasks and rewards of a week.
+- What the other 27 towers do besides their usual shots. They can be built already.
+- The proficiency of a tower, and the end of a season, which takes all cards away.
 - Elemental shields of the enemies (`elementShieldIndex`), and Polymer to pick up.
 - That one sees the effects on an enemy or on the ground. So far only the numbers of the damage show them.
 - The stages for a fireteam, and "Evolution".

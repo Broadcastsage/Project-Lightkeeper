@@ -34,6 +34,7 @@ import math
 from compression import zstd
 
 import abilities
+import archive
 import artifacts
 import battlepass
 import bounties
@@ -276,7 +277,8 @@ def now_ms():
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
-                  sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers):
+                  sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
+                  archive.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -317,6 +319,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.highs = highs.Highs(self)
         self.nine = nine.Nine(self)
         self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
+        self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
         self.race = races.Race(self)
         self.football = football.Football(self)
@@ -639,7 +642,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
                              **self.artifacts.login(), **self.sparrow.props(props), **races.EXPEDITION)
                 props.update(self.season.props())  # after all that its quests can ask for
-                props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(),
+                props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
                               "Gameplay_highRewardDict": self.highs.all(),
                               "Gameplay_mutatorWish": {int(k): wish for k, wish in avatar.get("wishes", {}).items()}})
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
