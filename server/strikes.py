@@ -16,6 +16,7 @@ import time
 import combat
 import enemies
 import gate
+import missions
 import prologue
 
 JUMPS, WALKS = 3, 4  # UConst.BornInfo: an enemy goes to an edge and jumps down, or walks through a door
@@ -26,6 +27,7 @@ HAND = "temporary_weapon"  # its slot
 CLOSED, OPENED = 2 << 16, 3 << 16  # Status_state of a chest
 FILM = 60.0  # seconds after which the strike begins even if the client does not say that the film is over
 HAVEN, LEAVE = 100101, 220.0  # the space; seconds until the client leaves a strike by itself
+FAR = 40.0  # metres: the player would not see a chest that is farther away
 IDLE, MATCHING, CONFIRMING, STARTING, PLAYING, FOUND = 0, 1, 2, 4, 5, 12  # UConst.ActivityStateEnum
 FEW, ENOUGH = 1, 3  # UConst.MatchStatus: how many others want to play. With few, the client asks whether to post something
 CONFIRM = 15.0  # seconds that the player has to say that he is ready
@@ -233,8 +235,14 @@ def rules(gameplay):
 
 
 def course(gameplay):
-    """The dungeon of an activity, when we know what happens there."""
-    return next((dungeon for dungeon in rules(gameplay).get("dungeonList") or [] if dungeon in COURSES), None)
+    """The dungeon of an activity, when we know what happens there: it is written down (COURSES), or missions.py works it out."""
+    places = rules(gameplay).get("dungeonList") or []
+    return next((dungeon for dungeon in places if dungeon in COURSES or dungeon in missions.dungeons(missions.TEAMS)), None)
+
+
+def place(gameplay):
+    """The map of a strike that we have. A harder form can be another dungeon there."""
+    return combat.table("DungeonData").get(str(course(gameplay)), {}).get("spaceno")
 
 
 def team(me, avatar, role):
@@ -346,7 +354,8 @@ class Strikes:
         self.counts = collections.Counter()  # damage and healing (combat.DEALT, HEALED, TAKEN)
         self.orbs, self.filled = {}, 0  # orb -> the terminal it belongs in; how many are there
         self.boss, self.data = None, None  # data: the entity with the state of the strike
-        self.found, self.film = None, None  # what is in the chest; the film at the start, until it is over
+        self.found, self.box = None, None  # what is in the chest, and its name in the level script
+        self.film = None  # the one at the start, until it is over
         self.carried, self.own = None, ""  # the orb that the player carries, and the slot of the weapon he had in his hands
 
     def needs(self):
@@ -380,7 +389,7 @@ class Strikes:
         """Whether an activity can be played: we know the course of its dungeon, and have the level script."""
         dungeon = course(gameplay)
         try:
-            return bool(dungeon and level(COURSES[dungeon]["script"]))
+            return bool(dungeon and (level(COURSES[dungeon]["script"]) if dungeon in COURSES else missions.plan(dungeon)))
         except OSError:
             self.session.log(f"strike {dungeon}: its level script is missing in runtime/levels (tools/gamedata.py makes it)")
 
@@ -422,11 +431,14 @@ class Strikes:
     def enter(self, gameplay):
         """The player starts a strike."""
         dungeon = course(gameplay)
-        place, start = level(COURSES[dungeon]["script"]), COURSES[dungeon]["start"]
+        place = None  # that of the mission (prologue.begin)
+        if dungeon in COURSES:
+            stage, start = level(COURSES[dungeon]["script"]), COURSES[dungeon]["start"]
+            place = stage.position(start), math.radians(stage.rotation(start)[1])
         self.gameplay, avatar, me = gameplay, self.session.avatar, self.session.avatar_id.decode()
         self.session.set_props(self.session.avatar_id, {"Dungeon_dgNo": dungeon})
         self.session.enter_dungeon(
-            dungeon, (place.position(start), math.radians(place.rotation(start)[1])), gameplayID=gameplay, isMatchEnter=True,
+            dungeon, place, gameplayID=gameplay, isMatchEnter=True,
             exitSpaceNo=HAVEN, matchData={"gameplayID": gameplay, "avatarData": {me: {
                 "id": me, "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "roleID": self.session.characters.role, "camp": 2,
                 "teamNo": 1, "team_level": avatar.get("teamLevel", 1), "chapter_level": 1, "plaqueID": 0, "curTitle": 0, "curRankTitle": {},
@@ -455,10 +467,10 @@ class Strikes:
         """The player stands in a new place."""
         for name, value in (("spaceno", self.session.spaceno), ("spaceid", self.session.space_id)):
             self.session.set_attr(self.session.avatar_id, ["Team_teamData", "teamMemberDict", self.session.avatar_id.decode(), name], value)
-        if not self.gameplay or self.session.dungeon not in COURSES:
+        if not self.gameplay or course(self.gameplay) != self.session.dungeon:
             return
-        self.course, now = COURSES[self.session.dungeon], time.time()
-        self.level = level(self.course["script"])
+        self.course, now = COURSES.get(self.session.dungeon), time.time()
+        self.level = level(self.course["script"] if self.course else missions.names(self.session.dungeon)[0])
         self.data = self.session.create_in_space("DungeonStrikeDataEntity", {
             "createTime": now, "gameplayID": self.gameplay, "dungeonNo": self.session.dungeon, "gameTime": -1.0,
             "spaceid": self.session.space_id, "modelVisibleDict": {0: {}}, "avatarInfo": {self.session.avatar_id.decode(): self.player()}},
@@ -467,13 +479,12 @@ class Strikes:
         self.started = now
         self.since = time.monotonic()
         film = combat.table("DungeonData").get(str(self.session.dungeon), {}).get("startMovieData", {})
-        if rules(self.gameplay).get("difficulty") in film.get("difficulty", []):
+        shown = rules(self.gameplay).get("difficulty") in film.get("difficulty", [])
+        if shown:
             # The client plays it when the loading screen closes. It is named as a whole: a field would start it at once
-            self.film = film["id"]
-            self.session.set_props(self.session.avatar_id, {"Movie_curMovie": {"movieType": 0, "movieID": self.film}})
-            self.later(FILM, "begin")
-        else:
-            self.later(1.5, "begin")
+            self.session.set_props(self.session.avatar_id, {"Movie_curMovie": {"movieType": 0, "movieID": film["id"]}})
+        self.film = film["id"] if shown else None
+        self.later(FILM if shown else 1.5, "begin")
         self.session.entity_call("Match.MatchLoaded", eid=self.session.avatar_id)  # the loading screen closes
 
     def film_over(self, film):
@@ -483,9 +494,13 @@ class Strikes:
 
     def begin(self):
         """The strike begins. After OnTeleportOut the client shows the player only when he comes a second time."""
-        start, self.film = self.course["start"], None
-        self.session.teleport(self.level.position(start), math.radians(self.level.rotation(start)[1]))
-        self.next()
+        self.film = None
+        if self.course:
+            start = self.course["start"]
+            self.session.teleport(self.level.position(start), math.radians(self.level.rotation(start)[1]))
+            self.next()
+        else:  # it runs as a mission does (prologue.Prologue), but for its end
+            self.session.teleport(*missions.begin(self.session.dungeon))
 
     def next(self):
         """On to the next step."""
@@ -525,16 +540,16 @@ class Strikes:
         self.found, result = self.reward(), self.result(time.time() - self.started)
         for enemy in session.enemies.alive():
             session.damage(enemy.eid, {}, session.monsters[enemy.eid])
-        self.play(self.course["music"], "play_strike2_section_12")
+        if self.course:
+            self.play(self.course["music"], "play_strike2_section_12")
         session.set_props(self.data, {"isFinish": 1})
-        self.create("UniversalTreasureBox", "宝箱", **CHEST, GuideUI_avatars=[player.decode()])
-        session.set_attr(player, ["Dungeon_canPickReward", self.chest], [self.things["宝箱"].decode()])
+        self.treasure()
         session.entity_call("Dungeon.Succeed", result, eid=player)
         session.bounties.won(rules(self.gameplay))
         session.handbook.check()
-        session.quests.won_strike()
+        session.quests.won_strike(self.gameplay)
         self.state(0, IDLE)  # so that he can play it again from there
-        self.course = None
+        self.course, self.events = None, []
 
     def result(self, seconds):
         """What the screen after a strike shows: the numbers of the player, and the best that he has ever had here."""
@@ -556,9 +571,24 @@ class Strikes:
                 "recordResultData": {int(kind) if kind.isdigit() else kind: n for kind, n in best.items()},
                 "avatarInfo": {session.avatar_id.decode(): {**counts, **player}}}
 
+    def treasure(self):
+        """The chest is where the level script has one, or beside the player if that is somewhere else. Without one he gets what would be
+        in it at once."""
+        session, player = self.session, self.session.avatar_id
+        boxes = [name for name in self.level.keys if self.level[name]["Type"] == missions.CHEST]
+        self.box = min(boxes, key=lambda name: math.dist(self.level.position(name), session.position), default=None)
+        if self.box is None:
+            session.rewards.give(self.found)
+            return
+        x, y, z = session.position
+        beside = None if math.dist(self.level.position(self.box), session.position) < FAR else (
+            x + 3 * math.sin(session.yaw), y, z + 3 * math.cos(session.yaw))
+        self.create(missions.CHEST, self.box, beside, **CHEST, GuideUI_avatars=[player.decode()])
+        session.set_attr(player, ["Dungeon_canPickReward", self.chest], [self.things[self.box].decode()])
+
     @property
     def chest(self):
-        return f"{self.level.script}_{self.level.keys['宝箱']}"
+        return f"{self.level.script}_{self.level.keys[self.box]}"
 
     def play(self, bank, event):
         self.session.entity_call("Audio.PlayAudioByBank", bank, event, [], False, self.session.spaceno, eid=self.session.avatar_id)
@@ -601,11 +631,11 @@ class Strikes:
             self.node = None
 
     # ---- what stands there ----
-    def create(self, cls, name, **props):
-        """A thing of the level script. The client knows the rest of it."""
+    def create(self, cls, name, place=None, **props):
+        """A thing of the level script. The client knows the rest of it. place: if it is not where the script has it."""
         self.things[name] = self.session.create_in_space(cls, {
             **self.level.ids(name), "rotation": list(self.level.rotation(name)), "scale": self.level[name]["Edit"].get("localScale", 1.0),
-            **props}, self.level.position(name))
+            **props}, place or self.level.position(name))
 
     def door(self, name, state):
         if state is None:
@@ -737,7 +767,7 @@ class Strikes:
             self.pick_up(name)
         elif self.carried and name == self.orbs[self.carried][0]:
             self.hand_in()
-        elif name == "宝箱":
+        elif name and name == self.box:
             self.session.set_props(eid, {"Status_state": OPENED, "GuideUI_visible": 0})
             self.session.set_attr(self.session.avatar_id, ["Dungeon_canPickReward", self.chest], None)
             self.session.rewards.give(self.found)
@@ -840,7 +870,7 @@ class Strikes:
         """Ten times a second."""
         if self.plan and now >= self.until:
             self.until = now + next(self.plan, math.inf)
-        if not self.course or not self.session.arrived or self.session.position is None:
+        if not self.level or not self.session.arrived or self.session.position is None:
             return
         if self.boss:
             self.boss.tick(now)
@@ -849,7 +879,7 @@ class Strikes:
             if self.happens(when, now):
                 self.events.remove(event)
                 getattr(self, what)(*args)
-        if self.step < 0:
+        if self.step < 0 or not self.course:
             return
         if now > self.burnt + 0.5 and any(self.step < until and self.near(area) for area, until in self.course.get("hurts", ())):
             self.burnt = now
@@ -890,7 +920,7 @@ class Handlers:
             self.avatar_id.decode(): percent, **{eid.decode(): 100 for eid in self.race.racers if eid != self.avatar_id}}, eid=self.avatar_id)
 
     def cs_Dungeon__OnPlayerExitDungeon(self, eid, *rest):
-        self.go_out() if self.mission else self.strikes.exit()
+        self.go_out() if self.mission and not self.strikes.gameplay else self.strikes.exit()
 
     def cs_Gameplay__TryPlayAgain(self, eid, *rest):
         """CHALLENGE AGAIN on the result. The live server asked the others of the fireteam first."""
@@ -898,7 +928,7 @@ class Handlers:
 
     def cs_Gameplay__TryExitDungeon(self, eid, again, *rest):
         """The door on the right of the screen: CHALLENGE AGAIN or CONFIRM."""
-        if self.mission:
+        if self.mission and not self.strikes.gameplay:
             self.enter_dungeon(self.mission) if again else self.go_out()
         else:
             self.strikes.again() if again else self.strikes.exit()

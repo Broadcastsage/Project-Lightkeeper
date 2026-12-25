@@ -19,6 +19,7 @@ import combat
 import enemies
 import gate  # the module that imports this one: used only when a session runs
 import missions
+import strikes
 import unsheathed
 from missions import some
 
@@ -185,8 +186,9 @@ MISSIONS = {M1: STORY, M2: unsheathed.STORY}
 
 
 def story_of(dungeon):
-    """The course of a mission: one that is written down here, or one that is made from its level script (missions.plan)."""
-    return MISSIONS.get(dungeon) or missions.plan(dungeon)
+    """The course of a mission: one that is written down here, or one that is made from its level script (missions.plan). Of a strike that is
+    written down strikes.py takes care."""
+    return MISSIONS.get(dungeon) or ([] if dungeon in strikes.COURSES else missions.plan(dungeon))
 
 
 def begin(dungeon):
@@ -383,6 +385,9 @@ class Prologue:
     def finish(self):
         if not self.beginner:
             self.log(f"mission {self.mission}: won")
+            if self.strikes.gameplay:
+                self.strikes.won()
+                return
             self.start_node(NODE_TARGET_POS, self.quest, "Mission Complete", **target(self.position, 1))
             self.later(5, self.step, self.leave_mission)
             return

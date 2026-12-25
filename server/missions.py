@@ -21,6 +21,7 @@ import combat
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
 FIGHT, GO = "TID_ReusableTerms_a4", "TID_ReusableTerms_wn"  # "Defeat the combatants.", "Go to the indicated location.", in every language
 KINDS = 17, 29, 30  # ActivityRuleData.gameplayType: of the story; of the characters
+TEAMS = 1, 5, 6, 8, 18, 27, 34, 35, 38, 42, 46  # the same: strikes, operations, raids, their hard forms, and hard missions
 CELL = 5.0  # metres: of the things that stand closer together only one counts for the way
 HOP = 90.0  # metres: a level has something every few metres; where there is nothing for so long, there is no way
 CLIMB = 1.0  # how steep the way up may be, and STEP metres more
@@ -48,7 +49,8 @@ POINTS, BORN, PAD = ("ProcessRebornPoint", "RebornPoint"), "BornPoint", "Parabol
 WAY, RIDE = "MonsterAIPath", re.compile("玩家路径|路径-玩家")  # entity type and names of the ways that he rides
 GATE = "VexGate"  # and the gates of the Vex. The client throws him by itself, but asks the server to take him through a gate
 THROWS = PAD, "CabalManCannonPad"
-ACTORS = re.compile("样本|测试|演员|表演用|不开AI|父对象|引用对象")  # who only plays a part, or none at all
+CHEST = "UniversalTreasureBox"  # what waits at the end of a strike, an operation or a raid
+ACTORS = re.compile("样本|测试|演员|表演用|不开AI|父对象|引用对象|观众|至暗|开场表演")  # who only plays a part, or none at all; who watches; the hard form
 # The name of a film says whose it is, "iec_m7_outro_new", "iec_tan2_intro_new", "gc_iec_m12_boss", and of which quest, "iec_jaren_quest003"
 FILM = re.compile(r"(?:^|_)iec_(?:gp_)?([a-z]+\d*)(?:_quest0*(\d+))?", re.I)
 AIR = re.compile("飞船|下跳|跳下|空投")  # they come from above: by ship, or they jump
@@ -60,6 +62,10 @@ BOSS = re.compile("[Bb]oss|BOSS")
 FOLDER = re.compile(r"^(?:ECT-)?(\d+)(?=\D)|^\D*_(\d+)$|^(\d+)怪物$")
 WAVE = re.compile(r"第([零一二三四五六七八九\d])[波批]|波(\d)|^\D+?_\d{1,2}_(\d)(?=_|$)")
 MORE = re.compile("补怪")  # reinforcements
+# The same in operations and raids: "floor 2", "F2", "P2", "Part2", "room 2", "cage 2-", "direction 2"; "wave 3-1", "cage 3-1"
+SECTION = re.compile(r"([一二三四五六七八九\d])楼|^F(\d)|^P(\d)|^Part(\d)|^房间(\d)|^刷怪笼(\d)-|方向(\d)")
+TURN = re.compile(r"波次(\d)|刷怪(\d)-|怪物?(\d)-")
+PHASE = re.compile(r"阶段\D?(\d+)")  # "phase 3": a return point that belongs to a part, and is not somewhere else
 HINTS = [(re.compile(name), re.compile(prefab)) for name, prefab in (  # what a group is called -> who can stand in it
     ("狙击|[Ss]niper", "WireRifle|Sniper|LineRifle"), ("魔眼", "Servitor"), ("队长", "Captain"), ("自爆|爆炸", "Exploder|Cursed|Fanatic"),
     ("侦察机|飞机|[Ss]hank", "Shank"), ("[Dd]reg|手枪|呆逼", "Dreg"), ("[Vv]andal|枪兵|rif|射击|远程", "Vandal|Rifle|Shredder|Acolyte"),
@@ -98,11 +104,16 @@ def turn(things, thing):
     return yaw
 
 
+def names(dungeon):
+    """Its level scripts."""
+    return combat.table("DungeonData").get(str(dungeon), {}).get("startEvent", [])
+
+
 @functools.lru_cache(None)
 def script(dungeon):
     """All that stands in a mission, from its level scripts: {key: entity}. script: which one it is from."""
     found = {}
-    for name in combat.table("DungeonData").get(str(dungeon), {}).get("startEvent", []):
+    for name in names(dungeon):
         try:
             with open(os.path.join(LEVELS, name + ".json"), encoding="utf-8") as f:
                 found.update({key: {**thing, "script": name} for key, thing in json.load(f)["Entities"].items()})
@@ -112,15 +123,18 @@ def script(dungeon):
 
 
 @functools.lru_cache(None)
-def dungeons():
-    """Those of the missions of the story and of the characters."""
-    return {dungeon for rules in combat.table("ActivityRuleData").values() if rules.get("gameplayType") in KINDS
-            for dungeon in rules.get("dungeonList", [])}
+def dungeons(kinds=KINDS + TEAMS):
+    """Those of the missions of the story and of the characters, and of the strikes and what is like them. The client's tables have
+    a few more, but their map was never published."""
+    places, spaces = combat.table("DungeonData"), combat.table("SpaceData")
+    return {dungeon for rules in combat.table("ActivityRuleData").values() if rules.get("gameplayType") in kinds
+            for dungeon in rules.get("dungeonList", [])
+            if not spaces.get(str(places.get(str(dungeon), {}).get("spaceno")), {}).get("notPublished")}
 
 
-def scripts():
+def scripts(kinds=KINDS + TEAMS):
     """The level scripts of all of them."""
-    return [name for dungeon in sorted(dungeons()) for name in combat.table("DungeonData").get(str(dungeon), {}).get("startEvent", [])]
+    return [name for dungeon in sorted(dungeons(kinds)) for name in names(dungeon)]
 
 
 def kinds():
@@ -136,7 +150,9 @@ def kinds():
 
 def films(dungeon):
     """The films of a mission in their order: (the one at the beginning, those in between, those at the end). A place has also those of other
-    missions that lead there, and of quests."""
+    missions that lead there, and of quests. Of a strike only the first one is known, and strikes.py shows it."""
+    if dungeon not in dungeons(KINDS):
+        return [], [], []
     data = combat.table("DungeonData").get(str(dungeon), {})
     title = data.get("name", "") if re.search("[A-Za-z]", data.get("name", "")) else "".join(data.get("startEvent", []))
     title = title.lower().replace("-", "")
@@ -211,9 +227,12 @@ def detour(start, end, before, after):
     return math.dist(before, start) + (math.dist(end, after) - math.dist(before, after) if after else 0.0)
 
 
-def route(start, spots):
+def route(start, spots, team=False):
     """The return points in the order in which the player comes to them. spots: {key: (name, folder, place)}. They are numbered, or their
     folders are. One that was added later has a high number, but stands where it belongs, sometimes with others."""
+    phases = {key: number(PHASE, name) for key, (name, _, _) in spots.items()}
+    if team and len(spots) > 2 and sum(phase is not None for phase in phases.values()) >= MANY * len(spots):
+        return sorted((key for key in spots if phases[key] is not None), key=phases.get)
     folders = {key: number(FOLDER, folder) for key, (_, folder, _) in spots.items()}
     named = sum(folder is not None for folder in folders.values()) >= MANY * len(spots)
     numbers = {key: number(r"(\d+)", name) or 0 for key, (name, _, _) in spots.items()}
@@ -324,12 +343,22 @@ class Ground:
 
 
 # ---- who is there, and when ----
-def order(groups, points):
+def order(groups, points, bosses=None):
     """The groups of enemies in the order in which they come: [(part of the mission, wave, metres of way, points behind it, key)].
-    groups: {key: (name, folder, place)}"""
+    groups: {key: (name, folder, place)}. bosses: of an operation or a raid, which of them. There each comes at the end of his part (ours)."""
     far = {key: along(points, spot) for key, (_, _, spot) in groups.items()}
     parts = {key: next((part for part in (stage(name), number(PART, name), number(FOLDER, folder)) if part is not None), None)
              for key, (name, folder, _) in groups.items()}
+    if bosses is not None:
+        sections = {key: next((part for part in (number(SECTION, name), number(SECTION, folder)) if part is not None), None)
+                    for key, (name, folder, _) in groups.items()}
+        if sum(part is not None for part in sections.values()) >= MANY * len(groups):
+            for key in bosses:  # one without a number belongs to the part that is nearest
+                if sections[key] is None:
+                    sections[key] = sections[min((other for other in groups if sections[other] is not None and other not in bosses),
+                                                 key=lambda other: math.dist(groups[other][2], groups[key][2]))]
+            groups, parts = {key: ("第9波" if key in bosses else f"第{number(TURN, name) or 0}波", folder, spot)
+                             for key, (name, folder, spot) in groups.items()}, sections
     known = {key: part for key, part in parts.items() if part is not None}
     if len(known) < MANY * len(groups):  # it goes along the way
         return sorted((round(far[key][0] / TOGETHER), wave(groups[key][0]), *far[key], key) for key in groups)
@@ -375,12 +404,21 @@ def spread(kinds, groups):
     return found
 
 
+@functools.lru_cache(None)
+def listed(dungeon):
+    """How many of each kind fight in a dungeon (DungeonMonstersData). Harder forms often have no list: then it is that of a dungeon with the
+    same level scripts, or in the same space."""
+    lists, places = combat.table("DungeonMonstersData"), combat.table("DungeonData")
+    mine = places.get(str(dungeon), {})
+    alike = [key for field in ("startEvent", "spaceno") for key, data in places.items() if mine.get(field) and data.get(field) == mine[field]]
+    return next((lists[key]["monsters"] for key in (str(dungeon), *alike) if lists.get(key, {}).get("monsters")), {})
+
+
 def cast(dungeon, things, groups, alone, names):
     """Everybody in a mission: {group or single enemy: [prefabs]}. The numbers are those of DungeonMonstersData. groups and alone come in
     the order in which the player meets them."""
     known = combat.table("BasePrefab/MonsterPrefab")
-    listed = combat.table("DungeonMonstersData").get(str(dungeon), {}).get("monsters", {})
-    kinds = collections.Counter({kind: number_ for kind, number_ in listed.items() if kind in known and not EXTRAS.search(kind)})
+    kinds = collections.Counter({kind: number_ for kind, number_ in listed(dungeon).items() if kind in known and not EXTRAS.search(kind)})
     who = {}
     for key in reversed(alone):  # of somebody who is there only once, but stands in several places, the last one counts
         kind = things[key]["PrefabID"]
@@ -432,6 +470,19 @@ def last_boss(fights, who, placed):
     return fights[:at + 1], after
 
 
+def ending(fights, who, placed, chests):
+    """A strike, an operation or a raid ends with its great boss, wherever he stands. If there are several, he is the one at the chest. That
+    is ours. One who is the last already stays there."""
+    ranks = [rank(kind for key in fight["keys"] for kind in who[key]) for fight in fights]
+    greatest = [fight for fight, rank_ in zip(fights, ranks) if rank_ == max(ranks)]
+    if fights[-1] in greatest or max(ranks) < BOSSES:
+        return fights
+    far, at = min((min((math.dist(placed[fight["keys"][0]], chest) for chest in chests), default=math.inf), at) for at, fight in enumerate(greatest))
+    if len(greatest) > 1 and far > ARENA:
+        return fights
+    return [fight for fight in fights if fight is not greatest[at]] + [{**greatest[at], "behind": max(fight["behind"] for fight in fights)}]
+
+
 @functools.lru_cache(None)
 def plan(dungeon):
     """The story of a mission, as prologue.Prologue runs it, or [] if it is none or we have no level script of it."""
@@ -447,19 +498,21 @@ def plan(dungeon):
     returns = {key: about[key] for key in placed if RETURN.search(names[key]) and not STORED.search(names[key])}
     returns = {key: spot for key, spot in returns.items() if things[key]["Type"] in POINTS} or returns
     known = combat.table("BasePrefab/MonsterPrefab")
-    fighters = {key: about[key] for key in placed if not ACTORS.search(names[key]) and (
+    fighters = {key: about[key] for key in placed if not ACTORS.search(names[key] + about[key][1]) and (
         things[key]["Type"] == "BatchSpawn" or things[key]["Type"] == "Monster" and things[key].get("PrefabID") in known
         and not EXTRAS.search(things[key]["PrefabID"]))}
+    team = dungeon not in dungeons(KINDS)
+    bosses = {key for key in fighters if is_boss([things[key].get("PrefabID")])} if team else set()
     homes = [spot for _, folder, spot in fighters.values() if folder]
     if len(homes) > MANY * len(fighters):  # who stands far away from all others, and in no folder, was only forgotten there
-        fighters = {key: one for key, one in fighters.items() if one[1] or min(math.dist(one[2], home) for home in homes) < LONE}
+        fighters = {key: one for key, one in fighters.items() if one[1] or key in bosses or min(math.dist(one[2], home) for home in homes) < LONE}
     if not fighters:
         return []
     rides = not space.get("enableCallVehicle") and any(things[key]["Type"] == WAY and RIDE.search(names[key]) for key in placed)
     ground = Ground(placed.values(), rides, [(start, end) for start, end, _ in ways(dungeon).values()])
     start, yaw = origin(things, placed, names, data.get("bornPos", {}).get("2", where[0]))
-    back = route(start, returns)
-    course = order(fighters, [start, *(placed[key] for key in back)])
+    back = route(start, returns, team)
+    course = order(fighters, [start, *(placed[key] for key in back)], bosses if team else None)
     if any(stage(names[key]) is not None for key in fighters):  # the return points belong to the parts as well
         beside = {key: min(course, key=lambda group: math.dist(placed[group[-1]], placed[key]))[0] for key in back}
         back.sort(key=beside.get)
@@ -485,6 +538,8 @@ def plan(dungeon):
                                                                  turn(things, things[key]))]
 
     fights, helpers = last_boss(fights, who, placed)
+    if bosses and not helpers:
+        fights = ending(fights, who, placed, [placed[key] for key in placed if things[key]["Type"] == CHEST])
     # where there is ground for certain; some enemies are in the air
     firm = [start, *(placed[key] for key in placed if key in returns or MARK.search(names[key])), *(
         tuple(thing["Property"]["endPos"]) for thing in things.values() if thing["Type"] == PAD and thing["Property"].get("endPos"))]
