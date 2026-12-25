@@ -45,6 +45,7 @@ TABLES = {  # what the emulator has them for
     'weapons that get better': 'WeaponStarData WeaponLevelData GunTypeData WeaponModuleRefiningCostData',
     'artifacts': 'ArtifactStarLevelUpData ArtifactS4LevelUpData ArtifactS4AttrLevelUpData ArtifactS4ClassLevelExpData ArtifactGildExpData '
                  'ArtifactS5SuitData',
+    "Morgran's Prey": 'MutatorDungeonConfData MutatorsData MutatorMonsterScoreData MutatorPlaySkillScoreData MonsterRank',
     'recordings (tools/recording.py)': 'UPropertyPath',
 }
 LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformData',  # only livetable.py finds these
@@ -53,8 +54,8 @@ LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformDat
 SKILLS = 'SunshineData/MonsterSkillData'
 QUESTS, FEW = 'Universal.UData.TaskFlowData.*', 50  # a client that has not loaded them all has those of the player: a few
 SCRIPT = 'RedSea_Human_Battle'  # one of the level scripts; livetable.py finds the others next to it
-LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing', 'race_02', 'M3', 'dc_end4'  # of a strike, of Haven, a race, a mission, the
-# Realm of the Nine. Who made the files before lacks them
+LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing', 'race_02', 'M3', 'dc_end4', 'Mutator_JSC_lake'  # of a strike, of Haven, a race,
+# a mission, the Realm of the Nine, Morgran's Prey. Who made the files before lacks them
 
 
 def path(*names): return os.path.normpath(os.path.join(RUNTIME, *names))

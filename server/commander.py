@@ -6,6 +6,7 @@ import time
 
 import combat
 import gate
+import highs
 import rewards
 
 TIMES = 3  # how often a character can go in a day: ConstData.MAX_DEPLOY_ENERGY_NUM
@@ -99,10 +100,11 @@ class Commander:
         state, now = self.state(), time.time()
         back = [number for number in numbers if 0 <= number < len(state["teams"]) and state["teams"][number]["end"] <= now]
         for team in [state["teams"].pop(number) for number in sorted(back, reverse=True)]:
-            ways = combat.table("GameplayRewardData").get(str(operation(team["gameplay"])["finalGameplayID"]), {}).get("Normal", {})
-            way = ways.get("default") or ways.get("choose1") or {}
+            final = operation(team["gameplay"])["finalGameplayID"]
+            ways = combat.table("GameplayRewardData").get(str(final), {}).get("Normal", {})
+            way = ways.get("default") or ways.get(self.session.avatar.get("wishes", {}).get(highs.playlist(final), "choose1")) or {}
             # what an activity costs is worth the same, no matter how strong they are
-            energy = rewards.ENERGY + str(rewards.cost(operation(team["gameplay"])["finalGameplayID"]))
+            energy = rewards.ENERGY + str(rewards.cost(final))
             more = rewards.roll(energy, self.session.rewards.rank)
             self.session.rewards.give(way.get("rewardID"), times=team["share"], **{energy: more})
         self.tell(gone=back)
