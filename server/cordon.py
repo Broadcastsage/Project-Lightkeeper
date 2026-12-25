@@ -233,9 +233,12 @@ class Cordon:
 
 class Handlers:
     """The client's calls about Operation Cordon, for GateSession."""
-    def cs_Gameplay__RealmStrikeSetGamePlay(self, eid, tower, level, gameplay, *rest):
+    def cs_Gameplay__RealmStrikeSetGamePlay(self, eid, tower, level, gameplay, matching, *rest):
+        """START MATCHING, where the preset S is chosen until he votes, or LAUNCH, with his own modifiers."""
         if level <= self.cordon.state()["towers"].get(str(tower), {}).get("open", 0):
             self.cordon.wish, self.cordon.with_ = (tower, level), self.cordon.state()["modifiers"][str(tower)]
+            if matching:
+                self.cordon.preset(1)
             self.strikes.match(gameplay)
 
     def cs_RealmStrike__AfterShowPoster(self, eid, *rest):

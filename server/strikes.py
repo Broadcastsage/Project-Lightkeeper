@@ -395,7 +395,7 @@ class Strikes:
         self.kills, self.deaths, self.started = 0, 0, 0.0
         self.counts = collections.Counter()  # damage and healing (combat.DEALT, HEALED, TAKEN)
         self.orbs, self.filled = {}, 0  # orb -> the terminal it belongs in; how many are there
-        self.revives, self.over = 0, False  # how often he can still come back, in the Legendary Campaign; it is lost
+        self.revives, self.over = 0, False  # how often he can still come back, in the Legendary Campaign; it has ended
         self.boss, self.data = None, None  # data: the entity with the state of the strike
         self.found, self.box = None, None  # what is in the chest, and its name in the level script
         self.film = None  # the one at the start, until it is over
@@ -642,6 +642,7 @@ class Strikes:
         if self.cordon and not self.session.cordon.won():
             self.lost()
             return
+        self.over = True
         self.found, result = self.reward(), self.result(seconds)
         for enemy in session.enemies.alive():
             session.damage(enemy.eid, {}, session.monsters[enemy.eid])
@@ -656,7 +657,7 @@ class Strikes:
         session.handbook.receive(self.found)
         session.season.won(self.gameplay, seconds, **(session.cordon.facts if self.cordon else {}))
         session.quests.won_strike(self.gameplay)
-        self.state(0, IDLE)  # so that he can play it again from there
+        self.ended()
         self.course, self.events = None, []
 
     def lost(self):
@@ -666,8 +667,12 @@ class Strikes:
         session.log("strike: lost")
         session.set_props(self.data, {**({"gameEndTime": time.time()} if self.legendary else {}), "isFinish": 1})
         session.entity_call("Dungeon.Failed", self.result(time.time() - self.started, False), eid=session.avatar_id)
-        self.state(0, IDLE)
+        self.ended()
         self.over = True
+
+    def ended(self):
+        """So that he can play it again from there. The client still looks up the stage of Operation Cordon by its activity."""
+        self.state(self.gameplay if self.cordon else 0, IDLE)
 
     def result(self, seconds, won=True):
         """What the screen after a strike shows: the numbers of the player, and the best that he has ever had here."""
