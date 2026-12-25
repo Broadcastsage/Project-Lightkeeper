@@ -105,8 +105,8 @@ def weighted(choices, weight="weight"):
     return random.choices(choices, [choice.get(weight, 1) for choice in choices])[0]
 
 
-def roll(reward, level):
-    """What a reward holds this time for a player of this team level: {(item, gear level): how many}."""
+def roll(reward, level, times=1.0):
+    """What a reward holds this time for a player of this team level: {(item, gear level): how many}. times: so much of it."""
     rank = reward_level(level)
     drops, groups = [], collections.defaultdict(list)
     for drop in entry("RewardDetail", reward).values():
@@ -120,7 +120,7 @@ def roll(reward, level):
     drops += [weighted(group, "Weight") for group in groups.values()]
     found = collections.Counter()
     for drop in drops:
-        number, gear = int(drop["dropWeight"] + random.random()), drop.get("LV")  # 0.15: in 15 of 100 cases
+        number, gear = int(drop["dropWeight"] * times + random.random()), drop.get("LV")  # 0.15: in 15 of 100 cases
         if drop["dropID"].isdigit():
             found[int(drop["dropID"]), gear] += number
         elif picks := list(entry("RewardDrop", drop["dropID"]).values()):
@@ -333,12 +333,12 @@ class Rewards:
         if reward:
             self.give(reward)
 
-    def give(self, *rewards, show=True, **more):
-        """Roll these rewards, keep what they hold and show it. more: {reward: what it holds as well}."""
+    def give(self, *rewards, show=True, times=1.0, **more):
+        """Roll these rewards, keep what they hold and show it. more: {reward: what it holds as well}. times: see roll."""
         session, avatar, got = self.session, self.session.avatar, {}
         found = collections.defaultdict(collections.Counter, more)
         for reward in filter(self.allowed, rewards):
-            found[reward] += roll(reward, avatar.get("teamLevel", 1))
+            found[reward] += roll(reward, avatar.get("teamLevel", 1), times)
         for reward, things in found.items():
             shown = got[reward] = collections.defaultdict(list, {BAG_OTHER: collections.Counter()})
             for (item, gear), number in unpacked(things, avatar.get("teamLevel", 1)).items():

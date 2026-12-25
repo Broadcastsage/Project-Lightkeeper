@@ -32,6 +32,7 @@ TABLES = {  # what the emulator has them for
     'bounties': 'BountyTypeData BountyTaskData BountyCondStringData BountyWeekRewardData BountySeasonRewardData',
     'the season': 'SeasonData SeasonQuestDataS4 SeasonQuestRewardDataS4 SeasonPhaseDataS4 SeasonLevelDataS4 SeasonCasualGamepalyData '
                   'SeasonCasualRewardData BattlePassSeasonData BattlePassRewardData BattlePassTaskData',
+    'Iron Commander': 'DeployActionData',
     'Operation Cordon': 'ScheduleMultipleData RealmStrikePeriodData RealmStrikeLevelData RealmStrikeDiffcultyData RealmStrikePassUnlockData '
                         'RealmStrikeStarRewardData RealmStrikeAffixGroupData PrestigeModifierData',
     'the Realm of the Nine': 'DungeonCrawlData DungeonCrawlGroupConfData DungeonCrawlLevelData DungeonCrawlPerkData DungeonCrawlPerkUpData '

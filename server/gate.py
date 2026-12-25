@@ -39,6 +39,7 @@ import battlepass
 import bounties
 import characters
 import combat
+import commander
 import conditions
 import cordon
 import draws
@@ -270,8 +271,8 @@ def now_ms():
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
-                  strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers, sparrow.Handlers, races.Handlers,
-                  relics.Handlers, artifacts.Handlers, weaponry.Handlers):
+                  commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
+                  sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -308,6 +309,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.season = season.Season(self)
         self.battlepass = battlepass.BattlePass(self)
         self.cordon = cordon.Cordon(self)
+        self.commander = commander.Commander(self)
         self.nine = nine.Nine(self)
         self.strikes = strikes.Strikes(self)
         self.race = races.Race(self)
@@ -630,7 +632,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
                              **self.artifacts.login(), **self.sparrow.props(props), **races.EXPEDITION)
                 props.update(self.season.props())  # after all that its quests can ask for
-                props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props()})
+                props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props()})
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),
@@ -1148,8 +1150,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.call("update_aoi_props", pb_field(1, self.guids[eid]) + pb_field(3, item))
 
     def list_append(self, eid, name, value):
-        """A number or a text more in a list property. Its listeners run only for a change like this one, not when it is replaced."""
-        self.set_attr(eid, [name, 0], value, LIST_APPEND + (2 if isinstance(value, str) else 0))
+        """A number, a text or a map more in a list property. Its listeners run only for a change like this one, not when it is replaced."""
+        self.set_attr(eid, [name, 0], value, LIST_APPEND + (4 if isinstance(value, dict) else 2 if isinstance(value, str) else 0))
 
     def list_pop(self, eid, name, index):
         self.set_attr(eid, [name, index], index, LIST_POP)
