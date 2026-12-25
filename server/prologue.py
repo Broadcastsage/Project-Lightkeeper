@@ -506,8 +506,15 @@ class Prologue:
         self.position = tuple(gate.pb_float(at[i][0]) if i in at else 0.0 for i in (1, 2, 3))
         yaw = gate.pb_parse(info[5][0]) if 5 in info else {}
         self.yaw = gate.pb_float(yaw[1][0]) if 1 in yaw else 0.0
+        if self.platforms.on:  # then it is his place on the platform
+            self.position, self.yaw = self.platforms.stands(self.position), self.yaw + self.platforms.on.yaw
+        self.platforms.feel()
         if os.environ.get("DRGATE_CONSOLE"):
             self.log(f"position {self.position} {self.yaw}")
+        self.gets_somewhere()
+
+    def gets_somewhere(self):
+        """The player is in another place now, on his feet or on a platform."""
         step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
         self.feel_ground()
         if self.position[1] < self.floor and self.back and not self.combat.dead and time.monotonic() > self.fell + 2:
@@ -524,9 +531,10 @@ class Prologue:
 
     # ---- a mission that is made from its level script: nobody has checked whether the player gets everywhere ----
     def furnish(self):
-        """The launch pads and the gates of the Vex (missions.ways)."""
+        """The launch pads and the gates of the Vex (missions.ways), the lifts and the moving platforms."""
         self.gates = {}
         things = missions.script(self.mission) if self.mission and self.mission not in MISSIONS else {}
+        self.platforms.furnish(things, self.mission if things else 0)
         for key, (at, to, yaw) in missions.ways(self.mission).items() if things else ():
             if things[key]["Type"] == missions.GATE:
                 gate_ = self.create_in_space(missions.GATE, {
@@ -536,6 +544,12 @@ class Prologue:
                 self.create_in_space(things[key]["Type"], {
                     **missions.ids(things, key), **{name: things[key]["Property"][name] for name in PAD_KNOWS if name in things[key]["Property"]},
                     "Status_state": PAD_WORKS}, at)
+
+    def cs_GetOnPlatform(self, eid, x, y, z, *rest):
+        self.platforms.get_on(eid, x, y, z)
+
+    def cs_GetOffPlatform(self, eid, x, y, z, *rest):
+        self.platforms.get_off()
 
     def cs_OnEnterGate(self, eid, who, *rest):
         """The player goes through a gate of the Vex."""
@@ -552,7 +566,7 @@ class Prologue:
         now = time.monotonic()
         if not self.mission or self.mission in MISSIONS or self.watching:
             return
-        if not self.landed or self.combat.dead:
+        if not self.landed or self.combat.dead or self.platforms.on:
             self.air = now
         elif now - self.air > FIRM:
             self.brought = None
@@ -630,6 +644,7 @@ class Prologue:
     def teleport(self, position, yaw=0.0):
         if self.sparrow.ridden:  # it would stay behind, and pull him back
             self.sparrow.send_away()
+        self.platforms.get_off()
         self.position, self.arrived, self.settled = tuple(position), False, False
         self.brought, self.air = self.position, time.monotonic()  # if there is no ground, the client says so at once
         self.entity_call("OnTeleportIn", self.spaceno, self.space_id, list(position), yaw, 0.0, {}, eid=self.avatar_id)
