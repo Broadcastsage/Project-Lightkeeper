@@ -52,6 +52,10 @@ PAD_WORKS, GATE_OPEN = 2, 6 << 40  # Status_state (UConst.SceneEntityStatus)
 PAD_KNOWS = ("charid", "launcherUseTime", "calibrationRBRadius", "startPosUseOffset", "startPosOffset", "startPos", "endPos", "arch", "initSpeed",
              "accSpeed", "archRot", "applyRot", "turnDist", "targetYaw", "adsorbSpeed", "adsorbAccSpeed", "startAudioID", "inertiaDuration",
              "startScreenEffect", "midScreenEffect", "endScreenEffect", "lockCamera", "cameraLockPos", "disableCCT", "enablePreloadPivots")
+# What the client explains on the screen (GuideInfo). The first three stop the game while they are read, and lead to a hint
+JUMP_UP, JUMP_FAR, HEAVY = 204, 205, 208
+LOOK, MOVE, FIRE, RELOAD, MELEE, ABILITY = 152, 153, 155, 162, 163, 165  # hints: which key to press
+HINT, READING = 20.0, 60.0  # seconds: so long a hint stays (svrTimeOut), and at most nothing hurts him while he reads (ours)
 HOLE, BESIDE = 60.0, 15.0  # metres around a place without ground where he cannot get; so far in front of him enemies stand that wait there
 SWORD_DAMAGE, SWORD_REACH, SWORD_WIDTH = 276.0, 20.0, 2.5
 FIST_DAMAGE, FIST_REACH = 60.0, 4.0
@@ -113,17 +117,19 @@ def door(place):
 #   skill   an ability the player learns
 #   back    where the player comes back after a fall (place, direction), and `floor`, the height that counts as one
 #   militia the soldiers of Haven appear
+#   guides  what the client explains: (after how many seconds, GuideInfo key)
 # The places are those of the client's own level script of this mission (`Resurrection`, see docs/prologue.md); the
 # client's copy names the groups and their order, but not how many enemies each has: that is ours, so that the sum is that
 # of DungeonMonstersData.
 STORY = [
     {"movie": "iec_m1_intro_new", "back": ((-148.9, 111.4, 384.9), -1.314), "floor": 95},
-    {"quest": "Resurrection", "go": "Follow Zev out of the library.", "at": (-157.9, 113.2, 373.8), "zev": (-157.9, 113.2, 373.8)},
+    {"quest": "Resurrection", "go": "Follow Zev out of the library.", "at": (-157.9, 113.2, 373.8), "zev": (-157.9, 113.2, 373.8),
+     "guides": [(3, MOVE), (12, LOOK)]},
     {"go": "Follow Zev out of the library.", "at": (-157.7, 113.4, 334.8), "zev": (-157.5, 115.0, 325.5)},
     {"go": "Pick up the soldier's weapon.", "at": (-163.5, 113.4, 315.5), "back": ((-157.5, 113.4, 334.6), -0.157)},
     {"movie": "cj_m1_ghostsaomiaonaqiang"},
     {"go": "Find a way out of the library.", "at": (-182.5, 117.5, 299.5), "gun": RIFLE, "zev": (-186.7, 118.6, 294.3)},
-    {"quest": "Escape", "fight": "Defeat the Fallen.", "back": ((-182.5, 117.5, 299.5), -5.518),
+    {"quest": "Escape", "fight": "Defeat the Fallen.", "back": ((-182.5, 117.5, 299.5), -5.518), "guides": [(1, FIRE)],
      "enemies": [(DREG, (-193.1, 117.6, 285.4), 51), (DREG, (-193.3, 117.7, 283.1), 39)]},
     {"fight": "Defeat the Fallen.", "enemies": [
         (DREG, (-213.0, 113.5, 257.0), -72), (DREG, (-218.6, 114.3, 260.4), 69), (DREG, (-223.6, 115.3, 261.9), 68),
@@ -131,10 +137,11 @@ STORY = [
     {"go": "Follow Zev.", "at": (-261.4, 123.9, 294.8), "zev": (-256.6, 124.3, 307.8)},
     {"movie": "iec_m1_ghost_yangtai"},
     {"go": "Find a way out of the library.", "at": (-314.5, 111.7, 255.5), "back": ((-264.5, 122.2, 304.2), -3.056)},
-    {"go": "Jump across the gap.", "at": (-293.3, 121.1, 225.1), "range": 6, "back": ((-316.3, 112.2, 258.5), -0.57), "floor": 106},
-    {"go": "Jump across the gap.", "at": (-292.1, 123.9, 194.7), "range": 6},
+    {"go": "Jump across the gap.", "at": (-293.3, 121.1, 225.1), "range": 6, "back": ((-316.3, 112.2, 258.5), -0.57), "floor": 106,
+     "guides": [(1, JUMP_UP)]},
+    {"go": "Jump across the gap.", "at": (-292.1, 123.9, 194.7), "range": 6, "guides": [(1.5, JUMP_FAR)]},
     {"go": "Jump across the gap.", "at": (-328.1, 133.0, 181.8), "range": 7, "back": ((-293.9, 125.2, 185.1), -4.488)},
-    {"fight": "Defeat the Fallen blocking your way.", "back": ((-335.0, 130.4, 168.5), -5.808), "floor": 100,
+    {"fight": "Defeat the Fallen blocking your way.", "back": ((-335.0, 130.4, 168.5), -5.808), "floor": 100, "guides": [(4, MELEE)],
      "enemies": [(WRETCH, (-357.2, 133.1, 133.1), 87), *some(2, WRETCH, (-377.7, 133.0, 142.6), 97)]},
     {"fight": "Defeat the Fallen blocking your way.", "enemies": [
         (WRETCH, (-407.3, 133.2, 141.6), 81), (WRETCH, (-407.4, 133.1, 144.2), 90), (DREG, (-428.0, 133.4, 135.7), 93),
@@ -147,7 +154,7 @@ STORY = [
      "zev": (-430.8, 119.1, 255.9)},
     {"go": "Take the grenade launcher.", "at": (-546.8, 125.1, 267.5), "back": ((-507.3, 118.6, 266.1), -4.72)},
     {"movie": "cj_m1_wanjiajianliudan"},
-    {"fight": "Defeat the Fallen.", "gun": LAUNCHER, "back": ((-546.3, 125.1, 267.2), -3.091), "floor": 88, "enemies": [
+    {"fight": "Defeat the Fallen.", "gun": LAUNCHER, "back": ((-546.3, 125.1, 267.2), -3.091), "floor": 88, "guides": [(2, HEAVY)], "enemies": [
         (DREG, (-554.0, 114.0, 297.7), 177), (DREG, (-558.7, 103.6, 316.0), 165), (VANDAL, (-559.3, 103.7, 318.0), 143)]},
     {"fight": "Defeat the Fallen.", "back": ((-558.5, 104.8, 332.0), -3.006), "enemies": [
         (DREG, (-549.5, 97.4, 363.5), -106), (VANDAL, (-554.2, 97.5, 355.4), -179), (SHANK, (-556.2, 98.5, 355.4), -179),
@@ -161,7 +168,7 @@ STORY = [
      "back": ((-499.6, 100.3, 513.7), -3.006)},
     {"movie": "cj_m1_ghostsaomiaobajian"},
     {"movie": "iec_m1_wanjiabajian_new"},
-    {"fight": "Defeat the incoming Fallen.", "skill": FLAMES_SKILL, "enemies": [
+    {"fight": "Defeat the incoming Fallen.", "skill": FLAMES_SKILL, "guides": [(2, ABILITY)], "enemies": [
         (SHANK, (-491.0, 97.7, 559.2), -152), (SHANK, (-499.1, 97.7, 555.9), 178), (SHANK, (-506.3, 97.7, 561.0), 157)]},
     {"fight": "Defeat the incoming Fallen.", "enemies": [
         *some(3, SHANK, (-498.6, 98.6, 553.4), -174), *some(3, SHANK, (-499.9, 98.6, 556.6), -179)]},
@@ -272,6 +279,7 @@ class Prologue:
         self.air = 0.0  # when he was in the air last
         self.brought = self.hole = None  # where he was taken, until he stands there; a place that has no ground
         self.apart = False  # the enemies of this fight are where he cannot get
+        self.guide, self.reads = None, 0.0  # what the client explains now, and until when nothing hurts him because he reads it
         self.way = math.inf, 0.0, 0.0  # to the next point: how close he has been, seconds that he has walked since, and when he moved last
         self.slot, self.ammo = "", {}  # the weapon in the hands; slot -> [uid, weapon, bullets loaded, in reserve]
         self.weapons = {}  # those the player owns: uid -> record
@@ -349,7 +357,43 @@ class Prologue:
             for wait, enemies in step["waves"]:
                 self.later(wait or 0.1, self.step, functools.partial(self.reinforce, enemies))
             self.later(step["hold"], self.step, self.held)
+        for wait, guide in step.get("guides", []):
+            self.later(wait, self.step, functools.partial(self.explain, guide))
         self.later(step.get("timeout", 300 if "movie" in step else 0), self.step, self.next_step)
+
+    def explain(self, guide):
+        """The client explains something, if the player has not followed it before."""
+        if guide not in self.avatar.get("guides", []) and not self.combat.dead:
+            self.entity_call("Guidance.TriggerGuide", guide, 0, False, {}, eid=self.avatar_id)
+            self.explains(guide)
+
+    def explains(self, guide):
+        self.guide = guide
+        if guide not in (JUMP_UP, JUMP_FAR, HEAVY):  # these have a button to close them
+            asyncio.get_running_loop().call_later(HINT, self.stop_explaining, guide)
+
+    def stop_explaining(self, guide):
+        """A hint does not go away by itself if the player does not follow it."""
+        if self.guide == guide:
+            self.guide = None
+            self.entity_call("Guidance.OnGuideFinish", guide, False, eid=self.avatar_id)
+
+    def guided(self, guide):
+        """The player has followed it."""
+        if self.guide == guide:
+            self.guide = None
+
+    def cs_Guide__ClientTriggerGuidance(self, eid, guide, *rest):
+        """The client goes on with the next one by itself (nextGuideID)."""
+        if self.beginner:
+            self.explains(guide)
+
+    def cs_Guide__Pause(self, eid, guide, *rest):
+        """He reads something that fills the screen. The live server stopped the enemies meanwhile; here they do not hurt him."""
+        self.reads = time.monotonic() + READING
+
+    def cs_Guide__Resume(self, eid, guide, *rest):
+        self.reads = 0.0
 
     def enter(self, enemies):
         """The enemies of a fight, with the health of the tables. If they wait where he cannot get, they come to him."""
@@ -782,6 +826,8 @@ class Prologue:
                 self.shot = data[KEY_SHOT]
                 self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
                 self.show_ammo(self.slot)
+                if self.beginner and self.guide is None and self.slot == "kinetic" and self.ammo[self.slot][2] <= BULLETS[RIFLE][0] // 4:
+                    self.explain(RELOAD)
             if command == CMD_HIT:
                 grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
                 for hit in hits_in(data):

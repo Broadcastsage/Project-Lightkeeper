@@ -45,7 +45,13 @@ BULLETS = ("NonPlayerCreateBullet", "NonPlayerSnipe")
 WAIT = (LEAPS, GOES, BEAM, THERE, TRANSITION, *BULLETS)
 MAIN = "mainTrackList"  # the first phase
 MORE = {"Strike2_Fallen_PrimeServitor_Default_MiniBoss": ["MS_Primeservitor_Default_30"],  # skills that only the recording shows
-        "Strike2_Fallen_Servitor_Bigmom": ["MS_Primeservitor_Default_0" + n for n in "01346789"]}
+        "Strike2_Fallen_Servitor_Bigmom": ["MS_Primeservitor_Default_0" + n for n in "01346789"],
+        "M1_Fallen_Walker_Multi_Parent_Base": ["MS_Walker_Default_" + n for n in ("07", "08", "11", "12", "13", "14", "15")]}
+# The Walker's skills, and from how far away it uses them, at least and at most (metres): it stamps, once or twice, fires the
+# big gun, the machine gun or grenades. How far a stamp gets is from its data, the rest is ours, and so is the choice: left
+# out is what needs its own part of the live server (a jump that kills, a field, a sweep of shots, two side steps)
+RANGES = {"MS_Walker_Default_" + n: metres for n, metres in {
+    "07": (0.0, 18.0), "11": (0.0, 12.0), "12": (0.0, 12.0), "08": (15.0, 70.0), "13": (0.0, 60.0), "14": (8.0, 60.0), "15": (8.0, 60.0)}.items()}
 # An enemy with this passive skill blows itself up. How far that reaches and how long after the last hit it happens is from a
 # recording, but nobody was hurt there: that it costs as much as a heavy blow, and half of it at the edge, is ours
 BURSTS = {"passiveskill_s15101": "MS_Shank_Exploder_00"}
@@ -150,7 +156,8 @@ def timeline(data):
 
 class Blow:
     """How an enemy strikes, or does something else that takes a while."""
-    def __init__(self, prefab, scene, level, data):
+    def __init__(self, prefab, scene, level, name):
+        data = table("SunshineData/MonsterSkillData/" + name)
         self.known = bool(data)  # we have its data (tools/gamedata.py). Otherwise it would be an error for the client
         self.parts, self.seconds = timeline(data)
         self.shoots = data.get("skillData", {}).get("Type") == "MonsterShootSkillMeta"  # it is a kind of shot for the client
@@ -161,13 +168,20 @@ class Blow:
         far = not prefab["Skill"].get("shootSkillID") and any(
             frame["Type"] == LEAPS and frame["duration"] > 0.7 for _, frame in self.parts)
         self.reach = max((frame.get("radius", 30.0) for _, frame in self.parts if frame["Type"] == BEAM), default=LEAP if far else REACH)
+        self.least = 0.0  # metres: it is not for a player who is nearer
+        if name in RANGES:
+            self.least, self.reach = RANGES[name]
+            for _, frame in self.parts:  # these have their damage where that of a gun is
+                if frame["Type"] in BULLETS:
+                    self.damage.setdefault(frame["frameId"], table("BulletData").get(str(frame.get("bulletID")), {}).get("maxHitDamage", 0.0) *
+                                           strength(prefab, scene, level))
 
 
 @functools.lru_cache(maxsize=None)
 def skills(prefab_id, scene, level, names):
     """These skills of an enemy, by name."""
     prefab = table("BasePrefab/MonsterPrefab").get(prefab_id, {})
-    return {name: Blow(prefab, scene, level, table("SunshineData/MonsterSkillData/" + name)) for name in names}
+    return {name: Blow(prefab, scene, level, name) for name in names}
 
 
 @functools.lru_cache(maxsize=None)
@@ -333,7 +347,7 @@ class Combat:
 
     def blow(self, enemy, away, now):
         """The skill of a blow with which an enemy can hit the player now, or None."""
-        skills = [skill for skill, blow in enemy.blows.items() if blow.known and away < blow.reach]
+        skills = [skill for skill, blow in enemy.blows.items() if blow.known and blow.least <= away < blow.reach]
         return random.choice(skills) if skills and now > enemy.shoots else None
 
     def strike(self, enemy, skill, now, to=None, up=0.0):
@@ -437,7 +451,7 @@ class Combat:
     def wound(self, enemy, damage, skill):
         """What a hit costs the player. The shield catches it first. enemy: None if it is the ground that hurts him."""
         now = time.monotonic()
-        if self.dead or now < self.hurt:
+        if self.dead or now < max(self.hurt, self.session.reads):
             return
         harder = 1.0
         if enemy:

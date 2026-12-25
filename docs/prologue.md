@@ -5,10 +5,10 @@ What a new account goes through before and after creating its character, reconst
 tables (`tools/tables.py`, output in `runtime/tables/`). Times are positions in that recording.
 Quest titles are given in English as the client shows them; objectives are paraphrased.
 
-This is the reference for what the emulator has to reproduce for a fresh account. By default
-`server/gate.py` skips the first mission: a new character goes straight into Haven, as Wolf (`h308`) with the two
-starting weapons. With `DRGATE_PROLOGUE=1` a new account plays it first (0:00 to 22:30 of the table, see
-"The first mission in the emulator").
+This is the reference for what the emulator has to reproduce for a fresh account. Every new account begins with the first
+mission (0:00 to 22:30 of the table, see "The first mission in the emulator"), then creates its character and goes to Haven, as
+Wolf (`h308`) with the two starting weapons. Only without the tables that the mission needs it begins with the role screen; the
+server's log says which are missing.
 
 ## Order of events
 
@@ -98,10 +98,10 @@ screen once the map is loaded.
 ## The first mission in the emulator
 
 `server/prologue.py` plays the mission from the first cutscene to the creation of the character. To try it without
-touching your characters, set `DRGATE_DB` to a new file:
+touching your characters, make a new save in the launcher (`launcher.md`), or set `DRGATE_DB` to a new file:
 
 ```powershell
-$env:DRGATE_PROLOGUE = "1"; $env:DRGATE_DB = "runtime\prologue_db.json"
+$env:DRGATE_DB = "runtime\prologue_db.json"
 python -I server\drserver.py --port 47000 --log runtime\server.log
 ```
 
@@ -117,10 +117,11 @@ checkpoint is where the player returns to after a fall below `floor` or a death,
 
 What is not like the original:
 
-- **The Walker does nothing yet.** The others come closer, shoot and strike, but how they move is ours ("Fights" in `port.md`).
+- The enemies come closer, shoot and strike, but how they move and when they do what is ours ("Fights" in `port.md`). The
+  Walker does not walk, and uses 7 of its skills ("The Walker").
 - The Walker has one health bar, not legs and a core, and 5,000 health instead of 16,825, because its weak spots do not count
   yet. The damage of the fist (60) is ours.
-- No tutorial hints, no voices of the militia, no doors or other machinery of the level script.
+- No voices of the militia, no doors or other machinery of the level script.
 
 ### Who fights where
 
@@ -144,6 +145,52 @@ Health and damage are those of the tables (`combat.health`, `Combat.strength`), 
 (`KEY_BLAST`). The sword's 276 leaves a Dreg (303) with almost nothing. The Shanks shoot only with
 `SunshineData/MonsterSkillData/MS_Shank_Pistol_01`: the client loads it with the first one, then `tools/pydump.py` and
 `tools/tables.py` get it ("Fights" in `port.md`).
+
+### The Walker
+
+`MonsterPrefab` does not say what `M1_Fallen_Walker_Multi_Parent_Base` can do: its `Skill` has no blows and no shots, only the live
+server's behaviour tree knew them. The names are in the index of the game's packages: `MS_Walker_Default_00` to `_15`. The
+client loads their data only when a Walker uses them, so they come with the second step of `tools/gamedata.py`
+(`DRGATE_LEVELS=1`). Without them the Walker does nothing. **Files made before 2026-12-26 lack them.**
+
+| Skill | What it is | Used |
+|---|---|---|
+| 07 | a stamp that reaches 18 m | yes |
+| 11, 12 | one stamp, two stamps, 12 m | yes |
+| 08 | the big gun: one shell after 3 s (bullet 910111) | yes, from 15 m on |
+| 13 | the machine gun: 6 shots (910112) | yes |
+| 14, 15 | 4 and 8 grenades (910144) | yes, from 8 m on |
+| 04 | a jump; whoever is within 8 m of the landing dies (9999) | no |
+| 03, 05, 06 | a blast (15 m, 220), a field on the ground, a sweep of shots | no |
+| 00, 01, 02, 09, 10 | movements, a buff for those around it, two side steps | no |
+
+Which ones it uses, and from how far away (`RANGES` in `combat.py`), is ours. Its shots have no damage in their skill, so they
+cost what `BulletData` says (`maxHitDamage`), as those of a gun do.
+
+### What the client explains
+
+`Guidance.TriggerGuide(guide, 0, False, {})` on the player shows a guide (`GuideInfo`). `guides` in `STORY` says which and when:
+
+| Guide | When |
+|---|---|
+| 153 move, 152 look around | on the way out of the library |
+| 155 shoot | the first Fallen |
+| 162 reload | the first time the magazine is nearly empty |
+| 204 and 205, the double jump up and across | the gaps |
+| 163 strike | the Wretches |
+| 208 power weapons | after the grenade launcher |
+| 165 the ability | after the sword |
+
+- The 200s fill the screen until the player closes them, and lead to a hint by themselves (`nextGuideID`: 201, 202, 158). The client
+  then says `Guide.Pause` and `Guide.Resume`: the live server stopped the enemies meanwhile, here they only do no damage.
+- The others are hints with the key to press, in a text for the touch screen, the keyboard or the controller. They stay until the
+  player does it, or until the server ends them after 20 s (`svrTimeOut`) with `Guidance.OnGuideFinish(guide, False)`.
+- The client refuses a guide during a film's conversation, a teleport, while the player is dead and while the main screen is
+  not open, and does not say so. That is why they come a moment after their step begins.
+- What the player has followed is saved (`Guide.RecordGuidanceProgress`) and not shown again.
+
+There is a guide 210 for the sword that fills the screen, too. The game stands still at that moment (see "Films"), so the
+emulator shows only the hint.
 
 ### The doors they come from
 

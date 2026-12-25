@@ -49,7 +49,7 @@ SOLDIERS = {"Fallen": ["Dreg_Pistol", "Dreg_Pistol", "Vandal_Rifle", "Wretch_Spe
 SNIPERS = {"Fallen": "Vandal_WireRifle", "Cabal": "Psion_SniperRifle"}
 ARMED = [*{f"Common_{race}_{kind}_Normal" for race in SOLDIERS for kind in [*SOLDIERS[race], SNIPERS[race]]},
          "Destination_Cabal_Centurion_BFG_MiniBoss_RS", "Destination_JSC_Fallen_Captain_Rifle_Boss",
-         "Common_Fallen_Shank_Pistol_Normal"]  # DRGATE_LEVELS: all that shoot or strike
+         "Common_Fallen_Shank_Pistol_Normal", "M1_Fallen_Walker_Multi_Parent_Base"]  # DRGATE_LEVELS: all that shoot or strike
 
 NEAR, FAR = 100.0, 130.0  # metres from the player where a group appears and disappears
 TURN = math.radians(20)  # the most that the legs turn in one step

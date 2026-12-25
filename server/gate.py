@@ -1046,6 +1046,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """The player has followed a guide (GuideInfo), such as the first look at the Black Market.
         The client shows it again until it is in Guide_triggeredTutor."""
         self.avatar["guides"] = sorted({*self.avatar.get("guides", []), guide})
+        self.guided(guide)
         DB.save()
         self.set_props(eid, {"Guide_triggeredTutor": dict.fromkeys(self.avatar["guides"], True)})
 
@@ -1468,9 +1469,10 @@ def interact_cfg(choice, panel):
     return {"interactID": choice, "num": -1, "interactResult": {"haveInteractResult": bool(panel), "jumpToPanelID": panel}}
 
 
-# DRGATE_PROLOGUE=1: new players play the first mission before the role screen (server/prologue.py,
-# docs/prologue.md). It needs the game's tables in runtime/tables.
-PROLOGUE = os.environ.get("DRGATE_PROLOGUE", "0") == "1"
+# New players play the first mission before the role screen (server/prologue.py, docs/prologue.md). It cannot run without
+# these tables: whoever has not made them yet begins with the role screen.
+PROLOGUE_TABLES = ("DungeonData", "SpaceData", "WeaponData", "RoleData", "SkillLite/SkillInfo", "BasePrefab/MonsterPrefab",
+                   "BasePrefab/NpcPrefab")
 
 # The player's properties that say which parts of a place's level scripts the client creates by itself
 # (GateSession.join_scripts), and the tables with the entities of the last two.
@@ -1515,8 +1517,8 @@ SEASON = int(os.environ.get("DRGATE_SEASON") or max(map(int, game_table("BountyS
 # for each half, as 11 and 12 in season 6; the second half begins on 2027-01-28 (SeasonData.partTwoTime)
 SEASON_PASS = 12 if SEASON == 6 else 13
 
-# UConst.AvatarLoginStep: M1 10, M2 20, M2Done 29 (opens the role screen), Done 30. The tutorial
-# steps are not emulated: characters start as M2Done (but see PROLOGUE).
+# UConst.AvatarLoginStep: M1 10, M2 20, M2Done 29 (opens the role screen), Done 30. A new
+# character starts with M1 and goes from there to M2Done: M2 is played later, from Haven.
 LOGIN_STEP_M1, LOGIN_STEP_M2DONE, LOGIN_STEP_DONE = 10, 29, 30
 DEFAULT_PREFAB = "a803"  # what the role screen sends for body type 0
 PROLOGUE_M1 = 602201  # DungeonData: the first mission (docs/prologue.md)
@@ -1570,12 +1572,14 @@ class GateDb:
         return self.data["avatars"]
 
     def offer_character(self):
-        """A new player gets an unfinished character: for it, the client opens the full role screen
-        (body, face, hair, name). With an empty list and isFullLogin, client 1.4 asks for a
+        """A new player gets an unfinished character: with it, he plays the first mission, and then the client opens the full
+        role screen (body, face, hair, name). With an empty list and isFullLogin, client 1.4 asks for a
         character without a name by itself (issue #29)."""
         if not self.data["avatars"]:
-            self.add_avatar({"roleid": str(new_roleid()), "name": "",
-                             "login_step": LOGIN_STEP_M1 if PROLOGUE else LOGIN_STEP_M2DONE})
+            missing = [name for name in PROLOGUE_TABLES if not game_table(name)]
+            if missing:
+                LOGF(f"a new player: no first mission without {', '.join(missing)} (tools/gamedata.py)")
+            self.add_avatar({"roleid": str(new_roleid()), "name": "", "login_step": LOGIN_STEP_M2DONE if missing else LOGIN_STEP_M1})
 
     def add_avatar(self, avatar):
         self.data["avatars"][avatar["roleid"]] = avatar
