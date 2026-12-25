@@ -60,6 +60,10 @@ game makes 120 frames a second by itself.
 - Not measured: the delay of the controls in the game. In the small window (below) it was 9 to 17 ms more. Not tried: the start by itself in a place with 72 to 110
   frames a second, 4K, places with fights.
 
+KIexster also played it by hand, with it forced, without it, and in the normal mode drawing at 3840x2160 on the same screen, and saw nothing wrong. In the last
+one it was ready (world 2560x1440, 327 MB) but did not start in the 24 s that the world was on the screen; the log did not keep the frames a second, so why is
+not known.
+
 Window message `WM_APP+66` turns it off and on again, for comparisons.
 
 ## How evenly the pictures come (`loader/tests/pace_test.cpp`)
