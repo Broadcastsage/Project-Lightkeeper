@@ -22,7 +22,8 @@ worked out as in the missions (`docs/missions.md`).
 
 The entity is `LabyrinthDataEntity`: `towerID`, `gameplayID`, `dungeonNo`, `curLevel` (from 1 on), `groupList`, `stage` (1 it runs, 2 cleared,
 3 lost), `startTime`, `endTime`, `totalTime` (of the rooms before), `taskArgs` `{1: seconds until the enemies are enraged, 2: and from then on until
-he dies}`, `initReviveTime`, `reviveTime`. The client works out the pool of a room from `curLevel`, `groupList` and `dungeonNo`.
+he dies}` (enraged enemies hit twice as hard, as the client tells the player), `initReviveTime`, `reviveTime`. The client works out the pool of a
+room from `curLevel`, `groupList` and `dungeonNo`.
 
 1. The player is in the room. When he first touches the screen the client calls `TimeStart` on the entity, and the server sets `startTime`.
 2. All are dead: `endTime`, then `stage` 2. The portal gets `isEnable` 2 (`nextLevelPoolNo` and `nextDungeonNo` say what it looks like).
@@ -63,7 +64,33 @@ Ten rooms. After the third, the sixth and the ninth there is a hall (`500205`) w
 is a list of `[pool, dungeon]` here, one for each room. `DungeonCrawl_abyssRecord` `{tower: [rooms done, ?, seconds]}` has the towers that are
 open: the first one of each row, and each one behind a tower that he has done. `DungeonCrawl_abyssEnvDict` is `{tower: env}`.
 
+## The perks
+
+`server/gifts.py`. What a perk does is from its text, how much from `GameplayModifierData.params`: `num_…` as it is, `cnum_…` damage, which the
+client multiplies with `DungeonCrawl_perkDamageRatio` in the texts. 65 of the 82 perks of the three do something:
+
+| They have to do with | Perks (the first form) |
+|---|---|
+| how hard a hit is | `tp053` `tp062` `tp068` `tp071` `tp080` `tp089` `tp095` `tp304` `tp317` `tp320` `tp323` `tp341` `tp350` `tp367` `tp441` |
+| poison | `tp050` `tp211` `tp332` `tp335` |
+| gravity | `tp111` `tp114` `tp117` `tp120` `tp123` `tp370` |
+| comets | `tp056` `tp209` `tp396` `tp399` |
+| fire | `tp407` `tp410` `tp413` `tp416` `tp419` `tp422` |
+| shock | `tp444` `tp447` `tp450` `tp453` |
+| chains of the Void | `tp459` `tp462` `tp468` `tp471` |
+| the slash | `tp425` `tp428` `tp431` `tp434` `tp437` |
+| arrows | `tp474` `tp477` `tp480` `tp481` `tp484` |
+| shockwaves and shields | `tp074` `tp326` `tp380` `tp383` `tp389` `tp392` |
+| others | `tp307` `tp310` `tp311` `tp314` `tp347` `tp440` |
+
+The others can be chosen but do nothing: `tp065` `tp206` `tp456` `tp465` (abilities come back sooner), `tp104` `tp107` `tp216` `tp338` `tp344`
+(rate of fire, magazines and speed, which the client works out), `tp301`, `tp353`, `tp354` `tp357` `tp360` `tp363` (explosions), `tp386`, `tp402`.
+
 ## What is ours, and not there yet
+
+- The perks: one sees the numbers of what they do, but no comets, arrows, fire or chains, and gravity does not pull anybody. The damage grows as
+  the weapon in his hands has (`perkDamageRatio`). How the comets and arrows find their targets, the width of the slash, how much poison there can
+  be (ten times), and that everything which makes one hit harder is added up.
 
 - The Expanse: rooms 1, 2, 4, 5, 7 and 8 are drawn from the pool `9991` with the `seed` of the tower. It has one, so they were always the
   same, but not these. That a character can be used in one tower only, and the ranks, are not there.
@@ -72,7 +99,5 @@ open: the first one of each row, and each one behind a tower that he has done. `
   client's constants; how they were used is a guess). The trader, the pact and the perk upgrades in the Chaotic Space are not there.
 - Three perks are offered, as the weights of the pool say, and none that cannot get any better. REFRESH is not there: we do not know how often.
 - Of a wave with more than 14 enemies the others come when the first ones are dead. The waves in the room of a boss are his help.
-- Enraged enemies hit twice as hard. When the time is up he dies, and the countdowns begin again when he is back; the room stays as it is.
-- Thirteen of the 82 perks of Order do something, those that only change how much a hit hurts, and one that heals (`HITS`, `HEALS`). Their numbers are
-  the game's; that they are added up is ours. All others can be chosen, but do nothing.
+- When the time is up he dies, and the countdowns begin again when he is back; the room stays as it is.
 - RESET STAGE in the window of the door does nothing. The event and the shop are not there.

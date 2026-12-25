@@ -715,6 +715,7 @@ class Prologue:
         if slot in self.ammo:
             _, weapon, loaded, reserve = self.ammo[slot]
             taken = min(magazine(weapon)[0] - loaded, reserve)
+            self.nine.gifts.reloaded(loaded / max(1, magazine(weapon)[0]))
             self.ammo[slot][2:] = loaded + taken, reserve - taken
             self.show_ammo(slot, reloaded=True)
 
@@ -824,7 +825,7 @@ class Prologue:
             return
         self.way = math.inf, 0.0, self.way[2]
         if enemy:
-            amount *= self.nine.stronger(monster, enemy, weak, how)
+            amount *= self.nine.gifts.stronger(monster, enemy, weak, how)
             self.strikes.dealt(enemy, min(hp, amount))
             if not self.beginner:
                 self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)
@@ -846,7 +847,7 @@ class Prologue:
             if not self.beginner and enemy:
                 self.more_ammo(1)
                 self.strikes.kills += 1
-                self.nine.killed(enemy)
+                self.nine.gifts.killed(monster, enemy, weak, how)
                 self.race.killed()
                 self.rewards.leave(enemy.prefab_id, self.places[monster])
             if enemy and enemy.bursts:
@@ -857,6 +858,8 @@ class Prologue:
                                                              "zone": "", "elementType": 0}, eid=monster)
                 asyncio.get_running_loop().call_later(6, self.remove_entity, monster)
                 self.beaten(monster)
+        if enemy:
+            self.nine.gifts.struck(monster, amount, weak, how)
 
     def beaten(self, monster):
         """An enemy is dead: by the player, or because it has blown itself up. With the last one the fight is over."""
