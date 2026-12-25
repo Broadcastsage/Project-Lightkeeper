@@ -429,8 +429,9 @@ class Prologue:
         self.strikes.film_over(movie)
         self.quests.film_over(movie)
         if 0 <= self.step < len(self.story) and self.story[self.step].get("movie") == movie:
-            fell, before = self.mission not in MISSIONS and (not self.landed or self.position[1] < self.floor), self.firm
+            before = self.firm
             self.next_step()
+            fell = self.mission not in MISSIONS and (not self.landed or self.position[1] < self.floor)  # the floor of the step after the film
             taken = table("TimelineMovieData").get(movie, {}).get("endPos") or self.step < len(self.story) and "take" in self.story[self.step]
             if fell and not taken and self.firm:
                 self.teleport(*(before or self.firm))
