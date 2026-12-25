@@ -40,6 +40,7 @@ import bounties
 import characters
 import combat
 import conditions
+import cordon
 import draws
 import enemies
 import fishing
@@ -267,7 +268,7 @@ def now_ms():
     return int(time.monotonic() * 1000) & 0xFFFFFFFF
 
 
-class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, strikes.Handlers, football.Handlers, haven.Handlers,
+class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, strikes.Handlers, football.Handlers, haven.Handlers,
                   bounties.Handlers, fishing.Handlers, sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers,
                   weaponry.Handlers):
     def __init__(self, proto, addr, prefix):
@@ -305,6 +306,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.handbook = handbook.Handbook(self)
         self.season = season.Season(self)
         self.battlepass = battlepass.BattlePass(self)
+        self.cordon = cordon.Cordon(self)
         self.strikes = strikes.Strikes(self)
         self.race = races.Race(self)
         self.football = football.Football(self)
@@ -626,7 +628,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
                              **self.artifacts.login(), **self.sparrow.props(props), **races.EXPEDITION)
                 props.update(self.season.props())  # after all that its quests can ask for
-                props.update(self.battlepass.props())
+                props.update({**self.battlepass.props(), **self.cordon.props()})
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),

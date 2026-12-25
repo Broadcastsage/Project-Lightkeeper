@@ -32,6 +32,8 @@ TABLES = {  # what the emulator has them for
     'bounties': 'BountyTypeData BountyTaskData BountyCondStringData BountyWeekRewardData BountySeasonRewardData',
     'the season': 'SeasonData SeasonQuestDataS4 SeasonQuestRewardDataS4 SeasonPhaseDataS4 SeasonLevelDataS4 SeasonCasualGamepalyData '
                   'SeasonCasualRewardData BattlePassSeasonData BattlePassRewardData BattlePassTaskData',
+    'Operation Cordon': 'ScheduleMultipleData RealmStrikePeriodData RealmStrikeLevelData RealmStrikeDiffcultyData RealmStrikePassUnlockData '
+                        'RealmStrikeStarRewardData RealmStrikeAffixGroupData PrestigeModifierData',
     'fishing': 'ClanFishData ClanFishRodData ClanFishBaitData ClanFishSkillData ClanFishLevelData ClanFishProgressData '
                'UnlockConditionData',
     'the Sparrow and the races': 'VehicleParams DressData SparrowRaceData',

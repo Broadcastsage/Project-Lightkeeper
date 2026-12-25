@@ -438,7 +438,7 @@ class Combat:
         now = time.monotonic()
         if self.dead or now < self.hurt:
             return
-        self.hurt, damage = now, damage * self.session.abilities.guard * (self.toughness(enemy) if enemy else 1.0)
+        self.hurt, damage = now, damage * self.session.abilities.guard * (self.toughness(enemy) * self.session.cordon.harder()[1] if enemy else 1.0)
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.session.strikes.counts[TAKEN] += caught + min(self.life["hp"], left * HEALTH_RATE)

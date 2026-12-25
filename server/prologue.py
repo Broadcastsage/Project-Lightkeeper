@@ -354,7 +354,7 @@ class Prologue:
         """The enemies of a fight, with the health of the tables. If they wait where he cannot get, they come to him."""
         shift = self.nearer(enemies[0][1]) if self.hole else (0.0, 0.0, 0.0)
         return [self.enemies.add(prefab, tuple(a + b for a, b in zip(place, shift)), yaw,
-                                 *(hp or [combat.health(prefab, self.combat.scene, self.combat.level)]), door=door(place))
+                                 *(hp or [combat.health(prefab, self.combat.scene, self.combat.level) * self.cordon.harder()[0]]), door=door(place))
                 for prefab, place, yaw, *hp in enemies]
 
     def nearer(self, place):
