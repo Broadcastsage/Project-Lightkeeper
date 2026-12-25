@@ -917,7 +917,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if who.encode() == self.avatar_id:  # without an answer he is in no state at all, and cannot use an ability
             self.entity_call("State.SyncStateData", who, {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {},
                                                           "suspendStateKeys": [], "suspendStateParams": {}}, eid=self.avatar_id)
-        elif who.encode() in self.monsters:
+        elif who.encode() in self.monsters or who.encode() in self.limbs:
             self.monster_state(eid, who.encode())
             self.enemies.ready(who.encode())
         elif who.encode() in self.people:

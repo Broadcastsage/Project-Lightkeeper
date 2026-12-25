@@ -34,6 +34,7 @@ import nine
 import prey
 import races
 import trove
+import walker
 
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
 IDLE, ALIVE, BORN_DONE, ENTER_SPACE, MOVE_NORMAL = 5, 49, 52, 146, 180  # StateCmdType
@@ -66,6 +67,7 @@ CLOSE = 2.0  # metres: nobody walks closer to the player
 LEASH = 40.0  # metres: so far an enemy goes from its post
 LOST = 1.5  # seconds without seeing the player until it goes to where he was
 LAG = 0.5  # seconds: so old can be what the client says about what an enemy sees
+SHIP = 13.0  # metres a second: a Tomb Ship (BaseModel)
 CROWD = 6  # DRGATE_LEVELS: so many show their blows at the same time
 CONVERSATIONS = "DialogData"  # and this is not a level script
 
@@ -98,6 +100,7 @@ class Enemy:
         self.blade = any(blow.reach <= combat.LEAP for blow in self.blows.values())
         passive = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Skill", {}).get("passiveSkills") or []
         self.bursts = next((name for name in passive if name in combat.BURSTS), None)  # the skill with which it blows itself up
+        self.walker = None  # the legs and the core of the one that has them (walker.py)
         self.immune, self.led = False, False  # nothing hurts it; it only does what the boss's part says (strikes.py)
         self.home, self.away = list(pos), False  # its post, and whether a fight has led it away from there
         self.way, self.speed = [], 0.0  # the points that it is still walking to
@@ -176,13 +179,14 @@ class Enemies:
     """The enemies that a session's player can meet."""
     def __init__(self, session):
         self.session, self.groups = session, []
+        self.flights = {}  # ships that only fly by: entity id -> (from where, to where, since when)
         self.ground, self.trail = ground.Ground(), collections.deque(maxlen=int(LAG / STEP))  # where the player was a moment ago
         self.safe = None  # where no enemy saw the player the last time
         self.since, self.scripts, self.shown = 0.0, [], {}  # DRGATE_LEVELS: what is still to load; who shows his blows, until when
 
     def leave(self):
         """The player travels. The client drops the enemies by itself."""
-        self.groups, self.shown, self.ground = [], {}, ground.Ground()
+        self.groups, self.shown, self.ground, self.flights = [], {}, ground.Ground(), {}
         self.trail.clear()
 
     def arrive(self):
@@ -257,7 +261,10 @@ class Enemies:
 
     def enemy(self, prefab_id, position, yaw, *hp, **props):
         eid = self.session.create_monster(prefab_id, position, math.degrees(yaw), *hp, **props)
-        return Enemy(eid, prefab_id, list(position), yaw, self.session.combat)
+        enemy = Enemy(eid, prefab_id, list(position), yaw, self.session.combat)
+        if prefab_id == walker.PREFAB:
+            enemy.walker = walker.Walker(self.session, enemy, self.session.full[eid])
+        return enemy
 
     def create(self, group, arrival=None):
         n = len(group.prefabs)
@@ -317,6 +324,20 @@ class Enemies:
             enemy.seen = enemy.lost = time.monotonic()
         enemy.sees = flags
 
+    def fly(self, ship, start, end):
+        """A ship sets off."""
+        self.flights[ship] = start, end, time.monotonic()
+
+    def flown(self, now):
+        """Where the ships are (PositionInfo). At the end of its way each one leaves."""
+        for ship, (start, end, since) in list(self.flights.items()):
+            share = SHIP * (now - since) / math.dist(start, end)
+            if share >= 1 or ship not in self.session.guids:
+                del self.flights[ship]
+                self.session.remove_entity(ship)
+            else:
+                yield position_info(self.session.guids[ship], [a + (b - a) * share for a, b in zip(start, end)], direction(start, end), SHIP)
+
     def walk(self, enemy, way, posture=None):
         """An enemy sets off along these points. posture: of a fight."""
         runs, speed = posture == RUN and enemy.way and enemy.speed, speeds(enemy.prefab_id)[posture or WALK]
@@ -367,6 +388,7 @@ class Enemies:
         for e in self.shown:
             self.session.combat.go_on(e, now)
         self.learn(player, now)
+        moved += self.flown(now)
         hidden, changed = True, False
         for group in self.groups[:]:
             away = math.dist(player, group.points[0])
@@ -444,7 +466,7 @@ class Enemies:
     def fight(self, enemy, group, player, now):
         """What an enemy does when its group has seen the player."""
         sees, away = enemy.in_sight, math.dist(enemy.pos, player)
-        if enemy.strike or enemy.post or enemy.arrival or enemy.led or self.session.combat.dead:
+        if enemy.strike or enemy.post or enemy.arrival or enemy.led or self.session.combat.dead or enemy.walker and enemy.walker.busy(now):
             return
         skill = sees and self.session.combat.blow(enemy, away, now)
         if enemy.way and sees and (skill or away < CLOSE or enemy.seeks and enemy.gun):

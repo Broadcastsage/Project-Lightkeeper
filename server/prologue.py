@@ -6,6 +6,7 @@ the part of GateSession that runs it. The places of the enemies are ours (the cl
 on the way that a player has walked over.
 """
 import asyncio
+import base64
 import collections
 import functools
 import json
@@ -22,6 +23,7 @@ import missions
 import nine
 import strikes
 import unsheathed
+import walker
 from missions import some
 
 # UConst.LogicFlowCmd, USkillLiteContextKey.LogicContextKeyCode, UConst.StateCmdType, UConst.EtsTaskNodeType
@@ -48,6 +50,7 @@ GRENADE = 2210  # the bullet of the launcher
 LOST = 90.0  # seconds of walking without getting any closer: then there is no way (search_way)
 FALLS, FIRM = 3, 1.0  # so often he falls in the same step: then he does not get there; seconds on the ground until it counts (comeback)
 PAD_WORKS, GATE_OPEN = 2, 6 << 40  # Status_state (UConst.SceneEntityStatus)
+SHUTTER_DOWN, SHUTTER_UP = 16, 32  # the same of a Door: UNINTERACTABLE, UNINTERACTABLE_OPEN
 # What the client hears from the server about a launch pad (ParabolaLauncherPadProperty)
 PAD_KNOWS = ("charid", "launcherUseTime", "calibrationRBRadius", "startPosUseOffset", "startPosOffset", "startPos", "endPos", "arch", "initSpeed",
              "accSpeed", "archRot", "applyRot", "turnDist", "targetYaw", "adsorbSpeed", "adsorbAccSpeed", "startAudioID", "inertiaDuration",
@@ -81,6 +84,18 @@ DOORS = {(-498.6, 98.6, 553.4): (-472.9, 108.5, 587.3), (-499.9, 98.6, 556.6): (
          (-549.3, 103.0, 726.4): (-572.4, 110.0, 732.1), (-534.6, 104.6, 737.1): (-539.6, 110.0, 764.7),
          (-557.2, 102.5, 732.7): SIDE, (-543.6, 102.7, 747.1): SHUTTER,
          (-553.2, 103.8, 727.6): (-572.4, 110.0, 732.1), (-534.1, 105.6, 740.5): (-539.6, 110.0, 764.7)}
+
+
+# The doors of the level script, by their keys there: light that nobody gets through, and two shutters. STORY says when they open
+HALL, BALCONY, EXIT, GRENADES, TUNNEL, THEATRE, BEHIND, SQUARE = (
+    "NHV7Qx2wyX7koytunvJQX2", "thBVDyhmJFUGrEjgn2wyP3", "6TmXaYXmKRgyBx4CZRdrBB", "rHYnFFAvfZZMCeZpwmnCuN", "fv7jnyR52kGR3C4XzkFZVK",
+    "mTSK7gyYThkruQv4wAKK8j", "Y2pxkG6FWZPKFzDyyu2te9", "d5uNijXVREdXmQ4TrgUvFh")
+# The ships, by their keys, too: two that bring an enemy each to the square (post -> key), and one that flies over the city
+SKIFFS = {(-553.3, 102.3, 725.3): "qQtSiX7LMehd6e9vDcKNsA", (-537.1, 102.7, 739.6): "SVDV9QC6qRy84ydmDQBzLG"}
+SKIFF, TOMB_SHIP = "Common_Fallen_Skiff_Spawn_Normal", "M1_Fallen_TombShip"
+FLIGHT = "kR3eZWumrXAgD6NPywFoUW", (-452.2, 133.3, 655.0), (-730.7, 133.8, 973.1)  # the key, and where it flies from and to (its path there)
+SKIFF_COMES, SKIFF_GOES = "ShipEnterSlow45", "ShipLeaveSlow45"  # UConst.SpawnShipEnterAnim, .SpawnShipLeaveAnim, and how long they take:
+SKIFF_LOADS, SKIFF_ENTERS, SKIFF_STAYS, SKIFF_LEAVES, SKIFF_DROPS = 1.5, 4.0, 3.0, 3.8, 1.5  # seconds; the last one is of who jumps down
 
 
 def checkpoint(step):
@@ -117,13 +132,16 @@ def door(place):
 #   skill   an ability the player learns
 #   back    where the player comes back after a fall (place, direction), and `floor`, the height that counts as one
 #   militia the soldiers of Haven appear
+#   doors   those that are open or shut from here on: {key in the level script: whether it is open}
+#   flight  a ship of the Fallen flies over the city
 #   guides  what the client explains: (after how many seconds, GuideInfo key)
 # The places are those of the client's own level script of this mission (`Resurrection`, see docs/prologue.md); the
 # client's copy names the groups and their order, but not how many enemies each has: that is ours, so that the sum is that
 # of DungeonMonstersData.
 STORY = [
     {"movie": "iec_m1_intro_new", "back": ((-148.9, 111.4, 384.9), -1.314), "floor": 95},
-    {"quest": "Resurrection", "go": "Follow Zev out of the library.", "at": (-157.9, 113.2, 373.8), "zev": (-157.9, 113.2, 373.8),
+    {"quest": "Resurrection", "go": "Follow Zev out of the library.",
+     "doors": dict.fromkeys((HALL, BALCONY, EXIT, GRENADES, TUNNEL, THEATRE, SQUARE), False), "at": (-157.9, 113.2, 373.8), "zev": (-157.9, 113.2, 373.8),
      "guides": [(3, MOVE), (12, LOOK)]},
     {"go": "Follow Zev out of the library.", "at": (-157.7, 113.4, 334.8), "zev": (-157.5, 115.0, 325.5)},
     {"go": "Pick up the soldier's weapon.", "at": (-163.5, 113.4, 315.5), "back": ((-157.5, 113.4, 334.6), -0.157)},
@@ -134,9 +152,9 @@ STORY = [
     {"fight": "Defeat the Fallen.", "enemies": [
         (DREG, (-213.0, 113.5, 257.0), -72), (DREG, (-218.6, 114.3, 260.4), 69), (DREG, (-223.6, 115.3, 261.9), 68),
         (DREG, (-227.8, 115.9, 261.9), 60)]},
-    {"go": "Follow Zev.", "at": (-261.4, 123.9, 294.8), "zev": (-256.6, 124.3, 307.8)},
+    {"go": "Follow Zev.", "doors": {HALL: True}, "at": (-261.4, 123.9, 294.8), "zev": (-256.6, 124.3, 307.8)},
     {"movie": "iec_m1_ghost_yangtai"},
-    {"go": "Find a way out of the library.", "at": (-314.5, 111.7, 255.5), "back": ((-264.5, 122.2, 304.2), -3.056)},
+    {"go": "Find a way out of the library.", "doors": {BALCONY: True}, "at": (-314.5, 111.7, 255.5), "back": ((-264.5, 122.2, 304.2), -3.056)},
     {"go": "Jump across the gap.", "at": (-293.3, 121.1, 225.1), "range": 6, "back": ((-316.3, 112.2, 258.5), -0.57), "floor": 106,
      "guides": [(1, JUMP_UP)]},
     {"go": "Jump across the gap.", "at": (-292.1, 123.9, 194.7), "range": 6, "guides": [(1.5, JUMP_FAR)]},
@@ -148,18 +166,19 @@ STORY = [
         (DREG, (-450.0, 133.2, 135.4), -1)]},
     {"fight": "Defeat the Fallen blocking your way.", "enemies": [
         (VANDAL, (-448.2, 125.8, 158.0), 0), (DREG, (-450.9, 125.7, 167.4), 104)]},
-    {"go": "Leave the library.", "at": (-450.0, 125.6, 178.0), "zev": (-450.1, 127.4, 154.9),
+    {"go": "Leave the library.", "doors": {EXIT: True}, "at": (-450.0, 125.6, 178.0), "zev": (-450.1, 127.4, 154.9),
      "back": ((-449.9, 125.6, 174.1), -2.934)},
     {"quest": "The Old City", "go": "Traverse the urban district of the Old City.", "at": (-477.6, 121.1, 258.4), "range": 8,
      "zev": (-430.8, 119.1, 255.9)},
     {"go": "Take the grenade launcher.", "at": (-546.8, 125.1, 267.5), "back": ((-507.3, 118.6, 266.1), -4.72)},
     {"movie": "cj_m1_wanjiajianliudan"},
-    {"fight": "Defeat the Fallen.", "gun": LAUNCHER, "back": ((-546.3, 125.1, 267.2), -3.091), "floor": 88, "guides": [(2, HEAVY)], "enemies": [
+    {"fight": "Defeat the Fallen.", "gun": LAUNCHER, "back": ((-546.3, 125.1, 267.2), -3.091), "floor": 88, "guides": [(2, HEAVY)],
+     "doors": {GRENADES: True}, "enemies": [
         (DREG, (-554.0, 114.0, 297.7), 177), (DREG, (-558.7, 103.6, 316.0), 165), (VANDAL, (-559.3, 103.7, 318.0), 143)]},
     {"fight": "Defeat the Fallen.", "back": ((-558.5, 104.8, 332.0), -3.006), "enemies": [
         (DREG, (-549.5, 97.4, 363.5), -106), (VANDAL, (-554.2, 97.5, 355.4), -179), (SHANK, (-556.2, 98.5, 355.4), -179),
         *some(2, SHANK, (-551.4, 98.5, 354.6), -147)]},
-    {"go": "Traverse the urban district of the Old City.", "at": (-540.7, 96.0, 431.7), "range": 7,
+    {"go": "Traverse the urban district of the Old City.", "at": (-540.7, 96.0, 431.7), "range": 7, "doors": {TUNNEL: True},
      "back": ((-550.0, 99.5, 378.1), -2.957)},
     {"fight": "Traverse the concert hall.", "back": ((-542.2, 96.0, 473.2), -2.588), "enemies": [
         *some(2, WRETCH, (-533.1, 96.4, 497.7), 173), *some(2, WRETCH, (-531.0, 96.4, 497.5), 173)]},
@@ -177,12 +196,13 @@ STORY = [
     {"fight": "Defeat the incoming Fallen.", "enemies": [
         (DREG, (-481.6, 104.3, 573.6), -164), (DREG, (-483.3, 104.6, 576.0), -160), (VANDAL, (-480.8, 105.2, 579.8), -164),
         (ELITE, (-487.4, 105.5, 583.4), -164)]},
-    {"go": "Head toward Haven.", "at": (-499.0, 106.9, 603.6), "range": 6},
-    {"go": "Head toward Haven.", "at": (-517.9, 100.2, 700.1), "range": 8, "back": ((-499.2, 106.8, 607.3), -3.026), "militia": True},
-    {"quest": "Help the militia", "fight": "Help the Haven militia.", "back": ((-518.5, 97.6, 700.7), -3.673), "enemies": [
+    {"go": "Head toward Haven.", "at": (-499.0, 106.9, 603.6), "range": 6, "doors": {THEATRE: True}},
+    {"go": "Head toward Haven.", "at": (-517.9, 100.2, 700.1), "range": 8, "back": ((-499.2, 106.8, 607.3), -3.026), "militia": True,
+     "flight": True},
+    {"quest": "Help the militia", "fight": "Help the Haven militia.", "back": ((-518.5, 97.6, 700.7), -3.673), "doors": {BEHIND: False}, "enemies": [
         (DREG, (-531.8, 101.2, 724.1), 149), (DREG, (-537.6, 100.7, 721.4), 108), *some(4, SHANK, (-538.2, 102.0, 726.0), 136),
         (ELITE, (-535.8, 100.4, 722.3), 143)]},
-    {"fight": "Destroy the Fallen Walker.", "enemies": [(WALKER, (-550.8, 102.6, 742.2), 140, 5000.0)], "help": [
+    {"fight": "Destroy the Fallen Walker.", "enemies": [(WALKER, (-550.8, 102.6, 742.2), 140)], "doors": {SQUARE: True}, "help": [
         (0.9, [*some(3, SHANK, (-549.3, 103.0, 726.4), 88), *some(3, SHANK, (-534.6, 104.6, 737.1), 157),
                *some(2, WRETCH, (-557.2, 102.5, 732.7), 108), *some(2, WRETCH, (-543.6, 102.7, 747.1), 177)]),
         (0.5, [(ELITE, (-553.3, 102.3, 725.3), 172), (ELITE, (-537.1, 102.7, 739.6), 172),
@@ -272,6 +292,8 @@ class Prologue:
         self.fight = []  # the enemies of this step
         self.helpers, self.to_come = [], []  # and the `help` that has come, and that has not
         self.back, self.floor = None, -1000.0
+        self.doors = {}  # those of the first mission: key in the level script -> entity id
+        self.limbs = {}  # what the client takes for an enemy, but is a part of one, or a ship: entity id -> that of the enemy, or None
         self.gates = {}  # those of the Vex: entity id -> (where it leads, direction)
         self.frozen = False
         self.fell, self.falls = 0.0, 0  # when that was, and how often in this step
@@ -305,6 +327,7 @@ class Prologue:
         self.fight, self.helpers, self.to_come, self.floor = [], [], [], -1000.0
         self.stood.clear()
         self.brought, self.hole, self.apart = None, None, False
+        self.doors, self.limbs = {}, {}
 
     # ---- the story ----
     def next_step(self, number=None):
@@ -343,6 +366,9 @@ class Prologue:
             self.frozen = True
         if "militia" in step:
             self.create_militia()
+        self.set_doors(step.get("doors", {}))
+        if "flight" in step:
+            self.fly(*FLIGHT)
         if "movie" in step:
             self.play_movie(step["movie"])
         elif "go" in step:
@@ -415,7 +441,68 @@ class Prologue:
             self.next_step()
 
     def reinforce(self, enemies):
-        self.helpers += self.enter(enemies)
+        self.helpers += self.enter([enemy for enemy in enemies if enemy[1] not in SKIFFS])
+        for enemy in enemies:
+            if enemy[1] in SKIFFS:
+                self.bring(enemy)
+
+    # ---- the doors and the ships of the first mission ----
+    def set_doors(self, doors):
+        for key, opened in doors.items():
+            thing = missions.script(M1).get(key)
+            if thing is None:  # its level script has not been saved (tools/gamedata.py)
+                continue
+            shut, up = (strikes.SHUT, strikes.OPEN) if thing["Type"] == "EffectDoor" else (SHUTTER_DOWN, SHUTTER_UP)
+            state = up if opened else shut
+            if key in self.doors:
+                self.set_props(self.doors[key], {"Status_state": state})
+            else:
+                self.doors[key] = self.create_in_space(thing["Type"], {
+                    **missions.ids(missions.script(M1), key), "charid": thing["Property"]["charid"], "Status_state": state}, thing["Property"]["position"])
+
+    def ship(self, cls, prefab_id, key, position, yaw=None):
+        """A ship of the Fallen. Nobody can hurt it."""
+        things = missions.script(M1)
+        if key not in things or prefab_id not in table("BasePrefab/MonsterPrefab"):
+            return None
+        known = missions.ids(things, key)
+        if yaw is not None:
+            known["rotation"] = [0.0, yaw, 0.0]
+        return self.limb(self.create_monster(prefab_id, position, cls=cls, **known))
+
+    def bring(self, enemy):
+        """A skiff brings an enemy to the square: it comes, somebody jumps down, and it leaves."""
+        prefab, place, yaw = enemy[:3]
+        key = SKIFFS[place]
+        above = missions.script(M1).get(key, {}).get("Property", {}).get("position")
+        skiff = above and self.ship("SpawnShip", SKIFF, key, above)
+        if not skiff:
+            self.helpers += self.enter([enemy])
+            return
+        call = asyncio.get_running_loop().call_later
+        there = SKIFF_LOADS + SKIFF_ENTERS
+        call(SKIFF_LOADS, self.order, skiff, {"enterAnim": SKIFF_COMES})
+        self.later(there, self.step, functools.partial(self.drop, prefab, place, yaw, above))
+        call(there + SKIFF_STAYS, self.order, skiff, {"leaveAnim": SKIFF_GOES})
+        call(there + SKIFF_STAYS + SKIFF_LEAVES, self.remove_entity, skiff)
+
+    def order(self, ship, props):
+        if ship in self.guids:
+            self.set_props(ship, props)
+
+    def drop(self, prefab, place, yaw, above):
+        """An enemy jumps down from a ship."""
+        eid, = self.enter([(prefab, place, yaw)])
+        enemy = self.enemies.find(eid)
+        enemy.post = None
+        enemy.arrival = {enemies.BORN_TYPE: strikes.JUMPS, enemies.BORN_FROM: list(above), enemies.BORN_EDGE: list(above),
+                         enemies.BORN_TO: list(place)}, SKIFF_DROPS
+        self.helpers.append(eid)
+
+    def fly(self, key, start, end):
+        """A ship flies from one place to another, and is gone."""
+        if ship := self.ship("MonsterShip", TOMB_SHIP, key, start, math.degrees(enemies.direction(start, end))):
+            self.enemies.fly(ship, start, end)
 
     def unfreeze(self):
         """The scene of the sword leaves the player frozen, holding it, until the server says otherwise: the first
@@ -514,7 +601,7 @@ class Prologue:
 
     def resume(self, number):
         """Go on from a checkpoint after a new login, with what the player had found by then."""
-        self.step, wait = number, 0
+        self.step, wait, doors = number, 0, {}
         for step in self.story[:number]:
             self.quest = step.get("quest", self.quest)
             self.back, self.floor = step.get("back", self.back), step.get("floor", self.floor)
@@ -526,6 +613,8 @@ class Prologue:
                 self.learn(step["skill"])
             if "militia" in step:
                 self.create_militia()
+            doors.update(step.get("doors", {}))
+        self.set_doors(doors)
         if self.zev_at and "zev" not in self.story[number]:
             self.move_zev(self.zev_at)
         self.later(wait or 0.1, number, functools.partial(self.next_step, number))
@@ -775,19 +864,31 @@ class Prologue:
         self.zev = self.create_person("NPC_Zev", position, npcNickName="3757510135")
 
     # ---- combat ----
-    def create_monster(self, prefab_id, position, yaw=0.0, hp=100.0, camp=CAMP_FALLEN, **more):
+    def create_monster(self, prefab_id, position, yaw=0.0, hp=100.0, camp=CAMP_FALLEN, cls="Monster", eid=None, **more):
         """An enemy (MonsterPrefab). Its weapons have to be listed, or the client reports an error. It stays
-        hidden until its state (State.SyncStateData) has Alive. more: other properties"""
-        prefab = table("BasePrefab/MonsterPrefab")[prefab_id]
+        hidden until its state (State.SyncStateData) has Alive. more: other properties. The Walker's big gun is an entity of its own."""
+        prefab, gun = table("BasePrefab/MonsterPrefab")[prefab_id], None
+        if prefab_id == walker.PREFAB and walker.GUN in table("BasePrefab/MonsterPrefab"):
+            eid, gun = (base64.b64encode(gate.object_id()) for _ in range(2))
+            cls, more["children"] = "CompositeMonster", [gun.decode()]
         weapons = {w: {"weaponID": w, "isShow": True, "attachBone": "", "exoticResonance": {}} for w in prefab.get("weaponIDList", [])}
-        eid = self.create_in_space("Monster", dict(prefab["Property"], prefabID=prefab_id, hp=hp, maxhp=hp, level=self.combat.level, camp=camp,
-                                                   rotation=[0.0, yaw, 0.0], Weapon_weapons=weapons,
-                                                   finalValue={"maxHP": hp},  # for its health bar
-                                                   combatSceneId=self.combat.scene, WeakSpot_weakSpotData={
-                                                       name: {"weakSpotName": name, "state": spot["initialState"]}
-                                                       for name, spot in combat.weak_spots(prefab_id).items()}, **more), position)
+        eid = self.create_in_space(cls, {**prefab["Property"], "prefabID": prefab_id, "hp": hp, "maxhp": hp, "level": self.combat.level, "camp": camp,
+                                         "rotation": [0.0, yaw, 0.0], "Weapon_weapons": weapons,
+                                         "finalValue": {"maxHP": hp},  # for its health bar
+                                         "combatSceneId": self.combat.scene, "WeakSpot_weakSpotData": {
+                                             name: {"weakSpotName": name, "state": spot["initialState"]}
+                                             for name, spot in combat.weak_spots(prefab_id).items()}, **more}, position, eid)
         self.monsters[eid] = self.full[eid] = hp
         self.places[eid] = position
+        if gun:
+            self.limb(self.create_monster(walker.GUN, position, yaw, camp=camp, cls=cls, eid=gun, parent=eid.decode()), eid)
+        return eid
+
+    def limb(self, eid, whose=None):
+        """This is no enemy, but a part of one, or a ship."""
+        for of in (self.monsters, self.full, self.places):
+            del of[eid]
+        self.limbs[eid] = whose
         return eid
 
     def monster_state(self, eid, who):
@@ -832,6 +933,7 @@ class Prologue:
                 grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
                 for hit in hits_in(data):
                     monster = hit[KEY_TARGET_ID].encode()
+                    monster = self.limbs.get(monster, monster)
                     if self.legacy.hit(monster, data.get(KEY_ID) in self.abilities.spells):
                         pass
                     elif self.beginner:  # there the sword and the fist are a strike
@@ -845,8 +947,9 @@ class Prologue:
     def shoot(self, monster, hit, grenade, share=1.0):
         if self.slot in self.ammo and (enemy := self.enemies.find(monster)):
             uid, weapon, *_ = self.ammo[self.slot]
+            closed = enemy.walker.closed if enemy.walker else ()
             mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid, {"weaponID": weapon})  # there everybody is the same
-            self.damage(monster, hit, *self.combat.strength(mine, grenade, enemy.prefab_id, hit, share), how=weapon)
+            self.damage(monster, hit, *self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed), how=weapon)
 
     def strike(self, start, direction, length, width, amount, most=None):
         """A blow the client leaves to the server: it hurts the enemies (the `most` nearest) that are less than
@@ -876,6 +979,8 @@ class Prologue:
             amount *= self.nine.gifts.stronger(monster, enemy, weak, how)
             amount = self.prey.taken(monster, enemy, amount, weak, how)
             amount = self.bulwark.taken(enemy, amount)
+            if enemy.walker:
+                amount = enemy.walker.hit(combat.spot(enemy.prefab_id, hit[combat.KEY_HIT_PART]) or "" if combat.KEY_HIT_PART in hit else None, amount)
             self.strikes.dealt(enemy, min(hp, amount))
             if not self.beginner:
                 self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)
@@ -925,6 +1030,9 @@ class Prologue:
 
     def remove_entity(self, eid):
         """An entity of the place leaves it."""
+        for limb in [limb for limb, whose in self.limbs.items() if whose == eid]:
+            self.remove_entity(limb)
+        self.limbs.pop(eid, None)
         guid = self.guids.pop(eid, None)
         self.in_space.pop(eid, None)
         self.monsters.pop(eid, None)
