@@ -251,6 +251,9 @@ STEP4_CONV = bytes.fromhex(os.environ.get("DRGATE_STEP4_CONV", "5f5f87ac"))
 STEP4_DATA = bytes.fromhex(os.environ.get("DRGATE_STEP4_DATA", "00000000000000000000"))
 CTL0_CONV = bytes.fromhex("1f1f87a8")
 SERVER_ZONE = os.environ.get("DRGATE_ZONE", "UTC")  # pytz time zone name sent in AllowLoginNow
+# When the live server opened: the worldwide release, 2025-08-28 (UTC). Some schedules of the client (ScheduleData, "4,[ST]09:00:00")
+# count the days from there; the raids open on the fourth
+OPENED = 1756339200
 KEEPALIVE = float(os.environ.get("DRGATE_KEEPALIVE", "1.0"))  # seconds of silence before a keepalive
 
 HS_STEPS = (b"\xff\x00", b"\x00\x01", b"\x00\x02", b"\x00\x03", b"\x00\x04")
@@ -616,8 +619,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             self.weapons = props["Backpack_weaponData"]
             if not mission:
                 self.characters.ready(props)
-                props.update(**self.bounties.props(), **self.fishing.props(), **self.relics.props(props), **self.artifacts.login(),
-                             **self.sparrow.props(props), **races.EXPEDITION)
+                props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
+                             **self.artifacts.login(), **self.sparrow.props(props), **races.EXPEDITION)
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),
@@ -628,6 +631,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props, eid)
+            self.entity_call("ServerOpenTimestamp", OPENED, SERVER_ZONE, "", eid=eid)  # first: the client remembers what is open
             self.shops.open()
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
             if mission:
@@ -649,11 +653,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
         position, yaw = start or prologue.begin(dungeon) or ([x, y, z], yaw)
         self.enter_space(spaceno, list(position), yaw, {"dungeon": dungeon, **more})
 
-    def enter_space(self, spaceno, position, direction, ex_data=None):
+    def enter_space(self, spaceno, position, direction, ex_data=None, out=False):
         """Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction, pitchAngle,
         exData, checkSpace) loads a map on the client. It also works while the player is in another
         space, or elsewhere in the same one."""
-        out = bool(self.race.data) or bool(ex_data and ex_data.get("isMatchEnter"))
+        out = out or bool(self.race.data) or bool(ex_data and ex_data.get("isMatchEnter"))
         self.spaceno, self.space_id, self.arrived, self.settled = spaceno, base64.b64encode(object_id()).decode(), False, False
         self.position, self.in_space = tuple(position), {}  # the client only tells it when the player moves
         self.dungeon = (ex_data or {}).get("dungeon")
@@ -673,7 +677,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, strikes
             self.scripts, self.people = [], set()
         if out:
             # a player who goes to a match leaves first: the menus close, and the loading screen shows who comes (matchData). On the way
-            # out of a race its display closes
+            # out of a race or the Legendary Campaign its display closes
             self.entity_call("OnTeleportOut", spaceno, position, direction, ex_data or {}, eid=self.avatar_id)
         self.entity_call(os.environ.get("DRGATE_TELEPORT", "OnTeleportIn"), spaceno, self.space_id,
                          position, direction, 0.0, ex_data or {}, eid=self.avatar_id)
