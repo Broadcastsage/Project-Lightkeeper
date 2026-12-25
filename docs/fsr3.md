@@ -1,7 +1,7 @@
 # FSR 3.1 (AMD) as an upscaler
 
-State: connected (`--upscale fsr3-quality`, off by default) and tested with frames saved from the game, but **not run inside the game
-yet**. `fsr3-balanced` and `fsr3-performance` are only tested with a scene of our own. Upscaling only; frame generation is not included.
+State: `--upscale fsr3-quality` (off by default) works in the game, one run of 132 s. In that scene it **does not save GPU load**
+(below). `fsr3-balanced` and `fsr3-performance` are only tested with a scene of our own. Upscaling only; frame generation is not included.
 Why FSR 3.1 and what the engine offers: `docs/upscaling.md`.
 
 ## What is here
@@ -91,7 +91,7 @@ only moving objects write. So everything FSR 3.1 needs can be found from these t
 
 | Mode | Scale | At 1920x1080 | Tested in the game |
 |---|---|---|---|
-| `fsr3-quality` | 0.6667 | 1280x720 | no |
+| `fsr3-quality` | 0.6667 | 1280x720 | yes, one run |
 | `fsr3-balanced` | 0.6 | 1152x648 | no |
 | `fsr3-performance` | 0.5 | 960x540 | no |
 
@@ -108,8 +108,8 @@ A mode sets `EnableTSAA`, `EnableTemporalUpsampling` and `EnableVBuffer` on, `En
 more than 10 units.
 
 The jitter must be known when the commands are recorded, so the constants are read where the game has them mapped. That they were
-already complete then is an assumption until the game confirms it: for the first 300 frames the GPU copies the jitter that it really
-gets, and it is compared 16 frames later.
+already complete then is checked: for the first 300 frames the GPU copies the jitter that it really gets, and it is compared 16 frames
+later. In the run with the game all of them were right.
 
 ### When something does not fit
 
@@ -127,4 +127,27 @@ gets, and it is compared 16 frames later.
 - `REPLAY=FILE`: the frames saved from the game, back and forth, 40 frames, so that the history fills. Edges and fine detail are cleaner than
   with the engine's scaler, and less jagged than with FSR 1 on the same frames. Those frames have no SMAA, so this is worse for FSR 1
   than the game is. In the frames in their real order the player is clean; backwards the vectors of objects are only approximate.
-- Not known without the game: the cost, long movement, fast objects, effects without vectors (particles, water), menus and loading.
+
+### Run with the game, 2026-12-25
+
+`fsr3-quality`, RX 5700 XT, 1920x1080 at 120 Hz, the same taps, save and walk as the runs in `docs/upscaling.md`.
+
+| Run | Load standing / running | Frames per second |
+|---|---|---|
+| normal, 1920x1080 | 25.0 % / 24.3 % | 120 (the limit) |
+| SGSR | 16.2 % / 16.1 % | 120 |
+| FSR 1 | 17.3 % / 17.5 % | 120 |
+| FSR 3.1 | 26.0 % / 26.3 % (averages) | 120 |
+
+- FSR 3.1 stayed from the first frame of the world (35.9 s) to the end: no frame left to the engine's scaler, no error, no game
+  report. All seven options were accepted, `TAASamples` 16X too. The only frames over 40 ms after loading are the five captures.
+- **The load is that of drawing at 1920x1080.** Compared with FSR 1 it is about 9 points more, some 0.7 ms at 120 fps, as measured in our
+  own program. That cost is fixed, and Haven is light to draw. A heavier scene, or a higher resolution, may still gain; not measured.
+  The clock of the GPU was not recorded.
+- Standing: the smoothest edges of the three scalers and natural hair, more detail in leaves and flowers than FSR 1, without SGSR's
+  steps and blotches. Softer than SGSR and than the normal picture, which is still the best. The thin lines on the far stairs are lost
+  in all three.
+- Running: no trails behind the player in two times three frames in a row nor in two captures. The walk does not end at the same place in
+  every run, so the running pictures are not of the same view, and there is none with FSR 1.
+- The HUD is as sharp as without scaling. The pond and the waterfall look normal in one picture; their movement was not judged.
+- Not seen: particles, combat, menus over the world, teleports, and the change of scene itself (the first capture is 4 s after it).
