@@ -5,7 +5,7 @@ use crate::backdrop::{opening, Backdrop, OPENING};
 use crate::canvas::{alpha, rect, Canvas, Colour, Font, Image, Rect};
 use crate::game::{Game, Problem, Task};
 use crate::saves::{valid_name, Backup, Save, Saves, State};
-use crate::settings::{Settings, LANGUAGES, UPSCALERS};
+use crate::settings::{has_quality, Settings, FSR3_LIMIT, LANGUAGES, QUALITIES, UPSCALERS};
 use std::io;
 use std::path::PathBuf;
 
@@ -75,8 +75,8 @@ pub enum Part {
 pub struct Checks {
     pub loader: bool,
     pub python: bool,
-    /// The modes of `UPSCALERS` that the loader knows
-    pub upscalers: Vec<&'static str>,
+    /// The values of `--upscale` that the loader knows
+    pub upscalers: Vec<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -910,22 +910,18 @@ impl<'a> Ui<'a> {
 
         let chosen = self.upscaler();
         let detail = match chosen {
-            None => self.tr("The game draws every pixel.", "El juego dibuja todos los píxeles.").into(),
-            Some((_, name)) => {
-                let about = match name {
-                    "FSR 3.1" => self.tr(
-                        "AMD. The best picture, but it may not be faster.",
-                        "De AMD. La mejor imagen, pero puede no ir más rápido.",
-                    ),
-                    "FSR 1" => self.tr("AMD, for any card. Clean edges.", "De AMD, para cualquier tarjeta. Bordes limpios."),
-                    "SGSR" => self.tr("That of the game itself. The lightest.", "El del propio juego. El más ligero."),
-                    _ => self.tr("Only for NVIDIA RTX cards.", "Solo para tarjetas NVIDIA RTX."),
-                };
-                let smaller = |n: u32| (n * 2 + 1) / 3;
-                format!("{about} {} {} x {}.", self.tr("Drawn at", "Se dibuja a"), smaller(now.0), smaller(now.1))
-            }
+            None => self.tr("The game draws every pixel.", "El juego dibuja todos los píxeles."),
+            Some((_, name)) => match name {
+                "FSR 3.1" => self.tr(
+                    "AMD. The best picture, but it may not be faster.",
+                    "De AMD. La mejor imagen, pero puede no ir más rápido.",
+                ),
+                "FSR 1" => self.tr("AMD, for any card. Clean edges.", "De AMD, para cualquier tarjeta. Bordes limpios."),
+                "SGSR" => self.tr("That of the game itself. The lightest.", "El del propio juego. El más ligero."),
+                _ => self.tr("Only for NVIDIA RTX cards.", "Solo para tarjetas NVIDIA RTX."),
+            },
         };
-        let top = self.row(c, &mut y, true, false, self.tr("Upscaler", "Reescalador"), &detail, 260.0);
+        let top = self.row(c, &mut y, true, false, self.tr("Upscaler", "Reescalador"), detail, 260.0);
         let field = rect(right - 230.0, top, 230.0, 34.0);
         let (pressed, hot) = self.press("upscaler:", field, true);
         c.round(field, 6.0, if hot { HOVER } else { CONTROL });
@@ -935,7 +931,82 @@ impl<'a> Ui<'a> {
         if pressed {
             self.upscaler_list = Some(field);
         }
+        if let Some((way, _)) = chosen {
+            self.quality(c, &mut y, way, now);
+        }
         self.end(c, y);
+    }
+
+    fn knows(&self, way: &str, quality: &str) -> bool {
+        self.checks.upscalers.iter().any(|mode| mode.split_once('-') == Some((way, quality)))
+    }
+
+    /// The slider with the qualities of an upscaler. The mouse can press a place or pull the knob to it.
+    fn quality(&mut self, c: &mut Canvas, y: &mut f32, way: &str, size: (u32, u32)) {
+        let now = self.settings.upscale.split_once('-').map_or("", |m| m.1).to_string();
+        let scale = QUALITIES.iter().find(|q| q.0 == now).map_or(1.0, |q| q.1);
+        let part = |n: u32| (n as f32 * scale).round() as u32;
+        let mut detail = format!("{} {} x {}.", self.tr("Drawn at", "Se dibuja a"), part(size.0), part(size.1));
+        if way == "fsr3" && scale * FSR3_LIMIT < 1.0 {
+            // The game enlarges the rest of the way itself
+            let made = |n: u32| (n as f32 * scale * FSR3_LIMIT).round() as u32;
+            let to = self.tr("FSR makes", "FSR lo sube a");
+            detail = format!("{} {} {} x {}.", detail, to, made(size.0), made(size.1));
+        } else if now == "native" {
+            detail = self.tr("Smoother edges. Heavier than None.", "Bordes más suaves. Exige más que Ninguno.").into();
+        }
+        let heading = self.tr("Quality of the upscaler", "Calidad del reescalador");
+        let top = self.row(c, y, true, false, heading, &detail, 480.0);
+        let stops: Vec<_> = QUALITIES.into_iter().filter(|q| has_quality(way, q.0)).collect();
+        let step = 112.0;
+        let left = LIST.right() - 12.0 - step * stops.len() as f32;
+        let line = top + 7.0;
+        let middle = |n: usize| left + step * (n as f32 + 0.5);
+        let at = stops.iter().position(|q| q.0 == now).unwrap_or(0);
+        c.line(&[(middle(0), line), (middle(stops.len() - 1), line)], 3.0, HOVER);
+        c.line(&[(middle(0), line), (middle(at), line)], 3.0, BLUE);
+        let pulled = self.held.as_ref().is_some_and(|h| h.starts_with("quality:"));
+        for (n, (quality, _)) in stops.iter().enumerate() {
+            let there = self.knows(way, quality);
+            let place = rect(left + step * n as f32, top - 8.0, step, 48.0);
+            let (pressed, hot) = self.press(&format!("quality:{quality}"), place, there);
+            let is = n == at;
+            if is {
+                c.circle((middle(n), line), 8.0, WHITE);
+            } else {
+                c.circle(
+                    (middle(n), line),
+                    4.5,
+                    if hot {
+                        TEXT
+                    } else if n < at {
+                        BLUE
+                    } else {
+                        HOVER
+                    },
+                );
+            }
+            let label = match *quality {
+                "performance" => self.tr("Performance", "Rendimiento"),
+                "balanced" => self.tr("Balanced", "Equilibrado"),
+                "quality" => self.tr("Quality", "Calidad"),
+                _ if there => self.tr("Native", "Nativo"),
+                _ => self.tr("Native: not yet", "Nativo: aún no"),
+            };
+            let ink = if !there {
+                alpha(MUTED, 0.5)
+            } else if is || hot {
+                TEXT
+            } else {
+                MUTED
+            };
+            let w = c.width(Font::Body, 13.5, label);
+            c.text(Font::Body, 13.5, middle(n) - w / 2.0, top + 18.0, ink, label);
+            let over = there && !self.covered && self.mouse.is_some_and(|m| m.0 >= place.x && m.0 < place.right());
+            if pressed || (pulled && over) {
+                self.settings.upscale = format!("{way}-{quality}");
+            }
+        }
     }
 
     /// The open list of upscalers, under its field and over the page
@@ -948,7 +1019,11 @@ impl<'a> Ui<'a> {
         // A click anywhere closes it
         let mut open = !self.up;
         for (mode, name) in [("", self.tr("None", "Ninguno"))].into_iter().chain(UPSCALERS) {
-            let there = mode.is_empty() || self.checks.upscalers.contains(&mode);
+            // The same quality as now if this one has it, or else the usual one
+            let now = self.settings.upscale.split_once('-').map_or("quality", |m| m.1).to_string();
+            let quality = [now.as_str(), "quality"].into_iter().chain(QUALITIES.map(|q| q.0)).find(|q| self.knows(mode, q));
+            let there = mode.is_empty() || quality.is_some();
+            let value = quality.map(|q| format!("{mode}-{q}")).unwrap_or_default();
             let item = rect(list.x + 4.0, y, list.w - 8.0, 34.0);
             let (pressed, hot) = self.press(&format!("upscale:{mode}"), item, there);
             if hot || mode == chosen {
@@ -964,7 +1039,7 @@ impl<'a> Ui<'a> {
                 c.text(Font::Body, 13.5, item.right() - w - 10.0, y + 7.5, ink, text);
             }
             if pressed {
-                self.settings.upscale = mode.into();
+                self.settings.upscale = value;
                 open = false;
             }
             y += 34.0;
@@ -976,7 +1051,8 @@ impl<'a> Ui<'a> {
 
     /// The chosen one, if the loader has it
     fn upscaler(&self) -> Option<(&'static str, &'static str)> {
-        UPSCALERS.into_iter().find(|u| u.0 == self.settings.upscale && self.checks.upscalers.contains(&u.0))
+        let (way, quality) = self.settings.upscale.split_once('-')?;
+        UPSCALERS.into_iter().find(|u| u.0 == way && self.knows(way, quality))
     }
 
     fn settings_page(&mut self, c: &mut Canvas, actions: &mut Actions) {
@@ -1183,7 +1259,8 @@ mod tests {
         }
 
         fn with(saves: &'a Saves, game: &'a Game, parts: (bool, bool), in_use: &'a dyn Fn() -> bool) -> Player<'a> {
-            let checks = Checks { loader: true, python: true, upscalers: vec!["sgsr-quality", "fsr1-quality"] };
+            let checks =
+                Checks { loader: true, python: true, upscalers: ["sgsr-quality", "fsr1-quality"].map(String::from).to_vec() };
             let mut ui = Ui::new(Settings::default(), saves, game, checks, (1920, 1080), true, in_use);
             ui.parts = parts;
             let mut p = Player { ui, canvas: Canvas::new(1120, 680, 1.0), time: OPENING };
@@ -1311,8 +1388,8 @@ mod tests {
         p.click("upscaler:");
         p.picture("list.bmp");
         // Those that the loader does not have cannot be chosen
-        assert!(!p.can("upscale:dlss-quality") && !p.can("upscale:fsr3-quality") && !p.can("size:1"));
-        p.click("upscale:fsr1-quality");
+        assert!(!p.can("upscale:dlss") && !p.can("upscale:fsr3") && !p.can("size:1"));
+        p.click("upscale:fsr1");
         p.picture("graphics.bmp");
         assert_eq!(p.ui.settings.upscale, "fsr1-quality");
         // A click elsewhere, or Escape, closes the list and changes nothing
@@ -1335,11 +1412,53 @@ mod tests {
         p.click("page Graphics");
         p.picture("old-loader.bmp");
         assert!(p.ui.upscaler().is_none() && p.ui.settings.upscale == "fsr1-quality");
-        p.ui.checks.upscalers = vec!["fsr1-quality"];
+        p.ui.checks.upscalers = vec!["fsr1-quality".into()];
         p.draw(&[]);
         p.click("upscaler:");
         p.click("upscale:");
         assert_eq!(p.ui.settings.upscale, "");
+    }
+
+    #[test]
+    fn the_quality_of_the_upscaler_is_a_slider() {
+        let (_, saves) = folder("quality");
+        let mut p = Player::new(&saves, &|| false);
+        p.ui.checks.upscalers = crate::settings::upscale_modes();
+        p.click("page Graphics");
+        assert!(!p.can("quality:quality")); // nothing to choose without an upscaler
+        p.click("upscaler:");
+        p.click("upscale:fsr3");
+        assert_eq!(p.ui.settings.upscale, "fsr3-quality");
+        p.click("quality:balanced");
+        assert_eq!(p.ui.settings.upscale, "fsr3-balanced");
+        p.click("quality:performance");
+        p.picture("fsr3-performance.bmp");
+        p.click("quality:balanced");
+        // Pulled to the end, also when the mouse leaves the line
+        let place = |p: &Player, id: &str| p.ui.buttons.iter().find(|b| b.0 == id).unwrap().1.centre();
+        let (from, to) = (place(&p, "quality:balanced"), place(&p, "quality:native"));
+        p.draw(&[Event::Move(Some(from)), Event::Down]);
+        p.draw(&[Event::Move(Some((to.0, to.1 + 90.0)))]);
+        p.draw(&[Event::Up]);
+        assert_eq!(p.ui.settings.upscale, "fsr3-native");
+        p.draw(&[Event::Move(Some(from))]); // let go: it stays
+        p.picture("native.bmp");
+        assert_eq!(p.ui.settings.upscale, "fsr3-native");
+        // FSR 1 has no native mode, and takes the usual one; the others keep the quality
+        p.click("upscaler:");
+        p.click("upscale:fsr1");
+        assert!(p.ui.settings.upscale == "fsr1-quality" && !p.can("quality:native"));
+        p.click("quality:performance");
+        p.picture("performance.bmp");
+        p.click("upscaler:");
+        p.click("upscale:sgsr");
+        assert_eq!(p.ui.settings.upscale, "sgsr-performance");
+        // A loader without some of them
+        p.ui.settings.upscale = "fsr3-quality".into();
+        p.ui.checks.upscalers.retain(|m| m != "fsr3-native");
+        p.draw(&[]);
+        p.picture("no-native.bmp");
+        assert!(!p.can("quality:native") && p.can("quality:balanced"));
     }
 
     #[test]

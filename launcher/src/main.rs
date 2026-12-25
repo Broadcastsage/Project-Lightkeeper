@@ -15,7 +15,7 @@ mod window;
 
 use game::Game;
 use saves::Saves;
-use settings::{Settings, UPSCALERS};
+use settings::{upscale_modes, Settings};
 use std::env;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -114,10 +114,10 @@ impl Paths {
     }
 
     /// The modes of upscaling that the loader that was built knows. Their names are texts in the program.
-    fn upscalers(&self) -> Vec<&'static str> {
+    fn upscalers(&self) -> Vec<String> {
         let program = fs::read(&self.loader).unwrap_or_default();
         let known = |mode: &str| program.windows(mode.len()).any(|part| part == mode.as_bytes());
-        UPSCALERS.iter().map(|u| u.0).filter(|mode| known("--upscale") && known(mode)).collect()
+        upscale_modes().into_iter().filter(|mode| known("--upscale") && known(mode)).collect()
     }
 
     /// What is missing, in words for the player.
