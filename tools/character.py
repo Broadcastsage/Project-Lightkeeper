@@ -1,4 +1,4 @@
-# character.py RECORDING [--again] [--look]: brings your own character over from a recording of the live game, into
+# character.py RECORDING [--again] [--look] [--out FILE]: brings your own character over from a recording of the live game, into
 # runtime/gate_db.json, so that you can go on with it in the emulator. When there are several, the client asks at the login
 # who it shall be. docs/recordings.md says what a recording is and what the tools need to read it.
 #
@@ -9,11 +9,14 @@
 # --look only says what is in the recording. --again brings a character over once more: what you have done with it in the
 # emulator since is gone then.
 #
+# The server does this by itself for the recordings in runtime/recordings when it starts (server/newcomers.py). For it there is --out: the
+# character goes into that file, and the database stays as it is.
+#
 # All of it stays on this PC. The recording and the database with a real character are private: never commit or publish them.
-import argparse, os, sys
+import argparse, json, os, sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # not first: tools/dis.py is not Python's dis
 import recording  # with it, server/ is in the path
-import characters, draws, gate, handbook, quests, relics, rewards
+import characters, cordon, draws, gate, handbook, quests, relics, rewards, season, strikes
 
 # What the emulator does not run, or only a part of it, but the client has a screen for: it gets this back as it was. Names of
 # components, or of single properties. Nothing about other players is here.
@@ -85,6 +88,47 @@ def fishing(me):
             "rod": me.get("Fish_curHoldingRodUID", 0), "bait": me.get("Fish_curFishBaitId", 0)}
 
 
+def seasonal(me):
+    """What he has done in this season, in its Battle Pass, in the Realm of the Nine and so on: what their states save (Season.state and the
+    others). When the season or the cycle is another one here, they begin anew by themselves. What is for a week does too."""
+    def ones(name):
+        return list(me.get(name, []))
+    kinds = season.KINDS.items()
+    counts, open_ = {}, me.get("SeasonS4_questListenTargets", {})
+    for quest, row in season.quests().items():
+        if open_.get(quest) and row["targetID"] in season.counted():
+            counts[row["targetID"]] = max(open_[quest], counts.get(row["targetID"], 0))
+    found = {
+        "season": {"id": me.get("Season_seasonID", 0), "stage": me.get("SeasonS4_seasonPhase", 1), "level": me.get("SeasonS4_seasonLevel", 1),
+                   "exp": me.get("SeasonS4_seasonExp", 0),
+                   "ready": ones("SeasonS4_questFinishs"), "claimed": ones("SeasonS4_questGotRewards"),
+                   "points": {number: me.get(f"SeasonS4_{name}Scale", 0) for number, name in kinds},
+                   "paid": [step for _, name in kinds for step in ones(f"SeasonS4_{name}ScaleRewards")],
+                   "counts": counts, "days": 0, "day": 0, "minutes": 0, "week": 0, "casual": {},
+                   "fun": 0, "had": []},
+        "pass": {"id": me.get("Seasonpass_seasonID", 0), "exp": me.get("Seasonpass_exp", 0), "gained": me.get("Seasonpass_weekExp", 0), "week": 0,
+                 "poster": bool(me.get("Seasonpass_posterShow")), "counts": dict(me.get("Seasonpass_targetData", {})),
+                 "ready": {quest: times for quest, times in me.get("Seasonpass_taskData", {}).items() if times}, "rounds": {},
+                 "free": ones("Seasonpass_freeReward"), "full": me.get("Seasonpass_fullLvRewardCounts", 0)},
+        "nine": {"records": dict(me.get("DungeonCrawl_record", {})),
+                 "expanse": {tower: [one[0], one[2]] for tower, one in me.get("DungeonCrawl_abyssRecord", {}).items() if one[0]}},
+        "bounties": {"open": {}, "ready": [], "until": {}, "with": {}, "swaps": {}, "left": 0, "day": 0, "week": 0, "done": 0, "paid": [],
+                     "xp": me.get("Bounty_bountyExp", 0), "levels": ones("Bounty_seasonRewardData")},
+        "legends": {"week": 0, "cores": {},
+                    "tasks": [task for task, state in me.get("Gameplay_LMTaskDict", {}).items() if state == strikes.REWARDED]},
+    }
+    if me.get("RealmStrike_realmLevelData"):
+        towers = {tower: me["RealmStrike_realmLevelData"].get(tower, {}) for tower in (cordon.DIFFUSION, cordon.CONTAINMENT)}
+        chosen = me.get("RealmStrike_affixGroupData", {})
+        found["cordon"] = {
+            "period": me.get("RealmStrike_periodID", 0), "seen": True, "paid": ones("RealmStrike_starRewardData"),
+            "towers": {tower: {"open": one.get("unlockLevel", 1), "passed": one.get("maxPassLevel", 0), "first": list(one.get("firstRewardData", [])),
+                               "roles": dict(one.get("rolePassLevel", {})), "stars": dict(one.get("roleStarLevel", {}))}
+                       for tower, one in towers.items()},
+            "modifiers": {tower: {**{name: [0] * number for name, number in cordon.SLOTS.items()}, **chosen.get(tower, {})} for tower in towers}}
+    return json.loads(json.dumps(found))  # the keys are texts, as in the database
+
+
 def avatar(me):
     """The character as the emulator saves it (GateDb)."""
     uid, roles, items = str(me["uid"]), me.get("Role_roleData", {}), dict(me.get("Currency_currencyData", {}))
@@ -122,6 +166,7 @@ def avatar(me):
         for node in data.get("nodeMap", {}).values():
             if script and node.get("nodeID") in script["NodeData"]:
                 found["quests"][quest] = {"node": node["nodeID"], "done": list(data.get("finishIdxs", []))}
+    found.update(seasonal(me))
     # characters.pack: the maps of these have texts and numbers as keys
     found["roles"] = {role: characters.pack({key: value for key, value in data.items() if key != "equips"}) for role, data in roles.items()}
     found["kept"] = {name: characters.pack(value) for name, value in me.items() if KEPT & {name, name.split("_")[0]}}
@@ -133,10 +178,15 @@ def main():
     p.add_argument("recording")
     p.add_argument("--look", action="store_true", help="only say what is in it")
     p.add_argument("--again", action="store_true", help="also when the emulator has it already: what you have done with it there is gone then")
+    p.add_argument("--out", help="write the character into this file instead (null: there is no login in the recording)")
     a = p.parse_args()
     if not recording.PATHS or not rewards.items():
         sys.exit("The names are missing: make runtime/tables/UPropertyPath.json and the tables first (docs/recordings.md, tools/gamedata.py).")
     me = login(a.recording)
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as f:
+            json.dump(avatar(me) if me else None, f)
+        return
     if not me:
         sys.exit("There is no login in this recording. It has to begin before that, on the title screen.")
     new, there = avatar(me), gate.DB.data["avatars"]
