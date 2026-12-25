@@ -99,6 +99,11 @@ impl Paths {
         GAME_FILES.iter().all(|file| self.dump.join(file).is_file())
     }
 
+    /// Does the loader that was built know `--upscale`? The option is a text in the program.
+    fn can_upscale(&self) -> bool {
+        fs::read(&self.loader).is_ok_and(|program| program.windows(10).any(|part| part == b"--upscale\0"))
+    }
+
     /// What is missing, in words for the player.
     fn missing(&self) -> Vec<String> {
         let mut list = Vec::new();
@@ -249,10 +254,11 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         }
         settings.save.clear();
     }
+    let upscaling = paths.can_upscale();
     if !options.play {
         // The server keeps the save in its memory and writes it again: no changes to the files while it runs
         let port = options.port.unwrap_or(DEFAULT_PORT);
-        let checks = ui::Checks { game: paths.has_game(), loader: paths.loader.is_file(), python: python.is_some() };
+        let checks = ui::Checks { game: paths.has_game(), loader: paths.loader.is_file(), python: python.is_some(), upscaling };
         let in_use = || window::game_is_open() || !port_is_free(port);
         let play = window::show(&mut settings, &saves, checks, &in_use)?;
         if let Err(e) = settings.store(&file) {
@@ -292,7 +298,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     }
     log.line(&format!("server: process {}, port {port}", server.id()));
 
-    let game = settings.game_options(&options.game, options.touch);
+    let game = settings.game_options(&options.game, options.touch, upscaling);
     let result = play(&paths, port, &game, &job, &mut server, log);
     // Its save is written to a second file that then replaces the first, so it can be stopped at any time.
     let _ = server.kill();

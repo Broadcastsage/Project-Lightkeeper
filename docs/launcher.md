@@ -26,15 +26,16 @@ are the same for all.
 The server keeps the save in its memory and writes all of it again, so backing up, deleting and restoring are refused
 while the window of a game is open or the port of the server is taken.
 
+**Upscaling** appears in Settings only if the loader that was built knows `--upscale`. The ways are in `UPSCALERS` in
+`launcher/src/settings.rs`: the value of the option and the name in the window. One goes in when it has been tested in
+the game.
+
 Tab, Enter and Escape work too: Enter plays from the first page.
 
 The design is that of the launcher of [Project Solstice](https://github.com/KIexster/ProjectSolstice) (GPL-3.0): the bar
 with the pages, the panels, the buttons in four corners, the field of dots that the mouse moves, and the opening. The
 code is new, and the colours are those of `images/banner.webp`: black, blue and white. The lettering
 (`launcher/assets/wordmark.png`) is cut out of that banner.
-
-There is room for **upscaling**, which is not shown until there is a way that works in the game. For each one, add its
-`drloader --upscale` value and its name to `UPSCALERS` in `launcher/src/settings.rs`.
 
 ## Build
 

@@ -3,9 +3,9 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-/// The ways of upscaling to offer: the `--upscale` value of drloader, and its name in the window. While there is none,
-/// the window does not show that part. A way goes in here when it has been tested in the game.
-pub const UPSCALERS: &[(&str, &str)] = &[];
+/// The ways of upscaling to offer: the `--upscale` value of drloader, and its name in the window. A way goes in here when
+/// it has been tested in the game. The window only shows them if the loader that was built knows the option.
+pub const UPSCALERS: &[(&str, &str)] = &[("sgsr-quality", "SGSR")];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -72,7 +72,8 @@ impl Settings {
     }
 
     /// The options for drloader. Those of the command line win: a size there also means a window.
-    pub fn game_options(&self, given: &[String], touch_given: bool) -> Vec<String> {
+    /// `upscaling`: the loader knows `--upscale`; one that does not would refuse to start.
+    pub fn game_options(&self, given: &[String], touch_given: bool, upscaling: bool) -> Vec<String> {
         let has = |names: &[&str]| given.iter().any(|a| names.contains(&a.as_str()));
         let mut list: Vec<String> = Vec::new();
         if !has(&["--width", "--height", "--fullscreen"]) {
@@ -85,7 +86,7 @@ impl Settings {
         if !touch_given && !has(&["--mouse", "--touch-keys"]) {
             list.push(if self.touch { "--touch-keys" } else { "--mouse" }.into());
         }
-        if !has(&["--upscale"]) && UPSCALERS.iter().any(|(mode, _)| *mode == self.upscale) {
+        if upscaling && !has(&["--upscale"]) && UPSCALERS.iter().any(|(mode, _)| *mode == self.upscale) {
             list.extend(["--upscale".into(), self.upscale.clone()]);
         }
         list.extend_from_slice(given);
@@ -113,13 +114,17 @@ mod tests {
 
     #[test]
     fn the_command_line_wins() {
-        let list =
-            |s: &Settings, given: &[&str], touch| s.game_options(&given.iter().map(|a| a.to_string()).collect::<Vec<_>>(), touch);
+        let list = |s: &Settings, given: &[&str], touch| {
+            s.game_options(&given.iter().map(|a| a.to_string()).collect::<Vec<_>>(), touch, true)
+        };
         let s = Settings::default();
         assert_eq!(list(&s, &[], false), ["--width", "1280", "--height", "720", "--mouse"]);
         assert_eq!(list(&s, &["--fullscreen", "--touch-keys"], false), ["--fullscreen", "--touch-keys"]);
         let s = Settings { fullscreen: true, touch: true, upscale: "untested".into(), ..s };
         assert_eq!(list(&s, &[], false), ["--fullscreen", "--touch-keys"]);
         assert_eq!(list(&s, &["--width", "800"], true), ["--width", "800"]);
+        let s = Settings { upscale: UPSCALERS[0].0.into(), ..Settings::default() };
+        assert_eq!(list(&s, &["--fullscreen"], true), ["--upscale", UPSCALERS[0].0, "--fullscreen"]);
+        assert!(!s.game_options(&[], false, false).contains(&"--upscale".into()));
     }
 }

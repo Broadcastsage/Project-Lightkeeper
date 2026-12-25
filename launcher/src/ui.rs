@@ -65,6 +65,8 @@ pub struct Checks {
     pub game: bool,
     pub loader: bool,
     pub python: bool,
+    /// The loader can upscale
+    pub upscaling: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -775,7 +777,7 @@ impl<'a> Ui<'a> {
             }
         }
 
-        if !UPSCALERS.is_empty() {
+        if self.checks.upscaling {
             y += 10.0;
             self.section(c, &mut y, self.tr("UPSCALING", "REESCALADO"));
             let hint = self
@@ -940,7 +942,7 @@ mod tests {
 
     impl<'a> Player<'a> {
         fn new(saves: &'a Saves, in_use: &'a dyn Fn() -> bool) -> Player<'a> {
-            let checks = Checks { game: true, loader: true, python: true };
+            let checks = Checks { game: true, loader: true, python: true, upscaling: true };
             let ui = Ui::new(Settings::default(), saves, checks, (1920, 1080), true, in_use);
             let mut p = Player { ui, canvas: Canvas::new(1120, 680, 1.0), time: OPENING };
             p.draw(&[]);
@@ -1058,6 +1060,14 @@ mod tests {
         p.click("controls:touch");
         p.click("fullscreen:");
         assert!(p.ui.settings.touch && p.ui.settings.fullscreen && !p.can("size:1"));
+        p.click("upscale:1");
+        assert_eq!(p.ui.settings.upscale, UPSCALERS[0].0);
+        p.picture("upscaling.bmp");
+        p.click("upscale:-1");
+        assert_eq!(p.ui.settings.upscale, "");
+        p.ui.checks.upscaling = false;
+        p.draw(&[]);
+        assert!(!p.can("upscale:1"));
     }
 
     #[test]
@@ -1072,7 +1082,7 @@ mod tests {
         p.ui.refresh();
         p.draw(&[]);
         assert!(!p.can("play") && !p.draw(&[Event::Key(13, false)]).play);
-        p.ui.checks = Checks { game: false, loader: false, python: false };
+        p.ui.checks = Checks { game: false, loader: false, python: false, upscaling: false };
         p.picture("missing.bmp");
         assert!(!p.can("play"));
     }
