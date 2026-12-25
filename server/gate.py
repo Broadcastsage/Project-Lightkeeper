@@ -48,6 +48,7 @@ import fishing
 import football
 import handbook
 import haven
+import highs
 import missions
 import nine
 import mpack
@@ -310,6 +311,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.battlepass = battlepass.BattlePass(self)
         self.cordon = cordon.Cordon(self)
         self.commander = commander.Commander(self)
+        self.highs = highs.Highs(self)
         self.nine = nine.Nine(self)
         self.strikes = strikes.Strikes(self)
         self.race = races.Race(self)
@@ -632,7 +634,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
                              **self.artifacts.login(), **self.sparrow.props(props), **races.EXPEDITION)
                 props.update(self.season.props())  # after all that its quests can ask for
-                props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props()})
+                props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(),
+                              "Gameplay_highRewardDict": self.highs.all()})
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),

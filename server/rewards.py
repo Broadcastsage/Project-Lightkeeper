@@ -38,6 +38,7 @@ RECORDS = {WEAPON: ("weapons", "weaponData", "bagWeapon", 2),
            ARTIFACT: ("artifacts", "artifactFragmentData", "bagArtifact", 3),
            MOD: ("mods", "weaponModuleData", "bagModule", 7)}
 BAG_OTHER = 1  # UConst.SendItemType of everything else
+BEFORE_SEASON = 8  # the highest reward level before those of the season
 ENERGY = "Energy_Reward_"  # and what an activity costs (cost): XP and Glimmer that it gives on top (ConstData.FOCUS__EXTRA_REWARD)
 # What the screen at the end of a run lists (Dungeon_rewardInfo): the names of its two parts as in a recording, and of what is in them
 RUN, COST = "Strike_Normal", "Focus_reward"
@@ -88,8 +89,11 @@ def team_levels():
     return {int(level): data for level, data in gate.game_table("RoleTeamLevelData").items()}
 
 
-def reward_level(level):
-    return team_levels().get(level, {}).get("rewardLevel", 1)
+def reward_level(level, stage=1):
+    """That of a team level: 1 to 8, and from team level 81 on those of the season's stages, 101 to 110 (RewardLevelCfg)."""
+    found = [int(rank) for rank, data in gate.game_table("RewardLevelCfg").items()
+             if data["teamLevel"] <= level and data.get("seasonLevel", 1) <= stage]
+    return max(found, default=team_levels().get(level, {}).get("rewardLevel", 1))
 
 
 @functools.lru_cache(None)
@@ -115,14 +119,19 @@ def weighted(choices, weight="weight"):
     return random.choices(choices, [choice.get(weight, 1) for choice in choices])[0]
 
 
-def roll(reward, level, times=1.0):
-    """What a reward holds this time for a player of this team level: {(item, gear level): how many}. times: so much of it."""
-    rank = reward_level(level)
+def drops_at(reward, rank):
+    """The rows of a reward for a reward level, as RewardManager chooses them."""
+    def inside(drop):
+        low, high = drop.get("rankRange") or (drop.get("levelS", rank), drop.get("levelE", rank))
+        return "dropID" in drop and not drop.get("deprecated") and low <= rank <= high
+    return [drop for drop in entry("RewardDetail", reward).values() if inside(drop)]
+
+
+def roll(reward, rank, times=1.0):
+    """What a reward holds this time at this reward level: {(item, gear level): how many}. times: so much of it. Some have nothing for the
+    levels of the season, such as the Normal strikes: then it is what the highest one before them gives, which is ours."""
     drops, groups = [], collections.defaultdict(list)
-    for drop in entry("RewardDetail", reward).values():
-        low, high = drop.get("rankRange") or (drop.get("levelS", rank), drop.get("levelE", rank))  # as RewardManager does it
-        if drop.get("deprecated") or "dropID" not in drop or not low <= rank <= high:
-            continue
+    for drop in drops_at(reward, rank) or drops_at(reward, min(rank, BEFORE_SEASON)):
         if "Group" in drop:
             groups[drop["Group"]].append(drop)
         elif random.random() < drop.get("Rate", 1.0):
@@ -139,14 +148,14 @@ def roll(reward, level, times=1.0):
     return found
 
 
-def unpacked(things, level):
+def unpacked(things, rank):
     """The same things, but with what is in the bundles that the live server opens by itself (directUse)."""
     found = collections.Counter()
     for (item, gear), number in things.items():
         inside = (entry("ItemData", item).get("directUse") and entry("ItemData", item).get("clsParam")) or {}
         if "reward" in inside:
             for _ in range(number):
-                found += unpacked(roll(inside["reward"], level), level)
+                found += unpacked(roll(inside["reward"], rank), rank)
         elif "itemDict" in inside:
             found += collections.Counter({(int(i), None): n * number for i, n in inside["itemDict"].items()})
         else:
@@ -284,6 +293,10 @@ class Rewards:
         self.run = {}  # what he has got where he is, for the screen at the end: Dungeon_rewardInfo
         self.first = set()  # the weapons that the characters began with; those that are lost are noted in avatar["gone"]
 
+    @property
+    def rank(self):
+        return reward_level(self.session.avatar.get("teamLevel", 1), self.session.season.state()["stage"])
+
     def counts(self, kind):
         """How often the player has had the rewards with a limit: {controlId: (times, the day of the last one)}."""
         return self.session.avatar.setdefault("rewardCounts", {}).setdefault(kind, {})
@@ -316,7 +329,7 @@ class Rewards:
                 bags[BAGS[bag]][item] = number
         props = {"Currency_currencyData": wallet, "Backpack_latestItems": avatar.get("latestItems", []),
                  "TeamLevel_level": avatar.get("teamLevel", 1), "TeamLevel_exp": avatar.get("teamExp", 0),
-                 "TeamLevel_openLevel": max(team_levels(), default=1), "Reward_rewardLevel": reward_level(avatar.get("teamLevel", 1))}
+                 "TeamLevel_openLevel": max(team_levels(), default=1), "Reward_rewardLevel": self.rank}
         for saved, name, bag, _ in RECORDS.values():
             records = {**(weapons if saved == "weapons" else {}), **avatar.get(saved, {})}
             props["Backpack_" + name] = {uid: {k: numbers(v) if isinstance(v, dict) else v for k, v in record.items()}
@@ -372,10 +385,10 @@ class Rewards:
         session, avatar, got = self.session, self.session.avatar, {}
         found = collections.defaultdict(collections.Counter, more)
         for reward in filter(self.allowed, rewards):
-            found[reward] += roll(reward, avatar.get("teamLevel", 1), times)
+            found[reward] += roll(reward, self.rank, times)
         for reward, things in found.items():
             shown = got[reward] = collections.defaultdict(list, {BAG_OTHER: collections.Counter()})
-            for (item, gear), number in unpacked(things, avatar.get("teamLevel", 1)).items():
+            for (item, gear), number in unpacked(things, self.rank).items():
                 cls, bag, most = items().get(item, (None, None, 0))
                 if item in (RARE_WEAPON, LEGENDARY_WEAPON):
                     picks = [(WEAPON, *self.random_weapon(item)) for _ in range(number)]
@@ -508,7 +521,7 @@ class Rewards:
             drop = drops[str(index)]
             found[int(drop["dropID"]), drop.get("LV")] += int(drop["dropWeight"]) * times
         for _ in range(0 if chosen else number):
-            found += roll(reward, self.session.avatar.get("teamLevel", 1))
+            found += roll(reward, self.rank)
         self.session.entity_call("Item.OnUseItem", {item: number}, True, eid=self.session.avatar_id)
         self.give(OpenChooseBoxItem=found)
 
@@ -667,9 +680,10 @@ class Rewards:
         avatar.update(teamLevel=level, teamExp=xp)
         avatar.setdefault("pub_info", {})["teamLevel"] = level  # for the character list
         self.session.set_props(self.session.avatar_id, {"TeamLevel_level": level, "TeamLevel_exp": xp,
-                                                        "Reward_rewardLevel": reward_level(level)})
+                                                        "Reward_rewardLevel": self.rank})
         if more:
             self.session.set_props(self.session.avatar_id, self.session.combat.props())
+            self.session.highs.tell()
             self.session.relics.measure()
             self.session.handbook.check()
             self.session.quests.grown()
