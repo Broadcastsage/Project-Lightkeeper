@@ -23,7 +23,7 @@ static void usage(void) {
     fprintf(stderr,
             "drloader --lib-dir <dir> --data-root <dir> [--dump-root <dir>] [--apk base.apk] [--strict] [--trace-fs]\n"
             "         [--log-level 0-4] [--no-init] [--no-run] [--run-seconds N (0 = until closed)]\n"
-            "         [--width W] [--height H] [--fullscreen] [--touch-keys | --mouse] [--perf] [--walk FROM,TO] [--no-prefetch]\n"
+            "         [--width W] [--height H] [--draw-size WxH] [--fullscreen] [--touch-keys | --mouse] [--perf] [--walk FROM,TO] [--no-prefetch]\n"
             "         [--upscale MODE] [--upscale-next MODE (repeatable)] [--sharpen] [--render-option NAME=VALUE (repeatable)] [--dump-frame SEC] [lib.so ...]\n"
             "  default libraries: libNgSocialNet.so libGame.so (dependencies first)\n");
 }
@@ -41,7 +41,7 @@ int main(int argc, char **argv) {
     const char *libs[16];
     int nlibs = 0;
     bool run_init = true, run_app = true;
-    int run_seconds = 30, width = 1280, height = 720;
+    int run_seconds = 30, width = 0, height = 0;  // 0: not given
     bool fullscreen = false;
     const char *break_sym = NULL, *probe_at = NULL;
     const char *trace_at[32]; int ntrace = 0;
@@ -108,6 +108,13 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--trace-at") && i + 1 < argc) { if (ntrace < 32) trace_at[ntrace++] = argv[i + 1]; i++; }
         else if (!strcmp(argv[i], "--width") && i + 1 < argc) width = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--height") && i + 1 < argc) height = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--draw-size")) {
+            bool window_draw_size(const char *spec);
+            if (++i >= argc || !window_draw_size(argv[i])) {
+                fprintf(stderr, "--draw-size: expected WIDTHxHEIGHT, from 320x180 to 7680x4320, not \"%s\"\n", i < argc ? argv[i] : "");
+                return 2;
+            }
+        }
         else if (!strcmp(argv[i], "--fullscreen")) fullscreen = true;
         else if (!strcmp(argv[i], "--touch-keys")) {
             extern bool g_touch_keys;

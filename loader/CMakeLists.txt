@@ -33,6 +33,7 @@ add_executable(drloader
   src/window.c
   src/text_input.c
   src/vulkan.c
+  src/vk_draw_size.c
   src/vk_astc.c
   src/vk_watch.c
   src/frame_dump.c
@@ -82,6 +83,14 @@ add_executable(libc_test EXCLUDE_FROM_ALL tests/libc_test.c ${TEST_SOURCES})
 foreach(PROPERTY COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LIBRARIES)
   get_target_property(VALUE drloader ${PROPERTY})
   set_target_properties(libc_test PROPERTIES ${PROPERTY} "${VALUE}")
+endforeach()
+
+# --draw-size on the real driver, without the game: cmake --build build/loader --target draw_size_test. See docs/window.md.
+list(REMOVE_ITEM TEST_SOURCES src/window.c)
+add_executable(draw_size_test EXCLUDE_FROM_ALL tests/draw_size_test.c ${TEST_SOURCES})
+foreach(PROPERTY COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LIBRARIES)
+  get_target_property(VALUE drloader ${PROPERTY})
+  set_target_properties(draw_size_test PROPERTIES ${PROPERTY} "${VALUE}")
 endforeach()
 
 # FSR 3.1 is C++ (AMD's): without a C++ compiler the modes fsr3-* go over to FSR 1. Its tests without the game, on request:

@@ -3,6 +3,8 @@
 #include "common.h"
 #include <windows.h>
 #include <windowsx.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 void render_upscale_change(void);
 void input_touch(int action, float x, float y);
@@ -20,6 +22,7 @@ static volatile LONG g_closed;
 static volatile LONG g_cw, g_ch;
 static volatile LONG g_resize_pending;
 static int g_req_w = 1280, g_req_h = 720;
+static int g_draw_w, g_draw_h;  // --draw-size: the size at which the game draws, whatever that of the window is
 static bool g_fullscreen;
 static WINDOWPLACEMENT g_windowed_placement = { sizeof g_windowed_placement };
 static DWORD g_windowed_style;
@@ -43,6 +46,33 @@ static void set_fullscreen(HWND h, bool fullscreen) {
     }
     g_fullscreen = fullscreen;
     LOGI("window: %s", fullscreen ? "borderless fullscreen" : "windowed");
+}
+
+bool window_draw_size(const char *spec) {
+    int w, h, end = 0;
+    if (sscanf(spec, "%dx%d%n", &w, &h, &end) != 2 || spec[end] || w < 320 || h < 180 || w > 7680 || h > 4320) return false;
+    g_draw_w = w; g_draw_h = h;
+    return true;
+}
+// Where the picture of the game is in a window of this size: all of it, or as large as fits, in the middle
+void window_picture(int cw, int ch, int *x, int *y, int *w, int *h) {
+    *w = cw; *h = ch;
+    if (g_draw_w && abs(cw * g_draw_h - ch * g_draw_w) > max(g_draw_w, g_draw_h)) {  // more than one pixel off
+        if ((int64_t)cw * g_draw_h > (int64_t)ch * g_draw_w) *w = MulDiv(ch, g_draw_w, g_draw_h);
+        else *h = MulDiv(cw, g_draw_h, g_draw_w);
+    }
+    *x = (cw - *w) / 2; *y = (ch - *h) / 2;
+}
+typedef struct { float x, y; } place;
+static place in_game(float x, float y) {  // from the window to the picture of the game
+    int px, py, pw, ph;
+    if (!g_draw_w || g_cw <= 0 || g_ch <= 0) return (place){ x, y };
+    window_picture(g_cw, g_ch, &px, &py, &pw, &ph);
+    return (place){ (x - px) * g_draw_w / pw, (y - py) * g_draw_h / ph };
+}
+static void touch_at(int action, LPARAM lp) {
+    place p = in_game((float)GET_X_LPARAM(lp), (float)GET_Y_LPARAM(lp));
+    input_touch(action, p.x, p.y);
 }
 
 // A key for the game: a finger on the touch control it stands for (--touch-keys), or the key itself.
@@ -74,11 +104,16 @@ static void clip_cursor(HWND h, bool on) {
     if (ClipCursor(&r)) g_clipped = true;
 }
 
+static void tell_mouse(int action) {
+    place p = in_game((float)g_mouse_at.x, (float)g_mouse_at.y);
+    input_mouse(action, p.x, p.y, g_mouse_held);
+}
+
 static void mouse_button(HWND h, int button, bool down) {
     if (down == !!(g_mouse_held & button)) return;
     if (down && !g_mouse_held) SetCapture(h);
     g_mouse_held ^= button;
-    input_mouse(down ? 11 : 12, (float)g_mouse_at.x, (float)g_mouse_at.y, g_mouse_held);
+    tell_mouse(down ? 11 : 12);
     if (!g_mouse_held) ReleaseCapture();
 }
 
@@ -95,13 +130,13 @@ static bool mouse_message(HWND h, UINT msg, WPARAM wp, LPARAM lp, LRESULT *res) 
         if (g_locked) return true;  // WM_INPUT has the movement
         if (g_mouse_at.x == GET_X_LPARAM(lp) && g_mouse_at.y == GET_Y_LPARAM(lp)) return true;
         g_mouse_at = (POINT){ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
-        input_mouse(g_mouse_held ? 2 : 7, (float)g_mouse_at.x, (float)g_mouse_at.y, g_mouse_held);
+        tell_mouse(g_mouse_held ? 2 : 7);
         return true;
     case WM_CAPTURECHANGED:
         for (int b = 1; b <= 4; b <<= 1) {
             if (!(g_mouse_held & b)) continue;
             g_mouse_held &= ~b;
-            input_mouse(12, (float)g_mouse_at.x, (float)g_mouse_at.y, g_mouse_held);
+            tell_mouse(12);
         }
         return true;
     case WM_INPUT: {
@@ -202,13 +237,13 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     // ---- input (M4): the mouse is one finger on the touchscreen ----
     case WM_LBUTTONDOWN:
         SetCapture(h);
-        input_touch(0, (float)GET_X_LPARAM(lp), (float)GET_Y_LPARAM(lp));
+        touch_at(0, lp);
         return 0;
     case WM_MOUSEMOVE:
-        if (wp & MK_LBUTTON) input_touch(2, (float)GET_X_LPARAM(lp), (float)GET_Y_LPARAM(lp));
+        if (wp & MK_LBUTTON) touch_at(2, lp);
         return 0;
     case WM_LBUTTONUP:
-        input_touch(1, (float)GET_X_LPARAM(lp), (float)GET_Y_LPARAM(lp));
+        touch_at(1, lp);
         ReleaseCapture();
         return 0;
     case WM_CAPTURECHANGED:
@@ -217,7 +252,8 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSEWHEEL: {
         POINT pt = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
         ScreenToClient(h, &pt);
-        input_scroll((float)pt.x, (float)pt.y, (float)GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA);
+        place p = in_game((float)pt.x, (float)pt.y);
+        input_scroll(p.x, p.y, (float)GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA);
         return 0;
     }
     case WM_SYSKEYDOWN:
@@ -298,11 +334,25 @@ static DWORD WINAPI window_thread(void *p) {
     return 0;
 }
 
+// Without --width and --height a picture of a size of its own gets a window of its shape, as large as fits on the screen
+static void fit(int *w, int *h) {
+    RECT work, frame = { 0 };
+    *w = g_draw_w; *h = g_draw_h;
+    AdjustWindowRect(&frame, WS_OVERLAPPEDWINDOW, FALSE);
+    if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) return;
+    int most_w = work.right - work.left - (frame.right - frame.left), most_h = work.bottom - work.top - (frame.bottom - frame.top);
+    if (*w > most_w) { *h = MulDiv(*h, most_w, *w); *w = most_w; }
+    if (*h > most_h) { *w = MulDiv(*w, most_h, *h); *h = most_h; }
+}
+
 bool window_open(int w, int h, bool fullscreen) {
     static win_args a;
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    if (g_draw_w && !w && !h) fit(&w, &h);
+    if (w <= 0) w = 1280;
+    if (h <= 0) h = 720;
     a.w = w; a.h = h; a.fullscreen = fullscreen;
     g_req_w = w; g_req_h = h;
-    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     g_ready = CreateEventW(NULL, TRUE, FALSE, NULL);
     CloseHandle(CreateThread(NULL, 0, window_thread, &a, 0, NULL));
     WaitForSingleObject(g_ready, INFINITE);
@@ -311,9 +361,13 @@ bool window_open(int w, int h, bool fullscreen) {
     return true;
 }
 void *window_hwnd(void) { return g_hwnd; }
-void window_size(int *w, int *h) {
+void window_client_size(int *w, int *h) {
     *w = g_cw > 0 ? g_cw : g_req_w;
     *h = g_ch > 0 ? g_ch : g_req_h;
+}
+void window_size(int *w, int *h) {  // for the game: that of its picture
+    window_client_size(w, h);
+    if (g_draw_w) { *w = g_draw_w; *h = g_draw_h; }
 }
 bool window_closed(void) { return g_closed != 0; }
 bool window_take_resize(void) { return InterlockedExchange(&g_resize_pending, 0) != 0; }
