@@ -4,13 +4,16 @@
 
 mod backdrop;
 mod canvas;
+mod game;
 mod json;
+mod pick;
 mod saves;
 mod settings;
 mod ui;
 mod win;
 mod window;
 
+use game::Game;
 use saves::Saves;
 use settings::Settings;
 use std::env;
@@ -20,11 +23,11 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 const DEFAULT_PORT: u16 = 47000;
-const GAME_FILES: [&str; 2] = ["apk/base.apk", "apk/lib/x86_64/libGame.so"];
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// The first start makes the emulator's certificates and keys, which takes a few seconds.
 const SERVER_START: Duration = Duration::from_secs(60);
@@ -37,6 +40,17 @@ const HELP: &str = "lightkeeper [--play] [--root DIR] [--port N] [--check] [--no
   --no-dialogs   report errors in the terminal and the log only
 All other options go to drloader, for example --fullscreen or --width 1920 --height 1080. They also start the game at
 once, and win over what was chosen in the window: --mouse, --touch-keys, or --touch (only the mouse, as a finger).";
+
+/// The language of the messages after the window: that of Windows, or the one chosen in it
+static SPANISH: AtomicBool = AtomicBool::new(false);
+
+fn tr(english: &'static str, spanish: &'static str) -> &'static str {
+    if SPANISH.load(Ordering::Relaxed) {
+        spanish
+    } else {
+        english
+    }
+}
 
 #[derive(Default, Debug, PartialEq)]
 struct Options {
@@ -95,8 +109,8 @@ impl Paths {
         }
     }
 
-    fn has_game(&self) -> bool {
-        GAME_FILES.iter().all(|file| self.dump.join(file).is_file())
+    fn game(&self) -> Game {
+        Game::new(&self.dump, &self.runtime)
     }
 
     /// Does the loader that was built know `--upscale`? The option is a text in the program.
@@ -108,12 +122,22 @@ impl Paths {
     fn missing(&self) -> Vec<String> {
         let mut list = Vec::new();
         if !self.loader.is_file() {
-            list.push(format!("The loader has not been built: {}\n(run loader\\run.ps1 once)", self.loader.display()));
+            let text = tr(
+                "The loader has not been built (run loader\\run.ps1 once):",
+                "El port está sin compilar (ejecuta loader\\run.ps1):",
+            );
+            list.push(format!("{text} {}", self.loader.display()));
         }
-        for file in GAME_FILES {
-            let file = self.dump.join(file);
-            if !file.is_file() {
-                list.push(format!("Your copy of the game lacks {}\n(see CONTRIBUTING.md, 3.2)", file.display()));
+        let game = self.game();
+        for (there, what) in [
+            (game.has_apk(), tr("The APK of the game is missing.", "Falta el APK del juego.")),
+            (game.has_data(), tr("The data folder of the game is missing.", "Falta la carpeta data del juego.")),
+        ] {
+            if !there {
+                list.push(format!(
+                    "{what} {}",
+                    tr("Open this program without options to choose it.", "Abre este programa sin opciones para elegirlo.")
+                ));
             }
         }
         list
@@ -145,7 +169,11 @@ fn port_is_free(port: u16) -> bool {
 
 fn choose_port(wanted: Option<u16>) -> Result<u16, String> {
     if let Some(port) = wanted {
-        return if port_is_free(port) { Ok(port) } else { Err(format!("Port {port} is already in use.")) };
+        return if port_is_free(port) {
+            Ok(port)
+        } else {
+            Err(format!("{} {port}", tr("This port is already in use:", "Este puerto ya está ocupado:")))
+        };
     }
     if port_is_free(DEFAULT_PORT) {
         return Ok(DEFAULT_PORT);
@@ -153,7 +181,7 @@ fn choose_port(wanted: Option<u16>) -> Result<u16, String> {
     (0..50)
         .filter_map(|_| Some(TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).ok()?.local_addr().ok()?.port()))
         .find(|port| port_is_free(*port))
-        .ok_or_else(|| "There is no free port for the server.".into())
+        .ok_or_else(|| tr("There is no free port for the server.", "No hay ningún puerto libre para el servidor.").into())
 }
 
 /// The server opens its UDP port last, when its keys are ready.
@@ -161,14 +189,17 @@ fn wait_for_server(server: &mut Child, port: u16, limit: Duration) -> Result<(),
     let start = Instant::now();
     while start.elapsed() < limit {
         if let Some(status) = server.try_wait().map_err(|e| e.to_string())? {
-            return Err(format!("The server stopped while starting ({status})."));
+            return Err(format!(
+                "{} ({status})",
+                tr("The server stopped while starting.", "El servidor se ha cerrado al arrancar.")
+            ));
         }
         if UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).is_err() && TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok() {
             return Ok(());
         }
         sleep(Duration::from_millis(100));
     }
-    Err(format!("The server did not answer within {} seconds.", limit.as_secs()))
+    Err(format!("{} ({} s)", tr("The server did not answer in time.", "El servidor no ha respondido a tiempo."), limit.as_secs()))
 }
 
 /// Writes to runtime\launcher.log, and to the terminal if there is one.
@@ -218,20 +249,37 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     // canonicalize gives \\?\F:\..., which not every program understands
     let start = PathBuf::from(start.to_string_lossy().trim_start_matches(r"\\?\"));
     let root = find_root(&start).ok_or_else(|| {
-        format!("The project's folder was not found from {}.\nKeep this program inside it, or use --root.", start.display())
+        format!(
+            "{}\n{}",
+            tr(
+                "The project's folder was not found. Keep this program inside it, or use --root. It is here:",
+                "No se encuentra la carpeta del proyecto. Deja este programa dentro de ella, o usa --root. Ahora está en:",
+            ),
+            start.display()
+        )
     })?;
     let paths = Paths::new(root);
     fs::create_dir_all(&paths.runtime).map_err(|e| format!("{}: {e}", paths.runtime.display()))?;
     if !win::only_instance("Local\\ProjectLightkeeperLauncher") {
-        return Err("Project Lightkeeper is already running.".into());
+        return Err(tr("Project Lightkeeper is already running.", "Project Lightkeeper ya está abierto.").into());
     }
     log.0 = File::create(paths.runtime.join("launcher.log")).ok();
     log.line(&format!("folder: {}", paths.root.display()));
 
+    let file = paths.runtime.join("launcher.ini");
+    let mut settings = Settings::load(&file);
+    SPANISH.store(settings.spanish(win::system_is_spanish()), Ordering::Relaxed);
+
     let python = find_python(&paths.root);
     let mut missing = paths.missing();
     if python.is_none() {
-        missing.push("Python 3.14 is needed for the server and was not found.\n(https://www.python.org)".into());
+        missing.push(
+            tr(
+                "Python 3.14 is needed for the server and was not found.\n(https://www.python.org)",
+                "El servidor necesita Python 3.14 y no se encuentra.\n(https://www.python.org)",
+            )
+            .into(),
+        );
     }
     if let Some(python) = &python {
         log.line(&format!("python: {}", python.display()));
@@ -245,12 +293,14 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         return Ok(());
     }
 
-    let file = paths.runtime.join("launcher.ini");
     let saves = Saves::new(&paths.runtime);
-    let mut settings = Settings::load(&file);
     if !saves.exists(&settings.save) {
         if options.play {
-            return Err(format!("The save \"{}\" is not there any more. Choose another one in the window.", settings.save));
+            return Err(format!(
+                "{} {}",
+                tr("Choose another save in the window. This one is gone:", "Elige otra partida en la ventana. Esta ya no está:"),
+                settings.save
+            ));
         }
         settings.save.clear();
     }
@@ -258,9 +308,10 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     if !options.play {
         // The server keeps the save in its memory and writes it again: no changes to the files while it runs
         let port = options.port.unwrap_or(DEFAULT_PORT);
-        let checks = ui::Checks { game: paths.has_game(), loader: paths.loader.is_file(), python: python.is_some(), upscaling };
+        let checks = ui::Checks { loader: paths.loader.is_file(), python: python.is_some(), upscaling };
         let in_use = || window::game_is_open() || !port_is_free(port);
-        let play = window::show(&mut settings, &saves, checks, &in_use)?;
+        let play = window::show(&mut settings, &saves, &paths.game(), checks, &in_use)?;
+        SPANISH.store(settings.spanish(win::system_is_spanish()), Ordering::Relaxed);
         if let Err(e) = settings.store(&file) {
             log.line(&format!("{}: {e}", file.display()));
         }
@@ -269,8 +320,8 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
             return Ok(());
         }
     }
-    let python = python.ok_or("Python 3.14 was not found.")?; // the window does not play without it
-                                                              // A DRGATE_DB of the environment is for who starts the game without the window
+    let python = python.ok_or(tr("Python 3.14 was not found.", "No se encuentra Python 3.14."))?; // the window does not play without it
+                                                                                                  // A DRGATE_DB of the environment is for who starts the game without the window
     let save = env::var_os("DRGATE_DB").filter(|_| options.play).map_or_else(|| saves.path(&settings.save), PathBuf::from);
     log.line(&format!("save: {}", save.display()));
 
@@ -291,7 +342,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         .stdout(out)
         .stderr(err)
         .spawn()
-        .map_err(|e| format!("The server could not be started: {e}"))?;
+        .map_err(|e| format!("{} {e}", tr("The server could not be started:", "No se ha podido iniciar el servidor:")))?;
     if let Err(e) = job.add(&server) {
         let _ = server.kill();
         return Err(format!("The server could not be tied to this program: {e}"));
@@ -304,12 +355,16 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     let _ = server.kill();
     let _ = server.wait();
     log.line("server: stopped");
-    result.map_err(|e| format!("{e}\n\nDetails: {} and {}", paths.runtime.join("drloader.log").display(), output.display()))
+    result.map_err(|e| {
+        format!("{e}\n\n{} {}, {}", tr("Details:", "Detalles:"), paths.runtime.join("drloader.log").display(), output.display())
+    })
 }
 
 fn play(paths: &Paths, port: u16, options: &[String], job: &win::Job, server: &mut Child, log: &mut Log) -> Result<(), String> {
     wait_for_server(server, port, SERVER_START)?;
-    let mut game = game_command(paths, port, options).spawn().map_err(|e| format!("The game could not be started: {e}"))?;
+    let mut game = game_command(paths, port, options)
+        .spawn()
+        .map_err(|e| format!("{} {e}", tr("The game could not be started:", "No se ha podido iniciar el juego:")))?;
     if let Err(e) = job.add(&game) {
         log.line(&format!("the game is not tied to this program: {e}"));
     }
@@ -317,16 +372,20 @@ fn play(paths: &Paths, port: u16, options: &[String], job: &win::Job, server: &m
     let (status, server_end) = wait_for_game(&mut game, server).map_err(|e| e.to_string())?;
     log.line(&format!("game: ended ({status})"));
     if let Some(end) = server_end {
-        return Err(format!("The server stopped while the game was running ({end})."));
+        return Err(format!(
+            "{} ({end})",
+            tr("The server stopped while the game was running.", "El servidor se ha cerrado durante el juego.")
+        ));
     }
     if !status.success() {
-        return Err(format!("The game ended with an error ({status})."));
+        return Err(format!("{} ({status})", tr("The game ended with an error.", "El juego se ha cerrado con un error.")));
     }
     Ok(())
 }
 
 fn main() -> ExitCode {
     win::use_parent_console();
+    SPANISH.store(win::system_is_spanish(), Ordering::Relaxed);
     let mut log = Log(None);
     let options = match parse(env::args().skip(1)) {
         Ok(o) => o,

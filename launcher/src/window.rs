@@ -1,9 +1,11 @@
 //! The window of Windows around `ui`: it passes on the mouse and the keys, and shows the pictures.
 use crate::canvas::Canvas;
+use crate::game::Game;
+use crate::pick::pick;
 use crate::saves::Saves;
 use crate::settings::Settings;
-use crate::ui::{mark, Actions, Checks, Event, Ui, HEIGHT, WIDTH};
-use crate::win::{wide, Handle};
+use crate::ui::{mark, Actions, Checks, Event, Part, Ui, HEIGHT, WIDTH};
+use crate::win::{system_is_spanish, wide, Handle};
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::io;
@@ -120,7 +122,6 @@ extern "system" {
 #[link(name = "kernel32")]
 extern "system" {
     fn GetModuleHandleW(name: *const u16) -> Handle;
-    fn GetUserDefaultUILanguage() -> u16;
 }
 
 /// The loader's window: a game that somebody started, with or without this program
@@ -181,7 +182,13 @@ extern "system" fn procedure(window: Handle, message: u32, w: usize, l: isize) -
 
 /// Shows the window until the player starts the game (true) or closes it (false). `settings` gets what was chosen.
 /// `in_use` tells whether a game or a server is running, which may have the saves open.
-pub fn show(settings: &mut Settings, saves: &Saves, checks: Checks, in_use: &dyn Fn() -> bool) -> Result<bool, String> {
+pub fn show(
+    settings: &mut Settings,
+    saves: &Saves,
+    game: &Game,
+    checks: Checks,
+    in_use: &dyn Fn() -> bool,
+) -> Result<bool, String> {
     // SAFETY: the strings and structures outlive the calls that read them, and end with a zero where they have to.
     unsafe {
         let mut work = [0i32; 4]; // the screen without the task bar
@@ -218,8 +225,7 @@ pub fn show(settings: &mut Settings, saves: &Saves, checks: Checks, in_use: &dyn
         SendMessageW(window, 0x80, 1, icon as isize);
 
         let monitor = (GetSystemMetrics(0) as u32, GetSystemMetrics(1) as u32);
-        let spanish = GetUserDefaultUILanguage() & 0x3FF == 0x0A;
-        let mut ui = Ui::new(settings.clone(), saves, checks, monitor, spanish, in_use);
+        let mut ui = Ui::new(settings.clone(), saves, game, checks, monitor, system_is_spanish(), in_use);
         let info = PictureInfo { size: 40, w, h: -h, planes: 1, bits: 32, rest: [0; 6] };
         let start = Instant::now();
         let mut last = 0.0;
@@ -249,7 +255,7 @@ pub fn show(settings: &mut Settings, saves: &Saves, checks: Checks, in_use: &dyn
                 smooth_until = time + 1.0;
             }
             if !hidden || !events.is_empty() {
-                let Actions { play, close, minimise, drag } = ui.draw(&mut canvas, &events, time, time - last);
+                let Actions { play, close, minimise, drag, choose } = ui.draw(&mut canvas, &events, time, time - last);
                 last = time;
                 let dc = GetDC(window);
                 SetDIBitsToDevice(dc, 0, 0, w as u32, h as u32, 0, 0, 0, h as u32, canvas.pixels().as_ptr(), &info, 0);
@@ -264,6 +270,18 @@ pub fn show(settings: &mut Settings, saves: &Saves, checks: Checks, in_use: &dyn
                 }
                 if minimise {
                     ShowWindow(window, 6);
+                }
+                if let Some(part) = choose {
+                    let title = ui.title(part);
+                    // It waits here until the player has chosen
+                    let path = match part {
+                        Part::Apk => pick(window, title, Some(("APK", "*.apk"))),
+                        Part::Data => pick(window, title, None),
+                    };
+                    QUEUE.take(); // what happened under it
+                    if let Some(path) = path {
+                        ui.chosen(part, path);
+                    }
                 }
                 if drag {
                     // Windows moves the window from here on, until the button goes up

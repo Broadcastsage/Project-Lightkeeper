@@ -7,6 +7,9 @@ use std::path::Path;
 /// it has been tested in the game. The window only shows them if the loader that was built knows the option.
 pub const UPSCALERS: &[(&str, &str)] = &[("sgsr-quality", "SGSR")];
 
+/// The first is that of Windows
+pub const LANGUAGES: [&str; 3] = ["", "es", "en"];
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub width: u32,
@@ -18,11 +21,21 @@ pub struct Settings {
     pub save: String,
     /// One of UPSCALERS, or empty
     pub upscale: String,
+    /// "es", "en", or empty for that of Windows
+    pub language: String,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { width: 1280, height: 720, fullscreen: false, touch: false, save: String::new(), upscale: String::new() }
+        Settings {
+            width: 1280,
+            height: 720,
+            fullscreen: false,
+            touch: false,
+            save: String::new(),
+            upscale: String::new(),
+            language: String::new(),
+        }
     }
 }
 
@@ -43,6 +56,7 @@ impl Settings {
                 "controls" => s.touch = value == "touch",
                 "save" => s.save = value.into(),
                 "upscale" => s.upscale = value.into(),
+                "language" if LANGUAGES.contains(&value) => s.language = value.into(),
                 _ => {}
             }
         }
@@ -51,14 +65,24 @@ impl Settings {
 
     fn text(&self) -> String {
         format!(
-            "size={}x{}\nfullscreen={}\ncontrols={}\nsave={}\nupscale={}\n",
+            "size={}x{}\nfullscreen={}\ncontrols={}\nsave={}\nupscale={}\nlanguage={}\n",
             self.width,
             self.height,
             if self.fullscreen { "yes" } else { "no" },
             if self.touch { "touch" } else { "mouse" },
             self.save,
-            self.upscale
+            self.upscale,
+            self.language
         )
+    }
+
+    /// `system`: is Windows in Spanish?
+    pub fn spanish(&self, system: bool) -> bool {
+        if self.language.is_empty() {
+            system
+        } else {
+            self.language == "es"
+        }
     }
 
     pub fn load(file: &Path) -> Settings {
@@ -100,14 +124,23 @@ mod tests {
 
     #[test]
     fn what_is_stored_is_read_again() {
-        let s =
-            Settings { width: 1920, height: 1080, fullscreen: true, touch: true, save: "Año 2 = x".into(), upscale: "a".into() };
+        let s = Settings {
+            width: 1920,
+            height: 1080,
+            fullscreen: true,
+            touch: true,
+            save: "Año 2 = x".into(),
+            upscale: "a".into(),
+            language: "en".into(),
+        };
         assert_eq!(Settings::parse(&s.text()), s);
     }
 
     #[test]
     fn nonsense_is_left_out() {
-        for text in ["", "size=", "size=x", "size=0x0", "size=99999x1", "size=-1x5\nhello\n=\n", "fullscreen=\u{0}"] {
+        for text in
+            ["", "size=", "size=x", "size=0x0", "size=99999x1", "size=-1x5\nhello\n=\n", "fullscreen=\u{0}", "language=xx"]
+        {
             assert_eq!(Settings::parse(text), Settings::default(), "{text:?}");
         }
     }

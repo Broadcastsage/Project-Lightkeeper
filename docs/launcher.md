@@ -6,9 +6,30 @@ server when you close the game. Errors after that appear in a message box.
 
 ## The window
 
-It is in Spanish if Windows is, and in English otherwise. What you choose is kept in `runtime\launcher.ini`.
+It is in Spanish if Windows is, and in English otherwise; **Settings** has the choice, which also counts for the error
+messages. This is not the language of the game. What you choose is kept in `runtime\launcher.ini`.
 
 There are three pages: **Play** (what is there and what is missing, and the button), **Saves** and **Settings**.
+
+### The first start
+
+While `dump\` lacks the game, **Play** asks for the player's own copy of it. The program neither has nor downloads it.
+
+- **The APK** is copied to `dump\apk\base.apk`, and its x86_64 libraries are taken out into `dump\apk\lib\x86_64` with the
+  `tar.exe` of Windows. An APK without them is refused. That of a phone, or the `base.apk` of a Google Play install, which
+  is only a part, may lack them.
+- **The data folder**, `Android\data\com.netease.g108na`, is about 20 GB, so it is not copied:
+  `dump\data\com.netease.g108na` becomes a link (a junction) to it. The loader only reads there. The folder has to stay
+  where it is; if it is gone, the program asks again. It has to be on a disk of this computer, and to hold patches
+  (`files\LocalData\Patch\*.mpk`), so the game must have downloaded its files. A folder above it can be chosen too.
+
+Nothing is deleted: what is in the way in `dump\` gets a name that ends in `.old1`, and the patch indexes that the game
+wrote for other data go to `runtime\old-patch-indexes` (see `CONTRIBUTING.md`, 3.2). Settings can change the link, but
+not a real folder in `dump\`. `tools\mumudump.py` is still the way for a game in MuMu Player.
+
+The files that the emulator needs for people, enemies and shops are another step: `tools\gamedata.py`.
+
+### Settings and saves
 
 - **Display:** the size of the window (those that fit on the monitor), or full screen. Full screen always has the size
   of the monitor: `drloader --fullscreen` is a window without borders. Alt+Enter changes between both in the game.
@@ -70,7 +91,8 @@ Options for the game (the last two rows) also start it at once, and win over wha
 ## How it works
 
 - The window draws itself: `ui.rs` has the pages and gets events, `canvas.rs` draws with GDI+, `backdrop.rs` makes the
-  field of dots, and `window.rs` is the only part that knows the window of Windows. So the tests press the buttons
+  field of dots, and `window.rs` is the only part that knows the window of Windows. `game.rs` puts the copy of
+  the game in its place, and `pick.rs` is the dialog of Windows to choose it. So the tests press the buttons
   without one.
 
 - It needs `build\loader\drloader.exe`, the copy of the game in `dump\`, and a Python with `compression.zstd` (3.14):
@@ -96,4 +118,7 @@ The tests also press the buttons of the window, with made-up saves. To look at t
 folder: they write pictures there. `cargo test --release speed -- --ignored --nocapture` measures the drawing: about 5 ms
 a picture on a Ryzen 7 5800XT.
 
-Not tested yet: the game itself started from the window, and a screen with a scale other than 100 %.
+On 2026-12-25 the first start was done in the real window, for an empty `dump\`: the APK (about 6 s for 423 MB; the copy
+and the libraries were the same as those made by hand), the dialogs, and the link to the data folder.
+
+Not tested yet: the game itself started from the window, the game with a linked data folder, and a screen with a scale other than 100 %.

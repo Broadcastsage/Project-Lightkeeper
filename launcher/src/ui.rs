@@ -3,9 +3,11 @@
 //! white. It knows nothing of Windows: it gets events and draws on a canvas, so the tests can use it without a window.
 use crate::backdrop::{opening, Backdrop, OPENING};
 use crate::canvas::{alpha, rect, Canvas, Colour, Font, Image, Rect};
+use crate::game::{Game, Problem, Task};
 use crate::saves::{valid_name, Backup, Save, Saves, State};
-use crate::settings::{Settings, UPSCALERS};
+use crate::settings::{Settings, LANGUAGES, UPSCALERS};
 use std::io;
+use std::path::PathBuf;
 
 pub const WIDTH: f32 = 1120.0;
 pub const HEIGHT: f32 = 680.0;
@@ -54,15 +56,23 @@ pub enum Event {
 /// What the window has to do after a picture
 #[derive(Default, Debug, PartialEq)]
 pub struct Actions {
+    /// Ask for this part of the game, and give it to `chosen`
+    pub choose: Option<Part>,
     pub play: bool,
     pub close: bool,
     pub minimise: bool,
     pub drag: bool,
 }
 
-/// What is needed to play, and whether it is there
+/// The parts of the player's copy of the game
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Part {
+    Apk,
+    Data,
+}
+
+/// What else is needed to play, and whether it is there
 pub struct Checks {
-    pub game: bool,
     pub loader: bool,
     pub python: bool,
     /// The loader can upscale
@@ -93,9 +103,15 @@ enum Icon {
 pub struct Ui<'a> {
     pub settings: Settings,
     pub page: Page,
-    spanish: bool,
+    /// Windows is in Spanish
+    system_spanish: bool,
     monitor: (u32, u32),
     checks: Checks,
+    game: &'a Game,
+    /// Is there an APK, and a data folder?
+    parts: (bool, bool),
+    /// The APK is being copied
+    task: Option<Task>,
     saves: &'a Saves,
     in_use: &'a dyn Fn() -> bool,
     list: Vec<Save>,
@@ -129,17 +145,21 @@ impl<'a> Ui<'a> {
     pub fn new(
         settings: Settings,
         saves: &'a Saves,
+        game: &'a Game,
         checks: Checks,
         monitor: (u32, u32),
-        spanish: bool,
+        system_spanish: bool,
         in_use: &'a dyn Fn() -> bool,
     ) -> Ui<'a> {
         let mut ui = Ui {
             settings,
             page: Page::Play,
-            spanish,
+            system_spanish,
             monitor,
             checks,
+            game,
+            parts: (game.has_apk(), game.has_data()),
+            task: None,
             saves,
             in_use,
             list: Vec::new(),
@@ -167,7 +187,7 @@ impl<'a> Ui<'a> {
     }
 
     fn tr(&self, english: &'static str, spanish: &'static str) -> &'static str {
-        if self.spanish {
+        if self.settings.spanish(self.system_spanish) {
             spanish
         } else {
             english
@@ -245,15 +265,66 @@ impl<'a> Ui<'a> {
         }
     }
 
+    fn has_game(&self) -> bool {
+        self.parts == (true, true)
+    }
+
+    pub fn title(&self, part: Part) -> &'static str {
+        match part {
+            Part::Apk => self.tr("The APK of the game", "El APK del juego"),
+            Part::Data => self.tr("The data folder of the game", "La carpeta data del juego"),
+        }
+    }
+
+    /// The player has chosen a part of the game
+    pub fn chosen(&mut self, part: Part, path: PathBuf) {
+        match part {
+            Part::Apk => self.task = Some(self.game.start_apk(path)),
+            Part::Data => {
+                let result = self.game.add_data(&path);
+                self.added(result);
+            }
+        }
+    }
+
+    fn added(&mut self, result: Result<(), Problem>) {
+        self.parts = (self.game.has_apk(), self.game.has_data());
+        let Err(problem) = result else { return };
+        let text = match problem {
+            Problem::NotAnApk => {
+                self.tr("That file is not an APK, or it is damaged.", "Ese archivo no es un APK, o está dañado.").into()
+            }
+            Problem::NoLibraries => self
+                .tr(
+                    "That APK lacks the x86_64 version of the game. The one of a phone may only have that of phones: use the one of \
+                     an emulator for PC, such as MuMu Player.",
+                    "Ese APK no trae la versión x86_64 del juego. El de un móvil puede traer solo la de móviles: usa el de un \
+                     emulador para PC, como MuMu Player.",
+                )
+                .into(),
+            Problem::NotTheData => self
+                .tr(
+                    "The downloads of the game are not in that folder. Choose com.netease.g108na, from Android\\data, copied after \
+                     the game has downloaded everything.",
+                    "En esa carpeta no están las descargas del juego. Elige com.netease.g108na, de Android\\data, copiada después \
+                     de que el juego lo haya descargado todo.",
+                )
+                .into(),
+            Problem::Network => self
+                .tr(
+                    "That folder is on another computer. Copy it to a disk of this one.",
+                    "Esa carpeta está en otro equipo. Cópiala a un disco de este.",
+                )
+                .into(),
+            Problem::Failed(e) => format!("{} {e}", self.tr("It could not be done.", "No se ha podido hacer.")),
+        };
+        self.dialog = Some(Dialog::Note(text));
+    }
+
     /// Why it is not possible to play now
     fn blocked(&self) -> Option<&'static str> {
         let broken = self.list.iter().any(|s| s.name == self.settings.save && s.state == State::Unreadable);
-        if !self.checks.game {
-            Some(self.tr(
-                "Your copy of the game is missing in dump\\ (CONTRIBUTING.md, 3.2).",
-                "Falta tu copia del juego en dump\\ (CONTRIBUTING.md, 3.2).",
-            ))
-        } else if !self.checks.loader {
+        if !self.checks.loader {
             Some(self.tr(
                 "The port has not been built: run loader\\run.ps1 once.",
                 "El port está sin compilar: ejecuta loader\\run.ps1 una vez.",
@@ -283,6 +354,10 @@ impl<'a> Ui<'a> {
         if self.wordmark.is_none() {
             self.wordmark = Some(Image::png(include_bytes!("../assets/wordmark.png"), 820.0, 110.0, c.scale));
         }
+        if self.task.as_ref().is_some_and(Task::is_finished) {
+            let result = self.task.take().unwrap().result();
+            self.added(result);
+        }
         self.buttons.clear();
         self.covered = false;
         self.backdrop.draw(c, time, step, self.mouse, self.down);
@@ -292,14 +367,15 @@ impl<'a> Ui<'a> {
 
         self.title_bar(c, &mut actions);
         self.navigation(c);
-        let home = self.page == Page::Play;
+        let home = self.page == Page::Play && self.has_game();
         let panel = if home { rect(PANEL.x, PANEL.y, PANEL.w, PANEL.h - 24.0) } else { PANEL };
         c.fill(panel, alpha(0x07_0C18, if home { 0.36 } else { 0.72 }));
         c.frame(panel, 0.0, BORDER);
         match self.page {
-            Page::Play => self.play_page(c, &mut actions),
+            Page::Play if home => self.play_page(c, &mut actions),
+            Page::Play => self.setup_page(c, &mut actions),
             Page::Saves => self.saves_page(c),
-            Page::Settings => self.settings_page(c),
+            Page::Settings => self.settings_page(c, &mut actions),
         }
         if self.dialog.is_some() && !opening_now {
             self.covered = false;
@@ -518,11 +594,7 @@ impl<'a> Ui<'a> {
             c.image(wordmark, left - 6.0, 266.0);
         }
         let chips = [
-            (
-                self.checks.game,
-                self.tr("Your copy of the game", "Tu copia del juego"),
-                self.tr("The game is missing", "Falta el juego"),
-            ),
+            (true, self.tr("Your copy of the game", "Tu copia del juego"), ""),
             (self.checks.loader, self.tr("Port ready", "Port listo"), self.tr("The port is not built", "Port sin compilar")),
             (
                 self.checks.python,
@@ -587,6 +659,76 @@ impl<'a> Ui<'a> {
         let foot = self.tr("Not affiliated with NetEase or Bungie", "Sin afiliación con NetEase ni Bungie");
         let w = c.width(Font::Body, 13.0, foot);
         c.text(Font::Body, 13.0, (WIDTH - w) / 2.0, HEIGHT - 26.0, alpha(MUTED, 0.65), foot);
+    }
+
+    /// The first start: the player's copy of the game is asked for
+    fn setup_page(&mut self, c: &mut Canvas, actions: &mut Actions) {
+        let mut y = self.begin(c, self.tr("Before you play", "Antes de jugar"));
+        let intro = self.tr(
+            "This program does not include the game: it needs your own copy. It asks only once.",
+            "Este programa no incluye el juego: necesita tu propia copia. Solo se pide una vez.",
+        );
+        c.text(Font::Body, 16.0, LIST.x, y, TEXT, intro);
+        y += 40.0;
+        self.section(c, &mut y, self.tr("YOUR COPY OF THE GAME", "TU COPIA DEL JUEGO"));
+        let percent = self.task.as_ref().map(Task::percent);
+        let apk = match percent {
+            Some(100) => self.tr("Taking out the libraries...", "Extrayendo las bibliotecas...").into(),
+            Some(n) => format!("{} {n} %", self.tr("Copying...", "Copiando...")),
+            None => self
+                .tr(
+                    "The .apk file, with the x86_64 version (that of the emulators for PC).",
+                    "El archivo .apk, con la versión x86_64 (la de los emuladores para PC).",
+                )
+                .into(),
+        };
+        let data = self
+            .tr(
+                "Android\\data\\com.netease.g108na, after the game has downloaded everything.",
+                "Android\\data\\com.netease.g108na, con todas las descargas del juego hechas.",
+            )
+            .to_string();
+        for (part, there, detail) in [(Part::Apk, self.parts.0, apk), (Part::Data, self.parts.1, data)] {
+            let bar = rect(LIST.x, y + ROW - 3.0, LIST.w, 3.0);
+            let top = self.row(c, &mut y, there, false, self.title(part), &detail, 180.0);
+            let label = if there { self.tr("READY", "LISTO") } else { self.tr("CHOOSE", "ELEGIR") };
+            let busy = part == Part::Apk && percent.is_some();
+            let id = format!("add:{part:?}");
+            if self.corner_button(c, &id, LIST.right() - 12.0, top, label, !there && !busy).0 && self.closed_game() {
+                actions.choose = Some(part);
+            }
+            if let Some(n) = percent.filter(|_| busy) {
+                c.fill(rect(bar.x, bar.y, bar.w * n as f32 / 100.0, bar.h), BLUE);
+            }
+        }
+        y += 8.0;
+        for line in [
+            self.tr(
+                "The APK is copied. The data folder is not, because it is very big: the game reads it where it is, so do not move or delete it.",
+                "El APK se copia. La carpeta data no, porque ocupa mucho: el juego la lee donde está, así que no la muevas ni la borres.",
+            ),
+            self.tr(
+                "Is the game in MuMu Player? Then tools\\mumudump.py takes both out of it (CONTRIBUTING.md, 3.2).",
+                "¿Tienes el juego en MuMu Player? Entonces tools\\mumudump.py saca las dos cosas (CONTRIBUTING.md, 3.2).",
+            ),
+        ] {
+            c.text(Font::Body, 14.5, LIST.x, y, MUTED, line);
+            y += 26.0;
+        }
+        y += 14.0;
+        self.language(c, &mut y);
+        self.end(c, y);
+    }
+
+    fn language(&mut self, c: &mut Canvas, y: &mut f32) {
+        self.section(c, y, self.tr("LANGUAGE", "IDIOMA"));
+        let hint = self.tr("That of this window and its messages.", "El de esta ventana y sus mensajes.");
+        let top = self.row(c, y, true, false, self.tr("Language of the launcher", "Idioma del launcher"), hint, 260.0);
+        let at = LANGUAGES.iter().position(|l| *l == self.settings.language).unwrap_or(0);
+        let text = [self.tr("As Windows", "El de Windows"), "Español", "English"][at];
+        let step = self.chooser(c, "language", LIST.right() - 12.0, top, text, true);
+        let count = LANGUAGES.len() as i32;
+        self.settings.language = LANGUAGES[(at as i32 + step).rem_euclid(count) as usize].into();
     }
 
     /// Begins a page with rows that can be scrolled, and gives the height of the first
@@ -728,9 +870,11 @@ impl<'a> Ui<'a> {
         }
     }
 
-    fn settings_page(&mut self, c: &mut Canvas) {
+    fn settings_page(&mut self, c: &mut Canvas, actions: &mut Actions) {
         let mut y = self.begin(c, self.tr("Settings", "Ajustes"));
         let right = LIST.right() - 12.0;
+        self.language(c, &mut y);
+        y += 10.0;
         self.section(c, &mut y, self.tr("DISPLAY", "PANTALLA"));
         let monitor = format!("{} x {}", self.monitor.0, self.monitor.1);
         let detail = format!("{} {monitor}", self.tr("At the size of the monitor:", "Al tamaño del monitor:"));
@@ -789,6 +933,18 @@ impl<'a> Ui<'a> {
             if step != 0 {
                 let at = (at as i32 + step).rem_euclid(UPSCALERS.len() as i32 + 1) as usize;
                 self.settings.upscale = at.checked_sub(1).map(|n| UPSCALERS[n].0.into()).unwrap_or_default();
+            }
+        }
+
+        // Only a link is changed here, never a real folder in dump
+        if let Some(folder) = self.game.linked_data() {
+            y += 10.0;
+            self.section(c, &mut y, self.tr("YOUR COPY OF THE GAME", "TU COPIA DEL JUEGO"));
+            let detail = folder.display().to_string();
+            let top = self.row(c, &mut y, self.parts.1, false, self.title(Part::Data), &detail, 160.0);
+            let pressed = self.corner_button(c, "change:data", right, top, self.tr("CHANGE", "CAMBIAR"), true).0;
+            if pressed && self.closed_game() {
+                actions.choose = Some(Part::Data);
             }
         }
         self.end(c, y);
@@ -929,9 +1085,9 @@ fn draw_icon(c: &mut Canvas, icon: Icon, (x, y): (f32, f32), ink: Colour) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::tests::phone;
     use std::cell::Cell;
     use std::fs;
-    use std::path::PathBuf;
 
     /// The window without a window
     struct Player<'a> {
@@ -942,8 +1098,15 @@ mod tests {
 
     impl<'a> Player<'a> {
         fn new(saves: &'a Saves, in_use: &'a dyn Fn() -> bool) -> Player<'a> {
-            let checks = Checks { game: true, loader: true, python: true, upscaling: true };
-            let ui = Ui::new(Settings::default(), saves, checks, (1920, 1080), true, in_use);
+            // Without a copy of the game, and as if there was one
+            let game = Box::leak(Box::new(Game::new(&PathBuf::new(), &PathBuf::new())));
+            Player::with(saves, game, (true, true), in_use)
+        }
+
+        fn with(saves: &'a Saves, game: &'a Game, parts: (bool, bool), in_use: &'a dyn Fn() -> bool) -> Player<'a> {
+            let checks = Checks { loader: true, python: true, upscaling: true };
+            let mut ui = Ui::new(Settings::default(), saves, game, checks, (1920, 1080), true, in_use);
+            ui.parts = parts;
             let mut p = Player { ui, canvas: Canvas::new(1120, 680, 1.0), time: OPENING };
             p.draw(&[]);
             p
@@ -1071,6 +1234,61 @@ mod tests {
     }
 
     #[test]
+    fn the_language_changes_at_once() {
+        let (_, saves) = folder("language");
+        let mut p = Player::new(&saves, &|| false);
+        p.click("page Settings");
+        assert_eq!(p.ui.tr("a", "b"), "b"); // Windows is in Spanish here
+        p.click("language:1");
+        assert_eq!((p.ui.settings.language.as_str(), p.ui.tr("a", "b")), ("es", "b"));
+        p.click("language:1");
+        assert_eq!((p.ui.settings.language.as_str(), p.ui.tr("a", "b")), ("en", "a"));
+        p.picture("english.bmp");
+        p.click("language:1");
+        assert_eq!(p.ui.settings.language, "");
+    }
+
+    #[test]
+    fn the_first_start_asks_for_the_game() {
+        let (_, saves) = folder("first");
+        let (dir, game) = phone("first");
+        let running = Cell::new(true);
+        let in_use = || running.get();
+        let mut p = Player::with(&saves, &game, (false, false), &in_use);
+        p.picture("first.bmp");
+        assert!(!p.can("play") && !p.draw(&[Event::Key(13, false)]).play);
+        assert_eq!(p.click("add:Apk").choose, None); // a game is open
+        p.click("no");
+        running.set(false);
+        assert_eq!(p.click("add:Apk").choose, Some(Part::Apk));
+        let add = |p: &mut Player, part, name: &str| {
+            p.ui.chosen(part, dir.join(name));
+            while p.ui.task.is_some() {
+                p.draw(&[]);
+            }
+            p.draw(&[]);
+        };
+        add(&mut p, Part::Apk, "phone.apk");
+        assert!(p.ui.dialog.is_some());
+        p.picture("wrong.bmp");
+        p.click("no");
+        add(&mut p, Part::Apk, "game.apk");
+        assert!(p.ui.dialog.is_none() && !p.can("add:Apk") && !p.can("play"));
+        p.picture("half.bmp");
+        assert_eq!(p.click("add:Data").choose, Some(Part::Data));
+        add(&mut p, Part::Data, "phone-apk");
+        assert!(p.ui.dialog.is_some());
+        p.click("no");
+        add(&mut p, Part::Data, "Android");
+        assert!(p.can("play"));
+        p.click("page Settings");
+        p.draw(&[Event::Wheel(-100.0)]);
+        p.draw(&[]);
+        p.picture("change.bmp");
+        assert_eq!(p.click("change:data").choose, Some(Part::Data));
+    }
+
+    #[test]
     fn it_plays_only_if_it_can() {
         let (dir, saves) = folder("play");
         let mut p = Player::new(&saves, &|| false);
@@ -1082,7 +1300,7 @@ mod tests {
         p.ui.refresh();
         p.draw(&[]);
         assert!(!p.can("play") && !p.draw(&[Event::Key(13, false)]).play);
-        p.ui.checks = Checks { game: false, loader: false, python: false, upscaling: false };
+        p.ui.checks = Checks { loader: false, python: false, upscaling: false };
         p.picture("missing.bmp");
         assert!(!p.can("play"));
     }
