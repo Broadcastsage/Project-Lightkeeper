@@ -14,6 +14,7 @@ import random
 import time
 
 import bounties
+import bulwark
 import combat
 import cordon
 import enemies
@@ -234,7 +235,7 @@ ORB = {"sunshinePrefabID": "Strike2Ball", "scale": 2.0, **usable(84, 200045, (8,
 TERMINAL = {"sunshinePrefabID": "Strike2Transmission", **usable(67, 200047, (4, ""), transformsLiteExit=[int(CARRY)])}
 
 
-GAMES = {"prey": prey, "legacy": legacy}  # activities with a course of their own: what the session calls them
+GAMES = {"prey": prey, "legacy": legacy, "bulwark": bulwark}  # activities with a course of their own: what the session calls them
 
 
 def rules(gameplay):
@@ -741,8 +742,9 @@ class Strikes:
         player = self.player(isRobot=False, weapons={uid: session.weapons[uid] for uid in equips if uid in session.weapons}, bondData={},
                              roleSettleEmoteSlots={}, curRankTitle={}, showDynamic=0, haloEffectLevel=0, signFlag=0, rolePrimeLevel=0,
                              roleAwokeFlag=0, entryTypeDict=sums)
+        wait = 5.0 if self.game and not self.game.box else LEAVE - 120.0  # until the page with the result comes by itself: time for the chest
         return {"isSucceed": won, "mvp": session.avatar_id.decode(), "gameplayID": self.gameplay, "logicEndTime": time.time(),
-                "totalTime": seconds, "leaveTime": LEAVE, "delayResultUI": LEAVE - 120.0, "hightRewrad": self.better, "taskFlag": False,
+                "totalTime": seconds, "leaveTime": LEAVE, "delayResultUI": wait, "hightRewrad": self.better, "taskFlag": False,
                 "recordResultData": {int(kind) if kind.isdigit() else kind: n for kind, n in best.items()},
                 "avatarInfo": {session.avatar_id.decode(): {**counts, **player}}}
 

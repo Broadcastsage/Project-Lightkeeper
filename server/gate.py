@@ -37,6 +37,7 @@ import abilities
 import artifacts
 import battlepass
 import bounties
+import bulwark
 import characters
 import combat
 import commander
@@ -275,7 +276,7 @@ def now_ms():
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
-                  sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers):
+                  sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -315,7 +316,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.commander = commander.Commander(self)
         self.highs = highs.Highs(self)
         self.nine = nine.Nine(self)
-        self.prey, self.legacy = prey.Prey(self), legacy.Legacy(self)
+        self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
         self.strikes = strikes.Strikes(self)
         self.race = races.Race(self)
         self.football = football.Football(self)
@@ -685,6 +686,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.strikes.leave()
         self.prey.leave()
         self.legacy.leave()
+        self.bulwark.leave()
         self.race.leave()
         self.football.leave()
         self.haven.leave()
@@ -1611,6 +1613,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.strikes.tick(time.monotonic())
                     s.prey.tick(time.monotonic())
                     s.legacy.tick(time.monotonic())
+                    s.bulwark.tick(time.monotonic())
                     s.nine.tick(time.monotonic())
                     s.season.tick(time.monotonic())
                     s.race.tick(time.monotonic())
