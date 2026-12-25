@@ -16,16 +16,18 @@ FSR 1 in the place of the SGSR shader. An unknown mode ends the loader with an e
 | `sgsr-quality` | 0.6667 | 1280x720 | yes, with the same two values given through `--render-option` |
 | `sgsr-balanced` | 0.6 | 1152x648 | no |
 | `sgsr-performance` | 0.5 | 960x540 | no |
-| `fsr1-quality`, `fsr1-balanced`, `fsr1-performance` | the same three | the same three | **no: experimental, never seen in the game** |
+| `fsr1-quality` | 0.6667 | 1280x720 | yes, one run |
+| `fsr1-balanced`, `fsr1-performance` | 0.6, 0.5 | 1152x648, 960x540 | no |
 
 `--sharpen` adds RCAS, the sharpening half of FSR 1, to the `fsr1-*` modes. It costs about five times more (below), so it
-is off by default. If the engine's shader is not the expected one, SGSR stays and the log says so.
+is off by default, and it has not been tried with the game. If the engine's shader is not the expected one, SGSR stays and the log says so.
 
 `--render-option NAME=VALUE` (repeatable) sets any plain option of the engine's `RenderOptions`: a number, or `on`/`off`.
 `NAME=?` only writes the value to the log, also when it changes. It is for tests. If a name is given twice, also through `--upscale`, the later one counts.
 
-**State on 2026-12-25: tried with the game, four runs in Haven (below).** The options are accepted and stay, and the
-internal size really changes. SGSR works and looks best. With the FSR options only the sharpening runs, not EASU.
+**State on 2026-12-25: tried with the game, five runs in Haven (below).** The options are accepted and stay, and the
+internal size really changes. SGSR and our FSR 1 both work: FSR 1 has the cleaner edges, SGSR looks crisper and costs a bit
+less. With the engine's own FSR options only the sharpening runs, not EASU.
 
 ## How the values get to the engine
 
@@ -101,37 +103,28 @@ up the whole saving. EASU alone gives most of the quality for about 2 points. Th
 does not say how the game looks. `fsr1_test.c` checks the replacement: the game's shader and valid ones are accepted, eight
 wrong ones refused, and damaged code does not crash.
 
-## Next test with the game: one run (needs a new yes from the owner of the PC)
+## Before a test with the game
 
-**The run of 2026-12-25 with `fsr1-quality` says nothing about FSR 1.** The test folder had lost its link `dump`, so the
-emulator answered 404 for the patch list and the game stayed at "Network error: 1004". No world, no SGSR shader, nothing to
-replace. Ask the emulator for the patch list before opening the game.
+The server reads the game files from `dump` in its own folder. Without it, it answers 404 for the patch list and the game stays
+at "Network error: 1004" (one run on 2026-12-25 was lost to this; it says nothing about upscaling). Ask the server for the
+patch list first. Use few captures: each one stops the game for about 0.63 s and pulls the average load down.
 
-Start from a fresh copy of the save and a separate `runtime`, as before, 1920x1080, `--perf`, about 2 minutes:
-
-- `--upscale fsr1-quality`, with the same taps. Stand still until 106 s, then `--walk 106,130`.
-- **One capture only**, `--capture-at 96`, the place and time of the earlier standing pictures. A capture stops the game for about
-  0.63 s, so leave 94-98 s out of the load and frame times.
-- Compare with the SGSR run of 2026-12-25 (same place, 14.9 % load); it does not have to be repeated.
-- It counts as good if the log says that FSR 1 took the place of the SGSR shader, the pass at 1920x1080 is still one per
-  frame, there are no new errors, the HUD is as sharp as before, and the picture is at least as good as with SGSR.
-- Still to confirm with it: that the source is the 1280x720 picture in format 37 (8 bits, after tone mapping), which EASU needs,
-  and that no other place uses the SGSR shader.
-
-`--sharpen`, `balanced` and `performance` can wait.
+Not tried yet: `--sharpen`, `balanced`, `performance`, and FSR 1 in moving pictures (its only capture is a standing one).
 
 ## Runs with the game, 2026-12-25
 
 Client 1.3.61482375, RX 5700 XT, 1920x1080 full screen at 120 Hz, local emulator, a copy of a save, one run of 132 s each.
 Same taps, standing in Haven until 106 s, then `--walk 106,130`. Load is the 3D engine use of the game's process, sampled
-every 2 s: standing at 94-104 s (5 samples), running at 108-128 s (10 samples).
+every 2 s: standing at 94-104 s (5 samples), running at 108-128 s (9 or 10 samples). The load is the median, because some
+samples fall in the stop of a capture; the averages given before (14.9 % for SGSR) were too low for that reason.
 
 | Run | World drawn at | Seen in the passes | Load standing / running | Median frame | Detail |
 |---|---|---|---|---|---|
-| normal | 1920x1080 | none of the upscalers | 25.0 % / 24.8 % | 8.3 ms | 31.1, 34.0, 14.5 |
-| `ScreenScale=0.6667` and the four FSR options (an earlier `fsr1-quality`, now removed) | 1280x720 | RCAS once per frame, EASU never | 14.4 % / 14.1 % | 8.3 ms | 21.0, 22.6, 9.5 |
-| `ScreenScale=0.6667`, `EnableTSAA`, `EnableTemporalUpsampling` | 1280x720 | one more pass at 1920x1080 | 15.8 % / 15.4 % | 8.3 ms | 8.9, 9.7, 4.8 |
-| `ScreenScale=0.6667`, `EnableSGSR` | 1280x720 | SGSR once per frame | 14.9 % / 14.5 % | 8.3 ms | 26.5, 30.0, 11.1 |
+| normal | 1920x1080 | none of the upscalers | 25.0 % / 24.3 % | 8.3 ms | 31.1, 34.0, 14.5 |
+| `ScreenScale=0.6667` and the four FSR options (an earlier `fsr1-quality`, now removed) | 1280x720 | RCAS once per frame, EASU never | 15.8 % / 15.8 % | 8.3 ms | 21.0, 22.6, 9.5 |
+| `ScreenScale=0.6667`, `EnableTSAA`, `EnableTemporalUpsampling` | 1280x720 | one more pass at 1920x1080 | 16.9 % / 16.7 % | 8.3 ms | 8.9, 9.7, 4.8 |
+| `ScreenScale=0.6667`, `EnableSGSR` | 1280x720 | SGSR once per frame | 16.2 % / 16.1 % | 8.3 ms | 26.5, 30.0, 11.1 |
+| `--upscale fsr1-quality` (EASU, `fsr1.c`) | 1280x720 | our shader once per frame, counted as SGSR | 17.3 % / 17.5 % | 8.3 ms | not measured with the same areas |
 
 "Detail" is the standard deviation of a Laplacian over three areas of the standing picture. Sharpening raises it too, so it
 is only a help next to looking at the pictures.
@@ -142,7 +135,14 @@ is only a help next to looking at the pictures.
 - Temporal: smooth edges but clearly blurred. No double images in the two moving pictures, which is not enough to rule out
   trails. `JitterOffset` read 0 at 20 s, before the world was loaded. Whether there is jitter, and motion vectors, is not known.
 - SGSR: the cleanest edges of the three and closest to normal; some fine detail turns into blotches (hair, leaves).
-- The HUD is as sharp in all four: it is drawn at 1920x1080 after the scaling.
+- FSR 1 (EASU): the log says that it took the place of the SGSR shader, once in the whole run. Passes and sizes are those of the
+  SGSR run, no game reports, no crash, no frame over 25 ms after 104 s. The colours match the normal picture; which texture the
+  shader reads was not traced, only that the 1280x720 pictures are there.
+- FSR 1 against SGSR, one standing picture each: diagonal stone edges are smooth where SGSR has small steps, and hair and leaves
+  look more natural, without SGSR's blotches. It is softer, and SGSR seems crisper at first sight. Both lose the thin lines on
+  the far stairs. Likeness to the normal picture where nothing moves (PSNR, SGSR / FSR 1): carved stone 34.4 / 36.3, floor
+  35.5 / 37.5, steps 42.5 / 44.0, wall 43.0 / 43.2, far stairs 26.6 / 26.7 dB.
+- The HUD is as sharp in all of them: it is drawn at 1920x1080 after the scaling.
 - All runs sit at the limit of 120 fps, so there is no gain in fps to see on this PC. The load depends on the clock of the
   GPU, which was not recorded, so the saving is approximate.
 - After loading (from 45 s) each run has exactly three frames over 40 ms, of 631 to 640 ms. They are the three `--capture-at`
