@@ -64,6 +64,6 @@ That the free row has chests above level 50 is from the tables; the rules in the
 
 - What has to happen so many times is counted from the beginning of the season on, for the quests of later phases too.
 - A day of the season is one on which the player logs in.
-- Quests that need something the server does not have stay open: The Expanse, Emanare, Harmonic Resonance, Operation Cordon, Singularity,
+- Quests that need something the server does not have stay open: The Expanse, Emanare, Harmonic Resonance, Singularity,
   the card game. The same goes for the quests of the Battle Pass (Iron Bar, Shifting Gates, daily commissions, Adept difficulty).
 - The weekly cap of the team XP.
