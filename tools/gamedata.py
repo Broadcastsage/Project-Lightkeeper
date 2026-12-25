@@ -17,7 +17,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME = os.path.join(HERE, '..', 'runtime')
 TABLES = {  # what the emulator has them for
     'places, people and chests': 'SpaceData DestinationMapData DungeonData BasePrefab/NpcPrefab Ets2Data/NpcEtsExportData '
-                                 'Ets2Data/OfflineTreasureBoxData Ets2Data/OfflineAudioPrefabData Ets2Data/OfflineLandMineData',
+                                 'Ets2Data/OfflineTreasureBoxData Ets2Data/OfflineAudioPrefabData Ets2Data/OfflineLandMineData '
+                                 'Ets2Data/TroveMapIconData',
     'shops': 'VendorType VendorItem',
     'draws': 'GachaPoolData GachaRewardData GachaSSRWeightData NewbieNormalSSRWeight GachaRandomGridData GachaRandomGridWeight '
              'GachaTreasureCardData ScheduleData',
@@ -58,8 +59,8 @@ SKILLS = 'SunshineData/MonsterSkillData'
 QUESTS, FEW = 'Universal.UData.TaskFlowData.*', 50  # a client that has not loaded them all has those of the player: a few
 SCRIPT = 'RedSea_Human_Battle'  # one of the level scripts; livetable.py finds the others next to it
 LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing', 'race_02', 'M3', 'dc_end4', 'Mutator_JSC_lake', 'Legacy_Sewer_mix', \
-    'TowerDefense_solo_map1_1'
-# of a strike, of Haven, a race, a mission, the Realm of the Nine, Morgran's Prey, Legacy, Bulwark Ops. Who made the files before lacks them
+    'TowerDefense_solo_map1_1', 'S2_Trove_monster'
+# of a strike, of Haven, a race, a mission, the Realm of the Nine, Morgran's Prey, Legacy, Bulwark Ops, Shifting Gates. Who made the files before lacks them
 
 
 def path(*names): return os.path.normpath(os.path.join(RUNTIME, *names))

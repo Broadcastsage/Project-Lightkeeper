@@ -27,6 +27,7 @@ import combat
 import gate
 import legacy
 import leviathan
+import trove
 
 BAGS = {20: "bagCurrency", 40: "bagGrowMaterial", 50: "bagConsumeItem", 80: "bagPropTask", 110: "bagSticker", 120: "bagRoleFragment"}  # UConst.BackpackStruct
 WALLET = "glimmer", "primaryCurrency", "secondaryCurrency"  # UConst.ItemClass.CURRENCY_ITEM: Glimmer, Lumia Leaf, Silver
@@ -655,6 +656,8 @@ class Rewards:
             self.session.legacy.pick()
         elif item in leviathan.MOTES:
             self.session.leviathan.pick(item)
+        elif item in trove.DATA:
+            self.session.trove.pick(item)
         elif item:
             self.give(entry("ItemData", item).get("itemArgs", {}).get("reward"))
 

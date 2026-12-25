@@ -143,7 +143,8 @@ class Platforms:
             return None
         if self.on is platform:
             step = session.story[session.step] if 0 <= session.step < len(session.story) else {}
-            far = [math.dist(stop, step["at"]) for stop in stops] if "go" in step else []
+            goal = step["at"] if "go" in step else session.trove.goal
+            far = [math.dist(stop, goal) for stop in stops] if goal else []
             to = min(range(len(stops)), key=far.__getitem__) if far else at
             to = at + (to > at) - (to < at)
             if to - at == -platform.came:  # not back at once with him, he has just come from there

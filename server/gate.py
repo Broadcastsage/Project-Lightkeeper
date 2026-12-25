@@ -67,6 +67,7 @@ import season
 import shops
 import sparrow
 import strikes
+import trove
 import weaponry
 
 LOGF = print  # replaced by drserver.log
@@ -320,7 +321,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.highs = highs.Highs(self)
         self.nine = nine.Nine(self)
         self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
-        self.leviathan = leviathan.Leviathan(self)
+        self.leviathan, self.trove = leviathan.Leviathan(self), trove.Trove(self)
         self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
         self.race = races.Race(self)
@@ -694,6 +695,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.legacy.leave()
         self.bulwark.leave()
         self.leviathan.leave()
+        self.trove.leave()
         self.race.leave()
         self.football.leave()
         self.haven.leave()
@@ -949,6 +951,13 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         for uid in uids:
             self.rewards.pick_up(uid)
 
+    def cs_SpaceDrop__PickSceneDrops(self, eid, uids, *rest):
+        """The same for things of an activity, like the Data of Shifting Gates. The client waits for a word before it shows the effect."""
+        for uid in uids:
+            if uid in self.rewards.ground:
+                self.entity_call("SpaceDrop.PickSceneDropSuccess", uid, eid=self.avatar_id)
+            self.rewards.pick_up(uid)
+
     def cs_Backpack__CheckNewEquip(self, eid, uid, *rest):
         self.rewards.seen(uid)
 
@@ -999,6 +1008,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.entity_call("InteractAvatar.OnInteractAct", choice, eid.decode(), eid=self.avatar_id)
         self.strikes.use(eid)
         self.leviathan.use(eid)
+        self.trove.use(eid)
         self.nine.use(eid)
         self.football.use(eid)
         self.haven.use(eid)
@@ -1642,6 +1652,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.legacy.tick(time.monotonic())
                     s.bulwark.tick(time.monotonic())
                     s.leviathan.tick(time.monotonic())
+                    s.trove.tick(time.monotonic())
                     s.nine.tick(time.monotonic())
                     s.season.tick(time.monotonic())
                     s.race.tick(time.monotonic())
