@@ -25,6 +25,7 @@ CELL = 5.0  # metres: of the things that stand closer together only one counts f
 HOP = 90.0  # metres: a level has something every few metres; where there is nothing for so long, there is no way
 CLIMB = 1.0  # how steep the way up may be, and STEP metres more
 STEP = 6.0
+ONTO = 5.0  # metres: so near he has to come to a pad or a gate
 TOGETHER = 30.0  # metres: groups of the same wave that are not farther apart are one fight
 CLOSE = 26.0  # metres: so near the player has to be for the fight to begin
 MOST = 9  # so many enemies come at once
@@ -45,6 +46,8 @@ MARK, LAND = re.compile("位置标记|位置记录"), 60.0  # places that the ma
 # Entity types: where the player comes back, where he begins, and what throws him somewhere
 POINTS, BORN, PAD = ("ProcessRebornPoint", "RebornPoint"), "BornPoint", "ParabolaLauncherPad"
 WAY, RIDE = "MonsterAIPath", re.compile("玩家路径|路径-玩家")  # entity type and names of the ways that he rides
+GATE = "VexGate"  # and the gates of the Vex. The client throws him by itself, but asks the server to take him through a gate
+THROWS = PAD, "CabalManCannonPad"
 ACTORS = re.compile("样本|测试|演员|表演用|不开AI|父对象|引用对象")  # who only plays a part, or none at all
 # The name of a film says whose it is, "iec_m7_outro_new", "iec_tan2_intro_new", "gc_iec_m12_boss", and of which quest, "iec_jaren_quest003"
 FILM = re.compile(r"(?:^|_)iec_(?:gp_)?([a-z]+\d*)(?:_quest0*(\d+))?", re.I)
@@ -97,12 +100,12 @@ def turn(things, thing):
 
 @functools.lru_cache(None)
 def script(dungeon):
-    """All that stands in a mission, from its level scripts: {key: entity}."""
+    """All that stands in a mission, from its level scripts: {key: entity}. script: which one it is from."""
     found = {}
     for name in combat.table("DungeonData").get(str(dungeon), {}).get("startEvent", []):
         try:
             with open(os.path.join(LEVELS, name + ".json"), encoding="utf-8") as f:
-                found.update(json.load(f)["Entities"])
+                found.update({key: {**thing, "script": name} for key, thing in json.load(f)["Entities"].items()})
         except OSError:
             pass
     return found
@@ -179,6 +182,24 @@ def show(story, between, marks):
 
 
 # ---- the way through it ----
+def ids(things, key):
+    """The properties of an entity by which the client knows what it is in the level script, and its directions."""
+    x, _, z = things[key]["Edit"].get("localDirection") or (0.0, 0.0, 0.0)
+    return {"entityKey": key, "instanceID": key, "belongEtsName": things[key]["script"], "rotation": [x, turn(things, things[key]), z],
+            "scale": things[key]["Edit"].get("localScale") or 1.0}
+
+
+@functools.lru_cache(None)
+def ways(dungeon):
+    """What carries the player over a gap: launch pads and gates. {key: (its place, where it leads, the direction there)}"""
+    found = {}
+    for key, thing in script(dungeon).items():
+        to = thing["Property"].get("endPos") if thing["Type"] in THROWS else thing["Edit"].get("endTargetPos") if thing["Type"] == GATE else None
+        if to and any(to):
+            found[key] = tuple(place(thing)), tuple(to), math.radians(thing["Edit"].get("direction") or 0.0)
+    return found
+
+
 def number(pattern, text):
     found = re.search(pattern, text)
     sign = next(group for group in found.groups() if group) if found else None
@@ -247,9 +268,12 @@ def along(points, spot):
 
 
 class Ground:
-    """Where one can walk, as far as the things of a level tell it. rides: he does not walk, and gets everywhere."""
-    def __init__(self, spots, rides=False):
+    """Where one can walk, as far as the things of a level tell it. rides: he does not walk, and gets everywhere. jumps: [(place, where it
+    leads)] of what carries him over a gap."""
+    def __init__(self, spots, rides=False, jumps=()):
+        spots = [*spots, *(end for _, end in jumps)]
         self.nodes, self.rides = list({tuple(round(v / CELL) for v in spot): tuple(spot) for spot in spots}.values()), rides
+        self.jumps = {(self.near(start), self.near(end)): start for start, end in jumps}
 
     def near(self, spot):
         return min(range(len(self.nodes)), key=lambda at: math.dist(self.nodes[at], spot))
@@ -263,23 +287,35 @@ class Ground:
                 flat = math.hypot(u - x, w - z)
                 if a != b and flat <= HOP and v - y <= CLIMB * flat + STEP:
                     found[a].append((math.dist(self.nodes[a], self.nodes[b]), b))
+        for a, b in self.jumps:
+            found[a].append((math.dist(self.nodes[a], self.nodes[b]), b))
         return found
 
     @functools.lru_cache(None)
     def reach(self, start):
-        """{node: metres from this one}"""
-        far, open_ = {start: 0.0}, [(0.0, start)]
+        """{node: (metres from this one, the node before it)}"""
+        far, open_ = {start: (0.0, None)}, [(0.0, start)]
         while open_:
             so_far, at = heapq.heappop(open_)
-            for length, other in self.paths[at] if so_far <= far[at] else ():
-                if so_far + length < far.get(other, math.inf):
-                    far[other] = so_far + length
-                    heapq.heappush(open_, (far[other], other))
+            for length, other in self.paths[at] if so_far <= far[at][0] else ():
+                if other not in far or so_far + length < far[other][0]:
+                    far[other] = so_far + length, at
+                    heapq.heappush(open_, (far[other][0], other))
         return far
 
     def way(self, start, end):
-        """Metres, or None if there is no way."""
-        return math.dist(start, end) if self.rides else self.reach(self.near(start)).get(self.near(end))
+        """The jumps on the way: the places of the pads and gates that he takes, or None if there is no way."""
+        if self.rides:
+            return []
+        far, at, found = self.reach(self.near(start)), self.near(end), []
+        if at not in far:
+            return None
+        while at is not None:
+            before = far[at][1]
+            if (before, at) in self.jumps:
+                found.insert(0, self.jumps[before, at])
+            at = before
+        return found
 
     def floor(self, spot):
         """The ground below somebody who comes from above."""
@@ -420,7 +456,8 @@ def plan(dungeon):
     if not fighters:
         return []
     rides = not space.get("enableCallVehicle") and any(things[key]["Type"] == WAY and RIDE.search(names[key]) for key in placed)
-    ground, (start, yaw) = Ground(placed.values(), rides), origin(things, placed, names, data.get("bornPos", {}).get("2", where[0]))
+    ground = Ground(placed.values(), rides, [(start, end) for start, end, _ in ways(dungeon).values()])
+    start, yaw = origin(things, placed, names, data.get("bornPos", {}).get("2", where[0]))
     back = route(start, returns)
     course = order(fighters, [start, *(placed[key] for key in back)])
     if any(stage(names[key]) is not None for key in fighters):  # the return points belong to the parts as well
@@ -460,13 +497,13 @@ def plan(dungeon):
             since += math.dist(at, placed[key])
             if since > APART and math.dist(placed[key], to) > 8:
                 spot = placed[key], math.radians(turn(things, things[key]))
-                story.append(step(ground, start, at, {"go": GO, "at": spot[0], "range": 9, "back": spot}))
+                story += stretch(ground, start, at, {"go": GO, "at": spot[0], "range": 9, "back": spot})
                 at, since = placed[key], 0.0
         enemies = crowd(fight)
         to = enemies[0][1]
         land = min((spot for spot in firm if math.dist(spot, to) < LAND), key=lambda spot: math.dist(spot, to), default=to)
         near = CLOSE if not any(kind in enemies[0][0] for kind in combat.FLYERS) else max(CLOSE, math.dist(land, to) + 5)
-        story.append(step(ground, start, at, {"go": GO, "at": to, "range": near, "land": (land, math.atan2(to[0] - land[0], to[2] - land[2]))}))
+        story += stretch(ground, start, at, {"go": GO, "at": to, "range": near, "land": (land, math.atan2(to[0] - land[0], to[2] - land[2]))})
         story.append({"fight": FIGHT, "enemies": enemies})
         at, since = to, since + math.dist(at, to)
     if helpers:
@@ -517,10 +554,11 @@ def begin(dungeon):
     return next((step["back"] for step in plan(dungeon) if "back" in step), None)
 
 
-def step(ground, start, at, goal):
-    """The next stretch of the way. Where there is none the player is brought there (take). There is one from the start: the makers have
-    put him there, though the level often has nothing between it and the first fight."""
-    if at != start and ground.way(at, goal["at"]) is None:
+def stretch(ground, start, at, goal):
+    """The next stretch of the way: the pads and gates on it, and its end. Where there is no way the player is brought there (take). There is
+    one from the start: the makers have put him there, though the level often has nothing between it and the first fight."""
+    jumps = ground.way(at, goal["at"])
+    if jumps is None and at != start:
         there = goal.get("back") or goal["land"]
-        return {"take": there, "back": there, **goal}
-    return goal
+        return [{"take": there, "back": there, **goal}]
+    return [*({"go": GO, "at": jump, "range": ONTO} for jump in jumps or []), goal]
