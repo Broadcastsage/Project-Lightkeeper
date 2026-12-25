@@ -7,7 +7,6 @@ What the live server did with the mutators is known only by what the client says
 Tables of the client: MutatorDungeonConfData (rounds, seconds, points), MutatorsData, MutatorMonsterScoreData and MutatorPlaySkillScoreData (what a
 kill is worth), and the level scripts of the waves, one for each of the three areas (Mutator_JSC_corridor), and one more for its bosses. They have
 the groups, their places and their order. Who belongs to a group only its name says (KINDS)."""
-import asyncio
 import functools
 import json
 import math
@@ -18,6 +17,7 @@ import time
 
 import combat
 import gate
+import ground
 import missions
 
 TYPE = 7  # ActivityRuleData.gameplayType
@@ -31,7 +31,7 @@ READY = 6.0  # seconds until a round begins; ours
 STREAK = 8.0  # seconds between two special kills of a streak (KILL_STREAK_TIME of the client)
 CROWD, LEFT = 18, 3  # so many enemies at the same time, and so few are left when the next group comes; ours
 ALONE = 3  # the points are for a fireteam of three: one player needs a third of them; ours
-NEXT, BESIDE = 4, 14.0  # from a place where somebody stands one can walk to so many others, if they are so near (metres); ours
+BESIDE = 14.0  # metres: from where he comes to an area the enemies can walk to places that are so near; ours
 MISSED = -1.0
 SPECIAL = 1, 2, 3, 4, 5  # MutatorPlaySkillScoreData: in the air, precise, with a signature ability, unscathed, with the Super
 AIRBORNE, PRECISE, SIGNATURE, UNSCATHED, SUPER = SPECIAL
@@ -128,23 +128,11 @@ def groups(area, boss=False):
 
 @functools.lru_cache(None)
 def lanes(area):
-    """Where the enemies of an area can walk, as far as its level scripts tell it: [(from, to)]. Between the points of a path, and from each
-    place where somebody stands to the nearest ones. There can be a wall in between: the client lets them through."""
-    spots, found = [], []
-    for name in (WAVES + area, f"{WAVES}{area}_boss"):
-        for thing in script(name).values():
-            if thing["Type"] == "MonsterAIPath":
-                way = [node["Property"]["node"] for node in thing["Property"].get("nodeList") or ()]
-                found += zip(way, way[1:])
-                spots += way
-            elif thing["Type"] in ("BatchSpawn", "Monster") and missions.place(thing):
-                spots.append(missions.place(thing))
-    spots = list({tuple(round(v) for v in spot): spot for spot in spots}.values())
-    for spot in spots:
-        others = sorted((math.dist(spot, other), other) for other in spots
-                        if other is not spot and abs(other[1] - spot[1]) < 0.8 * math.dist(spot, other))
-        found += [(spot, other) for away, other in others[:NEXT] if away < BESIDE]
-    return found
+    """Where the enemies of an area can walk."""
+    things = [thing for name in (WAVES + area, f"{WAVES}{area}_boss") for thing in script(name).values()]
+    return ground.lanes([missions.place(thing) for thing in things if thing["Type"] in ("BatchSpawn", "Monster") and missions.place(thing)],
+                        [[node["Property"]["node"] for node in thing["Property"].get("nodeList") or ()] for thing in things
+                         if thing["Type"] == "MonsterAIPath"])
 
 
 def bosses(area):
@@ -190,6 +178,8 @@ def offers(chosen):
 
 class Prey:
     """The run of a session's player."""
+    box = BOX
+
     def __init__(self, session):
         self.session = session
         self.leave()
@@ -353,26 +343,18 @@ class Prey:
         self.running, self.waves = False, []
         self.calm()
         for enemy in self.session.enemies.alive():
-            self.vanish(enemy)
+            self.session.enemies.vanish(enemy)
         self.session.log(f"prey: round {self.round}: {self.score} of {self.most}")
         self.tell(roundEndTime=time.time())
         yield 3.0
 
-    def vanish(self, enemy):
-        """An enemy dies with the end of the round. That is nobody's kill."""
-        session = self.session
-        session.monsters[enemy.eid] = 0.0
-        session.set_props(enemy.eid, {"hp": 0.0})
-        session.entity_call("State.Handle", combat.STATE_DIE, {"type": 0, "dir": 0, "zone": "", "elementType": 0}, eid=enemy.eid)
-        asyncio.get_running_loop().call_later(6, session.remove_entity, enemy.eid)
-
     def prepare(self, area, boss):
         """Who comes in this round: one race in one style, in both places of the area in turn, again and again."""
-        ground, found = self.session.enemies.ground, groups(area, boss)
+        found = groups(area, boss)
         if area not in self.taught:
             self.taught.add(area)
             for a, b in [*lanes(area), *((self.session.back[0], a) for a, _ in lanes(area) if math.dist(a, self.session.back[0]) < BESIDE)]:
-                ground.learn(a, b, 1)
+                self.session.enemies.ground.learn(a, b, 1)
         kinds = list(found)
         race, style = random.choices(kinds, [STYLES[style] for _, style in kinds])[0]
         places = list(found[race, style].values())
@@ -384,8 +366,7 @@ class Prey:
         self.session.log(f"prey: {area}, {race} {list(STYLES).index(style)}, {len(self.waves)} groups")
 
     def reinforce(self):
-        alive = self.session.enemies.alive()
-        number = len(alive)
+        number = len(self.session.enemies.alive())
         while number < CROWD:
             if not self.waves:
                 if number > LEFT:
@@ -395,11 +376,7 @@ class Prey:
             for prefab, place, turned in missions.stand(prefabs, spot, yaw):
                 self.come(prefab, place, turned)
             number += len(prefabs)
-        for enemy in alive:  # they do not stay where they were put, and those that do not see him look for him
-            enemy.home = list(self.session.position)
-            if not enemy.way and not enemy.in_sight and not enemy.strike and random.random() < 0.1:
-                if way := self.session.enemies.ground.way(enemy.pos, self.session.position):
-                    self.session.enemies.walk(enemy, way)
+        self.session.enemies.hunt()
 
     def come(self, prefab, place, turned):
         for enemy in self.session.enemies.come("prey", [prefab], place, math.radians(turned), None, {}).members:

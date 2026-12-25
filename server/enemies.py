@@ -11,6 +11,7 @@ The server decides what an enemy does and tells the client:
 - it looks at the player: the properties targetID and faceType. The upper body follows by itself, at most
   90 degrees; the legs follow yawAngle.
 The client tells the server what an enemy can see (Perception.UpdateCandidateDataPacked)."""
+import asyncio
 import collections
 import functools
 import json
@@ -25,6 +26,7 @@ import combat
 import gate
 import ground
 import haven
+import legacy
 import missions
 import nine
 import prey
@@ -192,7 +194,8 @@ class Enemies:
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])}),
                 # those of the quests that say which enemy stands at a certain spot
                 *(script for script, things in combat.table("Ets2Data/PyNeedEtsData").items()
-                  if any(thing["entityType"] == "Monster" for thing in things.values())), *missions.scripts(), *nine.scripts(), *prey.scripts()]),
+                  if any(thing["entityType"] == "Monster" for thing in things.values())), *missions.scripts(), *nine.scripts(), *prey.scripts(),
+                *legacy.scripts()]),
                 *(quests[at:at + 10] for at in range(0, len(quests), 10)), CONVERSATIONS]
 
     def load_level(self, now):
@@ -485,6 +488,22 @@ class Enemies:
                 then = math.dist(to, player)
                 places.append((max(least - then, then - most, 0.0) + random.random(), to))
         return ([min(places)[1]], WALK) if places else None
+
+    def vanish(self, enemy):
+        """An enemy dies because something is over. That is nobody's kill."""
+        session = self.session
+        session.monsters[enemy.eid] = 0.0
+        session.set_props(enemy.eid, {"hp": 0.0})
+        session.entity_call("State.Handle", combat.STATE_DIE, {"type": 0, "dir": 0, "zone": "", "elementType": 0}, eid=enemy.eid)
+        asyncio.get_running_loop().call_later(6, session.remove_entity, enemy.eid)
+
+    def hunt(self):
+        """In some activities they do not stay where they were put, and those that do not see him look for him. Twice a second."""
+        for enemy in self.alive():
+            enemy.home = list(self.session.position)
+            if not enemy.way and not enemy.in_sight and not enemy.strike and not enemy.led and random.random() < 0.1:
+                if way := self.ground.way(enemy.pos, self.session.position):
+                    self.walk(enemy, way)
 
     def crowded(self, enemy, group, to):
         """Whether another one stands there, or is on its way there."""

@@ -786,7 +786,9 @@ class Prologue:
                 grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
                 for hit in hits_in(data):
                     monster = hit[KEY_TARGET_ID].encode()
-                    if self.beginner:  # there the sword and the fist are a strike
+                    if self.legacy.hit(monster, data.get(KEY_ID) in self.abilities.spells):
+                        pass
+                    elif self.beginner:  # there the sword and the fist are a strike
                         if data.get(KEY_ID) not in self.abilities.spells:
                             self.shoot(monster, hit, grenade)
                     else:
@@ -850,6 +852,7 @@ class Prologue:
                 self.strikes.kills += 1
                 self.nine.gifts.killed(monster, enemy, weak, how)
                 self.prey.killed(enemy, weak, how)
+                self.legacy.killed(enemy)
                 self.race.killed()
                 self.rewards.leave(enemy.prefab_id, self.places[monster])
             if enemy and enemy.bursts:
