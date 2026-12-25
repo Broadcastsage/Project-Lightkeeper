@@ -7,7 +7,7 @@
 #   2. The client loads the level scripts (where the enemies stand, what is in a strike, the football), the skills of the enemies,
 #      the scripts of the quests and the names of their conversations only when it needs them. With the tables of step 1 the
 #      emulator can make it load them all: start both again, the emulator with DRGATE_LEVELS=1, stand in Haven until it says that
-#      the client has loaded everything (two to three minutes), and run this once more (about eight minutes).
+#      the client has loaded everything (about three minutes), and run this once more (about eight minutes).
 #
 # It says at the end what is still missing. The files are the game's own data: they stay in runtime/ and are never
 # committed.

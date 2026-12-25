@@ -74,7 +74,7 @@ Haven is empty, and there are no enemies. `tools/gamedata.py` takes them from th
 
 1. Start both as above, log in, and when you stand in Haven: `python -I tools\gamedata.py`
 2. Close both. Start the emulator with `$env:DRGATE_LEVELS = "1"` set in its terminal, and the game. Stand in Haven until
-   the emulator says that the client has loaded everything (one to two minutes), and run `python -I tools\gamedata.py`
+   the emulator says that the client has loaded everything (about three minutes), and run `python -I tools\gamedata.py`
    again: now it also gets the places and the skills of the enemies.
 3. Close both. From now on start them as always (`$env:DRGATE_LEVELS = ""` in that terminal).
 
