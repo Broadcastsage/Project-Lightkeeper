@@ -25,6 +25,7 @@ import missions
 import prey
 import prologue
 import rewards
+import trove
 
 JUMPS, WALKS = 3, 4  # UConst.BornInfo: an enemy goes to an edge and jumps down, or walks through a door
 OPEN, SHUT = 1, 0  # Status_state of an EffectDoor
@@ -277,7 +278,7 @@ def disarm(session, number, own):
 
 
 # Activities with a course of their own: what the session calls them
-GAMES = {"prey": prey, "legacy": legacy, "bulwark": bulwark, "leviathan": leviathan}
+GAMES = {"prey": prey, "legacy": legacy, "bulwark": bulwark, "leviathan": leviathan, "trove": trove}
 
 
 def rules(gameplay):
@@ -611,7 +612,7 @@ class Strikes:
             exitSpaceNo=HAVEN, matchData={"gameplayID": gameplay, "avatarData": {me: {
                 "id": me, "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "roleID": self.session.characters.role, "camp": 2,
                 "teamNo": 1, "team_level": avatar.get("teamLevel", 1), "chapter_level": 1, "plaqueID": 0, "curTitle": 0, "curRankTitle": {},
-                "guildBrief": ""}}})
+                "guildBrief": "", **(trove.loading() if game(gameplay) == "trove" else {})}}})
 
     def exit(self):
         """The player goes back to Haven."""
@@ -716,8 +717,9 @@ class Strikes:
     def player(self, **more):
         """What the client shows of a player in the state of the strike and in its result."""
         avatar = self.session.avatar
-        return {"uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "roleID": self.session.characters.role, "camp": 2,
-                "guildId": "", "guildBriefName": "", "score": float(self.kills), "killNum": self.kills, "deadNum": self.deaths,
+        return {"uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "roleID": self.session.characters.role,
+                "camp": trove.CAMP if self.game is self.session.trove else 2, "guildId": "", "guildBriefName": "",
+                "score": float(self.kills), "killNum": self.kills, "deadNum": self.deaths,
                 "assistNum": 0, "plaqueID": 0, "talentNum": 1, "roleDressID": 0, "stickersData": {}, "skinColor": {},
                 "reliquaryDressID": 0, **more}
 
@@ -788,7 +790,7 @@ class Strikes:
         return {"isSucceed": won, "mvp": session.avatar_id.decode(), "gameplayID": self.gameplay, "logicEndTime": time.time(),
                 "totalTime": seconds, "leaveTime": LEAVE, "delayResultUI": wait, "hightRewrad": self.better, "taskFlag": False,
                 "recordResultData": {int(kind) if kind.isdigit() else kind: n for kind, n in best.items()},
-                "avatarInfo": {session.avatar_id.decode(): {**counts, **player}}}
+                "avatarInfo": {session.avatar_id.decode(): {**counts, **player}}, **(self.game.more() if self.game is session.trove else {})}
 
     def treasure(self):
         """The chest is where the level script has one, or beside the player if that is somewhere else. Without one he gets what would be
