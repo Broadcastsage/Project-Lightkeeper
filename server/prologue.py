@@ -823,6 +823,8 @@ class Prologue:
             self.strikes.dealt(enemy, min(hp, amount))
             if not self.beginner:
                 self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)
+                if hp <= amount:
+                    self.season.happened("KillMonster")
         hp = self.monsters[monster] = max(0.0, hp - amount)
         self.set_props(monster, {"hp": hp})
         info = {KEY_HIT_POS: hit.get(KEY_HIT_POS), KEY_HIT_WEAK: weak, KEY_HIT_RATIO: 1.0, KEY_SOURCE_TYPE: 1,

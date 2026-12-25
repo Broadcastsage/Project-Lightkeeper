@@ -31,7 +31,7 @@ TABLES = {  # what the emulator has them for
     'strikes and missions': 'ActivityRuleData GameplayRewardData DungeonMonstersData TimelineMovieData',
     'bounties': 'BountyTypeData BountyTaskData BountyCondStringData BountyWeekRewardData BountySeasonRewardData',
     'the season': 'SeasonData SeasonQuestDataS4 SeasonQuestRewardDataS4 SeasonPhaseDataS4 SeasonLevelDataS4 SeasonCasualGamepalyData '
-                  'SeasonCasualRewardData',
+                  'SeasonCasualRewardData BattlePassSeasonData BattlePassRewardData BattlePassTaskData',
     'fishing': 'ClanFishData ClanFishRodData ClanFishBaitData ClanFishSkillData ClanFishLevelData ClanFishProgressData '
                'UnlockConditionData',
     'the Sparrow and the races': 'VehicleParams DressData SparrowRaceData',
