@@ -195,6 +195,7 @@ class Handbook:
                 self.session.set_attr(me, ["HandBook_listenTargets", target], None)
                 self.session.list_append(me, "HandBook_targetRewardData", target)
         self.session.conditions.check()
+        self.session.season.check()
 
     def claim(self, *wishes):
         """The rewards of these targets."""
@@ -231,6 +232,7 @@ class Handbook:
         got = self.session.avatar.setdefault("received", {})
         got[reward] = got.get(reward, 0) + 1
         gate.DB.save()
+        self.session.season.happened("ReceiveReward", rewardNo=reward)
         self.check()
 
     def learn(self, number):
