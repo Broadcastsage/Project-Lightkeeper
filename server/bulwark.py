@@ -11,6 +11,7 @@ import math
 import random
 import time
 
+import archive
 import combat
 import enemies
 import missions
@@ -20,7 +21,6 @@ from towers import Fight, Foe, Tower
 TYPE = 37  # ActivityRuleData.gameplayType
 ENTITY = "TowerDefenseDataEntity"
 STAGES = *range(3500101, 3500110), 3500110  # for one player: nine, one after the other, and the endless one
-FIRST = (201, 202, 203)  # groups of towers that everybody has (TowerExternalData.isInitial)
 PATH, PLACE = "TowerDefenseBatchSpawn", "TowerCreator"
 PREPARE = 45.0, 30.0  # seconds to build before the first round, and before the others; ours
 GOLD = 50  # for an enemy, times its goldWeight; ours
@@ -137,7 +137,7 @@ class Bulwark:
 
     def offered(self):
         """The towers that he can build."""
-        return [table("TowerExternalData")[str(group)]["refIDs"][0] for group in FIRST]
+        return [table("TowerExternalData")[group]["refIDs"][star - 1] for group, star in self.session.archive.state()["stars"].items()]
 
     def tell(self, **props):
         self.session.set_props(self.data, props)
@@ -183,6 +183,7 @@ class Bulwark:
                     self.end(number - 1)
                     return
                 yield 0.2
+            session.archive.round(self.gameplay, number)
         session.log(f"bulwark: won, {self.health} left")
         self.over()
         yield 1.0
@@ -190,7 +191,9 @@ class Bulwark:
 
     def end(self, rounds, won=False):
         """The base is lost, or all rounds are over. The endless stage gives its reward again for every few rounds."""
-        times = rounds // GRANTS if rule(self.gameplay).get("endLess") else int(won)
+        endless = rule(self.gameplay).get("endLess")
+        times = rounds // GRANTS if endless else int(won)
+        self.session.archive.learn(archive.FINISHED * times)
         if not times:
             self.session.strikes.lost()
             return

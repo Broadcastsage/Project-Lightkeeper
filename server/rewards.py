@@ -21,6 +21,7 @@ import math
 import random
 import time
 
+import archive
 import artifacts
 import combat
 import gate
@@ -272,7 +273,8 @@ def make_up(had, cost):
 def fits(item):
     """Whether there is a place for this item (Rewards.give)."""
     cls, bag, _ = items().get(item, (None, None, 0))
-    return bool(cls in (*WALLET, *WARDROBE, *DUEL, ORNAMENT, TEAM_XP, TRAINING, SEASON_XP, PASS_XP, ROD) or bag in BAGS or bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
+    return bool(cls in (*WALLET, *WARDROBE, *DUEL, *archive.CLASSES, ORNAMENT, TEAM_XP, TRAINING, SEASON_XP, PASS_XP, ROD) or bag in BAGS or
+                bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
 
 
 def numbers(d):
@@ -417,6 +419,9 @@ class Rewards:
                 elif cls == ROD:
                     for _ in range(number):
                         session.fishing.add_rod(item)
+                    shown[BAG_OTHER][item] += number
+                elif cls in archive.CLASSES:
+                    session.archive.receive(item, number)
                     shown[BAG_OTHER][item] += number
                 elif cls in WALLET or bag in BAGS:
                     shown[BAG_OTHER][item] += self.add(cls, bag, item, number, most)
