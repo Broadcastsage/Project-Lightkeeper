@@ -19,6 +19,7 @@ import cordon
 import enemies
 import gate
 import missions
+import prey
 import prologue
 import rewards
 
@@ -239,6 +240,8 @@ def rules(gameplay):
 
 def course(gameplay):
     """The dungeon of an activity, when we know what happens there: it is written down (COURSES), or missions.py works it out."""
+    if place := prey.dungeon(gameplay):
+        return place
     places = [cordon.dungeon(gameplay)] if rules(gameplay).get("gameplayType") == cordon.TYPE else rules(gameplay).get("dungeonList") or []
     return next((dungeon for dungeon in places if dungeon in COURSES or dungeon in missions.dungeons(missions.TEAMS)), None)
 
@@ -430,6 +433,10 @@ class Strikes:
         return rules(self.gameplay).get("gameplayType") == LEGENDARY
 
     @property
+    def prey(self):
+        return prey.dungeon(self.gameplay) is not None
+
+    @property
     def cordon(self):
         return rules(self.gameplay).get("gameplayType") == cordon.TYPE
 
@@ -482,6 +489,8 @@ class Strikes:
         """Whether an activity can be played: we know the course of its dungeon, and have the level script."""
         dungeon = course(gameplay)
         try:
+            if prey.dungeon(gameplay):
+                return True
             return bool(dungeon and (level(COURSES[dungeon]["script"]) if dungeon in COURSES else missions.plan(dungeon)))
         except OSError:
             self.session.log(f"strike {dungeon}: its level script is missing in runtime/levels (tools/gamedata.py makes it)")
@@ -540,6 +549,8 @@ class Strikes:
         if dungeon in COURSES:
             stage, start = level(COURSES[dungeon]["script"]), COURSES[dungeon]["start"]
             place = stage.position(start), math.radians(stage.rotation(start)[1])
+        elif prey.dungeon(gameplay):
+            place = prey.start(dungeon)
         self.gameplay, avatar, me = gameplay, self.session.avatar, self.session.avatar_id.decode()
         self.session.set_props(self.session.avatar_id, {"Dungeon_dgNo": dungeon})
         self.session.enter_dungeon(
@@ -587,12 +598,12 @@ class Strikes:
         self.course, now = COURSES.get(self.session.dungeon), time.time()
         self.level = level(self.course["script"] if self.course else missions.names(self.session.dungeon)[0])
         self.revives = REVIVES
-        kind = "DungeonLegendaryCampaignDataEntity" if self.legendary else "DungeonStrikeDataEntity"
+        kind = "DungeonLegendaryCampaignDataEntity" if self.legendary else prey.ENTITY if self.prey else "DungeonStrikeDataEntity"
         self.data = self.session.create_in_space(kind, {
             "createTime": now, "gameplayID": self.gameplay, "dungeonNo": self.session.dungeon, "gameTime": -1.0,
             "spaceid": self.session.space_id, "modelVisibleDict": {0: {}}, "avatarInfo": {self.session.avatar_id.decode(): self.player()},
             **({"initReviveTime": REVIVES, "reviveTime": REVIVES} if self.legendary else {}),
-            **(self.session.cordon.run() if self.cordon else {})}, self.session.position)
+            **(self.session.cordon.run() if self.cordon else {}), **(self.session.prey.run() if self.prey else {})}, self.session.position)
         self.session.set_props(self.data, {"startTime": now, "endTime": now + 1e6, "playerAvatarCnt": 1, "isDungeonStart": 1})
         self.started = now
         self.since = time.monotonic()
@@ -619,7 +630,10 @@ class Strikes:
         if self.cordon:
             self.started = time.time()
             self.session.cordon.begin()
-        if self.course:
+        if self.prey:
+            self.session.teleport(*prey.start(self.session.dungeon))
+            self.session.prey.begin(self.data)
+        elif self.course:
             start = self.course["start"]
             self.session.teleport(self.level.position(start), math.radians(self.level.rotation(start)[1]))
             self.next()
@@ -725,7 +739,7 @@ class Strikes:
         """The chest is where the level script has one, or beside the player if that is somewhere else. Without one he gets what would be
         in it at once."""
         session, player = self.session, self.session.avatar_id
-        boxes = [name for name in self.level.keys if self.level[name]["Type"] == missions.CHEST]
+        boxes = [name for name in self.level.keys if self.level[name]["Type"] == missions.CHEST and (not self.prey or name == prey.BOX)]
         self.box = min(boxes, key=lambda name: math.dist(self.level.position(name), session.position), default=None)
         if self.box is None:
             self.hand_out()

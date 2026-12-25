@@ -53,6 +53,7 @@ import missions
 import nine
 import mpack
 import platforms
+import prey
 import prologue
 import quests
 import races
@@ -273,7 +274,7 @@ def now_ms():
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
-                  sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers):
+                  sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -313,6 +314,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.commander = commander.Commander(self)
         self.highs = highs.Highs(self)
         self.nine = nine.Nine(self)
+        self.prey = prey.Prey(self)
         self.strikes = strikes.Strikes(self)
         self.race = races.Race(self)
         self.football = football.Football(self)
@@ -679,6 +681,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.begin_mission(self.dungeon)
         self.enemies.leave()
         self.strikes.leave()
+        self.prey.leave()
         self.race.leave()
         self.football.leave()
         self.haven.leave()
@@ -1156,6 +1159,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """A number, a text or a map more in a list property. Its listeners run only for a change like this one, not when it is replaced."""
         self.set_attr(eid, [name, 0], value, LIST_APPEND + (4 if isinstance(value, dict) else 2 if isinstance(value, str) else 0))
 
+    def list_put(self, eid, name, index, value):
+        """Another number in the place of one in a list property."""
+        self.set_attr(eid, [name, index], value, LIST_PUT)
+
     def list_pop(self, eid, name, index):
         self.set_attr(eid, [name, index], index, LIST_POP)
 
@@ -1228,7 +1235,7 @@ PROP_LIST, PROP_DICT = 44, 45  # PropItem.oper values the client converts to lis
 PROP_INT, PROP_FLOAT, PROP_STR, PROP_ALIST, PROP_AMAP, PROP_DELETE, PROP_CLEAR = 6, 7, 8, 9, 10, 4, 3
 # The same for a list property (switch at libGame.so+0x3012ff6, table +0x1870704): 12 empties it, 14-18 insert an element
 # (int, float, str, list, map), 20-24 append one, 25 takes one out, 26 extends it, 27 assigns it, 29-33 replace an element.
-LIST_APPEND, LIST_POP = 20, 25
+LIST_APPEND, LIST_POP, LIST_PUT = 20, 25, 29
 
 
 def prop_read(b):
@@ -1599,6 +1606,7 @@ class GateUdp(asyncio.DatagramProtocol):
                 try:
                     s.enemies.tick()
                     s.strikes.tick(time.monotonic())
+                    s.prey.tick(time.monotonic())
                     s.nine.tick(time.monotonic())
                     s.season.tick(time.monotonic())
                     s.race.tick(time.monotonic())

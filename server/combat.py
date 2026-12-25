@@ -425,7 +425,7 @@ class Combat:
 
     def heal(self, amount):
         amount *= 1 + self.bonuses[artifacts.HEALING]
-        if amount and not self.dead and self.life["hp"] < self.full["hp"]:
+        if amount and not self.dead and time.monotonic() > self.session.prey.sick and self.life["hp"] < self.full["hp"]:
             self.session.strikes.counts[HEALED] += min(amount, self.full["hp"] - self.life["hp"])
             self.show(hp=min(self.full["hp"], self.life["hp"] + amount))
 
@@ -439,7 +439,9 @@ class Combat:
         now = time.monotonic()
         if self.dead or now < self.hurt:
             return
-        harder = self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder if enemy else 1.0
+        harder = 1.0
+        if enemy:
+            harder = self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy)
         self.hurt, damage = now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * harder
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
@@ -479,7 +481,7 @@ class Combat:
         pace = {"hp": 1 + self.bonuses[artifacts.RECOVERY], "shield": 1.0}
         more = {name: min(self.full[name], self.life[name] + self.recovery[name] * pace[name] * 0.1)
                 for name, after in (("hp", HEALTH_AFTER), ("shield", SHIELD_AFTER * self.session.nine.gifts.rested))
-                if self.life[name] < self.full[name] and now - self.hurt > after}
+                if self.life[name] < self.full[name] and now - self.hurt > after and (name != "hp" or now > self.session.prey.sick)}
         if more:
             self.show(**more)
 
