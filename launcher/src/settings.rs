@@ -33,6 +33,8 @@ pub struct Settings {
     pub width: u32,
     pub height: u32,
     pub fullscreen: bool,
+    /// The size at which the game draws in full screen; None for that of the monitor
+    pub full_size: Option<(u32, u32)>,
     /// The game's touch controls instead of its own mouse and keyboard controls
     pub touch: bool,
     /// The name of the save; empty for the main one
@@ -49,12 +51,19 @@ impl Default for Settings {
             width: 1280,
             height: 720,
             fullscreen: false,
+            full_size: None,
             touch: false,
             save: String::new(),
             upscale: String::new(),
             language: String::new(),
         }
     }
+}
+
+/// WIDTHxHEIGHT, within the limits of `drloader --draw-size`
+fn size(text: &str) -> Option<(u32, u32)> {
+    let (w, h) = text.split_once('x')?;
+    Some((w.parse().ok()?, h.parse().ok()?)).filter(|(w, h)| (320..=7680).contains(w) && (200..=4320).contains(h))
 }
 
 impl Settings {
@@ -65,11 +74,11 @@ impl Settings {
             let value = value.trim();
             match name.trim() {
                 "size" => {
-                    let size = value.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
-                    if let Some((w @ 320..=16384, h @ 200..=16384)) = size {
-                        (s.width, s.height) = (w, h);
+                    if let Some(size) = size(value) {
+                        (s.width, s.height) = size;
                     }
                 }
+                "full_size" => s.full_size = size(value),
                 "fullscreen" => s.fullscreen = value == "yes",
                 "controls" => s.touch = value == "touch",
                 "save" => s.save = value.into(),
@@ -83,10 +92,11 @@ impl Settings {
 
     fn text(&self) -> String {
         format!(
-            "size={}x{}\nfullscreen={}\ncontrols={}\nsave={}\nupscale={}\nlanguage={}\n",
+            "size={}x{}\nfullscreen={}\nfull_size={}\ncontrols={}\nsave={}\nupscale={}\nlanguage={}\n",
             self.width,
             self.height,
             if self.fullscreen { "yes" } else { "no" },
+            self.full_size.map(|(w, h)| format!("{w}x{h}")).unwrap_or_default(),
             if self.touch { "touch" } else { "mouse" },
             self.save,
             self.upscale,
@@ -115,14 +125,30 @@ impl Settings {
 
     /// The options for drloader. Those of the command line win: a size there also means a window.
     /// `upscalers`: the modes that the loader knows. With another one it would refuse to start.
-    pub fn game_options(&self, given: &[String], touch_given: bool, upscalers: &[String]) -> Vec<String> {
+    /// `draw_size`: the size of the monitor, if the loader can draw at another size than that of the window.
+    pub fn game_options(
+        &self,
+        given: &[String],
+        touch_given: bool,
+        upscalers: &[String],
+        draw_size: Option<(u32, u32)>,
+    ) -> Vec<String> {
         let has = |names: &[&str]| given.iter().any(|a| names.contains(&a.as_str()));
         let mut list: Vec<String> = Vec::new();
         if !has(&["--width", "--height", "--fullscreen"]) {
-            if self.fullscreen {
-                list.push("--fullscreen".into()); // always the size of the monitor
+            let (w, h) = (self.width, self.height);
+            let draw = if self.fullscreen {
+                list.push("--fullscreen".into()); // the window has the size of the monitor
+                self.full_size.filter(|size| draw_size.is_some_and(|monitor| monitor != *size))
             } else {
-                list.extend(["--width".into(), self.width.to_string(), "--height".into(), self.height.to_string()]);
+                // The loader makes the window for it as large as fits
+                draw_size.filter(|monitor| w >= monitor.0 || h >= monitor.1).map(|_| (w, h))
+            };
+            if has(&["--draw-size"]) {
+            } else if let Some((w, h)) = draw {
+                list.extend(["--draw-size".into(), format!("{w}x{h}")]);
+            } else if !self.fullscreen {
+                list.extend(["--width".into(), w.to_string(), "--height".into(), h.to_string()]);
             }
         }
         if !touch_given && !has(&["--mouse", "--touch-keys"]) {
@@ -146,6 +172,7 @@ mod tests {
             width: 1920,
             height: 1080,
             fullscreen: true,
+            full_size: Some((3840, 2160)),
             touch: true,
             save: "Año 2 = x".into(),
             upscale: "a".into(),
@@ -157,7 +184,7 @@ mod tests {
     #[test]
     fn nonsense_is_left_out() {
         for text in
-            ["", "size=", "size=x", "size=0x0", "size=99999x1", "size=-1x5\nhello\n=\n", "fullscreen=\u{0}", "language=xx"]
+            ["", "size=", "size=x", "size=0x0", "size=99999x1", "size=-1x5\nhello\n=\n", "fullscreen=\u{0}", "language=xx", "full_size=4K"]
         {
             assert_eq!(Settings::parse(text), Settings::default(), "{text:?}");
         }
@@ -174,7 +201,7 @@ mod tests {
     #[test]
     fn the_command_line_wins() {
         let list = |s: &Settings, given: &[&str], touch| {
-            s.game_options(&given.iter().map(|a| a.to_string()).collect::<Vec<_>>(), touch, &["fsr3-quality".into()])
+            s.game_options(&given.iter().map(|a| a.to_string()).collect::<Vec<_>>(), touch, &["fsr3-quality".into()], None)
         };
         let s = Settings::default();
         assert_eq!(list(&s, &[], false), ["--width", "1280", "--height", "720", "--mouse"]);
@@ -184,6 +211,26 @@ mod tests {
         assert_eq!(list(&s, &["--width", "800"], true), ["--width", "800"]);
         let s = Settings { upscale: "fsr3-quality".into(), ..Settings::default() };
         assert_eq!(list(&s, &["--fullscreen"], true), ["--upscale", "fsr3-quality", "--fullscreen"]);
-        assert!(!s.game_options(&[], false, &["fsr1-quality".into()]).contains(&"--upscale".into()));
+        assert!(!s.game_options(&[], false, &["fsr1-quality".into()], None).contains(&"--upscale".into()));
+    }
+
+    #[test]
+    fn the_game_can_draw_more_than_the_monitor_has() {
+        let list = |s: &Settings, given: &[&str], monitor| {
+            s.game_options(&given.iter().map(|a| a.to_string()).collect::<Vec<_>>(), true, &[], monitor)
+        };
+        let monitor = Some((1920, 1080));
+        let s = Settings { fullscreen: true, full_size: Some((3840, 2160)), ..Settings::default() };
+        assert_eq!(list(&s, &[], monitor), ["--fullscreen", "--draw-size", "3840x2160"]);
+        assert_eq!(list(&s, &[], Some((3840, 2160))), ["--fullscreen"]);
+        assert_eq!(list(&s, &[], None), ["--fullscreen"]); // an older loader would refuse to start
+        assert_eq!(list(&s, &["--draw-size", "640x360"], monitor), ["--fullscreen", "--draw-size", "640x360"]);
+        // The size of the window is another setting
+        let s = Settings { fullscreen: false, ..s };
+        assert_eq!(list(&s, &[], monitor), ["--width", "1280", "--height", "720"]);
+        let s = Settings { width: 2560, height: 1440, ..s };
+        assert_eq!(list(&s, &[], monitor), ["--draw-size", "2560x1440"]);
+        assert_eq!(list(&s, &[], None), ["--width", "2560", "--height", "1440"]);
+        assert_eq!(list(&s, &["--draw-size", "640x360"], monitor), ["--draw-size", "640x360"]);
     }
 }
