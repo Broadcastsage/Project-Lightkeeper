@@ -21,7 +21,7 @@ is `Deploy` (`DeployComponent`, `DispatchMainUI`); the page is behind the button
 - `Deploy.FinishDeploy(number)` and `FinishAllDeploy()` take the reward, `EndDeploy(number)` calls a team back. That brings nothing, and the key
   and the strength of the characters are his again.
 - The reward is multiplied: 0.8 if the team only has three members, 1.0 if one of the two Powers is right too, 1.1 if both are. On top comes
-  `Energy_Reward_<focusFactor>` (`ConstData.FOCUS__EXTRA_REWARD`), which is always the same. The page shows it like that.
+  `Energy_Reward_<focusFactor>` (`rewards.cost`), which is always the same. The page shows it like that.
 
 Properties: `Deploy_curDeployData` `[{gameplayID, members: "h303_h308_h309", startTime, finishTime}]`, `Deploy_roleDeployCount` `{role: how often
 today}`, `Deploy_maxEnergyNum`. The page only looks at the list again when an element comes or goes (`list_append`, `list_pop`), not when the

@@ -548,7 +548,7 @@ class Nine:
             name := thing["Edit"].get("editName") or "").startswith(sign) and (state in name or mode(self.tower) != ORDER)), None)
         if key is None:
             if state == READY:
-                session.rewards.give(reward)
+                session.rewards.won(self.tower, reward)
             return
         props = {**strikes.CHEST, "gameplayRewardType": kind, "GuideUI_avatars": [session.avatar_id.decode()]} if state == READY else {
             "Status_state": strikes.OPENED if state == EMPTY else strikes.CLOSED}
@@ -570,7 +570,7 @@ class Nine:
             reward, name = self.chests.pop(eid)
             self.session.set_props(eid, {"Status_state": strikes.OPENED, "GuideUI_visible": 0})
             self.session.set_attr(self.session.avatar_id, ["Dungeon_canPickReward", name], None)
-            self.session.rewards.give(reward)
+            self.session.rewards.won(self.tower, reward, eid)
 
 
 class Handlers:

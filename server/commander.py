@@ -10,7 +10,6 @@ import rewards
 
 TIMES = 3  # how often a character can go in a day: ConstData.MAX_DEPLOY_ENERGY_NUM
 TEAM = 3
-ENERGY = "Energy_Reward_"  # and the cost
 
 
 def operation(gameplay):
@@ -102,9 +101,10 @@ class Commander:
         for team in [state["teams"].pop(number) for number in sorted(back, reverse=True)]:
             ways = combat.table("GameplayRewardData").get(str(operation(team["gameplay"])["finalGameplayID"]), {}).get("Normal", {})
             way = ways.get("default") or ways.get("choose1") or {}
-            # what an activity costs is worth something too, no matter how strong they are (ConstData.FOCUS__EXTRA_REWARD)
-            more = rewards.roll(ENERGY + str(way.get("focusFactor", 0)), self.session.avatar.get("teamLevel", 1))
-            self.session.rewards.give(way.get("rewardID"), times=team["share"], **{way.get("rewardID", ""): more})
+            # what an activity costs is worth the same, no matter how strong they are
+            energy = rewards.ENERGY + str(rewards.cost(operation(team["gameplay"])["finalGameplayID"]))
+            more = rewards.roll(energy, self.session.avatar.get("teamLevel", 1))
+            self.session.rewards.give(way.get("rewardID"), times=team["share"], **{energy: more})
         self.tell(gone=back)
 
     def end(self, number):

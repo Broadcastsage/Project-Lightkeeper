@@ -103,6 +103,18 @@ The chest holds `GameplayRewardData[activity].Normal`: `first_replace` at the fi
 `Gameplay_activityState` 0 the player can start the strike again from there. `Dungeon.OnPlayerExitDungeon` is the way out,
 `Gameplay_finishGameplays` counts.
 
+On top come XP and Glimmer for the Energy that an activity costs: `Energy_Reward_<focusFactor>` (`GameplayRewardData`, `RewardDetail`). The
+character gets that much proficiency too. A recording of a strike shows how it goes (`rewards.Rewards.won`):
+
+- `Role_roleData[role].proficiency` and `proficiencyLevel` (`RoleProficiencyData`), and `Dungeon.GameplayAddProficiency(50, 20)` for the page
+  with the character in the results. What the 20 were for is not known; we send 0.
+- `Item.OnReceiveBoxItems(chest, {reward: {type: ...}, "Energy_Reward_50": {type: ...}})`, which the client confirms with
+  `Item.EnsureReceiveBoxItems(chest)`.
+- `Dungeon_rewardInfo` `{"Strike_Normal": {itemDict, equipData: {weapon: level}, moduleData}, "Focus_reward": {...}}` and
+  `Dungeon_rewardDone` 1: the page with the rewards. They are empty again when he leaves.
+
+The Energy itself is not taken: we have none. A bounty gives proficiency too, 10 for a high-value one and 3 for a common one, as in the recordings.
+
 ## Not there yet
 
 - Other players and bots. The live server filled up with bots after 14 seconds.

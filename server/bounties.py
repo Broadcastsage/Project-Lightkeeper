@@ -18,6 +18,7 @@ import gate
 import rewards
 
 HIGH, COMMON = 1, 2  # the kinds: high-value ones, and common ones
+PRACTICE = {str(HIGH): 10, str(COMMON): 3}  # proficiency for who he is, as in the recordings
 # The groups they are taken from: one for each high-value bounty of a day (the next one if there is nothing left in the first), and
 # all of the common ones together
 PICKED = {HIGH: (("101",), ("102",), ("201",), ("202", "999")), COMMON: (("9997", "9998", "9999"),)}
@@ -296,6 +297,7 @@ class Bounties:
         self.tell()
         self.session.rewards.give(table("TypeData")[key[0]]["rewardID"])
         self.session.handbook.receive(table("TypeData")[key[0]]["rewardID"])
+        self.session.characters.practise(PRACTICE.get(key[0], 0))
 
     def learn(self, number):
         """More reputation: an item of a reward (rewards.py)."""

@@ -555,6 +555,7 @@ class Strikes:
         self.session.combat.wake()
         self.session.entity_call("Dungeon.LeaveDungeon", self.session.dungeon, eid=self.session.avatar_id)
         self.session.set_props(self.session.avatar_id, {"Dungeon_dgNo": 0})
+        self.session.rewards.left()
         self.session.enter_space(HAVEN, gate.SPAWN, 0.0, out=legendary)
 
     @property
@@ -720,7 +721,7 @@ class Strikes:
         boxes = [name for name in self.level.keys if self.level[name]["Type"] == missions.CHEST]
         self.box = min(boxes, key=lambda name: math.dist(self.level.position(name), session.position), default=None)
         if self.box is None:
-            session.rewards.give(self.found)
+            session.rewards.won(self.gameplay, self.found)
             return
         x, y, z = session.position
         beside = None if math.dist(self.level.position(self.box), session.position) < FAR else (
@@ -912,7 +913,7 @@ class Strikes:
         elif name and name == self.box:
             self.session.set_props(eid, {"Status_state": OPENED, "GuideUI_visible": 0})
             self.session.set_attr(self.session.avatar_id, ["Dungeon_canPickReward", self.chest], None)
-            self.session.rewards.give(self.found)
+            self.session.rewards.won(self.gameplay, self.found, eid)
             self.things.pop(name)
         return name is not None
 
