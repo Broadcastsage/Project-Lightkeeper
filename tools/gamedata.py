@@ -47,7 +47,7 @@ TABLES = {  # what the emulator has them for
                  'ArtifactS5SuitData',
     "Morgran's Prey": 'MutatorDungeonConfData MutatorsData MutatorMonsterScoreData MutatorPlaySkillScoreData MonsterRank',
     'Bulwark Ops': 'TowerDefDungeonConfData TowerDefWaveConfigData TowerDefMonsterWaveData TowerDefMonsterConfigData TowerDefensePerkData '
-                   'TowerDefensePerkGroupData TowerExternalData TowerInternalData TowerBulletData',
+                   'TowerDefensePerkGroupData TowerExternalData TowerInternalData TowerBulletData TowerShopData',
     'recordings (tools/recording.py)': 'UPropertyPath',
 }
 LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformData',  # only livetable.py finds these

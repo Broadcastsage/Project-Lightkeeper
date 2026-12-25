@@ -829,6 +829,7 @@ class Prologue:
         if enemy:
             amount *= self.nine.gifts.stronger(monster, enemy, weak, how)
             amount = self.prey.taken(monster, enemy, amount, weak, how)
+            amount = self.bulwark.taken(enemy, amount)
             self.strikes.dealt(enemy, min(hp, amount))
             if not self.beginner:
                 self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)

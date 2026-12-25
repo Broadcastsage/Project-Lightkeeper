@@ -5,7 +5,8 @@ Tables of the client: TowerDefDungeonConfData (gold, health of the base, how man
 comes in each round, and when), TowerDefMonsterConfigData (the enemies of each race), TowerDefensePerkGroupData (the race of a stage),
 TowerExternalData, TowerInternalData and TowerBulletData (the towers). The level scripts have the places for the towers and the paths.
 
-The server says whom a tower aims at, and since when. The client shows the rest by itself, but reports nothing: what a shot does is worked out here."""
+The server says whom a tower aims at, and since when. The client shows the rest by itself, but reports nothing: what a shot does is worked out
+here and in towers.py."""
 import math
 import random
 import time
@@ -13,17 +14,24 @@ import time
 import combat
 import enemies
 import missions
+import season
+from towers import Fight, Foe, Tower
 
 TYPE = 37  # ActivityRuleData.gameplayType
 ENTITY = "TowerDefenseDataEntity"
-STAGES = range(3500101, 3500110)  # for one player, one after the other
+STAGES = *range(3500101, 3500110), 3500110  # for one player: nine, one after the other, and the endless one
 FIRST = (201, 202, 203)  # groups of towers that everybody has (TowerExternalData.isInitial)
 PATH, PLACE = "TowerDefenseBatchSpawn", "TowerCreator"
 PREPARE = 45.0, 30.0  # seconds to build before the first round, and before the others; ours
 GOLD = 50  # for an enemy, times its goldWeight; ours
 AFTER = 15.0  # seconds that a round has longer than its last enemy needs to the base; ours
-HIT, BLAST = 1, 2  # what a level of a tower adds (TowerInternalData.level2): the ids of TowerAttrData
-RACE = 5  # TowerDefensePerkData.type
+SCHEDULE = "201005"  # UConst.ScheduleIDEnum.TOWERDEFENSE_CHALLENGE
+AFFIX, RACE = 2, 5  # TowerDefensePerkData.type
+AFFIXES = {2001: "invisibility", 2002: "shield", 2003: "fog", 2004: "warp"}  # its perks: the names in TowerDefMonsterHintData
+LATE, STRONGER = 15, 1.2  # after so many rounds the endless stage always has the same wave. Its enemies have so many times the health of before; ours
+GRANTS = 3  # rounds of the endless stage for one reward; from its page
+CARDS, REFRESH = 3, 200  # what the shop shows, and what other cards cost (TowerCommonData.SHOP_REFRESH_COST)
+CHIPS = range(59, 102)  # which ones of TowerShopData; there are older ones, too. Ours
 TELL = 2.0  # seconds between two messages about the damage; ours
 RUNS = 4.0  # metres a second: who is faster runs; ours
 
@@ -60,11 +68,32 @@ def tower(number):
     return table("TowerInternalData").get(str(number), {})
 
 
+def schedule():
+    """Which enemies the endless stages have now (ScheduleMultipleData, extra.scheID): TowerDefense_scheAffixID. The last one goes on, as on the
+    page of the client (ScheduleManager.GetCurTimeScheduleData)."""
+    now = time.time()
+    past = [(season.moment(row["startTime"]), row["extra"]["scheID"]) for row in table("ScheduleMultipleData").get(SCHEDULE, {}).values()]
+    return max((one for one in past if one[0] <= now), default=(0, 0))[1]
+
+
+def perks(gameplay, kind):
+    """What a stage has (GetScheduleAffix of the client): [(number, perk)] of this type."""
+    groups = table("TowerDefensePerkGroupData")
+    own = groups.get(str(schedule()), {}).get(str(gameplay)) or groups.get("0", {}).get(str(gameplay), {})
+    found = [(number, table("TowerDefensePerkData").get(str(number), {})) for number in own.get("perkList", [])]
+    return [(number, perk) for number, perk in found if perk.get("type") == kind]
+
+
 def race(gameplay, index):
     """The race that a wave means (GetCurEnvRace of the client)."""
-    perks = table("TowerDefensePerkGroupData").get("0", {}).get(str(gameplay), {}).get("perkList", [])
-    found = [perk["race"] for number in perks if (perk := table("TowerDefensePerkData").get(str(number), {})).get("type") == RACE]
+    found = [perk["race"] for _, perk in perks(gameplay, RACE)]
     return found[max(0, index - 1) % len(found)] if found else "Fallen"
+
+
+def affix(gameplay, wave):
+    """What some enemies of a wave have besides."""
+    found = [AFFIXES[number] for number, _ in perks(gameplay, AFFIX)] if wave.get("monsterAffix") else []
+    return found[max(0, wave["raceIndex"] - 1) % len(found)] if found else None
 
 
 def kind(gameplay, wave):
@@ -73,34 +102,6 @@ def kind(gameplay, wave):
     found = table("TowerDefMonsterConfigData").get(race(gameplay, wave["raceIndex"]), [])
     return next((one for one in found if one["rank"] == rank and bool(one.get("feature")) == special), None) or next(
         (one for one in found if one["rank"] == rank), None)
-
-
-class Tower:
-    def __init__(self, eid, creator, number, place):
-        self.eid, self.creator, self.number, self.place, self.level = eid, creator, number, place, 1
-        self.data, self.bullet = tower(number), table("TowerBulletData").get(str(tower(number)["bulletID"]), {})
-        self.targets, self.began, self.shot = [], 0.0, 0  # whom it aims at, since when, and how many shots it has fired since
-        self.dealt, self.before = 0.0, 0.0  # all damage that it has done, and what it was when this round began
-
-    def more(self, attribute):
-        return self.data.get(f"level{self.level}", {}).get(str(attribute), 0)
-
-    @property
-    def damage(self):
-        """Of the shot, and of its explosion (_GetBaseDamageAttr and _GetExplodeDamageAttr of the client)."""
-        hit, blast = self.bullet.get("expBulletHitDmgWeight", 0.0), self.bullet.get("expBulletExplosionDmgWeight", 0.0)
-        whole = self.data["baseDamage"]
-        return (whole * hit / (hit + blast) if blast else whole) + self.more(HIT), whole * blast / (hit + blast) + self.more(BLAST) if blast else 0.0
-
-    def when(self, shot):
-        """Seconds until its next shot: some one after the other, and a pause (TDUtil.GetShootAllProcessTime)."""
-        cool, most = self.data["fireAnimTime"] + self.data["fireInterval"], self.data["fireMaxNum"]
-        return shot // most * (most * cool + self.data["burstFireInterval"]) + shot % most * cool
-
-    @property
-    def worth(self):
-        """What it has cost so far."""
-        return sum(self.data["uplevelCnt"][str(level)] for level in range(1, self.level + 1))
 
 
 class Bulwark:
@@ -115,8 +116,10 @@ class Bulwark:
         self.gameplay, self.data, self.plan, self.until = None, None, None, 0.0
         self.gold, self.health, self.round, self.ready = 0, 0, 0, False
         self.creators, self.towers, self.paths = {}, {}, {}  # entity -> (name, place, yaw), entity -> Tower, number -> (entity, way)
-        self.walking = {}  # enemy -> what it is (TowerDefMonsterConfigData)
-        self.coming = []  # (when, what, number of its path) for the rest of the round
+        self.walking = {}  # enemy -> Foe
+        self.coming = []  # (when, what (TowerDefMonsterConfigData), its affix, number of its path) for the rest of the round
+        self.fight, self.now = Fight(self), 0.0
+        self.tokens, self.cards, self.had = 0, [], []  # how many chips he can still have; which the shop shows, which he has
         self.sold, self.told = 0.0, 0.0  # the damage of towers that are not there any more; when he has heard of the damage last
 
     @property
@@ -130,7 +133,7 @@ class Bulwark:
         return {"curRound": 0, "maxRound": len(table("TowerDefWaveConfigData").get(str(gameplay), {})), "curHp": conf["hpLimit"],
                 "maxHp": conf["hpLimit"], "curTowerCntLimit": conf["towerInitialLimit"], "prepareDuration": 0.0, "prepareTime": 0.0,
                 "roundDuration": 0.0, "battleStartTime": 0.0, "battleEndTime": 0.0, "prepareSkipConfirmList": [], "curMonsterCounts": {1: 0},
-                "avatarTowerDict": {me: self.offered()}, "zoneID2AvatarID": {1: me}, "scheAffixID": 0}
+                "avatarTowerDict": {me: self.offered()}, "zoneID2AvatarID": {1: me}, "scheAffixID": schedule()}
 
     def offered(self):
         """The towers that he can build."""
@@ -147,8 +150,10 @@ class Bulwark:
     def tick(self, now):
         if not self.data:
             return
+        self.now = now
         self.spawn(now)
         self.arrive()
+        self.fight.tick(now)
         for one in list(self.towers.values()):
             self.aim(one)
             self.fire(one, now)
@@ -162,7 +167,8 @@ class Bulwark:
     def game(self):
         session, conf = self.session, rule(self.gameplay)
         self.gold, self.health = conf["initGoldCnt"], conf["hpLimit"]
-        self.mine(zoneID=1, towerCnt=0, goldCnt=self.gold)
+        self.mine(zoneID=1, towerCnt=0, goldCnt=self.gold, scheAffixID=schedule(), shopGoldCnt=0, itemList=[], itemPerkList=[],
+                  shopItemInfo={"shopItem": [], "isFreeChoice": False})
         self.set_up()
         yield 1.0
         for number in range(1, len(self.waves) + 1):
@@ -174,13 +180,23 @@ class Bulwark:
             while self.coming or self.walking:
                 if self.health <= 0:
                     self.over()
-                    session.strikes.lost()
+                    self.end(number - 1)
                     return
                 yield 0.2
         session.log(f"bulwark: won, {self.health} left")
         self.over()
         yield 1.0
-        session.strikes.won()
+        self.end(len(self.waves), True)
+
+    def end(self, rounds, won=False):
+        """The base is lost, or all rounds are over. The endless stage gives its reward again for every few rounds."""
+        times = rounds // GRANTS if rule(self.gameplay).get("endLess") else int(won)
+        if not times:
+            self.session.strikes.lost()
+            return
+        self.session.strikes.won()
+        for _ in range(times - 1):
+            self.session.rewards.won(self.gameplay, self.session.strikes.reward())
 
     def set_up(self):
         """The places for the towers, and where the enemies come from."""
@@ -202,11 +218,21 @@ class Bulwark:
     def prepare(self, number):
         self.round, self.ready = number, False
         seconds = PREPARE[number > 1]
-        comes = {int(key.removeprefix("batchSpawnID")) for key in self.waves[str(number)] if key.startswith("batchSpawnID")}
-        self.tell(roundDuration=0.0, battleStartTime=0.0, curRound=number, prepareSkipConfirmList=[], batchSpawnRoundInfos={
-            eid.decode(): {"hasMonster": path in comes, "round": number, "isHighPressure": False, "affixList": [], "abilityList": []}
-            for path, (eid, _) in self.paths.items()})
+        if self.waves[str(number)].get("openShop"):
+            self.deal()  # before the client knows of the round: it opens the shop then
+        signs = {}
+        for path, (eid, _) in self.paths.items():
+            parts = self.parts(number, path)
+            whom = [one for part in parts if (one := kind(self.gameplay, part))]
+            signs[eid.decode()] = {"hasMonster": bool(parts), "round": number, "isHighPressure": False,
+                                   "affixList": sorted({name for part in parts if (name := affix(self.gameplay, part))}),
+                                   "abilityList": sorted({name for one in whom for name in one.get("monsterAbility") or ()})}
+        self.tell(roundDuration=0.0, battleStartTime=0.0, curRound=number, prepareSkipConfirmList=[], batchSpawnRoundInfos=signs)
         self.tell(prepareDuration=seconds, prepareTime=time.time())
+
+    def parts(self, number, path):
+        """Who comes on a path in a round (TowerDefMonsterWaveData)."""
+        return table("TowerDefMonsterWaveData").get(self.waves[str(number)].get(f"batchSpawnID{path}"), [])
 
     def attack(self, number):
         now, last = time.monotonic(), 0.0
@@ -215,12 +241,13 @@ class Bulwark:
             one.before = one.dealt
         for path, (_, way) in self.paths.items():
             far = sum(map(math.dist, way, way[1:]))
-            for part in table("TowerDefMonsterWaveData").get(self.waves[str(number)].get(f"batchSpawnID{path}"), []):
+            for part in self.parts(number, path):
                 if not (one := kind(self.gameplay, part)):
                     continue
                 for i in range(part["maxCount"]):
                     after = part["initInterval"] + i // part["spawnCount"] * part["interval"]
-                    self.coming.append((now + after, one, path))
+                    own = affix(self.gameplay, part) if random.random() < part["monsterAffixProb"] else None
+                    self.coming.append((now + after, one, own, path))
                     last = max(last, after + far / one["moveSpeed"])
         self.coming.sort(key=lambda one: one[0], reverse=True)
         self.session.log(f"bulwark: round {number}, {len(self.coming)} enemies")
@@ -238,27 +265,37 @@ class Bulwark:
     # ---- the enemies ----
     def spawn(self, now):
         while self.coming and now >= self.coming[-1][0]:
-            _, one, path = self.coming.pop()
+            _, one, own, path = self.coming.pop()
             way = self.paths[path][1]
             side = random.uniform(-1.0, 1.0)  # they do not walk all in one line; ours
             way = [[x + side, y, z + side] for x, y, z in way]
+            if "fly" in (one.get("monsterAbility") or ()):
+                way = [way[0], way[-1]]
             enemy = self.session.enemies.come("bulwark", [one["prefab"]], way[0], enemies.direction(way[0], way[1]), None, {}).members[0]
-            enemy.led, self.walking[enemy] = True, one
+            enemy.led, self.walking[enemy] = True, Foe(enemy, one, own)
+            self.fight.come(enemy, self.walking[enemy], STRONGER ** max(0, self.round - LATE))
             self.session.enemies.walk(enemy, way[1:], enemies.RUN if one["moveSpeed"] > RUNS else enemies.WALK)
             enemy.speed = one["moveSpeed"]
 
     def arrive(self):
         for enemy in [enemy for enemy in self.walking if not enemy.way]:
-            one = self.walking.pop(enemy)
+            one = self.walking.pop(enemy).data
             self.session.monsters[enemy.eid] = 0.0
             self.session.remove_entity(enemy.eid)
             self.health = max(0, self.health - one["subBaseHP"])
             self.tell(curHp=self.health, curMonsterCounts={1: len(self.coming) + len(self.walking)})
 
+    def taken(self, enemy, amount):
+        """What is left of a hit, by a tower or by the player."""
+        return self.fight.taken(enemy, amount) if self.data else amount
+
     def killed(self, enemy):
         """An enemy is dead, by a tower or by the player."""
         if one := self.walking.pop(enemy, None):
-            self.pay(one["goldWeight"] * GOLD)
+            self.pay(one.data["goldWeight"] * GOLD)
+            if more := one.data.get("shopGoldCnt"):  # a boss
+                self.tokens += more
+                self.mine(shopGoldCnt=self.tokens)
             self.tell(curMonsterCounts={1: len(self.coming) + len(self.walking)})
 
     def pay(self, gold):
@@ -268,6 +305,37 @@ class Bulwark:
     def mine(self, **props):
         self.session.set_props(self.session.avatar_id, {"TowerDefense_" + name: value for name, value in props.items()})
 
+    # ---- the shop: "Chip Decryption" ----
+    def deal(self):
+        """Other cards: which kind (shopItemPickData), and then which chip of it. Only such as are of use for his towers, and each once."""
+        groups = [tower(number)["groupID"] for number in self.offered()]
+        tags = {0} | {tag for group in groups for tag in table("TowerExternalData")[str(group)]["shopTagList"]}
+        stars = {tower(number)["groupID"]: tower(number)["star"] for number in self.offered()}
+        left = [one for one in table("TowerShopData").values() if one["itemID"] in CHIPS and one["itemID"] not in self.had and (
+            stars.get(one["effectTowerGroup"], 0) >= one["starLimit"] if "effectTowerGroup" in one else tags & {*one["tagList"]})]
+        self.cards = []
+        while left and len(self.cards) < CARDS:
+            chance = rule(self.gameplay)["shopItemPickData"]
+            kinds = [group for group in chance if chance[group] and any(one["itemGroupID"] == int(group) for one in left)]
+            group = random.choices(kinds, [chance[group] for group in kinds])[0]
+            one = random.choice([one for one in left if one["itemGroupID"] == int(group)])
+            left.remove(one)
+            self.cards.append(one["itemID"])
+        self.mine(shopItemInfo={"shopItem": [{"itemID": card, "isValid": True, "isLock": False} for card in self.cards], "isFreeChoice": False})
+
+    def buy(self, card):
+        cost = table("TowerShopData").get(str(card), {}).get("costCnt", 0)
+        if card not in self.cards or cost > self.tokens:
+            return
+        self.had.append(card)
+        self.fight.chips = [table("TowerShopData")[str(one)]["perkID"] for one in self.had]
+        self.tokens -= cost
+        self.deal()
+        self.mine(shopGoldCnt=self.tokens, itemList=list(self.had), itemPerkList=list(self.fight.chips))
+        for one in self.towers.values():
+            self.at(one, [])  # its pace can be another one now
+            self.session.set_props(one.eid, {"syncAttrDict": self.fight.adjust(one)})
+
     # ---- the towers ----
     def build(self, creator, number):
         cost = tower(number).get("uplevelCnt", {}).get("1")
@@ -275,11 +343,12 @@ class Bulwark:
                 one.creator == creator for one in self.towers.values()) or len(self.towers) >= rule(self.gameplay)["towerInitialLimit"]:
             return
         _, place, yaw = self.creators[creator]
+        one = Tower(None, creator, number, place)
         eid = self.session.create_in_space("BaseTower", {
             "groupID": tower(number)["groupID"], "towerID": number, "ownerID": self.session.avatar_id.decode(), "targetIDList": [],
-            "beginAttackTime": 0.0, "creatTime": time.time(), "syncAttrDict": {}, "itemPerkList": [], "level": 1, "defaultYaw": math.radians(yaw),
-            "alwaysAttackRPC": False, "hookEntityID": "", "rotation": [0.0, yaw, 0.0]}, place)
-        self.towers[eid] = Tower(eid, creator, number, place)
+            "beginAttackTime": 0.0, "creatTime": time.time(), "syncAttrDict": self.fight.adjust(one), "itemPerkList": [], "level": 1,
+            "defaultYaw": math.radians(yaw), "alwaysAttackRPC": False, "hookEntityID": "", "rotation": [0.0, yaw, 0.0]}, place)
+        one.eid, self.towers[eid] = eid, one
         self.session.set_props(creator, {"curTowerid": eid.decode()})
         self.pay(-cost)
         self.mine(towerCnt=len(self.towers))
@@ -306,10 +375,16 @@ class Bulwark:
             self.mine(towerCnt=len(self.towers))
 
     def reach(self, one, enemy):
-        return enemy in self.walking and math.dist((one.place[0], one.place[2]), (enemy.pos[0], enemy.pos[2])) < one.data["targetRange"]
+        if enemy not in self.walking or enemy.immune or self.walking[enemy].affix == "invisibility":
+            return False
+        return math.dist((one.place[0], one.place[2]), (enemy.pos[0], enemy.pos[2])) < one.reach
 
     def aim(self, one):
         """Whom it shoots at: those that it aims at already, as long as they are near, and then as its table says."""
+        if self.fight.blind(one):
+            if one.targets:
+                self.at(one, [])
+            return
         many = 1 + one.data.get("extraTargetMaxNum", 0)
         kept = [enemy for enemy in one.targets if self.reach(one, enemy)]
         if len(kept) < many:
@@ -329,20 +404,17 @@ class Bulwark:
         self.session.set_props(one.eid, {"targetIDList": [enemy.eid.decode() for enemy in targets]})
 
     def fire(self, one, now):
-        while one.targets and now >= one.began + one.when(one.shot) + one.data["fireAnimTime"]:
+        while one.targets and now >= one.began + one.when(one.shot) + one.data["fireAnimTime"] / one.pace:
             one.shot += 1
             hit, blast = one.damage
             for target in list(one.targets):
                 near, wide = target.pos, one.bullet.get("expBulletExplosionRadius", 0.0)
                 if one.bullet.get("targetType") == "Scene":  # the client does not know where such a shot goes
                     self.session.entity_call("ExplodeOnPos", list(near), math.dist(near, one.place) / one.bullet["bulletSpeed"], eid=one.eid)
-                hurt = {target: hit}
-                for enemy in [enemy for enemy in self.walking if blast and math.dist(enemy.pos, near) < wide]:
-                    hurt[enemy] = hurt.get(enemy, 0.0) + blast
-                for enemy, damage in hurt.items():
-                    if damage and (health := self.session.monsters.get(enemy.eid, 0)) > 0:
-                        one.dealt += min(health, damage)
-                        self.session.damage(enemy.eid, {}, damage)
+                around = [enemy for enemy in self.walking if blast and math.dist(enemy.pos, near) < wide]
+                for enemy in {target, *around}:
+                    self.fight.hit(one, enemy, hit if enemy is target else 0.0, blast if enemy in around else 0.0)
+                self.fight.landed(one, near, now)
 
     def damage(self, most):
         """The page with the damage: of the player [name, character, damage], and of the towers [number, group, tower, level, damage]."""
@@ -379,3 +451,11 @@ class Handlers:
 
     def cs_TowerDefense__GetDamageStatisticsAll(self, eid, *rest):
         self.entity_call("TowerDefense.ServerDamageStatistics", self.bulwark.damage(99), eid=self.avatar_id)
+
+    def cs_TowerDefense__BuyItem(self, eid, card, *rest):
+        self.bulwark.buy(card)
+
+    def cs_TowerDefense__RefreshShopItems(self, eid, *rest):
+        if self.bulwark.cards and self.bulwark.gold >= REFRESH:
+            self.bulwark.pay(-REFRESH)
+            self.bulwark.deal()
