@@ -39,7 +39,10 @@ down by hand, from recordings ([prologue.md](prologue.md), [unsheathed.md](unshe
    one with "boss" when the player gets to the boss. Some leave him at a certain place (`endPos`), where the next part begins, and a
    few level scripts have a mark for one (`[R]IEC播放`). The others are spread evenly; that is ours.
 6. **Gaps.** The level scripts have something every few metres. Where there is nothing for 90 m, or the way goes straight up,
-   the original had a lift, a gate or a launch pad. There the player is taken to the next point (`take`).
+   the original had a lift, a gate or a launch pad. The pads and the gates of the Vex are in the level script, with the place where
+   they lead (`ways()`): the server puts them there, and they are goals on the way (`stretch()`). The client throws the player by
+   itself; at a gate it asks the server (`OnEnterGate`). We put all of them there from the start; when the live server did is not
+   known. Where there is neither, the player is taken to the next point (`take`): lifts and moving platforms are still missing.
 7. **Rides.** Where the map allows it (`SpaceData.enableCallVehicle`), he can call his Sparrow. In "The Chase" he cannot, and gets one.
 8. **Areas** (`shut()`). Only those that are there from the start (`isStartEntity`) are on, and none that the way leads into: we do not
    know when the live server turned the others on and off.
