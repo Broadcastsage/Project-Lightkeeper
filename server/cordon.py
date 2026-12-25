@@ -18,7 +18,7 @@ import season
 TYPE = 42  # UConst.GameplayType.RealmStrike
 SCHEDULE = "201007"  # UConst.ScheduleIDEnum.REALM_STRIKE
 DIFFUSION, CONTAINMENT = 1, 2  # the towers
-STAGES = 10  # of a tower; after them the first one goes on without an end (stage 11)
+STAGES = 10  # of a tower; after them the first one goes on without an end, and each stage from 11 on is like stage 11
 STAR_ROLES = 2  # so many characters count for the stars of a tower (ConstData.REALMSTRIKE_LEVEL_STAR_ROLE), each in one of them
 GEARS = {1: ("sConf", "incAffixsConf1"), 2: ("aConf", "incAffixsConf2")}  # RealmStrikeAffixGear: the two presets that one can vote for
 # What some modifiers do to the enemies: how much more health they have, and how much harder they hit. The page tells it. The others only count
@@ -70,7 +70,7 @@ def grades(tower, level):
 
 def last(tower):
     """The last stage that can be open."""
-    return STAGES + (tower == DIFFUSION)
+    return math.inf if tower == DIFFUSION else STAGES
 
 
 class Cordon:
@@ -81,6 +81,7 @@ class Cordon:
         self.session = session
         self.wish = DIFFUSION, 1  # the tower and the stage that he wants to play, or plays
         self.with_, self.score, self.sent = {}, 0, 0.0  # with these modifiers; what the client has been told, and when
+        self.facts = {}  # about the last run, for quests
 
     def state(self):
         state = self.session.avatar.setdefault("cordon", {})
@@ -215,6 +216,7 @@ class Cordon:
         self.score, self.sent = score, math.inf
         self.session.set_props(self.session.strikes.data, {"nodeScore": score})
         grade = "CBAS"[sum(score >= needed for needed in grades(tower, level))]
+        self.facts = {"realmStrikeLevel": level, "realmStrikeScoreLevel": grade}
         far, it = combat.table("RealmStrikePassUnlockData").get(grade, {}), self.state()["towers"][str(tower)]
         self.session.log(f"operation cordon: tower {tower}, stage {level}, score {score}: {grade}")
         first, before = level > it["passed"], it["open"]
