@@ -124,9 +124,14 @@ def kind_of(quest):
     return script(quest)["TaskData"].get("taskType")
 
 
+def activity(param):
+    """The mission that a step waits for (ActivityRuleData key)."""
+    return param.get("tempEntrance_ID") or param.get("gamePlayID")
+
+
 def rules(param):
-    """The mission that a step waits for (ActivityRuleData): its kind and its dungeons."""
-    return combat.table("ActivityRuleData").get(str(param.get("tempEntrance_ID") or param.get("gamePlayID")), {})
+    """Its kind and its dungeons."""
+    return combat.table("ActivityRuleData").get(str(activity(param)), {})
 
 
 def panel_of(param):
@@ -787,10 +792,11 @@ class Quests:
             if dungeon in rules(param).get("dungeonList", []):
                 self.pass_mission(quest, param)
 
-    def won_strike(self):
-        """Any strike will do for a quest: the server does not have most of them."""
+    def won_strike(self, gameplay):
+        """A quest wants its own strike, however hard. If the server does not have that one, any other will do."""
         for quest, param in self.missions():
-            if rules(param).get("gameplayType") == STRIKE:  # its reward comes from the strike
+            if rules(param).get("gameplayType") == STRIKE and strikes.place(activity(param)) in (None, strikes.place(gameplay)):
+                # its reward comes from the strike
                 self.finish(quest, self.active()[str(quest)]["node"])
 
     def launch(self, panel):
@@ -811,7 +817,9 @@ class Quests:
         return rules(param).get("gameplayType") == STRIKE or bool(self.dungeon_of(param))
 
     def dungeon_of(self, param):
-        """The dungeon of the mission of a step, if the server has a story for it (prologue.story_of)."""
+        """The dungeon of the mission of a step, if the server has a story for it (prologue.story_of). The way into a strike is another one."""
+        if rules(param).get("gameplayType") == STRIKE:
+            return None
         return next((dungeon for dungeon in rules(param).get("dungeonList", []) if prologue.story_of(dungeon)), None)
 
     def travel(self, quest, node):
