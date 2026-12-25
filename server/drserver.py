@@ -22,6 +22,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script folder out
 import gate  # noqa: E402
+import newcomers  # noqa: E402
 
 LOG = None
 PKI = None  # set in main()
@@ -343,8 +344,9 @@ async def main():
     gate.LOGF = log
     gate.LOGIN_KEY = gate.LoginKey(PKI.dir, PKI.openssl)
     await loop.create_datagram_endpoint(gate.GateUdp, sock=gate.udp_socket("127.0.0.1", a.port))
+    arrivals = loop.create_task(newcomers.bring(log))  # kept, or it could be gone before it has ended
     async with srv:
-        await srv.serve_forever()
+        await asyncio.gather(srv.serve_forever(), arrivals)
 
 
 if __name__ == "__main__":
