@@ -63,7 +63,7 @@ class Characters:
         props = {**face, **({} if alone else unpack(avatar.get("kept", {}))), **self.looks(), "Backpack_weaponData": {}, "Role_roleData": {}}
         for each in [role] if alone else {role: None, **everybody()}:
             gear = gate.loadout(roleid, int(each[1:]))
-            gear["Role_roleData"][each].update(unpack(avatar.get("roles", {}).get(each, {})))
+            gear["Role_roleData"][each].update({"proficiency": 0, "proficiencyLevel": 1, **unpack(avatar.get("roles", {}).get(each, {}))})
             for name in ("Backpack_weaponData", "Role_roleData"):
                 props[name].update(gear[name])
         return props
@@ -78,6 +78,18 @@ class Characters:
             uid, record = self.relic()
             props["Backpack_weaponData"] = {**props["Backpack_weaponData"], uid: record}  # but not in his bag
             props["Equip_weaponUid"]["superability"] = uid
+
+    def practise(self, more):
+        """More proficiency for who he is now: what an activity costs, when he gets its reward (rewards.py), and a little for a bounty."""
+        if not more:
+            return
+        data = self.session.relics.saved(self.role)
+        data["proficiency"] = data.get("proficiency", 0) + more
+        steps = combat.table("RoleProficiencyData").values()
+        data["proficiencyLevel"] = max(1, sum(step["activeScore"] <= data["proficiency"] for step in steps))
+        gate.DB.save()
+        for name in ("proficiency", "proficiencyLevel"):
+            self.session.set_attr(self.session.avatar_id, ["Role_roleData", self.role, name], data[name])
 
     def wear(self):
         """The weapons of the character are the player's now: slot -> weapon."""

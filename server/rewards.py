@@ -38,6 +38,10 @@ RECORDS = {WEAPON: ("weapons", "weaponData", "bagWeapon", 2),
            ARTIFACT: ("artifacts", "artifactFragmentData", "bagArtifact", 3),
            MOD: ("mods", "weaponModuleData", "bagModule", 7)}
 BAG_OTHER = 1  # UConst.SendItemType of everything else
+ENERGY = "Energy_Reward_"  # and what an activity costs (cost): XP and Glimmer that it gives on top (ConstData.FOCUS__EXTRA_REWARD)
+# What the screen at the end of a run lists (Dungeon_rewardInfo): the names of its two parts as in a recording, and of what is in them
+RUN, COST = "Strike_Normal", "Focus_reward"
+LISTS = {BAG_OTHER: "itemDict", 2: "equipData", 3: "artifactData", 7: "moduleData"}
 CRYSTAL = "talentItem"  # the class of the Light Crystals; the Talent Tree looks for them in a property of its own
 # What the player has once: the class of the item, and the property that says since when (as in a recording)
 WARDROBE = {"dressGhost": "Dress_ghostBag", "dressVehicle": "Dress_vehicleBag", "dressRelic": "Dress_reliquarySkinBag",
@@ -89,6 +93,12 @@ def reward_level(level):
 
 
 @functools.lru_cache(None)
+def cost(gameplay):
+    """The Energy that an activity costs in the live game (ActivityUIHelper.GetPinnacleBonusCostByGameplayID)."""
+    ways = combat.table("GameplayRewardData").get(str(gameplay), {}).values()
+    return next((way["focusFactor"] for kinds in ways for way in kinds.values() if way.get("focusFactor")), 0)
+
+
 def limit(reward):
     """(controlId, how often, RewardRefreshType) of a reward; None if a player can always have it."""
     for control, rewards in gate.game_table("RewardControlData").items():
@@ -271,6 +281,7 @@ class Rewards:
         self.bags = {}  # what the client knows to be in them: {name: {item or uid: how many}}
         self.moved = collections.defaultdict(list)  # what came or went since we last said so: {bag: [item or uid]}
         self.ground = {}  # what lies there: uid -> item
+        self.run = {}  # what he has got where he is, for the screen at the end: Dungeon_rewardInfo
         self.first = set()  # the weapons that the characters began with; those that are lost are noted in avatar["gone"]
 
     def counts(self, kind):
@@ -333,8 +344,31 @@ class Rewards:
         if reward:
             self.give(reward)
 
-    def give(self, *rewards, show=True, times=1.0, **more):
-        """Roll these rewards, keep what they hold and show it. more: {reward: what it holds as well}. times: see roll."""
+    def won(self, gameplay, reward, box=None):
+        """He has got the reward of an activity, from this chest: that, what its cost is worth, and proficiency of his character. The screen at
+        the end lists it all."""
+        session, price = self.session, cost(gameplay)
+        if price:
+            session.characters.practise(price)
+            session.entity_call("Dungeon.GameplayAddProficiency", price, 0, eid=session.avatar_id)
+        got = self.give(reward, *[ENERGY + str(price)] * (price > 0), box=box)
+        for name, shown in got.items():
+            kinds = self.run.setdefault(COST if name.startswith(ENERGY) else RUN, {})
+            for kind, things in filter(lambda one: one[1] and one[0] in LISTS, shown.items()):
+                saved = next((saved for saved, _, _, number in RECORDS.values() if number == kind), None)
+                new = things if saved is None else {uid: session.avatar[saved][uid].get("level", 1) for uid in things}
+                kinds[LISTS[kind]] = dict(collections.Counter(kinds.get(LISTS[kind], {})) + collections.Counter(new))
+        session.set_props(session.avatar_id, {"Dungeon_rewardInfo": self.run})
+        session.set_props(session.avatar_id, {"Dungeon_rewardDone": 1})
+
+    def left(self):
+        """He has left the place, so the list is empty again."""
+        self.run = {}
+        self.session.set_props(self.session.avatar_id, {"Dungeon_rewardInfo": {}, "Dungeon_rewardDone": 0})
+
+    def give(self, *rewards, show=True, times=1.0, box=None, **more):
+        """Roll these rewards, keep what they hold and show it. more: {reward: what it holds as well}. times: see roll. box: the chest that it
+        comes from."""
         session, avatar, got = self.session, self.session.avatar, {}
         found = collections.defaultdict(collections.Counter, more)
         for reward in filter(self.allowed, rewards):
@@ -385,7 +419,11 @@ class Rewards:
         got = {reward: {kind: dict(+things) if kind == BAG_OTHER else things for kind, things in shown.items()}
                for reward, shown in got.items()}
         if show and any(things for shown in got.values() for things in shown.values()):
-            session.entity_call("Item.OnReceiveItems", got, eid=session.avatar_id)
+            if box:
+                session.entity_call("Item.OnReceiveBoxItems", box.decode(), got, eid=session.avatar_id)
+            else:
+                session.entity_call("Item.OnReceiveItems", got, eid=session.avatar_id)
+        return got
 
     def allowed(self, reward):
         """Count a reward that has a limit; False when the player has had it too often."""

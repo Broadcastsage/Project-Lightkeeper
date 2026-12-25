@@ -25,7 +25,7 @@ TABLES = {  # what the emulator has them for
     'weapons': 'WeaponData WeaponLevelAttr FixPerkData BulletData PerkDropData',
     'enemies': 'BasePrefab/MonsterPrefab BaseModel CombatSceneData MonsterDifficultyConfigData MonsterLevelGrowthData MonsterWeakSpotData',
     'rewards': 'ItemData ItemTypeData ItemClassData RoleTeamLevelData DestBoxRewardData RewardDetail RewardDrop RewardControlData '
-               'ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData ArtifactLevelExpLaunchData '
+               'RoleProficiencyData ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData ArtifactLevelExpLaunchData '
                'ArtifactAttrLaunchData WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData',
     'quests': 'TaskData TaskPassData TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData CommunicationData DialogData',
     'strikes and missions': 'ActivityRuleData GameplayRewardData DungeonMonstersData TimelineMovieData',
