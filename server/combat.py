@@ -440,10 +440,12 @@ class Combat:
         if self.dead or now < self.hurt:
             return
         harder = self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder if enemy else 1.0
-        self.hurt, damage = now, damage * self.session.abilities.guard * harder
+        self.hurt, damage = now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * harder
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.session.strikes.counts[TAKEN] += caught + min(self.life["hp"], left * HEALTH_RATE)
+        if 0 < self.life["shield"] <= caught:
+            self.session.nine.gifts.broken()
         self.show(shield=self.life["shield"] - caught, hp=max(0.0, self.life["hp"] - left * HEALTH_RATE))
         if self.life["hp"] <= 0:
             # back to the last checkpoint of the mission, or to where no enemy saw him
@@ -476,7 +478,7 @@ class Combat:
             return
         pace = {"hp": 1 + self.bonuses[artifacts.RECOVERY], "shield": 1.0}
         more = {name: min(self.full[name], self.life[name] + self.recovery[name] * pace[name] * 0.1)
-                for name, after in (("hp", HEALTH_AFTER), ("shield", SHIELD_AFTER))
+                for name, after in (("hp", HEALTH_AFTER), ("shield", SHIELD_AFTER * self.session.nine.gifts.rested))
                 if self.life[name] < self.full[name] and now - self.hurt > after}
         if more:
             self.show(**more)

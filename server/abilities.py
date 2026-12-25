@@ -209,6 +209,8 @@ class Abilities:
             self.session.bounties.super = 0
         self.skills[effect] = skill
         self.skills.pop(effect - 1000, None)
+        if not self.form:  # the attacks in a Super are not another one
+            self.session.nine.gifts.cast(self.place(skill))
         if conf.get("useEnergy"):
             self.charge(conf, conf["maxEnergy"] - conf["useEnergy"])
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:

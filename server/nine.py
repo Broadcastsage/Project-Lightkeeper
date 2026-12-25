@@ -15,6 +15,7 @@ import time
 
 import combat
 import gate
+import gifts
 import missions
 import rewards
 import strikes
@@ -42,7 +43,7 @@ LIT = 2 << 16  # Status_state: the effect in the second one is on
 BOSS_ODDS = 0.5, 0.25, 0.5  # ConstData.DC_CHAOS_BOSS_*: at first, so much more each time that he is not there, so much less when he was
 CHOICES = 3
 TIME, RAGE = 1, 2  # taskArgs (UConst.DCTaskArgs): seconds until the enemies are enraged, and from then on until he dies
-FURY = 2.0  # so much harder they hit then; ours
+FURY = 2.0  # so much harder they hit then. The client says it: "boosting combatant damage by 100%"
 CROWD = 14  # enemies at a time. Of a greater wave the others come when these are dead; that is ours
 SOLID = 40.0  # metres below everything in a room: there he has fallen out of it
 PORTAL = "DungeonCrawlPortal"
@@ -51,23 +52,6 @@ SCRAPPED = re.compile("作废|不刷|少刷|深渊|仅难度")  # groups that ar
 # The wave of a group: "2-Knight", "cage 2-4", "second wave of melee 1", "22". "45-L-soldiers" come when the boss has 45 percent left
 WAVE = re.compile(r"第?([一二三四五六])波|刷怪笼(\d)[-_]|(\d{1,3})(?=\D|$)")
 SIGNS = {sign: number for number, sign in enumerate("零一二三四五六")}
-QUICK = 0.5  # seconds between two hits, for the perk tp062: from its text
-# What a perk adds to a hit, by the first form of it. one: its numbers (GameplayModifierData, the same as in its text). hit: see Nine.stronger.
-# Those of one hit are added up; that is ours. The other perks do nothing yet, but for tp440 (Nine.killed)
-HITS = {
-    "tp068": lambda one, hit: one["num_1"] * (hit["health"] > one["num_0"]),  # on enemies that have more than so much health
-    "tp317": lambda one, hit: one["num_1"] * (hit["health"] < one["num_0"]),  # or less
-    "tp320": lambda one, hit: one["num_0"] * (hit["life"] > one["num_1"]),  # when he has so much health himself
-    "tp323": lambda one, hit: one["num_1"] * int((1 - hit["life"]) / one["num_0"] + 1e-6),  # for each percent that he has lost
-    "tp341": lambda one, hit: one["num_1"] * (hit["away"] <= one["num_0"]),  # on enemies that are near
-    "tp350": lambda one, hit: one["num_0"] * (hit["gun"] and not hit["weak"]),
-    "tp080": lambda one, hit: one["num_0"] * hit["weak"],
-    "tp095": lambda one, hit: one["num_0"] * hit["skill"],
-    "tp441": lambda one, hit: one["num_1"] * (hit["gun"] and hit["since_skill"] < one["num_0"]),  # for so many seconds after a skill has hit it
-    "tp367": lambda one, hit: one["num_0"] * (hit["skill"] and hit["since_gun"] < one["num_1"]),  # and after a weapon has
-    "tp053": lambda one, hit: one["num_1"] * (not hit["weak"] and hit["rested"] >= one["num_0"]),  # the first one after so many seconds
-    "tp062": lambda one, hit: one["num_0"] * min(hit["quick"], one["num_1"])}  # for each quick hit before it on the same enemy
-HEALS = "tp440"  # an enemy that dies near him gives him health
 
 
 def mode(gameplay):
@@ -216,7 +200,7 @@ class Nine:
     """The run of a session's player. Saved in avatar["nine"]: by tower the best one ("records"), and what he wants to go on with later
     ("progress")."""
     def __init__(self, session):
-        self.session = session
+        self.session, self.gifts = session, gifts.Gifts(session)
         self.leave()
 
     def leave(self):
@@ -229,7 +213,7 @@ class Nine:
         # Chaos: he is in the hall after a room; the portal to the boss is there; he has begun again
         self.halt, self.boss, self.again = False, True, False
         self.chests, self.doors = {}, {}  # entity -> what is in it; entity -> its class
-        self.hits, self.rest = {}, 0.0  # enemy -> (when a skill has hit it last, when a weapon, quick hits); when tp053 has helped last
+        self.gifts.reset()
 
     def saved(self, name):
         return self.session.avatar.setdefault("nine", {}).setdefault(name, {})
@@ -254,7 +238,7 @@ class Nine:
         """For the login."""
         found = {"record": {int(key): dict(one) for key, one in self.records().items()}, "teleportState": OUTSIDE, "perkChoseTime": 0.0,
                  "chosePerks": {}, "hasPerks": {}, "affixPerks": {}, "syncProgress": self.progress(), "curPerkRollCnt": 0,
-                 "chaosDailyPerk": self.today(),
+                 "chaosDailyPerk": self.today(), "perkDamageRatio": 1.0,
                  "abyssRecord": self.climbed(), "abyssEnvDict": {int(key): tower(int(key))["env"] for key in expanse() if mode(key)}}
         return {"DungeonCrawl_" + name: value for name, value in found.items()}
 
@@ -323,6 +307,7 @@ class Nine:
         session, me = self.session, self.session.avatar_id.decode()
         self.level, self.data, self.portal, self.started, self.wait, self.done = level, None, None, 0.0, None, False
         self.late, self.halt, self.chests, self.doors = False, halt, {}, {}
+        self.gifts.reset()
         session.set_props(session.avatar_id, {"Dungeon_dgNo": self.room})
         session.enter_dungeon(self.room, entrance(self.room), gameplayID=self.tower, isMatchEnter=level == 1,
                               matchData={"gameplayID": self.tower, "avatarData": {me: {"id": me, "roleID": session.characters.role}}})
@@ -348,7 +333,7 @@ class Nine:
             "avatarInfo": {self.session.avatar_id.decode(): self.session.strikes.player()}}, self.session.position)
         last = self.halt and self.level == end and chaos(self.tower)
         self.furnish(last, inside)
-        self.tell(teleportState=INSIDE)
+        self.tell(teleportState=INSIDE, perkDamageRatio=self.gifts.ratio())
         self.session.entity_call("Match.MatchLoaded", eid=self.session.avatar_id)  # the loading screen closes
         if not inside or last:
             self.won()
@@ -470,6 +455,7 @@ class Nine:
 
     def tick(self, now):
         """Ten times a second."""
+        self.gifts.tick(now)
         if self.wait and now > self.wait:
             if not self.halt and pause(self.tower, self.level):
                 self.go(self.level, True)
@@ -483,30 +469,6 @@ class Nine:
             self.session.combat.die(None, self.session.back or entrance(self.room))
         elif self.late and not self.session.combat.dead:
             self.start()  # he is back, and so are the countdowns
-
-    def numbers(self, root):
-        return combat.table("GameplayModifierData").get(self.perks[root], {}).get("params") or {}
-
-    def stronger(self, monster, enemy, weak, how):
-        """How much harder a hit of his is thanks to his perks. how: the id of the weapon, or the number of the skill."""
-        if not self.perks:
-            return 1.0
-        session, now, never = self.session, time.monotonic(), -math.inf
-        skilled, shot, quick = self.hits.get(monster, (never, never, 0))
-        quick = quick + 1 if now - max(skilled, shot) < QUICK else 0
-        gun, skill = isinstance(how, str), isinstance(how, int)
-        hit = {"health": session.monsters[monster] / max(1.0, session.full[monster]), "life": session.combat.life["hp"] / session.combat.full["hp"],
-               "away": math.dist(session.position, enemy.pos), "weak": bool(weak), "gun": gun, "skill": skill, "quick": quick,
-               "since_skill": now - skilled, "since_gun": now - shot, "rested": now - self.rest}
-        more = {root: HITS[root](self.numbers(root), hit) for root in self.perks if root in HITS and self.numbers(root)}
-        if more.get("tp053"):
-            self.rest = now
-        self.hits[monster] = now if skill else skilled, now if gun else shot, quick
-        return 1 + sum(more.values())
-
-    def killed(self, enemy):
-        if HEALS in self.perks and math.dist(self.session.position, enemy.pos) <= self.numbers(HEALS)["num_0"]:
-            self.session.combat.heal(self.numbers(HEALS)["num_1"] * self.session.combat.full["hp"])
 
     # ---- the end ----
     def won(self):
