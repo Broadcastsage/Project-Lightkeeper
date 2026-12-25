@@ -1,8 +1,67 @@
 # One program to play: `lightkeeper.exe`
 
-`launcher/` is a small Rust program that replaces the two terminals. Start it with a double click: it starts the
-server, waits until it is ready, starts the game, and stops the server when you close the game. It has no window of
-its own; errors appear in a message box.
+`launcher/` is a small Rust program that replaces the two terminals. A double click opens a window
+with the options and the saves. **Play** starts the server, waits until it is ready, starts the game, and stops the
+server when you close the game. Errors after that appear in a message box.
+
+## The window
+
+It is in Spanish if Windows is, and in English otherwise; **Settings** has the choice, which also counts for the error
+messages. This is not the language of the game. What you choose is kept in `runtime\launcher.ini`.
+
+There are four pages: **Play** (what is there and what is missing, and the button), **Saves**, **Graphics** and
+**Settings**.
+
+### The first start
+
+While `dump\` lacks the game, **Play** asks for the player's own copy of it. The program neither has nor downloads it.
+
+- **The APK** is copied to `dump\apk\base.apk`, and its x86_64 libraries are taken out into `dump\apk\lib\x86_64` with the
+  `tar.exe` of Windows. An APK without them is refused. That of a phone, or the `base.apk` of a Google Play install, which
+  is only a part, may lack them.
+- **The data folder**, `Android\data\com.netease.g108na`, is about 20 GB, so it is not copied:
+  `dump\data\com.netease.g108na` becomes a link (a junction) to it. The loader only reads there. The folder has to stay
+  where it is; if it is gone, the program asks again. It has to be on a disk of this computer, and to hold patches
+  (`files\LocalData\Patch\*.mpk`), so the game must have downloaded its files. A folder above it can be chosen too.
+
+Nothing is deleted: what is in the way in `dump\` gets a name that ends in `.old1`, and the patch indexes that the game
+wrote for other data go to `runtime\old-patch-indexes` (see `CONTRIBUTING.md`, 3.2). Settings can change the link, but
+not a real folder in `dump\`. `tools\mumudump.py` is still the way for a game in MuMu Player.
+
+The files that the emulator needs for people, enemies and shops are another step: `tools\gamedata.py`.
+
+### Settings and saves
+
+- **Graphics:** the resolution, which is the size of the window (those that fit on the monitor), or full screen. Full screen always has the size
+  of the monitor: `drloader --fullscreen` is a window without borders. Alt+Enter changes between both in the game.
+- **Graphics, upscaler:** none, FSR 3.1, FSR 1, SGSR or DLSS (`drloader --upscale MODE`). See below.
+- **Controls:** the game's own mouse and keyboard controls (`--mouse`, see `mouse.md`), or its touch controls
+  (`--touch-keys`, see `window.md`).
+- **Saves:** you play with the selected one. You can make a new one, back up, delete and restore.
+
+The main save is `runtime\gate_db.json`, the one that `drserver.py` uses by itself. The others are
+`runtime\saves\NAME.json`; the server gets the chosen one in `DRGATE_DB`. Backups are
+`runtime\saves\backups\NAME\TIME.json` (`gate_db` for the main one). The window never removes a save: **Delete** moves
+it to the backups, and **Restore** first moves there what the save has now. Backups are small and are never deleted; you
+can do that by hand. A save holds what the server knows (characters, items, progress); the settings of the game itself
+are the same for all.
+
+The server keeps the save in its memory and writes all of it again, so backing up, deleting and restoring are refused
+while the window of a game is open or the port of the server is taken.
+
+The list of **upscalers** is `UPSCALERS` in `launcher/src/settings.rs`. The program looks for the names of the modes
+in the loader that was built: one that is there can be chosen in the list, and the others are grey and say that this
+version of the port does not have them yet. So a new loader is enough to turn one on, if it uses the name of the list.
+No loader has `dlss-quality` yet (2026-12-25), and the launcher does not check whether the card can do DLSS. Only the
+quality modes are offered: the game draws two thirds of the width and the height. A choice that the loader does not
+know is kept, but not passed on.
+
+Tab, Enter and Escape work too: Enter plays from the first page.
+
+The design is that of the launcher of [Project Solstice](https://github.com/KIexster/ProjectSolstice) (GPL-3.0): the bar
+with the pages, the panels, the buttons in four corners, the field of dots that the mouse moves, and the opening. The
+code is new, and the colours are those of `images/banner.webp`: black, blue and white. The lettering
+(`launcher/assets/wordmark.png`) is cut out of that banner.
 
 ## Build
 
@@ -13,7 +72,8 @@ cargo build --release --manifest-path launcher\Cargo.toml
 ```
 
 The program is `launcher\target\release\lightkeeper.exe`. It looks for the project's folder upwards from where it is, so
-it works anywhere inside it; from elsewhere, use `--root`. It has no dependencies besides the standard library.
+it works anywhere inside it; from elsewhere, use `--root`. It has no dependencies besides the standard library and
+Windows itself.
 
 It does not build the loader. After you change or update `loader/`, build it as before (`loader\run.ps1`, or
 `cmake --build build\loader`).
@@ -22,17 +82,23 @@ It does not build the loader. After you change or update `loader/`, build it as 
 
 | Option | What |
 |---|---|
+| `--play` | start the game at once, with what was chosen in the window the last time |
 | `--root DIR` | the project's folder |
 | `--port N` | the port of the server; without it 47000, or a free one if that is taken |
 | `--check` | only look whether everything is there |
 | `--no-dialogs` | errors go to the terminal and the log only |
-| `--touch` | the mouse is a finger, as with `loader\run.ps1` |
+| `--touch` | only the mouse, as a finger, as with `loader\run.ps1` |
 | anything else | goes to `drloader`: `--fullscreen`, `--width 1920`, `--touch-keys`, ... |
 
-Unlike `run.ps1`, it turns on the game's own mouse and keyboard controls (`--mouse`, see `mouse.md`), unless `--touch`
-or `--touch-keys` is given. The `DRGATE_...` variables of its environment reach the server.
+Options for the game (the last two rows) also start it at once, and win over what was chosen in the window. The
+`DRGATE_...` variables of its environment reach the server; `DRGATE_DB` only without the window, which chooses the save.
 
 ## How it works
+
+- The window draws itself: `ui.rs` has the pages and gets events, `canvas.rs` draws with GDI+, `backdrop.rs` makes the
+  field of dots, and `window.rs` is the only part that knows the window of Windows. `game.rs` puts the copy of
+  the game in its place, and `pick.rs` is the dialog of Windows to choose it. So the tests press the buttons
+  without one.
 
 - It needs `build\loader\drloader.exe`, the copy of the game in `dump\`, and a Python with `compression.zstd` (3.14):
   that of `tools\venv`, `py -3.14` or `python`, in this order. It lists all that is missing at once.
@@ -46,7 +112,18 @@ or `--touch-keys` is given. The `DRGATE_...` variables of its environment reach 
 
 ## Tests
 
-`cargo test --manifest-path launcher\Cargo.toml` checks the options, the search for the folder and the choice of the
-port. On 2026-12-24 the program ran with the real server and a stand-in for `drloader` that asks the server for its
-key: normal end, an error of the game, a server that dies, a taken port, a second launcher, and a launcher that is
-killed (no server stays behind). Not tested yet: the game itself started this way.
+`cargo test --manifest-path launcher\Cargo.toml` checks the options, `launcher.ini`, the saves (new, delete, restore,
+broken files, names), the search for the folder and the choice of the port.
+
+On 2026-12-24 the program ran with the real server and a stand-in for `drloader` that asks the server for its key:
+normal end, an error of the game, a server that dies, a taken port, a second launcher, and a launcher that is killed (no
+server stays behind).
+
+The tests also press the buttons of the window, with made-up saves. To look at the pages, set `LIGHTKEEPER_PICTURES` to a
+folder: they write pictures there. `cargo test --release speed -- --ignored --nocapture` measures the drawing: about 5 ms
+a picture on a Ryzen 7 5800XT.
+
+On 2026-12-25 the first start was done in the real window, for an empty `dump\`: the APK (about 6 s for 423 MB; the copy
+and the libraries were the same as those made by hand), the dialogs, and the link to the data folder.
+
+Not tested yet: the game itself started from the window, the game with a linked data folder, and a screen with a scale other than 100 %.

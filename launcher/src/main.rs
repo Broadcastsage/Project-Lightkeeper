@@ -1,9 +1,21 @@
-//! One program to play: it starts the local server emulator, waits until it answers, starts the game, and stops the
-//! server when the game ends. See docs/launcher.md.
+//! One program to play: a window with the options and the saves, and then the local server emulator and the game. It
+//! waits until the server answers, starts the game, and stops the server when the game ends. See docs/launcher.md.
 #![windows_subsystem = "windows"]
 
+mod backdrop;
+mod canvas;
+mod game;
+mod json;
+mod pick;
+mod saves;
+mod settings;
+mod ui;
 mod win;
+mod window;
 
+use game::Game;
+use saves::Saves;
+use settings::{Settings, UPSCALERS};
 use std::env;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -11,6 +23,7 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -19,13 +32,25 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// The first start makes the emulator's certificates and keys, which takes a few seconds.
 const SERVER_START: Duration = Duration::from_secs(60);
 
-const HELP: &str = "lightkeeper [--root DIR] [--port N] [--check] [--no-dialogs] [drloader options]
+const HELP: &str = "lightkeeper [--play] [--root DIR] [--port N] [--check] [--no-dialogs] [drloader options]
+  --play         start the game at once, with what was chosen in the window the last time
   --root DIR     the folder of the project (default: found from where this program is)
   --port N       port of the local server (default: 47000, or a free one if that is taken)
   --check        only look whether everything is there
   --no-dialogs   report errors in the terminal and the log only
-All other options go to drloader, for example --fullscreen or --width 1920 --height 1080. The game gets its own mouse
-and keyboard controls (--mouse) unless --touch-keys or --touch is given; --touch is the mouse as a finger.";
+All other options go to drloader, for example --fullscreen or --width 1920 --height 1080. They also start the game at
+once, and win over what was chosen in the window: --mouse, --touch-keys, or --touch (only the mouse, as a finger).";
+
+/// The language of the messages after the window: that of Windows, or the one chosen in it
+static SPANISH: AtomicBool = AtomicBool::new(false);
+
+fn tr(english: &'static str, spanish: &'static str) -> &'static str {
+    if SPANISH.load(Ordering::Relaxed) {
+        spanish
+    } else {
+        english
+    }
+}
 
 #[derive(Default, Debug, PartialEq)]
 struct Options {
@@ -34,12 +59,13 @@ struct Options {
     check: bool,
     no_dialogs: bool,
     help: bool,
+    play: bool,
+    touch: bool,
     game: Vec<String>,
 }
 
 fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> {
     let mut o = Options::default();
-    let mut touch = false;
     let mut args = args.into_iter();
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -51,14 +77,13 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> {
             "--check" => o.check = true,
             "--no-dialogs" => o.no_dialogs = true,
             "--help" | "-h" => o.help = true,
-            "--touch" => touch = true,
+            "--play" => o.play = true,
+            "--touch" => o.touch = true,
             "--server" => return Err("--server is chosen by this program; use --port".into()),
             _ => o.game.push(a),
         }
     }
-    if !touch && !o.game.iter().any(|a| a == "--mouse" || a == "--touch-keys") {
-        o.game.push("--mouse".into());
-    }
+    o.play |= o.touch || !o.game.is_empty();
     Ok(o)
 }
 
@@ -84,16 +109,37 @@ impl Paths {
         }
     }
 
+    fn game(&self) -> Game {
+        Game::new(&self.dump, &self.runtime)
+    }
+
+    /// The modes of upscaling that the loader that was built knows. Their names are texts in the program.
+    fn upscalers(&self) -> Vec<&'static str> {
+        let program = fs::read(&self.loader).unwrap_or_default();
+        let known = |mode: &str| program.windows(mode.len()).any(|part| part == mode.as_bytes());
+        UPSCALERS.iter().map(|u| u.0).filter(|mode| known("--upscale") && known(mode)).collect()
+    }
+
     /// What is missing, in words for the player.
     fn missing(&self) -> Vec<String> {
         let mut list = Vec::new();
         if !self.loader.is_file() {
-            list.push(format!("The loader has not been built: {}\n(run loader\\run.ps1 once)", self.loader.display()));
+            let text = tr(
+                "The loader has not been built (run loader\\run.ps1 once):",
+                "El port está sin compilar (ejecuta loader\\run.ps1):",
+            );
+            list.push(format!("{text} {}", self.loader.display()));
         }
-        for file in ["apk/base.apk", "apk/lib/x86_64/libGame.so"] {
-            let file = self.dump.join(file);
-            if !file.is_file() {
-                list.push(format!("Your copy of the game lacks {}\n(see CONTRIBUTING.md, 3.2)", file.display()));
+        let game = self.game();
+        for (there, what) in [
+            (game.has_apk(), tr("The APK of the game is missing.", "Falta el APK del juego.")),
+            (game.has_data(), tr("The data folder of the game is missing.", "Falta la carpeta data del juego.")),
+        ] {
+            if !there {
+                list.push(format!(
+                    "{what} {}",
+                    tr("Open this program without options to choose it.", "Abre este programa sin opciones para elegirlo.")
+                ));
             }
         }
         list
@@ -125,7 +171,11 @@ fn port_is_free(port: u16) -> bool {
 
 fn choose_port(wanted: Option<u16>) -> Result<u16, String> {
     if let Some(port) = wanted {
-        return if port_is_free(port) { Ok(port) } else { Err(format!("Port {port} is already in use.")) };
+        return if port_is_free(port) {
+            Ok(port)
+        } else {
+            Err(format!("{} {port}", tr("This port is already in use:", "Este puerto ya está ocupado:")))
+        };
     }
     if port_is_free(DEFAULT_PORT) {
         return Ok(DEFAULT_PORT);
@@ -133,7 +183,7 @@ fn choose_port(wanted: Option<u16>) -> Result<u16, String> {
     (0..50)
         .filter_map(|_| Some(TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).ok()?.local_addr().ok()?.port()))
         .find(|port| port_is_free(*port))
-        .ok_or_else(|| "There is no free port for the server.".into())
+        .ok_or_else(|| tr("There is no free port for the server.", "No hay ningún puerto libre para el servidor.").into())
 }
 
 /// The server opens its UDP port last, when its keys are ready.
@@ -141,14 +191,17 @@ fn wait_for_server(server: &mut Child, port: u16, limit: Duration) -> Result<(),
     let start = Instant::now();
     while start.elapsed() < limit {
         if let Some(status) = server.try_wait().map_err(|e| e.to_string())? {
-            return Err(format!("The server stopped while starting ({status})."));
+            return Err(format!(
+                "{} ({status})",
+                tr("The server stopped while starting.", "El servidor se ha cerrado al arrancar.")
+            ));
         }
         if UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).is_err() && TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok() {
             return Ok(());
         }
         sleep(Duration::from_millis(100));
     }
-    Err(format!("The server did not answer within {} seconds.", limit.as_secs()))
+    Err(format!("{} ({} s)", tr("The server did not answer in time.", "El servidor no ha respondido a tiempo."), limit.as_secs()))
 }
 
 /// Writes to runtime\launcher.log, and to the terminal if there is one.
@@ -198,30 +251,81 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     // canonicalize gives \\?\F:\..., which not every program understands
     let start = PathBuf::from(start.to_string_lossy().trim_start_matches(r"\\?\"));
     let root = find_root(&start).ok_or_else(|| {
-        format!("The project's folder was not found from {}.\nKeep this program inside it, or use --root.", start.display())
+        format!(
+            "{}\n{}",
+            tr(
+                "The project's folder was not found. Keep this program inside it, or use --root. It is here:",
+                "No se encuentra la carpeta del proyecto. Deja este programa dentro de ella, o usa --root. Ahora está en:",
+            ),
+            start.display()
+        )
     })?;
     let paths = Paths::new(root);
     fs::create_dir_all(&paths.runtime).map_err(|e| format!("{}: {e}", paths.runtime.display()))?;
     if !win::only_instance("Local\\ProjectLightkeeperLauncher") {
-        return Err("Project Lightkeeper is already running.".into());
+        return Err(tr("Project Lightkeeper is already running.", "Project Lightkeeper ya está abierto.").into());
     }
     log.0 = File::create(paths.runtime.join("launcher.log")).ok();
     log.line(&format!("folder: {}", paths.root.display()));
 
-    let mut missing = paths.missing();
+    let file = paths.runtime.join("launcher.ini");
+    let mut settings = Settings::load(&file);
+    SPANISH.store(settings.spanish(win::system_is_spanish()), Ordering::Relaxed);
+
     let python = find_python(&paths.root);
+    let mut missing = paths.missing();
     if python.is_none() {
-        missing.push("Python 3.14 is needed for the server and was not found.\n(https://www.python.org)".into());
+        missing.push(
+            tr(
+                "Python 3.14 is needed for the server and was not found.\n(https://www.python.org)",
+                "El servidor necesita Python 3.14 y no se encuentra.\n(https://www.python.org)",
+            )
+            .into(),
+        );
     }
-    let python = match python {
-        Some(python) if missing.is_empty() => python,
-        _ => return Err(missing.join("\n\n")),
-    };
-    log.line(&format!("python: {}", python.display()));
+    if let Some(python) = &python {
+        log.line(&format!("python: {}", python.display()));
+    }
+    // The window says itself what is missing
+    if !missing.is_empty() && (options.check || options.play) {
+        return Err(missing.join("\n\n"));
+    }
     if options.check {
         log.line("everything is there");
         return Ok(());
     }
+
+    let saves = Saves::new(&paths.runtime);
+    if !saves.exists(&settings.save) {
+        if options.play {
+            return Err(format!(
+                "{} {}",
+                tr("Choose another save in the window. This one is gone:", "Elige otra partida en la ventana. Esta ya no está:"),
+                settings.save
+            ));
+        }
+        settings.save.clear();
+    }
+    let upscalers = paths.upscalers();
+    if !options.play {
+        // The server keeps the save in its memory and writes it again: no changes to the files while it runs
+        let port = options.port.unwrap_or(DEFAULT_PORT);
+        let checks = ui::Checks { loader: paths.loader.is_file(), python: python.is_some(), upscalers: upscalers.clone() };
+        let in_use = || window::game_is_open() || !port_is_free(port);
+        let play = window::show(&mut settings, &saves, &paths.game(), checks, &in_use)?;
+        SPANISH.store(settings.spanish(win::system_is_spanish()), Ordering::Relaxed);
+        if let Err(e) = settings.store(&file) {
+            log.line(&format!("{}: {e}", file.display()));
+        }
+        if !play {
+            log.line("closed without playing");
+            return Ok(());
+        }
+    }
+    let python = python.ok_or(tr("Python 3.14 was not found.", "No se encuentra Python 3.14."))?; // the window does not play without it
+                                                                                                  // A DRGATE_DB of the environment is for who starts the game without the window
+    let save = env::var_os("DRGATE_DB").filter(|_| options.play).map_or_else(|| saves.path(&settings.save), PathBuf::from);
+    log.line(&format!("save: {}", save.display()));
 
     let port = choose_port(options.port)?;
     let output = paths.runtime.join("server.out.txt");
@@ -233,47 +337,57 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         .arg(paths.root.join(r"server\drserver.py"))
         .args(["--port", &port.to_string(), "--log"])
         .arg(paths.runtime.join("server.log"))
+        .env("DRGATE_DB", &save)
         .current_dir(&paths.root)
         .creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::null())
         .stdout(out)
         .stderr(err)
         .spawn()
-        .map_err(|e| format!("The server could not be started: {e}"))?;
+        .map_err(|e| format!("{} {e}", tr("The server could not be started:", "No se ha podido iniciar el servidor:")))?;
     if let Err(e) = job.add(&server) {
         let _ = server.kill();
         return Err(format!("The server could not be tied to this program: {e}"));
     }
     log.line(&format!("server: process {}, port {port}", server.id()));
 
-    let result = play(&paths, port, options, &job, &mut server, log);
+    let game = settings.game_options(&options.game, options.touch, &upscalers);
+    let result = play(&paths, port, &game, &job, &mut server, log);
     // Its save is written to a second file that then replaces the first, so it can be stopped at any time.
     let _ = server.kill();
     let _ = server.wait();
     log.line("server: stopped");
-    result.map_err(|e| format!("{e}\n\nDetails: {} and {}", paths.runtime.join("drloader.log").display(), output.display()))
+    result.map_err(|e| {
+        format!("{e}\n\n{} {}, {}", tr("Details:", "Detalles:"), paths.runtime.join("drloader.log").display(), output.display())
+    })
 }
 
-fn play(paths: &Paths, port: u16, options: &Options, job: &win::Job, server: &mut Child, log: &mut Log) -> Result<(), String> {
+fn play(paths: &Paths, port: u16, options: &[String], job: &win::Job, server: &mut Child, log: &mut Log) -> Result<(), String> {
     wait_for_server(server, port, SERVER_START)?;
-    let mut game = game_command(paths, port, &options.game).spawn().map_err(|e| format!("The game could not be started: {e}"))?;
+    let mut game = game_command(paths, port, options)
+        .spawn()
+        .map_err(|e| format!("{} {e}", tr("The game could not be started:", "No se ha podido iniciar el juego:")))?;
     if let Err(e) = job.add(&game) {
         log.line(&format!("the game is not tied to this program: {e}"));
     }
-    log.line(&format!("game: process {}, options {}", game.id(), options.game.join(" ")));
+    log.line(&format!("game: process {}, options {}", game.id(), options.join(" ")));
     let (status, server_end) = wait_for_game(&mut game, server).map_err(|e| e.to_string())?;
     log.line(&format!("game: ended ({status})"));
     if let Some(end) = server_end {
-        return Err(format!("The server stopped while the game was running ({end})."));
+        return Err(format!(
+            "{} ({end})",
+            tr("The server stopped while the game was running.", "El servidor se ha cerrado durante el juego.")
+        ));
     }
     if !status.success() {
-        return Err(format!("The game ended with an error ({status})."));
+        return Err(format!("{} ({status})", tr("The game ended with an error.", "El juego se ha cerrado con un error.")));
     }
     Ok(())
 }
 
 fn main() -> ExitCode {
     win::use_parent_console();
+    SPANISH.store(win::system_is_spanish(), Ordering::Relaxed);
     let mut log = Log(None);
     let options = match parse(env::args().skip(1)) {
         Ok(o) => o,
@@ -310,15 +424,16 @@ mod tests {
     fn unknown_options_go_to_the_game() {
         let o = args(&["--port", "5000", "--width", "1920", "--fullscreen"]).unwrap();
         assert_eq!(o.port, Some(5000));
-        assert_eq!(o.game, ["--width", "1920", "--fullscreen", "--mouse"]);
+        assert_eq!(o.game, ["--width", "1920", "--fullscreen"]);
     }
 
     #[test]
-    fn the_player_chooses_the_controls() {
-        assert_eq!(args(&[]).unwrap().game, ["--mouse"]);
-        assert_eq!(args(&["--mouse"]).unwrap().game, ["--mouse"]);
-        assert_eq!(args(&["--touch-keys"]).unwrap().game, ["--touch-keys"]);
-        assert!(args(&["--touch"]).unwrap().game.is_empty());
+    fn options_for_the_game_start_it_without_the_window() {
+        for (list, play) in
+            [(&[][..], false), (&["--port", "5000"], false), (&["--play"], true), (&["--touch"], true), (&["--mouse"], true)]
+        {
+            assert_eq!(args(list).unwrap().play, play, "{list:?}");
+        }
     }
 
     #[test]
