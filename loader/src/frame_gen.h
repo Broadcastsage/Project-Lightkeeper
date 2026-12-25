@@ -22,6 +22,7 @@ void frame_gen_swapchain(const VkSwapchainCreateInfoKHR *ci, VkSwapchainKHR sc, 
 void frame_gen_swapchain_gone(VkSwapchainKHR sc);
 void frame_gen_record(VkCommandBuffer cb, const frame_gen_scene *s);  // cb is being recorded and makes s
 void frame_gen_submit(VkQueue q, uint32_t n, const VkSubmitInfo *si);
+void frame_gen_hitch(void);        // this frame takes long for a reason of ours (a capture): it does not count
 void frame_gen_waited(double ms);  // the game has waited for the screen
 // At the present of a frame. FRAME_GEN_NONE: do `pi`. FRAME_GEN_WAIT: do `mine` in its place. FRAME_GEN_DONE: a made picture and the frame have been
 // presented, with this result.

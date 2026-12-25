@@ -1,6 +1,6 @@
 # Frame generation
 
-`--frame-generation`, off by default and **not yet tried in the game**. AMD's frame interpolation (FidelityFX SDK 1.1.4) makes a picture between two of
+`--frame-generation`, off by default. AMD's frame interpolation (FidelityFX SDK 1.1.4) makes a picture between two of
 the game, and the loader presents both. It needs a mode `--upscale fsr3-*`, which has the depth, the vectors and the picture without the interface.
 AMD's own swapchain is not used, because it would take the place of the one that `vk_draw_size.c` and the repair of failed acquires (`docs/window.md`)
 work with.
@@ -43,8 +43,24 @@ cmake --build build/loader --target frame_gen_test
 .\build\loader\frame_gen_test.exe --troubles
 ```
 
-**Not known before a run of the game:** whether the picture of the upscaler has the same colours as the final one apart from the interface, whether the
-game draws and presents on one queue, the cost with the real load, and how much later the controls feel.
+## In the game
+
+2026-12-25, RX 5700 XT, 120 Hz, full screen 1920x1080, `fsr3-quality`, the emulator, three runs. Haven, with `--frame-generation-always`, because there the
+game makes 120 frames a second by itself.
+
+- 60 frames a second and 120 shown, standing and running in circles, none late in 10 s (0 of 601). Frame times: median 16.7 ms, 99 % 16.8 ms.
+- The picture of the upscaler and the final one are equal in 82 to 84 % of the pixels, the rest being the interface: the colours are the same. One queue.
+- Texts of the interface in the made pictures are the same as in the frame, pixel by pixel. Characters are whole. The outline of the character
+  and the edges of the screen that come into view in a turn are a little dirty.
+- Use of the card: 27 % against 25 % standing, 28 % against 27 % running. So 60 frames and 60 made ones cost no less than 120 frames of the game.
+- Off by itself on the title screen (the game makes 60 there, below the 72) and in the menu (START), 1 s after it opens. No errors of the game.
+- **A window made smaller in the middle of a run:** it stays off until the window has its first size again. The engine goes on drawing at the first
+  size, so the picture without the interface is of another size than the window.
+- `--capture-at` stops the game for 0.6 s for each picture; the first version took that for a slow game and went off, so the made ones were not saved.
+- Not measured: the delay of the controls in the game. In the small window (below) it was 9 to 17 ms more. Not tried: the start by itself in a place with 72 to 110
+  frames a second, 4K, places with fights.
+
+Window message `WM_APP+66` turns it off and on again, for comparisons.
 
 ## How evenly the pictures come (`loader/tests/pace_test.cpp`)
 

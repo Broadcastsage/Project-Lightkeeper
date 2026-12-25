@@ -226,6 +226,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         clip_cursor(h, false);
         InterlockedExchange(&g_closed, 1);
         return 0;
+    case WM_APP + 66: { extern volatile LONG g_frame_generation_pause; g_frame_generation_pause ^= 1; return 0; }  // tests: --frame-generation off and on again
     case WM_APP + 65: render_upscale_change(); return 0;  // tests: --upscale-next
     case WM_APP + 64: {
         extern volatile LONG g_vk_capture_now;

@@ -11,6 +11,7 @@
 #include <string.h>
 
 bool g_frame_generation, g_frame_generation_always;
+volatile LONG g_frame_generation_pause;  // window message WM_APP+66, for tests
 #ifndef DR_FSR3
 void frame_gen_device(VkPhysicalDevice pd, VkDevice dev, VkInstance inst, PFN_vkGetInstanceProcAddr gipa, PFN_vkGetDeviceProcAddr gdpa) { g_frame_generation = false; }
 void frame_gen_swapchain(const VkSwapchainCreateInfoKHR *ci, VkSwapchainKHR sc, VkExtent2D draw, VkRect2D place, const VkImage *images, uint32_t n) {}
@@ -18,6 +19,7 @@ void frame_gen_swapchain_gone(VkSwapchainKHR sc) {}
 void frame_gen_record(VkCommandBuffer cb, const frame_gen_scene *s) {}
 void frame_gen_submit(VkQueue q, uint32_t n, const VkSubmitInfo *si) {}
 void frame_gen_waited(double ms) {}
+void frame_gen_hitch(void) {}
 frame_gen_did frame_gen_present(VkQueue q, uint32_t family, const VkPresentInfoKHR *pi, VkPresentInfoKHR *mine, VkResult *result) { return FRAME_GEN_NONE; }
 bool frame_gen_last(VkImage *made, VkImage *scene, VkExtent2D *size) { return false; }
 #else
@@ -52,7 +54,7 @@ static fg_policy g_policy;
 static double g_waited, g_same;  // g_same: the part of the picture that is equal with and without the interface
 static bool g_history, g_last, g_recording_failed, g_pause;  // g_pause: a new swapchain or size, the time of this frame does not count
 static uint32_t g_n, g_frame;
-static long g_real, g_made;
+static long g_real, g_made, g_late;  // g_late: with a made picture, and more than three refreshes after the last frame
 
 static double ms_now(void) {
     static LARGE_INTEGER per;
@@ -205,6 +207,7 @@ void frame_gen_submit(VkQueue q, uint32_t n, const VkSubmitInfo *si) {
     ReleaseSRWLockExclusive(&g_lock);
 }
 void frame_gen_waited(double ms) { g_waited += ms; }
+void frame_gen_hitch(void) { g_pause = true; }
 
 static double screen_rate(void) {  // looked at every 2 s: the window may go to another screen
     static double rate, next;
@@ -305,11 +308,11 @@ static void told(fg_change c, double screen) {
 }
 static void count(double now) {
     static double from;
-    static long real, made;
+    static long real, made, late;
     if (!from) from = now;
     if (now - from < 10000) return;
-    if (g_made > made) LOGI("frame generation: %.1f frames of the game a second, %.1f shown", (double)(g_real - real) * 1000 / (now - from), (double)(g_real - real + g_made - made) * 1000 / (now - from));
-    from = now; real = g_real; made = g_made;
+    if (g_made > made) LOGI("frame generation: %.1f frames of the game a second, %.1f shown, %ld of %ld late", (double)(g_real - real) * 1000 / (now - from), (double)(g_real - real + g_made - made) * 1000 / (now - from), g_late - late, g_made - made);
+    from = now; real = g_real; made = g_made; late = g_late;
 }
 
 frame_gen_did frame_gen_present(VkQueue q, uint32_t family, const VkPresentInfoKHR *pi, VkPresentInfoKHR *mine, VkResult *result) {
@@ -323,7 +326,7 @@ frame_gen_did frame_gen_present(VkQueue q, uint32_t family, const VkPresentInfoK
     g_ready.any = false;
     ReleaseSRWLockExclusive(&g_lock);
     chain *c = pi->swapchainCount == 1 ? find(pi->pSwapchains[0]) : NULL;
-    bool usable = any && c && c->fits && pi->pImageIndices[0] < c->n && pi->waitSemaphoreCount <= 8 && s.ow == c->draw.width && s.oh == c->draw.height;
+    bool usable = any && !g_frame_generation_pause && c && c->fits && pi->pImageIndices[0] < c->n && pi->waitSemaphoreCount <= 8 && s.ow == c->draw.width && s.oh == c->draw.height;
     double now = ms_now(), waited = g_waited, screen = screen_rate();
     g_waited = 0;
     g_real++;
@@ -375,6 +378,10 @@ frame_gen_did frame_gen_present(VkQueue q, uint32_t family, const VkPresentInfoK
     *result = vk_QueuePresentKHR(q, &p);
     g_waited += ms_now() - t;
     g_made++;
+    static double before;
+    t = ms_now();
+    if (screen > 0 && t - before > 3000 / screen + 1 && t - before < 1000) g_late++;
+    before = t;
     return FRAME_GEN_DONE;
 }
 bool frame_gen_last(VkImage *made, VkImage *scene, VkExtent2D *size) {

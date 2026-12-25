@@ -290,6 +290,11 @@ int main(int argc, char **argv) {
     CHECK(r.made > 150);
     r = run("it stays on", 4, 11, WORLD);
     CHECK(r.made > r.frames * .95 && r.fps > 58 && r.fps < 62);
+    extern volatile LONG g_vk_capture_now;  // --capture-at: the made picture is saved too, and it stays on
+    if (argc == 1 && getenv("CAPTURES")) {
+        snprintf(g_opt.data_root, sizeof g_opt.data_root, "%s", getenv("CAPTURES"));
+        for (int k = 0; k < 2; k++) { g_vk_capture_now = 1; run("a capture", .01, 11, WORLD); r = run("after it", 1.5, 11, WORLD); CHECK(r.made > r.frames - 5); }
+    }
     r = run("cuts, one in three", 2, 11, WORLD | CUTS);
     CHECK(r.made && r.made < r.frames * .75);
     CHECK(run("a menu over everything", 4, 11, WORLD | MENU).made < 90);

@@ -530,6 +530,7 @@ static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
     for (int i = 0; i < g_nqueues; i++) if (g_queues[i].q == q) family = g_queues[i].family;
     VkPresentInfoKHR shown, waiting;
     VkResult r = VK_SUCCESS;
+    if (captured) frame_gen_hitch();
     frame_gen_did did = stale ? FRAME_GEN_NONE : frame_gen_present(q, family, pi, &waiting, &r);
     if (did == FRAME_GEN_WAIT) pi = &waiting;
     VkImage made, scene;
@@ -537,6 +538,7 @@ static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
     if (captured && frame_gen_last(&made, &scene, &size)) {
         capture_image(q, made, VK_IMAGE_LAYOUT_GENERAL, size, VK_FORMAT_R8G8B8A8_UNORM, (int)n, "_made");
         capture_image(q, scene, VK_IMAGE_LAYOUT_GENERAL, size, VK_FORMAT_R8G8B8A8_UNORM, (int)n, "_scene");
+        frame_gen_hitch();  // these took their time as well
     }
     if (did != FRAME_GEN_DONE) {
         bool copied = draw_size_present(q, family, pi, &shown);
