@@ -637,7 +637,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                              **self.artifacts.login(), **self.sparrow.props(props), **races.EXPEDITION)
                 props.update(self.season.props())  # after all that its quests can ask for
                 props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(),
-                              "Gameplay_highRewardDict": self.highs.all()})
+                              "Gameplay_highRewardDict": self.highs.all(),
+                              "Gameplay_mutatorWish": {int(k): wish for k, wish in avatar.get("wishes", {}).items()}})
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),

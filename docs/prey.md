@@ -48,6 +48,12 @@ shows. (`MutatorID`, a list, would add a line for each mutator with a score of i
 
 A kill brings `(rankScores[rank] + playKillScore * scoreRatios[level of the streak]) * (1 + the mutatorScore of all mutators)`.
 
+## The reward
+
+The player says before what he wants (`Gameplay.SetMutatorWish(playlist, "choose1")`, property `Gameplay_mutatorWish` `{playlist: wish}`): without a
+wish the client does not let him in. `GameplayRewardData` has a reward for each wish, and in the Heroic form a better one for one time a week
+(`week_choose1`).
+
 ## The mutators
 
 These do something here. "Powerful" are all but the common enemies.
@@ -79,5 +85,5 @@ These do something here. "Powerful" are all but the common enemies.
   (the client has buffs for them).
 - Walls: the enemies walk from place to place as the level script has them (`lanes`), and the client lets them through what is in between.
 - Flying from one area to the next (`ParabolaLauncherPad` "喷气机 1-2"): the player is brought there.
-- The wish for a certain reward (`Gameplay.SetMutatorWish`), and the boxes with ammunition.
+- The boxes with ammunition.
 - The hardest form.

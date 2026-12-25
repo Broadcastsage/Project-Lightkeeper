@@ -548,5 +548,8 @@ class Handlers:
     def cs_Mutator__SelectRetry(self, eid, number, *rest):
         self.prey.select_again(number)
 
+    def cs_Gameplay__SetMutatorWish(self, eid, gameplay, wish, *rest):
+        self.highs.wish(gameplay, wish)
+
     def cs_Mutator__ConfirmSelect(self, eid, *rest):
         self.prey.confirm()
