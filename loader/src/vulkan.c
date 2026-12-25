@@ -11,6 +11,7 @@
 #include <vulkan/vulkan.h>
 #include "common.h"
 #include "perf.h"
+#include "render_options.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -432,6 +433,7 @@ static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
     }
     VkResult r = real(q, pi);
     if (g_perf) perf_frame();
+    if (g_render_options) render_options_frame();
     return stale && r >= 0 ? VK_ERROR_OUT_OF_DATE_KHR : r;
 }
 

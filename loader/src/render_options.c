@@ -1,0 +1,205 @@
+// --render-option NAME=VALUE and --upscale MODE: set the engine's own render options (RenderOptions, the same names that
+// the game's scripts give to MRender.SetRenderOption). Off by default. Details: docs/upscaling.md.
+//
+// The engine keeps a list of values per option, each with a priority and a tag, and the highest priority counts. The
+// scripts set theirs with priority 0, again and again; ours goes in once with priority 255 through the function behind
+// MRender.SetRenderOptionByTag, so it stays. That function takes the value as text and calls no Python. No code of the
+// game is changed. If the code does not look as expected, nothing is set and the log says so.
+#include "render_options.h"
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { MAX_OPTIONS = 32, PRIORITY = 255, TAG = 250, TEXT = 22 /* a short libc++ string */ };
+typedef struct { char name[64], value[TEXT + 1]; uint8_t *prop; uint8_t want[16], seen[16]; size_t size; } option;
+static option g_opts[MAX_OPTIONS];
+static int g_nopts;
+bool g_render_options;
+static volatile LONG g_presented;
+
+typedef union { struct { uint8_t size2; char s[23]; }; uint64_t align[3]; } cxx_string;  // libc++, short form
+typedef SYSV int (*set_by_tag_fn)(void *manager, void *prop, const cxx_string *text, int priority, int tag);
+typedef SYSV void (*parse_fn)(void *raw, const cxx_string *text);
+typedef SYSV void (*get_fn)(void *prop, void *object, void *raw);
+static set_by_tag_fn g_set;
+static uint8_t **g_engine, **g_class;  // the variables that hold the engine and the description of RenderOptions
+
+// Offsets in the engine (client 1.3.61482375); docs/upscaling.md says where each was read.
+enum { ENGINE_OPTIONS = 0xc0, ENGINE_MANAGER = 0x7d0, CLASS_COUNT = 0x2c, CLASS_PROPS = 0xc8,
+       PROP_GET = 0xb0, PROP_TYPE = 0xe8, PROP_NAME = 0xf0, NAME_LEN = 4, NAME_CHARS = 0xc,
+       TYPE_NAME = 0x10, TYPE_SIZE = 0x20, TYPE_PLAIN = 0x24, TYPE_TEXT = 0x30, TEXT_PARSE = 0x28 };
+
+static bool readable(const void *p, size_t n) {
+    MEMORY_BASIC_INFORMATION m;
+    if (!p || !VirtualQuery(p, &m, sizeof m) || m.State != MEM_COMMIT) return false;
+    if (m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
+    return (const uint8_t *)p + n <= (const uint8_t *)m.BaseAddress + m.RegionSize;
+}
+static uint8_t *ptr_at(const uint8_t *p, size_t off) {
+    uint8_t *v = NULL;
+    if (readable(p + off, sizeof v)) memcpy(&v, p + off, sizeof v);
+    return v;
+}
+
+static bool add(const char *name, size_t n, const char *value) {
+    if (!n || n >= sizeof g_opts->name || !*value || strlen(value) > TEXT) return false;
+    // the scripts' values arrive as Python text
+    if (!_stricmp(value, "true") || !_stricmp(value, "on")) value = "True";
+    if (!_stricmp(value, "false") || !_stricmp(value, "off")) value = "False";
+    int i = 0;
+    while (i < g_nopts && (strlen(g_opts[i].name) != n || memcmp(g_opts[i].name, name, n))) i++;
+    if (i == MAX_OPTIONS) return false;
+    if (i == g_nopts) g_nopts++;
+    snprintf(g_opts[i].name, sizeof g_opts->name, "%.*s", (int)n, name);
+    snprintf(g_opts[i].value, sizeof g_opts->value, "%s", value);
+    return g_render_options = true;
+}
+bool render_option_add(const char *spec) {
+    const char *eq = strchr(spec, '=');
+    return eq && add(spec, (size_t)(eq - spec), eq + 1);
+}
+
+// The scale of each side. All of them give even sizes at 720 and 1080 lines.
+static const struct { const char *mode, *scale; } g_modes[] = {
+    { "fsr1-quality", "0.6667" }, { "fsr1-balanced", "0.6" }, { "fsr1-performance", "0.5" },
+};
+bool render_upscale_add(const char *mode) {
+    for (size_t i = 0; i < sizeof g_modes / sizeof *g_modes; i++) {
+        if (strcmp(g_modes[i].mode, mode)) continue;
+        static const char *const on[] = { "EnableAMDFSR", "EnableAMDFSREASU", "EnableAMDFSRSharpen", "EnableMergeAMDFSRSharpen" };
+        bool ok = add("ScreenScale", 11, g_modes[i].scale) && add("EnableSGSR", 10, "False");  // SGSR would take its place
+        for (size_t k = 0; k < sizeof on / sizeof *on; k++) ok = ok && add(on[k], strlen(on[k]), "True");
+        return ok;
+    }
+    return false;
+}
+const char *render_upscale_modes(void) { return "fsr1-quality, fsr1-balanced, fsr1-performance"; }
+
+static const uint8_t *rel32(const uint8_t *at) {  // the target of a rip-relative operand that ends its instruction
+    int32_t rel;
+    memcpy(&rel, at, 4);
+    return at + 4 + rel;
+}
+
+// The end of the function behind MRender.SetRenderOptionByTag:
+//   lea rax,[engine]; mov edi,0x7d0; add rdi,[rax]; movzx r8d,r14w; lea rdx,[rbp-0x50]; mov rsi,r12; mov ecx,ebx; call set
+// and, 0x8f bytes before, lea rax,[class]; mov r12,[rax].
+void render_options_install(elf_lib *game) {
+    if (!g_render_options || !game) return;
+    static const uint8_t mid[] = { 0xbf, 0xd0, 0x07, 0, 0, 0x48, 0x03, 0x38, 0x45, 0x0f, 0xb7, 0xc6, 0x48, 0x8d, 0x55, 0xb0,
+                                   0x4c, 0x89, 0xe6, 0x89, 0xd9, 0xe8 };
+    static const uint8_t lea[] = { 0x48, 0x8d, 0x05 }, load[] = { 0x4c, 0x8b, 0x20 };
+    const uint8_t *found = NULL, *end = (const uint8_t *)game->text_end - 7 - sizeof mid - 4;
+    int n = 0;
+    for (const uint8_t *p = (const uint8_t *)game->text_start + 0x8f; p < end; p++) {
+        p = memchr(p, 0x48, (size_t)(end - p));
+        if (!p) break;
+        if (!memcmp(p, lea, 3) && !memcmp(p + 7, mid, sizeof mid)) { found = p; n++; }
+    }
+    if (n != 1 || memcmp(found - 0x8f, lea, 3) || memcmp(found - 0x88, load, 3)) {
+        LOGW("render options: the engine's setter was not found (%d matches); nothing will be set", n);
+        return;
+    }
+    const uint8_t *set = rel32(found + 7 + sizeof mid);
+    uint8_t **engine = (uint8_t **)rel32(found + 3), **cls = (uint8_t **)rel32(found - 0x8f + 3);
+    if ((uintptr_t)set < game->text_start || (uintptr_t)set >= game->text_end || !readable(engine, 8) || !readable(cls, 8)) {
+        LOGW("render options: the engine's setter does not look as expected; nothing will be set");
+        return;
+    }
+    g_engine = engine;
+    g_class = cls;
+    g_set = (set_by_tag_fn)set;
+    LOGI("render options: the engine's setter is at +%#llx, %d option(s) to set", (unsigned long long)(set - game->base), g_nopts);
+}
+
+static uint8_t *find_prop(uint8_t *cls, const char *name) {
+    if (!readable(cls, CLASS_PROPS + 8)) return NULL;
+    uint16_t count;
+    memcpy(&count, cls + CLASS_COUNT, 2);
+    uint8_t *props = ptr_at(cls, CLASS_PROPS);
+    if (!readable(props, count * sizeof(void *))) return NULL;
+    size_t len = strlen(name);
+    for (int i = 0; i < count; i++) {
+        uint8_t *prop = ptr_at(props, i * sizeof(void *)), *str = prop ? ptr_at(prop, PROP_NAME) : NULL;
+        uint64_t n;
+        if (!readable(str, NAME_CHARS + len)) continue;
+        memcpy(&n, str + NAME_LEN, 8);
+        if (n == len && !memcmp(str + NAME_CHARS, name, len)) return prop;
+    }
+    return NULL;
+}
+static void describe(char *out, size_t n, const char *type, const uint8_t *raw, size_t size) {
+    float f;
+    int32_t i;
+    memcpy(&f, raw, 4);
+    memcpy(&i, raw, 4);
+    if (size == 1) snprintf(out, n, "%u", raw[0]);
+    else if (size == 4 && !strcmp(type, "float")) snprintf(out, n, "%g", f);
+    else if (size == 4) snprintf(out, n, "%d", i);
+    else snprintf(out, n, "%zu bytes, first %02x %02x %02x %02x", size, raw[0], raw[1], raw[2], raw[3]);
+}
+
+static void set_one(option *o, uint8_t *engine, uint8_t *cls) {
+    uint8_t *prop = find_prop(cls, o->name), *type = prop ? ptr_at(prop, PROP_TYPE) : NULL;
+    if (!prop) { LOGE("render options: the engine has no option \"%s\"", o->name); return; }
+    uint8_t *text = readable(type, TYPE_TEXT + 8) ? ptr_at(type, TYPE_TEXT) : NULL;
+    parse_fn parse = text ? (parse_fn)ptr_at(text, TEXT_PARSE) : NULL;
+    get_fn get = (get_fn)ptr_at(prop, PROP_GET);
+    uint16_t size = 0;
+    if (type) memcpy(&size, type + TYPE_SIZE, 2);
+    if (!parse || !get || type[TYPE_PLAIN] != 1 || !size || size > sizeof o->want) {
+        LOGE("render options: %s cannot be set from text", o->name);
+        return;
+    }
+    const char *kind = (const char *)ptr_at(type, TYPE_NAME);
+    if (!readable(kind, 16)) kind = "?";
+    cxx_string s = { 0 };
+    s.size2 = (uint8_t)(strlen(o->value) * 2);
+    memcpy(s.s, o->value, strlen(o->value));
+    _Alignas(16) uint8_t want[16] = { 0 }, before[16] = { 0 }, after[16] = { 0 };
+    char was[48], is[48];
+    parse(want, &s);
+    get(prop, engine + ENGINE_OPTIONS, before);
+    int at = g_set(engine + ENGINE_MANAGER, prop, &s, PRIORITY, TAG);
+    get(prop, engine + ENGINE_OPTIONS, after);
+    describe(was, sizeof was, kind, before, size);
+    describe(is, sizeof is, kind, after, size);
+    bool ok = at >= 0 && !memcmp(after, want, size);
+    if (ok) LOGI("render options: %s = %s accepted (%s, was %s, now %s)", o->name, o->value, kind, was, is);
+    else LOGE("render options: %s = %s NOT accepted (%s, was %s, now %s)", o->name, o->value, kind, was, is);
+    o->prop = prop;
+    o->size = size;
+    memcpy(o->want, want, 16);
+    memcpy(o->seen, after, 16);
+}
+
+void render_options_frame(void) { g_presented = 1; }
+
+// From the main thread's looper. The first time, once there is a picture, sets the options; then looks every 5 s
+// whether the engine still has them.
+void render_options_tick(void) {
+    static bool done;
+    static ULONGLONG next;
+    if (!g_set || !g_presented) return;
+    ULONGLONG now = GetTickCount64();
+    if (now < next) return;
+    next = now + 5000;
+    uint8_t *engine = *g_engine, *cls = *g_class;
+    if (!readable(engine, ENGINE_MANAGER + 0x40) || !cls) return;
+    if (!done) {
+        done = true;
+        for (int i = 0; i < g_nopts; i++) set_one(&g_opts[i], engine, cls);
+        return;
+    }
+    for (int i = 0; i < g_nopts; i++) {
+        option *o = &g_opts[i];
+        if (!o->prop) continue;
+        _Alignas(16) uint8_t raw[16] = { 0 };
+        ((get_fn)ptr_at(o->prop, PROP_GET))(o->prop, engine + ENGINE_OPTIONS, raw);
+        if (!memcmp(raw, o->seen, o->size)) continue;
+        memcpy(o->seen, raw, 16);
+        if (memcmp(raw, o->want, o->size)) LOGW("render options: the game changed %s; it no longer has the value %s", o->name, o->value);
+        else LOGI("render options: %s has the value %s again", o->name, o->value);
+    }
+}

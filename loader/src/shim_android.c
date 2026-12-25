@@ -2,6 +2,7 @@
 // window are implemented; input, sensors, EGL and OpenSL stay as logging stubs until M3/M4.
 #include "common.h"
 #include "jni.h"
+#include "render_options.h"
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -109,6 +110,7 @@ static SYSV int sh_ALooper_removeFd(alooper *l, int fd) {
 }
 static SYSV int sh_ALooper_pollOnce(int timeout_ms, int *out_fd, int *out_events, void **out_data) {
     alooper *l = t_looper;
+    if (g_render_options && l) render_options_tick();
     ULONGLONG deadline = GetTickCount64() + (timeout_ms < 0 ? 0 : (ULONGLONG)timeout_ms);
     for (;;) {
         if (l) {
