@@ -89,6 +89,10 @@ pub struct Checks {
     pub upscalers: Vec<String>,
     /// The loader has `--draw-size`: the game can draw at another size than that of the window
     pub draw_size: bool,
+    /// The loader has `--frame-generation`
+    pub frame_generation: bool,
+    /// Of the monitor, in Hz; 0 if not known
+    pub refresh: u32,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -500,14 +504,24 @@ impl<'a> Ui<'a> {
         (pressed, r.x)
     }
 
-    fn switch(&mut self, c: &mut Canvas, id: &str, right: f32, y: f32, on: bool) -> bool {
+    fn switch(&mut self, c: &mut Canvas, id: &str, right: f32, y: f32, on: bool, enabled: bool) -> bool {
         let r = rect(right - 40.0, y, 40.0, 22.0);
-        let (pressed, hot) = self.press(id, r, true);
-        c.round(r, 11.0, if on { BLUE } else { HOVER });
+        let (pressed, hot) = self.press(id, r, enabled);
+        c.round(r, 11.0, alpha(if on { BLUE } else { HOVER }, if enabled { 1.0 } else { 0.4 }));
         if hot {
             c.frame(r, 11.0, TEXT);
         }
-        c.circle((if on { r.right() - 11.0 } else { r.x + 11.0 }, r.y + 11.0), 8.0, if on { INK } else { TEXT });
+        c.circle(
+            (if on { r.right() - 11.0 } else { r.x + 11.0 }, r.y + 11.0),
+            8.0,
+            if !enabled {
+                alpha(MUTED, 0.5)
+            } else if on {
+                INK
+            } else {
+                TEXT
+            },
+        );
         pressed
     }
 
@@ -956,7 +970,7 @@ impl<'a> Ui<'a> {
         }
         let hint = self.tr("Alt+Enter changes it in the game too.", "Alt+Intro también la cambia dentro del juego.");
         let top = self.row(c, &mut y, true, false, self.tr("Full screen", "Pantalla completa"), hint, 80.0);
-        if self.switch(c, "fullscreen:", right, top + 6.0, full) {
+        if self.switch(c, "fullscreen:", right, top + 6.0, full, true) {
             self.settings.fullscreen = !full;
         }
 
@@ -986,7 +1000,45 @@ impl<'a> Ui<'a> {
         if let Some((way, _)) = chosen {
             self.quality(c, &mut y, way, now);
         }
+        self.frame_generation(c, &mut y, chosen.is_some_and(|u| u.0 == "fsr3"));
         self.end(c, y);
+    }
+
+    /// `fsr3`: FSR 3.1 is the upscaler. The rates are those of `loader/src/frame_gen_policy.h`.
+    fn frame_generation(&mut self, c: &mut Canvas, y: &mut f32, fsr3: bool) {
+        let there = self.checks.frame_generation;
+        let rate = self.checks.refresh;
+        let detail = if !there {
+            self.tr("The loader that was built does not have it yet.", "El loader compilado aún no la tiene.").to_string()
+        } else if !fsr3 {
+            self.tr("Only with FSR 3.1.", "Solo con FSR 3.1.").to_string()
+        } else if (1..119).contains(&rate) {
+            let (needs, yours) = (
+                self.tr("It needs a monitor of 120 Hz or more.", "Necesita un monitor de 120 Hz o más."),
+                self.tr("Yours is at", "El tuyo está a"),
+            );
+            format!("{needs} {yours} {rate} Hz.")
+        } else if rate == 0 {
+            self.tr(
+                "For monitors of 120 Hz or more. Smoother from 72 FPS, but the controls respond a little later.",
+                "Para monitores de 120 Hz o más. Más fluido desde 72 FPS, pero los controles responden algo más tarde.",
+            )
+            .to_string()
+        } else {
+            let most = (rate as f32 * 0.92) as u32;
+            let (from, later) = (
+                self.tr("It turns itself on when the game runs at 72 to", "Se activa sola cuando el juego va de 72 a"),
+                self.tr("FPS. The controls respond a little later.", "FPS. Los controles responden algo más tarde."),
+            );
+            format!("{from} {most} {later}")
+        };
+        let heading = self.tr("Frame generation (experimental)", "Generación de fotogramas (experimental)");
+        let can = there && fsr3;
+        let top = self.row(c, y, true, false, heading, &detail, 80.0);
+        let on = self.settings.frame_generation;
+        if self.switch(c, "frames:", LIST.right() - 12.0, top + 6.0, on && can, can) {
+            self.settings.frame_generation = !on;
+        }
     }
 
     fn knows(&self, way: &str, quality: &str) -> bool {
@@ -1311,13 +1363,14 @@ mod tests {
         }
 
         fn with(saves: &'a Saves, game: &'a Game, parts: (bool, bool), in_use: &'a dyn Fn() -> bool) -> Player<'a> {
-            let checks =
-                Checks {
-                    loader: true,
-                    python: true,
-                    upscalers: ["sgsr-quality", "fsr1-quality"].map(String::from).to_vec(),
-                    draw_size: false,
-                };
+            let checks = Checks {
+                loader: true,
+                python: true,
+                upscalers: ["sgsr-quality", "fsr1-quality"].map(String::from).to_vec(),
+                draw_size: false,
+                frame_generation: false,
+                refresh: 120,
+            };
             let mut ui = Ui::new(Settings::default(), saves, game, checks, (1920, 1080), true, in_use);
             ui.parts = parts;
             let mut p = Player { ui, canvas: Canvas::new(1120, 680, 1.0), time: OPENING };
@@ -1513,6 +1566,36 @@ mod tests {
     }
 
     #[test]
+    fn frame_generation_is_a_switch_with_fsr_3() {
+        let (_, saves) = folder("frames");
+        let mut p = Player::new(&saves, &|| false);
+        p.ui.checks.upscalers = crate::settings::upscale_modes();
+        p.ui.settings.upscale = "fsr3-quality".into();
+        p.click("page Graphics");
+        assert!(!p.can("frames:")); // an older loader
+        p.picture("frames-old.bmp");
+        p.ui.checks.frame_generation = true;
+        p.draw(&[]);
+        assert!(p.can("frames:") && !p.ui.settings.frame_generation);
+        p.click("frames:");
+        assert!(p.ui.settings.frame_generation);
+        p.picture("frames.bmp");
+        p.ui.checks.refresh = 60;
+        p.picture("frames-60.bmp");
+        p.ui.checks.refresh = 0;
+        p.picture("frames-0.bmp");
+        // With another upscaler it is off, but the choice stays
+        p.click("upscaler:");
+        p.click("upscale:fsr1");
+        assert!(!p.can("frames:") && p.ui.settings.frame_generation);
+        p.picture("frames-fsr1.bmp");
+        p.click("upscaler:");
+        p.click("upscale:fsr3");
+        p.click("frames:");
+        assert!(!p.ui.settings.frame_generation);
+    }
+
+    #[test]
     fn the_quality_of_the_upscaler_is_a_slider() {
         let (_, saves) = folder("quality");
         let mut p = Player::new(&saves, &|| false);
@@ -1621,7 +1704,8 @@ mod tests {
         p.ui.refresh();
         p.draw(&[]);
         assert!(!p.can("play") && !p.draw(&[Event::Key(13, false)]).play);
-        p.ui.checks = Checks { loader: false, python: false, upscalers: vec![], draw_size: false };
+        p.ui.checks =
+            Checks { loader: false, python: false, upscalers: vec![], draw_size: false, frame_generation: false, refresh: 0 };
         p.picture("missing.bmp");
         assert!(!p.can("play"));
     }

@@ -38,6 +38,11 @@ The files that the emulator needs for people, enemies and shops are another step
   `window.md`), also for a window that would not fit. With a loader without that option only the sizes that fit can be
   chosen, and full screen has that of the monitor. Alt+Enter changes between both in the game, and keeps `--draw-size`.
 - **Graphics, upscaler:** none, FSR 3.1, FSR 1, SGSR or DLSS (`drloader --upscale MODE`). See below.
+- **Graphics, frame generation:** off by default, and marked as experimental (`drloader --frame-generation`, see
+  `frame_generation.md`). Only with FSR 3.1: with another upscaler it is grey, and the choice is kept but not passed on.
+  The loader turns it on and off by itself while one plays; the page says between which frame rates, from the rate of the
+  main monitor (`frame_gen_policy.h` has the limits), or that a monitor of less than 120 Hz is not enough. A loader
+  without the option makes it grey too. `--frame-generation-always` is for tests, and not offered.
 - **Controls:** the game's own mouse and keyboard controls (`--mouse`, see `mouse.md`), or its touch controls
   (`--touch-keys`, see `window.md`).
 - **Saves:** you play with the selected one. You can make a new one, back up, delete and restore.
