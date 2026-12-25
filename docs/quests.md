@@ -130,9 +130,9 @@ otherwise soldiers of the race that lives there (ours). At most six at a time, t
 
 ### Missions
 
-`TaskGamePlaySuccess` waits for a mission (`ActivityRuleData`). The server has "Unsheathed", a strike, and makes the other missions of the
-story and of the characters from their level scripts ([missions.md](missions.md)). Any strike counts for a quest that wants one, as most
-of them are not there yet. Anything else, or a mission whose level script is missing, is passed over: at its entrance the player taps
+`TaskGamePlaySuccess` waits for a mission (`ActivityRuleData`). The server has "Unsheathed", and makes the other missions of
+the story, of the characters and the strikes from their level scripts ([missions.md](missions.md), [strikes.md](strikes.md)). A strike
+counts for a quest at any difficulty. Anything else, or a mission whose level script is missing, is passed over: at its entrance the player taps
 `LAUNCH` and it counts as won; without an entrance it does so after a moment. The log says which.
 
 ### SKIP

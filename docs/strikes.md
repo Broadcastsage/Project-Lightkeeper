@@ -12,8 +12,9 @@ many, and when a door opens. That ran on the live server.
 So the course is written down in `COURSES`, one step after another, from a recording of the live strike
 ([recordings.md](recordings.md)). What the recording does not show is ours, and marked so in the code.
 
-Another strike needs a recording of it, from the start to the chest. The live servers close on February 21, 2027. After
-that no course can be found out any more.
+The other strikes have no recording. Their course is worked out from the level script, with guesses
+([below](#the-strikes-operations-and-raids-that-nobody-has-recorded)). A recording, from the start to the chest, would
+replace those guesses with facts. The live servers close on February 21, 2027. After that nobody can make one.
 
 ## Getting the data
 
@@ -105,5 +106,24 @@ The chest holds `GameplayRewardData[activity].Normal`: `first_replace` at the fi
 ## Not there yet
 
 - Other players and bots. The live server filled up with bots after 14 seconds.
-- Other strikes: they need a recording.
+- The real course of the other strikes: that needs a recording.
 - The void and solar shields of the Heroic version.
+
+## The strikes, operations and raids that nobody has recorded
+
+"The Pit" has its course from a recording (`strikes.COURSES`). For all others `missions.plan` works one out from the level script, as
+for the missions ([missions.md](missions.md) says how, and what of it is a guess). That covers the kinds of
+`ActivityRuleData.gameplayType` in `missions.TEAMS`: strikes (8), operations (5), raids (6) and their harder forms.
+
+- The way in and the end are those of "The Pit": the search for a fireteam, the film at the start, the result, the chest
+  (`UniversalTreasureBox` of the level script), CHALLENGE AGAIN and the way out. In between the story runs as in a mission (`Prologue`).
+- A form without a list of enemies (`DungeonMonstersData`) takes that of a dungeon with the same level scripts, or in the same space
+  (`listed()`).
+- The order in an operation is that of the names: "2楼" (floor 2), "P2", "房间2" (room 2), "刷怪笼2-" (cage 2), and in each of these parts
+  "波次3-1" (wave 3). The return points are called "阶段3" (phase 3). A boss comes at the end of his part, and the greatest one at the end
+  of all, or the one at the chest if there are several (`ending()`). Where a boss belongs is ours.
+- The strike 300902 is left out: its map was never published (`SpaceData.notPublished`), and the client has no page for it.
+- About 50 of these activities have no page in the client (`ActivityShowInfoData`). No menu leads to them. If the server starts one all the
+  same, the client stops at the loading screen.
+- **Everything that makes them special is missing**: what the bosses do, plates, orbs, and the tasks of a raid that need several players.
+  Nobody knows the rules of those from the client alone.
