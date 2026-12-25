@@ -236,6 +236,46 @@ ORB = {"sunshinePrefabID": "Strike2Ball", "scale": 2.0, **usable(84, 200045, (8,
 TERMINAL = {"sunshinePrefabID": "Strike2Transmission", **usable(67, 200047, (4, ""), transformsLiteExit=[int(CARRY)])}
 
 
+def skills(session, form, has):
+    """What the buttons do while the player carries an orb."""
+    ids = [form["skillID"], *form["ReplaceSkills"]]
+    for prop, entries in prologue.skills(ids).items():
+        if prop in ("SkillLite_skillData", "Slot_slotData"):
+            for key, value in entries.items():
+                if value.get("skillID") in ids:
+                    session.abilities.set(prop, key, value=value if has else None)
+
+
+def arm(session, number, orb, data):
+    """The player carries an orb (an entity) from now on: another form (SkillLiteTransformData) with a weapon of its own. Returns the slot
+    of the weapon that he had in his hands, or nothing if the table is not there."""
+    player, form = session.avatar_id, combat.table("SkillLiteTransformData").get("Data", {}).get(number)
+    if form is None:
+        return None
+    own, uid = session.slot, f"{form['tmpUseWeapon']}_{next(session.combat.numbers)}"
+    session.set_props(orb, {"Interact_carryOwnerID": player.decode()})
+    session.set_attr(player, ["Backpack_weaponData", uid], {"weaponID": form["tmpUseWeapon"], "ammoNum": 0}, gate.PROP_AMAP)
+    session.set_attr(player, ["Equip_showWeaponItems", HAND], {"weaponID": form["tmpUseWeapon"], "dyeColor": 0}, gate.PROP_AMAP)
+    session.set_attr(player, ["Equip_weaponUid", HAND], uid)
+    skills(session, form, True)
+    session.set_props(player, {"InteractAvatar_carryEntityID": orb.decode(), "SuperAbility_transformID": form["TransformID"],
+                               "SuperAbility_tmpInstanceData": {**data, "entityID": orb.decode()}})
+    session.entity_call("Weapon.ServerSetWeapon", HAND, True, eid=player)
+    session.set_props(player, {"Weapon_usingSlot": HAND})
+    return own
+
+
+def disarm(session, number, own):
+    """He has his weapon (its slot) in his hands again."""
+    player, form = session.avatar_id, combat.table("SkillLiteTransformData")["Data"][number]
+    skills(session, form, False)
+    session.entity_call("Weapon.ServerSetWeapon", own, True, eid=player)
+    session.set_props(player, {"Weapon_usingSlot": own, "SuperAbility_transformID": 0})
+    session.entity_call("SuperAbility.ExitTransformServer", form["TransformID"], {"slot": 10}, eid=player)
+    session.set_props(player, {"InteractAvatar_carryEntityID": "", "SuperAbility_tmpInstanceData": {
+        "belongEtsName": "", "entityType": "", "entityKey": "", "entityID": ""}})
+
+
 # Activities with a course of their own: what the session calls them
 GAMES = {"prey": prey, "legacy": legacy, "bulwark": bulwark, "leviathan": leviathan}
 
@@ -954,31 +994,13 @@ class Strikes:
         return name is not None
 
     def pick_up(self, name):
-        session, orb, player = self.session, self.things[name], self.session.avatar_id
-        form = combat.table("SkillLiteTransformData").get("Data", {}).get(CARRY)
-        if form is None:
-            return
-        self.carried, self.own, uid = name, session.slot, f"{form['tmpUseWeapon']}_{next(session.combat.numbers)}"
-        self.gone(self.orbs[name][1])
-        session.set_props(orb, {"visible": False, "Interact_carryOwnerID": player.decode()})
-        session.set_attr(player, ["Backpack_weaponData", uid], {"weaponID": form["tmpUseWeapon"], "ammoNum": 0}, gate.PROP_AMAP)
-        session.set_attr(player, ["Equip_showWeaponItems", HAND], {"weaponID": form["tmpUseWeapon"], "dyeColor": 0}, gate.PROP_AMAP)
-        session.set_attr(player, ["Equip_weaponUid", HAND], uid)
-        self.skills(form, True)
-        session.set_props(player, {"InteractAvatar_carryEntityID": orb.decode(), "SuperAbility_transformID": form["TransformID"],
-                                   "SuperAbility_tmpInstanceData": {"belongEtsName": self.level.script, "entityType": "InteractWeaponEntity",
-                                                                    "entityKey": self.level.keys[name], "entityID": orb.decode()}})
-        session.entity_call("Weapon.ServerSetWeapon", HAND, True, eid=player)
-        session.set_props(player, {"Weapon_usingSlot": HAND})
-
-    def skills(self, form, has):
-        """What the buttons do while the player carries an orb."""
-        ids = [form["skillID"], *form["ReplaceSkills"]]
-        for prop, entries in prologue.skills(ids).items():
-            if prop in ("SkillLite_skillData", "Slot_slotData"):
-                for key, value in entries.items():
-                    if value.get("skillID") in ids:
-                        self.session.abilities.set(prop, key, value=value if has else None)
+        orb = self.things[name]
+        self.own = arm(self.session, CARRY, orb, {"belongEtsName": self.level.script, "entityType": "InteractWeaponEntity",
+                                                  "entityKey": self.level.keys[name]})
+        if self.own:
+            self.carried = name
+            self.gone(self.orbs[name][1])
+            self.session.set_props(orb, {"visible": False})
 
     def drop(self):
         """The player has died: an orb is back at its place. A fall does not cost a revive: we do not know all platforms."""
@@ -997,14 +1019,7 @@ class Strikes:
 
     def empty_hands(self):
         """The player does not carry the orb any more."""
-        session, player = self.session, self.session.avatar_id
-        form = combat.table("SkillLiteTransformData")["Data"][CARRY]
-        self.skills(form, False)
-        session.entity_call("Weapon.ServerSetWeapon", self.own, True, eid=player)
-        session.set_props(player, {"Weapon_usingSlot": self.own, "SuperAbility_transformID": 0})
-        session.entity_call("SuperAbility.ExitTransformServer", form["TransformID"], {"slot": 10}, eid=player)
-        session.set_props(player, {"InteractAvatar_carryEntityID": "", "SuperAbility_tmpInstanceData": {
-            "belongEtsName": "", "entityType": "", "entityKey": "", "entityID": ""}})
+        disarm(self.session, CARRY, self.own)
         self.carried = None
 
     def hand_in(self):

@@ -15,7 +15,7 @@ its type (`ActivityRuleData.gameplayType`) is 999.
 | Part | Folder of the level script | What it asks for |
 |---|---|---|
 | 1 Prow | `Part1` | six braziers show their element for a few seconds. When enemies are dead there are crystals, and each one belongs in a brazier of its element. The player can carry one |
-| 2 Narrow Encounter | `Part3` | enemies leave motes of an element. A brazier that is full gives the energy that breaks the shield of an enemy of the same element. There are four of those |
+| 2 Narrow Encounter | `Part3` | enemies leave motes of an element. A brazier that is full gives an orb of energy. The player picks it up and throws it at an enemy with a shield of the same element, which breaks. There are four of those |
 | 3 Cornered | `Part4` | Dadaak cannot be hurt from half of his health on, until the war beast is dead |
 | 4 Endgame | `Part2` | Zau'ul cannot be hurt from two thirds on, until a crystal from the sewers is at the device, and from one third on until the six braziers burn. Meanwhile the device has to last |
 
@@ -42,6 +42,23 @@ That script too has places where one has to turn back or dies (`OfflineLandMineD
 braziers of the Narrow Encounter, and Cornered begins inside it. So they belong to single parts, but the script does not say to which. We leave out those that come
 within 8 metres of a place where a player has to go or an enemy of the part stands; the others stay, and catch who falls.
 
+## The orbs of the Narrow Encounter
+
+`server/orbs.py`. An orb is a `RaidSeductionFragment`, a thing that lies somewhere, is carried, and flies (`MissileEntity`).
+
+| Who says it | What |
+|---|---|
+| client, `Interact.OnInteractEnd` | the player has taken it. He gets another form (`SkillLiteTransformData` 10016) with a weapon of its own and the button that throws, as with the orbs of The Pit |
+| client, `MissileEntity.CalibrationEntityPosition` | where it is, many times a second from the throw on. The client aims and flies by itself |
+| client, `MissileEntity.OnHitEnemy(entity, place)` | it has hit something of the classes in `filterEntityTypeList`: our server breaks the shield if the element is the same |
+| client, `MissileEntity.OnHitScene(place)` | it has hit something else: it lies there |
+
+From the files of the game: its three models, the bullet, the marker (prefabs `LeviathanFlagshipBallArc`, `…Solar` and `…Void`), and the form. The prefabs name
+only the targets of the older raid in `filterEntityTypeList`; that enemies are in it as well is ours, because otherwise an orb never reports one.
+
+Ours: there is one orb at a time, one that has not hit lies there for 15 seconds and is back at its brazier then (the client counts down), and it is back there at
+once when its carrier dies.
+
 ## The data entity
 
 `RaidLeviathanDataEntity`. Of its own it has only `avatarFragmentData`, `{player: {fragmentNumMap: {1: Arc, 2: Solar, 3: Void}}}`. The client looks at it
@@ -62,8 +79,7 @@ without a model that some clusters of Legacy have (`s3127`), so one sees nothing
 ## Not there yet
 
 - Others in the fireteam.
-- The orbs of energy as things that one carries and throws (`RaidSeductionFragment`, `RaidSeductionCandlelabrum`): here the player has the energy at
-  once, and breaks the shield when he comes near the enemy.
+- The stands on which the live game puts the orbs (`RaidSeductionCandlelabrum`), and throwing one to another player.
 - The key and the protected platform of the Endgame (`RaidHopeKey`), and the bubble around the device.
 - The scene has small blue flames on the braziers, which the live game hides. Here they are always there.
 - "Fair Play" makes everybody equally strong in the live game. Here the player keeps what he wears.

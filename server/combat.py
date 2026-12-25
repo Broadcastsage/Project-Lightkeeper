@@ -497,6 +497,7 @@ class Combat:
         self.bullets.clear()
         self.session.abilities.leave()
         self.session.strikes.drop()
+        self.session.leviathan.fallen()
         self.session.nine.died()
         self.session.fishing.put_away()
         self.session.sparrow.send_away()
