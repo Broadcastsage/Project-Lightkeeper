@@ -567,6 +567,14 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `Gacha.SetOptionalRole(pool, role)` and reads the choice from `Gacha_optionalSelections` {pool: role}; without one it does not
       let the player draw. The card with `isDynamicRole` is then this character, and the thing with `isDynamicFragment` in a random
       pack his fragment. Read from the client's code, not from a recording.
+    - **"Long term" on that banner** (`server/hotfix.py`). The client counts down to the end in its own `ScheduleData`
+      (`GachaUtil.GetPoolRemindTimeStr`), and texts can only be replaced for all countdowns at once. So the server sends a correction of this
+      one function, only for this pool, through the client's own call for them: `PlayerAvatar.Hotfix([[data]])`, base64 of 16
+      bytes and a marshalled code object. Text to compile is refused (`[BanCompile] Please compile the script in advance`;
+      `PlayerAvatar.DoHotfix` hides the error, `Account.DoHotfix` logs it), so `hotfix.py` puts the instructions together with the
+      numbers in the user's `runtime/opmap.json` (`tools/opmap.py`, step 12). Without that file the banner counts down. The text
+      is the client's own, `TID_GameEvent_PY_All_LongTimeOpen`, seen in the game in English ("Long term"), Spanish ("Largo plazo"), Japanese
+      and both kinds of Chinese. DETAILS still has the dates of the schedule.
     - **Rewards** (`server/rewards.py`). The client has the tables of all rewards, because it shows
       previews of them. For a chest or butterfly: `entityRewardIndex` -> `DestBoxRewardData.rewardID` -> the
       drops in `RewardDetail[rewardID]`. `dropID` is an item or the name of a list in `RewardDrop`, from which

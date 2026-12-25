@@ -18,6 +18,7 @@ import time
 
 import characters
 import gate
+import hotfix
 import relics
 import rewards
 
@@ -50,6 +51,15 @@ def choices(pool):
     return data.get("optionalRoleList", []) if data.get("isOptional") else []
 
 
+def kept():
+    """The pool that never closes: the one where the player chooses, unless DRGATE_DRAWS asks for others."""
+    timed = {pool: data for pool, data in pools().items() if rewards.entry("ScheduleData", data.get("scheduleID"))}
+    wanted = os.environ.get("DRGATE_DRAWS")
+    if wanted == "weekly" or wanted and wanted.isdigit() and int(wanted) in timed:
+        return None
+    return next((pool for pool in sorted(timed) if choices(pool)), None)
+
+
 def clock():
     """How far the clock of the draws is from ours (System_systemTimeOffsets: each part of the game can have its own time).
     The client takes the times of all pools from this one clock. We keep it in the first week of the pool where the player
@@ -66,7 +76,7 @@ def clock():
     week, into = divmod(now - ends[order[-1]], WEEK)
     if wanted and wanted.isdigit() and int(wanted) in ends:
         return int(ends[int(wanted)] - WEEK - now)
-    if wanted != "weekly" and (free := next((pool for pool in order if choices(pool)), None)):
+    if free := kept():
         return int(starts[free] + into - now)
     return int(ends[order[int(week) % len(order)]] - WEEK + into - now) if week >= 0 else 0
 
@@ -97,6 +107,11 @@ class Draws:
                 "Gacha_cardRewardData": numbers(state.get("cards", {})), "Gacha_poolCollectReward": numbers(state.get("pools", {})),
                 "Gacha_optionalSelections": {pool: role for pool in pools() if (role := self.chosen(pool))},
                 **self.counts()}
+
+    def open(self):
+        """After the login: the pool that never closes says so, where the others count down the days. (Its end is in the client's tables.)"""
+        if pool := kept():
+            hotfix.send(self.session, hotfix.long_term(pool))
 
     def counts(self):
         """The numbers on the screen. standard, featured and events: which draw since the last mythic character is next."""
