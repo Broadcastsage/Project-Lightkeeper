@@ -9,7 +9,8 @@ server when you close the game. Errors after that appear in a message box.
 It is in Spanish if Windows is, and in English otherwise; **Settings** has the choice, which also counts for the error
 messages. This is not the language of the game. What you choose is kept in `runtime\launcher.ini`.
 
-There are three pages: **Play** (what is there and what is missing, and the button), **Saves** and **Settings**.
+There are four pages: **Play** (what is there and what is missing, and the button), **Saves**, **Graphics** and
+**Settings**.
 
 ### The first start
 
@@ -31,8 +32,9 @@ The files that the emulator needs for people, enemies and shops are another step
 
 ### Settings and saves
 
-- **Display:** the size of the window (those that fit on the monitor), or full screen. Full screen always has the size
+- **Graphics:** the resolution, which is the size of the window (those that fit on the monitor), or full screen. Full screen always has the size
   of the monitor: `drloader --fullscreen` is a window without borders. Alt+Enter changes between both in the game.
+- **Graphics, upscaler:** none, FSR 3.1, FSR 1, SGSR or DLSS (`drloader --upscale MODE`). See below.
 - **Controls:** the game's own mouse and keyboard controls (`--mouse`, see `mouse.md`), or its touch controls
   (`--touch-keys`, see `window.md`).
 - **Saves:** you play with the selected one. You can make a new one, back up, delete and restore.
@@ -47,9 +49,12 @@ are the same for all.
 The server keeps the save in its memory and writes all of it again, so backing up, deleting and restoring are refused
 while the window of a game is open or the port of the server is taken.
 
-**Upscaling** appears in Settings only if the loader that was built knows `--upscale`. The ways are in `UPSCALERS` in
-`launcher/src/settings.rs`: the value of the option and the name in the window. One goes in when it has been tested in
-the game.
+The list of **upscalers** is `UPSCALERS` in `launcher/src/settings.rs`. The program looks for the names of the modes in the
+loader that was built: one that is there can be chosen, and the others say that this version of the port does not have
+them yet. So a new loader is enough to turn one on, if it uses the name of the list. On 2026-12-25 no loader has
+`fsr3-quality` or `dlss-quality`, and the launcher does not check whether the card can do DLSS. Only the quality modes are
+offered: the game draws two thirds of the width and the height. A choice that the loader does not know is kept, but not
+passed on.
 
 Tab, Enter and Escape work too: Enter plays from the first page.
 

@@ -15,7 +15,7 @@ mod window;
 
 use game::Game;
 use saves::Saves;
-use settings::Settings;
+use settings::{Settings, UPSCALERS};
 use std::env;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -113,9 +113,11 @@ impl Paths {
         Game::new(&self.dump, &self.runtime)
     }
 
-    /// Does the loader that was built know `--upscale`? The option is a text in the program.
-    fn can_upscale(&self) -> bool {
-        fs::read(&self.loader).is_ok_and(|program| program.windows(10).any(|part| part == b"--upscale\0"))
+    /// The modes of upscaling that the loader that was built knows. Their names are texts in the program.
+    fn upscalers(&self) -> Vec<&'static str> {
+        let program = fs::read(&self.loader).unwrap_or_default();
+        let known = |mode: &str| program.windows(mode.len()).any(|part| part == mode.as_bytes());
+        UPSCALERS.iter().map(|u| u.0).filter(|mode| known("--upscale") && known(mode)).collect()
     }
 
     /// What is missing, in words for the player.
@@ -304,11 +306,11 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         }
         settings.save.clear();
     }
-    let upscaling = paths.can_upscale();
+    let upscalers = paths.upscalers();
     if !options.play {
         // The server keeps the save in its memory and writes it again: no changes to the files while it runs
         let port = options.port.unwrap_or(DEFAULT_PORT);
-        let checks = ui::Checks { loader: paths.loader.is_file(), python: python.is_some(), upscaling };
+        let checks = ui::Checks { loader: paths.loader.is_file(), python: python.is_some(), upscalers: upscalers.clone() };
         let in_use = || window::game_is_open() || !port_is_free(port);
         let play = window::show(&mut settings, &saves, &paths.game(), checks, &in_use)?;
         SPANISH.store(settings.spanish(win::system_is_spanish()), Ordering::Relaxed);
@@ -349,7 +351,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     }
     log.line(&format!("server: process {}, port {port}", server.id()));
 
-    let game = settings.game_options(&options.game, options.touch, upscaling);
+    let game = settings.game_options(&options.game, options.touch, &upscalers);
     let result = play(&paths, port, &game, &job, &mut server, log);
     // Its save is written to a second file that then replaces the first, so it can be stopped at any time.
     let _ = server.kill();

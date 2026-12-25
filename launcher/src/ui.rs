@@ -75,14 +75,15 @@ pub enum Part {
 pub struct Checks {
     pub loader: bool,
     pub python: bool,
-    /// The loader can upscale
-    pub upscaling: bool,
+    /// The modes of `UPSCALERS` that the loader knows
+    pub upscalers: Vec<&'static str>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
     Play,
     Saves,
+    Graphics,
     Settings,
 }
 
@@ -96,6 +97,7 @@ enum Dialog {
 enum Icon {
     Play,
     Saves,
+    Graphics,
     Settings,
     Chevron,
 }
@@ -375,6 +377,7 @@ impl<'a> Ui<'a> {
             Page::Play if home => self.play_page(c, &mut actions),
             Page::Play => self.setup_page(c, &mut actions),
             Page::Saves => self.saves_page(c),
+            Page::Graphics => self.graphics_page(c),
             Page::Settings => self.settings_page(c, &mut actions),
         }
         if self.dialog.is_some() && !opening_now {
@@ -540,6 +543,7 @@ impl<'a> Ui<'a> {
         let links = [
             (Page::Play, Icon::Play, self.tr("Play", "Jugar")),
             (Page::Saves, Icon::Saves, self.tr("Saves", "Partidas")),
+            (Page::Graphics, Icon::Graphics, self.tr("Graphics", "Gráficos")),
             (Page::Settings, Icon::Settings, self.tr("Settings", "Ajustes")),
         ];
         let widths = links.map(|l| c.width(Font::Strong, 17.0, l.2) + 52.0);
@@ -622,9 +626,10 @@ impl<'a> Ui<'a> {
         c.text(Font::Strong, 18.0, bar.x + 20.0, bar.y + 17.0, TEXT, heading);
         let s = &self.settings;
         let how = format!(
-            "{}  ·  {}  ·  {}",
+            "{}  ·  {}{}  ·  {}",
             self.save_name(&s.save),
             if s.fullscreen { self.tr("full screen", "pantalla completa").into() } else { format!("{} x {}", s.width, s.height) },
+            self.upscaler().map(|u| format!("  ·  {}", u.1)).unwrap_or_default(),
             if s.touch {
                 self.tr("touch controls", "controles táctiles")
             } else {
@@ -870,29 +875,81 @@ impl<'a> Ui<'a> {
         }
     }
 
-    fn settings_page(&mut self, c: &mut Canvas, actions: &mut Actions) {
-        let mut y = self.begin(c, self.tr("Settings", "Ajustes"));
+    fn graphics_page(&mut self, c: &mut Canvas) {
+        let mut y = self.begin(c, self.tr("Graphics", "Gráficos"));
         let right = LIST.right() - 12.0;
-        self.language(c, &mut y);
-        y += 10.0;
-        self.section(c, &mut y, self.tr("DISPLAY", "PANTALLA"));
-        let monitor = format!("{} x {}", self.monitor.0, self.monitor.1);
-        let detail = format!("{} {monitor}", self.tr("At the size of the monitor:", "Al tamaño del monitor:"));
-        let top = self.row(c, &mut y, true, false, self.tr("Full screen", "Pantalla completa"), &detail, 80.0);
-        if self.switch(c, "fullscreen:", right, top + 6.0, self.settings.fullscreen) {
-            self.settings.fullscreen = !self.settings.fullscreen;
-        }
-        let hint =
-            self.tr("Alt+Enter changes to full screen in the game.", "Alt+Intro cambia a pantalla completa dentro del juego.");
-        let top = self.row(c, &mut y, true, false, self.tr("Size of the window", "Tamaño de la ventana"), hint, 260.0);
-        let now = (self.settings.width, self.settings.height);
-        let step = self.chooser(c, "size", right, top, &format!("{} x {}", now.0, now.1), !self.settings.fullscreen);
+        let full = self.settings.fullscreen;
+        let now = if full { self.monitor } else { (self.settings.width, self.settings.height) };
+        let hint = if full {
+            self.tr("Full screen always has that of the monitor.", "A pantalla completa es siempre la del monitor.")
+        } else {
+            self.tr("The size of the window of the game.", "El tamaño de la ventana del juego.")
+        };
+        let top = self.row(c, &mut y, true, false, self.tr("Resolution", "Resolución"), hint, 260.0);
+        let step = self.chooser(c, "size", right, top, &format!("{} x {}", now.0, now.1), !full);
         if step != 0 {
             let list = sizes(self.monitor, now);
             let at = list.iter().position(|s| *s == now).unwrap_or(0) as i32 + step;
             (self.settings.width, self.settings.height) = list[at.rem_euclid(list.len() as i32) as usize];
         }
+        let hint = self.tr("Alt+Enter changes it in the game too.", "Alt+Intro también la cambia dentro del juego.");
+        let top = self.row(c, &mut y, true, false, self.tr("Full screen", "Pantalla completa"), hint, 80.0);
+        if self.switch(c, "fullscreen:", right, top + 6.0, full) {
+            self.settings.fullscreen = !full;
+        }
 
+        y += 10.0;
+        self.section(c, &mut y, self.tr("UPSCALER", "REESCALADOR"));
+        let chosen = self.upscaler().map_or("", |u| u.0);
+        let smaller = |n: u32| (n * 2 + 1) / 3;
+        let off = self.tr("The game draws every pixel.", "El juego dibuja todos los píxeles.").to_string();
+        let mut rows = vec![("", self.tr("None", "Ninguno"), off, true)];
+        for (mode, name) in UPSCALERS {
+            let there = self.checks.upscalers.contains(&mode);
+            let about = match name {
+                "FSR 3.1" => self.tr(
+                    "AMD, for any card. Uses earlier pictures too.",
+                    "De AMD, para cualquier tarjeta. Usa también las imágenes anteriores.",
+                ),
+                "FSR 1" => self.tr("AMD, for any card. Clean edges.", "De AMD, para cualquier tarjeta. Bordes limpios."),
+                "SGSR" => self.tr("That of the game itself. The lightest.", "El del propio juego. El más ligero."),
+                _ => self.tr("Only for NVIDIA RTX cards.", "Solo para tarjetas NVIDIA RTX."),
+            };
+            let detail = if there {
+                let from = format!("{} x {}", smaller(now.0), smaller(now.1));
+                format!("{about} {} {from}.", self.tr("Drawn at", "Se dibuja a"))
+            } else {
+                format!(
+                    "{about} {}",
+                    self.tr("Your version of the port does not have it yet.", "Tu versión del port aún no lo tiene.")
+                )
+            };
+            rows.push((mode, name, detail, there));
+        }
+        for (mode, name, detail, there) in rows {
+            let is = chosen == mode;
+            let top = self.row(c, &mut y, there, is, name, &detail, 180.0);
+            let label = match (there, is) {
+                (false, _) => self.tr("NOT YET", "AÚN NO"),
+                (_, true) => self.tr("CHOSEN", "ELEGIDO"),
+                _ => self.tr("CHOOSE", "ELEGIR"),
+            };
+            if self.corner_button(c, &format!("upscale:{mode}"), right, top, label, there && !is).0 {
+                self.settings.upscale = mode.into();
+            }
+        }
+        self.end(c, y);
+    }
+
+    /// The chosen one, if the loader has it
+    fn upscaler(&self) -> Option<(&'static str, &'static str)> {
+        UPSCALERS.into_iter().find(|u| u.0 == self.settings.upscale && self.checks.upscalers.contains(&u.0))
+    }
+
+    fn settings_page(&mut self, c: &mut Canvas, actions: &mut Actions) {
+        let mut y = self.begin(c, self.tr("Settings", "Ajustes"));
+        let right = LIST.right() - 12.0;
+        self.language(c, &mut y);
         y += 10.0;
         self.section(c, &mut y, self.tr("CONTROLS", "CONTROLES"));
         let rows = [
@@ -918,21 +975,6 @@ impl<'a> Ui<'a> {
             let label = if chosen { self.tr("CHOSEN", "ELEGIDO") } else { self.tr("CHOOSE", "ELEGIR") };
             if self.corner_button(c, id, right, top, label, !chosen).0 {
                 self.settings.touch = touch;
-            }
-        }
-
-        if self.checks.upscaling {
-            y += 10.0;
-            self.section(c, &mut y, self.tr("UPSCALING", "REESCALADO"));
-            let hint = self
-                .tr("The game draws smaller and the picture is enlarged.", "El juego dibuja más pequeño y la imagen se amplía.");
-            let top = self.row(c, &mut y, true, false, self.tr("Upscaling", "Reescalado"), hint, 260.0);
-            let at = UPSCALERS.iter().position(|u| u.0 == self.settings.upscale).map_or(0, |n| n + 1);
-            let text = if at == 0 { self.tr("Off", "Desactivado") } else { UPSCALERS[at - 1].1 };
-            let step = self.chooser(c, "upscale", right, top, text, true);
-            if step != 0 {
-                let at = (at as i32 + step).rem_euclid(UPSCALERS.len() as i32 + 1) as usize;
-                self.settings.upscale = at.checked_sub(1).map(|n| UPSCALERS[n].0.into()).unwrap_or_default();
             }
         }
 
@@ -1072,6 +1114,10 @@ fn draw_icon(c: &mut Canvas, icon: Icon, (x, y): (f32, f32), ink: Colour) {
             c.frame(rect(x - 6.0, y - 5.5, 12.0, 11.0), 2.0, ink);
             c.line(&[(x - 6.0, y - 1.5), (x + 6.0, y - 1.5)], 1.2, ink);
         }
+        Icon::Graphics => {
+            c.frame(rect(x - 7.0, y - 6.0, 14.0, 9.5), 1.5, ink);
+            c.line(&[(x - 3.5, y + 6.0), (x + 3.5, y + 6.0)], 1.3, ink);
+        }
         Icon::Settings => {
             for (dy, dx) in [(-4.5, -2.0), (0.0, 2.5), (4.5, -2.0)] {
                 c.line(&[(x - 6.5, y + dy), (x + 6.5, y + dy)], 1.3, ink);
@@ -1104,7 +1150,7 @@ mod tests {
         }
 
         fn with(saves: &'a Saves, game: &'a Game, parts: (bool, bool), in_use: &'a dyn Fn() -> bool) -> Player<'a> {
-            let checks = Checks { loader: true, python: true, upscaling: true };
+            let checks = Checks { loader: true, python: true, upscalers: vec!["sgsr-quality", "fsr1-quality"] };
             let mut ui = Ui::new(Settings::default(), saves, game, checks, (1920, 1080), true, in_use);
             ui.parts = parts;
             let mut p = Player { ui, canvas: Canvas::new(1120, 680, 1.0), time: OPENING };
@@ -1214,23 +1260,40 @@ mod tests {
         let mut p = Player::new(&saves, &|| false);
         p.click("page Settings");
         p.picture("settings.bmp");
+        p.click("controls:touch");
+        assert!(p.ui.settings.touch);
+    }
+
+    #[test]
+    fn the_graphics_page_has_the_resolution_and_the_upscaler() {
+        let (_, saves) = folder("graphics");
+        let mut p = Player::new(&saves, &|| false);
+        p.click("page Graphics");
         p.click("size:1");
         p.click("size:1");
         assert_eq!((p.ui.settings.width, p.ui.settings.height), (1600, 900));
         p.click("size:1");
         p.click("size:-1");
         assert_eq!(p.ui.settings.width, 1600);
-        p.click("controls:touch");
+        p.click("upscale:fsr1-quality");
+        p.picture("graphics.bmp");
+        assert_eq!(p.ui.settings.upscale, "fsr1-quality");
+        // Those that the loader does not have cannot be chosen
+        assert!(!p.can("upscale:dlss-quality") && !p.can("upscale:fsr3-quality") && !p.can("upscale:fsr1-quality"));
         p.click("fullscreen:");
-        assert!(p.ui.settings.touch && p.ui.settings.fullscreen && !p.can("size:1"));
-        p.click("upscale:1");
-        assert_eq!(p.ui.settings.upscale, UPSCALERS[0].0);
-        p.picture("upscaling.bmp");
-        p.click("upscale:-1");
-        assert_eq!(p.ui.settings.upscale, "");
-        p.ui.checks.upscaling = false;
+        assert!(p.ui.settings.fullscreen && !p.can("size:1"));
+        p.picture("fullscreen.bmp");
+        p.click("page Play");
+        p.picture("play-upscaled.bmp");
+        // With an older loader the choice stays, but does not count
+        p.ui.checks.upscalers.clear();
+        p.click("page Graphics");
+        p.picture("old-loader.bmp");
+        assert!(p.ui.upscaler().is_none() && p.ui.settings.upscale == "fsr1-quality" && !p.can("upscale:"));
+        p.ui.checks.upscalers = vec!["fsr1-quality"];
         p.draw(&[]);
-        assert!(!p.can("upscale:1"));
+        p.click("upscale:");
+        assert_eq!(p.ui.settings.upscale, "");
     }
 
     #[test]
@@ -1300,7 +1363,7 @@ mod tests {
         p.ui.refresh();
         p.draw(&[]);
         assert!(!p.can("play") && !p.draw(&[Event::Key(13, false)]).play);
-        p.ui.checks = Checks { loader: false, python: false, upscaling: false };
+        p.ui.checks = Checks { loader: false, python: false, upscalers: vec![] };
         p.picture("missing.bmp");
         assert!(!p.can("play"));
     }
