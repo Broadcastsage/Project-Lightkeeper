@@ -16,7 +16,9 @@
 #include <vulkan/vulkan.h>
 extern "C" {
 #include "../src/fsr3_game.h"
-extern double g_frame_dump_at[4]; bool g_fsr1_sharpen;
+extern double g_frame_dump_at[4]; bool g_fsr1_sharpen, g_frame_generation;
+static int told, cuts, odd;  // --frame-generation is told of each frame
+static void made(VkCommandBuffer cb, const frame_gen_scene *s) { told++; cuts += s->cut; odd += !cb || !s->scene || !s->depth || !s->vectors || s->w != 1280 || s->ow != 1920 || fabsf(s->fov_y - 1.0472f) > .001f || fabsf(s->far_plane - 500) > 1; }
 options_t g_opt; int g_log_level = 2;
 void log_msg(int, const char *, const char *f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); puts(""); }
 }
@@ -68,7 +70,7 @@ static VkPipeline pipeline(VkShaderModule vs, const char *fs, VkPipelineLayout l
 int main(int argc, char **argv) {
     if (argc != 6) { puts("frame_dump_test SCENE.spv VERTEX.spv VELOCITY.spv SCALER.spv DATA_ROOT"); return 2; }
     snprintf(g_opt.data_root, sizeof g_opt.data_root, "%s", argv[5]); g_frame_dump_n = 2; g_frame_dump_at[0] = 0.05; g_frame_dump_at[1] = 0.3;
-    const char *mode = getenv("FSR3"); g_fsr3 = mode; const bool late = mode && !strcmp(mode, "late"); g_fsr1_sharpen = getenv("SHARPEN");
+    const char *mode = getenv("FSR3"); g_fsr3 = mode; fsr3_game_made = made; const bool late = mode && !strcmp(mode, "late"); g_fsr1_sharpen = getenv("SHARPEN");
     VkApplicationInfo app = { VK_STRUCTURE_TYPE_APPLICATION_INFO }; app.apiVersion = VK_API_VERSION_1_1; VkInstanceCreateInfo ic = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO }; ic.pApplicationInfo = &app;
     const char *layer = "VK_LAYER_KHRONOS_validation"; if (getenv("FSR3_VALIDATE")) { ic.enabledLayerCount = 1; ic.ppEnabledLayerNames = &layer; }
     VkInstance inst; VK(vkCreateInstance(&ic, 0, &inst)); uint32_t one = 1; VkPhysicalDevice pd; vkEnumeratePhysicalDevices(inst, &one, &pd); vkGetPhysicalDeviceMemoryProperties(pd, &mp);
@@ -133,6 +135,7 @@ int main(int argc, char **argv) {
         VkSubmitInfo su = { VK_STRUCTURE_TYPE_SUBMIT_INFO }; su.commandBufferCount = 1; su.pCommandBuffers = &cb; VK(vkQueueSubmit(q, 1, &su, 0)); VK(vkQueueWaitIdle(q)); if (result) fwrite(down_at, 1, DW * DH * 4, result); frame_dump_present(); Sleep(4);
     }
     if (result) fclose(result);
+    if (mode && !late && !replay) printf("frame generation: told of %d frames, %d cuts, %d with odd values\n", told, cuts, odd);
     const char *why = fsr3_game_failure(); printf("FSR 3.1: %s\n", !mode ? "not asked for" : why ? why : "used to the end");
     return mode && !!why != late;
 }

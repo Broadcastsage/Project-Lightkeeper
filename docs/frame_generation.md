@@ -1,7 +1,50 @@
-# Frame generation (work in progress)
+# Frame generation
 
-AMD's frame interpolation (FidelityFX SDK 1.1.4) makes a picture between two of the game, and the loader presents both. AMD's own swapchain is not used, because it would take the place of the one that `vk_draw_size.c` and the repair
-of failed acquires (`docs/window.md`) work with.
+`--frame-generation`, off by default and **not yet tried in the game**. AMD's frame interpolation (FidelityFX SDK 1.1.4) makes a picture between two of
+the game, and the loader presents both. It needs a mode `--upscale fsr3-*`, which has the depth, the vectors and the picture without the interface.
+AMD's own swapchain is not used, because it would take the place of the one that `vk_draw_size.c` and the repair of failed acquires (`docs/window.md`)
+work with.
+
+## When it is on (`loader/src/frame_gen_policy.h`)
+
+Two pictures a frame hold the game at half the rate of the screen, and each frame is seen later. So it is only of use where the game makes fewer
+frames than the screen shows, but at least 60:
+
+- it starts after 2 s at 72 frames a second or more, below 92 % of the rate of the screen (110 at 120 Hz); 72 because making the pictures costs time;
+- it stops below 57 for a second (or 50 for half a second). 57 and not 60, because at 120 Hz the game never makes more than 60 with it;
+- it stops when the game could fill the screen by itself again;
+- a start that does not hold for 5 s doubles the wait before the next one, up to a minute, and asks for more frames;
+- it stops in menus, loads and without data from the upscaler. Menus are found by comparing 16 rows of the picture with and without the interface: less
+  than 40 % equal is a menu (or the two have other colours, which only the game can tell);
+- no made picture after a cut: another place, more than 3 m or 25 degrees in a frame, or 100 ms;
+- never on a screen below 120 Hz, nor without FIFO.
+
+`--frame-generation-always` is for tests: also where the game fills the screen. The log says when it goes on and off and why, and every 10 s the frames
+made and shown. `--capture-at` also saves `frame_N_made.bmp` and `frame_N_scene.bmp` (without the interface).
+
+## How it is shown (`loader/src/frame_gen.c`)
+
+All on the thread and the queue of the game's present. The frame of the game is copied; the made picture goes into the image that the game acquired and is
+presented; then one more image is acquired for the frame, and presented.
+
+**Images must be presented in the order they were acquired in.** The first version acquired one more for the made picture and presented it before the
+game's. No error, but 240 presents a second on a screen of 120 Hz: half of the pictures were never seen.
+
+If something fails, the game's own present goes on as without it, and it stays off. If the copy of the frame itself cannot be submitted, the game is
+told that its swapchain is out of date and makes a new one.
+
+`loader/tests/frame_gen_test.c` checks all this with the loader's own window and Vulkan code in a small window, without the game: the rules alone; 60 frames and
+120 pictures a second; a made picture 1.0 of 255 away from the true one; cuts, menus, slow and fast frames; with and without `--draw-size`; and with `--troubles` 8
+changes of the window and three failures of the driver. No messages of the validation layer.
+
+```powershell
+cmake --build build/loader --target frame_gen_test
+.\build\loader\frame_gen_test.exe
+.\build\loader\frame_gen_test.exe --troubles
+```
+
+**Not known before a run of the game:** whether the picture of the upscaler has the same colours as the final one apart from the interface, whether the
+game draws and presents on one queue, the cost with the real load, and how much later the controls feel.
 
 ## How evenly the pictures come (`loader/tests/pace_test.cpp`)
 
@@ -33,6 +76,20 @@ tells when the pictures were handed over; and the delay lacks what Windows adds.
 cmake --build build/loader --target pace_test
 .\build\loader\pace_test.exe
 ```
+
+## Three real frames
+
+Of two sets of three consecutive frames saved from the game (`docs/fsr3.md`, 1280x720 to 1920x1080, while turning), the middle one was made from the
+other two and compared with the true one. The first and the last are 21 pixels of movement apart, twice what two neighbours are. The vectors of the
+moving objects were added up over both steps.
+
+| Set | First again | Mix of both | Made |
+|---|---|---|---|
+| 0 | 22.2 dB, 8.9 % wrong | 23.6 dB, 6.2 % | 24.6 dB, 4.7 % |
+| 1 | 24.1 dB, 6.9 % | 25.5 dB, 4.0 % | 28.6 dB, 1.7 % |
+
+Characters and walls are whole; the edges of characters, where the background comes out from behind them, are a little dirty. In set 0 the camera did not
+move evenly (0.05 and 0.17 m), so the true frame is not the one half way, and part of the difference is that.
 
 ## What is here
 

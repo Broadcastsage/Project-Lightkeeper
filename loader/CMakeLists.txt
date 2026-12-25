@@ -39,6 +39,7 @@ add_executable(drloader
   src/frame_dump.c
   src/vk_follow.c
   src/fsr3_game.c
+  src/frame_gen.c
   src/fsr1.c
   src/astc.c
   src/debugger.c
@@ -121,6 +122,12 @@ if(CMAKE_CXX_COMPILER)
   add_executable(framegen_test EXCLUDE_FROM_ALL tests/framegen_test.cpp)
   target_compile_options(framegen_test PRIVATE -O2 -Wno-missing-braces -Wno-missing-field-initializers)
   target_link_libraries(framegen_test PRIVATE fsr3 "${VK_INCLUDE}/../Lib/vulkan-1.lib" user32 gdi32)
+  # --frame-generation in a small window, without the game: cmake --build build/loader --target frame_gen_test
+  add_executable(frame_gen_test EXCLUDE_FROM_ALL tests/frame_gen_test.c ${TEST_SOURCES})
+  foreach(PROPERTY COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LIBRARIES)
+    get_target_property(VALUE drloader ${PROPERTY})
+    set_target_properties(frame_gen_test PROPERTIES ${PROPERTY} "${VALUE}")
+  endforeach()
   add_executable(pace_test EXCLUDE_FROM_ALL tests/pace_test.cpp)
   target_compile_features(pace_test PRIVATE cxx_std_17)
   target_compile_definitions(pace_test PRIVATE _CRT_SECURE_NO_WARNINGS)
