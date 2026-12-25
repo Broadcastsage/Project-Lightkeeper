@@ -49,12 +49,12 @@ are the same for all.
 The server keeps the save in its memory and writes all of it again, so backing up, deleting and restoring are refused
 while the window of a game is open or the port of the server is taken.
 
-The list of **upscalers** is `UPSCALERS` in `launcher/src/settings.rs`. The program looks for the names of the modes in the
-loader that was built: one that is there can be chosen, and the others say that this version of the port does not have
-them yet. So a new loader is enough to turn one on, if it uses the name of the list. On 2026-12-25 no loader has
-`fsr3-quality` or `dlss-quality`, and the launcher does not check whether the card can do DLSS. Only the quality modes are
-offered: the game draws two thirds of the width and the height. A choice that the loader does not know is kept, but not
-passed on.
+The list of **upscalers** is `UPSCALERS` in `launcher/src/settings.rs`. The program looks for the names of the modes
+in the loader that was built: one that is there can be chosen in the list, and the others are grey and say that this
+version of the port does not have them yet. So a new loader is enough to turn one on, if it uses the name of the list.
+On 2026-12-25 no loader has `fsr3-quality` or `dlss-quality`, and the launcher does not check whether the card can do
+DLSS. Only the quality modes are offered: the game draws two thirds of the width and the height. A choice that the
+loader does not know is kept, but not passed on.
 
 Tab, Enter and Escape work too: Enter plays from the first page.
 

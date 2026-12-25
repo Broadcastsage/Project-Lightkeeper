@@ -119,6 +119,8 @@ pub struct Ui<'a> {
     list: Vec<Save>,
     backups: Vec<Backup>,
     dialog: Option<Dialog>,
+    /// The list of upscalers is open, under this field
+    upscaler_list: Option<Rect>,
     /// The name for a new save, while it is written
     name: String,
     typing: bool,
@@ -167,6 +169,7 @@ impl<'a> Ui<'a> {
             list: Vec::new(),
             backups: Vec::new(),
             dialog: None,
+            upscaler_list: None,
             name: String::new(),
             typing: false,
             scroll: 0.0,
@@ -365,7 +368,8 @@ impl<'a> Ui<'a> {
         self.backdrop.draw(c, time, step, self.mouse, self.down);
         // The first click or key only ends the opening
         let opening_now = time < OPENING && !self.skip_opening;
-        self.covered = opening_now || self.dialog.is_some();
+        let list = self.upscaler_list;
+        self.covered = opening_now || self.dialog.is_some() || list.is_some();
 
         self.title_bar(c, &mut actions);
         self.navigation(c);
@@ -379,6 +383,11 @@ impl<'a> Ui<'a> {
             Page::Saves => self.saves_page(c),
             Page::Graphics => self.graphics_page(c),
             Page::Settings => self.settings_page(c, &mut actions),
+        }
+        if let Some(field) = list {
+            self.covered = false;
+            self.buttons.clear();
+            self.upscaler_list(c, field);
         }
         if self.dialog.is_some() && !opening_now {
             self.covered = false;
@@ -437,6 +446,7 @@ impl<'a> Ui<'a> {
             Event::Key(27, _) => {
                 self.typing = false;
                 self.focus = None;
+                self.upscaler_list = None;
                 self.dialog = None;
             }
             Event::Key(..) => {}
@@ -898,47 +908,70 @@ impl<'a> Ui<'a> {
             self.settings.fullscreen = !full;
         }
 
-        y += 10.0;
-        self.section(c, &mut y, self.tr("UPSCALER", "REESCALADOR"));
-        let chosen = self.upscaler().map_or("", |u| u.0);
-        let smaller = |n: u32| (n * 2 + 1) / 3;
-        let off = self.tr("The game draws every pixel.", "El juego dibuja todos los píxeles.").to_string();
-        let mut rows = vec![("", self.tr("None", "Ninguno"), off, true)];
-        for (mode, name) in UPSCALERS {
-            let there = self.checks.upscalers.contains(&mode);
-            let about = match name {
-                "FSR 3.1" => self.tr(
-                    "AMD, for any card. Uses earlier pictures too.",
-                    "De AMD, para cualquier tarjeta. Usa también las imágenes anteriores.",
-                ),
-                "FSR 1" => self.tr("AMD, for any card. Clean edges.", "De AMD, para cualquier tarjeta. Bordes limpios."),
-                "SGSR" => self.tr("That of the game itself. The lightest.", "El del propio juego. El más ligero."),
-                _ => self.tr("Only for NVIDIA RTX cards.", "Solo para tarjetas NVIDIA RTX."),
-            };
-            let detail = if there {
-                let from = format!("{} x {}", smaller(now.0), smaller(now.1));
-                format!("{about} {} {from}.", self.tr("Drawn at", "Se dibuja a"))
-            } else {
-                format!(
-                    "{about} {}",
-                    self.tr("Your version of the port does not have it yet.", "Tu versión del port aún no lo tiene.")
-                )
-            };
-            rows.push((mode, name, detail, there));
-        }
-        for (mode, name, detail, there) in rows {
-            let is = chosen == mode;
-            let top = self.row(c, &mut y, there, is, name, &detail, 180.0);
-            let label = match (there, is) {
-                (false, _) => self.tr("NOT YET", "AÚN NO"),
-                (_, true) => self.tr("CHOSEN", "ELEGIDO"),
-                _ => self.tr("CHOOSE", "ELEGIR"),
-            };
-            if self.corner_button(c, &format!("upscale:{mode}"), right, top, label, there && !is).0 {
-                self.settings.upscale = mode.into();
+        let chosen = self.upscaler();
+        let detail = match chosen {
+            None => self.tr("The game draws every pixel.", "El juego dibuja todos los píxeles.").into(),
+            Some((_, name)) => {
+                let about = match name {
+                    "FSR 3.1" => self.tr(
+                        "AMD, for any card. Uses earlier pictures too.",
+                        "De AMD, para cualquier tarjeta. Usa también las imágenes anteriores.",
+                    ),
+                    "FSR 1" => self.tr("AMD, for any card. Clean edges.", "De AMD, para cualquier tarjeta. Bordes limpios."),
+                    "SGSR" => self.tr("That of the game itself. The lightest.", "El del propio juego. El más ligero."),
+                    _ => self.tr("Only for NVIDIA RTX cards.", "Solo para tarjetas NVIDIA RTX."),
+                };
+                let smaller = |n: u32| (n * 2 + 1) / 3;
+                format!("{about} {} {} x {}.", self.tr("Drawn at", "Se dibuja a"), smaller(now.0), smaller(now.1))
             }
+        };
+        let top = self.row(c, &mut y, true, false, self.tr("Upscaler", "Reescalador"), &detail, 260.0);
+        let field = rect(right - 230.0, top, 230.0, 34.0);
+        let (pressed, hot) = self.press("upscaler:", field, true);
+        c.round(field, 6.0, if hot { HOVER } else { CONTROL });
+        let name = chosen.map_or(self.tr("None", "Ninguno"), |u| u.1);
+        c.text(Font::Strong, 15.0, field.x + 14.0, field.y + 6.5, TEXT, name);
+        draw_icon(c, Icon::Chevron, (field.right() - 18.0, field.y + 17.0), TEXT);
+        if pressed {
+            self.upscaler_list = Some(field);
         }
         self.end(c, y);
+    }
+
+    /// The open list of upscalers, under its field and over the page
+    fn upscaler_list(&mut self, c: &mut Canvas, field: Rect) {
+        let list = rect(field.x, field.bottom() + 4.0, field.w, 34.0 * (UPSCALERS.len() + 1) as f32 + 8.0);
+        c.round(list, 6.0, 0xFF0C_172C);
+        c.frame(list, 6.0, BLUE);
+        let chosen = self.upscaler().map_or("", |u| u.0);
+        let mut y = list.y + 4.0;
+        // A click anywhere closes it
+        let mut open = !self.up;
+        for (mode, name) in [("", self.tr("None", "Ninguno"))].into_iter().chain(UPSCALERS) {
+            let there = mode.is_empty() || self.checks.upscalers.contains(&mode);
+            let item = rect(list.x + 4.0, y, list.w - 8.0, 34.0);
+            let (pressed, hot) = self.press(&format!("upscale:{mode}"), item, there);
+            if hot || mode == chosen {
+                c.round(item, 4.0, if hot { HOVER } else { CONTROL });
+            }
+            let ink = if there { TEXT } else { alpha(MUTED, 0.6) };
+            c.text(Font::Strong, 15.0, item.x + 10.0, y + 6.5, ink, name);
+            if mode == chosen {
+                c.circle((item.right() - 14.0, y + 17.0), 3.5, BLUE);
+            } else if !there {
+                let text = self.tr("Not yet", "Aún no");
+                let w = c.width(Font::Body, 13.5, text);
+                c.text(Font::Body, 13.5, item.right() - w - 10.0, y + 7.5, ink, text);
+            }
+            if pressed {
+                self.settings.upscale = mode.into();
+                open = false;
+            }
+            y += 34.0;
+        }
+        if !open {
+            self.upscaler_list = None;
+        }
     }
 
     /// The chosen one, if the loader has it
@@ -1275,11 +1308,23 @@ mod tests {
         p.click("size:1");
         p.click("size:-1");
         assert_eq!(p.ui.settings.width, 1600);
+        p.click("upscaler:");
+        p.picture("list.bmp");
+        // Those that the loader does not have cannot be chosen
+        assert!(!p.can("upscale:dlss-quality") && !p.can("upscale:fsr3-quality") && !p.can("size:1"));
         p.click("upscale:fsr1-quality");
         p.picture("graphics.bmp");
         assert_eq!(p.ui.settings.upscale, "fsr1-quality");
-        // Those that the loader does not have cannot be chosen
-        assert!(!p.can("upscale:dlss-quality") && !p.can("upscale:fsr3-quality") && !p.can("upscale:fsr1-quality"));
+        // A click elsewhere, or Escape, closes the list and changes nothing
+        p.click("upscaler:");
+        p.draw(&[Event::Move(Some((1050.0, 270.0))), Event::Down]); // on the switch of the full screen
+        p.draw(&[Event::Up]);
+        p.draw(&[]);
+        assert!(p.can("size:1") && !p.ui.settings.fullscreen);
+        p.click("upscaler:");
+        p.draw(&[Event::Key(27, false)]);
+        p.draw(&[]);
+        assert!(p.can("size:1") && p.ui.settings.upscale == "fsr1-quality");
         p.click("fullscreen:");
         assert!(p.ui.settings.fullscreen && !p.can("size:1"));
         p.picture("fullscreen.bmp");
@@ -1289,9 +1334,10 @@ mod tests {
         p.ui.checks.upscalers.clear();
         p.click("page Graphics");
         p.picture("old-loader.bmp");
-        assert!(p.ui.upscaler().is_none() && p.ui.settings.upscale == "fsr1-quality" && !p.can("upscale:"));
+        assert!(p.ui.upscaler().is_none() && p.ui.settings.upscale == "fsr1-quality");
         p.ui.checks.upscalers = vec!["fsr1-quality"];
         p.draw(&[]);
+        p.click("upscaler:");
         p.click("upscale:");
         assert_eq!(p.ui.settings.upscale, "");
     }
