@@ -49,12 +49,13 @@ are the same for all.
 The server keeps the save in its memory and writes all of it again, so backing up, deleting and restoring are refused
 while the window of a game is open or the port of the server is taken.
 
-The list of **upscalers** is `UPSCALERS` in `launcher/src/settings.rs`. The program looks for the names of the modes
-in the loader that was built: one that is there can be chosen in the list, and the others are grey and say that this
-version of the port does not have them yet. So a new loader is enough to turn one on, if it uses the name of the list.
-No loader has `dlss-quality` yet (2026-12-25), and the launcher does not check whether the card can do DLSS. Only the
-quality modes are offered: the game draws two thirds of the width and the height. A choice that the loader does not
-know is kept, but not passed on.
+The **upscalers** and their **qualities** are `UPSCALERS` and `QUALITIES` in `launcher/src/settings.rs`; together they
+make the mode, such as `fsr3-balanced` (see `upscaling.md`). The program looks for the names of the modes in the
+loader that was built: one that is there can be chosen, and the others are grey. So a new loader is enough to turn one
+on, if it uses these names. A slider has the qualities, with the size at which the game then draws: performance (half
+of the width and of the height), balanced (0.6), quality (two thirds) and, only for FSR 3.1, native. Another upscaler
+keeps the quality if it has it. No loader has `fsr3-native` or a mode of DLSS yet (2026-12-25), and the launcher does
+not check whether the card can do DLSS. A choice that the loader does not know is kept, but not passed on.
 
 Tab, Enter and Escape work too: Enter plays from the first page.
 

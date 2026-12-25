@@ -3,11 +3,24 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-/// The ways of upscaling: the `--upscale` value of drloader, and the name in the window. The window offers those that the
-/// loader that was built knows, and shows the others as not there yet. All of them are the quality mode, which draws two
-/// thirds of the width and of the height; the other modes go in when they have been tested in the game.
-pub const UPSCALERS: [(&str, &str); 4] =
-    [("fsr3-quality", "FSR 3.1"), ("fsr1-quality", "FSR 1"), ("sgsr-quality", "SGSR"), ("dlss-quality", "DLSS")];
+/// The ways of upscaling: the first half of the `--upscale` value of drloader, and the name in the window. The window
+/// offers those that the loader that was built knows, and shows the others as not there yet.
+pub const UPSCALERS: [(&str, &str); 4] = [("fsr3", "FSR 3.1"), ("fsr1", "FSR 1"), ("sgsr", "SGSR"), ("dlss", "DLSS")];
+
+/// How much of the width and of the height the game draws: the second half of the value, and the ScreenScale of the loader
+/// (docs/upscaling.md). From the least to the most.
+pub const QUALITIES: [(&str, f32); 4] = [("performance", 0.5), ("balanced", 0.6), ("quality", 0.6667), ("native", 1.0)];
+
+/// All values of `--upscale` that the window can give
+pub fn upscale_modes() -> Vec<String> {
+    let all = UPSCALERS.iter().flat_map(|u| QUALITIES.iter().map(move |q| (u.0, q.0)));
+    all.filter(|(way, quality)| has_quality(way, quality)).map(|(way, quality)| format!("{way}-{quality}")).collect()
+}
+
+/// Those that only enlarge have nothing to do at the full size
+pub fn has_quality(way: &str, quality: &str) -> bool {
+    quality != "native" || way == "fsr3"
+}
 
 /// The first is that of Windows
 pub const LANGUAGES: [&str; 3] = ["", "es", "en"];
@@ -21,7 +34,7 @@ pub struct Settings {
     pub touch: bool,
     /// The name of the save; empty for the main one
     pub save: String,
-    /// One of UPSCALERS, or empty
+    /// One of `upscale_modes`, or empty
     pub upscale: String,
     /// "es", "en", or empty for that of Windows
     pub language: String,
@@ -99,7 +112,7 @@ impl Settings {
 
     /// The options for drloader. Those of the command line win: a size there also means a window.
     /// `upscalers`: the modes that the loader knows. With another one it would refuse to start.
-    pub fn game_options(&self, given: &[String], touch_given: bool, upscalers: &[&str]) -> Vec<String> {
+    pub fn game_options(&self, given: &[String], touch_given: bool, upscalers: &[String]) -> Vec<String> {
         let has = |names: &[&str]| given.iter().any(|a| names.contains(&a.as_str()));
         let mut list: Vec<String> = Vec::new();
         if !has(&["--width", "--height", "--fullscreen"]) {
@@ -112,7 +125,7 @@ impl Settings {
         if !touch_given && !has(&["--mouse", "--touch-keys"]) {
             list.push(if self.touch { "--touch-keys" } else { "--mouse" }.into());
         }
-        if !has(&["--upscale"]) && upscalers.contains(&self.upscale.as_str()) {
+        if !has(&["--upscale"]) && upscalers.contains(&self.upscale) {
             list.extend(["--upscale".into(), self.upscale.clone()]);
         }
         list.extend_from_slice(given);
@@ -148,9 +161,17 @@ mod tests {
     }
 
     #[test]
+    fn the_modes_are_those_of_the_loader() {
+        let modes = upscale_modes();
+        assert_eq!(modes.len(), 13);
+        assert!(modes.contains(&"fsr3-native".into()) && modes.contains(&"sgsr-balanced".into()));
+        assert!(!modes.contains(&"fsr1-native".into()));
+    }
+
+    #[test]
     fn the_command_line_wins() {
         let list = |s: &Settings, given: &[&str], touch| {
-            s.game_options(&given.iter().map(|a| a.to_string()).collect::<Vec<_>>(), touch, &[UPSCALERS[0].0])
+            s.game_options(&given.iter().map(|a| a.to_string()).collect::<Vec<_>>(), touch, &["fsr3-quality".into()])
         };
         let s = Settings::default();
         assert_eq!(list(&s, &[], false), ["--width", "1280", "--height", "720", "--mouse"]);
@@ -158,8 +179,8 @@ mod tests {
         let s = Settings { fullscreen: true, touch: true, upscale: "untested".into(), ..s };
         assert_eq!(list(&s, &[], false), ["--fullscreen", "--touch-keys"]);
         assert_eq!(list(&s, &["--width", "800"], true), ["--width", "800"]);
-        let s = Settings { upscale: UPSCALERS[0].0.into(), ..Settings::default() };
-        assert_eq!(list(&s, &["--fullscreen"], true), ["--upscale", UPSCALERS[0].0, "--fullscreen"]);
-        assert!(!s.game_options(&[], false, &[UPSCALERS[1].0]).contains(&"--upscale".into()));
+        let s = Settings { upscale: "fsr3-quality".into(), ..Settings::default() };
+        assert_eq!(list(&s, &["--fullscreen"], true), ["--upscale", "fsr3-quality", "--fullscreen"]);
+        assert!(!s.game_options(&[], false, &["fsr1-quality".into()]).contains(&"--upscale".into()));
     }
 }
