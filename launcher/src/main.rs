@@ -2,9 +2,12 @@
 //! waits until the server answers, starts the game, and stops the server when the game ends. See docs/launcher.md.
 #![windows_subsystem = "windows"]
 
+mod backdrop;
+mod canvas;
 mod json;
 mod saves;
 mod settings;
+mod ui;
 mod win;
 mod window;
 
@@ -21,6 +24,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 const DEFAULT_PORT: u16 = 47000;
+const GAME_FILES: [&str; 2] = ["apk/base.apk", "apk/lib/x86_64/libGame.so"];
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// The first start makes the emulator's certificates and keys, which takes a few seconds.
 const SERVER_START: Duration = Duration::from_secs(60);
@@ -91,13 +95,17 @@ impl Paths {
         }
     }
 
+    fn has_game(&self) -> bool {
+        GAME_FILES.iter().all(|file| self.dump.join(file).is_file())
+    }
+
     /// What is missing, in words for the player.
     fn missing(&self) -> Vec<String> {
         let mut list = Vec::new();
         if !self.loader.is_file() {
             list.push(format!("The loader has not been built: {}\n(run loader\\run.ps1 once)", self.loader.display()));
         }
-        for file in ["apk/base.apk", "apk/lib/x86_64/libGame.so"] {
+        for file in GAME_FILES {
             let file = self.dump.join(file);
             if !file.is_file() {
                 list.push(format!("Your copy of the game lacks {}\n(see CONTRIBUTING.md, 3.2)", file.display()));
@@ -215,16 +223,18 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     log.0 = File::create(paths.runtime.join("launcher.log")).ok();
     log.line(&format!("folder: {}", paths.root.display()));
 
-    let mut missing = paths.missing();
     let python = find_python(&paths.root);
+    let mut missing = paths.missing();
     if python.is_none() {
         missing.push("Python 3.14 is needed for the server and was not found.\n(https://www.python.org)".into());
     }
-    let python = match python {
-        Some(python) if missing.is_empty() => python,
-        _ => return Err(missing.join("\n\n")),
-    };
-    log.line(&format!("python: {}", python.display()));
+    if let Some(python) = &python {
+        log.line(&format!("python: {}", python.display()));
+    }
+    // The window says itself what is missing
+    if !missing.is_empty() && (options.check || options.play) {
+        return Err(missing.join("\n\n"));
+    }
     if options.check {
         log.line("everything is there");
         return Ok(());
@@ -242,8 +252,9 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     if !options.play {
         // The server keeps the save in its memory and writes it again: no changes to the files while it runs
         let port = options.port.unwrap_or(DEFAULT_PORT);
+        let checks = ui::Checks { game: paths.has_game(), loader: paths.loader.is_file(), python: python.is_some() };
         let in_use = || window::game_is_open() || !port_is_free(port);
-        let play = window::show(&mut settings, &saves, &in_use)?;
+        let play = window::show(&mut settings, &saves, checks, &in_use)?;
         if let Err(e) = settings.store(&file) {
             log.line(&format!("{}: {e}", file.display()));
         }
@@ -252,7 +263,8 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
             return Ok(());
         }
     }
-    // A DRGATE_DB of the environment is for who starts the game without the window
+    let python = python.ok_or("Python 3.14 was not found.")?; // the window does not play without it
+                                                              // A DRGATE_DB of the environment is for who starts the game without the window
     let save = env::var_os("DRGATE_DB").filter(|_| options.play).map_or_else(|| saves.path(&settings.save), PathBuf::from);
     log.line(&format!("save: {}", save.display()));
 

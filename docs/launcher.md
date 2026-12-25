@@ -2,11 +2,13 @@
 
 `launcher/` is a small Rust program that replaces the two terminals. A double click opens a window
 with the options and the saves. **Play** starts the server, waits until it is ready, starts the game, and stops the
-server when you close the game. Errors appear in a message box.
+server when you close the game. Errors after that appear in a message box.
 
 ## The window
 
 It is in Spanish if Windows is, and in English otherwise. What you choose is kept in `runtime\launcher.ini`.
+
+There are three pages: **Play** (what is there and what is missing, and the button), **Saves** and **Settings**.
 
 - **Display:** the size of the window (those that fit on the monitor), or full screen. Full screen always has the size
   of the monitor: `drloader --fullscreen` is a window without borders. Alt+Enter changes between both in the game.
@@ -23,6 +25,13 @@ are the same for all.
 
 The server keeps the save in its memory and writes all of it again, so backing up, deleting and restoring are refused
 while the window of a game is open or the port of the server is taken.
+
+Tab, Enter and Escape work too: Enter plays from the first page.
+
+The design is that of the launcher of [Project Solstice](https://github.com/KIexster/ProjectSolstice) (GPL-3.0): the bar
+with the pages, the panels, the buttons in four corners, the field of dots that the mouse moves, and the opening. The
+code is new, and the colours are those of `images/banner.webp`: black, blue and white. The lettering
+(`launcher/assets/wordmark.png`) is cut out of that banner.
 
 There is room for **upscaling**, which is not shown until there is a way that works in the game. For each one, add its
 `drloader --upscale` value and its name to `UPSCALERS` in `launcher/src/settings.rs`.
@@ -59,6 +68,10 @@ Options for the game (the last two rows) also start it at once, and win over wha
 
 ## How it works
 
+- The window draws itself: `ui.rs` has the pages and gets events, `canvas.rs` draws with GDI+, `backdrop.rs` makes the
+  field of dots, and `window.rs` is the only part that knows the window of Windows. So the tests press the buttons
+  without one.
+
 - It needs `build\loader\drloader.exe`, the copy of the game in `dump\`, and a Python with `compression.zstd` (3.14):
   that of `tools\venv`, `py -3.14` or `python`, in this order. It lists all that is missing at once.
 - `py.exe`, and the `python.exe` of a virtual environment, only start another process. The launcher asks for the real
@@ -76,6 +89,10 @@ broken files, names), the search for the folder and the choice of the port.
 
 On 2026-12-24 the program ran with the real server and a stand-in for `drloader` that asks the server for its key:
 normal end, an error of the game, a server that dies, a taken port, a second launcher, and a launcher that is killed (no
-server stays behind). On 2026-12-25 a script pressed every button of the window in a folder with made-up saves, with the
-real server and a stand-in for the game that only writes down its options. Not tested yet: the game itself started from
-the window, and a screen with a scale other than 100 %.
+server stays behind).
+
+The tests also press the buttons of the window, with made-up saves. To look at the pages, set `LIGHTKEEPER_PICTURES` to a
+folder: they write pictures there. `cargo test --release speed -- --ignored --nocapture` measures the drawing: about 5 ms
+a picture on a Ryzen 7 5800XT.
+
+Not tested yet: the game itself started from the window, and a screen with a scale other than 100 %.
