@@ -799,7 +799,7 @@ class Prologue:
     def shoot(self, monster, hit, grenade, share=1.0):
         if self.slot in self.ammo and (enemy := self.enemies.find(monster)):
             uid, weapon, *_ = self.ammo[self.slot]
-            mine = self.weapons.get(uid, {"weaponID": weapon})
+            mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid, {"weaponID": weapon})  # there everybody is the same
             self.damage(monster, hit, *self.combat.strength(mine, grenade, enemy.prefab_id, hit, share), how=weapon)
 
     def strike(self, start, direction, length, width, amount, most=None):
@@ -853,6 +853,7 @@ class Prologue:
                 self.nine.gifts.killed(monster, enemy, weak, how)
                 self.prey.killed(enemy, weak, how)
                 self.legacy.killed(enemy)
+                self.bulwark.killed(enemy)
                 self.race.killed()
                 self.rewards.leave(enemy.prefab_id, self.places[monster])
             if enemy and enemy.bursts:
