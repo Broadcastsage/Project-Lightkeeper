@@ -1,7 +1,6 @@
 # Frame generation (work in progress)
 
-Nothing of this is in the loader yet. The idea: AMD's frame interpolation (FidelityFX SDK 1.1.4) makes a picture between two of the game,
-and the loader presents both. AMD's own swapchain is not used, because it would take the place of the one that `vk_draw_size.c` and the repair
+AMD's frame interpolation (FidelityFX SDK 1.1.4) makes a picture between two of the game, and the loader presents both. AMD's own swapchain is not used, because it would take the place of the one that `vk_draw_size.c` and the repair
 of failed acquires (`docs/window.md`) work with.
 
 ## How evenly the pictures come (`loader/tests/pace_test.cpp`)
@@ -33,4 +32,41 @@ tells when the pictures were handed over; and the delay lacks what Windows adds.
 ```powershell
 cmake --build build/loader --target pace_test
 .\build\loader\pace_test.exe
+```
+
+## What is here
+
+- `loader/fsr3/amd/`: 46 more files of the FidelityFX SDK 1.1.4 (MIT, `NOTICE.md`): optical flow and frame interpolation.
+- `loader/fsr3/ffx_vk.cpp`, `ffx_vk.h`: the small Vulkan backend that was in `fsr3_vk.cpp`, now shared. New in it: buffers, copies and integer formats. The
+  numbers of `fsr3_test` are the same as before.
+- `loader/fsr3/framegen_vk.cpp`, `framegen_vk.h`: optical flow and interpolation on it. One call for each picture of the game.
+- `loader/fsr3/FidelityFX/gpu/opticalflow/ffx_opticalflow_callbacks_hlsl.h`: ours and empty. AMD's code includes that header and uses nothing of it.
+- `loader/shaders/build_fsr3.py` also writes `loader/fsr3/framegen_spv.h` (17 passes).
+- In AMD's GLSL the only sampler of the interpolation is the linear one, at the place where its C++ puts the point one: `ffx_vk_start(linear_first)`.
+
+## Quality, time and memory without the game (`loader/tests/framegen_test.cpp`)
+
+RX 5700 XT, our own scene at 60 frames a second with a fixed interface on top, depth and vectors at 1280x720, picture 1920x1080. The made picture is
+compared with the scene drawn at that very moment. "Wrong": pixels more than 40 of 255 away in some colour. Average of 12 pictures.
+
+| Movement | World: last picture again | World: made | Interface, with the picture without it | Interface, without that picture |
+|---|---|---|---|---|
+| walk | 26.4 dB, 3.0 % wrong | 32.6 dB, 0.5 % | 44.0 dB, 0.0 % | 24.4 dB, 5.7 % |
+| run sideways | 20.6 dB, 9.0 % | 30.9 dB, 0.8 % | 31.8 dB, 1.0 % | 23.2 dB, 3.9 % |
+| turn 45 degrees a second | 19.5 dB, 12.6 % | 32.5 dB, 0.3 % | 30.3 dB, 1.3 % | 19.4 dB, 10.4 % |
+| turn 180 degrees a second | 16.1 dB, 25.3 % | 28.9 dB, 1.6 % | 31.7 dB, 1.0 % | 17.8 dB, 16.7 % |
+
+- **It needs the picture without the interface.** With it, texts are as sharp as the true ones (99 to 100 %); without it they break up and slide with
+  the world in every turn, and are not readable.
+- Labels that follow something of the world stay where the newer picture has them: they move at half the rate.
+- Thin things in front of something far away (leaves) get edges that are not clean.
+- Time on the card: 1.9 to 2.0 ms at 1080p, 6.8 to 7.5 ms at 4K (depth and vectors 2560x1440). Memory: 57 MB and 217 MB.
+- **A cut to another place has to be told (`reset`).** AMD's detection compares how much of each brightness there is; between two places with alike
+  colours it saw nothing, and the made picture was a mix of the two.
+- No messages of the validation layer.
+
+```powershell
+cmake --build build/loader --target framegen_test
+glslc loader/tests/fsr3_scene.comp -o build/scene.spv
+.\build\loader\framegen_test.exe build\scene.spv OUTPUT_FOLDER 2560 1440 3840 2160
 ```

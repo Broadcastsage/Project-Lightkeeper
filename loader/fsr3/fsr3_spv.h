@@ -5060,8 +5060,7 @@ static const uint32_t fsr3_rcas[] = {
     0x00000d97, 0x00000002, 0x00070050, 0x0000004f, 0x000010cf, 0x000010cc, 0x000010cd, 0x000010ce, 0x000000a8, 0x00040063, 0x000010c9, 0x00000e15,
     0x000010cf, 0x000100fd, 0x00010038,
 };
-struct fsr3_binding { int kind; const wchar_t *name; uint32_t slot; };  // kind: 0 texture read, 1 texture written, 2 constants
-static const struct fsr3_shader { uint32_t pass; const uint32_t *code; size_t size; fsr3_binding bindings[16]; } fsr3_shaders[] = {
+static const ffx_shader fsr3_shaders[] = {
     { FFX_FSR3UPSCALER_PASS_PREPARE_INPUTS, fsr3_prepare_inputs, sizeof fsr3_prepare_inputs, {
         { 0, L"r_input_motion_vectors", 0 },
         { 0, L"r_input_depth", 1 },
