@@ -69,7 +69,9 @@ static const struct { const char *mode, *scale; bool fsr1, fsr3; } g_modes[] = {
     { "sgsr-quality", "0.6667", false }, { "sgsr-balanced", "0.6", false }, { "sgsr-performance", "0.5", false },
     { "fsr1-quality", "0.6667", true }, { "fsr1-balanced", "0.6", true }, { "fsr1-performance", "0.5", true },  // fsr1.c changes SGSR's shader
     { "fsr3-quality", "0.6667", true, true }, { "fsr3-balanced", "0.6", true, true }, { "fsr3-performance", "0.5", true, true },  // fsr3_game.c
+    { "fsr3-native", "1", true, true },  // nothing is scaled: FSR 3.1 only smooths the edges, in the place of SMAA
 };
+static bool g_native;
 // FSR 3.1 takes the place of the engine's temporal scaler: that one on, with its jitter (at most half a pixel, 16 positions) and vectors.
 static const char *const g_temporal[][3] = {  // name, for FSR 3.1, for FSR 1 instead
     { "EnableTSAA", "True", "False" }, { "EnableSMAA", "False", "True" }, { "EnableTemporalUpsampling", "True", "False" }, { "EnableVBuffer", "True", "False" },
@@ -79,14 +81,31 @@ bool render_upscale_add(const char *mode) {
         if (strcmp(g_modes[i].mode, mode)) continue;
         g_fsr1 = g_modes[i].fsr1;
         g_fsr3 = g_modes[i].fsr3;
+        g_native = !strcmp(g_modes[i].scale, "1");
         bool ok = add("ScreenScale", 11, g_modes[i].scale);
         if (!g_fsr3) return ok && add("EnableSGSR", 10, "True");
         for (size_t k = 0; k < sizeof g_temporal / sizeof *g_temporal; k++) ok = add(g_temporal[k][0], strlen(g_temporal[k][0]), g_temporal[k][1]) && ok;
-        return ok;
+        return g_native ? add("TAASamples", 10, "8X") && ok : ok;  // AMD: 8 positions, times the square of how much is scaled
     }
     return false;
 }
-const char *render_upscale_modes(void) { return "sgsr-quality, sgsr-balanced, sgsr-performance, fsr1-quality, fsr1-balanced, fsr1-performance, fsr3-quality, fsr3-balanced, fsr3-performance"; }
+
+// --upscale-next MODE (repeatable): the mode that the next window message WM_APP+65 changes to, to compare them in one run. For tests.
+enum { CHANGES = 12 };
+static const char *g_changes[CHANGES];
+static int g_nchanges, g_changed;
+static volatile LONG g_asked;
+static bool is_fsr3(const char *mode) { return !strncmp(mode, "fsr3-", 5); }
+bool render_upscale_next(const char *mode) {
+    bool known = !strcmp(mode, "none");
+    for (size_t i = 0; i < sizeof g_modes / sizeof *g_modes; i++) known |= !strcmp(mode, g_modes[i].mode);
+    // FSR 3.1 follows what the game makes from the start, so it cannot begin later or come back
+    if (!known || g_nchanges == CHANGES || (is_fsr3(mode) && !(g_nchanges ? is_fsr3(g_changes[g_nchanges - 1]) : g_fsr3))) return false;
+    g_changes[g_nchanges++] = mode;
+    return g_render_options = true;
+}
+void render_upscale_change(void) { InterlockedIncrement(&g_asked); }
+const char *render_upscale_modes(void) { return "sgsr-quality, sgsr-balanced, sgsr-performance, fsr1-quality, fsr1-balanced, fsr1-performance, fsr3-native, fsr3-quality, fsr3-balanced, fsr3-performance"; }
 
 static const uint8_t *rel32(const uint8_t *at) {  // the target of a rip-relative operand that ends its instruction
     int32_t rel;
@@ -201,27 +220,39 @@ static void set_one(option *o, uint8_t *engine, uint8_t *cls) {
 }
 
 void render_options_frame(void) { g_presented = 1; }
+static void change_mode(const char *mode, uint8_t *engine, uint8_t *cls) {
+    if (is_fsr3(mode) && fsr3_game_failure()) { LOGW("render options: %s is left out, FSR 3.1 has failed", mode); return; }
+    bool fsr1 = g_fsr1;  // the shader in the place of SGSR's stays the one it was
+    for (size_t k = 0; k < sizeof g_temporal / sizeof *g_temporal; k++) add(g_temporal[k][0], strlen(g_temporal[k][0]), g_temporal[k][2]);
+    if (!render_upscale_add(mode)) { g_fsr3 = false; add("ScreenScale", 11, "1"); add("EnableSGSR", 10, "False"); }  // none
+    g_fsr1 = fsr1;
+    LOGI("render options: now %s", mode);
+    for (int i = 0; i < g_nopts; i++) if (strcmp(g_opts[i].value, "?")) set_one(&g_opts[i], engine, cls);
+}
 
 // From the main thread's looper. The first time, once there is a picture, sets the options; then looks every 5 s
-// whether the engine still has them.
-void render_options_tick(void) {
+// whether the engine still has them. waiting: from inside the looper's wait, which without input has no end.
+void render_options_tick(bool waiting) {
     static bool done, over;
     static ULONGLONG next;
-    if (!g_set || !g_presented) return;
+    if (!g_set || !g_presented || (waiting && !done)) return;
     ULONGLONG now = GetTickCount64();
     bool go_over = fsr3_game_failure() && !over;
-    if (now < next && !go_over) return;
+    bool change = done && g_changed < g_nchanges && g_changed < g_asked;
+    if (now < next && !go_over && !change) return;
     next = now + 5000;
     uint8_t *engine = *g_engine, *cls = *g_class;
     if (!readable(engine, ENGINE_MANAGER + 0x40) || !cls) return;
-    if (go_over) {  // FSR 3.1 cannot be used: FSR 1 at the same scale
+    if (go_over) {  // FSR 3.1 cannot be used: FSR 1 at the same scale, or the normal picture if nothing is scaled
         over = true;
         for (size_t k = 0; k < sizeof g_temporal / sizeof *g_temporal; k++) {
-            add(g_temporal[k][0], strlen(g_temporal[k][0]), g_temporal[k][2]);
-            for (int i = 0; done && i < g_nopts; i++) if (!strcmp(g_opts[i].name, g_temporal[k][0])) set_one(&g_opts[i], engine, cls);
+            const char *name = g_temporal[k][0];
+            add(name, strlen(name), g_native && !strcmp(name, "EnableSGSR") ? "False" : g_temporal[k][2]);
+            for (int i = 0; done && i < g_nopts; i++) if (!strcmp(g_opts[i].name, name)) set_one(&g_opts[i], engine, cls);
         }
-        LOGI("render options: FSR 1 in the place of FSR 3.1 (%s)", fsr3_game_failure());
+        LOGI("render options: %s in the place of FSR 3.1 (%s)", g_native ? "the normal picture" : "FSR 1", fsr3_game_failure());
     }
+    if (change) change_mode(g_changes[g_changed++], engine, cls);
     if (!done) {
         done = true;
         for (int i = 0; i < g_nopts; i++) set_one(&g_opts[i], engine, cls);

@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <windowsx.h>
 
+void render_upscale_change(void);
 void input_touch(int action, float x, float y);
 void input_scroll(float x, float y, float vscroll);
 void input_key(int keycode, bool down, int repeat);
@@ -190,6 +191,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         clip_cursor(h, false);
         InterlockedExchange(&g_closed, 1);
         return 0;
+    case WM_APP + 65: render_upscale_change(); return 0;  // tests: --upscale-next
     case WM_APP + 64: {
         extern volatile LONG g_vk_capture_now;
         InterlockedExchange(&g_vk_capture_now, 1);

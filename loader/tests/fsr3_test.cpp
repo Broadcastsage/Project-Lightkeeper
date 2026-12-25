@@ -1,5 +1,5 @@
 // FSR 3.1 (loader/fsr3) without the game: a scene of our own with a camera and objects that move, drawn at 1280x720 with depth, vectors and
-// jitter, scaled to 1920x1080 and compared with the same scene drawn at 1920x1080 with 64 samples per pixel.
+// jitter, scaled to 1920x1080 and compared with the same scene drawn at 1920x1080 with 64 samples per pixel. "native": drawn at 1920x1080 too.
 //   fsr3_test SCENE.spv VERTEX.spv OUTPUT_FOLDER [NAME=FRAGMENT.spv ...]
 // The fragment shaders have the interface of the engine's SGSR shader, or that of its temporal scaler if NAME starts with "engine".
 #include <math.h>
@@ -69,7 +69,7 @@ static double sharpness(const uint8_t *p) {
     double s = 0; for (int y = 0; y < DH - 1; y++) for (int x = 0; x < DW - 1; x++) { const uint8_t *a = p + (y * DW + x) * 4; s += abs(a[1] - a[5]) + abs(a[1] - a[DW * 4 + 1]); }
     return s / (DW * DH);
 }
-enum Kind { REFERENCE, NATIVE, FRAGMENT, ENGINE, FSR3 };
+enum Kind { REFERENCE, NATIVE, FRAGMENT, ENGINE, FSR3, FSR3_NATIVE };
 struct Method { const char *name; Kind kind; int samples, jitters; float sharp; const char *shader; };
 
 int main(int argc, char **argv) {
@@ -121,19 +121,21 @@ int main(int argc, char **argv) {
     VkRenderPassCreateInfo rc = { VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, 0, 0, 1, &at, 1, &sp, 0, 0 }; VkRenderPass rp; VK(vkCreateRenderPass(dev, &rc, 0, &rp));
     VkFramebuffer frames[2]; for (int b = 0; b < 2; b++) { VkFramebufferCreateInfo fc = { VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, 0, 0, rp, 1, &result[b].view, DW, DH, 1 }; VK(vkCreateFramebuffer(dev, &fc, 0, &frames[b])); }
 
-    std::vector<Method> todo = { { "reference", REFERENCE, 64, 1, 0, 0 }, { "native_1080p", NATIVE, 1, 1, 0, 0 } };
+    std::vector<Method> todo = { { "reference", REFERENCE, 64, 1, 0, 0 }, { "native_1080p", NATIVE, 1, 1, 0, 0 }, { "native_aa4", NATIVE, 4, 1, 0, 0 } };
     static char names[64][64]; int nn = 0;
     for (int i = 4; i < argc; i++) {
         char *eq = strchr(argv[i], '='); if (!eq) return 2; *eq = 0;
         if (!strncmp(argv[i], "engine", 6)) { todo.push_back({ argv[i], ENGINE, 1, 4, 0, eq + 1 }); continue; }
         todo.push_back({ argv[i], FRAGMENT, 1, 1, 0, eq + 1 }); snprintf(names[nn], 64, "%s_aa4", argv[i]); todo.push_back({ names[nn++], FRAGMENT, 4, 1, 0, eq + 1 });
     }
-    for (Method m : std::vector<Method>{ { "fsr3", FSR3, 1, 18, -1, 0 }, { "fsr3_sharp", FSR3, 1, 18, 0.5f, 0 }, { "fsr3_4jitters", FSR3, 1, 4, -1, 0 } }) todo.push_back(m);
+    for (Method m : std::vector<Method>{ { "fsr3", FSR3, 1, 18, -1, 0 }, { "fsr3_sharp", FSR3, 1, 18, 0.5f, 0 }, { "fsr3_4jitters", FSR3, 1, 4, -1, 0 },
+            { "fsr3_native", FSR3_NATIVE, 1, 8, -1, 0 }, { "fsr3_native_sharp", FSR3_NATIVE, 1, 8, 0.5f, 0 }, { "fsr3_native_16", FSR3_NATIVE, 1, 16, -1, 0 } }) todo.push_back(m);
 
     std::vector<std::vector<uint8_t>> ref(3 * WINDOW); std::vector<uint8_t> got(DW * DH * 4), last(DW * DH * 4); bool cleared = false;
     for (const Method &m : todo) {
         fsr3 *f = 0; VkPipeline pipe = 0;
-        if (m.kind == FSR3 && !(f = fsr3_create(vkGetInstanceProcAddr, inst, pd, vkGetDeviceProcAddr, dev, { SW, SH }, { DW, DH }, 1, [](const char *t) { printf("fsr3: %s\n", t); }))) return 1;
+        const bool full = m.kind == REFERENCE || m.kind == NATIVE || m.kind == FSR3_NATIVE; const int W = full ? DW : SW, H = full ? DH : SH;
+        if (m.kind >= FSR3 && !(f = fsr3_create(vkGetInstanceProcAddr, inst, pd, vkGetDeviceProcAddr, dev, { (uint32_t)W, (uint32_t)H }, { DW, DH }, 1, [](const char *t) { printf("fsr3: %s\n", t); }))) return 1;
         if (m.shader) {
             VkPipelineShaderStageCreateInfo st[2] = { { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, 0, 0, VK_SHADER_STAGE_VERTEX_BIT, module(argv[2]), "main", 0 }, { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, 0, 0, VK_SHADER_STAGE_FRAGMENT_BIT, module(m.shader), "main", 0 } };
             VkPipelineVertexInputStateCreateInfo vi = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO }; VkPipelineInputAssemblyStateCreateInfo ia = { VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, 0, 0, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 0 };
@@ -143,7 +145,6 @@ int main(int argc, char **argv) {
             VkGraphicsPipelineCreateInfo gp = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO }; gp.stageCount = 2; gp.pStages = st; gp.pVertexInputState = &vi; gp.pInputAssemblyState = &ia; gp.pViewportState = &vw; gp.pRasterizationState = &rs; gp.pMultisampleState = &ms; gp.pColorBlendState = &bs; gp.layout = frag_layout; gp.renderPass = rp;
             VK(vkCreateGraphicsPipelines(dev, 0, 1, &gp, 0, &pipe));
         }
-        const bool full = m.kind == REFERENCE || m.kind == NATIVE; const int W = full ? DW : SW, H = full ? DH : SH;
         double error[3] = {}, flicker[3] = {}, sharp[3] = {}; std::vector<double> ms;
         for (int frame = 0; frame < FRAMES; frame++) {
             const int win = window_of(frame); if (m.kind == REFERENCE && win < 0) continue;
@@ -168,14 +169,14 @@ int main(int argc, char **argv) {
             if (!frame) { VkClearColorValue z = {}; VkImageSubresourceRange all = { 1, 0, 1, 0, 1 }; for (Image &r : result) vkCmdClearColorImage(cb, r.im, VK_IMAGE_LAYOUT_GENERAL, &z, 1, &all); barrier(cb); }
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, scene); vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, scene_layout, 0, 1, &scene_sets[full], 0, 0); vkCmdPushConstants(cb, scene_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof p, &p);
             vkCmdDispatch(cb, (W + 7) / 8, (H + 7) / 8, 1); barrier(cb); vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, ts, 0);
-            const int b = frame & 1; const Image *shown = full ? &big[0] : &result[b];
+            const int b = frame & 1; const Image *shown = full && !f ? &big[0] : &result[b], *from = full ? big : small;
             if (pipe) {
                 VkRenderPassBeginInfo rb = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, 0, rp, frames[b], { { 0, 0 }, { DW, DH } }, 0, 0 }; vkCmdBeginRenderPass(cb, &rb, VK_SUBPASS_CONTENTS_INLINE); vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
                 vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, frag_layout, 1, 1, &frag_sets[!b], 0, 0); vkCmdDraw(cb, 3, 1, 0, 0); vkCmdEndRenderPass(cb);
             }
             if (f) {
                 const VkImageLayout g = VK_IMAGE_LAYOUT_GENERAL;
-                fsr3_frame r = { { small[0].view, g }, { small[1].view, g }, { small[2].view, g }, result[b].view, jx, jy, SW, SH, 0.1f, 500, 1.0472f, 1000.f / 60, m.sharp, frame == 0 };
+                fsr3_frame r = { { from[0].view, g }, { from[1].view, g }, { from[2].view, g }, result[b].view, jx, jy, (float)W, (float)H, 0.1f, 500, 1.0472f, 1000.f / 60, m.sharp, frame == 0 };
                 if (!fsr3_record(f, cb, &r)) return 1;
             }
             barrier(cb); vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, ts, 1);
@@ -193,7 +194,7 @@ int main(int argc, char **argv) {
         }
         std::sort(ms.begin(), ms.end()); printf("%-16s", m.name);
         for (int w = 0; w < 3; w++) printf(" | %s: PSNR %5.2f flicker %.2f sharp %.2f", phase_name[w], error[w] > 0 ? 10 * log10(65025 / error[w]) : 99, flicker[w], sharp[w]);
-        printf(" | %.3f ms\n", ms.empty() || full ? 0 : ms[ms.size() / 2]);
+        printf(" | %.3f ms\n", ms.empty() || !(f || pipe) ? 0 : ms[ms.size() / 2]);
         if (f) fsr3_destroy(f);
     }
     return 0;
