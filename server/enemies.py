@@ -27,6 +27,7 @@ import ground
 import haven
 import missions
 import nine
+import prey
 import races
 
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
@@ -191,7 +192,7 @@ class Enemies:
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])}),
                 # those of the quests that say which enemy stands at a certain spot
                 *(script for script, things in combat.table("Ets2Data/PyNeedEtsData").items()
-                  if any(thing["entityType"] == "Monster" for thing in things.values())), *missions.scripts(), *nine.scripts()]),
+                  if any(thing["entityType"] == "Monster" for thing in things.values())), *missions.scripts(), *nine.scripts(), *prey.scripts()]),
                 *(quests[at:at + 10] for at in range(0, len(quests), 10)), CONVERSATIONS]
 
     def load_level(self, now):

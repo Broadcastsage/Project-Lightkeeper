@@ -31,6 +31,6 @@ The keys are in the Seasonal Shop (`VendorItem` `10000` to `10002`).
 
 ## Not there yet
 
-- What he has wished for (Morgran's Prey, strikes, Gauntlet: Blitz), and the better reward that some have once a week.
+- What he has wished for (strikes, Gauntlet: Blitz; Morgran's Prey has it), and the better reward that some have once a week.
 - The Season Rank, which makes the operations shorter.
 - `ExchangeDeployKey`, which the client has but does not use on this page.
