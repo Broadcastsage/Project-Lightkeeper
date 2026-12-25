@@ -14,6 +14,7 @@ GETS_OFF, SPEEDS_UP, SLOWS_DOWN = 98, 107, 108  # UConst.StateCmdType: EXIT_DRIV
 MINE = 6000001  # ItemData: the one that every player has
 PLAIN = "v1001"  # what an item looks like that DressData does not know (EquipUtils.GetVehicleCharIDByItemID)
 DRESSES = {"helmet": 0, "roleDress": 0, "ghost": 6110001, "teleportEffect": 0, "reliquary": 0}  # what else a new player wears, as recorded
+BESIDE, LENT = 2.5, 4.0  # metres in front of him, and seconds until he gets another one: ours
 FAST, AGAIN = 5.0, 1.0  # so fast it hurts whom it runs over (metres a second), and nobody twice within so many seconds: ours
 
 
@@ -35,6 +36,7 @@ class Sparrow:
     def leave(self):
         """The player travels: the client drops everything of the old place by itself."""
         self.eid = self.ridden = None  # ridden: the same entity id while he sits on it
+        self.again = 0.0  # when he gets another one, in a mission that he rides through
         self.fast, self.at, self.hits = False, None, {}  # at: where he was, and when; hits: enemy -> when he was run over
 
     # ---- which one it is ----
@@ -82,6 +84,11 @@ class Sparrow:
         self.stay()
         session.set_props(session.avatar_id, {"Vehicle_summonVehicleID": self.eid.decode()})
 
+    def lend(self):
+        """He gets one, in a mission that he rides through but where he cannot call it (Prologue.rides). It stands in front of him."""
+        (x, y, z), yaw = self.session.position, self.session.yaw
+        self.call({"charid": self.model(), "summonPos": [x + BESIDE * math.sin(yaw), y + 0.5, z + BESIDE * math.cos(yaw)], "summonDir": yaw})
+
     def race(self, eid):
         """He sits on this one, in a race: it runs over whom it meets, and he cannot get off."""
         self.eid = self.ridden = eid
@@ -124,6 +131,7 @@ class Sparrow:
             self.session.remove_entity(self.eid)
             self.session.set_props(self.session.avatar_id, {"Vehicle_summonVehicleID": ""})
             self.leave()
+            self.again = time.monotonic() + LENT
 
     def run_over(self, now):
         """The enemies in his way."""
@@ -143,6 +151,8 @@ class Sparrow:
             self.run_over(now)
         elif self.eid and now >= self.until:
             self.send_away()
+        elif not self.eid and now >= self.again and self.session.rides and self.session.settled and not self.session.combat.dead:
+            self.lend()
 
 
 class Handlers:

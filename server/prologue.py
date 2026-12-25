@@ -6,6 +6,7 @@ the part of GateSession that runs it. The places of the enemies are ours (the cl
 on the way that a player has walked over.
 """
 import asyncio
+import collections
 import functools
 import json
 import math
@@ -17,6 +18,7 @@ import abilities
 import combat
 import enemies
 import gate  # the module that imports this one: used only when a session runs
+import missions
 import unsheathed
 from missions import some
 
@@ -41,6 +43,9 @@ JUMP_SKILL = 200002  # Const.DEFAULT_SKILL_DOUBLEJUMP_ID: the second jump, for e
 FIRE_JUMP = 9  # UConst.FireTypeEnum.DOUBLE_JUMP
 HEALTH = {"hp": 250.0, "maxhp": 250.0, "shield": 500.0, "maxshield": 500.0}  # as in the recording
 GRENADE = 2210  # the bullet of the launcher
+LOST = 90.0  # seconds of walking without getting any closer: then there is no way (search_way)
+FALLS, FIRM = 3, 1.0  # so often he falls in the same step: then he does not get there; seconds on the ground until it counts (comeback)
+HOLE, BESIDE = 60.0, 15.0  # metres around a place without ground where he cannot get; so far in front of him enemies stand that wait there
 SWORD_DAMAGE, SWORD_REACH, SWORD_WIDTH = 276.0, 20.0, 2.5
 FIST_DAMAGE, FIST_REACH = 60.0, 4.0
 
@@ -70,6 +75,11 @@ DOORS = {(-498.6, 98.6, 553.4): (-472.9, 108.5, 587.3), (-499.9, 98.6, 556.6): (
 def checkpoint(step):
     """The checkpoint at a saved step, or the last one before it: STORY can have changed since the character was saved."""
     return max(i for i, s in enumerate(STORY[:step + 1]) if "back" in s)
+
+
+def landing(step):
+    """Where the player is put when he is taken to a step: (place, direction)."""
+    return step.get("back") or step.get("land") or (step["at"], 0.0)
 
 
 def door(place):
@@ -169,6 +179,16 @@ M1, M2 = 602201, 601901  # DungeonData
 MISSIONS = {M1: STORY, M2: unsheathed.STORY}
 
 
+def story_of(dungeon):
+    """The course of a mission: one that is written down here, or one that is made from its level script (missions.plan)."""
+    return MISSIONS.get(dungeon) or missions.plan(dungeon)
+
+
+def begin(dungeon):
+    """Where the player begins a mission that is made from its level script. The others begin at the first place of their map."""
+    return missions.begin(dungeon) if dungeon not in MISSIONS else None
+
+
 def table(name):
     return combat.table(name)
 
@@ -238,7 +258,12 @@ class Prologue:
         self.helpers, self.to_come = [], []  # and the `help` that has come, and that has not
         self.back, self.floor = None, -1000.0
         self.frozen = False
-        self.fell = 0.0  # when that was
+        self.fell, self.falls = 0.0, 0  # when that was, and how often in this step
+        self.stood = collections.deque(maxlen=5)  # where he had ground under his feet: (place, direction), the last one at the end
+        self.air = 0.0  # when he was in the air last
+        self.brought = self.hole = None  # where he was taken, until he stands there; a place that has no ground
+        self.apart = False  # the enemies of this fight are where he cannot get
+        self.way = math.inf, 0.0, 0.0  # to the next point: how close he has been, seconds that he has walked since, and when he moved last
         self.slot, self.ammo = "", {}  # the weapon in the hands; slot -> [uid, weapon, bullets loaded, in reserve]
         self.weapons = {}  # those the player owns: uid -> record
         self.shot = 0  # the number of the player's last shot
@@ -246,7 +271,7 @@ class Prologue:
 
     @property
     def story(self):
-        return MISSIONS.get(self.mission, [])
+        return story_of(self.mission)
 
     @property
     def beginner(self):
@@ -255,9 +280,14 @@ class Prologue:
 
     def begin_mission(self, dungeon):
         """The player is on the way to another place. dungeon: DungeonData key, None in the open world."""
-        self.mission, self.step = dungeon if dungeon in MISSIONS else None, -1
+        before, self.mission, self.step = self.mission, dungeon if story_of(dungeon) else None, -1
+        if self.mission or before and not dungeon:  # else the client goes on showing the quest, not the objectives of the mission
+            self.set_props(self.avatar_id, {"Dungeon_dgNo": self.mission or 0})
         self.node = self.zev = self.zev_at = self.back = None
+        self.way = math.inf, 0.0, 0.0
         self.fight, self.helpers, self.to_come, self.floor = [], [], [], -1000.0
+        self.stood.clear()
+        self.brought, self.hole, self.apart = None, None, False
 
     # ---- the story ----
     def next_step(self, number=None):
@@ -274,6 +304,8 @@ class Prologue:
         step = self.story[self.step]
         self.quest = step.get("quest", self.quest)
         self.back, self.floor = step.get("back", self.back), step.get("floor", self.floor)
+        self.way = math.inf, 0.0, 0.0
+        self.falls = 0
         self.log(f"prologue: step {self.step} {json.dumps(step)[:200]}")
         if "back" in step:  # a checkpoint fills the reserve
             if self.beginner:
@@ -282,6 +314,9 @@ class Prologue:
             for slot, ammo in self.ammo.items():
                 ammo[3] = magazine(ammo[1])[1]
                 self.show_ammo(slot)
+        if "take" in step:  # there is no way for him (missions.py)
+            self.hole = None
+            self.teleport(*step["take"])
         if "zev" in step:
             self.move_zev(step["zev"])
         if "gun" in step:
@@ -308,9 +343,16 @@ class Prologue:
         self.later(step.get("timeout", 300 if "movie" in step else 0), self.step, self.next_step)
 
     def enter(self, enemies):
-        """The enemies of a fight, with the health of the tables."""
-        return [self.enemies.add(prefab, place, yaw, *(hp or [combat.health(prefab, self.combat.scene, self.combat.level)]), door=door(place))
+        """The enemies of a fight, with the health of the tables. If they wait where he cannot get, they come to him."""
+        shift = self.nearer(enemies[0][1]) if self.hole else (0.0, 0.0, 0.0)
+        return [self.enemies.add(prefab, tuple(a + b for a, b in zip(place, shift)), yaw,
+                                 *(hp or [combat.health(prefab, self.combat.scene, self.combat.level)]), door=door(place))
                 for prefab, place, yaw, *hp in enemies]
+
+    def nearer(self, place):
+        """From there to a place BESIDE metres away from the player."""
+        away = max(math.dist(place, self.position), BESIDE)
+        return tuple((a - b) * (1 - BESIDE / away) for a, b in zip(self.position, place))
 
     def held(self):
         """A fight or the time of a defence is over; a dead player gets up first."""
@@ -345,9 +387,13 @@ class Prologue:
         dungeon = self.mission
         self.end_node()
         self.quests.won(dungeon)
-        if self.mission:
-            to = table("DungeonData")[str(dungeon)]["exitPosition"]
-            self.enter_space(to[0], to[1][:3], to[1][3])
+        if self.mission == dungeon:
+            self.go_out()
+
+    def go_out(self):
+        """The player leaves the mission, at the end or by the door on the right of the screen."""
+        to = table("DungeonData")[str(self.mission)]["exitPosition"]
+        self.enter_space(to[0], to[1][:3], to[1][3])
 
     def leave_prologue(self):
         """The mission is over: the player logs in again and gets the role screen. The client does it by itself when
@@ -363,6 +409,16 @@ class Prologue:
         if seconds:
             asyncio.get_running_loop().call_later(seconds, lambda: self.step == step and what())
 
+    @property
+    def rides(self):
+        """He has some way to go in a mission that he rides through (missions.plan)."""
+        return 0 <= self.step < len(self.story) and "ride" in self.story[self.step]
+
+    @property
+    def watching(self):
+        """A film of a mission is on. The client shows another part of the map for it, and the player can fall where he stands."""
+        return 0 <= self.step < len(self.story) and "movie" in self.story[self.step]
+
     def play_movie(self, movie, kind=0):
         """The client listens to the fields of Movie_curMovie, not to the property. movieType 0 is a TimelineMovieData key, 1 a video."""
         self.set_attr(self.avatar_id, ["Movie_curMovie", "movieType"], kind)
@@ -373,10 +429,22 @@ class Prologue:
         self.strikes.film_over(movie)
         self.quests.film_over(movie)
         if 0 <= self.step < len(self.story) and self.story[self.step].get("movie") == movie:
+            fell, before = self.mission not in MISSIONS and (not self.landed or self.position[1] < self.floor), self.firm
             self.next_step()
+            taken = table("TimelineMovieData").get(movie, {}).get("endPos") or self.step < len(self.story) and "take" in self.story[self.step]
+            if fell and not taken and self.firm:
+                self.teleport(*(before or self.firm))
         if any(step.get("movie") == movie and "freezes" in step for step in self.story):
             # a moment after this the client stops the time. Once it goes on, the scene ends (and stops it) once more
             asyncio.get_running_loop().call_later(0.2, self.go_on)
+
+    def cs_Movie__TeleportWhenClientMovieEnd(self, eid, movie, *rest):
+        """The film ends somewhere else (endPos), too far away for the client to put the player there by itself."""
+        film = table("TimelineMovieData").get(movie, {})
+        if film.get("endPos"):
+            there = tuple(film["endPos"]), math.radians(film["playerEndYawPitch"][0]) if film.get("playerEndYawPitch") else self.yaw
+            self.stood.append(there)
+            self.teleport(*there)
 
     def start_node(self, kind, title, text, **more):
         """An objective: its text on the left and its marks in the world."""
@@ -429,15 +497,110 @@ class Prologue:
         if os.environ.get("DRGATE_CONSOLE"):
             self.log(f"position {self.position} {self.yaw}")
         step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
-        if self.position[1] < self.floor and self.back and time.monotonic() > self.fell + 2:
+        self.feel_ground()
+        if self.position[1] < self.floor and self.back and not self.combat.dead and time.monotonic() > self.fell + 2:
             self.log("prologue: fell, back to the last checkpoint")
-            self.fell = time.monotonic()
-            self.teleport(*self.back)
+            self.teleport(*self.comeback())
+        elif self.hole and not self.combat.dead:
+            self.go_around(step)
         elif "go" in step and math.dist(self.position, step["at"]) < step.get("range", 4):
             self.next_step()
+        elif "go" in step and self.mission not in MISSIONS:
+            self.search_way(step)
+        elif "fight" in step and self.mission not in MISSIONS:
+            self.search_enemies()
+
+    # ---- a mission that is made from its level script: nobody has checked whether the player gets everywhere ----
+    def touch_ground(self):
+        """The client says that he has taken off, or landed (Behavior.OnLandedChanged). If he stands still then, it says nothing more."""
+        self.air = time.monotonic()
+        asyncio.get_running_loop().call_later(FIRM + 0.1, self.feel_ground)
+
+    def feel_ground(self):
+        """Remembers where he had ground under his feet."""
+        now = time.monotonic()
+        if not self.mission or self.mission in MISSIONS or self.watching:
+            return
+        if not self.landed or self.combat.dead:
+            self.air = now
+        elif now - self.air > FIRM:
+            self.brought = None
+            if self.stood and math.dist(self.stood[-1][0], self.position) < BESIDE:
+                self.stood.pop()
+            self.stood.append((self.position, self.yaw))
+
+    @property
+    def firm(self):
+        """Where he had ground under his feet last, or else the last return point."""
+        return self.stood[-1] if self.stood else self.back
+
+    def cs_UpdateSafePos(self, eid, place, *rest):
+        """The client says where he had ground under his feet last, and wants to hear it from the server: if he dies in the air, his Ghost
+        waits there, and only then can he come back."""
+        self.set_props(self.avatar_id, {"lastsafepos": place})
+
+    def comeback(self):
+        """Where he comes back after a fall: (place, direction). If he falls from there as well, it is a platform that we do not know: then it
+        is where he stood last, or else what comes next, and he goes on without that platform (go_around)."""
+        self.fell = time.monotonic()
+        if self.watching and self.mission not in MISSIONS:  # it is the film's fault
+            return self.firm
+        self.falls += 1
+        if self.mission and self.mission not in MISSIONS and (self.brought or self.falls >= FALLS):
+            self.hole = self.brought or self.back[0]
+            spots = [*reversed(self.stood), *(landing(step) for step in self.story[self.step + 1:] if "at" in step)]
+            self.back = next((spot for spot in spots if math.dist(spot[0], self.hole) > BESIDE), self.back)
+            self.apart = True
+            self.log(f"mission {self.mission}: no ground at {self.hole}, back to {self.back[0]}")
+        return self.back
+
+    def go_around(self, step):
+        """There is a place without ground. The player does not have to get to what is around it, and the enemies there come to him. He is
+        taken to what comes after that."""
+        if "fight" in step:
+            if self.apart:
+                self.fetch()
+            self.search_enemies()
+        elif "go" in step and math.dist(step["at"], self.hole) < HOLE:
+            self.back = self.firm
+            self.next_step()
+        elif "go" in step:
+            self.hole = None
+            self.teleport(*landing(step))
+
+    def search_enemies(self):
+        """If he walks for LOST seconds and does not hurt any of the enemies that are left, they come to him."""
+        now, (_, walked, before) = time.monotonic(), self.way
+        self.way = math.inf, walked + min(now - before, 0.5), now
+        if walked > LOST:
+            self.fetch()
+
+    def fetch(self):
+        self.apart = False
+        left = [enemy for eid in self.fight if self.monsters.get(eid, 0) > 0 and (enemy := self.enemies.find(eid))]
+        self.log(f"mission {self.mission}: {len(left)} enemies come to the player")
+        self.way, shift = (math.inf, 0.0, time.monotonic()), self.nearer(left[0].pos) if left else ()
+        for enemy in left:
+            self.enemies.put(enemy, [a + b for a, b in zip(enemy.pos, shift)])
+
+    def search_way(self, step):
+        """If he walks for LOST seconds and does not get any closer, there is no way, and he is taken there."""
+        now, away = time.monotonic(), math.dist(self.position, step["at"])
+        closest, walked, before = self.way
+        if away < closest - 2:
+            self.way = away, 0.0, now
+        elif walked < LOST:
+            self.way = closest, walked + min(now - before, 0.5), now
+        else:
+            self.log(f"mission {self.mission}: no way from {self.position} to {step['at']}, the player is taken there")
+            self.way = math.inf, 0.0, now
+            self.teleport(*landing(step))
 
     def teleport(self, position, yaw=0.0):
+        if self.sparrow.ridden:  # it would stay behind, and pull him back
+            self.sparrow.send_away()
         self.position, self.arrived, self.settled = tuple(position), False, False
+        self.brought, self.air = self.position, time.monotonic()  # if there is no ground, the client says so at once
         self.entity_call("OnTeleportIn", self.spaceno, self.space_id, list(position), yaw, 0.0, {}, eid=self.avatar_id)
 
     def give_weapon(self, weapon):
@@ -609,6 +772,7 @@ class Prologue:
         hp, enemy = self.monsters.get(monster, 0), self.enemies.find(monster)
         if hp <= 0 or enemy and enemy.immune or self.guarded(monster):
             return
+        self.way = math.inf, 0.0, self.way[2]
         if enemy:
             self.strikes.dealt(enemy, min(hp, amount))
             if not self.beginner:
@@ -638,9 +802,13 @@ class Prologue:
                 self.entity_call("State.Handle", STATE_DIE, {"fromEntityID": self.avatar_id.decode(), "type": 0, "dir": 0,
                                                              "zone": "", "elementType": 0}, eid=monster)
                 asyncio.get_running_loop().call_later(6, self.remove_entity, monster)
-            step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
-            if "fight" in step and monster in self.fight and not any(self.monsters.get(m, 0) > 0 for m in self.fight):
-                self.later(1.5, self.step, self.held)
+                self.beaten(monster)
+
+    def beaten(self, monster):
+        """An enemy is dead: by the player, or because it has blown itself up. With the last one the fight is over."""
+        step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
+        if "fight" in step and monster in self.fight and not any(self.monsters.get(m, 0) > 0 for m in self.fight):
+            self.later(1.5, self.step, self.held)
 
     def remove_entity(self, eid):
         """An entity of the place leaves it."""

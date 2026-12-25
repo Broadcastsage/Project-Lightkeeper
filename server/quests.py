@@ -9,13 +9,14 @@ import time
 import combat
 import gate
 import handbook
+import prologue
 import steps
 import strikes
 
 FIRST = 10001  # The City of Light, the quest after the prologue
 ACCEPTED = 2  # UConst.TaskAcceptStatus
 TASK_DIALOG, FROM_TASK = 1, 2  # UConst.InteractUIChoiceEnum, DialogFromEnum
-MISSIONS = {"M2": 601901}  # the screen of a mission (jumpToPanelID) -> DungeonData key: those that the server has
+MISSIONS = {"M2": 601901}  # the screen of a mission (jumpToPanelID) -> DungeonData key: open without a quest too
 STRIKE = 8  # ActivityRuleData.gameplayType
 PHASE_OVER = 2  # UConst.TaskPhaseExitType: with the end of the step
 MAPS = 1001, 1002, 1003, 1004  # the open world: Haven, Jiangshi, the Red Sea Rift, Ceres; their maps are 100101, 100201 ...
@@ -209,7 +210,8 @@ class Quests:
 
     def away(self):
         """The player is in a mission or a strike, where no quest goes on."""
-        return bool(self.session.dungeon) and not any(self.session.dungeon in places(int(q)).values() for q in self.active() if script(int(q)))
+        return bool(self.session.mission) or bool(self.session.dungeon) and not any(
+            self.session.dungeon in places(int(q)).values() for q in self.active() if script(int(q)))
 
     def there(self, quest):
         """Whether the player is where the current step happens."""
@@ -776,6 +778,10 @@ class Quests:
 
     def won(self, dungeon):
         """The player has won a mission (DungeonData key), and leaves it."""
+        for _, param in self.missions():
+            parts = rules(param).get("dungeonList", [])
+            if dungeon in parts[:-1] and prologue.story_of(parts[parts.index(dungeon) + 1]):  # "The Chase" (M6) goes on outside
+                return self.session.enter_dungeon(parts[parts.index(dungeon) + 1])
         self.over = True
         for quest, param in self.missions():
             if dungeon in rules(param).get("dungeonList", []):
@@ -790,8 +796,11 @@ class Quests:
     def launch(self, panel):
         """LAUNCH at the entrance of a mission. One that the server does not have yet counts as won."""
         for quest, param in self.missions():
-            if panel_of(param) == panel and not self.playable(param):
-                self.pass_mission(quest, param)
+            if panel_of(param) == panel:
+                dungeon = self.dungeon_of(param)
+                return self.session.enter_dungeon(dungeon) if dungeon else self.playable(param) or self.pass_mission(quest, param)
+        if panel in MISSIONS:
+            self.session.enter_dungeon(MISSIONS[panel])
 
     def pass_mission(self, quest, param):
         if reward := reward_of(param):
@@ -799,7 +808,11 @@ class Quests:
         self.finish(quest, self.active()[str(quest)]["node"])
 
     def playable(self, param):
-        return rules(param).get("gameplayType") == STRIKE or bool({*rules(param).get("dungeonList", [])} & {*MISSIONS.values()})
+        return rules(param).get("gameplayType") == STRIKE or bool(self.dungeon_of(param))
+
+    def dungeon_of(self, param):
+        """The dungeon of the mission of a step, if the server has a story for it (prologue.story_of)."""
+        return next((dungeon for dungeon in rules(param).get("dungeonList", []) if prologue.story_of(dungeon)), None)
 
     def travel(self, quest, node):
         """The quest brings the player somewhere."""
@@ -869,10 +882,7 @@ class Handlers:
 
     def launch(self, eid, interact, panel, *rest):
         """LAUNCH on the screen of a mission."""
-        if panel in MISSIONS:
-            self.enter_dungeon(MISSIONS[panel])
-        else:
-            self.quests.launch(panel)
+        self.quests.launch(panel)
 
     def cs_Task__SetTopTask(self, eid, quest, *rest):
         self.quests.track(quest, asked=True)

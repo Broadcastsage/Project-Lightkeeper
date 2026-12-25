@@ -445,14 +445,6 @@ class Strikes:
         """CombatSceneData: how hard this strike is."""
         return rules(self.gameplay).get("combatSceneId") if self.level else None
 
-    @property
-    def enemy_level(self):
-        """That of the player, as far as the strike allows it, or a certain one."""
-        scene = combat.table("CombatSceneData").get(self.scene, {})
-        if not scene.get("dynamicLevel", True):
-            return scene["level"][0]
-        return max(scene.get("minMonsterLevel", 1), min(scene.get("maxMonsterLevel", 100), self.session.avatar.get("teamLevel", 1)))
-
     def reward(self):
         """What is in the chest (RewardDetail): something special at the first time."""
         ways = combat.table("GameplayRewardData").get(str(self.gameplay), {}).get("Normal", {})
@@ -898,7 +890,7 @@ class Handlers:
             self.avatar_id.decode(): percent, **{eid.decode(): 100 for eid in self.race.racers if eid != self.avatar_id}}, eid=self.avatar_id)
 
     def cs_Dungeon__OnPlayerExitDungeon(self, eid, *rest):
-        self.strikes.exit()
+        self.go_out() if self.mission else self.strikes.exit()
 
     def cs_Gameplay__TryPlayAgain(self, eid, *rest):
         """CHALLENGE AGAIN on the result. The live server asked the others of the fireteam first."""
@@ -906,4 +898,7 @@ class Handlers:
 
     def cs_Gameplay__TryExitDungeon(self, eid, again, *rest):
         """The door on the right of the screen: CHALLENGE AGAIN or CONFIRM."""
-        self.strikes.again() if again else self.strikes.exit()
+        if self.mission:
+            self.enter_dungeon(self.mission) if again else self.go_out()
+        else:
+            self.strikes.again() if again else self.strikes.exit()

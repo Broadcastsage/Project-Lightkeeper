@@ -25,6 +25,7 @@ import combat
 import gate
 import ground
 import haven
+import missions
 import races
 
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
@@ -57,7 +58,6 @@ SOLDIER, SNIPER = (10.0, 25.0), (15.0, 60.0)  # metres from the player, at least
 CLOSE = 2.0  # metres: nobody walks closer to the player
 LEASH = 40.0  # metres: so far an enemy goes from its post
 LOST = 1.5  # seconds without seeing the player until it goes to where he was
-FLYERS = "Shank", "Servitor", "Harpy", "Wizard"  # in the names of the prefabs, the tables do not say it
 LAG = 0.5  # seconds: so old can be what the client says about what an enemy sees
 CROWD = 6  # DRGATE_LEVELS: so many show their blows at the same time
 CONVERSATIONS = "DialogData"  # and this is not a level script
@@ -81,7 +81,7 @@ class Enemy:
         self.eid, self.prefab_id, self.pos, self.yaw = eid, prefab_id, pos, yaw
         self.perception = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Perception", {})
         self.sight = self.perception.get("visualAreaRadius", 30.0)  # metres: it does not see any farther
-        self.flies = any(kind in prefab_id for kind in FLYERS)
+        self.flies = any(kind in prefab_id for kind in combat.FLYERS)
         self.gun = combat.gun(prefab_id, fight.scene, fight.level)
         self.blows = combat.blows(prefab_id, fight.scene, fight.level)
         self.shot = self.shots = 0  # of a burst
@@ -184,12 +184,13 @@ class Enemies:
         if os.environ.get("DRGATE_LEVELS") == "1":
             armed, scripts = self.session.strikes.needs()
             quests = [*map(int, combat.table("TaskData"))]
-            self.scripts = [*ARMED, *armed, *dict.fromkeys([*scripts, *haven.THINGS, "Haven_Fishing", *races.scripts(), *sorted(
+            self.scripts = [*dict.fromkeys([*ARMED, *armed, *missions.kinds()]), *dict.fromkeys([
+                *scripts, *haven.THINGS, "Haven_Fishing", *races.scripts(), *sorted(
                 {script for spaceno, place in combat.table("SpaceData").items()
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])}),
                 # those of the quests that say which enemy stands at a certain spot
                 *(script for script, things in combat.table("Ets2Data/PyNeedEtsData").items()
-                  if any(thing["entityType"] == "Monster" for thing in things.values()))]),
+                  if any(thing["entityType"] == "Monster" for thing in things.values())), *missions.scripts()]),
                 *(quests[at:at + 10] for at in range(0, len(quests), 10)), CONVERSATIONS]
 
     def load_level(self, now):
