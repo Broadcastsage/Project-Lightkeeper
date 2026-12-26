@@ -14,6 +14,7 @@ import time
 
 import combat
 import prologue
+import surprises
 
 KEY_ID, KEY_PARENT, KEY_SPELL = 1, 3, 11  # USkillLiteContextKey.LogicContextKeyCode
 SUPER_ENERGY, SUPER_SHOOT = 10, 60  # UConst.FireTypeEnum.TRANSFORM_POWER and SUPER_POWER_SHOOT: what the buttons of the Super
@@ -148,7 +149,9 @@ class Abilities:
     def spell(self, data):
         """An effect of the player begins."""
         if KEY_SPELL in data and KEY_ID in data:
-            number = data[KEY_ID]
+            number, skill = data[KEY_ID], info(self.skills.get(data.get(KEY_PARENT)))
+            if skill.get("FireType") == 0:  # the ray of a trace rifle has one, too, but it is a shot
+                return
             self.spells[number], self.skills[number] = data[KEY_SPELL], self.skills.get(data.get(KEY_PARENT))
             for known in self.spells, self.skills:
                 known.pop(number - 1000, None)  # long gone
@@ -159,6 +162,9 @@ class Abilities:
         spell, skill, now = self.spells.get(effect), info(self.skills.get(effect)), time.monotonic()
         if skill.get("mutatedShieldTag"):
             self.session.mutated.strike(enemy, self.skills[effect])
+            return 0.0
+        if self.skills.get(effect) in surprises.BLOWS:
+            self.session.damage(enemy, hit, surprises.BLOW * surprises.BLOWS[self.skills[effect]], how=self.skills[effect])
             return 0.0
         if spell is None:
             return 1.0

@@ -709,6 +709,8 @@ class Prologue:
         self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "ammoNum"], reserve)
 
     def cs_Weapon__OnSetWeapon(self, eid, slot, *rest):
+        if strikes.HAND in self.ammo:  # he still has a weapon in his hands that he has found (strikes.arm)
+            slot = strikes.HAND
         self.slot = slot
         self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
         if not self.beginner and slot in self.equipped:
@@ -806,7 +808,7 @@ class Prologue:
                     monster = hit[KEY_TARGET_ID].encode()
                     if self.legacy.hit(monster, data.get(KEY_ID) in self.abilities.spells):
                         pass
-                    elif self.trove.quests.hit(monster):
+                    elif self.trove.hit(monster):
                         pass
                     elif self.beginner:  # there the sword and the fist are a strike
                         if data.get(KEY_ID) not in self.abilities.spells:

@@ -56,6 +56,34 @@ skills with `DRGATE_LEVELS=1`; whoever has made the files before needs them once
 What makes each of them special, like the traps of the Captain, the shield of the Hydra or the lenses of
 the Minotaur, is in the level script and not done.
 
+## Events
+
+`server/surprises.py`. `TroveGameplayEventData` has two kinds. One of the first kind is chosen for each match, and the client shows its card at the
+beginning (`gameplayEvent`):
+
+| | |
+|---|---|
+| 2 Data Split | enemies leave twice as much |
+| 3 Hunting Ground | a third Prime Anomaly, 105 seconds after the second |
+| 4 Data Stream | the detectors throw out twice as much, and there are some in the last part, too |
+| 5 Ammo Emissary | High-Value Targets come and leave heavy ammunition |
+| 6 Super Powered | the Super comes back twice as fast |
+
+Two of the second kind come during a match and stay for a minute (`dungeonEventID` of the `TroveDataEntity`: the client says what it is):
+
+| | |
+|---|---|
+| 101 Danger Zone | one sector is closed (`destructArea`). Whoever is still there after 20 seconds loses health, and the gates into it are shut |
+| 102 Counterattack | in each sector a cover with three weapons under it: rocket launchers in the Aeronautic Campus, Hive swords in the Ice Field, arc skulls in the Arcology. A shot opens it |
+| 103 Restricted Submission | the two terminals of each sector are gone, and a third one is open |
+| 104 Plasma Trap | pools in each sector that hurt |
+
+The level script `S2_New_Trove` has all places (its folder "突发事件资源"): 58 for pools, three in each sector for the weapons, and the third
+terminals. What the rockets and the skulls do to an enemy is in `FixPerkData` (o1027, o1031).
+
+Ours: when an event comes and how long it stays, which pools are there at the same time, how far they reach and how much they hurt, how a closed
+sector hurts, what a blow with the sword does, and that he can keep a weapon for 40 seconds.
+
 ## Rewards
 
 Besides what every activity gives, the chest on the tower has the reward `trove_lv_1` to `trove_lv_5`. The level comes from points (`ConstData`): 400
@@ -107,8 +135,8 @@ There is no recording of a match.
 | `Interact.OnInteractEnd(1015)` | he has used a terminal |
 | `Dungeon.Succeed` | `campRanking`, and 4009 in `avatarInfo`: the Data that he has stored |
 
-The event of our matches is 5, "Ammo Emissary": High-Value Targets come and leave heavy ammunition. That there is less of it elsewhere is not done. The client's own list of the events (`TroveRandomTipsUI.ShowTip`) reports an error of its
-own at the end of its turning; the card with the event comes all the same.
+The client's own list of the events (`TroveRandomTipsUI.ShowTip`) reports an error of its own at the end of its turning; the card with the event comes
+all the same.
 
 ## Not there yet
 
@@ -116,6 +144,7 @@ own at the end of its turning; the card with the event comes all the same.
 - On the big map only the gates are to be seen, although the list on the left knows the detector.
 - The shield that a golden quest gives, and the walls around a detector.
 - What is special about each of the nine bosses. The Walker has no legs to shoot at, and the Wizard no phantoms.
-- The events: Counterattack, Restricted Submission, Plasma Trap and the others.
+- Three of the events for a whole match: Proliferating Echoes and Close Range Support are about other players, and for Lockdown nothing says which
+  half of the map is closed. That there is less heavy ammunition elsewhere during the Ammo Emissary.
 - Light Cones, weekly challenges, Translation Credits.
 - The tutorial (7000102, dungeon 490100).

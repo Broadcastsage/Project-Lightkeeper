@@ -8,6 +8,7 @@ import time
 import contracts
 import gate
 import missions
+import surprises
 
 WORKS, EVERY = 75.0, 5.0  # destroyTimeAfterActive and activeInterval of the detector in the level script: seconds
 AROUND = 6.0, 12.0  # where its Data falls (minRadius, radius): metres
@@ -83,7 +84,7 @@ class Detector:
 
     def tick(self, now):
         if not self.there:
-            if now >= self.next and time.time() + WORKS < self.trove.ends:
+            if now >= self.next and time.time() + (5 * EVERY if self.trove.event == surprises.STREAM else WORKS) < self.trove.ends:
                 self.appear()
         elif self.point:
             if self.point.tick(now):
@@ -100,7 +101,7 @@ class Detector:
             self.drops += EVERY
             self.session.set_props(self.there[miner], {"nextDropTime": time.time() + EVERY})
             x, y, z = missions.place(self.things[miner][1])
-            self.trove.drop(YIELD * (2 if self.trove.double else 1), (x, y, z), AROUND)
+            self.trove.drop(YIELD * (2 if self.trove.double else 1) * (2 if self.trove.event == surprises.STREAM else 1), (x, y, z), AROUND)
         if self.waves and now >= self.waves[0]:
             self.waves.pop(0)
             for spot in random.sample(self.trove.stands(re.compile(rf"{self.trove.sector}-矿机-(基础|额外)-\d")), 2):

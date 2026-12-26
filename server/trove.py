@@ -19,6 +19,7 @@ import ground
 import missions
 import rewards
 import strikes
+import surprises
 
 TYPE, ENTITY = 20, "TroveDataEntity"  # ActivityRuleData.gameplayType
 ENEMIES = "S2_Trove_monster"  # a level script that no dungeon names
@@ -41,7 +42,6 @@ CROWD, SEES, CLEAR, GONE, AGAIN = 16, 90.0, 16.0, 130.0, 25.0  # so many enemies
 # seconds until a group is there once more. Ours
 TARGET = 60.0  # seconds between two High-Value Targets; ours
 INTO, HAND = 3.5, 9.0  # metres: into a gate, and from a terminal; ours
-EVENT = 5  # TroveGameplayEventData "Ammo Emissary": High-Value Targets come and leave heavy ammunition. The others need more than is here
 FILM = "iec_trove02_intro"  # the client shows it by itself in the first match of a player, and never again
 # How good a match was (ConstData): what so much stored Data is worth (TROVE_BLOCK_TO_REWARD), and the first place (TROVE_RANKING_TO_REWARD); from
 # so much on he gets the reward of a level (TROVE_SCORE_TO_LEVEL)
@@ -121,11 +121,6 @@ def born(place, name):
     return tuple(missions.place(thing)), math.radians(missions.turn(things, thing))
 
 
-def loading():
-    """More about the player for the loading screen. The client also takes the event of the match from there; without it its film never ends."""
-    return {"camp": CAMP, "troveRank": 0, "gameplayEvent": EVENT}
-
-
 def start(place):
     """At the bottom of the tower: (place, direction)."""
     x, y, z, yaw, *_ = combat.table("DungeonData")[str(place)]["bornPos"]["1"]
@@ -134,22 +129,30 @@ def start(place):
 
 class Trove:
     """The match of a session's player."""
-    PLAY, camp = PLAY, CAMP
+    PLAY, camp, SECTORS = PLAY, CAMP, SECTORS
 
     def __init__(self, session):
         self.session, self.data = session, None
+        self.event = surprises.AMMO  # TroveGameplayEventData: what holds for the whole match
+        self.surprises = surprises.Surprises(self)
         self.leave()
 
+    def loading(self):
+        """More about the player for the loading screen. The client also takes the event of the match from there; without it its film never ends."""
+        self.event = random.choice(surprises.WHOLE)
+        return {"camp": CAMP, "troveRank": 0, "gameplayEvent": self.event}
+
     def leave(self):
+        self.surprises.put_down()
         if self.data:
             self.session.set_props(self.session.avatar_id, {"camp": 2, "Trove_areaFlag": 0})
         self.data, self.plan, self.until, self.place = None, None, 0.0, None
         self.sector, self.ends, self.double = None, math.inf, False
         self.carried, self.stored, self.marked = 0, 0, False  # marked: the client has the buff
-        self.terminals = {}  # entity -> spot
+        self.terminals, self.bank = {}, []  # entity -> spot; their lights
         self.icons = set()  # what the map shows, of the things that come and go
         self.quests, self.detector = contracts.Quests(self), detectors.Detector(self)
-        self.hunt = anomaly.Hunt(self)
+        self.hunt, self.surprises = anomaly.Hunt(self), surprises.Surprises(self)
         self.standing, self.gone = {}, {}  # groups that are there; when one is there again
         self.target, self.next = None, math.inf
         self.goal = None  # where the lift has to go
@@ -213,6 +216,7 @@ class Trove:
             session.enemies.ground.learn(a, b, 1)
         self.furnish()
         self.hunt.begin()
+        self.surprises.begin(self.ends - PLAY)
         ways = {tuple(missions.place(names(self.place)[f"Trove传送门{number}"][1])): way  # six gates; which leads where is ours
                 for number, way in enumerate(("A1", "A2", "B1", "B2", "C1", "C2"), 1)}
         while not self.sector:
@@ -228,6 +232,7 @@ class Trove:
                 self.finale()
             if not session.combat.dead:
                 self.hunt.tick(time.monotonic())
+                self.surprises.tick(time.monotonic())
             if not session.combat.dead and not self.hunt.inside:
                 self.travel()
                 self.people(time.monotonic())
@@ -246,17 +251,25 @@ class Trove:
 
     def furnish(self):
         """The gates, and two of the three terminals of each sector."""
-        things = missions.script(self.place)
         for name, (key, thing) in names(self.place).items():
             if thing["Type"] in ("TrovePortal", "DoubleRadarPortal"):
                 self.make(name, Status_state=ACTIVE)
-            elif thing["Type"] == "TroveItemCollectEntity" and thing["Edit"].get("isStartEntity"):
-                self.terminals[self.make(name, Status_state=0, **strikes.usable(STORE, 0, None))] = tuple(missions.place(thing))
-                for other in things.values():
-                    if other["Type"] == "TroveGuidePointEntity" and other["Property"].get("bindEntity") == key:
-                        self.make(other["Edit"]["editName"])
-            elif thing["Type"] == "TroveItemCollectEntity" and self.icon_of(key):  # the map shows all terminals by itself
+            elif thing["Type"] == "TroveItemCollectEntity" and not thing["Edit"].get("isStartEntity") and self.icon_of(key):  # else the map shows it
                 self.session.list_append(self.data, "hideIcons", self.icon_of(key))
+
+        self.banks()
+
+    def banks(self, third=False):
+        """The terminals that are open: two in each sector or, for a while, only the third."""
+        for eid in [*self.terminals, *self.bank]:
+            self.session.remove_entity(eid)
+        self.terminals, self.bank = {}, []
+        for name, (key, thing) in names(self.place).items():
+            if thing["Type"] == "TroveItemCollectEntity" and bool(thing["Edit"].get("isStartEntity")) != third:
+                state = ACTIVE if self.double else 0
+                self.terminals[self.make(name, Status_state=state, **strikes.usable(STORE, 0, None))] = tuple(missions.place(thing))
+                self.bank += [self.make(other["Edit"]["editName"]) for other in missions.script(self.place).values()
+                              if other["Type"] == "TroveGuidePointEntity" and other["Property"].get("bindEntity") == key]
 
     def mark(self, key, shown):
         """The icon of a quest or a detector comes to the map, or goes. key: of TroveMapIconData."""
@@ -300,12 +313,13 @@ class Trove:
         session.log(f"shifting gates: sector {way}")
         session.set_props(session.avatar_id, {"Trove_areaFlag": SECTORS[self.sector]})
         session.back = born(self.place, "出生点" + way)
+        self.surprises.arrive()
         session.teleport(*session.back)
 
     def travel(self):
         """The gates between the sectors: their names say where they lead."""
         for name, (_, thing) in names(self.place).items():
-            if thing["Type"] == "DoubleRadarPortal" and self.near(missions.place(thing), INTO):
+            if thing["Type"] == "DoubleRadarPortal" and self.near(missions.place(thing), INTO) and not self.surprises.closed(name):
                 self.arrive(re.search(r"→([ABC]\d)", name)[1])
                 return
 
@@ -332,6 +346,7 @@ class Trove:
         self.quests.clear()
         self.detector.clear()
         self.hunt.finish()
+        self.surprises.finish()
         self.carried = 0
         self.show()
         for eid in self.terminals:
@@ -372,7 +387,7 @@ class Trove:
                     [kind for kind in who(race, False) if "Sniper" not in kind and "Rifle" not in kind], k=number - int(elite))
                 self.standing[name] = session.enemies.come("trove", kinds, spot, math.radians(turn), None, {})
                 room -= number
-        if self.target is None and now > self.next and targets(self.sector):
+        if self.event == surprises.AMMO and self.target is None and now > self.next and targets(self.sector):
             prefab, spot, turn = min(targets(self.sector), key=lambda one: abs(math.dist(one[1], session.position) - 35.0))
             self.target = session.enemies.come("target", [prefab], spot, math.radians(turn), None, {}).members[0]
 
@@ -394,6 +409,7 @@ class Trove:
             self.drop(PRIZE * times, enemy.pos)
             self.session.rewards.lay(rewards.HEAVY_AMMO, enemy.pos)
         else:
+            times *= 2 if self.event == surprises.SPLIT else 1
             self.drop(WORTH["Elite" if enemy.prefab_id.endswith("_Elite") else "Normal"] * times, enemy.pos)
 
     # ---- Data ----
@@ -436,10 +452,16 @@ class Trove:
             self.stored, self.carried = self.stored + self.carried, 0
             self.show()
         self.quests.use(eid)
+        self.surprises.use(eid)
+
+    def hit(self, eid):
+        """Whether the player has hit something of the match that is no enemy."""
+        return self.quests.hit(eid) or self.surprises.hit(eid)
 
     def fallen(self):
         """He has died: some of his Data lies there."""
         self.hunt.fallen()
+        self.surprises.put_down()
         if self.data and self.carried and self.session.position is not None:
             lost = min(LOST, self.carried)
             self.carried -= lost

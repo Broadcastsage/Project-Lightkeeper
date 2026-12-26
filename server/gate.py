@@ -903,7 +903,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 self.entity_call("OpenUIFromEts", "CreateRoleFastUI", 0, {}, eid=self.avatar_id)
         elif self.equipped and not game_table("SpaceData").get(str(self.spaceno), {}).get("NonCombatArea"):
             self.arm()
-            self.draw(self.slot if self.slot in self.equipped else next(iter(self.equipped)))
+            if strikes.HAND not in self.ammo:  # a weapon that he has found stays in his hands
+                self.draw(self.slot if self.slot in self.equipped else next(iter(self.equipped)))
             if self.story and self.step < 0:
                 self.next_step()
         elif not self.beginner:  # nobody has a weapon in his hands in Haven; in the mission, back at a checkpoint, he keeps them
@@ -913,6 +914,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.entity_call(name, *args, eid=self.avatar_id)
 
     def cs_SuperAbility__OnExitTransform(self, eid, *rest):
+        self.trove.surprises.put_down()
         self.abilities.leave()
 
     def cs_Role__SwitchRole(self, eid, role, *rest):

@@ -247,9 +247,9 @@ def skills(session, form, has):
                     session.abilities.set(prop, key, value=value if has else None)
 
 
-def arm(session, number, orb, data):
+def arm(session, number, orb, data, loaded=False):
     """The player carries an orb (an entity) from now on: another form (SkillLiteTransformData) with a weapon of its own. Returns the slot
-    of the weapon that he had in his hands, or nothing if the table is not there."""
+    of the weapon that he had in his hands, or nothing if the table is not there. loaded: it is a real weapon, with bullets."""
     player, form = session.avatar_id, combat.table("SkillLiteTransformData").get("Data", {}).get(number)
     if form is None:
         return None
@@ -258,6 +258,10 @@ def arm(session, number, orb, data):
     session.set_attr(player, ["Backpack_weaponData", uid], {"weaponID": form["tmpUseWeapon"], "ammoNum": 0}, gate.PROP_AMAP)
     session.set_attr(player, ["Equip_showWeaponItems", HAND], {"weaponID": form["tmpUseWeapon"], "dyeColor": 0}, gate.PROP_AMAP)
     session.set_attr(player, ["Equip_weaponUid", HAND], uid)
+    if loaded:
+        session.ammo[HAND] = [uid, form["tmpUseWeapon"], *prologue.magazine(form["tmpUseWeapon"])]
+        session.show_ammo(HAND)
+        session.slot = HAND
     skills(session, form, True)
     session.set_props(player, {"InteractAvatar_carryEntityID": orb.decode(), "SuperAbility_transformID": form["TransformID"],
                                "SuperAbility_tmpInstanceData": {**data, "entityID": orb.decode()}})
@@ -269,6 +273,8 @@ def arm(session, number, orb, data):
 def disarm(session, number, own):
     """He has his weapon (its slot) in his hands again."""
     player, form = session.avatar_id, combat.table("SkillLiteTransformData")["Data"][number]
+    if session.ammo.pop(HAND, None):
+        session.slot = own
     skills(session, form, False)
     session.entity_call("Weapon.ServerSetWeapon", own, True, eid=player)
     session.set_props(player, {"Weapon_usingSlot": own, "SuperAbility_transformID": 0})
@@ -613,7 +619,7 @@ class Strikes:
             exitSpaceNo=HAVEN, matchData={"gameplayID": gameplay, "avatarData": {me: {
                 "id": me, "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "roleID": self.session.characters.role, "camp": 2,
                 "teamNo": 1, "team_level": avatar.get("teamLevel", 1), "chapter_level": 1, "plaqueID": 0, "curTitle": 0, "curRankTitle": {},
-                "guildBrief": "", **(trove.loading() if game(gameplay) == "trove" else {})}}})
+                "guildBrief": "", **(self.session.trove.loading() if game(gameplay) == "trove" else {})}}})
 
     def exit(self):
         """The player goes back to Haven."""
