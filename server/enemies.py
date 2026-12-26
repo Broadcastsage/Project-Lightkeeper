@@ -55,6 +55,7 @@ ARMED = [*{f"Common_{race}_{kind}_Normal" for race in SOLDIERS for kind in [*SOL
 NEAR, FAR = 100.0, 130.0  # metres from the player where a group appears and disappears
 TURN = math.radians(20)  # the most that the legs turn in one step
 STEP = 0.1  # seconds between two positions (UConst.NONPLAYER_SYN_INTERVAL)
+LANDS = 0.5  # seconds before an enemy has arrived from which on we say that it is there
 FORGET = 6.0  # seconds without seeing the player until a group goes on
 RETURN, UNSEEN = 180.0, 60.0  # seconds until a group that was killed is back, and how far away the player must be; ours
 
@@ -433,6 +434,8 @@ class Enemies:
                 self.notice(group, bool(seen))
                 changed = True
             for e in alive:
+                if e.arrival and now > e.arrives - LANDS:  # the client takes this place as soon as it has arrived
+                    moved.append(position_info(self.session.guids[e.eid], e.arrival[0][BORN_TO], e.yaw, 0.0))
                 if e.arrival and now > e.arrives:
                     self.arrived(e)
                 self.session.combat.go_on(e, now)

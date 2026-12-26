@@ -292,8 +292,9 @@ The dark fog at the back of these rooms belongs to the map. The script has more 
 (`SceneEffect` e19234, `HollowCoverSpherical`): created as entities they show nothing and stop nobody, so they are left out.
 
 Some come over an edge instead (`LEAPS`, State *Born*, see docs/strikes.md): `bornType` 3 jumps from `bornStepPos`, 4 walks in from
-`bornPos`. The client lets them start from where the
-entity is created, not from the start in the state. The first two Dregs come through the window. The next four have an angle that points up to the gallery, so they jump, too.
+`bornPos`. The client lets them start from where the entity is created, not from the start in the state. When the state ends, it takes the
+last position of the server again (`PositionRectify`): without a new one the enemy is back at its start, high up or behind a wall, until
+it walks. So the server says where it lands shortly before (`LANDS`). The first two Dregs come through the window. The next four have an angle that points up to the gallery, so they jump, too.
 
 Two traps:
 
