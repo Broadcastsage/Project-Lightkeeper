@@ -168,6 +168,7 @@ def leap(place, start, edge, seconds):
 #   back    where the player comes back after a fall (place, direction), and `floor`, the height that counts as one
 #   militia the soldiers of Haven appear (militia.py)
 #   music   the piece of music from here on, by its number (MUSIC)
+#   victory the piece from the death of the Walker on. The last film has its own
 #   doors   those that are open or shut from here on: {key in the level script: whether it is open}
 #   flight  two ships of the Fallen fly over the city
 #   scene   something happens in the background when the player passes a place: (the place, TimelineMovieData key)
@@ -180,47 +181,47 @@ def leap(place, start, edge, seconds):
 STORY = [
     {"movie": "iec_m1_intro_new", "back": ((-148.9, 111.4, 384.9), -2.46), "floor": 95,
      "doors": dict.fromkeys((HALL, BALCONY, EXIT, GRENADES, TUNNEL, THEATRE, SQUARE), False)},
-    {"quest": "Resurrection", "go": "Follow Zev out of the library.",
+    {"quest": "Resurrection", "go": "Follow Zev out of the library.", "music": 2,
      "take": ((-148.9, 111.4, 384.9), -2.46), "at": (-157.9, 113.2, 373.8), "zev": (-157.9, 113.2, 373.8), "leads": TO_GUN,
      "guides": [(3, LOOK), (7.5, MOVE)], "says": [(4.5, "02")]},
     {"go": "Follow Zev out of the library.", "guides": [(1, JUMP)], "says": [(1, "02_1")], "at": (-157.7, 113.4, 334.8),
      "scene": ((-157.7, 113.2, 351.9), "cj_m1_fallenpaguo_new")},
     {"go": "Pick up the militia soldier's weapon.", "picks": RIFLE_THERE, "says": [(0.5, "02_2")], "at": (-163.5, 113.4, 315.5), "back": ((-157.5, 113.4, 334.6), 2.985)},
-    {"go": "Find a way out of the library.", "at": (-173.0, 115.2, 311.6), "music": 2, "gun": RIFLE, "leads": TO_FIGHT},
+    {"go": "Find a way out of the library.", "at": (-173.0, 115.2, 311.6), "music": 3, "gun": RIFLE, "leads": TO_FIGHT},
     {"go": "Find a way out of the library.", "at": (-182.5, 117.5, 299.5)},
     {"quest": "Escape", "fight": "Defeat the Fallen.", "back": ((-182.5, 117.5, 299.5), -2.376), "guides": [(1, FIRE)], "says": [(0.5, "02_3")], "hides": 3,
      "enemies": [(DREG, (-193.1, 117.6, 285.4), 51), (DREG, (-193.3, 117.7, 283.1), 39)]},
     {"fight": "Defeat the Fallen.", "says": [(0.5, "16")], "guides": [(1.5, RELOAD)], "rest": 0.1, "enemies": [
         (DREG, (-213.0, 113.5, 257.0), -72), (DREG, (-218.6, 114.3, 260.4), 69), (DREG, (-223.6, 115.3, 261.9), 68),
         (VANDAL, (-227.8, 115.9, 261.9), 60)]},
-    {"quest": "Resurrection", "go": "Follow Zev out of the library.", "says": [(0.5, "02_4")], "doors": {HALL: True}, "music": 3, "at": (-261.4, 123.9, 294.8),
+    {"quest": "Resurrection", "go": "Follow Zev out of the library.", "says": [(0.5, "02_4")], "doors": {HALL: True}, "at": (-261.4, 123.9, 294.8),
      "zev": (-243.6, 120.3, 261.0), "leads": TO_BALCONY},
-    {"talk": "04", "hides": 0},
-    {"go": "Find a way out of the library.", "says": [(1.5, "04_1")], "doors": {BALCONY: True}, "leads": TO_STAIRS, "at": (-314.5, 111.7, 255.5), "back": ((-264.5, 122.2, 304.2), 0.086)},
-    {"go": "Find a way out.", "music": 4, "at": (-293.3, 121.1, 225.1), "range": 6, "back": ((-316.3, 112.2, 258.5), 2.572), "floor": 106, "leads": UP_STAIRS,
+    {"talk": "04", "music": 4, "hides": 0},
+    {"go": "Find a way out of the library.", "says": [(1.5, "04_1")], "music": 5, "doors": {BALCONY: True}, "leads": TO_STAIRS, "at": (-314.5, 111.7, 255.5), "back": ((-264.5, 122.2, 304.2), 0.086)},
+    {"go": "Find a way out.", "at": (-293.3, 121.1, 225.1), "range": 6, "back": ((-316.3, 112.2, 258.5), 2.572), "floor": 106, "leads": UP_STAIRS,
      "guides": [(1, JUMP_UP)], "says": [(0.5, "05")]},
     {"go": "Find a way out.", "at": (-292.1, 123.9, 194.7), "range": 6, "says": [(0.5, "05_2")]},
     {"go": "Find a way out.", "says": [(0.5, "05_3")], "at": (-328.1, 133.0, 181.8), "range": 7, "back": ((-293.9, 125.2, 185.1), -1.346)},
-    {"quest": "Escape", "fight": "Defeat the Fallen blocking your way.", "music": 5, "back": ((-335.0, 130.4, 168.5), -2.666), "floor": 100, "guides": [(4, MELEE)], "says": [(0.5, "13")], "hides": None,
+    {"quest": "Escape", "fight": "Defeat the Fallen blocking your way.", "back": ((-335.0, 130.4, 168.5), -2.666), "floor": 100, "guides": [(4, MELEE)], "says": [(0.5, "13")], "hides": None,
      "enemies": [(WRETCH, (-357.2, 133.1, 133.1), 87), (WRETCH, (-377.7, 133.0, 142.6), 97)]},
-    {"fight": "Defeat the Fallen blocking your way.", "music": 6, "says": [(0.5, "18")], "enemies": [
+    {"fight": "Defeat the Fallen blocking your way.", "says": [(0.5, "18")], "enemies": [
         (WRETCH, (-407.3, 133.2, 141.6), 81), (WRETCH, (-407.4, 133.1, 144.2), 90), (DREG, (-428.0, 133.4, 135.7), 93),
         (DREG, (-450.0, 133.2, 135.4), -1)]},
     {"fight": "Defeat the Fallen blocking your way.", "says": [(0.5, "15")], "enemies": [
         (VANDAL, (-448.2, 125.8, 158.0), 0), (DREG, (-450.9, 125.7, 167.4), 104), (DREG, (-445.3, 125.6, 166.1), 104)]},
-    {"go": "Leave the library.", "doors": {EXIT: True}, "at": (-450.0, 125.6, 178.0), "zev": (-450.1, 127.4, 154.9), "leads": TO_GRENADES,
+    {"go": "Leave the library.", "music": 6, "doors": {EXIT: True}, "at": (-450.0, 125.6, 178.0), "zev": (-450.1, 127.4, 154.9), "leads": TO_GRENADES,
      "back": ((-449.9, 125.6, 174.1), 0.208)},
-    {"quest": "The Old City", "go": "Traverse the urban district of the Old City.", "music": 7, "at": (-477.6, 121.1, 258.4), "range": 8,
+    {"quest": "The Old City", "go": "Traverse the urban district of the Old City.", "at": (-477.6, 121.1, 258.4), "range": 8,
      "says": [(2, "25")]},
-    {"go": "Explore the building ahead.", "at": (-538.0, 124.3, 261.0), "back": ((-507.3, 118.6, 266.1), -1.578)},
+    {"go": "Explore the building ahead.", "music": 7, "at": (-538.0, 124.3, 261.0), "back": ((-507.3, 118.6, 266.1), -1.578)},
     {"quest": "Old City", "go": "Take the grenade launcher.", "picks": LAUNCHER_THERE, "says": [(1, "33")], "at": (-546.8, 125.1, 267.5)},
-    {"fight": "Traverse the urban district of the Old City.", "gun": LAUNCHER, "music": 8, "back": ((-546.3, 125.1, 267.2), 0.051), "floor": 88, "guides": [(2, HEAVY)], "says": [(4, "38")],
+    {"fight": "Traverse the urban district of the Old City.", "gun": LAUNCHER, "back": ((-546.3, 125.1, 267.2), 0.051), "floor": 88, "guides": [(2, HEAVY)], "says": [(4, "38")],
      "doors": {GRENADES: True}, "hides": 0, "enemies": [
         (DREG, (-554.0, 114.0, 297.7), 177), (DREG, (-558.7, 103.6, 316.0), 165), (VANDAL, (-559.3, 103.7, 318.0), 143)]},
     {"fight": "Traverse the urban district of the Old City.", "back": ((-558.5, 104.8, 332.0), 0.136), "enemies": [
         (DREG, (-549.5, 97.4, 363.5), -106), (VANDAL, (-554.2, 97.5, 355.4), -179), (SHANK, (-556.2, 98.5, 355.4), -179),
         *some(2, SHANK, (-551.4, 98.5, 354.6), -147)]},
-    {"go": "Traverse the urban district of the Old City.", "at": (-540.7, 96.0, 431.7), "range": 7, "doors": {TUNNEL: True},
+    {"go": "Traverse the urban district of the Old City.", "at": (-540.7, 96.0, 431.7), "music": 8, "range": 7, "doors": {TUNNEL: True},
      "says": [(0.5, "34"), (6, "43")],
      "back": ((-550.0, 99.5, 378.1), 0.185)},
     {"fight": "Traverse the concert hall.", "music": 9, "back": ((-542.2, 96.0, 473.2), 0.554), "enemies": [
@@ -230,7 +231,7 @@ STORY = [
      "back": ((-499.6, 100.3, 513.7), 0.136)},
     {"go": "Pick up the relic.", "picks": RELIC_THERE, "at": (-498.6, 97.1, 543.2)},
     {"movie": "iec_m1_wanjiabajian_new"},
-    {"fight": "Defeat the incoming Fallen.", "music": 10, "skill": FLAMES_SKILL, "guides": [(2, ABILITY)], "hides": 0, "enemies": [
+    {"fight": "Defeat the incoming Fallen.", "skill": FLAMES_SKILL, "music": 10, "guides": [(2, ABILITY)], "hides": 0, "enemies": [
         (SHANK, (-491.0, 97.7, 559.2), -152), (SHANK, (-499.1, 97.7, 555.9), 178), (SHANK, (-506.3, 97.7, 561.0), 157)]},
     {"fight": "Defeat the incoming Fallen.", "says": [(0.5, "97")], "enemies": [
         *some(3, SHANK, (-498.6, 98.6, 553.4), -174), *some(3, SHANK, (-499.9, 98.6, 556.6), -179)]},
@@ -239,13 +240,13 @@ STORY = [
     {"fight": "Defeat the incoming Fallen.", "says": [(0.5, "72")], "enemies": [
         (DREG, (-481.6, 104.3, 573.6), -164), (DREG, (-483.3, 104.6, 576.0), -160), (VANDAL, (-480.8, 105.2, 579.8), -164),
         (ELITE, (-487.4, 105.5, 583.4), -164)]},
-    {"go": "Head toward Haven.", "at": (-499.0, 106.9, 603.6), "range": 6, "doors": {THEATRE: True}, "says": [(1, "75")]},
-    {"go": "Head toward Haven.", "music": 11, "at": (-517.9, 100.2, 700.1), "range": 8, "back": ((-499.2, 106.8, 607.3), 0.116), "militia": True,
+    {"go": "Head toward Haven.", "music": 11, "at": (-499.0, 106.9, 603.6), "range": 6, "doors": {THEATRE: True}, "says": [(1, "75")]},
+    {"go": "Head toward Haven.", "music": 12, "at": (-517.9, 100.2, 700.1), "range": 8, "back": ((-499.2, 106.8, 607.3), 0.116), "militia": True,
      "flight": True, "says": [(3, "79")]},
     {"fight": "Help the Haven Militia to repel the Fallen combatants.", "back": ((-518.5, 97.6, 700.7), -0.531), "doors": {BEHIND: False}, "says": [(0.5, "82"), (12, "82_2")], "ends": "89", "enemies": [
         (DREG, (-531.8, 101.2, 724.1), 149), (DREG, (-537.6, 100.7, 721.4), 108), *some(4, SHANK, (-538.2, 102.0, 726.0), 136),
         (ELITE, (-535.8, 100.4, 722.3), 143)]},
-    {"fight": "Defeat the Fallen Walker.", "rest": 6.5, "enemies": [(WALKER, (-550.8, 102.6, 742.2), 140)], "doors": {SQUARE: True}, "music": 12, "says": [(8.5, "90")], "help": [
+    {"fight": "Defeat the Fallen Walker.", "victory": 13, "rest": 6.5, "enemies": [(WALKER, (-550.8, 102.6, 742.2), 140)], "doors": {SQUARE: True}, "says": [(8.5, "90")], "help": [
         (0.66, [*some(3, SHANK, (-549.3, 103.0, 726.4), 88), *some(3, SHANK, (-534.6, 104.6, 737.1), 157),
                *some(2, WRETCH, (-557.2, 102.5, 732.7), 108), *some(2, WRETCH, (-543.6, 102.7, 747.1), 177)]),
         (0.33, [(ELITE, (-553.3, 102.3, 725.3), 172), (ELITE, (-537.1, 102.7, 739.6), 172),
@@ -1171,6 +1172,8 @@ class Prologue:
     def beaten(self, monster):
         """An enemy is dead: by the player, or because it has blown itself up. With the last one the fight is over."""
         step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
+        if "victory" in step and (enemy := self.enemies.find(monster)) and enemy.walker:
+            self.play_music(step["victory"])
         left = self.fight + (self.helpers if self.beginner else [])  # those that came to help the Walker have to die, too
         if "fight" in step and monster in left and not any(self.monsters.get(m, 0) > 0 for m in left):
             if "ends" in step:

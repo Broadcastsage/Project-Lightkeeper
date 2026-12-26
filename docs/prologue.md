@@ -253,9 +253,9 @@ only put right from time to time, which looked as if he popped up. He is in the 
 `SceneAudioData` has no row for 602201 or 6022, so the client plays nothing by itself: the server says `Audio.PlayAudioByBank` to the
 player. The bank `music_m1.bnk` has `play_m1_music`, `stop_m1` and `play_m1_section01` to `play_m1_section16`. With a section the
 client starts the music itself (`AudioSwitchesData`, `play_m1`), and goes over to that piece. Which piece belongs where is in no
-table: 01 (94.0 s) is as long as the first film, 14 (146.9 s) as the last one, and 15 is what the last film goes on with when it is
-skipped. In a recording there are eleven places in between where a piece begins, and `music` in `STORY` gives them 02 to 12 in their
-order. That is a guess until somebody compares them by ear.
+table. `STORY` has it from a recording: each of the pieces 2 to 14 was played alone and then looked for in the sound of the recording.
+They come in the order of their numbers, 13 when the Walker is dead. 01 (94.0 s) is as long as the first film and 14 (146.9 s) as the
+last one: the films have their own sound. 15 is what the last film goes on with when it is skipped.
 
 ### The militia
 
