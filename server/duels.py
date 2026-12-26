@@ -25,6 +25,19 @@ TURN = 70.0  # seconds that the player has (the same table)
 PAUSE = 1.0  # between two cards of a character
 EMBLEM = "emblem_47012"  # the picture next to the player's name; his own is not here yet
 STARTER = "Starting Deck"
+# The first duel with Wu Ming is a lesson: the client says what to do (GuideInfo 332 to 346), both play fixed cards, and these come in a fixed
+# order (DestinyCardConstData.NEWBIE_...). For each round what he does, then the player: a guide, a card with its row and place, or both. He
+# plays by himself, the player when the guide is there. A guide with True is about the target of the card before
+TEACHER, LESSON = "hn10_1", 4  # UConst.DestinyCardGameType NEWBIE
+STEPS = (((332, (10140, 0, 0), 333), (334, 335, (336, 10141), 337)),
+         (((10141, 0, 1),), ((338, 10142), (339, True), 340)),
+         (((10151, 0, 2),), (341, (342, 10127), (343, True))),
+         (((10126, 0, 0),), ((344, 10126),)),
+         (((10119, 0, 3),), ((345, 10128),)),
+         (((10110, 1, 0),), ((346, 10129),)))
+FIRST = (10140, 10141, 10151, 10126, 10119, 10110), (10110, 10123, 10119, 10141, 10140, 10142, 10127, 10126, 10128, 10129)
+LAST_GUIDE = 346  # a quest waits for it (steps.Guide)
+READING = 20.0  # seconds for a guide that wants nothing (GuideInfo.svrTimeOut)
 
 
 def table(name):
@@ -41,6 +54,12 @@ def starting():
     return first + first[-1:]
 
 
+def stacked(first):
+    """The deck that everybody has, with these cards on top."""
+    rest = collections.Counter(starting()) - collections.Counter(first)
+    return [*first, *rest.elements()]
+
+
 def deck_of(number):
     """The deck of a character. It is in a table that the client only loads when one looks at it (LINEUP)."""
     return table("GroupData").get(str(number), {}).get("cardGroup") or starting()
@@ -55,6 +74,7 @@ class Duels:
         self.index = self.shown = 0  # of the last effects that we sent, and that the client has shown
         self.when = self.latest = 0.0  # not before, and at the latest
         self.id, self.foe, self.against, self.first = "", "", (None, 0), ""
+        self.lesson, self.steps, self.guide = False, None, 0  # what is left of the lesson in this turn; the guide that the player reads
 
     @property
     def saved(self):
@@ -62,6 +82,11 @@ class Duels:
         if not saved:
             saved.update(level=1, xp=0, using=1, decks={"1": self.deck(1, STARTER, list(starting()))}, won=[], claimed=[], seen=[])
         return saved
+
+    @property
+    def learned(self):
+        """He has won the first duel with Wu Ming, the lesson."""
+        return TEACHER in self.saved["won"]
 
     @staticmethod
     def deck(number, name, group, cover=0):
@@ -98,9 +123,11 @@ class Duels:
             self.session.log(f"no duel with {place} ({difficulty}): {len(mine)} cards in the deck, level {self.saved['level']}")
             return
         me, foe = self.me, gate.base64.b64encode(gate.object_id()).decode()
+        self.lesson = f"{place}_{difficulty}" == TEACHER and not self.learned
         begins = {1: True, 0: False}.get(row["playerFirst"], random.random() < 0.5)  # -1: a coin decides
         players = [me, foe] if begins else [foe, me]
-        self.game = cards.Table(table("Data"), players, {me: mine, foe: deck_of(row["deckID"])})
+        decks = {me: mine, foe: deck_of(row["deckID"])} if not self.lesson else {foe: stacked(FIRST[0]), me: stacked(FIRST[1])}
+        self.game = cards.Table(table("Data"), players, decks, stacked=self.lesson)
         self.id, self.foe, self.against, self.first = gate.base64.b64encode(gate.object_id()).decode(), foe, (place, difficulty), players[0]
         self.eid, self.row, self.looks = eid, row, combat.table("BasePrefab/NpcPrefab").get(prefab, {})
         self.index = self.shown = 0
@@ -130,8 +157,9 @@ class Duels:
                               game.decks[player], len(game.decks[player])), "energy": game.energy[player], "specialEffect": {}}
                  for player, who in ((self.foe, foe), (self.me, me))}
         self.call("SyncGameData", {
-            "finished": False, "roundstate": 0 if not game.turn else 2, "playEffectIndex": self.index, "playMode": 0, "gameType": AGAINST_NPC,
-            "fightCardID": game.uid, "combatDict": sides, "firstPlayer": self.first, "curRound": max(1, game.round), "roundOwner": game.turn,
+            "finished": False, "roundstate": 0 if not game.turn else 2, "playEffectIndex": self.index, "playMode": 0,
+            "gameType": LESSON if self.lesson else AGAINST_NPC, "fightCardID": game.uid, "combatDict": sides, "firstPlayer": self.first,
+            "curRound": max(1, game.round), "roundOwner": game.turn,
             "roundStartTime": time.time() if again else 0.0, "roundFighting": again, "selectTargetData": {},
             "roundHistory": [{"playerID": player, "cardList": list(played)} for player, played in game.history] if again else []}, again)
 
@@ -168,7 +196,10 @@ class Duels:
         elif self.what == "fight":
             game.fight(turn)
             self.show()
-            if turn == self.me:
+            if self.lesson:
+                self.steps = list(STEPS[game.round - 1][turn == self.me])
+                self.go_to("lesson", patience=PATIENCE["fight"])
+            elif turn == self.me:
                 self.go_to("wait", TURN)
             else:
                 self.go_to("play", patience=PATIENCE["fight"])
@@ -180,8 +211,49 @@ class Duels:
                 self.go_to("play", PAUSE, PATIENCE["fight"])
             else:
                 self.end()
+        elif self.what in ("lesson", "guide"):
+            self.close_guide()
+            self.teach()
         elif self.what == "wait":  # he has taken too long
             self.end()
+
+    def teach(self):
+        """The next step of the lesson."""
+        game, mine = self.game, self.game.turn == self.me
+        if not self.steps:
+            if mine:
+                self.go_to("wait", TURN)
+            else:
+                self.end()
+            return
+        step = self.steps.pop(0)
+        if not mine and isinstance(step, tuple):
+            card, x, y = step
+            game.play(game.turn, next(unit.uid for unit in game.hands[game.turn] if unit.card == card), x, y)
+            self.show()
+            self.go_to("lesson", PAUSE, PATIENCE["fight"])
+            return
+        self.guide = step[0] if isinstance(step, tuple) else step
+        self.session.set_props(self.session.avatar_id, {"Guide_tutor": self.guide})
+        self.session.entity_call("Guide.TriggerGuide", self.guide, eid=self.session.avatar_id)
+        if isinstance(step, tuple):
+            self.go_to("wait", TURN)
+        else:
+            self.go_to("guide", READING)
+
+    def guided(self, guide):
+        """The player has read a guide, or done what it says."""
+        if self.game and guide == self.guide:
+            self.guide = 0
+            self.session.set_props(self.session.avatar_id, {"Guide_tutor": 0})
+            if self.what == "guide":
+                self.go_to("lesson", patience=PATIENCE["fight"])
+
+    def close_guide(self):
+        """He has done what the guide wanted: a card, or the end of his turn. The client leaves that to us."""
+        if self.guide:
+            self.session.entity_call("Guide.OnGuideFinish", self.guide, eid=self.session.avatar_id)
+            self.guided(self.guide)
 
     def end(self):
         """The turn is over, and perhaps the duel."""
@@ -206,6 +278,9 @@ class Duels:
             self.call("UseCardFail", wrong, {})
         else:
             self.show()
+            self.close_guide()
+            if self.lesson and self.steps:
+                self.go_to("lesson", patience=PATIENCE["fight"])
 
     def not_this_one(self):
         """He does not want to pick a target after all: the card goes back to his hand."""
@@ -214,7 +289,8 @@ class Duels:
             self.show()
 
     def enough(self):
-        if self.game and self.what == "wait":
+        if self.game and self.game.turn == self.me and self.what in ("wait", "guide"):
+            self.close_guide()
             self.end()
 
     # ---- the end ----
@@ -224,7 +300,8 @@ class Duels:
         won = WIN if mine > his and not gives_up else LOSE if mine < his or gives_up else DRAW
         self.what, role = "over", combat.table("RoleData").get(session.characters.role, {})
         self.call("OnResult", {
-            "gameID": self.id, "gameType": AGAINST_NPC, "firstPlayerID": self.first, "surrenderPlayerID": self.me * gives_up, "playerData": {
+            "gameID": self.id, "gameType": LESSON if self.lesson else AGAINST_NPC,
+            "firstPlayerID": self.first, "surrenderPlayerID": self.me * gives_up, "playerData": {
                 self.foe: {"result": {WIN: LOSE, LOSE: WIN}.get(won, DRAW), "score": his, "opponentID": self.me, "npcMapDataID": place,
                            "difficulty": difficulty, "level": self.row["levelLimit"], "name": self.row["npcName"],
                            "icon": self.looks.get("npcHeadIcon", ""), "portrait": self.looks.get("npcPortrait", ""),

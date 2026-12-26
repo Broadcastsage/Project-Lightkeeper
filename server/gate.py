@@ -1053,6 +1053,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.avatar["guides"] = sorted({*self.avatar.get("guides", []), guide})
         DB.save()
         self.set_props(eid, {"Guide_triggeredTutor": dict.fromkeys(self.avatar["guides"], True)})
+        self.duels.guided(guide)
 
     def cs_System__ClientPing(self, eid, ts, *rest):
         """PlayerSystemComponent: without PlayerSystem.ClientPong(ts) the client counts the link as dead
