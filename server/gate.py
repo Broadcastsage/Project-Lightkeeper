@@ -58,6 +58,7 @@ import missions
 import nine
 import mpack
 import mutated
+import perks
 import platforms
 import prey
 import prologue
@@ -326,6 +327,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.nine = nine.Nine(self)
         self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
         self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
+        self.perks = perks.Perks(self)
         self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
         self.shields, self.mutated = shields.Shields(self), mutated.Mutated(self)
@@ -697,6 +699,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.position, self.in_space = tuple(position), {}  # the client only tells it when the player moves
         self.dungeon = (ex_data or {}).get("dungeon")
         self.begin_mission(self.dungeon)
+        self.perks.reset()
         self.enemies.leave()
         self.strikes.leave()
         self.prey.leave()
