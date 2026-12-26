@@ -44,12 +44,23 @@ pieces of Data lie there. When he dies before, the nucleus lies there for 30 sec
 
 | Sector | Bosses |
 |---|---|
-| Aeronautic Campus | Captain, Hydra (and the Walker, not there yet) |
-| Ice Field | Ogre, Harpy (and the Shrieker, not there yet) |
-| Arcology | Servitor, Minotaur (and the Wizard, not there yet) |
+| Aeronautic Campus | Captain, Hydra, Walker |
+| Ice Field | Ogre, Harpy, Shrieker |
+| Arcology | Servitor, Minotaur, Wizard |
 
-They fight like other enemies of their kind. What makes each of them special, like the traps of the Captain, the shield of the Hydra or the lenses of
+They fight like other enemies of their kind. No table says what the Walker and the Shrieker can do: the live server chose. But the client has the
+skills (`MS_Walker_Default_00` to `15`, `MS_Shrieker_Default_00` to `04`), and the names of their bullets say whose they are ("Trove_Hive_Shrieker_Boss").
+Which ones they use, from how far and how often is ours (`SECRET` in `server/combat.py`). Both stay where they are. `tools/gamedata.py` saves these
+skills with `DRGATE_LEVELS=1`; whoever has made the files before needs them once more, or these two do nothing.
+
+What makes each of them special, like the traps of the Captain, the shield of the Hydra or the lenses of
 the Minotaur, is in the level script and not done.
+
+## Rewards
+
+Besides what every activity gives, the chest on the tower has the reward `trove_lv_1` to `trove_lv_5`. The level comes from points (`ConstData`): 400
+for the first place, and 50 to 550 for what one has stored (1, 101, 151, 301, 400, 501 and 701 pieces of Data). From 200 points on it is level 2, then
+400, 700 and 900. As there are no other fireteams the player is always first, so it is never less than 3.
 
 ## Where it comes from
 
@@ -104,7 +115,7 @@ own at the end of its turning; the card with the event comes all the same.
 - The other fireteams, and so the ranking: he is always first, and has no rank of a season.
 - On the big map only the gates are to be seen, although the list on the left knows the detector.
 - The shield that a golden quest gives, and the walls around a detector.
-- Three of the nine bosses, and what is special about each of the others.
+- What is special about each of the nine bosses. The Walker has no legs to shoot at, and the Wizard no phantoms.
 - The events: Counterattack, Restricted Submission, Plasma Trap and the others.
-- Light Cones, weekly challenges, Translation Credits, and the better rewards for more Data (`trove_lv_1` and so on).
+- Light Cones, weekly challenges, Translation Credits.
 - The tutorial (7000102, dungeon 490100).

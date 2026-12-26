@@ -43,6 +43,10 @@ TARGET = 60.0  # seconds between two High-Value Targets; ours
 INTO, HAND = 3.5, 9.0  # metres: into a gate, and from a terminal; ours
 EVENT = 5  # TroveGameplayEventData "Ammo Emissary": High-Value Targets come and leave heavy ammunition. The others need more than is here
 FILM = "iec_trove02_intro"  # the client shows it by itself in the first match of a player, and never again
+# How good a match was (ConstData): what so much stored Data is worth (TROVE_BLOCK_TO_REWARD), and the first place (TROVE_RANKING_TO_REWARD); from
+# so much on he gets the reward of a level (TROVE_SCORE_TO_LEVEL)
+STORED, WINNER = ((1, 50), (101, 200), (151, 300), (301, 400), (400, 451), (501, 501), (701, 550)), 400
+LEVELS = (0, 1), (200, 2), (400, 3), (700, 4), (900, 5)
 TOP, BOX = "出生点主塔2", "宝箱1"  # where the player is at the end, on top of the tower, and the chest there
 
 
@@ -57,7 +61,7 @@ def dungeon(gameplay):
 
 def scripts():
     """For DRGATE_LEVELS (enemies.py)."""
-    return [*missions.names(490101), ENEMIES, *contracts.LEVEL.values()]
+    return [*missions.names(490101), ENEMIES, *contracts.LEVEL.values(), *(boss[0] for sector in anomaly.BOSSES.values() for boss in sector.values())]
 
 
 @functools.lru_cache(None)
@@ -173,6 +177,14 @@ class Trove:
     def more(self):
         """For the page with the result."""
         return {"campRanking": {CAMP: 1}, "teamRanking": 1}
+
+    def extra(self):
+        """What is in the chest besides: the reward for how much he has stored. Nobody else is there, so he is always first."""
+        points = WINNER + max((worth for least, worth in STORED if self.stored >= least), default=0)
+        level = max(level for least, level in LEVELS if points >= least)
+        ways = combat.table("GameplayRewardData").get(str(self.session.strikes.gameplay), {}).get("Normal", {})
+        self.session.log(f"shifting gates: {self.stored} Data, {points} points, level {level}")
+        return [ways[f"trove_lv_{level}"]["rewardID"]] if f"trove_lv_{level}" in ways else []
 
     def begin(self, data):
         self.leave()

@@ -89,11 +89,12 @@ class Enemy:
         self.perception = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Perception", {})
         self.sight = self.perception.get("visualAreaRadius", 30.0)  # metres: it does not see any farther
         self.flies = any(kind in prefab_id for kind in combat.FLYERS)
+        self.stands = any(kind in prefab_id for kind in combat.STAND)
         self.gun = combat.gun(prefab_id, fight.scene, fight.level)
         self.blows = combat.blows(prefab_id, fight.scene, fight.level)
         self.shot = self.shots = 0  # of a burst
         self.warns, self.warnings = False, 0  # it misses on purpose, and how often it will
-        self.shoots = 0.0  # when it shoots or strikes again
+        self.shoots, self.again = 0.0, {}  # when it shoots or strikes again; some blows later than others
         self.strike = []  # what is still to come of a blow: when, and the call
         self.blade = any(blow.reach <= combat.LEAP for blow in self.blows.values())
         passive = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Skill", {}).get("passiveSkills") or []
@@ -222,8 +223,7 @@ class Enemies:
                 self.session.quests.load(quest)
         elif name in combat.table("BasePrefab/MonsterPrefab"):
             enemy, fight = self.enemy(name, (x, y - 60, z), 0.0), self.session.combat
-            enemy.blows.update(combat.skills(name, fight.scene, fight.level, tuple(
-                combat.table("BasePrefab/MonsterPrefab")[name].get("Skill", {}).get("shootSkillID") or [])))
+            enemy.blows.update(combat.skills(name, fight.scene, fight.level, combat.named(name)[1]))
             self.shown[enemy] = now + 20
         else:
             looks = next(iter(combat.table("BasePrefab/NpcPrefab").values()), {}).get("Property", {})
@@ -457,7 +457,7 @@ class Enemies:
             self.turn(enemy, player)
         if enemy.gun and sees and (not enemy.way or enemy.speed == speeds(enemy.prefab_id)[WALK]):
             self.session.combat.shoot(enemy, away, now)
-        if now > enemy.wait and (enemy.gun and not enemy.way or enemy.blade and not enemy.gun):
+        if now > enemy.wait and not enemy.stands and (enemy.gun and not enemy.way or enemy.blade and not enemy.gun):
             enemy.wait = now + 0.7
             if way := self.charge(enemy, group, player, sees) if enemy.gun is None else self.better(enemy, group, player, sees, now):
                 enemy.away, enemy.seeks = True, not sees

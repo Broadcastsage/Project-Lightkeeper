@@ -8,7 +8,7 @@ finds out whether it hits, and shows it. The server decides when an enemy shoots
   (SkillLite.HandleTotalSkillLiteEventFromRPC), if the enemy is in the player's SkillLite_assistReportList;
 - a blow is State.HandleFromRPC(STATE_STRIKE, its skill), and Skill.RpcSkillTimelineAction when the enemy leaps to the
   player. The client reports whom it has hit (Skill.ReportSkillTimelineActionData);
-- the burst of an exploding Shank is the server's alone: the client only shows it.
+- the burst of an exploding Shank is the server's alone: the client only shows it. So is a blow that hurts all around an enemy.
 The numbers are those of the game's tables, or of its ConstData where a comment names it."""
 import asyncio
 import collections
@@ -43,9 +43,20 @@ LEAPS, GOES, BEAM, THERE, TRANSITION = (
     "NonPlayer" + name for name in ("ActionMotionCtrl", "AddMotion", "Laser", "AddEffectWithPosFrame", "TrackListTransition"))
 BULLETS = ("NonPlayerCreateBullet", "NonPlayerSnipe")
 WAIT = (LEAPS, GOES, BEAM, THERE, TRANSITION, *BULLETS)
+AREA = "Attack"  # a frame that hurts all around the enemy. The client reports nobody for it: that is the server's
 MAIN = "mainTrackList"  # the first phase
 MORE = {"Strike2_Fallen_PrimeServitor_Default_MiniBoss": ["MS_Primeservitor_Default_30"],  # skills that only the recording shows
         "Strike2_Fallen_Servitor_Bigmom": ["MS_Primeservitor_Default_0" + n for n in "01346789"]}
+# The client has skills that no enemy names: those of the Walkers, and of two bosses of Shifting Gates. The live server chose them (AI.strategy).
+# Prefab -> what it shoots, and its blows with the metres from which it uses them. Which ones, the metres and the seconds between are ours
+RARELY = 9.0
+STAND = "Walker", "Shrieker"  # in the names of the prefabs: they stay where they are. Ours: how they walk was the live server's, too
+WALKER = "MS_Walker_Default_13", {"MS_Walker_Default_03": 11.0, "MS_Walker_Default_07": 15.0, "MS_Walker_Default_14": 55.0}  # its machine gun;
+# it stamps, an electric shock, four rockets
+SECRET = {**dict.fromkeys(("M1_Fallen_Walker_Multi_Parent_Base", "Common_Fallen_Walker_Default_MiniBoss", "GH1_Fallen_Walker_Default_Boss",
+                           "Trove_Fallen_Walker_Default_Boss_Parent"), WALKER),
+          "Trove_Hive_Shrieker_Boss": ("MS_Shrieker_Default_03", {"MS_Shrieker_Default_00": 60.0}),  # six slow bolts at the same time
+          "Trove_Hive_Wizard_DarknessBlast_Boss": ("MS_Wizard_01", {"MS_Wizard_00": 40.0})}  # a cloud of poison
 # An enemy with this passive skill blows itself up. How far that reaches and how long after the last hit it happens is from a
 # recording, but nobody was hurt there: that it costs as much as a heavy blow, and half of it at the edge, is ours
 BURSTS = {"passiveskill_s15101": "MS_Shank_Exploder_00"}
@@ -107,6 +118,10 @@ def strength(prefab, scene, level):
             by_rank(prefab, table("CombatSceneData").get(scene, {}).get("attackMulti1", [1.0])))
 
 
+def bullet_damage(frame):
+    return table("BulletData").get(str(frame.get("bulletID")), {}).get("maxHitDamage", 0.0)
+
+
 class Gun:
     """How an enemy shoots."""
     def __init__(self, prefab, scene, level, skill, frame, seconds):
@@ -117,15 +132,14 @@ class Gun:
         self.first, self.pause = conf.get("firstEmitInterval", [0.0, 0.0]), conf.get("GlobalCd", 1.5)
         self.interval = [seconds + wait for wait in conf.get("emitInterval", [0.0, 0.0])]
         self.reach = table("WeaponData").get(prefab["weaponIDList"][0], {}).get("absoluteDistance", [0.0, 50.0])[1]
-        self.damage = (table("BulletData").get(str(frame.get("bulletID")), {}).get("maxHitDamage", 0.0) *
-                       strength(prefab, scene, level))
+        self.damage = bullet_damage(frame) * strength(prefab, scene, level)
 
 
 @functools.lru_cache(maxsize=None)
 def gun(prefab_id, scene, level):
     """The gun of an enemy; None if it has none, or if its tables are missing."""
     prefab = table("BasePrefab/MonsterPrefab").get(prefab_id, {})
-    for skill in prefab.get("Skill", {}).get("shootSkillID") or []:
+    for skill in named(prefab_id)[1]:
         data = table("SunshineData/MonsterSkillData/" + skill)
         for frame in frames(data.get("skillList")):
             if frame.get("Type") in BULLETS:
@@ -141,10 +155,10 @@ def timeline(data):
     for _ in range(4):
         own = sorted(((frame.get("time", 0.0), frame) for frame in frames(data.get("skillList", {}).get(phase))), key=lambda f: f[0])
         end = next((begin for begin, frame in own if frame.get("Type") == TRANSITION), math.inf)
-        parts += [(start + begin, frame) for begin, frame in own if frame.get("Type") in WAIT and begin <= end]
+        parts += [(start + begin, frame) for begin, frame in own if frame.get("Type") in (*WAIT, AREA) and begin <= end]
         if end == math.inf:
             break
-        start, phase = start + end, parts[-1][1]["targetPhase"]
+        start, phase = start + end, next(frame for _, frame in reversed(parts) if frame["Type"] == TRANSITION)["targetPhase"]
     return parts, start + times.get(phase, 2.0)
 
 
@@ -152,12 +166,16 @@ class Blow:
     """How an enemy strikes, or does something else that takes a while."""
     def __init__(self, prefab, scene, level, data):
         self.known = bool(data)  # we have its data (tools/gamedata.py). Otherwise it would be an error for the client
-        self.parts, self.seconds = timeline(data)
+        parts, self.seconds = timeline(data)
+        self.parts, self.areas = ([part for part in parts if (part[1]["Type"] == AREA) == area] for area in (False, True))
         self.shoots = data.get("skillData", {}).get("Type") == "MonsterShootSkillMeta"  # it is a kind of shot for the client
         self.workflow = data.get("skillData", {}).get("workflow")  # a script that only the live server had
         self.damage = {frame["frameId"]: event["damageData"]["avatarRatio"] * strength(prefab, scene, level)  # of each hit
                        for frame in frames(data.get("skillList"))
                        for event in frame.get("trigger_event", []) if event.get("event") == 1}
+        for frame in frames(data.get("skillList")):
+            if frame.get("Type") in BULLETS:
+                self.damage.setdefault(frame["frameId"], bullet_damage(frame) * strength(prefab, scene, level))
         far = not prefab["Skill"].get("shootSkillID") and any(
             frame["Type"] == LEAPS and frame["duration"] > 0.7 for _, frame in self.parts)
         self.reach = max((frame.get("radius", 30.0) for _, frame in self.parts if frame["Type"] == BEAM), default=LEAP if far else REACH)
@@ -167,7 +185,10 @@ class Blow:
 def skills(prefab_id, scene, level, names):
     """These skills of an enemy, by name."""
     prefab = table("BasePrefab/MonsterPrefab").get(prefab_id, {})
-    return {name: Blow(prefab, scene, level, table("SunshineData/MonsterSkillData/" + name)) for name in names}
+    found = {name: Blow(prefab, scene, level, table("SunshineData/MonsterSkillData/" + name)) for name in names}
+    for name in found.keys() & SECRET.get(prefab_id, ("", {}))[1].keys():
+        found[name].reach = SECRET[prefab_id][1][name]
+    return found
 
 
 @functools.lru_cache(maxsize=None)
@@ -175,7 +196,9 @@ def named(prefab_id):
     """The names of the skills of an enemy (MonsterSkillData): his blows, and those that shoot."""
     skill = table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Skill", {})
     burst = [BURSTS[name] for name in skill.get("passiveSkills") or [] if name in BURSTS]
-    return (*(skill.get("meleeSkills") or []), *burst, *MORE.get(prefab_id, [])), tuple(skill.get("shootSkillID") or [])
+    gun, more = SECRET.get(prefab_id, (None, {}))
+    shoots = [gun] if gun else skill.get("shootSkillID") or []
+    return (*(skill.get("meleeSkills") or []), *burst, *MORE.get(prefab_id, []), *more), tuple(shoots)
 
 
 def blows(prefab_id, scene, level):
@@ -333,13 +356,15 @@ class Combat:
 
     def blow(self, enemy, away, now):
         """The skill of a blow with which an enemy can hit the player now, or None."""
-        skills = [skill for skill, blow in enemy.blows.items() if blow.known and away < blow.reach]
+        skills = [skill for skill, blow in enemy.blows.items() if blow.known and away < blow.reach and now > enemy.again.get(skill, 0.0)]
         return random.choice(skills) if skills and now > enemy.shoots else None
 
     def strike(self, enemy, skill, now, to=None, up=0.0):
         """An enemy strikes at the player. to: where a skill takes it, so far above this point."""
         blow, number, player, stamp = enemy.blows[skill], str(next(self.numbers)), self.session.avatar_id.decode(), time.time()
         enemy.shoots = now + blow.seconds + PAUSE
+        if skill in SECRET.get(enemy.prefab_id, ("", {}))[1]:
+            enemy.again[skill] = now + blow.seconds + RARELY
         goal = {"targetPos": list(to)} if to else {}
         above = {"targetPos": [to[0], to[1] + up, to[2]]} if to else {}
         if blow.workflow:
@@ -367,6 +392,9 @@ class Combat:
                 enemy.strike.append((start + frame["duration"], "Skill.RpcSkillTimelineAction", {**call, "isEnd": True}))
             if what == GOES and to:
                 enemy.strike.append((start + frame["duration"], self.session.enemies.put, enemy, above["targetPos"]))
+        for begin, frame in blow.areas:
+            if blow.damage.get(frame["frameId"]):
+                enemy.strike.append((now + begin, self.around, enemy, skill, frame))
         if skill in BURSTS.values():
             enemy.strike.append((now + blow.seconds, self.burst, enemy))
         enemy.strike.sort(key=lambda call: call[0])
@@ -409,6 +437,19 @@ class Combat:
         if away < BLAST and enemy.in_sight:
             prefab = table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {})
             self.wound(enemy, BLAST_DAMAGE * (1 - away / BLAST / 2) * strength(prefab, self.scene, self.level), enemy.bursts)
+
+    def around(self, enemy, skill, frame):
+        """A blow that hurts whoever stands around the enemy, or before it (shape 2). No recording shows one: that it has to see him is ours."""
+        player = self.session.position
+        if self.dead or player is None or not enemy.in_sight:
+            return
+        away, turn = math.dist(enemy.pos[::2], player[::2]), math.atan2(player[0] - enemy.pos[0], player[2] - enemy.pos[2]) - enemy.yaw
+        turn = math.degrees(math.remainder(turn, math.tau))
+        far, near = frame.get("radius", 0), frame.get("minRadius", 0)  # some have a near one that is farther: that means nothing
+        if near * (near < far) <= away <= far and abs(player[1] - enemy.pos[1]) <= frame.get("height", 30) and (
+                frame.get("shape") != 2 or frame["startDir"] <= turn <= frame["endDir"]):
+            whom = self.session.sparrow if self.session.sparrow.ridden else self
+            whom.wound(enemy, enemy.blows[skill].damage[frame["frameId"]], skill)
 
     def struck(self, eid, skill, frame, hits):
         """The client reports whom a blow has hit."""
