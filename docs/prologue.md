@@ -230,6 +230,9 @@ A panel (`GuideScreenHalfUI`, `Guide.ScreenHalfGuideFromServer`) is a small wind
 `Guide.AddSceneTips`) a box at a place in the world. Neither stops the game, and both go away by themselves. In the recording there is one
 more hint after the talk under the tree (233, "related terms"). It points at a button that our client does not show, so it is left out.
 
+That talk begins where the way of Zev ends (`SpaceRadar` "机灵雷达 - 阳台对话"), when both are there. The other area of that name, 12.7 m before, is
+too early: the recording has the player on the paving in front of the drop by then.
+
 - The 200s fill the screen until the player closes them, and lead to a hint by themselves (`nextGuideID`: 201, 202, 158). The client
   then says `Guide.Pause` and `Guide.Resume`: the live server stopped the enemies meanwhile, here they only do no damage.
 - The others are hints with the key to press, in a text for the touch screen, the keyboard or the controller. They stay until the

@@ -162,6 +162,7 @@ def leap(place, start, edge, seconds):
 # and before that, if it has them:
 #   quest   the title of the objectives from here on
 #   zev     the place the Ghost appears at
+#   both    a `go` that is over only when Zev has come to the end of his way, too
 #   leads   the way that he goes ahead of the player from there, by its key in the level script (zev.py)
 #   hides   he is gone, after so many seconds, or None: when he has come to the end of his way
 #   picks   a `go` that is over when the player has picked up a thing that lies there, by its key in the level script
@@ -201,7 +202,7 @@ STORY = [
     {"fight": "Defeat the Fallen.", "says": [(0.5, "16")], "guides": [(1.5, RELOAD)], "rest": 0.1, "enemies": [
         (DREG, (-213.0, 113.5, 257.0), -72), (DREG, (-218.6, 114.3, 260.4), 69), (DREG, (-223.6, 115.3, 261.9), 68),
         (VANDAL, (-227.8, 115.9, 261.9), 60)]},
-    {"quest": "Resurrection", "go": "Follow Zev out of the library.", "says": [(0.5, "02_4")], "doors": {HALL: True}, "at": (-261.4, 123.9, 294.8),
+    {"quest": "Resurrection", "go": "Follow Zev out of the library.", "says": [(0.5, "02_4")], "doors": {HALL: True}, "at": (-259.7, 123.6, 307.3), "range": 7, "both": True,
      "zev": (-243.6, 120.3, 261.0), "leads": TO_BALCONY},
     {"talk": "04", "music": 4, "hides": 0},
     {"go": "Find a way out of the library.", "says": [(1.5, "04_1")], "music": 5, "doors": {BALCONY: True}, "leads": TO_STAIRS, "at": (-314.5, 111.7, 255.5), "back": ((-264.5, 122.2, 304.2), 0.086)},
@@ -338,6 +339,7 @@ class Prologue:
         self.step = -1
         self.node = None  # id of the objective on screen
         self.zev, self.militia = zev.Zev(self), militia.Militia(self)
+        self.meets = False  # he is there, and waits for Zev
         self.staged = -1  # the step whose `scene` he has seen
         self.taking, self.waits = None, False  # the thing that he is to pick up, and whether he stands there
         self.quest = ""
@@ -402,7 +404,7 @@ class Prologue:
         self.quest = step.get("quest", self.quest)
         self.back, self.floor = step.get("back", self.back), step.get("floor", self.floor)
         self.way = math.inf, 0.0, 0.0
-        self.falls = 0
+        self.falls, self.meets = 0, False
         self.log(f"prologue: step {self.step} {json.dumps(step)[:200]}")
         if "back" in step:  # a checkpoint fills the reserve
             if self.beginner:
@@ -772,7 +774,20 @@ class Prologue:
 
     def cs_Task__TryFinishEtsTaskNode(self, eid, node, *rest):
         if node == self.node and not self.taking and self.step < len(self.story) and "go" in self.story[self.step]:  # "Mission Complete" is after the last
+            self.there()
+
+    def there(self):
+        """The player is where he is to go. Once is enough, also if he has to wait for Zev."""
+        if "both" in self.story[self.step] and self.zev.points:
+            if not self.meets:
+                self.meets = True
+                self.later(0.1, self.step, self.met)
+        else:
             self.next_step()
+
+    def met(self):
+        self.meets = False
+        self.there()
 
     def on_game_update_pos_info(self, f):
         """Ten times a second while the player moves: {1: id, 2: PositionInfo {4: Vector3, 5: Vector3, the direction}}."""
@@ -806,7 +821,7 @@ class Prologue:
             self.go_around(step)
         elif "go" in step and math.dist(self.position, step["at"]) < step.get("range", 4):
             if not self.taking:
-                self.next_step()
+                self.there()
             elif not self.waits:
                 self.waits = True
                 self.later(FORGETS, self.step, self.next_step)
