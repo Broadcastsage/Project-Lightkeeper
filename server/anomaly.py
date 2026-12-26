@@ -8,6 +8,7 @@ import time
 import gate
 import missions
 import rewards
+import surprises
 
 BOSSES = {  # sector -> {name in the level script: (enemy, picture)}
     "A": {"队长": ("Trove_Fallen_Captain_Blade_Boss", "icon_boss_captain"),
@@ -140,8 +141,8 @@ class Hunt:
     def begin(self):
         """The match has begun."""
         start = self.trove.ends - self.trove.PLAY
-        second = random.choice("AC")
-        self.all = [Anomaly(self.trove, "B", start + FIRST), Anomaly(self.trove, second, start + FIRST + NEXT)]
+        sectors = ["B", *random.sample("AC", 2 if self.trove.event == surprises.HUNTING else 1)]
+        self.all = [Anomaly(self.trove, sector, start + FIRST + NEXT * number) for number, sector in enumerate(sectors)]
 
     def finish(self):
         for one in self.all:
