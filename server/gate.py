@@ -63,6 +63,7 @@ import mpack
 import mutated
 import perks
 import platforms
+import playercard
 import prey
 import prologue
 import quests
@@ -73,6 +74,7 @@ import resonance
 import rewards
 import season
 import shops
+import social
 import shields
 import sparrow
 import strikes
@@ -291,7 +293,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
-                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers):
+                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -336,6 +338,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
         self.enchant, self.resonance = enchant.Enchant(self), resonance.Resonance(self)
         self.catalysts, self.synthesis = catalysts.Catalysts(self), synthesis.Synthesis(self)
+        self.playercard = playercard.PlayerCard(self)
         self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
         self.shields, self.mutated = shields.Shields(self), mutated.Mutated(self)
@@ -664,6 +667,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                              **self.enchant.props(), **self.resonance.props(), **self.catalysts.props(), **self.synthesis.props())
                 props.update(self.season.props())  # after all that its quests can ask for
                 props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
+                              **self.playercard.props(),
                               "Gameplay_highRewardDict": self.highs.all(),
                               "Gameplay_mutatorWish": {int(k): wish for k, wish in avatar.get("wishes", {}).items()}})
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
@@ -853,6 +857,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.fishing.arrive()
         self.conditions.arrive()
         self.rewards.arrive()
+        self.playercard.arrive()
         self.quests.arrive()
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):

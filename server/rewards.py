@@ -30,6 +30,7 @@ import enchant
 import gate
 import legacy
 import leviathan
+import playercard
 import trove
 
 BAGS = {20: "bagCurrency", 40: "bagGrowMaterial", 50: "bagConsumeItem", 80: "bagPropTask", 110: "bagSticker", 120: "bagRoleFragment"}  # UConst.BackpackStruct
@@ -303,8 +304,8 @@ def make_up(had, cost):
 def fits(item):
     """Whether there is a place for this item (Rewards.give)."""
     cls, bag, _ = items().get(item, (None, None, 0))
-    return bool(cls in (*WALLET, *WARDROBE, *DUEL, *archive.CLASSES, ORNAMENT, TEAM_XP, TRAINING, SEASON_XP, PASS_XP, ROD, DUEL_XP) or bag in BAGS or
-                bag == ENGRAM or bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
+    return bool(cls in (*WALLET, *WARDROBE, *DUEL, *archive.CLASSES, *playercard.CLASSES, ORNAMENT, TEAM_XP, TRAINING, SEASON_XP, PASS_XP, ROD, DUEL_XP)
+                or bag in BAGS or bag == ENGRAM or bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
 
 
 def numbers(d):
@@ -467,6 +468,9 @@ class Rewards:
                     shown[BAG_OTHER][item] += number
                 elif cls in archive.CLASSES:
                     session.archive.receive(item, number)
+                    shown[BAG_OTHER][item] += number
+                elif cls in playercard.CLASSES:
+                    session.playercard.receive(item)
                     shown[BAG_OTHER][item] += number
                 elif bag == ENGRAM:
                     level = gear or self.gear()

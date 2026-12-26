@@ -23,6 +23,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script folder out
 import gate  # noqa: E402
 import newcomers  # noqa: E402
+import social  # noqa: E402
 
 LOG = None
 PKI = None  # set in main()
@@ -225,6 +226,9 @@ def route(host, method, path, headers, body):
         # drloader's own request (loader/src/gate_key.c): the public half of the emulator's gate
         # login key, which the client then uses instead of the official one.
         return 200, "application/x-pem-file", gate.LOGIN_KEY.pem
+    if "/xyq_service/xyq-" in p:
+        _, service, uri = p.rsplit("/", 2)
+        return 200, "application/json", social.web(service, "/" + uri, json.loads(body or b"{}"))
     if "/login-server/auth" in p:
         # Login server ("xyq_service"). LoginManager.OnXyqServerLogined reads "sauth", "token" and
         # "pos" (position in the entry queue: 0 = go straight to the game server). The token is our
@@ -244,6 +248,9 @@ async def handle(reader, writer):
             log(f"{peer}: connection without the drloader preamble: {pre[:60]!r}")
             return
         host, port = parts[1], int(parts[2])
+        if host == social.HOST:
+            await social.serve(reader, writer)
+            return
         if is_gate(host, port):
             await gate_session(host, port, reader, writer)
             return
