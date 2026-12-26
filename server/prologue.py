@@ -93,8 +93,9 @@ DOORS = {(-498.6, 98.6, 553.4): (-472.9, 108.5, 587.3), (-499.9, 98.6, 556.6): (
 
 
 # Those that come over an edge: the post, from where (bornPos), the edge that they jump from (bornStepPos; without one they only
-# walk in) and how many seconds it takes. The first two come through the window of the hall, the next four from above
-LEAPS = {(-193.1, 117.6, 285.4): ((-196.1, 119.1, 267.4), (-200.2, 121.5, 272.8), 2.5),
+# walk in) and how many seconds it takes. The first two come through the window of the hall while Zev warns of them: one is already at the
+# edge, the other one runs there. The next four come from above
+LEAPS = {(-193.1, 117.6, 285.4): ((-200.2, 121.5, 272.8),) * 2 + (1.6,),
          (-193.3, 117.7, 283.1): ((-196.2, 119.0, 267.5), (-198.9, 120.9, 270.9), 3.2),
          (-213.0, 113.5, 257.0): ((-213.5, 127.0, 251.4),) * 2 + (1.5,), (-218.6, 114.3, 260.4): ((-219.4, 127.9, 254.8),) * 2 + (1.7,),
          (-223.6, 115.3, 261.9): ((-224.4, 129.0, 256.5),) * 2 + (1.9,), (-227.8, 115.9, 261.9): ((-227.3, 130.4, 263.0),) * 2 + (2.1,),
