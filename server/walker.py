@@ -38,7 +38,7 @@ class Walker:
 
     def show_bar(self, mode):
         """Where the client shows its health: (mode, MonsterHpUIGlobalTypeEnum.BOSS, one line, whose)."""
-        self.session.entity_call("SetMonsterHpUI", mode, 0, 1, [self.enemy.eid.decode()], eid=self.session.avatar_id)
+        self.session.entity_call("SetMonsterHpUI", mode, 0, [1], [self.enemy.eid.decode()], eid=self.session.avatar_id)
 
     @property
     def closed(self):
