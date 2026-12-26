@@ -32,8 +32,8 @@ class Unit:
 
 
 class Table:
-    def __init__(self, data, players, decks, rng=random):
-        """data: DestinyCardData. players: their two ids, the first one begins. decks: the cards of each."""
+    def __init__(self, data, players, decks, rng=random, stacked=False):
+        """data: DestinyCardData. players: their two ids, the first one begins. decks: the cards of each. stacked: they come in this order."""
         self.data, self.players, self.rng = data, players, rng
         self.rows = {player: [[], []] for player in players}
         self.decks = {player: list(decks[player]) for player in players}
@@ -41,7 +41,10 @@ class Table:
         self.round, self.turn, self.uid, self.out, self.follow, self.tosses, self.chosen, self.double = 0, None, 0, [], 0, {}, None, set()
         self.gone, self.history = {player: [] for player in players}, []  # the numbers of the cards that fell; what was played in each turn
         for player in players:
-            rng.shuffle(self.decks[player])
+            if stacked:
+                self.decks[player].reverse()
+            else:
+                rng.shuffle(self.decks[player])
         for player in players:
             for _ in range(HAND + (player == players[0])):  # the one who begins had five in a recording
                 self.take(player)

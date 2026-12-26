@@ -12,6 +12,7 @@ import os
 import random
 
 import combat
+import duels
 import enemies
 import handbook
 
@@ -279,9 +280,9 @@ class Listen(Step):
 
 
 class Guide(Step):
-    """The client shows how something works (TaskGuideComplete)."""
+    """The client shows how something works (TaskGuideComplete). We only have the lesson with the cards, the others count as seen."""
     def ready(self):
-        return True
+        return self.param.get("guideID") != duels.LAST_GUIDE or self.session.duels.learned
 
 
 class Mission(Step):

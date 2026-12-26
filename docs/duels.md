@@ -59,6 +59,16 @@ The numbers of `effectStateList` have no names in the client. They follow from t
 Effects besides those of the cards: `GameStateChange` (1 the turn begins, 2 he may play, 3 it is over), `EnergyChange`, `UseCard`, `DelCard`,
 `UpdateLastingState`, `ChangeShield`, `AuraLeft`, `SpecialEffect` (the next damage or bonus is doubled), `FlipCoin` (`side` 1 is heads).
 
+## The lesson
+
+The first duel with Wu Ming on his first difficulty is a lesson (`gameType` 4). `DestinyCardConstData` in the client has all of it
+(`NEWBIE_…`): the order of the cards of both, what he plays, and for each step of the player a guide (`GuideInfo` 332 to 346) and the card that it
+is about. With these cards the player wins, 38 to 20.
+
+The server shows a guide with the property `Guide_tutor` and `Guide.TriggerGuide(guide)`. The client says when the player has read one that wants
+nothing (`Guide.RecordGuidanceProgress`). Those that want a card or the end of the turn, the server closes: `Guide.OnGuideFinish(guide)`. Without
+an answer the lesson goes on after 20 seconds (`svrTimeOut`). The quest "It's Time to D-D-Duel" (20218) goes on when the lesson is won.
+
 ## Rewards
 
 For a win: `Card_Reward_Daily_High` three times a day, then `Card_Reward_Daily_Normal` seven times, which is twice and once the `pveExp` of the
@@ -75,5 +85,4 @@ once each. The recording had both, and 420 XP on level 3. Whether a lost duel gi
 
 ## Not there yet
 
-Duels against other players, at the tables, and of the events; the first lesson with Wu Ming, which has fixed cards and steps
-(`NEWBIE_…`); the pictures for cards. Not every one of the 129 cards has been looked at in the game.
+Duels against other players, at the tables, and of the events; the pictures for cards. Not every one of the 129 cards has been looked at in the game.
