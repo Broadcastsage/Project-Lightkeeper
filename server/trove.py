@@ -456,7 +456,7 @@ class Trove:
 
     def hit(self, eid):
         """Whether the player has hit something of the match that is no enemy."""
-        return self.quests.hit(eid) or self.surprises.hit(eid)
+        return self.quests.hit(eid) or self.surprises.hit(eid) or self.hunt.hit(eid)
 
     def fallen(self):
         """He has died: some of his Data lies there."""

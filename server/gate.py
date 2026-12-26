@@ -1028,6 +1028,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.haven.use(eid)
         self.quests.use(eid, choice)
 
+    def cs_TriggerInTrap(self, eid, *rest):
+        """An electric ray (GroupingRayTrap) has touched the player."""
+        self.trove.hunt.touched(eid)
+
     # An orb that the player has thrown (orbs.py). The client says where it is, and what it has hit
     def cs_MissileEntity__CalibrationEntityPosition(self, eid, *rest):
         if self.leviathan.orb and eid == self.leviathan.orb.eid:
