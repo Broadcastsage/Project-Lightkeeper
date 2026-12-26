@@ -173,6 +173,7 @@ def leap(place, start, edge, seconds):
 #   scene   something happens in the background when the player passes a place: (the place, TimelineMovieData key)
 #   guides  what the client explains: (after how many seconds, GuideInfo key)
 #   says    what one hears: (after how many seconds, DialogData key without VOICE)
+#   ends    what one hears when the last enemy of a `fight` is dead (DialogData key without VOICE)
 # The places are those of the client's own level script of this mission (`Resurrection`, see docs/prologue.md); the
 # client's copy names the groups and their order, but not how many enemies each has: that is from a recording, and close to
 # DungeonMonstersData.
@@ -241,10 +242,10 @@ STORY = [
     {"go": "Head toward Haven.", "at": (-499.0, 106.9, 603.6), "range": 6, "doors": {THEATRE: True}, "says": [(1, "75")]},
     {"go": "Head toward Haven.", "music": 11, "at": (-517.9, 100.2, 700.1), "range": 8, "back": ((-499.2, 106.8, 607.3), 0.116), "militia": True,
      "flight": True, "says": [(3, "79")]},
-    {"fight": "Help the Haven Militia to repel the Fallen combatants.", "back": ((-518.5, 97.6, 700.7), -0.531), "doors": {BEHIND: False}, "says": [(0.5, "82"), (12, "82_2")], "enemies": [
+    {"fight": "Help the Haven Militia to repel the Fallen combatants.", "back": ((-518.5, 97.6, 700.7), -0.531), "doors": {BEHIND: False}, "says": [(0.5, "82"), (12, "82_2")], "ends": "89", "enemies": [
         (DREG, (-531.8, 101.2, 724.1), 149), (DREG, (-537.6, 100.7, 721.4), 108), *some(4, SHANK, (-538.2, 102.0, 726.0), 136),
         (ELITE, (-535.8, 100.4, 722.3), 143)]},
-    {"fight": "Defeat the Fallen Walker.", "rest": 6.5, "enemies": [(WALKER, (-550.8, 102.6, 742.2), 140)], "doors": {SQUARE: True}, "music": 12, "says": [(0.5, "89"), (1, "90")], "help": [
+    {"fight": "Defeat the Fallen Walker.", "rest": 6.5, "enemies": [(WALKER, (-550.8, 102.6, 742.2), 140)], "doors": {SQUARE: True}, "music": 12, "says": [(8.5, "90")], "help": [
         (0.66, [*some(3, SHANK, (-549.3, 103.0, 726.4), 88), *some(3, SHANK, (-534.6, 104.6, 737.1), 157),
                *some(2, WRETCH, (-557.2, 102.5, 732.7), 108), *some(2, WRETCH, (-543.6, 102.7, 747.1), 177)]),
         (0.33, [(ELITE, (-553.3, 102.3, 725.3), 172), (ELITE, (-537.1, 102.7, 739.6), 172),
@@ -1172,6 +1173,8 @@ class Prologue:
         step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
         left = self.fight + (self.helpers if self.beginner else [])  # those that came to help the Walker have to die, too
         if "fight" in step and monster in left and not any(self.monsters.get(m, 0) > 0 for m in left):
+            if "ends" in step:
+                self.say(VOICE + step["ends"])
             self.later(step.get("rest", PAUSE), self.step, self.held)
 
     def remove_entity(self, eid):

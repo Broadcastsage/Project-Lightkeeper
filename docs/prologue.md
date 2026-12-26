@@ -173,6 +173,7 @@ cost what `BulletData` says (`maxHitDamage`), as those of a gun do.
 
 A skiff brings the Walker and lets it fall. The client does all of that (`BornState.SpecialLogicForSpiderTank`) if the state `Born` of
 `M1_Fallen_Walker_Multi_Parent_Base` has the type 7 and a fresh `enterTimeStamp`; the level script has the type, too, and 6 seconds.
+Its health is at the top of the screen, not above it: `SetMonsterHpUI` (`MonsterHpUIEnum`, 0 for a boss, 1 line, entities) to the player.
 
 `server/walker.py` has what only this enemy does:
 

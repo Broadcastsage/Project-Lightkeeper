@@ -20,6 +20,8 @@ SHUT, OPEN, BROKEN = 0, 1, 2  # UConst.MonsterWeakSpotState
 LEG_HEALTH = 0.08  # of the health of the Walker
 DOWN, UP, DOWN_TIME = 209, 210, 9.0  # StateCmdType: into and out of the state Stun, in which it stands still; for how many seconds
 BY_SHIP, ARRIVES = 7, 6.0  # UConst.BornInfo.BORN_PERFORMANCE: a skiff brings it and lets it fall; seconds (protectedTime of the level script)
+SETTLES = 3.0  # seconds from there until its first attack; ours
+BAR, NO_BAR = 2, 3  # UConst.MonsterHpUIEnum: its health at the top of the screen, or nowhere
 GLOW, HEAD = "e31005", "b_head"  # BaseModel: the red core of a Walker; the bone at which one sees it best
 
 
@@ -30,6 +32,10 @@ class Walker:
         self.spots = {name: spot["initialState"] for name, spot in spots.items()}  # name -> its state
         self.legs = {name: LEG_HEALTH * health for name, spot in spots.items() if spot.get("group") == LEG}  # those that are left
         self.until, self.falls = 0.0, 0  # it is down until then; how often it has been
+
+    def show_bar(self, mode):
+        """Where the client shows its health: (mode, MonsterHpUIGlobalTypeEnum.BOSS, one line, whose)."""
+        self.session.entity_call("SetMonsterHpUI", mode, 0, 1, [self.enemy.eid.decode()], eid=self.session.avatar_id)
 
     @property
     def closed(self):

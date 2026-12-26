@@ -304,6 +304,13 @@ class Enemies:
         enemy.arrival = None
         for state in (BORN_DONE, ALIVE):
             self.session.entity_call("State.HandleFromRPC", state, {}, eid=enemy.eid)
+        if enemy.walker:  # it has come for the player, and does not have to look for him first
+            enemy.walker.show_bar(walker.BAR)
+            self.look(enemy, enemy.sees | IN_SIGHT)
+            for group in (g for g in self.groups if enemy in g.members and not g.alert):
+                group.changed = time.monotonic()
+                self.notice(group, True)
+            enemy.shoots = time.monotonic() + walker.SETTLES
 
     def ready(self, eid):
         """The client has the states of an enemy: from now on it can walk."""
@@ -311,6 +318,8 @@ class Enemies:
             enemy.wait = time.monotonic() + random.uniform(2, 8)
             if enemy.arrival:
                 enemy.arrives = time.monotonic() + enemy.arrival[1]
+                if enemy.walker:
+                    enemy.walker.show_bar(walker.NO_BAR)
             if enemy.post:
                 self.walk(enemy, [enemy.post], RUN)
         for enemy in self.shown:
