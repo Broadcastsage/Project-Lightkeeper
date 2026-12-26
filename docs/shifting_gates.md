@@ -1,7 +1,8 @@
 # Shifting Gates
 
 `server/trove.py`, with the quests in `contracts.py`, the detectors in `detectors.py`, the Prime Anomalies in `anomaly.py` and `trials.py`, and the
-events in `surprises.py`. Activities > Season, 7000103 (and 7000101 for high ranks), dungeon 490101. In the client it is "Trove", `gameplayType` 20.
+events in `surprises.py`. The tutorial is `lesson.py`. Activities > Season, 7000103 (and 7000101 for high ranks), dungeon 490101. In the client it
+is "Trove", `gameplayType` 20.
 
 Six fireteams of three collect Data for eight minutes. **Here is one player and nobody else**, so he plays against the clock.
 
@@ -100,6 +101,28 @@ terminals. What the rockets and the skulls do to an enemy is in `FixPerkData` (o
 Ours: when an event comes and how long it stays, which pools are there at the same time, how far they reach and how much they hurt, how a closed
 sector hurts, what a blow with the sword does, and that he can keep a weapon for 40 seconds.
 
+## Catapults
+
+`TroveParabolaLauncherPad`, two in each sector. The level script has three throws for each, and the names of the states say when: to the Prime Anomaly,
+to the detector and to a gate (`Status_state` 1, 2 and 3 << 32). So they throw to the boss while his gates are open, else to the detector while there is
+one, else to a gate. The client turns the catapult and makes the flight by itself.
+
+## The tutorial
+
+Activity 7000102, dungeon 490100, level script `Trove_beginner`, for one player. The side quest 20303 brings him there: the mark of its step on the
+map (`tempEntrance_type` 3) calls `Task.TryTeleport`. Donovan-17 leads him through everything once. What he says
+(`game_Trove_Beginner01` to `038`) tells the course, and the level script has the places:
+
+1. The tower. Then the Aeronautic Campus: Dregs, the first Data, a High-Value Target.
+2. A quest: start it at its beacon, hold the point, get 8 pieces of Data.
+3. The first Transmission Terminal.
+4. The gate to the Ice Field, a catapult, and the door to the Shifting Shrine.
+5. The Ogre, his Data Nucleus and its translation.
+6. The second terminal, and the top of the tower with the chest.
+
+Ours: which enemies stand in a group and how many (the level script has a Dreg, an Acolyte and a Knight as examples), when Donovan says which line, and
+that the nucleus takes 20 seconds and not 60. In the live game two rivals wait after the boss (his lines 22 to 24). They are not there.
+
 ## Rewards
 
 Besides what every activity gives, the chest on the tower has the reward `trove_lv_1` to `trove_lv_5`. The level comes from points (`ConstData`): 400
@@ -163,4 +186,3 @@ all the same.
 - Three of the events for a whole match: Proliferating Echoes and Close Range Support are about other players, and for Lockdown nothing says which
   half of the map is closed. That there is less heavy ammunition elsewhere during the Ammo Emissary.
 - Light Cones, weekly challenges, Translation Credits.
-- The tutorial (7000102, dungeon 490100).

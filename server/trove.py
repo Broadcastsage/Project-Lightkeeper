@@ -16,6 +16,7 @@ import contracts
 import detectors
 import gate
 import ground
+import lesson
 import missions
 import rewards
 import strikes
@@ -34,6 +35,7 @@ STORE = 1015  # InteractData "Trove存储器"
 FINALE, FULL = "ts01191", "ts01153"  # MessageData: "Final Moments: Double drops"; that he cannot carry more
 SCORE = 4009  # what the page with the result calls the Data that a player has stored
 ACTIVE = 2  # Status_state
+TO_BOSS, TO_DETECTOR, TO_GATE = 1 << 32, 2 << 32, 3 << 32  # the same of a catapult, TROVE_ACTIVE_TO_...: where it throws
 WORTH = {"Normal": 1, "Elite": 5}  # the level script: an enemy has the reward Battle_52, one piece, once or five times
 PRIZE = 20  # a High-Value Target; ours
 RACES = {"A": ("fallen",), "B": ("hive",), "C": ("fallen", "hive")}  # by the High-Value Targets of the sector
@@ -51,17 +53,18 @@ TOP, BOX = "出生点主塔2", "宝箱1"  # where the player is at the end, on t
 
 
 def dungeon(gameplay):
-    """That of an activity, if we have its level scripts. The tutorial has another one, which is not there yet."""
+    """That of an activity, if we have its level scripts."""
     rule = combat.table("ActivityRuleData").get(str(gameplay), {})
     place = next(iter(rule.get("dungeonList") or []), None) if rule.get("gameplayType") == TYPE else None
-    if not place or "beginner" in "".join(missions.names(place)):
-        return None
+    if not place or lesson.SCRIPT in missions.names(place):
+        return place if place and missions.script(place) else None
     return place if missions.script(place) and enemies() else None
 
 
 def scripts():
     """For DRGATE_LEVELS (enemies.py)."""
-    return [*missions.names(490101), ENEMIES, *contracts.LEVEL.values(), *(boss[0] for sector in anomaly.BOSSES.values() for boss in sector.values())]
+    return [*missions.names(490101), lesson.SCRIPT, ENEMIES, *contracts.LEVEL.values(),
+            *(boss[0] for sector in anomaly.BOSSES.values() for boss in sector.values())]
 
 
 @functools.lru_cache(None)
@@ -123,13 +126,15 @@ def born(place, name):
 
 def start(place):
     """At the bottom of the tower: (place, direction)."""
+    if lesson.SCRIPT in missions.names(place):
+        return born(place, "出生点 0374")
     x, y, z, yaw, *_ = combat.table("DungeonData")[str(place)]["bornPos"]["1"]
     return (x, y, z), yaw
 
 
 class Trove:
     """The match of a session's player."""
-    PLAY, camp, SECTORS = PLAY, CAMP, SECTORS
+    PLAY, camp, SECTORS, SCORE = PLAY, CAMP, SECTORS, SCORE
 
     def __init__(self, session):
         self.session, self.data = session, None
@@ -153,13 +158,20 @@ class Trove:
         self.icons = set()  # what the map shows, of the things that come and go
         self.quests, self.detector = contracts.Quests(self), detectors.Detector(self)
         self.hunt, self.surprises = anomaly.Hunt(self), surprises.Surprises(self)
+        self.lesson = None  # in the tutorial
+        self.pads = {}  # name of a catapult -> [entity, where it throws]
         self.standing, self.gone = {}, {}  # groups that are there; when one is there again
         self.target, self.next = None, math.inf
         self.goal = None  # where the lift has to go
 
     @property
     def box(self):
-        return BOX
+        return "宝箱" if self.lesson else BOX
+
+    @property
+    def born(self):
+        """In the tutorial this is where the gate to the Ice Field leads."""
+        return combat.table("DungeonData")[str(self.place)]["bornPos"]["1"]
 
     @property
     def most(self):
@@ -192,9 +204,17 @@ class Trove:
     def begin(self, data):
         self.leave()
         self.data, self.place = data, self.session.dungeon
-        self.plan, self.until = self.game(), time.monotonic() + 1.0
+        if lesson.SCRIPT in missions.names(self.place):
+            self.lesson = lesson.Lesson(self)
+            for terminal in ("A", "B"):
+                self.make("图标-存储器" + terminal)
+            self.banks()
+            self.throw()
+        self.plan, self.until = self.lesson.course() if self.lesson else self.game(), time.monotonic() + 1.0
 
     def tick(self, now):
+        if self.lesson and self.data:
+            self.hunt.tick(now)
         if self.plan and now >= self.until:
             self.until = now + next(self.plan, math.inf)
 
@@ -236,6 +256,7 @@ class Trove:
             if not session.combat.dead and not self.hunt.inside:
                 self.travel()
                 self.people(time.monotonic())
+                self.throw()
                 self.quests.tick(time.monotonic())
                 self.detector.tick(time.monotonic())
                 self.home()
@@ -270,6 +291,18 @@ class Trove:
                 self.terminals[self.make(name, Status_state=state, **strikes.usable(STORE, 0, None))] = tuple(missions.place(thing))
                 self.bank += [self.make(other["Edit"]["editName"]) for other in missions.script(self.place).values()
                               if other["Type"] == "TroveGuidePointEntity" and other["Property"].get("bindEntity") == key]
+
+    def throw(self):
+        """The catapults: they throw to the Prime Anomaly of the sector, else to the detector if there is one, else to a gate."""
+        there = any(one.sector == self.sector and one.state == anomaly.ALIVE for one in self.hunt.all) or self.lesson
+        way = TO_BOSS if there else TO_DETECTOR if self.detector.there else TO_GATE
+        for name, (_, thing) in names(self.place).items():
+            if thing["Type"] == "TroveParabolaLauncherPad":
+                if name not in self.pads:
+                    self.pads[name] = [self.make(name, charid=thing["Property"]["charid"], Status_state=way), way]
+                elif self.pads[name][1] != way:
+                    self.pads[name][1] = way
+                    self.session.set_props(self.pads[name][0], {"Status_state": way})
 
     def mark(self, key, shown):
         """The icon of a quest or a detector comes to the map, or goes. key: of TroveMapIconData."""
@@ -453,6 +486,8 @@ class Trove:
             self.show()
         self.quests.use(eid)
         self.surprises.use(eid)
+        if self.lesson:
+            self.lesson.use(eid)
 
     def hit(self, eid):
         """Whether the player has hit something of the match that is no enemy."""
