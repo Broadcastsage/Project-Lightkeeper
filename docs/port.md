@@ -517,7 +517,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
         (`Guide.ClientTriggerGuidance(guide)`), and until it is done one cannot talk to anybody. The
         client then calls `Guide.RecordGuidanceProgress(guide)`. It shows the guide again until it is
         in `Guide_triggeredTutor` ({guide: True}); the emulator keeps that with the character.
-      Duels and matchmaking are not answered yet.
+      Duels: `docs/duels.md`.
     - **Buying** (issue #55, `server/shops.py`) as in recordings of the live game (docs/recordings.md). The client calls
       `ShopVendor.OnBuy(shop, goods, times)`. `VendorItem` has the price (`currencyNum` of `currency`), what one gets for it
       (`count` of `itemId`; `weaponLevel` is the gear level of a weapon) and the limit: `purchaseLimit` times (-1: as often

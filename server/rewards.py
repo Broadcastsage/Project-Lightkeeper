@@ -57,6 +57,7 @@ ORNAMENT = "dressRole"  # how a character looks: the same, but with more to it (
 # Cards for duels, other pictures for them, and their backs: the property, and the number in clsParam
 DUEL = {"destinyCard": ("DestinyCard_cardData", "cardID"), "destinyCardFace": ("DestinyCard_cardFaceData", "cardFaceID"),
         "destinyCardBack": ("DestinyCard_cardBackData", "cardBackID")}
+DUEL_XP = "destinyCardExp"
 COUNTS = {0: "lifeCounts", 1: "dailyCounts"}  # UConst.RewardRefreshType
 LATEST = 30  # places under LATEST ACQUISITIONS in the inventory
 # Bundles that the live server opened by itself ("Random Destination Weapon"). For the legendary one the game has a list
@@ -276,7 +277,7 @@ def make_up(had, cost):
 def fits(item):
     """Whether there is a place for this item (Rewards.give)."""
     cls, bag, _ = items().get(item, (None, None, 0))
-    return bool(cls in (*WALLET, *WARDROBE, *DUEL, *archive.CLASSES, ORNAMENT, TEAM_XP, TRAINING, SEASON_XP, PASS_XP, ROD) or bag in BAGS or
+    return bool(cls in (*WALLET, *WARDROBE, *DUEL, *archive.CLASSES, ORNAMENT, TEAM_XP, TRAINING, SEASON_XP, PASS_XP, ROD, DUEL_XP) or bag in BAGS or
                 bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
 
 
@@ -418,6 +419,9 @@ class Rewards:
                     shown[BAG_OTHER][item] += number
                 elif cls == REPUTATION:
                     session.bounties.learn(number)
+                    shown[BAG_OTHER][item] += number
+                elif cls == DUEL_XP:
+                    session.duels.learn(number)
                     shown[BAG_OTHER][item] += number
                 elif cls == ROD:
                     for _ in range(number):
