@@ -117,7 +117,8 @@ checkpoint is where the player returns to after a fall below `floor` or a death,
 
 What is not like the original:
 
-- How the enemies move is ours ("Fights" in `port.md`). The Walker stays where it is; which of its skills it uses, and when, is ours, too.
+- How the enemies move is ours ("Fights" in `port.md`). The Walker stays where it is; which of its skills and those of its
+  turrets it uses, and when, is ours, too.
 - The Walker has one health bar, not legs and a core, and 5,000 health instead of 16,825, because its weak spots do not count
   yet. The damage of the fist (60) is ours.
 - No tutorial hints, no voices of the militia, no doors or other machinery of the level script.

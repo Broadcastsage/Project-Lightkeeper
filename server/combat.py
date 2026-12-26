@@ -55,6 +55,7 @@ MORE = {"Strike2_Fallen_PrimeServitor_Default_MiniBoss": ["MS_Primeservitor_Defa
 SECRET = [(re.compile(pattern), gun, blows) for pattern, gun, blows in (
     (r"Fallen_Walker(?!.*(Child|MainCannon))", "MS_Walker_Default_13",  # a machine gun; it stamps, an electric shock, four rockets
      {"MS_Walker_Default_03": 11.0, "MS_Walker_Default_07": 15.0, "MS_Walker_Default_14": 55.0}),
+    (r"Fallen_Walker", None, {"MS_Walker_Default_08": 80.0}),  # its cannon
     (r"Trove_Hive_Shrieker_Boss", "MS_Shrieker_Default_03", {"MS_Shrieker_Default_00": 60.0}),  # six slow bolts at the same time
     (r"Hive_Wizard", "MS_Wizard_01", {"MS_Wizard_00": 40.0}),  # a cloud of poison
     (r"Cabal_Colossus_HeavySlugThrower", "MS_Colossus_Heavyslugthrower_Fire",  # it stamps, four rockets
@@ -65,6 +66,9 @@ SECRET = [(re.compile(pattern), gun, blows) for pattern, gun, blows in (
      {"MS_Centurion_M10_02": 45.0, "MS_Centurion_M10_04": 9.0, "MS_Centurion_M10_05": 12.0}),
     (r"Cabal_GoliathTank.*_(Parent|Base)", None,  # rockets, mines, the fire of its engine
      {"MS_Goliathtank_Base_04": 80.0, "MS_Goliathtank_Base_03": 40.0, "MS_Goliathtank_Base_02": 12.0}),
+    (r"M7_Cabal_GoliathTank_stage\d_Child_UpperGun", "MS_Goliathtank_Uppergun_03", {}),
+    (r"M7_Cabal_GoliathTank_stage\d_Child_SideTurretLeft", "MS_Goliathtank_Turretleft_00", {}),
+    (r"M7_Cabal_GoliathTank_stage\d_Child_SideTurretRight", "MS_Goliathtank_Turretright_00", {}),
     (r"GP-Track_Fallen_Servitor_Boss", None, {"MS_Primeservitor_Default_17": 60.0, "MS_Primeservitor_Default_11": 6.0}),
     (r"ServitorBoss_M3", "MS_Servitor_Eyeblast_14", {"MS_Primeservitor_00": 5.5}),
     (r"Trickster_Fallen_PrimeServitor_.*Illusion", "MS_Servitor_Eyeblast_14", {}),
@@ -87,6 +91,7 @@ SECRET = [(re.compile(pattern), gun, blows) for pattern, gun, blows in (
     (r"M12_Vex_Minotaur_SlapRifle_CenturionBoss", None, {"MS_Minotaur_M12_14": 50.0, "MS_Minotaur_M12_Melee": 7.0}),
     (r"M13_Cabal_Psion_SniperRifle_MiniBoss", None, {"MS_Psion_M13_01": 60.0, "MS_Psion_M13_05": 45.0, "MS_Psion_M13_09": 15.0}),
     (r"Antonio_Vex_Minotaur_LaserRifle_Boss", None, {"MS_Minotaur_Antonio_03": 60.0, "MS_Minotaur_Antonio_05": 50.0}))]
+SILENT = "Quest_Cabal_GoliathTank_Default_MiniBoss_PQ6_Child_MainCannon"  # one shot of it is death: the live server knew when. Here it never shoots
 RARELY, SELDOM, SOON = 9.0, 4.0, 3.0  # seconds until it does the same again, and until another one of these; and one that has nothing else
 STAND = re.compile("Walker|Shrieker|Tentacle|GoliathTank|Ahamkara")  # in the names of the prefabs: they stay where they are. That is ours
 # An enemy with this passive skill blows itself up. How far that reaches and how long after the last hit it happens is from a
@@ -235,7 +240,7 @@ def named(prefab_id):
     skill = table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Skill", {})
     burst = [BURSTS[name] for name in skill.get("passiveSkills") or [] if name in BURSTS]
     gun, more = secret(prefab_id)
-    shoots = skill.get("shootSkillID") or [gun] * bool(gun)
+    shoots = skill.get("shootSkillID") or [gun] * bool(gun) if prefab_id != SILENT else ()
     return (*(skill.get("meleeSkills") or []), *burst, *MORE.get(prefab_id, []), *more), tuple(shoots)
 
 
@@ -410,7 +415,7 @@ class Combat:
         blow, number, player, stamp = enemy.blows[skill], str(next(self.numbers)), self.session.avatar_id.decode(), time.time()
         enemy.shoots = now + blow.seconds + PAUSE
         if skill in secret(enemy.prefab_id)[1]:
-            other = enemy.gun or len(enemy.blows) > len(secret(enemy.prefab_id)[1])
+            other = enemy.gun or enemy.parts or len(enemy.blows) > len(secret(enemy.prefab_id)[1])
             enemy.again[skill], enemy.rests = now + blow.seconds + (RARELY if other else SOON), now + blow.seconds + SELDOM * bool(other)
         goal = {"targetPos": list(to)} if to else {}
         above = {"targetPos": [to[0], to[1] + up, to[2]]} if to else {}

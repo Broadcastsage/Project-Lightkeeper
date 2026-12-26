@@ -111,6 +111,7 @@ class Enemy:
         self.sees, self.turning = 0, False  # sees: what the client has said (PackedCandidateData)
         self.seen = self.lost = 0.0  # since when it sees the player, or does not see him any more
         self.sure = 0.0  # from when on that is right again, after the player was somewhere else at once
+        self.parts = []  # its turrets: they stand where it stands, and shoot by themselves
 
     @property
     def in_sight(self):
@@ -232,8 +233,8 @@ class Enemies:
             self.session.create_in_space("Npc", dict(looks, belongEtsName=name, entityKey="none"), (x, y - 60, z))
 
     def find(self, eid):
-        """The enemy with this entity id, or None."""
-        return next((e for group in self.groups for e in group.members if e.eid == eid), None)
+        """The enemy with this entity id, or None. The turrets of a tank are here, too."""
+        return next((e for group in self.groups for one in group.members for e in (one, *one.parts) if e.eid == eid), None)
 
     def add(self, prefab_id, position, yaw=0.0, *hp, door=None):
         """An enemy of a mission. It comes only once, and from its door if it has one."""
@@ -259,7 +260,9 @@ class Enemies:
 
     def enemy(self, prefab_id, position, yaw, *hp, **props):
         eid = self.session.create_monster(prefab_id, position, math.degrees(yaw), *hp, **props)
-        return Enemy(eid, prefab_id, list(position), yaw, self.session.combat)
+        whole = Enemy(eid, prefab_id, list(position), yaw, self.session.combat)
+        whole.parts = [Enemy(part, name, whole.pos, yaw, self.session.combat) for part, name in self.session.parts_of(eid).items()]
+        return whole
 
     def create(self, group, arrival=None):
         n = len(group.prefabs)
@@ -352,8 +355,9 @@ class Enemies:
                 e.warnings = random.randint(*e.gun.warnings)
             if alert and not e.away:
                 e.home = e.pos
-            self.session.set_props(e.eid, {"targetID": self.session.avatar_id.decode(), "faceType": FACE_ENTITY} if alert else
-                                   {"targetID": "", "faceType": FACE_DIRECTION, "focusDir": e.yaw})
+            for one in (e, *e.parts):
+                self.session.set_props(one.eid, {"targetID": self.session.avatar_id.decode(), "faceType": FACE_ENTITY} if alert else
+                                       {"targetID": "", "faceType": FACE_DIRECTION, "focusDir": e.yaw})
             if e.wait < math.inf:
                 e.wait = time.monotonic() + random.uniform(*(HASTE if e.blade and not e.gun else REST))
 
@@ -403,6 +407,8 @@ class Enemies:
                 if e.arrival and now > e.arrives:
                     self.arrived(e)
                 self.session.combat.go_on(e, now)
+                for part in e.parts:
+                    self.turret(part, e, group.alert and player, now)
                 if e.way:
                     moved.append(self.advance(e, group.alert))
                 if group.alert:
@@ -419,7 +425,7 @@ class Enemies:
         if hidden and not self.session.combat.dead:
             self.safe = player
         if changed:
-            self.session.combat.watch([e for group in self.groups if group.alert for e in group.members])
+            self.session.combat.watch([e for group in self.groups if group.alert for one in group.members for e in (one, *one.parts)])
         if moved:
             self.session.call("update_aoi_info", b"".join(gate.pb_field(1, info) for info in moved), quiet=True)
 
@@ -464,6 +470,17 @@ class Enemies:
             if way := self.charge(enemy, group, player, sees) if enemy.gun is None else self.better(enemy, group, player, sees, now):
                 enemy.away, enemy.seeks = True, not sees
                 self.walk(enemy, *way)
+
+    def turret(self, part, whole, player, now):
+        """The turret of a tank. The client says for each by itself whether it sees him. player: where he is, if they fight."""
+        part.pos, away = whole.pos, player and math.dist(whole.pos, player)
+        self.session.combat.go_on(part, now)
+        if not player or part.strike or whole.led or whole.immune or not part.in_sight or self.session.combat.dead:
+            return
+        if skill := self.session.combat.blow(part, away, now):
+            self.session.combat.strike(part, skill, now)
+        elif part.gun:
+            self.session.combat.shoot(part, away, now)
 
     def towards(self, enemy, player):
         """The way to a player that an enemy sees: straight ahead. Down from a balcony, or up there, only one that we know."""
