@@ -5,6 +5,7 @@ then it bursts and hurts its owner; everything else does half. It is all from a 
 
 Tables of the client: ActivityRuleData (challengeInfoNew: which elements an activity has), GameChallengeInfoData (what these names stand for) and
 DamageHPShieldData (what a hit costs, by CombatUtils.CalcDamageRateForHPShield, which the live server shared with the client)."""
+import functools
 import math
 import random
 import re
@@ -43,6 +44,7 @@ SHOTS = {True: 0.75, False: 0.25}  # piercing: what a hit on the spot takes, wit
 NEAR, FAR_SHARE = 8.0, 0.25  # impact: metres, and what a hit from farther away counts
 LOST = {RAPID: 2.5}  # seconds without a hit until it grows again; QUIET for the others
 STUNNED = 5.0  # seconds
+AURA, STING = 4.0, 0.05  # metres around an Impact Shinka where it costs health all the time (its texts say so), and how much of it in a second
 REACHED = 3  # drones that a shot of a spread weapon at the Shinka itself reaches
 DAZED, AWAKE = 269, 270  # State.HandleFromRPC: it does not know where it is ("Lost"); from the recording, where a grenade did that
 
@@ -55,6 +57,11 @@ RESIST = "affixErrElementShieldResistance"  # shields lose less to another eleme
 
 def number(affix, name):
     return combat.table("GameplayModifierData").get(affix, {}).get("params", {}).get(name, 0.0)
+
+
+@functools.lru_cache(None)
+def shinkas(race):
+    return sorted(name for name in combat.table("BasePrefab/MonsterPrefab") if re.fullmatch(rf"Common_{race}_\w+_Shinka_[A-Z]{{3}}", name))
 
 
 class Shield:
@@ -72,7 +79,7 @@ class Shinka:
         self.part = size * health if self.kind in (SPREAD, IMPACT) else size
         self.spots = {name: self.part for name, spot in combat.weak_spots(prefab_id).items() if spot.get("group") in ("ROF", "PEN", "AOE")}
         self.full = self.now = self.part * (len(self.spots) if self.kind == SPREAD else 1)
-        self.hit, self.broken = 0.0, 0.0
+        self.hit, self.broken, self.stung = 0.0, 0.0, 0.0  # when: the last hit, it broke, it hurt the player
 
 
 class Shields:
@@ -100,6 +107,20 @@ class Shields:
             if has == which:
                 more += number(affix, "num_0")
         return 1.0 + more
+
+    def kind(self, prefab_id):
+        """The same enemy, but a Shinka is of one of the two kinds that the activity has now: some change them (dynShinkaType1 and 2). Another
+        one of the same race has to be there; which one that is, is ours."""
+        name = re.fullmatch(r"(?:Common|Wishseeker)_([A-Z][a-z]+)_\w+_Shinka_([A-Z]{3})", prefab_id)
+        play = self.session.strikes.gameplay
+        if not name or not play or strikes.course(play) != self.session.dungeon:
+            return prefab_id
+        rule = strikes.rules(play)
+        wanted = [word.upper() for word in (rule.get("dynShinkaType1"), rule.get("dynShinkaType2")) if word]
+        if not wanted or name[2] in wanted:
+            return prefab_id
+        others = [other for kind in wanted for other in shinkas(name[1]) if other.endswith(kind)]
+        return others[sum(prefab_id.encode()) % len(others)] if others else prefab_id
 
     def elements(self):
         """Those of the activity that he plays, the first and the second: [2] or [3, 2]"""
@@ -219,6 +240,10 @@ class Shields:
         if enemy and enemy.dazed and now > enemy.dazed:
             enemy.dazed = 0.0
             self.session.entity_call("State.HandleFromRPC", AWAKE, {}, eid=eid)
+        if enemy and shield.kind == IMPACT and shield.now > 0 and now > shield.stung + 1.0 and self.session.monsters.get(eid, 0) > 0:
+            if math.dist(enemy.pos, self.session.position) < AURA:
+                shield.stung = now
+                self.session.combat.wound(enemy, STING * self.session.combat.full.get("hp", 0.0), None)
         if shield.now <= 0:
             if now < shield.broken + RESTS or self.session.monsters.get(eid, 0) <= 0:
                 return
