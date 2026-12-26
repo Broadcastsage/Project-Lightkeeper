@@ -20,6 +20,7 @@ import time
 
 import artifacts
 import gate
+import prologue
 
 STATE_DIE, STATE_REBORN, STATE_SHOOT, STATE_STRIKE, STATE_STRUCK, STATE_LAST_WORDS = 50, 53, 220, 222, 223, 396  # UConst.StateCmdType
 KEY_ID, KEY_HIT_PART, KEY_HIT_POS = 1, 26, 27  # USkillLiteContextKey.LogicContextKeyCode
@@ -42,19 +43,16 @@ REACH, LEAP = 2.5, 5.0  # metres: from there a blow hits, and from there the lea
 LEAPS, GOES, BEAM, THERE, TRANSITION = (
     "NonPlayer" + name for name in ("ActionMotionCtrl", "AddMotion", "Laser", "AddEffectWithPosFrame", "TrackListTransition"))
 BULLETS = ("NonPlayerCreateBullet", "NonPlayerSnipe")
-SWEEP = "NonPlayerStrafeShoot"  # one frame that shoots all the time, whenever the server says so
-WAIT = (LEAPS, GOES, BEAM, THERE, TRANSITION, SWEEP, *BULLETS)
+WAIT = (LEAPS, GOES, BEAM, THERE, TRANSITION, *BULLETS)
 MAIN = "mainTrackList"  # the first phase
 MORE = {"Strike2_Fallen_PrimeServitor_Default_MiniBoss": ["MS_Primeservitor_Default_30"],  # skills that only the recording shows
         "Strike2_Fallen_Servitor_Bigmom": ["MS_Primeservitor_Default_0" + n for n in "01346789"],
-        "M1_Fallen_Walker_Multi_Parent_Base": ["MS_Walker_Default_" + n for n in ("03", "05", "06", "07", "08", "11", "12", "13", "14", "15")]}
-# The Walker's skills, and from how far away it uses them, at least and at most (metres): it stamps, once or twice, or with all legs,
-# throws off who is close, fires the big gun, the machine gun or grenades, or sweeps the place with shots. How far a stamp gets is from its
-# data, the rest is ours, and so is the choice: left out are a jump that kills, two side steps and what belongs to raids
+        "M1_Fallen_Walker_Multi_Parent_Base": ["MS_Walker_Default_" + n for n in ("07", "08", "11", "12", "13", "14", "15")]}
+# The Walker's skills, and from how far away it uses them, at least and at most (metres): a pulse from its body, once or twice, the big
+# gun, the machine gun or grenades. How far a pulse gets is from its data, the rest is ours. The others that have its name are
+# those of a boss of the raids (docs/prologue.md)
 RANGES = {"MS_Walker_Default_" + n: metres for n, metres in {
-    "03": (0.0, 8.0), "05": (0.0, 12.0), "06": (12.0, 60.0), "07": (0.0, 18.0), "11": (0.0, 12.0), "12": (0.0, 12.0), "08": (15.0, 70.0), "13": (0.0, 60.0), "14": (8.0, 60.0), "15": (8.0, 60.0)}.items()}
-# The sweep has a shot every 0.06 s, each as strong as a grenade: the live server cannot have sent them all. This is ours
-SWEEP_PAUSE, SWEEP_SHARE = 0.3, 0.1  # seconds between two shots; of what the table says that one costs
+    "07": (0.0, 18.0), "11": (0.0, 12.0), "12": (0.0, 12.0), "08": (15.0, 70.0), "13": (0.0, 60.0), "14": (8.0, 60.0), "15": (8.0, 60.0)}.items()}
 # An enemy with this passive skill blows itself up. How far that reaches and how long after the last hit it happens is from a
 # recording, but nobody was hurt there: that it costs as much as a heavy blow, and half of it at the edge, is ours
 BURSTS = {"passiveskill_s15101": "MS_Shank_Exploder_00"}
@@ -175,9 +173,9 @@ class Blow:
         if name in RANGES:
             self.least, self.reach = RANGES[name]
             for _, frame in self.parts:  # these have their damage where that of a gun is
-                if frame["Type"] in (SWEEP, *BULLETS):
+                if frame["Type"] in BULLETS:
                     self.damage.setdefault(frame["frameId"], table("BulletData").get(str(frame.get("bulletID")), {}).get("maxHitDamage", 0.0) *
-                                           strength(prefab, scene, level) * (SWEEP_SHARE if frame["Type"] == SWEEP else 1.0))
+                                           strength(prefab, scene, level))
 
 
 @functools.lru_cache(maxsize=None)
@@ -375,11 +373,6 @@ class Combat:
             (now + blow.seconds, "State.HandleFromRPC", STATE_STRUCK, {"skillID": skill})]
         for begin, frame in blow.parts:
             what, start, call = frame["Type"], now + begin, {"frameID": frame["frameId"], "skillID": skill, "harmID": number}
-            if what == SWEEP:
-                shots = int(frame["duration"] / SWEEP_PAUSE)
-                enemy.strike += [(start + i * SWEEP_PAUSE, self.fire, enemy, skill, call, blow.damage.get(frame["frameId"], 0.0), shots, i + 1)
-                                 for i in range(shots)]
-                continue
             more = ({"targetID": player} if what == LEAPS else above if what == GOES else goal if what == THERE else
                     {"entityIDList": [player], "cid": next(self.numbers)} if what == BEAM else {})
             if what in BULLETS:
@@ -396,20 +389,12 @@ class Combat:
             enemy.strike.append((now + blow.seconds, self.burst, enemy))
         enemy.strike.sort(key=lambda call: call[0])
 
-    def pose(self, enemy, skill, seconds, now):
-        """A skill that is only a movement."""
-        stamp = time.time()
-        enemy.strike = [(now, "State.HandleFromRPC", STATE_STRIKE, {
-            "skillID": skill, "harmID": str(next(self.numbers)), "rseed": random.randrange(1 << 30), "meleeCid": next(self.numbers),
-            "targetID": self.session.avatar_id.decode(), "timeStamp": stamp, "enterTimeStamp": stamp}),
-            (now + seconds, "State.HandleFromRPC", STATE_STRUCK, {"skillID": skill})]
-
-    def fire(self, enemy, skill, call, damage, shots=1, shot=1):
+    def fire(self, enemy, skill, call, damage):
         """A bullet of a skill."""
         number, player = next(self.numbers), self.session.avatar_id.decode()
         self.bullets[number] = enemy, damage, skill
         self.session.entity_call("Skill.RpcSkillTimelineAction", {
-            **call, "cidList": [{KEY_ID: number}], "maxCount": shots, "curCount": shot, "isWarnFire": False, "entityIDList": [player],
+            **call, "cidList": [{KEY_ID: number}], "maxCount": 1, "curCount": 1, "isWarnFire": False, "entityIDList": [player],
             "entitiesInfo": {player: {"visible": True}}}, eid=enemy.eid)
 
     def interrupt(self, enemy):
@@ -551,6 +536,7 @@ class Combat:
         self.session.nine.died()
         self.session.fishing.put_away()
         self.session.sparrow.send_away()
+        self.session.pick(prologue.DYING)
         # DieActionInfoKey: without type, dir, zone and elementType DeadState fails. The client loads the surroundings
         # of rebornPosition while it counts down
         self.session.entity_call("State.Handle", STATE_DIE, {
@@ -579,5 +565,6 @@ class Combat:
         self.hurt = time.monotonic() + SAFE
         if self.dead:
             self.dead, self.killer = False, None
+            self.session.pick(prologue.BACK)
             self.show(**self.full)
             self.session.entity_call("State.Handle", STATE_REBORN, {"direction": yaw, "pitchAngle": 0.0}, eid=self.session.avatar_id)

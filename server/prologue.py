@@ -48,6 +48,8 @@ FIRE_JUMP = 9  # UConst.FireTypeEnum.DOUBLE_JUMP
 HEALTH = {"hp": 250.0, "maxhp": 250.0, "shield": 500.0, "maxshield": 500.0}  # as in the recording
 GRENADE = 2210  # the bullet of the launcher
 LOST = 90.0  # seconds of walking without getting any closer: then there is no way (search_way)
+VOICE, LONGEST = "camp_Prologue_M1_", 30.0  # DialogData: the lines of this mission; seconds after which one is over in any case
+DYING, BACK = ("95", "96"), ("104", "105", "106")  # what Zev says when the player dies, and when he is on his feet again
 FALLS, FIRM = 3, 1.0  # so often he falls in the same step: then he does not get there; seconds on the ground until it counts (comeback)
 PAD_WORKS, GATE_OPEN = 2, 6 << 40  # Status_state (UConst.SceneEntityStatus)
 SHUTTER_DOWN, SHUTTER_UP = 16, 32  # the same of a Door: UNINTERACTABLE, UNINTERACTABLE_OPEN
@@ -121,7 +123,7 @@ def door(place):
 #   movie   a TimelineMovieData key; goes on when it is over
 #   go      an objective text; goes on when the player is within `range` (4) metres of `at`
 #   fight   an objective text; goes on when all `enemies` (prefab, place, direction[, hp]) are dead. `help`: others that
-#           come when the first one has less than this share of its health, and leave when it is dead; a third value is the
+#           come when the first one has less than this share of its health, and leave when the step is over; a third value is the
 #           place the first one goes to then. `guard`: while the first one lives, nothing hurts the others
 #   freezes the scene of a movie leaves the player in slow motion, which we have to end
 #   hold    seconds to go through, with the objective `text` at `at` and `waves`: (after how many seconds, enemies)
@@ -135,6 +137,7 @@ def door(place):
 #   doors   those that are open or shut from here on: {key in the level script: whether it is open}
 #   flight  a ship of the Fallen flies over the city
 #   guides  what the client explains: (after how many seconds, GuideInfo key)
+#   says    what one hears: (after how many seconds, DialogData key without VOICE)
 # The places are those of the client's own level script of this mission (`Resurrection`, see docs/prologue.md); the
 # client's copy names the groups and their order, but not how many enemies each has: that is ours, so that the sum is that
 # of DungeonMonstersData.
@@ -143,43 +146,44 @@ STORY = [
      "doors": dict.fromkeys((HALL, BALCONY, EXIT, GRENADES, TUNNEL, THEATRE, SQUARE), False)},
     {"quest": "Resurrection", "go": "Follow Zev out of the library.",
      "at": (-157.9, 113.2, 373.8), "zev": (-157.9, 113.2, 373.8),
-     "guides": [(3, MOVE), (12, LOOK)]},
-    {"go": "Follow Zev out of the library.", "at": (-157.7, 113.4, 334.8), "zev": (-157.5, 115.0, 325.5)},
-    {"go": "Pick up the soldier's weapon.", "at": (-163.5, 113.4, 315.5), "back": ((-157.5, 113.4, 334.6), 2.985)},
+     "guides": [(3, MOVE), (12, LOOK)], "says": [(1, "02")]},
+    {"go": "Follow Zev out of the library.", "says": [(1, "02_1")], "at": (-157.7, 113.4, 334.8), "zev": (-157.5, 115.0, 325.5)},
+    {"go": "Pick up the soldier's weapon.", "says": [(0.5, "02_2")], "at": (-163.5, 113.4, 315.5), "back": ((-157.5, 113.4, 334.6), 2.985)},
     {"movie": "cj_m1_ghostsaomiaonaqiang"},
     {"go": "Find a way out of the library.", "at": (-182.5, 117.5, 299.5), "gun": RIFLE, "zev": (-186.7, 118.6, 294.3)},
-    {"quest": "Escape", "fight": "Defeat the Fallen.", "back": ((-182.5, 117.5, 299.5), -2.376), "guides": [(1, FIRE)],
+    {"quest": "Escape", "fight": "Defeat the Fallen.", "back": ((-182.5, 117.5, 299.5), -2.376), "guides": [(1, FIRE)], "says": [(0.5, "02_3")],
      "enemies": [(DREG, (-193.1, 117.6, 285.4), 51), (DREG, (-193.3, 117.7, 283.1), 39)]},
-    {"fight": "Defeat the Fallen.", "enemies": [
+    {"fight": "Defeat the Fallen.", "says": [(0.5, "16")], "enemies": [
         (DREG, (-213.0, 113.5, 257.0), -72), (DREG, (-218.6, 114.3, 260.4), 69), (DREG, (-223.6, 115.3, 261.9), 68),
         (DREG, (-227.8, 115.9, 261.9), 60)]},
-    {"go": "Follow Zev.", "doors": {HALL: True}, "at": (-261.4, 123.9, 294.8), "zev": (-256.6, 124.3, 307.8)},
+    {"go": "Follow Zev.", "says": [(0.5, "02_4")], "doors": {HALL: True}, "at": (-261.4, 123.9, 294.8), "zev": (-256.6, 124.3, 307.8)},
     {"movie": "iec_m1_ghost_yangtai"},
-    {"go": "Find a way out of the library.", "doors": {BALCONY: True}, "at": (-314.5, 111.7, 255.5), "back": ((-264.5, 122.2, 304.2), 0.086)},
+    {"go": "Find a way out of the library.", "says": [(1, "04"), (2, "04_1")], "doors": {BALCONY: True}, "at": (-314.5, 111.7, 255.5), "back": ((-264.5, 122.2, 304.2), 0.086)},
     {"go": "Jump across the gap.", "at": (-293.3, 121.1, 225.1), "range": 6, "back": ((-316.3, 112.2, 258.5), 2.572), "floor": 106,
-     "guides": [(1, JUMP_UP)]},
-    {"go": "Jump across the gap.", "at": (-292.1, 123.9, 194.7), "range": 6, "guides": [(1.5, JUMP_FAR)]},
-    {"go": "Jump across the gap.", "at": (-328.1, 133.0, 181.8), "range": 7, "back": ((-293.9, 125.2, 185.1), -1.346)},
-    {"fight": "Defeat the Fallen blocking your way.", "back": ((-335.0, 130.4, 168.5), -2.666), "floor": 100, "guides": [(4, MELEE)],
+     "guides": [(1, JUMP_UP)], "says": [(0.5, "05")]},
+    {"go": "Jump across the gap.", "at": (-292.1, 123.9, 194.7), "range": 6, "guides": [(1.5, JUMP_FAR)], "says": [(0.5, "05_2")]},
+    {"go": "Jump across the gap.", "says": [(0.5, "05_3")], "at": (-328.1, 133.0, 181.8), "range": 7, "back": ((-293.9, 125.2, 185.1), -1.346)},
+    {"fight": "Defeat the Fallen blocking your way.", "back": ((-335.0, 130.4, 168.5), -2.666), "floor": 100, "guides": [(4, MELEE)], "says": [(0.5, "13")],
      "enemies": [(WRETCH, (-357.2, 133.1, 133.1), 87), *some(2, WRETCH, (-377.7, 133.0, 142.6), 97)]},
-    {"fight": "Defeat the Fallen blocking your way.", "enemies": [
+    {"fight": "Defeat the Fallen blocking your way.", "says": [(0.5, "18")], "enemies": [
         (WRETCH, (-407.3, 133.2, 141.6), 81), (WRETCH, (-407.4, 133.1, 144.2), 90), (DREG, (-428.0, 133.4, 135.7), 93),
         (DREG, (-450.0, 133.2, 135.4), -1)]},
-    {"fight": "Defeat the Fallen blocking your way.", "enemies": [
+    {"fight": "Defeat the Fallen blocking your way.", "says": [(0.5, "15")], "enemies": [
         (VANDAL, (-448.2, 125.8, 158.0), 0), (DREG, (-450.9, 125.7, 167.4), 104)]},
     {"go": "Leave the library.", "doors": {EXIT: True}, "at": (-450.0, 125.6, 178.0), "zev": (-450.1, 127.4, 154.9),
      "back": ((-449.9, 125.6, 174.1), 0.208)},
     {"quest": "The Old City", "go": "Traverse the urban district of the Old City.", "at": (-477.6, 121.1, 258.4), "range": 8,
-     "zev": (-430.8, 119.1, 255.9)},
-    {"go": "Take the grenade launcher.", "at": (-546.8, 125.1, 267.5), "back": ((-507.3, 118.6, 266.1), -1.578)},
+     "zev": (-430.8, 119.1, 255.9), "says": [(2, "25")]},
+    {"go": "Take the grenade launcher.", "says": [(1, "33")], "at": (-546.8, 125.1, 267.5), "back": ((-507.3, 118.6, 266.1), -1.578)},
     {"movie": "cj_m1_wanjiajianliudan"},
-    {"fight": "Defeat the Fallen.", "gun": LAUNCHER, "back": ((-546.3, 125.1, 267.2), 0.051), "floor": 88, "guides": [(2, HEAVY)],
+    {"fight": "Defeat the Fallen.", "gun": LAUNCHER, "back": ((-546.3, 125.1, 267.2), 0.051), "floor": 88, "guides": [(2, HEAVY)], "says": [(4, "38")],
      "doors": {GRENADES: True}, "enemies": [
         (DREG, (-554.0, 114.0, 297.7), 177), (DREG, (-558.7, 103.6, 316.0), 165), (VANDAL, (-559.3, 103.7, 318.0), 143)]},
     {"fight": "Defeat the Fallen.", "back": ((-558.5, 104.8, 332.0), 0.136), "enemies": [
         (DREG, (-549.5, 97.4, 363.5), -106), (VANDAL, (-554.2, 97.5, 355.4), -179), (SHANK, (-556.2, 98.5, 355.4), -179),
         *some(2, SHANK, (-551.4, 98.5, 354.6), -147)]},
     {"go": "Traverse the urban district of the Old City.", "at": (-540.7, 96.0, 431.7), "range": 7, "doors": {TUNNEL: True},
+     "says": [(0.5, "34"), (6, "43")],
      "back": ((-550.0, 99.5, 378.1), 0.185)},
     {"fight": "Traverse the concert hall.", "back": ((-542.2, 96.0, 473.2), 0.554), "enemies": [
         *some(2, WRETCH, (-533.1, 96.4, 497.7), 173), *some(2, WRETCH, (-531.0, 96.4, 497.5), 173)]},
@@ -190,23 +194,23 @@ STORY = [
     {"movie": "iec_m1_wanjiabajian_new"},
     {"fight": "Defeat the incoming Fallen.", "skill": FLAMES_SKILL, "guides": [(2, ABILITY)], "enemies": [
         (SHANK, (-491.0, 97.7, 559.2), -152), (SHANK, (-499.1, 97.7, 555.9), 178), (SHANK, (-506.3, 97.7, 561.0), 157)]},
-    {"fight": "Defeat the incoming Fallen.", "enemies": [
+    {"fight": "Defeat the incoming Fallen.", "says": [(0.5, "97")], "enemies": [
         *some(3, SHANK, (-498.6, 98.6, 553.4), -174), *some(3, SHANK, (-499.9, 98.6, 556.6), -179)]},
     {"fight": "Defeat the incoming Fallen.", "enemies": [
         *some(3, SHANK, (-503.5, 98.9, 556.4), 157), *some(3, SHANK, (-493.1, 99.1, 554.6), -130)]},
-    {"fight": "Defeat the incoming Fallen.", "enemies": [
+    {"fight": "Defeat the incoming Fallen.", "says": [(0.5, "72")], "enemies": [
         (DREG, (-481.6, 104.3, 573.6), -164), (DREG, (-483.3, 104.6, 576.0), -160), (VANDAL, (-480.8, 105.2, 579.8), -164),
         (ELITE, (-487.4, 105.5, 583.4), -164)]},
-    {"go": "Head toward Haven.", "at": (-499.0, 106.9, 603.6), "range": 6, "doors": {THEATRE: True}},
+    {"go": "Head toward Haven.", "at": (-499.0, 106.9, 603.6), "range": 6, "doors": {THEATRE: True}, "says": [(1, "75")]},
     {"go": "Head toward Haven.", "at": (-517.9, 100.2, 700.1), "range": 8, "back": ((-499.2, 106.8, 607.3), 0.116), "militia": True,
-     "flight": True},
-    {"quest": "Help the militia", "fight": "Help the Haven militia.", "back": ((-518.5, 97.6, 700.7), -0.531), "doors": {BEHIND: False}, "enemies": [
+     "flight": True, "says": [(3, "79")]},
+    {"quest": "Help the militia", "fight": "Help the Haven militia.", "back": ((-518.5, 97.6, 700.7), -0.531), "doors": {BEHIND: False}, "says": [(0.5, "82"), (12, "82_2")], "enemies": [
         (DREG, (-531.8, 101.2, 724.1), 149), (DREG, (-537.6, 100.7, 721.4), 108), *some(4, SHANK, (-538.2, 102.0, 726.0), 136),
         (ELITE, (-535.8, 100.4, 722.3), 143)]},
-    {"fight": "Destroy the Fallen Walker.", "enemies": [(WALKER, (-550.8, 102.6, 742.2), 140)], "doors": {SQUARE: True}, "help": [
-        (0.9, [*some(3, SHANK, (-549.3, 103.0, 726.4), 88), *some(3, SHANK, (-534.6, 104.6, 737.1), 157),
+    {"fight": "Destroy the Fallen Walker.", "enemies": [(WALKER, (-550.8, 102.6, 742.2), 140)], "doors": {SQUARE: True}, "says": [(0.5, "89"), (1, "90")], "help": [
+        (0.66, [*some(3, SHANK, (-549.3, 103.0, 726.4), 88), *some(3, SHANK, (-534.6, 104.6, 737.1), 157),
                *some(2, WRETCH, (-557.2, 102.5, 732.7), 108), *some(2, WRETCH, (-543.6, 102.7, 747.1), 177)]),
-        (0.5, [(ELITE, (-553.3, 102.3, 725.3), 172), (ELITE, (-537.1, 102.7, 739.6), 172),
+        (0.33, [(ELITE, (-553.3, 102.3, 725.3), 172), (ELITE, (-537.1, 102.7, 739.6), 172),
                *some(3, SHANK, (-553.2, 103.8, 727.6), 172), *some(3, SHANK, (-534.1, 105.6, 740.5), 172)])]},
     {"movie": "iec_m1_outro_new"},
 ]
@@ -302,7 +306,8 @@ class Prologue:
         self.air = 0.0  # when he was in the air last
         self.brought = self.hole = None  # where he was taken, until he stands there; a place that has no ground
         self.apart = False  # the enemies of this fight are where he cannot get
-        self.guide, self.reads = None, 0.0  # what the client explains now, and until when nothing hurts him because he reads it
+        self.lines, self.spoken = [], None  # the DialogData keys that one is still to hear, and the one that he hears now
+        self.guides, self.reads = set(), 0.0  # what the client explains now, and until when nothing hurts him because he reads it
         self.way = math.inf, 0.0, 0.0  # to the next point: how close he has been, seconds that he has walked since, and when he moved last
         self.slot, self.ammo = "", {}  # the weapon in the hands; slot -> [uid, weapon, bullets loaded, in reserve]
         self.weapons = {}  # those the player owns: uid -> record
@@ -329,6 +334,7 @@ class Prologue:
         self.stood.clear()
         self.brought, self.hole, self.apart = None, None, False
         self.doors, self.limbs = {}, {}
+        self.lines, self.spoken = [], None
 
     # ---- the story ----
     def next_step(self, number=None):
@@ -368,6 +374,11 @@ class Prologue:
         if "militia" in step:
             self.create_militia()
         self.set_doors(step.get("doors", {}))
+        self.lines = []  # nobody goes on about what is over
+        if "movie" in step:
+            self.hush()
+        for wait, line in step.get("says", []):
+            self.later(wait or 0.1, self.step, functools.partial(self.say, VOICE + line))
         if "flight" in step:
             self.fly(*FLIGHT)
         if "movie" in step:
@@ -388,27 +399,58 @@ class Prologue:
             self.later(wait, self.step, functools.partial(self.explain, guide))
         self.later(step.get("timeout", 300 if "movie" in step else 0), self.step, self.next_step)
 
+    def say(self, line=None):
+        """Somebody says something, when the others have finished (DialogComponent._OnDialogDictSet)."""
+        if line and not self.settled:  # behind the loading screen it would be lost
+            self.later(1, self.step, functools.partial(self.say, line))
+            return
+        if line:
+            self.lines.append(line)
+        if self.lines and not self.spoken:
+            line = self.spoken = self.lines.pop(0)
+            self.quests.talks.add(line)
+            self.set_attr(self.avatar_id, ["Dialog_dialogData", line], {"id": line, "fromType": 0, "entityID": ""})
+            asyncio.get_running_loop().call_later(LONGEST, self.said, line)  # if the client never says so
+
+    def said(self, line):
+        """The client has finished with it."""
+        if line == self.spoken:
+            self.hush()
+            self.say()
+
+    def pick(self, lines):
+        """One of these lines, if this is the mission that has them, and nobody else speaks."""
+        if self.beginner and not self.spoken and not self.lines:
+            self.say(VOICE + random.choice(lines))
+
+    def hush(self):
+        line, self.spoken = self.spoken, None
+        if line:
+            self.quests.talked(line)
+
     def explain(self, guide):
         """The client explains something, if the player has not followed it before."""
+        if not self.settled:  # behind the loading screen it would be lost
+            self.later(1, self.step, functools.partial(self.explain, guide))
+            return
         if guide not in self.avatar.get("guides", []) and not self.combat.dead:
             self.entity_call("Guide.TriggerGuide", guide, 0, False, {}, eid=self.avatar_id)
             self.explains(guide)
 
     def explains(self, guide):
-        self.guide = guide
+        self.guides.add(guide)
         if guide not in (JUMP_UP, JUMP_FAR, HEAVY):  # these have a button to close them
             asyncio.get_running_loop().call_later(HINT, self.stop_explaining, guide)
 
     def stop_explaining(self, guide):
         """A hint does not go away by itself if the player does not follow it."""
-        if self.guide == guide:
-            self.guide = None
+        if guide in self.guides:
+            self.guides.remove(guide)
             self.entity_call("Guide.OnGuideFinish", guide, False, eid=self.avatar_id)
 
     def guided(self, guide):
         """The player has followed it."""
-        if self.guide == guide:
-            self.guide = None
+        self.guides.discard(guide)
 
     def cs_Guide__ClientTriggerGuidance(self, eid, guide, *rest):
         """The client goes on with the next one by itself (nextGuideID)."""
@@ -792,7 +834,8 @@ class Prologue:
         slots are there but empty: a slot is an element of a map, sent as such (PropItem oper 8)."""
         uid = f"{self.avatar['roleid']}w{(RIFLE, LAUNCHER).index(weapon) + 1}"
         slot = "energy" if weapon == LAUNCHER else "kinetic"
-        self.set_attr(self.avatar_id, ["Equip_weaponUid", slot], uid)
+        if self.ammo.get(slot, [""])[0] != uid:  # he does not have it yet
+            self.set_attr(self.avatar_id, ["Equip_weaponUid", slot], uid)
         self.slot, self.ammo[slot] = slot, [uid, weapon, *magazine(weapon)]
         self.show_ammo(slot)
         self.draw(slot)
@@ -928,7 +971,7 @@ class Prologue:
                 self.shot = data[KEY_SHOT]
                 self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
                 self.show_ammo(self.slot)
-                if self.beginner and self.guide is None and self.slot == "kinetic" and self.ammo[self.slot][2] <= BULLETS[RIFLE][0] // 4:
+                if self.beginner and not self.guides and self.slot == "kinetic" and self.ammo[self.slot][2] <= BULLETS[RIFLE][0] // 4:
                     self.explain(RELOAD)
             if command == CMD_HIT:
                 grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
@@ -992,10 +1035,10 @@ class Prologue:
         info = {KEY_HIT_POS: hit.get(KEY_HIT_POS), KEY_HIT_WEAK: weak, KEY_HIT_RATIO: 1.0, KEY_SOURCE_TYPE: 1,
                 KEY_ELEMENT_TYPE: 0, KEY_IS_KILLED: hp <= 0}
         self.entity_call("Behavior.ShowDamageHintList", [[monster.decode(), info, amount]], eid=self.avatar_id)
-        while monster in self.fight[:1] and self.to_come and hp < self.to_come[0][0] * self.full[monster]:
+        while monster in self.fight[:1] and self.to_come and 0 < hp < self.to_come[0][0] * self.full[monster]:
             _, others, *place = self.to_come.pop(0)
             self.reinforce(others)
-            if place and hp > 0:
+            if place:
                 boss = self.enemies.find(monster)
                 boss.post = list(place[0])
                 self.enemies.walk(boss, [boss.post], enemies.RUN)
@@ -1026,7 +1069,8 @@ class Prologue:
     def beaten(self, monster):
         """An enemy is dead: by the player, or because it has blown itself up. With the last one the fight is over."""
         step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
-        if "fight" in step and monster in self.fight and not any(self.monsters.get(m, 0) > 0 for m in self.fight):
+        left = self.fight + (self.helpers if self.beginner else [])  # those that came to help the Walker have to die, too
+        if "fight" in step and monster in left and not any(self.monsters.get(m, 0) > 0 for m in left):
             self.later(1.5, self.step, self.held)
 
     def remove_entity(self, eid):

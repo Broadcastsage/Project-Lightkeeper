@@ -118,10 +118,9 @@ checkpoint is where the player returns to after a fall below `floor` or a death,
 What is not like the original:
 
 - The enemies come closer, shoot and strike, but how they move and when they do what is ours ("Fights" in `port.md`). The
-  Walker does not walk, and uses 7 of its skills ("The Walker").
-- The Walker has one health bar, not legs and a core, and 5,000 health instead of 16,825, because its weak spots do not count
-  yet. The damage of the fist (60) is ours.
-- No voices of the militia, no doors or other machinery of the level script.
+  Walker uses 7 skills ("The Walker").
+- How much a leg of the Walker takes is ours. So is the damage of the fist (60).
+- When somebody says something ("What one hears"), and when a door opens ("Doors and ships").
 
 ### Who fights where
 
@@ -137,8 +136,9 @@ Three sources agree on the enemies of this mission (`DungeonData` 602201):
   fights before it.
 
 How many are in each group is our choice, made so that the sums are those of the table: 34 Shanks, 4 Vandals, 4 elites and
-13 Wretches (two of the 15 are templates that lie outside the way). We have 16 Dregs. The ships are missing. When the
-stages of the Walker begin (at 90 % and 50 % of its health) is ours too.
+13 Wretches (two of the 15 are templates that lie outside the way). We have 16 Dregs. The
+stages of the Walker begin at the two marks of its health bar (66 % and 33 %; about 60 % and 30 % in the recording). When it is
+dead, those that are left have to die, too.
 
 Health and damage are those of the tables (`combat.health`, `Combat.strength`), and the recording has the same numbers:
 27.9 for a shot, 1.5 times that for a weak spot, 54.4 for a grenade that hits and 251.6 for its explosion, which are two hits
@@ -155,17 +155,52 @@ client loads their data only when a Walker uses them, so they come with the seco
 
 | Skill | What it is | Used |
 |---|---|---|
-| 07 | a stamp that reaches 18 m | yes |
-| 11, 12 | one stamp, two stamps, 12 m | yes |
-| 08 | the big gun: one shell after 3 s (bullet 910111) | yes, from 15 m on |
-| 13 | the machine gun: 6 shots (910112) | yes |
-| 14, 15 | 4 and 8 grenades (910144) | yes, from 8 m on |
+| 08 | the big gun: a red beam that aims, and one shell after 3 s (bullet 910111) | yes, from 15 m on |
+| 13 | the machine gun under its body: 6 shots (910112) | yes |
+| 14, 15 | 4 and 8 missiles from the turret (910144) | yes, from 8 m on |
+| 07 | an electric pulse that reaches 18 m | yes |
+| 11, 12 | one pulse, two pulses, 12 m | yes |
 | 04 | a jump; whoever is within 8 m of the landing dies (9999) | no |
-| 03, 05, 06 | a blast (15 m, 220), a field on the ground, a sweep of shots | no |
-| 00, 01, 02, 09, 10 | movements, a buff for those around it, two side steps | no |
+| 00 to 03, 05, 06, 09, 10 | those of a boss of the first raid (see below), and side steps | no |
+
+The names of the bullets and effects tell whose a skill is. Those of the Walker of this mission say `M1`. 02, 03, 05 and 06 have
+the effects, animations and sounds of the raid (`GH1`, `raid1/BOSS`, `boss_spider_warden`): an overheating with a wave at the end,
+a blast, a field on the ground, a sweep of shots. In the recording there is a volley of missiles every 5 or 6 seconds, the red
+beam and shell, and the machine gun. The player never came nearer than 28 m, so the pulses are not seen.
 
 Which ones it uses, and from how far away (`RANGES` in `combat.py`), is ours. Its shots have no damage in their skill, so they
 cost what `BulletData` says (`maxHitDamage`), as those of a gun do.
+
+`server/walker.py` has what only this enemy does:
+
+- **Two entities.** The client's class is `CompositeMonster`: the body has `children` (the ids), the big gun
+  (`M1_Fallen_Walker_Multi_Child_Canon`) has `parent`. Both stay hidden until both are there. The gun is no enemy of its own.
+- **Weak spots** (`MonsterWeakSpotData`). A state is 0 shut, 1 open or 2 destroyed, and changes with the attribute
+  `WeakSpot_weakSpotData[name]["state"]`. State 2 swaps the model of a leg for the broken one. The core (`FallenWalkerNeck`) is
+  shut at first; `hitRatio` 1.0 is added to the usual damage, so a hit there counts double.
+- **A leg breaks** after 8 % of the health of the Walker. The Walker breaks off what it does and is down for 9 s, as in the
+  recording, with its core open. Without any legs the core stays open.
+- **It never walks.** In the recording it stays at the top of the stairs and turns to the player. It is also hard to do: the client
+  (`SpiderMoveProxy`) walks by its own animation, ignores a `path`, and with `exArgs["targetPos"]` ends up somewhere else.
+
+### Doors and ships
+
+`doors` in `STORY` opens and shuts those of the level script. An `EffectDoor` (the light doors) is open with
+`Status_state` 1 and shut with 0, a `Door` (the shutter) with 32 and 16. All are there from the first step on.
+
+The Skiffs (`SpawnShip`) of the second stage of the Walker fly in and out by an animation: the properties `enterAnim`
+"ShipEnterSlow45" (4.0 s) and `leaveAnim` "ShipLeaveSlow45" (3.8 s). Their Vandals drop in between. The Tomb Ship over the city (a
+`MonsterShip`) moves by positions, at 13 m/s.
+
+### What one hears
+
+The lines of Zev and the militia are `DialogData` keys that begin with `camp_Prologue_M1_`. Nearly all are of the type Radio: a
+subtitle with a portrait, and the player goes on playing. A line begins when it appears in the property `Dialog_dialogData` as
+`{"id", "fromType": 0, "entityID": ""}`. The client says `Dialog.FinishDialog(id, skipped)` at the end, and the server takes it
+out. The two at the dead Lightbearer (55, 57) are of the type IECDialog, and a part of the films. 04 is a conversation with Zev on the
+balcony, with a choice. `says` in `STORY` says when; one waits for the other, and what has not been said when the next step begins is dropped. The order
+is that of the recording. What the recording does not have (when the player dies and comes back, some lines of the fights) is
+where its words fit.
 
 ### What the client explains
 

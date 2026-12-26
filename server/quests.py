@@ -913,6 +913,7 @@ class Handlers:
 
     def cs_Dialog__FinishDialog(self, eid, dialog, *rest):
         self.quests.talked(dialog)
+        self.said(dialog)
 
     def cs_Communication__FinishCommunicationDialog(self, eid, name, *rest):
         self.quests.heard(name)
