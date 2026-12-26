@@ -47,6 +47,7 @@ import cordon
 import draws
 import duels
 import emanare
+import enchant
 import enemies
 import fishing
 import football
@@ -286,7 +287,8 @@ def now_ms():
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
-                  archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers):
+                  archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
+                  enchant.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -329,6 +331,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
         self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
+        self.enchant = enchant.Enchant(self)
         self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
         self.shields, self.mutated = shields.Shields(self), mutated.Mutated(self)
@@ -653,7 +656,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 self.characters.ready(props)
                 props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
                              **self.duels.props(), **self.mutated.login(),
-                             **self.artifacts.login(), **self.sparrow.props(props), **self.research.props(), **self.emanare.props())
+                             **self.artifacts.login(), **self.sparrow.props(props), **self.research.props(), **self.emanare.props(),
+                             **self.enchant.props())
                 props.update(self.season.props())  # after all that its quests can ask for
                 props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
                               "Gameplay_highRewardDict": self.highs.all(),
@@ -1005,11 +1009,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def cs_ItemBreakDown__BreakDownEquip(self, eid, uid, *rest):
         self.rewards.break_down([uid])
 
-    def cs_ItemBreakDown__BreakDownMultiItem(self, eid, items, weapons, artifacts, stickers, modules, *rest):
+    def cs_ItemBreakDown__BreakDownMultiItem(self, eid, items, weapons, artifacts, stickers, modules, gems=(), stones=(), *rest):
         """The player dismantles what he has marked in the inventory. Weapons and artifacts come as [bag, uid]. The
         answer closes the dialog; the screen of the weapon mods only takes note of it when it names nothing else."""
         equips = [uid for _, uid in [*weapons, *artifacts]]
-        self.rewards.break_down([*equips, *modules])
+        self.rewards.break_down([*equips, *(modules or ()), *(gems or ()), *(stones or ())])
         self.entity_call("Backpack.VerifyBreakDownMultiItem", True, {"items": [], "equips": equips}, eid=self.avatar_id)
 
     def cs_Backpack__PutOn(self, eid, uid, role, *rest):
