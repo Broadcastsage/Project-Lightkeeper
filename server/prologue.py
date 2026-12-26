@@ -755,7 +755,7 @@ class Prologue:
         for child, name in children.items():
             self.create_in_space("CompositeMonster", {**looks(name), "parent": eid.decode()}, position, child)
             self.parts[child] = eid, name
-        self.shields.add(eid, more)
+        self.shields.add(eid, prefab_id, hp, more)
         self.monsters[eid] = self.full[eid] = hp
         self.places[eid] = position
         return eid
@@ -853,7 +853,7 @@ class Prologue:
             amount = self.prey.taken(monster, enemy, amount, weak, how)
             amount = self.bulwark.taken(enemy, amount)
             if hit:  # without one it is something that kills him in any case
-                amount, shown = self.shields.catch(monster, amount, how)
+                amount, shown = self.shields.catch(monster, amount, how, hit)
             whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
             amount += shown.get(shields.KEY_BURST, 0.0)
             self.strikes.dealt(enemy, min(hp, amount))
@@ -867,7 +867,8 @@ class Prologue:
                 KEY_ELEMENT_TYPE: 0, KEY_IS_KILLED: hp <= 0}
         burst = shown.pop(shields.KEY_BURST, 0.0)
         hints = [[monster.decode(), {**info, **shown}, whole]] + [[monster.decode(), {**info, **shown, shields.KEY_BURST: True}, burst]] * bool(burst)
-        self.entity_call("Behavior.ShowDamageHintList", hints, eid=self.avatar_id)
+        if whole:
+            self.entity_call("Behavior.ShowDamageHintList", hints, eid=self.avatar_id)
         if monster in self.fight[:1] and self.to_come and hp < self.to_come[0][0] * self.full[monster]:
             _, others, *place = self.to_come.pop(0)
             self.reinforce(others)

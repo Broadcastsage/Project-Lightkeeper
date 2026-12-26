@@ -1,8 +1,11 @@
-"""The elemental shields of the enemies (docs/shields.md): in many activities elites have a shield of an element. The same element breaks it fast, and
+"""The shields of the enemies (docs/shields.md).
+
+Elemental shields: in many activities elites have a shield of an element. The same element breaks it fast, and
 then it bursts and hurts its owner; everything else does half. It is all from a recording of The Pit but for what is marked as ours.
 
 Tables of the client: ActivityRuleData (challengeInfoNew: which elements an activity has), GameChallengeInfoData (what these names stand for) and
 DamageHPShieldData (what a hit costs, by CombatUtils.CalcDamageRateForHPShield, which the live server shared with the client)."""
+import math
 import random
 import re
 import time
@@ -11,6 +14,7 @@ import combat
 import cordon
 import gifts
 import strikes
+import weaponry
 
 RANKS = {"Elite": 0.4, "Head": 0.182}  # MonsterPrefab.rank of who has a shield, and which share of the health it is
 NAMES = {"arc": 1, "solar": 2, "void": 3}  # UConst.ElementType, for shieldType
@@ -26,16 +30,46 @@ KEY_ELEMENT, KEY_SHIELD, KEY_ON_SHIELD, KEY_BURST = 87, 89, 90, 91  # USkillLite
 KEY_CAUGHT = "caught"  # between us and Session.damage: what the shield has taken
 
 
+# Shinkas: nothing hurts them until their shield is broken, and only weapons can do that. The game's texts say so, and which weapon is best for which
+RAPID, SPREAD, PIERCING, IMPACT = 1, 2, 3, 4  # MonsterPrefab.shinkaShieldType (UConst.ShinkaShieldTypeEnum)
+SIZE = {RAPID: "ROFShield", SPREAD: "AOEShield", PIERCING: "PENShield", IMPACT: "IMPShield"}  # MonsterDifficultyConfigData: how much
+ROLE = {RAPID: 1, SPREAD: 2, PIERCING: 3, IMPACT: 5}  # GunTypeData.weaponRole of these weapons
+ON, BROKEN = 1, 2  # UConst.MonsterWeakSpotState
+RESTS = 10.0  # SHINKA_SHIELD_CD_TM: seconds until a broken one is back
+ALONE = 3  # it is for a fireteam of three: a hit of one player counts three times; ours
+# The rest is ours
+BEST, WORSE = 3.0, 1.0  # so much counts the damage of the right weapon, and of any other one, for the shields that go by damage
+SHOTS = {True: 0.75, False: 0.25}  # piercing: what a hit on the spot takes, with the right weapon or another one
+NEAR, FAR_SHARE = 8.0, 0.25  # impact: metres, and what a hit from farther away counts
+LOST = {RAPID: 2.5}  # seconds without a hit until it grows again; QUIET for the others
+STUNNED = 5.0  # seconds
+REACHED = 3  # drones that a shot of a spread weapon at the Shinka itself reaches
+DAZED, AWAKE = 269, 270  # State.HandleFromRPC: it does not know where it is ("Lost"); from the recording, where a grenade did that
+
+
 class Shield:
     def __init__(self, element, full):
         self.element, self.full, self.now, self.hit = element, full, full, 0.0
+
+
+class Shinka:
+    """The shield of one of them, and its spots: name (MonsterWeakSpotData) -> what is left of it."""
+    def __init__(self, prefab_id, health):
+        prefab = combat.table("BasePrefab/MonsterPrefab")[prefab_id]
+        rows = combat.table("MonsterDifficultyConfigData").get(prefab.get("DifficultyTemplate"), {})
+        self.kind = prefab["shinkaShieldType"]
+        size = next(iter(rows.values()), {}).get(SIZE[self.kind], 1.0)
+        self.part = size * health if self.kind in (SPREAD, IMPACT) else size
+        self.spots = {name: self.part for name, spot in combat.weak_spots(prefab_id).items() if spot.get("group") in ("ROF", "PEN", "AOE")}
+        self.full = self.now = self.part * (len(self.spots) if self.kind == SPREAD else 1)
+        self.hit, self.broken = 0.0, 0.0
 
 
 class Shields:
     """Those of the enemies of a session."""
     def __init__(self, session):
         self.session = session
-        self.on, self.next = {}, 0.0  # enemy -> its Shield; when they grow again
+        self.on, self.shinkas, self.next = {}, {}, 0.0  # enemy -> its Shield, or Shinka; when they grow again
         self.last, self.which = -WAVE, 0  # when an enemy with a shield came last, and which of the two elements it has
 
     def elements(self):
@@ -51,6 +85,9 @@ class Shields:
     def props(self, prefab_id, health):
         """What an enemy has that comes now, if it has a shield."""
         prefab = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {})
+        if prefab.get("shinkaShieldType"):
+            full = Shinka(prefab_id, health).full
+            return {"shield": full, "maxshield": full, "finalValue": {"maxHP": health, "maxShield": full}}
         share = RANKS.get(prefab.get("Property", {}).get("rank"))
         if not (share and prefab.get("shieldModifierAvaliable") and prefab.get("shieldEffects") and (found := self.elements())):
             return {}
@@ -62,17 +99,22 @@ class Shields:
         return {"shieldType": found[self.which % len(found)], "shieldTag": TAGS[self.which % len(found)], "shield": full, "maxshield": full,
                 "finalValue": {"maxHP": health, "maxShield": full}}
 
-    def add(self, eid, props):
+    def add(self, eid, prefab_id, health, props):
         """The enemy is there."""
-        if "maxshield" in props:
+        if combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("shinkaShieldType"):
+            self.shinkas[eid] = Shinka(prefab_id, health)
+        elif "shieldType" in props:
             self.on[eid] = Shield(props["shieldType"], props["maxshield"])
 
     def remove(self, eid):
         self.on.pop(eid, None)
+        self.shinkas.pop(eid, None)
 
-    def catch(self, eid, amount, how):
+    def catch(self, eid, amount, how, hit):
         """A hit of the player costs the shield something first: what is left for the health, and what the client shows about it (or nothing).
         how: the id of the weapon, or the number of the skill."""
+        if eid in self.shinkas:
+            return self.chip(eid, self.shinkas[eid], amount, how, hit)
         shield = self.on.get(eid)
         if not shield:
             return amount, {}
@@ -92,11 +134,77 @@ class Shields:
                     shown[KEY_BURST] = BURST * shield.full
         return left, {**shown, KEY_CAUGHT: caught}
 
+    # ---- Shinkas ----
+    def chip(self, eid, shield, amount, how, hit):
+        """The same for a Shinka. Until its shield is broken nothing reaches the health."""
+        if shield.now <= 0:
+            return amount, {}
+        if not isinstance(how, str):
+            return 0.0, {}
+        best, part = weaponry.role({"weaponID": how}) == ROLE[shield.kind], hit.get(combat.KEY_HIT_PART)
+        known = combat.table("MonsterWeakSpotData")
+        spot = next((name for name in shield.spots if part == name or part in known[name].get("activeBoneList", ())), None)
+        harm = amount * (BEST if best else WORSE)
+        if shield.kind == RAPID:
+            harm = ALONE
+        elif shield.kind == PIERCING:
+            harm = SHOTS[best] if spot else 0.0
+        elif shield.kind == IMPACT:
+            place = hit.get(combat.KEY_HIT_POS) or self.session.position
+            harm *= 1.0 if math.dist(place, self.session.position) < NEAR else FAR_SHARE
+        else:
+            left = [name for name in shield.spots if shield.spots[name] > 0]
+            reached = [spot] if spot in left else random.sample(left, min(len(left), REACHED)) if best and not spot else []
+            for name in reached:
+                shield.spots[name] = max(0.0, shield.spots[name] - harm)
+                if not shield.spots[name]:
+                    self.session.set_attr(eid, ["WeakSpot_weakSpotData", name, "state"], BROKEN)
+            harm = shield.now - sum(shield.spots.values())
+        if harm <= 0:
+            return 0.0, {}
+        shield.now, shield.hit = max(0.0, shield.now - harm), time.monotonic()
+        self.session.set_props(eid, {"shield": shield.now})
+        if shield.now <= 0:
+            self.burst(eid, shield)
+        return 0.0, {KEY_ON_SHIELD: True, KEY_CAUGHT: amount}
+
+    def burst(self, eid, shield):
+        """It is broken: the Shinka cannot do anything for a moment, and everything hurts it."""
+        shield.broken = time.monotonic()
+        if shield.kind in (RAPID, PIERCING):
+            for name in shield.spots:
+                self.session.set_attr(eid, ["WeakSpot_weakSpotData", name, "state"], BROKEN)
+        if enemy := self.session.enemies.find(eid):
+            enemy.dazed = shield.broken + STUNNED
+            self.session.enemies.stop(enemy, True)
+        self.session.entity_call("State.HandleFromRPC", DAZED, {}, eid=eid)
+
+    def mend(self, eid, shield, now):
+        """The shield of a Shinka comes back."""
+        enemy = self.session.enemies.find(eid)
+        if enemy and enemy.dazed and now > enemy.dazed:
+            enemy.dazed = 0.0
+            self.session.entity_call("State.HandleFromRPC", AWAKE, {}, eid=eid)
+        if shield.now <= 0:
+            if now < shield.broken + RESTS or self.session.monsters.get(eid, 0) <= 0:
+                return
+            shield.now = shield.full
+            for name in shield.spots:
+                shield.spots[name] = shield.part
+                self.session.set_attr(eid, ["WeakSpot_weakSpotData", name, "state"], ON)
+        elif shield.now < shield.full and shield.kind != SPREAD and now - shield.hit > LOST.get(shield.kind, QUIET):
+            shield.now = min(shield.full, shield.now + shield.full * STEP / FILLS)
+        else:
+            return
+        self.session.set_props(eid, {"shield": shield.now})
+
     def tick(self, now):
         """Shields grow again."""
         if now < self.next:
             return
         self.next = now + STEP
+        for eid, shield in list(self.shinkas.items()):
+            self.mend(eid, shield, now)
         for eid, shield in self.on.items():
             quiet = now - shield.hit - QUIET
             if shield.now < shield.full and quiet > (0.0 if shield.now else EMPTY):
