@@ -179,6 +179,7 @@ def leap(place, start, edge, seconds):
 #   panel   a small window that explains something: (after how many seconds, GuideScreenHalfUI key)
 #   tip     a box in the world that explains something: (after how many seconds, GuideTipMessage key, place)
 #   says    what one hears: (after how many seconds, DialogData key without VOICE)
+#   shout   the same, but nobody else goes on speaking then
 #   ends    what one hears when the last enemy of a `fight` is dead (DialogData key without VOICE)
 # The places are those of the client's own level script of this mission (`Resurrection`, see docs/prologue.md); the
 # client's copy names the groups and their order, but not how many enemies each has: that is from a recording, and close to
@@ -251,7 +252,7 @@ STORY = [
     {"fight": "Help the Haven Militia to repel the Fallen combatants.", "back": ((-518.5, 97.6, 700.7), -0.531), "doors": {BEHIND: False}, "says": [(0.5, "82"), (12, "82_2")], "ends": "89", "enemies": [
         (DREG, (-531.8, 101.2, 724.1), 149), (DREG, (-537.6, 100.7, 721.4), 108), *some(4, SHANK, (-538.2, 102.0, 726.0), 136),
         (ELITE, (-535.8, 100.4, 722.3), 143)]},
-    {"fight": "Defeat the Fallen Walker.", "victory": 13, "rest": 6.5, "tip": (11.5, LEGS, (-550.8, 104.0, 742.2)), "enemies": [(WALKER, (-550.8, 102.6, 742.2), 140)], "doors": {SQUARE: True}, "says": [(8.5, "90")], "help": [
+    {"fight": "Defeat the Fallen Walker.", "victory": 13, "rest": 6.5, "tip": (11.5, LEGS, (-550.8, 104.0, 742.2)), "enemies": [(WALKER, (-550.8, 102.6, 742.2), 140)], "doors": {SQUARE: True}, "shout": (8.5, "90"), "help": [
         (0.66, [*some(3, SHANK, (-549.3, 103.0, 726.4), 88), *some(3, SHANK, (-534.6, 104.6, 737.1), 157),
                *some(2, WRETCH, (-557.2, 102.5, 732.7), 108), *some(2, WRETCH, (-543.6, 102.7, 747.1), 177)]),
         (0.33, [(ELITE, (-553.3, 102.3, 725.3), 172), (ELITE, (-537.1, 102.7, 739.6), 172),
@@ -430,6 +431,8 @@ class Prologue:
             self.hush()
         for wait, line in step.get("says", []):
             self.later(wait or 0.1, self.step, functools.partial(self.say, VOICE + line))
+        if "shout" in step:
+            self.later(step["shout"][0], self.step, functools.partial(self.shout, step["shout"][1]))
         if "flight" in step:
             for wait, *flight in FLIGHTS:
                 self.later(wait, self.step, functools.partial(self.fly, *flight))
@@ -470,6 +473,12 @@ class Prologue:
             self.set_attr(self.avatar_id, ["Dialog_dialogData", line], {"id": line, "fromType": 0, "entityID": ""})
             if line != self.talking():  # if the client never says so
                 asyncio.get_running_loop().call_later(LONGEST, self.said, line)
+
+    def shout(self, line):
+        """Somebody says something that is more important than what the others are saying."""
+        self.lines = []
+        self.hush()
+        self.say(VOICE + line)
 
     def said(self, line):
         """The client has finished with it."""
@@ -1177,10 +1186,12 @@ class Prologue:
             if enemy and enemy.bursts:
                 self.combat.burst(enemy)
             else:
+                if enemy and enemy.walker:
+                    enemy.walker.dies()
                 # DieActionInfoKey: without type, dir, zone and elementType DeadState.NormalDead fails
                 self.entity_call("State.Handle", STATE_DIE, {"fromEntityID": self.avatar_id.decode(), "type": 0, "dir": 0,
                                                              "zone": "", "elementType": 0}, eid=monster)
-                asyncio.get_running_loop().call_later(6, self.remove_entity, monster)
+                asyncio.get_running_loop().call_later(walker.LIES if enemy and enemy.walker else 6, self.remove_entity, monster)
                 self.beaten(monster)
         if enemy:
             self.nine.gifts.struck(monster, amount, weak, how)
@@ -1194,7 +1205,7 @@ class Prologue:
         left = self.fight + (self.helpers if self.beginner else [])  # those that came to help the Walker have to die, too
         if "fight" in step and monster in left and not any(self.monsters.get(m, 0) > 0 for m in left):
             if "ends" in step:
-                self.say(VOICE + step["ends"])
+                self.shout(step["ends"])
             self.later(step.get("rest", PAUSE), self.step, self.held)
 
     def remove_entity(self, eid):

@@ -24,7 +24,8 @@ DOWN, UP, DOWN_TIME = 209, 210, 9.0  # StateCmdType: into and out of the state S
 BY_SHIP, ARRIVES = 7, 6.0  # UConst.BornInfo.BORN_PERFORMANCE: a skiff brings it and lets it fall; seconds (protectedTime of the level script)
 SETTLES = 3.0  # seconds from there until its first attack; ours
 BAR, NO_BAR = 2, 3  # UConst.MonsterHpUIEnum: its health at the top of the screen, or nowhere
-FRONT = 4.0  # metres from its middle to its core, when it is down; estimated
+FRONT, ABOVE = 4.0, 5.0  # metres from its middle to its core when it is down, and up from there to the hint, which would hide it; estimated
+LIES = 8.5  # seconds until its body is gone (delayDestroyTime of BaseModel, and a little)
 GLOW, HEAD = "e31005", "b_head"  # BaseModel: the red core of a Walker; the bone at which one sees it best
 
 
@@ -82,7 +83,7 @@ class Walker:
             self.session.show_fight(AIM)
             x, y, z = self.enemy.pos
             yaw = enemies.direction(self.enemy.pos, self.session.position)
-            self.session.show_tip(prologue.CORE, (x + FRONT * math.sin(yaw), y + 1.5, z + FRONT * math.cos(yaw)))
+            self.session.show_tip(prologue.CORE, (x + FRONT * math.sin(yaw), y + ABOVE, z + FRONT * math.cos(yaw)))
         self.session.hush()  # that is more important than what they are saying
         self.session.lines = []
         for line in AGAIN[self.falls % 2] if self.falls else FIRST:
@@ -98,6 +99,11 @@ class Walker:
         if self.legs and CORE in self.spots:
             self.show(CORE, SHUT)
         self.enemy.shoots = time.monotonic() + 2.0
+
+    def dies(self):
+        """It must not be in the state Stun any more: that would keep it standing there."""
+        if time.monotonic() < self.until:
+            self.session.entity_call("State.HandleFromRPC", UP, {}, eid=self.enemy.eid)
 
     def busy(self, now):
         """It is down, and neither turns nor shoots. Asked between its attacks."""
