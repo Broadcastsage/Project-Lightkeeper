@@ -6,6 +6,7 @@ the part of GateSession that runs it. The places of the enemies are ours (the cl
 on the way that a player has walked over.
 """
 import asyncio
+import base64
 import collections
 import functools
 import json
@@ -252,6 +253,7 @@ class Prologue:
 
     def prologue_init(self):
         self.monsters = {}  # enemies: entity id -> hp
+        self.parts = {}  # the turrets of a tank and the like: entity id -> (that of the enemy, prefab)
         self.full = {}  # and at the beginning
         self.places = {}  # where each one stands (they do not walk)
         self.grenades = set()  # the numbers of those in the air
@@ -733,18 +735,32 @@ class Prologue:
     # ---- combat ----
     def create_monster(self, prefab_id, position, yaw=0.0, hp=100.0, camp=CAMP_FALLEN, **more):
         """An enemy (MonsterPrefab). Its weapons have to be listed, or the client reports an error. It stays
-        hidden until its state (State.SyncStateData) has Alive. more: other properties"""
-        prefab = table("BasePrefab/MonsterPrefab")[prefab_id]
-        weapons = {w: {"weaponID": w, "isShow": True, "attachBone": "", "exoticResonance": {}} for w in prefab.get("weaponIDList", [])}
-        eid = self.create_in_space("Monster", dict(prefab["Property"], prefabID=prefab_id, hp=hp, maxhp=hp, level=self.combat.level, camp=camp,
-                                                   rotation=[0.0, yaw, 0.0], Weapon_weapons=weapons,
-                                                   finalValue={"maxHP": hp},  # for its health bar
-                                                   combatSceneId=self.combat.scene, WeakSpot_weakSpotData={
-                                                       name: {"weakSpotName": name, "state": spot["initialState"]}
-                                                       for name, spot in combat.weak_spots(prefab_id).items()}, **more), position)
+        hidden until its state (State.SyncStateData) has Alive. more: other properties. A tank has turrets
+        (MonsterMultiEntityData), which are entities of their own: the client puts them on it."""
+        known = table("BasePrefab/MonsterPrefab")
+
+        def looks(name):
+            prefab = known[name]
+            weapons = {w: {"weaponID": w, "isShow": True, "attachBone": "", "exoticResonance": {}} for w in prefab.get("weaponIDList", [])}
+            return dict(prefab["Property"], prefabID=name, hp=hp, maxhp=hp, level=self.combat.level, camp=camp, rotation=[0.0, yaw, 0.0],
+                        Weapon_weapons=weapons, finalValue={"maxHP": hp},  # for its health bar
+                        combatSceneId=self.combat.scene, WeakSpot_weakSpotData={
+                            name: {"weakSpotName": name, "state": spot["initialState"]} for name, spot in combat.weak_spots(name).items()}, **more)
+
+        names = table("MonsterMultiEntityData").get(prefab_id, {}).get("Children_PrefabID", ())
+        children = {base64.b64encode(gate.object_id()): name for name in names if name in known}
+        eid = self.create_in_space("CompositeMonster" if children else "Monster", {
+            **looks(prefab_id), **({"children": [child.decode() for child in children]} if children else {})}, position)
+        for child, name in children.items():
+            self.create_in_space("CompositeMonster", {**looks(name), "parent": eid.decode()}, position, child)
+            self.parts[child] = eid, name
         self.monsters[eid] = self.full[eid] = hp
         self.places[eid] = position
         return eid
+
+    def parts_of(self, eid):
+        """The turrets of an enemy: {entity id: prefab}"""
+        return {part: name for part, (whole, name) in self.parts.items() if whole == eid}
 
     def monster_state(self, eid, who):
         active, data, waiting = self.enemies.states(who)
@@ -824,6 +840,7 @@ class Prologue:
 
     def damage(self, monster, hit, amount, weak=False, how=None):
         """how: the id of the weapon, or the number of the skill."""
+        monster = self.parts.get(monster, (monster,))[0]
         hp, enemy = self.monsters.get(monster, 0), self.enemies.find(monster)
         if hp <= 0 or enemy and enemy.immune or self.guarded(monster):
             return
@@ -865,8 +882,9 @@ class Prologue:
                 self.combat.burst(enemy)
             else:
                 # DieActionInfoKey: without type, dir, zone and elementType DeadState.NormalDead fails
-                self.entity_call("State.Handle", STATE_DIE, {"fromEntityID": self.avatar_id.decode(), "type": 0, "dir": 0,
-                                                             "zone": "", "elementType": 0}, eid=monster)
+                for one in (*self.parts_of(monster), monster):
+                    self.entity_call("State.Handle", STATE_DIE, {"fromEntityID": self.avatar_id.decode(), "type": 0, "dir": 0,
+                                                                 "zone": "", "elementType": 0}, eid=one)
                 asyncio.get_running_loop().call_later(6, self.remove_entity, monster)
                 self.beaten(monster)
         if enemy:
@@ -881,6 +899,9 @@ class Prologue:
 
     def remove_entity(self, eid):
         """An entity of the place leaves it."""
+        for part in self.parts_of(eid):
+            del self.parts[part]
+            self.remove_entity(part)
         guid = self.guids.pop(eid, None)
         self.in_space.pop(eid, None)
         self.monsters.pop(eid, None)
