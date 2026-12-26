@@ -202,7 +202,36 @@ a fight yet.
 `WeaponCatalyst_weaponCatalyst` is `{weapon: {group: its last node}}`, and the page waits for `OnCatalystNodeUnlock(weapon, group)`.
 
 **Not there yet:** what most catalysts do in a fight. Only the seven that just make some hits stronger do. How one gets a catalyst (the wish list, the kills that
-its task counts) is missing, too: they come only from rewards that have them.
+its task counts) is missing, too: they come from Synthesis and from rewards that have them.
+
+## Synthesis
+
+`server/synthesis.py`, the second tab of the inventory: engrams, catalysts, Enchantment Stones, gems and a few exotic weapons out of materials. A recording
+(Season 7) has one: `ItemCompose.ComposeItemNew(recipe, item, how many, {material: how many}, False)`, then the counts, `BagItemChanged` and `OnReceiveItems` with
+`ComposeItem`.
+
+| Table | What it says |
+|---|---|
+| `ItemComposeData` | the materials (`cost1` to `cost4`, `costNum1` to `costNum4`, `costCurrency`), the gear level (`equipLv`), the condition (`unlockCond`), and how often: `limitNum` in a week, a month or ever (`countType`) |
+| `ComposeMaterialData` | for some, the price of the nth one; it starts again after `resetType` |
+
+The client counts for itself with `Item_lifeComposeRecord` (always), `Item_weekComposeRecord` and `Item_monthComposeRecord` (the limits), and
+`Item_weekComposeRTRecord` and so on (the prices).
+
+## Engrams
+
+Those for weapons and artifacts have a bag of their own, with the gear level in the name: `Backpack_bagCrystal.grids["5030602_110"] = 1`, and a reward says it
+once more (`OnReceiveItems`: `1002: {5030602: {110: 1}}`). `Item.UseItem(engram, how many, {"equipLvInfo": {engram: {level: how many}}, "index": {key in RewardDrop: how
+many}})` opens them; `index` only where the player chooses:
+
+* `equipLvCrystalRandom`: one of the list (`clsParam.dropId`, `RewardDrop`) by its weight. "Has a higher chance of granting an unacquired weapon": we double the
+  weight then, which is our guess.
+* `equipLvCrystalChoose`: the one he likes.
+* `equipLvCrystalDecode`: at Bazinet's in Haven ("Decrypt Engrams"), one that he has had before. The page shows it by `Equip.acquiredEquipItems` and its button by
+  `Item.itemHasReceived`, two sets of bits that we send one by one after the login.
+
+What he has looked at loses its orange dot: `Backpack.itemRedDotState`, a set of bits, and for engrams the list `Backpack_equipLvRedDotItemList` (2061110 is level 110 of
+`bitSetIndex` 2061).
 
 ## Conditions
 

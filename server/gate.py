@@ -76,6 +76,7 @@ import shops
 import shields
 import sparrow
 import strikes
+import synthesis
 import trove
 import weaponry
 
@@ -290,7 +291,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
-                  enchant.Handlers, resonance.Handlers, catalysts.Handlers):
+                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -334,7 +335,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
         self.enchant, self.resonance = enchant.Enchant(self), resonance.Resonance(self)
-        self.catalysts = catalysts.Catalysts(self)
+        self.catalysts, self.synthesis = catalysts.Catalysts(self), synthesis.Synthesis(self)
         self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
         self.shields, self.mutated = shields.Shields(self), mutated.Mutated(self)
@@ -660,7 +661,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
                              **self.duels.props(), **self.mutated.login(),
                              **self.artifacts.login(), **self.sparrow.props(props), **self.research.props(), **self.emanare.props(),
-                             **self.enchant.props(), **self.resonance.props(), **self.catalysts.props())
+                             **self.enchant.props(), **self.resonance.props(), **self.catalysts.props(), **self.synthesis.props())
                 props.update(self.season.props())  # after all that its quests can ask for
                 props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
                               "Gameplay_highRewardDict": self.highs.all(),
@@ -851,6 +852,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.haven.arrive()
         self.fishing.arrive()
         self.conditions.arrive()
+        self.rewards.arrive()
         self.quests.arrive()
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):
@@ -983,6 +985,14 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_Backpack__CheckNewEquip(self, eid, uid, *rest):
         self.rewards.seen(uid)
+
+    def cs_Backpack__ChangeItemRedDotState(self, eid, item, *rest):
+        self.rewards.look(item)
+
+    cs_Dress__ChangeDressRedDotState = cs_Backpack__ChangeItemRedDotState
+
+    def cs_Backpack__ChangeEquipLvItemRedDotState(self, eid, item, level, *rest):
+        self.rewards.look(item, level)
 
     def cs_ShopVendor__OnBuy(self, eid, shop, goods, times, *rest):
         self.shops.buy(shop, goods, times)

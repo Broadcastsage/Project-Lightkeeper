@@ -47,11 +47,16 @@ RECORDS = {WEAPON: ("weapons", "Backpack_weaponData", "bagWeapon", 2),
            GEM: ("gems", "Backpack_gemData", "bagGem", 9),  # of Emanare
            STONE: ("stones", "ReliquaryEnchantment_enchantEssenceBag", "bagEnchant", None)}  # of Relic Enchantment; shown like any other item
 BAG_OTHER = 1  # UConst.SendItemType of everything else
+# Engrams for weapons and artifacts of a certain gear level. In their bag they are called item_level (as in a recording), and LEVELS tells the
+# client which levels came
+ENGRAM, LEVELS = 90, 1002
 BEFORE_SEASON = 8  # the highest reward level before those of the season
 ENERGY = "Energy_Reward_"  # and what an activity costs (cost): XP and Glimmer that it gives on top (ConstData.FOCUS__EXTRA_REWARD)
 # What the screen at the end of a run lists (Dungeon_rewardInfo): the names of its two parts as in a recording, and of what is in them
 RUN, COST = "Strike_Normal", "Focus_reward"
 LISTS = {BAG_OTHER: "itemDict", 2: "equipData", 3: "artifactData", 7: "moduleData"}
+# The classes of the engrams from which one takes what one likes: in the inventory, and at Bazinet's in Haven, only weapons that one has had
+CHOICE, DECRYPTION = "equipLvCrystalChoose", "equipLvCrystalDecode"
 CRYSTAL = "talentItem"  # the class of the Light Crystals; the Talent Tree looks for them in a property of its own
 # What the player has once: the class of the item, and the property that says since when (as in a recording)
 WARDROBE = {"dressGhost": "Dress_ghostBag", "dressVehicle": "Dress_vehicleBag", "dressRelic": "Dress_reliquarySkinBag",
@@ -167,10 +172,22 @@ def unpacked(things, rank):
         if "reward" in inside:
             for _ in range(number):
                 found += unpacked(roll(inside["reward"], rank), rank)
+        elif "dropId" in inside:
+            found += decrypted(item, gear, number)
         elif "itemDict" in inside:
             found += collections.Counter({(int(i), None): n * number for i, n in inside["itemDict"].items()})
         else:
             found[item, gear] += number
+    return found
+
+
+def decrypted(item, gear, number, chosen={}, had=()):
+    """What so many engrams hold: {(item, gear level): how many}. chosen: {key in RewardDrop: how many}, where the player has the choice.
+    "Has a higher chance of granting an unacquired weapon": twice the chance, if he has not had it (had), is our guess."""
+    picks, found = entry("RewardDrop", (entry("ItemData", item).get("clsParam") or {}).get("dropId")), collections.Counter()
+    likely = [dict(pick, weight=pick["weight"] * (1 if pick["itemID"] in had else 2)) for pick in picks.values()]
+    for pick, times in [(picks[key], times) for key, times in chosen.items()] or [(weighted(likely), 1) for _ in range(number)]:
+        found[pick["itemID"], gear] += pick["item_count"] * times
     return found
 
 
@@ -287,7 +304,7 @@ def fits(item):
     """Whether there is a place for this item (Rewards.give)."""
     cls, bag, _ = items().get(item, (None, None, 0))
     return bool(cls in (*WALLET, *WARDROBE, *DUEL, *archive.CLASSES, ORNAMENT, TEAM_XP, TRAINING, SEASON_XP, PASS_XP, ROD, DUEL_XP) or bag in BAGS or
-                bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
+                bag == ENGRAM or bag in RECORDS or entry("ItemData", item).get("weaponItemID"))
 
 
 def numbers(d):
@@ -306,6 +323,7 @@ class Rewards:
         self.bags = {}  # what the client knows to be in them: {name: {item or uid: how many}}
         self.moved = collections.defaultdict(list)  # what came or went since we last said so: {bag: [item or uid]}
         self.ground = {}  # what lies there: uid -> item
+        self.archived = set()  # the weapons that the client knows he has had
         self.run = {}  # what he has got where he is, for the screen at the end: Dungeon_rewardInfo
         self.first = set()  # the weapons that the characters began with; those that are lost are noted in avatar["gone"]
 
@@ -343,6 +361,7 @@ class Rewards:
                 wallet[item] = number
             elif bag in BAGS:
                 bags[BAGS[bag]][item] = number
+        bags["bagCrystal"] = dict(avatar.get("engrams", {}))
         props = {"Currency_currencyData": wallet, "Backpack_latestItems": avatar.get("latestItems", []),
                  "TeamLevel_level": avatar.get("teamLevel", 1), "TeamLevel_exp": avatar.get("teamExp", 0),
                  "TeamLevel_openLevel": max(team_levels(), default=1), "Reward_rewardLevel": self.rank}
@@ -444,6 +463,13 @@ class Rewards:
                 elif cls in archive.CLASSES:
                     session.archive.receive(item, number)
                     shown[BAG_OTHER][item] += number
+                elif bag == ENGRAM:
+                    level = gear or self.gear()
+                    self.engrams(item, level, number)
+                    self.latest(item)
+                    shown[BAG_OTHER][item] += number
+                    levels = shown.setdefault(LEVELS, {}).setdefault(item, {})
+                    levels[level] = levels.get(level, 0) + number
                 elif cls in WALLET or bag in BAGS:
                     shown[BAG_OTHER][item] += self.add(cls, bag, item, number, most)
                 elif cls in WARDROBE or cls in DUEL or cls == ORNAMENT:
@@ -500,6 +526,18 @@ class Rewards:
             self.latest(item)
         return owned.get(str(item), 0) - had
 
+    def engrams(self, item, level, number):
+        """So many more engrams, or fewer. False if he does not have them."""
+        owned, name = self.session.avatar.setdefault("engrams", {}), f"{item}_{level}"
+        left = owned.get(name, 0) + number
+        if left < 0:
+            return False
+        owned[name] = left
+        self.put(ENGRAM, "bagCrystal", name, left or None, item)
+        if not left:
+            del owned[name]
+        return True
+
     def pay(self, item, number):
         """The player gives so many of something away. False if he does not have them."""
         cls, bag, _ = items().get(item, (None, None, 0))
@@ -537,6 +575,8 @@ class Rewards:
     def use(self, item, number, how):
         """The player opens chests or bundles in the inventory. how: what he takes, where he has the choice ({"index":
         {key in RewardDetail: how many}})."""
+        if "equipLvInfo" in how:
+            return self.decrypt(item, number, how)
         reward, chosen = (entry("ItemData", item).get("clsParam") or {}).get("reward"), how.get("index", {})
         drops, found = entry("RewardDetail", reward), collections.Counter()
         if number < 1 or not drops or chosen and not (sum(chosen.values()) == number and {str(i) for i in chosen} <= {*drops}):
@@ -551,6 +591,23 @@ class Rewards:
             found += roll(reward, self.rank)
         self.session.entity_call("Item.OnUseItem", {item: number}, True, eid=self.session.avatar_id)
         self.give(OpenChooseBoxItem=found)
+
+    def decrypt(self, item, number, how):
+        """He opens engrams of one level: {"equipLvInfo": {item: {level: how many}}, "index": {key in RewardDrop: how many}}."""
+        data = entry("ItemData", item)
+        cls = items().get(item, [None])[0]
+        choice = cls in (CHOICE, DECRYPTION)
+        chosen = {str(key): times for key, times in (how.get("index") or {}).items()} if choice else {}
+        picks, levels = entry("RewardDrop", (data.get("clsParam") or {}).get("dropId")), (how["equipLvInfo"] or {}).get(item, {})
+        if number < 1 or len(levels) != 1 or not picks or choice and (
+                min(chosen.values(), default=0) < 1 or sum(chosen.values()) != number or not {*chosen} <= {*picks} or
+                cls == DECRYPTION and any(picks[key]["itemID"] not in self.session.avatar.get("acquired", ()) for key in chosen)):
+            self.session.log(f"cannot open {number} x engram {item}: {how}")
+            return
+        level, = levels
+        if self.engrams(item, level, -number):
+            self.session.entity_call("Item.OnUseItem", {item: number}, True, eid=self.session.avatar_id)
+            self.give(OpenChooseBoxItem=decrypted(item, level, number, chosen, self.session.avatar.get("acquired", ())))
 
     def gear(self):
         """The gear level of something new: the highest one that fits the team level."""
@@ -568,17 +625,54 @@ class Rewards:
             record["perkList"] = perks
         if bag == MOD:
             record["refining"] = self.session.weaponry.levels.get(str(record["id"]), 1)
-        record["uid"] = uid = gate.object_id().hex()
+        # The inventory reads off the uid of an Enchantment Stone what it is (BagMainUI.CreateEnchantItemData)
+        record["uid"] = uid = (f"{item}_" if bag == STONE else "") + gate.object_id().hex()
         self.session.avatar.setdefault(saved, {})[uid] = record
         if bag == WEAPON:
             self.session.weapons[uid] = record
+            self.acquired(item)
         self.session.set_attr(self.session.avatar_id, [name, uid], record)
         self.put(bag, grids, uid, 1)
         self.latest(uid)
         return uid
 
-    def put(self, bag, name, thing, number):
-        """So many of it are in that bag now; None: it is gone."""
+    def acquired(self, item):
+        """He has had this weapon: the archive shows it, and Bazinet can decrypt it. The client has a set of bits for each."""
+        known = self.session.avatar.setdefault("acquired", [])
+        if item not in known:
+            known.append(item)
+        if item not in self.archived and "bitSetIndex" in entry("ItemData", item):
+            self.archived.add(item)
+            for name in "Equip.acquiredEquipItems", "Item.itemHasReceived":
+                component, bits = name.split(".")
+                self.session.entity_call(component + ".BitsetAutoSyncFunc", bits, entry("ItemData", item)["bitSetIndex"], True,
+                                         eid=self.session.avatar_id)
+
+    def look(self, item, level=None):
+        """He has looked at something in the inventory, so that it is not new any more: a set of bits, and for engrams a list."""
+        number, looked = entry("ItemData", item).get("bitSetIndex"), self.session.avatar.setdefault("looked", [])
+        mark = number * 1000 + level if number and level else number
+        if mark is not None and mark not in looked:
+            looked.append(mark)
+            gate.DB.save()
+            self.looked(mark)
+
+    def looked(self, mark):
+        if mark >= 1000000:  # as in a recording: 2061110 is level 110 of number 2061
+            self.session.list_append(self.session.avatar_id, "Backpack_equipLvRedDotItemList", mark)
+        else:
+            self.session.entity_call("Backpack.BitsetAutoSyncFunc", "itemRedDotState", mark, True, eid=self.session.avatar_id)
+
+    def arrive(self):
+        """The player stands in a new place. After the login the client knows of no weapon that he has had, and nothing that he has looked at."""
+        if not self.archived:
+            for mark in self.session.avatar.get("looked", []):
+                self.looked(mark)
+            for item in [*self.session.avatar.get("acquired", []), *(item_of("weapons", w) for w in self.session.weapons.values())]:
+                self.acquired(item)
+
+    def put(self, bag, name, thing, number, item=None):
+        """So many of it are in that bag now; None: it is gone. item: what it is, if the bag has another name for it."""
         grids = self.bags[name]
         if number is None:
             grids.pop(thing, None)
@@ -588,7 +682,7 @@ class Rewards:
         self.session.set_attr(self.session.avatar_id, ["Backpack_" + name, "usedCapacity"], len(grids))
         if items().get(thing, [None])[0] == CRYSTAL:
             self.session.set_attr(self.session.avatar_id, ["Reliquary_specialityItemDict", entry("ItemData", thing)["clsParam"]["roleID"]], number or 0)
-        self.moved[bag].append(thing)
+        self.moved[bag].append(item or thing)
 
     def tell(self):
         """The inventory looks at the bags again when we say what has changed in them."""
