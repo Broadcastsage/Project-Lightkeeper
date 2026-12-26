@@ -45,6 +45,7 @@ import commander
 import conditions
 import cordon
 import draws
+import duels
 import enemies
 import fishing
 import football
@@ -280,7 +281,7 @@ def now_ms():
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
-                  archive.Handlers):
+                  archive.Handlers, duels.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -329,6 +330,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.haven = haven.Haven(self)
         self.bounties = bounties.Bounties(self)
         self.fishing = fishing.Fishing(self)
+        self.duels = duels.Duels(self)
         self.sparrow = sparrow.Sparrow(self)
         self.platforms = platforms.Platforms(self)
         self.relics = relics.Relics(self)
@@ -643,6 +645,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             if not mission:
                 self.characters.ready(props)
                 props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
+                             **self.duels.props(),
                              **self.artifacts.login(), **self.sparrow.props(props), **races.EXPEDITION)
                 props.update(self.season.props())  # after all that its quests can ask for
                 props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
@@ -701,6 +704,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.football.leave()
         self.haven.leave()
         self.fishing.leave()
+        self.duels.leave()
         self.sparrow.leave()
         self.platforms.leave()
         for uid in list(self.rewards.ground):
@@ -772,6 +776,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             rotation=[0.0, yaw, 0.0], showWeapon=False, Interact_cfgs=[interact_cfg(*c) for c in choices],
             **npc_moves(None if quest else npc["prefabID"], prefab["Conf"]["loopAnim"])), (x, y, z))
         self.people.add(eid)
+        self.duels.meet(eid, npc, prefab)
         if not quest:
             self.quests.standing[eid] = f"{npc['etsName']}_{npc['entityKey']}"
         return eid
@@ -1664,6 +1669,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.abilities.tick(time.monotonic())
                     s.bounties.tick(time.monotonic())
                     s.fishing.tick(time.monotonic())
+                    s.duels.tick(time.monotonic())
                     s.sparrow.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running
                     s.log(f"enemies: error {type(e).__name__}: {e}")

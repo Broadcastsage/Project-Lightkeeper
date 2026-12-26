@@ -40,6 +40,7 @@ TABLES = {  # what the emulator has them for
                              'GameplayModifierData AbyssTowerData AbyssChallengeEnvData DCRoleTowerData',
     'fishing': 'ClanFishData ClanFishRodData ClanFishBaitData ClanFishSkillData ClanFishLevelData ClanFishProgressData '
                'UnlockConditionData',
+    'Shadowshaper Duels': 'DestinyCardData DestinyCardLevelData DestinyCardNPCDiffData DestinyCardGroupData',
     'the Sparrow and the races': 'VehicleParams DressData SparrowRaceData',
     'upgrades': 'CostData RelicScoreData TalentScoreData TalentUnlockData RolePrimeLevelData RoleFragmentData WeaponStarAcquisitionData '
                 'PerkItemData ItemComposeData PanelJumpLogic',
@@ -94,6 +95,9 @@ tool('The skills of the enemies', 'livetable.py', pid, f'Data.{SKILLS.replace("/
 tool('The level scripts', 'livetable.py', pid, SCRIPT, '--levels', path('levels'))
 
 print()
+if not os.path.exists(table('DestinyCardGroupData')):
+    print('The decks of the characters (DestinyCardGroupData) come when you have looked at one of them: challenge somebody in Haven to a duel, tap\n'
+          'LINEUP, and run this again.')
 for what, group in TABLES.items():
     missing = [name for name in group.split() if not os.path.exists(table(name))]
     print(f'{what}: ' + (f'still missing: {" ".join(missing)}' if missing else 'complete'))
