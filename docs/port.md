@@ -686,6 +686,12 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       he is less than three metres (or a tenth of the distance) higher or lower. Otherwise they need a way that we
       know, or they would walk down from a balcony through the air. Those that fly may do that. Not there yet:
       cover, grenades.
+      Many enemies have no skills in `MonsterPrefab`: the Hive Wizards, the Colossi with the heavy slug thrower, the Goliath Tanks, the
+      Walkers, and many bosses. The live server chose them (`AI.strategy`). The client has them all the same: nearly 900 skills in
+      `MonsterSkillData`, whose names are in the memory of the client (`tools/memre.py PID "MS_[A-Za-z0-9_]+"`), and
+      `CombatantGraphAnimation` has the ones that a model has animations for, in the names of the animations. `SECRET` in `server/combat.py` gives
+      each of these enemies a gun and blows, and some of the bosses of strikes and missions more than their prefab has. Which ones, from how
+      far and how often is ours. The skills that need more from the server (`skillData.workflow`, moving walls, magic fields) are left out.
       The client loads the data of a shot with the first enemy that has it, and that of a blow when an enemy strikes.
       `DRGATE_LEVELS=1` gets it to load all of them, after the level scripts. `tools/livetable.py PID
       "Data.SunshineData.MonsterSkillData.*" --out FOLDER` saves them. A dump lacks some, as the client frees the code of

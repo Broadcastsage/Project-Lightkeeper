@@ -147,8 +147,8 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
 - The strike 300902 is left out: its map was never published (`SpaceData.notPublished`), and the client has no page for it.
 - About 50 of these activities have no page in the client (`ActivityShowInfoData`). No menu leads to them. If the server starts one all the
   same, the client stops at the loading screen.
-- **Everything that makes them special is missing**: what the bosses do, plates, orbs, and the tasks of a raid that need several players.
-  Nobody knows the rules of those from the client alone.
+- **What makes them special is missing**: the phases of the bosses (they fight with skills of theirs, see "Fights" in `port.md`), plates,
+  orbs, and the tasks of a raid that need several players. Nobody knows the rules of those from the client alone.
 
 ## What is open in the menu
 

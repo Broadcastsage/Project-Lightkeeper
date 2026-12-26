@@ -16,6 +16,7 @@ import functools
 import itertools
 import math
 import random
+import re
 import time
 
 import artifacts
@@ -47,16 +48,47 @@ AREA = "Attack"  # a frame that hurts all around the enemy. The client reports n
 MAIN = "mainTrackList"  # the first phase
 MORE = {"Strike2_Fallen_PrimeServitor_Default_MiniBoss": ["MS_Primeservitor_Default_30"],  # skills that only the recording shows
         "Strike2_Fallen_Servitor_Bigmom": ["MS_Primeservitor_Default_0" + n for n in "01346789"]}
-# The client has skills that no enemy names: those of the Walkers, and of two bosses of Shifting Gates. The live server chose them (AI.strategy).
-# Prefab -> what it shoots, and its blows with the metres from which it uses them. Which ones, the metres and the seconds between are ours
-RARELY = 9.0
-STAND = "Walker", "Shrieker"  # in the names of the prefabs: they stay where they are. Ours: how they walk was the live server's, too
-WALKER = "MS_Walker_Default_13", {"MS_Walker_Default_03": 11.0, "MS_Walker_Default_07": 15.0, "MS_Walker_Default_14": 55.0}  # its machine gun;
-# it stamps, an electric shock, four rockets
-SECRET = {**dict.fromkeys(("M1_Fallen_Walker_Multi_Parent_Base", "Common_Fallen_Walker_Default_MiniBoss", "GH1_Fallen_Walker_Default_Boss",
-                           "Trove_Fallen_Walker_Default_Boss_Parent"), WALKER),
-          "Trove_Hive_Shrieker_Boss": ("MS_Shrieker_Default_03", {"MS_Shrieker_Default_00": 60.0}),  # six slow bolts at the same time
-          "Trove_Hive_Wizard_DarknessBlast_Boss": ("MS_Wizard_01", {"MS_Wizard_00": 40.0})}  # a cloud of poison
+# Many bosses and some others have no skills in MonsterPrefab: the live server chose them (AI.strategy). The client has them all the same, and
+# CombatantGraphAnimation says which model can do what. The first pattern that fits the name of the prefab counts: what it shoots, and its blows
+# with the metres from which it uses them. Which skills, the metres and the seconds between two of the same kind are ours. One without a weapon
+# (weaponIDList) cannot have any: that is an error for the client
+SECRET = [(re.compile(pattern), gun, blows) for pattern, gun, blows in (
+    (r"Fallen_Walker(?!.*(Child|MainCannon))", "MS_Walker_Default_13",  # a machine gun; it stamps, an electric shock, four rockets
+     {"MS_Walker_Default_03": 11.0, "MS_Walker_Default_07": 15.0, "MS_Walker_Default_14": 55.0}),
+    (r"Trove_Hive_Shrieker_Boss", "MS_Shrieker_Default_03", {"MS_Shrieker_Default_00": 60.0}),  # six slow bolts at the same time
+    (r"Hive_Wizard", "MS_Wizard_01", {"MS_Wizard_00": 40.0}),  # a cloud of poison
+    (r"Cabal_Colossus_HeavySlugThrower", "MS_Colossus_Heavyslugthrower_Fire",  # it stamps, four rockets
+     {"MS_Colossus_Heavyslugthrower_Stamp": 4.0, "MS_Colossus_Heavyslugthrower_RocketBarrage": 45.0}),
+    (r"Strike1_ThunderCaptain", "MS_Captain_Strike1_10", {"MS_Captain_Strike1_07": 8.0}),
+    (r"Cabal_AngryBull_Neo$", None, {"MS_Centurion_Angrybull_Melee": 8.0, "MS_Centurion_Angrybull_Missiling": 60.0}),
+    (r"M10_Cabal_Centurion_BFG_Boss", None,  # a black hole; it stamps, three blows one after the other
+     {"MS_Centurion_M10_02": 45.0, "MS_Centurion_M10_04": 9.0, "MS_Centurion_M10_05": 12.0}),
+    (r"Cabal_GoliathTank.*_(Parent|Base)", None,  # rockets, mines, the fire of its engine
+     {"MS_Goliathtank_Base_04": 80.0, "MS_Goliathtank_Base_03": 40.0, "MS_Goliathtank_Base_02": 12.0}),
+    (r"GP-Track_Fallen_Servitor_Boss", None, {"MS_Primeservitor_Default_17": 60.0, "MS_Primeservitor_Default_11": 6.0}),
+    (r"ServitorBoss_M3", "MS_Servitor_Eyeblast_14", {"MS_Primeservitor_00": 5.5}),
+    (r"Trickster_Fallen_PrimeServitor_.*Illusion", "MS_Servitor_Eyeblast_14", {}),
+    (r"Trickster_Fallen_PrimeServitor", "MS_Servitor_Eyeblast_14", {"MS_Primeservitor_Default_12": 30.0, "MS_Primeservitor_Default_11": 6.0}),
+    (r"Estela_Ahamkara_Boss(?!_Init)", None, {"MS_Ahamkara_Default_02": 300.0}),  # 23 bolts
+    (r"Strike6_Cabal_Ahamkara_Tentacle", None, {"MS_Ahamkara_TentacleM13_01": 25.0, "MS_Ahamkara_TentacleM13_02": 60.0}),
+    # those that have a gun or blows of their own, and these besides
+    (r"(Strike3|M8)_Vex_Minotaur_LineRifle_Boss", None,
+     {"MS_Minotaur_Strike3_ChargeShoot": 60.0, "MS_Minotaur_Strike3_01": 14.0, "MS_Minotaur_Strike3_08": 25.0}),
+    (r"Strike4_Cabal_Incendior_MagmaThrower_Boss", None, {"MS_Incendior_Strike4_00": 45.0, "MS_Incendior_Strike4_04": 6.0}),
+    (r"Strike5_Cabal_Centurion_Bolter_Boss", None, {"MS_Strike5_Centurion_01": 60.0, "MS_Strike5_Centurion_03": 50.0}),
+    (r"Strike5_Cabal_WarBeast_Default_Boss", None, {"MS_Warbeast_Strike5_01": 50.0, "MS_Warbeast_Strike5_00": 12.0}),
+    (r"Strike6_Cabal_Centurion_BFG_Boss_Arc", None, {"MS_Centurion_Strike6_05": 45.0, "MS_Centurion_Strike6_02": 20.0}),
+    (r"Strike6_Cabal_Centurion_BFG_Boss_Solar", None, {"MS_Centurion_Strike6_06": 60.0}),
+    (r"Strike6_Cabal_Centurion_BFG_Boss$", None, {"MS_Centurion_Strike6_Poke": 60.0}),
+    (r"Strike7_Hive_Knight_Cleaver_Boss", None, {"MS_Knight_Strike7_02": 14.0, "MS_Knight_Strike7_15": 4.5}),
+    (r"M9_Cabal_Gladiator_BFGCleaver_Boss", None, {"MS_Gladiator_M9_02": 60.0, "MS_Gladiator_M9_06": 6.0}),
+    (r"M11_Cabal_Centurion_BFG_Boss", None,
+     {"MS_Centurion_M11Boss_03": 60.0, "MS_Centurion_M11Boss_09": 60.0, "MS_Centurion_M11Boss_07": 14.0}),
+    (r"M12_Vex_Minotaur_SlapRifle_CenturionBoss", None, {"MS_Minotaur_M12_14": 50.0, "MS_Minotaur_M12_Melee": 7.0}),
+    (r"M13_Cabal_Psion_SniperRifle_MiniBoss", None, {"MS_Psion_M13_01": 60.0, "MS_Psion_M13_05": 45.0, "MS_Psion_M13_09": 15.0}),
+    (r"Antonio_Vex_Minotaur_LaserRifle_Boss", None, {"MS_Minotaur_Antonio_03": 60.0, "MS_Minotaur_Antonio_05": 50.0}))]
+RARELY, SELDOM, SOON = 9.0, 4.0, 3.0  # seconds until it does the same again, and until another one of these; and one that has nothing else
+STAND = re.compile("Walker|Shrieker|Tentacle|GoliathTank|Ahamkara")  # in the names of the prefabs: they stay where they are. That is ours
 # An enemy with this passive skill blows itself up. How far that reaches and how long after the last hit it happens is from a
 # recording, but nobody was hurt there: that it costs as much as a heavy blow, and half of it at the edge, is ours
 BURSTS = {"passiveskill_s15101": "MS_Shank_Exploder_00"}
@@ -131,7 +163,7 @@ class Gun:
         self.warnings = conf.get("warnFireRound", [0, 0])  # bursts that miss on purpose, at the start of a fight
         self.first, self.pause = conf.get("firstEmitInterval", [0.0, 0.0]), conf.get("GlobalCd", 1.5)
         self.interval = [seconds + wait for wait in conf.get("emitInterval", [0.0, 0.0])]
-        self.reach = table("WeaponData").get(prefab["weaponIDList"][0], {}).get("absoluteDistance", [0.0, 50.0])[1]
+        self.reach = table("WeaponData").get((prefab.get("weaponIDList") or [None])[0], {}).get("absoluteDistance", [0.0, 50.0])[1]
         self.damage = bullet_damage(frame) * strength(prefab, scene, level)
 
 
@@ -186,9 +218,15 @@ def skills(prefab_id, scene, level, names):
     """These skills of an enemy, by name."""
     prefab = table("BasePrefab/MonsterPrefab").get(prefab_id, {})
     found = {name: Blow(prefab, scene, level, table("SunshineData/MonsterSkillData/" + name)) for name in names}
-    for name in found.keys() & SECRET.get(prefab_id, ("", {}))[1].keys():
-        found[name].reach = SECRET[prefab_id][1][name]
+    for name in found.keys() & secret(prefab_id)[1].keys():
+        found[name].reach = secret(prefab_id)[1][name]
     return found
+
+
+@functools.lru_cache(maxsize=None)
+def secret(prefab_id):
+    """What an enemy shoots, and its other blows, that no table says."""
+    return next(((gun, blows) for pattern, gun, blows in SECRET if pattern.search(prefab_id)), (None, {}))
 
 
 @functools.lru_cache(maxsize=None)
@@ -196,9 +234,15 @@ def named(prefab_id):
     """The names of the skills of an enemy (MonsterSkillData): his blows, and those that shoot."""
     skill = table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Skill", {})
     burst = [BURSTS[name] for name in skill.get("passiveSkills") or [] if name in BURSTS]
-    gun, more = SECRET.get(prefab_id, (None, {}))
-    shoots = [gun] if gun else skill.get("shootSkillID") or []
+    gun, more = secret(prefab_id)
+    shoots = skill.get("shootSkillID") or [gun] * bool(gun)
     return (*(skill.get("meleeSkills") or []), *burst, *MORE.get(prefab_id, []), *more), tuple(shoots)
+
+
+def secrets():
+    """One enemy for each kind that has such skills, for DRGATE_LEVELS (enemies.py)."""
+    kinds = {secret(prefab_id)[0:1] + tuple(secret(prefab_id)[1]): prefab_id for prefab_id in table("BasePrefab/MonsterPrefab")}
+    return [prefab_id for names, prefab_id in kinds.items() if names != (None,)]
 
 
 def blows(prefab_id, scene, level):
@@ -356,15 +400,18 @@ class Combat:
 
     def blow(self, enemy, away, now):
         """The skill of a blow with which an enemy can hit the player now, or None."""
-        skills = [skill for skill, blow in enemy.blows.items() if blow.known and away < blow.reach and now > enemy.again.get(skill, 0.0)]
+        rare = secret(enemy.prefab_id)[1] if now < enemy.rests else ()
+        skills = [skill for skill, blow in enemy.blows.items()
+                  if blow.known and away < blow.reach and now > enemy.again.get(skill, 0.0) and skill not in rare]
         return random.choice(skills) if skills and now > enemy.shoots else None
 
     def strike(self, enemy, skill, now, to=None, up=0.0):
         """An enemy strikes at the player. to: where a skill takes it, so far above this point."""
         blow, number, player, stamp = enemy.blows[skill], str(next(self.numbers)), self.session.avatar_id.decode(), time.time()
         enemy.shoots = now + blow.seconds + PAUSE
-        if skill in SECRET.get(enemy.prefab_id, ("", {}))[1]:
-            enemy.again[skill] = now + blow.seconds + RARELY
+        if skill in secret(enemy.prefab_id)[1]:
+            other = enemy.gun or len(enemy.blows) > len(secret(enemy.prefab_id)[1])
+            enemy.again[skill], enemy.rests = now + blow.seconds + (RARELY if other else SOON), now + blow.seconds + SELDOM * bool(other)
         goal = {"targetPos": list(to)} if to else {}
         above = {"targetPos": [to[0], to[1] + up, to[2]]} if to else {}
         if blow.workflow:

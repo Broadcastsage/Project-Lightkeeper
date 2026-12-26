@@ -89,14 +89,16 @@ class Enemy:
         self.perception = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Perception", {})
         self.sight = self.perception.get("visualAreaRadius", 30.0)  # metres: it does not see any farther
         self.flies = any(kind in prefab_id for kind in combat.FLYERS)
-        self.stands = any(kind in prefab_id for kind in combat.STAND)
+        self.stands = bool(combat.STAND.search(prefab_id))
         self.gun = combat.gun(prefab_id, fight.scene, fight.level)
         self.blows = combat.blows(prefab_id, fight.scene, fight.level)
         self.shot = self.shots = 0  # of a burst
         self.warns, self.warnings = False, 0  # it misses on purpose, and how often it will
-        self.shoots, self.again = 0.0, {}  # when it shoots or strikes again; some blows later than others
+        self.shoots = 0.0  # when it shoots or strikes again
+        self.again, self.rests = {}, 0.0  # the skills of combat.SECRET come later than that: when each of them, and when the next one
         self.strike = []  # what is still to come of a blow: when, and the call
-        self.blade = any(blow.reach <= combat.LEAP for blow in self.blows.values())
+        self.blade = any(blow.reach <= combat.LEAP for blow in self.blows.values()) or (
+            self.gun is None and any(self.blows[name].known for name in combat.secret(prefab_id)[1]))
         passive = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Skill", {}).get("passiveSkills") or []
         self.bursts = next((name for name in passive if name in combat.BURSTS), None)  # the skill with which it blows itself up
         self.immune, self.led = False, False  # nothing hurts it; it only does what the boss's part says (strikes.py)
@@ -192,7 +194,7 @@ class Enemies:
         if os.environ.get("DRGATE_LEVELS") == "1":
             armed, scripts = self.session.strikes.needs()
             quests = [*map(int, combat.table("TaskData"))]
-            self.scripts = [*dict.fromkeys([*ARMED, *armed, *missions.kinds()]), *dict.fromkeys([
+            self.scripts = [*dict.fromkeys([*ARMED, *armed, *combat.secrets(), *missions.kinds()]), *dict.fromkeys([
                 *scripts, *haven.THINGS, "Haven_Fishing", *races.scripts(), *sorted(
                 {script for spaceno, place in combat.table("SpaceData").items()
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])}),
