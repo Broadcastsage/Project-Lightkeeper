@@ -30,6 +30,20 @@ WORTH, ARENA = 50, 32  # Data for a nucleus, and metres around the boss; ours
 TEAMS = 6  # players that fight him in the live game, two fireteams of three (its message ts01217). He has a sixth of his health for one
 
 
+def enemy(session, prefab, at, yaw, spots, props=None):
+    """The boss comes. spots: where the player comes in, on the same floor."""
+    floor = [at, *spots]
+    for east in range(-ARENA, ARENA + 1):
+        for north in range(-ARENA, ARENA + 1):
+            x, z = round(at[0] + east), round(at[2] + north)
+            session.enemies.ground.heights[x, z] = min(floor, key=lambda one: math.dist((x, z), one[::2]))[1]
+    boss = session.enemies.come("anomaly", [prefab], at, yaw, None, props or {}).members[0]
+    health = session.monsters[boss.eid] / TEAMS
+    session.monsters[boss.eid] = session.full[boss.eid] = health
+    session.set_props(boss.eid, {"maxhp": health, "hp": health, "finalValue": {"maxHP": health}})
+    return boss
+
+
 class Anomaly:
     """One of a match. trove: the match (trove.Trove); begins: when it comes (time.time())."""
     def __init__(self, trove, sector, begins):
@@ -74,17 +88,8 @@ class Anomaly:
         session, at = self.session, tuple(missions.place(self.thing))
         spot = random.choice(spots)
         if not self.boss:
-            floor = [at, *spots]
-            for east in range(-ARENA, ARENA + 1):
-                for north in range(-ARENA, ARENA + 1):
-                    x, z = round(at[0] + east), round(at[2] + north)
-                    session.enemies.ground.heights[x, z] = min(floor, key=lambda one: math.dist((x, z), one[::2]))[1]
-            turn = missions.turn(missions.script(self.trove.place), self.thing)
-            self.boss = session.enemies.come("anomaly", [self.prefab], at, math.radians(turn), None,
-                                              missions.ids(missions.script(self.trove.place), self.key)).members[0]
-            health = session.monsters[self.boss.eid] / TEAMS
-            session.monsters[self.boss.eid] = session.full[self.boss.eid] = health
-            session.set_props(self.boss.eid, {"maxhp": health, "hp": health, "finalValue": {"maxHP": health}})
+            script = missions.script(self.trove.place)
+            self.boss = enemy(session, self.prefab, at, math.radians(missions.turn(script, self.thing)), spots, missions.ids(script, self.key))
             self.trial = trials.KINDS[self.name](self) if self.name in trials.KINDS else None
         self.inside = True
         session.back = spot, math.atan2(at[0] - spot[0], at[2] - spot[2])
@@ -209,12 +214,12 @@ class Hunt:
             self.carry(False)
             self.session.rewards.lay(NUCLEUS, self.session.position)
 
-    def carry(self, has):
+    def carry(self, has, seconds=TRANSLATION):
         if has == (self.until is not None):
             return
-        self.until = time.monotonic() + TRANSLATION if has else None
+        self.until = time.monotonic() + seconds if has else None
         me, now = self.session.avatar_id, time.time()
         for name, value in (("syncBuffData", {"cid": CARRIES, "buffID": CARRIES, "buffLevel": 1, "stackNum": 1, "casterID": me.decode()}),
-                            ("detailBuffData", {"cid": CARRIES, "maxStackNum": 1, "startTime": now, "endTime": now + TRANSLATION,
-                                                "duration": TRANSLATION, "effectInterval": 1.0, "targetID": me.decode()})):
+                            ("detailBuffData", {"cid": CARRIES, "maxStackNum": 1, "startTime": now, "endTime": now + seconds,
+                                                "duration": seconds, "effectInterval": 1.0, "targetID": me.decode()})):
             self.session.set_attr(me, ["BuffLite_" + name, CARRIES], value if has else None)

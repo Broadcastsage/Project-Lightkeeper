@@ -163,13 +163,7 @@ class Mutated:
             self.on[eid] = [props["shield"], props["shield"]]
             if not self.since:
                 self.since = time.monotonic()
-                self.say(combat.table("MutatedShieldTagData").get(str(props["mutatedShieldType"]), {}).get("dialog"))
-
-    def say(self, dialog):
-        """A line that the player hears, with its text on the screen. The client takes it out of the property by itself."""
-        if dialog:
-            self.session.set_attr(self.session.avatar_id, ["Dialog_dialogData", dialog],
-                                  {"id": dialog, "entityID": self.session.avatar_id.decode()})
+                self.session.quests.say(combat.table("MutatedShieldTagData").get(str(props["mutatedShieldType"]), {}).get("dialog"))
 
     def holds(self, eid):
         """Whether nothing but a Light ability hurts this enemy."""
