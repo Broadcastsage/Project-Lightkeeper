@@ -316,6 +316,7 @@ class Duels:
         if won == WIN:
             self.reward(f"{place}_{difficulty}")
             session.season.won(GAMEPLAY, float("inf"))
+        session.season.happened("CardGamePlayFinished", gameType=LESSON if self.lesson else AGAINST_NPC, result=won)
         gate.DB.save()
 
     def reward(self, beaten):
@@ -384,15 +385,21 @@ class Duels:
         decks = self.saved["decks"]
         if str(number) in decks or len(decks) >= self.most():
             return
-        group = self.valid(wanted.get("cardGroup", []))
+        group = self.valid(wanted.get("cardGroup", [])) or self.suggested()
         decks[str(number)] = self.deck(number, str(wanted.get("deckName", ""))[:40], group, wanted.get("deckCover", 0))
         self.session.set_attr(self.session.avatar_id, ["DestinyCard_deckGroup", number], decks[str(number)])
         gate.DB.save()
 
-    def valid(self, group):
+    def suggested(self):
+        """A new deck is not empty: the live server puts 15 cards into it. In the recording they were the better ones; how it chose is ours."""
+        mine = [card for card in self.owned() for _ in range(2)]
+        random.shuffle(mine)
+        return self.valid(sorted(mine, key=lambda card: -table("Data").get(str(card), {}).get("quality", 0)), len(mine))[:cards.DECK]
+
+    def valid(self, group, most=cards.SAVED):
         """Only cards that he has, and not more of them than one may have."""
         owned, kept, kinds = self.owned(), collections.Counter(), collections.Counter()
-        for card in group[:cards.SAVED]:
+        for card in group[:most]:
             quality = table("Data").get(str(card), {}).get("quality")
             if card in owned and kept[card] < cards.ALIKE.get(quality, 2) and kinds[quality] < cards.RARE.get(quality, cards.SAVED):
                 kept[card] += 1
