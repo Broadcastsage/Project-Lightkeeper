@@ -56,6 +56,8 @@ TABLES = {  # what the emulator has them for
     'Emanare': 'PeakBoardData PeakBoardCoreNodeData PeakBoardAttrNodeData PeakBoardRoleNodeData PeakBoardAssistRoleNodeData '
                'PeakBoardGemNodeData PeakBoardGemEffectData PeakBoardEffectData SeasonUpRoleData',
     'Relic Enchantment': 'ReliquaryEnchantModuleData',
+    'Exotic weapons': 'WeaponExoticResonanceData WeaponExoticStarLevelData WeaponExoticFixStarValue WeaponExoticAffixPoolData WeaponCatalystData '
+                      'WeaponCatalystNodeData',
     'Shifting Gates': 'TroveRankData TroveSeasonLevelData TroveTaskData TroveCardData',
     'recordings (tools/recording.py)': 'UPropertyPath',
 }

@@ -172,8 +172,37 @@ Ours: everything that makes a hit stronger is added up. How long "temporarily" i
 after the last hit), and the other numbers that no text says: they are together at the top of the file. A shot that has hit nobody by the next one has missed.
 
 **Not there yet:** perks for handling, stability and reload speed, those that need allies, and those of exotic weapons. What the client shows while a perk is
-active. What mods do besides ("reload faster after a kill"), the catalysts of exotic weapons, and what comes at team level 80 (Perk Echo).
+active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
 Forging and inheriting are switched off in this client.
+
+### Exotic Resonance
+
+`server/resonance.py`, the last tab behind "Modify". Three slots, which all weapons of a kind share: Harmonic (1), Mastery (2, from gear level 90 on) and
+the third one, "PACT" in the client. Each has a tier from 1 to 3, an attribute that belongs to the weapon (in the third slot its talent, if it has one)
+and one to four that are rolled. The numbers are in `WeaponExoticResonanceData`, `WeaponExoticStarLevelData`, `WeaponExoticFixStarValue`,
+`WeaponExoticAffixPoolData` and `WeaponExoticOtherConfig`.
+
+| call (`WeaponExoticResonance.`) | |
+|---|---|
+| `UnlockExoticSlot(weapon, slot)`, `UpgradeExoticStar(weapon, slot)` | the first tier, the next one. What has been rolled stays; only the next rolls can be better |
+| `WashExoticAffix(weapon, slot, locked)` | new attributes for those that are not locked (an Anchor Rune for the first, then 3, then 6). One more comes with a chance of 20 %, at the latest with the tenth roll |
+| `ApplyExoticWash(weapon, slot)` | the player takes them |
+
+`WeaponExoticResonance_exoticResonance` is `{weapon: {slot: {isUnlocked, starLevel, fixedAffix, randomAffixList}}}`, and `_exoticWashTmp` has what he has not
+taken yet. The pages only look again when a slot, its `starLevel` or that list changes on its own.
+
+Ours: which attributes a kind of weapon can have (swords have some of their own, blast radius and the like only launchers). The server counts those that
+change the damage of a hit; the rest is up to the client. No recording has this page. The talents of the third slot count for the Power, but do nothing in
+a fight yet.
+
+### Exotic Refinement
+
+`server/catalysts.py`, the tab with the catalyst. `WeaponCatalyst.WeaponCatalystUnlock(weapon, group, weapons to give away)` unlocks the next node of a group
+(`WeaponCatalystNodeData`: price, condition, weapons of the same kind, Power). The first one takes the catalyst of the weapon (`WeaponCatalystData`).
+`WeaponCatalyst_weaponCatalyst` is `{weapon: {group: its last node}}`, and the page waits for `OnCatalystNodeUnlock(weapon, group)`.
+
+**Not there yet:** what most catalysts do in a fight. Only the seven that just make some hits stronger do. How one gets a catalyst (the wish list, the kills that
+its task counts) is missing, too: they come only from rewards that have them.
 
 ## Conditions
 
