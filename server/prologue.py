@@ -853,6 +853,7 @@ class Prologue:
             amount = self.prey.taken(monster, enemy, amount, weak, how)
             amount = self.bulwark.taken(enemy, amount)
             if hit:  # without one it is something that kills him in any case
+                amount *= self.shields.surge(how)
                 amount, shown = self.shields.catch(monster, amount, how, hit)
             whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
             amount += shown.get(shields.KEY_BURST, 0.0)

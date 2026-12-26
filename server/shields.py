@@ -47,6 +47,16 @@ REACHED = 3  # drones that a shot of a spread weapon at the Shinka itself reache
 DAZED, AWAKE = 269, 270  # State.HandleFromRPC: it does not know where it is ("Lost"); from the recording, where a grenade did that
 
 
+# GameplayModifierData: characters of an element do more damage, or weapons of a kind (GunTypeData.weaponRole)
+SURGES = {"sys0001": ("element", 1), "sys0002": ("element", 2), "sys0003": ("element", 3),
+          "sys0004": ("role", 2), "sys0005": ("role", 3), "sys0006": ("role", 1), "sys0007": ("role", 5)}
+RESIST = "affixErrElementShieldResistance"  # shields lose less to another element
+
+
+def number(affix, name):
+    return combat.table("GameplayModifierData").get(affix, {}).get("params", {}).get(name, 0.0)
+
+
 class Shield:
     def __init__(self, element, full):
         self.element, self.full, self.now, self.hit = element, full, full, 0.0
@@ -72,14 +82,28 @@ class Shields:
         self.on, self.shinkas, self.next = {}, {}, 0.0  # enemy -> its Shield, or Shinka; when they grow again
         self.last, self.which = -WAVE, 0  # when an enemy with a shield came last, and which of the two elements it has
 
-    def elements(self):
-        """Those of the activity that he plays, the first and the second: [2] or [3, 2]"""
+    def affixes(self, whose):
+        """What the enemies (monsterAffixId) or the player (surgeAffixId) have in the activity that he plays: GameplayModifierData."""
         play = self.session.strikes.gameplay
         if not play or strikes.course(play) != self.session.dungeon:
             return []
         names = cordon.perks(play) if self.session.strikes.cordon else strikes.rules(play).get("challengeInfoNew") or ()
         known = combat.table("GameChallengeInfoData")
-        affixes = [affix for name in names for affix in known.get(name, {}).get("monsterAffixId", ()) if affix.endswith("Shield")]
+        return [affix for name in names for affix in known.get(name, {}).get(whose, ())]
+
+    def surge(self, how):
+        """How much more damage a hit of the player does in this activity."""
+        more = 0.0
+        for affix in self.affixes("surgeAffixId"):
+            what, which = SURGES.get(affix, (None, None))
+            has = gifts.element(self.session) if what == "element" else weaponry.role({"weaponID": how}) if isinstance(how, str) else None
+            if has == which:
+                more += number(affix, "num_0")
+        return 1.0 + more
+
+    def elements(self):
+        """Those of the activity that he plays, the first and the second: [2] or [3, 2]"""
+        affixes = [affix for affix in self.affixes("monsterAffixId") if affix.endswith("Shield")]
         return [NAMES[word] for word in re.findall("arc|solar|void", affixes[0].lower())] if affixes else []
 
     def props(self, prefab_id, health):
@@ -121,6 +145,8 @@ class Shields:
         element = gifts.element(self.session, how if isinstance(how, str) else None) or 0
         rates = combat.table("DamageHPShieldData").get(str((WEAPON if isinstance(how, str) else SPELL)[element > 0]), {}).get("rate") or PLAIN
         health, rate = (rates[at] for at in (SAME if element == shield.element else OTHER))
+        if element != shield.element and RESIST in self.affixes("monsterAffixId"):
+            rate *= 1.0 - number(RESIST, "defRatio")
         shield.hit = time.monotonic()
         caught = min(shield.now, amount * rate)
         shown = {KEY_ELEMENT: element, KEY_SHIELD: shield.element, **({KEY_ON_SHIELD: True} if caught else {})}
