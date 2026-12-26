@@ -6,9 +6,9 @@ import enemies
 import missions
 
 FAST = 9.0  # metres a second: a little more than the player runs
-AHEAD, AGAIN = 9.0, 6.5  # metres that he likes to be ahead of the player, and how near the player has to come when he waits
+AHEAD, AGAIN = 9.0, 8.0  # metres that he likes to be ahead of the player, and how near the player has to come when he waits
 ASIDE = 4.0  # so far the player may be from the path before it counts as being behind
-SLOW = 1.0  # he does not creep
+SLOW = 0.5  # he does not creep
 PICKS_UP = 12.0  # metres a second, every second: he neither starts nor stops at once
 
 

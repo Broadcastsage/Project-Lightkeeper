@@ -113,7 +113,7 @@ TO_GUN, TO_FIGHT, TO_BALCONY = "q2WHzBm5e7U9BXfAA4nm3U", "dtV6PukQBvzef6Qgca6MTT
 TO_STAIRS, UP_STAIRS, TO_GRENADES = "AeogaEDDMr8V34HcgkrzM3", "woUofkXwBjoVs7iXStnivd", "7XPYmwjJwXoNK8dzNVwWEW"
 RIFLE_THERE, LAUNCHER_THERE, RELIC_THERE = "DEF5228urEaBWYnQijYMYa", "XrJFFqSJsTZvi6psbXtMtA", "LFjq7PZ7p73JhpdMmMcteJ"
 TAKE, TAKE_RELIC = 138, 139  # InteractData: to get a weapon, or the sword, in this mission
-TAKES, FORGETS = 1.2, 20.0  # seconds until it is in his hands, and until he has it if he stands there and does not press the button
+TAKES, FORGETS = 1.2, 60.0  # seconds until it is in his hands, and until he has it if he stands there and does not press the button
 # The music of the mission: the client plays none by itself here. The bank has "section01" to
 # "section16": the first is the length of the first film, 14 to 16 belong to the last one, and the others are in the order of the story
 MUSIC = "music_m1.bnk", "play_m1_section{:02}"
@@ -164,6 +164,7 @@ def leap(place, start, edge, seconds):
 #   rest    seconds after the last enemy of a `fight`, if they are not PAUSE
 #   gun     a weapon the player finds
 #   skill   an ability the player learns
+#   take    the player is put there, looking that way: (place, direction)
 #   back    where the player comes back after a fall (place, direction), and `floor`, the height that counts as one
 #   militia the soldiers of Haven appear (militia.py)
 #   music   the piece of music from here on, by its number (MUSIC)
@@ -179,7 +180,7 @@ STORY = [
     {"movie": "iec_m1_intro_new", "back": ((-148.9, 111.4, 384.9), -2.46), "floor": 95,
      "doors": dict.fromkeys((HALL, BALCONY, EXIT, GRENADES, TUNNEL, THEATRE, SQUARE), False)},
     {"quest": "Resurrection", "go": "Follow Zev out of the library.",
-     "at": (-157.9, 113.2, 373.8), "zev": (-157.9, 113.2, 373.8), "leads": TO_GUN,
+     "take": ((-148.9, 111.4, 384.9), -2.46), "at": (-157.9, 113.2, 373.8), "zev": (-157.9, 113.2, 373.8), "leads": TO_GUN,
      "guides": [(3, LOOK), (7.5, MOVE)], "says": [(4.5, "02")]},
     {"go": "Follow Zev out of the library.", "guides": [(1, JUMP)], "says": [(1, "02_1")], "at": (-157.7, 113.4, 334.8),
      "scene": ((-157.7, 113.2, 351.9), "cj_m1_fallenpaguo_new")},
