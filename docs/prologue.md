@@ -216,13 +216,13 @@ where its words fit.
 
 | Guide | When |
 |---|---|
-| 153 move, 152 look around | on the way out of the library |
+| 152 look around, 153 move, 154 jump | on the way out of the library |
 | 155 shoot | the first Fallen |
 | 162 reload | the first time the magazine is nearly empty |
 | 204, the double jump | the first gap |
 | 163 strike | the Wretches |
 | 208 power weapons | after the grenade launcher |
-| 165 the ability | after the sword |
+| 164 the ability (165 and 166 have no text) | after the sword |
 
 - The 200s fill the screen until the player closes them, and lead to a hint by themselves (`nextGuideID`: 201, 202, 158). The client
   then says `Guide.Pause` and `Guide.Resume`: the live server stopped the enemies meanwhile, here they only do no damage.

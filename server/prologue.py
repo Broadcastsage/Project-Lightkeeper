@@ -62,7 +62,7 @@ PAD_KNOWS = ("charid", "launcherUseTime", "calibrationRBRadius", "startPosUseOff
              "startScreenEffect", "midScreenEffect", "endScreenEffect", "lockCamera", "cameraLockPos", "disableCCT", "enablePreloadPivots")
 # What the client explains on the screen (GuideInfo). The first two stop the game while they are read, and lead to a hint
 JUMP_UP, HEAVY = 204, 208
-LOOK, MOVE, FIRE, RELOAD, MELEE, ABILITY = 152, 153, 155, 162, 163, 165  # hints: which key to press
+LOOK, MOVE, JUMP, FIRE, RELOAD, MELEE, ABILITY = 152, 153, 154, 155, 162, 163, 164  # hints: which key to press
 HINT, READING = 20.0, 60.0  # seconds: so long a hint stays (svrTimeOut), and at most nothing hurts him while he reads (ours)
 HOLE, BESIDE = 60.0, 15.0  # metres around a place without ground where he cannot get; so far in front of him enemies stand that wait there
 SWORD_DAMAGE, SWORD_REACH, SWORD_WIDTH = 276.0, 20.0, 2.5
@@ -181,7 +181,7 @@ STORY = [
     {"quest": "Resurrection", "go": "Follow Zev out of the library.",
      "at": (-157.9, 113.2, 373.8), "zev": (-157.9, 113.2, 373.8), "leads": TO_GUN,
      "guides": [(3, LOOK), (7.5, MOVE)], "says": [(4.5, "02")]},
-    {"go": "Follow Zev out of the library.", "says": [(1, "02_1")], "at": (-157.7, 113.4, 334.8),
+    {"go": "Follow Zev out of the library.", "guides": [(1, JUMP)], "says": [(1, "02_1")], "at": (-157.7, 113.4, 334.8),
      "scene": ((-157.7, 113.2, 351.9), "cj_m1_fallenpaguo_new")},
     {"go": "Pick up the militia soldier's weapon.", "picks": RIFLE_THERE, "says": [(0.5, "02_2")], "at": (-163.5, 113.4, 315.5), "back": ((-157.5, 113.4, 334.6), 2.985)},
     {"go": "Find a way out of the library.", "at": (-173.0, 115.2, 311.6), "music": 2, "gun": RIFLE, "leads": TO_FIGHT},
