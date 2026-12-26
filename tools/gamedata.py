@@ -53,6 +53,7 @@ TABLES = {  # what the emulator has them for
                    'TowerDefensePerkGroupData TowerExternalData TowerInternalData TowerBulletData TowerShopData '
                    'TowerDefUpgradeData TowerDefenseLevelData TowerDefenseCollectionData',
     'Mutated Shield': 'MutatedShieldGameplayData MutatedShieldTagData MutatedShieldSkillItemData',
+    'Shifting Gates': 'TroveRankData TroveSeasonLevelData TroveTaskData TroveCardData',
     'recordings (tools/recording.py)': 'UPropertyPath',
 }
 LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformData',  # only livetable.py finds these

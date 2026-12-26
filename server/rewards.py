@@ -58,6 +58,7 @@ ORNAMENT = "dressRole"  # how a character looks: the same, but with more to it (
 DUEL = {"destinyCard": ("DestinyCard_cardData", "cardID"), "destinyCardFace": ("DestinyCard_cardFaceData", "cardFaceID"),
         "destinyCardBack": ("DestinyCard_cardBackData", "cardBackID")}
 DUEL_XP = "destinyCardExp"
+GATES_XP, EMBLEM = "troveExp", "troveTalent"  # Shifting Gates: XP of its Season Rank, and Research Emblems
 COUNTS = {0: "lifeCounts", 1: "dailyCounts"}  # UConst.RewardRefreshType
 LATEST = 30  # places under LATEST ACQUISITIONS in the inventory
 # Bundles that the live server opened by itself ("Random Destination Weapon"). For the legendary one the game has a list
@@ -422,6 +423,9 @@ class Rewards:
                     shown[BAG_OTHER][item] += number
                 elif cls == DUEL_XP:
                     session.duels.learn(number)
+                    shown[BAG_OTHER][item] += number
+                elif cls in (GATES_XP, EMBLEM):
+                    (session.research.learn if cls == GATES_XP else session.research.emblems)(number)
                     shown[BAG_OTHER][item] += number
                 elif cls == ROD:
                     for _ in range(number):

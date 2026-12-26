@@ -536,12 +536,13 @@ class Combat:
         if enemy:
             harder = (self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy)
                       * self.session.leviathan.harder * self.session.mutated.rage(enemy))
-        self.hurt, damage = now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * harder
+        self.hurt, damage = now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * self.session.research.guard * harder
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.session.strikes.counts[TAKEN] += caught + min(self.life["hp"], left * HEALTH_RATE)
         if 0 < self.life["shield"] <= caught:
             self.session.nine.gifts.broken()
+            self.session.research.broken()
         self.show(shield=self.life["shield"] - caught, hp=max(0.0, self.life["hp"] - left * HEALTH_RATE))
         if self.life["hp"] <= 0:
             # back to the last checkpoint of the mission, or to where no enemy saw him

@@ -64,6 +64,7 @@ import prologue
 import quests
 import races
 import relics
+import research
 import rewards
 import season
 import shops
@@ -283,7 +284,7 @@ def now_ms():
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
-                  archive.Handlers, duels.Handlers, mutated.Handlers):
+                  archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -324,7 +325,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.highs = highs.Highs(self)
         self.nine = nine.Nine(self)
         self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
-        self.leviathan, self.trove = leviathan.Leviathan(self), trove.Trove(self)
+        self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
         self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
         self.shields, self.mutated = shields.Shields(self), mutated.Mutated(self)
@@ -649,7 +650,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 self.characters.ready(props)
                 props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
                              **self.duels.props(), **self.mutated.login(),
-                             **self.artifacts.login(), **self.sparrow.props(props), **races.EXPEDITION)
+                             **self.artifacts.login(), **self.sparrow.props(props), **self.research.props())
                 props.update(self.season.props())  # after all that its quests can ask for
                 props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
                               "Gameplay_highRewardDict": self.highs.all(),

@@ -207,6 +207,7 @@ class Hunt:
         """He has picked up a nucleus."""
         if self.trove.data and self.until is None:
             self.carry(True)
+            self.session.research.nucleus()
 
     def fallen(self):
         """He has died, and leaves it there."""

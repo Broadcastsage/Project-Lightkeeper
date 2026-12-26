@@ -134,7 +134,7 @@ def start(place):
 
 class Trove:
     """The match of a session's player."""
-    PLAY, camp, SECTORS, SCORE = PLAY, CAMP, SECTORS, SCORE
+    PLAY, camp, SECTORS, SCORE, PIECE = PLAY, CAMP, SECTORS, SCORE, PIECE
 
     def __init__(self, session):
         self.session, self.data = session, None
@@ -145,7 +145,7 @@ class Trove:
     def loading(self):
         """More about the player for the loading screen. The client also takes the event of the match from there; without it its film never ends."""
         self.event = random.choice(surprises.WHOLE)
-        return {"camp": CAMP, "troveRank": 0, "gameplayEvent": self.event}
+        return {"camp": CAMP, "troveRank": self.session.research.state()["rank"], "gameplayEvent": self.event}
 
     def leave(self):
         self.surprises.put_down()
@@ -235,6 +235,7 @@ class Trove:
         for a, b in ground.lanes([spot for spot, *_ in [*groups("A").values(), *groups("B").values(), *groups("C").values()]]):
             session.enemies.ground.learn(a, b, 1)
         self.furnish()
+        session.research.begin()
         self.hunt.begin()
         self.surprises.begin(self.ends - PLAY)
         ways = {tuple(missions.place(names(self.place)[f"Trove传送门{number}"][1])): way  # six gates; which leads where is ours
@@ -246,7 +247,7 @@ class Trove:
                     self.arrive(way)
             self.hunt.tick(time.monotonic())
             yield 0.25
-        self.goal, self.next = None, time.monotonic() + TARGET / 2
+        self.goal, self.next, there = None, time.monotonic() + TARGET / 2, 0.0
         while time.time() < self.ends:
             if not self.double and time.time() > self.ends - FINAL:
                 self.finale()
@@ -260,6 +261,12 @@ class Trove:
                 self.quests.tick(time.monotonic())
                 self.detector.tick(time.monotonic())
                 self.home()
+                there = 0.0
+            elif self.hunt.inside:
+                there += 0.4
+                if there >= 1.0:  # a second more in the Shifting Shrine
+                    there -= 1.0
+                    session.research.counted(1, "TroveSurvivalInBossArea")
             yield 0.4
         self.finish()
         while session.combat.dead:
@@ -268,6 +275,7 @@ class Trove:
         session.teleport(*session.back)
         yield 2.0
         session.strikes.counts[SCORE] = self.stored
+        session.research.won()
         session.strikes.won()
 
     def furnish(self):
@@ -443,7 +451,9 @@ class Trove:
             self.session.rewards.lay(rewards.HEAVY_AMMO, enemy.pos)
         else:
             times *= 2 if self.event == surprises.SPLIT else 1
-            self.drop(WORTH["Elite" if enemy.prefab_id.endswith("_Elite") else "Normal"] * times, enemy.pos)
+            self.drop(WORTH["Elite" if enemy.prefab_id.endswith("_Elite") else "Normal"] * times + self.session.research.more(), enemy.pos)
+        if not self.lesson:
+            self.session.research.killed()
 
     # ---- Data ----
     def drop(self, number, spot, around=(0.5, 2.0)):
@@ -482,6 +492,8 @@ class Trove:
     def use(self, eid):
         """He has used a terminal: all that he carries is stored."""
         if eid in self.terminals and self.carried and self.near(self.terminals[eid], HAND):
+            if not self.lesson:
+                self.session.research.stored(self.carried, self.double)
             self.stored, self.carried = self.stored + self.carried, 0
             self.show()
         self.quests.use(eid)
