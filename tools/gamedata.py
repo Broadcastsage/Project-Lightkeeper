@@ -53,6 +53,8 @@ TABLES = {  # what the emulator has them for
                    'TowerDefensePerkGroupData TowerExternalData TowerInternalData TowerBulletData TowerShopData '
                    'TowerDefUpgradeData TowerDefenseLevelData TowerDefenseCollectionData',
     'Mutated Shield': 'MutatedShieldGameplayData MutatedShieldTagData MutatedShieldSkillItemData',
+    'Emanare': 'PeakBoardData PeakBoardCoreNodeData PeakBoardAttrNodeData PeakBoardRoleNodeData PeakBoardAssistRoleNodeData '
+               'PeakBoardGemNodeData PeakBoardGemEffectData PeakBoardEffectData SeasonUpRoleData',
     'Shifting Gates': 'TroveRankData TroveSeasonLevelData TroveTaskData TroveCardData',
     'recordings (tools/recording.py)': 'UPropertyPath',
 }

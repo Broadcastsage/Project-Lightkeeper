@@ -20,6 +20,7 @@ import re
 import time
 
 import artifacts
+import emanare
 import gate
 
 STATE_DIE, STATE_REBORN, STATE_SHOOT, STATE_STRIKE, STATE_STRUCK, STATE_LAST_WORDS = 50, 53, 220, 222, 223, 396  # UConst.StateCmdType
@@ -344,9 +345,11 @@ class Combat:
         level, more = table("RoleTeamLevelData").get(str(self.session.avatar.get("teamLevel", 1)), {}), self.session.artifacts.artifact_class()
         hp, shield = float(level.get("baseHp", 250)), float(level.get("baseShield", 500))
         self.bonuses, self.more = self.session.artifacts.bonuses(), more.get("addDamage", 0.0)
-        self.defence, self.skill = level.get("baseDefence", 0) + more.get("addDefence", 0), level.get("baseAbility", 0)
-        self.full = {"hp": (hp + more.get("addHp", 0)) * (1 + self.bonuses[artifacts.HEALTH]),
-                     "shield": (shield + more.get("addShield", 0)) * (1 + self.bonuses[artifacts.SHIELD])}
+        self.bonuses.update(board := self.session.emanare.brings())  # gems have the same attributes as artifacts, and others
+        self.defence = level.get("baseDefence", 0) + more.get("addDefence", 0) + board[emanare.DEFENCE]
+        self.skill = level.get("baseAbility", 0) + board[emanare.STRENGTH]
+        self.full = {"hp": (hp + more.get("addHp", 0) + board[emanare.HEALTH]) * (1 + self.bonuses[artifacts.HEALTH]),
+                     "shield": (shield + more.get("addShield", 0) + board[emanare.SHIELD]) * (1 + self.bonuses[artifacts.SHIELD])}
         self.life = {name: min(self.life.get(name, most), most) for name, most in self.full.items()}
         # finalValue: without it the client divides by 0 when the health changes
         return {**self.life, "maxhp": hp, "maxshield": shield, "finalValue": {"maxHP": self.full["hp"], "maxShield": self.full["shield"]}}
@@ -360,7 +363,8 @@ class Combat:
         """The same for an ability, which grows with his skill strength, too (Overview page). place: Abilities.place."""
         kind = {"superAbility": artifacts.SUPERS, "activeSkill_1": artifacts.SIGNATURE, "activeSkill_2": artifacts.SIGNATURE}.get(place)
         element = table("RoleData").get(self.session.characters.role, {}).get("elementType")
-        return (1 + self.skill / SKILL) * self.force(element, artifacts.ABILITIES, kind)
+        board = {"superAbility": emanare.SUPERS, "activeSkill_1": emanare.SIGNATURE, "activeSkill_2": emanare.SIGNATURE}.get(place)
+        return (1 + self.skill / SKILL) * self.force(element, artifacts.ABILITIES, kind) * (1 + self.bonuses[emanare.ABILITIES] + self.bonuses[board])
 
     def toughness(self, enemy):
         """How much of a hit gets through to him: his defence (the constants are the game's, the formula is ours) and his artifacts."""
@@ -559,7 +563,8 @@ class Combat:
         kind = artifacts.POWER if self.session.slot == "energy" else artifacts.PRIMARY
         part, away = hit.get(KEY_HIT_PART), math.dist(self.session.position, hit.get(KEY_HIT_POS) or self.session.position)
         weak = not explosion and any(part == name or part in spot["activeBoneList"] for name, spot in weak_spots(prefab_id).items() if spot["isWeak"])
-        grown = (better(mine) * share * self.force(table("WeaponData").get(mine["weaponID"], {}).get("elementType"), kind)
+        board = 1 + self.bonuses[emanare.WEAPONS] + self.bonuses[emanare.POWER if self.session.slot == "energy" else emanare.PRIMARY]
+        grown = (better(mine) * share * board * self.force(table("WeaponData").get(mine["weaponID"], {}).get("elementType"), kind)
                  * (1 + self.session.weaponry.extra(mine, prefab_id, away, weak, explosion)))
         if explosion:
             return bullet.get("maxExplosiveDamageMonster", 0.0) * grown, False

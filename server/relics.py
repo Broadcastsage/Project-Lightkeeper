@@ -255,8 +255,9 @@ class Relics:
         return left + sum(not levels[place] for place in [*HALO][1:] if abilities(role, place)) - self.crystals(role)
 
     # ---- Power ----
-    def power(self, role):
-        """The number over a character (CharacterUtil.GetRoleScore): his team level, weapons, abilities, talents and artifacts."""
+    def power(self, role, board=True):
+        """The number over a character (CharacterUtil.GetRoleScore): his team level, weapons, abilities, talents and artifacts. board: and
+        Emanare."""
         session, levels, table = self.session, self.levels[role], combat.table("RelicScoreData")
         weapons = [session.weapons[uid] for uid in session.characters.equips.get(role, {}).values() if uid in session.weapons]
         column = "legendTalentRating" if mythic(role) else "mysticTalentRating"
@@ -266,7 +267,8 @@ class Relics:
                 + table.get(str(levels[PASSIVE]), {}).get("passiveScore", 0)
                 + sum(table.get("1", {}).get("specialityScore", 0) for place in TRAITS if levels[place])
                 + table.get(str(self.number(role, MASTERY)), {}).get("weaponMateryScore", 0)
-                + sum(combat.table("TalentScoreData").get(str(n), {}).get(column, 0) for n in talents) + session.artifacts.power(role))
+                + sum(combat.table("TalentScoreData").get(str(n), {}).get(column, 0) for n in talents) + session.artifacts.power(role)
+                + (session.emanare.power() if board else 0))
 
     def measure(self, *roles, tell=True):
         """The highest Power that these characters have had: it opens Weapon Mastery, and the Handbook asks for it."""

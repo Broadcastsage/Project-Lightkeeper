@@ -92,6 +92,8 @@ READ = {"SeasonLoginPassDay": lambda season, c: season.state()["days"],
         "BPLevelUp": lambda season, c: season.session.battlepass.level(),
         "FinishSeasonTask": lambda season, c: len(season.state()["ready"]) + len(season.state()["claimed"]),
         "RoleScoreChange": lambda season, c: strongest(season.session, c), "ScoreRoleNum": lambda season, c: strong(season.session, c),
+        "EmanarePointActivation": lambda season, c: season.session.emanare.points(),
+        "SpecificScoreEmanareRoleCount": lambda season, c: season.session.emanare.stationed(c.get("score", 0)),
         "GotRoleNum": lambda season, c: len(season.session.relics.levels), "OwnItem": lambda season, c: different(season.session, c)}
 
 
@@ -219,8 +221,8 @@ class Season:
         self.session.log(f"season: quest {quest} is finished")
         self.state()["ready"].append(quest)
         gate.DB.save()
-        self.told.pop(quest, None)
-        self.session.set_attr(self.session.avatar_id, ["SeasonS4_questListenTargets", quest], None)
+        if self.told.pop(quest, None) is not None:  # the client may never have heard of it
+            self.session.set_attr(self.session.avatar_id, ["SeasonS4_questListenTargets", quest], None)
         self.session.list_append(self.session.avatar_id, "SeasonS4_questFinishs", quest)
 
     def tick(self, now):
