@@ -423,6 +423,7 @@ class Table:
             for effect in self.effects(unit):
                 if effect["name"] == name and self.active(unit, effect):
                     unit.times[effect["number"]] -= 1
+                    self.signs()
                     return 2
         return 1
 
@@ -583,15 +584,19 @@ class Table:
             for unit in fallen:
                 self.row(unit).remove(unit)
                 self.gone[unit.owner].append(unit.card)
+        self.signs()
+
+    def signs(self):
+        """What the client shows on the cards: whether something of theirs still lasts, and that the next damage or bonus is doubled."""
+        double = {(player, effect["name"]) for player in self.players for unit in self.units(player) for effect in self.effects(unit)
+                  if effect["name"] in ("IncDamage", "IncHeal") and self.active(unit, effect)}
+        for player, name in double ^ self.double:
+            self.tell("SpecialEffect", specialKey=name, toPlayerList=[{"playerID": player}], enable=(player, name) in double)
+        self.double = double
         for unit in self.everybody():
             if unit.lasting != self.lasts(unit):
                 unit.lasting = not unit.lasting
                 self.tell("UpdateLastingState", [(unit, {"playerID": unit.owner, "state": int(unit.lasting)})])
-        double = {(player, effect["name"]) for player in self.players for unit in self.units(player) for effect in self.effects(unit)
-                  if effect["name"] in ("IncDamage", "IncHeal") and self.active(unit, effect)}
-        for player, name in double ^ self.double:  # the client shows it on the cards
-            self.tell("SpecialEffect", specialKey=name, toPlayerList=[{"playerID": player}], enable=(player, name) in double)
-        self.double = double
 
     def auras(self):
         """The Power that lasts only as long as the card that gives it."""

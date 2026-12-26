@@ -11,8 +11,9 @@ Whoever has a card next to the name can be challenged: Mishra, Wu Ming, Lady Sko
 - **The game's files:** the 129 cards and what they do (`DestinyCardData`), the decks of the characters and the one that everybody begins with
   (`DestinyCardGroupData`), the levels (`DestinyCardLevelData`), who begins (`playerFirst`), the rewards, and the numbers of the rules
   (`UConst.DestinyCardConst`).
-- **A recording** of one duel against Mishra, on his first difficulty: the order of the messages, what is in them, and the times. All 55 steps of it
-  come out of `cards.py` in the same way when the same cards are played: the same effects, the same numbers of the cards, and 30 to 31 at the end.
+- **Recordings** of two duels, against Mishra and against Wu Ming, on their first difficulty: the order of the messages, what is in them, and the
+  times. All steps of both come out of `cards.py` in the same way when the same cards are played: the same effects, the same numbers of the cards,
+  and 30 to 31 and 28 to 40 at the end. The second one was made after `cards.py` had been written.
 - **Ours** is what neither of them says. See below.
 
 `DestinyCardGroupData` is loaded by the client only when it is needed. For the decks of the characters, tap LINEUP on the page of one of them and
@@ -73,11 +74,14 @@ an answer the lesson goes on after 20 seconds (`svrTimeOut`). The quest "It's Ti
 
 For a win: `Card_Reward_Daily_High` three times a day, then `Card_Reward_Daily_Normal` seven times, which is twice and once the `pveExp` of the
 level (half of it from characters two levels below the player); and the card of the character and difficulty (`rewardDict`, with its chance),
-once each. The recording had both, and 420 XP on level 3. Whether a lost duel gives anything is not known; here it does not.
+once each. The first recording had both, and 420 XP on level 3; the second 210 XP on level 3
+against a character of level 1. Whether a lost duel gives anything is not known; here it does not.
 
 ## Ours
 
-- How a character plays. The one in the recording put its cards anywhere, a card for the front row into the back row, too, and so does the first
+- Which cards a new deck has. It is not empty: the live server puts 15 into it, in the recording ten of them Legendary or better. Here they are the
+  best ones that the player has.
+- How a character plays. The first one in the recordings put its cards anywhere, a card for the front row into the back row, too, and so does the first
   difficulty here. The second and third try out in their head what a card would do and take what looks best, the third with more tries.
 - What several effects do at the same time: first the card itself, then the others in the order of the rows. Fixed damage is added before it is
   doubled. A bonus of a lasting card (`AuraEffect`) does not count as "acquiring a bonus". Not more than 14 effects follow from one card.
