@@ -179,7 +179,11 @@ cost what `BulletData` says (`maxHitDamage`), as those of a gun do.
   `WeakSpot_weakSpotData[name]["state"]`. State 2 swaps the model of a leg for the broken one. The core (`FallenWalkerNeck`) is
   shut at first; `hitRatio` 1.0 is added to the usual damage, so a hit there counts double.
 - **A leg breaks** after 8 % of the health of the Walker. The Walker breaks off what it does and is down for 9 s, as in the
-  recording, with its core open. Without any legs the core stays open.
+  recording, with its core open. Without any legs the core stays open. The red core is the effect `e31005`.
+- **The fall is missing.** In the recording the body drops flat on the ground. Here the Walker only stands still (state Stun): none of
+  the animations of its model that we know is that fall (`CombatantGraphAnimation` and `CombatantAnimationPool` of m11501), and the
+  states ShieldVulnerable, FakeDead, Numb and Frozen and the state of the weak spots show nothing. In the skill 02 of the raid the body
+  sinks a little, with fire at the knees.
 - **It never walks.** In the recording it stays at the top of the stairs and turns to the player. It is also hard to do: the client
   (`SpiderMoveProxy`) walks by its own animation, ignores a `path`, and with `exArgs["targetPos"]` ends up somewhere else.
 

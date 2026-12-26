@@ -18,7 +18,7 @@ LEG, CORE = "FallenWalkerLeg", "FallenWalkerNeck"  # MonsterWeakSpotData: the gr
 SHUT, OPEN, BROKEN = 0, 1, 2  # UConst.MonsterWeakSpotState
 LEG_HEALTH = 0.08  # of the health of the Walker
 DOWN, UP, DOWN_TIME = 209, 210, 9.0  # StateCmdType: into and out of the state Stun, in which it stands still; for how many seconds
-GLOW, HEAD = "me20756", "b_head"  # BaseModel: the light of its weak spot in this mission; the bone that the core is on
+GLOW, HEAD = "e31005", "b_head"  # BaseModel: the red core of a Walker; the bone at which one sees it best
 
 
 class Walker:
@@ -67,6 +67,8 @@ class Walker:
         self.session.entity_call("State.HandleFromRPC", DOWN, {}, eid=self.enemy.eid)
         if CORE in self.spots and self.spots[CORE] != OPEN:
             self.show(CORE, OPEN)
+        self.session.hush()  # that is more important than what they are saying
+        self.session.lines = []
         for line in AGAIN[self.falls % 2] if self.falls else FIRST:
             self.session.say(prologue.VOICE + line)
         self.falls += 1

@@ -401,12 +401,11 @@ class Prologue:
 
     def say(self, line=None):
         """Somebody says something, when the others have finished (DialogComponent._OnDialogDictSet)."""
-        if line and not self.settled:  # behind the loading screen it would be lost
-            self.later(1, self.step, functools.partial(self.say, line))
-            return
         if line:
             self.lines.append(line)
-        if self.lines and not self.spoken:
+        if self.lines and not self.settled:  # behind the loading screen it would be lost
+            self.later(1, self.step, self.say)
+        elif self.lines and not self.spoken:
             line = self.spoken = self.lines.pop(0)
             self.quests.talks.add(line)
             self.set_attr(self.avatar_id, ["Dialog_dialogData", line], {"id": line, "fromType": 0, "entityID": ""})
