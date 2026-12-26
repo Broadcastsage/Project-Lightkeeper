@@ -137,6 +137,12 @@ def door(place):
     return x + place[0] - near[0] + random.uniform(-0.7, 0.7), y, z + place[2] - near[2] + random.uniform(-0.7, 0.7)
 
 
+def leap(place, start, edge, seconds):
+    """How an enemy arrives that jumps down from an edge, or without one walks in (BornInfo)."""
+    how = {enemies.BORN_TYPE: strikes.JUMPS if edge else strikes.WALKS, enemies.BORN_FROM: list(start), enemies.BORN_TO: list(place)}
+    return {**how, enemies.BORN_EDGE: list(edge)} if edge else how, seconds
+
+
 # The mission, one step after another. A step has one of
 #   movie   a TimelineMovieData key; goes on when it is over
 #   talk    a conversation that fills the screen (DialogData key without VOICE); goes on when it is over
@@ -505,22 +511,17 @@ class Prologue:
     def cs_Guide__Resume(self, eid, guide, *rest):
         self.reads = 0.0
 
-    def enter(self, group):
-        """The enemies of a fight, with the health of the tables. If they wait where he cannot get, they come to him."""
+    def enter(self, group, above=None):
+        """The enemies of a fight, with the health of the tables. If they wait where he cannot get, they come to him. above: where
+        they jump down from, if LEAPS does not say it."""
         shift = self.nearer(group[0][1]) if self.hole else (0.0, 0.0, 0.0)
-        come = [self.enemies.add(prefab, tuple(a + b for a, b in zip(place, shift)), yaw,
-                                 *(hp or [combat.health(prefab, self.combat.scene, self.combat.level) * self.cordon.harder()[0]]), door=door(place))
-                for prefab, place, yaw, *hp in group]
-        for eid, (_, place, *_) in zip(come, group):
-            if self.beginner and place in LEAPS:
-                self.leap(eid, place, *LEAPS[place])
+        come = []
+        for prefab, place, yaw, *hp in group:
+            at = tuple(a + b for a, b in zip(place, shift))
+            way = (above, above, SKIFF_DROPS) if above else LEAPS.get(place) if self.beginner else None
+            health = hp or [combat.health(prefab, self.combat.scene, self.combat.level) * self.cordon.harder()[0]]
+            come.append(self.enemies.add(prefab, at, yaw, *health, door=door(place), arrival=way and leap(at, *way)))
         return come
-
-    def leap(self, eid, place, start, edge, seconds):
-        """An enemy does not stand there from the beginning: it jumps down from an edge, or walks in."""
-        self.enemies.find(eid).arrival = {
-            enemies.BORN_TYPE: strikes.JUMPS if edge else strikes.WALKS, enemies.BORN_FROM: list(start), enemies.BORN_TO: list(place),
-            **({enemies.BORN_EDGE: list(edge)} if edge else {})}, seconds
 
     def nearer(self, place):
         """From there to a place BESIDE metres away from the player."""
@@ -586,10 +587,7 @@ class Prologue:
 
     def drop(self, prefab, place, yaw, above):
         """An enemy jumps down from a ship."""
-        eid, = self.enter([(prefab, place, yaw)])
-        self.enemies.find(eid).post = None
-        self.leap(eid, place, above, above, SKIFF_DROPS)
-        self.helpers.append(eid)
+        self.helpers += self.enter([(prefab, place, yaw)], above)
 
     def fly(self, key, start, end):
         """A ship flies from one place to another, and is gone."""
