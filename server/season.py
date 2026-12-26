@@ -94,6 +94,7 @@ READ = {"SeasonLoginPassDay": lambda season, c: season.state()["days"],
         "RoleScoreChange": lambda season, c: strongest(season.session, c), "ScoreRoleNum": lambda season, c: strong(season.session, c),
         "EmanarePointActivation": lambda season, c: season.session.emanare.points(),
         "SpecificScoreEmanareRoleCount": lambda season, c: season.session.emanare.stationed(c.get("score", 0)),
+        "ExoticResonanceStarUp": lambda season, c: season.session.resonance.tiers(c.get("slotType"), c.get("starLevel", 1)),
         "GotRoleNum": lambda season, c: len(season.session.relics.levels), "OwnItem": lambda season, c: different(season.session, c)}
 
 

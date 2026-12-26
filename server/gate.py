@@ -39,6 +39,7 @@ import artifacts
 import battlepass
 import bounties
 import bulwark
+import catalysts
 import characters
 import combat
 import commander
@@ -68,6 +69,7 @@ import quests
 import races
 import relics
 import research
+import resonance
 import rewards
 import season
 import shops
@@ -288,7 +290,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
-                  enchant.Handlers):
+                  enchant.Handlers, resonance.Handlers, catalysts.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -331,7 +333,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
         self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
-        self.enchant = enchant.Enchant(self)
+        self.enchant, self.resonance = enchant.Enchant(self), resonance.Resonance(self)
+        self.catalysts = catalysts.Catalysts(self)
         self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
         self.shields, self.mutated = shields.Shields(self), mutated.Mutated(self)
@@ -657,7 +660,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
                              **self.duels.props(), **self.mutated.login(),
                              **self.artifacts.login(), **self.sparrow.props(props), **self.research.props(), **self.emanare.props(),
-                             **self.enchant.props())
+                             **self.enchant.props(), **self.resonance.props(), **self.catalysts.props())
                 props.update(self.season.props())  # after all that its quests can ask for
                 props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
                               "Gameplay_highRewardDict": self.highs.all(),
@@ -1247,6 +1250,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """Empty a map property. The client runs the callback of the map (on_modify), which {} in its place would not do."""
         self.call("update_aoi_props", pb_field(1, self.guids[eid]) + pb_field(3, pb_field(1, PROP_CLEAR) + pb_field(6, prop_value(name))))
 
+    def empty_list(self, eid, *path):
+        """The same for a list, which can be inside of a map."""
+        item = pb_field(1, LIST_CLEAR) + b"".join(pb_field(6, prop_value(p)) for p in path)
+        self.call("update_aoi_props", pb_field(1, self.guids[eid]) + pb_field(3, item))
+
     def account_login(self):
         """Server side of the account login. First Account.AllowLoginNow(timestamp, zone,
         isFullLogin): it sets the server time zone (TimeUtil.UpdateServerTimezone, a pytz name; the
@@ -1305,7 +1313,7 @@ PROP_LIST, PROP_DICT = 44, 45  # PropItem.oper values the client converts to lis
 PROP_INT, PROP_FLOAT, PROP_STR, PROP_ALIST, PROP_AMAP, PROP_DELETE, PROP_CLEAR = 6, 7, 8, 9, 10, 4, 3
 # The same for a list property (switch at libGame.so+0x3012ff6, table +0x1870704): 12 empties it, 14-18 insert an element
 # (int, float, str, list, map), 20-24 append one, 25 takes one out, 26 extends it, 27 assigns it, 29-33 replace an element.
-LIST_APPEND, LIST_POP, LIST_PUT = 20, 25, 29
+LIST_CLEAR, LIST_APPEND, LIST_POP, LIST_PUT = 12, 20, 25, 29
 
 
 def prop_read(b):
