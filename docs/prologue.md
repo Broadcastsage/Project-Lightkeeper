@@ -169,7 +169,7 @@ cost what `BulletData` says (`maxHitDamage`), as those of a gun do.
 
 ### What the client explains
 
-`Guidance.TriggerGuide(guide, 0, False, {})` on the player shows a guide (`GuideInfo`). `guides` in `STORY` says which and when:
+`Guide.TriggerGuide(guide, 0, False, {})` on the player shows a guide (`GuideInfo`). `guides` in `STORY` says which and when:
 
 | Guide | When |
 |---|---|
@@ -184,7 +184,7 @@ cost what `BulletData` says (`maxHitDamage`), as those of a gun do.
 - The 200s fill the screen until the player closes them, and lead to a hint by themselves (`nextGuideID`: 201, 202, 158). The client
   then says `Guide.Pause` and `Guide.Resume`: the live server stopped the enemies meanwhile, here they only do no damage.
 - The others are hints with the key to press, in a text for the touch screen, the keyboard or the controller. They stay until the
-  player does it, or until the server ends them after 20 s (`svrTimeOut`) with `Guidance.OnGuideFinish(guide, False)`.
+  player does it, or until the server ends them after 20 s (`svrTimeOut`) with `Guide.OnGuideFinish(guide, False)`.
 - The client refuses a guide during a film's conversation, a teleport, while the player is dead and while the main screen is
   not open, and does not say so. That is why they come a moment after their step begins.
 - What the player has followed is saved (`Guide.RecordGuidanceProgress`) and not shown again.

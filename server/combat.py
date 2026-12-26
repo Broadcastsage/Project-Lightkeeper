@@ -396,6 +396,14 @@ class Combat:
             enemy.strike.append((now + blow.seconds, self.burst, enemy))
         enemy.strike.sort(key=lambda call: call[0])
 
+    def pose(self, enemy, skill, seconds, now):
+        """A skill that is only a movement."""
+        stamp = time.time()
+        enemy.strike = [(now, "State.HandleFromRPC", STATE_STRIKE, {
+            "skillID": skill, "harmID": str(next(self.numbers)), "rseed": random.randrange(1 << 30), "meleeCid": next(self.numbers),
+            "targetID": self.session.avatar_id.decode(), "timeStamp": stamp, "enterTimeStamp": stamp}),
+            (now + seconds, "State.HandleFromRPC", STATE_STRUCK, {"skillID": skill})]
+
     def fire(self, enemy, skill, call, damage, shots=1, shot=1):
         """A bullet of a skill."""
         number, player = next(self.numbers), self.session.avatar_id.decode()

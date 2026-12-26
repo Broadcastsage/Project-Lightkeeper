@@ -15,12 +15,15 @@ import enemies
 PREFAB, GUN = "M1_Fallen_Walker_Multi_Parent_Base", "M1_Fallen_Walker_Multi_Child_Canon"
 LEG, CORE = "FallenWalkerLeg", "FallenWalkerNeck"  # MonsterWeakSpotData: the group of the legs; the core
 SHUT, OPEN, BROKEN = 0, 1, 2  # UConst.MonsterWeakSpotState
-DOWN, UP = 209, 210  # StateCmdType: into and out of the state Stun (MonsterStateData)
 LEG_HEALTH = 0.08  # of the health of the Walker
-DOWN_TIME = 10.0  # seconds
+CROUCH, DOWN_TIME = "MS_Walker_Default_02", 8.3  # the only skill in which the body sinks to the ground and gets up again; its seconds
+GLOW, HEAD = "me20756", "b_head"  # BaseModel: the light of its weak spot in this mission; the bone that the core is on
 # The square, at the posts of the level script. Between two walks it stands and fights for so many seconds
 PLACES = [(-550.8, 102.6, 742.2), (-543.6, 102.7, 747.1), (-546.0, 102.6, 735.5), (-553.3, 102.3, 733.0)]
 STANDS = 12.0, 20.0
+FAR = 7.0  # metres: a place that is worth a walk
+PIVOT = math.radians(5)  # it turns by so much every tenth of a second
+SETTLE = 1.5  # seconds after a walk until it fights: the client sees it arrive a little later
 
 
 class Walker:
@@ -31,6 +34,7 @@ class Walker:
         self.legs = {name: LEG_HEALTH * health for name, spot in spots.items() if spot.get("group") == LEG}  # those that are left
         self.until = 0.0  # it is down until then
         self.walks = time.monotonic() + random.uniform(*STANDS)
+        self.goal, self.settles = None, 0.0  # where it goes next, and until when it is still arriving
 
     @property
     def closed(self):
@@ -40,6 +44,10 @@ class Walker:
     def show(self, name, state):
         self.spots[name] = state
         self.session.set_attr(self.enemy.eid, ["WeakSpot_weakSpotData", name, "state"], state)
+        if name == CORE and state == OPEN:
+            self.session.entity_call("SFX.PlayEffectOnHitBoneByServer", self.enemy.eid.decode(), GLOW, "", None, -1, HEAD, eid=self.enemy.eid)
+        elif name == CORE:
+            self.session.entity_call("SFX.ClearEffectByServer", GLOW, True, eid=self.enemy.eid)
 
     def hit(self, spot, amount):
         """The player has hit it there ("": no weak spot, None: a blow that does not say where). Returns what that costs."""
@@ -59,25 +67,21 @@ class Walker:
         for kind in (1, 3):
             self.session.more_ammo(kind)
         now = time.monotonic()
-        if now >= self.until:
-            self.session.combat.interrupt(self.enemy)
-            if self.enemy.way:
-                self.session.enemies.stop(self.enemy, True)
-            self.session.entity_call("State.HandleFromRPC", DOWN, {}, eid=self.enemy.eid)
-            if CORE in self.spots:
-                self.show(CORE, OPEN)
-            asyncio.get_running_loop().call_later(DOWN_TIME, self.rise)
+        if now < self.until:
+            return
         self.until = now + DOWN_TIME
+        self.session.combat.interrupt(self.enemy)
+        if self.enemy.way:
+            self.session.enemies.stop(self.enemy, True)
+        self.session.combat.pose(self.enemy, CROUCH, DOWN_TIME, now)
+        if CORE in self.spots and self.spots[CORE] != OPEN:
+            self.show(CORE, OPEN)
+        asyncio.get_running_loop().call_later(DOWN_TIME, self.rise)
 
     def rise(self):
         """It stands up. Without any legs the core stays open."""
-        left = self.until - time.monotonic()
         if self.session.monsters.get(self.enemy.eid, 0) <= 0:
             return
-        if left > 0.05:
-            asyncio.get_running_loop().call_later(left, self.rise)
-            return
-        self.session.entity_call("State.HandleFromRPC", UP, {}, eid=self.enemy.eid)
         if self.legs and CORE in self.spots:
             self.show(CORE, SHUT)
         self.enemy.shoots = time.monotonic() + 2.0
@@ -86,8 +90,22 @@ class Walker:
         """It is down, or on its way to another place in the square. Asked between its attacks."""
         if now < self.until:
             return True
-        if not self.enemy.way and now > self.walks:
-            self.walks = now + random.uniform(*STANDS)
-            away = [place for place in PLACES if math.dist(place, self.enemy.pos) > 3]
-            self.session.enemies.walk(self.enemy, [list(random.choice(away))], enemies.WALK)
-        return bool(self.enemy.way)
+        if self.enemy.way or now < self.settles:
+            self.settles = max(self.settles, now + SETTLE) if self.enemy.way else self.settles
+            return True
+        if now > self.walks:
+            if not self.goal:
+                self.goal = list(random.choice([place for place in PLACES if math.dist(place, self.enemy.pos) > FAR]))
+            if self.faces(self.goal):
+                self.walks = now + random.uniform(*STANDS)
+                self.session.enemies.walk(self.enemy, [self.goal], enemies.WALK)
+                self.goal = None
+            return True
+        return False
+
+    def faces(self, place):
+        """The legs turn towards a place, a little each time: it only walks straight ahead."""
+        side = (enemies.direction(self.enemy.pos, place) - self.enemy.yaw + math.pi) % math.tau - math.pi
+        self.enemy.yaw += math.copysign(min(abs(side), PIVOT), side)
+        self.session.set_props(self.enemy.eid, {"yawAngle": self.enemy.yaw})
+        return abs(side) <= PIVOT

@@ -339,7 +339,7 @@ class Enemies:
                 yield position_info(self.session.guids[ship], [a + (b - a) * share for a, b in zip(start, end)], direction(start, end), SHIP)
 
     def walk(self, enemy, way, posture=None):
-        """An enemy sets off along these points. posture: of a fight."""
+        """An enemy sets off along these points. posture: of a fight. The Walker asks for the last one (SpiderMoveProxy)."""
         runs, speed = posture == RUN and enemy.way and enemy.speed, speeds(enemy.prefab_id)[posture or WALK]
         enemy.way, enemy.speed = list(way), speed
         enemy.yaw = direction(enemy.pos, way[0])
@@ -350,14 +350,16 @@ class Enemies:
         self.session.set_props(enemy.eid, {"focusDir": enemy.yaw} if posture is None else
                                {"Behavior_posture": posture, "faceType": FACE_WAY if posture == RUN else FACE_ENTITY})
         self.session.entity_call("State.HandleFromRPC", MOVE_NORMAL, {
-            "exArgs": {"path": enemy.way}, "moveMode": "Chase" if posture else "Patrol"}, eid=enemy.eid)
+            "exArgs": {"path": enemy.way, "targetPos": enemy.way[-1]}, "moveMode": "Chase" if posture else "Patrol"}, eid=enemy.eid)
 
     def stop(self, enemy, alert=False):
+        there = not enemy.way
         if enemy.post:
             enemy.home = list(enemy.pos)
         rest = (4, 12) if not alert else REST if enemy.gun else HASTE
         enemy.way, enemy.post, enemy.seeks, enemy.wait = [], None, False, time.monotonic() + random.uniform(*rest)
-        self.session.entity_call("State.HandleFromRPC", IDLE, {}, eid=enemy.eid)
+        # the Walker takes steps of its own length: it goes on until it is where we say
+        self.session.entity_call("State.HandleFromRPC", IDLE, {"pos": enemy.pos} if enemy.walker and there else {}, eid=enemy.eid)
         if alert:
             self.session.set_props(enemy.eid, {"faceType": FACE_ENTITY})
 

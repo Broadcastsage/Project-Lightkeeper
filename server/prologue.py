@@ -139,27 +139,28 @@ def door(place):
 # client's copy names the groups and their order, but not how many enemies each has: that is ours, so that the sum is that
 # of DungeonMonstersData.
 STORY = [
-    {"movie": "iec_m1_intro_new", "back": ((-148.9, 111.4, 384.9), -1.314), "floor": 95},
+    {"movie": "iec_m1_intro_new", "back": ((-148.9, 111.4, 384.9), -2.46), "floor": 95,
+     "doors": dict.fromkeys((HALL, BALCONY, EXIT, GRENADES, TUNNEL, THEATRE, SQUARE), False)},
     {"quest": "Resurrection", "go": "Follow Zev out of the library.",
-     "doors": dict.fromkeys((HALL, BALCONY, EXIT, GRENADES, TUNNEL, THEATRE, SQUARE), False), "at": (-157.9, 113.2, 373.8), "zev": (-157.9, 113.2, 373.8),
+     "at": (-157.9, 113.2, 373.8), "zev": (-157.9, 113.2, 373.8),
      "guides": [(3, MOVE), (12, LOOK)]},
     {"go": "Follow Zev out of the library.", "at": (-157.7, 113.4, 334.8), "zev": (-157.5, 115.0, 325.5)},
-    {"go": "Pick up the soldier's weapon.", "at": (-163.5, 113.4, 315.5), "back": ((-157.5, 113.4, 334.6), -0.157)},
+    {"go": "Pick up the soldier's weapon.", "at": (-163.5, 113.4, 315.5), "back": ((-157.5, 113.4, 334.6), 2.985)},
     {"movie": "cj_m1_ghostsaomiaonaqiang"},
     {"go": "Find a way out of the library.", "at": (-182.5, 117.5, 299.5), "gun": RIFLE, "zev": (-186.7, 118.6, 294.3)},
-    {"quest": "Escape", "fight": "Defeat the Fallen.", "back": ((-182.5, 117.5, 299.5), -5.518), "guides": [(1, FIRE)],
+    {"quest": "Escape", "fight": "Defeat the Fallen.", "back": ((-182.5, 117.5, 299.5), -2.376), "guides": [(1, FIRE)],
      "enemies": [(DREG, (-193.1, 117.6, 285.4), 51), (DREG, (-193.3, 117.7, 283.1), 39)]},
     {"fight": "Defeat the Fallen.", "enemies": [
         (DREG, (-213.0, 113.5, 257.0), -72), (DREG, (-218.6, 114.3, 260.4), 69), (DREG, (-223.6, 115.3, 261.9), 68),
         (DREG, (-227.8, 115.9, 261.9), 60)]},
     {"go": "Follow Zev.", "doors": {HALL: True}, "at": (-261.4, 123.9, 294.8), "zev": (-256.6, 124.3, 307.8)},
     {"movie": "iec_m1_ghost_yangtai"},
-    {"go": "Find a way out of the library.", "doors": {BALCONY: True}, "at": (-314.5, 111.7, 255.5), "back": ((-264.5, 122.2, 304.2), -3.056)},
-    {"go": "Jump across the gap.", "at": (-293.3, 121.1, 225.1), "range": 6, "back": ((-316.3, 112.2, 258.5), -0.57), "floor": 106,
+    {"go": "Find a way out of the library.", "doors": {BALCONY: True}, "at": (-314.5, 111.7, 255.5), "back": ((-264.5, 122.2, 304.2), 0.086)},
+    {"go": "Jump across the gap.", "at": (-293.3, 121.1, 225.1), "range": 6, "back": ((-316.3, 112.2, 258.5), 2.572), "floor": 106,
      "guides": [(1, JUMP_UP)]},
     {"go": "Jump across the gap.", "at": (-292.1, 123.9, 194.7), "range": 6, "guides": [(1.5, JUMP_FAR)]},
-    {"go": "Jump across the gap.", "at": (-328.1, 133.0, 181.8), "range": 7, "back": ((-293.9, 125.2, 185.1), -4.488)},
-    {"fight": "Defeat the Fallen blocking your way.", "back": ((-335.0, 130.4, 168.5), -5.808), "floor": 100, "guides": [(4, MELEE)],
+    {"go": "Jump across the gap.", "at": (-328.1, 133.0, 181.8), "range": 7, "back": ((-293.9, 125.2, 185.1), -1.346)},
+    {"fight": "Defeat the Fallen blocking your way.", "back": ((-335.0, 130.4, 168.5), -2.666), "floor": 100, "guides": [(4, MELEE)],
      "enemies": [(WRETCH, (-357.2, 133.1, 133.1), 87), *some(2, WRETCH, (-377.7, 133.0, 142.6), 97)]},
     {"fight": "Defeat the Fallen blocking your way.", "enemies": [
         (WRETCH, (-407.3, 133.2, 141.6), 81), (WRETCH, (-407.4, 133.1, 144.2), 90), (DREG, (-428.0, 133.4, 135.7), 93),
@@ -167,24 +168,24 @@ STORY = [
     {"fight": "Defeat the Fallen blocking your way.", "enemies": [
         (VANDAL, (-448.2, 125.8, 158.0), 0), (DREG, (-450.9, 125.7, 167.4), 104)]},
     {"go": "Leave the library.", "doors": {EXIT: True}, "at": (-450.0, 125.6, 178.0), "zev": (-450.1, 127.4, 154.9),
-     "back": ((-449.9, 125.6, 174.1), -2.934)},
+     "back": ((-449.9, 125.6, 174.1), 0.208)},
     {"quest": "The Old City", "go": "Traverse the urban district of the Old City.", "at": (-477.6, 121.1, 258.4), "range": 8,
      "zev": (-430.8, 119.1, 255.9)},
-    {"go": "Take the grenade launcher.", "at": (-546.8, 125.1, 267.5), "back": ((-507.3, 118.6, 266.1), -4.72)},
+    {"go": "Take the grenade launcher.", "at": (-546.8, 125.1, 267.5), "back": ((-507.3, 118.6, 266.1), -1.578)},
     {"movie": "cj_m1_wanjiajianliudan"},
-    {"fight": "Defeat the Fallen.", "gun": LAUNCHER, "back": ((-546.3, 125.1, 267.2), -3.091), "floor": 88, "guides": [(2, HEAVY)],
+    {"fight": "Defeat the Fallen.", "gun": LAUNCHER, "back": ((-546.3, 125.1, 267.2), 0.051), "floor": 88, "guides": [(2, HEAVY)],
      "doors": {GRENADES: True}, "enemies": [
         (DREG, (-554.0, 114.0, 297.7), 177), (DREG, (-558.7, 103.6, 316.0), 165), (VANDAL, (-559.3, 103.7, 318.0), 143)]},
-    {"fight": "Defeat the Fallen.", "back": ((-558.5, 104.8, 332.0), -3.006), "enemies": [
+    {"fight": "Defeat the Fallen.", "back": ((-558.5, 104.8, 332.0), 0.136), "enemies": [
         (DREG, (-549.5, 97.4, 363.5), -106), (VANDAL, (-554.2, 97.5, 355.4), -179), (SHANK, (-556.2, 98.5, 355.4), -179),
         *some(2, SHANK, (-551.4, 98.5, 354.6), -147)]},
     {"go": "Traverse the urban district of the Old City.", "at": (-540.7, 96.0, 431.7), "range": 7, "doors": {TUNNEL: True},
-     "back": ((-550.0, 99.5, 378.1), -2.957)},
-    {"fight": "Traverse the concert hall.", "back": ((-542.2, 96.0, 473.2), -2.588), "enemies": [
+     "back": ((-550.0, 99.5, 378.1), 0.185)},
+    {"fight": "Traverse the concert hall.", "back": ((-542.2, 96.0, 473.2), 0.554), "enemies": [
         *some(2, WRETCH, (-533.1, 96.4, 497.7), 173), *some(2, WRETCH, (-531.0, 96.4, 497.5), 173)]},
     {"go": "Traverse the concert hall.", "at": (-499.4, 102.7, 522.6), "range": 6},
     {"go": "Wait for Zev to examine the dead Lightbearer.", "at": (-498.6, 97.1, 543.2), "zev": (-498.7, 98.5, 543.6),
-     "back": ((-499.6, 100.3, 513.7), -3.006)},
+     "back": ((-499.6, 100.3, 513.7), 0.136)},
     {"movie": "cj_m1_ghostsaomiaobajian"},
     {"movie": "iec_m1_wanjiabajian_new"},
     {"fight": "Defeat the incoming Fallen.", "skill": FLAMES_SKILL, "guides": [(2, ABILITY)], "enemies": [
@@ -197,9 +198,9 @@ STORY = [
         (DREG, (-481.6, 104.3, 573.6), -164), (DREG, (-483.3, 104.6, 576.0), -160), (VANDAL, (-480.8, 105.2, 579.8), -164),
         (ELITE, (-487.4, 105.5, 583.4), -164)]},
     {"go": "Head toward Haven.", "at": (-499.0, 106.9, 603.6), "range": 6, "doors": {THEATRE: True}},
-    {"go": "Head toward Haven.", "at": (-517.9, 100.2, 700.1), "range": 8, "back": ((-499.2, 106.8, 607.3), -3.026), "militia": True,
+    {"go": "Head toward Haven.", "at": (-517.9, 100.2, 700.1), "range": 8, "back": ((-499.2, 106.8, 607.3), 0.116), "militia": True,
      "flight": True},
-    {"quest": "Help the militia", "fight": "Help the Haven militia.", "back": ((-518.5, 97.6, 700.7), -3.673), "doors": {BEHIND: False}, "enemies": [
+    {"quest": "Help the militia", "fight": "Help the Haven militia.", "back": ((-518.5, 97.6, 700.7), -0.531), "doors": {BEHIND: False}, "enemies": [
         (DREG, (-531.8, 101.2, 724.1), 149), (DREG, (-537.6, 100.7, 721.4), 108), *some(4, SHANK, (-538.2, 102.0, 726.0), 136),
         (ELITE, (-535.8, 100.4, 722.3), 143)]},
     {"fight": "Destroy the Fallen Walker.", "enemies": [(WALKER, (-550.8, 102.6, 742.2), 140)], "doors": {SQUARE: True}, "help": [
@@ -390,7 +391,7 @@ class Prologue:
     def explain(self, guide):
         """The client explains something, if the player has not followed it before."""
         if guide not in self.avatar.get("guides", []) and not self.combat.dead:
-            self.entity_call("Guidance.TriggerGuide", guide, 0, False, {}, eid=self.avatar_id)
+            self.entity_call("Guide.TriggerGuide", guide, 0, False, {}, eid=self.avatar_id)
             self.explains(guide)
 
     def explains(self, guide):
@@ -402,7 +403,7 @@ class Prologue:
         """A hint does not go away by itself if the player does not follow it."""
         if self.guide == guide:
             self.guide = None
-            self.entity_call("Guidance.OnGuideFinish", guide, False, eid=self.avatar_id)
+            self.entity_call("Guide.OnGuideFinish", guide, False, eid=self.avatar_id)
 
     def guided(self, guide):
         """The player has followed it."""
@@ -991,7 +992,7 @@ class Prologue:
         info = {KEY_HIT_POS: hit.get(KEY_HIT_POS), KEY_HIT_WEAK: weak, KEY_HIT_RATIO: 1.0, KEY_SOURCE_TYPE: 1,
                 KEY_ELEMENT_TYPE: 0, KEY_IS_KILLED: hp <= 0}
         self.entity_call("Behavior.ShowDamageHintList", [[monster.decode(), info, amount]], eid=self.avatar_id)
-        if monster in self.fight[:1] and self.to_come and hp < self.to_come[0][0] * self.full[monster]:
+        while monster in self.fight[:1] and self.to_come and hp < self.to_come[0][0] * self.full[monster]:
             _, others, *place = self.to_come.pop(0)
             self.reinforce(others)
             if place and hp > 0:
