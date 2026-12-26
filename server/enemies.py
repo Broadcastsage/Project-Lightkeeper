@@ -238,12 +238,12 @@ class Enemies:
         """The enemy with this entity id, or None."""
         return next((e for group in self.groups for e in group.members if e.eid == eid), None)
 
-    def add(self, prefab_id, position, yaw=0.0, *hp, door=None, arrival=None):
+    def add(self, prefab_id, position, yaw=0.0, *hp, door=None, arrival=None, **props):
         """An enemy of a mission. It comes only once, and from its door if it has one, or as `arrival` says (BornInfo, seconds). The client
-        lets it walk and jump from where it is created, not from BORN_FROM."""
+        lets it walk and jump from where it is created, not from BORN_FROM. props: more of its properties."""
         group = Group([prefab_id], position, math.radians(yaw))
         group.once = True
-        group.members.append(self.enemy(prefab_id, arrival[0][BORN_FROM] if arrival else door or position, group.yaw, *hp))
+        group.members.append(self.enemy(prefab_id, arrival[0][BORN_FROM] if arrival else door or position, group.yaw, *hp, **props))
         group.members[0].post = list(position) if door and not arrival else None
         group.members[0].arrival = arrival
         self.groups.append(group)

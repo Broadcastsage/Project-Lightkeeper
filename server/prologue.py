@@ -116,8 +116,9 @@ FLIGHTS = [(1, "LECZcsETaYNw4mjcNnH5MY", (-450.9, 132.1, 681.3), (-748.4, 143.8,
 TO_GUN, TO_FIGHT, TO_BALCONY = "q2WHzBm5e7U9BXfAA4nm3U", "dtV6PukQBvzef6Qgca6MTT", "V9z3QYqgy8osZxFG8tDef6"
 TO_STAIRS, UP_STAIRS, TO_GRENADES = "AeogaEDDMr8V34HcgkrzM3", "woUofkXwBjoVs7iXStnivd", "7XPYmwjJwXoNK8dzNVwWEW"
 RIFLE_THERE, LAUNCHER_THERE, RELIC_THERE = "DEF5228urEaBWYnQijYMYa", "XrJFFqSJsTZvi6psbXtMtA", "LFjq7PZ7p73JhpdMmMcteJ"
+DEAD = "Qaoe3ARyrjSUwdX4FJK8xB"  # the Lightbearer whose sword it was
 TAKE, TAKE_RELIC = 138, 139  # InteractData: to get a weapon, or the sword, in this mission
-TAKES, FORGETS = 1.2, 60.0  # seconds until it is in his hands, and until he has it if he stands there and does not press the button
+TAKES, DRAWS, FORGETS = 1.2, 0.1, 60.0  # seconds until it is in his hands, until the film of the sword begins, and until he has it if he stands there and does not press the button
 # The music of the mission: the client plays none by itself here. The bank has "section01" to
 # "section16": the first is the length of the first film, 14 to 16 belong to the last one, and the others are in the order of the story
 MUSIC = "music_m1.bnk", "play_m1_section{:02}"
@@ -150,6 +151,12 @@ def leap(place, start, edge, seconds):
     return {**how, enemies.BORN_EDGE: list(edge)} if edge else how, seconds
 
 
+# The three Shanks that the film of the sword shows, by their keys in the level script, and where it leaves them (MontageData)
+FILM_SHANKS = {"2siPEsAvGxbp5cWo4PPhu3": (-490.6, 99.1, 557.7), "7wE26CtWGUAqBYSeLcSdzF": (-487.7, 99.1, 556.7),
+               "nrnDLUEM7ZmgshxFX7Luqk": (-489.8, 98.4, 555.4)}
+SWAPS, BLACK = 1.0, 2.0  # seconds until a thing with a button is there for sure, and until the screen is black for a film
+
+
 # The mission, one step after another. A step has one of
 #   movie   a TimelineMovieData key; goes on when it is over. With the objective `text` at `at` if the player is free meanwhile
 #   talk    a conversation that fills the screen (DialogData key without VOICE); goes on when it is over
@@ -174,6 +181,8 @@ def leap(place, start, edge, seconds):
 #   militia the soldiers of Haven appear (militia.py)
 #   music   the piece of music from here on, by its number (MUSIC)
 #   victory the piece from the death of the Walker on. The last film has its own
+#   things  what lies there from here on, by its key in the level script (0), or is gone after so many seconds
+#   actors  the enemies of the next fight that a film shows: the client waits for them (10 s) before it begins
 #   doors   those that are open or shut from here on: {key in the level script: whether it is open}
 #   flight  two ships of the Fallen fly over the city
 #   scene   something happens in the background when the player passes a place: (the place, TimelineMovieData key)
@@ -229,18 +238,18 @@ STORY = [
     {"fight": "Traverse the urban district of the Old City.", "back": ((-558.5, 104.8, 332.0), 0.136), "enemies": [
         (DREG, (-549.5, 97.4, 363.5), -106), (VANDAL, (-554.2, 97.5, 355.4), -179), (SHANK, (-556.2, 98.5, 355.4), -179),
         *some(2, SHANK, (-551.4, 98.5, 354.6), -147)]},
-    {"go": "Traverse the urban district of the Old City.", "at": (-540.7, 96.0, 431.7), "music": 8, "range": 7, "doors": {TUNNEL: True},
+    {"go": "Traverse the urban district of the Old City.", "at": (-540.7, 96.0, 431.7), "things": {DEAD: 0, RELIC_THERE: 0}, "music": 8, "range": 7, "doors": {TUNNEL: True},
      "says": [(0.5, "34"), (6, "43")],
      "back": ((-550.0, 99.5, 378.1), 0.185)},
     {"fight": "Traverse the concert hall.", "music": 9, "back": ((-542.2, 96.0, 473.2), 0.554), "enemies": [
         *some(2, WRETCH, (-533.1, 96.4, 497.7), 173), *some(2, WRETCH, (-531.0, 96.4, 497.5), 173)]},
     {"go": "Traverse the concert hall.", "at": (-499.4, 102.7, 522.6), "range": 6},
     {"movie": "cj_m1_ghostsaomiaobajian", "text": "Wait for Zev to examine the dead Lightbearer.", "at": (-498.6, 97.1, 543.2), "timeout": 20,
-     "back": ((-499.6, 100.3, 513.7), 0.136)},
+     "back": ((-499.6, 100.3, 513.7), 0.136), "actors": FILM_SHANKS},
     {"go": "Pick up the relic.", "picks": RELIC_THERE, "at": (-498.6, 97.1, 543.2)},
-    {"movie": "iec_m1_wanjiabajian_new"},
+    {"movie": "iec_m1_wanjiabajian_new", "things": {RELIC_THERE: BLACK}},
     {"fight": "Defeat the incoming Fallen.", "skill": FLAMES_SKILL, "music": 10, "guides": [(2, ABILITY)], "hides": 0, "enemies": [
-        (SHANK, (-491.0, 97.7, 559.2), -152), (SHANK, (-499.1, 97.7, 555.9), 178), (SHANK, (-506.3, 97.7, 561.0), 157)]},
+        (SHANK, at, -157) for at in FILM_SHANKS.values()]},
     {"fight": "Defeat the incoming Fallen.", "says": [(0.5, "97")], "enemies": [
         *some(3, SHANK, (-498.6, 98.6, 553.4), -174), *some(3, SHANK, (-499.9, 98.6, 556.6), -179)]},
     {"fight": "Defeat the incoming Fallen.", "enemies": [
@@ -347,6 +356,8 @@ class Prologue:
         self.helpers, self.to_come = [], []  # and the `help` that has come, and that has not
         self.back, self.floor = None, -1000.0
         self.doors = {}  # those of the first mission: key in the level script -> entity id
+        self.things = {}  # what lies there: key in the level script -> entity id
+        self.actors = {}  # the enemies that wait behind the scenes: entity id -> where the film leaves them
         self.limbs = {}  # what the client takes for an enemy, but is a part of one, or a ship: entity id -> that of the enemy, or None
         self.gates = {}  # those of the Vex: entity id -> (where it leads, direction)
         self.frozen = False
@@ -386,6 +397,7 @@ class Prologue:
         self.stood.clear()
         self.brought, self.hole, self.apart = None, None, False
         self.doors, self.limbs = {}, {}
+        self.things, self.actors = {}, {}
         self.lines, self.spoken = [], None
 
     # ---- the story ----
@@ -421,6 +433,9 @@ class Prologue:
             self.play_music(step["music"])
         if "picks" in step or self.taking:
             self.offer(step.get("picks"))
+        self.lay(step.get("things", {}))
+        if "actors" in step:
+            self.cast(step["actors"])
         if "gun" in step:
             self.give_weapon(step["gun"])
         if "skill" in step:
@@ -449,7 +464,8 @@ class Prologue:
         elif "go" in step:
             self.start_node(NODE_TARGET_POS, self.quest, step["go"], **target(step["at"], step.get("range", 4)))
         elif "fight" in step:
-            self.fight, self.to_come = self.enter(step["enemies"]), list(step.get("help", []))
+            self.fight = self.act(step["enemies"]) or self.enter(step["enemies"])
+            self.to_come = list(step.get("help", []))
             self.show_fight(step["fight"])
         elif "hold" in step:
             self.start_node(NODE_TARGET_POS, self.quest, step["text"], **target(step["at"], 1))
@@ -734,7 +750,7 @@ class Prologue:
 
     def resume(self, number):
         """Go on from a checkpoint after a new login, with what the player had found by then."""
-        self.step, wait, doors, ghost, ghosts, music = number, 0, {}, {}, {"zev", "leads", "hides"}, None
+        self.step, wait, doors, ghost, ghosts, music, things = number, 0, {}, {}, {"zev", "leads", "hides"}, None, {}
         for step in self.story[:number]:
             self.quest = step.get("quest", self.quest)
             self.back, self.floor = step.get("back", self.back), step.get("floor", self.floor)
@@ -748,8 +764,10 @@ class Prologue:
             if "militia" in step:
                 self.militia.come()
             doors.update(step.get("doors", {}))
+            things.update(step.get("things", {}))
             music = step.get("music", music)
         self.set_doors(doors)
+        self.lay({key: gone for key, gone in things.items() if not gone})
         if music and "music" not in self.story[number]:
             self.play_music(music)
         if not ghosts & self.story[number].keys():
@@ -1039,18 +1057,68 @@ class Prologue:
     # ---- what lies there ----
     def offer(self, key=None):
         """A thing that the player can pick up, or none any more."""
-        if self.taking:
-            self.remove_entity(self.taking)
-        self.taking, self.waits, thing = None, False, key and zev.thing(self.mission, key)
-        if thing:
-            self.taking = self.create_in_space("InteractEntity", {
-                **missions.ids(missions.script(self.mission), key), "charid": thing["Property"]["charid"],
-                **strikes.usable(TAKE_RELIC if key == RELIC_THERE else TAKE, 0, None)}, thing["Property"]["position"])
+        before = self.taking
+        self.taking, self.waits = None, False
+        if key == RELIC_THERE:  # it lies there already. The one with the button takes its place once the client shows it
+            lay = self.things.pop(key, None)
+            if lay:
+                asyncio.get_running_loop().call_later(SWAPS, self.remove_entity, lay)
+            self.taking = self.things[key] = self.put_there(key, **strikes.usable(TAKE_RELIC, 0, None))
+        elif key:
+            self.taking = self.put_there(key, **strikes.usable(TAKE, 0, None))
+        if before and before not in self.things.values():
+            self.remove_entity(before)
+
+    def put_there(self, key, **props):
+        """A thing of the level script, or None if that has not been saved."""
+        thing = zev.thing(self.mission, key)
+        return thing and self.create_in_space("InteractEntity", {
+            **missions.ids(missions.script(self.mission), key), "charid": thing["Property"]["charid"], **props}, thing["Property"]["position"])
+
+    def lay(self, things):
+        for key, gone in things.items():
+            if gone:
+                self.later(gone, self.step, functools.partial(self.take_away, key))
+            elif key not in self.things:
+                self.things[key] = self.put_there(key)
+
+    def take_away(self, key):
+        if there := self.things.pop(key, None):
+            self.remove_entity(there)
+
+    def cast(self, actors):
+        """The enemies of a film. They wait out of sight, see nothing and cannot be hurt."""
+        for eid in self.actors:
+            self.remove_entity(eid)
+        self.actors = {}
+        for key, place in actors.items():
+            thing = zev.thing(self.mission, key)
+            if thing is None:
+                continue
+            health = combat.health(thing["PrefabID"], self.combat.scene, self.combat.level)
+            eid = self.enemies.add(thing["PrefabID"], thing["Property"]["position"], 0.0, health, **missions.ids(missions.script(self.mission), key))
+            enemy = self.enemies.find(eid)
+            enemy.immune = enemy.led = True
+            self.actors[eid] = place
+
+    def act(self, enemies):
+        """The film is over: they fight. Returns them, or nothing if they are not those of this fight."""
+        actors, self.actors = self.actors, {}
+        there = [eid for eid in actors if eid in self.monsters]
+        if len(there) < len(enemies):
+            for eid in there:
+                self.remove_entity(eid)
+            return []
+        for eid in there:
+            enemy = self.enemies.find(eid)
+            enemy.immune = enemy.led = False
+            self.enemies.put(enemy, actors[eid])
+        return there
 
     def picks_up(self, eid):
         """The player has pressed the button."""
         if eid == self.taking:
-            self.later(TAKES, self.step, self.next_step)
+            self.later(DRAWS if eid == self.things.get(RELIC_THERE) else TAKES, self.step, self.next_step)
 
     # ---- combat ----
     def create_monster(self, prefab_id, position, yaw=0.0, hp=100.0, camp=CAMP_FALLEN, cls="Monster", eid=None, **more):

@@ -325,6 +325,15 @@ then along the blade). That scene leaves the player **frozen**, sword in hand (i
 calls `Movie.FreezeTime(False)`. We do it at the first use of the ability, as in the recording. (In `iec_m2_mid01` the use
 of the ability is a part of the scene: docs/unsheathed.md.)
 
+A film can show characters of the level: those that its rows in `MontageData` name by `npcID`, which is an `entityKey`. The client
+(`MovieComponent.PlayMontage`) waits up to 10 s for each of them to be there with its model, and only then goes to black. The film
+of the sword names three Shanks. They are the enemies of the fight after it, so we create them one step earlier, at their place in
+the level script (`actors`), and they fight from where the film leaves them (`FILM_SHANKS`). The other films of this mission name nobody.
+
+The dead Lightbearer and the sword lie in the theatre from the start in the recording (`isStartEntity` in the level script). We put them
+there when the player is on the way to it (`things`). The sword gets its button when the Ghost has finished, leaves when the screen is
+black, and the body stays. In the recording it takes less than 0.7 s from the button to black.
+
 ### Changing maps (dictionaries) that are properties
 
 `PropItem.oper` in a change (`update_aoi_props`), from the switch in `libGame.so` that applies them:
