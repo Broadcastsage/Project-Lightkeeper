@@ -299,6 +299,7 @@ class Combat:
         self.numbers, self.bullets = itertools.count(1), {}  # number -> who has shot it
         self.enemies = []  # those that have seen the player
         self.life, self.full, self.recovery = {}, {}, {}  # hp and shield: now, at most, back in a second
+        self.mending = False  # whether his health is coming back
         self.defence, self.skill, self.bonuses, self.more = 0, 0, collections.Counter(), 0.0  # see grow
         self.hurt = 0.0  # when the player was hit last
         self.dead, self.killer = False, None  # killer: the enemy, and its skill
@@ -543,6 +544,9 @@ class Combat:
         if 0 < self.life["shield"] <= caught:
             self.session.nine.gifts.broken()
             self.session.research.broken()
+            self.session.perks.broken()
+        if enemy:
+            self.session.perks.hurt((caught + left * HEALTH_RATE) / max(1.0, self.full["shield"] + self.full["hp"]))
         self.show(shield=self.life["shield"] - caught, hp=max(0.0, self.life["hp"] - left * HEALTH_RATE))
         if self.life["hp"] <= 0:
             # back to the last checkpoint of the mission, or to where no enemy saw him
@@ -579,6 +583,9 @@ class Combat:
                 if self.life[name] < self.full[name] and now - self.hurt > after and (name != "hp" or now > self.session.prey.sick)}
         if more:
             self.show(**more)
+        if "hp" in more and not self.mending:
+            self.session.perks.mended()
+        self.mending = "hp" in more
 
     def fall(self, position, yaw):
         """The player has fallen into an abyss, or drowned. He comes back there. During a film the ground can be gone: that does not count."""
@@ -588,6 +595,7 @@ class Combat:
 
     def die(self, killer, back):
         self.dead, self.killer, self.back = True, killer, back
+        self.session.perks.died()
         self.bullets.clear()
         self.session.abilities.leave()
         self.session.strikes.drop()

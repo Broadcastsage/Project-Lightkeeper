@@ -163,7 +163,16 @@ recordings: the second one is shown first under *Traits & Perks*, and counts for
 
 **Ours:** the points that are too many for the highest gear level come back in cores (`WeaponEquipLevelOver`), where there are some for that rarity.
 
-**Not there yet:** what mods and perks do besides ("reload faster after a kill"), the catalysts of exotic weapons, and what comes at team level 80 (Perk Echo).
+**What perks do in a fight** (`server/perks.py`). `PerkItemData` has a text (`perkDesc`; `perkBaseDesc` in Chinese for those whose English text we did not
+find) and its numbers (`descParam`, `num_0` and so on) for each perk. "101et1" is the enhanced form of "101": a weapon has it when `perkLevel` says so for that
+place of `perkList`. The server reads the numbers from there, and does itself what the text says for about 90 perks: those that change the damage, the magazine
+or the reserve. It knows of every shot, hit, kill, reload and change of weapon, and when the player is hurt.
+
+Ours: everything that makes a hit stronger is added up. How long "temporarily" is (5 seconds), what "rapid" is (1.5 seconds), when a fight is over (6 seconds
+after the last hit), and the other numbers that no text says: they are together at the top of the file. A shot that has hit nobody by the next one has missed.
+
+**Not there yet:** perks for handling, stability and reload speed, those that need allies, and those of exotic weapons. What the client shows while a perk is
+active. What mods do besides ("reload faster after a kill"), the catalysts of exotic weapons, and what comes at team level 80 (Perk Echo).
 Forging and inheriting are switched off in this client.
 
 ## Conditions

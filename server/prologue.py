@@ -699,6 +699,7 @@ class Prologue:
                 size, reserve = magazine(ammo[1])
                 ammo[3] = min(ammo[3] + size, reserve)
                 self.show_ammo(slot)
+                self.perks.picked(slot)
 
     def show_ammo(self, slot, reloaded=False):
         """The bullets of a weapon, as the live server tells the client. Those in the magazine (bulletNumMask) come with the
@@ -713,6 +714,7 @@ class Prologue:
             slot = strikes.HAND
         self.slot = slot
         self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
+        self.perks.swap(slot)
         if not self.beginner and slot in self.equipped:
             self.abilities.hold(self.equipped[slot][1])
 
@@ -721,7 +723,8 @@ class Prologue:
             _, weapon, loaded, reserve = self.ammo[slot]
             taken = min(magazine(weapon)[0] - loaded, reserve)
             self.nine.gifts.reloaded(loaded / max(1, magazine(weapon)[0]))
-            self.ammo[slot][2:] = loaded + taken, reserve - taken
+            more = min(self.perks.reloaded(slot), reserve - taken)
+            self.ammo[slot][2:] = loaded + taken + more, reserve - taken - more
             self.show_ammo(slot, reloaded=True)
 
     def create_person(self, prefab_id, position, yaw=0.0, **props):
@@ -800,10 +803,12 @@ class Prologue:
                 self.grenades.add(data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot = data[KEY_SHOT]
+                self.perks.fire(self.slot)
                 self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
                 self.show_ammo(self.slot)
             if command == CMD_HIT:
                 grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
+                self.perks.many = max(self.perks.many, len({hit[KEY_TARGET_ID] for hit in hits_in(data)}))
                 for hit in hits_in(data):
                     monster = hit[KEY_TARGET_ID].encode()
                     if self.legacy.hit(monster, data.get(KEY_ID) in self.abilities.spells):
@@ -822,7 +827,11 @@ class Prologue:
         if self.slot in self.ammo and (enemy := self.enemies.find(monster)):
             uid, weapon, *_ = self.ammo[self.slot]
             mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid, {"weaponID": weapon})  # there everybody is the same
-            self.damage(monster, hit, *self.combat.strength(mine, grenade, enemy.prefab_id, hit, share), how=weapon)
+            amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share)
+            away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
+            amount *= self.perks.stronger(monster, enemy, weak, grenade, away)
+            self.damage(monster, hit, amount, weak, how=weapon)
+            self.perks.struck(monster, enemy, weak, grenade, away, amount)
 
     def strike(self, start, direction, length, width, amount, most=None):
         """A blow the client leaves to the server: it hurts the enemies (the `most` nearest) that are less than
@@ -884,6 +893,7 @@ class Prologue:
                 self.more_ammo(1)
                 self.strikes.kills += 1
                 self.nine.gifts.killed(monster, enemy, weak, how)
+                self.perks.killed(monster, enemy, weak, how)
                 self.prey.killed(enemy, weak, how)
                 self.legacy.killed(enemy)
                 self.mutated.killed(enemy, how)
