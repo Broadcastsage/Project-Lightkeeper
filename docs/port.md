@@ -651,7 +651,9 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `Skill.RpcSkillTimelineAction({"frameID", "skillID", "harmID", "targetID"})`, and after its `duration` the same with
       "isEnd". Without that the enemy strikes where it stands, and half of the blows never hit. The client says whom
       a blow has hit with `Skill.ReportSkillTimelineActionData({"skillID", "frameID", "data": {"hitInfoList":
-      [{"targetID", ...}]}})`, and where a leap has taken the enemy with `MoveAnimation.SyncMoveAnimationPos(position, ...)`.
+      [{"targetID", ...}]}})`, but not for a frame of the type `Attack`, which hurts all around an enemy (a Goblin, a Minotaur, a Walker):
+      there the server has to look who is near enough. And it says where a leap has taken the enemy with
+      `MoveAnimation.SyncMoveAnimationPos(position, ...)`.
       Bursts and pauses are in `MonsterDifficultyConfigData[DifficultyTemplate][level]` (`emitNum`,
       `emitInterval`, `GlobalCd`, `warnFireRound`). `CombatSceneData` has the level for each place; an enemy
       needs its `combatSceneId`, or the client reports an error.
