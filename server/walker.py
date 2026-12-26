@@ -13,11 +13,13 @@ import prologue
 
 # What the soldiers call when it goes down (DialogData, prologue.VOICE): the first time, and later
 FIRST, AGAIN = ("84", "85"), (("88_1", "88"), ("88_1", "86"))
+AIM = "Attack the Fallen Walker's core in its head."  # the objective from the first time on
 PREFAB, GUN = "M1_Fallen_Walker_Multi_Parent_Base", "M1_Fallen_Walker_Multi_Child_Canon"
 LEG, CORE = "FallenWalkerLeg", "FallenWalkerNeck"  # MonsterWeakSpotData: the group of the legs; the core
 SHUT, OPEN, BROKEN = 0, 1, 2  # UConst.MonsterWeakSpotState
 LEG_HEALTH = 0.08  # of the health of the Walker
 DOWN, UP, DOWN_TIME = 209, 210, 9.0  # StateCmdType: into and out of the state Stun, in which it stands still; for how many seconds
+BY_SHIP, ARRIVES = 7, 6.0  # UConst.BornInfo.BORN_PERFORMANCE: a skiff brings it and lets it fall; seconds (protectedTime of the level script)
 GLOW, HEAD = "e31005", "b_head"  # BaseModel: the red core of a Walker; the bone at which one sees it best
 
 
@@ -67,6 +69,8 @@ class Walker:
         self.session.entity_call("State.HandleFromRPC", DOWN, {}, eid=self.enemy.eid)
         if CORE in self.spots and self.spots[CORE] != OPEN:
             self.show(CORE, OPEN)
+        if not self.falls:
+            self.session.show_fight(AIM)
         self.session.hush()  # that is more important than what they are saying
         self.session.lines = []
         for line in AGAIN[self.falls % 2] if self.falls else FIRST:

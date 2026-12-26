@@ -299,7 +299,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.rx = self.tx = None  # RC4 states once the session key is set
         self.zc = self.zd = None
         self.guids = {}  # entity id -> guid  # zstd streams once the channel is compressed
-        self.scripts, self.people = [], set()  # level scripts and characters of the place
+        self.scripts, self.people, self.free = [], set(), set()  # level scripts and characters of the place, and those of them that move
         self.arrived = False  # the player stands in the place (OnTeleportDone), no longer on the way
         self.settled = False  # and the loading screen is gone (OnTeleportDoneSec)
         self.filled = None  # the space that has its characters and enemies
@@ -707,7 +707,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.rewards.remove(uid)
         if self.scripts:  # the client drops everything of the old place by itself
             self.set_props(self.avatar_id, {name: {} for name in PLACE_MAPS})
-            self.scripts, self.people = [], set()
+            self.scripts, self.people, self.free = [], set(), set()
         if out:
             # a player who goes to a match leaves first: the menus close, and the loading screen shows who comes (matchData). On the way
             # out of a race or the Legendary Campaign its display closes
@@ -913,7 +913,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_State__GetStateDataFromClient(self, eid, who, *rest):
         """The client asks for the states of an entity it has created (EntityState.RequestInitServerStateData).
-        The characters of a place are in the state Interact: only there idleAnim and showWeapon apply."""
+        The characters of a place are in the state Interact: only there idleAnim and showWeapon apply. But it holds them where they are
+        (CharCtrl.ApplyMotion), so those that move or shoot are in the BattleState."""
         if who.encode() == self.avatar_id:  # without an answer he is in no state at all, and cannot use an ability
             self.entity_call("State.SyncStateData", who, {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {},
                                                           "suspendStateKeys": [], "suspendStateParams": {}}, eid=self.avatar_id)
@@ -921,7 +922,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.monster_state(eid, who.encode())
             self.enemies.ready(who.encode())
         elif who.encode() in self.people:
-            self.entity_call("State.SyncStateData", eid.decode(), {"activeStateKeys": ["LowerIdle", "Interact"], "activeStateParams": {},
+            state = "BattleState" if who.encode() in self.free else "Interact"
+            self.entity_call("State.SyncStateData", eid.decode(), {"activeStateKeys": ["LowerIdle", state], "activeStateParams": {},
                                                                   "suspendStateKeys": [], "suspendStateParams": {}}, eid=who.encode())
 
     def cs_Perception__UpdateCandidateDataPacked(self, eid, who, flags):

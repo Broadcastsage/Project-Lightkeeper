@@ -9,6 +9,7 @@ FAST = 9.0  # metres a second: a little more than the player runs
 AHEAD, AGAIN = 9.0, 6.5  # metres that he likes to be ahead of the player, and how near the player has to come when he waits
 ASIDE = 4.0  # so far the player may be from the path before it counts as being behind
 SLOW = 1.0  # he does not creep
+PICKS_UP = 12.0  # metres a second, every second: he neither starts nor stops at once
 
 
 def thing(dungeon, key):
@@ -62,13 +63,14 @@ class Zev:
         """The player travels. The client drops him by itself."""
         self.eid, self.pos, self.points = None, None, []
         self.gone = self.reached = 0.0  # metres that he, and the player, have come on this way
-        self.flies = False
+        self.flies, self.speed = False, 0.0
+        self.goes = False  # he hides himself when he is there
 
     def appear(self, position):
         """He is there now, and waits."""
         self.leave()
         self.pos = list(position)
-        self.eid = self.session.create_person("NPC_Zev", self.pos, **{
+        self.eid = self.session.create_person("NPC_Zev", self.pos, free=True, **{
             "npcNickName": "3757510135", **identity(self.session.mission, position)})
 
     def leave(self):
@@ -76,6 +78,13 @@ class Zev:
         if self.eid in self.session.guids:
             self.session.remove_entity(self.eid)
         self.forget()
+
+    def go(self):
+        """He hides himself, but not before the end of his way."""
+        if self.points:
+            self.goes = True
+        else:
+            self.leave()
 
     def lead(self, points):
         """He flies along these points, from where he is now."""
@@ -95,22 +104,25 @@ class Zev:
         reached, beside = nearest(self.points, player)
         self.reached = max(self.reached, reached)
         lead = self.gone - self.reached + max(beside - ASIDE, 0.0)
-        speed = min(FAST, 2 * (AHEAD - lead))
-        if self.gone >= length or speed < SLOW or not self.flies and lead > AGAIN:
+        speed = min(FAST, 2 * (AHEAD - lead), self.speed + PICKS_UP * step)
+        if self.gone >= length or self.flies and speed < SLOW or not self.flies and lead > AGAIN:
             if self.flies:
                 self.fly(False)
             if self.gone >= length:
                 self.points = []
+                if self.goes:
+                    self.leave()
             return []
         if not self.flies:
             self.fly(True)
-        self.gone = min(self.gone + speed * step, length)
+        self.speed = max(speed, SLOW)
+        self.gone = min(self.gone + self.speed * step, length)
         self.pos, yaw = along(self.points, self.gone)
-        return [enemies.position_info(self.session.guids[self.eid], self.pos, yaw, speed)]
+        return [enemies.position_info(self.session.guids[self.eid], self.pos, yaw, self.speed)]
 
     def fly(self, on):
         """On the way he looks where he flies, and when he waits, at the player."""
-        self.flies = on
+        self.flies, self.speed = on, 0.0
         self.session.set_props(self.eid, {"faceType": enemies.FACE_WAY, "Behavior_posture": enemies.RUN} if on else
                                {"faceType": enemies.FACE_ENTITY, "targetID": self.session.avatar_id.decode()})
         self.session.entity_call("State.HandleFromRPC", enemies.MOVE_NORMAL if on else enemies.IDLE,

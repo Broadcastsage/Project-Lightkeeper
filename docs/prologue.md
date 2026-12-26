@@ -171,6 +171,9 @@ beam and shell, and the machine gun. The player never came nearer than 28 m, so 
 Which ones it uses, and from how far away (`RANGES` in `combat.py`), is ours. Its shots have no damage in their skill, so they
 cost what `BulletData` says (`maxHitDamage`), as those of a gun do.
 
+A skiff brings the Walker and lets it fall. The client does all of that (`BornState.SpecialLogicForSpiderTank`) if the state `Born` of
+`M1_Fallen_Walker_Multi_Parent_Base` has the type 7 and a fresh `enterTimeStamp`; the level script has the type, too, and 6 seconds.
+
 `server/walker.py` has what only this enemy does:
 
 - **Two entities.** The client's class is `CompositeMonster`: the body has `children` (the ids), the big gun
@@ -216,7 +219,7 @@ where its words fit.
 | 153 move, 152 look around | on the way out of the library |
 | 155 shoot | the first Fallen |
 | 162 reload | the first time the magazine is nearly empty |
-| 204 and 205, the double jump up and across | the gaps |
+| 204, the double jump | the first gap |
 | 163 strike | the Wretches |
 | 208 power weapons | after the grenade launcher |
 | 165 the ability | after the sword |
@@ -238,7 +241,26 @@ In the recordings the Ghost leads: he flies a few metres ahead and waits when th
 (`MonsterAIPath` "机灵Path...") and the places where he comes back (`Npc` "泽薇_1" to "_4"). `zev.py` moves him with positions, like
 any enemy that flies: State 180 with `faceType` 5 on the way, State 5 with `faceType` 1 (he looks at `targetID`) when he waits. How
 far ahead he is, and how fast, is ours. With the `entityKey` of his place the client knows the effects by which he comes and goes
-(`materialIDOnCreate` sm70332, `materialIDOnDestroy` sm70331, `customShowEffect` me20733). He is gone during the fights.
+(`materialIDOnCreate` sm70332, `materialIDOnDestroy` sm70331, `customShowEffect` me20733). He is gone during the fights, and in the
+last corridor not before the end of his way.
+
+A character that moves must not be in the state `Interact`: that one stops its `CharCtrl` (`ApplyMotion`), so Zev hung in the air and was
+only put right from time to time, which looked as if he popped up. He is in the `BattleState`, like the militia (`create_person(free=True)`).
+
+### Music
+
+`SceneAudioData` has no row for 602201 or 6022, so the client plays nothing by itself: the server says `Audio.PlayAudioByBank` to the
+player. The bank `music_m1.bnk` has `play_m1_music`, `stop_m1` and `play_m1_section01` to `play_m1_section16`. With a section the
+client starts the music itself (`AudioSwitchesData`, `play_m1`), and goes over to that piece. Which piece belongs where is in no
+table: 01 (94.0 s) is as long as the first film, 14 (146.9 s) as the last one, and 15 is what the last film goes on with when it is
+skipped. In a recording there are eleven places in between where a piece begins, and `music` in `STORY` gives them 02 to 12 in their
+order. That is a guess until somebody compares them by ear.
+
+### The militia
+
+`militia.py`. The level script has five soldiers (`Npc` "和稳港民兵_1" to "_5", n2224 to n2228). They are in the `BattleState`: there
+the client shows their rifles. They aim at the nearest enemy and shoot with the skill `NS_Common_01`, which the client loads only when it is
+used: `tools/gamedata.py` has it after a run with `DRGATE_LEVELS=1`. Without it they only aim. Their bullets cost nothing.
 
 ### What the player picks up
 

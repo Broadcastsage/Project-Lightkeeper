@@ -341,15 +341,20 @@ class Combat:
                 return
         enemy.shot += 1
         enemy.shoots = now + (random.uniform(*gun.interval) if enemy.shot < enemy.shots else gun.interval[1] + gun.pause)
-        number, player = next(self.numbers), self.session.avatar_id.decode()
+        number = self.show_shot(enemy, gun, self.session.avatar_id.decode(), enemy.warns)
         self.bullets[number] = enemy, gun.damage, gun.skill
         self.bullets.pop(number - 100, None)  # long gone
+
+    def show_shot(self, who, gun, target, warns=False):
+        """The client shows a shot: of an enemy, or of somebody who is on our side. Returns its number."""
+        number = next(self.numbers)
         self.session.entity_call("State.HandleFromRPC", STATE_SHOOT, {
-            "skillID": gun.skill, "rseed": random.randrange(1 << 30), "targetID": player}, eid=enemy.eid)
+            "skillID": gun.skill, "rseed": random.randrange(1 << 30), "targetID": target}, eid=who.eid)
         self.session.entity_call("Skill.RpcSkillTimelineAction", {
             "frameID": gun.frame, "skillID": gun.skill, "harmID": str(number), "cidList": [{KEY_ID: number}],
-            "maxCount": enemy.shots, "curCount": enemy.shot, "isWarnFire": enemy.warns,
-            **({"entityIDList": [player]} if gun.snipes else {"entitiesInfo": {player: {"visible": True}}})}, eid=enemy.eid)
+            "maxCount": who.shots, "curCount": who.shot, "isWarnFire": warns,
+            **({"entityIDList": [target]} if gun.snipes else {"entitiesInfo": {target: {"visible": True}}})}, eid=who.eid)
+        return number
 
     def blow(self, enemy, away, now):
         """The skill of a blow with which an enemy can hit the player now, or None."""
