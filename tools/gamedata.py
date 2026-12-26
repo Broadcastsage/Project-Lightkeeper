@@ -52,6 +52,7 @@ TABLES = {  # what the emulator has them for
     'Bulwark Ops': 'TowerDefDungeonConfData TowerDefWaveConfigData TowerDefMonsterWaveData TowerDefMonsterConfigData TowerDefensePerkData '
                    'TowerDefensePerkGroupData TowerExternalData TowerInternalData TowerBulletData TowerShopData '
                    'TowerDefUpgradeData TowerDefenseLevelData TowerDefenseCollectionData',
+    'Mutated Shield': 'MutatedShieldGameplayData MutatedShieldTagData MutatedShieldSkillItemData',
     'recordings (tools/recording.py)': 'UPropertyPath',
 }
 LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformData',  # only livetable.py finds these
@@ -99,6 +100,9 @@ print()
 if not os.path.exists(table('DestinyCardGroupData')):
     print('The decks of the characters (DestinyCardGroupData) come when you have looked at one of them: challenge somebody in Haven to a duel, tap\n'
           'LINEUP, and run this again.')
+if not os.path.exists(table('MutatedShieldSkillItemData')):
+    print('The Light Ability Cards (MutatedShieldSkillItemData) come when you have looked at Mutated Shield (Activities > Season): open its page, and\n'
+          'run this again.')
 for what, group in TABLES.items():
     missing = [name for name in group.split() if not os.path.exists(table(name))]
     print(f'{what}: ' + (f'still missing: {" ".join(missing)}' if missing else 'complete'))

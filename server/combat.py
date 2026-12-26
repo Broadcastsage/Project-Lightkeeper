@@ -535,7 +535,7 @@ class Combat:
         harder = 1.0
         if enemy:
             harder = (self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy)
-                      * self.session.leviathan.harder)
+                      * self.session.leviathan.harder * self.session.mutated.rage(enemy))
         self.hurt, damage = now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * harder
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
