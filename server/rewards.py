@@ -347,6 +347,11 @@ class Rewards:
     def props(self, gear):
         """The properties for the login. gear: those of the weapons that every character begins with (gate.loadout)."""
         avatar = self.session.avatar
+        for uid, stone in [*avatar.get("stones", {}).items()]:  # the first ones had a uid that the inventory cannot read (add_record)
+            if "_" not in uid:
+                stone["uid"] = f"{stone['itemID']}_{uid}"
+                avatar["stones"][stone["uid"]] = avatar["stones"].pop(uid)
+                avatar["latestItems"] = [stone["uid"] if thing == uid else thing for thing in avatar.get("latestItems", [])]
         weapons = {uid: weapon for uid, weapon in gear["Backpack_weaponData"].items()
                    if not {uid, weapon["weaponID"]} & {*avatar.get("gone", [])}}  # those he has dismantled
         self.first = {*weapons}
