@@ -310,7 +310,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.rx = self.tx = None  # RC4 states once the session key is set
         self.zc = self.zd = None
         self.guids = {}  # entity id -> guid  # zstd streams once the channel is compressed
-        self.scripts, self.people = [], set()  # level scripts and characters of the place
+        self.scripts, self.people, self.free = [], set(), set()  # level scripts and characters of the place, and those of them that move
         self.arrived = False  # the player stands in the place (OnTeleportDone), no longer on the way
         self.settled = False  # and the loading screen is gone (OnTeleportDoneSec)
         self.filled = None  # the space that has its characters and enemies
@@ -727,7 +727,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.rewards.remove(uid)
         if self.scripts:  # the client drops everything of the old place by itself
             self.set_props(self.avatar_id, {name: {} for name in PLACE_MAPS})
-            self.scripts, self.people = [], set()
+            self.scripts, self.people, self.free = [], set(), set()
         if out:
             # a player who goes to a match leaves first: the menus close, and the loading screen shows who comes (matchData). On the way
             # out of a race or the Legendary Campaign its display closes
@@ -937,15 +937,17 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_State__GetStateDataFromClient(self, eid, who, *rest):
         """The client asks for the states of an entity it has created (EntityState.RequestInitServerStateData).
-        The characters of a place are in the state Interact: only there idleAnim and showWeapon apply."""
+        The characters of a place are in the state Interact: only there idleAnim and showWeapon apply. But it holds them where they are
+        (CharCtrl.ApplyMotion), so those that move or shoot are in the BattleState."""
         if who.encode() == self.avatar_id:  # without an answer he is in no state at all, and cannot use an ability
             self.entity_call("State.SyncStateData", who, {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {},
                                                           "suspendStateKeys": [], "suspendStateParams": {}}, eid=self.avatar_id)
-        elif who.encode() in self.monsters or who.encode() in self.parts:
+        elif who.encode() in self.monsters or who.encode() in self.parts or who.encode() in self.ships:
             self.monster_state(eid, who.encode())
             self.enemies.ready(who.encode())
         elif who.encode() in self.people:
-            self.entity_call("State.SyncStateData", eid.decode(), {"activeStateKeys": ["LowerIdle", "Interact"], "activeStateParams": {},
+            state = "BattleState" if who.encode() in self.free else "Interact"
+            self.entity_call("State.SyncStateData", eid.decode(), {"activeStateKeys": ["LowerIdle", state], "activeStateParams": {},
                                                                   "suspendStateKeys": [], "suspendStateParams": {}}, eid=who.encode())
 
     def cs_Perception__UpdateCandidateDataPacked(self, eid, who, flags):
@@ -1048,6 +1050,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.nine.use(eid)
         self.football.use(eid)
         self.haven.use(eid)
+        self.picks_up(eid)
         self.quests.use(eid, choice)
 
     def cs_TriggerInTrap(self, eid, *rest):
@@ -1082,6 +1085,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """The player has followed a guide (GuideInfo), such as the first look at the Black Market.
         The client shows it again until it is in Guide_triggeredTutor."""
         self.avatar["guides"] = sorted({*self.avatar.get("guides", []), guide})
+        self.guided(guide)
         DB.save()
         self.set_props(eid, {"Guide_triggeredTutor": dict.fromkeys(self.avatar["guides"], True)})
         self.duels.guided(guide)
@@ -1510,9 +1514,10 @@ def interact_cfg(choice, panel):
     return {"interactID": choice, "num": -1, "interactResult": {"haveInteractResult": bool(panel), "jumpToPanelID": panel}}
 
 
-# DRGATE_PROLOGUE=1: new players play the first mission before the role screen (server/prologue.py,
-# docs/prologue.md). It needs the game's tables in runtime/tables.
-PROLOGUE = os.environ.get("DRGATE_PROLOGUE", "0") == "1"
+# New players play the first mission before the role screen (server/prologue.py, docs/prologue.md). It cannot run without
+# these tables: whoever has not made them yet begins with the role screen.
+PROLOGUE_TABLES = ("DungeonData", "SpaceData", "WeaponData", "RoleData", "SkillLite/SkillInfo", "BasePrefab/MonsterPrefab",
+                   "BasePrefab/NpcPrefab")
 
 # The player's properties that say which parts of a place's level scripts the client creates by itself
 # (GateSession.join_scripts), and the tables with the entities of the last two.
@@ -1557,8 +1562,8 @@ SEASON = int(os.environ.get("DRGATE_SEASON") or max(map(int, game_table("BountyS
 # for each half, as 11 and 12 in season 6; the second half begins on 2027-01-28 (SeasonData.partTwoTime)
 SEASON_PASS = 12 if SEASON == 6 else 13
 
-# UConst.AvatarLoginStep: M1 10, M2 20, M2Done 29 (opens the role screen), Done 30. The tutorial
-# steps are not emulated: characters start as M2Done (but see PROLOGUE).
+# UConst.AvatarLoginStep: M1 10, M2 20, M2Done 29 (opens the role screen), Done 30. A new
+# character starts with M1 and goes from there to M2Done: M2 is played later, from Haven.
 LOGIN_STEP_M1, LOGIN_STEP_M2DONE, LOGIN_STEP_DONE = 10, 29, 30
 DEFAULT_PREFAB = "a803"  # what the role screen sends for body type 0
 PROLOGUE_M1 = 602201  # DungeonData: the first mission (docs/prologue.md)
@@ -1612,12 +1617,14 @@ class GateDb:
         return self.data["avatars"]
 
     def offer_character(self):
-        """A new player gets an unfinished character: for it, the client opens the full role screen
-        (body, face, hair, name). With an empty list and isFullLogin, client 1.4 asks for a
+        """A new player gets an unfinished character: with it, he plays the first mission, and then the client opens the full
+        role screen (body, face, hair, name). With an empty list and isFullLogin, client 1.4 asks for a
         character without a name by itself (issue #29)."""
         if not self.data["avatars"]:
-            self.add_avatar({"roleid": str(new_roleid()), "name": "",
-                             "login_step": LOGIN_STEP_M1 if PROLOGUE else LOGIN_STEP_M2DONE})
+            missing = [name for name in PROLOGUE_TABLES if not game_table(name)]
+            if missing:
+                LOGF(f"a new player: no first mission without {', '.join(missing)} (tools/gamedata.py)")
+            self.add_avatar({"roleid": str(new_roleid()), "name": "", "login_step": LOGIN_STEP_M2DONE if missing else LOGIN_STEP_M1})
 
     def add_avatar(self, avatar):
         self.data["avatars"][avatar["roleid"]] = avatar

@@ -22,6 +22,7 @@ import time
 import artifacts
 import emanare
 import gate
+import prologue
 
 STATE_DIE, STATE_REBORN, STATE_SHOOT, STATE_STRIKE, STATE_STRUCK, STATE_LAST_WORDS = 50, 53, 220, 222, 223, 396  # UConst.StateCmdType
 KEY_ID, KEY_HIT_PART, KEY_HIT_POS = 1, 26, 27  # USkillLiteContextKey.LogicContextKeyCode
@@ -48,15 +49,21 @@ WAIT = (LEAPS, GOES, BEAM, THERE, TRANSITION, *BULLETS)
 AREA = "Attack"  # a frame that hurts all around the enemy. The client reports nobody for it: that is the server's
 MAIN = "mainTrackList"  # the first phase
 MORE = {"Strike2_Fallen_PrimeServitor_Default_MiniBoss": ["MS_Primeservitor_Default_30"],  # skills that only the recording shows
-        "Strike2_Fallen_Servitor_Bigmom": ["MS_Primeservitor_Default_0" + n for n in "01346789"]}
+        "Strike2_Fallen_Servitor_Bigmom": ["MS_Primeservitor_Default_0" + n for n in "01346789"],
+        "M1_Fallen_Walker_Multi_Parent_Base": ["MS_Walker_Default_" + n for n in ("07", "08", "11", "12", "13", "14", "15")]}
+# The Walker's skills, and from how far away it uses them, at least and at most (metres): a pulse from its body, once or twice, the big
+# gun, the machine gun or grenades. How far a pulse gets is from its data, the rest is ours. The others that have its name are
+# those of a boss of the raids (docs/prologue.md)
+RANGES = {"MS_Walker_Default_" + n: metres for n, metres in {
+    "07": (0.0, 18.0), "11": (0.0, 12.0), "12": (0.0, 12.0), "08": (15.0, 70.0), "13": (0.0, 60.0), "14": (8.0, 60.0), "15": (8.0, 60.0)}.items()}
 # Many bosses and some others have no skills in MonsterPrefab: the live server chose them (AI.strategy). The client has them all the same, and
 # CombatantGraphAnimation says which model can do what. The first pattern that fits the name of the prefab counts: what it shoots, and its blows
 # with the metres from which it uses them. Which skills, the metres and the seconds between two of the same kind are ours. One without a weapon
-# (weaponIDList) cannot have any: that is an error for the client
+# (weaponIDList) cannot have any: that is an error for the client. The Walker of the first mission has MORE and RANGES instead
 SECRET = [(re.compile(pattern), gun, blows) for pattern, gun, blows in (
-    (r"Fallen_Walker(?!.*(Child|MainCannon))", "MS_Walker_Default_13",  # a machine gun; it stamps, an electric shock, four rockets
+    (r"(?<!M1_)Fallen_Walker(?!.*(Child|MainCannon))", "MS_Walker_Default_13",  # a machine gun; it stamps, an electric shock, four rockets
      {"MS_Walker_Default_03": 11.0, "MS_Walker_Default_07": 15.0, "MS_Walker_Default_14": 55.0}),
-    (r"Fallen_Walker", None, {"MS_Walker_Default_08": 80.0}),  # its cannon
+    (r"(?<!M1_)Fallen_Walker", None, {"MS_Walker_Default_08": 80.0}),  # its cannon
     (r"Trove_Hive_Shrieker_Boss", "MS_Shrieker_Default_03", {"MS_Shrieker_Default_00": 60.0}),  # six slow bolts at the same time
     (r"Hive_Wizard", "MS_Wizard_01", {"MS_Wizard_00": 40.0}),  # a cloud of poison
     (r"Cabal_Colossus_HeavySlugThrower", "MS_Colossus_Heavyslugthrower_Fire",  # it stamps, four rockets
@@ -217,6 +224,7 @@ class Blow:
         far = not prefab["Skill"].get("shootSkillID") and any(
             frame["Type"] == LEAPS and frame["duration"] > 0.7 for _, frame in self.parts)
         self.reach = max((frame.get("radius", 30.0) for _, frame in self.parts if frame["Type"] == BEAM), default=LEAP if far else REACH)
+        self.least = 0.0  # metres: it is not for a player who is nearer
 
 
 @functools.lru_cache(maxsize=None)
@@ -226,6 +234,9 @@ def skills(prefab_id, scene, level, names):
     found = {name: Blow(prefab, scene, level, table("SunshineData/MonsterSkillData/" + name)) for name in names}
     for name in found.keys() & secret(prefab_id)[1].keys():
         found[name].reach = secret(prefab_id)[1][name]
+    if prefab_id in MORE:
+        for name in found.keys() & RANGES.keys():
+            found[name].least, found[name].reach = RANGES[name]
     return found
 
 
@@ -263,6 +274,11 @@ def weak_spots(prefab_id):
     model = table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Property", {}).get("charid")
     names = table("BaseModel").get(str(model), {}).get("Conf", {}).get("bodyPartList", [])
     return {name: spot for name in names if (spot := table("MonsterWeakSpotData").get(name))}
+
+
+def spot(prefab_id, part):
+    """The weak spot that this part of an enemy belongs to (KEY_HIT_PART), or None."""
+    return next((name for name, data in weak_spots(prefab_id).items() if part == name or part in data["activeBoneList"]), None)
 
 
 def weapon(weapon_id):
@@ -400,21 +416,26 @@ class Combat:
                 return
         enemy.shot += 1
         enemy.shoots = now + (random.uniform(*gun.interval) if enemy.shot < enemy.shots else gun.interval[1] + gun.pause)
-        number, player = next(self.numbers), self.session.avatar_id.decode()
+        number = self.show_shot(enemy, gun, self.session.avatar_id.decode(), enemy.warns)
         self.bullets[number] = enemy, gun.damage, gun.skill
         self.bullets.pop(number - 100, None)  # long gone
+
+    def show_shot(self, who, gun, target, warns=False):
+        """The client shows a shot: of an enemy, or of somebody who is on our side. Returns its number."""
+        number = next(self.numbers)
         self.session.entity_call("State.HandleFromRPC", STATE_SHOOT, {
-            "skillID": gun.skill, "rseed": random.randrange(1 << 30), "targetID": player}, eid=enemy.eid)
+            "skillID": gun.skill, "rseed": random.randrange(1 << 30), "targetID": target}, eid=who.eid)
         self.session.entity_call("Skill.RpcSkillTimelineAction", {
             "frameID": gun.frame, "skillID": gun.skill, "harmID": str(number), "cidList": [{KEY_ID: number}],
-            "maxCount": enemy.shots, "curCount": enemy.shot, "isWarnFire": enemy.warns,
-            **({"entityIDList": [player]} if gun.snipes else {"entitiesInfo": {player: {"visible": True}}})}, eid=enemy.eid)
+            "maxCount": who.shots, "curCount": who.shot, "isWarnFire": warns,
+            **({"entityIDList": [target]} if gun.snipes else {"entitiesInfo": {target: {"visible": True}}})}, eid=who.eid)
+        return number
 
     def blow(self, enemy, away, now):
         """The skill of a blow with which an enemy can hit the player now, or None."""
         rare = secret(enemy.prefab_id)[1] if now < enemy.rests else ()
         skills = [skill for skill, blow in enemy.blows.items()
-                  if blow.known and away < blow.reach and now > enemy.again.get(skill, 0.0) and skill not in rare]
+                  if blow.known and blow.least <= away < blow.reach and now > enemy.again.get(skill, 0.0) and skill not in rare]
         return random.choice(skills) if skills and now > enemy.shoots else None
 
     def strike(self, enemy, skill, now, to=None, up=0.0):
@@ -440,10 +461,8 @@ class Combat:
             more = ({"targetID": player} if what == LEAPS else above if what == GOES else goal if what == THERE else
                     {"entityIDList": [player], "cid": next(self.numbers)} if what == BEAM else {})
             if what in BULLETS:
-                shot = next(self.numbers)
-                self.bullets[shot] = enemy, blow.damage.get(frame["frameId"], 0.0), skill
-                more = {"cidList": [{KEY_ID: shot}], "maxCount": 1, "curCount": 1, "isWarnFire": False,
-                        "entityIDList": [player], "entitiesInfo": {player: {"visible": True}}}
+                enemy.strike.append((start, self.fire, enemy, skill, call, blow.damage.get(frame["frameId"], 0.0)))
+                continue
             enemy.strike.append((start, "Skill.RpcSkillTimelineAction", {**call, **more}))
             if what == TRANSITION:
                 enemy.strike.append((start, "Skill.RpcSyncJumpTrackGroup", MAIN, frame["frameId"], *[frame["targetPhase"]] * 2))
@@ -457,6 +476,21 @@ class Combat:
         if skill in BURSTS.values():
             enemy.strike.append((now + blow.seconds, self.burst, enemy))
         enemy.strike.sort(key=lambda call: call[0])
+
+    def fire(self, enemy, skill, call, damage):
+        """A bullet of a skill."""
+        number, player = next(self.numbers), self.session.avatar_id.decode()
+        self.bullets[number] = enemy, damage, skill
+        self.session.entity_call("Skill.RpcSkillTimelineAction", {
+            **call, "cidList": [{KEY_ID: number}], "maxCount": 1, "curCount": 1, "isWarnFire": False, "entityIDList": [player],
+            "entitiesInfo": {player: {"visible": True}}}, eid=enemy.eid)
+
+    def interrupt(self, enemy):
+        """An enemy breaks off its blow."""
+        skill = next((call[3]["skillID"] for call in enemy.strike if call[1:3] == ("State.HandleFromRPC", STATE_STRUCK)), None)
+        enemy.strike.clear()
+        if skill:
+            self.session.entity_call("State.HandleFromRPC", STATE_STRUCK, {"abortSkill": True, "skillID": skill}, eid=enemy.eid)
 
     def go_on(self, enemy, now):
         """The parts of its blow whose time has come."""
@@ -537,7 +571,7 @@ class Combat:
     def wound(self, enemy, damage, skill):
         """What a hit costs the player. The shield catches it first. enemy: None if it is the ground that hurts him."""
         now = time.monotonic()
-        if self.dead or now < self.hurt:
+        if self.dead or now < max(self.hurt, self.session.reads):
             return
         harder = 1.0
         if enemy:
@@ -558,13 +592,14 @@ class Combat:
             # back to the last checkpoint of the mission, or to where no enemy saw him
             self.die(enemy and (enemy, skill), self.session.back or (self.session.enemies.safe, self.session.yaw))
 
-    def strength(self, mine, explosion, prefab_id, hit, share=1.0):
+    def strength(self, mine, explosion, prefab_id, hit, share=1.0, closed=()):
         """What a hit of the player's weapon costs an enemy, and whether it was a precise one. mine: the weapon's record; share: of a
-        blow with a sword."""
+        blow with a sword; closed: weak spots that are none now."""
         _, bullet = weapon(mine["weaponID"])
         kind = artifacts.POWER if self.session.slot == "energy" else artifacts.PRIMARY
         part, away = hit.get(KEY_HIT_PART), math.dist(self.session.position, hit.get(KEY_HIT_POS) or self.session.position)
-        weak = not explosion and any(part == name or part in spot["activeBoneList"] for name, spot in weak_spots(prefab_id).items() if spot["isWeak"])
+        weak = not explosion and any(part == name or part in spot["activeBoneList"] for name, spot in weak_spots(prefab_id).items()
+                                     if spot["isWeak"] and name not in closed)
         gun = table("WeaponData").get(mine["weaponID"], {})
         board = 1 + self.bonuses[emanare.WEAPONS] + self.bonuses[emanare.POWER if self.session.slot == "energy" else emanare.PRIMARY]
         board += self.session.emanare.guns(gun)
@@ -614,6 +649,7 @@ class Combat:
         self.session.nine.died()
         self.session.fishing.put_away()
         self.session.sparrow.send_away()
+        self.session.pick(prologue.DYING)
         # DieActionInfoKey: without type, dir, zone and elementType DeadState fails. The client loads the surroundings
         # of rebornPosition while it counts down
         self.session.entity_call("State.Handle", STATE_DIE, {
@@ -642,5 +678,6 @@ class Combat:
         self.hurt = time.monotonic() + SAFE
         if self.dead:
             self.dead, self.killer = False, None
+            self.session.pick(prologue.BACK)
             self.show(**self.full)
             self.session.entity_call("State.Handle", STATE_REBORN, {"direction": yaw, "pitchAngle": 0.0}, eid=self.session.avatar_id)

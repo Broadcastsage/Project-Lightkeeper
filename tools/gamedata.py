@@ -66,6 +66,7 @@ LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformDat
         'DialogData': 'Data.DialogFlowData.DialogData'}
 SKILLS = 'SunshineData/MonsterSkillData'
 QUESTS, FEW = 'Universal.UData.TaskFlowData.*', 50  # a client that has not loaded them all has those of the player: a few
+WALKER = 'MS_Walker_Default_13'  # one of the skills of the boss of the first mission. Who made the files before lacks them
 SCRIPT = 'RedSea_Human_Battle'  # one of the level scripts; livetable.py finds the others next to it
 LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing', 'race_02', 'M3', 'dc_end4', 'Mutator_JSC_lake', 'Legacy_Sewer_mix', \
     'TowerDefense_solo_map1_1', 'S2_Trove_monster', 'S2_Trove_area_1'
@@ -115,6 +116,6 @@ for what, group in TABLES.items():
 levels, skills, quests = (len(glob.glob(path(*p))) for p in (
     ['levels', '*.json'], ['tables', *SKILLS.split('/'), '*.json'], ['tables', 'taskData_*.json']))
 print(f'level scripts: {levels}, skills of the enemies: {skills}, scripts of quests: {quests}')
-if not skills or quests < FEW or not all(os.path.exists(path('levels', name + '.json')) for name in LATER):
+if not skills or not os.path.exists(path('tables', *SKILLS.split('/'), WALKER + '.json')) or quests < FEW or not all(os.path.exists(path('levels', name + '.json')) for name in LATER):
     print('Next: close the game and the emulator. Start the emulator with DRGATE_LEVELS=1 ($env:DRGATE_LEVELS = "1") and the\n'
           'game, stand in Haven until the emulator says that the client has loaded everything, and run this again.')
