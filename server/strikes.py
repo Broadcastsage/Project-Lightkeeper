@@ -759,7 +759,8 @@ class Strikes:
         session.entity_call("Dungeon.Succeed", result, eid=player)
         session.bounties.won(rules(self.gameplay))
         session.handbook.receive(self.found)
-        session.season.won(self.gameplay, seconds, **(session.cordon.facts if self.cordon else {}))
+        facts = session.cordon.facts if self.cordon else {"troveRanking": 1} if self.game is session.trove else {}
+        session.season.won(self.gameplay, seconds, **facts)
         session.quests.won_strike(self.gameplay)
         self.ended()
         self.course, self.events = None, []

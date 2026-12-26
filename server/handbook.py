@@ -76,8 +76,9 @@ def meant(play, condition):
     """Whether an activity is one that a target or a quest waits for."""
     rules = combat.table("ActivityRuleData").get(str(play), {})
     facts = {"gamePlayId": play, "gamePlayType": rules.get("gameplayType"), "gamePlayDifficulty": rules.get("difficulty")}
-    return bool(condition) and all(name in facts and (facts[name] in value if isinstance(value, list) else facts[name] == value)
-                                   for name, value in condition.items())
+    return bool(condition) and play != condition.get("ignoreGamepaly") and all(
+        name in facts and (facts[name] in value if isinstance(value, list) else facts[name] == value)
+        for name, value in condition.items() if name != "ignoreGamepaly")
 
 
 @functools.lru_cache(None)

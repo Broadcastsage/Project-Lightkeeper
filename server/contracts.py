@@ -131,6 +131,11 @@ class Quests:
                 if side != "金" or time.time() > self.trove.ends - GOLDEN:
                     self.now[side] = Quest(self.trove, sector, those[self.turns.get((sector, side), 0) % len(those)])
 
+    @property
+    def busy(self):
+        """Whether he has begun one that is not done yet."""
+        return any(one.begun and one.parts for one in self.now.values())
+
     def use(self, eid):
         for one in self.now.values():
             one.use(eid)

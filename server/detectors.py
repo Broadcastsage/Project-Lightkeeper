@@ -95,13 +95,19 @@ class Detector:
         else:
             self.give(now)
 
+    def spots(self):
+        """Where there is one."""
+        return [missions.place(self.things[name][1]) for name in self.there if name in self.named("区域")]
+
     def give(self, now):
         miner = self.named("区域")[0]
         if now >= self.drops:
             self.drops += EVERY
             self.session.set_props(self.there[miner], {"nextDropTime": time.time() + EVERY})
             x, y, z = missions.place(self.things[miner][1])
-            self.trove.drop(YIELD * (2 if self.trove.double else 1) * (2 if self.trove.event == surprises.STREAM else 1), (x, y, z), AROUND)
+            number = YIELD * (2 if self.trove.double else 1) * (2 if self.trove.event == surprises.STREAM else 1)
+            self.trove.drop(number, (x, y, z), AROUND)
+            self.session.research.happened("AddDrop", number, itemID=self.trove.PIECE, reason="TroveMiner")  # that he picks it up is not checked
         if self.waves and now >= self.waves[0]:
             self.waves.pop(0)
             for spot in random.sample(self.trove.stands(re.compile(rf"{self.trove.sector}-矿机-(基础|额外)-\d")), 2):

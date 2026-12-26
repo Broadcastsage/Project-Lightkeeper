@@ -177,12 +177,35 @@ There is no recording of a match.
 The client's own list of the events (`TroveRandomTipsUI.ShowTip`) reports an error of its own at the end of its turning; the card with the event comes
 all the same.
 
+## The page: rank, Season Rank, weekly challenges, Talent Deck
+
+`server/research.py`. The client draws all of it from properties of the player, `Trove_` and:
+
+| Property | What |
+|---|---|
+| `rank`, `rankScore`, `maxRank`, `rankRewards` | the rank (`TroveRankData`), the score, and the ranks whose reward waits (`Trove.GetTroveRankReward`) |
+| `seasonLevel`, `seasonExp`, `rewards` | the Season Rank (`TroveSeasonLevelData`), and the levels whose reward waits (`Trove.GetSeasonLevelReward`, 0 for all) |
+| `weeklyTask`, `targetData` | the challenges (`TroveTaskData`, `TargetListenData`): 0 in progress, 1 done, 2 claimed (`Trove.GetAllTaskReward`); and how far each is |
+| `cardBag`, `cardPages`, `case`, `point` | the cards he has (`TroveCardData`), the four decks, the one in use, and his Research Emblems |
+
+- The four tables come with `tools/gamedata.py`. XP for the Season Rank and Research Emblems are items of the rewards (classes `troveExp` and `troveTalent`).
+- A recording has a player with one challenge of each of the four groups, the cards 1001, 2001 and 3001, and 1001 in his first deck. So does a new one here.
+  In another one the reward of a rank is claimed.
+- The deck opens after the side quest 20303. The fourth place in it needs Season Rank 5.
+- A place in a match is worth `baseScore` of the rank, and `streakScore` for one win after the other. That these two are added up, and nothing else, is ours:
+  `playScore`, `activeScore` and `eloKValue` are not used. A new season begins at `resetRank`; that its score is the lowest of that rank fits the scores of
+  other players in recordings.
+- The cards do what their texts say. Ours: the parts of the damage are added up, how far the zone of a detector reaches (25 m), that Central Excitation gets
+  a stack for each enemy defeated while a quest is active, and that an "overshield" fills up the shield. Those about Lightbearers (2001 to 2008 but 2006) have
+  nothing to do here.
+
 ## Not there yet
 
-- The other fireteams, and so the ranking: he is always first, and has no rank of a season.
+- The other fireteams, and so the ranking: he is always first.
 - On the big map only the gates are to be seen, although the list on the left knows the detector.
 - The shield that a golden quest gives, and the walls around a detector.
 - What is special about the Ogre. The Walker has no legs to shoot at.
 - Three of the events for a whole match: Proliferating Echoes and Close Range Support are about other players, and for Lockdown nothing says which
   half of the map is closed. That there is less heavy ammunition elsewhere during the Ammo Emissary.
-- Light Cones, weekly challenges, Translation Credits.
+- The cards Adapter, Boogieman, Group Work and half of Academic Pirate: abilities that charge faster, running faster, coming back sooner. Weekly challenges that
+  want friends or other players are left out.
