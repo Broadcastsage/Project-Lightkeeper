@@ -127,9 +127,8 @@ The Energy itself is not taken: we have none. A bounty gives proficiency too, 10
 
 ## Not there yet
 
-- Other players and bots. The live server filled up with bots after 14 seconds.
+- Other players and bots (the shields of the elites are there: `docs/shields.md`). The live server filled up with bots after 14 seconds.
 - The real course of the other strikes: that needs a recording.
-- The void and solar shields of the Heroic version.
 
 ## The strikes, operations and raids that nobody has recorded
 

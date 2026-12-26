@@ -50,6 +50,11 @@ def dungeon(gameplay):
     return conf(tower_of(gameplay)).get("ID")
 
 
+def perks(gameplay):
+    """What the enemies of an activity have in this cycle, like ActivityRuleData.challengeInfoNew."""
+    return conf(tower_of(gameplay)).get("challengePerk", {}).get(str(gameplay), ())
+
+
 def stage(tower, level):
     """A stage, with its difficulty."""
     row = combat.table("RealmStrikeLevelData").get(str(tower), {}).get(str(min(level, STAGES + 1)), {})

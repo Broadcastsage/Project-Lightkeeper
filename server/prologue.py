@@ -21,6 +21,7 @@ import enemies
 import gate  # the module that imports this one: used only when a session runs
 import missions
 import nine
+import shields
 import strikes
 import unsheathed
 from missions import some
@@ -737,15 +738,15 @@ class Prologue:
         """An enemy (MonsterPrefab). Its weapons have to be listed, or the client reports an error. It stays
         hidden until its state (State.SyncStateData) has Alive. more: other properties. A tank has turrets
         (MonsterMultiEntityData), which are entities of their own: the client puts them on it."""
-        known = table("BasePrefab/MonsterPrefab")
+        known, more = table("BasePrefab/MonsterPrefab"), {**self.shields.props(prefab_id, hp), **more}
 
         def looks(name):
             prefab = known[name]
             weapons = {w: {"weaponID": w, "isShow": True, "attachBone": "", "exoticResonance": {}} for w in prefab.get("weaponIDList", [])}
-            return dict(prefab["Property"], prefabID=name, hp=hp, maxhp=hp, level=self.combat.level, camp=camp, rotation=[0.0, yaw, 0.0],
-                        Weapon_weapons=weapons, finalValue={"maxHP": hp},  # for its health bar
-                        combatSceneId=self.combat.scene, WeakSpot_weakSpotData={
-                            name: {"weakSpotName": name, "state": spot["initialState"]} for name, spot in combat.weak_spots(name).items()}, **more)
+            return {**prefab["Property"], "prefabID": name, "hp": hp, "maxhp": hp, "level": self.combat.level, "camp": camp,
+                    "rotation": [0.0, yaw, 0.0], "Weapon_weapons": weapons, "finalValue": {"maxHP": hp},  # for its health bar
+                    "combatSceneId": self.combat.scene, "WeakSpot_weakSpotData": {
+                        name: {"weakSpotName": name, "state": spot["initialState"]} for name, spot in combat.weak_spots(name).items()}, **more}
 
         names = table("MonsterMultiEntityData").get(prefab_id, {}).get("Children_PrefabID", ())
         children = {base64.b64encode(gate.object_id()): name for name in names if name in known}
@@ -754,6 +755,7 @@ class Prologue:
         for child, name in children.items():
             self.create_in_space("CompositeMonster", {**looks(name), "parent": eid.decode()}, position, child)
             self.parts[child] = eid, name
+        self.shields.add(eid, more)
         self.monsters[eid] = self.full[eid] = hp
         self.places[eid] = position
         return eid
@@ -845,10 +847,15 @@ class Prologue:
         if hp <= 0 or enemy and enemy.immune or self.guarded(monster):
             return
         self.way = math.inf, 0.0, self.way[2]
+        shown, whole = {}, amount
         if enemy:
             amount *= self.nine.gifts.stronger(monster, enemy, weak, how)
             amount = self.prey.taken(monster, enemy, amount, weak, how)
             amount = self.bulwark.taken(enemy, amount)
+            if hit:  # without one it is something that kills him in any case
+                amount, shown = self.shields.catch(monster, amount, how)
+            whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
+            amount += shown.get(shields.KEY_BURST, 0.0)
             self.strikes.dealt(enemy, min(hp, amount))
             if not self.beginner:
                 self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)
@@ -858,7 +865,9 @@ class Prologue:
         self.set_props(monster, {"hp": hp})
         info = {KEY_HIT_POS: hit.get(KEY_HIT_POS), KEY_HIT_WEAK: weak, KEY_HIT_RATIO: 1.0, KEY_SOURCE_TYPE: 1,
                 KEY_ELEMENT_TYPE: 0, KEY_IS_KILLED: hp <= 0}
-        self.entity_call("Behavior.ShowDamageHintList", [[monster.decode(), info, amount]], eid=self.avatar_id)
+        burst = shown.pop(shields.KEY_BURST, 0.0)
+        hints = [[monster.decode(), {**info, **shown}, whole]] + [[monster.decode(), {**info, **shown, shields.KEY_BURST: True}, burst]] * bool(burst)
+        self.entity_call("Behavior.ShowDamageHintList", hints, eid=self.avatar_id)
         if monster in self.fight[:1] and self.to_come and hp < self.to_come[0][0] * self.full[monster]:
             _, others, *place = self.to_come.pop(0)
             self.reinforce(others)
@@ -907,6 +916,7 @@ class Prologue:
         self.monsters.pop(eid, None)
         self.full.pop(eid, None)
         self.places.pop(eid, None)
+        self.shields.remove(eid)
         self.people.discard(eid)
         if guid:
             self.call("update_aoi_guid", gate.pb_field(1, self.guids[self.avatar_id]) + gate.pb_field(5, guid))

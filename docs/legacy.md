@@ -46,4 +46,4 @@ client can't load it.
 - The high difficulty with a clock (the client shows one when the player has buff 1853), and perks from the Chaotic Space.
 - The special rooms (`SRMA`, `SRMB`), and the clusters and enemies that the reward room has.
 - What the clusters and the Sentinel's Piece look like as it fills up (effects e30929 to e30937).
-- The shields of the enemies ("Elemental Modifiers" in the menu), and what the bosses do.
+- What the bosses do. The shields of the enemies ("Elemental Modifiers" in the menu) are in `docs/shields.md`.
