@@ -25,6 +25,7 @@ import anomaly
 import archive
 import artifacts
 import combat
+import emanare
 import gate
 import legacy
 import leviathan
@@ -38,10 +39,11 @@ REPUTATION = "bountyExp"  # for the bounties
 SEASON_XP = "seasonExpS4"
 PASS_XP = "battlePassExp"
 ROD = "fishRod"
-WEAPON, ARTIFACT, MOD = 30, 70, 100  # bags with records: the name in the database, the property, UConst.SendItemType
+WEAPON, ARTIFACT, MOD, GEM = 30, 70, 100, 130  # bags with records: the name in the database, the property, UConst.SendItemType
 RECORDS = {WEAPON: ("weapons", "weaponData", "bagWeapon", 2),
            ARTIFACT: ("artifacts", "artifactFragmentData", "bagArtifact", 3),
-           MOD: ("mods", "weaponModuleData", "bagModule", 7)}
+           MOD: ("mods", "weaponModuleData", "bagModule", 7),
+           GEM: ("gems", "gemData", "bagGem", 9)}  # of Emanare
 BAG_OTHER = 1  # UConst.SendItemType of everything else
 BEFORE_SEASON = 8  # the highest reward level before those of the season
 ENERGY = "Energy_Reward_"  # and what an activity costs (cost): XP and Glimmer that it gives on top (ConstData.FOCUS__EXTRA_REWARD)
@@ -209,7 +211,9 @@ def new_weapon(item, gear):
 
 
 def item_of(saved, record):
-    """The number in ItemData of a weapon, an artifact or a mod."""
+    """The number in ItemData of a weapon, an artifact, a mod or a gem."""
+    if saved == "gems":
+        return record["id"]
     if saved == "weapons":
         return combat.table("WeaponData").get(record["weaponID"], {}).get("itemID")
     table = "ArtifactModuleLaunchData" if saved == "artifacts" else "WeaponModuleData"
@@ -549,7 +553,8 @@ class Rewards:
 
     def add_record(self, bag, item, gear, perks=None):
         saved, name, grids, _ = RECORDS[bag]
-        record = {WEAPON: new_weapon, ARTIFACT: new_artifact, MOD: lambda item, gear: new_mod(item)}[bag](item, gear)
+        record = {WEAPON: new_weapon, ARTIFACT: new_artifact, MOD: lambda item, gear: new_mod(item),
+                  GEM: lambda item, gear: emanare.new_gem(item)}[bag](item, gear)
         if record is None:
             self.session.log(f"item {item}: nothing about it in runtime/tables (WeaponData, ArtifactModuleLaunchData)")
             return None
@@ -607,7 +612,8 @@ class Rewards:
         """The player dismantles weapons and mods for what ItemData says (rewardID), and artifacts for dust."""
         session, rewards, exp = self.session, [], 0
         for bag, (saved, _, grids, _) in RECORDS.items():
-            free = {WEAPON: session.weaponry.free, ARTIFACT: lambda uid: not session.artifacts.kept(uid), MOD: session.weaponry.unused}[bag]
+            free = {WEAPON: session.weaponry.free, ARTIFACT: lambda uid: not session.artifacts.kept(uid), MOD: session.weaponry.unused,
+                    GEM: session.emanare.unused}[bag]
             for uid in [uid for uid in uids if uid in self.bags[grids] and free(uid)]:
                 record = self.lose(bag, uid)
                 more, quality = worth(record) if bag == ARTIFACT else (0, GOLDEN)
