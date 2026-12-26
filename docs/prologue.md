@@ -201,8 +201,9 @@ The Skiffs (`SpawnShip`) of the second stage of the Walker fly in and out by an 
 The lines of Zev and the militia are `DialogData` keys that begin with `camp_Prologue_M1_`. Nearly all are of the type Radio: a
 subtitle with a portrait, and the player goes on playing. A line begins when it appears in the property `Dialog_dialogData` as
 `{"id", "fromType": 0, "entityID": ""}`. The client says `Dialog.FinishDialog(id, skipped)` at the end, and the server takes it
-out. The two at the dead Lightbearer (55, 57) are of the type IECDialog, and a part of the films. 04 is a conversation with Zev on the
-balcony, with a choice. `says` in `STORY` says when; one waits for the other, and what has not been said when the next step begins is dropped. The order
+out. The two at the dead Lightbearer (55, 57) are of the type IECDialog, and a part of the films. 04 is the whole scene at the tree: it has
+its own cameras and actors and a choice (`talk` in `STORY`), and lasts up to 85 s. In the recordings there is no film before it:
+`iec_m1_ghost_yangtai` is not used. `says` in `STORY` says when; one waits for the other, and what has not been said when the next step begins is dropped. The order
 is that of the recording. What the recording does not have (when the player dies and comes back, some lines of the fights) is
 where its words fit.
 
@@ -231,6 +232,25 @@ where its words fit.
 There is a guide 210 for the sword that fills the screen, too. The game stands still at that moment (see "Films"), so the
 emulator shows only the hint.
 
+### Zev
+
+In the recordings the Ghost leads: he flies a few metres ahead and waits when the player falls behind. The level script has his ways
+(`MonsterAIPath` "机灵Path...") and the places where he comes back (`Npc` "泽薇_1" to "_4"). `zev.py` moves him with positions, like
+any enemy that flies: State 180 with `faceType` 5 on the way, State 5 with `faceType` 1 (he looks at `targetID`) when he waits. How
+far ahead he is, and how fast, is ours. With the `entityKey` of his place the client knows the effects by which he comes and goes
+(`materialIDOnCreate` sm70332, `materialIDOnDestroy` sm70331, `customShowEffect` me20733). He is gone during the fights.
+
+### What the player picks up
+
+The rifle and the grenade launcher are each an `InteractEntity` of the level script with the choice 138 (`InteractData`). The client
+says `Interact.OnInteractEnd`, and the weapon is in his hands 1.2 s later. Whoever stands there for 20 s gets it anyway.
+
+### What happens in the background
+
+`scene` in `STORY` plays a `TimelineMovieData` entry of the type 3: a scene in the world that leaves the player alone. The names
+say what they are: `cj_m1_fallenpaguo...` are Fallen that crawl past. That it is `cj_m1_fallenpaguo_new` whose shadows are on the wall
+of the library is a guess from its length.
+
 ### The doors they come from
 
 The enemies of the theatre and the square do not appear at their posts. Each group of the level script has the place where they
@@ -242,6 +262,9 @@ shutter and the far side. `DOORS` in `prologue.py` has them by post. An enemy is
 
 The dark fog at the back of these rooms belongs to the map. The script has more fog and an invisible wall in the doors
 (`SceneEffect` e19234, `HollowCoverSpherical`): created as entities they show nothing and stop nobody, so they are left out.
+
+Some come over an edge instead (`LEAPS`, State *Born*, see docs/strikes.md): `bornType` 3 jumps from `bornStepPos`, 4 walks in from
+`bornPos`. The first two Dregs come through the window. The next four have an angle that points up to the gallery, so they jump, too.
 
 Two traps:
 

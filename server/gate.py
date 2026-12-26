@@ -1016,6 +1016,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.nine.use(eid)
         self.football.use(eid)
         self.haven.use(eid)
+        self.picks_up(eid)
         self.quests.use(eid, choice)
 
     # An orb that the player has thrown (orbs.py). The client says where it is, and what it has hit
