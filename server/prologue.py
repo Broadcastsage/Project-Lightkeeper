@@ -346,7 +346,7 @@ class Prologue:
             self.fight, self.to_come = self.enter(step["enemies"]), list(step.get("help", []))
             # the client itself marks every enemy of these kinds (killType 2) that is alive
             self.start_node(NODE_KILL_MONSTER, self.quest, step["fight"], killType=2, num=len(step["enemies"]),
-                            prefabIDs=sorted({prefab for prefab, *_ in step["enemies"]}))
+                            prefabIDs=sorted({self.shields.kind(prefab) for prefab, *_ in step["enemies"]}))
         elif "hold" in step:
             self.start_node(NODE_TARGET_POS, self.quest, step["text"], **target(step["at"], 1))
             for wait, enemies in step["waves"]:
@@ -359,7 +359,7 @@ class Prologue:
         shift = self.nearer(enemies[0][1]) if self.hole else (0.0, 0.0, 0.0)
         return [self.enemies.add(prefab, tuple(a + b for a, b in zip(place, shift)), yaw,
                                  *(hp or [combat.health(prefab, self.combat.scene, self.combat.level) * self.cordon.harder()[0]]), door=door(place))
-                for prefab, place, yaw, *hp in enemies]
+                for prefab, place, yaw, *hp in ((self.shields.kind(prefab), *more) for prefab, *more in enemies)]
 
     def nearer(self, place):
         """From there to a place BESIDE metres away from the player."""

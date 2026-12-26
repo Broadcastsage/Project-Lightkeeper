@@ -44,6 +44,10 @@ after a while the shield is back. The numbers are in `MonsterDifficultyConfigDat
 | 3 Piercing | 3 | `PENShield` 1.5 | only the spot above the head counts: two hits of a piercing weapon, six of another one |
 | 4 Impact | 5 | `IMPShield` 0.5 of the health | an impact weapon does three times the damage. From farther than 8 metres it is a quarter |
 
+Within 4 metres of an Impact Shinka its shield costs the player a twentieth of his health every second.
+In some activities the level script has Shinkas of one kind and the table wants others (`dynShinkaType1` and `2`): then another Shinka of the
+same race comes in its place.
+
 A broken one does nothing for 5 seconds and stands there dazed (state 269, and 270 when it is over). Its shield is back 10 seconds after it broke
 (`SHINKA_SHIELD_CD_TM`).
 
@@ -57,5 +61,5 @@ A broken one does nothing for 5 seconds and stands there dazed (state 269, and 2
 ## Not there yet
 
 - Shields of bosses, if they had any.
-- Of the Shinkas: the missiles that a Piercing one shoots back at who hits its spot, the damage near an Impact one, its shield as something that stops
-  shots from the front, the lessons in the Training Ground, and the activities whose level script does not place any (`dynShinkaType1`).
+- Of the Shinkas: the missiles that a Piercing one shoots back at who hits its spot, its shield as something that stops
+  shots from the front, the lessons in the Training Ground, and Shinkas where the level script does not place any.
