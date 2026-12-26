@@ -517,7 +517,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
         (`Guide.ClientTriggerGuidance(guide)`), and until it is done one cannot talk to anybody. The
         client then calls `Guide.RecordGuidanceProgress(guide)`. It shows the guide again until it is
         in `Guide_triggeredTutor` ({guide: True}); the emulator keeps that with the character.
-      Duels and matchmaking are not answered yet.
+      Duels: `docs/duels.md`.
     - **Buying** (issue #55, `server/shops.py`) as in recordings of the live game (docs/recordings.md). The client calls
       `ShopVendor.OnBuy(shop, goods, times)`. `VendorItem` has the price (`currencyNum` of `currency`), what one gets for it
       (`count` of `itemId`; `weaponLevel` is the gear level of a weapon) and the limit: `purchaseLimit` times (-1: as often
@@ -651,7 +651,9 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `Skill.RpcSkillTimelineAction({"frameID", "skillID", "harmID", "targetID"})`, and after its `duration` the same with
       "isEnd". Without that the enemy strikes where it stands, and half of the blows never hit. The client says whom
       a blow has hit with `Skill.ReportSkillTimelineActionData({"skillID", "frameID", "data": {"hitInfoList":
-      [{"targetID", ...}]}})`, and where a leap has taken the enemy with `MoveAnimation.SyncMoveAnimationPos(position, ...)`.
+      [{"targetID", ...}]}})`, but not for a frame of the type `Attack`, which hurts all around an enemy (a Goblin, a Minotaur, a Walker):
+      there the server has to look who is near enough. And it says where a leap has taken the enemy with
+      `MoveAnimation.SyncMoveAnimationPos(position, ...)`.
       Bursts and pauses are in `MonsterDifficultyConfigData[DifficultyTemplate][level]` (`emitNum`,
       `emitInterval`, `GlobalCd`, `warnFireRound`). `CombatSceneData` has the level for each place; an enemy
       needs its `combatSceneId`, or the client reports an error.
@@ -684,10 +686,20 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       he is less than three metres (or a tenth of the distance) higher or lower. Otherwise they need a way that we
       know, or they would walk down from a balcony through the air. Those that fly may do that. Not there yet:
       cover, grenades.
+      Many enemies have no skills in `MonsterPrefab`: the Hive Wizards, the Colossi with the heavy slug thrower, the Goliath Tanks, the
+      Walkers, and many bosses. The live server chose them (`AI.strategy`). The client has them all the same: nearly 900 skills in
+      `MonsterSkillData`, whose names are in the memory of the client (`tools/memre.py PID "MS_[A-Za-z0-9_]+"`), and
+      `CombatantGraphAnimation` has the ones that a model has animations for, in the names of the animations. `SECRET` in `server/combat.py` gives
+      each of these enemies a gun and blows, and some of the bosses of strikes and missions more than their prefab has. Which ones, from how
+      far and how often is ours. The skills that need more from the server (`skillData.workflow`, moving walls, magic fields) are left out.
       The client loads the data of a shot with the first enemy that has it, and that of a blow when an enemy strikes.
       `DRGATE_LEVELS=1` gets it to load all of them, after the level scripts. `tools/livetable.py PID
       "Data.SunshineData.MonsterSkillData.*" --out FOLDER` saves them. A dump lacks some, as the client frees the code of
       a module that it has loaded.
+      A tank and a Walker are more than one enemy: `MonsterMultiEntityData` names the turrets of a prefab (`Children_PrefabID`). The big one is a
+      `CompositeMonster` with the property `children` [ids], and each turret, made after it, has `parent`. The client puts the turrets on the bones
+      by itself. A turret turns to who is in its own `targetID`, so it needs that and `faceType` as well as the big one, or it shoots straight
+      ahead. Each has its own guns and skills. What hits a turret counts for the big one: that this is so is ours, and so are the pauses.
     - **What the enemies leave behind** (`Rewards.leave`) is in `CombatSceneData[place].rewardDrop`, with a
       chance for each thing. For normal enemies, in both places: 3,000 Glimmer (5 %), a rare engram (0.8 %) and
       a legendary one (0.2 %). For elites (we take those with a `numericTier` above 1): a legendary engram

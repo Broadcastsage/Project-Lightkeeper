@@ -13,7 +13,9 @@ import functools
 import time
 
 import combat
+import mutated
 import prologue
+import surprises
 
 KEY_ID, KEY_PARENT, KEY_SPELL = 1, 3, 11  # USkillLiteContextKey.LogicContextKeyCode
 SUPER_ENERGY, SUPER_SHOOT = 10, 60  # UConst.FireTypeEnum.TRANSFORM_POWER and SUPER_POWER_SHOOT: what the buttons of the Super
@@ -148,7 +150,9 @@ class Abilities:
     def spell(self, data):
         """An effect of the player begins."""
         if KEY_SPELL in data and KEY_ID in data:
-            number = data[KEY_ID]
+            number, skill = data[KEY_ID], info(self.skills.get(data.get(KEY_PARENT)))
+            if skill.get("FireType") == 0:  # the ray of a trace rifle has one, too, but it is a shot
+                return
             self.spells[number], self.skills[number] = data[KEY_SPELL], self.skills.get(data.get(KEY_PARENT))
             for known in self.spells, self.skills:
                 known.pop(number - 1000, None)  # long gone
@@ -157,6 +161,12 @@ class Abilities:
         """An enemy was hit. How much of the weapon's damage that costs him: all of it if it was a shot, nothing if it was an
         effect of an ability, because those have their own numbers."""
         spell, skill, now = self.spells.get(effect), info(self.skills.get(effect)), time.monotonic()
+        if skill.get("mutatedShieldTag"):
+            self.session.mutated.strike(enemy, self.skills[effect])
+            return 0.0
+        if self.skills.get(effect) in surprises.BLOWS:
+            self.session.damage(enemy, hit, surprises.BLOW * surprises.BLOWS[self.skills[effect]], how=self.skills[effect])
+            return 0.0
         if spell is None:
             return 1.0
         if skill.get("clsName") == "SkillSword":
@@ -207,15 +217,21 @@ class Abilities:
         conf = info(skill)
         if not self.form and self.place(skill) == "superAbility":
             self.session.bounties.super = 0
+            if self.session.trove.data:
+                self.session.research.happened("SkillUse", fireType=3)
         self.skills[effect] = skill
         self.skills.pop(effect - 1000, None)
         if not self.form:  # the attacks in a Super are not another one
             self.session.nine.gifts.cast(self.place(skill))
+            self.session.enchant.cast(self.place(skill))
         if conf.get("useEnergy"):
             self.charge(conf, conf["maxEnergy"] - conf["useEnergy"])
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:
             self.swing()
         self.session.combat.heal(self.number(HEALS.get(skill)))
+        self.session.mutated.cast(skill)
+        if mutated.tag(skill):
+            self.session.emanare.cast()
         if form(skill) and not self.form:
             self.enter(form(skill))
 

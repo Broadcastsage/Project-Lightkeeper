@@ -39,12 +39,16 @@ import artifacts
 import battlepass
 import bounties
 import bulwark
+import catalysts
 import characters
 import combat
 import commander
 import conditions
 import cordon
 import draws
+import duels
+import emanare
+import enchant
 import enemies
 import fishing
 import football
@@ -56,17 +60,23 @@ import leviathan
 import missions
 import nine
 import mpack
+import mutated
+import perks
 import platforms
 import prey
 import prologue
 import quests
 import races
 import relics
+import research
+import resonance
 import rewards
 import season
 import shops
+import shields
 import sparrow
 import strikes
+import synthesis
 import trove
 import weaponry
 
@@ -280,7 +290,8 @@ def now_ms():
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
-                  archive.Handlers):
+                  archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
+                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -321,14 +332,19 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.highs = highs.Highs(self)
         self.nine = nine.Nine(self)
         self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
-        self.leviathan, self.trove = leviathan.Leviathan(self), trove.Trove(self)
+        self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
+        self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
+        self.enchant, self.resonance = enchant.Enchant(self), resonance.Resonance(self)
+        self.catalysts, self.synthesis = catalysts.Catalysts(self), synthesis.Synthesis(self)
         self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
+        self.shields, self.mutated = shields.Shields(self), mutated.Mutated(self)
         self.race = races.Race(self)
         self.football = football.Football(self)
         self.haven = haven.Haven(self)
         self.bounties = bounties.Bounties(self)
         self.fishing = fishing.Fishing(self)
+        self.duels = duels.Duels(self)
         self.sparrow = sparrow.Sparrow(self)
         self.platforms = platforms.Platforms(self)
         self.relics = relics.Relics(self)
@@ -643,7 +659,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             if not mission:
                 self.characters.ready(props)
                 props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
-                             **self.artifacts.login(), **self.sparrow.props(props), **races.EXPEDITION)
+                             **self.duels.props(), **self.mutated.login(),
+                             **self.artifacts.login(), **self.sparrow.props(props), **self.research.props(), **self.emanare.props(),
+                             **self.enchant.props(), **self.resonance.props(), **self.catalysts.props(), **self.synthesis.props())
                 props.update(self.season.props())  # after all that its quests can ask for
                 props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
                               "Gameplay_highRewardDict": self.highs.all(),
@@ -690,6 +708,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.position, self.in_space = tuple(position), {}  # the client only tells it when the player moves
         self.dungeon = (ex_data or {}).get("dungeon")
         self.begin_mission(self.dungeon)
+        self.perks.reset()
         self.enemies.leave()
         self.strikes.leave()
         self.prey.leave()
@@ -701,6 +720,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.football.leave()
         self.haven.leave()
         self.fishing.leave()
+        self.duels.leave()
         self.sparrow.leave()
         self.platforms.leave()
         for uid in list(self.rewards.ground):
@@ -772,6 +792,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             rotation=[0.0, yaw, 0.0], showWeapon=False, Interact_cfgs=[interact_cfg(*c) for c in choices],
             **npc_moves(None if quest else npc["prefabID"], prefab["Conf"]["loopAnim"])), (x, y, z))
         self.people.add(eid)
+        self.duels.meet(eid, npc, prefab)
         if not quest:
             self.quests.standing[eid] = f"{npc['etsName']}_{npc['entityKey']}"
         return eid
@@ -831,6 +852,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.haven.arrive()
         self.fishing.arrive()
         self.conditions.arrive()
+        self.rewards.arrive()
         self.quests.arrive()
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):
@@ -895,7 +917,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 self.entity_call("OpenUIFromEts", "CreateRoleFastUI", 0, {}, eid=self.avatar_id)
         elif self.equipped and not game_table("SpaceData").get(str(self.spaceno), {}).get("NonCombatArea"):
             self.arm()
-            self.draw(self.slot if self.slot in self.equipped else next(iter(self.equipped)))
+            if strikes.HAND not in self.ammo:  # a weapon that he has found stays in his hands
+                self.draw(self.slot if self.slot in self.equipped else next(iter(self.equipped)))
             if self.story and self.step < 0:
                 self.next_step()
         elif not self.beginner:  # nobody has a weapon in his hands in Haven; in the mission, back at a checkpoint, he keeps them
@@ -905,6 +928,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.entity_call(name, *args, eid=self.avatar_id)
 
     def cs_SuperAbility__OnExitTransform(self, eid, *rest):
+        self.trove.surprises.put_down()
         self.abilities.leave()
 
     def cs_Role__SwitchRole(self, eid, role, *rest):
@@ -918,7 +942,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if who.encode() == self.avatar_id:  # without an answer he is in no state at all, and cannot use an ability
             self.entity_call("State.SyncStateData", who, {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {},
                                                           "suspendStateKeys": [], "suspendStateParams": {}}, eid=self.avatar_id)
-        elif who.encode() in self.monsters or who.encode() in self.limbs:
+        elif who.encode() in self.monsters or who.encode() in self.parts or who.encode() in self.ships:
             self.monster_state(eid, who.encode())
             self.enemies.ready(who.encode())
         elif who.encode() in self.people:
@@ -964,6 +988,14 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def cs_Backpack__CheckNewEquip(self, eid, uid, *rest):
         self.rewards.seen(uid)
 
+    def cs_Backpack__ChangeItemRedDotState(self, eid, item, *rest):
+        self.rewards.look(item)
+
+    cs_Dress__ChangeDressRedDotState = cs_Backpack__ChangeItemRedDotState
+
+    def cs_Backpack__ChangeEquipLvItemRedDotState(self, eid, item, level, *rest):
+        self.rewards.look(item, level)
+
     def cs_ShopVendor__OnBuy(self, eid, shop, goods, times, *rest):
         self.shops.buy(shop, goods, times)
 
@@ -992,11 +1024,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def cs_ItemBreakDown__BreakDownEquip(self, eid, uid, *rest):
         self.rewards.break_down([uid])
 
-    def cs_ItemBreakDown__BreakDownMultiItem(self, eid, items, weapons, artifacts, stickers, modules, *rest):
+    def cs_ItemBreakDown__BreakDownMultiItem(self, eid, items, weapons, artifacts, stickers, modules, gems=(), stones=(), *rest):
         """The player dismantles what he has marked in the inventory. Weapons and artifacts come as [bag, uid]. The
         answer closes the dialog; the screen of the weapon mods only takes note of it when it names nothing else."""
         equips = [uid for _, uid in [*weapons, *artifacts]]
-        self.rewards.break_down([*equips, *modules])
+        self.rewards.break_down([*equips, *(modules or ()), *(gems or ()), *(stones or ())])
         self.entity_call("Backpack.VerifyBreakDownMultiItem", True, {"items": [], "equips": equips}, eid=self.avatar_id)
 
     def cs_Backpack__PutOn(self, eid, uid, role, *rest):
@@ -1020,6 +1052,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.haven.use(eid)
         self.picks_up(eid)
         self.quests.use(eid, choice)
+
+    def cs_TriggerInTrap(self, eid, *rest):
+        """An electric ray (GroupingRayTrap) has touched the player."""
+        self.trove.hunt.touched(eid)
 
     # An orb that the player has thrown (orbs.py). The client says where it is, and what it has hit
     def cs_MissileEntity__CalibrationEntityPosition(self, eid, *rest):
@@ -1052,6 +1088,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.guided(guide)
         DB.save()
         self.set_props(eid, {"Guide_triggeredTutor": dict.fromkeys(self.avatar["guides"], True)})
+        self.duels.guided(guide)
 
     def cs_System__ClientPing(self, eid, ts, *rest):
         """PlayerSystemComponent: without PlayerSystem.ClientPong(ts) the client counts the link as dead
@@ -1227,6 +1264,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """Empty a map property. The client runs the callback of the map (on_modify), which {} in its place would not do."""
         self.call("update_aoi_props", pb_field(1, self.guids[eid]) + pb_field(3, pb_field(1, PROP_CLEAR) + pb_field(6, prop_value(name))))
 
+    def empty_list(self, eid, *path):
+        """The same for a list, which can be inside of a map."""
+        item = pb_field(1, LIST_CLEAR) + b"".join(pb_field(6, prop_value(p)) for p in path)
+        self.call("update_aoi_props", pb_field(1, self.guids[eid]) + pb_field(3, item))
+
     def account_login(self):
         """Server side of the account login. First Account.AllowLoginNow(timestamp, zone,
         isFullLogin): it sets the server time zone (TimeUtil.UpdateServerTimezone, a pytz name; the
@@ -1285,7 +1327,7 @@ PROP_LIST, PROP_DICT = 44, 45  # PropItem.oper values the client converts to lis
 PROP_INT, PROP_FLOAT, PROP_STR, PROP_ALIST, PROP_AMAP, PROP_DELETE, PROP_CLEAR = 6, 7, 8, 9, 10, 4, 3
 # The same for a list property (switch at libGame.so+0x3012ff6, table +0x1870704): 12 empties it, 14-18 insert an element
 # (int, float, str, list, map), 20-24 append one, 25 takes one out, 26 extends it, 27 assigns it, 29-33 replace an element.
-LIST_APPEND, LIST_POP, LIST_PUT = 20, 25, 29
+LIST_CLEAR, LIST_APPEND, LIST_POP, LIST_PUT = 12, 20, 25, 29
 
 
 def prop_read(b):
@@ -1659,6 +1701,8 @@ class GateUdp(asyncio.DatagramProtocol):
                 try:
                     s.enemies.tick()
                     s.strikes.tick(time.monotonic())
+                    s.shields.tick(time.monotonic())
+                    s.mutated.tick(time.monotonic())
                     s.prey.tick(time.monotonic())
                     s.legacy.tick(time.monotonic())
                     s.bulwark.tick(time.monotonic())
@@ -1671,6 +1715,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.abilities.tick(time.monotonic())
                     s.bounties.tick(time.monotonic())
                     s.fishing.tick(time.monotonic())
+                    s.duels.tick(time.monotonic())
                     s.sparrow.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running
                     s.log(f"enemies: error {type(e).__name__}: {e}")

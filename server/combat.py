@@ -8,7 +8,7 @@ finds out whether it hits, and shows it. The server decides when an enemy shoots
   (SkillLite.HandleTotalSkillLiteEventFromRPC), if the enemy is in the player's SkillLite_assistReportList;
 - a blow is State.HandleFromRPC(STATE_STRIKE, its skill), and Skill.RpcSkillTimelineAction when the enemy leaps to the
   player. The client reports whom it has hit (Skill.ReportSkillTimelineActionData);
-- the burst of an exploding Shank is the server's alone: the client only shows it.
+- the burst of an exploding Shank is the server's alone: the client only shows it. So is a blow that hurts all around an enemy.
 The numbers are those of the game's tables, or of its ConstData where a comment names it."""
 import asyncio
 import collections
@@ -16,9 +16,11 @@ import functools
 import itertools
 import math
 import random
+import re
 import time
 
 import artifacts
+import emanare
 import gate
 import prologue
 
@@ -44,6 +46,7 @@ LEAPS, GOES, BEAM, THERE, TRANSITION = (
     "NonPlayer" + name for name in ("ActionMotionCtrl", "AddMotion", "Laser", "AddEffectWithPosFrame", "TrackListTransition"))
 BULLETS = ("NonPlayerCreateBullet", "NonPlayerSnipe")
 WAIT = (LEAPS, GOES, BEAM, THERE, TRANSITION, *BULLETS)
+AREA = "Attack"  # a frame that hurts all around the enemy. The client reports nobody for it: that is the server's
 MAIN = "mainTrackList"  # the first phase
 MORE = {"Strike2_Fallen_PrimeServitor_Default_MiniBoss": ["MS_Primeservitor_Default_30"],  # skills that only the recording shows
         "Strike2_Fallen_Servitor_Bigmom": ["MS_Primeservitor_Default_0" + n for n in "01346789"],
@@ -53,6 +56,52 @@ MORE = {"Strike2_Fallen_PrimeServitor_Default_MiniBoss": ["MS_Primeservitor_Defa
 # those of a boss of the raids (docs/prologue.md)
 RANGES = {"MS_Walker_Default_" + n: metres for n, metres in {
     "07": (0.0, 18.0), "11": (0.0, 12.0), "12": (0.0, 12.0), "08": (15.0, 70.0), "13": (0.0, 60.0), "14": (8.0, 60.0), "15": (8.0, 60.0)}.items()}
+# Many bosses and some others have no skills in MonsterPrefab: the live server chose them (AI.strategy). The client has them all the same, and
+# CombatantGraphAnimation says which model can do what. The first pattern that fits the name of the prefab counts: what it shoots, and its blows
+# with the metres from which it uses them. Which skills, the metres and the seconds between two of the same kind are ours. One without a weapon
+# (weaponIDList) cannot have any: that is an error for the client. The Walker of the first mission has MORE and RANGES instead
+SECRET = [(re.compile(pattern), gun, blows) for pattern, gun, blows in (
+    (r"(?<!M1_)Fallen_Walker(?!.*(Child|MainCannon))", "MS_Walker_Default_13",  # a machine gun; it stamps, an electric shock, four rockets
+     {"MS_Walker_Default_03": 11.0, "MS_Walker_Default_07": 15.0, "MS_Walker_Default_14": 55.0}),
+    (r"(?<!M1_)Fallen_Walker", None, {"MS_Walker_Default_08": 80.0}),  # its cannon
+    (r"Trove_Hive_Shrieker_Boss", "MS_Shrieker_Default_03", {"MS_Shrieker_Default_00": 60.0}),  # six slow bolts at the same time
+    (r"Hive_Wizard", "MS_Wizard_01", {"MS_Wizard_00": 40.0}),  # a cloud of poison
+    (r"Cabal_Colossus_HeavySlugThrower", "MS_Colossus_Heavyslugthrower_Fire",  # it stamps, four rockets
+     {"MS_Colossus_Heavyslugthrower_Stamp": 4.0, "MS_Colossus_Heavyslugthrower_RocketBarrage": 45.0}),
+    (r"Strike1_ThunderCaptain", "MS_Captain_Strike1_10", {"MS_Captain_Strike1_07": 8.0}),
+    (r"Cabal_AngryBull_Neo$", None, {"MS_Centurion_Angrybull_Melee": 8.0, "MS_Centurion_Angrybull_Missiling": 60.0}),
+    (r"M10_Cabal_Centurion_BFG_Boss", None,  # a black hole; it stamps, three blows one after the other
+     {"MS_Centurion_M10_02": 45.0, "MS_Centurion_M10_04": 9.0, "MS_Centurion_M10_05": 12.0}),
+    (r"Cabal_GoliathTank.*_(Parent|Base)", None,  # rockets, mines, the fire of its engine
+     {"MS_Goliathtank_Base_04": 80.0, "MS_Goliathtank_Base_03": 40.0, "MS_Goliathtank_Base_02": 12.0}),
+    (r"M7_Cabal_GoliathTank_stage\d_Child_UpperGun", "MS_Goliathtank_Uppergun_03", {}),
+    (r"M7_Cabal_GoliathTank_stage\d_Child_SideTurretLeft", "MS_Goliathtank_Turretleft_00", {}),
+    (r"M7_Cabal_GoliathTank_stage\d_Child_SideTurretRight", "MS_Goliathtank_Turretright_00", {}),
+    (r"GP-Track_Fallen_Servitor_Boss", None, {"MS_Primeservitor_Default_17": 60.0, "MS_Primeservitor_Default_11": 6.0}),
+    (r"ServitorBoss_M3", "MS_Servitor_Eyeblast_14", {"MS_Primeservitor_00": 5.5}),
+    (r"Trickster_Fallen_PrimeServitor_.*Illusion", "MS_Servitor_Eyeblast_14", {}),
+    (r"Trickster_Fallen_PrimeServitor", "MS_Servitor_Eyeblast_14", {"MS_Primeservitor_Default_12": 30.0, "MS_Primeservitor_Default_11": 6.0}),
+    (r"Estela_Ahamkara_Boss(?!_Init)", None, {"MS_Ahamkara_Default_02": 300.0}),  # 23 bolts
+    (r"Strike6_Cabal_Ahamkara_Tentacle", None, {"MS_Ahamkara_TentacleM13_01": 25.0, "MS_Ahamkara_TentacleM13_02": 60.0}),
+    # those that have a gun or blows of their own, and these besides
+    (r"(Strike3|M8)_Vex_Minotaur_LineRifle_Boss", None,
+     {"MS_Minotaur_Strike3_ChargeShoot": 60.0, "MS_Minotaur_Strike3_01": 14.0, "MS_Minotaur_Strike3_08": 25.0}),
+    (r"Strike4_Cabal_Incendior_MagmaThrower_Boss", None, {"MS_Incendior_Strike4_00": 45.0, "MS_Incendior_Strike4_04": 6.0}),
+    (r"Strike5_Cabal_Centurion_Bolter_Boss", None, {"MS_Strike5_Centurion_01": 60.0, "MS_Strike5_Centurion_03": 50.0}),
+    (r"Strike5_Cabal_WarBeast_Default_Boss", None, {"MS_Warbeast_Strike5_01": 50.0, "MS_Warbeast_Strike5_00": 12.0}),
+    (r"Strike6_Cabal_Centurion_BFG_Boss_Arc", None, {"MS_Centurion_Strike6_05": 45.0, "MS_Centurion_Strike6_02": 20.0}),
+    (r"Strike6_Cabal_Centurion_BFG_Boss_Solar", None, {"MS_Centurion_Strike6_06": 60.0}),
+    (r"Strike6_Cabal_Centurion_BFG_Boss$", None, {"MS_Centurion_Strike6_Poke": 60.0}),
+    (r"Strike7_Hive_Knight_Cleaver_Boss", None, {"MS_Knight_Strike7_02": 14.0, "MS_Knight_Strike7_15": 4.5}),
+    (r"M9_Cabal_Gladiator_BFGCleaver_Boss", None, {"MS_Gladiator_M9_02": 60.0, "MS_Gladiator_M9_06": 6.0}),
+    (r"M11_Cabal_Centurion_BFG_Boss", None,
+     {"MS_Centurion_M11Boss_03": 60.0, "MS_Centurion_M11Boss_09": 60.0, "MS_Centurion_M11Boss_07": 14.0}),
+    (r"M12_Vex_Minotaur_SlapRifle_CenturionBoss", None, {"MS_Minotaur_M12_14": 50.0, "MS_Minotaur_M12_Melee": 7.0}),
+    (r"M13_Cabal_Psion_SniperRifle_MiniBoss", None, {"MS_Psion_M13_01": 60.0, "MS_Psion_M13_05": 45.0, "MS_Psion_M13_09": 15.0}),
+    (r"Antonio_Vex_Minotaur_LaserRifle_Boss", None, {"MS_Minotaur_Antonio_03": 60.0, "MS_Minotaur_Antonio_05": 50.0}))]
+SILENT = "Quest_Cabal_GoliathTank_Default_MiniBoss_PQ6_Child_MainCannon"  # one shot of it is death: the live server knew when. Here it never shoots
+RARELY, SELDOM, SOON = 9.0, 4.0, 3.0  # seconds until it does the same again, and until another one of these; and one that has nothing else
+STAND = re.compile("Walker|Shrieker|Tentacle|GoliathTank|Ahamkara")  # in the names of the prefabs: they stay where they are. That is ours
 # An enemy with this passive skill blows itself up. How far that reaches and how long after the last hit it happens is from a
 # recording, but nobody was hurt there: that it costs as much as a heavy blow, and half of it at the edge, is ours
 BURSTS = {"passiveskill_s15101": "MS_Shank_Exploder_00"}
@@ -114,6 +163,10 @@ def strength(prefab, scene, level):
             by_rank(prefab, table("CombatSceneData").get(scene, {}).get("attackMulti1", [1.0])))
 
 
+def bullet_damage(frame):
+    return table("BulletData").get(str(frame.get("bulletID")), {}).get("maxHitDamage", 0.0)
+
+
 class Gun:
     """How an enemy shoots."""
     def __init__(self, prefab, scene, level, skill, frame, seconds):
@@ -123,16 +176,15 @@ class Gun:
         self.warnings = conf.get("warnFireRound", [0, 0])  # bursts that miss on purpose, at the start of a fight
         self.first, self.pause = conf.get("firstEmitInterval", [0.0, 0.0]), conf.get("GlobalCd", 1.5)
         self.interval = [seconds + wait for wait in conf.get("emitInterval", [0.0, 0.0])]
-        self.reach = table("WeaponData").get(prefab["weaponIDList"][0], {}).get("absoluteDistance", [0.0, 50.0])[1]
-        self.damage = (table("BulletData").get(str(frame.get("bulletID")), {}).get("maxHitDamage", 0.0) *
-                       strength(prefab, scene, level))
+        self.reach = table("WeaponData").get((prefab.get("weaponIDList") or [None])[0], {}).get("absoluteDistance", [0.0, 50.0])[1]
+        self.damage = bullet_damage(frame) * strength(prefab, scene, level)
 
 
 @functools.lru_cache(maxsize=None)
 def gun(prefab_id, scene, level):
     """The gun of an enemy; None if it has none, or if its tables are missing."""
     prefab = table("BasePrefab/MonsterPrefab").get(prefab_id, {})
-    for skill in prefab.get("Skill", {}).get("shootSkillID") or []:
+    for skill in named(prefab_id)[1]:
         data = table("SunshineData/MonsterSkillData/" + skill)
         for frame in frames(data.get("skillList")):
             if frame.get("Type") in BULLETS:
@@ -148,41 +200,50 @@ def timeline(data):
     for _ in range(4):
         own = sorted(((frame.get("time", 0.0), frame) for frame in frames(data.get("skillList", {}).get(phase))), key=lambda f: f[0])
         end = next((begin for begin, frame in own if frame.get("Type") == TRANSITION), math.inf)
-        parts += [(start + begin, frame) for begin, frame in own if frame.get("Type") in WAIT and begin <= end]
+        parts += [(start + begin, frame) for begin, frame in own if frame.get("Type") in (*WAIT, AREA) and begin <= end]
         if end == math.inf:
             break
-        start, phase = start + end, parts[-1][1]["targetPhase"]
+        start, phase = start + end, next(frame for _, frame in reversed(parts) if frame["Type"] == TRANSITION)["targetPhase"]
     return parts, start + times.get(phase, 2.0)
 
 
 class Blow:
     """How an enemy strikes, or does something else that takes a while."""
-    def __init__(self, prefab, scene, level, name):
-        data = table("SunshineData/MonsterSkillData/" + name)
+    def __init__(self, prefab, scene, level, data):
         self.known = bool(data)  # we have its data (tools/gamedata.py). Otherwise it would be an error for the client
-        self.parts, self.seconds = timeline(data)
+        parts, self.seconds = timeline(data)
+        self.parts, self.areas = ([part for part in parts if (part[1]["Type"] == AREA) == area] for area in (False, True))
         self.shoots = data.get("skillData", {}).get("Type") == "MonsterShootSkillMeta"  # it is a kind of shot for the client
         self.workflow = data.get("skillData", {}).get("workflow")  # a script that only the live server had
         self.damage = {frame["frameId"]: event["damageData"]["avatarRatio"] * strength(prefab, scene, level)  # of each hit
                        for frame in frames(data.get("skillList"))
                        for event in frame.get("trigger_event", []) if event.get("event") == 1}
+        for frame in frames(data.get("skillList")):
+            if frame.get("Type") in BULLETS:
+                self.damage.setdefault(frame["frameId"], bullet_damage(frame) * strength(prefab, scene, level))
         far = not prefab["Skill"].get("shootSkillID") and any(
             frame["Type"] == LEAPS and frame["duration"] > 0.7 for _, frame in self.parts)
         self.reach = max((frame.get("radius", 30.0) for _, frame in self.parts if frame["Type"] == BEAM), default=LEAP if far else REACH)
         self.least = 0.0  # metres: it is not for a player who is nearer
-        if name in RANGES:
-            self.least, self.reach = RANGES[name]
-            for _, frame in self.parts:  # these have their damage where that of a gun is
-                if frame["Type"] in BULLETS:
-                    self.damage.setdefault(frame["frameId"], table("BulletData").get(str(frame.get("bulletID")), {}).get("maxHitDamage", 0.0) *
-                                           strength(prefab, scene, level))
 
 
 @functools.lru_cache(maxsize=None)
 def skills(prefab_id, scene, level, names):
     """These skills of an enemy, by name."""
     prefab = table("BasePrefab/MonsterPrefab").get(prefab_id, {})
-    return {name: Blow(prefab, scene, level, name) for name in names}
+    found = {name: Blow(prefab, scene, level, table("SunshineData/MonsterSkillData/" + name)) for name in names}
+    for name in found.keys() & secret(prefab_id)[1].keys():
+        found[name].reach = secret(prefab_id)[1][name]
+    if prefab_id in MORE:
+        for name in found.keys() & RANGES.keys():
+            found[name].least, found[name].reach = RANGES[name]
+    return found
+
+
+@functools.lru_cache(maxsize=None)
+def secret(prefab_id):
+    """What an enemy shoots, and its other blows, that no table says."""
+    return next(((gun, blows) for pattern, gun, blows in SECRET if pattern.search(prefab_id)), (None, {}))
 
 
 @functools.lru_cache(maxsize=None)
@@ -190,7 +251,15 @@ def named(prefab_id):
     """The names of the skills of an enemy (MonsterSkillData): his blows, and those that shoot."""
     skill = table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Skill", {})
     burst = [BURSTS[name] for name in skill.get("passiveSkills") or [] if name in BURSTS]
-    return (*(skill.get("meleeSkills") or []), *burst, *MORE.get(prefab_id, [])), tuple(skill.get("shootSkillID") or [])
+    gun, more = secret(prefab_id)
+    shoots = skill.get("shootSkillID") or [gun] * bool(gun) if prefab_id != SILENT else ()
+    return (*(skill.get("meleeSkills") or []), *burst, *MORE.get(prefab_id, []), *more), tuple(shoots)
+
+
+def secrets():
+    """One enemy for each kind that has such skills, for DRGATE_LEVELS (enemies.py)."""
+    kinds = {secret(prefab_id)[0:1] + tuple(secret(prefab_id)[1]): prefab_id for prefab_id in table("BasePrefab/MonsterPrefab")}
+    return [prefab_id for names, prefab_id in kinds.items() if names != (None,)]
 
 
 def blows(prefab_id, scene, level):
@@ -247,6 +316,7 @@ class Combat:
         self.numbers, self.bullets = itertools.count(1), {}  # number -> who has shot it
         self.enemies = []  # those that have seen the player
         self.life, self.full, self.recovery = {}, {}, {}  # hp and shield: now, at most, back in a second
+        self.mending = False  # whether his health is coming back
         self.defence, self.skill, self.bonuses, self.more = 0, 0, collections.Counter(), 0.0  # see grow
         self.hurt = 0.0  # when the player was hit last
         self.dead, self.killer = False, None  # killer: the enemy, and its skill
@@ -291,9 +361,11 @@ class Combat:
         level, more = table("RoleTeamLevelData").get(str(self.session.avatar.get("teamLevel", 1)), {}), self.session.artifacts.artifact_class()
         hp, shield = float(level.get("baseHp", 250)), float(level.get("baseShield", 500))
         self.bonuses, self.more = self.session.artifacts.bonuses(), more.get("addDamage", 0.0)
-        self.defence, self.skill = level.get("baseDefence", 0) + more.get("addDefence", 0), level.get("baseAbility", 0)
-        self.full = {"hp": (hp + more.get("addHp", 0)) * (1 + self.bonuses[artifacts.HEALTH]),
-                     "shield": (shield + more.get("addShield", 0)) * (1 + self.bonuses[artifacts.SHIELD])}
+        self.bonuses.update(board := self.session.emanare.brings())  # gems have the same attributes as artifacts, and others
+        self.defence = level.get("baseDefence", 0) + more.get("addDefence", 0) + board[emanare.DEFENCE]
+        self.skill = level.get("baseAbility", 0) + board[emanare.STRENGTH]
+        self.full = {"hp": (hp + more.get("addHp", 0) + board[emanare.HEALTH]) * (1 + self.bonuses[artifacts.HEALTH]),
+                     "shield": (shield + more.get("addShield", 0) + board[emanare.SHIELD]) * (1 + self.bonuses[artifacts.SHIELD])}
         self.life = {name: min(self.life.get(name, most), most) for name, most in self.full.items()}
         # finalValue: without it the client divides by 0 when the health changes
         return {**self.life, "maxhp": hp, "maxshield": shield, "finalValue": {"maxHP": self.full["hp"], "maxShield": self.full["shield"]}}
@@ -307,13 +379,16 @@ class Combat:
         """The same for an ability, which grows with his skill strength, too (Overview page). place: Abilities.place."""
         kind = {"superAbility": artifacts.SUPERS, "activeSkill_1": artifacts.SIGNATURE, "activeSkill_2": artifacts.SIGNATURE}.get(place)
         element = table("RoleData").get(self.session.characters.role, {}).get("elementType")
-        return (1 + self.skill / SKILL) * self.force(element, artifacts.ABILITIES, kind)
+        board = {"superAbility": emanare.SUPERS, "activeSkill_1": emanare.SIGNATURE, "activeSkill_2": emanare.SIGNATURE}.get(place)
+        stronger = 1 + self.bonuses[emanare.ABILITIES] + self.bonuses[board] + self.session.emanare.skills(place, element)
+        return (1 + self.skill / SKILL) * self.force(element, artifacts.ABILITIES, kind) * stronger * self.session.enchant.factor(place)
 
     def toughness(self, enemy):
         """How much of a hit gets through to him: his defence (the constants are the game's, the formula is ours) and his artifacts."""
         away = math.dist(self.session.position, enemy.pos)
         less = self.bonuses[artifacts.FAR] if away > FAR else self.bonuses[artifacts.CLOSE] if away < NEAR else 0.0
-        return (1 - self.defence / (self.defence + DEFENCE_LEVEL * self.level + DEFENCE)) * (1 - self.bonuses[artifacts.TOUGH]) * (1 - less)
+        return ((1 - self.defence / (self.defence + DEFENCE_LEVEL * self.level + DEFENCE)) * (1 - self.bonuses[artifacts.TOUGH]) * (1 - less)
+                * self.session.emanare.guard(enemy, away))
 
     def recover(self, role):
         """Every character has his own pace."""
@@ -358,13 +433,18 @@ class Combat:
 
     def blow(self, enemy, away, now):
         """The skill of a blow with which an enemy can hit the player now, or None."""
-        skills = [skill for skill, blow in enemy.blows.items() if blow.known and blow.least <= away < blow.reach]
+        rare = secret(enemy.prefab_id)[1] if now < enemy.rests else ()
+        skills = [skill for skill, blow in enemy.blows.items()
+                  if blow.known and blow.least <= away < blow.reach and now > enemy.again.get(skill, 0.0) and skill not in rare]
         return random.choice(skills) if skills and now > enemy.shoots else None
 
     def strike(self, enemy, skill, now, to=None, up=0.0):
         """An enemy strikes at the player. to: where a skill takes it, so far above this point."""
         blow, number, player, stamp = enemy.blows[skill], str(next(self.numbers)), self.session.avatar_id.decode(), time.time()
         enemy.shoots = now + blow.seconds + PAUSE
+        if skill in secret(enemy.prefab_id)[1]:
+            other = enemy.gun or enemy.parts or len(enemy.blows) > len(secret(enemy.prefab_id)[1])
+            enemy.again[skill], enemy.rests = now + blow.seconds + (RARELY if other else SOON), now + blow.seconds + SELDOM * bool(other)
         goal = {"targetPos": list(to)} if to else {}
         above = {"targetPos": [to[0], to[1] + up, to[2]]} if to else {}
         if blow.workflow:
@@ -390,6 +470,9 @@ class Combat:
                 enemy.strike.append((start + frame["duration"], "Skill.RpcSkillTimelineAction", {**call, "isEnd": True}))
             if what == GOES and to:
                 enemy.strike.append((start + frame["duration"], self.session.enemies.put, enemy, above["targetPos"]))
+        for begin, frame in blow.areas:
+            if blow.damage.get(frame["frameId"]):
+                enemy.strike.append((now + begin, self.around, enemy, skill, frame))
         if skill in BURSTS.values():
             enemy.strike.append((now + blow.seconds, self.burst, enemy))
         enemy.strike.sort(key=lambda call: call[0])
@@ -448,6 +531,19 @@ class Combat:
             prefab = table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {})
             self.wound(enemy, BLAST_DAMAGE * (1 - away / BLAST / 2) * strength(prefab, self.scene, self.level), enemy.bursts)
 
+    def around(self, enemy, skill, frame):
+        """A blow that hurts whoever stands around the enemy, or before it (shape 2). No recording shows one: that it has to see him is ours."""
+        player = self.session.position
+        if self.dead or player is None or not enemy.in_sight:
+            return
+        away, turn = math.dist(enemy.pos[::2], player[::2]), math.atan2(player[0] - enemy.pos[0], player[2] - enemy.pos[2]) - enemy.yaw
+        turn = math.degrees(math.remainder(turn, math.tau))
+        far, near = frame.get("radius", 0), frame.get("minRadius", 0)  # some have a near one that is farther: that means nothing
+        if near * (near < far) <= away <= far and abs(player[1] - enemy.pos[1]) <= frame.get("height", 30) and (
+                frame.get("shape") != 2 or frame["startDir"] <= turn <= frame["endDir"]):
+            whom = self.session.sparrow if self.session.sparrow.ridden else self
+            whom.wound(enemy, enemy.blows[skill].damage[frame["frameId"]], skill)
+
     def struck(self, eid, skill, frame, hits):
         """The client reports whom a blow has hit."""
         enemy, sparrow = self.session.enemies.find(eid), self.session.sparrow
@@ -462,7 +558,7 @@ class Combat:
         self.session.set_props(self.session.avatar_id, life)
 
     def heal(self, amount):
-        amount *= 1 + self.bonuses[artifacts.HEALING]
+        amount *= 1 + self.bonuses[artifacts.HEALING] + self.session.emanare.healing
         if amount and not self.dead and time.monotonic() > self.session.prey.sick and self.life["hp"] < self.full["hp"]:
             self.session.strikes.counts[HEALED] += min(amount, self.full["hp"] - self.life["hp"])
             self.show(hp=min(self.full["hp"], self.life["hp"] + amount))
@@ -480,13 +576,17 @@ class Combat:
         harder = 1.0
         if enemy:
             harder = (self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy)
-                      * self.session.leviathan.harder)
-        self.hurt, damage = now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * harder
+                      * self.session.leviathan.harder * self.session.mutated.rage(enemy))
+        self.hurt, damage = now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * self.session.research.guard * harder
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.session.strikes.counts[TAKEN] += caught + min(self.life["hp"], left * HEALTH_RATE)
         if 0 < self.life["shield"] <= caught:
             self.session.nine.gifts.broken()
+            self.session.research.broken()
+            self.session.perks.broken()
+        if enemy:
+            self.session.perks.hurt((caught + left * HEALTH_RATE) / max(1.0, self.full["shield"] + self.full["hp"]))
         self.show(shield=self.life["shield"] - caught, hp=max(0.0, self.life["hp"] - left * HEALTH_RATE))
         if self.life["hp"] <= 0:
             # back to the last checkpoint of the mission, or to where no enemy saw him
@@ -500,7 +600,10 @@ class Combat:
         part, away = hit.get(KEY_HIT_PART), math.dist(self.session.position, hit.get(KEY_HIT_POS) or self.session.position)
         weak = not explosion and any(part == name or part in spot["activeBoneList"] for name, spot in weak_spots(prefab_id).items()
                                      if spot["isWeak"] and name not in closed)
-        grown = (better(mine) * share * self.force(table("WeaponData").get(mine["weaponID"], {}).get("elementType"), kind)
+        gun = table("WeaponData").get(mine["weaponID"], {})
+        board = 1 + self.bonuses[emanare.WEAPONS] + self.bonuses[emanare.POWER if self.session.slot == "energy" else emanare.PRIMARY]
+        board += self.session.emanare.guns(gun)
+        grown = (better(mine) * share * board * self.force(gun.get("elementType"), kind)
                  * (1 + self.session.weaponry.extra(mine, prefab_id, away, weak, explosion)))
         if explosion:
             return bullet.get("maxExplosiveDamageMonster", 0.0) * grown, False
@@ -518,12 +621,16 @@ class Combat:
         if self.session.position[1] < self.depth and not self.session.watching:
             self.fall(*self.session.way_back())
             return
+        self.session.emanare.tick(now)
         pace = {"hp": 1 + self.bonuses[artifacts.RECOVERY], "shield": 1.0}
         more = {name: min(self.full[name], self.life[name] + self.recovery[name] * pace[name] * 0.1)
                 for name, after in (("hp", HEALTH_AFTER), ("shield", SHIELD_AFTER * self.session.nine.gifts.rested))
                 if self.life[name] < self.full[name] and now - self.hurt > after and (name != "hp" or now > self.session.prey.sick)}
         if more:
             self.show(**more)
+        if "hp" in more and not self.mending:
+            self.session.perks.mended()
+        self.mending = "hp" in more
 
     def fall(self, position, yaw):
         """The player has fallen into an abyss, or drowned. He comes back there. During a film the ground can be gone: that does not count."""
@@ -533,6 +640,7 @@ class Combat:
 
     def die(self, killer, back):
         self.dead, self.killer, self.back = True, killer, back
+        self.session.perks.died()
         self.bullets.clear()
         self.session.abilities.leave()
         self.session.strikes.drop()

@@ -22,6 +22,7 @@ import gate  # the module that imports this one: used only when a session runs
 import militia
 import missions
 import nine
+import shields
 import strikes
 import unsheathed
 import walker
@@ -340,6 +341,7 @@ class Prologue:
 
     def prologue_init(self):
         self.monsters = {}  # enemies: entity id -> hp
+        self.parts = {}  # the turrets of a tank and the like: entity id -> (that of the enemy, prefab)
         self.full = {}  # and at the beginning
         self.places = {}  # where each one stands (they do not walk)
         self.grenades = set()  # the numbers of those in the air
@@ -358,7 +360,7 @@ class Prologue:
         self.doors = {}  # those of the first mission: key in the level script -> entity id
         self.things = {}  # what lies there: key in the level script -> entity id
         self.actors = {}  # the enemies that wait behind the scenes: entity id -> where the film leaves them
-        self.limbs = {}  # what the client takes for an enemy, but is a part of one, or a ship: entity id -> that of the enemy, or None
+        self.ships = set()  # what the client takes for an enemy, but nobody can hurt: entity ids
         self.gates = {}  # those of the Vex: entity id -> (where it leads, direction)
         self.frozen = False
         self.fell, self.falls = 0.0, 0  # when that was, and how often in this step
@@ -396,7 +398,7 @@ class Prologue:
         self.fight, self.helpers, self.to_come, self.floor = [], [], [], -1000.0
         self.stood.clear()
         self.brought, self.hole, self.apart = None, None, False
-        self.doors, self.limbs = {}, {}
+        self.doors, self.ships = {}, set()
         self.things, self.actors = {}, {}
         self.lines, self.spoken = [], None
 
@@ -573,6 +575,7 @@ class Prologue:
         shift = self.nearer(group[0][1]) if self.hole else (0.0, 0.0, 0.0)
         come = []
         for prefab, place, yaw, *hp in group:
+            prefab = self.shields.kind(prefab)
             at = tuple(a + b for a, b in zip(place, shift))
             way = (above, above, SKIFF_DROPS) if above else LEAPS.get(place) if self.beginner else None
             arrival = way and leap(at, *way)
@@ -622,7 +625,11 @@ class Prologue:
         known = missions.ids(things, key)
         if yaw is not None:
             known["rotation"] = [0.0, yaw, 0.0]
-        return self.limb(self.create_monster(prefab_id, position, cls=cls, **known))
+        eid = self.create_monster(prefab_id, position, cls=cls, **known)
+        for of in (self.monsters, self.full, self.places):
+            del of[eid]
+        self.ships.add(eid)
+        return eid
 
     def bring(self, enemy):
         """A skiff brings an enemy to the square: it comes, somebody jumps down, and it leaves."""
@@ -778,7 +785,8 @@ class Prologue:
         """The objective of a fight. The client itself marks every enemy of these kinds (killType 2) that is alive."""
         enemies = self.story[self.step]["enemies"]
         self.end_node()
-        self.start_node(NODE_KILL_MONSTER, self.quest, text, killType=2, num=len(enemies), prefabIDs=sorted({prefab for prefab, *_ in enemies}))
+        self.start_node(NODE_KILL_MONSTER, self.quest, text, killType=2, num=len(enemies),
+                        prefabIDs=sorted({self.shields.kind(prefab) for prefab, *_ in enemies}))
 
     def play_music(self, number):
         """The client starts the music when it hears of the first piece, and goes over to each one that comes after it."""
@@ -1012,6 +1020,7 @@ class Prologue:
                 size, reserve = magazine(ammo[1])
                 ammo[3] = min(ammo[3] + size, reserve)
                 self.show_ammo(slot)
+                self.perks.picked(slot)
 
     def show_ammo(self, slot, reloaded=False):
         """The bullets of a weapon, as the live server tells the client. Those in the magazine (bulletNumMask) come with the
@@ -1022,8 +1031,11 @@ class Prologue:
         self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "ammoNum"], reserve)
 
     def cs_Weapon__OnSetWeapon(self, eid, slot, *rest):
+        if strikes.HAND in self.ammo:  # he still has a weapon in his hands that he has found (strikes.arm)
+            slot = strikes.HAND
         self.slot = slot
         self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
+        self.perks.swap(slot)
         if not self.beginner and slot in self.equipped:
             self.abilities.hold(self.equipped[slot][1])
 
@@ -1032,7 +1044,8 @@ class Prologue:
             _, weapon, loaded, reserve = self.ammo[slot]
             taken = min(magazine(weapon)[0] - loaded, reserve)
             self.nine.gifts.reloaded(loaded / max(1, magazine(weapon)[0]))
-            self.ammo[slot][2:] = loaded + taken, reserve - taken
+            more = min(self.perks.reloaded(slot), reserve - taken)
+            self.ammo[slot][2:] = loaded + taken + more, reserve - taken - more
             self.show_ammo(slot, reloaded=True)
 
     def create_person(self, prefab_id, position, yaw=0.0, free=False, **props):
@@ -1121,32 +1134,35 @@ class Prologue:
             self.later(DRAWS if eid == self.things.get(RELIC_THERE) else TAKES, self.step, self.next_step)
 
     # ---- combat ----
-    def create_monster(self, prefab_id, position, yaw=0.0, hp=100.0, camp=CAMP_FALLEN, cls="Monster", eid=None, **more):
+    def create_monster(self, prefab_id, position, yaw=0.0, hp=100.0, camp=CAMP_FALLEN, cls="Monster", **more):
         """An enemy (MonsterPrefab). Its weapons have to be listed, or the client reports an error. It stays
-        hidden until its state (State.SyncStateData) has Alive. more: other properties. The Walker's big gun is an entity of its own."""
-        prefab, gun = table("BasePrefab/MonsterPrefab")[prefab_id], None
-        if prefab_id == walker.PREFAB and walker.GUN in table("BasePrefab/MonsterPrefab"):
-            eid, gun = (base64.b64encode(gate.object_id()) for _ in range(2))
-            cls, more["children"] = "CompositeMonster", [gun.decode()]
-        weapons = {w: {"weaponID": w, "isShow": True, "attachBone": "", "exoticResonance": {}} for w in prefab.get("weaponIDList", [])}
-        eid = self.create_in_space(cls, {**prefab["Property"], "prefabID": prefab_id, "hp": hp, "maxhp": hp, "level": self.combat.level, "camp": camp,
-                                         "rotation": [0.0, yaw, 0.0], "Weapon_weapons": weapons,
-                                         "finalValue": {"maxHP": hp},  # for its health bar
-                                         "combatSceneId": self.combat.scene, "WeakSpot_weakSpotData": {
-                                             name: {"weakSpotName": name, "state": spot["initialState"]}
-                                             for name, spot in combat.weak_spots(prefab_id).items()}, **more}, position, eid)
+        hidden until its state (State.SyncStateData) has Alive. more: other properties. A tank has turrets
+        (MonsterMultiEntityData), which are entities of their own: the client puts them on it."""
+        known, more = table("BasePrefab/MonsterPrefab"), {**self.shields.props(prefab_id, hp), **more}
+
+        def looks(name):
+            prefab = known[name]
+            weapons = {w: {"weaponID": w, "isShow": True, "attachBone": "", "exoticResonance": {}} for w in prefab.get("weaponIDList", [])}
+            return {**prefab["Property"], "prefabID": name, "hp": hp, "maxhp": hp, "level": self.combat.level, "camp": camp,
+                    "rotation": [0.0, yaw, 0.0], "Weapon_weapons": weapons, "finalValue": {"maxHP": hp},  # for its health bar
+                    "combatSceneId": self.combat.scene, "WeakSpot_weakSpotData": {
+                        name: {"weakSpotName": name, "state": spot["initialState"]} for name, spot in combat.weak_spots(name).items()}, **more}
+
+        names = table("MonsterMultiEntityData").get(prefab_id, {}).get("Children_PrefabID", [walker.GUN] * (prefab_id == walker.PREFAB))
+        children = {base64.b64encode(gate.object_id()): name for name in names if name in known}
+        eid = self.create_in_space("CompositeMonster" if children else cls, {
+            **looks(prefab_id), **({"children": [child.decode() for child in children]} if children else {})}, position)
+        for child, name in children.items():
+            self.create_in_space("CompositeMonster", {**looks(name), "parent": eid.decode()}, position, child)
+            self.parts[child] = eid, name
+        self.shields.add(eid, prefab_id, hp, more)
         self.monsters[eid] = self.full[eid] = hp
         self.places[eid] = position
-        if gun:
-            self.limb(self.create_monster(walker.GUN, position, yaw, camp=camp, cls=cls, eid=gun, parent=eid.decode()), eid)
         return eid
 
-    def limb(self, eid, whose=None):
-        """This is no enemy, but a part of one, or a ship."""
-        for of in (self.monsters, self.full, self.places):
-            del of[eid]
-        self.limbs[eid] = whose
-        return eid
+    def parts_of(self, eid):
+        """The turrets of an enemy: {entity id: prefab}"""
+        return {part: name for part, (whole, name) in self.parts.items() if whole == eid}
 
     def monster_state(self, eid, who):
         active, data, waiting = self.enemies.states(who)
@@ -1182,16 +1198,19 @@ class Prologue:
                 self.grenades.add(data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot = data[KEY_SHOT]
+                self.perks.fire(self.slot)
                 self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
                 self.show_ammo(self.slot)
                 if self.beginner and not self.guides and self.slot == "kinetic" and self.ammo[self.slot][2] <= BULLETS[RIFLE][0] // 4:
                     self.explain(RELOAD)
             if command == CMD_HIT:
                 grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
+                self.perks.many = max(self.perks.many, len({hit[KEY_TARGET_ID] for hit in hits_in(data)}))
                 for hit in hits_in(data):
                     monster = hit[KEY_TARGET_ID].encode()
-                    monster = self.limbs.get(monster, monster)
                     if self.legacy.hit(monster, data.get(KEY_ID) in self.abilities.spells):
+                        pass
+                    elif self.trove.hit(monster):
                         pass
                     elif self.beginner:  # there the sword and the fist are a strike
                         if data.get(KEY_ID) not in self.abilities.spells:
@@ -1206,7 +1225,11 @@ class Prologue:
             uid, weapon, *_ = self.ammo[self.slot]
             closed = enemy.walker.closed if enemy.walker else ()
             mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid, {"weaponID": weapon})  # there everybody is the same
-            self.damage(monster, hit, *self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed), how=weapon)
+            amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
+            away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
+            amount *= self.perks.stronger(monster, enemy, weak, grenade, away)
+            self.damage(monster, hit, amount, weak, how=weapon)
+            self.perks.struck(monster, enemy, weak, grenade, away, amount)
 
     def strike(self, start, direction, length, width, amount, most=None):
         """A blow the client leaves to the server: it hurts the enemies (the `most` nearest) that are less than
@@ -1228,16 +1251,23 @@ class Prologue:
 
     def damage(self, monster, hit, amount, weak=False, how=None):
         """how: the id of the weapon, or the number of the skill."""
+        monster = self.parts.get(monster, (monster,))[0]
         hp, enemy = self.monsters.get(monster, 0), self.enemies.find(monster)
         if hp <= 0 or enemy and enemy.immune or self.guarded(monster):
             return
         self.way = math.inf, 0.0, self.way[2]
+        shown, whole = {}, amount
         if enemy:
             amount *= self.nine.gifts.stronger(monster, enemy, weak, how)
             amount = self.prey.taken(monster, enemy, amount, weak, how)
-            amount = self.bulwark.taken(enemy, amount)
+            amount = self.bulwark.taken(enemy, amount) * self.research.stronger(enemy)
             if enemy.walker:
                 amount = enemy.walker.hit(combat.spot(enemy.prefab_id, hit[combat.KEY_HIT_PART]) or "" if combat.KEY_HIT_PART in hit else None, amount)
+            if hit:  # without one it is something that kills him in any case
+                amount *= self.shields.surge(how)
+                amount, shown = self.shields.catch(monster, amount, how, hit)
+            whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
+            amount += shown.get(shields.KEY_BURST, 0.0)
             self.strikes.dealt(enemy, min(hp, amount))
             if not self.beginner:
                 self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)
@@ -1247,7 +1277,10 @@ class Prologue:
         self.set_props(monster, {"hp": hp})
         info = {KEY_HIT_POS: hit.get(KEY_HIT_POS), KEY_HIT_WEAK: weak, KEY_HIT_RATIO: 1.0, KEY_SOURCE_TYPE: 1,
                 KEY_ELEMENT_TYPE: 0, KEY_IS_KILLED: hp <= 0}
-        self.entity_call("Behavior.ShowDamageHintList", [[monster.decode(), info, amount]], eid=self.avatar_id)
+        burst = shown.pop(shields.KEY_BURST, 0.0)
+        hints = [[monster.decode(), {**info, **shown}, whole]] + [[monster.decode(), {**info, **shown, shields.KEY_BURST: True}, burst]] * bool(burst)
+        if whole:
+            self.entity_call("Behavior.ShowDamageHintList", hints, eid=self.avatar_id)
         while monster in self.fight[:1] and self.to_come and 0 < hp < self.to_come[0][0] * self.full[monster]:
             _, others, *place = self.to_come.pop(0)
             self.reinforce(others)
@@ -1260,8 +1293,11 @@ class Prologue:
                 self.more_ammo(1)
                 self.strikes.kills += 1
                 self.nine.gifts.killed(monster, enemy, weak, how)
+                self.perks.killed(monster, enemy, weak, how)
+                self.emanare.killed()
                 self.prey.killed(enemy, weak, how)
                 self.legacy.killed(enemy)
+                self.mutated.killed(enemy, how)
                 self.bulwark.killed(enemy)
                 self.leviathan.killed(enemy)
                 self.trove.killed(enemy)
@@ -1273,8 +1309,9 @@ class Prologue:
                 if enemy and enemy.walker:
                     enemy.walker.dies()
                 # DieActionInfoKey: without type, dir, zone and elementType DeadState.NormalDead fails
-                self.entity_call("State.Handle", STATE_DIE, {"fromEntityID": self.avatar_id.decode(), "type": 0, "dir": 0,
-                                                             "zone": "", "elementType": 0}, eid=monster)
+                for one in (*self.parts_of(monster), monster):
+                    self.entity_call("State.Handle", STATE_DIE, {"fromEntityID": self.avatar_id.decode(), "type": 0, "dir": 0,
+                                                                 "zone": "", "elementType": 0}, eid=one)
                 asyncio.get_running_loop().call_later(walker.LIES if enemy and enemy.walker else 6, self.remove_entity, monster)
                 self.beaten(monster)
         if enemy:
@@ -1294,14 +1331,16 @@ class Prologue:
 
     def remove_entity(self, eid):
         """An entity of the place leaves it."""
-        for limb in [limb for limb, whose in self.limbs.items() if whose == eid]:
-            self.remove_entity(limb)
-        self.limbs.pop(eid, None)
+        self.ships.discard(eid)
+        for part in self.parts_of(eid):
+            del self.parts[part]
+            self.remove_entity(part)
         guid = self.guids.pop(eid, None)
         self.in_space.pop(eid, None)
         self.monsters.pop(eid, None)
         self.full.pop(eid, None)
         self.places.pop(eid, None)
+        self.shields.remove(eid)
         self.people.discard(eid)
         self.free.discard(eid)
         if guid:

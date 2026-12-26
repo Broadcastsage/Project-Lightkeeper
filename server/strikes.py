@@ -247,9 +247,9 @@ def skills(session, form, has):
                     session.abilities.set(prop, key, value=value if has else None)
 
 
-def arm(session, number, orb, data):
+def arm(session, number, orb, data, loaded=False):
     """The player carries an orb (an entity) from now on: another form (SkillLiteTransformData) with a weapon of its own. Returns the slot
-    of the weapon that he had in his hands, or nothing if the table is not there."""
+    of the weapon that he had in his hands, or nothing if the table is not there. loaded: it is a real weapon, with bullets."""
     player, form = session.avatar_id, combat.table("SkillLiteTransformData").get("Data", {}).get(number)
     if form is None:
         return None
@@ -258,6 +258,10 @@ def arm(session, number, orb, data):
     session.set_attr(player, ["Backpack_weaponData", uid], {"weaponID": form["tmpUseWeapon"], "ammoNum": 0}, gate.PROP_AMAP)
     session.set_attr(player, ["Equip_showWeaponItems", HAND], {"weaponID": form["tmpUseWeapon"], "dyeColor": 0}, gate.PROP_AMAP)
     session.set_attr(player, ["Equip_weaponUid", HAND], uid)
+    if loaded:
+        session.ammo[HAND] = [uid, form["tmpUseWeapon"], *prologue.magazine(form["tmpUseWeapon"])]
+        session.show_ammo(HAND)
+        session.slot = HAND
     skills(session, form, True)
     session.set_props(player, {"InteractAvatar_carryEntityID": orb.decode(), "SuperAbility_transformID": form["TransformID"],
                                "SuperAbility_tmpInstanceData": {**data, "entityID": orb.decode()}})
@@ -269,6 +273,8 @@ def arm(session, number, orb, data):
 def disarm(session, number, own):
     """He has his weapon (its slot) in his hands again."""
     player, form = session.avatar_id, combat.table("SkillLiteTransformData")["Data"][number]
+    if session.ammo.pop(HAND, None):
+        session.slot = own
     skills(session, form, False)
     session.entity_call("Weapon.ServerSetWeapon", own, True, eid=player)
     session.set_props(player, {"Weapon_usingSlot": own, "SuperAbility_transformID": 0})
@@ -443,6 +449,7 @@ class Strikes:
             self.session.back = None
             if self.node:
                 self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node], None)
+            self.session.mutated.leave()
         self.course, self.level = None, None
         self.step, self.since = -1, 0.0  # since: when this step began
         self.node, self.count, self.number = None, 0, 1  # the objective on the screen, its counter and what that goes up to
@@ -612,7 +619,7 @@ class Strikes:
             exitSpaceNo=HAVEN, matchData={"gameplayID": gameplay, "avatarData": {me: {
                 "id": me, "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "roleID": self.session.characters.role, "camp": 2,
                 "teamNo": 1, "team_level": avatar.get("teamLevel", 1), "chapter_level": 1, "plaqueID": 0, "curTitle": 0, "curRankTitle": {},
-                "guildBrief": "", **(trove.loading() if game(gameplay) == "trove" else {})}}})
+                "guildBrief": "", **(self.session.trove.loading() if game(gameplay) == "trove" else {})}}})
 
     def exit(self):
         """The player goes back to Haven."""
@@ -638,7 +645,7 @@ class Strikes:
         return way.get("rewardID", "Strike_Normal")
 
     def hand_out(self, box=None):
-        self.session.rewards.won(self.gameplay, self.found, box)
+        self.session.rewards.won(self.gameplay, self.found, box, self.game.extra() if self.game is self.session.trove else ())
         if self.better:
             self.better = False
             self.session.highs.take(self.gameplay)
@@ -679,6 +686,7 @@ class Strikes:
     def begin(self):
         """The strike begins. After OnTeleportOut the client shows the player only when he comes a second time."""
         self.film = None
+        self.session.mutated.begin()
         if self.legendary:  # the clock on the screen starts
             self.started = time.time()
             self.session.set_props(self.data, {"gameStartTime": self.started})
@@ -731,6 +739,7 @@ class Strikes:
         """The boss is dead: the others give up, the result is on the screen, and there is a chest."""
         if self.over or self.done:
             return
+        self.session.mutated.won()
         session, player = self.session, self.session.avatar_id
         session.log("strike: won")
         seconds = time.time() - self.started
@@ -750,7 +759,8 @@ class Strikes:
         session.entity_call("Dungeon.Succeed", result, eid=player)
         session.bounties.won(rules(self.gameplay))
         session.handbook.receive(self.found)
-        session.season.won(self.gameplay, seconds, **(session.cordon.facts if self.cordon else {}))
+        facts = session.cordon.facts if self.cordon else {"troveRanking": 1} if self.game is session.trove else {}
+        session.season.won(self.gameplay, seconds, **facts)
         session.quests.won_strike(self.gameplay)
         self.ended()
         self.course, self.events = None, []

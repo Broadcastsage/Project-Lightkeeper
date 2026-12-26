@@ -127,9 +127,8 @@ The Energy itself is not taken: we have none. A bounty gives proficiency too, 10
 
 ## Not there yet
 
-- Other players and bots. The live server filled up with bots after 14 seconds.
+- Other players and bots (the shields of the elites are there: `docs/shields.md`). The live server filled up with bots after 14 seconds.
 - The real course of the other strikes: that needs a recording.
-- The void and solar shields of the Heroic version.
 
 ## The strikes, operations and raids that nobody has recorded
 
@@ -147,8 +146,8 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
 - The strike 300902 is left out: its map was never published (`SpaceData.notPublished`), and the client has no page for it.
 - About 50 of these activities have no page in the client (`ActivityShowInfoData`). No menu leads to them. If the server starts one all the
   same, the client stops at the loading screen.
-- **Everything that makes them special is missing**: what the bosses do, plates, orbs, and the tasks of a raid that need several players.
-  Nobody knows the rules of those from the client alone.
+- **What makes them special is missing**: the phases of the bosses (they fight with skills of theirs, see "Fights" in `port.md`), plates,
+  orbs, and the tasks of a raid that need several players. Nobody knows the rules of those from the client alone.
 
 ## What is open in the menu
 
