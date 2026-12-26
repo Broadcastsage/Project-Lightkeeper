@@ -66,6 +66,7 @@ import relics
 import rewards
 import season
 import shops
+import shields
 import sparrow
 import strikes
 import trove
@@ -325,6 +326,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.leviathan, self.trove = leviathan.Leviathan(self), trove.Trove(self)
         self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
+        self.shields = shields.Shields(self)
         self.race = races.Race(self)
         self.football = football.Football(self)
         self.haven = haven.Haven(self)
@@ -1658,6 +1660,7 @@ class GateUdp(asyncio.DatagramProtocol):
                 try:
                     s.enemies.tick()
                     s.strikes.tick(time.monotonic())
+                    s.shields.tick(time.monotonic())
                     s.prey.tick(time.monotonic())
                     s.legacy.tick(time.monotonic())
                     s.bulwark.tick(time.monotonic())
