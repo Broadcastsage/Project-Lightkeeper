@@ -26,6 +26,7 @@ import archive
 import artifacts
 import combat
 import emanare
+import enchant
 import gate
 import legacy
 import leviathan
@@ -39,11 +40,12 @@ REPUTATION = "bountyExp"  # for the bounties
 SEASON_XP = "seasonExpS4"
 PASS_XP = "battlePassExp"
 ROD = "fishRod"
-WEAPON, ARTIFACT, MOD, GEM = 30, 70, 100, 130  # bags with records: the name in the database, the property, UConst.SendItemType
-RECORDS = {WEAPON: ("weapons", "weaponData", "bagWeapon", 2),
-           ARTIFACT: ("artifacts", "artifactFragmentData", "bagArtifact", 3),
-           MOD: ("mods", "weaponModuleData", "bagModule", 7),
-           GEM: ("gems", "gemData", "bagGem", 9)}  # of Emanare
+WEAPON, ARTIFACT, MOD, GEM, STONE = 30, 70, 100, 130, 140  # bags with records: the name in the database, the property, UConst.SendItemType
+RECORDS = {WEAPON: ("weapons", "Backpack_weaponData", "bagWeapon", 2),
+           ARTIFACT: ("artifacts", "Backpack_artifactFragmentData", "bagArtifact", 3),
+           MOD: ("mods", "Backpack_weaponModuleData", "bagModule", 7),
+           GEM: ("gems", "Backpack_gemData", "bagGem", 9),  # of Emanare
+           STONE: ("stones", "ReliquaryEnchantment_enchantEssenceBag", "bagEnchant", None)}  # of Relic Enchantment; shown like any other item
 BAG_OTHER = 1  # UConst.SendItemType of everything else
 BEFORE_SEASON = 8  # the highest reward level before those of the season
 ENERGY = "Energy_Reward_"  # and what an activity costs (cost): XP and Glimmer that it gives on top (ConstData.FOCUS__EXTRA_REWARD)
@@ -211,7 +213,9 @@ def new_weapon(item, gear):
 
 
 def item_of(saved, record):
-    """The number in ItemData of a weapon, an artifact, a mod or a gem."""
+    """The number in ItemData of a weapon, an artifact, a mod, a gem or an Enchantment Stone."""
+    if saved == "stones":
+        return record["itemID"]
     if saved == "gems":
         return record["id"]
     if saved == "weapons":
@@ -344,7 +348,7 @@ class Rewards:
                  "TeamLevel_openLevel": max(team_levels(), default=1), "Reward_rewardLevel": self.rank}
         for saved, name, bag, _ in RECORDS.values():
             records = {**(weapons if saved == "weapons" else {}), **avatar.get(saved, {})}
-            props["Backpack_" + name] = {uid: {k: numbers(v) if isinstance(v, dict) else v for k, v in record.items()}
+            props[name] = {uid: {k: numbers(v) if isinstance(v, dict) else v for k, v in record.items()}
                                          for uid, record in records.items()}
             bags[bag] = dict.fromkeys(records, 1)
         for uid, weapon in props["Backpack_weaponData"].items():
@@ -408,6 +412,8 @@ class Rewards:
                 elif weapon := entry("ItemData", item).get("weaponItemID"):  # a certain weapon, with certain perks
                     picks = [self.add_record(WEAPON, weapon, gear or 1, entry("ItemData", item).get("perk")) for _ in range(number)]
                     shown[RECORDS[WEAPON][3]] += filter(None, picks)
+                elif bag == STONE:
+                    shown[BAG_OTHER][item] += len([*filter(None, [self.add_record(bag, item, gear) for _ in range(number)])])
                 elif bag in RECORDS:
                     shown[RECORDS[bag][3]] += filter(None, [self.add_record(bag, item, gear) for _ in range(number)])
                 elif cls == TEAM_XP:
@@ -554,7 +560,7 @@ class Rewards:
     def add_record(self, bag, item, gear, perks=None):
         saved, name, grids, _ = RECORDS[bag]
         record = {WEAPON: new_weapon, ARTIFACT: new_artifact, MOD: lambda item, gear: new_mod(item),
-                  GEM: lambda item, gear: emanare.new_gem(item)}[bag](item, gear)
+                  GEM: lambda item, gear: emanare.new_gem(item), STONE: lambda item, gear: enchant.new_stone(item)}[bag](item, gear)
         if record is None:
             self.session.log(f"item {item}: nothing about it in runtime/tables (WeaponData, ArtifactModuleLaunchData)")
             return None
@@ -566,7 +572,7 @@ class Rewards:
         self.session.avatar.setdefault(saved, {})[uid] = record
         if bag == WEAPON:
             self.session.weapons[uid] = record
-        self.session.set_attr(self.session.avatar_id, ["Backpack_" + name, uid], record)
+        self.session.set_attr(self.session.avatar_id, [name, uid], record)
         self.put(bag, grids, uid, 1)
         self.latest(uid)
         return uid
@@ -602,7 +608,7 @@ class Rewards:
             self.session.weaponry.tag(uid)
         avatar["latestItems"] = [thing for thing in avatar.get("latestItems", []) if thing != uid]
         self.put(bag, grids, uid, None)
-        self.session.set_attr(self.session.avatar_id, ["Backpack_" + name, uid], None)
+        self.session.set_attr(self.session.avatar_id, [name, uid], None)
         if uid in self.first:
             avatar.setdefault("gone", []).append(uid)
         record = avatar.setdefault(saved, {}).pop(uid, None)
@@ -613,7 +619,7 @@ class Rewards:
         session, rewards, exp = self.session, [], 0
         for bag, (saved, _, grids, _) in RECORDS.items():
             free = {WEAPON: session.weaponry.free, ARTIFACT: lambda uid: not session.artifacts.kept(uid), MOD: session.weaponry.unused,
-                    GEM: session.emanare.unused}[bag]
+                    GEM: session.emanare.unused, STONE: lambda uid: True}[bag]
             for uid in [uid for uid in uids if uid in self.bags[grids] and free(uid)]:
                 record = self.lose(bag, uid)
                 more, quality = worth(record) if bag == ARTIFACT else (0, GOLDEN)

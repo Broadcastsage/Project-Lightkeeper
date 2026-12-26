@@ -268,6 +268,7 @@ class Relics:
                 + sum(table.get("1", {}).get("specialityScore", 0) for place in TRAITS if levels[place])
                 + table.get(str(self.number(role, MASTERY)), {}).get("weaponMateryScore", 0)
                 + sum(combat.table("TalentScoreData").get(str(n), {}).get(column, 0) for n in talents) + session.artifacts.power(role)
+                + session.enchant.power(role)
                 + (session.emanare.power() if board else 0))
 
     def measure(self, *roles, tell=True):

@@ -364,7 +364,8 @@ class Combat:
         kind = {"superAbility": artifacts.SUPERS, "activeSkill_1": artifacts.SIGNATURE, "activeSkill_2": artifacts.SIGNATURE}.get(place)
         element = table("RoleData").get(self.session.characters.role, {}).get("elementType")
         board = {"superAbility": emanare.SUPERS, "activeSkill_1": emanare.SIGNATURE, "activeSkill_2": emanare.SIGNATURE}.get(place)
-        return (1 + self.skill / SKILL) * self.force(element, artifacts.ABILITIES, kind) * (1 + self.bonuses[emanare.ABILITIES] + self.bonuses[board])
+        stronger = (1 + self.bonuses[emanare.ABILITIES] + self.bonuses[board]) * self.session.enchant.factor(place)
+        return (1 + self.skill / SKILL) * self.force(element, artifacts.ABILITIES, kind) * stronger
 
     def toughness(self, enemy):
         """How much of a hit gets through to him: his defence (the constants are the game's, the formula is ours) and his artifacts."""
