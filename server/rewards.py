@@ -21,6 +21,7 @@ import math
 import random
 import time
 
+import anomaly
 import archive
 import artifacts
 import combat
@@ -656,7 +657,7 @@ class Rewards:
             self.session.legacy.pick()
         elif item in leviathan.MOTES:
             self.session.leviathan.pick(item)
-        elif item in trove.DATA:
+        elif item in trove.DATA or item == anomaly.NUCLEUS:
             self.session.trove.pick(item)
         elif item:
             self.give(entry("ItemData", item).get("itemArgs", {}).get("reward"))

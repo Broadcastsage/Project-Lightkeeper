@@ -1,6 +1,6 @@
 # Shifting Gates
 
-`server/trove.py`, with the quests in `contracts.py` and the detectors in `detectors.py`. Activities > Season, 7000103 (and 7000101 for high ranks), dungeon 490101. In the client it is "Trove", `gameplayType` 20.
+`server/trove.py`, with the quests in `contracts.py` the detectors in `detectors.py`, and the Prime Anomalies in `anomaly.py`. Activities > Season, 7000103 (and 7000101 for high ranks), dungeon 490101. In the client it is "Trove", `gameplayType` 20.
 
 Six fireteams of three collect Data for eight minutes. **Here is one player and nobody else**, so he plays against the clock.
 
@@ -34,6 +34,23 @@ come three times. Ten seconds before the end the client says that it will soon s
 
 The level script `S2_Trove_play` has the 75 and the 5 seconds, how far the Data flies (6 to 12 metres) and all places.
 
+## Prime Anomalies and the Data Nucleus
+
+Three minutes after the beginning, when the client's clock says "Hunt the Prime Anomaly", two gates open in the Ice Field. They lead into the Shifting
+Shrine, an arena high above the sector, with a boss. A second one comes 105 seconds later in one of the other two sectors.
+
+A beaten boss leaves a Data Nucleus. Whoever picks it up has to stay alive for 60 seconds, and then it is translated: it counts for the result, and 50
+pieces of Data lie there. When he dies before, the nucleus lies there for 30 seconds. After the fight four gates lead back into the sector.
+
+| Sector | Bosses |
+|---|---|
+| Aeronautic Campus | Captain, Hydra (and the Walker, not there yet) |
+| Ice Field | Ogre, Harpy (and the Shrieker, not there yet) |
+| Arcology | Servitor, Minotaur (and the Wizard, not there yet) |
+
+They fight like other enemies of their kind. What makes each of them special, like the traps of the Captain, the shield of the Hydra or the lenses of
+the Minotaur, is in the level script and not done.
+
 ## Where it comes from
 
 There is no recording of a match.
@@ -49,6 +66,10 @@ There is no recording of a match.
 | High-Value Targets: who and where | `S2_Trove_monster`. One at a time, a minute between two, and 20 pieces are ours |
 | which gate of the tower leads where | ours |
 | quests: seconds to hold a point, until the next one, and when the golden ones begin; that one hit is enough for a sphere | ours |
+| that the first boss comes in the Ice Field, after 180 seconds, and is announced 30 seconds before | message ts01166, and the parts of a match in `TROVE_STAGE_DISPLAY_TIME` |
+| the gates, where they lead, who the bosses are | level script `S2_Trove_play` |
+| the nucleus: 60 seconds, and that one loses it by dying | `GuideContent`, and buff 2454 (`TrovePredator`) |
+| when and where the second boss comes, what a nucleus is worth, and that a boss has a sixth of his health, because two fireteams of three fight him in the live game | ours |
 | detectors: when they are there, seconds to hold the point, two pieces at a time, and the enemies | ours |
 
 `S2_Trove_monster` and the quests (`S2_Trove_area_1` to `3`) are in no list of the client's tables, so the server names them itself for
@@ -68,6 +89,9 @@ There is no recording of a match.
 | `OccupyPointPVE` | `statusCode` (`UConst.OccupyStatus`), `entityIDList` with the player, and `CProgress_point`, `_rate` (per second) and `_refreshTime`: the client counts on by itself |
 | `Destructible` (a sphere) | `Status_state` 0 is its look, an effect. It needs a `charid`, also an empty one (`s3127`), or the client cannot make it |
 | `TroveDataEntity.activeMiners` | `{key: {entityKey, startTime, endTime}}`: the clock on the left. `nextDropTime` of the `TroveMiner`: it opens |
+| `TroveDataEntity.bossStatus` | `{key of the boss: {bossID (the same key), bossIcon, bossState (`UConst.TroveBossState`), countdownTime, camps: [camp]}}`. The pictures are called `icon_boss_captain` and so on. `camps` has to be a list |
+| buff 2454 | he carries a nucleus: the shield, the clock and the entry on the left |
+| `Trove.OnBlueprintSuccess(player, area)` | "... translated a Data Nucleus" |
 | `SpaceDrop.PickSceneDrops([ids])` | he has walked over Data (other things on the ground come with `PickDrops`). The answer is `PickSceneDropSuccess(id)` |
 | `Interact.OnInteractEnd(1015)` | he has used a terminal |
 | `Dungeon.Succeed` | `campRanking`, and 4009 in `avatarInfo`: the Data that he has stored |
@@ -80,7 +104,7 @@ own at the end of its turning; the card with the event comes all the same.
 - The other fireteams, and so the ranking: he is always first, and has no rank of a season.
 - On the big map only the gates are to be seen, although the list on the left knows the detector.
 - The shield that a golden quest gives, and the walls around a detector.
-- The Shifting Shrines with their Prime Anomaly, and the Data Nucleus.
+- Three of the nine bosses, and what is special about each of the others.
 - The events: Counterattack, Restricted Submission, Plasma Trap and the others.
 - Light Cones, weekly challenges, Translation Credits, and the better rewards for more Data (`trove_lv_1` and so on).
 - The tutorial (7000102, dungeon 490100).

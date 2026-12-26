@@ -10,6 +10,7 @@ import random
 import re
 import time
 
+import anomaly
 import combat
 import contracts
 import detectors
@@ -129,6 +130,8 @@ def start(place):
 
 class Trove:
     """The match of a session's player."""
+    PLAY, camp = PLAY, CAMP
+
     def __init__(self, session):
         self.session, self.data = session, None
         self.leave()
@@ -142,6 +145,7 @@ class Trove:
         self.terminals = {}  # entity -> spot
         self.icons = set()  # what the map shows, of the things that come and go
         self.quests, self.detector = contracts.Quests(self), detectors.Detector(self)
+        self.hunt = anomaly.Hunt(self)
         self.standing, self.gone = {}, {}  # groups that are there; when one is there again
         self.target, self.next = None, math.inf
         self.goal = None  # where the lift has to go
@@ -160,10 +164,10 @@ class Trove:
         return {"troveScore": {CAMP: self.score()}}
 
     def score(self):
-        return {"campID": CAMP, "teamScore": self.stored, "preScore": self.carried, "ranking": 1, "blueprints": 0}
+        return {"campID": CAMP, "teamScore": self.stored, "preScore": self.carried, "ranking": 1, "blueprints": self.hunt.count}
 
     def tell_score(self):
-        for name in ("preScore", "teamScore"):
+        for name in ("preScore", "teamScore", "blueprints"):
             self.session.set_attr(self.data, ["troveScore", CAMP, name], self.score()[name], gate.PROP_INT)
 
     def more(self):
@@ -196,6 +200,7 @@ class Trove:
         for a, b in ground.lanes([spot for spot, *_ in [*groups("A").values(), *groups("B").values(), *groups("C").values()]]):
             session.enemies.ground.learn(a, b, 1)
         self.furnish()
+        self.hunt.begin()
         ways = {tuple(missions.place(names(self.place)[f"Trove传送门{number}"][1])): way  # six gates; which leads where is ours
                 for number, way in enumerate(("A1", "A2", "B1", "B2", "C1", "C2"), 1)}
         while not self.sector:
@@ -203,12 +208,15 @@ class Trove:
                 way = next((way for spot, way in ways.items() if self.near(spot, INTO + 1.0)), None)
                 if way:
                     self.arrive(way)
+            self.hunt.tick(time.monotonic())
             yield 0.25
         self.goal, self.next = None, time.monotonic() + TARGET / 2
         while time.time() < self.ends:
             if not self.double and time.time() > self.ends - FINAL:
                 self.finale()
             if not session.combat.dead:
+                self.hunt.tick(time.monotonic())
+            if not session.combat.dead and not self.hunt.inside:
                 self.travel()
                 self.people(time.monotonic())
                 self.quests.tick(time.monotonic())
@@ -247,6 +255,15 @@ class Trove:
     @property
     def things(self):
         return names(self.place)
+
+    @property
+    def points(self):
+        """The spots that gates lead to: {key: spot}"""
+        return {key: tuple(missions.place(thing)) for key, thing in missions.script(self.place).items() if thing["Type"] == "VirtualCoordinatePoint"}
+
+    @property
+    def area(self):
+        return SECTORS[self.sector]
 
     def icon_of(self, key):
         return icons(self.place).get(key)
@@ -302,6 +319,7 @@ class Trove:
         self.clear()
         self.quests.clear()
         self.detector.clear()
+        self.hunt.finish()
         self.carried = 0
         self.show()
         for eid in self.terminals:
@@ -357,7 +375,9 @@ class Trove:
         if not self.data or not self.sector or time.time() > self.ends:
             return
         times = 2 if self.double else 1
-        if enemy is self.target:
+        if self.hunt.killed(enemy):
+            pass
+        elif enemy is self.target:
             self.target, self.next = None, time.monotonic() + TARGET
             self.drop(PRIZE * times, enemy.pos)
             self.session.rewards.lay(rewards.HEAVY_AMMO, enemy.pos)
@@ -375,7 +395,9 @@ class Trove:
 
     def pick(self, item):
         """He has walked over some."""
-        if self.data and time.time() < self.ends:
+        if item == anomaly.NUCLEUS:
+            self.hunt.pick()
+        elif self.data and time.time() < self.ends:
             before, self.carried = self.carried, min(self.most, self.carried + DATA[item])
             if self.carried == self.most > before:
                 self.session.entity_call("ShowTipsByMessageID", FULL, eid=self.session.avatar_id)
@@ -405,6 +427,7 @@ class Trove:
 
     def fallen(self):
         """He has died: some of his Data lies there."""
+        self.hunt.fallen()
         if self.data and self.carried and self.session.position is not None:
             lost = min(LOST, self.carried)
             self.carried -= lost
