@@ -60,9 +60,12 @@ SHUTTER_DOWN, SHUTTER_UP = 16, 32  # the same of a Door: UNINTERACTABLE, UNINTER
 PAD_KNOWS = ("charid", "launcherUseTime", "calibrationRBRadius", "startPosUseOffset", "startPosOffset", "startPos", "endPos", "arch", "initSpeed",
              "accSpeed", "archRot", "applyRot", "turnDist", "targetYaw", "adsorbSpeed", "adsorbAccSpeed", "startAudioID", "inertiaDuration",
              "startScreenEffect", "midScreenEffect", "endScreenEffect", "lockCamera", "cameraLockPos", "disableCCT", "enablePreloadPivots")
-# What the client explains on the screen (GuideInfo). The first two stop the game while they are read, and lead to a hint
-JUMP_UP, HEAVY = 204, 208
+# What the client explains on the screen (GuideInfo). The first one stops the game while it is read, and leads to a hint
+JUMP_UP = 204
 LOOK, MOVE, JUMP, FIRE, RELOAD, MELEE, ABILITY = 152, 153, 154, 155, 162, 163, 164  # hints: which key to press
+POWER_WEAPONS = 60011  # GuideScreenHalfUI: a small window at the side that does not stop the game, and goes away by itself
+POWER_AMMO, LEGS, CORE = 50001, 50002, 50017  # GuideTipMessage: a box at a place in the world, for some seconds
+TIP_POS = 1  # the kind of tip that stays at a place
 HINT, READING = 20.0, 60.0  # seconds: so long a hint stays (svrTimeOut), and at most nothing hurts him while he reads (ours)
 HOLE, BESIDE = 60.0, 15.0  # metres around a place without ground where he cannot get; so far in front of him enemies stand that wait there
 SWORD_DAMAGE, SWORD_REACH, SWORD_WIDTH = 276.0, 20.0, 2.5
@@ -173,6 +176,8 @@ def leap(place, start, edge, seconds):
 #   flight  two ships of the Fallen fly over the city
 #   scene   something happens in the background when the player passes a place: (the place, TimelineMovieData key)
 #   guides  what the client explains: (after how many seconds, GuideInfo key)
+#   panel   a small window that explains something: (after how many seconds, GuideScreenHalfUI key)
+#   tip     a box in the world that explains something: (after how many seconds, GuideTipMessage key, place)
 #   says    what one hears: (after how many seconds, DialogData key without VOICE)
 #   ends    what one hears when the last enemy of a `fight` is dead (DialogData key without VOICE)
 # The places are those of the client's own level script of this mission (`Resurrection`, see docs/prologue.md); the
@@ -215,7 +220,7 @@ STORY = [
      "says": [(2, "25")]},
     {"go": "Explore the building ahead.", "music": 7, "at": (-538.0, 124.3, 261.0), "back": ((-507.3, 118.6, 266.1), -1.578)},
     {"quest": "Old City", "go": "Take the grenade launcher.", "picks": LAUNCHER_THERE, "says": [(1, "33")], "at": (-546.8, 125.1, 267.5)},
-    {"fight": "Traverse the urban district of the Old City.", "gun": LAUNCHER, "back": ((-546.3, 125.1, 267.2), 0.051), "floor": 88, "guides": [(2, HEAVY)], "says": [(4, "38")],
+    {"fight": "Traverse the urban district of the Old City.", "gun": LAUNCHER, "back": ((-546.3, 125.1, 267.2), 0.051), "floor": 88, "panel": (1, POWER_WEAPONS), "tip": (5, POWER_AMMO, (-554.0, 115.0, 297.7)), "says": [(4, "38")],
      "doors": {GRENADES: True}, "hides": 0, "enemies": [
         (DREG, (-554.0, 114.0, 297.7), 177), (DREG, (-558.7, 103.6, 316.0), 165), (VANDAL, (-559.3, 103.7, 318.0), 143)]},
     {"fight": "Traverse the urban district of the Old City.", "back": ((-558.5, 104.8, 332.0), 0.136), "enemies": [
@@ -246,7 +251,7 @@ STORY = [
     {"fight": "Help the Haven Militia to repel the Fallen combatants.", "back": ((-518.5, 97.6, 700.7), -0.531), "doors": {BEHIND: False}, "says": [(0.5, "82"), (12, "82_2")], "ends": "89", "enemies": [
         (DREG, (-531.8, 101.2, 724.1), 149), (DREG, (-537.6, 100.7, 721.4), 108), *some(4, SHANK, (-538.2, 102.0, 726.0), 136),
         (ELITE, (-535.8, 100.4, 722.3), 143)]},
-    {"fight": "Defeat the Fallen Walker.", "victory": 13, "rest": 6.5, "enemies": [(WALKER, (-550.8, 102.6, 742.2), 140)], "doors": {SQUARE: True}, "says": [(8.5, "90")], "help": [
+    {"fight": "Defeat the Fallen Walker.", "victory": 13, "rest": 6.5, "tip": (11.5, LEGS, (-550.8, 104.0, 742.2)), "enemies": [(WALKER, (-550.8, 102.6, 742.2), 140)], "doors": {SQUARE: True}, "says": [(8.5, "90")], "help": [
         (0.66, [*some(3, SHANK, (-549.3, 103.0, 726.4), 88), *some(3, SHANK, (-534.6, 104.6, 737.1), 157),
                *some(2, WRETCH, (-557.2, 102.5, 732.7), 108), *some(2, WRETCH, (-543.6, 102.7, 747.1), 177)]),
         (0.33, [(ELITE, (-553.3, 102.3, 725.3), 172), (ELITE, (-537.1, 102.7, 739.6), 172),
@@ -447,6 +452,10 @@ class Prologue:
             self.later(step["hold"], self.step, self.held)
         for wait, guide in step.get("guides", []):
             self.later(wait, self.step, functools.partial(self.explain, guide))
+        if "panel" in step:
+            self.later(step["panel"][0], self.step, functools.partial(self.show_panel, step["panel"][1]))
+        if "tip" in step:
+            self.later(step["tip"][0], self.step, functools.partial(self.show_tip, *step["tip"][1:]))
         self.later(step.get("timeout", 300 if {"movie", "talk"} & step.keys() else 0), self.step, self.next_step)
 
     def say(self, line=None):
@@ -497,7 +506,7 @@ class Prologue:
 
     def explains(self, guide):
         self.guides.add(guide)
-        if guide not in (JUMP_UP, HEAVY):  # these have a button to close them
+        if guide != JUMP_UP:  # that one has a button to close it
             asyncio.get_running_loop().call_later(HINT, self.stop_explaining, guide)
 
     def stop_explaining(self, guide):
@@ -505,6 +514,14 @@ class Prologue:
         if guide in self.guides:
             self.guides.remove(guide)
             self.entity_call("Guide.OnGuideFinish", guide, False, eid=self.avatar_id)
+
+    def show_panel(self, panel):
+        self.entity_call("Guide.ScreenHalfGuideFromServer", {"res": [panel]}, eid=self.avatar_id)
+
+    def show_tip(self, tip, place):
+        """AddSceneTips: whose, place, bone, kind, text, whether to remove it, second place, offset, shape, shader."""
+        place = list(place)
+        self.entity_call("Guide.AddSceneTips", "", place, "", TIP_POS, tip, False, place, [0.0, 0.0, 0.0], "", "", eid=self.avatar_id)
 
     def guided(self, guide):
         """The player has followed it."""

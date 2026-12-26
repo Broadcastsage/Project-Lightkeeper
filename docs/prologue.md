@@ -219,11 +219,16 @@ where its words fit.
 |---|---|
 | 152 look around, 153 move, 154 jump | on the way out of the library |
 | 155 shoot | the first Fallen |
-| 162 reload | the first time the magazine is nearly empty |
+| 162 reload | the second fight |
 | 204, the double jump | the first gap |
 | 163 strike | the Wretches |
-| 208 power weapons | after the grenade launcher |
+| panel 60011 power weapons, tip 50001 their ammunition | after the grenade launcher |
+| tips 50002 the legs, 50017 the core | the Walker |
 | 164 the ability (165 and 166 have no text) | after the sword |
+
+A panel (`GuideScreenHalfUI`, `Guide.ScreenHalfGuideFromServer`) is a small window at the side, and a tip (`GuideTipMessage`,
+`Guide.AddSceneTips`) a box at a place in the world. Neither stops the game, and both go away by themselves. In the recording there is one
+more hint after the talk under the tree (233, "related terms"). It points at a button that our client does not show, so it is left out.
 
 - The 200s fill the screen until the player closes them, and lead to a hint by themselves (`nextGuideID`: 201, 202, 158). The client
   then says `Guide.Pause` and `Guide.Resume`: the live server stopped the enemies meanwhile, here they only do no damage.

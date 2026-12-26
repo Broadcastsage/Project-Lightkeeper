@@ -5,10 +5,12 @@ armour and breaks, the Walker goes down, and its core is open until it stands up
 on the core costs are those of the tables. How much a leg takes and how long the Walker is down was known to the live server alone: that is
 ours. It stays where it is, and turns to the player like any enemy."""
 import asyncio
+import math
 import random
 import time
 
 import combat
+import enemies
 import prologue
 
 # What the soldiers call when it goes down (DialogData, prologue.VOICE): the first time, and later
@@ -22,6 +24,7 @@ DOWN, UP, DOWN_TIME = 209, 210, 9.0  # StateCmdType: into and out of the state S
 BY_SHIP, ARRIVES = 7, 6.0  # UConst.BornInfo.BORN_PERFORMANCE: a skiff brings it and lets it fall; seconds (protectedTime of the level script)
 SETTLES = 3.0  # seconds from there until its first attack; ours
 BAR, NO_BAR = 2, 3  # UConst.MonsterHpUIEnum: its health at the top of the screen, or nowhere
+FRONT = 4.0  # metres from its middle to its core, when it is down; estimated
 GLOW, HEAD = "e31005", "b_head"  # BaseModel: the red core of a Walker; the bone at which one sees it best
 
 
@@ -77,6 +80,9 @@ class Walker:
             self.show(CORE, OPEN)
         if not self.falls:
             self.session.show_fight(AIM)
+            x, y, z = self.enemy.pos
+            yaw = enemies.direction(self.enemy.pos, self.session.position)
+            self.session.show_tip(prologue.CORE, (x + FRONT * math.sin(yaw), y + 1.5, z + FRONT * math.cos(yaw)))
         self.session.hush()  # that is more important than what they are saying
         self.session.lines = []
         for line in AGAIN[self.falls % 2] if self.falls else FIRST:
