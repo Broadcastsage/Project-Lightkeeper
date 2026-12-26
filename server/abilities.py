@@ -13,6 +13,7 @@ import functools
 import time
 
 import combat
+import mutated
 import prologue
 import surprises
 
@@ -229,6 +230,8 @@ class Abilities:
             self.swing()
         self.session.combat.heal(self.number(HEALS.get(skill)))
         self.session.mutated.cast(skill)
+        if mutated.tag(skill):
+            self.session.emanare.cast()
         if form(skill) and not self.form:
             self.enter(form(skill))
 

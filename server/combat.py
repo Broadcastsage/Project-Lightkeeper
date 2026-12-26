@@ -364,14 +364,15 @@ class Combat:
         kind = {"superAbility": artifacts.SUPERS, "activeSkill_1": artifacts.SIGNATURE, "activeSkill_2": artifacts.SIGNATURE}.get(place)
         element = table("RoleData").get(self.session.characters.role, {}).get("elementType")
         board = {"superAbility": emanare.SUPERS, "activeSkill_1": emanare.SIGNATURE, "activeSkill_2": emanare.SIGNATURE}.get(place)
-        stronger = (1 + self.bonuses[emanare.ABILITIES] + self.bonuses[board]) * self.session.enchant.factor(place)
-        return (1 + self.skill / SKILL) * self.force(element, artifacts.ABILITIES, kind) * stronger
+        stronger = 1 + self.bonuses[emanare.ABILITIES] + self.bonuses[board] + self.session.emanare.skills(place, element)
+        return (1 + self.skill / SKILL) * self.force(element, artifacts.ABILITIES, kind) * stronger * self.session.enchant.factor(place)
 
     def toughness(self, enemy):
         """How much of a hit gets through to him: his defence (the constants are the game's, the formula is ours) and his artifacts."""
         away = math.dist(self.session.position, enemy.pos)
         less = self.bonuses[artifacts.FAR] if away > FAR else self.bonuses[artifacts.CLOSE] if away < NEAR else 0.0
-        return (1 - self.defence / (self.defence + DEFENCE_LEVEL * self.level + DEFENCE)) * (1 - self.bonuses[artifacts.TOUGH]) * (1 - less)
+        return ((1 - self.defence / (self.defence + DEFENCE_LEVEL * self.level + DEFENCE)) * (1 - self.bonuses[artifacts.TOUGH]) * (1 - less)
+                * self.session.emanare.guard(enemy, away))
 
     def recover(self, role):
         """Every character has his own pace."""
@@ -523,7 +524,7 @@ class Combat:
         self.session.set_props(self.session.avatar_id, life)
 
     def heal(self, amount):
-        amount *= 1 + self.bonuses[artifacts.HEALING]
+        amount *= 1 + self.bonuses[artifacts.HEALING] + self.session.emanare.healing
         if amount and not self.dead and time.monotonic() > self.session.prey.sick and self.life["hp"] < self.full["hp"]:
             self.session.strikes.counts[HEALED] += min(amount, self.full["hp"] - self.life["hp"])
             self.show(hp=min(self.full["hp"], self.life["hp"] + amount))
@@ -564,8 +565,10 @@ class Combat:
         kind = artifacts.POWER if self.session.slot == "energy" else artifacts.PRIMARY
         part, away = hit.get(KEY_HIT_PART), math.dist(self.session.position, hit.get(KEY_HIT_POS) or self.session.position)
         weak = not explosion and any(part == name or part in spot["activeBoneList"] for name, spot in weak_spots(prefab_id).items() if spot["isWeak"])
+        gun = table("WeaponData").get(mine["weaponID"], {})
         board = 1 + self.bonuses[emanare.WEAPONS] + self.bonuses[emanare.POWER if self.session.slot == "energy" else emanare.PRIMARY]
-        grown = (better(mine) * share * board * self.force(table("WeaponData").get(mine["weaponID"], {}).get("elementType"), kind)
+        board += self.session.emanare.guns(gun)
+        grown = (better(mine) * share * board * self.force(gun.get("elementType"), kind)
                  * (1 + self.session.weaponry.extra(mine, prefab_id, away, weak, explosion)))
         if explosion:
             return bullet.get("maxExplosiveDamageMonster", 0.0) * grown, False
@@ -583,6 +586,7 @@ class Combat:
         if self.session.position[1] < self.depth and not self.session.watching:
             self.fall(*self.session.way_back())
             return
+        self.session.emanare.tick(now)
         pace = {"hp": 1 + self.bonuses[artifacts.RECOVERY], "shield": 1.0}
         more = {name: min(self.full[name], self.life[name] + self.recovery[name] * pace[name] * 0.1)
                 for name, after in (("hp", HEALTH_AFTER), ("shield", SHIELD_AFTER * self.session.nine.gifts.rested))

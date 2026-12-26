@@ -37,9 +37,21 @@ Gems are records of their own in the backpack, `Backpack_gemData`: `{id, effectI
 Health, shield, Defense and Skill Strength are added to those of the team level (`combat.grow`). The bonuses for weapons, abilities and Supers are a
 factor of their own.
 
+A character can take one of the three abilities with him. The gems of its set make it better, wherever they are on the board. The numbers are in
+`SkillLiteParamData` (`pb_2848_01` and so on); the texts name them wrongly for the third one.
+
+| | | with gems |
+|---|---|---|
+| Battlefield Sprint | after the Light ability of a Light Ability Card, 5 % more weapon damage for ten seconds | 15 % more with one kind of weapon |
+| the second one | the same with 3 % for abilities, up to two times | 5 % for an element, 7.5 % for signature abilities, 10 % for Supers |
+| the third one | whoever stands still for three seconds gets 100 health every three seconds | 400 health; 10 % less from near, from far or from bosses; 10 % of his health for a kill; 30 % more healing |
+
+Light Ability Cards are only for Mutated Shield (`docs/mutated.md`), so the first two do nothing elsewhere.
+
 ## What is ours, and not there yet
 
 - That the bonuses of the board are multiplied with those of the artifacts. The client only has their names (`incDamageWeapon2` beside `incDamageWeapon`).
 - Which step the attribute of a new gem has: by the weights of the table, whatever the rarity of the gem.
-- What the three abilities do in a fight, and what the special effects of the gems add to them.
+- That the gem for movement speed makes the character faster: that is the client's part. It shows no sign for the abilities either.
+- That half a metre does not count as moving, for the third ability.
 - The refund at the end of a season (`ReqClaimSeasonRefund`), and putting gems together.
