@@ -9,11 +9,14 @@ import gate
 import missions
 import rewards
 
-BOSSES = {  # sector -> {name in the level script: (enemy, picture)}. The Walker, the Shrieker and the Wizard are not there yet
+BOSSES = {  # sector -> {name in the level script: (enemy, picture)}
     "A": {"队长": ("Trove_Fallen_Captain_Blade_Boss", "icon_boss_captain"),
+          "蜘蛛": ("Trove_Fallen_Walker_Default_Boss_Parent", "icon_boss_walker"),
           "九头蛇": ("Trove_S2_Vex_Hydra_TorchHammer_Boss", "icon_boss_hydra")},
-    "B": {"欧哥": ("Trove_Hive_Ogre_EyeBlast_Boss", "icon_boss_ogre"), "女妖": ("Trove_Vex_Harpy_Boss", "icon_boss_harpy")},
-    "C": {"魔眼": ("Trove_Fallen_BigMom_Boss", "icon_boss_servitor"), "米诺陶": ("Trove_S2_Vex_Minotaur_LineRifle_Boss", "icon_boss_minotaur")}}
+    "B": {"欧哥": ("Trove_Hive_Ogre_EyeBlast_Boss", "icon_boss_ogre"), "死灵": ("Trove_Hive_Shrieker_Boss", "icon_boss_shrieker"),
+          "女妖": ("Trove_Vex_Harpy_Boss", "icon_boss_harpy")},
+    "C": {"魔眼": ("Trove_Fallen_BigMom_Boss", "icon_boss_servitor"), "女巫": ("Trove_Hive_Wizard_DarknessBlast_Boss", "icon_boss_wizard"),
+          "米诺陶": ("Trove_S2_Vex_Minotaur_LineRifle_Boss", "icon_boss_minotaur")}}
 FIRST, NEXT, WARNING = 180.0, 105.0, 30.0  # seconds: the first part of a match (TROVE_STAGE_DISPLAY_TIME); from the first one to the second
 # (ours); how long before it comes the client says so (its message)
 SOON = {"B": "ts01166"}  # MessageData: "A Prime Anomaly will appear in the Ice Field in 30s". There is none for the other sectors

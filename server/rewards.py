@@ -364,14 +364,14 @@ class Rewards:
         if reward:
             self.give(reward)
 
-    def won(self, gameplay, reward, box=None):
+    def won(self, gameplay, reward, box=None, more=()):
         """He has got the reward of an activity, from this chest: that, what its cost is worth, and proficiency of his character. The screen at
-        the end lists it all."""
+        the end lists it all. more: other rewards from the same chest."""
         session, price = self.session, cost(gameplay)
         if price:
             session.characters.practise(price)
             session.entity_call("Dungeon.GameplayAddProficiency", price, 0, eid=session.avatar_id)
-        got = self.give(reward, *[ENERGY + str(price)] * (price > 0), box=box)
+        got = self.give(reward, *more, *[ENERGY + str(price)] * (price > 0), box=box)
         for name, shown in got.items():
             kinds = self.run.setdefault(COST if name.startswith(ENERGY) else RUN, {})
             for kind, things in filter(lambda one: one[1] and one[0] in LISTS, shown.items()):

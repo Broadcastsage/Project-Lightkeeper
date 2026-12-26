@@ -638,7 +638,7 @@ class Strikes:
         return way.get("rewardID", "Strike_Normal")
 
     def hand_out(self, box=None):
-        self.session.rewards.won(self.gameplay, self.found, box)
+        self.session.rewards.won(self.gameplay, self.found, box, self.game.extra() if self.game is self.session.trove else ())
         if self.better:
             self.better = False
             self.session.highs.take(self.gameplay)
