@@ -27,7 +27,8 @@ CARRY = 40.0  # seconds that he can keep a weapon; ours
 ACTIVE, READY, BROKEN = 2, 0, 3  # Status_state
 NOTHING = "s3127"  # a model without anything to see
 # prefab in the level script (SunshinePrefabData) -> its form (SkillLiteTransformData, pickUpLiteTransformID), and what the button says (InteractData)
-ARMS = {"shandianhuojiantong": ("10004", 1014), "Pe_SwordRelic": ("10005", 204), "LaserPrism": ("10009", 70)}
+ARMS = {"shandianhuojiantong": ("10004", 1014), "Pe_SwordRelic": ("10005", 204), "LaserPrism": ("10009", 70),
+        "raid1huojiantong(kezhudongtuichu)": ("10004", 1014)}
 BLOWS = {210013: 1.0, 210014: 2.0}  # the light and the heavy blow of the sword (SkillInfo), and how much of BLOW they do. No table says it:
 BLOW = 276.0  # as with the sword of the first mission (prologue.SWORD_DAMAGE); ours
 SHELL = re.compile(r"([ABC])区.*外壳-")
@@ -45,6 +46,7 @@ class Surprises:
         self.form = None
         self.moves = self.hurts = 0.0  # when the pools change, when it hurts again (time.monotonic())
         self.shell, self.arms = None, {}  # what covers the weapons; entity -> key of the level script
+        self.others = {}  # the same, of the fights with the Prime Anomalies (trials.py)
         self.carried, self.own, self.drop = None, None, math.inf  # the weapon he has found, the slot of his own, until when
 
     def begin(self, start):
@@ -185,11 +187,22 @@ class Surprises:
             self.arms[self.weapon(things, key, True)] = key
         return True
 
+    def lay(self, key):
+        """A weapon of the fight with a boss lies there. key: of the level script."""
+        self.others[self.weapon(missions.script(self.trove.place), key, True)] = key
+
+    def tidy(self):
+        """That fight is over."""
+        for eid in self.others:
+            if eid != self.carried:
+                self.session.remove_entity(eid)
+        self.others = {}
+
     def use(self, eid):
         """He takes one."""
-        if eid not in self.arms or self.shell or self.carried:
+        if not (eid in self.arms and not self.shell or eid in self.others) or self.carried:
             return
-        key, things = self.arms[eid], missions.script(self.trove.place)
+        key, things = self.arms.get(eid) or self.others[eid], missions.script(self.trove.place)
         form = ARMS[things[key]["PrefabID"]][0]
         self.own = strikes.arm(self.session, form, eid, {"belongEtsName": things[key]["script"], "entityType": "InteractWeaponEntity",
                                                     "entityKey": key}, loaded=True)
@@ -203,4 +216,5 @@ class Surprises:
             eid, self.carried, self.drop = self.carried, None, math.inf
             strikes.disarm(self.session, self.form, self.own)
             self.arms.pop(eid, None)
+            self.others.pop(eid, None)
             self.session.remove_entity(eid)

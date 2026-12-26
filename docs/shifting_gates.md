@@ -1,6 +1,7 @@
 # Shifting Gates
 
-`server/trove.py`, with the quests in `contracts.py` the detectors in `detectors.py`, and the Prime Anomalies in `anomaly.py`. Activities > Season, 7000103 (and 7000101 for high ranks), dungeon 490101. In the client it is "Trove", `gameplayType` 20.
+`server/trove.py`, with the quests in `contracts.py`, the detectors in `detectors.py`, the Prime Anomalies in `anomaly.py` and `trials.py`, and the
+events in `surprises.py`. Activities > Season, 7000103 (and 7000101 for high ranks), dungeon 490101. In the client it is "Trove", `gameplayType` 20.
 
 Six fireteams of three collect Data for eight minutes. **Here is one player and nobody else**, so he plays against the clock.
 
@@ -53,8 +54,23 @@ skills (`MS_Walker_Default_00` to `15`, `MS_Shrieker_Default_00` to `04`), and t
 Which ones they use, from how far and how often is ours (`SECRET` in `server/combat.py`). Both stay where they are. `tools/gamedata.py` saves these
 skills with `DRGATE_LEVELS=1`; whoever has made the files before needs them once more, or these two do nothing.
 
-What makes each of them special, like the traps of the Captain, the shield of the Hydra or the lenses of
-the Minotaur, is in the level script and not done.
+### What is special about each of them
+
+`server/trials.py`. The level script `S2_Trove_play` has a folder for each boss with what belongs to his fight. It does not say when it happens and
+what it is for, because the live server knew that. So the things, the enemies and their places are the game's, and the rules are ours, guessed from
+the things. Mostly it begins when the boss has 60 % of his health left. Then nothing hurts him until the player has done his part.
+
+| Boss | What is in his folder | What we do with it |
+|---|---|---|
+| Harpy | four Minotaurs, four domes of the Void, an effect on each Minotaur | beat the four |
+| Wizard | three phantoms, one of each element; a crystal above her with three orbs and rays; its shards; eleven Hive traps; places for groups | beat the three, then the crystal breaks. Four traps at a time: one pulls the player in and holds him, until he shoots it or for six seconds. At 30 % Cursed Thralls |
+| Shrieker | three points to hold, each with a ray to him; places for groups | hold each for six seconds, Acolytes come |
+| Hydra | three platforms, a Cyclops and an arc skull on each | beat a Cyclops, take his skull and break the shield with its ray (40 hits) |
+| Minotaur | six lenses, an effect on him, a Harpy | shoot the six |
+| Servitor | four places called "split" | four small ones come out of it, beat them |
+| Walker | five Shanks and then seven, three rocket launchers high up, a fan that carries one there, warning lights | the first ones at 66 %, with the launchers and the fan, the others at 33 % |
+| Captain | electric rays, two groups at two heights | they come in turn, all the time, two seconds after one sees where. The client says when the player touches one |
+| Ogre | a shield and four balls to throw, but far away from his arena | nothing |
 
 ## Events
 
@@ -143,7 +159,7 @@ all the same.
 - The other fireteams, and so the ranking: he is always first, and has no rank of a season.
 - On the big map only the gates are to be seen, although the list on the left knows the detector.
 - The shield that a golden quest gives, and the walls around a detector.
-- What is special about each of the nine bosses. The Walker has no legs to shoot at, and the Wizard no phantoms.
+- What is special about the Ogre. The Walker has no legs to shoot at.
 - Three of the events for a whole match: Proliferating Echoes and Close Range Support are about other players, and for Lockdown nothing says which
   half of the map is closed. That there is less heavy ammunition elsewhere during the Ammo Emissary.
 - Light Cones, weekly challenges, Translation Credits.

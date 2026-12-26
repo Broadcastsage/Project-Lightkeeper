@@ -9,6 +9,7 @@ import gate
 import missions
 import rewards
 import surprises
+import trials
 
 BOSSES = {  # sector -> {name in the level script: (enemy, picture)}
     "A": {"队长": ("Trove_Fallen_Captain_Blade_Boss", "icon_boss_captain"),
@@ -39,6 +40,7 @@ class Anomaly:
         self.key, self.thing = next(entry for entry in self.things.values() if entry[1].get("PrefabID") == self.prefab)
         self.state, self.there, self.boss, self.inside = UNKNOWN, [], None, False
         self.doors, self.exits = {}, {}  # spot -> where it leads
+        self.trial = None  # what is special about him
 
     def tell(self, state, until=0.0):
         """The client's list and map. until: a clock."""
@@ -78,10 +80,12 @@ class Anomaly:
                     x, z = round(at[0] + east), round(at[2] + north)
                     session.enemies.ground.heights[x, z] = min(floor, key=lambda one: math.dist((x, z), one[::2]))[1]
             turn = missions.turn(missions.script(self.trove.place), self.thing)
-            self.boss = session.enemies.come("anomaly", [self.prefab], at, math.radians(turn), None, {}).members[0]
+            self.boss = session.enemies.come("anomaly", [self.prefab], at, math.radians(turn), None,
+                                              missions.ids(missions.script(self.trove.place), self.key)).members[0]
             health = session.monsters[self.boss.eid] / TEAMS
             session.monsters[self.boss.eid] = session.full[self.boss.eid] = health
             session.set_props(self.boss.eid, {"maxhp": health, "hp": health, "finalValue": {"maxHP": health}})
+            self.trial = trials.KINDS[self.name](self) if self.name in trials.KINDS else None
         self.inside = True
         session.back = spot, math.atan2(at[0] - spot[0], at[2] - spot[2])
         session.teleport(*session.back)
@@ -89,9 +93,12 @@ class Anomaly:
 
     def killed(self, enemy):
         """Whether it was this one."""
+        if self.trial and self.state != DEAD:
+            self.trial.killed(enemy)
         if enemy is not self.boss or self.state == DEAD:
             return False
         self.tell(DEAD)
+        self.end()
         self.session.rewards.lay(NUCLEUS, enemy.pos)
         self.session.rewards.lay(rewards.HEAVY_AMMO, enemy.pos)
         self.exits = self.gates("传出-" + self.name + r"传送门\d")
@@ -106,6 +113,8 @@ class Anomaly:
         elif self.state == COMES and now >= self.begins:
             self.appear()
         elif self.inside and trove.near(missions.place(self.thing), 90.0):
+            if self.trial and self.state == FIGHT:
+                self.trial.tick(time.monotonic())
             self.leave(self.exits)
         elif self.inside:  # he has come back to life in the sector
             self.inside = False
@@ -124,7 +133,15 @@ class Anomaly:
                 self.tell(self.state)
                 break
 
+    def end(self):
+        """The fight is over."""
+        if self.trial:
+            self.trial.finish()
+            self.session.trove.surprises.tidy()
+        self.trial = None
+
     def remove(self):
+        self.end()
         for eid in self.there:
             self.session.remove_entity(eid)
         self.there = []
@@ -170,6 +187,16 @@ class Hunt:
 
     def killed(self, enemy):
         return any([one.killed(enemy) for one in self.all])
+
+    def hit(self, eid):
+        """Whether the player has hit a thing of the fight with a boss."""
+        return any([one.trial.hit(eid) for one in self.all if one.trial])
+
+    def touched(self, eid):
+        """He has touched the ray of a trap."""
+        for one in self.all:
+            if isinstance(one.trial, trials.Captain):
+                one.trial.touched(eid)
 
     def pick(self):
         """He has picked up a nucleus."""
