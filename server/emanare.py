@@ -7,7 +7,9 @@ character brings by its Power), PeakBoardGemNodeData and PeakBoardGemEffectData 
 What all of it comes to is worked out as in the client (UPropDefine/PeakBoardProperty). Saved in avatar["emanare"], and the gems in avatar["gems"]."""
 import collections
 import functools
+import math
 import random
+import time
 
 import combat
 import gate
@@ -19,6 +21,14 @@ CENTER, ROLE, ASSISTANT, SKILL, GEM, ATTRIBUTE = 1, 2, 3, 4, 5, 6  # nodeType
 # Supers and signature abilities. The others that gems have are the same as those of artifacts
 HEALTH, SHIELD, DEFENCE, STRENGTH, WHOLE = 1490, 1491, 1396, 1395, 1489
 WEAPONS, PRIMARY, POWER, ABILITIES, SUPERS, SIGNATURE = 1488, 1476, 1477, 1492, 1474, 1475
+# The three abilities (nodeSubType of their nodes, and of those for the gems that go with them): the first part of their numbers in SkillLiteParamData
+RADIANT, RELIC, PLANTED = 1, 2, 3
+PARAMS = {RADIANT: "pb_2848_0", RELIC: "pb_2901_0", PLANTED: "pb_2917_0"}
+# Which gem is for which weapon (UConst.GunType): bows, linear fusion rifles, two kinds of grenade launchers, scout rifles, rocket launchers
+GUNS = {1: (11, 20), 2: (5,), 3: (13,), 4: (14,), 5: (3,), 6: (15,)}
+ELEMENTS = {1: 3, 2: 2, 3: 1}  # and for which element
+SIGNATURES = "activeSkill_1", "activeSkill_2"  # Abilities.place
+STILL = 0.5  # metres that do not count as moving; ours
 NUMBERS = {0: 50, 1: 100, 2: 30}  # how many attributes a new gem has: their weights (ConstData.GEM_ATTR_NUM_WEIGHT)
 
 
@@ -51,6 +61,17 @@ def gems():
             for row in rows.values() for n in range(3) if f"itemID_{n}" in row}
 
 
+@functools.lru_cache(None)
+def effects():
+    """{item: (its set, which of the six)}: what a gem adds to the ability of its set"""
+    return {row[f"itemID_{n}"]: (int(number), int(row["id"])) for number, rows in combat.table("PeakBoardGemNodeData").items()
+            for row in rows.values() for n in range(3) if f"itemID_{n}" in row}
+
+
+def number(ability, n):
+    return combat.table("SkillLiteParamData").get(PARAMS[ability] + str(n), {}).get("PVEVal", 0.0)
+
+
 def new_gem(item):
     """A gem with up to two attributes. The table has six steps for each of them, with a weight and the numbers between which it lies; that every
     gem can get each step, whatever its rarity, is ours."""
@@ -70,6 +91,8 @@ class Emanare:
     """That of a session's player."""
     def __init__(self, session):
         self.session = session
+        self.uses = []  # until when each use of a Light ability counts
+        self.place, self.since, self.next = None, 0.0, 0.0  # where he stands, since when, and when he gets the next bit of health
 
     @property
     def state(self):
@@ -245,6 +268,74 @@ class Emanare:
             elif gem := self.session.avatar.get("gems", {}).get(have["gemUid"]):
                 found += gems().get(gem["id"], (0, 0))[1]
         return found
+
+
+    # ---- the abilities in a fight ----
+    @property
+    def ability(self):
+        """Which of the three the character has whom he plays."""
+        number = self.state["skills"].get(self.session.characters.role)
+        return nodes()[number]["nodeSubType"] if number in nodes() and self.node(number) else None
+
+    def linked(self):
+        """The gems on the board that belong to it."""
+        bag = self.session.avatar.get("gems", {})
+        found = [effects().get(bag[node["gemUid"]]["id"], (0, 0)) for node in self.state["nodes"].values() if node["gemUid"] in bag]
+        return {which for ability, which in found if ability == self.ability}
+
+    def cast(self):
+        """A Light ability has been used (that of a Light Ability Card, mutated.py)."""
+        if self.ability in (RADIANT, RELIC):
+            most = int(number(RELIC, 3)) if self.ability == RELIC else 1
+            now = time.monotonic()
+            self.uses = [*(until for until in self.uses if until > now), now + number(self.ability, 1)][-most:]
+
+    def lit(self, ability):
+        """How often it counts now."""
+        return sum(until > time.monotonic() for until in self.uses) if self.uses and self.ability == ability else 0
+
+    def planted(self):
+        return self.ability == PLANTED and self.place is not None and time.monotonic() - self.since >= number(PLANTED, 1)
+
+    def guns(self, weapon):
+        """How much stronger a weapon is (a row of WeaponData)."""
+        if self.lit(RADIANT):
+            return number(RADIANT, 2) + sum(number(RADIANT, 2 + gem) for gem in self.linked() if weapon.get("gunType") in GUNS[gem])
+        return self.element(weapon.get("elementType"))
+
+    def skills(self, place, element):
+        """How much stronger an ability is. place: Abilities.place."""
+        times, gems = self.lit(RELIC), self.linked() if self.lit(RELIC) else ()
+        kind = number(RELIC, 9) if 6 in gems and place == "superAbility" else number(RELIC, 8) if 5 in gems and place in SIGNATURES else 0.0
+        return number(RELIC, 2) * times + kind + self.element(element)
+
+    def element(self, element):
+        return sum(number(RELIC, 3 + gem) for gem in self.linked() if ELEMENTS.get(gem) == element) if self.lit(RELIC) else 0.0
+
+    def guard(self, enemy, away):
+        """How much of a hit gets through to him."""
+        if not self.planted():
+            return 1.0
+        gems, less = self.linked(), 0.0
+        less += number(PLANTED, 5) * (2 in gems and away < combat.NEAR) + number(PLANTED, 6) * (3 in gems and away > combat.FAR)
+        boss = combat.table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {}).get("Property", {}).get("rank") == "Boss"
+        return 1 - less - number(PLANTED, 5) * (6 in gems and boss)
+
+    @property
+    def healing(self):
+        return number(PLANTED, 8) if self.planted() and 5 in self.linked() else 0.0
+
+    def killed(self):
+        if self.planted() and 4 in self.linked():
+            self.session.combat.heal(number(PLANTED, 7) * self.session.combat.full["hp"])
+
+    def tick(self, now):
+        """Ten times a second."""
+        if self.place is None or math.dist(self.place, self.session.position) > STILL:
+            self.place, self.since = list(self.session.position), now
+        elif now > self.next and self.planted():
+            self.next = now + number(PLANTED, 3)
+            self.session.combat.heal(number(PLANTED, 4 if 1 in self.linked() else 2))
 
 
 class Handlers:
