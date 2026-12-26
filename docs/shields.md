@@ -27,8 +27,26 @@ In many activities the elites have a shield of an element. This page is about ho
 The recording fits the tables to the last digit for weapons: a shot that costs 16,280 health takes 8,140 from a shield of another element, and with the
 same element it breaks one of 24,589 and takes 6,444 health. The rates of skills are only from the table.
 
+## Shinkas
+
+22 prefabs with `_Shinka_` in their name have a shield of another kind (`shinkaShieldType`). No recording has one. What the game's own texts say about them:
+nothing hurts them until the shield is broken, abilities do not touch it, one kind of weapon breaks it faster, then they are stunned, and
+after a while the shield is back. The numbers are in `MonsterDifficultyConfigData` (row `DifficultyTemplate` of the prefab), the spots in
+`MonsterWeakSpotData`, and the kind of a weapon is `GunTypeData.weaponRole`. The client draws the shields, the drones and the bar by itself.
+
+| Kind | Weapon | Shield | Here |
+| --- | --- | --- | --- |
+| 1 Rapid-Fire | `weaponRole` 1 | `ROFShield` 80 | counts hits, no matter of which weapon: a rapid one just has more of them. It grows again after 2.5 seconds without a hit |
+| 2 Spread | 2 | `AOEShield` 0.04 of the health, for each of the seven drones (`AOE01` to `AOE07`) | the drones have to go one by one. A spread weapon does three times the damage, and a shot at the body reaches three of them |
+| 3 Piercing | 3 | `PENShield` 1.5 | only the spot above the head counts: two hits of a piercing weapon, six of another one |
+| 4 Impact | 5 | `IMPShield` 0.5 of the health | an impact weapon does three times the damage. From farther than 8 metres it is a quarter |
+
+A broken one does nothing for 5 seconds and stands there dazed (state 269, and 270 when it is over). Its shield is back 10 seconds after it broke
+(`SHINKA_SHIELD_CD_TM`).
+
 ## What is ours
 
+- Everything in the last column of the table of the Shinkas, how long they are dazed and what that looks like. What the numbers 80 and 1.5 count is a guess, too.
 - Which groups have the first element and which the second one: the level scripts do not say so. Enemies that come at the same time have the same one,
   as in the recording, and the rest is chance.
 - Rams of the Sparrow do not touch the shield.
@@ -37,4 +55,5 @@ same element it breaks one of 24,589 and takes 6,444 health. The rates of skills
 
 - Shields of bosses, if they had any.
 - Less damage from other elements (`eleResist`, in hard activities), and more damage of one element (`…Surge`).
-- Shinkas, the enemies with a shield that wants a kind of weapon.
+- Of the Shinkas: the missiles that a Piercing one shoots back at who hits its spot, the damage near an Impact one, its shield as something that stops
+  shots from the front, the lessons in the Training Ground, and the activities whose level script does not place any (`dynShinkaType1`).

@@ -101,6 +101,7 @@ class Enemy:
             self.gun is None and any(self.blows[name].known for name in combat.secret(prefab_id)[1]))
         passive = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Skill", {}).get("passiveSkills") or []
         self.bursts = next((name for name in passive if name in combat.BURSTS), None)  # the skill with which it blows itself up
+        self.dazed = 0.0  # until then it does nothing (shields.py)
         self.immune, self.led = False, False  # nothing hurts it; it only does what the boss's part says (strikes.py)
         self.home, self.away = list(pos), False  # its post, and whether a fight has led it away from there
         self.way, self.speed = [], 0.0  # the points that it is still walking to
@@ -452,7 +453,7 @@ class Enemies:
     def fight(self, enemy, group, player, now):
         """What an enemy does when its group has seen the player."""
         sees, away = enemy.in_sight, math.dist(enemy.pos, player)
-        if enemy.strike or enemy.post or enemy.arrival or enemy.led or self.session.combat.dead:
+        if enemy.strike or enemy.post or enemy.arrival or enemy.led or enemy.dazed or self.session.combat.dead:
             return
         skill = sees and self.session.combat.blow(enemy, away, now)
         if enemy.way and sees and (skill or away < CLOSE or enemy.seeks and enemy.gun):
