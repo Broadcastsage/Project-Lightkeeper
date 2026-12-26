@@ -443,6 +443,7 @@ class Strikes:
             self.session.back = None
             if self.node:
                 self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node], None)
+            self.session.mutated.leave()
         self.course, self.level = None, None
         self.step, self.since = -1, 0.0  # since: when this step began
         self.node, self.count, self.number = None, 0, 1  # the objective on the screen, its counter and what that goes up to
@@ -679,6 +680,7 @@ class Strikes:
     def begin(self):
         """The strike begins. After OnTeleportOut the client shows the player only when he comes a second time."""
         self.film = None
+        self.session.mutated.begin()
         if self.legendary:  # the clock on the screen starts
             self.started = time.time()
             self.session.set_props(self.data, {"gameStartTime": self.started})
@@ -731,6 +733,7 @@ class Strikes:
         """The boss is dead: the others give up, the result is on the screen, and there is a chest."""
         if self.over or self.done:
             return
+        self.session.mutated.won()
         session, player = self.session, self.session.avatar_id
         session.log("strike: won")
         seconds = time.time() - self.started

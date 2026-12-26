@@ -108,6 +108,8 @@ class Shields:
 
     def props(self, prefab_id, health):
         """What an enemy has that comes now, if it has a shield."""
+        if found := self.session.mutated.props(prefab_id):
+            return {**found, "finalValue": {"maxHP": health, "maxShield": found["maxshield"]}}
         prefab = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {})
         if prefab.get("shinkaShieldType"):
             full = Shinka(prefab_id, health).full
@@ -125,6 +127,9 @@ class Shields:
 
     def add(self, eid, prefab_id, health, props):
         """The enemy is there."""
+        self.session.mutated.add(eid, props)
+        if "mutatedShieldType" in props:
+            return
         if combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("shinkaShieldType"):
             self.shinkas[eid] = Shinka(prefab_id, health)
         elif "shieldType" in props:
@@ -133,10 +138,13 @@ class Shields:
     def remove(self, eid):
         self.on.pop(eid, None)
         self.shinkas.pop(eid, None)
+        self.session.mutated.remove(eid)
 
     def catch(self, eid, amount, how, hit):
         """A hit of the player costs the shield something first: what is left for the health, and what the client shows about it (or nothing).
         how: the id of the weapon, or the number of the skill."""
+        if self.session.mutated.holds(eid):
+            return 0.0, {}
         if eid in self.shinkas:
             return self.chip(eid, self.shinkas[eid], amount, how, hit)
         shield = self.on.get(eid)

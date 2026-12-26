@@ -157,6 +157,9 @@ class Abilities:
         """An enemy was hit. How much of the weapon's damage that costs him: all of it if it was a shot, nothing if it was an
         effect of an ability, because those have their own numbers."""
         spell, skill, now = self.spells.get(effect), info(self.skills.get(effect)), time.monotonic()
+        if skill.get("mutatedShieldTag"):
+            self.session.mutated.strike(enemy, self.skills[effect])
+            return 0.0
         if spell is None:
             return 1.0
         if skill.get("clsName") == "SkillSword":
@@ -216,6 +219,7 @@ class Abilities:
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:
             self.swing()
         self.session.combat.heal(self.number(HEALS.get(skill)))
+        self.session.mutated.cast(skill)
         if form(skill) and not self.form:
             self.enter(form(skill))
 

@@ -57,6 +57,7 @@ import leviathan
 import missions
 import nine
 import mpack
+import mutated
 import platforms
 import prey
 import prologue
@@ -282,7 +283,7 @@ def now_ms():
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
-                  archive.Handlers, duels.Handlers):
+                  archive.Handlers, duels.Handlers, mutated.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -326,7 +327,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.leviathan, self.trove = leviathan.Leviathan(self), trove.Trove(self)
         self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
-        self.shields = shields.Shields(self)
+        self.shields, self.mutated = shields.Shields(self), mutated.Mutated(self)
         self.race = races.Race(self)
         self.football = football.Football(self)
         self.haven = haven.Haven(self)
@@ -647,7 +648,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             if not mission:
                 self.characters.ready(props)
                 props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
-                             **self.duels.props(),
+                             **self.duels.props(), **self.mutated.login(),
                              **self.artifacts.login(), **self.sparrow.props(props), **races.EXPEDITION)
                 props.update(self.season.props())  # after all that its quests can ask for
                 props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
@@ -1661,6 +1662,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.enemies.tick()
                     s.strikes.tick(time.monotonic())
                     s.shields.tick(time.monotonic())
+                    s.mutated.tick(time.monotonic())
                     s.prey.tick(time.monotonic())
                     s.legacy.tick(time.monotonic())
                     s.bulwark.tick(time.monotonic())

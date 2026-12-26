@@ -884,6 +884,7 @@ class Prologue:
                 self.nine.gifts.killed(monster, enemy, weak, how)
                 self.prey.killed(enemy, weak, how)
                 self.legacy.killed(enemy)
+                self.mutated.killed(enemy, how)
                 self.bulwark.killed(enemy)
                 self.leviathan.killed(enemy)
                 self.trove.killed(enemy)
