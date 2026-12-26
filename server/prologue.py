@@ -1245,7 +1245,7 @@ class Prologue:
                 self.perks.many = max(self.perks.many, self.traits.many)
                 for hit in hits_in(data):
                     monster = hit[KEY_TARGET_ID].encode()
-                    if self.legacy.hit(monster, data.get(KEY_ID) in self.abilities.spells):
+                    if self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
                     elif self.trove.hit(monster):
                         pass
@@ -1256,6 +1256,11 @@ class Prologue:
                         share = self.abilities.hit(data.get(KEY_ID), monster, hit)
                         if share:
                             self.shoot(monster, hit, grenade, share)
+
+    def crack(self, hit, grenade):
+        """What a hit of the weapon costs a thing that is as hard as an enemy."""
+        uid, weapon, *_ = self.ammo.get(self.slot, (None, None))
+        return lambda prefab: self.combat.strength(self.weapons.get(uid, {"weaponID": weapon}), grenade, prefab, hit)[0] if weapon else math.inf
 
     def shoot(self, monster, hit, grenade, share=1.0):
         if self.slot in self.ammo and (enemy := self.enemies.find(monster)):
