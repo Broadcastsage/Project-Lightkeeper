@@ -27,6 +27,9 @@ In many activities the elites have a shield of an element. This page is about ho
 The recording fits the tables to the last digit for weapons: a shot that costs 16,280 health takes 8,140 from a shield of another element, and with the
 same element it breaks one of 24,589 and takes 6,444 health. The rates of skills are only from the table.
 
+Some activities have more of it, and `GameplayModifierData` has the numbers: with `eleResist` (the higher stages of Operation Cordon) a hit of another
+element takes a quarter less from a shield. With `…Surge` characters of an element do 25 % more damage, or weapons of a kind 50 % more.
+
 ## Shinkas
 
 22 prefabs with `_Shinka_` in their name have a shield of another kind (`shinkaShieldType`). No recording has one. What the game's own texts say about them:
@@ -54,6 +57,5 @@ A broken one does nothing for 5 seconds and stands there dazed (state 269, and 2
 ## Not there yet
 
 - Shields of bosses, if they had any.
-- Less damage from other elements (`eleResist`, in hard activities), and more damage of one element (`…Surge`).
 - Of the Shinkas: the missiles that a Piercing one shoots back at who hits its spot, the damage near an Impact one, its shield as something that stops
   shots from the front, the lessons in the Training Ground, and the activities whose level script does not place any (`dynShinkaType1`).
