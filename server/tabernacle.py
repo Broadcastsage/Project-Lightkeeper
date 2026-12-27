@@ -55,7 +55,8 @@ def story(dungeon):
         c.title = DISCERN
         steps += [c.fight(WEAK, issakis, take=arena, back=arena, starts=top, until=top - SPOT, weak=SPOTS)]
         c.title = TABERNACLE
-        return [*steps, c.fight(FOCUS, issakis, back=arena, starts=top - SPOT, core=CORE, **({"until": HALF} if number == 1 else {}))]
+        return [*steps, c.fight(FOCUS, issakis, back=arena, starts=top - SPOT, core=CORE,
+                                message="gt01310", **({"until": HALF} if number == 1 else {}))]
     return [
         c.way(ALIVE, "开局之后的阶段复活点", 14, "初始复活点"),
         *turn(1, "外场传送台-左", "A", "进化劫掠者_1", "O.W.E.L. 惩教副长_1"), *turn(2, "外场传送台-右", "B", "进化劫掠者_2", "O.W.E.L. 惩教副长_2")]

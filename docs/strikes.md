@@ -170,10 +170,18 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
   He takes it like the weapons of Shifting Gates (`SkillLiteTransformData` 10004, the weapon `o1027`), and one hit breaks a circuit breaker or a
   crystal. It is gone when he dies or when there is nothing more to break. Ours: that any other weapon breaks them, too, only slower, and that
   the cannon has a whole magazine (99).
+- **Break In**: two consoles (`RaidHopeAltar`, `Status_state` 1 a white beam, 2 captured, blue), the Access Key (`RaidHopeKey`: InteractData 41 and
+  buff 1000028) and the drawbridge (`RaidBuildingBridge`: 1 up, 2 down, with `changeStatusTime`) that comes down when both consoles are captured. Who
+  has the key gets through the big round doors (`FilterDoor`: 1 not there, 2 closed for everybody, else open for the buff in `canPassBuffID`, which
+  the level script leaves out). At the end the gate rises (`RaidHopeDoor`: as soon as it has a state). Ours: a console is captured as soon as one stands
+  on it, and he loses the key when he is over the bridge.
+- **High-voltage lines** (`GroupingRayTrap`, 1 off, 2 on) in The Menace Above and in Lift Chase, as in the video. The client says all the time while
+  he is in one without a power cell (`TriggerInTrap`). What that costs is ours: 150 every half second, like the lid of The Pit. So is when they go on.
+- **Messages** (the key `message`): what appears at the top of the screen, such as "Gate opened" (`MessageData`). Four of them can be read in the
+  video. The others stand next to those in the table, and where they belong is our guess from their words.
 - **Not there yet**: the control room of Fulminator is held for as long as in the video (55 s), without its zone and its bar. The cores of the Foundry
-  take any weapon, not only a bomb. The last fight with Kalviks is at the top, not on the way up. In the raid he only goes to the consoles of
-  Break In.
-  The high-voltage lines and the elevator that one charges are missing, and nobody has to help him.
+  take any weapon, not only a bomb. The last fight with Kalviks is at the top, not on the way up. The elevator of the raid that one charges is
+  missing, Break In has none of its time limits, and nobody has to help him.
 
 ## The strikes, operations and raids that nobody has recorded
 
