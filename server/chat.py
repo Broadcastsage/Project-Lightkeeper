@@ -1,10 +1,13 @@
-"""Messages between players: whispers and groups (part igc of the second service, docs/social.md).
+"""Messages between players: whispers, groups, the world and the place where one is (part igc of the second service, docs/social.md).
 
 As with the friends: what the questions and answers hold was read from the client's scripts (InGameChatClient, ChatComponent), their numbers come
 from a contributor's notes, and nothing was tried in the game yet.
 
 Saved with the friends: "channels": {id: {"type", "name", "owner", "extra", "made", "members": {aid: {"joined", "read"}}, "messages": […]}}.
-Times are in milliseconds."""
+Times are in milliseconds.
+
+The world and the places have no list of members: who is there is in them. Their ids are properties that the game server sends (Handlers), and
+their messages are not saved."""
 import json
 import secrets
 import time
@@ -19,6 +22,16 @@ WHISPER, GROUP = 2, 3  # ChannelSummary.type. That 3 is a group is in ChatCompon
 LETTERS = {WHISPER: "P", GROUP: "U"}  # that an id begins with: ChatComponent goes by it
 NOT_IN = 40032  # an error after which the client forgets a whisper and asks for a new one
 KEPT, MANY, LONG = 200, 100, 16000  # messages of a channel, players of a group, characters of a message with its extra; ours
+
+
+WORLD, PLACE = 12, 4  # UConst.ChatChannelType: RELAXATION_OFFICIAL_CHAT, SIMPLE_CHAT
+EVERYWHERE = "Wworld"  # W: ChatComponent marks what one has said oneself as read, but not in the channels of the world
+halls = {}  # id of the world or a place: its channel, as in the table
+
+
+def place(session):
+    """The channel of where a player is: a place of the open world is the same one for all, a mission is his own."""
+    return f"S{getattr(session, 'spaceno', 0)}" + (f"_{session.space_id}" if getattr(session, "dungeon", None) else "")
 
 
 def table():
@@ -47,8 +60,26 @@ class Chat:
     def push(self, aid, command, payload):
         self.social.push(aid, self.social.MODULES["igc"], command, payload)
 
+    def hall(self, name):
+        """The world, or where he is now. Who is in it is looked up each time: people come and go."""
+        sessions = self.social.sessions
+        if self.aid not in sessions or name not in (EVERYWHERE, place(sessions[self.aid])):
+            return None
+        channel = halls.setdefault(name, {"type": WORLD if name == EVERYWHERE else PLACE, "name": "", "owner": "", "extra": {}, "made": now(),
+                                          "members": {}, "messages": []})
+        here = [aid for aid, one in sessions.items() if aid in self.social.connections and name in (EVERYWHERE, place(one))]
+        channel["members"] = {aid: channel["members"].get(aid) or {"joined": now(channel), "read": last(channel)} for aid in {self.aid: 0, **dict.fromkeys(here)}}
+        for other in [one for one in halls if one != name and one not in {EVERYWHERE, *map(place, sessions.values())}]:
+            del halls[other]  # nobody is there any more
+        return channel
+
+    def seen(self, channel):
+        if channel["type"] in (WORLD, PLACE):  # also from before he came, but not from whom he has blocked
+            return [one for one in channel["messages"] if not friends.has_blocked(self.aid, one["poster"])]
+        return seen(channel, self.aid)
+
     def mine(self, name):
-        channel = table().get(str(name or ""))
+        channel = self.hall(str(name or "")) or table().get(str(name or ""))
         if not channel or self.aid not in channel["members"]:
             raise friends.Refused(NOT_IN)
         return channel
@@ -56,14 +87,14 @@ class Chat:
     def row(self, name, channel):
         """A channel as this player sees it (Channel)."""
         me = channel["members"][self.aid]
-        final = (seen(channel, self.aid) or [None])[-1]
+        final = (self.seen(channel) or [None])[-1]
         return {"channelId": name, "uids": list(channel["members"]), "channelName": channel["name"], "extra": channel["extra"],
                 "ownerAid": channel["owner"], "isOwner": channel["owner"] == self.aid, "joinTs": me["joined"], "lastReadTs": me["read"],
                 "ts": final["ts"] if final else channel["made"], **({"latestChannelMessage": final} if final else {})}
 
     def summary(self, name, channel, aid):
         """A channel as a player sees it (ChannelSummary)."""
-        final = (seen(channel, aid) or [{}])[-1]
+        final = ((self.seen(channel) if aid == self.aid else seen(channel, aid)) or [{}])[-1]
         return {"channelId": name, "type": channel["type"], "ownerAid": channel["owner"], "channelName": channel["name"], "extra": channel["extra"],
                 "members": {aid: {"joinTs": one["joined"]} for aid, one in channel["members"].items()}, "total": len(channel["members"]),
                 "lastMessageId": final.get("messageId", ""), "lastMessageTs": final.get("ts", 0), "lastMessage": final, "validTime": channel["made"]}
@@ -90,9 +121,11 @@ class Chat:
         if command == INFO:
             before, after, span = (friends.number(wish.get(key)) for key in ("beforeTime", "afterTime", "limitTime"))
             after = max(after, now() - span if span else 0)
-            found = [one for one in seen(channel, self.aid) if one["ts"] > after and (not before or one["ts"] < before)]
+            found = [one for one in self.seen(channel) if one["ts"] > after and (not before or one["ts"] < before)]
             return {"channelInfo": self.row(name, channel), "messages": found[-(friends.number(wish.get("limit")) or KEPT):],
                     "summary": self.summary(name, channel, self.aid)}
+        if command == READ and channel["type"] in (WORLD, PLACE):
+            return {"channelId": name}
         if command == READ:
             with friends.STORE.change("channels"):
                 me = table()[name]["members"][self.aid]
@@ -162,7 +195,11 @@ class Chat:
                "channelId": name, "messageType": friends.number(wish.get("messageType")), "at_all": bool(wish.get("at_all")),
                "at_aids": [str(aid) for aid in wish.get("at_aids") or ()][:MANY], "extra": extra}
         everybody = list(channel["members"])
-        if channel["type"] == WHISPER and any(friends.has_blocked(aid, self.aid) for aid in everybody):
+        if channel["type"] in (WORLD, PLACE):
+            channel["messages"].append(one)
+            del channel["messages"][:-KEPT]
+            everybody = [aid for aid in everybody if not friends.has_blocked(aid, self.aid)]
+        elif channel["type"] == WHISPER and any(friends.has_blocked(aid, self.aid) for aid in everybody):
             everybody = [self.aid]  # it goes nowhere, and he is not told why
         else:
             with friends.STORE.change("channels"):
@@ -171,3 +208,21 @@ class Chat:
         for aid in everybody:  # he gets his own as well: the client waits for it
             self.push(aid, SAID, {"message": one})
         return one["messageId"]
+
+
+class Handlers:
+    """For GateSession: the client learns from the game server which channels there are."""
+    def chat_props(self):
+        return {"Chat_officialChannels": {WORLD: {"subUniChannelId": EVERYWHERE}}}
+
+    def chat_place(self):
+        """He is somewhere else: the client then asks for what was said there."""
+        self.set_attr(self.avatar_id, ["Chat_sceneChannelId"], place(self))
+
+    def cs_Chat__ReTryJoinRelaxationOfficialChannel(self, eid, *rest):
+        self.set_map(self.avatar_id, "Chat_officialChannels", self.chat_props()["Chat_officialChannels"])
+
+    def cs_Chat__ReqOfficialChannelMemberUIds(self, eid, channel=0, *rest):
+        import social  # it has this module
+        self.entity_call("Chat.RespOfficialChannelMemberUIds", channel, [int(aid) for aid in social.sessions if aid in social.connections]
+                         if channel == WORLD else [], eid=eid)

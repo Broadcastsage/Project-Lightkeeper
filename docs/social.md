@@ -149,7 +149,14 @@ Pushes: 132 a message (`message`; the sender gets his own as well, his client wa
 - We only know one `channelChangeType` (1). So a group shows that somebody has come, but not that he has left, until the client asks again.
 - Whoever knows the id of a group can come in, unless its owner has blocked him: the client sends it in invitations. He sees what is said from then on. What a blocked player writes in a whisper, only he sees.
 
-The channels of the world, Haven, the fireteam and the clan are not there: the client gets their ids from the game server. Nor is the voice chat.
+The world and the place where one is: the game server says which channel that is, as properties of the player (`ChatComponent.GetChannelID`):
+`Chat_officialChannels` = `{12: {"subUniChannelId": id}}` for the world, `Chat_sceneChannelId` for the place, at every arrival. A place of the
+open world, such as Haven, is one channel for all; a mission is the player's own. Only who is there can read or write, the last 200 messages are
+kept until the server stops, and nobody sees what a player he has blocked writes. The client also asks which part of the world channel is his
+(`CmdGetMyDivisionWorldChannel`): we do not know the number, and it goes on without the answer. `Chat.ReqOfficialChannelMemberUIds` to the game
+server gets `Chat.RespOfficialChannelMemberUIds(channel, uids)`.
+
+The channels of the fireteam and the clan are not there, nor is the voice chat.
 
 ## Rankings
 
@@ -164,7 +171,7 @@ The channels of the world, Haven, the fireteam and the clan are not there: the c
 ## Not there yet
 
 - Commendations, gold medals, matches of the Crucible.
-- World, Haven, fireteam and clan channels, voice; the timeline (Updates), the Mentor Handbook. That somebody has blocked the player (`CmdOnUserBlocked`, its number is not known).
+- Fireteam and clan channels, voice; the timeline (Updates), the Mentor Handbook. That somebody has blocked the player (`CmdOnUserBlocked`, its number is not known).
 - What `PersonalInterface.SetRoleExpression` chooses for the poses.
 - One or a few impressions that the client has not released make it report an error if somebody owns them. We only saw that by giving a test
   character every single one.

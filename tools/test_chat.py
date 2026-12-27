@@ -156,6 +156,39 @@ async def main():
     # the log
     same("nothing that they wrote is in it", [word for word in ("hello", "old secret", "welcome", "are you there") if any(word in line for line in log)], [])
 
+    # the world, and the place where one is
+    await b.ask(SAF, friends.UNBLOCK, {"target": "1"})
+    for who in a, b, c:
+        await who.told()
+    session = social.sessions
+    same("what the client is told", session["1"].chat_props(), {"Chat_officialChannels": {12: {"subUniChannelId": chat.EVERYWHERE}}})
+    here = chat.place(session["1"])
+    session["3"].spaceno = 7
+    await say(a, chat.EVERYWHERE, "hello world")
+    same("all hear it", [await heard(who) for who in (a, b, c)], [[("1", "hello world")]] * 3)
+    await say(a, here, "hello haven")
+    same("only who is there", [await heard(who) for who in (a, b, c)], [[("1", "hello haven")]] * 2 + [[]])
+    same("nobody else", (await say(c, here, "x"), await info(c, here)), (chat.NOT_IN, chat.NOT_IN))
+    found = await info(b, here, limitTime=3600000)
+    same("what was said there", ([one["message"] for one in found["messages"]], found["channelInfo"]["uids"], found["summary"]["type"]),
+         (["hello haven"], ["2", "1"], chat.PLACE))
+    same("read", await a.ask(IGC, chat.READ, {"channelId": here, "ts": 1}), {"channelId": here})
+    session["2"].spaceno = 7
+    same("he has gone", await say(b, here, "x"), chat.NOT_IN)
+    same("and is there", await texts(b, chat.place(session["2"])), [])
+    session["1"].dungeon, session["1"].space_id = 5, "one"
+    session["2"].dungeon, session["2"].space_id, session["2"].spaceno = 5, "two", session["1"].spaceno
+    same("two missions", chat.place(session["1"]) != chat.place(session["2"]), True)
+    await a.told()
+    await b.ask(SAF, friends.BLOCK, {"target": "1"})
+    await say(a, chat.EVERYWHERE, "again")
+    same("not from whom he has blocked", ([await heard(who) for who in (a, b, c)], await texts(b, chat.EVERYWHERE)),
+         ([[("1", "again")], [], [("1", "again")]], []))
+    same("they are not among his channels", [one["channelId"][0] for one in (await a.ask(IGC, chat.CHANNELS, {}))["channelInfo"] if one["channelId"][0] not in "PU"], [])
+    same("nor saved", chat.EVERYWHERE in chat.table(), False)
+    for name in chat.EVERYWHERE, here:
+        await a.ask(IGC, chat.LEAVE, {"channelId": name})
+
     # after a restart
     friends.STORE.path = None
     same("still there", await texts(b, whisper), ["hello", "one", "two", "three"])

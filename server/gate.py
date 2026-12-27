@@ -42,6 +42,7 @@ import bounties
 import bulwark
 import catalysts
 import characters
+import chat
 import combat
 import commander
 import commissions
@@ -305,7 +306,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
                   enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers,
-                  mail.Handlers, commissions.Handlers, wardrobe.Handlers, triumphs.Handlers):
+                  mail.Handlers, commissions.Handlers, wardrobe.Handlers, triumphs.Handlers, chat.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -688,6 +689,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                               **self.playercard.props(), **self.commissions.props(), **self.triumphs.props(),
                               "Gameplay_highRewardDict": self.highs.all(),
                               "Gameplay_mutatorWish": {int(k): wish for k, wish in avatar.get("wishes", {}).items()}})
+            props.update(self.chat_props())
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),
@@ -863,6 +865,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if self.filled == self.space_id:
             return
         self.filled = self.space_id
+        self.chat_place()
         for state in (enemies.IDLE, enemies.ALIVE, enemies.ENTER_SPACE):  # the live server does it at every arrival
             self.entity_call("State.HandleFromRPC", state, eid=self.avatar_id)
         self.rewards.new_day()  # the client leaves out the chests when the player has opened enough of them today
