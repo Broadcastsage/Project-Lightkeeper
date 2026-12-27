@@ -123,9 +123,16 @@ All of it is in properties of the player, `TowerDefenseOG_…`. The page only lo
 Ours: that the new card with more stars stays in the bag, so that it counts for the next star, and that cards of a tower with all stars become
 fragments (`overflowCnt`), but not before.
 
+## Elemental shields
+
+A wave's `elementShieldIndex` selects a type 1 stage perk's `elementTag`, counting from one.
+The shield uses scaled health and the ordinary elite or leader share. Bosses use the leader share as an estimate.
+Tower hits use the spell rates for their own element. The separate Shielded affix still reduces damage.
+The indexing, boss share and display after spawning need client verification.
+
 ## Not there yet
 
 - The proficiency of a tower, and the end of a season, which takes all cards away.
-- Elemental shields of the enemies (`elementShieldIndex`), and Polymer to pick up.
+- Polymer to pick up.
 - That one sees all effects: those on the ground, and those whose buff has no picture.
 - The stages for a fireteam, and "Evolution".

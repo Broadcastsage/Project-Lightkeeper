@@ -232,13 +232,21 @@ recordings: the second one is shown first under *Traits & Perks*, and counts for
 
 **What perks do in a fight** (`server/perks.py`). `PerkItemData` has a text (`perkDesc`; `perkBaseDesc` in Chinese for those whose English text we did not
 find) and its numbers (`descParam`, `num_0` and so on) for each perk. "101et1" is the enhanced form of "101": a weapon has it when `perkLevel` says so for that
-place of `perkList`. The server reads the numbers from there, and does itself what the text says for about 90 perks: those that change the damage, the magazine
+place of `perkList`. The server reads the numbers from there, and does itself what the text says for about 110 perks: those that change the damage, the magazine
 or the reserve. It knows of every shot, hit, kill, reload and change of weapon, and when the player is hurt.
 
 Ours: everything that makes a hit stronger is added up. How long "temporarily" is (5 seconds), what "rapid" is (1.5 seconds), when a fight is over (6 seconds
 after the last hit), and the other numbers that no text says: they are together at the top of the file. A shot that has hit nobody by the next one has missed.
 
-**Not there yet:** perks for handling, stability and reload speed, those that need allies, and those of exotic weapons. What the client shows while a perk is
+22 of these have only a Chinese text, so the code has their numbers and no names: 173, 195, 286, 287, 291, 295, 309, 311, 329, 331, 368, 373, 389, 393, 613, 628,
+629, ot108, and e158, e181, e211 and e212 of exotic weapons. What they need besides: heavy blows with a sword, whether these were charged (`Abilities.swing`),
+and when a shield breaks (`Shields.catch`). Ours: that 173 waits ten seconds after it has ended ("interval: 10 seconds"); that who has not moved for half a second
+stands still (613); that each enemy hit by a light blow counts for 286 and 629; and that "150 % precise damage" is half as much more (311). A miss with the last bullet of a magazine gives none back (295):
+only the next shot tells that it was one. Of 173 to ot108 the
+server only does the damage and the bullets: not the faster blows (331, e212), the energy of the sword (629) or the larger explosion and faster shots (373).
+Tested with simulated fights (`tools/test_perks.py`), not in the game yet.
+
+**Not there yet:** perks for handling, stability and reload speed, those that need allies, and most of those of exotic weapons. What the client shows while a perk is
 active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
 Forging and inheriting are switched off in this client.
 
@@ -268,7 +276,24 @@ a fight yet.
 (`WeaponCatalystNodeData`: price, condition, weapons of the same kind, Power). The first one takes the catalyst of the weapon (`WeaponCatalystData`).
 `WeaponCatalyst_weaponCatalyst` is `{weapon: {group: its last node}}`, and the page waits for `OnCatalystNodeUnlock(weapon, group)`.
 
-**Not there yet:** what most catalysts do in a fight. Only the seven that just make some hits stronger do. How one gets a catalyst (the wish list, the kills that
+**What catalysts do in a fight.** Seven nodes only make some hits stronger (`STRONGER`). 23 more are in `server/perks.py`, which takes the nodes that he has
+unlocked for perks of the weapon (`Catalysts.perks`). The record of an exotic weapon names the perk of its catalyst (`WeaponData.featurePerk`) even while that is
+locked, so it does not count from there.
+
+| | |
+|---|---|
+| more damage | 01s02, 03s02 and 03s02_02, 04s02, 04s03_01, 05s03_02, 06s02_01, 08s04_01, 10s01_01, 12s02_02, 14s01_01, 15s01, 15s02_01 and _02, 16s05_01 and _02 |
+| bullets | 05s03, 06s02, 08s05_01, 09s02, 10s04 |
+| the explosion of a shield, health | 10s01_02; 11s02 |
+
+(All begin with `ctaw`.) Ours: that three enemies near him surround him (04s02); that 16s05 is at its most after ten hits, and 11s02 for two kills in three seconds;
+that 05s03 fills the whole magazine; and that the time without a shot counts from half a second on (03s02). Not there: the three bullets that 03s02 gives each
+second, the shorter charge time of 04s02 and 11s02. Tested with simulated fights, not in the game yet.
+
+**Ascend** has a number for each of its five levels (`SkillLiteParamData`, `308_prime_1`: more damage, `211_prime_2`: less damage taken). When they count is only in
+texts that we have not read, and those of three characters (103, 305, 308) are larger than the others, so the server does not use them yet.
+
+**Not there yet:** what the other catalysts do in a fight. How one gets a catalyst (the wish list, the kills that
 its task counts) is missing, too: they come from Synthesis and from rewards that have them.
 
 ## Synthesis

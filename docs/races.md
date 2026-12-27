@@ -37,7 +37,7 @@ All five are built alike:
 | `Gameplay.SetGamePlayWithRecruitment(id, True)` | he wants to race. `Gameplay_activityState` 1, `Match_confirmTime`, `Match_matchCount` |
 | found | `Match.MatchSuccess()`, state 12. The live server looked for others for 50 s before it took bots; this one takes three |
 | state 3 | `Match_matchDungeonNo`: the client draws the track (`SRRandomMapUI`, only the first time). Then he chooses his Sparrow (`MatchMainUI`): `Match_isMatchStart`, `Match_roleDict` with all six (in one camp, as long as they choose), `Match_avatarState` (1: ready). After 50 s the client says by itself that he is ready. The screen fails without the talents of the Great Expedition that every player has (`Trove_cardPages`) |
-| call 1567368857 `(item, role, everybody)` | he takes this one. `Role_roleData[role].dresses.vehicle`, `Dress_dressData.vehicle`, `Vehicle.OnRoleVehicleChanged(item, role)`. We have no name for the call |
+| `Vehicle.PutOnRoleVehicle(item, role, everybody)` | he takes this one. `Role_roleData[role].dresses.vehicle`, `Dress_dressData.vehicle`, `Vehicle.OnRoleVehicleChanged(item, role)`. The name is worked out: it fits the number that the client sent, 1567368857 (`tools/rpcguess.py`) |
 | call 1471176202 `(1)` | he is ready: state 4, and three seconds later he travels, with everybody in `matchData`, `reason` "matchstub" |
 | `Match.SyncMatchLoadingProgress` | how far each one is. `Match.MatchLoaded()` closes the loading screen |
 

@@ -1295,7 +1295,7 @@ class Prologue:
         return (monster in self.fight[1:] and self.monsters.get(self.fight[0], 0) > 0 and
                 "guard" in self.story[self.step])
 
-    def damage(self, monster, hit, amount, weak=False, how=None):
+    def damage(self, monster, hit, amount, weak=False, how=None, tower_element=None):
         """how: the id of the weapon, or the number of the skill."""
         monster = self.parts.get(monster, (monster,))[0]
         hp, enemy = self.monsters.get(monster, 0), self.enemies.find(monster)
@@ -1306,10 +1306,12 @@ class Prologue:
         if enemy:
             amount *= self.nine.gifts.stronger(monster, enemy, weak, how)
             amount = self.prey.taken(monster, enemy, amount, weak, how)
-            amount = self.bulwark.taken(enemy, amount) * self.research.stronger(enemy)
+            amount = self.bulwark.taken(enemy, amount) * self.research.stronger(enemy) * self.perks.exposed(monster)
             if enemy.walker:
                 amount = enemy.walker.hit(combat.spot(enemy.prefab_id, hit[combat.KEY_HIT_PART]) or "" if combat.KEY_HIT_PART in hit else None, amount)
-            if hit:  # without one it is something that kills him in any case
+            if tower_element is not None:
+                amount, shown = self.shields.catch(monster, amount, how, hit, tower_element)
+            elif hit:  # without one it is something that kills him in any case
                 amount *= self.shields.surge(how)
                 amount, shown = self.shields.catch(monster, amount, how, hit)
             whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
@@ -1319,6 +1321,7 @@ class Prologue:
                 self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)
                 if hp <= amount:
                     self.season.happened("KillMonster")
+                    self.triumphs.killed(enemy, weak)
         hp = self.monsters[monster] = max(0.0, hp - amount)
         self.set_props(monster, {"hp": hp})
         info = {KEY_HIT_POS: hit.get(KEY_HIT_POS), KEY_HIT_WEAK: weak, KEY_HIT_RATIO: 1.0, KEY_SOURCE_TYPE: 1,

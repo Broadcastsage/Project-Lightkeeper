@@ -62,7 +62,7 @@ CRYSTAL = "talentItem"  # the class of the Light Crystals; the Talent Tree looks
 # What the player has once: the class of the item, and the property that says since when (as in a recording)
 WARDROBE = {"dressGhost": "Dress_ghostBag", "dressVehicle": "Dress_vehicleBag", "dressRelic": "Dress_reliquarySkinBag",
             "dressHelmet": "Dress_helmetBag", "dressWeapon": "Equip_acquiredWeaponSkins", "teleportEffect": "Dress_teleportEffectBag",
-            "facialExpression": "Emote_emoteBag", "emoteBubble": "Emote_bubbleBag"}
+            "facialExpression": "Emote_emoteBag", "emoteBubble": "Emote_bubbleBag", "emoteBadge": "Emote_badgeBag"}
 ORNAMENT = "dressRole"  # how a character looks: the same, but with more to it (Dress_dressBag)
 # Cards for duels, other pictures for them, and their backs: the property, and the number in clsParam
 DUEL = {"destinyCard": ("DestinyCard_cardData", "cardID"), "destinyCardFace": ("DestinyCard_cardFaceData", "cardFaceID"),
@@ -431,6 +431,8 @@ class Rewards:
             shown = got[reward] = collections.defaultdict(list, {BAG_OTHER: collections.Counter()})
             for (item, gear), number in unpacked(things, self.rank).items():
                 cls, bag, most = items().get(item, (None, None, 0))
+                if bag != WEAPON:  # see add_record
+                    session.triumphs.received(item, number)
                 if item in (RARE_WEAPON, LEGENDARY_WEAPON):
                     picks = [(WEAPON, *self.random_weapon(item)) for _ in range(number)]
                     shown[RECORDS[WEAPON][3]] += filter(None, [self.add_record(*pick) for pick in picks])
@@ -491,6 +493,8 @@ class Rewards:
         gate.DB.save()
         session.set_props(session.avatar_id, {"Backpack_latestItems": avatar.get("latestItems", [])})
         self.tell()
+        for reward in got:
+            session.triumphs.rewarded(reward)
         got = {reward: {kind: dict(+things) if kind == BAG_OTHER else things for kind, things in shown.items()}
                for reward, shown in got.items()}
         if show and any(things for shown in got.values() for things in shown.values()):
@@ -640,6 +644,7 @@ class Rewards:
         if bag == WEAPON:
             self.session.weapons[uid] = record
             self.acquired(item)
+            self.session.triumphs.received(item, 1)
         self.session.set_attr(self.session.avatar_id, [name, uid], record)
         self.put(bag, grids, uid, 1)
         self.latest(uid)
@@ -752,10 +757,30 @@ class Rewards:
                     self.give(name)
         self.leave_ammo(rank, position)
 
+    def owner_drop(self, name, position):
+        """Mutated Shield owner loot. Follow the same two table forms as combat scene drops."""
+        picks = [row for row in entry("RewardDrop", name).values() if row.get("itemID") and row.get("weight", 1) > 0]
+        if picks:
+            pick = weighted(picks)
+            item, count = pick["itemID"], pick.get("item_count", 1)
+            # Only ground objects with a pickup handler can be collected. Cards go straight to inventory.
+            if (item in (HEAVY_AMMO, legacy.ITEM, anomaly.NUCLEUS) or item in leviathan.MOTES or item in trove.DATA
+                    or (entry("ItemData", item).get("itemArgs") or {}).get("reward")):
+                for _ in range(count):
+                    self.lay(item, position)
+            elif count > 0:
+                self.give(**{str(name): collections.Counter({(item, None): count})})
+        elif entry("RewardDetail", name):
+            self.give(name)
+
     def leave_ammo(self, rank, position):
         for ammo in entry("RewardDrop", AMMO_DROPS[rank]).values():
             if random.random() < ammo.get("weight", 1.0):
                 self.lay(ammo["itemID"], position)
+
+    def supply(self, position):
+        """One guaranteed heavy ammo pickup. The caller may remove it when the round ends."""
+        return self.lay(HEAVY_AMMO, position)
 
     def lay(self, item, position):
         """Something lies on the ground: an engram, or ammunition. The client throws it up and tells us when the
@@ -767,6 +792,7 @@ class Rewards:
             "itemID": item, "pos": [x, y + 1.0, z], "owner": self.session.avatar_id.decode(),
             "destroyTime": time.time() + seconds})
         asyncio.get_running_loop().call_later(seconds, self.remove, uid)
+        return uid
 
     def remove(self, uid):
         """It is gone. Returns what it was."""

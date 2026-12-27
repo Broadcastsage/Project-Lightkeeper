@@ -12,6 +12,7 @@ import bounties
 import combat
 import gate
 import handbook
+import prologue
 import season
 
 GAMES, TUTORIAL = 20, 7000102  # ActivityRuleData: gameplayType, and the one that does not count (ignoreGamepaly)
@@ -51,6 +52,7 @@ class Research:
     """That of a session's player."""
     def __init__(self, session):
         self.session = session
+        self.passives = set()
         self.begin()
 
     def begin(self):
@@ -207,6 +209,8 @@ class Research:
                 cards[place] = card if place == slot else 0
                 self.session.set_attr(self.session.avatar_id, ["Trove_cardPages", deck, "cards", place], cards[place], gate.LIST_PUT)
         gate.DB.save()
+        if deck == state["deck"]:
+            self.sync_cards()
 
     def name(self, deck, name):
         if 0 <= deck < DECKS:
@@ -218,6 +222,33 @@ class Research:
         if 0 <= deck < DECKS:
             self.state()["deck"] = deck
             self.tell(case=deck)
+            self.sync_cards()
+
+    def sync_cards(self, leaving=False):
+        """Only add passive skill records. A missing FireType would otherwise replace the shoot button."""
+        match, abilities = self.session.trove, self.session.abilities
+        wanted = set()
+        if not leaving and match.data and not match.lesson:
+            state = self.state()
+            cards = state["decks"][state["deck"]]["cards"]
+            rows, info = combat.table("TroveCardData"), combat.table("SkillLite/SkillInfo")
+            wanted = {skill for card in cards if card and card in state["cards"]
+                      for skill in rows.get(str(card), {}).get("addSkills", ())
+                      if str(skill) in info and "FireType" not in info[str(skill)]}
+        # Ordinary character and weapon skills are managed by Abilities.hold.
+        normal = abilities.known.get("SkillLite_skillData", {})
+        wanted.difference_update(normal)
+        for skill in sorted(self.passives - wanted):
+            if skill not in normal:
+                abilities.set("SkillLite_skillData", skill, value=None)
+        self.passives.intersection_update(wanted)
+        new = wanted - self.passives
+        if new:
+            records = prologue.skills(sorted(new)).get("SkillLite_skillData", {})
+            for skill in sorted(new):
+                if skill in records:
+                    abilities.set("SkillLite_skillData", skill, value=records[skill])
+                    self.passives.add(skill)
 
     def has(self, card):
         """Whether he plays with a card: in a match that counts."""

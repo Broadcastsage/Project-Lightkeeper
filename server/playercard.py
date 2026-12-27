@@ -7,6 +7,7 @@ import time
 
 import combat
 import gate
+import rankings
 import rewards
 import shops
 
@@ -66,7 +67,7 @@ class PlayerCard:
                  "titleGetTime": {int(title): one["since"] for title, one in titles.items()},
                  "titleExpiredTime": {int(title): one["until"] for title, one in titles.items() if one.get("until")},
                  "titleReceiveCnt": {int(title): one["times"] for title, one in titles.items()},
-                 "plaqueExpiredTime": {}, "isOpendPlaque": state.get("opened", False), "curRankTitle": {}, "rankTitleData": {}, **{
+                 "plaqueExpiredTime": {}, "isOpendPlaque": state.get("opened", False), **rankings.props(self.session), **{
                      name: {int(thing): since for thing, since in state[kind].items()} for kind, name in TIMES.items()}}
         return {"PersonalInterface_setSignatureCnt": self.changes(), "Name_freeChangeNameCnt": state.get("renamed", 0),
                 **{"Plaque_" + name: value for name, value in found.items()},
@@ -192,10 +193,12 @@ class PlayerCard:
                 "roleNum": len(session.characters.equips), "weaponNum": len(weapons),
                 "exoticWeaponNum": sum(rewards.entry("ItemData", item).get("quality") == EXOTIC for item in weapons),
                 "plaqueID": state["emblem"], "impressionID": state["motif"], "themeSkinID": state["theme"], "title": state["worn"],
+                "rankTitle": rankings.props(session)["curRankTitle"],
                 "titleReceiveCnt": {title: one["times"] for title, one in state["title"].items()},
                 "faceId": avatar.get("faceId", 0), "faceCreateData": avatar.get("faceCreateData", {}),
                 "signature": state["shown"].get("signature", ""), **SHOWN["privacySetting"], **state["shown"].get("privacySetting", {}),
-                "guildName": "", "guildId": "", "tempGuild": 0, **self.stats()}
+                "guildName": "", "guildId": "", "tempGuild": 0, "AchiNum": session.triumphs.points(),
+                "badgeNum": len(session.triumphs.state()["seals"]), **self.stats()}
 
     def stats(self):
         """How often he has done what, and how well. We only know it from all times; since our server only knows one season, it is the same."""

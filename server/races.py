@@ -452,6 +452,9 @@ class Race:
         done[str(gameplay)] = done.get(str(gameplay), 0) + 1
         if me.seconds:
             best["totalTime"] = min(me.seconds, best.get("totalTime", math.inf))
+            tracks, track = avatar.setdefault("tracks", {}), str(session.dungeon)  # for the rankings, which have a board for each
+            if track not in tracks or me.seconds < tracks[track]["seconds"]:
+                tracks[track] = {"seconds": me.seconds, "vehicle": me.item}
         lost = order.index(me) >= self.rule("winLimit")
         prizes = combat.table("GameplayRewardData").get(str(gameplay), {}).get("Normal", {})
         session.rewards.give(prizes.get(("win", "lose")[lost], {}).get("rewardID", PRIZES[lost]))
@@ -460,7 +463,7 @@ class Race:
             "totalTime": me.seconds or self.rule("totalTime"), "leaveTime": LEAVE, "delayResultUI": 0, "hightRewrad": False, "taskFlag": False,
             "recordResultData": dict(best), "avatarInfo": {racer.eid.decode(): self.result(racer) for racer in self.racers.values()}}, eid=player)
         session.set_attr(player, ["Gameplay_finishGameplays", gameplay], done[str(gameplay)], gate.PROP_INT)
-        session.season.won(gameplay, me.seconds or math.inf)
+        session.season.won(gameplay, me.seconds or math.inf, sparrowRacingRank=order.index(me) + 1)
         session.strikes.state(0, strikes.IDLE)
         session.set_props(self.data, {"isFinish": 1})
         self.go_to(OVER)

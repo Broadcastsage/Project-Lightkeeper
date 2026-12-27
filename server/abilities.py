@@ -163,6 +163,7 @@ class Abilities:
         """An enemy was hit. How much of the weapon's damage that costs him: all of it if it was a shot, nothing if it was an
         effect of an ability, because those have their own numbers."""
         spell, skill, now = self.spells.get(effect), info(self.skills.get(effect)), time.monotonic()
+        self.session.perks.heavy = skill.get("clsName") == "SkillSword" and skill["FireType"] == HEAVY
         if skill.get("mutatedShieldTag"):
             self.session.mutated.strike(enemy, self.skills[effect])
             return 0.0
@@ -268,6 +269,7 @@ class Abilities:
         full = now - self.swung > number(parry["cd"])
         arm, _ = combat.weapon(self.session.ammo[self.session.slot][1])
         self.swung, self.blow = now, arm.get("maxChargedDamageRatioPVE" if full else "maxNonChargedDamageRatioPVE", 1.0)
+        self.session.perks.swing(full)
         self.charge(parry, 0.0)
 
     @property

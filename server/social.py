@@ -5,6 +5,8 @@ import json
 import struct
 
 import gate
+import mail
+import rankings
 
 HOST, PORT = "social.drloader.local", 5222
 HEAD = struct.Struct("<IHB")  # of a frame: its length, which part of the service, and a command
@@ -63,6 +65,10 @@ def web(service, path, body):
         data = card(body["id"], body.get("fields"))
     elif service == "xyq-namecard" and path == "/GetMultiData":
         data = {aid: found for aid in str(body["ids"]).split(",") if (found := card(aid, body.get("fields")))}
+    elif service == "xyq-rank":
+        data = rankings.web(path, body)
+        if session := sessions.get(str(body.get("uid"))):
+            rankings.tell(session)  # he looks at a board: his place may be another one by now
     gate.LOGF(f"social: web {service}{path} {body} -> {str(data)[:800]}")
     return json.dumps({"msg": "ok", "code": 0, "data": data}).encode()
 
@@ -91,6 +97,8 @@ class Connection:
             return {"data": [user(aid) for aid in payload["aids"]]}
         if part == MODULES["svc-user"]:
             return {"client_info": user(self.aid)}
+        if part == MODULES["igc"] and mail.meant(number, payload) and self.aid in sessions:
+            return sessions[self.aid].mail.answer(payload)
         if part == MODULES["mesh"]:
             data = web(payload["service"], payload["uri"], json.loads(base64.b64decode(payload["post_body"] or "") or "{}"))
             return {"service": payload["service"], "headers": {}, "status_code": 200, "response_body": base64.b64encode(data).decode()}
