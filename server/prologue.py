@@ -1251,6 +1251,9 @@ class Prologue:
                         pass
                     elif self.trove.hit(monster):
                         pass
+                    elif self.training.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None,
+                                           hit.get(KEY_HIT_POS)):
+                        pass
                     elif self.beginner:  # there the sword and the fist are a strike
                         if data.get(KEY_ID) not in self.abilities.spells:
                             self.shoot(monster, hit, grenade)
@@ -1317,6 +1320,7 @@ class Prologue:
             whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
             amount += shown.get(shields.KEY_BURST, 0.0)
             self.strikes.dealt(enemy, min(hp, amount))
+            self.training.dealt(min(hp, amount), how, hit.get(KEY_HIT_POS))
             if not self.beginner:
                 self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)
                 if hp <= amount:

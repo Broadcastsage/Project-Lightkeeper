@@ -327,7 +327,7 @@ class Combat:
     def scene(self):
         """CombatSceneData, how hard this place is; the client asks for it too (combatSceneId of each enemy)."""
         dungeon = table("DungeonData").get(str(self.session.dungeon), {}) if self.session.dungeon else {}
-        return self.session.strikes.scene or self.session.nine.scene or dungeon.get("combatSceneId") or SCENES.get(
+        return self.session.strikes.scene or self.session.nine.scene or self.session.training.scene or dungeon.get("combatSceneId") or SCENES.get(
             self.session.spaceno // 100, "default")
 
     @property
@@ -335,6 +335,8 @@ class Combat:
         """Of the enemies: in the open world that of the player (ours). A strike or a mission has a certain one, or that of the player as far
         as it allows it (CombatSceneData)."""
         mine, scene = self.session.avatar.get("teamLevel", 1), table("CombatSceneData").get(self.scene, {})
+        if self.session.training.scene:
+            return self.session.training.level
         if not self.session.dungeon:
             return mine
         if not scene.get("dynamicLevel", True) and scene["level"][0] <= HIGHEST:
