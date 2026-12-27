@@ -179,8 +179,8 @@ of the skiff, a thing of its own that the server does not know (`State.GetStateD
 But the skiff has a model, too, and only flies when that is loaded, up to 5 s later, while the time until it drops the Walker runs from its
 creation. The client says nothing about that. So the Walker is there one fight earlier (`loads` in `STORY`): the client gets no answer about
 its state, and it stays hidden with its models. A second skiff with the same model waits under the ground. Its health bar would show all
-the same, so we take it away (`SetMonsterHpUI` 3). The state follows 4.5 s after the client has asked for those of both parts (`HOLDS`): when
-the fight before took only 3 s, the skiff still came from the side. After so short a fight the Walker is therefore a little late.
+the same, so we take it away (`SetMonsterHpUI` 3). The state follows 8 s after the client has asked for those of both parts (`HOLDS`): when
+the fight before took only 3 s, the skiff still came from the side, and with 4.5 s it did so once in ten times, right after the start. After so short a fight the Walker is therefore a little late.
 The skiff takes the direction that the Walker has at that moment (`bornShip.yaw`) and comes from 53 m behind it. The level script says
 140.1 degrees: straight from the front, over the stairs, as in the recording (11:15). Until it sees somebody an enemy looks to `focusDir`
 (`faceType` 0), and that is probably 0 if nobody says it: so we send the same direction there, when it is loaded, and just before its state

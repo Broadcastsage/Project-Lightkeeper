@@ -108,7 +108,7 @@ def prices(leaves):
     return [replace(table, "UIRechargeUtils", None, "GetRechargeData", goods, package="Core.UI")]
 
 
-GHOST_LOWER = 70  # how far the bubble of Zev is below where the client puts that of a Ghost, estimated from the recording
+GHOST_LOWER = 89  # how far the bubble of Zev is below where the client puts that of a Ghost: right above his name, as in the recording
 MINUS = 10  # BINARY_OP
 
 
