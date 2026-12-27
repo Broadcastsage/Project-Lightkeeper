@@ -87,6 +87,10 @@ Every character gets each letter once; an `id` that is new is a new letter. `ite
 How a letter shows its items before they are taken is not known: that part of the client was not in memory when its scripts were read. So say it in the
 text. If the button for taking them does not appear either, the items cannot be had yet.
 
+## Rankings
+
+`xyq-rank`, and the second tab of the titles: `docs/rankings.md`.
+
 ## What is ours
 
 - The numbers of the parts, the address, and that the token is not signed.
@@ -96,8 +100,8 @@ text. If the button for taking them does not appear either, the items cannot be 
 ## Not there yet
 
 - Triumphs and Seals (0 on the page), commendations, gold medals, matches of the Crucible.
-- Rankings (`xyq-rank`), friends (`saf`), the timeline (Updates), the Mentor Handbook.
-- Rank titles (the second tab of the titles), and what `PersonalInterface.SetRoleExpression` chooses for the poses.
+- Friends (`saf`), the timeline (Updates), the Mentor Handbook.
+- What `PersonalInterface.SetRoleExpression` chooses for the poses.
 - One or a few impressions that the client has not released make it report an error if somebody owns them. We only saw that by giving a test
   character every single one.
 - Name cards of players who are not online on this server.

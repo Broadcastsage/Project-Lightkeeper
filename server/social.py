@@ -6,6 +6,7 @@ import struct
 
 import gate
 import mail
+import rankings
 
 HOST, PORT = "social.drloader.local", 5222
 HEAD = struct.Struct("<IHB")  # of a frame: its length, which part of the service, and a command
@@ -64,6 +65,10 @@ def web(service, path, body):
         data = card(body["id"], body.get("fields"))
     elif service == "xyq-namecard" and path == "/GetMultiData":
         data = {aid: found for aid in str(body["ids"]).split(",") if (found := card(aid, body.get("fields")))}
+    elif service == "xyq-rank":
+        data = rankings.web(path, body)
+        if session := sessions.get(str(body.get("uid"))):
+            rankings.tell(session)  # he looks at a board: his place may be another one by now
     gate.LOGF(f"social: web {service}{path} {body} -> {str(data)[:800]}")
     return json.dumps({"msg": "ok", "code": 0, "data": data}).encode()
 
