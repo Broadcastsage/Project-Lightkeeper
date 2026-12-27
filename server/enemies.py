@@ -305,7 +305,19 @@ class Enemies:
         if enemy is None or enemy.arrival is None:
             return ["LowerIdle", "Alive"], {}, []
         how, seconds = enemy.arrival
-        return ["Born"], {"Born": {**how, BORN_END: time.time() + seconds, "enterTimeStamp": time.time()}}, ["LowerIdle"]
+        starts = time.time() + self.loads(enemy)
+        return ["Born"], {"Born": {**how, BORN_END: starts + seconds, "enterTimeStamp": starts}}, ["LowerIdle"]
+
+    def loads(self, enemy):
+        """How much later than now it may begin to arrive."""
+        return walker.LOADS if enemy.arrival[0][BORN_TYPE] == walker.BY_SHIP else 0.0
+
+    def ship_comes(self):
+        """The client has created a thing of its own: the skiff that brings an enemy, if one waits for it."""
+        for group in self.groups:
+            for enemy in group.members:
+                if enemy.arrival and self.loads(enemy) and enemy.arrives < math.inf:
+                    enemy.arrives = min(enemy.arrives, time.monotonic() + enemy.arrival[1])
 
     def arrived(self, enemy):
         """An enemy stands where it was going to."""
@@ -326,7 +338,7 @@ class Enemies:
         if enemy := self.find(eid):
             enemy.wait = time.monotonic() + random.uniform(2, 8)
             if enemy.arrival:
-                enemy.arrives = time.monotonic() + enemy.arrival[1]
+                enemy.arrives = time.monotonic() + self.loads(enemy) + enemy.arrival[1]
                 if enemy.walker:
                     enemy.walker.show_bar(walker.NO_BAR)
             if enemy.post:

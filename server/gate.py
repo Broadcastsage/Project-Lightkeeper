@@ -981,6 +981,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             state = "BattleState" if who.encode() in self.free else "Interact"
             self.entity_call("State.SyncStateData", eid.decode(), {"activeStateKeys": ["LowerIdle", state], "activeStateParams": {},
                                                                   "suspendStateKeys": [], "suspendStateParams": {}}, eid=who.encode())
+        elif who.encode() not in self.guids:
+            self.enemies.ship_comes()
 
     def cs_Perception__UpdateCandidateDataPacked(self, eid, who, flags):
         """What an enemy sees, whenever it changes (NonPlayerPerceptionComponent)."""

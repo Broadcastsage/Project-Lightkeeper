@@ -107,6 +107,31 @@ def prices(leaves):
     return [replace(table, "UIRechargeUtils", None, "GetRechargeData", goods, package="Core.UI")]
 
 
+def ghost_bubble(images):
+    """The pictures that only Zev shows are in the bubble of a Ghost, with the green frame and beside him, not in that of a player.
+
+    NpcTalkBubbleUI.RefreshData, what a bubble looks like:
+        def bubble(self, data, old):
+            if data.get("image") in IMAGES:
+                data["exData"] = {"bubbleType": 1}  # Ghost
+                data["offset"] = None  # that of a player would move it back over his head
+            old(self, data)
+
+    By itself the client only asks for this one in an effect of a skill (CreateTalkBubble), and for text."""
+    table = opnames()
+    if not table:
+        return []
+
+    def put(key, value):
+        return [("LOAD_CONST", value), ("LOAD_FAST", "data"), ("LOAD_CONST", key), ("STORE_SUBSCR", 0)]
+    bubble = function(
+        table, "bubble", ("self", "data", "old"), ("RESUME", 0), ("LOAD_FAST", "data"), *call("get", ("LOAD_CONST", "image")),
+        ("LOAD_CONST", tuple(images)), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        *put("exData", {"bubbleType": 1}), *put("offset", None),
+        "end", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "data"), ("PRECALL", 2), ("CALL", 2), ("RETURN_VALUE", 0))
+    return [replace(table, "NpcTalkBubbleUI", "NpcTalkBubbleUI", "RefreshData", bubble, package="NewGUI.GUIView.NameBarUI")]
+
+
 def long_term(pool):
     """For one pool of the draws that never closes: no countdown and no dates.
 

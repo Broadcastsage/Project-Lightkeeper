@@ -173,6 +173,9 @@ cost what `BulletData` says (`maxHitDamage`), as those of a gun do.
 
 A skiff brings the Walker and lets it fall. The client does all of that (`BornState.SpecialLogicForSpiderTank`) if the state `Born` of
 `M1_Fallen_Walker_Multi_Parent_Base` has the type 7 and a fresh `enterTimeStamp`; the level script has the type, too, and 6 seconds.
+It begins when both models are loaded, and leaves out what `enterTimeStamp` says has already passed: after 4.5 s there is no skiff at
+all, which a slow disk is enough for. So the time we send is 10 s ahead (`LOADS`), which the client takes for "now". It asks for the state
+of the skiff, a thing of its own that the server does not know (`State.GetStateDataFromClient`): the 6 seconds count from there.
 Its health is at the top of the screen, not above it: `SetMonsterHpUI` (`MonsterHpUIEnum`, 0 for a boss, [1] for one line, [entities]) to the player.
 
 `server/walker.py` has what only this enemy does:
@@ -272,7 +275,10 @@ last one: the films have their own sound. 15 is what the last film goes on with 
 the client shows their rifles. They aim at the nearest enemy and shoot with the skill `NS_Common_01`, which the client loads only when it is
 used: `tools/gamedata.py` has it after a run with `DRGATE_LEVELS=1`. Without it they only aim. Their bullets cost nothing.
 Two of them (n2227, n2228) run back to the steps when the first enemies are there, as in the recording: the posture `RunF` with
-`faceType` 1, so that they keep facing the enemy. The client has no posture for kneeling (`PostureType`).
+`faceType` 1, so that they keep facing the enemy.
+After some bursts a soldier kneels down to reload, as in the recording, and does not shoot until he is up again: `State.HandleFromRPC(44,
+{"nonPlayerShowID": 90010, "enterTimeStamp": now})`, a row of `MonsterShowAnimationData` of 9.7 s, and 45 at its end. After how many
+bursts is ours. A shot (220) would end the animation.
 
 ### What the player picks up
 
@@ -296,12 +302,13 @@ of the library is a guess from its length.
 - **Films far away** (`TimelineMovieData`): two deer and a building that falls. An entry in the player's `Movie_sceneMontageMap`
   repeats the beginning; `movieTime` = `lastLoop` lets the rest of it come when the player is near.
 - **Birds** (`SceneEffect`): two flocks fly up when the player comes (e30338, e30570), and in three places birds sit in a row (e30626,
-  e30627), those with `playAfterReconnect`. The client takes the effect from the `entityKey`, whatever `sceneEffectIDStr` says.
+  e30627), those with `playAfterReconnect`. One of the three (e30626, by the building that falls) is hard to see, in the recording as well. The client takes the effect from the `entityKey`, whatever `sceneEffectIDStr` says.
 - **Related terms**: the button is there when `Task_etsKeyWords` has entries, `{"word": NarrativeKeywordData, "status": n}`, 1 for the place
   where he is and 2 for where he goes. The hint 233 points at it.
 - **Zev's signs**: the pictures `icon_ghost_Exclamation.png`, `icon_ghost_Thumbup.png` and `icon_ghost_Heart.png`. `Ping.EnsureAddPingData` on
   the player, with the type 50 and Zev as `targetId`, puts one in a bubble beside him. In the recording the bubble has a green frame (`bubbleType` 1
-  of `NpcTalkBubbleUI`): only an effect of a skill (`CreateTalkBubble`) can ask for that one, and we do not know which.
+  of `NpcTalkBubbleUI`). By itself the client asks for that one only in an effect of a skill (`CreateTalkBubble`), so `hotfix.ghost_bubble()`
+  gives it to these three pictures. Without `runtime/opmap.json` the bubble is that of a player.
 
 ### The doors they come from
 
@@ -349,7 +356,8 @@ of the ability is a part of the scene: docs/unsheathed.md.)
 A film can show characters of the level: those that its rows in `MontageData` name by `npcID`, which is an `entityKey`. The client
 (`MovieComponent.PlayMontage`) waits up to 10 s for each of them to be there with its model, and only then goes to black. The film
 of the sword names three Shanks. They are the enemies of the fight after it, so we create them one step earlier, at their place in
-the level script (`actors`), and they fight from where the film leaves them (`FILM_SHANKS`). The other films of this mission name nobody.
+the level script (`actors`), and they fight from where the film leaves them (`FILM_SHANKS`). The other films of this mission name nobody;
+`iec_m2_mid01` of the next one names six Wretches, and has them in the same way (`FILM_WRETCHES`).
 
 The dead Lightbearer and the sword lie in the theatre from the start in the recording (`isStartEntity` in the level script). We put them
 there when the player is on the way to it (`things`). The sword gets its button when the Ghost has finished, leaves when the screen is
