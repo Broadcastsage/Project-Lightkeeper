@@ -15,6 +15,7 @@ import time
 import cn_tarik
 import combat
 import mutated
+import osiris
 import prologue
 import surprises
 
@@ -77,6 +78,8 @@ def info(skill):
 @functools.lru_cache(None)
 def form(skill):
     """What this skill makes of the player, if it is a Super that lasts."""
+    if skill == osiris.SUPER:
+        return osiris.form()
     return next((t for t in combat.table("SkillLiteTransformData").get("Data", {}).values()
                  if t.get("skillID") == skill and t.get("TransformType") == 1 and t.get("keepEnergy")), None)
 
@@ -84,6 +87,8 @@ def form(skill):
 @functools.lru_cache(None)
 def of(role):
     """The skills of a character, one for each FireType: his way to hit, the two abilities and the Super. {skill: button}"""
+    if osiris.here(role):
+        return {skill: info(skill).get("buttonEnum", 0) for skill in osiris.PLACES}
     character, buttons, taken = combat.table("ReliquaryData").get(role[1:], {}), {}, set(LATER)
     for name in ("activeSkill_3", "activeSkill_1", "activeSkill_2", "superAbility"):
         skills = character.get(name) or []
@@ -167,6 +172,8 @@ class Abilities:
             self.spells[number], self.skills[number] = data[KEY_SPELL], self.skills.get(data.get(KEY_PARENT))
             for known in self.spells, self.skills:
                 known.pop(number - 1000, None)  # long gone
+            if osiris.here(self.session.characters.role):
+                self.session.log(f"osiris: skill {self.skills[number]} spell {data[KEY_SPELL]}")
 
     def hit(self, effect, enemy, hit):
         """An enemy was hit. How much of the weapon's damage that costs him: all of it if it was a shot, nothing if it was an
@@ -244,6 +251,8 @@ class Abilities:
 
     def place(self, skill):
         """Which of the character's skills this is (ReliquaryData): activeSkill_3 is his way to hit, superAbility the Super."""
+        if osiris.here(self.session.characters.role) and skill in osiris.PLACES:
+            return osiris.PLACES[skill]
         character = combat.table("ReliquaryData").get(self.session.characters.role[1:], {})
         for name in ("activeSkill_3", "activeSkill_1", "activeSkill_2", "superAbility"):
             skills = character.get(name) or []
