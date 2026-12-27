@@ -274,8 +274,8 @@ class Enemies:
         eid = self.session.create_monster(prefab_id, position, math.degrees(yaw), *hp, **props)
         whole = Enemy(eid, prefab_id, list(position), yaw, self.session.combat)
         whole.parts = [Enemy(part, name, whole.pos, yaw, self.session.combat) for part, name in self.session.parts_of(eid).items()]
-        if prefab_id == walker.PREFAB:
-            whole.walker = walker.Walker(self.session, whole, self.session.full[eid])
+        if walker.built_like(prefab_id):
+            whole.walker = walker.Walker(self.session, whole)
         return whole
 
     def create(self, group, arrival=None):

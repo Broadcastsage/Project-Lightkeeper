@@ -175,12 +175,17 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
   has the key gets through the big round doors (`FilterDoor`: 1 not there, 2 closed for everybody, else open for the buff in `canPassBuffID`, which
   the level script leaves out). At the end the gate rises (`RaidHopeDoor`: as soon as it has a state). Ours: a console is captured as soon as one stands
   on it, and he loses the key when he is over the bridge.
+- **The control room of Fulminator** (`Script.capture`, the key `zone`): the `OccupyPointPVE` of the level script. He has to stand in its ring (5.5 m)
+  for 55 s, as long as it took the three in the video. The client shows the bar. That what he has does not get less when he leaves is ours.
+- **Slag** (`orbs.Slag`, the key `slag`), the "bomb" of The Foundry. The Colossi and the Centurion whom the level script calls "掉球怪" leave it when
+  they die: an `InteractMissileEntity` with the prefab `genakurongzha`. He carries it (`SkillLiteTransformData` 10012) and throws it, as the orbs of
+  the Leviathan ([leviathan.md](leviathan.md)); at a Shield Core or a Stabilizer it breaks that. Ours: slag that hits nothing is back after 15 s, any
+  other weapon breaks them, too, only slower, and it counts as a hit when it ends in the middle of a core without the client calling it one.
 - **High-voltage lines** (`GroupingRayTrap`, 1 off, 2 on) in The Menace Above and in Lift Chase, as in the video. The client says all the time while
   he is in one without a power cell (`TriggerInTrap`). What that costs is ours: 150 every half second, like the lid of The Pit. So is when they go on.
 - **Messages** (the key `message`): what appears at the top of the screen, such as "Gate opened" (`MessageData`). Four of them can be read in the
   video. The others stand next to those in the table, and where they belong is our guess from their words.
-- **Not there yet**: the control room of Fulminator is held for as long as in the video (55 s), without its zone and its bar. The cores of the Foundry
-  take any weapon, not only a bomb. The last fight with Kalviks is at the top, not on the way up. The elevator of the raid that one charges is
+- **Not there yet**: the last fight with Kalviks is at the top, not on the way up. The elevator of the raid that one charges is
   missing, Break In has none of its time limits, and nobody has to help him.
 
 ## The strikes, operations and raids that nobody has recorded

@@ -1093,21 +1093,25 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.acts.touched()
 
     # An orb that the player has thrown (orbs.py). The client says where it is, and what it has hit
-    def cs_MissileEntity__CalibrationEntityPosition(self, eid, *rest):
-        if self.leviathan.orb and eid == self.leviathan.orb.eid:
-            self.leviathan.orb.fly()
+    def thrown(self, eid):
+        """The orb, or the slag of a mission, with this entity id."""
+        return next((one for one in (self.leviathan.orb, *self.acts.slag) if one and eid == one.eid), None)
+
+    def cs_MissileEntity__CalibrationEntityPosition(self, eid, spot, *rest):
+        if orb := self.thrown(eid):
+            orb.fly(spot)
 
     def cs_MissileEntity__OnHitEnemy(self, eid, enemy, spot, *rest):
-        if self.leviathan.orb and eid == self.leviathan.orb.eid:
-            self.leviathan.orb.land(spot, enemy.encode())
+        if orb := self.thrown(eid):
+            orb.land(spot, enemy.encode())
 
     def cs_MissileEntity__OnHitScene(self, eid, spot, *rest):
-        if self.leviathan.orb and eid == self.leviathan.orb.eid:
-            self.leviathan.orb.land(spot)
+        if orb := self.thrown(eid):
+            orb.land(spot)
 
     def cs_MissileEntity__OnEnterFallDeadHeight(self, eid, *rest):
-        if self.leviathan.orb and eid == self.leviathan.orb.eid:
-            self.leviathan.orb.land()
+        if orb := self.thrown(eid):
+            orb.land()
 
     def cs_Season__SetShowedSeason(self, eid, *rest):
         """The start screen of the season has opened (SeasonS4Component.PopSeasonHud). It comes back

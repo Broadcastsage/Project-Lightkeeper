@@ -191,6 +191,9 @@ Its health is at the top of the screen, not above it: `SetMonsterHpUI` (`Monster
   When a blow is broken off for it, the state has to come a second time 0.4 s later (`stay`), or it does not turn. The states Anim (44, `nonPlayerShowID` 190001 and 190002) show the same pose.
 - **It never walks.** In the recording it stays at the top of the stairs and turns to the player. It is also hard to do: the client
   (`SpiderMoveProxy`) walks by its own animation, ignores a `path`, and with `exArgs["targetPos"]` ends up somewhere else.
+- **Others that are built like it** (`built_like`): every enemy with weak spots of the group `FallenWalkerLeg`, so the Prime Anomaly of Shifting
+  Gates (`Trove_Fallen_Walker_Default_Boss_Parent`) and `Common_Fallen_Walker_Default_MiniBoss`. The numbers are those of this one, that
+  is our guess. Two bricks of heavy ammunition fall next to it when a leg breaks. Nobody calls anything.
 
 ### Doors and ships
 
