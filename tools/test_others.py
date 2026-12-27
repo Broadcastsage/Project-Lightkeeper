@@ -213,7 +213,15 @@ proto.sessions = {"first": first, "second": second, "2": b}
 alive(first, second, b)
 tick()
 same("before", first.avatar_id in b.others.shown, True)
+first.avatar = gate.DB.avatars()["1"]
+first.avatar["bag"] = {"gold": 1}
+bag = first.avatar["bag"]
 second.take_over("1")
+second.avatar = gate.DB.avatars()["1"]
+bag["gold"], first.avatar["name"] = 99, "late"  # a timer of the old session
+same("what it does later is not saved", (gate.DB.avatars()["1"]["bag"], gate.DB.avatars()["1"]["name"]), ({"gold": 1}, "P1"))
+second.avatar["bag"]["gold"] = 2
+same("what the new one does is", gate.DB.avatars()["1"]["bag"], {"gold": 2})
 same("whoever comes last has it", (first.over, second.over, b.over), (True, False, False))
 seen_at, first.last_seen = first.last_seen, 1.0
 first.datagram(b"x" * 40)

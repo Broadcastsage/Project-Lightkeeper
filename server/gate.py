@@ -21,6 +21,7 @@ the same prefix. Layers, as recorded from the real client (docs/port.md, M5 step
 import asyncio
 import base64
 import contextlib
+import copy
 import hashlib
 import importlib
 import os
@@ -1352,6 +1353,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             if one is not self and not one.over and str((getattr(one, "avatar", None) or {}).get("roleid")) == roleid:
                 one.log(f"character {roleid} is played on another connection now")
                 one.over = True
+                if roleid in DB.avatars():  # what the other one still does later (a reward, a timer) changes the old copy, which nobody saves
+                    DB.data["avatars"][roleid] = copy.deepcopy(DB.avatars()[roleid])
 
     def free_characters(self):
         """The characters that nobody plays right now, so that a second game window gets another one. All of them if none is free: after a
