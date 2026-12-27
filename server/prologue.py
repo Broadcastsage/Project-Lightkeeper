@@ -1295,7 +1295,7 @@ class Prologue:
         return (monster in self.fight[1:] and self.monsters.get(self.fight[0], 0) > 0 and
                 "guard" in self.story[self.step])
 
-    def damage(self, monster, hit, amount, weak=False, how=None):
+    def damage(self, monster, hit, amount, weak=False, how=None, tower_element=None):
         """how: the id of the weapon, or the number of the skill."""
         monster = self.parts.get(monster, (monster,))[0]
         hp, enemy = self.monsters.get(monster, 0), self.enemies.find(monster)
@@ -1309,7 +1309,9 @@ class Prologue:
             amount = self.bulwark.taken(enemy, amount) * self.research.stronger(enemy)
             if enemy.walker:
                 amount = enemy.walker.hit(combat.spot(enemy.prefab_id, hit[combat.KEY_HIT_PART]) or "" if combat.KEY_HIT_PART in hit else None, amount)
-            if hit:  # without one it is something that kills him in any case
+            if tower_element is not None:
+                amount, shown = self.shields.catch(monster, amount, how, hit, tower_element)
+            elif hit:  # without one it is something that kills him in any case
                 amount *= self.shields.surge(how)
                 amount, shown = self.shields.catch(monster, amount, how, hit)
             whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)

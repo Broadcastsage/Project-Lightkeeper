@@ -204,7 +204,8 @@ class Fight:
         """Damage from a tower, which counts for it."""
         before, foe = self.session.monsters.get(enemy.eid, 0), self.bulwark.walking.get(enemy)
         if damage and before > 0 and foe:
-            self.session.damage(enemy.eid, {}, damage * self.force(one, kind, element) * self.weakness(enemy, foe, kind, element))
+            amount = damage * self.force(one, kind, element) * self.weakness(enemy, foe, kind, element)
+            self.session.damage(enemy.eid, {}, amount, tower_element=element or 0)
             one.dealt += before - max(0.0, self.session.monsters.get(enemy.eid, 0))
             if self.dead(enemy):
                 self.fallen(one, enemy, foe)
