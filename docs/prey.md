@@ -85,5 +85,5 @@ These do something here. "Powerful" are all but the common enemies.
   (the client has buffs for them).
 - Walls: the enemies walk from place to place as the level script has them (`lanes`), and the client lets them through what is in between.
 - Flying from one area to the next (`ParabolaLauncherPad` "喷气机 1-2"): the player is brought there.
-- The boxes with ammunition.
+- The exact ammunition box locations and interaction are unknown. For now each attempt, including retries, gets one heavy ammo pickup at the arrival point before the countdown. It uses the usual reserve cap and drop lifetime. Round cleanup removes any leftover pickup.
 - The hardest form.

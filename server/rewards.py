@@ -757,6 +757,10 @@ class Rewards:
             if random.random() < ammo.get("weight", 1.0):
                 self.lay(ammo["itemID"], position)
 
+    def supply(self, position):
+        """One guaranteed heavy ammo pickup. The caller may remove it when the round ends."""
+        return self.lay(HEAVY_AMMO, position)
+
     def lay(self, item, position):
         """Something lies on the ground: an engram, or ammunition. The client throws it up and tells us when the
         player walks over it (SpaceDropComponent)."""
@@ -767,6 +771,7 @@ class Rewards:
             "itemID": item, "pos": [x, y + 1.0, z], "owner": self.session.avatar_id.decode(),
             "destroyTime": time.time() + seconds})
         asyncio.get_running_loop().call_later(seconds, self.remove, uid)
+        return uid
 
     def remove(self, uid):
         """It is gone. Returns what it was."""

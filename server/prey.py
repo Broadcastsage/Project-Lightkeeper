@@ -334,6 +334,8 @@ class Prey:
         self.session.back = spot
         self.session.teleport(*spot)
         self.prepare(area, boss)
+        # Stand-in for the ammunition box until its placement and interaction are known.
+        supply = self.session.rewards.supply(spot[0])
         yield READY
         self.tell(roundStartTime=time.time())
         end, self.running = time.monotonic() + self.seconds, True
@@ -341,6 +343,7 @@ class Prey:
             self.reinforce()
             yield 0.5
         self.running, self.waves = False, []
+        self.session.rewards.remove(supply)
         self.calm()
         for enemy in self.session.enemies.alive():
             self.session.enemies.vanish(enemy)
