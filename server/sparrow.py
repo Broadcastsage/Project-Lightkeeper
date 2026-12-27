@@ -56,15 +56,14 @@ class Sparrow:
     def model(self, item=None):
         return combat.table("DressData").get(str(item or self.item()), {}).get("vehicleID", PLAIN)
 
-    def choose(self, item, role, everybody=False):
-        """This character rides another one from now on, or everybody does."""
+    def choose(self, item, *roles):
+        """These characters ride another one from now on (Wardrobe.put_on)."""
         session, me = self.session, self.session.avatar_id
-        for each in [*self.items] if everybody else [role] if role in self.items else []:
+        for each in roles:
             self.items[each] = session.avatar.setdefault("sparrows", {})[each] = item
             session.set_attr(me, ["Role_roleData", each, "dresses", "vehicle"], item)
         gate.DB.save()
         self.show()
-        session.entity_call("Vehicle.OnRoleVehicleChanged", item, role, eid=me)
 
     def show(self):
         """The player is somebody else, or rides something else."""
@@ -157,8 +156,8 @@ class Sparrow:
 
 class Handlers:
     """The client's calls about the Sparrow, for GateSession."""
-    def choose_sparrow(self, eid, item, role, everybody=False, *rest):
-        self.sparrow.choose(int(item), role, bool(everybody))
+    def cs_Vehicle__PutOnRoleVehicle(self, eid, item, role, everybody=False, *rest):
+        self.wardrobe.put_on("vehicle", int(item), role, bool(everybody))
         self.race.chosen()
 
     def cs_Vehicle__Summon(self, eid, data, *rest):
@@ -184,6 +183,3 @@ class Handlers:
 
     def cs_SyncByClient(self, eid, *rest):
         """How it leans and steers, for the other players."""
-
-
-setattr(Handlers, "cs_#1567368857", Handlers.choose_sparrow)  # we have no name for it: method id 1567368857

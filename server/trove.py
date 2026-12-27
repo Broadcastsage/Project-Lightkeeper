@@ -150,6 +150,7 @@ class Trove:
     def leave(self):
         self.surprises.put_down()
         if self.data:
+            self.session.research.sync_cards(leaving=True)
             self.session.set_props(self.session.avatar_id, {"camp": 2, "Trove_areaFlag": 0})
         self.data, self.plan, self.until, self.place = None, None, 0.0, None
         self.sector, self.ends, self.double = None, math.inf, False
@@ -236,6 +237,7 @@ class Trove:
             session.enemies.ground.learn(a, b, 1)
         self.furnish()
         session.research.begin()
+        session.research.sync_cards()
         self.hunt.begin()
         self.surprises.begin(self.ends - PLAY)
         ways = {tuple(missions.place(names(self.place)[f"Trove传送门{number}"][1])): way  # six gates; which leads where is ours

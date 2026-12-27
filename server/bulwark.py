@@ -26,7 +26,7 @@ PREPARE = 45.0, 30.0  # seconds to build before the first round, and before the 
 GOLD = 50  # for an enemy, times its goldWeight; ours
 AFTER = 15.0  # seconds that a round has longer than its last enemy needs to the base; ours
 SCHEDULE = "201005"  # UConst.ScheduleIDEnum.TOWERDEFENSE_CHALLENGE
-AFFIX, RACE = 2, 5  # TowerDefensePerkData.type
+ELEMENT, AFFIX, RACE = 1, 2, 5  # TowerDefensePerkData.type
 AFFIXES = {2001: "invisibility", 2002: "shield", 2003: "fog", 2004: "warp"}  # its perks: the names in TowerDefMonsterHintData
 LATE, STRONGER = 15, 1.2  # after so many rounds the endless stage always has the same wave. Its enemies have so many times the health of before; ours
 GRANTS = 3  # rounds of the endless stage for one reward; from its page
@@ -90,6 +90,15 @@ def race(gameplay, index):
     return found[max(0, index - 1) % len(found)] if found else "Fallen"
 
 
+def shield_tag(gameplay, wave):
+    """Like raceIndex, elementShieldIndex selects a stage perk, starting at one."""
+    index = wave.get("elementShieldIndex") or 0
+    if index > 0:
+        tags = [row.get("elementTag") for _, row in perks(gameplay, ELEMENT)]
+        if index <= len(tags):
+            return tags[index - 1]
+
+
 def affix(gameplay, wave):
     """What some enemies of a wave have besides."""
     found = [AFFIXES[number] for number, _ in perks(gameplay, AFFIX)] if wave.get("monsterAffix") else []
@@ -117,7 +126,7 @@ class Bulwark:
         self.gold, self.health, self.round, self.ready = 0, 0, 0, False
         self.creators, self.towers, self.paths = {}, {}, {}  # entity -> (name, place, yaw), entity -> Tower, number -> (entity, way)
         self.walking = {}  # enemy -> Foe
-        self.coming = []  # (when, what (TowerDefMonsterConfigData), its affix, number of its path) for the rest of the round
+        self.coming = []  # (when, what (TowerDefMonsterConfigData), its affix, shield tag, number of its path) for the rest of the round
         self.fight, self.now = Fight(self), 0.0
         self.tokens, self.cards, self.had = 0, [], []  # how many chips he can still have; which the shop shows, which he has
         self.sold, self.told = 0.0, 0.0  # the damage of towers that are not there any more; when he has heard of the damage last
@@ -247,10 +256,11 @@ class Bulwark:
             for part in self.parts(number, path):
                 if not (one := kind(self.gameplay, part)):
                     continue
+                tag = shield_tag(self.gameplay, part)
                 for i in range(part["maxCount"]):
                     after = part["initInterval"] + i // part["spawnCount"] * part["interval"]
                     own = affix(self.gameplay, part) if random.random() < part["monsterAffixProb"] else None
-                    self.coming.append((now + after, one, own, path))
+                    self.coming.append((now + after, one, own, tag, path))
                     last = max(last, after + far / one["moveSpeed"])
         self.coming.sort(key=lambda one: one[0], reverse=True)
         self.session.log(f"bulwark: round {number}, {len(self.coming)} enemies")
@@ -268,7 +278,7 @@ class Bulwark:
     # ---- the enemies ----
     def spawn(self, now):
         while self.coming and now >= self.coming[-1][0]:
-            _, one, own, path = self.coming.pop()
+            _, one, own, tag, path = self.coming.pop()
             way = self.paths[path][1]
             side = random.uniform(-1.0, 1.0)  # they do not walk all in one line; ours
             way = [[x + side, y, z + side] for x, y, z in way]
@@ -277,6 +287,8 @@ class Bulwark:
             enemy = self.session.enemies.come("bulwark", [one["prefab"]], way[0], enemies.direction(way[0], way[1]), None, {}).members[0]
             enemy.led, self.walking[enemy] = True, Foe(enemy, one, own)
             self.fight.come(enemy, self.walking[enemy], STRONGER ** max(0, self.round - LATE))
+            if tag:
+                self.session.shields.tower_shield(enemy.eid, one["rank"], tag)
             self.session.enemies.walk(enemy, way[1:], enemies.RUN if one["moveSpeed"] > RUNS else enemies.WALK)
             enemy.speed = one["moveSpeed"]
 

@@ -161,7 +161,18 @@ class Shields:
         self.shinkas.pop(eid, None)
         self.session.mutated.remove(eid)
 
-    def catch(self, eid, amount, how, hit):
+    def tower_shield(self, eid, rank, tag):
+        """Bulwark waves specify the element. Use scaled HP and the leader share for bosses."""
+        element = NAMES.get(tag.lower())
+        if not element or eid in self.on or eid in self.shinkas:
+            return
+        health = self.session.full[eid]
+        full = health * RANKS.get(rank, RANKS["Head"])
+        self.on[eid] = Shield(element, full)
+        self.session.set_props(eid, {"shieldType": element, "shieldTag": TAGS[0], "shield": full, "maxshield": full,
+                                     "finalValue": {"maxHP": health, "maxShield": full}})
+
+    def catch(self, eid, amount, how, hit, tower_element=None):
         """A hit of the player costs the shield something first: what is left for the health, and what the client shows about it (or nothing).
         how: the id of the weapon, or the number of the skill."""
         if self.session.mutated.holds(eid):
@@ -171,7 +182,9 @@ class Shields:
         shield = self.on.get(eid)
         if not shield:
             return amount, {}
-        element = gifts.element(self.session, how if isinstance(how, str) else None) or 0
+        element = tower_element
+        if element is None:
+            element = gifts.element(self.session, how if isinstance(how, str) else None) or 0
         rates = combat.table("DamageHPShieldData").get(str((WEAPON if isinstance(how, str) else SPELL)[element > 0]), {}).get("rate") or PLAIN
         health, rate = (rates[at] for at in (SAME if element == shield.element else OTHER))
         if element != shield.element and RESIST in self.affixes("monsterAffixId"):
@@ -184,9 +197,10 @@ class Shields:
             shield.now -= caught
             self.session.set_props(eid, {"shield": shield.now})
             if shield.now <= 0:
+                self.session.perks.cracked(eid, how, same=element == shield.element)
                 self.session.entity_call("Behavior.RpcNotifyShieldExplode", element == shield.element, 1.0, self.session.avatar_id.decode(), eid=eid)
                 if element == shield.element:
-                    shown[KEY_BURST] = BURST * shield.full
+                    shown[KEY_BURST] = BURST * shield.full * self.session.perks.bursting(how)
         return left, {**shown, KEY_CAUGHT: caught}
 
     # ---- Shinkas ----
@@ -221,6 +235,8 @@ class Shields:
         self.session.set_props(eid, {"shield": shield.now})
         if shield.now <= 0:
             self.burst(eid, shield)
+            if shield.kind == PIERCING:
+                self.session.perks.cracked(eid, how, shinka=True)
         return 0.0, {KEY_ON_SHIELD: True, KEY_CAUGHT: amount}
 
     def burst(self, eid, shield):

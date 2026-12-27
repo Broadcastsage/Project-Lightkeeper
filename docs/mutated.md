@@ -27,6 +27,10 @@ bundle with one (item 5180024). The server had both already.
 - With the first owner of a shield somebody says which kind it is: the `dialog` of `MutatedShieldTagData`, put into `Dialog_dialogData`.
 - The ability of the easy cards works around the player: the client only says that he has used it, not whom it reached.
 
+The Light Card objective uses its own `lightcard` entry in `Task_taskUIControlNodes` with the strike counter style.
+Matching kills advance it toward `TargetListenData.targetValue`. Unlocking the ability, including by timeout, or
+leaving the activity removes only that entry. Simultaneous display with a strike objective needs client verification.
+
 ## What is ours
 
 - Who has such a shield: mini bosses and bosses, and where there are none the leaders.
@@ -36,7 +40,14 @@ bundle with one (item 5180024). The server had both already.
   With the harder kinds one card is enough.
 - How far the ability reaches (8 metres), and that `msOverload01` makes the hits half as strong again. The table says 5, which would be death.
 
+## Owner loot
+
+On a shield owner's death, the server checks `mutatedShieldParams[0].dropID` independently of Light Card progress.
+It assumes the same format as combat scene loot. A named `RewardDrop` pool yields one weighted selection.
+Items with pickup handlers appear at the enemy's position. Ordinary items go directly to inventory. Both use `item_count`. A `RewardDetail` name goes through the regular reward system. Unknown IDs and unsupported shapes add nothing.
+This is additional to ordinary enemy drops. The field location, format and frequency still need in-game verification.
+
 ## Not there yet
 
-- `msCage01`, the leaderboard and the points, the things that the owner of a shield drops (`dropID`), a counter for the task, and a second shield (`perkPool`, `shieldPool`).
+- `msCage01`, the leaderboard and the points, and a second shield (`perkPool`, `shieldPool`).
 - What the client shows when one chooses a card has not been tried: only the calls are answered.

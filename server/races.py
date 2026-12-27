@@ -452,6 +452,9 @@ class Race:
         done[str(gameplay)] = done.get(str(gameplay), 0) + 1
         if me.seconds:
             best["totalTime"] = min(me.seconds, best.get("totalTime", math.inf))
+            tracks, track = avatar.setdefault("tracks", {}), str(session.dungeon)  # for the rankings, which have a board for each
+            if track not in tracks or me.seconds < tracks[track]["seconds"]:
+                tracks[track] = {"seconds": me.seconds, "vehicle": me.item}
         lost = order.index(me) >= self.rule("winLimit")
         prizes = combat.table("GameplayRewardData").get(str(gameplay), {}).get("Normal", {})
         session.rewards.give(prizes.get(("win", "lose")[lost], {}).get("rewardID", PRIZES[lost]))
