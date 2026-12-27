@@ -125,7 +125,8 @@ player has him.
 
 ### Fights
 
-`entSpawn` names the spots. Who comes there is only in the level script. Where we have it and it names an enemy, that one comes;
+`entSpawn` names the spots. Who comes there is only in the level script. Where we have it and it names an enemy, that one comes.
+For a group that is in a recording of the live game, those that were seen there come (`CREWS` in `server/seen.py`, by the key of the group);
 otherwise soldiers of the race that lives there (ours). At most six at a time, the others when these are dead (ours).
 
 ### Missions
@@ -235,9 +236,33 @@ when an element is added or taken away. From the native code (the switch at `lib
 
 If `HandBookChapterData.json` is missing, the log says so and the quest goes on without the Handbook.
 
+### What somebody says on the way
+
+The level scripts also begin lines without a conversation: somebody talks while the player walks or fights. The scripts of the quests do
+not have them. Those of Ikora's quests are from a recording (`LINES` in `server/seen.py`): the step, how many seconds after
+its start, and the name of the line. A line is only said if the quest is still at that step.
+
+## Ikora's story
+
+The quests 20802 to 20806. One player's run through them was recorded, and compared with ours: the order of the steps is the one that
+the client's scripts have. From the recording come the enemies in the quests 20803 and 20805, the lines above, and the mission in 20805.
+
+**"Conspiracy"** (dungeon 604201, level script `Ikora_Quest03_AR`) has a course of its own, `server/ikora.py`: her Phoenix leads the player over
+the void to three altars. At each he defeats those who come, and then holds the place while Ikora reads the runes.
+
+- The stones on which he crosses are parts of the level (`03_ikora_stone00` to `06`). The live server showed them one after the other: an entry for
+  each in `SceneLevelVisibleData` of a `DungeonDataEntity`, with `state` 2 (`UConst.SceneLevelShowType`: 1 hides, 2 shows). In our client they are
+  there from the start, and the entry changes neither the pictures nor where he lands. So we leave it out.
+- The music is `music_ikora` with the pieces `play_ikora_quest03_section01` and so on, each at the step where it was heard.
+- The lines are `side_char_Ikora_quest03_01` and so on.
+- From the recording: the enemies and their groups, the order of the goals with their texts, the lines, the music, and when each comes.
+  From the level script: the places. Ours: how near he has to come to a goal, and where he stands again after a fall.
+- Not there: the Phoenix itself, which flies ahead, the runes that light up, and stones that only appear when he comes.
+
 ## What is ours, and what is missing
 
-- Ours: who comes in a fight, how many at a time and where from; that a step which waits for a signal goes on when the player is there;
+- Ours: who comes in a fight that nobody has recorded, how many at a time and where from; that a step which waits for a signal goes on
+  when the player is there;
   that a place is held after 20 s; that only the followed quest brings the player somewhere; a mission that is not there counts as won; a player
   who has nothing for the draw that a quest wants gets what it costs.
 - The switches of the level scripts: doors, machines and characters that should change with a step stay as they are. Who stands where
