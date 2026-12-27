@@ -19,7 +19,10 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   core    the name of the one that is open for the whole step
   cries   (share, DialogData key): what one hears then
   code    a passcode that he is to enter (Script.enter, codes.py)
-  unmarked  the objective has no mark in the world"""
+  unmarked  the objective has no mark in the world
+  sets    things of the level script that are there from here on, or change: (key, Status_state or None) of each (Script.sets)
+  message what appears for some seconds at the top of the screen (MessageData key)
+  key     the Access Key that he is to take (Script.pick). He has it until a step with `loses`"""
 import asyncio
 import math
 import random
@@ -43,8 +46,11 @@ LOOKS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData"
          "ignoredByMonster", "canBeExplode", "materialIDOnDestroy")
 CARRY = "10008"  # SkillLiteTransformData: he carries a power cell with a shield
 CELL = "Raid1BarrierBattery"  # SunshinePrefabData, as the level script says
+ACCESS, GRAB = 1000028, 41  # BuffLiteData: he has the Access Key; InteractData: "Take", the client itself asks for it at a RaidHopeKey
+SHAPE = ("translation", "position", "rotation", "direction")  # what create_in_space says
 CANNON, LIES = "10004", "raid1huojiantong(kezhudongtuichu)"  # the same for the Scorch Cannon, and what it is while it lies there
 CANNONEER = "Vandal_Cannon"  # so the prefabs of those are called who have one
+VOLTAGE, EVERY = 150.0, 0.5  # what a high-voltage line costs him, how often (seconds); ours, like the lid of The Pit
 LONG = 240  # seconds, then he goes on although some of it is still there
 SHOW = 2  # UConst.SceneLevelShowType
 FLAGS = ("playSoundEffect", "is3DSoundEffect", "forceNotHLOD", "customSoundEffectType", "delayHide", "onlyPhysic", "selfIsTransitionLevel",
@@ -106,6 +112,14 @@ class Script:
         """He is to take a power cell that is there, and carries it in the next steps, as long as they have `brings`."""
         return {**self.stay(text, name, LONG), "cell": (self.keys[name], self.by[name]["Type"], self.spot(name)), "back": self.back(since), **more}
 
+    def sets(self, **states):
+        """For the key `sets`. states: {name: Status_state}."""
+        return [(self.keys[name], state) for name, state in states.items()]
+
+    def pick(self, text, name, since, **more):
+        """He is to take the Access Key."""
+        return {**self.stay(text, name, LONG), "key": self.keys[name], "back": self.back(since), **more}
+
     def enter(self, text, screens, terminals, halves=False, **more):
         """He is to enter a passcode (codes.py)."""
         return {**self.stay(text, terminals[0][0], LONG), "code": (screens, terminals, halves), "unmarked": True, **more}
@@ -123,6 +137,9 @@ class Acts:
         self.code = None  # the passcode that he is to enter (codes.py)
         self.cell, self.own, self.fell = None, None, False  # the power cell; the slot of the weapon he had; he died with it in his hands
         self.cannons, self.cannon, self.mine = {}, None, None  # Scorch Cannons (entity -> key of the script); the one he has, the slot of his weapon
+        self.scene, self.key = {}, None  # what `sets` has put there: key of the script -> entity; the Access Key that lies there
+        self.keyed = False  # he has the Access Key
+        self.shock = 0.0  # when high voltage hurts him again
         self.data = None  # the entity that says which parts of the map are there
 
     def begin(self, step):
@@ -144,6 +161,16 @@ class Acts:
         if "unmarked" in step:  # the objective is only the words
             session.end_node()
             session.start_node(prologue.NODE_KILL_MONSTER, step["quest"], step["text"], killType=2, num=1, prefabIDs=[])
+        if "message" in step:
+            session.entity_call("ShowTipsByMessageID", step["message"], eid=session.avatar_id)
+        for key, state in step.get("sets", ()):
+            self.set(key, state)
+        if self.key:  # it took him too long: without it he cannot go on
+            self.take()
+        if "key" in step:
+            self.key = self.set(step["key"], None, **strikes.usable(GRAB, 0, None))
+        if "loses" in step:
+            self.lose()
         if self.code:
             self.code.remove()
         self.code = codes.Code(session, *step["code"]) if "code" in step else None
@@ -224,6 +251,9 @@ class Acts:
         session = self.session
         if self.code and self.code.use(eid):
             session.later(1.5, session.step, session.held)
+        if self.key and eid == self.key:
+            self.take()
+            session.held()
         if eid in self.cannons and not self.cannon and not self.own:
             key = self.cannons[eid]
             self.mine = strikes.arm(session, CANNON, eid, {"belongEtsName": missions.script(session.dungeon)[key]["script"],
@@ -238,6 +268,29 @@ class Acts:
                                                          "entityType": self.step["cell"][1], "entityKey": key})
             session.held()
 
+    def set(self, key, state, **more):
+        """Something of the level script is there, or changes."""
+        session, thing = self.session, missions.script(self.session.dungeon)[key]
+        now = {"Status_state": state, "changeStatusTime": time.time()} if state else {}
+        if self.scene.get(key) in session.guids:
+            session.set_props(self.scene[key], now)
+        else:
+            known = {name: value for name, value in thing["Property"].items() if value not in (None, "", [], {}) and name not in SHAPE}
+            if thing["Type"] == "FilterDoor":  # the script does not say what lets one through
+                known["canPassBuffID"] = ACCESS
+            self.scene[key] = session.create_in_space(thing["Type"], {
+                **known, **missions.ids(missions.script(session.dungeon), key), **now, **more}, missions.place(thing))
+        return self.scene[key]
+
+    def take(self):
+        """He has the Access Key now."""
+        session, eid = self.session, self.key
+        self.key = None
+        if eid in session.guids:
+            session.remove_entity(eid)
+        session.leviathan.buff(session.avatar_id, ACCESS)
+        self.keyed = True
+
     def put_down(self):
         """It is where it belongs, or lost."""
         session = self.session
@@ -246,6 +299,13 @@ class Acts:
         if self.cell in session.guids:
             session.remove_entity(self.cell)
         self.cell = self.own = None
+
+    def touched(self):
+        """High voltage. The client says it all the time while he is in it without a power cell."""
+        now = time.monotonic()
+        if self.scene and now > self.shock:
+            self.shock = now + EVERY
+            self.session.combat.wound(None, VOLTAGE, None)
 
     def leave(self, monster):
         """Where one with a Scorch Cannon has died it lies, if the level script has any."""
@@ -274,6 +334,19 @@ class Acts:
             if eid in self.session.guids:
                 self.session.remove_entity(eid)
         self.cannons = {}
+
+    def over(self):
+        """He leaves the mission: with his own weapon, and without what he has found."""
+        self.drop()
+        if self.cell:
+            self.put_down()
+        self.lose()
+
+    def lose(self):
+        """The Access Key is gone."""
+        if self.keyed:
+            self.keyed = False
+            self.session.leviathan.buff(self.session.avatar_id, ACCESS, 0)
 
     def dead(self):
         """He has died: the power cell is back at its place, and he has to get it once more."""

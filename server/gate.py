@@ -1090,6 +1090,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def cs_TriggerInTrap(self, eid, *rest):
         """An electric ray (GroupingRayTrap) has touched the player."""
         self.trove.hunt.touched(eid)
+        self.acts.touched()
 
     # An orb that the player has thrown (orbs.py). The client says where it is, and what it has hit
     def cs_MissileEntity__CalibrationEntityPosition(self, eid, *rest):

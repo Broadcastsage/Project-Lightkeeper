@@ -407,6 +407,7 @@ class Prologue:
         if self.mission or before and not dungeon:  # else the client goes on showing the quest, not the objectives of the mission
             self.set_props(self.avatar_id, {"Dungeon_dgNo": self.mission or 0})
         self.node = self.taking = self.back = None
+        self.acts.over()
         self.acts = courses.Acts(self)
         self.staged = -1
         self.zev.forget()

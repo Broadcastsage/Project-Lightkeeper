@@ -15,6 +15,7 @@ INNER, OUTER, WHOLE = 1, 2, 3  # UConst.HalfPatternFlagEnum: what of it the scre
 DARK, BRIGHT = 0, 11  # halfFlag of the big screen: which of the two parts shine
 INTERACT = 99  # InteractData: "Interact"
 NEARER = 1.0  # metres: where the level script puts it, the sign is behind the big screen; ours
+MISMATCH = "gt01206"  # MessageData: only the raid has one
 AGAIN = 3.0  # seconds until a terminal that was wrong can be used again; ours
 
 
@@ -22,7 +23,7 @@ class Code:
     """One that is still to be entered. screens: the names of the big one and of the sign on it, terminals: (its name, that of its own
     screen) of each. halves: every terminal shows only a part, and two of them make the sign."""
     def __init__(self, session, screens, terminals, halves=False):
-        self.session, self.things = session, missions.script(session.dungeon)
+        self.session, self.halves, self.things = session, halves, missions.script(session.dungeon)
         self.by = {thing["Edit"].get("editName"): key for key, thing in self.things.items()}
         if halves:
             some = len(terminals) // 2
@@ -78,6 +79,8 @@ class Code:
             self.wrong.add(eid)
             session.set_props(screen, {"Status_state": WRONG})
             session.set_props(eid, {"Status_state": UNIDENTIFIED})
+            if self.halves:
+                session.entity_call("ShowTipsByMessageID", MISMATCH, eid=session.avatar_id)
             session.later(AGAIN, session.step, lambda: self.clear(eid, screen))
         return self.done
 
