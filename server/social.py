@@ -115,26 +115,30 @@ def web(service, path, body):
 
 class Connection:
     def __init__(self, writer):
-        self.writer, self.aid, self.pushed = writer, None, 0
+        self.writer, self.aid, self.pushed, self.over = writer, None, 0, False
 
     def enter(self, aid):
         """The first question says whose connection it is, and that stays so. Whether he is who he says is not checked: before the
         server lets in anybody from another computer, it has to be."""
         aid = str(aid or "")
-        if self.aid is None and aid:
-            self.aid = aid
-            if aid in sessions:
-                before, connections[aid] = connections.get(aid), self
-                keep(aid)
-                if not before:
-                    friends.Friends(sys.modules[__name__], aid).tell(True)
-        return not aid or aid == self.aid
+        self.aid = self.aid or aid or None
+        if self.over or aid and aid != self.aid:
+            return False
+        if self.aid in sessions and connections.get(self.aid) is not self:  # he may be here before he is on the game server
+            before, connections[self.aid] = connections.get(self.aid), self
+            if before:
+                before.over = True
+            else:
+                friends.Friends(sys.modules[__name__], self.aid).tell(True)
+            keep(self.aid)
+        return True
 
     def close(self):
         if self.aid and connections.get(self.aid) is self:  # not when he is back already
-            keep(self.aid)
             del connections[self.aid]
             friends.Friends(sys.modules[__name__], self.aid).tell(False)
+            keep(self.aid)
+        self.over = True
 
     def push(self, part, command, payload):
         self.pushed += 1
@@ -149,7 +153,7 @@ class Connection:
             return
         head, body = message.get("header", {}), message.get("body", {})
         if not self.enter(head.get("aid")):
-            raise ConnectionError("a question in the name of somebody else")
+            raise ConnectionError("a question in the name of somebody else, or on a connection that another one has replaced")
         payload = json.loads(base64.b64decode(body["payload"])) if body.get("payload") else None
         error = 0
         try:

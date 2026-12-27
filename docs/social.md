@@ -44,7 +44,8 @@ Every other question gets `{}`. The client is content with that.
 An error is a number in the header (`errorcode`). What we say without being asked (a push) is a frame with command 0, `rpcid` `P1`, `P2` and so on, and
 in the header of the first one `metaData: {"first-push-packet": "1"}`.
 
-Online is who has a connection to this service. A connection belongs to the first player that it names. **Nobody checks that he is that player**: that
+Online is who has a connection to this service. A connection belongs to the first player that it names, and ends
+when he comes with another one. **Nobody checks that he is that player**: that
 has to come before the server lets in anybody from another computer.
 
 ## Name cards
@@ -98,7 +99,8 @@ text. If the button for taking them does not appear either, the items cannot be 
 
 ## Friends
 
-`server/friends.py`, tested by `tools/test_friends.py` with several players over loopback; **not tried in the game yet**. Saved in `runtime/social.json`.
+`server/friends.py`, tested by `tools/test_friends.py` with several players over loopback; **not tried in the game yet**. Saved in the folder `social` next to the characters, a file for each save
+(`runtime/social/gate_db.json`). The launcher does not know it: it stays when a save is renamed, copied or deleted there.
 
 What the questions and answers hold is from the scripts of the client (`SocialAndFriendClient`, `FriendComponent`, of an older version than Season 7).
 Their numbers (`cmd`) are not in those; they are from a contributor's notes about recordings of his own play.

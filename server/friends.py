@@ -3,7 +3,7 @@
 What the questions and answers hold was read from the client's scripts (SocialAndFriendClient, FriendComponent). Their numbers are not in them:
 those come from a contributor's notes about recordings of his own play, and have not been tried with our client.
 
-Saved in social.json next to the characters: {"friends": {aid: {aid: {"ts", "note", "group"}}}, "blocked": {aid: [aid]}, "invitations": {id: …},
+Saved in the folder social next to the characters, a file for each save and with its name: {"friends": {aid: {aid: {"ts", "note", "group"}}}, "blocked": {aid: [aid]}, "invitations": {id: …},
 "groups": {aid: {id: name}}, "cards": {aid: the last name card}}."""
 import json
 import os
@@ -28,7 +28,9 @@ class Refused(Exception):
 
 
 def path():
-    return os.path.join(os.path.dirname(os.path.abspath(gate.DB.path)), "social.json")
+    """Not next to the characters themselves: the launcher takes every .json there for a save."""
+    folder, name = os.path.split(os.path.abspath(gate.DB.path))
+    return os.path.join(folder, "social", name)
 
 
 class Store:
@@ -51,15 +53,22 @@ class Store:
         return self.data.setdefault(name, {})
 
     def save(self):
+        """A disk that is full must not keep anybody from coming or going: it is tried again the next time, with everything."""
         self.get("friends")
-        with open(self.path + ".tmp", "w", encoding="utf-8", newline="\n") as f:
-            json.dump(self.data, f, indent=1)
-        for _ in range(20):
-            try:
-                return os.replace(self.path + ".tmp", self.path)
-            except PermissionError:  # as in GateDb.write
-                time.sleep(0.02)
-        gate.LOGF(f"{self.path} is in use, nothing was saved. The next time everything is")
+        error = None
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            with open(self.path + ".tmp", "w", encoding="utf-8", newline="\n") as f:
+                json.dump(self.data, f, indent=1)
+            for _ in range(20):
+                try:
+                    return os.replace(self.path + ".tmp", self.path)
+                except PermissionError as again:  # as in GateDb.write
+                    error = again
+                    time.sleep(0.02)
+        except OSError as other:
+            error = other
+        gate.LOGF(f"friends: {self.path} was not saved: {error!r}")
 
 
 STORE = Store()

@@ -64,6 +64,13 @@ class Player:
         same("total", found["total"], len(found["friends"]))
         return [one["aid"] for one in found["friends"]]
 
+    async def ended(self):
+        try:
+            await self.read()
+            return False
+        except (asyncio.IncompleteReadError, ConnectionError):
+            return True
+
     async def leave(self):
         self.writer.close()
         await asyncio.sleep(0.05)
@@ -143,10 +150,15 @@ async def main():
     who = session()
     who.avatar, who.avatar_id = gate.DB.data["avatars"]["2"], b"Bo"
     social.sessions["2"] = who
+    spare = await Player("2").enter(port)
     b = await Player("2").enter(port)
     same("he is back", [(cmd, said["user"]["is_online"]) for cmd, said in await a.told()], [(friends.CHANGED, True)])
     again = await Player("2").enter(port)
-    await b.leave()  # the old connection ends after the new one is there
+    for name in "2", None:  # the old connection is over, whether it says a name or not
+        old = b if name else spare
+        old.writer.write(social.frame(SAF, 1, {"header": {"rpcid": "7", **({"aid": name} if name else {})}, "body": {"cmd": friends.LIST}}))
+        same("the old connection is over", await old.ended(), True)
+    await b.leave()  # and its end is not that of the new one
     same("he never went", (await a.told(), social.card("2", "onlineState")), ([], {"onlineState": 1}))
     b = again
 
@@ -191,12 +203,42 @@ async def main():
 
     # somebody else's name
     c.writer.write(social.frame(SAF, 1, {"header": {"rpcid": "7", "aid": "1"}, "body": {"cmd": friends.LIST}}))
-    try:
-        await c.read()
-        ended = False
-    except asyncio.IncompleteReadError:
-        ended = True
-    same("a connection stays with one player", ended, True)
+    same("a connection stays with one player", await c.ended(), True)
+
+    # a disk that does not take anything
+    await a.saf(friends.ACCEPT, invitation=(await b.saf(friends.SEND, target="1"))["invitation"])
+    await a.told()
+    real, friends.os.replace = os.replace, lambda *paths: (_ for _ in ()).throw(OSError(28, "full"))
+    await b.leave()
+    same("he can leave", ([said["user"]["is_online"] for _, said in await a.told()], "2" in social.connections), ([False], False))
+    b = await Player("2").enter(port)
+    same("and come", ([said["user"]["is_online"] for _, said in await a.told()], "2" in social.connections), ([True], True))
+    os.replace = real
+
+    # before he is on the game server
+    who = social.sessions.pop("3")
+    early = await Player("3").enter(port)
+    same("not there yet", "3" in social.connections, False)
+    social.sessions["3"] = who
+    await early.told()
+    same("there", "3" in social.connections, True)
+    await early.leave()
+
+    # each save has its own
+    first, folder = gate.DB.path, os.path.dirname(gate.DB.path)
+    names = {"A.json": ["2"], "B.json": [], "social.json": []}
+    for name, wanted in names.items():
+        gate.DB.path = os.path.join(folder, name)
+        same(f"nobody in {name} yet", await a.friends(), [])
+        if wanted:
+            await a.saf(friends.ACCEPT, invitation=(await b.saf(friends.SEND, target="1"))["invitation"])
+        else:
+            friends.STORE.save()
+    for name, wanted in names.items():
+        gate.DB.path = os.path.join(folder, name)
+        same(f"friends in {name}", await a.friends(), wanted)
+    same("nothing among the saves", [name for name in os.listdir(folder) if name in names], [])
+    gate.DB.path = first
 
     # a file that cannot be read is kept
     with open(friends.path(), "w", encoding="utf-8") as f:
