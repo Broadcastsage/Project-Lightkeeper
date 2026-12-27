@@ -12,8 +12,8 @@ many, and when a door opens. That ran on the live server.
 So the course is written down in `COURSES`, one step after another, from a recording of the live strike
 ([recordings.md](recordings.md)). What the recording does not show is ours, and marked so in the code.
 
-The other strikes have no recording. Their course is worked out from the level script, with guesses
-([below](#the-strikes-operations-and-raids-that-nobody-has-recorded)). A recording, from the start to the chest, would
+Three more strikes and three operations are read off a video ([below](#strikes-and-operations-from-a-video)). The others have neither. Their course
+is worked out from the level script, with guesses ([below](#the-strikes-operations-and-raids-that-nobody-has-recorded)). A recording, from the start to the chest, would
 replace those guesses with facts. The live servers close on February 21, 2027. After that nobody can make one.
 
 ## Getting the data
@@ -129,6 +129,40 @@ The Energy itself is not taken: we have none. A bounty gives proficiency too, 10
 
 - Other players and bots (the shields of the elites are there: `docs/shields.md`). The live server filled up with bots after 14 seconds.
 - The real course of the other strikes: that needs a recording.
+
+## Strikes and operations from a video
+
+| Module | |
+|---|---|
+| `fulminator.py`, `nexus.py`, `foundry.py` | the strikes Fulminator, Nexus Interface and The Foundry |
+| `powercut.py`, `hack.py`, `lift.py` | the three operations of "Gauntlet: Blitz": Power Cut, Hack, Lift Chase |
+| `breakin.py`, `menace.py`, `tabernacle.py` | the three parts of "Gauntlet: Onslaught": Break In, The Menace Above, Issakis's Tabernacle |
+
+They are lists of steps like those of the filmed missions ([missions.md](missions.md) says how one reads them off, and what a video does not tell).
+Each was played once, by three players or by six: Fulminator, the operations and the raid on Normal, the other two strikes on Heroic. The harder forms have the
+same course (`missions.STRIKES`) and their own level script, so where that puts another enemy, he is there.
+
+- **From the video**: the goals with their words and titles, their order, which kinds of enemies come where, and at which share of its health a boss
+  goes behind his guards or his shield, or flees: Vanok at 55 % (two Servitors), Zephyrus at 77 % (the Sentinel), Tog'urk at 55 % (the troop of the
+  Stabilizer), Vognos at 66 and 34 %, Dehlgor at 64 and 33 %, Kalviks at 82 and 50 %, Issakis at 44 %.
+- **Things to shoot** (`Script.smash`, the key `breaks` of a step): the lenses of the Nexus, the cores of the Fulminator, the Shield Cores and
+  Stabilizers of the Foundry, the circuit breakers of Power Cut (in the first room eighteen, as in the video). They are `Destructible`,
+  `DynamicPillar` and `RaidHopeCrystal` of the level script, with `Status_state` 2, and 3 when they break. The client reports the hits on them like
+  those on an enemy. How much they bear is ours. After four minutes he goes on in any case. The level script does not say which model they have:
+  it is the one of `BaseModel` whose name in the table fits, the lens of the Vex for the Nexus for instance. A `DynamicPillar` has to be there
+  closed (1) before it opens (2), or the client does not show it.
+- **Power cells** (`Script.fetch`, the keys `cell` and `brings`): the `InteractBuffTransportEntity` of the level script with the prefab
+  `Raid1BarrierBattery`, in Lift Chase and in The Menace Above. He takes one like the orb of The Pit and holds it instead of his weapon
+  (`SkillLiteTransformData` 10008). When he dies he has to get it once more.
+- **Issakis** (the keys `weak` and `core`): eleven weak spots of `MonsterWeakSpotData`, of which one opens, by chance. Nothing else hurts him until it is
+  broken. Then his energy core is open. In the raid two players see in other rooms which one it is; here he has to look for the one that glows.
+- **The bar of a boss** is at the top of the screen, as in the video (`SetMonsterHpUI`).
+- **Ours**: how many enemies a group has (so that the sum comes near `DungeonMonstersData`), how near one has to come to a goal, and when the
+  helpers of a boss come. One player has the same enemies as three or six.
+- **Not there yet**: what one has to do besides shooting and walking. The control room of Fulminator is held for as long as in the video (55 s),
+  without its zone and its bar. The breakers of Power Cut and the cores of the Foundry take any weapon, not only a Scorch Cannon or a bomb. In Hack he
+  only has to go to the three terminals, the signs on the screens are missing. The last fight with Kalviks is at the top, not on the way up. In the raid he only goes to the
+  consoles. The codes, the high-voltage lines, the elevator that one charges and the cannons of the last fight are missing, and nobody has to help him.
 
 ## The strikes, operations and raids that nobody has recorded
 

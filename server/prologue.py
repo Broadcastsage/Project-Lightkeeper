@@ -853,7 +853,8 @@ class Prologue:
 
     def on_game_update_pos_info(self, f):
         """Ten times a second while the player moves: {1: id, 2: PositionInfo {4: Vector3, 5: Vector3, the direction}}."""
-        if f.get(1, [b""])[0] not in (self.avatar_id, self.sparrow.ridden) or not self.arrived:  # on the way, it is one in the old place
+        whose = self.avatar_id, self.sparrow.ridden, self.acts.ride and self.acts.ride.sparrow
+        if f.get(1, [b""])[0] not in whose or not self.arrived:  # on the way, it is one in the old place
             return
         info = gate.pb_parse(f[2][0])
         if 4 not in info:
@@ -1254,7 +1255,8 @@ class Prologue:
                     monster = hit[KEY_TARGET_ID].encode()
                     if self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
-                    elif self.trove.hit(monster):
+                    elif self.trove.hit(monster) or self.acts.hit(
+                            monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
                     elif self.training.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None,
                                            hit.get(KEY_HIT_POS)):
@@ -1275,7 +1277,7 @@ class Prologue:
     def shoot(self, monster, hit, grenade, share=1.0):
         if self.slot in self.ammo and (enemy := self.enemies.find(monster)):
             uid, weapon, *_ = self.ammo[self.slot]
-            closed = enemy.walker.closed if enemy.walker else ()
+            closed = enemy.walker.closed if enemy.walker else self.acts.closed(monster)
             mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid, {"weaponID": weapon})  # there everybody is the same
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
             away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
@@ -1317,6 +1319,7 @@ class Prologue:
             amount = self.bulwark.taken(enemy, amount) * self.research.stronger(enemy) * self.perks.exposed(monster)
             if enemy.walker:
                 amount = enemy.walker.hit(combat.spot(enemy.prefab_id, hit[combat.KEY_HIT_PART]) or "" if combat.KEY_HIT_PART in hit else None, amount)
+            amount = self.acts.struck(monster, enemy, hit, amount)
             if tower_element is not None:
                 amount, shown = self.shields.catch(monster, amount, how, hit, tower_element)
             elif hit:  # without one it is something that kills him in any case

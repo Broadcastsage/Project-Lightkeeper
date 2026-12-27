@@ -131,10 +131,32 @@ is protected). `prologue.MISSIONS` has the two that are older.
 | Revelations (602001) | `revelations.py` | a video |
 | Forgotten Bounty (601401) | `bounty.py` | a video |
 | Trespassers, inside (601801) | `trespassers.py` | a video |
+| Trespassers, the ride (601601) | `chase.py` | a video |
 | Mine Rescue (602601) | `minerescue.py` | a video |
 | Labyrinth (602401) | `labyrinth.py` | a video |
 | Desperado (602701) | `desperado.py` | a video |
 | Armageddon (602901) | `armageddon.py` | a video |
+| Strike Fulminator (300205, 300206, 300208) | `fulminator.py` | a video |
+| Strike Nexus Interface (300501) | `nexus.py` | a video |
+| Strike The Foundry (300601, 300602) | `foundry.py` | a video |
+| Gauntlet: Blitz, Power Cut (210101) | `powercut.py` | a video |
+| Gauntlet: Blitz, Hack (210201) | `hack.py` | a video |
+| Gauntlet: Blitz, Lift Chase (210301) | `lift.py` | a video |
+| Gauntlet: Onslaught, Break In, The Menace Above, Issakis's Tabernacle (200101, 200201, 200301) | `breakin.py`, `menace.py`, `tabernacle.py` | a video |
+
+**The ride of Trespassers** (`chase.py`). The player sits behind Radegast, looks back and shoots. The client does nearly all of it:
+
+- The Sparrow is a `DoubleVehicle` (`charid` `v2002`, `npcDriverCharID` is who drives). When `passengerID` becomes the player's id, the client lets
+  him get on by itself, with the camera and the buttons of this mission (`DungeonComponent.InChasingBattle` is dungeon 601601). Then
+  `Vehicle.StartAutoPilot(way, level script)` drives them along the `MonsterAIPath` "路径-玩家", and `Vehicle.ChangeDoubleVehicleSpeed` says how fast.
+- Each Pike has a way of its own ("路径-段2派克左1") and a `SpaceRadar` that says where the Sparrow is when it comes. Rider and Pike are a `Monster` and a
+  `MonsterVehicle`, driven like the bots of the Sparrow races.
+- The Shank follows the ways "路径-boss段1" and "路径-boss段3" (`Hosting_hostingData`: `pathID`, `storylineName`, `mode`, speeds). `Hosting_hostingAvtID`
+  is the player: his client moves these enemies and says where they are (`Hosted.UpdatePosDir`, `Hosting.UploadCurveMotionData`).
+- The film `iec_m6_chaseBattle` lets him shoot at the Shank of the level script ("原型-boss蒙太奇段"), which has to be there before.
+
+From the video are the speed, the lines and the moments when the Shank is lost. Ours are how far it stays behind, which of the soldiers beside the way
+come, and that he goes on from the start of that part of the way when he has died.
 
 **What a video tells, and what it does not.** On the picture are the goals with their words, the moment when one follows the other, what somebody
 says and when, the films, who comes, and the bar of a boss with what happens at which share of it. With the words one finds the real ids, so none
@@ -156,8 +178,8 @@ instead of "Check on the wounded guerrilla.".
 Still missing in these missions:
 
 - The weapon that Wolf finds on the Ketch, and the electric fences and energy barriers there.
-- The 90 seconds to get out of the factory. The second half of Trespassers (601601), where one shoots from the back of Radegast's Sparrow, still
-  has the course that is worked out.
+- The 90 seconds to get out of the factory.
+- In the ride of Trespassers: the Skiffs, the mines in the tunnel and the hint to interrupt the Shank.
 - The tank that shoots at the player before the last fight of Mine Rescue.
 - The part of Desperado in which one flies past the guards as Wolf's Ghost.
 - The armor of a Sentinel that Wolf has in the last fight of Armageddon.
