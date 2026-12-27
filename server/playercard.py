@@ -197,7 +197,8 @@ class PlayerCard:
                 "titleReceiveCnt": {title: one["times"] for title, one in state["title"].items()},
                 "faceId": avatar.get("faceId", 0), "faceCreateData": avatar.get("faceCreateData", {}),
                 "signature": state["shown"].get("signature", ""), **SHOWN["privacySetting"], **state["shown"].get("privacySetting", {}),
-                "guildName": "", "guildId": "", "tempGuild": 0, **self.stats()}
+                "guildName": "", "guildId": "", "tempGuild": 0, "AchiNum": session.triumphs.points(),
+                "badgeNum": len(session.triumphs.state()["seals"]), **self.stats()}
 
     def stats(self):
         """How often he has done what, and how well. We only know it from all times; since our server only knows one season, it is the same."""

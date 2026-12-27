@@ -25,7 +25,7 @@ ADVENTURES, CASUAL = 1, 5  # gamePlayGroup: strikes and what is like them; the r
 FISHING = 33  # the gameplayType that the casual points know it under
 COMPARE = {"==": operator.eq, "!=": operator.ne, ">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt}
 MINUTE = 60.0
-MOST, BUT = ("ghTime", "troveRanking"), "ignoreGamepaly"  # conditions: at most so much; not this activity (the client writes it like that)
+MOST, BUT = ("ghTime", "totalTime", "troveRanking"), "ignoreGamepaly"  # conditions: at most so much; not this activity (the client writes it like that)
 
 
 @functools.lru_cache(None)
@@ -57,7 +57,7 @@ def group(gameplay):
 
 
 def fits(facts, condition):
-    """Whether something that has happened is what a quest waits for. ghTime: in so many seconds. troveRanking: at least this place.
+    """Whether something that has happened is what a quest waits for. ghTime, totalTime: in so many seconds. troveRanking: at least this place.
     customEnum: name -> what to compare it by, and with what."""
     return all(name in facts and COMPARE[how](facts[name], value) for name, (how, value) in condition.get("customEnum", {}).items()) and all(
         name in facts and (facts[name] <= value if name in MOST else facts[name] in (value if isinstance(value, list) else [value]))
@@ -168,8 +168,10 @@ class Season:
         return found if want.get("isSubRepeat") or not want.get("isSub") else min(found, want.get("targetValue", 1))
 
     def happened(self, event, number=1, **facts):
-        """Something that quests may wait for, those of the battle pass too."""
+        """Something that quests may wait for, those of the battle pass too, and Triumphs."""
         self.session.battlepass.happened(event, number, **facts)
+        if event not in ("KillMonster", "ReceiveReward"):  # those the Triumphs hear of with more to say about them (killed, rewarded)
+            self.session.triumphs.happened(event, number, **facts)
         counts, new = self.state()["counts"], False
         for target, want in counted().items():
             if want["listenEvent"] == event and fits(facts, want.get("condition") or {}):
@@ -179,15 +181,19 @@ class Season:
 
     def won(self, gameplay, seconds, **facts):
         """He has finished an activity. facts: what there is to say about it besides."""
-        kind = combat.table("ActivityRuleData").get(str(gameplay), {}).get("gameplayType")
+        row = combat.table("ActivityRuleData").get(str(gameplay), {})
+        kind = row.get("gameplayType")
         role = combat.table("RoleData").get(self.session.characters.role, {})
         self.happened("GamePlaySucceed", gamePlayId=gameplay, gamePlayType=kind, gamePlayGroup=group(gameplay), ghTime=seconds,
+                      totalTime=seconds, gamePlayDifficulty=row.get("difficulty"), roleID=self.session.characters.role, teamNum=1,
                       roleType=role.get("roleType"), roleElementType=role.get("elementType"), **facts)
         self.happened("CompleteDungeon", gameplayId=gameplay)
         self.play(kind)
 
     def check(self):
         """Something has changed that quests may wait for."""
+        if self.session.triumphs.told is not None:
+            self.session.triumphs.check()
         if not quests():
             return
         self.go_on()

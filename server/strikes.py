@@ -782,7 +782,7 @@ class Strikes:
         session.bounties.won(rules(self.gameplay))
         session.handbook.receive(self.found)
         facts = session.cordon.facts if self.cordon else {"troveRanking": 1} if self.game is session.trove else {}
-        session.season.won(self.gameplay, seconds, **facts)
+        session.season.won(self.gameplay, seconds, selfDeadNum=self.deaths, allDeadNum=self.deaths, mvp=1, **facts)  # he is alone in his team
         session.quests.won_strike(self.gameplay)
         self.ended()
         self.course, self.events = None, []

@@ -303,7 +303,8 @@ class Fishing:
         self.wear()
         self.learn(data["exp"] * several)
         gate.DB.save()
-        session.season.happened("FishFishingFinish")
+        session.season.happened("FishFishingFinish", several, fishId=number, fishKind=data["kind"], fishRarity=data.get("rarityType"),
+                                spaceno=session.spaceno)
         session.season.play(season.FISHING)
 
     def look_at(self, fish):

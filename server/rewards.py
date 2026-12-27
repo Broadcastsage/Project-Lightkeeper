@@ -431,6 +431,8 @@ class Rewards:
             shown = got[reward] = collections.defaultdict(list, {BAG_OTHER: collections.Counter()})
             for (item, gear), number in unpacked(things, self.rank).items():
                 cls, bag, most = items().get(item, (None, None, 0))
+                if bag != WEAPON:  # see add_record
+                    session.triumphs.received(item, number)
                 if item in (RARE_WEAPON, LEGENDARY_WEAPON):
                     picks = [(WEAPON, *self.random_weapon(item)) for _ in range(number)]
                     shown[RECORDS[WEAPON][3]] += filter(None, [self.add_record(*pick) for pick in picks])
@@ -491,6 +493,8 @@ class Rewards:
         gate.DB.save()
         session.set_props(session.avatar_id, {"Backpack_latestItems": avatar.get("latestItems", [])})
         self.tell()
+        for reward in got:
+            session.triumphs.rewarded(reward)
         got = {reward: {kind: dict(+things) if kind == BAG_OTHER else things for kind, things in shown.items()}
                for reward, shown in got.items()}
         if show and any(things for shown in got.values() for things in shown.values()):
@@ -640,6 +644,7 @@ class Rewards:
         if bag == WEAPON:
             self.session.weapons[uid] = record
             self.acquired(item)
+            self.session.triumphs.received(item, 1)
         self.session.set_attr(self.session.avatar_id, [name, uid], record)
         self.put(bag, grids, uid, 1)
         self.latest(uid)
