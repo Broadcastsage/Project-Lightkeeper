@@ -2,9 +2,10 @@
 import asyncio
 import os
 import sys
+import types
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
-from simfight import done
+from simfight import done, gate
 from simsocial import IGC, SAF, Player, character, same
 
 import chat
@@ -13,6 +14,8 @@ import social
 
 
 async def main():
+    log, write = [], gate.LOGF
+    gate.LOGF = lambda line: (log.append(line), write(line))
     for aid, name in ("1", "Ana"), ("2", "Bo"), ("3", "Cy"):
         character(aid, name)
     server = await asyncio.start_server(social.serve, "127.0.0.1", 0)
@@ -32,6 +35,7 @@ async def main():
         return [(said["message"]["poster"], said["message"]["message"]) for command, said in await who.told() if command == chat.SAID]
 
     async def unread(who):
+        await who.told()
         same("no channels in the answer itself", {*await who.ask(IGC, chat.UNREAD, {"ts": 0})}, {"fetchId", "ts"})
         (command, said), = await who.told()
         same("the news", (command, said["isLast"]), (chat.NEWS, True))
@@ -112,6 +116,45 @@ async def main():
     same("nor later", "are you there" in await texts(b, whisper), False)
     group = (await a.ask(IGC, chat.ENSURE, {"targets": ["2", "3"], "p2p": False, "channelName": "x"}))["channelInfo"]
     same("nor in a new group", group["uids"], ["1", "3"])
+
+    await a.ask(IGC, chat.LEAVE, {"aid": "1", "channelId": group["channelId"]})
+    await c.ask(IGC, chat.LEAVE, {"aid": "3", "channelId": group["channelId"]})
+    name = (await b.ask(IGC, chat.ENSURE, {"targets": ["3"], "p2p": False, "channelName": "y"}))["channelInfo"]["channelId"]
+    await say(b, name, "old secret")
+    same("the owner has blocked him", await a.ask(IGC, chat.ENSURE, {"channelId": name, "targets": ["1"]}), chat.NOT_IN)
+    await b.ask(SAF, friends.UNBLOCK, {"target": "1"})
+    came = await a.ask(IGC, chat.ENSURE, {"channelId": name, "targets": ["1"]})
+    everything = [came, await info(a, name), await a.ask(IGC, chat.CHANNELS, {"cursor": 0, "limit": 9}), await unread(a)]
+    same("nothing from before he came", "old secret" in str(everything), False)
+    await say(b, name, "welcome")
+    same("but what comes after", (await texts(a, name), await texts(c, name)), (["welcome"], ["old secret", "welcome"]))
+    same("which is unread", name in await unread(a), True)
+
+    # a clock that stands still
+    real, chat.time = chat.time, types.SimpleNamespace(time=lambda: 2e9)
+    name = (await a.ask(IGC, chat.ENSURE, {**wish, "targets": ["3"]}))["channelInfo"]["channelId"]
+    await say(a, name, "first")
+    same("the first message is unread", name in await unread(c), True)
+    await c.ask(IGC, chat.READ, {"channelId": name, "ts": 9e12})
+    await say(a, name, "second")
+    same("read is only what was there", name in await unread(c), True)
+    chat.time = real
+
+    # a disk that does not take anything
+    for who in a, b, c:
+        await who.told()
+    chat.KEPT, kept, before = 2, chat.KEPT, await texts(a, whisper)
+    real, friends.os.replace = os.replace, lambda *paths: (_ for _ in ()).throw(OSError(28, "full"))
+    same("not said", await say(a, whisper, "lost"), social.BROKEN)
+    same("no new group", await a.ask(IGC, chat.ENSURE, {"targets": ["2"], "p2p": False, "channelName": "z"}), social.BROKEN)
+    same("nobody is told", (await a.told(), await b.told()), ([], []))
+    os.replace, chat.KEPT = real, kept
+    same("nothing is lost, the old ones neither", await texts(a, whisper), before)
+    friends.STORE.path = None
+    same("nor after a restart", await texts(a, whisper), before)
+
+    # the log
+    same("nothing that they wrote is in it", [word for word in ("hello", "old secret", "welcome", "are you there") if any(word in line for line in log)], [])
 
     # after a restart
     friends.STORE.path = None

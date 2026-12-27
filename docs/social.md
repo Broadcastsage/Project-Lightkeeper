@@ -46,7 +46,8 @@ in the header of the first one `metaData: {"first-push-packet": "1"}`.
 
 Online is who has a connection to this service. A connection belongs to the first player that it names, and ends
 when he comes with another one. **Nobody checks that he is that player**: that
-has to come before the server lets in anybody from another computer. Error 500 is one of ours, when the saved friends cannot be read.
+has to come before the server lets in anybody from another computer. Error 500 is one of ours, when the saved friends cannot be read or written: then nothing
+has happened, and nobody is told. What players write to each other is not in the log.
 
 ## Name cards
 
@@ -146,7 +147,7 @@ Pushes: 132 a message (`message`; the sender gets his own as well, his client wa
 - The client goes by the first letter of a channel's id: `P` a whisper, `U` a group, `W` a world channel. In a summary, `type` 3 is a group.
 - Error 40032 makes it forget a whisper and ask for a new one: it is the answer about any channel that the player is not in.
 - We only know one `channelChangeType` (1). So a group shows that somebody has come, but not that he has left, until the client asks again.
-- Whoever knows the id of a group can come in: the client sends it in invitations. What a blocked player writes in a whisper, only he sees.
+- Whoever knows the id of a group can come in, unless its owner has blocked him: the client sends it in invitations. He sees what is said from then on. What a blocked player writes in a whisper, only he sees.
 
 The channels of the world, Haven, the fireteam and the clan are not there: the client gets their ids from the game server. Nor is the voice chat.
 

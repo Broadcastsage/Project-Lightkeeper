@@ -132,19 +132,26 @@ async def main():
     same("status", await a.saf(friends.STATUS, status={"status": "busy"}), {"status": {"status": "busy"}})
     same("a question that we do not know", await a.saf(999), {})
 
-    # somebody else's name
-    c.writer.write(social.frame(SAF, 1, {"header": {"rpcid": "7", "aid": "1"}, "body": {"cmd": friends.LIST}}))
-    same("a connection stays with one player", await c.ended(), True)
-
     # a disk that does not take anything
+    await a.saf(friends.UNBLOCK, target="3")
     await a.saf(friends.ACCEPT, invitation=(await b.saf(friends.SEND, target="1"))["invitation"])
-    await a.told()
+    for who in a, b, c:
+        await who.told()
     real, friends.os.replace = os.replace, lambda *paths: (_ for _ in ()).throw(OSError(28, "full"))
+    same("what is not saved has not happened", [await a.saf(friends.DELETE, target="2"), await a.saf(friends.BLOCK, target="3"),
+         await a.saf(friends.NOTE, target="2", note="x"), await c.saf(friends.SEND, target="1")], [social.BROKEN] * 4)
+    same("nor is anybody told", (await a.told(), await b.told()), ([], []))
+    same("all is as before", (await a.friends(), await b.friends(), (await a.saf(friends.LIST))["friends"][0]["note"],
+         (await a.saf(friends.BLOCKED))["total"], (await a.saf(friends.INVITATIONS))["invitations"]), (["2"], ["1"], "", 0, []))
     await b.leave()
     same("he can leave", ([said["user"]["is_online"] for _, said in await a.told()], "2" in social.connections), ([False], False))
     b = await Player("2").enter(port)
     same("and come", ([said["user"]["is_online"] for _, said in await a.told()], "2" in social.connections), ([True], True))
     os.replace = real
+
+    # somebody else's name
+    c.writer.write(social.frame(SAF, 1, {"header": {"rpcid": "7", "aid": "1"}, "body": {"cmd": friends.LIST}}))
+    same("a connection stays with one player", await c.ended(), True)
 
     # a file that cannot be read for a moment is not written over
     friends.STORE.path = None

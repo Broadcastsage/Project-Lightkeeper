@@ -95,7 +95,7 @@ def moved(aid, online):
         friends.Friends(sys.modules[__name__], aid).tell(online)
         keep(aid)
     except OSError as error:
-        gate.LOGF(f"social: {friends.path()} cannot be read: {error!r}")
+        gate.LOGF(f"social: {friends.path()} cannot be read or written: {error!r}")
 
 
 def card(aid, fields):
@@ -177,7 +177,9 @@ class Connection:
             gate.LOGF(f"social: {part}.{command} {body.get('cmd')}: {other!r}")
             answer, error = {}, BROKEN
         later, self.later = self.later, None
-        if (part, command) != (BASE, KEEP_ALIVE):
+        if part == MODULES["igc"] and body.get("cmd") in chat.COMMANDS:  # what players write to each other is not for the log
+            gate.LOGF(f"social: chat {body['cmd']}, {len(str(payload))} characters -> {error or 'done'}, {len(str(answer))} characters")
+        elif (part, command) != (BASE, KEEP_ALIVE):
             gate.LOGF(f"social: {part}.{command} {body.get('cmd')} {str(payload)[:1500]} -> {error or ''}{str(answer)[:1500]}")
         self.writer.write(frame(part, command, {"header": {"rpcid": head.get("rpcid"), "errorcode": error, "errormsg": ""}, "body": {
             "cmd": body.get("cmd", 0) + 1, "errorcode": error, "payload": base64.b64encode(json.dumps(answer).encode()).decode()}}))

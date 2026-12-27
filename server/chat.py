@@ -25,10 +25,18 @@ def table():
     return friends.STORE.get("channels")
 
 
+def last(channel):
+    return channel["messages"][-1]["ts"] if channel["messages"] else 0
+
+
 def now(channel=None):
     """No two messages of a channel at the same time: the client asks for the next ones by the time of the last."""
-    last = channel["messages"][-1]["ts"] if channel and channel["messages"] else 0
-    return max(int(time.time() * 1000), last + 1)
+    return max(int(time.time() * 1000), last(channel) + 1 if channel else 0)
+
+
+def seen(channel, aid):
+    """The messages that a player may see: in a group, those since he came."""
+    return [one for one in channel["messages"] if channel["type"] == WHISPER or one["ts"] >= channel["members"][aid]["joined"]]
 
 
 class Chat:
@@ -48,16 +56,17 @@ class Chat:
     def row(self, name, channel):
         """A channel as this player sees it (Channel)."""
         me = channel["members"][self.aid]
-        last = channel["messages"][-1] if channel["messages"] else None
+        final = (seen(channel, self.aid) or [None])[-1]
         return {"channelId": name, "uids": list(channel["members"]), "channelName": channel["name"], "extra": channel["extra"],
                 "ownerAid": channel["owner"], "isOwner": channel["owner"] == self.aid, "joinTs": me["joined"], "lastReadTs": me["read"],
-                "ts": last["ts"] if last else channel["made"], **({"latestChannelMessage": last} if last else {})}
+                "ts": final["ts"] if final else channel["made"], **({"latestChannelMessage": final} if final else {})}
 
-    def summary(self, name, channel):
-        last = channel["messages"][-1] if channel["messages"] else {}
+    def summary(self, name, channel, aid):
+        """A channel as a player sees it (ChannelSummary)."""
+        final = (seen(channel, aid) or [{}])[-1]
         return {"channelId": name, "type": channel["type"], "ownerAid": channel["owner"], "channelName": channel["name"], "extra": channel["extra"],
                 "members": {aid: {"joinTs": one["joined"]} for aid, one in channel["members"].items()}, "total": len(channel["members"]),
-                "lastMessageId": last.get("messageId", ""), "lastMessageTs": last.get("ts", 0), "lastMessage": last, "validTime": channel["made"]}
+                "lastMessageId": final.get("messageId", ""), "lastMessageTs": final.get("ts", 0), "lastMessage": final, "validTime": channel["made"]}
 
     def answer(self, command, wish):
         wish = wish if isinstance(wish, dict) else {}
@@ -71,7 +80,7 @@ class Chat:
         if command == UNREAD:
             asked = secrets.token_hex(8)
             rows = [self.row(name, one) for name, one in table().items() if self.aid in one["members"] and any(
-                said["poster"] != self.aid and said["ts"] > one["members"][self.aid]["read"] for said in one["messages"])]
+                said["poster"] != self.aid and said["ts"] > one["members"][self.aid]["read"] for said in seen(one, self.aid))]
             self.push(self.aid, NEWS, {"fetchId": asked, "infos": rows, "isLast": True})
             return {"fetchId": asked, "ts": now()}
         name = str(wish.get("channelId") or "")
@@ -81,21 +90,21 @@ class Chat:
         if command == INFO:
             before, after, span = (friends.number(wish.get(key)) for key in ("beforeTime", "afterTime", "limitTime"))
             after = max(after, now() - span if span else 0)
-            found = [one for one in channel["messages"] if one["ts"] > after and (not before or one["ts"] < before)]
+            found = [one for one in seen(channel, self.aid) if one["ts"] > after and (not before or one["ts"] < before)]
             return {"channelInfo": self.row(name, channel), "messages": found[-(friends.number(wish.get("limit")) or KEPT):],
-                    "summary": self.summary(name, channel)}
+                    "summary": self.summary(name, channel, self.aid)}
         if command == READ:
-            me = channel["members"][self.aid]
-            me["read"] = max(me["read"], min(friends.number(wish.get("ts")), now(channel)))
-            friends.STORE.save()
+            with friends.STORE.change("channels"):
+                me = table()[name]["members"][self.aid]
+                me["read"] = max(me["read"], min(friends.number(wish.get("ts")), last(channel)))
             return {"channelId": name}
         if command == LEAVE and channel["type"] == GROUP:
-            del channel["members"][self.aid]
-            if not channel["members"]:
-                del table()[name]
-            elif channel["owner"] == self.aid:
-                channel["owner"] = next(iter(channel["members"]))  # who has been there longest
-            friends.STORE.save()
+            with friends.STORE.change("channels"):
+                del channel["members"][self.aid]
+                if not channel["members"]:
+                    del table()[name]
+                elif channel["owner"] == self.aid:
+                    channel["owner"] = next(iter(channel["members"]))  # who has been there longest
         return {}
 
     def ensure(self, wish):
@@ -105,9 +114,9 @@ class Chat:
             raise friends.Refused(friends.GONE)
         about = wish.get("channelInfo") if isinstance(wish.get("channelInfo"), dict) else {}
         name = str(wish.get("channelId") or about.get("channelId") or "")
-        if name:  # who knows the id of a group may come in: it is in the invitations that the client sends as messages
+        if name:  # who knows the id of a group may come in, unless its owner has blocked him: the invitations of the client are messages with it
             channel = table().get(name)
-            if not channel or channel["type"] != GROUP and self.aid not in channel["members"]:
+            if not channel or self.aid not in channel["members"] and (channel["type"] != GROUP or friends.has_blocked(channel["owner"], self.aid)):
                 raise friends.Refused(NOT_IN)
             if channel["type"] != GROUP or others and self.aid not in channel["members"]:
                 others = {}
@@ -125,7 +134,6 @@ class Chat:
                    "extra": extra or {}, "made": now(), "members": {}, "messages": []}
         if len(others) >= MANY:
             raise friends.Refused(friends.FULL)
-        table()[name] = channel
         return name, self.enter(name, channel, [self.aid, *others])
 
     def enter(self, name, channel, who):
@@ -135,14 +143,15 @@ class Chat:
         fresh = [aid for aid in who if aid not in channel["members"]]
         if len(channel["members"]) + len(fresh) > MANY:
             raise friends.Refused(friends.FULL)
-        for aid in fresh:
-            channel["members"][aid] = {"joined": now(), "read": now()}
         if fresh:
-            friends.STORE.save()
+            with friends.STORE.change("channels"):
+                table()[name] = channel
+                for aid in fresh:
+                    channel["members"][aid] = {"joined": now(channel), "read": last(channel)}
         if channel["type"] == GROUP:
             for aid in fresh:
                 if aid != self.aid:
-                    self.push(aid, CHANGED, {"aid": aid, "channelChangeType": NEW, "channelSummary": self.summary(name, channel), "changeMembers": fresh})
+                    self.push(aid, CHANGED, {"aid": aid, "channelChangeType": NEW, "channelSummary": self.summary(name, channel, aid), "changeMembers": fresh})
         return channel
 
     def say(self, name, channel, wish):
@@ -156,9 +165,9 @@ class Chat:
         if channel["type"] == WHISPER and any(friends.has_blocked(aid, self.aid) for aid in everybody):
             everybody = [self.aid]  # it goes nowhere, and he is not told why
         else:
-            channel["messages"].append(one)
-            del channel["messages"][:-KEPT]
-            friends.STORE.save()
+            with friends.STORE.change("channels"):
+                channel["messages"].append(one)
+                del channel["messages"][:-KEPT]
         for aid in everybody:  # he gets his own as well: the client waits for it
             self.push(aid, SAID, {"message": one})
         return one["messageId"]

@@ -5,6 +5,8 @@ those come from a contributor's notes about recordings of his own play, and have
 
 Saved in the folder social next to the characters, a file for each save and with its name: {"friends": {aid: {aid: {"ts", "note", "group"}}}, "blocked": {aid: [aid]}, "invitations": {id: …},
 "groups": {aid: {id: name}}, "cards": {aid: the last name card}}."""
+import contextlib
+import copy
 import json
 import os
 import secrets
@@ -54,22 +56,30 @@ class Store:
         return self.data.setdefault(name, {})
 
     def save(self):
-        """A disk that is full must not keep anybody from coming or going: it is tried again the next time, with everything."""
+        """OSError if it cannot be written."""
         self.get("friends")
-        error = None
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        with open(self.path + ".tmp", "w", encoding="utf-8", newline="\n") as f:
+            json.dump(self.data, f, indent=1)
+        for left in reversed(range(20)):
+            try:
+                return os.replace(self.path + ".tmp", self.path)
+            except PermissionError:  # as in GateDb.write
+                if not left:
+                    raise
+                time.sleep(0.02)
+
+    @contextlib.contextmanager
+    def change(self, *names):
+        """What happens to these tables in here is saved at the end, or has not happened: nobody may be told of something that is gone after
+        a restart. So whatever is pushed comes after it."""
+        before = {name: copy.deepcopy(self.get(name)) for name in names}
         try:
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            with open(self.path + ".tmp", "w", encoding="utf-8", newline="\n") as f:
-                json.dump(self.data, f, indent=1)
-            for _ in range(20):
-                try:
-                    return os.replace(self.path + ".tmp", self.path)
-                except PermissionError as again:  # as in GateDb.write
-                    error = again
-                    time.sleep(0.02)
-        except OSError as other:
-            error = other
-        gate.LOGF(f"friends: {self.path} was not saved: {error!r}")
+            yield
+            self.save()
+        except BaseException:
+            self.data.update(before)
+            raise
 
 
 STORE = Store()
@@ -152,12 +162,12 @@ class Friends:
         elif command == STATUS:
             return {"status": wish.get("status")}
         elif command == NOTE and target in of(self.aid):
-            of(self.aid)[target]["note"] = text(wish.get("note"))
-            STORE.save()
+            with STORE.change("friends"):
+                of(self.aid)[target]["note"] = text(wish.get("note"))
         elif command == SET_GROUP and target in of(self.aid):
             group = str(wish.get("groupId") or "")
-            of(self.aid)[target]["group"] = group if group in STORE.get("groups").get(self.aid, {}) else ""
-            STORE.save()
+            with STORE.change("friends"):
+                of(self.aid)[target]["group"] = group if group in STORE.get("groups").get(self.aid, {}) else ""
         elif command in (NEW_GROUP, RENAME, DROP_GROUP, GROUPS):
             return self.group(command, str(wish.get("groupId") or ""), text(wish.get("name")))
         elif command == CONFIG:
@@ -179,8 +189,8 @@ class Friends:
             return one  # it goes nowhere, and he is not told why
         if len(pending(toAid=target)) >= MOST["InvitationReceived"]:
             raise Refused(TOO_MANY)
-        STORE.get("invitations")[one["id"]] = one
-        STORE.save()
+        with STORE.change("invitations"):
+            STORE.get("invitations")[one["id"]] = one
         for command in INVITED:
             self.push(target, command, {"invitation": one})
         return one
@@ -192,32 +202,38 @@ class Friends:
         if not one:
             raise Refused(GONE)
         other = one["fromAid"]
-        if accept:
-            if max(len(of(self.aid)), len(of(other))) >= MOST["Friends"]:
-                raise Refused(FULL)
-            for a, b in (self.aid, other), (other, self.aid):
+        if accept and max(len(of(self.aid)), len(of(other))) >= MOST["Friends"]:
+            raise Refused(FULL)
+        with STORE.change("friends", "invitations"):
+            for a, b in ((self.aid, other), (other, self.aid)) if accept else ():
                 STORE.get("friends").setdefault(a, {})[b] = {"ts": int(time.time()), "note": "", "group": ""}
-        forget(self.aid, other)
-        STORE.save()
+            forget(self.aid, other)
         if accept:
             self.push(other, ADDED, {"user": self.user(self.aid, other)})
             self.push(self.aid, ADDED, {"user": self.user(other)})
         return {**one, "status": ACCEPTED if accept else REJECTED}
 
-    def part_with(self, target):
-        if target in of(self.aid):
-            del of(self.aid)[target]
+    def part_with(self, target, blocked=False):
+        """No longer friends; `blocked`: and nothing from him any more."""
+        were = target in of(self.aid)
+        if not were and not blocked:
+            return
+        with STORE.change("friends", "invitations", "blocked"):
+            of(self.aid).pop(target, None)
             of(target).pop(self.aid, None)
-            STORE.save()
+            if blocked:
+                STORE.get("blocked").setdefault(self.aid, []).append(target)
+                forget(self.aid, target)
+        if were:
             self.push(target, DELETED, {"user": self.user(self.aid, target)})
             self.push(self.aid, DELETED, {"user": self.user(target)})
 
     def block(self, target, on):
-        rows = STORE.get("blocked").setdefault(self.aid, [])
+        rows = STORE.get("blocked").get(self.aid, [])
         if not on:
             if target in rows:
-                rows.remove(target)
-                STORE.save()
+                with STORE.change("blocked"):
+                    STORE.get("blocked")[self.aid].remove(target)
             return
         if target == self.aid or not self.social.exists(target):
             raise Refused(GONE)
@@ -225,13 +241,10 @@ class Friends:
             return
         if len(rows) >= MOST["BlackList"]:
             raise Refused(FULL)
-        rows.append(target)
-        forget(self.aid, target)
-        STORE.save()
-        self.part_with(target)
+        self.part_with(target, blocked=True)
 
     def group(self, command, name, title):
-        mine = STORE.get("groups").setdefault(self.aid, {})
+        mine = STORE.get("groups").get(self.aid, {})
         if command == GROUPS:
             return {"groups": [{"id": one, "name": called} for one, called in mine.items()]}
         if command == NEW_GROUP:
@@ -240,12 +253,12 @@ class Friends:
             name = secrets.token_hex(4)
         elif name not in mine:
             return {}
-        if command == DROP_GROUP:
+        with STORE.change("groups", "friends"):
+            mine = STORE.get("groups").setdefault(self.aid, {})
+            if command != DROP_GROUP:
+                mine[name] = title
+                return {"group": {"id": name, "name": title}}
             del mine[name]
             for one in of(self.aid).values():
                 one["group"] = "" if one["group"] == name else one["group"]
-            STORE.save()
-            return {}
-        mine[name] = title
-        STORE.save()
-        return {"group": {"id": name, "name": title}}
+        return {}
