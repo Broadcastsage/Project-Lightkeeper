@@ -21,6 +21,8 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   code    a passcode that he is to enter (Script.enter, codes.py)
   unmarked  the objective has no mark in the world
   sets    things of the level script that are there from here on, or change: (key, Status_state, None, GONE or properties) of each (Script.sets)
+  bursts  what one sees when something is broken: {its key: (key of an effect,)}, or (key of a warning, key of the hot ground that is there
+          then). It stays hot, and hurts (Script.bursts)
   message what appears for some seconds at the top of the screen (MessageData key)
   zone    a place that he is to capture: (key of the script, seconds that he has to stand in it) (Script.capture)
   slag    words in the names of the enemies that leave slag, which he can throw at what is to be broken (orbs.Slag)
@@ -61,6 +63,7 @@ ARMS = {"Vandal_Cannon": ("10004", "raid1huojiantong(kezhudongtuichu)", 1014, {"
 SPIN = [0.0, 0.0, 45.0]  # degrees a second: the beams in the tunnel of the Nexus, as in the video
 GONE = -1  # for the key `sets`: it is not there any more
 VOLTAGE, EVERY = 150.0, 0.5  # what a high-voltage line costs him, how often (seconds); ours, like the lid of The Pit
+HOT, WARNING, WIDE = 110.0, 1.5, 10.0  # what hot ground costs him every time (100 to 130 in the video), seconds until then, metres
 LONG = 240  # seconds, then he goes on although some of it is still there
 SHOW = 2  # UConst.SceneLevelShowType
 FLAGS = ("playSoundEffect", "is3DSoundEffect", "forceNotHLOD", "customSoundEffectType", "delayHide", "onlyPhysic", "selfIsTransitionLevel",
@@ -126,6 +129,15 @@ class Script:
         """For the key `sets`. states: {name: Status_state, None if it has none, GONE, or a dict with other properties}."""
         return [(self.keys[name], state) for name, state in states.items()]
 
+    def about(self, words, name, near):
+        """For `sets`, too: all effects near a place whose names begin so. Many have the same name."""
+        return [(key, None) for key, thing in self.things.items() if thing["Type"] == "SceneEffect" and
+                (thing["Edit"].get("editName") or "").startswith(words) and math.dist(missions.place(thing), self.spot(name)) < near]
+
+    def bursts(self, **names):
+        """For the key `bursts`. names: {thing: (effect,) or (warning, hot ground)}."""
+        return {self.keys[name]: tuple(self.keys[one] for one in shows) for name, shows in names.items()}
+
     def pick(self, text, name, since, **more):
         """He is to take the Access Key."""
         return {**self.stay(text, name, LONG), "key": self.keys[name], "back": self.back(since), **more}
@@ -156,6 +168,7 @@ class Acts:
         self.zone = None  # what he captures (contracts.Point)
         self.slag = []  # what lies there or flies (orbs.Slag)
         self.keyed = False  # he has the Access Key
+        self.hot, self.breaks = [], {}  # places that are hot; what is to be shot -> its key
         self.shock = 0.0  # when high voltage hurts him again
         self.data = None  # the entity that says which parts of the map are there
 
@@ -371,6 +384,24 @@ class Acts:
             self.shock = now + EVERY
             self.session.combat.wound(None, VOLTAGE, None)
 
+    def heat(self, warning, shows):
+        """The ground gets hot there."""
+        if self.session.acts is self:
+            self.set(warning, GONE)
+            self.set(shows, None)
+            self.hot.append(missions.place(missions.script(self.session.dungeon)[shows]))
+            if len(self.hot) == 1:
+                self.scorch()
+
+    def scorch(self):
+        """It hurts him as long as he stands on it."""
+        session = self.session
+        if session.acts is self and time.monotonic() - session.last_seen < 60:
+            x, y, z = session.position
+            if any(math.hypot(x - at[0], z - at[2]) < WIDE and abs(y - at[1]) < DEEP / 5 for at in self.hot):
+                session.combat.wound(None, HOT, None)
+            asyncio.get_running_loop().call_later(EVERY, self.scorch)
+
     def leave(self, monster, arm):
         """Where an enemy with such a weapon has died it lies, if the level script has any. arm: its name in ARMS."""
         session = self.session
@@ -466,6 +497,7 @@ class Acts:
                                                 "maxhp": health, "hp": health, "camp": 3}, spot)
             self.things[eid] = health
             self.spots[eid] = spot
+            self.breaks[eid] = key
             if cls == PILLAR:
                 session.later(3.0, session.step, lambda eid=eid: eid in self.things and session.set_props(eid, {"Status_state": THERE}))
 
@@ -485,6 +517,11 @@ class Acts:
             del self.things[thing]
             self.spots.pop(thing, None)
             session.set_props(thing, {"hp": 0.0, "Status_state": BROKEN})
+            shows = self.step.get("bursts", {}).get(self.breaks.pop(thing, None))
+            if shows:
+                self.set(shows[0], None)
+                if len(shows) > 1:
+                    asyncio.get_running_loop().call_later(WARNING, self.heat, *shows)
             if self.step["look"] != TOWER:  # that one stands there broken
                 asyncio.get_running_loop().call_later(3, session.remove_entity, thing)
             if not self.things:
