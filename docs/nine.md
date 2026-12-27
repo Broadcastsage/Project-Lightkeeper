@@ -119,7 +119,9 @@ The others can be chosen but do nothing: `tp065` `tp206` `tp456` `tp465` (abilit
   room without a pool (-1: the third, the sixth and the ninth) two of his own, one step better. That the two are drawn at random is ours. In the
   recording the first perk is chosen too, from a window with only one, and the journey goes on behind the window; here he has it from the start, and
   leaves when he has chosen.
-- Chaos and the Expanse: three perks are offered, as the weights of the pool say, and none that cannot get any better. REFRESH is not there: we do not know how often.
+- Chaos and the Expanse: three perks are offered, as the weights of the pool say, and none that cannot get any better.
+- REFRESH (`DungeonCrawl.RollPerk`) draws again from the same perks, those that were not offered before first. The time to choose goes on, and
+  `curPerkRollCnt` counts it. That it works once for each window is ours; if nothing else can be offered, it costs nothing.
 - What he has captured does not get less when he leaves the place.
 - Of a wave with more than 14 enemies the others come when the first ones are dead. The waves in the room of a boss are his help.
 - When the time is up he dies, and the countdowns begin again when he is back; the room stays as it is.

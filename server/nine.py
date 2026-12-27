@@ -43,6 +43,7 @@ DOORS = {"ExitDungeonEntity": 137, "DCChaosAgainEntity": 108}  # what they are u
 LIT = 2 << 16  # Status_state: the effect in the second one is on
 BOSS_ODDS = 0.5, 0.25, 0.5  # ConstData.DC_CHAOS_BOSS_*: at first, so much more each time that he is not there, so much less when he was
 CHOICES, BETTER = 3, 2  # perks to choose from: new ones, or after the rooms without a pool (-1) better forms of his own; both recorded
+REFRESHES = 1  # per window, pending client verification
 TIME, RAGE = 1, 2  # taskArgs (UConst.DCTaskArgs): seconds until the enemies are enraged, and from then on until he dies
 FURY = 2.0  # so much harder they hit then. The client says it: "boosting combatant damage by 100%"
 CROWD = 14  # enemies at a time. Of a greater wave the others come when these are dead; that is ours
@@ -434,12 +435,13 @@ class Nine:
             self.session.entity_call("Dungeon.Failed", self.session.strikes.result(self.total, False), eid=self.session.avatar_id)
 
     # ---- the perks ----
-    def offers(self):
-        """Three new ones of the perks of this level. After a room without a pool of its own: two of his, one step better."""
+    def offers(self, previous=()):
+        """Three new ones of the perks of this level. After a room without a pool of its own: two of his, one step better.
+        previous: those that he does not want, which only come again if there are not enough others."""
         found, levels = {}, tower(self.tower).get("perkpool") or [[]]
         if mode(self.tower) == ORDER and not self.halt and levels[self.level - 1:self.level] == [[-1]]:
             better = {root: form for root, own in self.perks.items() if (form := grown(root, own))}
-            return {root: better[root] for root in random.sample(sorted(better), min(BETTER, len(better)))}
+            return {root: better[root] for root in sorted(better, key=lambda root: (root not in previous, random.random()))[-BETTER:]}
         for pool in [] if self.halt or self.again else levels[:1] if chaos(self.tower) else levels[self.level - 1:self.level]:
             for one in pool:
                 for root, row in combat.table("DungeonCrawlPerkData").get(str(one), {}).items():
@@ -447,19 +449,34 @@ class Nine:
                         continue
                     if form := grown(root, self.perks.get(root)):
                         found[root] = form, row["weight"]
-        roots = sorted(found, key=lambda root: random.random() ** (1 / max(1, found[root][1])))[-CHOICES:]
+        # Prefer new options. A small pool can reuse old ones to fill the remaining slots.
+        def priority(root):
+            return root not in previous, random.random() ** (1 / max(1, found[root][1]))
+        roots = sorted(found, key=priority)[-CHOICES:]
         return {root: found[root][0] for root in roots}
 
     def choose(self):
         """He flies through the portal. The window with the perks opens, if there are any after this room."""
         if self.tower is None or self.choice or self.wait or self.level > len(self.rooms):
             return
+        self.rolls = 0
         self.choice = self.offers()
         if self.choice:
             self.tell(teleportState=CHOOSING, chosePerks=self.choice, curPerkRollCnt=0)
             self.tell(perkChoseTime=time.time())
         else:
             self.move()
+
+    def refresh(self):
+        """Replace the current offer without restarting the selection timer."""
+        if not self.choice or self.rolls >= REFRESHES:
+            return
+        choices = self.offers(self.choice)
+        if not choices or choices == self.choice:
+            return
+        self.choice = choices
+        self.rolls += 1
+        self.tell(chosePerks=choices, curPerkRollCnt=self.rolls)
 
     def select(self, root):
         if root in self.choice:
@@ -607,6 +624,9 @@ class Handlers:
 
     def cs_DungeonCrawl__EnterPortal(self, eid, portal, *rest):
         self.nine.choose()
+
+    def cs_DungeonCrawl__RollPerk(self, eid, *rest):
+        self.nine.refresh()
 
     def cs_DungeonCrawl__SelectPerk(self, eid, root, *rest):
         self.nine.select(root)
