@@ -604,11 +604,12 @@ class Prologue:
             prefab = self.shields.kind(prefab)
             at = tuple(a + b for a, b in zip(place, shift))
             way = (above, above, SKIFF_DROPS) if above else LEAPS.get(place) if self.beginner else None
-            arrival = way and leap(at, *way)
+            arrival, looks = way and leap(at, *way), {}
             if prefab == WALKER and self.beginner:
                 arrival = {enemies.BORN_TYPE: walker.BY_SHIP, enemies.BORN_FROM: list(at), enemies.BORN_TO: list(at)}, walker.ARRIVES
+                looks = {"focusDir": math.radians(yaw)}  # the skiff flies where it looks: without this it turns to 0 meanwhile
             health = hp or [combat.health(prefab, self.combat.scene, self.combat.level) * self.cordon.harder()[0]]
-            come.append(self.enemies.add(prefab, at, yaw, *health, door=door(place), arrival=arrival))
+            come.append(self.enemies.add(prefab, at, yaw, *health, door=door(place), arrival=arrival, **looks))
         return come
 
     def nearer(self, place):

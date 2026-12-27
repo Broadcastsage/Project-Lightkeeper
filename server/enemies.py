@@ -338,6 +338,8 @@ class Enemies:
         if enemy := self.find(eid):
             enemy.wait = time.monotonic() + random.uniform(2, 8)
             if enemy.arrival:
+                if self.loads(enemy):  # the skiff takes its direction as soon as the models are there
+                    self.session.entity_call("ServerDirctionModify", enemy.yaw, eid=enemy.eid)
                 enemy.arrives = time.monotonic() + self.loads(enemy) + enemy.arrival[1]
                 if enemy.walker:
                     enemy.walker.show_bar(walker.NO_BAR)

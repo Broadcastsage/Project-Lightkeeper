@@ -176,6 +176,9 @@ A skiff brings the Walker and lets it fall. The client does all of that (`BornSt
 It begins when both models are loaded, and leaves out what `enterTimeStamp` says has already passed: after 4.5 s there is no skiff at
 all, which a slow disk is enough for. So the time we send is 10 s ahead (`LOADS`), which the client takes for "now". It asks for the state
 of the skiff, a thing of its own that the server does not know (`State.GetStateDataFromClient`): the 6 seconds count from there.
+The skiff takes the direction that the Walker has at that moment (`bornShip.yaw`) and comes from 53 m behind it. The level script says
+140.1 degrees: straight from the front, over the stairs, as in the recording (11:15). Until it sees somebody an enemy looks to `focusDir`
+(`faceType` 0), and that is 0 if nobody says it: so we send the same direction there, and once more with its state (`ServerDirctionModify`).
 Its health is at the top of the screen, not above it: `SetMonsterHpUI` (`MonsterHpUIEnum`, 0 for a boss, [1] for one line, [entities]) to the player.
 
 `server/walker.py` has what only this enemy does:
