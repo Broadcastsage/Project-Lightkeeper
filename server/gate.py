@@ -977,12 +977,22 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.entity_call("State.SyncStateData", who, {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {},
                                                           "suspendStateKeys": [], "suspendStateParams": {}}, eid=self.avatar_id)
         elif who.encode() in self.monsters or who.encode() in self.parts or who.encode() in self.ships:
-            self.monster_state(eid, who.encode())
-            self.enemies.ready(who.encode())
+            if not self.enemies.waits(who.encode()):
+                self.monster_state(eid, who.encode())
+                self.enemies.ready(who.encode())
         elif who.encode() in self.people:
             state = "BattleState" if who.encode() in self.free else "Interact"
             self.entity_call("State.SyncStateData", eid.decode(), {"activeStateKeys": ["LowerIdle", state], "activeStateParams": {},
                                                                   "suspendStateKeys": [], "suspendStateParams": {}}, eid=who.encode())
+        elif who.encode() not in self.guids:
+            self.enemies.ship_comes()
+
+    def cs_SyncEntityLocationInfo(self, eid, *rest):
+        """The model of a character is there (Npc.OnSkeletonLoaded), or all of an enemy with turrets (CompositeMonster.LoadFinsh)."""
+        if eid == self.zev.eid:
+            self.zev.shine()
+        else:
+            self.enemies.heads(eid)
 
     def cs_Perception__UpdateCandidateDataPacked(self, eid, who, flags):
         """What an enemy sees, whenever it changes (NonPlayerPerceptionComponent)."""
