@@ -137,6 +137,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
   - `VK_KHR_android_surface` becomes `vkCreateWin32SurfaceKHR` on our HWND. Extensions and layers that do not exist on Windows are filtered out.
   - The system's implicit layers are disabled inside the process; `--vk-layers` keeps them.
   - Swapchain: identity transform, opaque alpha, and `TRANSFER_SRC` added so frames can be captured.
+  - Every render pass is preceded by a full memory barrier (`pass_barrier`). The engine leaves out barriers between passes, and on an RTX 5070 a pass read what an earlier one was still writing: dark 64x64 squares blinked for one frame at a time, in about 30 % of the frames in Jiangshi. With the barrier: none in 1357 frames. Waiting for the queue after every submit does not help, so the missing order is inside a submit.
 - **The silent crash (0xC0000005 with no VEH)**: the engine reserves stack frames larger than 256 KB without stack probes. On Linux the whole stack is mapped; on Windows it only grows page by page through the guard page. The write landed beyond the guard and the kernel could not deliver the exception.
   - Fix: thread stacks (4 MB minimum) and the main thread's stack (16 MB) are **fully committed** when created.
   - Diagnosed with `--debug`, a small built-in debugger (`debugger.c`) that relaunches the loader as a debuggee and logs first-chance exceptions with registers and stack (`runtime/debugger.log`).

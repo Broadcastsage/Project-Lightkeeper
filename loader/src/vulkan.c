@@ -571,6 +571,33 @@ static SYSV VkResult vk_CreateComputePipelines(VkDevice d, VkPipelineCache cache
     return r;
 }
 
+// The engine leaves out barriers between passes that a desktop GPU needs: passes overlap, and a pass can
+// read what an earlier one is still writing. On an RTX 5070 that showed as dark 64x64 squares blinking for
+// one frame at a time (about 30 % of the frames in Jiangshi). So everything before a render pass is
+// finished and visible before the pass starts.
+static void pass_barrier(VkCommandBuffer cb) {
+    static PFN_vkCmdPipelineBarrier real;
+    if (!real) real = (PFN_vkCmdPipelineBarrier)p_gdpa(g_dev, "vkCmdPipelineBarrier");
+    VkMemoryBarrier b = { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+    b.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+    b.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+    real(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &b, 0, NULL, 0, NULL);
+}
+static SYSV void vk_CmdBeginRenderPass(VkCommandBuffer cb, const VkRenderPassBeginInfo *bi, VkSubpassContents c) {
+    static PFN_vkCmdBeginRenderPass real;
+    if (!real) real = (PFN_vkCmdBeginRenderPass)p_gdpa(g_dev, "vkCmdBeginRenderPass");
+    pass_barrier(cb);
+    real(cb, bi, c);
+}
+// Under both names: a device may have only that of the extension, or only that of Vulkan 1.2.
+static SYSV void vk_CmdBeginRenderPass2(VkCommandBuffer cb, const VkRenderPassBeginInfo *bi, const VkSubpassBeginInfo *c) {
+    static PFN_vkCmdBeginRenderPass2 real;
+    if (!real) real = (PFN_vkCmdBeginRenderPass2)p_gdpa(g_dev, "vkCmdBeginRenderPass2KHR");
+    if (!real) real = (PFN_vkCmdBeginRenderPass2)p_gdpa(g_dev, "vkCmdBeginRenderPass2");
+    pass_barrier(cb);
+    real(cb, bi, c);
+}
+
 static SYSV PFN_vkVoidFunction vk_GetInstanceProcAddr(VkInstance inst, const char *name);
 static SYSV PFN_vkVoidFunction vk_GetDeviceProcAddr(VkDevice dev, const char *name);
 
@@ -593,6 +620,9 @@ static const struct { const char *name; void *fn; } g_custom[] = {
     { "vkQueuePresentKHR", (void *)vk_QueuePresentKHR },
     { "vkCreateGraphicsPipelines", (void *)vk_CreateGraphicsPipelines },
     { "vkCreateComputePipelines", (void *)vk_CreateComputePipelines },
+    { "vkCmdBeginRenderPass", (void *)vk_CmdBeginRenderPass },
+    { "vkCmdBeginRenderPass2", (void *)vk_CmdBeginRenderPass2 },
+    { "vkCmdBeginRenderPass2KHR", (void *)vk_CmdBeginRenderPass2 },
 };
 static void *custom(const char *name) {
     for (size_t i = 0; i < sizeof g_custom / sizeof *g_custom; i++) if (!strcmp(g_custom[i].name, name)) return vk_follow_hook(name, vk_watch_hook(name, g_custom[i].fn), true);

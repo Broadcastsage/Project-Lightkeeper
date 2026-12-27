@@ -85,11 +85,13 @@ static void pass_of(VkExtent2D e) {
 }
 static SYSV void h_CmdBeginRenderPass(VkCommandBuffer cb, const VkRenderPassBeginInfo *bi, VkSubpassContents c) {
     pass_of(bi->renderArea.extent);
-    real_pass(cb, bi, c);
+    typedef SYSV void (*next_fn)(VkCommandBuffer, const VkRenderPassBeginInfo *, VkSubpassContents);
+    ((next_fn)real_pass)(cb, bi, c);  // the loader's own hook, System V
 }
 static SYSV void h_CmdBeginRenderPass2KHR(VkCommandBuffer cb, const VkRenderPassBeginInfo *bi, const VkSubpassBeginInfo *c) {
     pass_of(bi->renderArea.extent);
-    real_pass2(cb, bi, c);
+    typedef SYSV void (*next_fn)(VkCommandBuffer, const VkRenderPassBeginInfo *, const VkSubpassBeginInfo *);
+    ((next_fn)real_pass2)(cb, bi, c);
 }
 static SYSV void h_CmdBeginRenderingKHR(VkCommandBuffer cb, const VkRenderingInfo *ri) {
     pass_of(ri->renderArea.extent);
@@ -109,7 +111,7 @@ static SYSV VkResult h_CreateImage(VkDevice d, const VkImageCreateInfo *ci, cons
     return ((next_fn)real_image)(d, ci, a, out);
 }
 
-// The function that the game gets instead of fn. fn is the loader's own (System V) for images and pipelines, else the driver's.
+// The function that the game gets instead of fn. fn is the loader's own (System V) for images, pipelines and render passes, else the driver's.
 void *vk_watch_hook(const char *name, void *fn) {
     if (!g_perf || !fn) return fn;
 #define HOOK(n, var) if (!strcmp(name, "vk" #n)) { var = (void *)fn; return (void *)h_##n; }
