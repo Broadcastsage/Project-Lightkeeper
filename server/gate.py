@@ -366,6 +366,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.football = football.Football(self)
         self.haven = haven.Haven(self)
         self.others = others.Others(self)
+        self.over = False
         self.bounties = bounties.Bounties(self)
         self.fishing = fishing.Fishing(self)
         self.duels = duels.Duels(self)
@@ -401,6 +402,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     # ---- datagrams from the client ----
     def datagram(self, b):
+        if self.over:  # somebody else plays this character now
+            return None
         self.last_seen = time.monotonic()
         if len(b) == 30 and b[4:6] in HS_STEPS:
             return self.handshake(b)
@@ -631,6 +634,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def avatar_login(self, roleid):
         """Experimental: create the player's entity (PlayerAvatar). DRGATE_AVATAR=0 turns it off."""
+        self.take_over(str(roleid))
         if os.environ.get("DRGATE_AVATAR", "1") == "1":
             self.avatar = avatar = DB.avatars().get(str(roleid), {})
             step = avatar.get("login_step", LOGIN_STEP_DONE)
@@ -1341,12 +1345,20 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         DB.offer_character()
         self.entity_call("GameDBAvatarsRet", self.free_characters(), "local")
 
+    def take_over(self, roleid):
+        """Nobody plays a character twice: two sessions would write to the same save. Whoever comes last has it, so that one can also come
+        back after a crash. The other one is not answered any more, and its client says that the connection is lost."""
+        for one in list(self.proto.sessions.values()):
+            if one is not self and not one.over and str((getattr(one, "avatar", None) or {}).get("roleid")) == roleid:
+                one.log(f"character {roleid} is played on another connection now")
+                one.over = True
+
     def free_characters(self):
         """The characters that nobody plays right now, so that a second game window gets another one. All of them if none is free: after a
         crash, the old connection is still there for a while."""
         now = time.monotonic()
         taken = {str(one.avatar.get("roleid")) for one in self.proto.sessions.values()
-                 if one is not self and getattr(one, "avatar", None) and now - one.last_seen < others.SILENT}
+                 if one is not self and not one.over and getattr(one, "avatar", None) and now - one.last_seen < others.SILENT}
         return {roleid: one for roleid, one in DB.avatars().items() if roleid not in taken} or DB.avatars()
 
 
@@ -1767,6 +1779,8 @@ class GateUdp(asyncio.DatagramProtocol):
                 if t - s.last_seen > 120:
                     s.log("session idle for 120 s: dropped")
                     del self.sessions[key]
+                    continue
+                if s.over:
                     continue
                 if s.snd_buf:
                     s.flush()

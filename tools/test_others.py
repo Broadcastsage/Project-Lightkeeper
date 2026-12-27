@@ -207,6 +207,25 @@ now[0] += 20
 same("both have gone", [*new.free_characters()], ["1", "2"])
 gate.time = real
 
+# two windows with the same character
+first, second = player("1", (0.0, 0.0, 0.0)), player("1", (0.0, 0.0, 0.0))
+proto.sessions = {"first": first, "second": second, "2": b}
+alive(first, second, b)
+tick()
+same("before", first.avatar_id in b.others.shown, True)
+second.take_over("1")
+same("whoever comes last has it", (first.over, second.over, b.over), (True, False, False))
+seen_at, first.last_seen = first.last_seen, 1.0
+first.datagram(b"x" * 40)
+same("the other one is not heard any more", first.last_seen, 1.0)
+first.last_seen = now[0]
+second.avatar_id = b"S" * 16
+second.guids[second.avatar_id] = 9
+tick()
+same("nor seen", [*b.others.shown], [second.avatar_id])
+first.take_over("2")
+same("another character is nobody's business", second.over, False)
+
 # somebody who does not exist
 os.environ["DRGATE_GHOST"] = "1"
 proto.sessions = {"1": a}

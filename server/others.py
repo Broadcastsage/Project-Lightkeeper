@@ -111,7 +111,7 @@ class Others:
     def together(self, one, now=None):
         """Whether another player is here: still connected, on his feet, and in the same place."""
         me, now = self.session, time.monotonic() if now is None else now
-        return bool(one is not me and one in getattr(me.proto, "sessions", {}).values() and now - one.last_seen < SILENT and one.avatar_id and one.others.public
+        return bool(one is not me and not one.over and one in getattr(me.proto, "sessions", {}).values() and now - one.last_seen < SILENT and one.avatar_id and one.others.public
                     and one.arrived and me.arrived and one.avatar.get("roleid") != me.avatar.get("roleid") and chat.place(one) == chat.place(me))
 
     def moved(self, speed):
