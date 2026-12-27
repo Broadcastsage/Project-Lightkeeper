@@ -36,7 +36,16 @@ connection of the client it ends up at `server/drserver.py`, which knows the nam
 | 16 | 0, `cmd` 1 | Login → `{"client_info": …}`. If the accounts (1.4) stay empty, the client tries again every eleven seconds |
 | 20 | 2 | A web service through this connection: `service`, `uri`, `post_body` (base64) → `status_code`, `response_body` (base64) |
 
-Every other question gets `{}`. The client is content with that: no friends, no mail.
+| 16 | 0, `cmd` 19 | What time it is → `{"ts": seconds}` |
+| 16 | | A search for players (`name`, `cursor`, `limit`) → `{"users": [{"aid"}], "cursor"}`. We go by what it holds: there are two of them |
+
+Every other question gets `{}`. The client is content with that.
+
+An error is a number in the header (`errorcode`). What we say without being asked (a push) is a frame with command 0, `rpcid` `P1`, `P2` and so on, and
+in the header of the first one `metaData: {"first-push-packet": "1"}`.
+
+Online is who has a connection to this service. A connection belongs to the first player that it names. **Nobody checks that he is that player**: that
+has to come before the server lets in anybody from another computer.
 
 ## Name cards
 
@@ -87,6 +96,33 @@ Every character gets each letter once; an `id` that is new is a new letter. `ite
 How a letter shows its items before they are taken is not known: that part of the client was not in memory when its scripts were read. So say it in the
 text. If the button for taking them does not appear either, the items cannot be had yet.
 
+## Friends
+
+`server/friends.py`, tested by `tools/test_friends.py` with several players over loopback; **not tried in the game yet**. Saved in `runtime/social.json`.
+
+What the questions and answers hold is from the scripts of the client (`SocialAndFriendClient`, `FriendComponent`, of an older version than Season 7).
+Their numbers (`cmd`) are not in those; they are from a contributor's notes about recordings of his own play.
+
+| `cmd` | Question | Answer |
+|---|---|---|
+| 27 | Invite: `target`, `intimate_relationship`, `extra` | `invitation` |
+| 29 | Invitations: `cursor`, `limit`, `received` | `invitations` |
+| 31, 33 | Accept, decline: the whole `invitation`; `reason` | `invitation` |
+| 41 | Status: `status` | `status` |
+| 43 | Friends: `cursor`, `limit` | `friends`, `total` |
+| 47 | No longer friends: `target` | |
+| 49, 51 | Block, no longer block: `target` | |
+| 71 | Blocked players: `cursor`, `limit` | `blacklist`, `total` |
+| 55 | Note: `target`, `note` | |
+| 57, 91, 85, 59, 61 | Groups: new, rename, delete, list, put somebody in one | `group`; `groups` |
+| 227 | Settings: `keys` | `configs`: {name: {`v`: {any name: value}}} |
+
+Pushes: 26 a friend comes or goes, 35 and 38 an invitation, 46 a new friend, 53 one less; each with `user` or `invitation`. The notes do not say which of
+35 and 38 means that an invitation came and which that it was answered, so it is sent as both, and whoever invited only gets 46. **To look at first in the game.**
+
+Ours: only the player who was invited can answer; a blocked player is not told so, his invitation just does not arrive; the limits; an invitation is
+kept for seven days. A player who is not here has the name card that he had when he left.
+
 ## Rankings
 
 `xyq-rank`, and the second tab of the titles: `docs/rankings.md`.
@@ -100,8 +136,7 @@ text. If the button for taking them does not appear either, the items cannot be 
 ## Not there yet
 
 - Commendations, gold medals, matches of the Crucible.
-- Friends (`saf`), the timeline (Updates), the Mentor Handbook.
+- The chat (`igc`), the timeline (Updates), the Mentor Handbook. That somebody has blocked the player (`CmdOnUserBlocked`, its number is not known).
 - What `PersonalInterface.SetRoleExpression` chooses for the poses.
 - One or a few impressions that the client has not released make it report an error if somebody owns them. We only saw that by giving a test
   character every single one.
-- Name cards of players who are not online on this server.
