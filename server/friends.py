@@ -1,7 +1,7 @@
 """Friends, invitations, blocked players and who is online (part saf of the second service, docs/social.md).
 
-What the questions and answers hold was read from the client's scripts (SocialAndFriendClient, FriendComponent). Their numbers are not in them:
-those come from a contributor's notes about recordings of his own play, and have not been tried with our client.
+What the questions and answers hold was read from the client's scripts (SocialAndFriendClient, FriendComponent). Their numbers are from
+the running game (SocialFriendDataCmd): a push is the number there + 1.
 
 Saved in the folder social next to the characters, a file for each save and with its name: {"friends": {aid: {aid: {"ts", "note", "group"}}}, "blocked": {aid: [aid]}, "invitations": {id: …},
 "groups": {aid: {id: name}}, "cards": {aid: the last name card}}."""
@@ -16,8 +16,8 @@ import gate
 
 SEND, INVITATIONS, ACCEPT, REJECT, STATUS, LIST, DELETE, BLOCK, UNBLOCK, NOTE, NEW_GROUP, GROUPS, SET_GROUP, BLOCKED, DROP_GROUP, RENAME, CONFIG = (
     27, 29, 31, 33, 41, 43, 47, 49, 51, 55, 57, 59, 61, 71, 85, 91, 227)
-# What we say without being asked. The notes have both 35 and 38 for an invitation and do not say which is which: it is sent as both
-CHANGED, INVITED, ADDED, DELETED = 26, (35, 38), 46, 53
+# What we say without being asked
+CHANGED, INVITED, AGREED, DECLINED, ADDED, DELETED = 26, 36, 38, 40, 46, 54
 PENDING, ACCEPTED, REJECTED = 0, 1, 2  # Invitation.status
 FULL, TOO_MANY, GONE = 40114, 40111, 40115  # errors that FriendComponent has a text for (GONE: it says nothing when he declines)
 MOST = {"Friends": 200, "BlackList": 200, "InvitationReceived": 100, "Group": 20}  # ours, as in the notes
@@ -137,7 +137,7 @@ class Friends:
     def tell(self, online):
         """His friends see that he comes or goes."""
         for friend in of(self.aid):
-            self.push(friend, CHANGED, {"user": {**self.user(self.aid, friend), "is_online": online}})
+            self.push(friend, CHANGED, {"user": {**self.user(self.aid, friend), "is_online": online, "type": 0}})
 
     def answer(self, command, wish):
         wish = wish if isinstance(wish, dict) else {}
@@ -191,8 +191,7 @@ class Friends:
             raise Refused(TOO_MANY)
         with STORE.change("invitations"):
             STORE.get("invitations")[one["id"]] = one
-        for command in INVITED:
-            self.push(target, command, {"invitation": one})
+        self.push(target, INVITED, {"invitation": one})
         return one
 
     def decide(self, wanted, accept):
@@ -208,10 +207,12 @@ class Friends:
             for a, b in ((self.aid, other), (other, self.aid)) if accept else ():
                 STORE.get("friends").setdefault(a, {})[b] = {"ts": int(time.time()), "note": "", "group": ""}
             forget(self.aid, other)
+        one = {**one, "status": ACCEPTED if accept else REJECTED}
+        self.push(other, AGREED if accept else DECLINED, {"invitation": one})  # whoever invited is told first, as in the notes
         if accept:
-            self.push(other, ADDED, {"user": self.user(self.aid, other)})
-            self.push(self.aid, ADDED, {"user": self.user(other)})
-        return {**one, "status": ACCEPTED if accept else REJECTED}
+            self.push(other, ADDED, {"user": {**self.user(self.aid, other), "type": 0}})
+            self.push(self.aid, ADDED, {"user": {**self.user(other), "type": 0}})
+        return one
 
     def part_with(self, target, blocked=False):
         """No longer friends; `blocked`: and nothing from him any more."""

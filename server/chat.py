@@ -1,7 +1,7 @@
 """Messages between players: whispers, groups, the world and the place where one is (part igc of the second service, docs/social.md).
 
-As with the friends: what the questions and answers hold was read from the client's scripts (InGameChatClient, ChatComponent), their numbers come
-from a contributor's notes, and nothing was tried in the game yet.
+As with the friends: what the questions and answers hold was read from the client's scripts (InGameChatClient, ChatComponent), their numbers from
+the running game (InGameChatDataCmd; a push is the number there + 1). What the live server sent for a change of a channel is from a contributor's notes.
 
 Saved with the friends: "channels": {id: {"type", "name", "owner", "extra", "made", "members": {aid: {"joined", "read"}}, "messages": […]}}.
 Times are in milliseconds.
@@ -14,11 +14,11 @@ import time
 
 import friends
 
-ENSURE, CHANNELS, SAY, READ, INFO, UNREAD, LEAVE = 49, 53, 55, 57, 61, 139, 143
-COMMANDS = {ENSURE, CHANNELS, SAY, READ, INFO, UNREAD, LEAVE}
+ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META = 49, 53, 55, 57, 61, 115, 139, 143, 159, 215, 289, 291, 317
+COMMANDS = {ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META}
 SAID, NEWS, CHANGED = 132, 142, 146  # what we say without being asked: a message, the channels with new ones, a channel
-NEW = 1  # kind of CHANGED; the only one in the notes. The client knows others (somebody has left, a new name), whose numbers we do not have
-WHISPER, GROUP = 2, 3  # ChannelSummary.type. That 3 is a group is in ChatComponent
+LEFT, RENAMED, KICKED, NEW_META, JOINED, CREATED, DELETED, NEW_OWNER = 0, 1, 2, 3, 4, 6, 9, 11  # kinds of CHANGED (ChannelChangeType)
+WHISPER, SYSTEM, GROUP = 0, 2, 3  # ChannelSummary.type. That 3 is a group is in ChatComponent, the others are from the notes
 LETTERS = {WHISPER: "P", GROUP: "U"}  # that an id begins with: ChatComponent goes by it
 NOT_IN = 40032  # an error after which the client forgets a whisper and asks for a new one
 KEPT, MANY, LONG = 200, 100, 16000  # messages of a channel, players of a group, characters of a message with its extra; ours
@@ -94,8 +94,8 @@ class Chat:
 
     def summary(self, name, channel, aid):
         """A channel as a player sees it (ChannelSummary)."""
-        final = ((self.seen(channel) if aid == self.aid else seen(channel, aid)) or [{}])[-1]
-        return {"channelId": name, "type": channel["type"], "ownerAid": channel["owner"], "channelName": channel["name"], "extra": channel["extra"],
+        final = ((self.seen(channel) if aid == self.aid else seen(channel, aid) if aid else ()) or [{}])[-1]
+        return {"channelId": name, "type": SYSTEM if channel["type"] in (WORLD, PLACE) else channel["type"], "ownerAid": channel["owner"], "channelName": channel["name"], "extra": channel["extra"],
                 "members": {aid: {"joinTs": one["joined"]} for aid, one in channel["members"].items()}, "total": len(channel["members"]),
                 "lastMessageId": final.get("messageId", ""), "lastMessageTs": final.get("ts", 0), "lastMessage": final, "validTime": channel["made"]}
 
@@ -104,8 +104,8 @@ class Chat:
         if command == ENSURE:
             return {"channelInfo": self.row(*self.ensure(wish))}
         if command == CHANNELS:
-            kind = friends.number(wish.get("type"))
-            rows = [self.row(name, one) for name, one in table().items() if self.aid in one["members"] and kind in (0, one["type"])]
+            kind = wish.get("type")  # 0 is a whisper, none is all of them
+            rows = [self.row(name, one) for name, one in table().items() if self.aid in one["members"] and (kind is None or kind == one["type"])]
             some, end = friends.part(rows, wish), friends.number(wish.get("cursor")) + (friends.number(wish.get("limit")) or len(rows))
             return {"channelInfo": some, "count": len(rows), "nextCursor": end if end < len(rows) else -1}
         if command == UNREAD:
@@ -118,6 +118,8 @@ class Chat:
         channel = self.mine(name)
         if command == SAY:
             return {"done": True, "messageId": self.say(name, channel, wish)}
+        if command == MY_WORLD:
+            return {"channelId": name}
         if command == INFO:
             before, after, span = (friends.number(wish.get(key)) for key in ("beforeTime", "afterTime", "limitTime"))
             after = max(after, now() - span if span else 0)
@@ -131,14 +133,51 @@ class Chat:
                 me = table()[name]["members"][self.aid]
                 me["read"] = max(me["read"], min(friends.number(wish.get("ts")), last(channel)))
             return {"channelId": name}
-        if command == LEAVE and channel["type"] == GROUP:
-            with friends.STORE.change("channels"):
-                del channel["members"][self.aid]
-                if not channel["members"]:
-                    del table()[name]
-                elif channel["owner"] == self.aid:
-                    channel["owner"] = next(iter(channel["members"]))  # who has been there longest
+        if channel["type"] == GROUP:
+            self.manage(command, name, channel, wish)
+            if command == META:
+                return {"channelInfo": self.row(name, channel)}
         return {}
+
+    def manage(self, command, name, channel, wish):
+        """What changes a group. All but leaving is for its owner."""
+        if command != LEAVE and channel["owner"] != self.aid:
+            raise friends.Refused(NOT_IN)
+        before, everybody, owner, gone = self.summary(name, channel, self.aid), list(channel["members"]), channel["owner"], []
+        about = wish.get("channelInfo") if isinstance(wish.get("channelInfo"), dict) else {}
+        with friends.STORE.change("channels"):
+            if command == LEAVE:
+                gone = [self.aid]
+            elif command == KICK:
+                gone = [aid for aid in map(str, wish.get("targets") or ()) if aid in channel["members"] and aid != self.aid]
+            elif command == DELETE:
+                gone = everybody
+            elif command == OWNER:
+                if str(wish.get("toAid")) not in channel["members"]:
+                    raise friends.Refused(NOT_IN)
+                channel["owner"] = str(wish["toAid"])
+            elif command == RENAME:
+                channel["name"] = friends.text(wish.get("channelName"))
+            elif command == META and len(json.dumps(about.get("extra"))) <= LONG:
+                channel["extra"] = about.get("extra") or {}
+            for aid in gone:
+                channel["members"].pop(aid, None)
+            if not channel["members"]:
+                table().pop(name)
+            elif channel["owner"] in gone:
+                channel["owner"] = next(iter(channel["members"]))  # who has been there longest
+        kind = {LEAVE: LEFT, KICK: KICKED, DELETE: DELETED, RENAME: RENAMED, META: NEW_META}.get(command)
+        if kind is not None and (gone or command in (RENAME, META)):
+            self.changed(kind, everybody, name, channel, before, gone)
+        if channel["members"] and channel["owner"] != owner:
+            self.changed(NEW_OWNER, list(channel["members"]), name, channel, before)
+
+    def changed(self, kind, who, name, channel, before=None, members=()):
+        """Everybody gets the channel as it is now, without the last message if he cannot see it."""
+        for aid in who:
+            now_there = self.summary(name, channel, aid if aid in channel["members"] else None)
+            self.push(aid, CHANGED, {"aid": self.aid, "channelChangeType": kind, "channelSummary": now_there, "changeMembers": list(members),
+                                     **({"originalChannelSummary": {**before, "lastMessage": {}, "lastMessageId": ""}} if before else {})})
 
     def ensure(self, wish):
         """A new channel, the whisper that is there already, or more players for a group: (id, channel)."""
@@ -176,15 +215,13 @@ class Chat:
         fresh = [aid for aid in who if aid not in channel["members"]]
         if len(channel["members"]) + len(fresh) > MANY:
             raise friends.Refused(friends.FULL)
+        before = self.summary(name, channel, None) if channel["members"] else None
         if fresh:
             with friends.STORE.change("channels"):
                 table()[name] = channel
                 for aid in fresh:
                     channel["members"][aid] = {"joined": now(channel), "read": last(channel)}
-        if channel["type"] == GROUP:
-            for aid in fresh:
-                if aid != self.aid:
-                    self.push(aid, CHANGED, {"aid": aid, "channelChangeType": NEW, "channelSummary": self.summary(name, channel, aid), "changeMembers": fresh})
+            self.changed(JOINED if before else CREATED, list(channel["members"]), name, channel, before, fresh)
         return channel
 
     def say(self, name, channel, wish):

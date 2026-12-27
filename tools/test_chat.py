@@ -34,6 +34,9 @@ async def main():
     async def heard(who):
         return [(said["message"]["poster"], said["message"]["message"]) for command, said in await who.told() if command == chat.SAID]
 
+    async def changes(who):
+        return [(said["channelChangeType"], said["changeMembers"], [*said["channelSummary"]["members"]]) for command, said in await who.told() if command == chat.CHANGED]
+
     async def unread(who):
         await who.told()
         same("no channels in the answer itself", {*await who.ask(IGC, chat.UNREAD, {"ts": 0})}, {"fetchId", "ts"})
@@ -51,7 +54,10 @@ async def main():
         same(f"no whisper with {targets}", await a.ask(IGC, chat.ENSURE, {**wish, "targets": targets}), friends.GONE)
     extra = '{"ex": "abc"}'
     sent = await say(a, whisper, "hello", extra=extra)
-    got = [said["message"] for _, said in await b.told()]
+    (kind, new), *more = await b.told()
+    same("he learns of the channel", (kind, new["channelChangeType"], new["channelSummary"]["type"], [*new["channelSummary"]["members"]], "originalChannelSummary" in new),
+         (chat.CHANGED, chat.CREATED, 0, ["1", "2"], False))
+    got = [said["message"] for _, said in more]
     same("it arrives", [(one["messageId"], one["message"], one["poster"], one["channelId"], one["extra"]) for one in got],
          [(sent["messageId"], "hello", "1", whisper, extra)])
     same("the sender gets it too, for his client", await heard(a), [("1", "hello")])
@@ -89,19 +95,42 @@ async def main():
     group = (await a.ask(IGC, chat.ENSURE, {"targets": ["2"], "p2p": False, "channelName": "Raid", "extra": {"k": "v"}}))["channelInfo"]
     name = group["channelId"]
     same("a group", (name[0], group["channelName"], group["isOwner"], group["extra"]), ("U", "Raid", True, {"k": "v"}))
-    (command, said), = await b.told()
-    same("he is told", (command, said["aid"], said["channelSummary"]["channelId"], said["channelSummary"]["type"], [*said["channelSummary"]["members"]]),
-         (chat.CHANGED, "2", name, 3, ["1", "2"]))
+    same("he is told", [(said["channelChangeType"], said["channelSummary"]["channelId"], said["channelSummary"]["type"]) for _, said in await b.told()],
+         [(chat.CREATED, name, 3)])
     same("lists", [[one["channelId"] for one in (await who.ask(IGC, chat.CHANNELS, {"cursor": 0, "limit": 20, "aid": who.aid, "type": 3,
                     "no_get_all_type": True}))["channelInfo"]] for who in (a, b, c)], [[name], [name], []])
     found = await a.ask(IGC, chat.CHANNELS, {"cursor": 0, "limit": 1, "aid": "1"})
+    same("lists by kind", [len((await a.ask(IGC, chat.CHANNELS, wanted))["channelInfo"]) for wanted in ({"type": 0}, {"type": 3}, {}, {"type": 9})], [1, 1, 2, 0])
     same("lists in parts", (found["count"], len(found["channelInfo"]), found["nextCursor"]), (2, 1, 1))
     await say(a, name, "before")
     joined = await c.ask(IGC, chat.ENSURE, {"channelId": name, "targets": ["3"]})  # with the id from an invitation
     same("he comes in", joined["channelInfo"]["uids"], ["1", "2", "3"])
     await say(c, name, "hi")
     same("all hear it", [(await heard(who))[-1] for who in (a, b, c)], [("3", "hi")] * 3)
+    # only the owner changes it
+    for command, more in (chat.KICK, {"targets": ["2"]}), (chat.OWNER, {"toAid": "3"}), (chat.RENAME, {"channelName": "x"}), (chat.DELETE, {}), (chat.META, {"channelInfo": {"extra": {}}}):
+        same(f"not his to change: {command}", await c.ask(IGC, command, {"aid": "3", "channelId": name, **more}), chat.NOT_IN)
+        same(f"nor a whisper: {command}", (await a.ask(IGC, command, {"aid": "1", "channelId": whisper, **more}), len(chat.table()[whisper]["members"])), ({}, 2))
+    for who in a, b, c:
+        await who.told()
+    await a.ask(IGC, chat.RENAME, {"channelId": name, "channelName": "Strike"})
+    same("a new name", [(await who.told())[0][1]["channelSummary"]["channelName"] for who in (a, b, c)], ["Strike"] * 3)
+    same("more about it", (await a.ask(IGC, chat.META, {"channelId": name, "channelInfo": {"extra": {"z": 1}}}))["channelInfo"]["extra"], {"z": 1})
+    await a.told(), await b.told(), await c.told()
+    await a.ask(IGC, chat.KICK, {"aid": "1", "channelId": name, "targets": ["3", "1", "99"]})
+    same("all are told, he too", [await changes(who) for who in (a, b, c)], [[(chat.KICKED, ["3"], ["1", "2"])]] * 3)
+    same("he is out", await say(c, name, "x"), chat.NOT_IN)
+    await c.ask(IGC, chat.ENSURE, {"channelId": name, "targets": ["3"]})
+    same("he is back", [await changes(who) for who in (a, b, c)], [[(chat.JOINED, ["3"], ["1", "2", "3"])]] * 3)
+    same("no new owner from outside", await a.ask(IGC, chat.OWNER, {"channelId": name, "toAid": "99"}), chat.NOT_IN)
+    await a.ask(IGC, chat.OWNER, {"channelId": name, "toAid": "2"})
+    same("a new owner", ((await changes(b))[0][0], chat.table()[name]["owner"]), (chat.NEW_OWNER, "2"))
+    await b.ask(IGC, chat.OWNER, {"channelId": name, "toAid": "1"})
+    for who in a, b, c:
+        await who.told()
     await a.ask(IGC, chat.LEAVE, {"aid": "1", "channelId": name})
+    same("they see that he has left", [await changes(who) for who in (b, a)],
+         [[(chat.LEFT, ["1"], ["2", "3"]), (chat.NEW_OWNER, [], ["2", "3"])], [(chat.LEFT, ["1"], ["2", "3"])]])
     same("he has left", (await say(a, name, "x"), (await info(b, name))["channelInfo"]["ownerAid"]), (chat.NOT_IN, "2"))
     for who in b, c:
         await who.ask(IGC, chat.LEAVE, {"aid": who.aid, "channelId": name})
@@ -171,7 +200,7 @@ async def main():
     same("nobody else", (await say(c, here, "x"), await info(c, here)), (chat.NOT_IN, chat.NOT_IN))
     found = await info(b, here, limitTime=3600000)
     same("what was said there", ([one["message"] for one in found["messages"]], found["channelInfo"]["uids"], found["summary"]["type"]),
-         (["hello haven"], ["2", "1"], chat.PLACE))
+         (["hello haven"], ["2", "1"], chat.SYSTEM))
     same("read", await a.ask(IGC, chat.READ, {"channelId": here, "ts": 1}), {"channelId": here})
     session["2"].spaceno = 7
     same("he has gone", await say(b, here, "x"), chat.NOT_IN)
@@ -184,6 +213,7 @@ async def main():
     await say(a, chat.EVERYWHERE, "again")
     same("not from whom he has blocked", ([await heard(who) for who in (a, b, c)], await texts(b, chat.EVERYWHERE)),
          ([[("1", "again")], [], [("1", "again")]], []))
+    same("which world", await a.ask(IGC, chat.MY_WORLD, {"channelId": chat.EVERYWHERE}), {"channelId": chat.EVERYWHERE})
     same("they are not among his channels", [one["channelId"][0] for one in (await a.ask(IGC, chat.CHANNELS, {}))["channelInfo"] if one["channelId"][0] not in "PU"], [])
     same("nor saved", chat.EVERYWHERE in chat.table(), False)
     for name in chat.EVERYWHERE, here:

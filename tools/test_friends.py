@@ -32,9 +32,10 @@ async def main():
     one = (await a.saf(friends.SEND, target="2", intimate_relationship=0, extra={"name": "Ana"}))["invitation"]
     same("whom it is from", (one["fromAid"], one["toAid"], one["status"]), ("1", "2", friends.PENDING))
     got = await b.told()
-    same("he is told", [(command, said["invitation"]["id"]) for command, said in got], [(command, one["id"]) for command in friends.INVITED])
+    same("he is told", [(command, said["invitation"]["id"]) for command, said in got], [(friends.INVITED, one["id"])])
+    same("the numbers of the client", (friends.CHANGED, friends.INVITED, friends.AGREED, friends.DECLINED, friends.ADDED, friends.DELETED), (26, 36, 38, 40, 46, 54))
+    same("whoever invites is not told anything", await a.told(), [])
     same("the first push", (b.heads[0]["rpcid"], b.heads[0]["metaData"]), ("P1", {"first-push-packet": "1"}))
-    same("the second push", (b.heads[1]["rpcid"], b.heads[1]["metaData"]), ("P2", {}))
     same("only one at a time", (await a.saf(friends.SEND, target="2"))["invitation"]["id"], one["id"])
     same("he is told once", await b.told(), [])
     lists = [(await who.saf(friends.INVITATIONS, cursor=0, limit=50, received=got))["invitations"] for who, got in ((a, False), (a, True), (b, True))]
@@ -50,8 +51,15 @@ async def main():
     done_ = await b.saf(friends.ACCEPT, invitation={**one, "fromAid": "3", "toAid": "1"})
     same("accepted", (done_["invitation"]["status"], done_["invitation"]["fromAid"]), (friends.ACCEPTED, "1"))
     same("friends", [await who.friends() for who in (a, b, c)], [["2"], ["1"], []])
-    same("both are told", [[(cmd, said["user"]["aid"]) for cmd, said in await who.told()] for who in (a, b)],
-         [[(friends.ADDED, "2")], [(friends.ADDED, "1")]])
+    same("the second push", b.heads[1:] and (b.heads[1]["rpcid"], b.heads[1]["metaData"]), ("P2", {}))
+    (first, answer), (second, him) = await a.told()
+    same("whoever invited is told of the answer first", (first, answer["invitation"]["id"], answer["invitation"]["status"], second, him["user"]["aid"], him["user"]["type"]),
+         (friends.AGREED, one["id"], friends.ACCEPTED, friends.ADDED, "2", 0))
+    same("the other one gets a friend", [(cmd, said["user"]["aid"]) for cmd, said in await b.told()], [(friends.ADDED, "1")])
+    no = (await c.saf(friends.SEND, target="1"))["invitation"]
+    await a.told()
+    await a.saf(friends.REJECT, invitation=no, reason=0)
+    same("declined", ([(cmd, said["invitation"]["status"]) for cmd, said in await c.told()], await a.told()), ([(friends.DECLINED, friends.REJECTED)], []))
     same("only once", await b.saf(friends.ACCEPT, invitation=one), friends.GONE)
     same("he is one already", await a.saf(friends.SEND, target="2"), friends.GONE)
 

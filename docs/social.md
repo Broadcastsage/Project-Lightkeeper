@@ -104,7 +104,7 @@ text. If the button for taking them does not appear either, the items cannot be 
 (`runtime/social/gate_db.json`). The launcher does not know it: it stays when a save is renamed, copied or deleted there.
 
 What the questions and answers hold is from the scripts of the client (`SocialAndFriendClient`, `FriendComponent`, of an older version than Season 7).
-Their numbers (`cmd`) are not in those; they are from a contributor's notes about recordings of his own play.
+Their numbers (`cmd`) are from the running game, see below.
 
 | `cmd` | Question | Answer |
 |---|---|---|
@@ -120,16 +120,17 @@ Their numbers (`cmd`) are not in those; they are from a contributor's notes abou
 | 57, 91, 85, 59, 61 | Groups: new, rename, delete, list, put somebody in one | `group`; `groups` |
 | 227 | Settings: `keys` | `configs`: {name: {`v`: {any name: value}}} |
 
-Pushes: 26 a friend comes or goes, 35 and 38 an invitation, 46 a new friend, 53 one less; each with `user` or `invitation`. The notes do not say which of
-35 and 38 means that an invitation came and which that it was answered, so it is sent as both, and whoever invited only gets 46. **To look at first in the game.**
+Pushes: 26 a friend comes or goes, 36 an invitation has come, 38 it was accepted, 40 declined, 46 a new friend, 54 one less; each with `user` or
+`invitation`. A contributor's recordings show 38 (`status` 1) at whoever invited, and right after it 46. The client also has 222 and 224, somebody
+has blocked him or no longer does, and asks for a list of those (225): we do not tell him.
 
 Ours: only the player who was invited can answer; a blocked player is not told so, his invitation just does not arrive; the limits; an invitation is
 kept for seven days. A player who is not here has the name card that he had when he left.
 
 ## Chat
 
-`server/chat.py`, tested by `tools/test_chat.py`; **not tried in the game yet**. Whispers and groups, saved with the friends, the last 200 messages of
-each. Questions and answers are from the scripts (`InGameChatClient`, `ChatComponent`), the numbers from the same notes as those of the friends.
+`server/chat.py`, tested by `tools/test_chat.py`. Whispers and groups, saved with the friends, the last 200 messages of
+each. Questions and answers are from the scripts (`InGameChatClient`, `ChatComponent`), the numbers from the running game.
 
 | `cmd` | Question | Answer |
 |---|---|---|
@@ -140,23 +141,34 @@ each. Questions and answers are from the scripts (`InGameChatClient`, `ChatCompo
 | 61 | Messages: `channelId`, `beforeTime`, `afterTime`, `limitTime`, `limit` | `channelInfo`, `messages`, `summary` |
 | 139 | What is unread: `ts` | `fetchId`, `ts`; the channels come as push 142: `fetchId`, `infos`, `isLast` |
 | 143 | Leave: `channelId` | |
+| 115, 159, 289, 291, 317 | For the owner of a group: out with `targets`, a new `channelName`, a new owner `toAid`, delete it, `channelInfo.extra` | 317: `channelInfo` |
+| 215 | Which part of a world channel is his: `channelId` | `channelId` |
 
 Pushes: 132 a message (`message`; the sender gets his own as well, his client waits for it), 146 a channel (`aid`, `channelChangeType`,
 `channelSummary`, `changeMembers`). Times are in milliseconds.
 
 - The client goes by the first letter of a channel's id: `P` a whisper, `U` a group, `W` a world channel. In a summary, `type` 3 is a group.
 - Error 40032 makes it forget a whisper and ask for a new one: it is the answer about any channel that the player is not in.
-- We only know one `channelChangeType` (1). So a group shows that somebody has come, but not that he has left, until the client asks again.
+- `channelChangeType`: 0 left, 1 a new name, 2 sent away, 3 new `extra`, 4 joined, 5 members, 6 created, 7 and 10 voice, 8 voice state, 9 deleted,
+  11 a new owner, 12 a manager. In a summary, `type` 0 is a whisper, 2 a channel of the server, 3 a group, 7 voice, 8 for a while (from recordings).
 - Whoever knows the id of a group can come in, unless its owner has blocked him: the client sends it in invitations. He sees what is said from then on. What a blocked player writes in a whisper, only he sees.
 
 The world and the place where one is: the game server says which channel that is, as properties of the player (`ChatComponent.GetChannelID`):
 `Chat_officialChannels` = `{12: {"subUniChannelId": id}}` for the world, `Chat_sceneChannelId` for the place, at every arrival. A place of the
 open world, such as Haven, is one channel for all; a mission is the player's own. Only who is there can read or write, the last 200 messages are
-kept until the server stops, and nobody sees what a player he has blocked writes. The client also asks which part of the world channel is his
-(`CmdGetMyDivisionWorldChannel`): we do not know the number, and it goes on without the answer. `Chat.ReqOfficialChannelMemberUIds` to the game
+kept until the server stops, and nobody sees what a player he has blocked writes. `Chat.ReqOfficialChannelMemberUIds` to the game
 server gets `Chat.RespOfficialChannelMemberUIds(channel, uids)`.
 
 The channels of the fireteam and the clan are not there, nor is the voice chat.
+
+### Where the numbers are
+
+The classes `SocialFriendDataCmd` and `InGameChatDataCmd` (UniSDK, `DataCmd`) hold the numbers of all questions; the dump of the scripts does not have
+them, the running client does: they are entries (name, number) of a dict, next to each other. An answer is the question's number + 1, and a push the
+number of its `CmdOn…` + 1: `CmdOnRecvMessage` is 131, the message comes as 132.
+
+With Season 7 (2026-12-26), one client: the client asked for its friends, groups, the unread, the world and Haven, took all answers without an
+error, and stood in Haven. Not tried in the game yet: invitations and messages between two players.
 
 ## Rankings
 
