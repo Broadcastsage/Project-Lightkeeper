@@ -1,7 +1,9 @@
-"""The better reward that some activities have a few times a week, or a day (docs/strikes.md).
+"""What an activity gives: the better reward that some have a few times a week, or a day (docs/strikes.md), and what the player wishes for in
+Morgran's Prey (docs/prey.md).
 
 Tables of the client: ActivityTierData (highRewardId of a kind of activity), GameRewardControlData (how often, by reward level, and for how
-long), and GameplayRewardData (weekly: the reward, and how much of the number it takes). The rule is GameplayUtil._GetGameplayNormalRewardImp."""
+long), and GameplayRewardData (weekly: the reward, and how much of the number it takes). The rules are GameplayUtil._GetGameplayNormalRewardImp,
+and GetAzrimsPreyReward for the wishes."""
 import bounties
 import combat
 import gate
@@ -16,8 +18,14 @@ def control(gameplay):
     return combat.table("ActivityTierData").get(str(kind), {}).get("highRewardId")
 
 
+def playlist(gameplay):
+    """The activity that stands for any one of some, this one among them."""
+    return next((name for name, rule in combat.table("ActivityRuleData").items() if int(gameplay) in (rule.get("gamePlayList") or ())), str(gameplay))
+
+
 class Highs:
-    """That of a session's player. Saved in avatar["highs"]: {control: [how many he has had, in which week or day]}."""
+    """That of a session's player. Saved in avatar["highs"]: {control: [how many he has had, in which week or day]}, and avatar["wishes"]:
+    {playlist: wish}."""
     def __init__(self, session):
         self.session = session
 
@@ -43,15 +51,27 @@ class Highs:
             return ways["first_replace"], False
         if 0 < ways.get("weekly", {}).get("count", 0) <= self.left(control(gameplay)):
             return ways["weekly"], True
-        return ways.get("default", {}), False
+        wish = self.session.avatar.get("wishes", {}).get(playlist(gameplay), "choose1")
+        if 0 < ways.get("week_" + wish, {}).get("count", 0) <= self.left(control(gameplay)):
+            return ways["week_" + wish], True
+        return ways.get(wish) or ways.get("default", {}), False
+
+    def wish(self, gameplay, wish):
+        """What he wants from Morgran's Prey: choose1 to choose3. Without a wish the client does not let him in. gameplay: a playlist."""
+        if any(wish in combat.table("GameplayRewardData").get(str(one), {}).get("Normal", {}) for one in
+               combat.table("ActivityRuleData").get(str(gameplay), {}).get("gamePlayList") or ()):
+            self.session.avatar.setdefault("wishes", {})[str(gameplay)] = wish
+            gate.DB.save()
+            self.session.set_attr(self.session.avatar_id, ["Gameplay_mutatorWish", int(gameplay)], wish)
 
     def take(self, gameplay):
         """He has got a better one."""
         number = control(gameplay)
+        count = self.way(gameplay)[0]["count"]
         when = PERIODS[combat.table("GameRewardControlData")[str(number)]["period"]]()
         highs = self.session.avatar.setdefault("highs", {})
         had, before = highs.get(str(number), (0, 0))
-        highs[str(number)] = [had * (before == when) + combat.table("GameplayRewardData")[str(gameplay)]["Normal"]["weekly"]["count"], when]
+        highs[str(number)] = [had * (before == when) + count, when]
         gate.DB.save()
         self.tell()
         self.session.log(f"better reward of {gameplay}: {self.left(number)} left")

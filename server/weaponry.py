@@ -8,6 +8,7 @@ WeaponLevelData (how much a gear level takes, and what a weapon of it is worth),
 import collections
 import math
 
+import catalysts
 import combat
 import gate
 import relics
@@ -23,6 +24,7 @@ PRICE = 0.8  # WEAPON_INFUSION_GLIMMER_RATIO: Glimmer for each point
 # from farther away. (The last three as the texts have it: the client's names for the first and the last are the other way round)
 EVERY, BODY, PRECISE, EXPLOSION, LOW, HIGH, CLOSE, HALFWAY, FAR = 1410, 1428, 1427, 1409, 1439, 1440, 1433, 1443, 1434
 ELITE = 2  # MonsterPrefab.numericTier
+RACES = {"Fallen": 1113, "Cabal": 1111}  # and against these
 
 
 def quality(weapon):
@@ -178,14 +180,20 @@ class Weaponry:
         return {int(slot): self.mods[mod] for slot, mod in weapon.get("moduleDict", {}).items() if mod in self.mods}
 
     def power(self, weapon):
-        """What a weapon counts, with its mods."""
-        return relics.weapon_power(weapon) + sum(map(mod_power, self.fitted(weapon).values()))
+        """What a weapon counts, with its mods, its resonance and its catalyst."""
+        return (relics.weapon_power(weapon) + sum(map(mod_power, self.fitted(weapon).values()))
+                + self.session.resonance.power(weapon) + self.session.catalysts.power(weapon["weaponID"]))
 
     def extra(self, weapon, prefab_id, away, precise, explosion):
-        """How much more a hit of this weapon hurts, thanks to its mods. That the bonuses are added up is ours."""
-        more, rank = changes(self.fitted(weapon).values()), combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("numericTier", 1)
-        return sum(more[one] for one in (EVERY, EXPLOSION if explosion else PRECISE if precise else BODY, LOW if rank <= ELITE else HIGH,
-                                         CLOSE if away <= combat.NEAR else HALFWAY if away <= combat.FAR else FAR))
+        """How much more a hit of this weapon hurts, thanks to its mods, its resonance and its catalyst. That the bonuses are added up is ours."""
+        prefab = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {})
+        more, rank = changes(self.fitted(weapon).values()), prefab.get("numericTier", 1)
+        more.update(self.session.resonance.changes(weapon["weaponID"]))
+        facts = [name for name, true in ((catalysts.PRECISE, precise), (catalysts.BLAST, explosion), (catalysts.HIGH, rank > ELITE),
+                                         (catalysts.CLOSE, away <= combat.NEAR)) if true]
+        attributes = (EVERY, EXPLOSION if explosion else PRECISE if precise else BODY, LOW if rank <= ELITE else HIGH,
+                      CLOSE if away <= combat.NEAR else HALFWAY if away <= combat.FAR else FAR, RACES.get(prefab.get("Property", {}).get("race")))
+        return sum(more[one] for one in attributes) + self.session.catalysts.extra(weapon["weaponID"], *facts)
 
     def fits(self, weapon, slot, mod):
         """Whether the mod belongs into this slot of this kind of weapon."""

@@ -34,34 +34,55 @@ import math
 from compression import zstd
 
 import abilities
+import archive
 import artifacts
 import battlepass
 import bounties
+import bulwark
+import catalysts
 import characters
 import combat
 import commander
 import conditions
 import cordon
 import draws
+import duels
+import emanare
+import enchant
 import enemies
+import feats
 import fishing
 import football
 import handbook
 import haven
 import highs
+import legacy
+import leviathan
 import missions
 import nine
 import mpack
+import mutated
+import perks
 import platforms
+import playercard
+import prey
 import prologue
 import quests
 import races
 import relics
+import research
+import resonance
 import rewards
 import season
 import shops
+import social
+import shields
 import sparrow
 import strikes
+import synthesis
+import talents
+import traits
+import trove
 import weaponry
 
 LOGF = print  # replaced by drserver.log
@@ -273,7 +294,9 @@ def now_ms():
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
-                  sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers):
+                  sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
+                  archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
+                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -292,7 +315,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.rx = self.tx = None  # RC4 states once the session key is set
         self.zc = self.zd = None
         self.guids = {}  # entity id -> guid  # zstd streams once the channel is compressed
-        self.scripts, self.people = [], set()  # level scripts and characters of the place
+        self.scripts, self.people, self.free = [], set(), set()  # level scripts and characters of the place, and those of them that move
         self.arrived = False  # the player stands in the place (OnTeleportDone), no longer on the way
         self.settled = False  # and the loading screen is gone (OnTeleportDoneSec)
         self.filled = None  # the space that has its characters and enemies
@@ -313,16 +336,26 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.commander = commander.Commander(self)
         self.highs = highs.Highs(self)
         self.nine = nine.Nine(self)
+        self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
+        self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
+        self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
+        self.enchant, self.resonance = enchant.Enchant(self), resonance.Resonance(self)
+        self.catalysts, self.synthesis = catalysts.Catalysts(self), synthesis.Synthesis(self)
+        self.playercard = playercard.PlayerCard(self)
+        self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
+        self.shields, self.mutated = shields.Shields(self), mutated.Mutated(self)
         self.race = races.Race(self)
         self.football = football.Football(self)
         self.haven = haven.Haven(self)
         self.bounties = bounties.Bounties(self)
         self.fishing = fishing.Fishing(self)
+        self.duels = duels.Duels(self)
         self.sparrow = sparrow.Sparrow(self)
         self.platforms = platforms.Platforms(self)
         self.relics = relics.Relics(self)
-        self.artifacts = artifacts.Artifacts(self)
+        self.artifacts, self.feats, self.talents = artifacts.Artifacts(self), feats.Feats(self), talents.Talents(self)
+        self.traits = traits.Traits(self)
         self.weaponry = weaponry.Weaponry(self)
         self.conditions = conditions.Conditions(self)
         self.prologue_init()
@@ -600,6 +633,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                      # current season (issue #27): without it the player stays in the pre-season,
                      # whose title picture is missing; 6 = Season of Revival, 7 = Season of
                      # Afterglow, live since 2026-12-24
+                     "TowerDefense_scheAffixID": bulwark.schedule(),
                      "Season_seasonID": SEASON,
                      "Season_showedSeasonID": avatar.get("showedSeasonID", 0),
                      # and its battle pass, whose shop fails without it (BattlePassShopUI); the live server's number
@@ -632,10 +666,14 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             if not mission:
                 self.characters.ready(props)
                 props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
-                             **self.artifacts.login(), **self.sparrow.props(props), **races.EXPEDITION)
+                             **self.duels.props(), **self.mutated.login(),
+                             **self.artifacts.login(), **self.sparrow.props(props), **self.research.props(), **self.emanare.props(),
+                             **self.enchant.props(), **self.resonance.props(), **self.catalysts.props(), **self.synthesis.props())
                 props.update(self.season.props())  # after all that its quests can ask for
-                props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(),
-                              "Gameplay_highRewardDict": self.highs.all()})
+                props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
+                              **self.playercard.props(),
+                              "Gameplay_highRewardDict": self.highs.all(),
+                              "Gameplay_mutatorWish": {int(k): wish for k, wish in avatar.get("wishes", {}).items()}})
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),
@@ -648,6 +686,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props, eid)
             self.entity_call("ServerOpenTimestamp", OPENED, SERVER_ZONE, "", eid=eid)  # first: the client remembers what is open
             self.shops.open()
+            self.draws.open()
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
             if mission:
                 reached = avatar.get("prologue_step")
@@ -677,19 +716,28 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.position, self.in_space = tuple(position), {}  # the client only tells it when the player moves
         self.dungeon = (ex_data or {}).get("dungeon")
         self.begin_mission(self.dungeon)
+        self.perks.reset()
+        self.feats.reset()
+        self.traits.reset()
         self.enemies.leave()
         self.strikes.leave()
+        self.prey.leave()
+        self.legacy.leave()
+        self.bulwark.leave()
+        self.leviathan.leave()
+        self.trove.leave()
         self.race.leave()
         self.football.leave()
         self.haven.leave()
         self.fishing.leave()
+        self.duels.leave()
         self.sparrow.leave()
         self.platforms.leave()
         for uid in list(self.rewards.ground):
             self.rewards.remove(uid)
         if self.scripts:  # the client drops everything of the old place by itself
             self.set_props(self.avatar_id, {name: {} for name in PLACE_MAPS})
-            self.scripts, self.people = [], set()
+            self.scripts, self.people, self.free = [], set(), set()
         if out:
             # a player who goes to a match leaves first: the menus close, and the loading screen shows who comes (matchData). On the way
             # out of a race or the Legendary Campaign its display closes
@@ -708,6 +756,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.scripts = [s for key in ("commonSpaceEvents", "serverSpaceEvents", "serverSpaceTaskOppositePhaseEvents")
                         for s in place.get(key, [])] + dungeon.get("startEvent", [])
         shut = missions.shut(self.mission) if self.mission and self.mission not in prologue.MISSIONS else ()
+        if leviathan.raid(self.dungeon):  # its map is one of the open world, whose areas are in the way
+            self.scripts, shut = dungeon["startEvent"], leviathan.shut(self.dungeon)
         for name, table in PLACE_MAPS.items():
             entities = game_table(table) if table else {}
             self.set_map(self.avatar_id, name, {s: [key for key in entities[s] if key not in shut] if table else 1
@@ -752,6 +802,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             rotation=[0.0, yaw, 0.0], showWeapon=False, Interact_cfgs=[interact_cfg(*c) for c in choices],
             **npc_moves(None if quest else npc["prefabID"], prefab["Conf"]["loopAnim"])), (x, y, z))
         self.people.add(eid)
+        self.duels.meet(eid, npc, prefab)
         if not quest:
             self.quests.standing[eid] = f"{npc['etsName']}_{npc['entityKey']}"
         return eid
@@ -811,6 +862,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.haven.arrive()
         self.fishing.arrive()
         self.conditions.arrive()
+        self.rewards.arrive()
+        self.playercard.arrive()
         self.quests.arrive()
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):
@@ -875,7 +928,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 self.entity_call("OpenUIFromEts", "CreateRoleFastUI", 0, {}, eid=self.avatar_id)
         elif self.equipped and not game_table("SpaceData").get(str(self.spaceno), {}).get("NonCombatArea"):
             self.arm()
-            self.draw(self.slot if self.slot in self.equipped else next(iter(self.equipped)))
+            if strikes.HAND not in self.ammo:  # a weapon that he has found stays in his hands
+                self.draw(self.slot if self.slot in self.equipped else next(iter(self.equipped)))
             if self.story and self.step < 0:
                 self.next_step()
         elif not self.beginner:  # nobody has a weapon in his hands in Haven; in the mission, back at a checkpoint, he keeps them
@@ -885,6 +939,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.entity_call(name, *args, eid=self.avatar_id)
 
     def cs_SuperAbility__OnExitTransform(self, eid, *rest):
+        self.trove.surprises.put_down()
         self.abilities.leave()
 
     def cs_Role__SwitchRole(self, eid, role, *rest):
@@ -893,15 +948,17 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_State__GetStateDataFromClient(self, eid, who, *rest):
         """The client asks for the states of an entity it has created (EntityState.RequestInitServerStateData).
-        The characters of a place are in the state Interact: only there idleAnim and showWeapon apply."""
+        The characters of a place are in the state Interact: only there idleAnim and showWeapon apply. But it holds them where they are
+        (CharCtrl.ApplyMotion), so those that move or shoot are in the BattleState."""
         if who.encode() == self.avatar_id:  # without an answer he is in no state at all, and cannot use an ability
             self.entity_call("State.SyncStateData", who, {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {},
                                                           "suspendStateKeys": [], "suspendStateParams": {}}, eid=self.avatar_id)
-        elif who.encode() in self.monsters:
+        elif who.encode() in self.monsters or who.encode() in self.parts or who.encode() in self.ships:
             self.monster_state(eid, who.encode())
             self.enemies.ready(who.encode())
         elif who.encode() in self.people:
-            self.entity_call("State.SyncStateData", eid.decode(), {"activeStateKeys": ["LowerIdle", "Interact"], "activeStateParams": {},
+            state = "BattleState" if who.encode() in self.free else "Interact"
+            self.entity_call("State.SyncStateData", eid.decode(), {"activeStateKeys": ["LowerIdle", state], "activeStateParams": {},
                                                                   "suspendStateKeys": [], "suspendStateParams": {}}, eid=who.encode())
 
     def cs_Perception__UpdateCandidateDataPacked(self, eid, who, flags):
@@ -932,8 +989,23 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         for uid in uids:
             self.rewards.pick_up(uid)
 
+    def cs_SpaceDrop__PickSceneDrops(self, eid, uids, *rest):
+        """The same for things of an activity, like the Data of Shifting Gates. The client waits for a word before it shows the effect."""
+        for uid in uids:
+            if uid in self.rewards.ground:
+                self.entity_call("SpaceDrop.PickSceneDropSuccess", uid, eid=self.avatar_id)
+            self.rewards.pick_up(uid)
+
     def cs_Backpack__CheckNewEquip(self, eid, uid, *rest):
         self.rewards.seen(uid)
+
+    def cs_Backpack__ChangeItemRedDotState(self, eid, item, *rest):
+        self.rewards.look(item)
+
+    cs_Dress__ChangeDressRedDotState = cs_Backpack__ChangeItemRedDotState
+
+    def cs_Backpack__ChangeEquipLvItemRedDotState(self, eid, item, level, *rest):
+        self.rewards.look(item, level)
 
     def cs_ShopVendor__OnBuy(self, eid, shop, goods, times, *rest):
         self.shops.buy(shop, goods, times)
@@ -948,6 +1020,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """The player has not enough charms and takes Lumia Leaves for the rest. (Nobody has silver here.)"""
         self.draws.draw(pool, multi, leaves)
 
+    def cs_Gacha__SetOptionalRole(self, eid, pool, role, *rest):
+        self.draws.select(pool, role)
+
     def cs_Gacha__ReceiveTreasureCardReward(self, eid, card, *rest):
         self.draws.claim(card)
 
@@ -960,11 +1035,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def cs_ItemBreakDown__BreakDownEquip(self, eid, uid, *rest):
         self.rewards.break_down([uid])
 
-    def cs_ItemBreakDown__BreakDownMultiItem(self, eid, items, weapons, artifacts, stickers, modules, *rest):
+    def cs_ItemBreakDown__BreakDownMultiItem(self, eid, items, weapons, artifacts, stickers, modules, gems=(), stones=(), *rest):
         """The player dismantles what he has marked in the inventory. Weapons and artifacts come as [bag, uid]. The
         answer closes the dialog; the screen of the weapon mods only takes note of it when it names nothing else."""
         equips = [uid for _, uid in [*weapons, *artifacts]]
-        self.rewards.break_down([*equips, *modules])
+        self.rewards.break_down([*equips, *(modules or ()), *(gems or ()), *(stones or ())])
         self.entity_call("Backpack.VerifyBreakDownMultiItem", True, {"items": [], "equips": equips}, eid=self.avatar_id)
 
     def cs_Backpack__PutOn(self, eid, uid, role, *rest):
@@ -981,10 +1056,34 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """The player has chosen something (an InteractData key). The answer lets the client open its panel."""
         self.entity_call("InteractAvatar.OnInteractAct", choice, eid.decode(), eid=self.avatar_id)
         self.strikes.use(eid)
+        self.leviathan.use(eid)
+        self.trove.use(eid)
         self.nine.use(eid)
         self.football.use(eid)
         self.haven.use(eid)
+        self.picks_up(eid)
         self.quests.use(eid, choice)
+
+    def cs_TriggerInTrap(self, eid, *rest):
+        """An electric ray (GroupingRayTrap) has touched the player."""
+        self.trove.hunt.touched(eid)
+
+    # An orb that the player has thrown (orbs.py). The client says where it is, and what it has hit
+    def cs_MissileEntity__CalibrationEntityPosition(self, eid, *rest):
+        if self.leviathan.orb and eid == self.leviathan.orb.eid:
+            self.leviathan.orb.fly()
+
+    def cs_MissileEntity__OnHitEnemy(self, eid, enemy, spot, *rest):
+        if self.leviathan.orb and eid == self.leviathan.orb.eid:
+            self.leviathan.orb.land(spot, enemy.encode())
+
+    def cs_MissileEntity__OnHitScene(self, eid, spot, *rest):
+        if self.leviathan.orb and eid == self.leviathan.orb.eid:
+            self.leviathan.orb.land(spot)
+
+    def cs_MissileEntity__OnEnterFallDeadHeight(self, eid, *rest):
+        if self.leviathan.orb and eid == self.leviathan.orb.eid:
+            self.leviathan.orb.land()
 
     def cs_Season__SetShowedSeason(self, eid, *rest):
         """The start screen of the season has opened (SeasonS4Component.PopSeasonHud). It comes back
@@ -997,8 +1096,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """The player has followed a guide (GuideInfo), such as the first look at the Black Market.
         The client shows it again until it is in Guide_triggeredTutor."""
         self.avatar["guides"] = sorted({*self.avatar.get("guides", []), guide})
+        self.guided(guide)
         DB.save()
         self.set_props(eid, {"Guide_triggeredTutor": dict.fromkeys(self.avatar["guides"], True)})
+        self.duels.guided(guide)
 
     def cs_System__ClientPing(self, eid, ts, *rest):
         """PlayerSystemComponent: without PlayerSystem.ClientPong(ts) the client counts the link as dead
@@ -1156,6 +1257,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """A number, a text or a map more in a list property. Its listeners run only for a change like this one, not when it is replaced."""
         self.set_attr(eid, [name, 0], value, LIST_APPEND + (4 if isinstance(value, dict) else 2 if isinstance(value, str) else 0))
 
+    def list_put(self, eid, name, index, value):
+        """Another number in the place of one in a list property."""
+        self.set_attr(eid, [name, index], value, LIST_PUT)
+
     def list_pop(self, eid, name, index):
         self.set_attr(eid, [name, index], index, LIST_POP)
 
@@ -1169,6 +1274,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def empty_map(self, eid, name):
         """Empty a map property. The client runs the callback of the map (on_modify), which {} in its place would not do."""
         self.call("update_aoi_props", pb_field(1, self.guids[eid]) + pb_field(3, pb_field(1, PROP_CLEAR) + pb_field(6, prop_value(name))))
+
+    def empty_list(self, eid, *path):
+        """The same for a list, which can be inside of a map."""
+        item = pb_field(1, LIST_CLEAR) + b"".join(pb_field(6, prop_value(p)) for p in path)
+        self.call("update_aoi_props", pb_field(1, self.guids[eid]) + pb_field(3, item))
 
     def account_login(self):
         """Server side of the account login. First Account.AllowLoginNow(timestamp, zone,
@@ -1228,7 +1338,7 @@ PROP_LIST, PROP_DICT = 44, 45  # PropItem.oper values the client converts to lis
 PROP_INT, PROP_FLOAT, PROP_STR, PROP_ALIST, PROP_AMAP, PROP_DELETE, PROP_CLEAR = 6, 7, 8, 9, 10, 4, 3
 # The same for a list property (switch at libGame.so+0x3012ff6, table +0x1870704): 12 empties it, 14-18 insert an element
 # (int, float, str, list, map), 20-24 append one, 25 takes one out, 26 extends it, 27 assigns it, 29-33 replace an element.
-LIST_APPEND, LIST_POP = 20, 25
+LIST_CLEAR, LIST_APPEND, LIST_POP, LIST_PUT = 12, 20, 25, 29
 
 
 def prop_read(b):
@@ -1415,9 +1525,10 @@ def interact_cfg(choice, panel):
     return {"interactID": choice, "num": -1, "interactResult": {"haveInteractResult": bool(panel), "jumpToPanelID": panel}}
 
 
-# DRGATE_PROLOGUE=1: new players play the first mission before the role screen (server/prologue.py,
-# docs/prologue.md). It needs the game's tables in runtime/tables.
-PROLOGUE = os.environ.get("DRGATE_PROLOGUE", "0") == "1"
+# New players play the first mission before the role screen (server/prologue.py, docs/prologue.md). It cannot run without
+# these tables: whoever has not made them yet begins with the role screen.
+PROLOGUE_TABLES = ("DungeonData", "SpaceData", "WeaponData", "RoleData", "SkillLite/SkillInfo", "BasePrefab/MonsterPrefab",
+                   "BasePrefab/NpcPrefab")
 
 # The player's properties that say which parts of a place's level scripts the client creates by itself
 # (GateSession.join_scripts), and the tables with the entities of the last two.
@@ -1462,8 +1573,8 @@ SEASON = int(os.environ.get("DRGATE_SEASON") or max(map(int, game_table("BountyS
 # for each half, as 11 and 12 in season 6; the second half begins on 2027-01-28 (SeasonData.partTwoTime)
 SEASON_PASS = 12 if SEASON == 6 else 13
 
-# UConst.AvatarLoginStep: M1 10, M2 20, M2Done 29 (opens the role screen), Done 30. The tutorial
-# steps are not emulated: characters start as M2Done (but see PROLOGUE).
+# UConst.AvatarLoginStep: M1 10, M2 20, M2Done 29 (opens the role screen), Done 30. A new
+# character starts with M1 and goes from there to M2Done: M2 is played later, from Haven.
 LOGIN_STEP_M1, LOGIN_STEP_M2DONE, LOGIN_STEP_DONE = 10, 29, 30
 DEFAULT_PREFAB = "a803"  # what the role screen sends for body type 0
 PROLOGUE_M1 = 602201  # DungeonData: the first mission (docs/prologue.md)
@@ -1517,12 +1628,14 @@ class GateDb:
         return self.data["avatars"]
 
     def offer_character(self):
-        """A new player gets an unfinished character: for it, the client opens the full role screen
-        (body, face, hair, name). With an empty list and isFullLogin, client 1.4 asks for a
+        """A new player gets an unfinished character: with it, he plays the first mission, and then the client opens the full
+        role screen (body, face, hair, name). With an empty list and isFullLogin, client 1.4 asks for a
         character without a name by itself (issue #29)."""
         if not self.data["avatars"]:
-            self.add_avatar({"roleid": str(new_roleid()), "name": "",
-                             "login_step": LOGIN_STEP_M1 if PROLOGUE else LOGIN_STEP_M2DONE})
+            missing = [name for name in PROLOGUE_TABLES if not game_table(name)]
+            if missing:
+                LOGF(f"a new player: no first mission without {', '.join(missing)} (tools/gamedata.py)")
+            self.add_avatar({"roleid": str(new_roleid()), "name": "", "login_step": LOGIN_STEP_M2DONE if missing else LOGIN_STEP_M1})
 
     def add_avatar(self, avatar):
         self.data["avatars"][avatar["roleid"]] = avatar
@@ -1599,6 +1712,13 @@ class GateUdp(asyncio.DatagramProtocol):
                 try:
                     s.enemies.tick()
                     s.strikes.tick(time.monotonic())
+                    s.shields.tick(time.monotonic())
+                    s.mutated.tick(time.monotonic())
+                    s.prey.tick(time.monotonic())
+                    s.legacy.tick(time.monotonic())
+                    s.bulwark.tick(time.monotonic())
+                    s.leviathan.tick(time.monotonic())
+                    s.trove.tick(time.monotonic())
                     s.nine.tick(time.monotonic())
                     s.season.tick(time.monotonic())
                     s.race.tick(time.monotonic())
@@ -1606,6 +1726,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.abilities.tick(time.monotonic())
                     s.bounties.tick(time.monotonic())
                     s.fishing.tick(time.monotonic())
+                    s.duels.tick(time.monotonic())
                     s.sparrow.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running
                     s.log(f"enemies: error {type(e).__name__}: {e}")

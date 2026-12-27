@@ -518,7 +518,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
         (`Guide.ClientTriggerGuidance(guide)`), and until it is done one cannot talk to anybody. The
         client then calls `Guide.RecordGuidanceProgress(guide)`. It shows the guide again until it is
         in `Guide_triggeredTutor` ({guide: True}); the emulator keeps that with the character.
-      Duels and matchmaking are not answered yet.
+      Duels: `docs/duels.md`.
     - **Buying** (issue #55, `server/shops.py`) as in recordings of the live game (docs/recordings.md). The client calls
       `ShopVendor.OnBuy(shop, goods, times)`. `VendorItem` has the price (`currencyNum` of `currency`), what one gets for it
       (`count` of `itemId`; `weaponLevel` is the gear level of a weapon) and the limit: `purchaseLimit` times (-1: as often
@@ -558,8 +558,28 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       buying the rest of an illustration (`Gacha.UnlockTreasureCard`).
     - **Every part of the game can have its own clock**: `System_systemTimeOffsets` {part: seconds} on the player. A
       recording has 58 parts, all with 0 (`gacha`, `live_ops_event`, `season`, `shop_vendor`, `flash_event`, `rank` and so on).
-      So the server can open what `ScheduleData` has closed. The draws use this: the last banner ends on December 24, 2026,
-      and after that they come back, another one each week. `DRGATE_DRAWS=1005` opens this pool, a week before its end.
+      So the server can open what `ScheduleData` has closed. The draws use this for the banner where the player chooses the
+      mythic character himself (pool 1012 of Season 7, in the game's own schedule from January 28 to February 22, 2027): the
+      clock of the draws stays in its first week, so it is open now and never closes. All pools share that one clock, and no
+      other banner with a limited time is open in these weeks. `DRGATE_DRAWS=1005` opens this pool instead, a week before its end;
+      `DRGATE_DRAWS=weekly` opens the pools on their dates, and after the last one they come back, another one each week. So does
+      a copy of the game whose tables have no pool to choose in.
+    - **The banner with a choice** has `isOptional` and `optionalRoleList` in `GachaPoolData`. The client sends
+      `Gacha.SetOptionalRole(pool, role)` and reads the choice from `Gacha_optionalSelections` {pool: role}; without one it does not
+      let the player draw. The card with `isDynamicRole` is then this character, and the thing with `isDynamicFragment` in a random
+      pack his fragment. Read from the client's code, not from a recording.
+    - **"Long term" on that banner** (`server/hotfix.py`). The client counts down to the end in its own `ScheduleData`
+      (`GachaUtil.GetPoolRemindTimeStr`), and texts can only be replaced for all countdowns at once. So the server sends a correction of this
+      one function, only for this pool, through the client's own call for them: `PlayerAvatar.Hotfix([[data]])`, base64 of 16
+      bytes and a marshalled code object. Text to compile is refused (`[BanCompile] Please compile the script in advance`;
+      `PlayerAvatar.DoHotfix` hides the error, `Account.DoHotfix` logs it), so `hotfix.py` puts the instructions together with the
+      numbers in the user's `runtime/opmap.json` (`tools/opmap.py`, step 12). Without that file the banner counts down. The text
+      is the client's own, `TID_GameEvent_PY_All_LongTimeOpen`, seen in the game in English ("Long term"), Spanish ("Largo plazo"), Japanese
+      and both kinds of Chinese.
+      The same call takes the dates out of DETAILS (`DetailTitleItemUI.SetData`: the first line of the text, which only says when the
+      draws start and end; `CUIRichText.getString` gives it with `{end_year}` and so on not filled in, and that is how the line is known)
+      and puts "Long term" above the draw history (`GachaRuleUI.SwitchPool`), only for this pool. In a language where the dates are not in
+      the first line the text stays whole.
     - **Rewards** (`server/rewards.py`). The client has the tables of all rewards, because it shows
       previews of them. For a chest or butterfly: `entityRewardIndex` -> `DestBoxRewardData.rewardID` -> the
       drops in `RewardDetail[rewardID]`. `dropID` is an item or the name of a list in `RewardDrop`, from which
@@ -632,7 +652,9 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `Skill.RpcSkillTimelineAction({"frameID", "skillID", "harmID", "targetID"})`, and after its `duration` the same with
       "isEnd". Without that the enemy strikes where it stands, and half of the blows never hit. The client says whom
       a blow has hit with `Skill.ReportSkillTimelineActionData({"skillID", "frameID", "data": {"hitInfoList":
-      [{"targetID", ...}]}})`, and where a leap has taken the enemy with `MoveAnimation.SyncMoveAnimationPos(position, ...)`.
+      [{"targetID", ...}]}})`, but not for a frame of the type `Attack`, which hurts all around an enemy (a Goblin, a Minotaur, a Walker):
+      there the server has to look who is near enough. And it says where a leap has taken the enemy with
+      `MoveAnimation.SyncMoveAnimationPos(position, ...)`.
       Bursts and pauses are in `MonsterDifficultyConfigData[DifficultyTemplate][level]` (`emitNum`,
       `emitInterval`, `GlobalCd`, `warnFireRound`). `CombatSceneData` has the level for each place; an enemy
       needs its `combatSceneId`, or the client reports an error.
@@ -665,10 +687,20 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       he is less than three metres (or a tenth of the distance) higher or lower. Otherwise they need a way that we
       know, or they would walk down from a balcony through the air. Those that fly may do that. Not there yet:
       cover, grenades.
+      Many enemies have no skills in `MonsterPrefab`: the Hive Wizards, the Colossi with the heavy slug thrower, the Goliath Tanks, the
+      Walkers, and many bosses. The live server chose them (`AI.strategy`). The client has them all the same: nearly 900 skills in
+      `MonsterSkillData`, whose names are in the memory of the client (`tools/memre.py PID "MS_[A-Za-z0-9_]+"`), and
+      `CombatantGraphAnimation` has the ones that a model has animations for, in the names of the animations. `SECRET` in `server/combat.py` gives
+      each of these enemies a gun and blows, and some of the bosses of strikes and missions more than their prefab has. Which ones, from how
+      far and how often is ours. The skills that need more from the server (`skillData.workflow`, moving walls, magic fields) are left out.
       The client loads the data of a shot with the first enemy that has it, and that of a blow when an enemy strikes.
       `DRGATE_LEVELS=1` gets it to load all of them, after the level scripts. `tools/livetable.py PID
       "Data.SunshineData.MonsterSkillData.*" --out FOLDER` saves them. A dump lacks some, as the client frees the code of
       a module that it has loaded.
+      A tank and a Walker are more than one enemy: `MonsterMultiEntityData` names the turrets of a prefab (`Children_PrefabID`). The big one is a
+      `CompositeMonster` with the property `children` [ids], and each turret, made after it, has `parent`. The client puts the turrets on the bones
+      by itself. A turret turns to who is in its own `targetID`, so it needs that and `faceType` as well as the big one, or it shoots straight
+      ahead. Each has its own guns and skills. What hits a turret counts for the big one: that this is so is ours, and so are the pauses.
     - **What the enemies leave behind** (`Rewards.leave`) is in `CombatSceneData[place].rewardDrop`, with a
       chance for each thing. For normal enemies, in both places: 3,000 Glimmer (5 %), a rare engram (0.8 %) and
       a legendary one (0.2 %). For elites (we take those with a `numericTier` above 1): a legendary engram

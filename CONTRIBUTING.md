@@ -61,6 +61,8 @@ dump/internal/com.netease.g108na/...      /data/data/com.netease.g108na (app sto
 `dump/internal` holds your login tokens. It is never needed for a pull request and must never be
 shared.
 
+`lightkeeper.exe` can do it: at its first start it asks for the APK and the data folder (`docs/launcher.md`).
+
 If the game is installed in **MuMu Player** (Windows), this does it for you, without root or adb:
 
 ```powershell

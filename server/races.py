@@ -56,10 +56,6 @@ VEX = {"spawner1": ["Goblin_SlapRifle_Normal"] * 5, "spawner2": ["Harpy_SlapRifl
        "spawner11": ["Goblin_SlapRifle_Normal"] * 5, **dict.fromkeys(("牛头魔1", "牛头魔3", "牛头魔5", "牛头魔8"), ["Minotaur_LaserRifle_Elite"])}
 GUARDS, BESIDE = ["Goblin_SlapRifle_Normal"] * 4, 45.0  # metres from the track: farther away it is a group of another one
 AGAIN = 30.0  # seconds until a group is back
-# What a new player has for the Great Expedition, as recorded: without it, the screen where one chooses the Sparrow fails (MatchTroveTalent)
-EXPEDITION = {"Trove_cardBag": {card: {"cardID": card} for card in (1001, 2001, 3001)},
-              "Trove_cardPages": {page: {"index": page, "cards": [0 if page else 1001, 0, 0, 0]} for page in range(4)},
-              "Trove_talentCases": {case: {"index": case} for case in range(4)}}
 
 
 def nearest(point, start, end):

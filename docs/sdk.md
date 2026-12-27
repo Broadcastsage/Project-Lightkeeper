@@ -19,6 +19,7 @@ Evidence levels used below:
 | SDK initialised, device id | `sdk.c` | Works (Code) |
 | Server time | `drserver.py`, `route()` | Works (Code) |
 | Patch check | `drserver.py`, from the user's `dump/` | Works (Code) |
+| Server list | `drserver.py`, `route()` | Answered; not seen in the game yet (Code) |
 | Account login | `sdk.c`, a local account | Works (Code) |
 | Login server and queue | `drserver.py`, `route()` | Works (Code) |
 | Word filter | `sdk.c`, everything passes | Works (Code) |
@@ -56,6 +57,25 @@ Because the server returns the copy that the game itself saved, the versions are
 launcher skips patching ("patchmd5 version equal, skip patch"). The full patch list is therefore not
 requested from the CDN in this flow. `Global_patch_forbidden.txt` gets a 404. The official file holds
 lists of blocked GPUs, CPUs and devices (Saved reply), and the client starts without it (Code).
+
+## Server list
+
+The title screen requests `https://g108na.update.easebar.com/viper.txt`, and tapping it requests the
+list again (`GetRemoteServerList`). Any answer but 200 is `HTTP_ERROR`: the client shows "Failed to
+acquire server info. Please check the network environment and try again. Error Code: 10050" and goes on
+with the list in its own save (`LocalData/Save/Config`), so the login still works.
+
+The list has one server per line and nine fields with a space between them:
+
+| Field | Example | Use |
+|---|---|---|
+| 1 | `US` | Region (assumed from the value) |
+| 2, 3 | `1`, `0` | The client's log text calls them the status |
+| 4 | `NA` | Name on the title screen |
+| 5 | `6001` | Host number, `ns` in the login below |
+| 6 | `local` | Branch, only for the client's reports |
+| 7 | `34.86.93.193:4500:8:1:11` | First port, number of ports, step, zone; several with commas |
+| 8, 9 | `America`, `6001` | Meaning not verified |
 
 ## Login
 

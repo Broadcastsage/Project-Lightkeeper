@@ -12,8 +12,10 @@ import os
 import random
 
 import combat
+import duels
 import enemies
 import handbook
+import seen
 
 PAUSE = 4.0  # seconds until a step goes on that nothing more is known about
 AROUND = 25.0  # metres: so near the player has to be for that, if the step does not say it (guideCircleRadius)
@@ -168,7 +170,8 @@ class Fight(Step):
         spawn, race = self.param.get("entSpawn"), self.race()
         for key, thing in things(spawn).items():
             known = level(spawn["name"]).get(key, {})
-            prefabs = [known["PrefabID"]] if known.get("Type") == "Monster" and known.get("PrefabID") else self.soldiers(race, key, thing)
+            named = [known["PrefabID"]] if known.get("Type") == "Monster" and known.get("PrefabID") else None
+            prefabs = named or seen.crew(key) or self.soldiers(race, key, thing)
             self.to_come.append((prefabs, thing["position"]))
         spots, self.total = list(self.to_come), sum(len(prefabs) for prefabs, _ in self.to_come)
         if spots and self.param.get("numType") != ALL:  # so many of them, however many there are
@@ -279,9 +282,9 @@ class Listen(Step):
 
 
 class Guide(Step):
-    """The client shows how something works (TaskGuideComplete)."""
+    """The client shows how something works (TaskGuideComplete). We only have the lesson with the cards, the others count as seen."""
     def ready(self):
-        return True
+        return self.param.get("guideID") != duels.LAST_GUIDE or self.session.duels.learned
 
 
 class Mission(Step):

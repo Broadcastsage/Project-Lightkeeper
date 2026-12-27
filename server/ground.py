@@ -14,6 +14,18 @@ def level(a, b):
     return abs(a[1] - b[1]) < max(LEDGE, math.dist(a, b) * SLOPE)
 
 
+def lanes(spots, ways=(), most=4, far=14.0):
+    """Where the enemies of a place can walk, as far as its level scripts tell it: [(from, to)]. Along the ways, and from each spot where somebody
+    stands to the nearest ones (so many, so far away; ours). There can be a wall in between: the client lets them through."""
+    found = [step for way in ways for step in zip(way, way[1:])]
+    spots = list({tuple(round(v) for v in spot): spot for spot in (*spots, *(spot for way in ways for spot in way))}.values())
+    for spot in spots:
+        others = sorted((math.dist(spot, other), other) for other in spots
+                        if other is not spot and abs(other[1] - spot[1]) < 0.8 * math.dist(spot, other))
+        found += [(spot, other) for away, other in others[:most] if away < far]
+    return found
+
+
 class Ground:
     """What we know of a place: squares of a metre, and how high they are."""
     def __init__(self):

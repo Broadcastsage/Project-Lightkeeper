@@ -17,13 +17,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME = os.path.join(HERE, '..', 'runtime')
 TABLES = {  # what the emulator has them for
     'places, people and chests': 'SpaceData DestinationMapData DungeonData BasePrefab/NpcPrefab Ets2Data/NpcEtsExportData '
-                                 'Ets2Data/OfflineTreasureBoxData Ets2Data/OfflineAudioPrefabData Ets2Data/OfflineLandMineData',
+                                 'Ets2Data/OfflineTreasureBoxData Ets2Data/OfflineAudioPrefabData Ets2Data/OfflineLandMineData '
+                                 'Ets2Data/TroveMapIconData',
     'shops': 'VendorType VendorItem',
     'draws': 'GachaPoolData GachaRewardData GachaSSRWeightData NewbieNormalSSRWeight GachaRandomGridData GachaRandomGridWeight '
              'GachaTreasureCardData ScheduleData',
     'characters and abilities': 'RoleData ReliquaryData SkillLite/SkillInfo SkillLiteParamData SkillLiteTransformData',
     'weapons': 'WeaponData WeaponLevelAttr FixPerkData BulletData PerkDropData',
-    'enemies': 'BasePrefab/MonsterPrefab BaseModel CombatSceneData MonsterDifficultyConfigData MonsterLevelGrowthData MonsterWeakSpotData',
+    'enemies': 'BasePrefab/MonsterPrefab BaseModel CombatSceneData MonsterDifficultyConfigData MonsterLevelGrowthData MonsterWeakSpotData '
+               'MonsterMultiEntityData GameChallengeInfoData DamageHPShieldData',
     'rewards': 'ItemData ItemTypeData ItemClassData RoleTeamLevelData RewardLevelCfg DestBoxRewardData RewardDetail RewardDrop RewardControlData '
                'RoleProficiencyData ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData ArtifactLevelExpLaunchData '
                'ArtifactAttrLaunchData WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData',
@@ -39,12 +41,25 @@ TABLES = {  # what the emulator has them for
                              'GameplayModifierData AbyssTowerData AbyssChallengeEnvData DCRoleTowerData',
     'fishing': 'ClanFishData ClanFishRodData ClanFishBaitData ClanFishSkillData ClanFishLevelData ClanFishProgressData '
                'UnlockConditionData',
+    'Shadowshaper Duels': 'DestinyCardData DestinyCardLevelData DestinyCardNPCDiffData DestinyCardGroupData',
     'the Sparrow and the races': 'VehicleParams DressData SparrowRaceData',
     'upgrades': 'CostData RelicScoreData TalentScoreData TalentUnlockData RolePrimeLevelData RoleFragmentData WeaponStarAcquisitionData '
-                'PerkItemData ItemComposeData PanelJumpLogic',
+                'PerkItemData ItemComposeData ComposeMaterialData PanelJumpLogic',
     'weapons that get better': 'WeaponStarData WeaponLevelData GunTypeData WeaponModuleRefiningCostData',
     'artifacts': 'ArtifactStarLevelUpData ArtifactS4LevelUpData ArtifactS4AttrLevelUpData ArtifactS4ClassLevelExpData ArtifactGildExpData '
                  'ArtifactS5SuitData',
+    "Morgran's Prey": 'MutatorDungeonConfData MutatorsData MutatorMonsterScoreData MutatorPlaySkillScoreData MonsterRank',
+    'Bulwark Ops': 'TowerDefDungeonConfData TowerDefWaveConfigData TowerDefMonsterWaveData TowerDefMonsterConfigData TowerDefensePerkData '
+                   'TowerDefensePerkGroupData TowerExternalData TowerInternalData TowerBulletData TowerShopData '
+                   'TowerDefUpgradeData TowerDefenseLevelData TowerDefenseCollectionData',
+    'Mutated Shield': 'MutatedShieldGameplayData MutatedShieldTagData MutatedShieldSkillItemData',
+    'Emanare': 'PeakBoardData PeakBoardCoreNodeData PeakBoardAttrNodeData PeakBoardRoleNodeData PeakBoardAssistRoleNodeData '
+               'PeakBoardGemNodeData PeakBoardGemEffectData PeakBoardEffectData SeasonUpRoleData',
+    'Relic Enchantment': 'ReliquaryEnchantModuleData',
+    'Exotic weapons': 'WeaponExoticResonanceData WeaponExoticStarLevelData WeaponExoticFixStarValue WeaponExoticAffixPoolData WeaponCatalystData '
+                      'WeaponCatalystNodeData',
+    'Shifting Gates': 'TroveRankData TroveSeasonLevelData TroveTaskData TroveCardData',
+    'the profile': 'EmblemData ImpressionData',
     'recordings (tools/recording.py)': 'UPropertyPath',
 }
 LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformData',  # only livetable.py finds these
@@ -52,9 +67,11 @@ LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformDat
         'DialogData': 'Data.DialogFlowData.DialogData'}
 SKILLS = 'SunshineData/MonsterSkillData'
 QUESTS, FEW = 'Universal.UData.TaskFlowData.*', 50  # a client that has not loaded them all has those of the player: a few
+WALKER = 'MS_Walker_Default_13'  # one of the skills of the boss of the first mission. Who made the files before lacks them
 SCRIPT = 'RedSea_Human_Battle'  # one of the level scripts; livetable.py finds the others next to it
-LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing', 'race_02', 'M3', 'dc_end4'  # of a strike, of Haven, a race, a mission, the
-# Realm of the Nine. Who made the files before lacks them
+LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing', 'race_02', 'M3', 'dc_end4', 'Mutator_JSC_lake', 'Legacy_Sewer_mix', \
+    'TowerDefense_solo_map1_1', 'S2_Trove_monster', 'S2_Trove_area_1'
+# of a strike, of Haven, a race, a mission, the Realm of the Nine, Morgran's Prey, Legacy, Bulwark Ops, Shifting Gates. Who made the files before lacks them
 
 
 def path(*names): return os.path.normpath(os.path.join(RUNTIME, *names))
@@ -88,12 +105,18 @@ tool('The skills of the enemies', 'livetable.py', pid, f'Data.{SKILLS.replace("/
 tool('The level scripts', 'livetable.py', pid, SCRIPT, '--levels', path('levels'))
 
 print()
+if not os.path.exists(table('DestinyCardGroupData')):
+    print('The decks of the characters (DestinyCardGroupData) come when you have looked at one of them: challenge somebody in Haven to a duel, tap\n'
+          'LINEUP, and run this again.')
+if not os.path.exists(table('MutatedShieldSkillItemData')):
+    print('The Light Ability Cards (MutatedShieldSkillItemData) come when you have looked at Mutated Shield (Activities > Season): open its page, and\n'
+          'run this again.')
 for what, group in TABLES.items():
     missing = [name for name in group.split() if not os.path.exists(table(name))]
     print(f'{what}: ' + (f'still missing: {" ".join(missing)}' if missing else 'complete'))
 levels, skills, quests = (len(glob.glob(path(*p))) for p in (
     ['levels', '*.json'], ['tables', *SKILLS.split('/'), '*.json'], ['tables', 'taskData_*.json']))
 print(f'level scripts: {levels}, skills of the enemies: {skills}, scripts of quests: {quests}')
-if not skills or quests < FEW or not all(os.path.exists(path('levels', name + '.json')) for name in LATER):
+if not skills or not os.path.exists(path('tables', *SKILLS.split('/'), WALKER + '.json')) or quests < FEW or not all(os.path.exists(path('levels', name + '.json')) for name in LATER):
     print('Next: close the game and the emulator. Start the emulator with DRGATE_LEVELS=1 ($env:DRGATE_LEVELS = "1") and the\n'
           'game, stand in Haven until the emulator says that the client has loaded everything, and run this again.')

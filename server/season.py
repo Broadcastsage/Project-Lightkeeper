@@ -25,6 +25,7 @@ ADVENTURES, CASUAL = 1, 5  # gamePlayGroup: strikes and what is like them; the r
 FISHING = 33  # the gameplayType that the casual points know it under
 COMPARE = {"==": operator.eq, "!=": operator.ne, ">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt}
 MINUTE = 60.0
+MOST, BUT = ("ghTime", "troveRanking"), "ignoreGamepaly"  # conditions: at most so much; not this activity (the client writes it like that)
 
 
 @functools.lru_cache(None)
@@ -56,11 +57,12 @@ def group(gameplay):
 
 
 def fits(facts, condition):
-    """Whether something that has happened is what a quest waits for. ghTime: in so many seconds. customEnum: name -> what to compare it by, and
-    with what."""
+    """Whether something that has happened is what a quest waits for. ghTime: in so many seconds. troveRanking: at least this place.
+    customEnum: name -> what to compare it by, and with what."""
     return all(name in facts and COMPARE[how](facts[name], value) for name, (how, value) in condition.get("customEnum", {}).items()) and all(
-        name in facts and (facts[name] <= value if name == "ghTime" else facts[name] in (value if isinstance(value, list) else [value]))
-        for name, value in condition.items() if name != "customEnum")
+        name in facts and (facts[name] <= value if name in MOST else facts[name] in (value if isinstance(value, list) else [value]))
+        for name, value in condition.items() if name not in ("customEnum", BUT)) and (
+        BUT not in condition or facts.get("gamePlayId") != condition[BUT])
 
 
 def strong(session, condition):
@@ -90,6 +92,9 @@ READ = {"SeasonLoginPassDay": lambda season, c: season.state()["days"],
         "BPLevelUp": lambda season, c: season.session.battlepass.level(),
         "FinishSeasonTask": lambda season, c: len(season.state()["ready"]) + len(season.state()["claimed"]),
         "RoleScoreChange": lambda season, c: strongest(season.session, c), "ScoreRoleNum": lambda season, c: strong(season.session, c),
+        "EmanarePointActivation": lambda season, c: season.session.emanare.points(),
+        "SpecificScoreEmanareRoleCount": lambda season, c: season.session.emanare.stationed(c.get("score", 0)),
+        "ExoticResonanceStarUp": lambda season, c: season.session.resonance.tiers(c.get("slotType"), c.get("starLevel", 1)),
         "GotRoleNum": lambda season, c: len(season.session.relics.levels), "OwnItem": lambda season, c: different(season.session, c)}
 
 
@@ -217,8 +222,8 @@ class Season:
         self.session.log(f"season: quest {quest} is finished")
         self.state()["ready"].append(quest)
         gate.DB.save()
-        self.told.pop(quest, None)
-        self.session.set_attr(self.session.avatar_id, ["SeasonS4_questListenTargets", quest], None)
+        if self.told.pop(quest, None) is not None:  # the client may never have heard of it
+            self.session.set_attr(self.session.avatar_id, ["SeasonS4_questListenTargets", quest], None)
         self.session.list_append(self.session.avatar_id, "SeasonS4_questFinishs", quest)
 
     def tick(self, now):
@@ -227,6 +232,7 @@ class Season:
             self.state()["minutes"] += bool(self.since)
             self.since = now
             self.session.battlepass.tick()
+            self.session.research.tick()
             self.check()
 
     # ---- the casual points: the page of the activities shows them ----

@@ -2,6 +2,7 @@
 what each one waits for and which one follows. The client shows the step that the server starts, and tells when the
 player has done it. The scripts are read from the user's own copy (runtime/tables/taskData_<id>.json, tools/livetable.py);
 without them there are no quests."""
+import asyncio
 import functools
 import math
 import time
@@ -10,8 +11,10 @@ import combat
 import gate
 import handbook
 import prologue
+import seen
 import steps
 import strikes
+import trove
 
 FIRST = 10001  # The City of Light, the quest after the prologue
 ACCEPTED = 2  # UConst.TaskAcceptStatus
@@ -446,6 +449,8 @@ class Quests:
             self.call("Task.AcceptTask", quest)
         self.call("Task.StartTaskNodeFromServer", quest, saved["node"], {"customData": self.custom(quest, recover)}, recover, not recover)
         session.log(f"quest {quest}: {node['Type']} {saved['node']}")
+        for wait, line in () if recover or not self.runs(quest) else seen.LINES.get(saved["node"], ()):
+            asyncio.get_running_loop().call_later(wait, self.remark, quest, saved["node"], line)
         if node["Type"] == "TaskNewbie":
             self.train(quest, node)
         elif node["Type"] == "TaskTeleport":
@@ -746,6 +751,14 @@ class Quests:
             self.session.set_attr(self.session.avatar_id, ["Dialog_dialogData", dialog],
                                   {"id": dialog, "fromType": FROM_TASK, "taskID": quest, "taskNodeID": node_id, "entityID": who.decode()})
 
+    def say(self, dialog):
+        """Lines that the player hears, with their text on the screen, and that no quest waits for. They come one after the other. The client
+        says when one is over (talked), and it has to be gone then, or it begins again."""
+        if dialog and dialog not in self.talks:
+            self.talks.add(dialog)
+            self.session.set_attr(self.session.avatar_id, ["Dialog_dialogData", dialog],
+                                  {"id": dialog, "entityID": self.session.avatar_id.decode()})
+
     def speak(self, quest, node_id):
         """A conversation that nobody has to be asked for (skipNpc), if the player is still at that step."""
         if self.active().get(str(quest), {}).get("node") == node_id and self.there(quest):
@@ -753,6 +766,11 @@ class Quests:
                 return self.session.later(TALK_AFTER, self.session.step, functools.partial(self.speak, quest, node_id))
             who = self.character(*(key for _, keys in SCENES.get(quest, []) for key in keys)) or self.session.avatar_id
             self.begin(dialog_of(self.node(quest)["Param"]), quest, node_id, who)
+
+    def remark(self, quest, node, line):
+        """Somebody says something, if the quest is still at this step."""
+        if self.active().get(str(quest), {}).get("node") == node:
+            self.session.say(line)
 
     def talked(self, dialog):
         """The conversation is over."""
@@ -795,7 +813,8 @@ class Quests:
     def won_strike(self, gameplay):
         """A quest wants its own strike, however hard. If the server does not have that one, any other will do."""
         for quest, param in self.missions():
-            if rules(param).get("gameplayType") == STRIKE and strikes.place(activity(param)) in (None, strikes.place(gameplay)):
+            if (rules(param).get("gameplayType") == STRIKE and strikes.place(activity(param)) in (None, strikes.place(gameplay))
+                    or activity(param) == gameplay and trove.dungeon(gameplay)):
                 # its reward comes from the strike
                 self.finish(quest, self.active()[str(quest)]["node"])
 
@@ -814,7 +833,7 @@ class Quests:
         self.finish(quest, self.active()[str(quest)]["node"])
 
     def playable(self, param):
-        return rules(param).get("gameplayType") == STRIKE or bool(self.dungeon_of(param))
+        return rules(param).get("gameplayType") == STRIKE or bool(self.dungeon_of(param) or trove.dungeon(activity(param)))
 
     def dungeon_of(self, param):
         """The dungeon of the mission of a step, if the server has a story for it (prologue.story_of). The way into a strike is another one."""
@@ -879,6 +898,8 @@ class Quests:
             return
         if self.node(quest)["Type"] == "TaskTeleport":
             self.travel(quest, self.node(quest))
+        elif self.node(quest)["Type"] == "TaskGamePlaySuccess" and trove.dungeon(activity(self.node(quest)["Param"])):
+            self.session.strikes.match(activity(self.node(quest)["Param"]))  # the tutorial of Shifting Gates
         elif self.place(quest):
             self.go(self.place(quest), self.spot(quest))  # right there: beside it there may be no ground
 
@@ -913,6 +934,7 @@ class Handlers:
 
     def cs_Dialog__FinishDialog(self, eid, dialog, *rest):
         self.quests.talked(dialog)
+        self.said(dialog)
 
     def cs_Communication__FinishCommunicationDialog(self, eid, name, *rest):
         self.quests.heard(name)

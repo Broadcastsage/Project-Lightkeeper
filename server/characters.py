@@ -50,7 +50,7 @@ class Characters:
         """The properties that say who the player is."""
         avatar, data = self.session.avatar, everybody().get(self.role, {})
         prefab = avatar.get("prefabID") if self.role == WOLF else data.get("charid")
-        return {"Role_roleID": self.role, "Reliquary_nowReliquaryID": int(self.role[1:]),
+        return {"Role_roleID": self.role, "Role_lastFormalRoleId": self.role, "Reliquary_nowReliquaryID": int(self.role[1:]),
                 "charid": prefab or gate.DEFAULT_PREFAB,  # without one (no role screen yet) the player's Audio component fails
                 "bodyType": avatar.get("bodyType", 0) if self.role == WOLF else data.get("bodyType", 0)}
 
