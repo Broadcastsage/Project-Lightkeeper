@@ -123,8 +123,14 @@ what somebody has put up stands for its whole time and he is near it; 10 seconds
 how much energy an ability has by now when it gets some back (what the client has counted since its last use). A new recharge time comes with the next
 weapon that he takes into his hands. Tested with simulated fights (`tools/test_feats.py`, `tools/test_traits.py`), not in the game yet.
 
+**Tariq** has his Solar energy, the marks of his scimitars and his Weapon Mastery (`server/cn_tarik.py`, `server/cn_tarik_mastery.py`), made by
+[criersjs7030-ux](https://github.com/criersjs7030-ux/Lightkeeper-CN-Character-Lab/tree/09e4ea8/mechanics/tarik), who measured the energy on the practice range of the
+live CN game: 1.5 for each enemy that a sidearm bullet, an ability or an explosion of the mastery hurts, 3 for a round of the grenade launcher. At 300 both abilities
+are ready again, and the next one begins 10 seconds with more damage and faster reloading. The 6 metres of the mastery's explosion are a guess. His Super, melee and
+barrier give no energy. Tested with simulated fights (`tools/test_tariq.py`) and the tables of the global client, not in our game yet.
+
 **Not there yet:** Cassian, and Ascend for him (the server does not know his Sacred Flames); a second use of an ability ("max charges"), which nobody has seen
-yet in what the server sends; Overshields; what depends on Rage, Resonance, Flare, Night Energy, Neutron Rebirth or the marks of Tariq; Jaren's third
+yet in what the server sends; Overshields; what depends on Rage, Resonance, Flare, Night Energy or Neutron Rebirth; Jaren's third
 talent, whose number is in no table that we know; the other steps of Weapon Mastery; the halo; and what the client shows of all this.
 
 ## Artifacts

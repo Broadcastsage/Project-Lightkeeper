@@ -16,6 +16,7 @@ import random
 import time
 
 import abilities
+import cn_tarik
 import combat
 import courses
 import enemies
@@ -1271,6 +1272,10 @@ class Prologue:
             activeStateKeys=active, activeStateParams=data, suspendStateKeys=waiting, suspendStateParams={},
             subActiveStateKeys=[], subActiveStateParams={}, subSuspendStateKeys=[], subSuspendStateParams={}), eid=who)
 
+    def cs_TargetProxy__BulletImpactInAreaWithWeaponInfo(self, eid, position, bullet, weapon, *rest):
+        if eid == self.avatar_id and self.characters.role == cn_tarik.ROLE:
+            cn_tarik.note_impact(self, position, bullet, weapon)
+
     def cs_SkillLite__HandleTotalSkillLiteEventFromRPC(self, eid, events, *rest):
         """What the player's skills did (SkillLiteComponent.rpcCache): [[owner, command, data], [command, data]...].
         A bullet that lands is CMD_HIT with the list of what it hit; the sword and the fist name nobody (strike).
@@ -1291,6 +1296,8 @@ class Prologue:
                 self.abilities.cast(data.get(KEY_SKILL), data.get(KEY_ID))
             if command == CMD_EFFECT:
                 self.abilities.spell(data)
+            if self.characters.role == cn_tarik.ROLE:
+                cn_tarik.event(self, command, data)
             if self.beginner and command == CMD_START and data.get(KEY_SKILL) == MELEE_SKILL and self.position:
                 self.strike(self.position, (0.0, 0.0, 0.0), 0.0, FIST_REACH, FIST_DAMAGE, 1)
             if self.beginner and command == CMD_EFFECT and KEY_FROM in data and KEY_DIRECTION in data:  # the flames of the sword
@@ -1307,6 +1314,8 @@ class Prologue:
                     self.explain(RELOAD)
             if command == CMD_HIT:
                 grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
+                if self.characters.role == cn_tarik.ROLE:
+                    self.feats.volley = data.get(KEY_ID, self.shot)
                 self.traits.many = len({hit[KEY_TARGET_ID] for hit in hits_in(data)})
                 self.perks.many = max(self.perks.many, self.traits.many)
                 for hit in hits_in(data):
@@ -1326,6 +1335,8 @@ class Prologue:
                         share = self.abilities.hit(data.get(KEY_ID), monster, hit)
                         if share:
                             self.shoot(monster, hit, grenade, share)
+                if self.characters.role == cn_tarik.ROLE and data.get(KEY_ID) not in self.abilities.spells:
+                    cn_tarik.impact(self, data.get(KEY_ID), data)
 
     def crack(self, hit, grenade):
         """What a hit of the weapon costs a thing that is as hard as an enemy."""
@@ -1341,7 +1352,12 @@ class Prologue:
             away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
             amount *= self.perks.stronger(monster, enemy, weak, grenade, away) * self.feats.gun(weak, grenade, away)
             amount *= self.traits.gun(monster, weapon)
-            self.damage(monster, hit, amount, weak, how=weapon)
+            if self.characters.role == cn_tarik.ROLE:
+                ctx = dict(gun=True, shot=self.feats.volley)
+                self.damage(monster, hit, amount, weak, how=weapon, tariq=ctx)
+                cn_tarik.standalone_impact(self, hit, grenade)
+            else:
+                self.damage(monster, hit, amount, weak, how=weapon)
             self.perks.struck(monster, enemy, weak, grenade, away, amount)
             self.traits.struck(monster, combat.weapon(weapon)[1].get("maxExplosiveDamageMonster" if grenade else "maxHitDamageMonster", 0.0) * share)
 
@@ -1363,7 +1379,7 @@ class Prologue:
         return (monster in self.fight[1:] and self.monsters.get(self.fight[0], 0) > 0 and
                 "guard" in self.story[self.step])
 
-    def damage(self, monster, hit, amount, weak=False, how=None, tower_element=None):
+    def damage(self, monster, hit, amount, weak=False, how=None, tower_element=None, *, tariq=None):
         """how: the id of the weapon, or the number of the skill."""
         monster = self.parts.get(monster, (monster,))[0]
         hp, enemy = self.monsters.get(monster, 0), self.enemies.find(monster)
@@ -1371,6 +1387,8 @@ class Prologue:
             return
         self.way = math.inf, 0.0, self.way[2]
         shown, whole = {}, amount
+        if tariq is not None:
+            amount *= cn_tarik.factor(self.feats, tariq)
         if enemy:
             amount *= self.nine.gifts.stronger(monster, enemy, weak, how)
             amount = self.prey.taken(monster, enemy, amount, weak, how)
@@ -1393,6 +1411,8 @@ class Prologue:
                     self.season.happened("KillMonster")
                     self.triumphs.killed(enemy, weak)
         hp = self.monsters[monster] = self.acts.hurt(monster, max(0.0, hp - amount))
+        if tariq is not None and enemy:
+            cn_tarik.dealt(self.feats, monster, tariq, whole)
         self.set_props(monster, {"hp": hp})
         info = {KEY_HIT_POS: hit.get(KEY_HIT_POS), KEY_HIT_WEAK: weak, KEY_HIT_RATIO: 1.0, KEY_SOURCE_TYPE: 1,
                 KEY_ELEMENT_TYPE: 0, KEY_IS_KILLED: hp <= 0}
@@ -1415,6 +1435,8 @@ class Prologue:
                 self.perks.killed(monster, enemy, weak, how)
                 self.feats.killed(enemy, how)
                 self.traits.killed(monster, how)
+                if self.characters.role == cn_tarik.ROLE:
+                    cn_tarik.killed(self.feats, monster)
                 self.emanare.killed()
                 self.prey.killed(enemy, weak, how)
                 self.legacy.killed(enemy)

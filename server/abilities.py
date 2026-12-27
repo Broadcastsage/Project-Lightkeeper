@@ -12,6 +12,7 @@ Tables (runtime/tables, tools/tables.py; the last one with tools/livetable.py):
 import functools
 import time
 
+import cn_tarik
 import combat
 import mutated
 import prologue
@@ -94,6 +95,8 @@ def of(role):
     for skill in first:  # Tan-2 has three for one button, and which one it is depends on her passive skill
         if buttons.get(skill, 0) < 0:
             buttons[skill] = next(b for b in ABILITY_BUTTONS if b not in buttons.values())
+    if role == cn_tarik.ROLE and info(cn_tarik.PASSIVE).get("FireType") == cn_tarik.SLOT:
+        buttons[cn_tarik.PASSIVE] = 0
     return buttons or {prologue.MELEE_SKILL: info(prologue.MELEE_SKILL).get("buttonEnum", 0)}
 
 
@@ -123,9 +126,13 @@ class Abilities:
         """The skills for the login."""
         self.own = of(role)
         self.known = self.session.talents.quicken(prologue.skills([*shots(weapon), *self.own], buttons=self.own))
+        if role == cn_tarik.ROLE:
+            cn_tarik.loadout(self, self.known)
         return self.known
 
     def become(self, role, weapon):
+        if cn_tarik.PASSIVE in self.own:
+            cn_tarik.reset(self.session.feats)
         self.own = of(role)
         self.charged.clear()
         self.hold(weapon)
@@ -133,6 +140,8 @@ class Abilities:
     def hold(self, weapon):
         """The player has this weapon in his hands: its skills and those of the character are the ones he has now."""
         new = self.session.talents.quicken(prologue.skills([*shots(weapon), *self.own], buttons=self.own))
+        if cn_tarik.PASSIVE in self.own:
+            cn_tarik.loadout(self, new)
         maps = [(name, new.get(name, {}), self.known.get(name, {})) for name in ("SkillLite_skillData", "Slot_slotData")]
         for name, now, before in maps:
             for key in before:
@@ -172,6 +181,8 @@ class Abilities:
             return 0.0
         if spell is None:
             return 1.0
+        if self.session.characters.role == cn_tarik.ROLE and cn_tarik.contact(self, effect, enemy, hit):
+            return 0.0
         if skill.get("clsName") == "SkillSword":
             return self.blow if skill["FireType"] == HEAVY else 1.0
         cost = self.number(HURTS.get(spell)) or prologue.FIST_DAMAGE
@@ -184,7 +195,11 @@ class Abilities:
         stronger = self.session.combat.skilled(self.place(self.skills.get(effect)))
         stronger *= self.session.traits.skill(enemy, self.skills.get(effect), spell)
         if spell in HURTS:
-            self.session.damage(enemy, hit, cost * stronger, how=self.skills.get(effect))
+            if self.session.characters.role == cn_tarik.ROLE:
+                sid = self.skills.get(effect)
+                self.session.damage(enemy, hit, cost * stronger, how=sid, tariq=dict(skill_id=sid, spell=spell))
+            else:
+                self.session.damage(enemy, hit, cost * stronger, how=self.skills.get(effect))
         self.session.traits.landed(enemy, self.skills.get(effect), cost * (spell in HURTS))
         if spell in AGAIN and self.session.monsters.get(enemy, 0) <= 0:
             self.charge(info(AGAIN[spell]), info(AGAIN[spell])["maxEnergy"])
@@ -238,6 +253,10 @@ class Abilities:
 
     def cast(self, skill, effect):
         """The player uses a skill."""
+        if self.session.characters.role == cn_tarik.ROLE:
+            if skill == cn_tarik.PASSIVE:
+                return
+            cn_tarik.cast(self.session.feats, skill, self.place(skill))
         conf = info(skill)
         if not self.form and self.place(skill) == "superAbility":
             self.session.bounties.super = 0
