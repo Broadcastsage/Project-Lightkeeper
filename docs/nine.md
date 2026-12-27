@@ -53,6 +53,8 @@ The client counts on by itself from `CProgress_point`, `_rate` and `_refreshTime
 
 The rooms `500405`, `500438` and `500508` are as recorded: who comes, where and when. For others with such a place (`500430`, `500436`,
 `500556`) that is worked out from the names. Rooms of these types without an `OccupyPointPVE` in our files stay fights.
+Of the ordinary rooms `500319`, `500323`, `500432`, `500513`, `500535` and `500543` those stand in each group that were seen there
+(`server/seen.py`); only groups that nobody met in the recording are still worked out from the names.
 
 ## Chaos
 

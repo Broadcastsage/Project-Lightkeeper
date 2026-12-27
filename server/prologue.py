@@ -19,6 +19,7 @@ import abilities
 import combat
 import enemies
 import gate  # the module that imports this one: used only when a session runs
+import ikora
 import militia
 import missions
 import nine
@@ -469,6 +470,7 @@ class Prologue:
             self.sights.words(step["words"])
         self.set_doors(step.get("doors", {}))
         self.lines = []  # nobody goes on about what is over
+        ikora.show(self, step)
         if "movie" in step:
             self.hush()
         for wait, line in step.get("says", []):

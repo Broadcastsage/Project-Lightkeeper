@@ -2,6 +2,7 @@
 what each one waits for and which one follows. The client shows the step that the server starts, and tells when the
 player has done it. The scripts are read from the user's own copy (runtime/tables/taskData_<id>.json, tools/livetable.py);
 without them there are no quests."""
+import asyncio
 import functools
 import math
 import time
@@ -10,6 +11,7 @@ import combat
 import gate
 import handbook
 import prologue
+import seen
 import steps
 import strikes
 import trove
@@ -447,6 +449,8 @@ class Quests:
             self.call("Task.AcceptTask", quest)
         self.call("Task.StartTaskNodeFromServer", quest, saved["node"], {"customData": self.custom(quest, recover)}, recover, not recover)
         session.log(f"quest {quest}: {node['Type']} {saved['node']}")
+        for wait, line in () if recover or not self.runs(quest) else seen.LINES.get(saved["node"], ()):
+            asyncio.get_running_loop().call_later(wait, self.remark, quest, saved["node"], line)
         if node["Type"] == "TaskNewbie":
             self.train(quest, node)
         elif node["Type"] == "TaskTeleport":
@@ -762,6 +766,11 @@ class Quests:
                 return self.session.later(TALK_AFTER, self.session.step, functools.partial(self.speak, quest, node_id))
             who = self.character(*(key for _, keys in SCENES.get(quest, []) for key in keys)) or self.session.avatar_id
             self.begin(dialog_of(self.node(quest)["Param"]), quest, node_id, who)
+
+    def remark(self, quest, node, line):
+        """Somebody says something, if the quest is still at this step."""
+        if self.active().get(str(quest), {}).get("node") == node:
+            self.session.say(line)
 
     def talked(self, dialog):
         """The conversation is over."""
