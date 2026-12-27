@@ -495,7 +495,8 @@ class Prologue:
         elif "go" in step:
             self.start_node(NODE_TARGET_POS, self.quest, step["go"], **target(step["at"], step.get("range", 4)))
         elif "fight" in step:
-            self.fight = self.act(step["enemies"]) or "loads" not in step and self.wake() or self.enter(step["enemies"])
+            self.fight = self.act(step["enemies"]) or (
+                self.wake if "loads" in self.story[self.step - 1] else self.enter)(step["enemies"])
             self.to_come = list(step.get("help", []))
             self.show_fight(step["fight"])
         elif "hold" in step:
@@ -1182,6 +1183,7 @@ class Prologue:
         whole.immune = whole.led = True
         for one in (whole, *whole.parts):
             one.waits = True
+        whole.walker.show_bar(walker.NO_BAR)
         x, y, z = whole.pos
         skiff = self.create_monster(SKIFF_MODEL, (x, y - BELOW, z), cls="MonsterShip")
         for of in (self.monsters, self.full, self.places):
@@ -1189,20 +1191,33 @@ class Prologue:
         self.ships.add(skiff)
         self.waiting.append(skiff)
 
-    def wake(self):
-        """Its fight begins. Returns the Walker, or nothing if it has not been prepared."""
+    def wake(self, enemies):
+        """The fight of the Walker begins, which has been prepared, unless he has come back into the game just here. Returns it."""
+        if not self.waiting or self.waiting[0] not in self.monsters:
+            self.prepare(enemies)
         waiting, self.waiting = self.waiting, []
-        if not waiting or waiting[0] not in self.monsters:
-            return []
-        whole = self.enemies.find(waiting[0])
+        self.arrive(*waiting, time.monotonic() + walker.GIVES_UP)
+        return waiting[:1]
+
+    def arrive(self, eid, skiff, limit):
+        """The skiff brings the Walker, as soon as the client has had its models for some time: before, it does not keep the direction."""
+        if eid not in self.monsters:
+            return
+        whole, now = self.enemies.find(eid), time.monotonic()
+        both = whole, *whole.parts
+        since = max(one.asked for one in both)
+        if now < min(since + walker.HOLDS, limit):
+            if since < now:
+                self.enemies.heads(eid, 0.001 * (int(now * 2) % 2))
+            self.later(0.5, self.step, functools.partial(self.arrive, eid, skiff, limit))
+            return
         whole.immune = whole.led = False
-        for one in (whole, *whole.parts):
+        for one in both:
             one.waits = False
-            if one.asked:
+            if one.asked < now:
                 self.monster_state(self.avatar_id, one.eid)
                 self.enemies.ready(one.eid)
-        self.later(3 * walker.ARRIVES, self.step, functools.partial(self.remove_entity, waiting[1]))
-        return waiting[:1]
+        self.later(3 * walker.ARRIVES, self.step, functools.partial(self.remove_entity, skiff))
 
     def picks_up(self, eid):
         """The player has pressed the button."""

@@ -26,6 +26,7 @@ OPENS, PULSE, WAKES = 2.3, "MS_Walker_Default_07", 2.5  # seconds until its core
 BRICKS = [(-549.3, 103.0, 726.4), (-557.2, 102.5, 732.7), (-543.6, 102.7, 747.1), (-537.1, 102.7, 739.6)]  # where ammunition falls from it: the posts around it
 BY_SHIP, ARRIVES = 7, 6.0  # UConst.BornInfo.BORN_PERFORMANCE: a skiff brings it and lets it fall; seconds (protectedTime of the level script)
 LOADS = 10.0  # seconds that the client has for the models. It leaves out as much of the skiff as they take, all of it after 4.5 s; ours
+HOLDS, GIVES_UP = 4.5, 15.0  # seconds from when the client has its models until it keeps the direction we send (3.2 was too short, 4.4 enough); limit
 ASIDE, TWISTS = math.radians(-60), 10  # it falls to the left of the player, so that its core shows, in so many tenths of a second; estimated
 AGAIN_DOWN = 0.4  # seconds until it hears that it is down a second time
 SETTLES = 3.0  # seconds from there until its first attack; ours

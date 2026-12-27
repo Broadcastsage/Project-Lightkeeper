@@ -113,7 +113,7 @@ class Enemy:
         self.way, self.speed = [], 0.0  # the points that it is still walking to
         self.seeks = False  # it goes to where the player was
         self.post = None  # where it is walking to from a door
-        self.waits, self.asked = False, False  # hidden until its time comes, and whether the client has already asked for its states
+        self.waits, self.asked = False, math.inf  # hidden until its time comes, and when the client asked for its states
         self.arrival, self.arrives = None, math.inf  # how it comes (BornInfo) and how many seconds that takes; when it is there
         self.wait = math.inf  # when it goes on; it cannot walk before the client has asked for its states
         self.sees, self.turning = 0, False  # sees: what the client has said (PackedCandidateData)
@@ -317,7 +317,7 @@ class Enemies:
         """The client asks for the states of an enemy. Without an answer it stays hidden, with its models loaded."""
         enemy = self.find(eid)
         if enemy and enemy.waits:
-            enemy.asked = True
+            enemy.asked = min(enemy.asked, time.monotonic())
         return bool(enemy and enemy.waits)
 
     def heads(self, eid, nudge=0.0):
