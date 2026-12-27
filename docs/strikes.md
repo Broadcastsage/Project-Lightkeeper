@@ -159,10 +159,21 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
 - **The bar of a boss** is at the top of the screen, as in the video (`SetMonsterHpUI`).
 - **Ours**: how many enemies a group has (so that the sum comes near `DungeonMonstersData`), how near one has to come to a goal, and when the
   helpers of a boss come. One player has the same enemies as three or six.
-- **Not there yet**: what one has to do besides shooting and walking. The control room of Fulminator is held for as long as in the video (55 s),
-  without its zone and its bar. The breakers of Power Cut and the cores of the Foundry take any weapon, not only a Scorch Cannon or a bomb. In Hack he
-  only has to go to the three terminals, the signs on the screens are missing. The last fight with Kalviks is at the top, not on the way up. In the raid he only goes to the
-  consoles. The codes, the high-voltage lines, the elevator that one charges and the cannons of the last fight are missing, and nobody has to help him.
+- **Passcodes** (`codes.py`), in Hack (one in each of three rooms) and in The Menace Above (at the gate and in both control rooms). A big screen
+  (`RaidHopePortalScreen`, two parts: the back and the sign) shows a sign out of an outer and an inner figure (`graphicTag`, `graphicPointTag`),
+  and every terminal (`RaidHopeOperationDesk`) has a screen of its own (`GraphicTagEntity`). In Hack the right one shows the same sign. In
+  the raid each shows only a part (`halfPatternFlag`: 1 inner, 2 outer, 3 all), and the two that make the sign are right. All that is as in the video.
+  `Status_state` of a screen: 4 the sign, 2 it is right (green), 3 it is wrong (red); of a terminal: 5 a blue ring, 7 a red one. The signs are
+  drawn by lot. Ours: how long a wrong terminal stays red (3 s), that the order does not matter, and that the sign stands one metre
+  in front of the place that the level script gives, because there the client shows it behind the big screen.
+- **Scorch Cannons** (`Acts.leave`). Where a Scorch Vandal dies his cannon lies (`InteractWeaponEntity`), as the objectives and the level scripts say.
+  He takes it like the weapons of Shifting Gates (`SkillLiteTransformData` 10004, the weapon `o1027`), and one hit breaks a circuit breaker or a
+  crystal. It is gone when he dies or when there is nothing more to break. Ours: that any other weapon breaks them, too, only slower, and that
+  the cannon has a whole magazine (99).
+- **Not there yet**: the control room of Fulminator is held for as long as in the video (55 s), without its zone and its bar. The cores of the Foundry
+  take any weapon, not only a bomb. The last fight with Kalviks is at the top, not on the way up. In the raid he only goes to the consoles of
+  Break In.
+  The high-voltage lines and the elevator that one charges are missing, and nobody has to help him.
 
 ## The strikes, operations and raids that nobody has recorded
 

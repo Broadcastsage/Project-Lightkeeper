@@ -962,6 +962,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_SuperAbility__OnExitTransform(self, eid, *rest):
         self.trove.surprises.put_down()
+        self.acts.drop()
         self.abilities.leave()
 
     def cs_Role__SwitchRole(self, eid, role, *rest):
