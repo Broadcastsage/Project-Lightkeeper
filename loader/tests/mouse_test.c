@@ -4,7 +4,7 @@
 #include "../src/input.c"
 
 int g_log_level;
-volatile LONG g_vk_capture_now;
+volatile LONG g_vk_capture_now, g_frame_generation_pause;
 void render_upscale_change(void) {}
 void log_msg(int level, const char *tag, const char *fmt, ...) {}
 bool text_input_active(void) { return false; }
