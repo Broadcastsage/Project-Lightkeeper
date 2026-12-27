@@ -99,12 +99,10 @@ class Mutated:
     def tell(self, item):
         """The task of the card on the left of the screen: the text of the item. None: not any more."""
         if self.told:
-            self.session.entity_call("Task.EndEtsTaskNode", TASK, True, eid=self.session.avatar_id)
+            self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", TASK], None)
         self.told = bool(item)
         if item:
-            self.session.entity_call("Task.StartEtsTaskNode", TASK, 1, {
-                "taskTitle": item["name"], "nodeTitle": item["name"], "nodeDesc": item["desc"], "style1_type": "Text", "guideModType": 0,
-                "targetType": 1, "position": list(self.session.position), "shapeType": 1, "range": 0.1}, {}, eid=self.session.avatar_id)
+            strikes.objective(self.session, TASK, item["name"], item["desc"], self.count, self.needed)
 
     @property
     def needed(self):
@@ -112,6 +110,11 @@ class Mutated:
 
     def killed(self, enemy, how):
         """An enemy is dead: maybe that was the task. how: see Session.damage."""
+        # A broken shield stays in on until despawn. Leave it there for aura cleanup.
+        if enemy.eid in self.on:
+            drop = self.here.get("dropID")
+            if isinstance(drop, (str, int)) and drop:
+                self.session.rewards.owner_drop(drop, enemy.pos)
         if self.ready or not self.item or not self.here:
             return
         wants = combat.table("TargetListenData").get(str(card(self.item).get("targetID")), {}).get("condition", {})
@@ -124,6 +127,8 @@ class Mutated:
             self.count += 1
             if self.count >= self.needed:
                 self.wake()
+            elif self.told:
+                strikes.progress(self.session, TASK, self.count, self.needed)
 
     def wake(self):
         """The Light ability is there, on a button of its own."""

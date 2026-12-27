@@ -752,6 +752,22 @@ class Rewards:
                     self.give(name)
         self.leave_ammo(rank, position)
 
+    def owner_drop(self, name, position):
+        """Mutated Shield owner loot. Follow the same two table forms as combat scene drops."""
+        picks = [row for row in entry("RewardDrop", name).values() if row.get("itemID") and row.get("weight", 1) > 0]
+        if picks:
+            pick = weighted(picks)
+            item, count = pick["itemID"], pick.get("item_count", 1)
+            # Only ground objects with a pickup handler can be collected. Cards go straight to inventory.
+            if (item in (HEAVY_AMMO, legacy.ITEM, anomaly.NUCLEUS) or item in leviathan.MOTES or item in trove.DATA
+                    or (entry("ItemData", item).get("itemArgs") or {}).get("reward")):
+                for _ in range(count):
+                    self.lay(item, position)
+            elif count > 0:
+                self.give(**{str(name): collections.Counter({(item, None): count})})
+        elif entry("RewardDetail", name):
+            self.give(name)
+
     def leave_ammo(self, rank, position):
         for ammo in entry("RewardDrop", AMMO_DROPS[rank]).values():
             if random.random() < ammo.get("weight", 1.0):
