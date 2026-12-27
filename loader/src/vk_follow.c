@@ -301,7 +301,7 @@ void *vk_follow_hook(const char *name, void *fn, bool sysv) {
     if (!fn || (!g_frame_dump_n && !g_fsr3 && !own_body_on())) return fn;
     if (!g_frame_dump_n && !g_fsr3) {  // only for a body of the player's own: images and passes stay as they are
         static const char *const needed[] = { "vkCreateShaderModule", "vkCreateGraphicsPipelines", "vkUpdateDescriptorSets", "vkCmdBindPipeline", "vkCmdBindDescriptorSets",
-            "vkCmdBindVertexBuffers", "vkCmdBindIndexBuffer", "vkCmdDrawIndexed", "vkBindBufferMemory", "vkBindBufferMemory2", "vkBindBufferMemory2KHR", "vkMapMemory", "vkUnmapMemory" };
+            "vkCmdBindVertexBuffers", "vkCmdBindIndexBuffer", "vkCmdDraw", "vkCmdDrawIndexed", "vkBindBufferMemory", "vkBindBufferMemory2", "vkBindBufferMemory2KHR", "vkMapMemory", "vkUnmapMemory" };
         bool yes = false;
         for (size_t i = 0; i < sizeof needed / sizeof *needed; i++) yes |= !strcmp(name, needed[i]);
         if (!yes) return fn;

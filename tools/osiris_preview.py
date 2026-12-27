@@ -1,251 +1,256 @@
-"""Bake the local Osiris overview from a fitted Blender rig and KinemIQ clips."""
+"""Bakes how Osiris stands on the character screen (runtime/osiris/preview.dat, docs/osiris.md) from the local rig and two CC0 clips.
+
+The twelve seconds are those of the CN Character Lab by criersjs7030-ux (AGPL-3.0, see NOTICE.md): its profiles/h113/preview/motion.py and
+profiles/h113/presentation/idle.h, written anew for our rig. It has the same joints, but not the Lab's stance, which comes from its own model: STANCE is ours.
+
+blender -b model/osiris_rig.blend -P tools/osiris_preview.py -- KinemIQ_Free_Animations_CC0_GLB.zip runtime/osiris/preview.dat [picture.png]"""
 import json
-from math import atan2
+from math import atan2, asin, cos, pi, radians, sin
+from pathlib import Path
 import struct
 import sys
-from pathlib import Path
-from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 import bpy
+from mathutils import Matrix
 import numpy as np
-from mathutils import Matrix, Quaternion, Vector
 
-def load_glb(path):
-    data = path.read_bytes()
-    size, tag = struct.unpack_from("<I4s", data, 12)
-    if data[:4] != b"glTF" or tag != b"JSON":
-        raise ValueError(f"Expected a binary glTF file: {path}")
-    return json.loads(data[20:20 + size]), data[28 + size:]
+archive, output, *picture = map(Path, sys.argv[sys.argv.index("--") + 1:])
+FPS, SECONDS, BONES = 30, 12, 68
+GEM = 60 + 2 * 3 * 4 * 36  # vertices of the crystal: its sparks, its pieces and their dust; own_body.vert makes them from their number
+X, Y, Z = np.eye(3)
+AXES = np.array([[0, -1, 0, 0], [0, 0, 1, 0], [-1, 0, 0, 0], [0, 0, 0, 1.]])  # Blender's (+X forward, +Z up) -> the game's (+Y up, -Z forward)
+TURN = 162 - 180  # degrees; the Lab's camera is on the other side
+# Where an arm points while it hangs, and how far it is turned around itself (degrees). Of the left one; seen in the Lab's video
+STANCE = {"upperarm": ((-.29, -.95, .05), 0.), "forearm": ((-.23, -.94, -.22), 0.), "hand": ((-.05, -.96, -.26), 0.)}
+CURL = {"index": 3., "middle": 6., "ring": 8., "pinky": 9., "thumb": 3.}  # degrees more at each joint of a finger
 
-
-def attach_clip(mannequin, motion, output):
-    """The pack's animation-only GLB needs the mannequin's skin for Blender to import a rig."""
-    rig, binary = load_glb(mannequin)
-    clip, channels = load_glb(motion)
-    nodes = {node.get("name"): i for i, node in enumerate(rig["nodes"])}
-    view_base, accessor_base = len(rig["bufferViews"]), len(rig["accessors"])
-    for view in clip["bufferViews"]:
-        view["byteOffset"] = view.get("byteOffset", 0) + len(binary)
-    for accessor in clip["accessors"]:
-        accessor["bufferView"] += view_base
-    rig["bufferViews"].extend(clip["bufferViews"])
-    rig["accessors"].extend(clip["accessors"])
-    anim = next(a for a in clip["animations"] if a["name"] == motion.stem)
-    for sampler in anim["samplers"]:
-        sampler["input"] += accessor_base
-        sampler["output"] += accessor_base
-    for channel in anim["channels"]:
-        t = channel["target"]
-        t["node"] = nodes[clip["nodes"][t["node"]]["name"]]
-    rig["animations"] = [anim]
-    binary += channels
-    rig["buffers"][0]["byteLength"] = len(binary)
-    metadata = json.dumps(rig, separators=(",", ":")).encode()
-    metadata += b" " * (-len(metadata) % 4)
-    output.write_bytes(struct.pack("<4sIII4s", b"glTF", 2, 28 + len(metadata) + len(binary), len(metadata), b"JSON")
-                       + metadata + struct.pack("<I4s", len(binary), b"BIN\0") + binary)
-
-
-motion, weapon, output, *extra = map(Path, sys.argv[sys.argv.index("--") + 1:])
-target = bpy.data.objects["rig"]
-mannequin = extra[0] if extra else None
-talking_motion = extra[1] if len(extra) > 1 else None
-
-
-def import_motion(path):
-    with TemporaryDirectory(dir=output.resolve().parent) as temp:
-        merged = Path(temp) / "clip.glb"
-        if mannequin:
-            attach_clip(mannequin, path, merged)
-        bpy.ops.import_scene.gltf(filepath=str(merged if mannequin else path))
-        rig = next(o for o in bpy.context.selected_objects if o.type == "ARMATURE")
-        action = bpy.data.actions.get(path.stem) or bpy.data.actions["Idle_relaxed"]
-        for track in rig.animation_data.nla_tracks:
-            track.mute = True
-        rig.animation_data.action = action
-        rig.animation_data.action_slot = action.slots[0]
-        return rig, action
-
-
-source, clip = import_motion(motion)
-talking, talking_clip = import_motion(talking_motion) if talking_motion else (None, None)
-
-slots = {"b_pelvis": 48, "b_spine_1": 4, "b_spine_2": 28, "b_spine_3": 42,
-         "b_neck_1": 66, "b_neck_2": 13, "b_head": 12}
-links = {"b_pelvis": "pelvis", "b_spine_1": "spine_01", "b_spine_2": "spine_02",
-         "b_spine_3": "spine_03", "b_neck_1": "neck_01", "b_head": "Head"}
-limbs = ("clav", "upperarm", "forearm", "hand", "thigh", "calf", "foot", "toe")
-source_limbs = ("clavicle", "upperarm", "lowerarm", "hand", "thigh", "calf", "foot", "ball")
-digits = ("index", "middle", "pinky", "ring", "thumb")
+slots = {"b_pelvis": 48, "b_spine_1": 4, "b_spine_2": 28, "b_spine_3": 42, "b_neck_1": 66, "b_neck_2": 13, "b_head": 12}
 for side, arm, leg, finger in (
-    ("l", (63,49,52,27), (65,39,20,60), (16,0,10,24,3,26,14,46,36,40,62,58,17,18,64)),
-    ("r", (59,22,21,25), (5,11,33,41), (55,2,23,7,51,47,19,50,31,9,43,1,15,34,54)),
-):
-    for limb, src, slot in zip(limbs, source_limbs, arm + leg):
-        name = f"b_{side}_{limb}"
-        slots[name], links[name] = slot, f"{src}_{side}"
-    for k, slot in enumerate(finger):
-        slots[f"b_{side}_{digits[k//3]}_{1+k%3}"] = slot
-
-# Blender source forward -Y changes to target +X. Target then changes to OSM coordinates.
-source_to_target = Matrix(((0,-1,0), (1,0,0), (0,0,1)))
-axes = Matrix(((0,-1,0,0), (0,0,1,0), (-1,0,0,0), (0,0,0,1)))
-scene = bpy.context.scene
-start, end = clip.frame_range
-fps = 30
-count = 12 * fps
-duration = (end-start) * scene.render.fps_base / scene.render.fps
-idle_repeats = max(1, round(12 / duration))
+        ("l", (63, 49, 52, 27), (65, 39, 20, 60), (16, 0, 10, 24, 3, 26, 14, 46, 36, 40, 62, 58, 17, 18, 64)),
+        ("r", (59, 22, 21, 25), (5, 11, 33, 41), (55, 2, 23, 7, 51, 47, 19, 50, 31, 9, 43, 1, 15, 34, 54))):
+    slots |= {f"b_{side}_{limb}": slot for limb, slot in zip(("clav", "upperarm", "forearm", "hand", "thigh", "calf", "foot", "toe"), arm + leg)}
+    slots |= {f"b_{side}_{name}_{1 + k}": finger[3 * i + k] for i, name in enumerate(("index", "middle", "pinky", "ring", "thumb")) for k in range(3)}
 
 
-def move_at(frame):
-    scene.frame_set(int(frame), subframe=frame-int(frame))
+# ---- small geometry ----
+def unit(a):
+    return a / np.linalg.norm(a)
 
 
-def directions(rig):
-    return {name: (source_to_target @ (rig.pose.bones[src].tail - rig.pose.bones[src].head)).normalized()
-            for name, src in links.items()}
+def turn(axis, angle):
+    x, y, z = unit(np.asarray(axis, float)) * sin(angle / 2)
+    w = cos(angle / 2)
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
 
-def smoothstep(lo, hi, value):
-    t = max(0., min(1., (value-lo)/(hi-lo)))
-    return t*t*(3-2*t)
+def swing(a, b):
+    a, b = unit(a), unit(b)
+    axis = np.cross(a, b)
+    return turn(axis, atan2(np.linalg.norm(axis), a @ b)) if np.linalg.norm(axis) > 1e-9 else np.eye(3)
 
-gesture = {
-    "b_l_upperarm": Vector((.29,.28,-.91)),
-    "b_l_forearm": Vector((.65,.13,.75)),
-    "b_l_hand": Vector((.95,.08,.29)),
-}
+
+def about(r, centre, move=0.):
+    m = np.eye(4)
+    m[:3, :3], m[:3, 3] = r, centre + move - r @ centre
+    return m
+
+
+def smooth(a, b, t):
+    t = min(1., max(0., (t - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def ease(t):
+    t = min(1., max(0., t))
+    return t * t * t * (10 + t * (6 * t - 15))
+
+
+def window(t, a, b, c, d):
+    return ease((t - a) / (b - a)) * ease((d - t) / (d - c))
+
+
+def between(a, b, w):
+    return unit(a * (1 - w) + b * w)
+
+
+# ---- the clips ----
+def clip(label):
+    """Where each joint of a clip is, frame by frame."""
+    with ZipFile(archive) as z:
+        data = z.read(f"GLB/{label}.glb")
+    size, = struct.unpack_from("<I", data, 12)
+    scene, raw = json.loads(data[20:20 + size]), data[28 + size:]
+
+    def values(i):
+        a = scene["accessors"][i]
+        at = scene["bufferViews"][a["bufferView"]].get("byteOffset", 0) + a.get("byteOffset", 0)
+        wide = {"SCALAR": 1, "VEC3": 3, "VEC4": 4}[a["type"]]
+        return np.frombuffer(raw, "<f4", a["count"] * wide, at).reshape(-1, wide).astype(float)
+
+    moves = scene["animations"][0]
+    count = len(values(moves["samplers"][0]["input"]))
+    keys = {(c["target"]["node"], c["target"]["path"]): values(moves["samplers"][c["sampler"]]["output"]) for c in moves["channels"]}
+    places = {}
+
+    def visit(i, parent):
+        node = scene["nodes"][i]
+        get = lambda key, usual: keys.get((i, key), np.tile(np.array(node.get(key, usual), float), (count, 1)))
+        m = np.tile(np.eye(4), (count, 1, 1))
+        for k, q in enumerate(get("rotation", [0, 0, 0, 1])):
+            m[k, :3, :3] = np.array(Matrix.Identity(3)) if not q[:3].any() else turn(q[:3], 2 * atan2(np.linalg.norm(q[:3]), q[3]))
+        m[:, :3, :3] *= get("scale", [1, 1, 1])[:, None, :]
+        m[:, :3, 3] = get("translation", [0, 0, 0])
+        world = parent @ m
+        places[node["name"]] = world[:, :3, 3] * [-1., 1., -1.]  # a clip looks to +Z, he to -Z
+        for child in node.get("children", []):
+            visit(child, world)
+    for i in scene["scenes"][scene.get("scene", 0)]["nodes"]:
+        visit(i, np.eye(4))
+    return places
+
+
+def at(places, joint, phase):
+    seq = places[joint]
+    x = phase % 1 * (len(seq) - 1)
+    i = int(x)
+    return seq[i] * (1 - x + i) + seq[min(i + 1, len(seq) - 1)] * (x - i)
+
+
+relaxed, talking = clip("Idle_relaxed"), clip("Idle_talking")
+
+# ---- how he stands ----
+rig = bpy.data.objects["rig"]
+rest = {b.name: AXES[:3, :3] @ np.array(b.head_local) for b in rig.data.bones}
+stance = {name: np.eye(4) for name in slots}
+stance["b_neck_2"] = about(turn(Y, radians(5)), rest["b_head"])
+stance["b_head"] = about(turn(Y, radians(12)) @ turn(X, radians(-3)), rest["b_head"])
+for side, sign in (("l", 1), ("r", -1)):
+    joint = {limb: rest[f"b_{side}_{limb}"] for limb in ("upperarm", "forearm", "hand", "middle_1", "index_1", "pinky_1")}
+    parent, r = np.eye(4), np.eye(3)
+    for limb, after in (("upperarm", "forearm"), ("forearm", "hand"), ("hand", "middle_1")):
+        to, twist = STANCE[limb]
+        to = unit(np.array(to) * [sign, 1, 1])
+        r = turn(to, radians(twist * sign)) @ swing(r @ (joint[after] - joint[limb]), to) @ r
+        here = (parent @ np.r_[joint[limb], 1])[:3]
+        parent = stance[f"b_{side}_{limb}"] = about(r, joint[limb], here - joint[limb])
+    palm = unit(np.cross(joint["middle_1"] - joint["hand"], joint["index_1"] - joint["pinky_1"])) * sign
+    for name, curl in CURL.items():
+        m = parent
+        for k in (1, 2, 3):
+            bone = rig.data.bones[f"b_{side}_{name}_{k}"]
+            along = AXES[:3, :3] @ np.array(bone.tail_local - bone.head_local)
+            m = stance[bone.name] = m @ about(turn(np.cross(along, palm), radians(curl)), rest[bone.name])
+bones = {name: (stance[name] @ np.r_[place, 1])[:3] for name, place in rest.items()}
+
+
+def group(name):
+    part = name.split("_")
+    if part[1] in "lr" and part[2] in ("upperarm", "forearm"):
+        return name
+    if part[1] in "lr" and part[2] in ("hand", *CURL):
+        return f"b_{part[1]}_hand"
+    return {"b_l_clav": "b_spine_3", "b_r_clav": "b_spine_3"}.get(name, name)
+
+
+def body(t):
+    """What moves each group from his stance at a time of the twelve seconds (motion.py, retarget)."""
+    phase, q = t / 4, t * pi / 6
+    breath = at(relaxed, "neck_01", phase) - relaxed["neck_01"][:-1].mean(axis=0)
+    sway, lift, glance = sin(q - .8), window(t, 2.35, 4.18, 7.3, 9.42), window(t, 2.92, 4.84, 6.9, 8.62)
+    move = breath * [.5, .85, .42] + [-.019 * sway, .002 * sin(2 * q), -.008 * lift]
+    spine = lambda w: about(turn(Y, radians((2.5 * sway + 4 * lift) * w)) @ turn(X, radians((-1.5 * lift + .8 * sin(3 * q)) * w)), bones["b_spine_1"], move * w)
+    chest = spine(1.)
+
+    def look(w):
+        yaw = (22 * glance - 10 * window(t, 9.1, 10.2, 10.55, 11.96) + 2 * sin(q)) * w
+        nod = (-21 * glance + .9 * cos(2 * q) + 2 * window(t, 9.2, 10.2, 10.9, 11.9)) * w
+        return chest @ about(turn(Y, radians(yaw)) @ turn(X, radians(nod)) @ turn(Z, radians(-2.7 * w * glance)), bones["b_neck_1"])
+    moved = {"b_spine_1": spine(.24), "b_spine_2": spine(.65), "b_spine_3": chest, "b_neck_1": look(.17), "b_neck_2": look(.51), "b_head": look(1.)}
+    for side in "lr":
+        S, E, H, M, I, P = (bones[f"b_{side}_{k}"] for k in ("upperarm", "forearm", "hand", "middle_1", "index_1", "pinky_1"))
+        vec = lambda source, when, child, parent: at(source, f"{child}_{side}", when) - at(source, f"{parent}_{side}", when)
+        change = lambda child, parent: vec(relaxed, phase, child, parent) - vec(relaxed, 0., child, parent)
+        weight = lift if side == "l" else 0.
+        when = (t - 2.35) / (9.42 - 2.35)  # the left hand of the talking clip, once
+        upper = between(unit(E - S + .78 * change("lowerarm", "upperarm")), unit(vec(talking, when, "lowerarm", "upperarm") + [-.005, .01, -.175]), weight)
+        lower = between(unit(H - E + .84 * change("hand", "lowerarm")), unit(vec(talking, when, "hand", "lowerarm") + [.024, .102, -.018]), weight)
+        out = turn(Z, radians(-4 - 5 * weight if side == "l" else 6))
+        upper, lower = out @ upper, out @ lower
+        r_up = swing(E - S, upper)
+        r_low = swing(r_up @ (H - E), lower) @ r_up
+        along = between(unit(r_low @ (M - H)), unit(vec(talking, when, "middle_01", "hand") + [.003, -.032, -.003]), weight)
+        r_hand = swing(r_low @ (M - H), along) @ r_low
+        if weight:  # the palm upwards
+            palm = r_hand @ unit(np.cross(M - H, I - P))
+            angle = atan2(along @ np.cross(palm, Y), palm @ Y) * weight * .89
+            r_hand, r_low = turn(along, angle) @ r_hand, turn(lower, angle * .48) @ r_low
+        elbow = S + r_up @ (E - S)
+        wrist = elbow + r_low @ (H - E)
+        moved |= {f"b_{side}_upperarm": chest @ about(r_up, S), f"b_{side}_forearm": chest @ about(r_low, E, elbow - E),
+                  f"b_{side}_hand": chest @ about(r_hand, H, wrist - H)}
+    return moved
+
+
+def offer(pose, t):
+    """The arm and the look more to the crystal, and the chin out of the collar (idle.h, offer_pose and fit_collar)."""
+    w = smooth(2.35, 4.1, t) * (1 - smooth(7.3, 9.21, t))
+    if w:
+        joint = lambda name: (pose[name] @ np.r_[rest[name], 1])[:3]
+        r = about(turn(Y, radians(32 * w)), joint("b_l_upperarm"))
+        for name in pose:
+            if group(name) in ("b_l_upperarm", "b_l_forearm", "b_l_hand"):
+                pose[name] = r @ pose[name]
+        neck = joint("b_neck_1")
+        for name, yaw in (("b_neck_1", 2), ("b_neck_2", 6), ("b_head", 12)):
+            pose[name] = about(turn(Y, radians(yaw * w)), neck) @ pose[name]
+    active = smooth(2.35, 3.16, t) * (1 - smooth(8.35, 9.21, t))
+    if active:
+        chest = pose["b_spine_3"][:3, :3].copy()
+        z = chest.T @ pose["b_head"][:3, 2]
+        a = active * min(1.05, max(0., (atan2(z[0], z[2]) - radians(12)) / radians(35)))
+        b = active * min(1.05, max(0., (asin(max(-1., min(1., z[1]))) - radians(2)) / radians(20)))
+        for name, w in (("b_neck_1", .2), ("b_neck_2", .6), ("b_head", 1.)):
+            pose[name] = pose[name] @ about(turn(X, radians(3 * w * b)), np.array([0., 1.67677, .004]))
+            pose[name][:3, 3] += w * chest @ [.068 * a, .055 * (.6 * a + .4 * b), .014 * a]
+
+
 frames = []
-for i in range(count):
-    seconds = i / fps
-    lift = smoothstep(2.2, 4.5, seconds) * (1-smoothstep(7.6, 9.8, seconds))
-    move_at(start + ((i * idle_repeats / count) % 1.) * (end-start))
-    idle_directions = directions(source)
-    speech = {}
-    if talking and lift:
-        talk_start, talk_end = talking_clip.frame_range
-        # Play the talking gesture once during the reveal. Keep the feet and sword on the sword idle.
-        progress = max(0., min(1., (seconds - 3.15) / 5.2))
-        move_at(talk_start + progress * (talk_end-talk_start))
-        speech = directions(talking)
-    solved = {}
-    matrices = np.repeat(np.eye(4)[None, :, :], 68, axis=0)
-    for bone in target.data.bones:
-        rest = bone.matrix_local
-        pose = solved[bone.parent.name] @ bone.parent.matrix_local.inverted() @ rest if bone.parent else rest.copy()
-        if bone.name in links:
-            name = bone.name
-            direction = idle_directions[name]
-            if name in gesture:
-                raised = gesture[name].normalized()
-                if speech:
-                    raised = raised.lerp(speech[name], .34).normalized()
-                direction = direction.lerp(raised, lift)
-            elif speech and name in ("b_spine_2", "b_spine_3", "b_neck_1", "b_head", "b_l_clav"):
-                direction = direction.lerp(speech[name], .45 * lift)
-            axis = pose.to_3x3() @ Vector((0,1,0))
-            if direction.length > 1e-5:
-                change = axis.rotation_difference(direction)
-                pose = Matrix.Translation(pose.translation) @ change.to_matrix().to_4x4() @ Matrix.Translation(-pose.translation) @ pose
-        solved[bone.name] = pose
-        matrices[slots[bone.name]] = axes @ pose @ rest.inverted() @ axes.inverted()
-    frames.append(matrices[:, :3].astype("<f4"))
+root = about(turn(Y, radians(TURN)), np.zeros(3))
+for i in range(SECONDS * FPS):
+    moved = body(i / FPS)
+    pose = {name: root @ moved.get(group(name), np.eye(4)) @ stance[name] for name in slots}
+    offer(pose, i / FPS)
+    frames.append(pose)
 
-bpy.ops.import_scene.gltf(filepath=str(weapon))
-sword = next(o for o in bpy.context.selected_objects if o.type == "MESH")
-mesh = sword.data
-mesh.calc_loop_triangles()
-grip = target.data.bones["b_r_hand"].head_local.lerp(target.data.bones["b_r_middle_1"].head_local, .63)
-# Fit the blade in the opening idle pose, then transform it into the hand's bind pose.
-# In OSM coordinates this points down and away from the coat, with a small forward tilt.
-idle_hand = Matrix(frames[0][25, :, :3].tolist())
-blade = axes.to_3x3().inverted() @ idle_hand.inverted() @ Vector((.48, -.83, -.23)).normalized()
-positions = [v.co for v in mesh.vertices]
-length_x = max(v.x for v in positions) - min(v.x for v in positions)
-length_z = max(v.z for v in positions) - min(v.z for v in positions)
-# The metre-scale blade has its tip along glTF +Y (Blender +Z).
-upright = length_z > length_x
-blade_axis = Vector((0, 0, 1) if upright else (-1, 0, 0))
-surface_axis = Vector((0, -1, 0) if upright else (0, 0, 1))
-rotation = blade_axis.rotation_difference(blade)
-front = axes.to_3x3().inverted() @ idle_hand.inverted() @ Vector((0, 0, -1))
-broadside = (front - blade * front.dot(blade)).normalized()
-normal = rotation @ surface_axis
-rotation = Quaternion(blade, atan2(blade.dot(normal.cross(broadside)), normal.dot(broadside))) @ rotation
-anchor = Vector((0, 0, .025) if upright else (108, 0, 0))
-scale = .70 if upright else .00074
-uv_layer = mesh.uv_layers.active
-shader = next((n for n in sword.active_material.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None) if sword.active_material else None
-
-def image_for(socket, channel=None):
-    if not shader or not shader.inputs[socket].links:
-        return None
-    node = shader.inputs[socket].links[0].from_node
-    if channel and node.type == "SEPARATE_COLOR" and node.inputs[0].links:
-        node = node.inputs[0].links[0].from_node
-    if node.type == "NORMAL_MAP" and node.inputs["Color"].links:
-        node = node.inputs["Color"].links[0].from_node
-    if node.type != "TEX_IMAGE" or not node.image:
-        return None
-    temp = node.image.copy()
-    temp.scale(1024, 1024)
-    pixels = np.empty(1024 * 1024 * 4, "f4")
-    temp.pixels.foreach_get(pixels)
-    bpy.data.images.remove(temp)
-    return pixels.reshape(1024, 1024, 4)[::-1].copy()
-
-color = image_for("Base Color") if uv_layer else None
-maps = b""
-emissive = None
-if color is not None:
-    packed = np.empty_like(color)
-    packed[:] = (.5, .5, .38, .65)
-    normal_map = image_for("Normal")
-    rough_metal = image_for("Roughness", True)
-    if normal_map is not None:
-        packed[..., :2] = normal_map[..., :2]
-    if rough_metal is not None:
-        packed[..., 2:] = rough_metal[..., 1:3]
-    emissive = image_for("Emission Color")
-    if emissive is not None:
-        emissive[..., :3] *= shader.inputs["Emission Strength"].default_value
-    maps = b"".join((np.clip(x,0,1)*255+.5).astype("u1").tobytes() for x in ((color, packed, emissive) if emissive is not None else (color, packed)))
-vertices = bytearray()
-indices = []
-seen = {}
-for tri in mesh.loop_triangles:
-    for li in tri.loops:
-        v = mesh.loops[li].vertex_index
-        n = mesh.corner_normals[li].vector
-        uv = tuple(uv_layer.data[li].uv) if maps else (.5, .5)
-        key = (v, tuple(n), uv)
-        if key not in seen:
-            seen[key] = len(seen)
-            pos = axes.to_3x3() @ (grip + rotation @ ((mesh.vertices[v].co - anchor)*scale))
-            norm = axes.to_3x3() @ (rotation @ n)
-            vertices.extend(struct.pack("<8f4B4BI", *pos, *norm, uv[0], 1-uv[1], 25,0,0,0, 255,0,0,0, 0))
-        indices.append(seen[key])
-# Local preview crystal and three orbiting fragments. These are rigid on the left hand.
-origin = axes.to_3x3() @ target.data.bones["b_l_hand"].tail_local
-for center, width, height in [
-    ((0,0,0), .066, .119), ((.12,.02,0), .019, .036),
-    ((-.10,-.03,.05), .016, .028), ((.02,.10,-.095), .013, .024),
-]:
-    points = [Vector(p) + Vector(center) for p in [(0,height,0),(0,-height*.72,0),
-              (width,0,0),(0,0,width),(-width,0,0),(0,0,-width)]]
-    for i in range(4):
-        a, b = 2+i, 2+(i+1)%4
-        for face in [(0,b,a),(1,a,b)]:
-            x,y,z = [points[k] for k in face]
-            norm = (y-x).cross(z-x).normalized()
-            for v in (x,y,z):
-                indices.append(len(vertices)//44)
-                vertices.extend(struct.pack("<8f4B4BI", *(origin+v), *norm, .5,.5, 27,0,0,0, 255,0,0,0, 2048))
+poses = np.repeat(np.eye(4)[None, None, :3], BONES, axis=1).repeat(len(frames), axis=0)
+for i, pose in enumerate(frames):
+    for name, slot in slots.items():
+        poses[i, slot] = pose[name][:3]
+assert np.isfinite(poses).all() and abs(np.linalg.det(poses[..., :3]) - 1).max() < 1e-6
+step = abs(np.diff(poses, axis=0, append=poses[:1])).max(axis=(1, 2, 3))
+assert step.max() < .12, f"a jump of {step.max():.3f} after {step.argmax() / FPS:.2f} s"
 with output.open("wb") as out:
-    out.write(struct.pack("<5I", 0x3357504f if emissive is not None else 0x3257504f if maps else 0x3157504f, count, fps, len(vertices)//44, len(indices)))
-    out.write(b"".join(p.tobytes() for p in frames))
-    out.write(vertices)
-    out.write(np.asarray(indices, dtype="<u4").tobytes())
-    out.write(maps)
-print(f"Preview: {count} samples at {fps} FPS and {len(indices)//3} weapon and crystal triangles")
+    out.write(struct.pack("<5I", 0x3157504f, len(frames), FPS, GEM, GEM))
+    out.write(poses.astype("<f4").tobytes())
+    out.write(b"".join(struct.pack("<8f4B4BI", 0, 0, 0, 0, 1, 0, k, 0, 27, 0, 0, 0, 255, 0, 0, 0, 2048) for k in range(GEM)))
+    out.write(np.arange(GEM, dtype="<u4").tobytes())
+print(f"Preview: {len(frames)} samples at {FPS} FPS, at most {step.max():.3f} from one to the next")
+
+if picture:  # the same moments as in the video, from the camera of own_body.c
+    scene = bpy.context.scene
+    camera = bpy.data.objects.new("look", bpy.data.cameras.new("look"))
+    scene.collection.objects.link(camera)
+    scene.camera, camera.data.type, camera.data.ortho_scale = camera, "ORTHO", 2.15
+    camera.matrix_world = Matrix(((0, 0, 1, 8), (1, 0, 0, 0), (0, 1, 0, 1.02), (0, 0, 0, 1)))
+    scene.render.engine, scene.render.resolution_x, scene.render.resolution_y = "BLENDER_WORKBENCH", 330, 500
+    scene.display.shading.color_type, scene.display.shading.light = "TEXTURE", "STUDIO"
+    order = [b.name for b in rig.data.bones]
+    for k, t in enumerate((0, 2.5, 3.5, 4.5, 6, 7.5, 8.5, 10.5)):
+        for name in order:
+            rig.pose.bones[name].matrix = Matrix((np.linalg.inv(AXES) @ frames[int(t * FPS)][name] @ AXES @ np.array(rig.data.bones[name].matrix_local)).tolist())
+            bpy.context.view_layer.update()
+        scene.render.filepath = str(picture[0].with_name(f"{picture[0].stem}_{k}.png").resolve())
+        bpy.ops.render.render(write_still=True)

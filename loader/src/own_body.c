@@ -202,7 +202,7 @@ static bool read_preview(uint32_t pictures, uint32_t *level) {
             g_idle_frames = h[1];
             g_idle_fps = h[2];
             g_idle = poses;
-            LOGI("own body: preview idle %u samples at %u FPS, Dawnblade %u triangles", h[1], h[2], h[4] / 3);
+            LOGI("own body: preview idle %u samples at %u FPS, %u triangles of what he holds", h[1], h[2], h[4] / 3);
         }
     }
     if (!ok) { free(poses); LOGW("own body: invalid optional preview data"); }
@@ -431,6 +431,23 @@ static void idle_camera(float *out) {
     memcpy(out, rows, sizeof rows);
 }
 
+// Where the crystal over his left hand is, for the shaders: how much of it there is, and whether it comes apart. From Character Lab's
+// profiles/h113/presentation/idle.h (c12_place). While it comes apart it stays where the hand held it.
+static float ramp(float a, float b, float t) { t = fminf(1, fmaxf(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); }
+static void lamp(float *o, float t) {
+    float *p = o + 252 * 4, there = ramp(3.19f, 4.17f, t);
+    if (there < .001f || t >= 8.42f) { memset(p, 0, 32); return; }
+    const float *held = g_idle[(uint32_t)(7.36f * g_idle_fps)][27], *hand = o + 32 + 12 * 27, let_go = ramp(7.14f, 7.58f, t);
+    const float above[3] = { -.02f * there, .118f + there * (.064f + .009f * sinf(4.1f * t)), -.025f };
+    for (int i = 0; i < 3; i++) {
+        float now = hand[4 * i] * -.409f + hand[4 * i + 1] * 1.121f + hand[4 * i + 2] * -.351f + hand[4 * i + 3];
+        float then = held[4 * i] * -.409f + held[4 * i + 1] * 1.121f + held[4 * i + 2] * -.351f + held[4 * i + 3];
+        p[i] = now + let_go * (then - now) + above[i];
+    }
+    p[3] = there;
+    p[4] = t >= 6.68f;
+}
+
 // The replacement only owns these effects while the Osiris overview body is being drawn.
 bool own_body_preview_effect(const bound_now *b, uint32_t n, bool indexed) {
     if (!g_preview_osiris || !b->have_look || g_preview_frame <= 0 || g_frame - g_preview_frame > 1)
@@ -500,6 +517,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
                 for (int i = 0; i < BONES; i++)
                     for (int k = 0; k < 12; k++)
                         o[32 + 12 * i + k] = g_idle[a][i][k] + blend * (g_idle[z][i][k] - g_idle[a][i][k]);
+                if (o[31] >= 1) lamp(o, o[31] - 1);
             } else if (g_have_preview_pose) {
                 memcpy(o + 32, g_preview_pose, sizeof g_preview_pose);
             } else {
