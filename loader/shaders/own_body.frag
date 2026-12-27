@@ -76,6 +76,60 @@ vec3 from_crystal(vec3 n, vec3 v) {
     float much = lamp_eye.w * lamp_eye.w * (1. - smoothstep(.075, .37, d2)) / (1. + 65. * d2);
     return much * (vec3(.104, .616, 1.32) * (.15 + 1.69 * max(dot(n, l), 0.)) + vec3(.46, 1.23, 1.89) * pow(max(0., dot(n, normalize(l + v))), 22.));
 }
+// The light on the character screen, that of Character Lab's profiles/h113/render/model.frag: a cold lamp from the right, a warm one from
+// the left, violet from above, and for black cloth and feathers a sheen of their own. c: the picture's colour; edge: of a feather's card
+const vec3 AROUND = vec3(-1, 1, -1);  // the Lab's camera is on the other side
+vec3 studio(vec3 c, vec3 N, vec3 V, bool feather, bool coat, float edge) {
+    vec3 forward = normalize(vec3(V.x, 0., V.z)), R = vec3(forward.z, 0., -forward.x);
+    vec3 L = normalize(forward * .52 + R * .86 + vec3(0., .87, 0.)), B = normalize(-forward * .36 - R * .75 + vec3(0., .47, 0.));
+    vec3 base = pow(c, vec3(2.12));
+    float sun = max(dot(N, L), 0.), nv = clamp(dot(N, V), 0., 1.), rim = pow(1. - nv, 3.);
+    float gold = smoothstep(.045, .22, base.r - base.b) * smoothstep(.085, .40, base.g);
+    float half_ = max(dot(N, normalize(L + V)), 0.);
+    vec3 shine = mix(vec3(.029) * pow(half_, 20.), vec3(1.55, 1.43, 1.02) * pow(half_, 38.), gold);
+    shine += vec3(.64, .58, .37) * gold * pow(rim, 1.6) * (.28 + .72 * sun);
+    shine += (.26 + base) * vec3(.19, .25, .335) * max(dot(B, N), 0.) * (.42 + rim * 1.78);
+    vec3 light = base * (vec3(.305, .335, .395) + sun * vec3(.87, .84, .77)) * mix(1., .295, gold) + shine + vec3(.026, .029, .036) * rim;
+    float grey = dot(c, vec3(.22, .66, .12));
+    float cloth = feather ? 1. : .78 * (1. - smoothstep(.018, .076, c.r - c.b)) * (1. - smoothstep(.34, .52, grey));
+    vec3 refl = reflect(-V, N);
+    float top = pow(half_, feather ? 49. : 70.);
+    float side = pow(max(0., dot(normalize(vec3(refl.x, .38 * refl.y, refl.z)), normalize(-R + .06 * forward))), 19.);
+    float fringe = pow(max(0., dot(N, B)), 3.) * (.07 + 1.6 * rim);
+    vec3 glint = mix(vec3(.49, .64, .89), vec3(.79, .89, 1.), nv) * (top * .265 + side * (feather ? .097 : .075) + fringe * .31 + .041 * rim);
+    if (feather) {
+        float crown = pow(max(0., dot(N, normalize(-.22 * forward + .34 * R + vec3(0., 1., 0.)))), 3.);
+        glint += vec3(.49, .71, 1.) * (.052 * crown + .064 * pow(1. - nv, 2.) * max(0., .35 + .65 * N.y) + .022 * edge);
+    }
+    vec3 raven = vec3(.64, .79, 1.) * pow(grey, 2.5) * (.087 + .155 * sun) + glint * (.34 + 1.08 * smoothstep(.075, .42, grey));
+    light = mix(light, raven, cloth);
+    // Where on him this is, from the middle of him: idle_camera() has the eye at -.22, 1.5, -8.3
+    float x = .1048 + i_eye.x, y = 1.5 - i_eye.y;
+    float right = smoothstep(-.28, .31, x), upper = smoothstep(.55, 1.42, y), head = smoothstep(1.43, 1.68, y);
+    vec3 K = normalize(vec3(.91, .84, .48)), F = normalize(vec3(-1., .48, -.26)), U = normalize(vec3(-.10, .82, .64));
+    float key = pow(max(0., .16 + .84 * dot(N, K)), 1.45) * (.37 + .87 * right), kick = pow(max(0., .12 + .88 * dot(N, F)), 1.45) * (1. - right);
+    float fill = max(0., dot(N, U)), fres = pow(1. - nv, 2.45), ks = max(dot(N, normalize(V + K)), 0.), fs = max(dot(N, normalize(V + F)), 0.);
+    const vec3 cold = vec3(.805, 1.04, .995), warm = vec3(.98, .39, .35), sky = vec3(.47, .52, 1.15);
+    vec3 portrait = base * (vec3(.45, .42, .63) + sky * (.43 + .83 * fill) + cold * key * 2.1 + warm * kick * 2.4) * mix(.76, .50, gold);
+    vec3 spark = cold * pow(ks, 35.) * (.42 + right) + warm * pow(fs, 26.) * (1. - right);
+    portrait += gold * (cold * key * .52 + warm * kick * .64 + vec3(1., .9, .6) * fres * .65) + (.16 + .42 * upper) * fres * (cold * key + warm * kick + sky * .08);
+    portrait = portrait * mix(vec3(.79, .85, .94), vec3(.36, .46, .383) * (.73 + .56 * right), gold) + spark * mix(.086, 1.78, gold);
+    float fiber = smoothstep(.06, .39, grey);
+    vec3 fabric = light * .68 + base * (sky * (.39 + .35 * fill) + cold * key * .95 + warm * kick * 1.36);
+    fabric += ((.006 + .021 * upper) * sky + (.046 + .125 * upper) * spark) * (.42 + fiber);
+    if (feather) {
+        vec3 silk = cold * (key * (.20 + .28 * right) + pow(ks, 17.) * .32) + warm * (kick * .41 + pow(fs, 18.) * .23 * (1. - right)) + sky * (.012 + .052 * fill * fill);
+        silk += (fres + .44 * edge) * (cold * (.035 + .33 * right) + warm * (.24 * (1. - right)));
+        float shoulder = smoothstep(1.34, 1.56, y);
+        fabric += silk * (.19 + 1.27 * fiber) * (.87 + .54 * head);
+        fabric *= mix(vec3(.79, .87, 1.29), vec3(.90, 1.03, 1.), right * shoulder) * (.253 + .109 * shoulder + .19 * shoulder * (.62 * right + .38 * head));
+        fabric += spark * .043 * fiber;
+    } else fabric = (fabric + fres * (cold * key + warm * kick) * .25) * vec3(.74, .81, 1.13);
+    // Ours, by eye after the Lab's video: its model has a colour on each part, that of the player's body only its pictures
+    portrait *= mix(coat ? .8 + 1.4 * smoothstep(.3, .6, grey) : 1.15, 1.9, gold);
+    if (coat) fabric = fabric * vec3(.55, .72, 1.25) + base * vec3(.18, .26, .62) * (.35 + key + .5 * kick);
+    return mix(portrait, fabric, cloth);
+}
 void main() {
     if ((picture & 2048u) != 0u) { crystal(); return; }
     vec2 du = dFdx(uv), dv = dFdy(uv);
@@ -90,6 +144,21 @@ void main() {
     float len = max(dot(T, T), dot(B, B));
     vec2 bump = d.xy * 2. - 1.;
     if (len > 1e-20) N = normalize(N + (T * bump.x + B * bump.y) * inversesqrt(len));
+    float edge = min(1., fwidth(c.a)), away = rows[first + LIGHT + 1].z / gl_FragCoord.w;
+    o_normal = vec4(N * (127. / 255.) + 127. / 255., 0.);
+    distance_ = vec4(away);
+    if (rows[first + 7].w > 0.) {
+        bool feather = (picture & 255u) == 9u, coat = (picture & 255u) == 10u || (picture & 255u) == 1u;  // the coat and the legs; its tails are cut out as well
+        vec3 shown = studio(c.rgb, N * AROUND, V * AROUND, feather, coat, edge);
+        if (lamp_eye.w > 0.) shown += from_crystal(N, V);
+        shown *= 3.;
+        if ((picture & 1024u) != 0u) { vec3 e = look(n + 2, level).rgb; shown += 1.1 * e * e; }
+        // A dark surface in a strong light, so that the lamps of the stage add little. Darker than this only makes him grey: what is left is their reflection
+        around = vec4(min(shown / .1, vec3(1000.)), away);
+        material = vec4(0., 1., 1., 0.);
+        colour = vec4(vec3(.1), 1. / 255.);
+        return;
+    }
     vec3 base = c.rgb * c.rgb;
     float rough = clamp(d.z, .1, 1.), metal = d.w;
     // A plain light of ours: the colour of the place, more from above than from below, and a soft lamp at the eye. The sun and the shadows are the game's
@@ -103,16 +172,7 @@ void main() {
         vec3 emission = look(n + 2, level).rgb;
         lit += emission * emission * 4.;
     }
-    if (lamp_eye.w > 0.) {  // added to what he shows, not multiplied with his dark clothes
-        vec3 blue = 1.8 * from_crystal(N, V), shown = lit * base + blue;
-        base = min(base + .3 * blue, vec3(1.));
-        lit = shown / max(base, vec3(.001));
-        metal *= 1. - min(1., blue.b);
-    }
-    float away = rows[first + LIGHT + 1].z / gl_FragCoord.w;
     around = vec4(clamp(lit, vec3(0.), vec3(1000.)), away);
     material = vec4(metal, rough, 1., max(visible, 0.));
     colour = vec4(base, 1. / 255.);
-    o_normal = vec4(N * (127. / 255.) + 127. / 255., 0.);
-    distance_ = vec4(away);
 }
