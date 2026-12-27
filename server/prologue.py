@@ -116,6 +116,7 @@ HALL, BALCONY, EXIT, GRENADES, TUNNEL, THEATRE, BEHIND, SQUARE = (
 # The ships, by their keys, too: two that bring an enemy each to the square (post -> key), and two that fly over the city
 SKIFFS = {(-553.3, 102.3, 725.3): "qQtSiX7LMehd6e9vDcKNsA", (-537.1, 102.7, 739.6): "SVDV9QC6qRy84ydmDQBzLG"}
 SKIFF, TOMB_SHIP = "Common_Fallen_Skiff_Spawn_Normal", "M1_Fallen_TombShip"
+SKIFF_MODEL, BELOW = "Common_Fallen_Skiff_Default_Normal", 60.0  # the same model as that of the skiff that brings the Walker; metres
 FLIGHTS = [(1, "LECZcsETaYNw4mjcNnH5MY", (-450.9, 132.1, 681.3), (-748.4, 143.8, 1010.9)),  # after how many seconds, the key, and where
            (6, "kR3eZWumrXAgD6NPywFoUW", (-452.2, 133.3, 655.0), (-730.7, 133.8, 973.1))]  # it flies from and to (its path there)
 # Zev's ways through the library, by their keys, too (docs/prologue.md, "Zev"), and what the player picks up
@@ -193,6 +194,7 @@ SWAPS, BLACK = 1.0, 2.0  # seconds until a thing with a button is there for sure
 #   music   the piece of music from here on, by its number (MUSIC)
 #   victory the piece from the death of the Walker on. The last film has its own
 #   things  what lies there from here on, by its key in the level script (0), or is gone after so many seconds
+#   loads   the Walker of the next fight is there already, hidden, so that the client has its models
 #   actors  the enemies of the next fight that a film shows: the client waits for them (10 s) before it begins
 #   doors   those that are open or shut from here on: {key in the level script: whether it is open}
 #   flight  two ships of the Fallen fly over the city
@@ -275,7 +277,7 @@ STORY = [
     {"go": "Head toward Haven.", "music": 11, "at": (-499.0, 106.9, 603.6), "range": 6, "doors": {THEATRE: True}, "says": [(1, "75")]},
     {"go": "Head toward Haven.", "music": 12, "at": (-517.9, 100.2, 700.1), "range": 8, "back": ((-499.2, 106.8, 607.3), 0.116), "militia": True,
      "flight": True, "says": [(3, "79")]},
-    {"fight": "Help the Haven Militia to repel the Fallen combatants.", "back": ((-518.5, 97.6, 700.7), -0.531), "doors": {BEHIND: False}, "says": [(0.5, "82"), (12, "82_2")], "ends": "89", "enemies": [
+    {"fight": "Help the Haven Militia to repel the Fallen combatants.", "back": ((-518.5, 97.6, 700.7), -0.531), "doors": {BEHIND: False}, "loads": True, "says": [(0.5, "82"), (12, "82_2")], "ends": "89", "enemies": [
         (DREG, (-531.8, 101.2, 724.1), 149), (DREG, (-537.6, 100.7, 721.4), 108), *some(4, SHANK, (-538.2, 102.0, 726.0), 136),
         (ELITE, (-535.8, 100.4, 722.3), 143)]},
     {"fight": "Defeat the Fallen Walker.", "victory": 13, "rest": 6.5, "tip": (11.5, LEGS, (-550.8, 104.0, 742.2)), "enemies": [(WALKER, (-550.8, 102.6, 742.2), 140)], "doors": {SQUARE: True}, "shout": (8.5, "90"), "help": [
@@ -373,6 +375,7 @@ class Prologue:
         self.back, self.floor = None, -1000.0
         self.doors = {}  # those of the first mission: key in the level script -> entity id
         self.things = {}  # what lies there: key in the level script -> entity id
+        self.waiting = []  # the Walker, hidden until its fight, and a skiff for its model
         self.actors = {}  # the enemies that wait behind the scenes: entity id -> where the film leaves them
         self.ships = set()  # what the client takes for an enemy, but nobody can hurt: entity ids
         self.gates = {}  # those of the Vex: entity id -> (where it leads, direction)
@@ -416,7 +419,7 @@ class Prologue:
         self.stood.clear()
         self.brought, self.hole, self.apart = None, None, False
         self.doors, self.ships = {}, set()
-        self.things, self.actors = {}, {}
+        self.things, self.actors, self.waiting = {}, {}, []
         self.lines, self.spoken = [], None
 
     # ---- the story ----
@@ -455,6 +458,8 @@ class Prologue:
         self.lay(step.get("things", {}))
         if "actors" in step:
             self.cast(step["actors"])
+        if "loads" in step:
+            self.prepare(self.story[self.step + 1]["enemies"])
         if "gun" in step:
             self.give_weapon(step["gun"])
         if "skill" in step:
@@ -490,7 +495,7 @@ class Prologue:
         elif "go" in step:
             self.start_node(NODE_TARGET_POS, self.quest, step["go"], **target(step["at"], step.get("range", 4)))
         elif "fight" in step:
-            self.fight = self.act(step["enemies"]) or self.enter(step["enemies"])
+            self.fight = self.act(step["enemies"]) or "loads" not in step and self.wake() or self.enter(step["enemies"])
             self.to_come = list(step.get("help", []))
             self.show_fight(step["fight"])
         elif "hold" in step:
@@ -1167,6 +1172,38 @@ class Prologue:
             self.enemies.put(enemy, actors[eid])
         return there
 
+    def prepare(self, enemies):
+        """The Walker of the next fight. The client flies its skiff well only if all the models are there: while it loads the skiff, the
+        time runs already, and the Walker falls too early. So both are there before, the skiff under the ground."""
+        for eid in self.waiting:
+            self.remove_entity(eid)
+        self.waiting = self.enter(enemies)
+        whole = self.enemies.find(self.waiting[0])
+        whole.immune = whole.led = True
+        for one in (whole, *whole.parts):
+            one.waits = True
+        x, y, z = whole.pos
+        skiff = self.create_monster(SKIFF_MODEL, (x, y - BELOW, z), cls="MonsterShip")
+        for of in (self.monsters, self.full, self.places):
+            del of[skiff]
+        self.ships.add(skiff)
+        self.waiting.append(skiff)
+
+    def wake(self):
+        """Its fight begins. Returns the Walker, or nothing if it has not been prepared."""
+        waiting, self.waiting = self.waiting, []
+        if not waiting or waiting[0] not in self.monsters:
+            return []
+        whole = self.enemies.find(waiting[0])
+        whole.immune = whole.led = False
+        for one in (whole, *whole.parts):
+            one.waits = False
+            if one.asked:
+                self.monster_state(self.avatar_id, one.eid)
+                self.enemies.ready(one.eid)
+        self.later(3 * walker.ARRIVES, self.step, functools.partial(self.remove_entity, waiting[1]))
+        return waiting[:1]
+
     def picks_up(self, eid):
         """The player has pressed the button."""
         if eid == self.taking:
@@ -1204,6 +1241,7 @@ class Prologue:
         return {part: name for part, (whole, name) in self.parts.items() if whole == eid}
 
     def monster_state(self, eid, who):
+        self.enemies.heads(who, 0.001)
         active, data, waiting = self.enemies.states(who)
         self.entity_call("State.SyncStateData", eid.decode(), dict(
             activeStateKeys=active, activeStateParams=data, suspendStateKeys=waiting, suspendStateParams={},

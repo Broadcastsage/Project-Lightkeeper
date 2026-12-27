@@ -113,6 +113,7 @@ class Enemy:
         self.way, self.speed = [], 0.0  # the points that it is still walking to
         self.seeks = False  # it goes to where the player was
         self.post = None  # where it is walking to from a door
+        self.waits, self.asked = False, False  # hidden until its time comes, and whether the client has already asked for its states
         self.arrival, self.arrives = None, math.inf  # how it comes (BornInfo) and how many seconds that takes; when it is there
         self.wait = math.inf  # when it goes on; it cannot walk before the client has asked for its states
         self.sees, self.turning = 0, False  # sees: what the client has said (PackedCandidateData)
@@ -312,6 +313,19 @@ class Enemies:
         """How much later than now it may begin to arrive."""
         return walker.LOADS if enemy.arrival[0][BORN_TYPE] == walker.BY_SHIP else 0.0
 
+    def waits(self, eid):
+        """The client asks for the states of an enemy. Without an answer it stays hidden, with its models loaded."""
+        enemy = self.find(eid)
+        if enemy and enemy.waits:
+            enemy.asked = True
+        return bool(enemy and enemy.waits)
+
+    def heads(self, eid, nudge=0.0):
+        """The skiff flies where the enemy that it brings looks at that moment. The client has to be told, and passes over a value that it has."""
+        enemy = self.find(eid)
+        if enemy and enemy.arrival and self.loads(enemy):
+            self.session.entity_call("ServerDirctionModify", enemy.yaw + nudge, eid=eid)
+
     def ship_comes(self):
         """The client has created a thing of its own: the skiff that brings an enemy, if one waits for it."""
         for group in self.groups:
@@ -338,8 +352,6 @@ class Enemies:
         if enemy := self.find(eid):
             enemy.wait = time.monotonic() + random.uniform(2, 8)
             if enemy.arrival:
-                if self.loads(enemy):  # the skiff takes its direction as soon as the models are there
-                    self.session.entity_call("ServerDirctionModify", enemy.yaw, eid=enemy.eid)
                 enemy.arrives = time.monotonic() + self.loads(enemy) + enemy.arrival[1]
                 if enemy.walker:
                     enemy.walker.show_bar(walker.NO_BAR)
@@ -354,6 +366,8 @@ class Enemies:
 
     def look(self, enemy, flags):
         """The client says what an enemy sees."""
+        if enemy.waits:
+            return
         if (enemy.sees ^ flags) & IN_SIGHT:
             enemy.seen = enemy.lost = time.monotonic()
         enemy.sees = flags

@@ -176,9 +176,13 @@ A skiff brings the Walker and lets it fall. The client does all of that (`BornSt
 It begins when both models are loaded, and leaves out what `enterTimeStamp` says has already passed: after 4.5 s there is no skiff at
 all, which a slow disk is enough for. So the time we send is 10 s ahead (`LOADS`), which the client takes for "now". It asks for the state
 of the skiff, a thing of its own that the server does not know (`State.GetStateDataFromClient`): the 6 seconds count from there.
+But the skiff has a model, too, and only flies when that is loaded, up to 5 s later, while the time until it drops the Walker runs from its
+creation. The client says nothing about that. So the Walker is there one fight earlier (`loads` in `STORY`): the client gets no answer about
+its state, and it stays hidden with its models. A second skiff with the same model waits under the ground.
 The skiff takes the direction that the Walker has at that moment (`bornShip.yaw`) and comes from 53 m behind it. The level script says
 140.1 degrees: straight from the front, over the stairs, as in the recording (11:15). Until it sees somebody an enemy looks to `focusDir`
-(`faceType` 0), and that is 0 if nobody says it: so we send the same direction there, and once more with its state (`ServerDirctionModify`).
+(`faceType` 0), and that is probably 0 if nobody says it: so we send the same direction there, when it is loaded, and just before its state
+(`ServerDirctionModify`). After the state is too late: with models that were in memory already the skiff came from the side.
 Its health is at the top of the screen, not above it: `SetMonsterHpUI` (`MonsterHpUIEnum`, 0 for a boss, [1] for one line, [entities]) to the player.
 
 `server/walker.py` has what only this enemy does:
@@ -262,7 +266,8 @@ last corridor not before the end of his way.
 
 He glows in the recording. His model (`n243`) has no effect of its own (`idleBgEff`, `idleEffs`), as the Ghosts of the players have.
 `BaseModel` has two for him in this mission, `me20322` and `me20323` ("M1机灵发光特效1" and "2", on the bone `b_hull`), and nothing in the client
-or the level script asks for them, so it was probably the server: `SFX.PlayEffectCharIDByServer(key, effect)`. The client leaves an effect out when the
+or the level script asks for them, so it was probably the server: `SFX.PlayEffectCharIDByServer(key, effect)`. Only `me20323` looks like the
+recording; with the other one there are sparks and green light on the walls. The client leaves an effect out when the
 entity has no model yet, so we send them at `SyncEntityLocationInfo`, which it calls as soon as the model is there.
 
 A character that moves must not be in the state `Interact`: that one stops its `CharCtrl` (`ApplyMotion`), so Zev hung in the air and was

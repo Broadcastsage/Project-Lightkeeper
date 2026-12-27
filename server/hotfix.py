@@ -66,9 +66,10 @@ def function(table, name, arguments, *instructions, values=()):
                 dump(b"\x20" * len(variables)) + dump("lightkeeper") + dump(name) * 2 + number(1) + dump(b"") * 2)
 
 
-def call(method, *arguments):
-    """A method of what is on the stack."""
-    return [("LOAD_METHOD", method), *arguments, ("PRECALL", len(arguments)), ("CALL", len(arguments))]
+def call(method, *arguments, count=None):
+    """A method of what is on the stack. count: how many arguments these instructions make, if it is not one each."""
+    count = len(arguments) if count is None else count
+    return [("LOAD_METHOD", method), *arguments, ("PRECALL", count), ("CALL", count)]
 
 
 def replace(table, module, owner, name, new, package="NewGUI.GUIView.GachaUI"):
@@ -114,20 +115,18 @@ def ghost_bubble(images):
         def bubble(self, data, old):
             if data.get("image") in IMAGES:
                 data["exData"] = {"bubbleType": 1}  # Ghost
-                data["offset"] = None  # that of a player would move it back over his head
+                self.setPosition(self.basePosition)  # it has been moved over his head, as for a player
             old(self, data)
 
     By itself the client only asks for this one in an effect of a skill (CreateTalkBubble), and for text."""
     table = opnames()
     if not table:
         return []
-
-    def put(key, value):
-        return [("LOAD_CONST", value), ("LOAD_FAST", "data"), ("LOAD_CONST", key), ("STORE_SUBSCR", 0)]
     bubble = function(
         table, "bubble", ("self", "data", "old"), ("RESUME", 0), ("LOAD_FAST", "data"), *call("get", ("LOAD_CONST", "image")),
         ("LOAD_CONST", tuple(images)), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
-        *put("exData", {"bubbleType": 1}), *put("offset", None),
+        ("LOAD_CONST", {"bubbleType": 1}), ("LOAD_FAST", "data"), ("LOAD_CONST", "exData"), ("STORE_SUBSCR", 0),
+        ("LOAD_FAST", "self"), *call("setPosition", ("LOAD_FAST", "self"), ("LOAD_ATTR", "basePosition"), count=1), ("POP_TOP", 0),
         "end", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "data"), ("PRECALL", 2), ("CALL", 2), ("RETURN_VALUE", 0))
     return [replace(table, "NpcTalkBubbleUI", "NpcTalkBubbleUI", "RefreshData", bubble, package="NewGUI.GUIView.NameBarUI")]
 
