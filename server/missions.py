@@ -58,7 +58,7 @@ THROWS = PAD, "CabalManCannonPad"
 MOVING = "MovingPlatformEntity", "DynamicPlatformEntity"
 # Those that somebody has recorded or filmed: the module with the story() of each (courses.py)
 WRITTEN = {604201: "ikora", 601301: "rescue", 602001: "revelations", 601401: "bounty", 601801: "trespassers", 602601: "minerescue",
-           602401: "labyrinth", 602701: "desperado"}
+           602401: "labyrinth", 602701: "desperado", 602901: "armageddon"}
 RIDE, SWING, STAY = "ride", "swing", "stay"  # what a platform does: it carries him, it goes to and fro, or it only has to be there
 RAIL = re.compile("轨道")
 LIFT, HOPS, SCENERY = re.compile("电梯"), re.compile("跳跳乐|循环"), re.compile("表演|怪物|定位用|掉落|封门|Boss$")

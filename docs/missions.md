@@ -68,6 +68,15 @@ happened and where):
   (`go_around`). The client says when he takes off and lands (`Behavior.OnLandedChanged`).
 - How deep a fall may be is worked out for each stretch of the way, from what is around it (`floor`).
 
+## Parts of a map that come later
+
+A map is made of levels, and the client leaves some of them out until the server says so: the dream of the Sentinel in Armageddon, for
+example. Who goes there before falls through nothing. To show one, the server makes a `DungeonDataEntity` (one for the visit) and puts
+an entry under the name of the level in its `SceneLevelVisibleData`, with `state` 2 (`UConst.SceneLevelShowType`: 1 hides, 2 shows;
+`Acts.show` in `server/courses.py`, the key `levels` of a step). Loading takes the client some seconds, so say it well before the player
+gets there. In a course the names are ours to know: the level scripts do not have them. They are in the memory of the client while it is
+in the map (`M10_10_Giant1`, ...; upper and lower case count).
+
 ## Lifts and moving platforms
 
 `server/platforms.py`, from `missions.platforms()`. The level scripts have 179 `MovingPlatformEntity` and 42 `DynamicPlatformEntity`:
@@ -125,6 +134,7 @@ is protected). `prologue.MISSIONS` has the two that are older.
 | Mine Rescue (602601) | `minerescue.py` | a video |
 | Labyrinth (602401) | `labyrinth.py` | a video |
 | Desperado (602701) | `desperado.py` | a video |
+| Armageddon (602901) | `armageddon.py` | a video |
 
 **What a video tells, and what it does not.** On the picture are the goals with their words, the moment when one follows the other, what somebody
 says and when, the films, who comes, and the bar of a boss with what happens at which share of it. With the words one finds the real ids, so none
@@ -150,4 +160,5 @@ Still missing in these missions:
   has the course that is worked out.
 - The tank that shoots at the player before the last fight of Mine Rescue.
 - The part of Desperado in which one flies past the guards as Wolf's Ghost.
+- The armor of a Sentinel that Wolf has in the last fight of Armageddon.
 - Those who walk ahead of him, and the small films within the game (`cj_...`).
