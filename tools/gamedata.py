@@ -59,6 +59,7 @@ TABLES = {  # what the emulator has them for
     'Exotic weapons': 'WeaponExoticResonanceData WeaponExoticStarLevelData WeaponExoticFixStarValue WeaponExoticAffixPoolData WeaponCatalystData '
                       'WeaponCatalystNodeData',
     'Shifting Gates': 'TroveRankData TroveSeasonLevelData TroveTaskData TroveCardData',
+    'rankings and rank titles': 'RankData RankTypeData RankTitleData',
     'the profile': 'EmblemData ImpressionData',
     'recordings (tools/recording.py)': 'UPropertyPath',
 }
