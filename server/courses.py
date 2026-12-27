@@ -8,16 +8,23 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   around  enemies that are there while he goes somewhere. He need not kill them
   shows   enemies whom nothing hurts. They are gone with the step
   stands  the same, but they do nothing: they see nobody
+  levels  parts of the map that the client keeps hidden until it is told to show them. That takes it some seconds: so name them a step
+          before he goes there
   starts  the share of its health that the first enemy of a fight begins with
   until   a fight that is over when the first enemy has only this share left: he flees
   wards   (share, enemies, DialogData key or None): when the first one has no more than this, others come, and nothing hurts him until
           they are dead. With a share of 1 they are there from the start
   cries   (share, DialogData key): what one hears then"""
 import math
+import time
 
+import gate
 import missions
 import seen
 
+SHOW = 2  # UConst.SceneLevelShowType
+FLAGS = ("playSoundEffect", "is3DSoundEffect", "forceNotHLOD", "customSoundEffectType", "delayHide", "onlyPhysic", "selfIsTransitionLevel",
+         "coverMaterialCategory", "needVexWarning")
 DEEP = 25.0  # so far below the lower end of a stretch he has fallen
 
 
@@ -69,11 +76,16 @@ class Acts:
     def __init__(self, session):
         self.session, self.step, self.wards, self.cries, self.guards = session, {}, [], [], set()
         self.here = []  # the characters
+        self.left = None  # who has fled
+        self.data = None  # the entity that says which parts of the map are there
 
     def begin(self, step):
         session, before, self.step, self.guards = self.session, self.step, step, set()
         if "chat" in before and session.spoken == before["chat"]:  # it took too long
             session.hush()
+        if self.left in session.monsters:
+            session.remove_entity(self.left)
+        self.left = None
         self.wards, self.cries = list(step.get("wards", ())), list(step.get("cries", ()))
         for wait, line in step.get("lines", ()):
             session.later(wait, session.step, lambda line=line: session.say(line))
@@ -85,6 +97,9 @@ class Acts:
                 if eid in session.guids:
                     session.remove_entity(eid)
             self.here = [eid for npc in step["people"] if (eid := session.create_character(npc, True))]
+        if self.data is None and any("levels" in step for step in session.story):  # long before the first part: else it stays hidden
+            self.data = session.create_in_space("DungeonDataEntity", {"dungeonNo": session.dungeon}, session.position)
+        self.show(step.get("levels", ()))
         if "around" in step:
             session.reinforce(step["around"])
         for what in {"shows", "stands"} & step.keys():
@@ -102,6 +117,14 @@ class Acts:
             session.set_props(boss, {"hp": session.monsters[boss]})
         if session.fight and self.wards and self.wards[0][0] >= 1:
             self.guard()
+
+    def show(self, levels):
+        """The live server did this for the stones of Ikora's mission. Most fields are about how a part appears: with 0 it is simply there."""
+        for name in levels:
+            self.session.set_attr(self.data, ["SceneLevelVisibleData", name], {
+                **dict.fromkeys(("materialAdditionalTime", "vexWarningTime", "delayTime"), 0.0), **dict.fromkeys(FLAGS, 0),
+                "startHideTime": time.time(), "state": SHOW, "soundEffectPosition": [0.0, 0.0, 0.0], "afterPerformRealLevelName": "",
+                "transitionalPerformLevelName": ""}, gate.PROP_AMAP)
 
     def guard(self):
         """Others come, and protect him."""
@@ -127,6 +150,7 @@ class Acts:
         elif "until" in self.step and hp <= self.step["until"] * full:
             hp = self.step["until"] * full
             session.strikes.protect(session.enemies.find(monster), True)
+            self.left = monster
             session.later(1.5, session.step, session.held)
         return hp
 

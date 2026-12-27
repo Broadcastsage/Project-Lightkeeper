@@ -165,6 +165,7 @@ def leap(place, start, edge, seconds):
 # The three Shanks that the film of the sword shows, by their keys in the level script, and where it leaves them (MontageData)
 FILM_SHANKS = {"2siPEsAvGxbp5cWo4PPhu3": (-490.6, 99.1, 557.7), "7wE26CtWGUAqBYSeLcSdzF": (-487.7, 99.1, 556.7),
                "nrnDLUEM7ZmgshxFX7Luqk": (-489.8, 98.4, 555.4)}
+DEEP = 5.0  # metres below such a place: that is a fall
 SWAPS, BLACK = 1.0, 2.0  # seconds until a thing with a button is there for sure, and until the screen is black for a film
 
 
@@ -406,6 +407,7 @@ class Prologue:
         if self.mission or before and not dungeon:  # else the client goes on showing the quest, not the objectives of the mission
             self.set_props(self.avatar_id, {"Dungeon_dgNo": self.mission or 0})
         self.node = self.taking = self.back = None
+        self.acts = courses.Acts(self)
         self.staged = -1
         self.zev.forget()
         self.militia.forget()
@@ -435,6 +437,8 @@ class Prologue:
         step = self.story[self.step]
         self.quest = step.get("quest", self.quest)
         self.back, self.floor = step.get("back", self.back), step.get("floor", self.floor)
+        for spot, _ in (step[key] for key in ("back", "take") if key in step):  # where he stands is not a fall yet
+            self.floor = min(self.floor, spot[1] - DEEP)
         self.way = math.inf, 0.0, 0.0
         self.falls, self.meets = 0, False
         self.log(f"prologue: step {self.step} {json.dumps(step)[:200]}")

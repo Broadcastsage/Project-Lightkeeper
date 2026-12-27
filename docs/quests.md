@@ -253,6 +253,7 @@ the void to three altars. At each he defeats those who come, and then holds the 
 - The stones on which he crosses are parts of the level (`03_ikora_stone00` to `06`). The live server showed them one after the other: an entry for
   each in `SceneLevelVisibleData` of a `DungeonDataEntity`, with `state` 2 (`UConst.SceneLevelShowType`: 1 hides, 2 shows). In our client they are
   there from the start, and the entry changes neither the pictures nor where he lands. So we leave it out.
+  Where a level is not there from the start, it does work: [missions.md](missions.md), "Parts of a map that come later".
 - The music is `music_ikora` with the pieces `play_ikora_quest03_section01` and so on, each at the step where it was heard.
 - The lines are `side_char_Ikora_quest03_01` and so on.
 - From the recording: the enemies and their groups, the order of the goals with their texts, the lines, the music, and when each comes.
