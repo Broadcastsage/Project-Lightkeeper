@@ -30,11 +30,14 @@ def story(dungeon):
         c.title = EXPLORE
         steps = [c.way(DISCERN, f"房间{rooms[0]}开门指引", 9, "复活点 (阶段1)", stands=waits, around=around(*others))]
         c.title = PASSCODE
-        for number, room in enumerate(rooms, 1):
+        for room in rooms:
             guards = (f"房间{room}骑士", f"房间{room}巫师") if turn == 0 else (f"房间{room}head巫师", f"房间{room}补怪巫师")
-            steps.append(c.way(ENTER, f"房间{room}交互装置{number}", 4, f"房间{room}开门指引", stands=waits, around=around(
-                *guards, (f"房间{room}近战怪" if room > 1 else "房间1近战刷怪笼", THRALL, THRALL, THRALL),
-                ({1: "房间1刷怪笼1", 2: "房间2刷怪笼1", 3: "房间3刷怪笼3"}[room], ACOLYTE, ACOLYTE, ACOLYTE))))
+            steps += [
+                c.way(ENTER, f"房间{room}开门指引", 7, "复活点 (阶段1)", stands=waits),
+                c.enter(ENTER, [f"房间{room}显示屏背景", f"房间{room}显示屏图案"], [(f"房间{room}交互装置{n}", f"房间{room}交互屏{n}") for n in (1, 2, 3)],
+                        back=c.back(f"房间{room}开门指引"), stands=waits, around=around(
+                    *guards, (f"房间{room}近战怪" if room > 1 else "房间1近战刷怪笼", THRALL, THRALL, THRALL),
+                    ({1: "房间1刷怪笼1", 2: "房间2刷怪笼1", 3: "房间3刷怪笼3"}[room], ACOLYTE, ACOLYTE, ACOLYTE)))]
         c.title = CORRECT
         return [*steps, c.stay(STRIKE, "复活点 (阶段1)", 10, stands=waits, back=middle)]
     first = [c.way(FACILITY, "复活点 (阶段1)", 9, "复活点 (阶段0)"), *code(0, ("仆从_1", "仆从_2", "仆从_3"))]

@@ -17,27 +17,34 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
           they are dead. With a share of 1 they are there from the start
   weak    names of his weak spots (MonsterWeakSpotData): one of them, by chance, is open. Until it breaks, nothing else hurts him. Goes with until
   core    the name of the one that is open for the whole step
-  cries   (share, DialogData key): what one hears then"""
+  cries   (share, DialogData key): what one hears then
+  code    a passcode that he is to enter (Script.enter, codes.py)
+  unmarked  the objective has no mark in the world"""
 import asyncio
 import math
 import random
 import time
 
 import chase
+import codes
 import combat
 import gate
 import missions
+import prologue
 import seen
 import strikes
 import walker
 
 CLOSED, THERE, BROKEN = 1, 2, 3  # Status_state (UConst.SceneEntityStatus)
 TOWER = "s4383"  # BaseModel: that of the cores of Fulminator
+WEAPON = "InteractWeaponEntity"
 PILLAR = "DynamicPillar"  # the client shows it only if it has seen it closed first
 LOOKS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "customDestroyEffect", "destroyWhenBroken",
          "ignoredByMonster", "canBeExplode", "materialIDOnDestroy")
 CARRY = "10008"  # SkillLiteTransformData: he carries a power cell with a shield
 CELL = "Raid1BarrierBattery"  # SunshinePrefabData, as the level script says
+CANNON, LIES = "10004", "raid1huojiantong(kezhudongtuichu)"  # the same for the Scorch Cannon, and what it is while it lies there
+CANNONEER = "Vandal_Cannon"  # so the prefabs of those are called who have one
 LONG = 240  # seconds, then he goes on although some of it is still there
 SHOW = 2  # UConst.SceneLevelShowType
 FLAGS = ("playSoundEffect", "is3DSoundEffect", "forceNotHLOD", "customSoundEffectType", "delayHide", "onlyPhysic", "selfIsTransitionLevel",
@@ -99,6 +106,10 @@ class Script:
         """He is to take a power cell that is there, and carries it in the next steps, as long as they have `brings`."""
         return {**self.stay(text, name, LONG), "cell": (self.keys[name], self.by[name]["Type"], self.spot(name)), "back": self.back(since), **more}
 
+    def enter(self, text, screens, terminals, halves=False, **more):
+        """He is to enter a passcode (codes.py)."""
+        return {**self.stay(text, terminals[0][0], LONG), "code": (screens, terminals, halves), "unmarked": True, **more}
+
 
 class Acts:
     """What such a step has besides what the stories of the missions know, for a session's player."""
@@ -109,7 +120,9 @@ class Acts:
         self.things = {}  # what is to be shot: its health
         self.open, self.bears = None, 0.0  # the weak spot of the boss that is open, and how much more it takes until it breaks
         self.ride = None  # behind Radegast (chase.py)
+        self.code = None  # the passcode that he is to enter (codes.py)
         self.cell, self.own, self.fell = None, None, False  # the power cell; the slot of the weapon he had; he died with it in his hands
+        self.cannons, self.cannon, self.mine = {}, None, None  # Scorch Cannons (entity -> key of the script); the one he has, the slot of his weapon
         self.data = None  # the entity that says which parts of the map are there
 
     def begin(self, step):
@@ -128,8 +141,16 @@ class Acts:
         if "chat" in step:
             session.hush()
             session.say(step["chat"])
+        if "unmarked" in step:  # the objective is only the words
+            session.end_node()
+            session.start_node(prologue.NODE_KILL_MONSTER, step["quest"], step["text"], killType=2, num=1, prefabIDs=[])
+        if self.code:
+            self.code.remove()
+        self.code = codes.Code(session, *step["code"]) if "code" in step else None
         if self.cell and "brings" not in step:
             self.put_down()
+        if "breaks" not in step:  # they are there for that
+            self.clear()
         if "cell" in step:
             key, cls, spot = step["cell"]
             self.cell = session.create_in_space(cls, {
@@ -199,9 +220,19 @@ class Acts:
         return self.session.monsters[monster] - self.step["until"] * self.session.full[monster]
 
     def use(self, eid):
-        """He has taken the power cell. It is a weapon that he holds instead of his own, and it protects those around him."""
+        """He has used something. The power cell is a weapon that he holds instead of his own, and it protects those around him."""
         session = self.session
+        if self.code and self.code.use(eid):
+            session.later(1.5, session.step, session.held)
+        if eid in self.cannons and not self.cannon and not self.own:
+            key = self.cannons[eid]
+            self.mine = strikes.arm(session, CANNON, eid, {"belongEtsName": missions.script(session.dungeon)[key]["script"],
+                                                           "entityType": WEAPON, "entityKey": key}, loaded=True)
+            if self.mine:
+                self.cannon = eid
+                session.set_props(eid, {"visible": False})
         if eid == self.cell and not self.own:
+            self.drop()
             key = self.step["cell"][0]
             self.own = strikes.arm(session, CARRY, eid, {"belongEtsName": missions.script(session.dungeon)[key]["script"],
                                                          "entityType": self.step["cell"][1], "entityKey": key})
@@ -216,8 +247,37 @@ class Acts:
             session.remove_entity(self.cell)
         self.cell = self.own = None
 
+    def leave(self, monster):
+        """Where one with a Scorch Cannon has died it lies, if the level script has any."""
+        session = self.session
+        script = missions.script(session.dungeon) if session.dungeon else {}
+        keys = [key for key, thing in script.items() if thing["Type"] == WEAPON]
+        if keys:
+            key = next((key for key in keys if key not in self.cannons.values()), keys[0])
+            self.cannons[session.create_in_space(WEAPON, {
+                **missions.ids(script, key), "sunshinePrefabID": LIES, **strikes.usable(1014, 0, None, pickUpLiteTransformID=int(CANNON))},
+                session.enemies.find(monster).pos)] = key
+
+    def drop(self):
+        """He has his own weapon in his hands again."""
+        if self.cannon:
+            eid, self.cannon = self.cannon, None
+            strikes.disarm(self.session, CANNON, self.mine)
+            self.cannons.pop(eid, None)
+            if eid in self.session.guids:
+                self.session.remove_entity(eid)
+
+    def clear(self):
+        """No Scorch Cannon is there any more."""
+        self.drop()
+        for eid in self.cannons:
+            if eid in self.session.guids:
+                self.session.remove_entity(eid)
+        self.cannons = {}
+
     def dead(self):
         """He has died: the power cell is back at its place, and he has to get it once more."""
+        self.drop()
         if self.own:
             self.put_down()
             self.fell = True
@@ -248,11 +308,11 @@ class Acts:
                 session.later(3.0, session.step, lambda eid=eid: eid in self.things and session.set_props(eid, {"Status_state": THERE}))
 
     def hit(self, thing, damage):
-        """Whether the player has hit such a thing. damage: a function, or None for an ability: that is enough."""
+        """Whether the player has hit such a thing. damage: a function, or None for an ability: that is enough, and so is one of a Scorch Cannon."""
         if thing not in self.things:
             return False
         session = self.session
-        health = self.things[thing] = self.things[thing] - damage(self.step["kind"]) if damage else 0.0
+        health = self.things[thing] = self.things[thing] - damage(self.step["kind"]) if damage and not self.cannon else 0.0
         if health > 0:
             session.set_props(thing, {"hp": health})
         else:
@@ -302,6 +362,9 @@ class Acts:
 
     def gone(self, monster):
         """An enemy is dead."""
+        enemy = self.session.enemies.find(monster)
+        if enemy and CANNONEER in enemy.prefab_id:
+            self.leave(monster)
         if monster in self.guards:
             self.guards.discard(monster)
             if not self.guards and self.session.fight:
