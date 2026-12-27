@@ -1,0 +1,144 @@
+# Osiris (113) as a character of his own
+
+He was never finished, and never playable. With `DRGATE_OSIRIS=1` (off by default) he is in CHARACTERS next to Tan-2, who stays as she is.
+The code is `server/osiris.py` (his rows), `server/osiris_fight.py` (how he fights), `server/hotfix.py` (`rows`) and a few lines in `gate.py`,
+`abilities.py`, `prologue.py` and `enemies.py`.
+
+## What the client has of him
+
+- How his skills work: `Data.SkillLite.SkillCls.Skill113`, `SkillSpell113`, `SkillEvent113` and `Buff113`.
+- `relic113`, his relic, which looks like Tan-2's sword, and form 100 in `SkillLiteTransformData` (his Super, 30 s).
+- His Ghost, Sagira (NPC n2298, model n368).
+
+It has no rows for him in `RoleData`, `ReliquaryData` and `RoleReliquaryCfgData`, none for most of his skills in `SkillInfo`, no numbers for
+what his skills cost an enemy, and no body, portrait, voice or talents.
+
+The rows of `SkillInfo` that it does have (799, 823, 812, 1703, 1725) are of an older design. `SkillLiteFilePath` files them under
+"Abandon": they have no class any more, and choosing a character with them gives a script error (`'NoneType'` has no `FireType`).
+
+## How he gets in
+
+The client has its own way to correct its data: `CommonUtil.BeforeHotfixData()`, new rows in `table.Data`,
+`CAReleaseUtils.AfterHotfix(table)`, `CommonUtil.AfterHotfixData()`. `hotfix.rows` makes the code for that, one piece for each row, and
+the server sends it with `Account.Hotfix` right after `OnLogin`, before there is a player. The server adds the same rows to its own tables.
+A row is a copy of Tan-2's, or of the older skill's, with what is different. Without the variable, a save where he was chosen starts as Wolf.
+
+## How he fights
+
+Burn and Seal are a gesture. For 10 seconds after it the two ability buttons offer how it goes on. All of it lives on one Solar energy of 200,
+which the bar over his health shows (passive skill 813): a choice costs 40, 5 come back in a second, 4 with a shot that hits and 4 more
+if it is precise.
+
+| Skill | Where | What it does |
+|---|---|---|
+| 1841 Burn | first ability | the gesture for 1842 and 1845 |
+| 1842 Burn: Phoenix | Burn, first ability | spells 984 and 982, a phoenix that returns to its enemies: 5 s from its first hit, 1 s more with each kill, at most 10 s. An enemy is hit at most five times a second |
+| 1845 Burn: Reflection | Burn, second ability | spell 1018 hits one enemy and gives him a weak point (state 2711) for 6 s or 6 hits |
+| 1848 Seal | second ability | the gesture for 1849 and 1851 |
+| 1849 Seal: Phoenix | Seal, first ability | spell 1041; health at once and every second for 7 s (state 2703). Precise hits give more, and 2 s more, up to 15 s |
+| 1851 Seal: Reflection | Seal, second ability | a field (spell 1035, state 2824) for 7 s: it strikes and slows up to 3 enemies within 5 m, and he takes 25% less damage |
+| 171 Phoenix Strike | Super | he burns, hovers and has a sword of fire; ends by itself after 30 s |
+| 2203 | fire button in the Super | spells 1178 (hits what is straight ahead) and 1177 (hits all around); 1179 never hit |
+| 2204 | first ability in the Super | a dash |
+| 2207 | second ability in the Super | a dive, spell 1250; hits all around where he lands |
+| 824 Reckoning | Weapon Mastery | a choice gives 3 stacks (state 2748, at most 10); each shot that hits uses one for more damage |
+| 902 Forbidden Words | first trait | 10% less damage for 2 s after a gesture (state 2707) |
+| 904 Master's Wisdom | second trait | a gesture makes precise shots 2% stronger for 10 s, up to 10 times (state 2706) |
+| 912 | third trait | not known; does nothing |
+
+His punch is that of the Warlocks. The server binds the buttons (`SkillLite_skillData[skill]["button"]`, then `Slot.UpdateSlot`). A button shows
+the last skill it was given, so an open choice is closed before the Super gets its attacks: afterwards it would take the buttons back.
+
+The rules come from the [CN Character Lab](https://github.com/criersjs7030-ux/Lightkeeper-CN-Character-Lab) by criersjs7030-ux (AGPL-3.0,
+`integrations/osiris/v12`, `90dc08f`), written anew for this server. There he takes the place of Tan-2 in the Chinese client; here he is a character of
+his own. Left out: its overlay, tips and practice range, and how it works out by itself whom the phoenix reaches: our client says so.
+
+## What is a guess
+
+- **How the choice is offered, what it costs, and every number above** but the two times of the phoenix (`113_a1_01`, `113_a1_02` in
+  `SkillLiteParamData`). The numbers of the first level (`osiris_fight.NUMBERS`) are the Lab's; they grow like Tan-2's.
+- **The damage in the Super** (`osiris.HURTS`): his spells borrow the numbers of like attacks of Wolf and Attal.
+
+## Tried
+
+Simulated fights: `tools/test_osiris.py`. In the game (Global Season 7, 1.3.61482375, local emulator, Jiangshi, 2026-12-27), without a script error:
+all four choices with their effects, icons, energy and damage, shots at the weak point, the dash and the dive in the Super, the gestures again after it, his
+death and return, and his page Relic Abilities with the names and texts of his mastery and traits. The blows of the sword were made, but went over
+the enemies, as he hovers: their damage was only seen in earlier runs. Not tried in the game: artifacts 1690 to 1692, which make the
+phoenix stronger, and a second player.
+
+## A body of the player's own
+
+`loader/src/own_body.c` draws another body in the place of Tan-2's while the player is h113. The body is a file of the player's own,
+`runtime/osiris/body.osm`. It is not in the repository and must not be. Without it none of the Vulkan functions for this is hooked, and
+one sees Tan-2's body. With a file that is not sound, the log says so, and the same happens.
+
+The file: `u32` magic `OSM1`, version 2, vertices, indices, 68 bones, 44 bytes a vertex, pictures, 1024 pixels a side; the vertices (position,
+normal, uv as floats, 4 bones and 4 weights as bytes, `u32` picture: +256 it glows, +512 it is cut out by its alpha); the `u32` indices; the
+pictures in RGBA8, two for each material: colour, then normal x and y, roughness, metal. Metres, up +Y, forward -Z, in the rest pose of
+Tan-2's skeleton; the bones are numbered as in the body from nearby.
+
+Who plays: the loader asks the emulator (`http://drloader.local/player-role?was=h113`, over loopback), which answers as soon as the
+character is another one, or after 5 s. With two games on one emulator the answer is nobody, as neither loader would know which one is its own.
+
+Which draws and which bones: from the [CN Character Lab](https://github.com/criersjs7030-ux/Lightkeeper-CN-Character-Lab) by criersjs7030-ux
+(AGPL-3.0), made for the Chinese client. Seen the same in ours (1.3.61482375), 2026-12-27:
+
+| Draw | Indices |
+|---|---|
+| body from nearby, in three parts | 39021, 4656, 17982 |
+| from afar, with 71 bones in another order | 27153, 3360, 6006 |
+| first person: sleeves, hands, legs | 12024, 17229, 17814 |
+| shadow, 93 bones; the braids' | 3342, 312; 5976 |
+| the braids | 28440 |
+| the fire in the Super: the same parts once more | shaders `36644d17`, `09bb9647` |
+
+- The body has the vertex shader `3e207b6e` (`a0257461` in first person) and the fragment shader `76e5588e` (FNV-1a of the SPIR-V words).
+  Set 0 has the camera and the bones (3x4, from byte 80), set 1 the material with the light of the place.
+- The fragment shader writes the five targets the engine lights later. The ambient pass uses a simple local lighting model with the scene tint, a hemisphere term and a soft camera-facing term. The engine still applies its sunlight and shadows.
+- The joints of the skeleton: where a bone and its parent move the same point to the same place, in 115 poses.
+- Only the nearest body to the camera changes, within 9 m; so another player's or a person's Tan-2 stays (not tried with a second player).
+
+Tried in the game: standing, running, jumping, shooting, the abilities, the Super, first person, Osiris -> Tan-2 -> Osiris, Haven and Jiangshi.
+The validation layer has the same complaints with it and without it.
+
+Validation of the revised ambient shader on Global Season 7 (1.3.61482375): the custom body rendered in Haven and in the Training Ground. In a controlled Training Ground session the server set Osiris to 50 of 250 HP as Seal: Phoenix arrived. The normal cast handler restored him to 250 HP. (Seal: Phoenix then gave all its health at once; see "How he fights" for what it does now.)
+
+The character overview uses the local body for Osiris. The optional H113 hotfix writes a local marker while the menu selects him and clears it when another role is selected or the menu hides. The loader checks the known preview draw signatures and hides the stock accessories and entrance effects it recognizes while the replacement is visible. Some of those effects (the trail of Tan-2's sword, the smoke of her entrance) are drawn with `vkCmdDraw`, not `vkCmdDrawIndexed`: `vk_follow_hook` has to hand out both, or they stay on the screen although their shaders are in the list. Character Lab hooks both as well, and its list of shaders is the same.
+
+That list also took away what is behind him, so that he stood in the dark. The orange light on the floor, the band of the horizon and the haze are the stage's own, as for Wolf, but in the Global client they have the same shaders as threads, beams and trails of Tan-2's. (Character Lab paints no background: what its video shows is the stage of the Chinese client.) `own_body_backdrop` tells them apart:
+
+| Vertex / fragment shader | Backdrop | Tan-2's |
+|---|---|---|
+| `4a3adc11/f7fa2d2c` | light on the floor, 6 vertices | other counts |
+| `57dc2e3e/54c92ac5` | horizon, 504 indices | other counts |
+| `95a6416d/92fc2a6e`, `ea88678f/92fc2a6e` | haze: float 11 of its material (set 1, 100 bytes) is 0.2 | trails: it is 1 |
+
+The floor is nearer to his camera than his feet and would cover them, so these draws get a viewport whose depth ends at 0.001 (the depth is reversed: 0 is the far end).
+
+Her entrance is left out where it begins. `CharacterUIManager.PlayMontageAnim` plays what `fightMontage` in RoleData names (`ui_tayn` for Tan-2), and nothing if that is empty, as it is in his row in `server/osiris.py`. Hiding its draws one by one was not enough: it also moves the camera of the stage and darkens it for seconds.
+
+For his idle there, build `runtime/osiris/preview.dat` from the fitted local rig and KinemIQ's animation pack (CC0). Run from the worktree with Blender 5.2; with a third path it also draws a few of the poses.
+
+```powershell
+blender -b model/osiris_rig.blend -P tools/osiris_preview.py -- path/to/KinemIQ_Free_Animations_CC0_GLB.zip runtime/osiris/preview.dat [picture.png]
+```
+
+The idle is that of Character Lab: twelve seconds at 30 FPS, without a sword. The body is `Idle_relaxed`; `Idle_talking` gives the gesture of the left arm. He stands with his arms at his sides. From 2.35 s the left hand comes up, palm up; from 3.19 to 4.17 s a crystal with four faces forms over it and he looks at it; from about 6.9 s it breaks into 144 shards and dust, which are gone at 8.42 s; at 9.42 s the arm is down again. The retarget in `tools/osiris_preview.py` follows the Lab's `profiles/h113/preview/motion.py` and `presentation/idle.h`. Ours: how he stands with his arms down (`STANCE`, `CURL`), set by eye after a video of the Lab's.
+
+`lamp()` in `own_body.c` tells the shaders where the crystal is (row 252 of the slot) and whether it comes apart (row 253); `own_body.vert` makes the crystal, its shards and the movement of the feathers, `own_body.frag` its light on him. The game multiplies the light with the colour of the surface, which left the crystal and its light on his dark clothes almost black, so the shader gives the brightness as light and the hue as colour. They are 1.8 times as bright as the Lab's numbers, by eye.
+
+The light on him there is the Lab's too (`studio()` in `own_body.frag`, after its `profiles/h113/render/model.frag`): a cold lamp from the right, a warm one from the left, violet from above, and a sheen of its own for black cloth and feathers. Our camera is on the other side of him, so the directions are turned by half a turn. He is written as a dark surface in a strong light, so that the lamps of Tan-2's stage add little. The strength of it all, and more colour for the coat, its gold and its tips, are ours, by eye after the Lab's video: its model has a colour on each part and ours has not. The coat's tails are cut out by their alpha like the feathers, but are not lit like them, so the shader goes by the numbers of the pictures: 1 and 10 the coat, 9 the feathers. With another `body.osm` those have to change. What is behind him is described above; in the video it is a little redder and more uneven than ours.
+
+The camera is fixed. All this is only for the overview: elsewhere he has the engine's own pose and equipment. Without the file the overview falls back to the last pose in the world, or to the bind pose. A file made by an earlier version, with Dawnblade in his right hand, still loads, but without its crystal. In first person the legs are Tan-2's. The robe follows the legs, and the glass of the bracers is left out.
+
+Verified on Global Season 7 with the local emulator: the overview showed the custom Osiris body, Wolf and Rossi-11 kept their own previews, and the marker cleared when the menu closed. Burn: Phoenix, Seal: Phoenix and Phoenix Strike displayed the new short or expanded text in Relic Abilities. The stock relic title and demonstration video still appear there. The idle was looked at over its whole twelve seconds, right after the screen opens, and after a change from Wolf to Osiris: no effect of Tan-2's is drawn over him any more, and Wolf keeps his own entrance. The backdrop was looked at when the screen opens, for eight seconds after a change from Wolf, and against Wolf's own.
+
+## Not done
+
+The H113 skill rows carry original English short and expanded descriptions in the `tipDesc` and `detailedDesc` fields read by `CharacterUtil`. The Super description covers its transformed slash (2203), dash (2204) and dive (2207). The shared transformed and Warlock melee rows are unchanged. The descriptions say what `osiris_fight.py` does. The demonstration video is still that of another character.
+
+His own portrait, voice and talents are still missing. A body needs one of the
+skeletons of the game; Tan-2's (`a103`) uses `Graph/char/111/base/01.graph` and the parts `char01f123` to `char05f123`.
+
+The feathers move by small offsets in the shader, without cloth simulation.

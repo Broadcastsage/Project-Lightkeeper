@@ -16,6 +16,7 @@ class Rampage(unittest.TestCase):
     def setUp(self):
         self.session = Mock(monsters={1: 50}, full={1: 100}, places={}, guids={1: 5})
         self.session.prey = prey.Prey(self.session)
+        self.session.abilities.osiris.pace.return_value = 1
         self.session.prey.running = True
         self.session.prey.chosen = [prey.RAMPAGE]
         self.group = enemies.Enemies.__new__(enemies.Enemies)

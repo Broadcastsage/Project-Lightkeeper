@@ -38,6 +38,7 @@ add_executable(drloader
   src/vk_watch.c
   src/frame_dump.c
   src/vk_follow.c
+  src/own_body.c
   src/fsr3_game.c
   src/frame_gen.c
   src/fsr1.c
@@ -118,7 +119,7 @@ if(CMAKE_CXX_COMPILER)
   add_executable(fsr3_test EXCLUDE_FROM_ALL tests/fsr3_test.cpp)
   target_compile_options(fsr3_test PRIVATE -O2 -Wno-missing-braces)
   target_link_libraries(fsr3_test PRIVATE fsr3 "${VK_INCLUDE}/../Lib/vulkan-1.lib" user32)
-  add_executable(frame_dump_test EXCLUDE_FROM_ALL tests/frame_dump_test.cpp src/frame_dump.c src/vk_follow.c src/fsr3_game.c)
+  add_executable(frame_dump_test EXCLUDE_FROM_ALL tests/frame_dump_test.cpp src/frame_dump.c src/vk_follow.c src/fsr3_game.c src/own_body.c)
   target_compile_features(frame_dump_test PRIVATE cxx_std_17)
   target_compile_definitions(frame_dump_test PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX DR_FSR3)
   target_include_directories(frame_dump_test PRIVATE "${VK_INCLUDE}")

@@ -15,6 +15,8 @@ import time
 import cn_tarik
 import combat
 import mutated
+import osiris
+import osiris_fight
 import prologue
 import surprises
 
@@ -51,7 +53,7 @@ HURTS = {spell: "@" + name for name, spells in {
     "310_a1_05": [485], "310_a1_08": [503], "310_s1_05": [296, 459], "310_s1_07": [428, 463],  # Umeko: her shuriken
     "311_a1_01": [661, 662], "311_a2_04": [401], "311_a2_12": [874], "311_s1_09": [688],  # Tariq: his scimitars
     "312_a2_02": [480], "312_a2_03": [557, 656], "312_s1_02": [478], "312_s1_03": [476],  # Efrideet: her javelin
-}.items() for spell in spells}
+}.items() for spell in spells} | osiris.HURTS
 BURNS = {1143: ("@308_a2_05", "@308_a2_04")}  # these set him on fire: what it costs in a second, and how long it lasts
 FIRE = 1002  # SkillLite/BuffInfo: how that looks
 GROWS = {1245: ("@308_s1_06", "@308_s1_07", "@308_s1_05"), 1729: ("@205_s1_05", "@205_s1_06", 99),
@@ -84,7 +86,7 @@ def form(skill):
 @functools.lru_cache(None)
 def of(role):
     """The skills of a character, one for each FireType: his way to hit, the two abilities and the Super. {skill: button}"""
-    character, buttons, taken = combat.table("ReliquaryData").get(role[1:], {}), {}, set(LATER)
+    character, buttons, taken = combat.table("ReliquaryData").get(role[1:], {}), {}, set(() if role == osiris.ROLE else LATER)
     for name in ("activeSkill_3", "activeSkill_1", "activeSkill_2", "superAbility"):
         skills = character.get(name) or []
         for skill in map(int, skills if isinstance(skills, list) else [skills]):
@@ -97,6 +99,8 @@ def of(role):
             buttons[skill] = next(b for b in ABILITY_BUTTONS if b not in buttons.values())
     if role == cn_tarik.ROLE and info(cn_tarik.PASSIVE).get("FireType") == cn_tarik.SLOT:
         buttons[cn_tarik.PASSIVE] = 0
+    if role == osiris.ROLE and info(osiris_fight.PASSIVE):
+        buttons.update({skill: 0 for skill in (osiris_fight.PASSIVE, osiris_fight.MASTERY)})
     return buttons or {prologue.MELEE_SKILL: info(prologue.MELEE_SKILL).get("buttonEnum", 0)}
 
 
@@ -118,6 +122,7 @@ class Abilities:
         self.blows = {}  # enemy -> how many in a row he has got, and when the last one
         self.form, self.until, self.leaving = None, 0.0, False  # the Super he is in, and when it ends
         self.charged = {}  # button -> (its energy, when that was so)
+        self.osiris = osiris_fight.Fight(session)
 
     def set(self, *path, value):
         self.session.set_attr(self.session.avatar_id, list(path), value)
@@ -128,11 +133,15 @@ class Abilities:
         self.known = self.session.talents.quicken(prologue.skills([*shots(weapon), *self.own], buttons=self.own))
         if role == cn_tarik.ROLE:
             cn_tarik.loadout(self, self.known)
+        if role == osiris.ROLE:
+            self.osiris.loadout(self.known)
         return self.known
 
     def become(self, role, weapon):
         if cn_tarik.PASSIVE in self.own:
             cn_tarik.reset(self.session.feats)
+        if osiris_fight.PASSIVE in self.own:
+            self.osiris.reset()
         self.own = of(role)
         self.charged.clear()
         self.hold(weapon)
@@ -142,6 +151,8 @@ class Abilities:
         new = self.session.talents.quicken(prologue.skills([*shots(weapon), *self.own], buttons=self.own))
         if cn_tarik.PASSIVE in self.own:
             cn_tarik.loadout(self, new)
+        if osiris_fight.PASSIVE in self.own:
+            self.osiris.loadout(new)
         maps = [(name, new.get(name, {}), self.known.get(name, {})) for name in ("SkillLite_skillData", "Slot_slotData")]
         for name, now, before in maps:
             for key in before:
@@ -173,6 +184,9 @@ class Abilities:
         effect of an ability, because those have their own numbers."""
         spell, skill, now = self.spells.get(effect), info(self.skills.get(effect)), time.monotonic()
         self.session.perks.heavy = skill.get("clsName") == "SkillSword" and skill["FireType"] == HEAVY
+        if self.skills.get(effect) in osiris_fight.SKILLS:
+            self.osiris.hit(effect, enemy, hit)
+            return 0.0
         if skill.get("mutatedShieldTag"):
             self.session.mutated.strike(enemy, self.skills[effect])
             return 0.0
@@ -226,6 +240,9 @@ class Abilities:
 
     def refund(self, skill, share):
         """An ability gets a share of its energy back. What it has by now is what the client has counted since its last use."""
+        if skill in osiris_fight.SKILLS:  # they all live on the same energy
+            self.osiris.gain(share * osiris_fight.COST)
+            return
         conf = info(skill)
         slot = self.known.get("Slot_slotData", {}).get(conf.get("FireType"))
         if share and slot and conf["FireType"] in self.charged:  # without a use it is full
@@ -257,6 +274,8 @@ class Abilities:
             if skill == cn_tarik.PASSIVE:
                 return
             cn_tarik.cast(self.session.feats, skill, self.place(skill))
+        if skill in osiris_fight.SKILLS and not self.osiris.cast(skill, effect):
+            return
         conf = info(skill)
         if not self.form and self.place(skill) == "superAbility":
             self.session.bounties.super = 0
@@ -270,7 +289,7 @@ class Abilities:
             self.session.feats.cast(self.place(skill))
         if not self.form or self.place(skill) in ("activeSkill_1", "activeSkill_2"):
             self.session.traits.cast(skill, self.place(skill))
-        if conf.get("useEnergy"):
+        if conf.get("useEnergy") and skill not in osiris_fight.SKILLS:
             self.charge(conf, conf["maxEnergy"] - conf["useEnergy"])
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:
             self.swing()
@@ -294,10 +313,11 @@ class Abilities:
     @property
     def guard(self):
         """How much of a hit gets through to the player."""
-        return SUPER_GUARD if self.form else 1.0
+        return (SUPER_GUARD if self.form else 1.0) * self.osiris.guard
 
     def enter(self, new):
         """The Super begins. A button shows the last skill it was given, so the fire button now has its attack."""
+        self.osiris.offer(0)  # before the Super has the buttons: later it would take them back
         self.form, self.until = new, time.monotonic() + new["keepEnergy"]
         full = float(new["maxEnergy"])
         self.set("Slot_slotData", SUPER_ENERGY, value={
@@ -312,6 +332,7 @@ class Abilities:
 
     def tick(self, now):
         """Ten times a second."""
+        self.osiris.tick(now)
         for enemy, (until, again, cost, skill) in list(self.fires.items()):
             if self.session.monsters.get(enemy, 0) <= 0:  # the client puts out the fires of the dead
                 del self.fires[enemy]

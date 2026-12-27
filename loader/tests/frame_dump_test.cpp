@@ -20,6 +20,7 @@ extern double g_frame_dump_at[4]; bool g_fsr1_sharpen, g_frame_generation;
 static int told, cuts, odd;  // --frame-generation is told of each frame
 static void made(VkCommandBuffer cb, const frame_gen_scene *s) { told++; cuts += s->cut; odd += !cb || !s->scene || !s->depth || !s->vectors || s->w != 1280 || s->ow != 1920 || fabsf(s->fov_y - 1.0472f) > .001f || fabsf(s->far_plane - 500) > 1; }
 options_t g_opt; int g_log_level = 2;
+int net_local_http_get(const char *, char **body, size_t *) { *body = nullptr; return 0; }  // own_body.c, which has no file here
 void log_msg(int, const char *, const char *f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); puts(""); }
 }
 #define VK(e) do { VkResult r_ = (e); if (r_) { printf("line %d: %s = %d\n", __LINE__, #e, r_); exit(1); } } while (0)

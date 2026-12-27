@@ -24,6 +24,7 @@ import gate  # the module that imports this one: used only when a session runs
 import militia
 import missions
 import nine
+import osiris_fight
 import rewards
 import shields
 import sights
@@ -1298,6 +1299,8 @@ class Prologue:
                 self.abilities.spell(data)
             if self.characters.role == cn_tarik.ROLE:
                 cn_tarik.event(self, command, data)
+            if self.characters.role == osiris_fight.ROLE and not self.beginner:
+                self.abilities.osiris.happened(command, data)
             if self.beginner and command == CMD_START and data.get(KEY_SKILL) == MELEE_SKILL and self.position:
                 self.strike(self.position, (0.0, 0.0, 0.0), 0.0, FIST_REACH, FIST_DAMAGE, 1)
             if self.beginner and command == CMD_EFFECT and KEY_FROM in data and KEY_DIRECTION in data:  # the flames of the sword
@@ -1314,6 +1317,7 @@ class Prologue:
                     self.explain(RELOAD)
             if command == CMD_HIT:
                 grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
+                self.abilities.osiris.bullet = data.get(KEY_ID)
                 if self.characters.role == cn_tarik.ROLE:
                     self.feats.volley = data.get(KEY_ID, self.shot)
                 self.traits.many = len({hit[KEY_TARGET_ID] for hit in hits_in(data)})
@@ -1351,7 +1355,7 @@ class Prologue:
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
             away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
             amount *= self.perks.stronger(monster, enemy, weak, grenade, away) * self.feats.gun(weak, grenade, away)
-            amount *= self.traits.gun(monster, weapon)
+            amount *= self.traits.gun(monster, weapon) * self.abilities.osiris.gun(weak)
             if self.characters.role == cn_tarik.ROLE:
                 ctx = dict(gun=True, shot=self.feats.volley)
                 self.damage(monster, hit, amount, weak, how=weapon, tariq=ctx)
@@ -1359,6 +1363,7 @@ class Prologue:
             else:
                 self.damage(monster, hit, amount, weak, how=weapon)
             self.perks.struck(monster, enemy, weak, grenade, away, amount)
+            self.abilities.osiris.shot(monster, hit, weak)
             self.traits.struck(monster, combat.weapon(weapon)[1].get("maxExplosiveDamageMonster" if grenade else "maxHitDamageMonster", 0.0) * share)
 
     def strike(self, start, direction, length, width, amount, most=None):
