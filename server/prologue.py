@@ -875,6 +875,7 @@ class Prologue:
         if self.platforms.on:  # then it is his place on the platform
             self.position, self.yaw = self.platforms.stands(self.position), self.yaw + self.platforms.on.yaw
         self.platforms.feel()
+        self.others.moved(gate.pb_float(info[6][0]) if 6 in info else 0.0)
         if os.environ.get("DRGATE_CONSOLE"):
             self.log(f"position {self.position} {self.yaw}")
         self.gets_somewhere()
