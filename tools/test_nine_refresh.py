@@ -19,7 +19,7 @@ class Refresh(unittest.TestCase):
         nine.chaos = Mock(return_value=False)
         self.pool = {str(i): {"weight": i} for i in range(1, 8)}
         tables = {"DungeonCrawlPerkData": {"1": self.pool}, "DungeonCrawlPerkUpData": {}}
-        nine.combat.table.side_effect = tables.get
+        nine.combat.table.side_effect = lambda name: tables.get(name, {})
 
     def roll(self):
         nine.Handlers.cs_DungeonCrawl__RollPerk(self.session, 0)
@@ -73,6 +73,18 @@ class Refresh(unittest.TestCase):
         self.pool.clear()
         self.roll()
         self.assertEqual(len(self.game.choice), 2)
+
+    def test_better_forms(self):
+        """After a room without a pool: two of his own, and a refresh brings the others."""
+        with patch.object(nine, "mode", return_value=nine.ORDER), patch.object(nine, "grown", side_effect=lambda root, own=None: root + "+"):
+            nine.tower.return_value = {"perkpool": [[-1], [1]]}
+            self.game.perks = {str(i): str(i) for i in range(1, 5)}
+            self.game.choose()
+            before = self.game.choice
+            self.assertEqual(len(before), nine.BETTER)
+            self.roll()
+            self.assertEqual(len(self.game.choice), nine.BETTER)
+            self.assertTrue(before.keys().isdisjoint(self.game.choice))
 
 
 if __name__ == "__main__":

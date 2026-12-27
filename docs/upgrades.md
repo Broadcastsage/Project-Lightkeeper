@@ -1,6 +1,6 @@
 # Upgrades: how a character gets stronger
 
-`server/relics.py`, `server/artifacts.py`, `server/weaponry.py`, `server/conditions.py`. Client 1.4.64158322: Relic Abilities, the Talent Tree, Ascend,
+`server/relics.py`, `server/artifacts.py`, `server/feats.py`, `server/talents.py`, `server/traits.py`, `server/weaponry.py`, `server/conditions.py`. Client 1.4.64158322: Relic Abilities, the Talent Tree, Ascend,
 artifacts, weapons with their mods, the Power, and the conditions that the client waits for.
 
 ## The pages
@@ -81,8 +81,51 @@ and **the formulas are ours**:
 Nothing changes at team level 1, where both are 0. At level 60 abilities do 3.17 times as much, and 0.76 of a hit gets through. It fits the enemies: at level 60
 they have 8.5 times the health of level 1, a weapon of that gear level does 3.9 times the damage, and an ability with the level that is allowed then 7.8 times.
 
-**Not there yet:** what the server would have to do for the traits, Weapon Mastery, the talents and Ascend in a fight. They can be unlocked, count for the
-Power and for the Handbook, and the client knows about them.
+**What talents, traits, Weapon Mastery and Ascend do in a fight** (`server/talents.py`, `server/traits.py`). `SkillLiteParamData` has their numbers. The name
+of a number does not always say whose it is: `102_t6_01` belongs to the *third* talent of Ikora, `204_t4_03` to the fifth of Jolder. `TEXT_TOKEN` in
+`SkillInfo` says which numbers the text of a skill has, and that is what counts. What the texts say in English is from the Destinypedia, whose pages of the
+characters quote them (`destinypedia.com/Wolf/Rising` and so on). Both agree with each other for all that is here. Some numbers are left over from older
+versions and in no text (`204_t4_11`, a shorter recharge time for Jolder).
+
+| Talents that always count | |
+|---|---|
+| one ability hurts more | the Super: Ikora the Hidden 5, Siorra 5, Umeko 4, Efrideet 3, Estela 5; another one: Ikora 3, Gwynn 3 and 5, Tan-2 4, Ikora the Hidden 4, Kabr 5, Jolder 5, Xuan Wei 5, Maru 5, Finnala 2, Kabr (211) 4, Ning Fei 3, Wolf 3, Umeko 3 |
+| one ability is ready sooner | Tan-2 3, Attal 4, Kabr 4, Xuan Wei 3, Finnala 3, Kabr (211) 3 and 5, Siorra 3, Wolf 4: `rateData` of its slot, from which the client counts by itself |
+| others | Wolf 5: what burns, burns 12 seconds instead of 8. Gwynn 4: more healing |
+
+| Talents and traits that wait for something | |
+|---|---|
+| Ikora, trait 2 | Nova Bomb hurts more for each enemy that it reaches |
+| Tan-2, talent 1 | more damage in Duskstar, hits hurt less in Dawnstar |
+| Attal, trait 1 and talent 6 | Mint heals him during the Super; more damage after Mint Mend in the Super |
+| Estela, talent 1; Siorra, talent 2; Jaren, trait 2 and talent 2 | hits give health: of enemies with Misfortune, of those with Corrupt (and when one of them dies), with abilities, after Emergency Evasion |
+| Maru, trait 3 | who dies in his Super makes it longer |
+| Finnala, trait 1; Ning Fei, trait 1; Efrideet, talent 1 | a kill gives an ability energy back (and Efrideet health) |
+| Ning Fei, trait 2 and talent 2 | the Super hurts more with each hit in a row; more damage after the invisibility of Sidetrick |
+| Wolf, trait 3 | more damage to elites that burn |
+| Helhest, talent 3 | more for his Weapon Mastery |
+
+**Weapon Mastery** works for the six whose text is "so much of the shot besides", and only waits for something that the server knows: Gwynn (4 seconds after
+an ability, longer with step 4), Ning Fei (6 shots after an ability), Wolf (enemies that burn), Helhest (6 seconds after Salvo), Umeko (Shadow's Curse) and
+Siorra (Corrupt).
+
+**Ascend** gives more damage (`308_prime_1`, five levels), and for Tan-2, Jolder, Kabr (211), Helhest and Tariq hits also hurt less (`_prime_2`), while:
+
+| | |
+|---|---|
+| for 6 seconds | Gwynn after a Void Spirit (a kill, or the Super), Tan-2 after Twilight Shift, Ikora the Hidden after an Overshield (with trait 2: after an ability) |
+| while it is there | Estela's illusion, a barrier of Kabr (211), a drone of Helhest, the clone of Ning Fei |
+| the enemy | burns (Wolf), has Corrupt (Siorra) |
+| others | Jaren for 8 seconds after Emergency Evasion, Tariq for 15 after Cyclone Ablaze has hit, Jolder from a hit that she takes until her health comes back, Maru and Efrideet after an ability has hit until they are hurt |
+
+Ours: that shares for everything are added up, and those for one ability and the part of Weapon Mastery multiply; that this part is not a hit of its own; that
+what somebody has put up stands for its whole time and he is near it; 10 seconds for Resonance and Competitive Advantage, which the server does not know; and
+how much energy an ability has by now when it gets some back (what the client has counted since its last use). A new recharge time comes with the next
+weapon that he takes into his hands. Tested with simulated fights (`tools/test_feats.py`, `tools/test_traits.py`), not in the game yet.
+
+**Not there yet:** Cassian, and Ascend for him (the server does not know his Sacred Flames); a second use of an ability ("max charges"), which nobody has seen
+yet in what the server sends; Overshields; what depends on Rage, Resonance, Flare, Night Energy, Neutron Rebirth or the marks of Tariq; Jaren's third
+talent, whose number is in no table that we know; the other steps of Weapon Mastery; the halo; and what the client shows of all this.
 
 ## Artifacts
 
@@ -128,8 +171,32 @@ attributes the points that the other artifact has, in the order of their numbers
 **In a fight** the server uses the shares that need no more than a number: how fast health comes back, healing, the damage of Primary and Power weapons, of
 abilities, Supers and elements, and how much less a hit hurts, from near and from afar. That they are added up is ours.
 
-**Not there yet:** the skills of the artifacts and of the attributes in a fight ("Casting Signature Abilities grants more weapon damage"), Refactor (from gear
-level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
+**What the skills do in a fight** (`server/feats.py`). `SkillInfo` has an entry for each of the 100 skills of artifacts and the 19 of attributes, and
+`SkillLiteParamData` its numbers (`Artifact_Att_<skill>_<name>`), with a note what each is and a value for every level (`PVEVal`, `PVEVal_2` and so on). We have no
+English texts of them. So the server only does what the name and the notes say without doubt:
+
+| Skill | |
+|---|---|
+| 1559, 1562, 1567 | more damage in the air, while standing (and hits hurt less), while moving |
+| 1564, 1565 | more weapon damage in the air; more ability damage while moving |
+| 1615, 1617, 1677 | hits hurt less while standing, in the air, while moving |
+| 1618 | more damage for each tenth of his health that is gone |
+| 1664 | body shots hurt more, precise ones less |
+| 1671 | more weapon damage from 20 m on, and again from 30 m on |
+| 1672 | more weapon damage for 10 seconds after a signature ability |
+| 1682 | hits hurt less for 3 seconds after a reload that has brought bullets |
+| 1943 | more damage of explosions of weapons; that he also moves faster is not there |
+| 1556, 1597, 1593 | less health for more shield; the other way round; less health, but hits hurt less |
+| 1573 | a kill with an ability heals, one of an elite more |
+| 1390, 1537 | below 50 % health he is healed at once, below 30 % for 6 seconds; again after 30 and 40 seconds |
+
+Ours: that they are added up and multiply the rest; that at least a fifth of a hit gets through; half a second without a step is standing; the healing of 1537
+comes once a second; a skill that an artifact and a suit have counts once, with the higher level; and that they do nothing in Bulwark Ops, like the perks
+(his health and shield change when it begins and when he has left it).
+Tested with simulated fights and the tables of client 1.0.55905540 (Season 7), not in the game yet.
+
+**Not there yet:** the other skills: those with Light shields, stacks of buffs, summoned things, dashes, melee or rapid fire, those for allies, and those where the
+notes do not say what sets them off. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
 
 ## Weapons
 

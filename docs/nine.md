@@ -9,7 +9,7 @@ Expanse" and 39, an event for Halloween. The first three work: Order with its tw
 |---|---|
 | `DungeonCrawlData[tower]` | the groups of pools (`groupList`), the pool of the boss (`boosLpool`), how hard each level is (`combatSceneId_N`, `bossCombatSceneId`), the pools of perks by level (`perkpool`, -1: none) and that of the first ones, `endHall`, `scoreTime`, `reviveTime`, `dieAddTime` |
 | `DungeonCrawlGroupConfData[group].lpool` | the pool of rooms of each level |
-| `DungeonCrawlLevelData[pool][room]` | `weight`, `isUse`, `levelType` (`UConst.DCLevelType`: 1 a fight, 9 the boss, 99 the hall), `taskArgs` and `rageArgs` (seconds) |
+| `DungeonCrawlLevelData[pool][room]` | `weight`, `isUse`, `levelType` (`UConst.DCLevelType`: 1 a fight, 4 and 44 something to capture, 9 the boss, 99 the hall), `taskArgs` and `rageArgs` (seconds) |
 | `DungeonCrawlPerkData[pool]`, `DungeonCrawlPerkUpData[perk].perkList` | the perks of a pool, and what one becomes when he takes it again |
 | `GameplayModifierData[perk]` | its texts and its numbers (`params`) |
 | `GameplayRewardData[tower]` | `Normal` (`first_replace` at the first time, then `default`), `DC_BasicTower_Silver`, `DC_BasicTower_Gold` |
@@ -37,6 +37,24 @@ room from `curLevel`, `groupList` and `dungeonNo`.
 The door asks whether he wants to go on later: `DungeonCrawl.OnPlayerExitDungeon(True)`. The page then offers it for the towers in
 `DungeonCrawl_syncProgress` `{tower: {curLevel}}`, and calls `RestoreProgress(tower)` or `ClearProgress(tower)`. `DungeonCrawl_record`
 `{tower: {levelRecord, finishScore}}` says what he has done.
+
+## Rooms with something to capture
+
+`server/zones.py`. The third, the sixth and the ninth room of the third tower are such rooms, and a recording shows how they go. The level script has
+an `OccupyPointPVE`, or several.
+
+- One place (`levelType` 44): 1.5 or 1.7 percent in a second while he stands in it. At 50 percent it stops (`statusCode` 2, the message `dc01016`)
+  until the elites who come then are dead (`dc01015`).
+- Three places (`levelType` 4): 4 percent in a second, one after the other (`dc01004`).
+- The enemies come with the percents. The names of their groups begin with the number of the phase or the place.
+
+The client counts on by itself from `CProgress_point`, `_rate` and `_refreshTime`. It shows its bar only if the player has been added to
+`entityIDList` with a list change, and `statusCode` comes after that. When all is captured the room is over.
+
+The rooms `500405`, `500438` and `500508` are as recorded: who comes, where and when. For others with such a place (`500430`, `500436`,
+`500556`) that is worked out from the names. Rooms of these types without an `OccupyPointPVE` in our files stay fights.
+Of the ordinary rooms `500319`, `500323`, `500432`, `500513`, `500535` and `500543` those stand in each group that were seen there
+(`server/seen.py`); only groups that nobody met in the recording are still worked out from the names.
 
 ## Chaos
 
@@ -97,9 +115,14 @@ The others can be chosen but do nothing: `tp065` `tp206` `tp456` `tp465` (abilit
 - Chaos: that the chest is in the last hall before the boss, and one more behind him; which rooms and which daily perks are drawn. The portal to
   the boss is there with a chance of 50 percent, 25 more each time that it was not and 50 less when it was (`DC_CHAOS_BOSS_*` in the
   client's constants; how they were used is a guess). The trader, the pact and the perk upgrades in the Chaotic Space are not there.
-- Three perks are offered, as the weights of the pool say, and none that cannot get any better. REFRESH (`DungeonCrawl.RollPerk`)
-  draws from the same pool, preferring new choices. It keeps the original timer and updates `curPerkRollCnt`.
-  One refresh per window is our assumption. An unchanged offer consumes nothing.
+- The perks of Order are as recorded: after a room three new ones of its pool, by weight, and one with a `frontPerk` only to him who has that. After a
+  room without a pool (-1: the third, the sixth and the ninth) two of his own, one step better. That the two are drawn at random is ours. In the
+  recording the first perk is chosen too, from a window with only one, and the journey goes on behind the window; here he has it from the start, and
+  leaves when he has chosen.
+- Chaos and the Expanse: three perks are offered, as the weights of the pool say, and none that cannot get any better.
+- REFRESH (`DungeonCrawl.RollPerk`) draws again from the same perks, those that were not offered before first. The time to choose goes on, and
+  `curPerkRollCnt` counts it. That it works once for each window is ours; if nothing else can be offered, it costs nothing.
+- What he has captured does not get less when he leaves the place.
 - Of a wave with more than 14 enemies the others come when the first ones are dead. The waves in the room of a boss are his help.
 - When the time is up he dies, and the countdowns begin again when he is back; the room stays as it is.
 - RESET STAGE in the window of the door does nothing. The event and the shop are not there.
