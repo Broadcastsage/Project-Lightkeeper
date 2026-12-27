@@ -151,12 +151,24 @@ async def main():
     same("he is told", calls, [("Friend.OnAddBlackList", "3", 0), ("Friend.OnRemoveBlackList", "3", 0), ("Friend.OnAddBlackList", "99", friends.GONE)])
     calls.clear()
     asked = (await c.saf(friends.SEND, target="1"))["invitation"]
-    who.cs_Friend__AcceptInvitation(who.avatar_id, {**asked, "entityID": "x"})
+    who.cs_Friend__AcceptInvitation(who.avatar_id, {**asked, "fromAid": "2", "entityID": "x"})
     who.cs_Friend__AcceptInvitation(who.avatar_id, {**asked, "entityID": "x"})
     same("accepted, once", (calls, "3" in await a.friends()), ([("Friend.OnAcceptInvitation", "3", 0), ("Friend.OnAcceptInvitation", "3", friends.GONE)], True))
     calls.clear()
     who.cs_Friend__DeleteFriend(who.avatar_id, "3", "x")
     same("no longer friends", (calls, "3" in await a.friends()), ([("Friend.OnDeleteFriend", "3", 0)], False))
+
+    # only of a friend are both told that he is one no longer
+    if "2" not in await a.friends():
+        await a.saf(friends.ACCEPT, invitation=(await b.saf(friends.SEND, target="1"))["invitation"])
+    for one in a, b, c:
+        await one.told()
+    who.cs_Friend__AddBlackList(who.avatar_id, "3", "x")
+    same("he was not a friend", (await a.told(), await c.told()), ([], []))
+    who.cs_Friend__AddBlackList(who.avatar_id, "2", "x")
+    same("he was one", [[cmd for cmd, _ in await one.told()] for one in (a, b)], [[friends.DELETED], [friends.DELETED]])
+    for aid in "2", "3":
+        who.cs_Friend__RemoveBlackList(who.avatar_id, aid)
 
     # a disk that does not take anything
     await a.saf(friends.UNBLOCK, target="3")

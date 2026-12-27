@@ -1339,7 +1339,15 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         # client's native argument conversion (ConvertError ... [OnLogin]).
         self.entity_call("OnLogin", "local", "local", 1)
         DB.offer_character()
-        self.entity_call("GameDBAvatarsRet", DB.avatars(), "local")
+        self.entity_call("GameDBAvatarsRet", self.free_characters(), "local")
+
+    def free_characters(self):
+        """The characters that nobody plays right now, so that a second game window gets another one. All of them if none is free: after a
+        crash, the old connection is still there for a while."""
+        now = time.monotonic()
+        taken = {str(one.avatar.get("roleid")) for one in self.proto.sessions.values()
+                 if one is not self and getattr(one, "avatar", None) and now - one.last_seen < others.SILENT}
+        return {roleid: one for roleid, one in DB.avatars().items() if roleid not in taken} or DB.avatars()
 
 
 _oid_counter = random.randrange(1 << 24)

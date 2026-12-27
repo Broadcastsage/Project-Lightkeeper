@@ -11,6 +11,7 @@ import others
 
 proto = types.SimpleNamespace(transport=types.SimpleNamespace(sendto=lambda *args: None), sessions={})
 now = [1000.0]
+others.time = types.SimpleNamespace(monotonic=lambda: now[0])
 
 
 def player(aid, at):
@@ -168,6 +169,12 @@ same("silent for too long", a.others.shown, {})
 alive(a, b)
 tick()
 del proto.sessions["2"]
+a.calls.clear()
+a.cs_Friend__ReqSpaceOtherAvatars(a.avatar_id)
+same("not nearby any more", a.calls.pop(), ("Friend.RespSpaceOtherAvatars", []))
+heard(a)
+a.others.again(b.avatar_id)
+same("nor put back", methods(a), ["update_aoi_guid"])
 alive(a)
 tick()
 same("the server has dropped him", a.others.shown, {})
@@ -184,6 +191,21 @@ tick()
 heard(a)
 a.others.reset()
 same("nothing is sent for that", (heard(a), a.others.shown, b.avatar_id in a.guids), ([], {}, False))
+
+# a second window gets another character
+gate.DB.data["avatars"] = {aid: {"roleid": aid, "name": "P" + aid} for aid in ("1", "2")}
+new = session()
+new.proto, new.avatar = proto, {}
+proto.sessions = {"1": a, "new": new}
+real, gate.time = gate.time, types.SimpleNamespace(monotonic=lambda: now[0], time=lambda: 1.0)
+alive(a)
+same("the one that is free", [*new.free_characters()], ["2"])
+proto.sessions["2"] = b
+alive(a, b)
+same("none is free", [*new.free_characters()], ["1", "2"])
+now[0] += 20
+same("both have gone", [*new.free_characters()], ["1", "2"])
+gate.time = real
 
 # somebody who does not exist
 os.environ["DRGATE_GHOST"] = "1"

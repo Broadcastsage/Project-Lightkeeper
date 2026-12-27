@@ -8,6 +8,7 @@ import base64
 import copy
 import math
 import os
+import time
 import types
 
 import chat
@@ -51,8 +52,7 @@ class Others:
         """The players in the same place: {entity id: session}."""
         me, found = self.session, {}
         for one in list(getattr(me.proto, "sessions", {}).values()):
-            if (one is not me and one.avatar_id and one.arrived and now - one.last_seen < SILENT and one.others.public
-                    and one.avatar.get("roleid") != me.avatar.get("roleid") and chat.place(one) == chat.place(me)):
+            if self.together(one, now):
                 found[one.avatar_id] = one
         if os.environ.get("DRGATE_GHOST"):
             self.ghost = self.ghost or ghost(me)
@@ -108,8 +108,11 @@ class Others:
         """The players that he sees."""
         return [one for one in self.shown.values() if one is not self.ghost and self.together(one)]
 
-    def together(self, one):
-        return bool(one.arrived and self.session.arrived and chat.place(one) == chat.place(self.session))
+    def together(self, one, now=None):
+        """Whether another player is here: still connected, on his feet, and in the same place."""
+        me, now = self.session, time.monotonic() if now is None else now
+        return bool(one is not me and one in getattr(me.proto, "sessions", {}).values() and now - one.last_seen < SILENT and one.avatar_id and one.others.public
+                    and one.arrived and me.arrived and one.avatar.get("roleid") != me.avatar.get("roleid") and chat.place(one) == chat.place(me))
 
     def moved(self, speed):
         for one in self.watching():

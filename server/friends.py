@@ -270,11 +270,11 @@ class Handlers:
     """For GateSession: the client accepts, deletes and blocks through the game server (FriendComponent; blocking also in a contributor's recordings of
     client 1.4), and does the rest with part saf."""
     def friendly(self, reply, aid, act, eid):
-        """Does it, and tells the client how it went."""
+        """Does it, and tells the client how it went. act can say who it was about."""
         import social  # it has this module
         error = 0
         try:
-            act(Friends(social, str(self.avatar["roleid"])))
+            aid = act(Friends(social, str(self.avatar["roleid"]))) or aid
         except Refused as refused:
             error = refused.args[0]
         except OSError as other:
@@ -290,7 +290,7 @@ class Handlers:
 
     def cs_Friend__AcceptInvitation(self, eid, one=None, *rest):
         one = one if isinstance(one, dict) else {}
-        self.friendly("Friend.OnAcceptInvitation", one.get("fromAid", ""), lambda who: who.decide(one, True), eid)
+        self.friendly("Friend.OnAcceptInvitation", one.get("fromAid", ""), lambda who: who.decide(one, True)["fromAid"], eid)
 
     def cs_Friend__DeleteFriend(self, eid, target="", *rest):
         self.friendly("Friend.OnDeleteFriend", target, lambda who: who.part_with(str(target)), eid)
