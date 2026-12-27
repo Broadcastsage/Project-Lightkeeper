@@ -22,6 +22,8 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   unmarked  the objective has no mark in the world
   sets    things of the level script that are there from here on, or change: (key, Status_state or None) of each (Script.sets)
   message what appears for some seconds at the top of the screen (MessageData key)
+  zone    a place that he is to capture: (key of the script, seconds that he has to stand in it) (Script.capture)
+  slag    words in the names of the enemies that leave slag, which he can throw at what is to be broken (orbs.Slag)
   key     the Access Key that he is to take (Script.pick). He has it until a step with `loses`"""
 import asyncio
 import math
@@ -31,13 +33,16 @@ import time
 import chase
 import codes
 import combat
+import contracts
 import gate
 import missions
+import orbs
 import prologue
 import seen
 import strikes
 import walker
 
+READY = 2  # Status_state of a place to capture
 CLOSED, THERE, BROKEN = 1, 2, 3  # Status_state (UConst.SceneEntityStatus)
 TOWER = "s4383"  # BaseModel: that of the cores of Fulminator
 WEAPON = "InteractWeaponEntity"
@@ -120,6 +125,10 @@ class Script:
         """He is to take the Access Key."""
         return {**self.stay(text, name, LONG), "key": self.keys[name], "back": self.back(since), **more}
 
+    def capture(self, text, name, seconds, **more):
+        """He is to stand at a place so long. It takes longer if he leaves it in between."""
+        return {**self.stay(text, name, LONG), "zone": (self.keys[name], seconds), "unmarked": True, **more}
+
     def enter(self, text, screens, terminals, halves=False, **more):
         """He is to enter a passcode (codes.py)."""
         return {**self.stay(text, terminals[0][0], LONG), "code": (screens, terminals, halves), "unmarked": True, **more}
@@ -132,12 +141,15 @@ class Acts:
         self.here = []  # the characters
         self.left = None  # who has fled
         self.things = {}  # what is to be shot: its health
+        self.spots = {}  # and where it is
         self.open, self.bears = None, 0.0  # the weak spot of the boss that is open, and how much more it takes until it breaks
         self.ride = None  # behind Radegast (chase.py)
         self.code = None  # the passcode that he is to enter (codes.py)
         self.cell, self.own, self.fell = None, None, False  # the power cell; the slot of the weapon he had; he died with it in his hands
         self.cannons, self.cannon, self.mine = {}, None, None  # Scorch Cannons (entity -> key of the script); the one he has, the slot of his weapon
         self.scene, self.key = {}, None  # what `sets` has put there: key of the script -> entity; the Access Key that lies there
+        self.zone = None  # what he captures (contracts.Point)
+        self.slag = []  # what lies there or flies (orbs.Slag)
         self.keyed = False  # he has the Access Key
         self.shock = 0.0  # when high voltage hurts him again
         self.data = None  # the entity that says which parts of the map are there
@@ -169,6 +181,9 @@ class Acts:
             self.take()
         if "key" in step:
             self.key = self.set(step["key"], None, **strikes.usable(GRAB, 0, None))
+        self.zone = None
+        if "zone" in step:
+            self.claim(*step["zone"])
         if "loses" in step:
             self.lose()
         if self.code:
@@ -249,6 +264,9 @@ class Acts:
     def use(self, eid):
         """He has used something. The power cell is a weapon that he holds instead of his own, and it protects those around him."""
         session = self.session
+        for one in self.slag:
+            if eid == one.eid and not any(other.own for other in self.slag) and not self.own and not self.cannon:
+                one.take()
         if self.code and self.code.use(eid):
             session.later(1.5, session.step, session.held)
         if self.key and eid == self.key:
@@ -267,6 +285,34 @@ class Acts:
             self.own = strikes.arm(session, CARRY, eid, {"belongEtsName": missions.script(session.dungeon)[key]["script"],
                                                          "entityType": self.step["cell"][1], "entityKey": key})
             session.held()
+
+    def claim(self, key, seconds):
+        """The place that he is to capture, with its mark. The client shows the bar when he is in it."""
+        eid = self.set(key, READY, unitType=3, Interact_num=1, Interact_cfgs=[], prefabShaderDataList=[], CProgress_refreshTime=time.time(),
+                       GuideUI_template="Occupation", GuideUI_avatars=[self.session.avatar_id.decode()], GuideUI_offset=[0, 1.0, 0],
+                       GuideUI_style=-1, GuideUI_visible=1, GuideUI_stamp=time.time())
+        self.zone = contracts.Point(self, eid, missions.place(missions.script(self.session.dungeon)[key]), seconds)
+        self.session.later(0.2, self.session.step, self.hold)
+
+    def near(self, spot, far):
+        return bool(self.session.position) and math.dist(self.session.position, spot) < far
+
+    def back(self):
+        """Slag that has lain somewhere for a while is back where it came from."""
+        for one in self.slag:
+            one.tick(time.monotonic())
+        if self.slag:
+            self.session.later(1.0, self.session.step, self.back)
+
+    def hold(self):
+        """Whether he has it now is asked five times a second."""
+        session = self.session
+        if self.zone and self.zone.tick(time.monotonic()):
+            session.set_props(self.zone.eid, {"Status_enabled": 0, "GuideUI_visible": 0})
+            self.zone = None
+            session.later(1.5, session.step, session.held)
+        elif self.zone:
+            session.later(0.2, session.step, self.hold)
 
     def set(self, key, state, **more):
         """Something of the level script is there, or changes."""
@@ -328,8 +374,11 @@ class Acts:
                 self.session.remove_entity(eid)
 
     def clear(self):
-        """No Scorch Cannon is there any more."""
+        """No Scorch Cannon is there any more, and no slag."""
         self.drop()
+        for one in self.slag:
+            one.remove()
+        self.slag = []
         for eid in self.cannons:
             if eid in self.session.guids:
                 self.session.remove_entity(eid)
@@ -337,7 +386,7 @@ class Acts:
 
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""
-        self.drop()
+        self.clear()
         if self.cell:
             self.put_down()
         self.lose()
@@ -351,6 +400,9 @@ class Acts:
     def dead(self):
         """He has died: the power cell is back at its place, and he has to get it once more."""
         self.drop()
+        for one in self.slag:
+            if one.own:
+                one.lie(one.home)
         if self.own:
             self.put_down()
             self.fell = True
@@ -369,6 +421,7 @@ class Acts:
         for eid in self.things:
             session.remove_entity(eid)
         self.things = {}
+        self.spots.clear()
         script = missions.script(session.dungeon)
         for key, cls, spot in step.get("breaks", ()):
             health = combat.health(step["kind"], session.combat.scene, session.combat.level)
@@ -377,6 +430,7 @@ class Acts:
                                                 "Status_state": CLOSED if cls == PILLAR else THERE,
                                                 "maxhp": health, "hp": health, "camp": 3}, spot)
             self.things[eid] = health
+            self.spots[eid] = spot
             if cls == PILLAR:
                 session.later(3.0, session.step, lambda eid=eid: eid in self.things and session.set_props(eid, {"Status_state": THERE}))
 
@@ -390,6 +444,7 @@ class Acts:
             session.set_props(thing, {"hp": health})
         else:
             del self.things[thing]
+            self.spots.pop(thing, None)
             session.set_props(thing, {"hp": 0.0, "Status_state": BROKEN})
             if self.step["look"] != TOWER:  # that one stands there broken
                 asyncio.get_running_loop().call_later(3, session.remove_entity, thing)
@@ -438,6 +493,10 @@ class Acts:
         enemy = self.session.enemies.find(monster)
         if enemy and CANNONEER in enemy.prefab_id:
             self.leave(monster)
+        if enemy and any(kind in enemy.prefab_id for kind in self.step.get("slag", ())):
+            self.slag.append(orbs.Slag(self.session, 0, tuple(enemy.pos), lambda thing: self.hit(thing, None)))
+            self.slag[-1].spots = self.spots
+            self.session.later(1.0, self.session.step, self.back)
         if monster in self.guards:
             self.guards.discard(monster)
             if not self.guards and self.session.fight:

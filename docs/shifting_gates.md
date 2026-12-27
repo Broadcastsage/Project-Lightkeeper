@@ -204,7 +204,7 @@ all the same.
 - The other fireteams, and so the ranking: he is always first.
 - On the big map only the gates are to be seen, although the list on the left knows the detector.
 - The shield that a golden quest gives, and the walls around a detector.
-- What is special about the Ogre. The Walker has no legs to shoot at.
+- What is special about the Ogre.
 - Three of the events for a whole match: Proliferating Echoes and Close Range Support are about other players, and for Lockdown nothing says which
   half of the map is closed. That there is less heavy ammunition elsewhere during the Ammo Emissary.
 - The server now sends the selected deck's passive `TroveCardData.addSkills` records during ordinary matches.

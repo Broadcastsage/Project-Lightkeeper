@@ -45,7 +45,7 @@ def story(dungeon):
     control = [
         c.stay(STOP, vanok, 5, shows=around(vanok), back=room),
         c.way(BACKDOOR, "控制室交互开关", 4, back(6)),
-        {**c.stay(CAPTURE, "控制室占领点", CAPTURED), "waves": [
+        {**c.capture(CAPTURE, "控制室占领点", CAPTURED), "waves": [
             (2, around(("魔眼R", SERVITOR), ("DregR", DREG, DREG, DREG))), (12, around(("DregF", DREG, DREG, DREG), ("勇士R", ELITE, ELITE))),
             (22, around(("DregL", DREG, DREG, DREG), ("勇士L", ELITE, ELITE), ("狙击兵", MARKSMAN))),
             (32, around(("DregF1", DREG, DREG), ("冲脸", WRETCH, SHANK, SHANK))),

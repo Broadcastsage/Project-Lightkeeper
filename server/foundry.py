@@ -16,6 +16,7 @@ HARDER = {"百夫长_1": "百夫长1", "百夫长_2": "百夫长2", "BOSS房掉�
 RAMP = (-336.7, 264.0, -401.7)
 GONE = 0.55  # so much of the bar of Tog'urk was left when his troop came
 DEVICE = "s4696"  # BaseModel: the stabilizer of the fourth strike
+BOMBERS = "_Colossus_", "_Centurion_"  # who leaves slag, the "bomb" of the video ("掉球怪" in the level script)
 
 
 def story(dungeon):
@@ -49,7 +50,8 @@ def story(dungeon):
                 (hangar + "第一波3", LEGIONARY), back=c.back(back(3))),
         c.fight(GUARDS, (hangar + "第二波1", PHALANX), (hangar + "第二波2", PHALANX), (hangar + "第二波3", STRONG), (hangar + "第二波5", STRONG),
                 (hangar + "5", BEAST, BEAST), (hangar + "6", BEAST, BEAST), back=c.back(back(3))),
-        c.smash(CORE, STRONG, DEVICE, hangar + "装置左1", hangar + "装置右1", back=c.back(back(3)), around=around(hangar + "掉球怪左1", hangar + "掉球怪右1")),
+        c.smash(CORE, STRONG, DEVICE, hangar + "装置左1", hangar + "装置右1", back=c.back(back(3)), around=around(hangar + "掉球怪左1", hangar + "掉球怪右1"),
+                slag=BOMBERS),
         c.way(VENT, hangar + "井盖", 6, back(3)),
         c.way(HEAD, back(4), 12, back(4)),
         c.way(HEAD, back(5), 9, back(4), around=around(*((f"管道{n}", PSION) for n in (1, 2, 3, 5))))]
@@ -77,7 +79,7 @@ def story(dungeon):
                 back=last, stands=around(boss)),
         c.smash(STABILIZER, STRONG, DEVICE, room + "装置左", room + "装置右", room + "装置中1", back=last, stands=around(boss), around=around(
             one(room + "掉球怪左"), one(room + "掉球怪右"), one(room + "掉球怪中"), (lord + "机制中盾1", SHIELD), (lord + "机制左盾1", PHALANX),
-            (lord + "机制右盾1", PHALANX))),
+            (lord + "机制右盾1", PHALANX)), slag=BOMBERS),
         c.fight(TOGURK, boss, back=last, starts=GONE, help=[
             (0.45, around((room + "小怪第三波左1", LEGIONARY, BEAST), (room + "小怪第三波右1", LEGIONARY, BEAST))),
             (0.3, around(("刷怪笼 - 霰弹左", SHOTGUN), ("刷怪笼 - 霰弹右", SHOTGUN), ("刷怪笼 - 远程左", PSION), ("刷怪笼 - 远程右", PSION)))])]

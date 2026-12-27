@@ -1,4 +1,4 @@
-"""The Fallen Walker, the boss of the first mission: its legs and its core (docs/prologue.md, "The Walker").
+"""The Fallen Walker, the boss of the first mission, and those that are built like it: the legs and the core (docs/prologue.md, "The Walker").
 
 It is two entities for the client, the body and the big gun (MonsterMultiEntityData), and has weak spots that change: a leg loses its
 armour and breaks, the Walker goes down, and its core is open until it stands up again. The names of the spots, their models and what a hit
@@ -18,7 +18,7 @@ import rewards
 FIRST, AGAIN = ("84", "85"), (("88_1", "88"), ("88_1", "86"))
 AIM = "Attack the Fallen Walker's core in its head."  # the objective from the first time on
 PREFAB, GUN = "M1_Fallen_Walker_Multi_Parent_Base", "M1_Fallen_Walker_Multi_Child_Canon"
-LEG, CORE = "FallenWalkerLeg", "FallenWalkerNeck"  # MonsterWeakSpotData: the group of the legs; the core
+LEG, CORE = "FallenWalkerLeg", "FallenWalkerNeck"  # MonsterWeakSpotData: the groups of the legs and of the core
 SHUT, OPEN, BROKEN = 0, 1, 2  # UConst.MonsterWeakSpotState
 LEG_HEALTH = 0.08  # of the health of the Walker
 DOWN, UP, DOWN_TIME = 209, 210, 11.0  # StateCmdType: into and out of the state Stun, in which it stands still; for how many seconds
@@ -34,12 +34,21 @@ LIES = 8.5  # seconds until its body is gone (delayDestroyTime of BaseModel, and
 GLOW, HEAD = "e31005", "b_head"  # BaseModel: the red core of a Walker; the bone at which one sees it best
 
 
+NEXT_TO = 6.0  # metres from its middle to the ammunition that falls from it outside of the first mission; ours
+
+
+def built_like(prefab_id):
+    """Whether this one has such legs."""
+    return any(spot.get("group") == LEG for spot in combat.weak_spots(prefab_id).values())
+
+
 class Walker:
     """What only this enemy has (Enemy.walker)."""
-    def __init__(self, session, enemy, health):
-        self.session, self.enemy, spots = session, enemy, combat.weak_spots(PREFAB)
+    def __init__(self, session, enemy):
+        self.session, self.enemy, spots = session, enemy, combat.weak_spots(enemy.prefab_id)
         self.spots = {name: spot["initialState"] for name, spot in spots.items()}  # name -> its state
-        self.legs = {name: LEG_HEALTH * health for name, spot in spots.items() if spot.get("group") == LEG}  # those that are left
+        self.legs = {name: 0.0 for name, spot in spots.items() if spot.get("group") == LEG}  # those that are left, and what they have taken
+        self.core = next((name for name, spot in spots.items() if spot.get("group") == CORE), None)
         self.nudge = 0.001  # radians: see twist
         self.until, self.falls = 0.0, 0  # it is down until then; how often it has been
 
@@ -55,19 +64,19 @@ class Walker:
     def show(self, name, state):
         self.spots[name] = state
         self.session.set_attr(self.enemy.eid, ["WeakSpot_weakSpotData", name, "state"], state)
-        if name == CORE and state == OPEN:
+        if name == self.core and state == OPEN:
             self.session.entity_call("SFX.PlayEffectOnHitBoneByServer", self.enemy.eid.decode(), GLOW, "", [0.0, 0.0, 0.0], -1, HEAD, eid=self.enemy.eid)
-        elif name == CORE:
+        elif name == self.core:
             self.session.entity_call("SFX.ClearEffectByServer", GLOW, True, eid=self.enemy.eid)
 
     def hit(self, spot, amount):
         """The player has hit it there ("": no weak spot, None: a blow that does not say where). Returns what that costs."""
-        if spot == CORE and self.spots.get(CORE) == OPEN:
-            amount *= 1 + combat.weak_spots(PREFAB)[CORE].get("hitRatio", 0.0)
+        if spot and spot == self.core and self.spots[spot] == OPEN:
+            amount *= 1 + combat.weak_spots(self.enemy.prefab_id)[spot].get("hitRatio", 0.0)
         leg = spot if spot is not None else random.choice([*self.legs, None])
         if leg in self.legs:
-            self.legs[leg] -= amount
-            if self.legs[leg] <= 0:
+            self.legs[leg] += amount
+            if self.legs[leg] >= LEG_HEALTH * self.session.full[self.enemy.eid]:
                 self.breaks(leg)
         return amount
 
@@ -75,8 +84,9 @@ class Walker:
         """A leg is gone: the Walker goes down. There are bullets around it then."""
         del self.legs[leg]
         self.show(leg, BROKEN)
-        self.session.more_ammo(1)
-        for place in BRICKS:
+        if self.first:
+            self.session.more_ammo(1)
+        for place in BRICKS if self.first else self.beside():
             self.session.rewards.lay(rewards.HEAVY_AMMO, place)
         now = time.monotonic()
         if now < self.until:
@@ -88,6 +98,23 @@ class Walker:
         yaw = enemies.direction(self.enemy.pos, self.session.position) + ASIDE
         self.twist((yaw - self.enemy.yaw + math.pi) % math.tau - math.pi, TWISTS)
         asyncio.get_running_loop().call_later(OPENS, self.open)
+        if self.first:
+            self.tell(yaw)
+        self.falls += 1
+        asyncio.get_running_loop().call_later(DOWN_TIME, self.rise)
+
+    @property
+    def first(self):
+        """It is that of the first mission."""
+        return self.enemy.prefab_id == PREFAB
+
+    def beside(self):
+        """Two places next to it, on the side of the player."""
+        (x, _, z), yaw = self.enemy.pos, enemies.direction(self.enemy.pos, self.session.position)
+        return [(x + NEXT_TO * math.sin(yaw + turn), self.session.position[1], z + NEXT_TO * math.cos(yaw + turn)) for turn in (-0.5, 0.5)]
+
+    def tell(self, yaw):
+        """What the player hears and reads in the first mission when it goes down."""
         if not self.falls:
             self.session.show_fight(AIM)
             x, y, z = self.enemy.pos
@@ -96,8 +123,6 @@ class Walker:
         self.session.lines = []
         for line in AGAIN[self.falls % 2] if self.falls else FIRST:
             self.session.say(prologue.VOICE + line)
-        self.falls += 1
-        asyncio.get_running_loop().call_later(DOWN_TIME, self.rise)
 
     def state(self, command):
         """The big gun lies still, too: it does not follow the player meanwhile."""
@@ -123,16 +148,16 @@ class Walker:
 
     def open(self):
         """The core is open, some time after the leg has gone."""
-        if self.session.monsters.get(self.enemy.eid, 0) > 0 and CORE in self.spots and self.spots[CORE] != OPEN:
-            self.show(CORE, OPEN)
+        if self.session.monsters.get(self.enemy.eid, 0) > 0 and self.core and self.spots[self.core] != OPEN:
+            self.show(self.core, OPEN)
 
     def rise(self):
         """It stands up. Without any legs the core stays open."""
         if self.session.monsters.get(self.enemy.eid, 0) <= 0:
             return
         self.state(UP)
-        if self.legs and CORE in self.spots:
-            self.show(CORE, SHUT)
+        if self.legs and self.core:
+            self.show(self.core, SHUT)
         self.enemy.shoots = time.monotonic() + WAKES
         asyncio.get_running_loop().call_later(WAKES, self.pulse)
 

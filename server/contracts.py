@@ -95,12 +95,16 @@ class Point:
         full = self.since is not None and self.held + now - self.since >= self.seconds
         if self.since is not None and (full or not inside):
             self.held, self.since = self.held + now - self.since, None
-            self.session.set_props(self.eid, {"entityIDList": [], "statusCode": FINISHED if full else NOBODY, "CProgress_rate": 0.0,
+            self.session.list_pop(self.eid, "entityIDList", 0)
+            self.session.set_props(self.eid, {"statusCode": FINISHED if full else NOBODY, "CProgress_rate": 0.0,
                                               "CProgress_point": min(100.0, 100.0 * self.held / self.seconds)})
         elif inside and self.since is None:
             self.since = now
-            self.session.set_props(self.eid, {"statusCode": OCCUPYING, "entityIDList": [self.session.avatar_id.decode()],
-                                              "CProgress_rate": 100.0 / self.seconds, "CProgress_refreshTime": time.time()})
+            # In this order: the client shows how far he is when the status says that he is among those
+            self.session.list_append(self.eid, "entityIDList", self.session.avatar_id.decode())
+            for props in ({"CProgress_refreshTime": time.time(), "CProgress_point": 100.0 * self.held / self.seconds},
+                          {"CProgress_rate": 100.0 / self.seconds}, {"statusCode": OCCUPYING}):
+                self.session.set_props(self.eid, props)
         return full
 
 
