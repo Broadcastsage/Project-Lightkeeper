@@ -57,8 +57,10 @@ GATE = "VexGate"  # and the gates of the Vex. The client throws him by itself, b
 THROWS = PAD, "CabalManCannonPad"
 MOVING = "MovingPlatformEntity", "DynamicPlatformEntity"
 # Those that somebody has recorded or filmed: the module with the story() of each (courses.py)
-WRITTEN = {604201: "ikora", 601301: "rescue", 602001: "revelations", 601401: "bounty", 601801: "trespassers", 602601: "minerescue",
+WRITTEN = {604201: "ikora", 601301: "rescue", 602001: "revelations", 601401: "bounty", 601801: "trespassers", 601601: "chase", 602601: "minerescue",
            602401: "labyrinth", 602701: "desperado", 602901: "armageddon"}
+STRIKES = {200101: "breakin", 200201: "menace", 200301: "tabernacle", 210101: "powercut", 210201: "hack", 210301: "lift", 300205: "fulminator",
+           300206: "fulminator", 300208: "fulminator", 300501: "nexus", 300601: "foundry", 300602: "foundry"}
 RIDE, SWING, STAY = "ride", "swing", "stay"  # what a platform does: it carries him, it goes to and fro, or it only has to be there
 RAIL = re.compile("轨道")
 LIFT, HOPS, SCENERY = re.compile("电梯"), re.compile("跳跳乐|循环"), re.compile("表演|怪物|定位用|掉落|封门|Boss$")
@@ -588,6 +590,8 @@ def plan(dungeon):
     """The story of a mission, as prologue.Prologue runs it, or [] if it is none or we have no level script of it."""
     if dungeon in WRITTEN:
         return importlib.import_module(WRITTEN[dungeon]).story()
+    if dungeon in STRIKES:  # each form has its own level script: in a harder one some of the enemies are others
+        return importlib.import_module(STRIKES[dungeon]).story(dungeon)
     things, data = script(dungeon) if dungeon in dungeons() else {}, combat.table("DungeonData").get(str(dungeon), {})
     space = combat.table("SpaceData").get(str(data.get("spaceno")), {})  # enableCallVehicle: there he can call his Sparrow
     where = space.get("location")

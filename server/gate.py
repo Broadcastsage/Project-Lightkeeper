@@ -41,6 +41,7 @@ import battlepass
 import bounties
 import bulwark
 import catalysts
+import chase
 import characters
 import combat
 import commander
@@ -301,7 +302,7 @@ def now_ms():
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers, rankings.Handlers,
-                  training.Handlers,
+                  training.Handlers, chase.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
                   enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers,
@@ -1075,6 +1076,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """The player has chosen something (an InteractData key). The answer lets the client open its panel."""
         self.entity_call("InteractAvatar.OnInteractAct", choice, eid.decode(), eid=self.avatar_id)
         self.strikes.use(eid)
+        self.acts.use(eid)
         self.leviathan.use(eid)
         self.trove.use(eid)
         self.training.use(eid, choice)

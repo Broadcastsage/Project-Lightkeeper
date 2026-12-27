@@ -10,18 +10,35 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   stands  the same, but they do nothing: they see nobody
   levels  parts of the map that the client keeps hidden until it is told to show them. That takes it some seconds: so name them a step
           before he goes there
+  breaks  things of the level script that are to be shot (Script.smash): with the last one the step is over, or after its time
   starts  the share of its health that the first enemy of a fight begins with
   until   a fight that is over when the first enemy has only this share left: he flees
   wards   (share, enemies, DialogData key or None): when the first one has no more than this, others come, and nothing hurts him until
           they are dead. With a share of 1 they are there from the start
+  weak    names of his weak spots (MonsterWeakSpotData): one of them, by chance, is open. Until it breaks, nothing else hurts him. Goes with until
+  core    the name of the one that is open for the whole step
   cries   (share, DialogData key): what one hears then"""
+import asyncio
 import math
+import random
 import time
 
+import chase
+import combat
 import gate
 import missions
 import seen
+import strikes
+import walker
 
+CLOSED, THERE, BROKEN = 1, 2, 3  # Status_state (UConst.SceneEntityStatus)
+TOWER = "s4383"  # BaseModel: that of the cores of Fulminator
+PILLAR = "DynamicPillar"  # the client shows it only if it has seen it closed first
+LOOKS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "customDestroyEffect", "destroyWhenBroken",
+         "ignoredByMonster", "canBeExplode", "materialIDOnDestroy")
+CARRY = "10008"  # SkillLiteTransformData: he carries a power cell with a shield
+CELL = "Raid1BarrierBattery"  # SunshinePrefabData, as the level script says
+LONG = 240  # seconds, then he goes on although some of it is still there
 SHOW = 2  # UConst.SceneLevelShowType
 FLAGS = ("playSoundEffect", "is3DSoundEffect", "forceNotHLOD", "customSoundEffectType", "delayHide", "onlyPhysic", "selfIsTransitionLevel",
          "coverMaterialCategory", "needVexWarning")
@@ -71,12 +88,28 @@ class Script:
         return {"quest": self.title, "hold": seconds, "text": text, "at": self.spot(at), "waves": [], "lines": lines, **more}
 
 
+    def smash(self, text, kind, look, *names, seconds=LONG, **more):
+        """He is to destroy these things. kind: an enemy that has as much health as each of them. look: their model, a BaseModel key: the live
+        server sent it, the level script does not say it."""
+        return {**self.stay(text, names[0], seconds), "breaks": [(self.keys[name], self.by[name]["Type"], self.spot(name)) for name in names],
+                "kind": kind, "look": look, **more}
+
+
+    def fetch(self, text, name, since, **more):
+        """He is to take a power cell that is there, and carries it in the next steps, as long as they have `brings`."""
+        return {**self.stay(text, name, LONG), "cell": (self.keys[name], self.by[name]["Type"], self.spot(name)), "back": self.back(since), **more}
+
+
 class Acts:
     """What such a step has besides what the stories of the missions know, for a session's player."""
     def __init__(self, session):
         self.session, self.step, self.wards, self.cries, self.guards = session, {}, [], [], set()
         self.here = []  # the characters
         self.left = None  # who has fled
+        self.things = {}  # what is to be shot: its health
+        self.open, self.bears = None, 0.0  # the weak spot of the boss that is open, and how much more it takes until it breaks
+        self.ride = None  # behind Radegast (chase.py)
+        self.cell, self.own, self.fell = None, None, False  # the power cell; the slot of the weapon he had; he died with it in his hands
         self.data = None  # the entity that says which parts of the map are there
 
     def begin(self, step):
@@ -86,12 +119,22 @@ class Acts:
         if self.left in session.monsters:
             session.remove_entity(self.left)
         self.left = None
+        if self.ride:
+            self.ride.over()
+        self.ride = chase.Ride(session) if "chase" in step else None
         self.wards, self.cries = list(step.get("wards", ())), list(step.get("cries", ()))
         for wait, line in step.get("lines", ()):
             session.later(wait, session.step, lambda line=line: session.say(line))
         if "chat" in step:
             session.hush()
             session.say(step["chat"])
+        if self.cell and "brings" not in step:
+            self.put_down()
+        if "cell" in step:
+            key, cls, spot = step["cell"]
+            self.cell = session.create_in_space(cls, {
+                **missions.ids(missions.script(session.dungeon), key), "sunshinePrefabID": CELL,
+                **strikes.usable(84, 200045, (), pickUpLiteTransformID=int(CARRY))}, spot)
         if "people" in step:
             for eid in self.here:
                 if eid in session.guids:
@@ -100,6 +143,7 @@ class Acts:
         if self.data is None and any("levels" in step for step in session.story):  # long before the first part: else it stays hidden
             self.data = session.create_in_space("DungeonDataEntity", {"dungeonNo": session.dungeon}, session.position)
         self.show(step.get("levels", ()))
+        self.lay(step)
         if "around" in step:
             session.reinforce(step["around"])
         for what in {"shows", "stands"} & step.keys():
@@ -109,14 +153,116 @@ class Acts:
                 enemy = session.enemies.find(monster)
                 session.strikes.protect(enemy, True)
                 enemy.led = what == "stands"
+                if missions.is_boss([enemy.prefab_id]):
+                    self.bar(monster)
         if "tune" in step:
             session.entity_call("Audio.PlayAudioByBank", *step["tune"], [], False, session.spaceno, eid=session.avatar_id)
+        if "fight" in step and session.fight and missions.is_boss([session.enemies.find(session.fight[0]).prefab_id]):
+            self.bar(session.fight[0])
         if "starts" in step and session.fight:
             boss = session.fight[0]
             session.monsters[boss] = step["starts"] * session.full[boss]
             session.set_props(boss, {"hp": session.monsters[boss]})
         if session.fight and self.wards and self.wards[0][0] >= 1:
             self.guard()
+        self.open = random.choice(step["weak"]) if "weak" in step else step.get("core")
+        if self.open and session.fight:
+            boss = session.fight[0]
+            self.bears = combat.weak_spots(session.enemies.find(boss).prefab_id)[self.open]["healthRate"] * session.full[boss]
+            session.later(2.0, session.step, lambda: boss in session.guids and session.set_attr(
+                boss, ["WeakSpot_weakSpotData", self.open, "state"], walker.OPEN))
+
+    def bar(self, boss):
+        """His health is at the top of the screen. The client must know him first."""
+        session = self.session
+        if not session.enemies.find(boss).walker:  # that one does it by itself
+            session.later(1.5, session.step, lambda: boss in session.guids and session.entity_call(
+                "SetMonsterHpUI", walker.BAR, 0, [1], [boss.decode()], eid=session.avatar_id))
+
+    def closed(self, monster):
+        """The weak spots of an enemy that are none now."""
+        if not self.open or monster not in self.session.fight[:1]:
+            return ()
+        return combat.weak_spots(self.session.enemies.find(monster).prefab_id).keys() - {self.open}
+
+    def struck(self, monster, enemy, hit, amount):
+        """What a hit costs a boss with such a weak spot. Without a hit it is something that kills him in any case."""
+        if not self.open or monster not in self.session.fight[:1]:
+            return amount
+        here = not hit or combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)) == self.open
+        if "core" in self.step:
+            return amount * (1 + combat.weak_spots(enemy.prefab_id)[self.open]["hitRatio"]) if here and hit else amount
+        self.bears -= amount if here else 0.0
+        if self.bears > 0 or not here:
+            return 0.0
+        self.session.set_attr(monster, ["WeakSpot_weakSpotData", self.open, "state"], walker.BROKEN)
+        return self.session.monsters[monster] - self.step["until"] * self.session.full[monster]
+
+    def use(self, eid):
+        """He has taken the power cell. It is a weapon that he holds instead of his own, and it protects those around him."""
+        session = self.session
+        if eid == self.cell and not self.own:
+            key = self.step["cell"][0]
+            self.own = strikes.arm(session, CARRY, eid, {"belongEtsName": missions.script(session.dungeon)[key]["script"],
+                                                         "entityType": self.step["cell"][1], "entityKey": key})
+            session.held()
+
+    def put_down(self):
+        """It is where it belongs, or lost."""
+        session = self.session
+        if self.own:
+            strikes.disarm(session, CARRY, self.own)
+        if self.cell in session.guids:
+            session.remove_entity(self.cell)
+        self.cell = self.own = None
+
+    def dead(self):
+        """He has died: the power cell is back at its place, and he has to get it once more."""
+        if self.own:
+            self.put_down()
+            self.fell = True
+
+    def revived(self):
+        if self.ride:
+            self.ride.revived()
+        if self.fell:
+            self.fell = False
+            story, step = self.session.story, self.session.step
+            self.session.next_step(max(number for number in range(step) if "cell" in story[number]))
+
+    def lay(self, step):
+        """What he is to shoot. Things that he did not get before are gone."""
+        session = self.session
+        for eid in self.things:
+            session.remove_entity(eid)
+        self.things = {}
+        script = missions.script(session.dungeon)
+        for key, cls, spot in step.get("breaks", ()):
+            health = combat.health(step["kind"], session.combat.scene, session.combat.level)
+            known = {name: value for name, value in script[key]["Property"].items() if name in LOOKS}
+            eid = session.create_in_space(cls, {**missions.ids(script, key), **known, "charid": step["look"],
+                                                "Status_state": CLOSED if cls == PILLAR else THERE,
+                                                "maxhp": health, "hp": health, "camp": 3}, spot)
+            self.things[eid] = health
+            if cls == PILLAR:
+                session.later(3.0, session.step, lambda eid=eid: eid in self.things and session.set_props(eid, {"Status_state": THERE}))
+
+    def hit(self, thing, damage):
+        """Whether the player has hit such a thing. damage: a function, or None for an ability: that is enough."""
+        if thing not in self.things:
+            return False
+        session = self.session
+        health = self.things[thing] = self.things[thing] - damage(self.step["kind"]) if damage else 0.0
+        if health > 0:
+            session.set_props(thing, {"hp": health})
+        else:
+            del self.things[thing]
+            session.set_props(thing, {"hp": 0.0, "Status_state": BROKEN})
+            if self.step["look"] != TOWER:  # that one stands there broken
+                asyncio.get_running_loop().call_later(3, session.remove_entity, thing)
+            if not self.things:
+                session.later(1.0, session.step, session.held)
+        return True
 
     def show(self, levels):
         """The live server did this for the stones of Ikora's mission. Most fields are about how a part appears: with 0 it is simply there."""

@@ -109,6 +109,7 @@ class Enemy:
         self.walker = None  # the legs and the core of the one that has them (walker.py)
         self.dazed = 0.0  # until then it does nothing (shields.py)
         self.immune, self.led = False, False  # nothing hurts it; it only does what the boss's part says (strikes.py)
+        self.hosted = False  # the player's client moves it (chase.py)
         self.home, self.away = list(pos), False  # its post, and whether a fight has led it away from there
         self.way, self.speed = [], 0.0  # the points that it is still walking to
         self.seeks = False  # it goes to where the player was
@@ -360,6 +361,8 @@ class Enemies:
 
     def walk(self, enemy, way, posture=None):
         """An enemy sets off along these points. posture: of a fight."""
+        if enemy.hosted:
+            return
         runs, speed = posture == RUN and enemy.way and enemy.speed, speeds(enemy.prefab_id)[posture or WALK]
         enemy.way, enemy.speed = list(way), speed
         enemy.yaw = direction(enemy.pos, way[0])
@@ -503,11 +506,11 @@ class Enemies:
             enemy.yaw = direction(enemy.pos, player)
             self.session.combat.strike(enemy, skill, now)
             return
-        if not enemy.way:
+        if not enemy.way and not enemy.hosted:
             self.turn(enemy, player)
         if enemy.gun and sees and (not enemy.way or enemy.speed == speeds(enemy.prefab_id)[WALK]):
             self.session.combat.shoot(enemy, away, now)
-        if now > enemy.wait and not enemy.stands and (enemy.gun and not enemy.way or enemy.blade and not enemy.gun):
+        if now > enemy.wait and not enemy.stands and not enemy.hosted and (enemy.gun and not enemy.way or enemy.blade and not enemy.gun):
             enemy.wait = now + 0.7
             if way := self.charge(enemy, group, player, sees) if enemy.gun is None else self.better(enemy, group, player, sees, now):
                 enemy.away, enemy.seeks = True, not sees

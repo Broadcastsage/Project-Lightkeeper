@@ -656,6 +656,7 @@ class Combat:
         self.bullets.clear()
         self.session.abilities.leave()
         self.session.strikes.drop()
+        self.session.acts.dead()
         self.session.leviathan.fallen()
         self.session.trove.fallen()
         self.session.nine.died()
@@ -693,3 +694,4 @@ class Combat:
             self.session.pick(prologue.BACK)
             self.show(**self.full)
             self.session.entity_call("State.Handle", STATE_REBORN, {"direction": yaw, "pitchAngle": 0.0}, eid=self.session.avatar_id)
+            self.session.acts.revived()
