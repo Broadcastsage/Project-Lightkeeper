@@ -19,6 +19,7 @@ import abilities
 import combat
 import enemies
 import gate  # the module that imports this one: used only when a session runs
+import ikora
 import militia
 import missions
 import nine
@@ -469,6 +470,7 @@ class Prologue:
             self.sights.words(step["words"])
         self.set_doors(step.get("doors", {}))
         self.lines = []  # nobody goes on about what is over
+        ikora.show(self, step)
         if "movie" in step:
             self.hush()
         for wait, line in step.get("says", []):
@@ -1079,6 +1081,8 @@ class Prologue:
             taken = min(magazine(weapon)[0] - loaded, reserve)
             self.nine.gifts.reloaded(loaded / max(1, magazine(weapon)[0]))
             more = min(self.perks.reloaded(slot), reserve - taken)
+            if taken + more > 0:
+                self.feats.reloaded()
             self.ammo[slot][2:] = loaded + taken + more, reserve - taken - more
             self.show_ammo(slot, reloaded=True)
 
@@ -1239,10 +1243,11 @@ class Prologue:
                     self.explain(RELOAD)
             if command == CMD_HIT:
                 grenade = data.get(KEY_ID) in self.grenades and data.get(KEY_BLAST) != 1
-                self.perks.many = max(self.perks.many, len({hit[KEY_TARGET_ID] for hit in hits_in(data)}))
+                self.traits.many = len({hit[KEY_TARGET_ID] for hit in hits_in(data)})
+                self.perks.many = max(self.perks.many, self.traits.many)
                 for hit in hits_in(data):
                     monster = hit[KEY_TARGET_ID].encode()
-                    if self.legacy.hit(monster, data.get(KEY_ID) in self.abilities.spells):
+                    if self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
                     elif self.trove.hit(monster):
                         pass
@@ -1254,6 +1259,11 @@ class Prologue:
                         if share:
                             self.shoot(monster, hit, grenade, share)
 
+    def crack(self, hit, grenade):
+        """What a hit of the weapon costs a thing that is as hard as an enemy."""
+        uid, weapon, *_ = self.ammo.get(self.slot, (None, None))
+        return lambda prefab: self.combat.strength(self.weapons.get(uid, {"weaponID": weapon}), grenade, prefab, hit)[0] if weapon else math.inf
+
     def shoot(self, monster, hit, grenade, share=1.0):
         if self.slot in self.ammo and (enemy := self.enemies.find(monster)):
             uid, weapon, *_ = self.ammo[self.slot]
@@ -1261,9 +1271,11 @@ class Prologue:
             mine = {"weaponID": weapon} if self.bulwark.data else self.weapons.get(uid, {"weaponID": weapon})  # there everybody is the same
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
             away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
-            amount *= self.perks.stronger(monster, enemy, weak, grenade, away)
+            amount *= self.perks.stronger(monster, enemy, weak, grenade, away) * self.feats.gun(weak, grenade, away)
+            amount *= self.traits.gun(monster, weapon)
             self.damage(monster, hit, amount, weak, how=weapon)
             self.perks.struck(monster, enemy, weak, grenade, away, amount)
+            self.traits.struck(monster, combat.weapon(weapon)[1].get("maxExplosiveDamageMonster" if grenade else "maxHitDamageMonster", 0.0) * share)
 
     def strike(self, start, direction, length, width, amount, most=None):
         """A blow the client leaves to the server: it hurts the enemies (the `most` nearest) that are less than
@@ -1283,7 +1295,7 @@ class Prologue:
         return (monster in self.fight[1:] and self.monsters.get(self.fight[0], 0) > 0 and
                 "guard" in self.story[self.step])
 
-    def damage(self, monster, hit, amount, weak=False, how=None):
+    def damage(self, monster, hit, amount, weak=False, how=None, tower_element=None):
         """how: the id of the weapon, or the number of the skill."""
         monster = self.parts.get(monster, (monster,))[0]
         hp, enemy = self.monsters.get(monster, 0), self.enemies.find(monster)
@@ -1294,10 +1306,12 @@ class Prologue:
         if enemy:
             amount *= self.nine.gifts.stronger(monster, enemy, weak, how)
             amount = self.prey.taken(monster, enemy, amount, weak, how)
-            amount = self.bulwark.taken(enemy, amount) * self.research.stronger(enemy)
+            amount = self.bulwark.taken(enemy, amount) * self.research.stronger(enemy) * self.perks.exposed(monster)
             if enemy.walker:
                 amount = enemy.walker.hit(combat.spot(enemy.prefab_id, hit[combat.KEY_HIT_PART]) or "" if combat.KEY_HIT_PART in hit else None, amount)
-            if hit:  # without one it is something that kills him in any case
+            if tower_element is not None:
+                amount, shown = self.shields.catch(monster, amount, how, hit, tower_element)
+            elif hit:  # without one it is something that kills him in any case
                 amount *= self.shields.surge(how)
                 amount, shown = self.shields.catch(monster, amount, how, hit)
             whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
@@ -1328,6 +1342,8 @@ class Prologue:
                 self.strikes.kills += 1
                 self.nine.gifts.killed(monster, enemy, weak, how)
                 self.perks.killed(monster, enemy, weak, how)
+                self.feats.killed(enemy, how)
+                self.traits.killed(monster, how)
                 self.emanare.killed()
                 self.prey.killed(enemy, weak, how)
                 self.legacy.killed(enemy)

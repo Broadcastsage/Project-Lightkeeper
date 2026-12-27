@@ -91,5 +91,5 @@ The premium row gives 300 leaves back at level 1.
 - What has to happen so many times is counted from the beginning of the season on, for the quests of later phases too.
 - A day of the season is one on which the player logs in.
 - Quests that need something the server does not have stay open.
-  The same goes for the quests of the Battle Pass (Iron Bar, daily commissions, Adept difficulty).
+  The same goes for the quests of the Battle Pass (Iron Bar, Adept difficulty).
 - The weekly cap of the team XP.

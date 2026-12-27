@@ -29,7 +29,8 @@ down by hand, from recordings ([prologue.md](prologue.md), [unsheathed.md](unshe
    second wave, fists. In some missions words do it: "approach", "encounter", "void", "crossing" (`STAGES`). If enough of them do,
    that is the order; otherwise the groups come along the way (`order()`).
 3. **Who stands where.** The names also say who a group is: sniper, captain, Dreg, exploding. The enemies of
-   `DungeonMonstersData` are spread over the groups that fit. Bosses that have no place of their own wait in the last groups, one in
+   `DungeonMonstersData` are spread over the groups that fit. A group that is in a recording of the live game has those that were seen there
+   (`server/seen.py`), and they are not given to another one. Bosses that have no place of their own wait in the last groups, one in
    each (`cast()`).
 4. **Fights.** Groups of the same part and wave that stand close together are one fight, with at most 9 enemies and one boss. A
    mission ends with the last of its great bosses (`MonsterPrefab.numericTier` 6; 5 is a small one): who would come after him within
@@ -49,8 +50,9 @@ down by hand, from recordings ([prologue.md](prologue.md), [unsheathed.md](unshe
 
 So the places, the enemies, their numbers and the films are those of the game. The order is, as far as the names tell it.
 Who stands in which group is ours, and so are the texts of the objectives, which are only general ones. **We have no recording of
-any of these missions.** They have been run from start to end by a script that jumps from goal to goal and kills the enemies by
-command: that shows that a mission does not get stuck, not that it feels like the original, or that one can walk everywhere.
+these missions**, except of "Conspiracy" ([quests.md](quests.md)), which has a course of its own. They have been run from start to end by a script
+that jumps from goal to goal and kills the enemies by command: that shows that a mission does not get stuck, not that it feels like the original,
+or that one can walk everywhere.
 A recording is worth more than all of this.
 
 ## When the player cannot get on
@@ -109,4 +111,5 @@ What each one does is ours (`RIDE`, `SWING`, `STAY`):
 ## A course of its own for a mission
 
 A mission that somebody has recorded can get one at any time: a list like `unsheathed.STORY`, and a line in
-`prologue.MISSIONS`. It is then used instead of the one that is worked out.
+`prologue.MISSIONS`, or a function that makes the list, in `missions.WRITTEN` (as in `server/ikora.py`). It is then used instead of the one
+that is worked out.

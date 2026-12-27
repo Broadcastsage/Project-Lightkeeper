@@ -24,6 +24,7 @@ import time
 
 import bulwark
 import combat
+import exploration
 import gate
 import ground
 import haven
@@ -208,7 +209,7 @@ class Enemies:
                 # those of the quests that say which enemy stands at a certain spot
                 *(script for script, things in combat.table("Ets2Data/PyNeedEtsData").items()
                   if any(thing["entityType"] == "Monster" for thing in things.values())), *missions.scripts(), *nine.scripts(), *prey.scripts(),
-                *legacy.scripts(), *bulwark.scripts(), *leviathan.scripts(), *trove.scripts()]),
+                *legacy.scripts(), *bulwark.scripts(), *leviathan.scripts(), *trove.scripts(), *exploration.scripts()]),
                 *(quests[at:at + 10] for at in range(0, len(quests), 10)), CONVERSATIONS]
 
     def load_level(self, now):
@@ -591,7 +592,9 @@ class Enemies:
 
     def advance(self, enemy, alert):
         """One step on its way; returns the PositionInfo."""
-        left, speed = enemy.speed * STEP, enemy.speed
+        # Estimate Rampage speed from its damage bonus. Keep the base speed for posture checks and healing.
+        speed = enemy.speed * (1.3 if self.session.prey.rampaging(enemy) else 1.0)
+        left = speed * STEP
         while enemy.way and left > 0:
             to = enemy.way[0]
             away, enemy.yaw = math.dist(enemy.pos, to), direction(enemy.pos, to)

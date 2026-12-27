@@ -2,6 +2,7 @@
 what each one waits for and which one follows. The client shows the step that the server starts, and tells when the
 player has done it. The scripts are read from the user's own copy (runtime/tables/taskData_<id>.json, tools/livetable.py);
 without them there are no quests."""
+import asyncio
 import functools
 import math
 import time
@@ -10,6 +11,7 @@ import combat
 import gate
 import handbook
 import prologue
+import seen
 import steps
 import strikes
 import trove
@@ -167,7 +169,7 @@ def flip(switches, param, end=False):
 
 def clean(switches, quest):
     """The quest is over: some of the switches that it has set go with it."""
-    for node in script(quest)["NodeData"].values():
+    for node in script(quest).get("NodeData", {}).values():
         for each in node["Param"].get("bbList") or []:
             if each.get("deleteOnTaskFinish"):
                 switches.pop(each["key"], None)
@@ -447,6 +449,8 @@ class Quests:
             self.call("Task.AcceptTask", quest)
         self.call("Task.StartTaskNodeFromServer", quest, saved["node"], {"customData": self.custom(quest, recover)}, recover, not recover)
         session.log(f"quest {quest}: {node['Type']} {saved['node']}")
+        for wait, line in () if recover or not self.runs(quest) else seen.LINES.get(saved["node"], ()):
+            asyncio.get_running_loop().call_later(wait, self.remark, quest, saved["node"], line)
         if node["Type"] == "TaskNewbie":
             self.train(quest, node)
         elif node["Type"] == "TaskTeleport":
@@ -563,21 +567,46 @@ class Quests:
         self.session.log(f"quest {quest}: TaskPassData has no step to skip to (tools/gamedata.py)")
 
     def complete(self, quest):
-        session = self.session
-        clean(self.switches(), quest)
-        del self.active()[str(quest)]
-        self.finished()[str(quest)] = 1
-        if session.avatar.get("topTask") == quest:
-            del session.avatar["topTask"]
-        gate.DB.save()
-        session.set_attr(session.avatar_id, ["Task_finishedTaskRecord", quest], {"taskID": quest})
+        session, again = self.session, self.session.commissions.holds(quest)  # a daily commission can come again
+        with gate.DB.whole():
+            if again and not session.commissions.pay(quest):  # it stays at its last step, and start() tries again at the next arrival
+                return
+            clean(self.switches(), quest)
+            del self.active()[str(quest)]
+            if session.avatar.get("topTask") == quest:
+                del session.avatar["topTask"]
+            if not again:
+                self.finished()[str(quest)] = 1
+            gate.DB.save()
+        if not again:
+            session.set_attr(session.avatar_id, ["Task_finishedTaskRecord", quest], {"taskID": quest})
         if quest in self.told:  # deleting what is not there is an error for the client
             session.set_attr(session.avatar_id, ["Task_taskData", quest], None)
         self.call("Task.TaskSuccess", quest)  # its line leaves the screen; the next quest would only replace it
         session.log(f"quest {quest}: finished")
+        if again:
+            self.told.discard(quest)
+            session.commissions.finished(quest)
         self.look()
         if not session.avatar.get("topTask"):  # nothing follows: on with another quest of the story
             self.track(next((int(q) for q in self.active() if script(int(q)) and kind_of(int(q)) == MAIN), 0))
+
+    def abandon(self, quest):
+        """The player has it no more, and it is not done."""
+        if str(quest) not in self.active():
+            return
+        self.clear(quest)
+        clean(self.switches(), quest)
+        del self.active()[str(quest)]
+        self.fresh.discard(quest)
+        if self.session.avatar.get("topTask") == quest:
+            del self.session.avatar["topTask"]
+        gate.DB.save()
+        if quest in self.told:
+            self.told.discard(quest)
+            self.session.set_attr(self.session.avatar_id, ["Task_taskData", quest], None)
+            self.call("Task.TaskFailure", quest)
+        self.session.log(f"quest {quest}: given up")
 
     def props(self):
         """What the client has to know from the login on."""
@@ -762,6 +791,11 @@ class Quests:
                 return self.session.later(TALK_AFTER, self.session.step, functools.partial(self.speak, quest, node_id))
             who = self.character(*(key for _, keys in SCENES.get(quest, []) for key in keys)) or self.session.avatar_id
             self.begin(dialog_of(self.node(quest)["Param"]), quest, node_id, who)
+
+    def remark(self, quest, node, line):
+        """Somebody says something, if the quest is still at this step."""
+        if self.active().get(str(quest), {}).get("node") == node:
+            self.session.say(line)
 
     def talked(self, dialog):
         """The conversation is over."""
