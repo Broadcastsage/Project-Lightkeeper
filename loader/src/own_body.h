@@ -21,3 +21,4 @@ void own_body_frame(void);  // before each picture is shown
 uint32_t own_body_shader(const VkShaderModuleCreateInfo *ci);
 void own_body_pipeline(VkDevice d, const VkGraphicsPipelineCreateInfo *ci, look *l);  // l has the shaders
 bool own_body_draw(const bound_now *b, uint32_t indices, uint32_t instances, uint32_t first, int32_t base, uint32_t first_instance);  // true: the game's own is left out
+bool own_body_preview_effect(const bound_now *b, uint32_t count, bool indexed);

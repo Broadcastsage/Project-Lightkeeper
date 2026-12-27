@@ -11,6 +11,7 @@ layout(location=1) out vec4 material;
 layout(location=2) out vec4 colour;
 layout(location=3) out vec4 o_normal;
 layout(location=4) out vec4 distance_;
+layout(location=5) in vec3 bind_at;
 layout(set=0, binding=0, std430) readonly buffer Actors { vec4 rows[]; };
 layout(set=0, binding=1, std430) readonly buffer Pictures { uint texel[]; };
 const int SIDE = 1024, LEVELS = 11, WHOLE = 1398101;  // the texels of all levels of one
@@ -49,6 +50,37 @@ void main() {
     float above = .7 + .3 * N.y, lamp = max(dot(N, V), 0.);
     vec3 lit = rows[first + LIGHT].rgb + (place + rows[first + LIGHT + 4].x * .5) * above + base * lamp * rows[first + LIGHT + 5].x;
     if ((picture & 256u) != 0u) lit += base * 6.;
+    if ((picture & 1024u) != 0u) {
+        vec3 emission = look(n + 2, level).rgb;
+        lit += emission * emission * 4.;
+    }
+    float time = rows[first + 7].w - 1.;
+    if (time >= 0.) {
+        float pulse = smoothstep(3.8, 5., time) * (1. - smoothstep(7.7, 9.1, time));
+        vec3 blue = vec3(.095, .44, 1.);
+        float edge = pow(1. - abs(dot(N, V)), 2.);
+        vec3 world = rows[first + 7].xyz - i_eye;
+        vec3 to_crystal = vec3(-.274, 1.67, -.35) - world;
+        float reach = pulse / (1. + 12. * dot(to_crystal, to_crystal));
+        float facing = .25 + .75 * max(0., dot(N, normalize(to_crystal)));
+        lit += blue * (.30 * edge + 2.2 * reach * facing);
+        base += blue * (.025 * edge + .48 * reach * facing);
+        float cuff = smoothstep(.26,.33,abs(bind_at.x)) * smoothstep(1.08,1.14,bind_at.y) *
+                     (1.-smoothstep(1.25,1.35,bind_at.y));
+        if ((picture & 3072u) == 0u) {
+            float band = cuff * (.14 + .80 * pulse) * (edge + .40);
+            lit += blue * band;
+            base += blue * band * .25;
+        }
+        if ((picture & 2048u) != 0u) {
+            if (pulse < .03) discard;
+            float facet = .55 + .45 * abs(N.z);
+            lit = mix(blue * 4., vec3(.75,.94,1.) * 5., facet) * pulse;
+            base = blue * facet;
+            rough = .2;
+            metal = 0.;
+        }
+    }
     float away = rows[first + LIGHT + 1].z / gl_FragCoord.w;
     around = vec4(clamp(lit, vec3(0.), vec3(1000.)), away);
     material = vec4(metal, rough, 1., max(visible, 0.));

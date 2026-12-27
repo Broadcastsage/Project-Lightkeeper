@@ -249,7 +249,10 @@ static bool replaced(VkCommandBuffer cb) {  // this draw is the scaler's and FSR
     t.drawn = true;
     return g_fsr3 && fsr3_game_draw(&t);
 }
-static SYSV void h_CmdDraw(VkCommandBuffer cb, uint32_t v, uint32_t i, uint32_t fv, uint32_t fi) { if (!replaced(cb)) NEXT(CmdDraw, cb, v, i, fv, fi); }
+static SYSV void h_CmdDraw(VkCommandBuffer cb, uint32_t v, uint32_t i, uint32_t fv, uint32_t fi) {
+    if (own_body_on() && g_actor.cb == cb && own_body_preview_effect(&g_actor, v, false)) return;
+    if (!replaced(cb)) NEXT(CmdDraw, cb, v, i, fv, fi);
+}
 static SYSV void h_CmdDrawIndexed(VkCommandBuffer cb, uint32_t n, uint32_t i, uint32_t f, int32_t o, uint32_t fi) {
     if (own_body_on() && g_actor.cb == cb && own_body_draw(&g_actor, n, i, f, o, fi)) return;
     if (!replaced(cb)) NEXT(CmdDrawIndexed, cb, n, i, f, o, fi);

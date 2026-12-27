@@ -48,3 +48,5 @@ This permission is only about the code of this project. It gives no right to cop
 - **The game.** Destiny Rising, its files, characters, story, names and trademarks belong to their respective owners.
   They are not part of this repository and nothing here licenses them.
 - **Affiliation.** This is an unofficial preservation project. It is not affiliated with, or endorsed by, NetEase or Bungie.
+
+- **KinemIQ Free Animation Pack**, CC0 1.0. The optional Osiris overview retargets `Idle_relaxed`, sourced from the Quaternius Universal Animation Library and exported by KinemIQ. The animation data is supplied locally.

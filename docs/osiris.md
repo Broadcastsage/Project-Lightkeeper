@@ -72,19 +72,34 @@ Which draws and which bones: from the [CN Character Lab](https://github.com/crie
 
 - The body has the vertex shader `3e207b6e` (`a0257461` in first person) and the fragment shader `76e5588e` (FNV-1a of the SPIR-V words).
   Set 0 has the camera and the bones (3x4, from byte 80), set 1 the material with the light of the place.
-- The fragment shader writes five pictures that the engine lights later: light from around (a: distance); metal, roughness, occlusion,
-  visibility; colour, linear; normal; distance / far. `own_body.frag` writes the same from the same constants, so the light is that of the place.
-  A body that brings its own light instead looks right in the snow and blue in Haven.
+- The fragment shader writes the five targets the engine lights later. The ambient pass uses a simple local lighting model with the scene tint, a hemisphere term and a soft camera-facing term. The engine still applies its sunlight and shadows.
 - The joints of the skeleton: where a bone and its parent move the same point to the same place, in 115 poses.
 - Only the nearest body to the camera changes, within 9 m; so another player's or a person's Tan-2 stays (not tried with a second player).
 
 Tried in the game: standing, running, jumping, shooting, the abilities, the Super, first person, Osiris -> Tan-2 -> Osiris, Haven and Jiangshi.
 The validation layer has the same complaints with it and without it.
 
-Not done: the character screen still shows Tan-2's body. The client does not say whose page is open, and hers would change as well. In first
-person the legs are hers. The robe follows the legs, not the wind. The glass of the bracers is left out.
+Validation of the revised ambient shader on Global Season 7 (1.3.61482375): the custom body rendered in Haven and in the Training Ground. In a controlled Training Ground session the server set Osiris to 50 of 250 HP as Seal: Phoenix arrived. The normal cast handler restored him to 250 HP. A separate server test with enough missing HP measured 240 HP restored at skill level 1.
+
+The character overview uses the local body for Osiris. The optional H113 hotfix writes a local marker while the menu selects him and clears it when another role is selected or the menu hides. The loader checks the known preview draw signatures and hides the stock accessories and entrance effects it recognizes while the replacement is visible.
+
+To use Dawnblade and the KinemIQ idle, build `runtime/osiris/preview.dat` from the fitted local rig, the KinemIQ animation pack and the local Dawnblade GLB. Run from the worktree with Blender 5.2.
+
+```powershell
+blender -b model/osiris_rig.blend -P tools/osiris_preview.py -- path/to/Idle_with_a_sword.glb path/to/Dawnblade_espada_80BC8D9C.glb runtime/osiris/preview.dat path/to/KinemIQ_Mannequin.glb path/to/Idle_talking.glb
+```
+
+The bake samples `Idle_with_a_sword` at 30 FPS and retargets it to the local body. The twelve-second overview blends `Idle_talking` into the left arm, upper torso and head during the crystal gesture, while keeping the legs and sword arm on the sword idle. The local bake adds a faceted crystal and three fragments. The preview shader animates the feather mantle and adds cool light and bracer highlights as the crystal appears. Dawnblade remains on the right hand. Dawnblade is rigidly attached to the right hand. A textured GLB supplies its base colour, normals, roughness and metalness. When the GLB has an emissive texture, the preview samples it separately and adds its glow without applying it to the whole blade. The earlier untextured preview file is still supported and uses a brass material. The fixed overview camera keeps the model in frame while the stock entrance runs. These assets are local only and affect the overview. Gameplay still uses the engine's own pose and equipment. Without the optional preview file the overview falls back to the last world pose, or to the bind pose if no world pose has been recorded. In first person the legs are Tan-2's. The robe follows the legs, and the glass of the bracers is left out.
+
+Verified on Global Season 7 with the local emulator: the overview showed the custom Osiris body, Wolf and Rossi-11 kept their own previews, and the marker cleared when the menu closed. Burn: Phoenix, Seal: Phoenix and Phoenix Strike displayed the new short or expanded text in Relic Abilities. The stock relic title and demonstration video still appear there. A later Global Season 7 run verified Dawnblade in the overview and different poses across the 2.5-second idle. The stock sword and visible companion no longer appeared in the stable overview. A faint stock lighting or particle effect can still appear. Wolf kept his own entrance after switching from Osiris.
 
 ## Not done
 
-His own portrait, voice, talents and the texts of his skills: all but the names are Tan-2's or missing. A body needs one of the
+The seven H113 skill rows carry original English short and expanded descriptions in the `tipDesc` and `detailedDesc` fields read by `CharacterUtil`. The Super description covers its transformed slash (2203), dash (2204) and dive (2207). The shared transformed and Warlock melee rows are unchanged. Reflection remains unavailable on the base loadout. The descriptions cover the local implementation and use the locally verified heal value. Character Lab mechanics such as timed healing and exposed weak points are not advertised.
+
+His own portrait, voice and talents are still missing. A body needs one of the
 skeletons of the game; Tan-2's (`a103`) uses `Graph/char/111/base/01.graph` and the parts `char01f123` to `char05f123`.
+
+The textured Dawnblade replacement was checked in the Global Season 7 overview with the local emulator. The grip stayed aligned in both captured phases of the KinemIQ idle, and the emissive detail was visible on the hilt. This test covered the overview only.
+
+The twelve-second presentation was tested in the Global Season 7 character overview through the local emulator. The captured sequence shows the left-hand crystal and its blue light ramp, with Dawnblade in the right hand. The mantle moves through small vertex offsets and does not use cloth simulation. The overview lighting is local to this draw.

@@ -193,6 +193,31 @@ def long_term(pool):
             replace(table, "GachaRuleUI", "GachaRuleUI", "SwitchPool", history)]
 
 
+def osiris_preview_role(table):
+    """Write a local marker when the character screen selects or hides a role."""
+    def report(module, method, role):
+        code = function(
+            table, "report_preview_role", ("self", "old"),
+            ("RESUME", 0), ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"),
+            ("PRECALL", 1), ("CALL", 1), ("STORE_FAST", "result"),
+            *role, ("LOAD_CONST", "h113"), ("COMPARE_OP", "=="),
+            ("POP_JUMP_FORWARD_IF_FALSE", "other"),
+            ("LOAD_CONST", "h113"), ("JUMP_FORWARD", "write"),
+            "other", ("LOAD_CONST", ""),
+            "write", ("STORE_FAST", "marker"),
+            ("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "builtins"),
+            *call("open", ("LOAD_CONST", "/sdcard/lightkeeper-preview-role"), ("LOAD_CONST", "w")),
+            *call("write", ("LOAD_FAST", "marker")),
+            ("POP_TOP", 0), ("LOAD_FAST", "result"), ("RETURN_VALUE", 0),
+            values=("result", "marker"))
+        return replace(table, module, module, method, code, package="NewGUI.GUIView.CharacterUI")
+
+    return [
+        report("CharacterUIManager", "_ChangeTopRole", [("LOAD_FAST", "self"), ("LOAD_ATTR", "roleID")]),
+        report("CharacterMainUI", "OnUIHide", [("LOAD_CONST", None)]),
+    ]
+
+
 def rows(new):
     """More rows in the client's tables: {table: [(key of the row it is like, its own key, what is different)]}. The client's own way for it:
 
@@ -209,7 +234,7 @@ def rows(new):
 
     def data(name):
         return [("LOAD_NAME", name), ("LOAD_ATTR", "Data")]
-    return [function(
+    bodies = [function(
         table, "<module>", (), ("RESUME", 0), *module("Public.Utils", "CommonUtil"), *module("Universal.UPublic", "CAReleaseUtils"),
         *module(".".join(["Data", *folder]), name),
         ("LOAD_NAME", "CommonUtil"), *call("BeforeHotfixData"), ("POP_TOP", 0),
@@ -218,6 +243,10 @@ def rows(new):
         ("LOAD_NAME", "CAReleaseUtils"), *call("AfterHotfix", ("LOAD_NAME", name)), ("POP_TOP", 0),
         ("LOAD_NAME", "CommonUtil"), *call("AfterHotfixData"), ("POP_TOP", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
         for path, more in new.items() for *folder, name in [path.split("/")] for like, key, row in more]
+    if any(key == "h113" for _, key, _ in new.get("RoleData", ())):
+        bodies.extend(osiris_preview_role(table))
+    return bodies
+
 
 
 def send(session, bodies, eid=None):

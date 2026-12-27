@@ -25,8 +25,28 @@ HURTS = {982: "@308_a2_03",  # the phoenix of Burn: like Wolf's Flames
 HEALS = {1849: "@105_a2_02"}
 
 
+# CharacterUtil reads these fields from SkillInfo for the short and expanded descriptions.
+SKILL_TEXT = {
+    1841: ("Begin the Burn gesture.",
+           "A setup gesture for Burn: Phoenix or Burn: Reflection. The local loadout casts Burn: Phoenix directly."),
+    1842: ("Send out a Solar phoenix that repeatedly damages nearby enemies.",
+           "The phoenix deals repeated Solar damage to enemies near it. Damage scales with the ability level using local balance values."),
+    1845: ("Alternate follow-up to Burn.",
+           "This Reflection variant is experimental and unavailable from the current loadout. Its combat effect has not been verified."),
+    1848: ("Begin the Seal gesture.",
+           "A setup gesture for Seal: Phoenix or Seal: Reflection. The local loadout casts Seal: Phoenix directly."),
+    1849: ("Summon a phoenix and restore your health.",
+           "Restores your own health on cast, up to your maximum HP. The local base heal is 240 HP at ability level 1 and increases with level."),
+    1851: ("Alternate follow-up to Seal.",
+           "This Reflection variant is experimental and unavailable from the current loadout. Its combat effect has not been verified."),
+    171: ("Wield a Solar sword and hover for up to 30 seconds.",
+          "While transformed, fire to slash with the Solar sword. The first ability becomes a dash. The second becomes a dive that deals damage around the landing point."),
+}
+
+
 def skill(number, name, fire, button, icon, **more):
-    return number, {"SkillID": number, "SkillName": name, "tipTitle": name, "FireType": fire, "buttonEnum": button, "IconList": [icon],
+    short, detail = SKILL_TEXT[number]
+    return number, {"tipDesc": short, "detailedDesc": detail, "SkillID": number, "SkillName": name, "tipTitle": name, "FireType": fire, "buttonEnum": button, "IconList": [icon],
                     "maxEnergy": 100, "useEnergy": 100, **more}
 
 
