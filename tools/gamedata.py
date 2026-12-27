@@ -36,6 +36,7 @@ TABLES = {  # what the emulator has them for
                   'SeasonCasualRewardData BattlePassSeasonData BattlePassRewardData BattlePassTaskData',
     'exploration': 'ExplorationEntryData ExplorationEntryTypeData BubbleExplorationData Ets2Data/DestTreasureBoxData Ets2Data/DestViewPointData '
                    'Ets2Data/DestGamePlayData Ets2Data/DestInteractExplorationData',
+    'the daily commissions': 'BasicDailyTaskData DailyTaskLibData',
     'Iron Commander': 'DeployActionData',
     'Operation Cordon': 'ScheduleMultipleData RealmStrikePeriodData RealmStrikeLevelData RealmStrikeDiffcultyData RealmStrikePassUnlockData '
                         'RealmStrikeStarRewardData RealmStrikeAffixGroupData PrestigeModifierData',
