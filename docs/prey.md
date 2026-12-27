@@ -60,7 +60,7 @@ These do something here. "Powerful" are all but the common enemies.
 
 | | |
 |---|---|
-| 1001 Rampage | common enemies hurt 30 % more at half of their health (that they run faster is not there yet) |
+| 1001 Rampage | common enemies at half health or below deal 30 % more damage and move faster. We estimate the speed increase at 30 %. Each movement step checks health again so healing can end the boost mid-route. |
 | 1002 Deadly Blast, 1007 Self-Detonation Mania | common enemies explode when they die, at once or 1.5 seconds later |
 | 1006 Reflective Pulse | common enemies that are hit hurt all within 8 metres |
 | 1014 Vertigo Susceptibility | powerful enemies take 75 % less damage until a melee hit |

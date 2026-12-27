@@ -591,7 +591,9 @@ class Enemies:
 
     def advance(self, enemy, alert):
         """One step on its way; returns the PositionInfo."""
-        left, speed = enemy.speed * STEP, enemy.speed
+        # Estimate Rampage speed from its damage bonus. Keep the base speed for posture checks and healing.
+        speed = enemy.speed * (1.3 if self.session.prey.rampaging(enemy) else 1.0)
+        left = speed * STEP
         while enemy.way and left > 0:
             to = enemy.way[0]
             away, enemy.yaw = math.dist(enemy.pos, to), direction(enemy.pos, to)

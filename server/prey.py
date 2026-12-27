@@ -438,15 +438,22 @@ class Prey:
                 self.session.nine.gifts.blast(self.session.places[monster], 8.0, 0.3 * amount, monster)
                 self.hurt(enemy, 8.0, 40.0)
 
+    def rampaging(self, enemy):
+        """Common enemies at or below half health, while Rampage is active."""
+        return (self.has(RAMPAGE) and 0 < self.session.monsters.get(enemy.eid, 0) <= self.session.full.get(enemy.eid, 0) / 2
+                and self.base(enemy))
+
     def harder(self, enemy):
         """How much more an enemy hurts him."""
         if not self.running:
             return 1.0
         if self.has(SICK):
             self.sick = time.monotonic() + 5.0
-        more, health = 1.8 if self.has(GLASS) else 1.0, self.session.monsters.get(enemy.eid, 0) / max(1.0, self.session.full.get(enemy.eid, 1.0))
+        more = 1.8 if self.has(GLASS) else 1.0
+        if self.rampaging(enemy):
+            return more * 1.3
         if self.base(enemy):
-            return more * (1.3 if self.has(RAMPAGE) and 0 < health <= 0.5 else 1.0)
+            return more
         age = time.monotonic() - self.born.get(enemy.eid, time.monotonic())
         return more * (0.7 if self.has(IMPACT) else 1.0) * (1 + 0.2 * min(5, age // 10) if self.has(GROWTH) else 1.0)
 
