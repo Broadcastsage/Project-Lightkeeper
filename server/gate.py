@@ -748,6 +748,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.begin_mission(self.dungeon)
         self.perks.reset()
         self.feats.reset()
+        self.abilities.osiris.reset()
         self.traits.reset()
         self.enemies.leave()
         self.strikes.leave()

@@ -1,7 +1,8 @@
 # Osiris (113) as a character of his own
 
 He was never finished, and never playable. With `DRGATE_OSIRIS=1` (off by default) he is in CHARACTERS next to Tan-2, who stays as she is.
-The code is `server/osiris.py`, `server/hotfix.py` (`rows`) and a few lines in `gate.py` and `abilities.py`.
+The code is `server/osiris.py` (his rows), `server/osiris_fight.py` (how he fights), `server/hotfix.py` (`rows`) and a few lines in `gate.py`,
+`abilities.py`, `prologue.py` and `enemies.py`.
 
 ## What the client has of him
 
@@ -22,27 +23,49 @@ The client has its own way to correct its data: `CommonUtil.BeforeHotfixData()`,
 the server sends it with `Account.Hotfix` right after `OnLogin`, before there is a player. The server adds the same rows to its own tables.
 A row is a copy of Tan-2's, or of the older skill's, with what is different. Without the variable, a save where he was chosen starts as Wolf.
 
-## His skills, as seen in the game
+## How he fights
+
+Burn and Seal are a gesture. For 10 seconds after it the two ability buttons offer how it goes on. All of it lives on one Solar energy of 200,
+which the bar over his health shows (passive skill 813): a choice costs 40, 5 come back in a second, 4 with a shot that hits and 4 more
+if it is precise.
 
 | Skill | Where | What it does |
 |---|---|---|
-| 1841 Burn, 1848 Seal | not on a button | only a gesture; what they do comes from a second skill |
-| 1842 Burn: Phoenix | first ability | spells 984 and 982; 982 hits every enemy near it, about twice a second each |
-| 1849 Seal: Phoenix | second ability | spell 1041; a phoenix. No hit seen. Its class names a healing effect, but the client asks for none: the server gives some health back |
-| 1845, 1851 Reflection | not on a button | not tried |
+| 1841 Burn | first ability | the gesture for 1842 and 1845 |
+| 1842 Burn: Phoenix | Burn, first ability | spells 984 and 982, a phoenix that returns to its enemies: 5 s from its first hit, 1 s more with each kill, at most 10 s. An enemy is hit at most five times a second |
+| 1845 Burn: Reflection | Burn, second ability | spell 1018 hits one enemy and gives him a weak point (state 2711) for 6 s or 6 hits |
+| 1848 Seal | second ability | the gesture for 1849 and 1851 |
+| 1849 Seal: Phoenix | Seal, first ability | spell 1041; health at once and every second for 7 s (state 2703). Precise hits give more, and 2 s more, up to 15 s |
+| 1851 Seal: Reflection | Seal, second ability | a field (spell 1035, state 2824) for 7 s: it strikes and slows up to 3 enemies within 5 m, and he takes 25% less damage |
 | 171 Phoenix Strike | Super | he burns, hovers and has a sword of fire; ends by itself after 30 s |
 | 2203 | fire button in the Super | spells 1178 (hits what is straight ahead) and 1177 (hits all around); 1179 never hit |
 | 2204 | first ability in the Super | a dash |
 | 2207 | second ability in the Super | a dive, spell 1250; hits all around where he lands |
+| 824 Reckoning | Weapon Mastery | a choice gives 3 stacks (state 2748, at most 10); each shot that hits uses one for more damage |
+| 902 Forbidden Words | first trait | 10% less damage for 2 s after a gesture (state 2707) |
+| 904 Master's Wisdom | second trait | a gesture makes precise shots 2% stronger for 10 s, up to 10 times (state 2706) |
+| 912 | third trait | not known; does nothing |
 
-His punch is that of the Warlocks.
+His punch is that of the Warlocks. The server binds the buttons (`SkillLite_skillData[skill]["button"]`, then `Slot.UpdateSlot`). A button shows
+the last skill it was given, so an open choice is closed before the Super gets its attacks: afterwards it would take the buttons back.
+
+The rules come from the [CN Character Lab](https://github.com/criersjs7030-ux/Lightkeeper-CN-Character-Lab) by criersjs7030-ux (AGPL-3.0,
+`integrations/osiris/v12`, `90dc08f`), written anew for this server. There he takes the place of Tan-2 in the Chinese client; here he is a character of
+his own. Left out: its overlay, tips and practice range, and how it works out by itself whom the phoenix reaches: our client says so.
 
 ## What is a guess
 
-- **The damage** (`osiris.HURTS`): his spells borrow the numbers of like attacks of Wolf and Attal.
-- **What Seal gives back** (`osiris.HEALS`): as much as Attal's skill that heals.
-- **The recharge times**: those of the older skills.
-- **The buttons**: how the live server offered Phoenix or Reflection after the gesture is not known, so the phoenixes are on the buttons.
+- **How the choice is offered, what it costs, and every number above** but the two times of the phoenix (`113_a1_01`, `113_a1_02` in
+  `SkillLiteParamData`). The numbers of the first level (`osiris_fight.NUMBERS`) are the Lab's; they grow like Tan-2's.
+- **The damage in the Super** (`osiris.HURTS`): his spells borrow the numbers of like attacks of Wolf and Attal.
+
+## Tried
+
+Simulated fights: `tools/test_osiris.py`. In the game (Global Season 7, 1.3.61482375, local emulator, Jiangshi, 2026-12-27), without a script error:
+all four choices with their effects, icons, energy and damage, shots at the weak point, the dash and the dive in the Super, the gestures again after it, his
+death and return, and his page Relic Abilities with the names and texts of his mastery and traits. The blows of the sword were made, but went over
+the enemies, as he hovers: their damage was only seen in earlier runs. Not tried in the game: artifacts 1690 to 1692, which make the
+phoenix stronger, and a second player.
 
 ## A body of the player's own
 
@@ -79,7 +102,7 @@ Which draws and which bones: from the [CN Character Lab](https://github.com/crie
 Tried in the game: standing, running, jumping, shooting, the abilities, the Super, first person, Osiris -> Tan-2 -> Osiris, Haven and Jiangshi.
 The validation layer has the same complaints with it and without it.
 
-Validation of the revised ambient shader on Global Season 7 (1.3.61482375): the custom body rendered in Haven and in the Training Ground. In a controlled Training Ground session the server set Osiris to 50 of 250 HP as Seal: Phoenix arrived. The normal cast handler restored him to 250 HP. A separate server test with enough missing HP measured 240 HP restored at skill level 1.
+Validation of the revised ambient shader on Global Season 7 (1.3.61482375): the custom body rendered in Haven and in the Training Ground. In a controlled Training Ground session the server set Osiris to 50 of 250 HP as Seal: Phoenix arrived. The normal cast handler restored him to 250 HP. (Seal: Phoenix then gave all its health at once; see "How he fights" for what it does now.)
 
 The character overview uses the local body for Osiris. The optional H113 hotfix writes a local marker while the menu selects him and clears it when another role is selected or the menu hides. The loader checks the known preview draw signatures and hides the stock accessories and entrance effects it recognizes while the replacement is visible.
 
@@ -95,7 +118,7 @@ Verified on Global Season 7 with the local emulator: the overview showed the cus
 
 ## Not done
 
-The seven H113 skill rows carry original English short and expanded descriptions in the `tipDesc` and `detailedDesc` fields read by `CharacterUtil`. The Super description covers its transformed slash (2203), dash (2204) and dive (2207). The shared transformed and Warlock melee rows are unchanged. Reflection remains unavailable on the base loadout. The descriptions cover the local implementation and use the locally verified heal value. Character Lab mechanics such as timed healing and exposed weak points are not advertised.
+The H113 skill rows carry original English short and expanded descriptions in the `tipDesc` and `detailedDesc` fields read by `CharacterUtil`. The Super description covers its transformed slash (2203), dash (2204) and dive (2207). The shared transformed and Warlock melee rows are unchanged. The descriptions say what `osiris_fight.py` does. The demonstration video is still that of another character.
 
 His own portrait, voice and talents are still missing. A body needs one of the
 skeletons of the game; Tan-2's (`a103`) uses `Graph/char/111/base/01.graph` and the parts `char01f123` to `char05f123`.

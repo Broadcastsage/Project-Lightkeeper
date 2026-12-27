@@ -4,11 +4,11 @@ The client still has how his skills work (Data.SkillLite.SkillCls.Skill113, with
 looks like Tan-2's) and what his Super makes of him (form 100 in SkillLiteTransformData). What it has no rows for in its tables is the
 character, his relic and most of his skills. An older set of them (799, 823, 812) still has rows, but not how they work.
 
-Burn (1841) and Seal (1848) are only a gesture: what they do comes from a second skill, as a phoenix (1842, 1849) or from his reflection
-(1845, 1851). How the live server offered that choice is not known, so here the phoenixes are on the two buttons.
+Burn (1841) and Seal (1848) are only a gesture: after it the two buttons offer how it goes on, as a phoenix (1842, 1849) or from his
+reflection (1845, 1851). When that is offered and what it does is in osiris_fight.py.
 
-So the rows are made here, from those of Tan-2 (h104, a Solar Warlock too) and of the older skills. Buttons, energy and icons are what the
-classes of the skills say; the recharge times are those of the older ones. His body, voice, talents and pictures are still Tan-2's.
+So the rows are made here, from those of Tan-2 (h104, a Solar Warlock too), of Tariq's passive skill, which fills up as well, and of the older
+skills. Buttons, energy and icons are what the classes of the skills say. His voice, talents and pictures are still Tan-2's.
 Both sides need the same rows: the server gets them with its tables (add), the client through its own way to correct its data
 (hotfix.rows)."""
 import os
@@ -16,53 +16,69 @@ import os
 ROLE, LIKE = "h113", "h104"
 NAME = "Osiris"  # not one of the client's texts: it shows a text that it does not know as it is
 
-# What his spells cost an enemy. A GUESS: the game has no numbers for him, so these are those of like attacks of others, which also makes
-# them grow with the level. The phoenix hits again and again, so it has a small one
-HURTS = {982: "@308_a2_03",  # the phoenix of Burn: like Wolf's Flames
-         1177: "@308_s1_04", 1178: "@308_s1_04",  # the sword in the Super, all around and straight ahead: like a blow of Wolf's
-         1250: "@105_s1_02"}  # the dive in the Super: like Attal's Arc Light
-# What his skills give him back. A GUESS as well: the class of Seal's phoenix names a healing effect, but the client asks for nothing; as much as Attal's
-HEALS = {1849: "@105_a2_02"}
+# What the spells of his Super cost an enemy. A GUESS: the game has no numbers for him, so these are those of like attacks of others, which also
+# makes them grow with the level. What his abilities do is in osiris_fight.py
+HURTS = {1177: "@308_s1_04", 1178: "@308_s1_04",  # the sword, all around and straight ahead: like a blow of Wolf's
+         1181: "@308_a1_04",  # the bigger blow after two of them: like Wolf's strike
+         1250: "@105_s1_02"}  # the dive: like Attal's Arc Light
 
-
-# CharacterUtil reads these fields from SkillInfo for the short and expanded descriptions.
-SKILL_TEXT = {
-    1841: ("Begin the Burn gesture.",
-           "A setup gesture for Burn: Phoenix or Burn: Reflection. The local loadout casts Burn: Phoenix directly."),
-    1842: ("Send out a Solar phoenix that repeatedly damages nearby enemies.",
-           "The phoenix deals repeated Solar damage to enemies near it. Damage scales with the ability level using local balance values."),
-    1845: ("Alternate follow-up to Burn.",
-           "This Reflection variant is experimental and unavailable from the current loadout. Its combat effect has not been verified."),
-    1848: ("Begin the Seal gesture.",
-           "A setup gesture for Seal: Phoenix or Seal: Reflection. The local loadout casts Seal: Phoenix directly."),
-    1849: ("Summon a phoenix and restore your health.",
-           "Restores your own health on cast, up to your maximum HP. The local base heal is 240 HP at ability level 1 and increases with level."),
-    1851: ("Alternate follow-up to Seal.",
-           "This Reflection variant is experimental and unavailable from the current loadout. Its combat effect has not been verified."),
-    171: ("Wield a Solar sword and hover for up to 30 seconds.",
-          "While transformed, fire to slash with the Solar sword. The first ability becomes a dash. The second becomes a dive that deals damage around the landing point."),
+# The short and the long text of each skill (tipDesc and detailedDesc, which CharacterUtil reads). The game has none for him: they are ours
+TEXTS = {
+    1841: ("Prepare an attack: a phoenix or a weak point.",
+           "Then choose within 10 seconds. First ability: a phoenix that returns to its enemies for 5 seconds, longer with each kill. Second "
+           "ability: an enemy gets a weak point for 6 seconds; hits on it deal more damage. Each choice costs 40 Solar energy."),
+    1842: ("Send out a phoenix that returns to its enemies.",
+           "It burns for 5 seconds from its first hit, and one second longer with each kill, up to 10 seconds."),
+    1845: ("Give an enemy a weak point.", "It lasts for 6 seconds or 6 hits. Each hit on it deals more damage and counts as precise."),
+    1848: ("Prepare support: healing or a guarding field.",
+           "Then choose within 10 seconds. First ability: health for 7 seconds, longer with precise hits. Second ability: a field that strikes and "
+           "slows up to 3 enemies who come within 5 metres. Each choice costs 40 Solar energy."),
+    1849: ("Restore health for 7 seconds.", "Precise hits restore more and make it last longer, up to 15 seconds."),
+    1851: ("A field that strikes who comes near.",
+           "For 7 seconds it strikes and slows up to 3 enemies within 5 metres, and weakens the hits that you take."),
+    171: ("Wield a sword of Solar Light and hover for up to 30 seconds.",
+          "Fire to strike with the sword. The first ability is a dash, the second a dive that hurts everyone around the place where you land."),
+    813: ("Your abilities share 200 Solar energy.",
+          "A choice after Burn or Seal costs 40. It comes back by itself, and faster with weapon hits, most of all with precise ones."),
+    824: ("Your abilities strengthen your next shots.",
+          "Each choice after Burn or Seal gives 3 stacks, up to 10. A weapon hit uses one for more Solar damage. Each step makes that stronger."),
+    902: ("Burn and Seal weaken the hits that you take.", "For 2 seconds after Burn or Seal you take 10% less damage."),
+    904: ("Burn and Seal strengthen precise shots.", "Each Burn or Seal makes your precise shots 2% stronger for 10 seconds, up to 10 times."),
+    912: ("Not known.", "What this trait was meant to do is not known. It does nothing here."),
 }
 
 
-def skill(number, name, fire, button, icon, **more):
-    short, detail = SKILL_TEXT[number]
-    return number, {"tipDesc": short, "detailedDesc": detail, "SkillID": number, "SkillName": name, "tipTitle": name, "FireType": fire, "buttonEnum": button, "IconList": [icon],
-                    "maxEnergy": 100, "useEnergy": 100, **more}
+def skill(number, name, image, **more):
+    short, detail = TEXTS[number]
+    return number, {"tipDesc": short, "detailedDesc": detail, "SkillID": number, "SkillName": name, "tipTitle": name, "IconList": [image], **more}
+
+
+def ability(number, name, fire, button, icon):
+    """All six show the same Solar energy, as much as one of them needs."""
+    return skill(number, name, icon, FireType=fire, buttonEnum=button, maxEnergy=40, useEnergy=40, cd=8)  # cd: only shown, how long 40 of it take to come back
+
+
+def passive(number, name, icon, **more):
+    return skill(number, name, icon, icon=icon, TEXT_TOKEN={}, ALL_TEXT_TOKEN={}, tipsTitleID=None, **more)  # numbers in the texts, and the title, of the other
 
 
 # table -> (the row it is like, its own key, what is different). The names of the skills are ours, after those in their classes
 ROWS = {
-    "SkillLite/SkillInfo": [(like, *skill(*conf)) for like, *conf in (
-        (799, 1841, "Burn", 51, 10, "104c1"), (799, 1842, "Burn: Phoenix", 52, 10, "103b1"), (799, 1845, "Burn: Reflection", 53, -1, "308a1_special"),
-        (823, 1848, "Seal", 50, 9, "206n4"), (823, 1849, "Seal: Phoenix", 54, 9, "101a2"), (823, 1851, "Seal: Reflection", 55, -1, "102"))]
-    + [(812, *skill(171, "Phoenix Strike", 3, 12, "105s1", SkillType=3))],
+    "SkillLite/SkillInfo": [(like, *ability(*conf)) for like, *conf in (
+        (799, 1841, "Burn", 51, 10, "104c1"), (799, 1842, "Burn: Phoenix", 52, 0, "103b1"), (799, 1845, "Burn: Reflection", 53, 0, "308a1_special"),
+        (823, 1848, "Seal", 50, 9, "206n4"), (823, 1849, "Seal: Phoenix", 54, 0, "101a2"), (823, 1851, "Seal: Reflection", 55, 0, "102"))]
+    + [(812, *skill(171, "Phoenix Strike", "105s1", FireType=3, buttonEnum=12, SkillType=3, maxEnergy=100, useEnergy=100)),
+       (445, *passive(813, "Solar Projection", "104b1", maxEnergy=200)), (2828, *passive(824, "Reckoning", "104n5", maxEnergy=100)),
+       (1976, *passive(902, "Forbidden Words", "104n6")), (1862, *passive(904, "Master's Wisdom", "104c3")),
+       (1974, *passive(912, "Unknown Trait", "104n6"))],
     "RoleData": [(LIKE, ROLE, {
         "roleId": ROLE, "reliquary": 113, "name": NAME, "sortName": NAME,
         "roleItem": None, "constellationItem": None})],  # these items are Tan-2's; the client also looks for the role of an item
     "ReliquaryData": [(104, 113, {
         "reliquaryID": 113, "weaponID": "relic113", "modelIDList": ["relic113"], "skillPairDict": [],
-        "activeSkill_1": ["1842"], "activeSkill_2": ["1849"], "activeSkill_3": ["120001"],
-        "superAbility": "171"})],
+        "activeSkill_1": ["1841", "1842", "1845"], "activeSkill_2": ["1848", "1849", "1851"], "activeSkill_3": ["120001"],
+        "superAbility": "171", "passiveSkill": ["813"], **{f"passive2_{step}": ["824"] for step in range(1, 6)},
+        "speciality_1": "902", "speciality_2": "904", "speciality_3": "912"})],
     "RoleReliquaryCfgData": [(104, 113, {"id": 113})]}
 
 
