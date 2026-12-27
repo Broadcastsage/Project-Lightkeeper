@@ -257,6 +257,11 @@ far ahead he is, and how fast, is ours. With the `entityKey` of his place the cl
 (`materialIDOnCreate` sm70332, `materialIDOnDestroy` sm70331, `customShowEffect` me20733). He is gone during the fights, and in the
 last corridor not before the end of his way.
 
+He glows in the recording. His model (`n243`) has no effect of its own (`idleBgEff`, `idleEffs`), as the Ghosts of the players have.
+`BaseModel` has two for him in this mission, `me20322` and `me20323` ("M1机灵发光特效1" and "2", on the bone `b_hull`), and nothing in the client
+or the level script asks for them, so it was probably the server: `SFX.PlayEffectCharIDByServer(key, effect)`. The client leaves an effect out when the
+entity has no model yet, so we send them at `SyncEntityLocationInfo`, which it calls as soon as the model is there.
+
 A character that moves must not be in the state `Interact`: that one stops its `CharCtrl` (`ApplyMotion`), so Zev hung in the air and was
 only put right from time to time, which looked as if he popped up. He is in the `BattleState`, like the militia (`create_person(free=True)`).
 

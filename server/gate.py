@@ -984,6 +984,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         elif who.encode() not in self.guids:
             self.enemies.ship_comes()
 
+    def cs_SyncEntityLocationInfo(self, eid, *rest):
+        """The model of a character is there (Npc.OnSkeletonLoaded)."""
+        if eid == self.zev.eid:
+            self.zev.shine()
+
     def cs_Perception__UpdateCandidateDataPacked(self, eid, who, flags):
         """What an enemy sees, whenever it changes (NonPlayerPerceptionComponent)."""
         if enemy := self.enemies.find(eid):
