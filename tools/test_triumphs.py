@@ -33,7 +33,7 @@ def player(**avatar):
             if value is not None:
                 who.seen[path[0]][path[1]] = value
     who.set_attr = set_attr
-    who.list_append = lambda eid, name, value: who.seen[name].append(value)
+    who.list_append = lambda eid, name, value: who.seen.setdefault(name, []).append(value)
     who.list_pop = lambda eid, name, index: who.seen[name].pop(index)
     who.rewards.give = lambda *rewards, **more: who.given.append((rewards, more))
     who.seen = who.triumphs.props()
