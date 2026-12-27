@@ -1,6 +1,7 @@
 // See vk_follow.h. Of the game's memory only the scaler's constants are read, where the game has them mapped (fsr3_game.c). Render targets are made with "can be copied" added.
 #include "vk_follow.h"
 #include "fsr3_game.h"
+#include "own_body.h"
 #include <windows.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,7 +11,7 @@ typedef struct { uint64_t key; void *value; } entry;
 typedef struct { entry *e; uint32_t cap, n; } table;
 typedef struct { VkDeviceMemory memory; VkDeviceSize offset; } buffer_info;
 typedef struct { const uint8_t *at; VkDeviceSize offset, size; } mapped_info;
-static table g_buffers, g_mapped, g_images, g_views, g_passes, g_targets, g_sets, g_modules, g_pipes;
+static table g_buffers, g_mapped, g_images, g_views, g_passes, g_targets, g_sets, g_modules, g_pipes, g_shaders, g_looks;
 static SRWLOCK g_lock = SRWLOCK_INIT;
 
 static entry *find(table *t, uint64_t key) {  // the entry of key, or the free one where it would go
@@ -42,7 +43,7 @@ static bool get(table *t, uint64_t key, void *out, size_t size) {
 // ---- the next function: the loader's own hook (System V) or the driver's ----
 #define FUNCTIONS(X) X(CreateImage) X(CreateBuffer) X(CreateImageView) X(CreateShaderModule) X(CreateGraphicsPipelines) X(CreateRenderPass) \
     X(CreateRenderPass2KHR) X(CreateFramebuffer) X(UpdateDescriptorSets) X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdBeginRenderPass) \
-    X(CmdDraw) X(CmdDrawIndexed) X(CmdEndRenderPass) X(BindBufferMemory) X(BindBufferMemory2) X(BindBufferMemory2KHR) X(MapMemory) X(UnmapMemory) X(QueueSubmit)
+    X(CmdBindVertexBuffers) X(CmdBindIndexBuffer) X(CmdDraw) X(CmdDrawIndexed) X(CmdEndRenderPass) X(BindBufferMemory) X(BindBufferMemory2) X(BindBufferMemory2KHR) X(MapMemory) X(UnmapMemory) X(QueueSubmit)
 #define X(n) static struct { void *fn; bool sysv; } next_##n;
 FUNCTIONS(X)
 #undef X
@@ -94,6 +95,7 @@ static SYSV VkResult h_CreateShaderModule(VkDevice d, const VkShaderModuleCreate
     bool yes = contains(p, ci->codeSize, "cTemporalBlendParameter") && contains(p, ci->codeSize, "lastViewProjTex") && contains(p, ci->codeSize, "sDepthBufferSampler");
     if (yes) LOGI("follow: the shader of the temporal scaler was made");
     SET(g_modules, *out, yes);
+    if (own_body_on()) { uint32_t h = own_body_shader(ci); SET(g_shaders, *out, h); }
     return r;
 }
 static SYSV VkResult h_CreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_t n, const VkGraphicsPipelineCreateInfo *ci, const VkAllocationCallbacks *a, VkPipeline *out) {
@@ -102,6 +104,15 @@ static SYSV VkResult h_CreateGraphicsPipelines(VkDevice d, VkPipelineCache c, ui
         bool yes = false, m;
         for (uint32_t s = 0; s < ci[i].stageCount; s++) yes |= get(&g_modules, (uint64_t)ci[i].pStages[s].module, &m, sizeof m) && m;
         SET(g_pipes, out[i], yes);
+        if (own_body_on()) {
+            look l = { 0 };
+            for (uint32_t s = 0; s < ci[i].stageCount; s++) {
+                uint32_t *h = ci[i].pStages[s].stage == VK_SHADER_STAGE_VERTEX_BIT ? &l.vertex : ci[i].pStages[s].stage == VK_SHADER_STAGE_FRAGMENT_BIT ? &l.fragment : NULL;
+                if (h) get(&g_shaders, (uint64_t)ci[i].pStages[s].module, h, sizeof *h);
+            }
+            own_body_pipeline(d, &ci[i], &l);
+            SET(g_looks, out[i], l);
+        }
     }
     return r;
 }
@@ -142,7 +153,7 @@ static SYSV void h_UpdateDescriptorSets(VkDevice d, uint32_t n, const VkWriteDes
             memset(o, 0, sizeof *o);
             o->type = w[i].descriptorType;
             if (o->type <= VK_DESCRIPTOR_TYPE_STORAGE_IMAGE || o->type == VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT) { o->view = w[i].pImageInfo[k].imageView; o->layout = w[i].pImageInfo[k].imageLayout; }
-            else if (o->type >= VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && o->type <= VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC) { o->buffer = w[i].pBufferInfo[k].buffer; o->offset = w[i].pBufferInfo[k].offset; }
+            else if (o->type >= VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && o->type <= VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC) { o->buffer = w[i].pBufferInfo[k].buffer; o->offset = w[i].pBufferInfo[k].offset; o->range = w[i].pBufferInfo[k].range; }
         }
     }
     for (uint32_t i = 0; i < nc; i++) {
@@ -176,9 +187,35 @@ static void compute_sets(VkCommandBuffer cb, VkPipelineLayout l, uint32_t first,
         at += k;
     }
 }
+// What is bound for the next draw, for a body of the player's own.
+static _Thread_local bound_now g_actor;
+static void actor_buffer(VkCommandBuffer cb) { if (g_actor.cb != cb) { memset(&g_actor, 0, sizeof g_actor); g_actor.cb = cb; } }
+static void actor_sets(VkCommandBuffer cb, VkPipelineLayout l, uint32_t first, uint32_t n, const VkDescriptorSet *sets, uint32_t nd, const uint32_t *dyn) {
+    actor_buffer(cb);
+    for (uint32_t i = 0, at = 0; i < n && first + i < BOUND_SETS; i++) {
+        set_info s = { 0 };
+        const bool known = get(&g_sets, (uint64_t)sets[i], &s, sizeof s);
+        const uint32_t k = n == 1 ? nd : (uint32_t)__builtin_popcountll(s.dynamic);
+        __typeof__(&g_actor.s[0]) o = &g_actor.s[first + i];
+        o->layout = l; o->n = k; o->set = k <= BOUND_DYNAMIC && at + k <= nd ? sets[i] : VK_NULL_HANDLE;
+        if (o->set && k) memcpy(o->dynamic, dyn + at, k * 4);
+        if (first + i == 0) { g_actor.set = s; g_actor.have_set = known && o->set; }
+        if (first + i == 1) g_actor.skin = s;
+        at += k;
+    }
+}
+static SYSV void h_CmdBindVertexBuffers(VkCommandBuffer cb, uint32_t first, uint32_t n, const VkBuffer *b, const VkDeviceSize *at) {
+    if (own_body_on()) { actor_buffer(cb); for (uint32_t i = 0; i < n && first + i < STREAMS; i++) { g_actor.vertices[first + i] = b[i]; g_actor.vertices_at[first + i] = at[i]; } }
+    NEXT(CmdBindVertexBuffers, cb, first, n, b, at);
+}
+static SYSV void h_CmdBindIndexBuffer(VkCommandBuffer cb, VkBuffer b, VkDeviceSize at, VkIndexType type) {
+    if (own_body_on()) { actor_buffer(cb); g_actor.indices = b; g_actor.indices_at = at; g_actor.type = type; }
+    NEXT(CmdBindIndexBuffer, cb, b, at, type);
+}
 static SYSV void h_CmdBindPipeline(VkCommandBuffer cb, VkPipelineBindPoint p, VkPipeline pipe) {
     if (active() && p == VK_PIPELINE_BIND_POINT_GRAPHICS) { same_buffer(cb); if (!get(&g_pipes, (uint64_t)pipe, &t.scaler, sizeof t.scaler)) t.scaler = false; }
     if (g_fsr3 && p == VK_PIPELINE_BIND_POINT_COMPUTE) { compute_buffer(cb); g_compute.pipe = pipe; }
+    if (own_body_on() && p == VK_PIPELINE_BIND_POINT_GRAPHICS) { actor_buffer(cb); g_actor.pipe = pipe; g_actor.have_look = get(&g_looks, (uint64_t)pipe, &g_actor.l, sizeof g_actor.l); }
     NEXT(CmdBindPipeline, cb, p, pipe);
 }
 static SYSV void h_CmdBindDescriptorSets(VkCommandBuffer cb, VkPipelineBindPoint p, VkPipelineLayout l, uint32_t first, uint32_t n, const VkDescriptorSet *sets, uint32_t nd, const uint32_t *dyn) {
@@ -191,6 +228,7 @@ static SYSV void h_CmdBindDescriptorSets(VkCommandBuffer cb, VkPipelineBindPoint
         t.dynamic = skip < nd ? dyn[skip] : 0;
     }
     if (g_fsr3 && p == VK_PIPELINE_BIND_POINT_COMPUTE) compute_sets(cb, l, first, n, sets, nd, dyn);
+    if (own_body_on() && p == VK_PIPELINE_BIND_POINT_GRAPHICS) actor_sets(cb, l, first, n, sets, nd, dyn);
     NEXT(CmdBindDescriptorSets, cb, p, l, first, n, sets, nd, dyn);
 }
 static void compute_again(VkCommandBuffer cb) {
@@ -212,7 +250,10 @@ static bool replaced(VkCommandBuffer cb) {  // this draw is the scaler's and FSR
     return g_fsr3 && fsr3_game_draw(&t);
 }
 static SYSV void h_CmdDraw(VkCommandBuffer cb, uint32_t v, uint32_t i, uint32_t fv, uint32_t fi) { if (!replaced(cb)) NEXT(CmdDraw, cb, v, i, fv, fi); }
-static SYSV void h_CmdDrawIndexed(VkCommandBuffer cb, uint32_t n, uint32_t i, uint32_t f, int32_t o, uint32_t fi) { if (!replaced(cb)) NEXT(CmdDrawIndexed, cb, n, i, f, o, fi); }
+static SYSV void h_CmdDrawIndexed(VkCommandBuffer cb, uint32_t n, uint32_t i, uint32_t f, int32_t o, uint32_t fi) {
+    if (own_body_on() && g_actor.cb == cb && own_body_draw(&g_actor, n, i, f, o, fi)) return;
+    if (!replaced(cb)) NEXT(CmdDrawIndexed, cb, n, i, f, o, fi);
+}
 static SYSV void h_CmdEndRenderPass(VkCommandBuffer cb) {
     NEXT(CmdEndRenderPass, cb);
     if (!active() || t.cb != cb || !t.in_pass) return;
@@ -226,17 +267,17 @@ static SYSV void h_CmdEndRenderPass(VkCommandBuffer cb) {
 }
 
 // ---- where the game has its buffers mapped ----
-static void bound(VkBuffer b, VkDeviceMemory m, VkDeviceSize o) { if (g_fsr3) { buffer_info i = { m, o }; SET(g_buffers, b, i); } }
+static void bound(VkBuffer b, VkDeviceMemory m, VkDeviceSize o) { if (g_fsr3 || own_body_on()) { buffer_info i = { m, o }; SET(g_buffers, b, i); } }
 static SYSV VkResult h_BindBufferMemory(VkDevice d, VkBuffer b, VkDeviceMemory m, VkDeviceSize o) { bound(b, m, o); return NEXT(BindBufferMemory, d, b, m, o); }
 static SYSV VkResult h_BindBufferMemory2(VkDevice d, uint32_t n, const VkBindBufferMemoryInfo *i) { for (uint32_t k = 0; k < n; k++) bound(i[k].buffer, i[k].memory, i[k].memoryOffset); return NEXT(BindBufferMemory2, d, n, i); }
 static SYSV VkResult h_BindBufferMemory2KHR(VkDevice d, uint32_t n, const VkBindBufferMemoryInfo *i) { for (uint32_t k = 0; k < n; k++) bound(i[k].buffer, i[k].memory, i[k].memoryOffset); return NEXT(BindBufferMemory2KHR, d, n, i); }
 static SYSV VkResult h_MapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize o, VkDeviceSize n, VkMemoryMapFlags f, void **out) {
     VkResult r = NEXT(MapMemory, d, m, o, n, f, out);
-    if (r == VK_SUCCESS && g_fsr3) { mapped_info i = { *out, o, n }; SET(g_mapped, m, i); }
+    if (r == VK_SUCCESS && (g_fsr3 || own_body_on())) { mapped_info i = { *out, o, n }; SET(g_mapped, m, i); }
     return r;
 }
 static SYSV void h_UnmapMemory(VkDevice d, VkDeviceMemory m) {
-    if (g_fsr3) { mapped_info i = { 0 }; SET(g_mapped, m, i); }
+    if (g_fsr3 || own_body_on()) { mapped_info i = { 0 }; SET(g_mapped, m, i); }
     NEXT(UnmapMemory, d, m);
 }
 static SYSV VkResult h_QueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *si, VkFence f) {
@@ -254,7 +295,14 @@ const void *follow_read(VkBuffer b, VkDeviceSize at, size_t n) {
 
 // The function that the game gets instead of fn, or fn itself.
 void *vk_follow_hook(const char *name, void *fn, bool sysv) {
-    if ((!g_frame_dump_n && !g_fsr3) || !fn) return fn;
+    if (!fn || (!g_frame_dump_n && !g_fsr3 && !own_body_on())) return fn;
+    if (!g_frame_dump_n && !g_fsr3) {  // only for a body of the player's own: images and passes stay as they are
+        static const char *const needed[] = { "vkCreateShaderModule", "vkCreateGraphicsPipelines", "vkUpdateDescriptorSets", "vkCmdBindPipeline", "vkCmdBindDescriptorSets",
+            "vkCmdBindVertexBuffers", "vkCmdBindIndexBuffer", "vkCmdDrawIndexed", "vkBindBufferMemory", "vkBindBufferMemory2", "vkBindBufferMemory2KHR", "vkMapMemory", "vkUnmapMemory" };
+        bool yes = false;
+        for (size_t i = 0; i < sizeof needed / sizeof *needed; i++) yes |= !strcmp(name, needed[i]);
+        if (!yes) return fn;
+    }
 #define X(n) if (!strcmp(name, "vk" #n)) { next_##n.fn = fn; next_##n.sysv = sysv; return (void *)h_##n; }
     FUNCTIONS(X)
 #undef X

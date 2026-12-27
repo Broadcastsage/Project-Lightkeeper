@@ -1,0 +1,364 @@
+// A body of the player's own over that of a character (Osiris over Tan-2's, docs/osiris.md). It comes from the player's own file,
+// osiris/body.osm in the data root; it is never in the repository, and without it nothing here runs. The game's body stays with everybody
+// else: it changes only while the emulator says that the player is h113 (/player-role), and only for the body that the camera follows.
+// Which draws are the body, its constants, the bones of each draw and how to put the game's state back: after the CN Character Lab by
+// criersjs7030-ux (github.com/criersjs7030-ux/Lightkeeper-CN-Character-Lab, AGPL-3.0), profiles/h113/lightkeeper. Seen the same in our client.
+#include "own_body.h"
+#include "own_body_spv.h"
+#include <windows.h>
+#include <ctype.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { MAGIC = 0x314D534F, VERSION = 2, BONES = 68, SIDE = 1024, MOST = 1 << 20, LEVELS = 11, WHOLE = 1398101 };  // WHOLE: the texels of a picture with its smaller ones
+enum { ACTORS = 128, ACTOR = 4096, CONSTANTS = 6340, SHADOW_CONSTANTS = 6256, LIGHT = 212 * 4, LIGHT_CONSTANTS = 288 };
+enum { SKIN = 0x3e207b6e, SKIN_NEAR = 0xa0257461, SKIN_COLOUR = 0x76e5588e, FIRE = 0x36644d17, FIRE_COLOUR = 0x09bb9647, SHADE = 0x57328f53, SHADE_COLOUR = 0xf2be3069 };
+typedef struct { uint32_t magic, version, vertices, indices, bones, stride, pictures, side; } header;
+typedef struct { float at[3], normal[3], uv[2]; uint8_t bone[4], weight[4]; uint32_t picture; } vertex;
+typedef struct { VkBuffer b; VkDeviceMemory m; uint8_t *at; } buffer;
+
+// The bones of the body from afar (27153 indices) and of the shadow (3342), by the number that they have in the body from nearby
+static const uint8_t g_far[BONES] = { 39, 8, 15, 50, 30, 21, 24, 6, 25, 52, 2, 49, 41, 48, 19, 62, 9, 65, 42, 26, 13, 59, 57, 27, 43, 1, 29, 3, 55, 16, 44, 7, 11, 63,
+    28, 12, 60, 38, 56, 46, 47, 61, 58, 53, 37, 54, 18, 10, 22, 20, 51, 17, 31, 32, 23, 33, 45, 40, 5, 35, 36, 64, 4, 0, 67, 14, 34, 66 };
+static const uint8_t g_shade[BONES] = { 72, 63, 36, 5, 50, 57, 78, 28, 9, 28, 68, 31, 30, 43, 14, 82, 48, 70, 81, 2, 53, 55, 8, 71, 79, 84, 51, 91, 90, 6, 75, 37, 16, 86,
+    4, 64, 1, 69, 59, 47, 79, 85, 61, 62, 83, 22, 60, 89, 34, 12, 26, 62, 0, 11, 54, 80, 88, 17, 58, 15, 23, 10, 5, 25, 73, 19, 13, 65 };
+// First person: the hands (17229) have these bones from the fifth on; the sleeves (12024) have the upper arms and the twist of the wrists
+static const uint8_t g_hand[34] = { 52, 27, 16, 0, 10, 24, 3, 26, 40, 62, 58, 14, 46, 36, 17, 18, 64, 21, 25, 55, 2, 23, 7, 51, 47, 9, 43, 1, 19, 50, 31, 15, 34, 54 };
+static const uint8_t g_sleeve[4][2] = { { 49, 4 }, { 22, 1 }, { 61, 3 }, { 57, 9 } };
+
+static char g_path[1100];
+static VkDevice g_dev;
+static VkPhysicalDeviceMemoryProperties g_memory;
+static PFN_vkGetDeviceProcAddr g_gdpa;
+static buffer g_mesh, g_actors, g_pictures;
+static uint32_t g_vertices, g_indices, g_arms;                 // indices: all, then those of the arms, then all again from both sides
+static VkDeviceSize g_at_indices, g_at_streams[STREAMS], g_at_far, g_at_shade;
+static VkShaderModule g_vert, g_frag;
+static VkDescriptorSetLayout g_set_layout;
+static VkPipelineLayout g_layout;
+static VkDescriptorSet g_set;
+static volatile LONG g_ready, g_osiris, g_frame, g_slot;
+static SRWLOCK g_nearest_lock = SRWLOCK_INIT;
+static float g_nearest = 1e9f, g_nearest_now = 1e9f;
+
+#define VKF(n) ((PFN_vk##n)g_gdpa(g_dev, "vk" #n))
+
+static BOOL CALLBACK start(PINIT_ONCE o, void *p, void **c) {
+    snprintf(g_path, sizeof g_path, "%s\\osiris\\body.osm", g_opt.data_root);
+    *(bool *)p = GetFileAttributesA(g_path) != INVALID_FILE_ATTRIBUTES;
+    return TRUE;
+}
+bool own_body_on(void) {
+    static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
+    static bool on;
+    InitOnceExecuteOnce(&once, start, &on, NULL);
+    return on;
+}
+
+static bool host_buffer(buffer *o, VkDeviceSize n, VkBufferUsageFlags use) {
+    VkBufferCreateInfo ci = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = n, .usage = use };
+    if (VKF(CreateBuffer)(g_dev, &ci, NULL, &o->b)) return false;
+    VkMemoryRequirements r;
+    VKF(GetBufferMemoryRequirements)(g_dev, o->b, &r);
+    const VkMemoryPropertyFlags host = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    for (int pass = 0; pass < 2; pass++)  // on the GPU itself if it lets us write there
+        for (uint32_t i = 0; i < g_memory.memoryTypeCount; i++) {
+            VkMemoryPropertyFlags want = pass ? host : host | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+            if (!(r.memoryTypeBits >> i & 1) || (g_memory.memoryTypes[i].propertyFlags & want) != want) continue;
+            VkMemoryAllocateInfo a = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = r.size, .memoryTypeIndex = i };
+            if (VKF(AllocateMemory)(g_dev, &a, NULL, &o->m)) continue;
+            return !VKF(BindBufferMemory)(g_dev, o->b, o->m, 0) && !VKF(MapMemory)(g_dev, o->m, 0, VK_WHOLE_SIZE, 0, (void **)&o->at);
+        }
+    return false;
+}
+
+// ---- the file ----
+static bool sound(const header *h, const vertex *v, const uint32_t *index) {  // a wrong index would make the GPU read past the end
+    for (uint32_t k = 0; k < h->vertices; k++) {
+        uint32_t sum = 0;
+        for (int j = 0; j < 4; j++) { sum += v[k].weight[j]; if (v[k].bone[j] >= BONES) return false; }
+        if (sum != 255 || (v[k].picture & 255) * 2 + 1 >= h->pictures) return false;
+    }
+    for (uint32_t k = 0; k < h->indices; k++) if (index[k] >= h->vertices) return false;
+    return true;
+}
+static bool of_arm(const vertex *v) {  // most of its weight is below the elbow: the upper arm would be right in front of the eye
+    static const uint8_t more[] = { 61, 57 };
+    int sum = 0;
+    for (int j = 0; j < 4; j++) sum += v->weight[j] * (memchr(g_hand, v->bone[j], sizeof g_hand) || memchr(more, v->bone[j], sizeof more));
+    return sum > 127;
+}
+static void smaller(uint32_t *to) {  // each level from the one before
+    for (int side = SIDE; side > 1; side /= 2) {
+        const uint8_t *from = (const uint8_t *)to;
+        to += side * side;
+        uint8_t *o = (uint8_t *)to;
+        for (int y = 0; y < side / 2; y++) for (int x = 0; x < side / 2; x++) for (int c = 0; c < 4; c++)
+            *o++ = (uint8_t)((from[(2 * y * side + 2 * x) * 4 + c] + from[(2 * y * side + 2 * x + 1) * 4 + c] + from[((2 * y + 1) * side + 2 * x) * 4 + c] + from[((2 * y + 1) * side + 2 * x + 1) * 4 + c] + 2) / 4);
+    }
+}
+static int16_t snorm(float f) { return (int16_t)(fmaxf(-1, fminf(1, f)) * 32767); }
+static bool place(const header *h, const vertex *v, const uint32_t *index) {  // the mesh as our shader wants it, and once more as the game's fire and shadow do
+    const VkDeviceSize n = h->vertices, i = (VkDeviceSize)h->indices * 4;
+    g_vertices = h->vertices; g_indices = h->indices;
+    g_at_indices = n * sizeof *v;
+    VkDeviceSize at = g_at_indices + i * 4;
+    static const uint32_t stride[STREAMS] = { 24, 16, 8 };
+    for (int s = 0; s < STREAMS; s++) { g_at_streams[s] = at; at += n * stride[s]; }
+    g_at_far = at; g_at_shade = at + n * 8;
+    if (!host_buffer(&g_mesh, at + n * 16, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT)) return false;
+    memcpy(g_mesh.at, v, n * sizeof *v);
+    uint32_t *o = (uint32_t *)(g_mesh.at + g_at_indices);
+    memcpy(o, index, i);
+    o += h->indices;
+    // Without what glows: so near, the light around a bracer hides the arm
+    for (uint32_t k = 0; k < h->indices; k += 3) if (!(v[index[k]].picture & 256) && of_arm(&v[index[k]]) && of_arm(&v[index[k + 1]]) && of_arm(&v[index[k + 2]])) { memcpy(o + g_arms, index + k, 12); g_arms += 3; }
+    o = (uint32_t *)(g_mesh.at + g_at_indices) + 2 * (size_t)h->indices;
+    for (uint32_t k = 0; k < h->indices; k += 3, o += 6) { o[0] = o[3] = index[k]; o[1] = o[5] = index[k + 1]; o[2] = o[4] = index[k + 2]; }
+    for (uint32_t k = 0; k < h->vertices; k++) {
+        struct { float at[3]; uint8_t colour[4]; float uv[2]; } a = { { v[k].at[0], v[k].at[1], v[k].at[2] }, { 255, 255, 255, 255 }, { v[k].uv[0], v[k].uv[1] } };
+        const float *m = v[k].normal, along = fabsf(m[1]) < .9f ? 1.f : 0.f;
+        float t[3] = { along ? m[2] : 0, along ? 0 : -m[2], along ? -m[0] : m[1] }, len = sqrtf(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
+        if (len < 1e-6f) len = 1;
+        const int16_t b[8] = { snorm(m[0]), snorm(m[1]), snorm(m[2]), 32767, snorm(t[0] / len), snorm(t[1] / len), snorm(t[2] / len), 32767 };
+        uint8_t c[8], f[8], s[8];
+        memcpy(c, v[k].weight, 4); memcpy(f, v[k].weight, 4); memcpy(s, v[k].weight, 4);
+        for (int j = 0; j < 4; j++) { c[4 + j] = v[k].bone[j]; f[4 + j] = g_far[v[k].bone[j]]; s[4 + j] = g_shade[v[k].bone[j]]; }
+        memcpy(g_mesh.at + g_at_streams[0] + (size_t)k * 24, &a, 24);
+        memcpy(g_mesh.at + g_at_streams[1] + (size_t)k * 16, b, 16);
+        memcpy(g_mesh.at + g_at_streams[2] + (size_t)k * 8, c, 8);
+        memcpy(g_mesh.at + g_at_far + (size_t)k * 8, f, 8);
+        memcpy(g_mesh.at + g_at_shade + (size_t)k * 8, s, 8);
+    }
+    return true;
+}
+static bool read_body(void) {
+    FILE *f = fopen(g_path, "rb");
+    if (!f) return false;
+    header h;
+    vertex *v = NULL;
+    uint32_t *index = NULL, *level = malloc((size_t)WHOLE * 4);  // the levels are made here: reading back from the GPU's memory is slow
+    bool ok = level && fread(&h, sizeof h, 1, f) == 1 && h.magic == MAGIC && h.version == VERSION && h.bones == BONES && h.stride == sizeof(vertex) && h.side == SIDE
+        && h.vertices && h.vertices <= MOST && h.indices && h.indices <= 4 * MOST && h.indices % 3 == 0 && h.pictures && h.pictures <= 64 && h.pictures % 2 == 0;
+    if (ok) {
+        v = malloc((size_t)h.vertices * sizeof *v); index = malloc((size_t)h.indices * 4);
+        ok = v && index && fread(v, sizeof *v, h.vertices, f) == h.vertices && fread(index, 4, h.indices, f) == h.indices && sound(&h, v, index)
+            && place(&h, v, index) && host_buffer(&g_actors, ACTORS * ACTOR, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)
+            && host_buffer(&g_pictures, (VkDeviceSize)h.pictures * WHOLE * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        for (uint32_t k = 0; ok && k < h.pictures; k++) {
+            ok = fread(level, 4, SIDE * SIDE, f) == SIDE * SIDE;
+            if (ok) { smaller(level); memcpy(g_pictures.at + (size_t)k * WHOLE * 4, level, (size_t)WHOLE * 4); }
+        }
+        ok = ok && fgetc(f) == EOF;
+    }
+    fclose(f);
+    free(v); free(index); free(level);
+    if (ok) LOGI("own body: %u vertices, %u triangles (%u of the arms), %u pictures", g_vertices, g_indices / 3, g_arms / 3, h.pictures);
+    else LOGW("own body: %s is not a sound body, the game's own stays", g_path);
+    return ok;
+}
+
+// ---- who plays: the emulator answers at once when it is somebody else than we think, or after some seconds ----
+int net_local_http_get(const char *url, char **body, size_t *len);
+static DWORD WINAPI work(void *p) {
+    if (!read_body()) return 0;
+    VkDescriptorBufferInfo b[2] = { { g_actors.b, 0, VK_WHOLE_SIZE }, { g_pictures.b, 0, VK_WHOLE_SIZE } };
+    VkWriteDescriptorSet w[2];
+    for (uint32_t i = 0; i < 2; i++) w[i] = (VkWriteDescriptorSet){ VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set, .dstBinding = i, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &b[i] };
+    VKF(UpdateDescriptorSets)(g_dev, 2, w, 0, NULL);
+    InterlockedExchange(&g_ready, 1);
+    char role[16] = "";
+    for (;;) {
+        char url[96], *body = NULL;
+        size_t n = 0;
+        snprintf(url, sizeof url, "http://drloader.local/player-role?was=%s", role);
+        bool ok = net_local_http_get(url, &body, &n) == 200 && n < sizeof role;
+        char now[16] = "";
+        if (ok) memcpy(now, body, n);
+        free(body);
+        for (char *c = now; *c; c++) if (!isalnum((unsigned char)*c)) *c = 0;
+        if (strcmp(now, role)) LOGI("own body: the player is %s", *now ? now : "nobody");
+        memcpy(role, now, sizeof role);
+        InterlockedExchange(&g_osiris, !strcmp(role, "h113"));
+        if (!ok) Sleep(2000);
+    }
+}
+void own_body_device(VkPhysicalDevice pd, VkDevice dev, VkInstance inst, PFN_vkGetInstanceProcAddr gipa, PFN_vkGetDeviceProcAddr gdpa) {
+    if (!own_body_on() || g_dev) return;
+    ((PFN_vkGetPhysicalDeviceMemoryProperties)gipa(inst, "vkGetPhysicalDeviceMemoryProperties"))(pd, &g_memory);
+    VkPhysicalDeviceProperties props;
+    ((PFN_vkGetPhysicalDeviceProperties)gipa(inst, "vkGetPhysicalDeviceProperties"))(pd, &props);
+    if (props.limits.maxStorageBufferRange < 64u * WHOLE * 4) { LOGW("own body: this GPU cannot read so much at once, the game's own stays"); return; }
+    g_gdpa = gdpa; g_dev = dev;
+    VkShaderModuleCreateInfo v = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof own_body_vert, .pCode = own_body_vert }, f = v;
+    f.codeSize = sizeof own_body_frag; f.pCode = own_body_frag;
+    VkDescriptorSetLayoutBinding b[2] = { { 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL }, { 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL } };
+    VkDescriptorSetLayoutCreateInfo s = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 2, .pBindings = b };
+    VkPipelineLayoutCreateInfo l = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &g_set_layout };
+    VkDescriptorPoolSize size = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 };
+    VkDescriptorPoolCreateInfo p = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 1, .poolSizeCount = 1, .pPoolSizes = &size };
+    VkDescriptorPool pool = VK_NULL_HANDLE;
+    bool ok = !VKF(CreateShaderModule)(dev, &v, NULL, &g_vert) && !VKF(CreateShaderModule)(dev, &f, NULL, &g_frag) && !VKF(CreateDescriptorSetLayout)(dev, &s, NULL, &g_set_layout)
+        && !VKF(CreatePipelineLayout)(dev, &l, NULL, &g_layout) && !VKF(CreateDescriptorPool)(dev, &p, NULL, &pool);
+    VkDescriptorSetAllocateInfo a = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = pool, .descriptorSetCount = 1, .pSetLayouts = &g_set_layout };
+    ok = ok && !VKF(AllocateDescriptorSets)(dev, &a, &g_set);
+    HANDLE t = ok ? CreateThread(NULL, 0, work, NULL, 0, NULL) : NULL;
+    if (t) CloseHandle(t);
+    else { LOGW("own body: Vulkan refuses it, the game's own stays"); g_layout = VK_NULL_HANDLE; }
+}
+void own_body_frame(void) {
+    if (!g_ready) return;
+    InterlockedIncrement(&g_frame);
+    AcquireSRWLockExclusive(&g_nearest_lock);
+    g_nearest = g_nearest_now; g_nearest_now = 1e9f;
+    ReleaseSRWLockExclusive(&g_nearest_lock);
+}
+
+// ---- the pipelines ----
+uint32_t own_body_shader(const VkShaderModuleCreateInfo *ci) {
+    uint32_t h = 2166136261u;
+    for (size_t k = 0; k < ci->codeSize / 4; k++) h = (h ^ ci->pCode[k]) * 16777619u;
+    return h;
+}
+void own_body_pipeline(VkDevice d, const VkGraphicsPipelineCreateInfo *ci, look *l) {
+    static const uint32_t stride[STREAMS] = { 24, 16, 8 };
+    if (ci->pColorBlendState) l->colors = ci->pColorBlendState->attachmentCount;
+    const VkPipelineVertexInputStateCreateInfo *in = ci->pVertexInputState;
+    for (uint32_t i = 0; in && i < in->vertexBindingDescriptionCount; i++) {
+        const VkVertexInputBindingDescription *b = &in->pVertexBindingDescriptions[i];
+        if (!i) l->stride = b->stride;
+        l->streams |= b->binding < STREAMS && b->stride == stride[b->binding] && b->inputRate == VK_VERTEX_INPUT_RATE_VERTEX ? 1u << b->binding : 1u << 31;
+    }
+    l->culls = ci->pRasterizationState && ci->pRasterizationState->cullMode != VK_CULL_MODE_NONE;
+    if (!g_layout || d != g_dev || (l->vertex != SKIN && l->vertex != SKIN_NEAR) || l->fragment != SKIN_COLOUR || l->colors != 5 || !ci->pRasterizationState) return;
+    const VkPipelineShaderStageCreateInfo stages[2] = {
+        { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = g_vert, .pName = "main" },
+        { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = g_frag, .pName = "main" } };
+    const VkVertexInputBindingDescription b = { 0, sizeof(vertex), VK_VERTEX_INPUT_RATE_VERTEX };
+    const VkVertexInputAttributeDescription a[6] = { { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0 }, { 1, 0, VK_FORMAT_R32G32B32_SFLOAT, 12 }, { 2, 0, VK_FORMAT_R32G32_SFLOAT, 24 },
+        { 3, 0, VK_FORMAT_R8G8B8A8_UINT, 32 }, { 4, 0, VK_FORMAT_R8G8B8A8_UNORM, 36 }, { 5, 0, VK_FORMAT_R32_UINT, 40 } };
+    const VkPipelineVertexInputStateCreateInfo vi = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO, .vertexBindingDescriptionCount = 1, .pVertexBindingDescriptions = &b,
+        .vertexAttributeDescriptionCount = 6, .pVertexAttributeDescriptions = a };
+    VkPipelineRasterizationStateCreateInfo r = *ci->pRasterizationState;
+    r.cullMode = VK_CULL_MODE_NONE;
+    VkGraphicsPipelineCreateInfo c = *ci;
+    c.flags = 0; c.stageCount = 2; c.pStages = stages; c.pVertexInputState = &vi; c.pRasterizationState = &r; c.layout = g_layout; c.basePipelineHandle = VK_NULL_HANDLE; c.basePipelineIndex = -1;
+    if (VKF(CreateGraphicsPipelines)(d, VK_NULL_HANDLE, 1, &c, NULL, &l->ours)) l->ours = VK_NULL_HANDLE;
+}
+
+// ---- the draws ----
+static const float *constants(const bound_now *b, size_t n) {
+    const slot_info *s = &b->set.s[0];
+    if (!b->have_set || !s->buffer || s->range != n) return NULL;
+    return follow_read(s->buffer, s->offset + ((b->set.dynamic & 1) && b->s[0].n ? b->s[0].dynamic[0] : 0), n);
+}
+// The light that the game gives to its own body, for ours. False: it is not known, and the game's own is drawn
+static bool light(const bound_now *b, float *o) {
+    const slot_info *s = &b->skin.s[0];
+    if (!b->s[1].set || !s->buffer || (s->range != VK_WHOLE_SIZE && s->range < LIGHT_CONSTANTS)) return false;
+    const float *u = follow_read(s->buffer, s->offset + ((b->skin.dynamic & 1) && b->s[1].n ? b->s[1].dynamic[0] : 0), LIGHT_CONSTANTS);
+    if (u) memcpy(o + LIGHT, u, LIGHT_CONSTANTS);
+    return u != NULL;
+}
+static void put_back(VkCommandBuffer cb, const bound_now *b) {
+    VKF(CmdBindPipeline)(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b->pipe);
+    for (uint32_t i = 0; i < BOUND_SETS; i++) if (b->s[i].set && b->s[i].layout == b->s[0].layout)
+        VKF(CmdBindDescriptorSets)(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b->s[i].layout, i, 1, &b->s[i].set, b->s[i].n, b->s[i].dynamic);
+}
+static void vertices_back(VkCommandBuffer cb, const bound_now *b, uint32_t streams) {
+    for (uint32_t i = 0; i < STREAMS; i++) if ((streams >> i & 1) && b->vertices[i]) VKF(CmdBindVertexBuffers)(cb, i, 1, &b->vertices[i], &b->vertices_at[i]);
+    VKF(CmdBindIndexBuffer)(cb, b->indices, b->indices_at, b->type);
+}
+static float *actor(uint32_t *slot) { *slot = (uint32_t)InterlockedIncrement(&g_slot) % ACTORS; return (float *)(g_actors.at + *slot * ACTOR); }
+static void draw(VkCommandBuffer cb, const bound_now *b, uint32_t slot, uint32_t first, uint32_t n) {
+    const VkDeviceSize zero = 0;
+    VKF(CmdBindPipeline)(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b->l.ours);
+    VKF(CmdBindDescriptorSets)(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set, 0, NULL);
+    VKF(CmdBindVertexBuffers)(cb, 0, 1, &g_mesh.b, &zero);
+    VKF(CmdBindIndexBuffer)(cb, g_mesh.b, g_at_indices, VK_INDEX_TYPE_UINT32);
+    VKF(CmdDrawIndexed)(cb, n, 1, first, 0, slot);
+    put_back(cb, b);
+    vertices_back(cb, b, 1);
+}
+// The body that the camera follows is the nearest one; the others are of other players and of people
+static bool followed(const float *u) {
+    const float x = u[1575] - u[4], y = u[1579] - u[5], z = u[1583] - u[6], d = sqrtf(x * x + y * y + z * z);
+    AcquireSRWLockExclusive(&g_nearest_lock);
+    if (d < g_nearest_now) g_nearest_now = d;
+    const bool yes = d < 9 && d <= g_nearest + .5f;
+    ReleaseSRWLockExclusive(&g_nearest_lock);
+    return yes;
+}
+// First person: two draws, in any order, whose bones come together in ours
+static bool arms(const bound_now *b, uint32_t n) {
+    static _Thread_local struct { LONG frame; VkCommandBuffer cb; int have; float hand[34][12], sleeve[10][12]; } t;
+    const float *u = constants(b, CONSTANTS);
+    if (!u) return false;
+    if (t.frame != g_frame || t.cb != b->cb) { t.frame = g_frame; t.cb = b->cb; t.have = 0; }
+    if (n == 17229) { memcpy(t.hand, u + 36, sizeof t.hand); t.have |= 1; }
+    else { memcpy(t.sleeve, u + 36, sizeof t.sleeve); t.have |= 2; }
+    if (t.have != 3) return true;
+    t.have = 0;
+    uint32_t slot;
+    float *o = actor(&slot);
+    memset(o, 0, ACTOR);
+    memcpy(o, u + 20, 16 * 4); memcpy(o + 16, u + 1572, 12 * 4); memcpy(o + 28, u + 4, 3 * 4);
+    for (int i = 0; i < 34; i++) memcpy(o + 32 + 12 * g_hand[i], t.hand[i], 48);
+    for (int i = 0; i < 4; i++) memcpy(o + 32 + 12 * g_sleeve[i][0], t.sleeve[g_sleeve[i][1]], 48);
+    if (!light(b, o)) return false;
+    draw(b->cb, b, slot, g_indices, g_arms);
+    return true;
+}
+// With the game's own pipeline: the fire of the Super, and the shadow
+static bool with_theirs(const bound_now *b, VkDeviceSize skin, bool both_sides) {
+    const VkDeviceSize at[STREAMS] = { g_at_streams[0], g_at_streams[1], skin };
+    if ((b->l.streams & 5) != 5 || b->l.streams >> STREAMS) return false;
+    for (uint32_t i = 0; i < STREAMS; i++) if (b->l.streams >> i & 1) { if (!b->vertices[i]) return false; }
+    for (uint32_t i = 0; i < STREAMS; i++) if (b->l.streams >> i & 1) VKF(CmdBindVertexBuffers)(b->cb, i, 1, &g_mesh.b, &at[i]);
+    VKF(CmdBindIndexBuffer)(b->cb, g_mesh.b, g_at_indices, VK_INDEX_TYPE_UINT32);
+    VKF(CmdDrawIndexed)(b->cb, both_sides ? 2 * g_indices : g_indices, 1, both_sides ? 2 * g_indices : 0, 0, 0);
+    vertices_back(b->cb, b, b->l.streams);
+    return true;
+}
+bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t first, int32_t base, uint32_t first_instance) {
+    static volatile LONG body_frame;  // the last one with the body from nearby or from afar in it
+    if (!g_osiris || !b->have_look || instances != 1 || first || base || first_instance || !b->vertices[0] || !b->indices || !b->s[0].set) return false;
+    const look *l = &b->l;
+    if (l->ours) {
+        if (n == 17229 || n == 12024) return arms(b, n);
+        const bool far_ = n == 27153;
+        if (n != 39021 && !far_ && n != 4656 && n != 17982 && n != 3360 && n != 6006) return false;
+        const float *u = constants(b, CONSTANTS);
+        if (!u || !followed(u)) return false;
+        if (n != 39021 && !far_) return g_frame - body_frame <= 1;  // the rest of the body: ours is in one piece. The character screen has some of it as well
+        uint32_t slot;
+        float *o = actor(&slot);
+        if (!light(b, o)) return false;
+        InterlockedExchange(&body_frame, g_frame);
+        memcpy(o, u + 1556, 28 * 4); memcpy(o + 28, u + 4, 3 * 4);
+        for (int i = 0; i < BONES; i++) memcpy(o + 32 + 12 * i, u + 20 + 12 * (far_ ? g_far[i] : i), 48);
+        draw(b->cb, b, slot, 0, g_indices);
+        return true;
+    }
+    const bool shown = g_frame - body_frame <= 1;
+    if (shown && n == 28440 && ((l->vertex == 0x3589d9b4 && l->fragment == 0x5235bc33) || (l->vertex == 0x252515b5 && l->fragment == 0xf8c24a6f))) return true;  // her braids
+    if (l->vertex == FIRE && l->fragment == FIRE_COLOUR) {
+        if (!shown) return false;
+        if (n == 39021) return with_theirs(b, g_at_streams[2], false);
+        if (n == 27153) return with_theirs(b, g_at_far, false);
+        return n == 4656 || n == 17982 || n == 3360 || n == 6006;
+    }
+    if (l->vertex == SHADE && l->fragment == SHADE_COLOUR && !l->colors && (n == 3342 || n == 312 || n == 5976)) {
+        if (n == 5976) return shown;  // of the braids
+        const float *u = l->streams == 7 ? constants(b, SHADOW_CONSTANTS) : NULL;
+        if (!u) return false;
+        for (int k = 0; k < 2; k++) {  // other things have as many indices: these bones have to be there, unscaled
+            const float *r = u + 12 * (n == 3342 ? k ? 92 : 34 : k ? 34 : 13), s = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
+            if (!(s > .9f && s < 1.03f)) return false;
+        }
+        return n == 312 || with_theirs(b, g_at_shade, l->culls);
+    }
+    return false;
+}

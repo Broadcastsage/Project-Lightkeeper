@@ -58,7 +58,7 @@ FIRE = 1002  # SkillLite/BuffInfo: how that looks
 GROWS = {1245: ("@308_s1_06", "@308_s1_07", "@308_s1_05"), 1729: ("@205_s1_05", "@205_s1_06", 99),
          804: ("@115_s1_08", "@115_s1_09", 10)}  # one after the other costs him more: by how much, at most, and within how many seconds
 AGAIN = {1284: 1743}  # the skill is ready again at once if this kills
-HEALS = {205: "@105_a2_02", 1147: "@210_a2_02"}  # skills that give the player health: Attal's, Cassian's
+HEALS = {205: "@105_a2_02", 1147: "@210_a2_02"} | osiris.HEALS  # skills that give the player health: Attal's, Cassian's
 SUPER_GUARD = 0.5  # what hits the player in a Super costs him only that much; ours, the game just says "high damage resistance"
 
 

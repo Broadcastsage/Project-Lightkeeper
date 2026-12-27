@@ -299,17 +299,20 @@ async def handle(reader, writer):
             stream, scheme = writer, "http"
         rd = stream if scheme == "https" else reader
         req, headers, body = await read_http(rd, first)
-        log(f"[{host}:{port}] {scheme.upper()} {req}")
-        for k, v in headers.items():
+        # drloader's own request (loader/src/own_body.c), again and again: which character the player is
+        quiet = host == "drloader.local" and req.startswith("GET /player-role")
+        if not quiet:
+            log(f"[{host}:{port}] {scheme.upper()} {req}")
+        for k, v in ({} if quiet else headers).items():
             log(f"    {k}: {v}")
         if body:
             log(f"    body ({len(body)} bytes): {body[:2000]!r}")
         method, path = (req.split(" ") + ["", ""])[:2]
-        r = route(host, method, path, headers, body)
+        r = (200, "text/plain", (await gate.who_plays(path.rpartition("was=")[2])).encode()) if quiet else route(host, method, path, headers, body)
         if r is None:
             r = (404, "text/plain", b"not implemented by the drloader server emulator\n")
             log(f"    -> 404 (unknown endpoint)")
-        else:
+        elif not quiet:
             log(f"    -> {r[0]} {r[2][:300]!r}")
         status, ctype, payload = r
         reason = {200: "OK", 404: "Not Found"}.get(status, "OK")

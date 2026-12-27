@@ -21,6 +21,8 @@ NAME = "Osiris"  # not one of the client's texts: it shows a text that it does n
 HURTS = {982: "@308_a2_03",  # the phoenix of Burn: like Wolf's Flames
          1177: "@308_s1_04", 1178: "@308_s1_04",  # the sword in the Super, all around and straight ahead: like a blow of Wolf's
          1250: "@105_s1_02"}  # the dive in the Super: like Attal's Arc Light
+# What his skills give him back. A GUESS as well: the class of Seal's phoenix names a healing effect, but the client asks for nothing; as much as Attal's
+HEALS = {1849: "@105_a2_02"}
 
 
 def skill(number, name, fire, button, icon, **more):

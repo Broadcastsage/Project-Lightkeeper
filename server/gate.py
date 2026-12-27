@@ -1769,9 +1769,25 @@ def udp_socket(host, port):
     return sock
 
 
+async def who_plays(was, wait=5):
+    """The character of the player ("h113") as soon as it is not was, or after some seconds. Nobody if there are two games: the loader that
+    asks (own_body.c) would not know which of them is its own."""
+    end = time.monotonic() + wait
+    while True:
+        now = time.monotonic()
+        there = [s for s in list(GateUdp.here.sessions.values()) if not s.over and getattr(s, "avatar", None) and now - s.last_seen < others.SILENT] if GateUdp.here else []
+        role = there[0].characters.role if len(there) == 1 else ""
+        if role != was or now > end:
+            return role
+        await asyncio.sleep(0.1)
+
+
 class GateUdp(asyncio.DatagramProtocol):
+    here = None
+
     def __init__(self):
         self.sessions = {}
+        GateUdp.here = self
 
     def connection_made(self, transport):
         self.transport = transport
