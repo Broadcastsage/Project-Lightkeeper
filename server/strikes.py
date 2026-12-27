@@ -434,6 +434,28 @@ class Boss:
             self.until = now + next(self.plan, math.inf)
 
 
+def objective(session, node, title, description, count, number, counts=True):
+    """Show an objective, optionally with a counter, on the left of the screen."""
+    session.set_attr(session.avatar_id, ["Task_taskUIControlNodes", node], {
+        "nodeID": node, "result": 0, "finishList": [0], "bbValueList": [count], "hideList": [1], "showLoopTask": 0,
+        "startDataJs": {
+            "taskID": "defaultETSTask", "taskType": 7, "st": time.time(), "nodeTitle": title, "etsName": "",
+            "timeLimit": 0.0, "showTimeLimit": 1, "groupType": 0, "groupNum": 1, "taskUIStyleID": -1, "titleRightContent": "",
+            "titleRightIcon": "guide_triangletile", "showTitleRightNode": 0,
+            "bbList": [{
+                "nodeDesc": description, "value": number, "itemStatusType": 0,
+                "itemCompleteStatusType": -1, "isOptionalTask": 0, "optionalTimeLimit": -1, "isLoopTask": 0,
+                "style1_type": 3 if counts else 0, "style1_visible": 1, "style1_textureKey": "" if counts else "icon_gambit_light",
+                "style2_type": 0, "style2_graduation": -1,
+                "style3_type": 0, "style3_promptText": "", "beginTextureKey": "", "newNodeDesc": "", "completeNodeDesc": ""}]}},
+        gate.PROP_AMAP)
+
+
+def progress(session, node, count, number):
+    for field, value in (("bbValueList", float(count)), ("targetValueList", number), ("finishList", 0), ("hideList", 1)):
+        session.set_attr(session.avatar_id, ["Task_taskUIControlNodes", node, field], [value])
+
+
 class Strikes:
     """The strike that a session's player is in, if he is in one."""
     def __init__(self, session):
@@ -829,19 +851,8 @@ class Strikes:
         """What to do now, on the left of the screen. The client looks up the text."""
         self.node, counts = step["text"].rsplit(".", 1)[1], "orbs" in step or "count" in step
         self.count, self.number = self.counted(step), step.get("orbs") or len(step.get("count", "."))
-        self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node], {
-            "nodeID": self.node, "result": 0, "finishList": [0], "bbValueList": [self.count], "hideList": [1], "showLoopTask": 0,
-            "startDataJs": {
-                "taskID": "defaultETSTask", "taskType": 7, "st": time.time(), "nodeTitle": f"ZH_STR(, {step['title']})", "etsName": "",
-                "timeLimit": 0.0, "showTimeLimit": 1, "groupType": 0, "groupNum": 1, "taskUIStyleID": -1, "titleRightContent": "",
-                "titleRightIcon": "guide_triangletile", "showTitleRightNode": 0,
-                "bbList": [{
-                    "nodeDesc": f"ZH_STR(, {step['text']}.Data.bbList.0.nodeDesc)", "value": self.number, "itemStatusType": 0,
-                    "itemCompleteStatusType": -1, "isOptionalTask": 0, "optionalTimeLimit": -1, "isLoopTask": 0,
-                    "style1_type": 3 if counts else 0, "style1_visible": 1, "style1_textureKey": "" if counts else "icon_gambit_light",
-                    "style2_type": 0, "style2_graduation": -1,
-                    "style3_type": 0, "style3_promptText": "", "beginTextureKey": "", "newNodeDesc": "", "completeNodeDesc": ""}]}},
-            gate.PROP_AMAP)
+        objective(self.session, self.node, f"ZH_STR(, {step['title']})", f"ZH_STR(, {step['text']}.Data.bbList.0.nodeDesc)",
+                  self.count, self.number, counts)
 
     def counted(self, step):
         return self.filled if "orbs" in step else sum(self.dead(names) for names in step.get("count", ()))
@@ -850,8 +861,7 @@ class Strikes:
         """The counter of the objective."""
         if (count := self.counted(step)) != self.count:
             self.count = count
-            for field, value in (("bbValueList", float(count)), ("targetValueList", self.number), ("finishList", 0), ("hideList", 1)):
-                self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node, field], [value])
+            progress(self.session, self.node, count, self.number)
 
     def tell_done(self):
         if self.node:

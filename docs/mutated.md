@@ -27,6 +27,10 @@ bundle with one (item 5180024). The server had both already.
 - With the first owner of a shield somebody says which kind it is: the `dialog` of `MutatedShieldTagData`, put into `Dialog_dialogData`.
 - The ability of the easy cards works around the player: the client only says that he has used it, not whom it reached.
 
+The Light Card objective uses its own `lightcard` entry in `Task_taskUIControlNodes` with the strike counter style.
+Matching kills advance it toward `TargetListenData.targetValue`. Unlocking the ability, including by timeout, or
+leaving the activity removes only that entry. Simultaneous display with a strike objective needs client verification.
+
 ## What is ours
 
 - Who has such a shield: mini bosses and bosses, and where there are none the leaders.
@@ -45,5 +49,5 @@ This is additional to ordinary enemy drops. The field location, format and frequ
 
 ## Not there yet
 
-- `msCage01`, the leaderboard and the points, a counter for the task, and a second shield (`perkPool`, `shieldPool`).
+- `msCage01`, the leaderboard and the points, and a second shield (`perkPool`, `shieldPool`).
 - What the client shows when one chooses a card has not been tried: only the calls are answered.
