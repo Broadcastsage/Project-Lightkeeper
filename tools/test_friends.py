@@ -140,6 +140,24 @@ async def main():
     same("status", await a.saf(friends.STATUS, status={"status": "busy"}), {"status": {"status": "busy"}})
     same("a question that we do not know", await a.saf(999), {})
 
+    # through the game server, as the client does it
+    who, calls = social.sessions["1"], []
+    who.entity_call = lambda *args, eid=None: calls.append(args)
+    who.cs_Friend__AddBlackList(who.avatar_id, "3", "eid")
+    same("blocked", friends.has_blocked("1", "3"), True)
+    who.cs_Friend__RemoveBlackList(who.avatar_id, "3")
+    same("and no longer", friends.has_blocked("1", "3"), False)
+    who.cs_Friend__AddBlackList(who.avatar_id, "99", "eid")
+    same("he is told", calls, [("Friend.OnAddBlackList", "3", 0), ("Friend.OnRemoveBlackList", "3", 0), ("Friend.OnAddBlackList", "99", friends.GONE)])
+    calls.clear()
+    asked = (await c.saf(friends.SEND, target="1"))["invitation"]
+    who.cs_Friend__AcceptInvitation(who.avatar_id, {**asked, "entityID": "x"})
+    who.cs_Friend__AcceptInvitation(who.avatar_id, {**asked, "entityID": "x"})
+    same("accepted, once", (calls, "3" in await a.friends()), ([("Friend.OnAcceptInvitation", "3", 0), ("Friend.OnAcceptInvitation", "3", friends.GONE)], True))
+    calls.clear()
+    who.cs_Friend__DeleteFriend(who.avatar_id, "3", "x")
+    same("no longer friends", (calls, "3" in await a.friends()), ([("Friend.OnDeleteFriend", "3", 0)], False))
+
     # a disk that does not take anything
     await a.saf(friends.UNBLOCK, target="3")
     await a.saf(friends.ACCEPT, invitation=(await b.saf(friends.SEND, target="1"))["invitation"])

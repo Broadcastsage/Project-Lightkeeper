@@ -56,6 +56,7 @@ import enemies
 import feats
 import fishing
 import football
+import friends
 import handbook
 import haven
 import highs
@@ -65,6 +66,7 @@ import mail
 import missions
 import nine
 import mpack
+import others
 import mutated
 import perks
 import platforms
@@ -306,7 +308,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
                   enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers,
-                  mail.Handlers, commissions.Handlers, wardrobe.Handlers, triumphs.Handlers, chat.Handlers):
+                  mail.Handlers, commissions.Handlers, wardrobe.Handlers, triumphs.Handlers, chat.Handlers, others.Handlers, friends.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -363,6 +365,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.race = races.Race(self)
         self.football = football.Football(self)
         self.haven = haven.Haven(self)
+        self.others = others.Others(self)
         self.bounties = bounties.Bounties(self)
         self.fishing = fishing.Fishing(self)
         self.duels = duels.Duels(self)
@@ -699,6 +702,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             props["Weapon_usingSlot"] = NO_WEAPON
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
+            self.others.login(props)
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props, eid)
             self.entity_call("ServerOpenTimestamp", OPENED, SERVER_ZONE, "", eid=eid)  # first: the client remembers what is open
             self.shops.open()
@@ -746,6 +750,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.race.leave()
         self.football.leave()
         self.haven.leave()
+        self.others.reset()
         self.fishing.leave()
         self.duels.leave()
         self.sparrow.leave()
@@ -846,6 +851,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         a travel, some do not get created. It wants them again. But one that was sent just before it asks is not lost,
         only late: a second one would stay there forever, as a ghost. So the first one leaves."""
         for who in missing:
+            if self.others.again(who.encode()):
+                continue
             if who.encode() in self.in_space:
                 self.call("update_aoi_guid", pb_field(1, self.guids[self.avatar_id]) + pb_field(5, self.guids[who.encode()]))
                 self.call("area_create_entity", self.in_space[who.encode()])
@@ -977,6 +984,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if who.encode() == self.avatar_id:  # without an answer he is in no state at all, and cannot use an ability
             self.entity_call("State.SyncStateData", who, {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {},
                                                           "suspendStateKeys": [], "suspendStateParams": {}}, eid=self.avatar_id)
+        elif who.encode() in self.others.shown:
+            self.entity_call("State.SyncStateData", who, others.IDLE, eid=who.encode())
         elif who.encode() in self.monsters or who.encode() in self.parts or who.encode() in self.ships:
             self.monster_state(eid, who.encode())
             self.enemies.ready(who.encode())
@@ -1263,11 +1272,15 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def set_props(self, eid, props):
         """Change properties of an entity the client already has; its listeners (AddPropertyNotify) run."""
         self.call("update_aoi_props", aoi_prop(self.guids[eid], props))
+        if eid == self.avatar_id:
+            self.others.changed(props)
 
     def set_attr(self, eid, path, value, oper=None):
         """Change one field inside a property: path is [property, ..., field]. Listeners of the field run
         (custom_property_notify), which those of the property do not (PropItem.path). In a map, the field is a key,
         which can be new, and None deletes it."""
+        if eid == self.avatar_id:
+            self.others.changed_at(path, value, oper)
         *path, name = path
         item = prop_field(value, name, element=False) + b"".join(pb_field(6, prop_value(p)) for p in path)
         if value is None:
@@ -1770,5 +1783,6 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.fishing.tick(time.monotonic())
                     s.duels.tick(time.monotonic())
                     s.sparrow.tick(time.monotonic())
+                    s.others.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running
                     s.log(f"enemies: error {type(e).__name__}: {e}")

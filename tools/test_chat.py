@@ -35,7 +35,7 @@ async def main():
         return [(said["message"]["poster"], said["message"]["message"]) for command, said in await who.told() if command == chat.SAID]
 
     async def changes(who):
-        return [(said["channelChangeType"], said["changeMembers"], [*said["channelSummary"]["members"]]) for command, said in await who.told() if command == chat.CHANGED]
+        return [(said["channelChangeType"], said.get("changeMembers", []), [*said["channelSummary"]["members"]]) for command, said in await who.told() if command == chat.CHANGED]
 
     async def unread(who):
         await who.told()
@@ -120,11 +120,16 @@ async def main():
     await a.ask(IGC, chat.KICK, {"aid": "1", "channelId": name, "targets": ["3", "1", "99"]})
     same("all are told, he too", [await changes(who) for who in (a, b, c)], [[(chat.KICKED, ["3"], ["1", "2"])]] * 3)
     same("he is out", await say(c, name, "x"), chat.NOT_IN)
-    await c.ask(IGC, chat.ENSURE, {"channelId": name, "targets": ["3"]})
+    same("he cannot come back by himself", await c.ask(IGC, chat.ENSURE, {"channelId": name, "targets": ["3"]}), chat.NOT_IN)
+    await b.ask(IGC, chat.ENSURE, {"channelId": name, "targets": ["3"]})
+    same("nor does another one let him in", [*chat.table()[name]["members"]], ["1", "2"])
+    await a.ask(IGC, chat.ENSURE, {"channelId": name, "targets": ["3"]})
     same("he is back", [await changes(who) for who in (a, b, c)], [[(chat.JOINED, ["3"], ["1", "2", "3"])]] * 3)
     same("no new owner from outside", await a.ask(IGC, chat.OWNER, {"channelId": name, "toAid": "99"}), chat.NOT_IN)
     await a.ask(IGC, chat.OWNER, {"channelId": name, "toAid": "2"})
-    same("a new owner", ((await changes(b))[0][0], chat.table()[name]["owner"]), (chat.NEW_OWNER, "2"))
+    said = [said for command, said in await b.told() if command == chat.CHANGED][0]
+    same("a new owner", (said["channelChangeType"], {*said}, chat.table()[name]["owner"]),
+         (chat.NEW_OWNER, {"channelChangeType", "channelSummary", "originalChannelSummary"}, "2"))
     await b.ask(IGC, chat.OWNER, {"channelId": name, "toAid": "1"})
     for who in a, b, c:
         await who.told()
@@ -157,6 +162,13 @@ async def main():
     same("nothing from before he came", "old secret" in str(everything), False)
     await say(b, name, "welcome")
     same("but what comes after", (await texts(a, name), await texts(c, name)), (["welcome"], ["old secret", "welcome"]))
+    await b.ask(IGC, chat.KICK, {"channelId": name, "targets": ["3"]})
+    await b.ask(SAF, friends.BLOCK, {"target": "3"})
+    await c.told()
+    await a.ask(IGC, chat.ENSURE, {"channelId": name, "targets": ["3"]})
+    await say(b, name, "without him")
+    same("blocked by the owner: nobody lets him in", ([*chat.table()[name]["members"]], await c.told()), (["2", "1"], []))
+    await b.ask(SAF, friends.UNBLOCK, {"target": "3"})
     same("which is unread", name in await unread(a), True)
 
     # a clock that stands still

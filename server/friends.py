@@ -18,6 +18,7 @@ SEND, INVITATIONS, ACCEPT, REJECT, STATUS, LIST, DELETE, BLOCK, UNBLOCK, NOTE, N
     27, 29, 31, 33, 41, 43, 47, 49, 51, 55, 57, 59, 61, 71, 85, 91, 227)
 # What we say without being asked
 CHANGED, INVITED, AGREED, DECLINED, ADDED, DELETED = 26, 36, 38, 40, 46, 54
+UNKNOWN = 500  # an error of ours
 PENDING, ACCEPTED, REJECTED = 0, 1, 2  # Invitation.status
 FULL, TOO_MANY, GONE = 40114, 40111, 40115  # errors that FriendComponent has a text for (GONE: it says nothing when he declines)
 MOST = {"Friends": 200, "BlackList": 200, "InvitationReceived": 100, "Group": 20}  # ours, as in the notes
@@ -263,3 +264,37 @@ class Friends:
             for one in of(self.aid).values():
                 one["group"] = "" if one["group"] == name else one["group"]
         return {}
+
+
+class Handlers:
+    """For GateSession: the client accepts, deletes and blocks through the game server (FriendComponent; blocking also in a contributor's recordings of
+    client 1.4), and does the rest with part saf."""
+    def friendly(self, reply, aid, act, eid):
+        """Does it, and tells the client how it went."""
+        import social  # it has this module
+        error = 0
+        try:
+            act(Friends(social, str(self.avatar["roleid"])))
+        except Refused as refused:
+            error = refused.args[0]
+        except OSError as other:
+            gate.LOGF(f"friends: {other!r}")
+            error = UNKNOWN
+        self.entity_call(reply, str(aid), error, eid=eid)
+
+    def cs_Friend__AddBlackList(self, eid, target="", *rest):
+        self.friendly("Friend.OnAddBlackList", target, lambda who: who.block(str(target), True), eid)
+
+    def cs_Friend__RemoveBlackList(self, eid, target="", *rest):
+        self.friendly("Friend.OnRemoveBlackList", target, lambda who: who.block(str(target), False), eid)
+
+    def cs_Friend__AcceptInvitation(self, eid, one=None, *rest):
+        one = one if isinstance(one, dict) else {}
+        self.friendly("Friend.OnAcceptInvitation", one.get("fromAid", ""), lambda who: who.decide(one, True), eid)
+
+    def cs_Friend__DeleteFriend(self, eid, target="", *rest):
+        self.friendly("Friend.OnDeleteFriend", target, lambda who: who.part_with(str(target)), eid)
+
+    def cs_Friend__ReqSpaceOtherAvatars(self, eid, *rest):
+        """Who is in the same place, for the list of players nearby."""
+        self.entity_call("Friend.RespSpaceOtherAvatars", [[str(one.avatar["roleid"]), list(one.position)] for one in self.others.seen()], eid=eid)

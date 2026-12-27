@@ -124,6 +124,10 @@ Pushes: 26 a friend comes or goes, 36 an invitation has come, 38 it was accepted
 `invitation`. A contributor's recordings show 38 (`status` 1) at whoever invited, and right after it 46. The client also has 222 and 224, somebody
 has blocked him or no longer does, and asks for a list of those (225): we do not tell him.
 
+Some of it goes through the game server instead (`FriendComponent`), and is answered there: `Friend.AcceptInvitation(invitation)`,
+`Friend.DeleteFriend(aid, …)`, `Friend.AddBlackList(aid, entity)` and `Friend.RemoveBlackList(aid)` → `Friend.On…(aid, error)`, 0 when it went well.
+`Friend.ReqSpaceOtherAvatars()` → `Friend.RespSpaceOtherAvatars([[aid, position], …])`, the players nearby.
+
 Ours: only the player who was invited can answer; a blocked player is not told so, his invitation just does not arrive; the limits; an invitation is
 kept for seven days. A player who is not here has the name card that he had when he left.
 
@@ -151,7 +155,7 @@ Pushes: 132 a message (`message`; the sender gets his own as well, his client wa
 - Error 40032 makes it forget a whisper and ask for a new one: it is the answer about any channel that the player is not in.
 - `channelChangeType`: 0 left, 1 a new name, 2 sent away, 3 new `extra`, 4 joined, 5 members, 6 created, 7 and 10 voice, 8 voice state, 9 deleted,
   11 a new owner, 12 a manager. In a summary, `type` 0 is a whisper, 2 a channel of the server, 3 a group, 7 voice, 8 for a while (from recordings).
-- Whoever knows the id of a group can come in, unless its owner has blocked him: the client sends it in invitations. He sees what is said from then on. What a blocked player writes in a whisper, only he sees.
+- Whoever knows the id of a group can come in, unless its owner has blocked him or sent him away (then only the owner can ask him in): the client sends it in invitations. He sees what is said from then on. What a blocked player writes in a whisper, only he sees.
 
 The world and the place where one is: the game server says which channel that is, as properties of the player (`ChatComponent.GetChannelID`):
 `Chat_officialChannels` = `{12: {"subUniChannelId": id}}` for the world, `Chat_sceneChannelId` for the place, at every arrival. A place of the

@@ -3,7 +3,8 @@
 As with the friends: what the questions and answers hold was read from the client's scripts (InGameChatClient, ChatComponent), their numbers from
 the running game (InGameChatDataCmd; a push is the number there + 1). What the live server sent for a change of a channel is from a contributor's notes.
 
-Saved with the friends: "channels": {id: {"type", "name", "owner", "extra", "made", "members": {aid: {"joined", "read"}}, "messages": […]}}.
+Saved with the friends: "channels": {id: {"type", "name", "owner", "extra", "made", "members": {aid: {"joined", "read"}}, "messages": […],
+"out": [aid, who was sent away]}}.
 Times are in milliseconds.
 
 The world and the places have no list of members: who is there is in them. Their ids are properties that the game server sends (Handlers), and
@@ -150,6 +151,7 @@ class Chat:
                 gone = [self.aid]
             elif command == KICK:
                 gone = [aid for aid in map(str, wish.get("targets") or ()) if aid in channel["members"] and aid != self.aid]
+                channel["out"] = [*channel.get("out", ()), *gone][-MANY:]
             elif command == DELETE:
                 gone = everybody
             elif command == OWNER:
@@ -176,7 +178,8 @@ class Chat:
         """Everybody gets the channel as it is now, without the last message if he cannot see it."""
         for aid in who:
             now_there = self.summary(name, channel, aid if aid in channel["members"] else None)
-            self.push(aid, CHANGED, {"aid": self.aid, "channelChangeType": kind, "channelSummary": now_there, "changeMembers": list(members),
+            self.push(aid, CHANGED, {"channelChangeType": kind, "channelSummary": now_there,
+                                     **({} if kind == NEW_OWNER else {"aid": self.aid, "changeMembers": list(members)}),
                                      **({"originalChannelSummary": {**before, "lastMessage": {}, "lastMessageId": ""}} if before else {})})
 
     def ensure(self, wish):
@@ -188,7 +191,7 @@ class Chat:
         name = str(wish.get("channelId") or about.get("channelId") or "")
         if name:  # who knows the id of a group may come in, unless its owner has blocked him: the invitations of the client are messages with it
             channel = table().get(name)
-            if not channel or self.aid not in channel["members"] and (channel["type"] != GROUP or friends.has_blocked(channel["owner"], self.aid)):
+            if not channel or self.aid not in channel["members"] and (channel["type"] != GROUP or self.unwanted(channel, self.aid)):
                 raise friends.Refused(NOT_IN)
             if channel["type"] != GROUP or others and self.aid not in channel["members"]:
                 others = {}
@@ -208,10 +211,15 @@ class Chat:
             raise friends.Refused(friends.FULL)
         return name, self.enter(name, channel, [self.aid, *others])
 
+    def unwanted(self, channel, aid):
+        """Whoever the owner has blocked, and whoever he has sent away, until the owner himself asks him in again."""
+        return friends.has_blocked(channel["owner"], aid) or aid in channel.get("out", ()) and self.aid != channel["owner"]
+
     def enter(self, name, channel, who):
         """Whoever has blocked this player, or is blocked by him, does not get into a group with him this way."""
         if channel["type"] == GROUP:
-            who = [aid for aid in who if not friends.has_blocked(aid, self.aid) and not friends.has_blocked(self.aid, aid)]
+            who = [aid for aid in who if not friends.has_blocked(aid, self.aid) and not friends.has_blocked(self.aid, aid)
+                   and (aid in channel["members"] or not self.unwanted(channel, aid))]
         fresh = [aid for aid in who if aid not in channel["members"]]
         if len(channel["members"]) + len(fresh) > MANY:
             raise friends.Refused(friends.FULL)
@@ -220,6 +228,8 @@ class Chat:
             with friends.STORE.change("channels"):
                 table()[name] = channel
                 for aid in fresh:
+                    if aid in channel.get("out", ()):
+                        channel["out"].remove(aid)
                     channel["members"][aid] = {"joined": now(channel), "read": last(channel)}
             self.changed(JOINED if before else CREATED, list(channel["members"]), name, channel, before, fresh)
         return channel
