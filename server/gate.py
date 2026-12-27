@@ -20,6 +20,7 @@ the same prefix. Layers, as recorded from the real client (docs/port.md, M5 step
 """
 import asyncio
 import base64
+import contextlib
 import hashlib
 import importlib
 import os
@@ -58,6 +59,7 @@ import haven
 import highs
 import legacy
 import leviathan
+import mail
 import missions
 import nine
 import mpack
@@ -296,7 +298,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
-                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers):
+                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers,
+                  mail.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -330,6 +333,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.draws = draws.Draws(self)
         self.quests = quests.Quests(self)
         self.handbook = handbook.Handbook(self)
+        self.mail = mail.Mail(self)
         self.season = season.Season(self)
         self.battlepass = battlepass.BattlePass(self)
         self.cordon = cordon.Cordon(self)
@@ -1600,8 +1604,26 @@ class GateDb:
         self.data = {"avatars": {}}
         if os.path.exists(path):
             self.data = json.load(open(path, encoding="utf-8"))
+        self.held, self.wanted = 0, False  # inside whole(); something in there wanted to save
+
+    @contextlib.contextmanager
+    def whole(self):
+        """What happens in here is saved at once, at the end: a reward and that he has had it. The server may stop at any moment, and
+        what is saved in between would give the reward again."""
+        self.held += 1
+        try:
+            yield
+        finally:
+            self.held -= 1
+            if self.wanted and not self.held:
+                self.save()
 
     def save(self):
+        self.wanted = bool(self.held)
+        if not self.held:
+            self.write()
+
+    def write(self):
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.data, f, indent=1)
