@@ -1,5 +1,5 @@
 //! Mods that the player adds from a zip file. A mod is data only: what uses it is in the loader and in the server, so a zip can
-//! never bring a program. There is one so far, Osiris (docs/osiris.md): his body and his idle, in runtime\osiris. Nothing is
+//! never bring a program. There is one so far, Osiris (docs/osiris.md): his body, his idle and his portrait, in runtime\osiris. Nothing is
 //! downloaded, and the project has no models: the zip is made from the player's own files (tools/osiris_mod.py).
 use crate::game::{names_in_zip, set_aside};
 use crate::json::Json;
@@ -14,6 +14,9 @@ const FORMAT: &str = "lightkeeper-mod-1";
 const ABOUT: &str = "mod.json";
 const BODY: &str = "body.osm";
 const IDLE: &str = "preview.dat";
+const PORTRAIT: &str = "portrait.dat";
+/// Three pictures of 148 x 148 and one of 52 x 52, a byte for each texel, after 4 letters (portrait.c)
+const PORTRAIT_SIZE: u64 = 4 + 3 * 148 * 148 + 52 * 52;
 /// A picture of 1024 x 1024
 const PICTURE: u64 = 4 << 20;
 const VERTEX: u64 = 44;
@@ -120,10 +123,18 @@ impl Mods {
                 return Err(Problem::Damaged);
             }
         }
+        let portrait = has("osiris/portrait.dat");
+        if portrait {
+            take(new, "osiris/portrait.dat", PORTRAIT, PORTRAIT_SIZE)?;
+            let bytes = fs::read(new.join(PORTRAIT))?;
+            if bytes.len() as u64 != PORTRAIT_SIZE || !bytes.starts_with(b"OPT1") {
+                return Err(Problem::Damaged);
+            }
+        }
         self.remove()?;
         fs::create_dir_all(self.folder())?;
         // That which says that they are from a zip goes first: a try that ends half way is then replaced, not kept
-        for name in [Some(ABOUT), idle.then_some(IDLE), Some(BODY)].into_iter().flatten() {
+        for name in [Some(ABOUT), idle.then_some(IDLE), portrait.then_some(PORTRAIT), Some(BODY)].into_iter().flatten() {
             fs::rename(new.join(name), self.folder().join(name))?;
         }
         Ok(())
@@ -132,7 +143,7 @@ impl Mods {
     /// What came from a zip is deleted, as the player still has the zip. Other files only get another name.
     pub fn remove(&self) -> io::Result<()> {
         let ours = self.folder().join(ABOUT).is_file();
-        for name in [BODY, IDLE, ABOUT] {
+        for name in [BODY, IDLE, PORTRAIT, ABOUT] {
             let file = self.folder().join(name);
             if !ours {
                 set_aside(&file)?;
@@ -241,6 +252,10 @@ pub mod tests {
         bytes(&[0x3157_504F, 2, 30, 3, 3], idle_size(2, 3, 3, 0))
     }
 
+    fn portrait() -> Vec<u8> {
+        bytes(&[u32::from_le_bytes(*b"OPT1")], PORTRAIT_SIZE)
+    }
+
     fn about(id: &str) -> Vec<u8> {
         format!("{{\"format\": \"{FORMAT}\", \"id\": \"{id}\"}}").into()
     }
@@ -269,7 +284,16 @@ pub mod tests {
     }
 
     pub fn osiris(dir: &Path) -> PathBuf {
-        zip(dir, "Osiris año.zip", &[(ABOUT, about("osiris")), ("osiris/body.osm", body()), ("osiris/preview.dat", idle())])
+        zip(
+            dir,
+            "Osiris año.zip",
+            &[
+                (ABOUT, about("osiris")),
+                ("osiris/body.osm", body()),
+                ("osiris/preview.dat", idle()),
+                ("osiris/portrait.dat", portrait()),
+            ],
+        )
     }
 
     #[test]
@@ -282,12 +306,16 @@ pub mod tests {
         assert!(
             fs::read(dir.join("osiris/body.osm")).unwrap() == body()
                 && fs::read(dir.join("osiris/preview.dat")).unwrap() == idle()
+                && fs::read(dir.join("osiris/portrait.dat")).unwrap() == portrait()
         );
-        // Without an idle: that of the other one goes too
+        // Without an idle and a portrait: those of the other one go too
         let plain = zip(&dir, "plain.zip", &[(ABOUT, about("osiris")), ("osiris/body.osm", body()), ("evil.exe", vec![1])]);
         mods.add(&plain).unwrap();
         assert!(
-            !dir.join("osiris/preview.dat").exists() && !dir.join("osiris/evil.exe").exists() && !dir.join("mod.new").exists()
+            !dir.join("osiris/preview.dat").exists()
+                && !dir.join("osiris/portrait.dat").exists()
+                && !dir.join("osiris/evil.exe").exists()
+                && !dir.join("mod.new").exists()
         );
         mods.remove().unwrap();
         assert_eq!((mods.model(), fs::read_dir(dir.join("osiris")).unwrap().count()), (Model::None, 0));
@@ -322,6 +350,9 @@ pub mod tests {
         assert!(matches!(add(&[(ABOUT, about("osiris")), ("osiris/body.osm", short)]), Problem::Damaged));
         let bad_idle = [(ABOUT, about("osiris")), ("osiris/body.osm", body()), ("osiris/preview.dat", vec![0; 100])];
         assert!(matches!(add(&bad_idle), Problem::Damaged));
+        let bad_portrait =
+            [(ABOUT, about("osiris")), ("osiris/body.osm", body()), ("osiris/portrait.dat", portrait()[1..].to_vec())];
+        assert!(matches!(add(&bad_portrait), Problem::Damaged));
         assert!(mods.model() == Model::FromZip && fs::read(dir.join("osiris/body.osm")).unwrap() == body());
         assert!(!dir.join("mod.new").exists());
     }

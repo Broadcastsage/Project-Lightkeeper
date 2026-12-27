@@ -134,11 +134,35 @@ The camera is fixed. All this is only for the overview: elsewhere he has the eng
 
 Verified on Global Season 7 with the local emulator: the overview showed the custom Osiris body, Wolf and Rossi-11 kept their own previews, and the marker cleared when the menu closed. Burn: Phoenix, Seal: Phoenix and Phoenix Strike displayed the new short or expanded text in Relic Abilities. The stock relic title and demonstration video still appear there. The idle was looked at over its whole twelve seconds, right after the screen opens, and after a change from Wolf to Osiris: no effect of Tan-2's is drawn over him any more, and Wolf keeps his own entrance. The backdrop was looked at when the screen opens, for eight seconds after a change from Wolf, and against Wolf's own.
 
+## His portrait
+
+The game has no portrait for him, and it finds a picture only by the names in its own index (`resource.repository`). So he borrows the names
+of four pictures that no table and no code of the client uses any more, and the loader puts his face into them on their way to the GPU
+(`loader/src/portrait.c`), as it does with the logo (`title_logo.md`). Tan-2 keeps his own.
+
+| What the client asks for | Picture | Size |
+|---|---|---|
+| `newRoleIcon`: the list of characters, the corner of the screen in a fight | `role_head_centurion` | 148x148 (that of the others is 140x140) |
+| `newRoleIconN`: rankings | `role_h403` | 148x148 |
+| `roleIcon`, with a frame: bag, teams | `role_h402` | 148x148 |
+| `newRoleIcon` and `_xs`: who has a weapon | `icon_creation_305` | 52x52 |
+
+There is no unused picture with a name that ends in `_xs`, so `hotfix.osiris_small_picture` gives another name for that one. Two places of the
+client add `_xs` by themselves (`ItemRole.SetData` and the characters recommended for an activity) and find nothing.
+
+The file is `runtime/osiris/portrait.dat`: `OPT1`, then the four pictures in BC7 in the order of the table. `tools/osiris_mod.py` makes it from
+a square picture. The one of Character Lab (`integrations/osiris/v12/osiris_avatar.png`) is fan art made with AI, as its README says; it is not in
+this repository. The server only uses the names if the file is there (`osiris.rows`); without it he has the portraits of Tan-2. As with the logo,
+it needs a GPU without ASTC and a copy of the game with BC7 textures: elsewhere the borrowed pictures would show.
+
+Seen in the game on 2026-12-27: the list of characters and the corner of the screen, with no script error. Not seen yet: the other three.
+The big pictures (draws, results, his page in the shop) are still those of Tan-2.
+
 ## Not done
 
 The H113 skill rows carry original English short and expanded descriptions in the `tipDesc` and `detailedDesc` fields read by `CharacterUtil`. The Super description covers its transformed slash (2203), dash (2204) and dive (2207). The shared transformed and Warlock melee rows are unchanged. The descriptions say what `osiris_fight.py` does. The demonstration video is still that of another character.
 
-His own portrait, voice and talents are still missing. A body needs one of the
+His own voice, talents and big pictures are still missing. A body needs one of the
 skeletons of the game; Tan-2's (`a103`) uses `Graph/char/111/base/01.graph` and the parts `char01f123` to `char05f123`.
 
 The feathers move by small offsets in the shader, without cloth simulation.

@@ -8,7 +8,8 @@ Burn (1841) and Seal (1848) are only a gesture: after it the two buttons offer h
 reflection (1845, 1851). When that is offered and what it does is in osiris_fight.py.
 
 So the rows are made here, from those of Tan-2 (h104, a Solar Warlock too), of Tariq's passive skill, which fills up as well, and of the older
-skills. Buttons, energy and icons are what the classes of the skills say. His voice, talents and pictures are still Tan-2's.
+skills. Buttons, energy and icons are what the classes of the skills say. His voice, talents and pictures are still Tan-2's,
+except for the portrait, if the player has one for him (PORTRAIT).
 Both sides need the same rows: the server gets them with its tables (add), the client through its own way to correct its data
 (hotfix.rows)."""
 import os
@@ -83,13 +84,26 @@ ROWS = {
     "RoleReliquaryCfgData": [(104, 113, {"id": 113})]}
 
 
+# Pictures that nothing in the game shows any more. The loader puts his portrait into them if the player has one (loader/src/portrait.c)
+PORTRAIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "osiris", "portrait.dat")
+PICTURES = {"newRoleIcon": "role_head_centurion", "newRoleIconN": "role_h403", "roleIcon": "role_h402"}
+SMALL = "icon_creation_305"  # in the place of the name of the first one and "_xs", see hotfix.osiris_small_picture
+
+
+def rows():
+    """ROWS, with his own portrait if it is there."""
+    if not os.path.isfile(PORTRAIT):
+        return ROWS
+    return {**ROWS, "RoleData": [(like, key, {**row, **PICTURES}) for like, key, row in ROWS["RoleData"]]}
+
+
 def on():
     return os.environ.get("DRGATE_OSIRIS") == "1"
 
 
 def add(name, table):
     """His rows in one of the server's tables (gate.game_table), where the keys are texts."""
-    for like, key, row in ROWS.get(name, ()) if on() else ():
+    for like, key, row in rows().get(name, ()) if on() else ():
         if str(like) in table:
             table[str(key)] = {**table[str(like)], **row}
     return table

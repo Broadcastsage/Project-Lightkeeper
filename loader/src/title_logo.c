@@ -28,7 +28,7 @@ size_t title_logo_bytes(uint32_t w, uint32_t h) {
     return 0;
 }
 
-static uint64_t hash(const uint8_t *p, size_t n) {  // FNV-1a over words of 8 bytes
+uint64_t picture_hash(const uint8_t *p, size_t n) {  // FNV-1a over words of 8 bytes
     uint64_t h = 0xcbf29ce484222325;
     for (size_t i = 0; i + 8 <= n; i += 8) {
         uint64_t v;
@@ -41,7 +41,7 @@ static uint64_t hash(const uint8_t *p, size_t n) {  // FNV-1a over words of 8 by
 bool title_logo_draw(uint8_t *px, uint32_t w, uint32_t h) {
     size_t n = title_logo_bytes(w, h);
     if (!n) return false;
-    uint64_t have = hash(px, n);
+    uint64_t have = picture_hash(px, n);
     for (size_t i = 0; i < sizeof g_game / sizeof *g_game; i++) {
         int k = g_game[i].ours;
         if (g_game[i].hash != have || g_ours[k].w != w || g_ours[k].h != h) continue;

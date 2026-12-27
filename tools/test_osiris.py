@@ -4,8 +4,10 @@ python -I tools/test_osiris.py [folder with the tables]"""
 import math
 import os
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 os.environ["DRGATE_OSIRIS"] = "1"
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -278,6 +280,15 @@ class OsirisTests(unittest.TestCase):
         for role in ("h104", "h308"):
             self.assertFalse(set(abilities.of(role)) & {*fight.SKILLS, fight.PASSIVE, fight.MASTERY})
         self.assertTrue(math.isfinite(sum(self.f.much(what, fight.MEND if isinstance(what, str) else what) for what in fight.NUMBERS)))
+
+    def test_portrait(self):
+        def pictures():
+            return osiris.add("RoleData", {osiris.LIKE: {"newRoleIcon": "his", "roleIcon": "his"}})
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(osiris, "PORTRAIT", os.path.join(folder, "portrait.dat")):
+            self.assertEqual(pictures()[osiris.ROLE]["newRoleIcon"], "his")
+            open(osiris.PORTRAIT, "wb").close()
+            self.assertEqual({name: pictures()[osiris.ROLE][name] for name in osiris.PICTURES}, osiris.PICTURES)
+            self.assertEqual(pictures()[osiris.LIKE], {"newRoleIcon": "his", "roleIcon": "his"})
 
 
 if __name__ == "__main__":

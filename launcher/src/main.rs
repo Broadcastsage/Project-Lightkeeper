@@ -115,12 +115,12 @@ impl Paths {
     }
 
     /// What the loader that was built knows: the modes of upscaling, and whether it has `--draw-size`,
-    /// `--frame-generation` and the bodies of mods. The names are texts in the program.
+    /// `--frame-generation` and all that mods bring (the portrait came last). The names are texts in the program.
     fn known(&self) -> (Vec<String>, bool, bool, bool) {
         let program = fs::read(&self.loader).unwrap_or_default();
         let known = |mode: &str| program.windows(mode.len()).any(|part| part == mode.as_bytes());
         let modes = upscale_modes().into_iter().filter(|mode| known("--upscale") && known(mode)).collect();
-        (modes, known("--draw-size"), known("--frame-generation"), known("osiris\\body.osm"))
+        (modes, known("--draw-size"), known("--frame-generation"), known("osiris\\portrait.dat"))
     }
 
     /// What is missing, in words for the player.

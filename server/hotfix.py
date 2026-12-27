@@ -10,6 +10,7 @@ import marshal
 import os
 
 import gate
+import osiris
 
 OPMAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "opmap.json")
 
@@ -218,6 +219,21 @@ def osiris_preview_role(table):
     ]
 
 
+def osiris_small_picture(table):
+    """The smallest size of his own portrait, which has a name of its own.
+
+    CharacterUtil.GetNewRoleTextureXS, the name of the picture of a character and "_xs":
+        def small(role, old):
+            name = old(role)
+            return SMALL if name == HIS + "_xs" else name"""
+    small = function(
+        table, "small", ("role", "old"), ("RESUME", 0), ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "role"), ("PRECALL", 1), ("CALL", 1),
+        ("STORE_FAST", "name"), ("LOAD_FAST", "name"), ("LOAD_CONST", osiris.PICTURES["newRoleIcon"] + "_xs"), ("COMPARE_OP", "=="),
+        ("POP_JUMP_FORWARD_IF_FALSE", "end"), ("LOAD_CONST", osiris.SMALL), ("RETURN_VALUE", 0),
+        "end", ("LOAD_FAST", "name"), ("RETURN_VALUE", 0), values=("name",))
+    return replace(table, "CharacterUtil", None, "GetNewRoleTextureXS", small, package="NewGUI.GUIView.CharacterUI")
+
+
 def rows(new):
     """More rows in the client's tables: {table: [(key of the row it is like, its own key, what is different)]}. The client's own way for it:
 
@@ -245,6 +261,8 @@ def rows(new):
         for path, more in new.items() for *folder, name in [path.split("/")] for like, key, row in more]
     if any(key == "h113" for _, key, _ in new.get("RoleData", ())):
         bodies.extend(osiris_preview_role(table))
+    if any("newRoleIcon" in row for _, _, row in new.get("RoleData", ())):
+        bodies.append(osiris_small_picture(table))
     return bodies
 
 
