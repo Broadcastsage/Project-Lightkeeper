@@ -9,7 +9,7 @@ server when you close the game. Errors after that appear in a message box.
 It is in Spanish if Windows is, and in English otherwise; **Settings** has the choice, which also counts for the error
 messages. This is not the language of the game. What you choose is kept in `runtime\launcher.ini`.
 
-There are four pages: **Play** (what is there and what is missing, and the button), **Saves**, **Graphics** and
+There are five pages: **Play** (what is there and what is missing, and the button), **Saves**, **Graphics**, **Mods** and
 **Settings**.
 
 ### The first start
@@ -73,6 +73,34 @@ The design is that of the launcher of [Project Solstice](https://github.com/KIex
 with the pages, the panels, the buttons in four corners, the field of dots that the mouse moves, and the opening. The
 code is new, and the colours are those of `images/banner.webp`: black, blue and white. The lettering
 (`launcher/assets/wordmark.png`) is cut out of that banner.
+
+### Mods
+
+There is one so far: **Osiris** as a character (`osiris.md`). The switch gives the server `DRGATE_OSIRIS=1`. Without a model he
+looks like Tan-2. **Import** adds one from a `.zip`, and turns him on. Nothing is downloaded: the project has no models and
+must not give any away, so each player makes the zip from files of their own:
+
+```powershell
+python -I tools\osiris_mod.py runtime\osiris\body.osm runtime\osiris\preview.dat Osiris.zip
+```
+
+| In the zip | What |
+|---|---|
+| `mod.json` | `{"format": "lightkeeper-mod-1", "id": "osiris", "name": "Osiris"}`; another format or id is refused |
+| `osiris/body.osm` | his body, as `osiris.md` describes it |
+| `osiris/preview.dat` | his idle on the character screen; may be missing |
+
+A mod is data only. `launcher/src/mods.rs` takes just these three names out of the zip, through a pipe, so a zip can neither
+bring a program nor write elsewhere. It checks the numbers at the start of the files and their exact size, as the loader does,
+in `runtime\mod.new`, and only then replaces what is in `runtime\osiris`. The loader still looks at every vertex when it starts.
+**Remove model** deletes files that came from a zip; files that the player put there by hand get a name that ends in `.old1`,
+also when a zip replaces them. Both are refused while a game is open.
+
+The page says so if `runtime\opmap.json` is missing (without it the client never hears of him), or if the loader that was built is
+too old to draw his body.
+
+Checked on 2026-12-27: a real zip was added by the same code as in the window (`cargo test real_zip -- --ignored`, with
+`LIGHTKEEPER_MOD` and `LIGHTKEEPER_RUNTIME`), and the game, started by the launcher, showed him with it.
 
 ## Build
 

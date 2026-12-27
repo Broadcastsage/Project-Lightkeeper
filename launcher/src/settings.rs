@@ -43,6 +43,8 @@ pub struct Settings {
     pub upscale: String,
     /// A made picture between two of the game. It counts only with a mode of FSR 3.1.
     pub frame_generation: bool,
+    /// Osiris is one of the characters (docs/osiris.md)
+    pub osiris: bool,
     /// "es", "en", or empty for that of Windows
     pub language: String,
 }
@@ -58,6 +60,7 @@ impl Default for Settings {
             save: String::new(),
             upscale: String::new(),
             frame_generation: false,
+            osiris: false,
             language: String::new(),
         }
     }
@@ -87,6 +90,7 @@ impl Settings {
                 "save" => s.save = value.into(),
                 "upscale" => s.upscale = value.into(),
                 "frame_generation" => s.frame_generation = value == "yes",
+                "osiris" => s.osiris = value == "yes",
                 "language" if LANGUAGES.contains(&value) => s.language = value.into(),
                 _ => {}
             }
@@ -96,7 +100,7 @@ impl Settings {
 
     fn text(&self) -> String {
         format!(
-            "size={}x{}\nfullscreen={}\nfull_size={}\ncontrols={}\nsave={}\nupscale={}\nframe_generation={}\nlanguage={}\n",
+            "size={}x{}\nfullscreen={}\nfull_size={}\ncontrols={}\nsave={}\nupscale={}\nframe_generation={}\nosiris={}\nlanguage={}\n",
             self.width,
             self.height,
             if self.fullscreen { "yes" } else { "no" },
@@ -105,6 +109,7 @@ impl Settings {
             self.save,
             self.upscale,
             if self.frame_generation { "yes" } else { "no" },
+            if self.osiris { "yes" } else { "no" },
             self.language
         )
     }
@@ -189,6 +194,7 @@ mod tests {
             save: "Año 2 = x".into(),
             upscale: "a".into(),
             frame_generation: true,
+            osiris: true,
             language: "en".into(),
         };
         assert_eq!(Settings::parse(&s.text()), s);

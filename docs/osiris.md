@@ -1,6 +1,6 @@
 # Osiris (113) as a character of his own
 
-He was never finished, and never playable. With `DRGATE_OSIRIS=1` (off by default) he is in CHARACTERS next to Tan-2, who stays as she is.
+He was never finished, and never playable. With `DRGATE_OSIRIS=1` (off by default; the switch on the launcher's page **Mods**, see `launcher.md`) he is in CHARACTERS next to Tan-2, who stays as she is.
 The code is `server/osiris.py` (his rows), `server/osiris_fight.py` (how he fights), `server/hotfix.py` (`rows`) and a few lines in `gate.py`,
 `abilities.py`, `prologue.py` and `enemies.py`.
 
