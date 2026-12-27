@@ -122,6 +122,7 @@ class Characters:
         session.relics.become(role)
         session.artifacts.become()
         session.sparrow.show()
+        session.wardrobe.show()
         session.set_props(me, self.looks())
         session.entity_call("Reliquary.ReliquarySwitchFinish", int(role[1:]), eid=me)
         session.set_props(me, {"Role_preSwitchRoleID": ""})

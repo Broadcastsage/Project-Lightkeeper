@@ -19,6 +19,7 @@ import gifts
 import missions
 import rewards
 import strikes
+import zones
 
 # UConst.GameplayType: "Singularity: Order", twelve towers; "Singularity: Chaos", of which each run is another one; "The Expanse", four rows of
 # twelve towers (DCRoleTowerData), each harder than the one before it
@@ -29,7 +30,7 @@ DATA = "LabyrinthDataEntity"  # what has the state of a run
 FIGHTING, CLEARED = 1, 2  # its stage (UConst.Dungeon)
 OUTSIDE, INSIDE, CHOOSING, MOVING = -1, 0, 4, 5  # DungeonCrawl_teleportState (UConst.DCTeleportState)
 OPEN = 2  # a portal (UConst.SpaceStateEffectType)
-BOSS = 9  # UConst.DCLevelType
+BOSS, CAPTURES = 9, (4, 44)  # UConst.DCLevelType: rooms where he captures something (zones.py)
 # The chests in the hall: how their names begin (first clear, silver, gold), the kind of reward (GameplayRewardData), and how good one has to be.
 # Each is there three times in the level script, "can be opened", "cannot" and "is open"
 CHESTS = ("首通", "Normal", 0), ("银", "DC_BasicTower_Silver", 1), ("金", "DC_BasicTower_Gold", 2)
@@ -41,7 +42,7 @@ TO_BOSS, TO_ROOM = "BOSS", "普通关"  # the two portals in it
 DOORS = {"ExitDungeonEntity": 137, "DCChaosAgainEntity": 108}  # what they are used with (InteractData: "Leave", "tower, reset")
 LIT = 2 << 16  # Status_state: the effect in the second one is on
 BOSS_ODDS = 0.5, 0.25, 0.5  # ConstData.DC_CHAOS_BOSS_*: at first, so much more each time that he is not there, so much less when he was
-CHOICES = 3
+CHOICES, BETTER = 3, 2  # perks to choose from: new ones, or after the rooms without a pool (-1) better forms of his own; both recorded
 TIME, RAGE = 1, 2  # taskArgs (UConst.DCTaskArgs): seconds until the enemies are enraged, and from then on until he dies
 FURY = 2.0  # so much harder they hit then. The client says it: "boosting combatant damage by 100%"
 CROWD = 14  # enemies at a time. Of a greater wave the others come when these are dead; that is ours
@@ -139,6 +140,14 @@ def parted(people):
     return [people[at::count] for at in range(count)]
 
 
+def crew(room):
+    """Who stands in which group: ({group: kinds}, their names)."""
+    things = missions.script(room)
+    names = {key: thing["Edit"].get("editName") or key for key, thing in things.items()}
+    groups = [key for key, thing in things.items() if thing["Type"] == "BatchSpawn" and missions.place(thing) and not SCRAPPED.search(names[key])]
+    return missions.cast(room, things, sorted(groups, key=lambda key: (wave(names[key]), names[key])), [], names)
+
+
 @functools.lru_cache(None)
 def plan(room):
     """What happens in a room, as the story of a mission (prologue.Prologue): one fight for each wave. The waves in the room of a boss are his
@@ -162,6 +171,8 @@ def plan(room):
     if not start:
         return []
     floor = min(y for _, y, _ in placed.values()) - SOLID
+    if row["levelType"] in CAPTURES and zones.points(room):
+        return [{"go": missions.GO, "at": start[0], "range": 30, "back": start, "floor": floor}, {"zone": room}]
     story = [{"go": missions.GO, "at": start[0], "range": 30, "back": start, "floor": floor}]
     fights = [people for number in sorted(waves) for people in parted(waves[number])]
     if not fights:
@@ -210,6 +221,7 @@ class Nine:
         self.total, self.deaths, self.revives = 0.0, 0, 0  # seconds in the rooms before, with those for each death
         self.data, self.portal, self.started, self.wait, self.done = None, None, 0.0, None, False
         self.late = False  # the time was up, and he is not back yet
+        self.zone = None  # what he captures in this room (zones.Zone)
         # Chaos: he is in the hall after a room; the portal to the boss is there; he has begun again
         self.halt, self.boss, self.again = False, True, False
         self.chests, self.doors = {}, {}  # entity -> what is in it; entity -> its class
@@ -306,7 +318,7 @@ class Nine:
     def go(self, level, halt=False):
         session, me = self.session, self.session.avatar_id.decode()
         self.level, self.data, self.portal, self.started, self.wait, self.done = level, None, None, 0.0, None, False
-        self.late, self.halt, self.chests, self.doors = False, halt, {}, {}
+        self.late, self.halt, self.chests, self.doors, self.zone = False, halt, {}, {}, None
         self.gifts.reset()
         session.set_props(session.avatar_id, {"Dungeon_dgNo": self.room})
         session.enter_dungeon(self.room, entrance(self.room), gameplayID=self.tower, isMatchEnter=level == 1,
@@ -331,6 +343,8 @@ class Nine:
             "chaosLevel": self.level, "chaosDifficulty": degree(self.tower) + 1 if chaos(self.tower) else 0,
             "stage": FIGHTING, "startTime": 0.0, "endTime": time.time() + 1e6, "isDungeonStart": True, "playerAvatarCnt": 1,
             "avatarInfo": {self.session.avatar_id.decode(): self.session.strikes.player()}}, self.session.position)
+        if any("zone" in step for step in plan(self.room)):
+            self.zone = zones.Zone(self, self.room, zones.phases(self.room, lambda: crew(self.room), wave))
         last = self.halt and self.level == end and chaos(self.tower)
         self.furnish(last, inside)
         self.tell(teleportState=INSIDE, perkDamageRatio=self.gifts.ratio())
@@ -421,11 +435,16 @@ class Nine:
 
     # ---- the perks ----
     def offers(self):
-        """Three of the perks of this level that he can still get better."""
+        """Three new ones of the perks of this level. After a room without a pool of its own: two of his, one step better."""
         found, levels = {}, tower(self.tower).get("perkpool") or [[]]
+        if mode(self.tower) == ORDER and not self.halt and levels[self.level - 1:self.level] == [[-1]]:
+            better = {root: form for root, own in self.perks.items() if (form := grown(root, own))}
+            return {root: better[root] for root in random.sample(sorted(better), min(BETTER, len(better)))}
         for pool in [] if self.halt or self.again else levels[:1] if chaos(self.tower) else levels[self.level - 1:self.level]:
             for one in pool:
                 for root, row in combat.table("DungeonCrawlPerkData").get(str(one), {}).items():
+                    if mode(self.tower) == ORDER and (root in self.perks or row.get("frontPerk", root) not in {root, *self.perks}):
+                        continue
                     if form := grown(root, self.perks.get(root)):
                         found[root] = form, row["weight"]
         roots = sorted(found, key=lambda root: random.random() ** (1 / max(1, found[root][1])))[-CHOICES:]
@@ -456,6 +475,11 @@ class Nine:
     def tick(self, now):
         """Ten times a second."""
         self.gifts.tick(now)
+        if self.zone and self.zone.tick(now):
+            self.zone = None
+            for enemy in self.session.enemies.alive():
+                self.session.enemies.vanish(enemy)
+            self.cleared()
         if self.wait and now > self.wait:
             if not self.halt and pause(self.tower, self.level):
                 self.go(self.level, True)
