@@ -6,6 +6,7 @@ import struct
 import sys
 import time
 
+import chat
 import friends
 import gate
 import mail
@@ -18,6 +19,7 @@ BASE, KEEP_ALIVE, LIST, USERS, HELLO = 1, 1, 3, 4, 5  # the part that is always 
 MODULES = {name: 16 + n for n, name in enumerate(("svc-user", "saf", "igc", "ngsocial", "mesh", "namecard", "socialmatrix_base"))}
 SEARCH = {"name", "cursor", "limit"}  # what a search for players holds
 NOW = 19  # svc-user: what time it is
+BROKEN = 500  # an error of ours; the client has a text for it
 BIGGEST = 1 << 20  # bytes of a frame; ours
 sessions = {}  # {aid: the session on the game server}. It stays when he leaves
 connections = {}  # {aid: his connection to this service}: those are online
@@ -87,6 +89,15 @@ def keep(aid):
         friends.STORE.save()
 
 
+def moved(aid, online):
+    """He has come or gone. That he has does not depend on whether his friends can be read."""
+    try:
+        friends.Friends(sys.modules[__name__], aid).tell(online)
+        keep(aid)
+    except OSError as error:
+        gate.LOGF(f"social: {friends.path()} cannot be read: {error!r}")
+
+
 def card(aid, fields):
     """The name card of a player: the fields that he asks for. Of somebody who is not here, it is the last one."""
     aid = str(aid)
@@ -116,6 +127,7 @@ def web(service, path, body):
 class Connection:
     def __init__(self, writer):
         self.writer, self.aid, self.pushed, self.over = writer, None, 0, False
+        self.later = None  # while a question is answered: what is pushed meanwhile comes after the answer
 
     def enter(self, aid):
         """The first question says whose connection it is, and that stays so. Whether he is who he says is not checked: before the
@@ -129,18 +141,19 @@ class Connection:
             if before:
                 before.over = True
             else:
-                friends.Friends(sys.modules[__name__], self.aid).tell(True)
-            keep(self.aid)
+                moved(self.aid, True)
         return True
 
     def close(self):
         if self.aid and connections.get(self.aid) is self:  # not when he is back already
             del connections[self.aid]
-            friends.Friends(sys.modules[__name__], self.aid).tell(False)
-            keep(self.aid)
+            moved(self.aid, False)
         self.over = True
 
     def push(self, part, command, payload):
+        if self.later is not None:
+            self.later.append((part, command, payload))
+            return
         self.pushed += 1
         head = {"rpcid": f"P{self.pushed}", "errorcode": 0, "metaData": {"first-push-packet": "1"} if self.pushed == 1 else {}}
         self.writer.write(frame(part, 0, {"header": head, "body": {
@@ -155,15 +168,21 @@ class Connection:
         if not self.enter(head.get("aid")):
             raise ConnectionError("a question in the name of somebody else, or on a connection that another one has replaced")
         payload = json.loads(base64.b64decode(body["payload"])) if body.get("payload") else None
-        error = 0
+        error, self.later = 0, []
         try:
             answer = self.answer(part, command, body.get("cmd", 0), payload)
         except friends.Refused as refused:
             answer, error = {}, refused.args[0]
+        except OSError as other:
+            gate.LOGF(f"social: {part}.{command} {body.get('cmd')}: {other!r}")
+            answer, error = {}, BROKEN
+        later, self.later = self.later, None
         if (part, command) != (BASE, KEEP_ALIVE):
             gate.LOGF(f"social: {part}.{command} {body.get('cmd')} {str(payload)[:1500]} -> {error or ''}{str(answer)[:1500]}")
         self.writer.write(frame(part, command, {"header": {"rpcid": head.get("rpcid"), "errorcode": error, "errormsg": ""}, "body": {
             "cmd": body.get("cmd", 0) + 1, "errorcode": error, "payload": base64.b64encode(json.dumps(answer).encode()).decode()}}))
+        for one in later:
+            self.push(*one)
 
     def answer(self, part, command, number, payload):
         if (part, command) == (BASE, LIST):
@@ -179,6 +198,8 @@ class Connection:
             return search(payload)
         if part == MODULES["svc-user"]:
             return {"client_info": user(self.aid)}
+        if part == MODULES["igc"] and number in chat.COMMANDS and self.aid in sessions:
+            return chat.Chat(sys.modules[__name__], self.aid).answer(number, payload)
         if part == MODULES["igc"] and mail.meant(number, payload) and self.aid in sessions:
             return sessions[self.aid].mail.answer(payload)
         if part == MODULES["mesh"]:

@@ -38,18 +38,19 @@ class Store:
         self.path, self.data = None, {}
 
     def get(self, name):
-        """One of the tables. The file is read when it is first needed: only then is it certain where the characters are."""
+        """One of the tables. The file is read when it is first needed: only then is it certain where the characters are. If that fails
+        (OSError), nothing counts as read: otherwise the next save would write over what is there."""
         if self.path != path():
-            self.path, self.data = path(), {}
+            found, where = {}, path()
             try:
-                with open(self.path, encoding="utf-8") as f:
-                    found = json.load(f)
-                self.data = {key: value for key, value in found.items() if isinstance(value, dict)}
+                with open(where, encoding="utf-8") as f:
+                    found = {key: value for key, value in json.load(f).items() if isinstance(value, dict)}
             except FileNotFoundError:
                 pass
             except (ValueError, AttributeError) as error:
-                os.replace(self.path, self.path + ".broken")  # kept, instead of being written over
-                gate.LOGF(f"friends: {self.path} cannot be read and is now .broken: {error!r}")
+                os.replace(where, where + ".broken")  # kept, instead of being written over
+                gate.LOGF(f"friends: {where} cannot be read and is now .broken: {error!r}")
+            self.path, self.data = where, found
         return self.data.setdefault(name, {})
 
     def save(self):

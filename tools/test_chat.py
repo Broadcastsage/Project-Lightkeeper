@@ -1,0 +1,130 @@
+"""The chat (server/chat.py) without the game: python -I tools/test_chat.py [folder with the tables]"""
+import asyncio
+import os
+import sys
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
+from simfight import done
+from simsocial import IGC, SAF, Player, character, same
+
+import chat
+import friends
+import social
+
+
+async def main():
+    for aid, name in ("1", "Ana"), ("2", "Bo"), ("3", "Cy"):
+        character(aid, name)
+    server = await asyncio.start_server(social.serve, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    a, b, c = [await Player(aid).enter(port) for aid in "123"]
+
+    async def say(who, channel, text, **more):
+        return await who.ask(IGC, chat.SAY, {"aid": who.aid, "channelId": channel, "message": text, "messageType": 1, "at_all": False, **more})
+
+    async def info(who, channel, **more):
+        return await who.ask(IGC, chat.INFO, {"aid": who.aid, "channelId": channel, "beforeTime": 0, "limit": 200, **more})
+
+    async def texts(who, channel, **more):
+        return [one["message"] for one in (await info(who, channel, **more))["messages"]]
+
+    async def heard(who):
+        return [(said["message"]["poster"], said["message"]["message"]) for command, said in await who.told() if command == chat.SAID]
+
+    async def unread(who):
+        same("no channels in the answer itself", {*await who.ask(IGC, chat.UNREAD, {"ts": 0})}, {"fetchId", "ts"})
+        (command, said), = await who.told()
+        same("the news", (command, said["isLast"]), (chat.NEWS, True))
+        return [one["channelId"] for one in said["infos"]]
+
+    # a whisper
+    wish = {"targets": ["2"], "p2p": True, "channelName": "P2P", "extra": {}}
+    made = (await a.ask(IGC, chat.ENSURE, wish))["channelInfo"]
+    whisper = made["channelId"]
+    same("its id begins as the client wants it", whisper[0], "P")
+    same("the same for both", (await b.ask(IGC, chat.ENSURE, {**wish, "targets": ["1"]}))["channelInfo"]["channelId"], whisper)
+    for targets in [], ["1"], ["99"], ["2", "3"]:
+        same(f"no whisper with {targets}", await a.ask(IGC, chat.ENSURE, {**wish, "targets": targets}), friends.GONE)
+    extra = '{"ex": "abc"}'
+    sent = await say(a, whisper, "hello", extra=extra)
+    got = [said["message"] for _, said in await b.told()]
+    same("it arrives", [(one["messageId"], one["message"], one["poster"], one["channelId"], one["extra"]) for one in got],
+         [(sent["messageId"], "hello", "1", whisper, extra)])
+    same("the sender gets it too, for his client", await heard(a), [("1", "hello")])
+    same("nobody else does", await heard(c), [])
+    same("in milliseconds", got[0]["ts"] > 1e12, True)
+    same("unread", (await unread(b), await unread(a), await unread(c)), ([whisper], [], []))
+    await b.ask(IGC, chat.READ, {"aid": "2", "channelId": whisper, "ts": got[0]["ts"]})
+    same("read", await unread(b), [])
+    for text in "one", "two", "three":
+        await say(b, whisper, text)
+    found = (await info(a, whisper))["messages"]
+    same("history", [one["message"] for one in found], ["hello", "one", "two", "three"])
+    same("no two at once", len({one["ts"] for one in found}), 4)
+    same("before", await texts(a, whisper, beforeTime=found[2]["ts"]), ["hello", "one"])
+    same("after", await texts(a, whisper, afterTime=found[2]["ts"]), ["three"])
+    same("the last ones", await texts(a, whisper, limit=2), ["two", "three"])
+    chat.table()[whisper]["messages"][0]["ts"] -= 7200000
+    same("of the last hour", await texts(a, whisper, limitTime=3600000), ["one", "two", "three"])
+
+    # somebody who is not in it
+    for name in whisper, "Pgone", "", None:
+        same(f"not his: {name}", [await say(c, name, "x"), await info(c, name), await c.ask(IGC, chat.READ, {"channelId": name, "ts": 1}),
+                                  await c.ask(IGC, chat.LEAVE, {"channelId": name}),
+                                  await c.ask(IGC, chat.ENSURE, {"channelId": name or "P", "targets": ["3"]})], [chat.NOT_IN] * 5)
+    same("a message to nowhere goes nowhere", await say(a, "Pgone", "secret"), chat.NOT_IN)
+    await a.ask(IGC, chat.ENSURE, {"channelId": whisper, "targets": ["3"]})
+    same("nobody is added to a whisper", [*chat.table()[whisper]["members"]], ["1", "2"])
+    await a.ask(IGC, chat.LEAVE, {"aid": "1", "channelId": whisper})
+    same("a whisper cannot be left", [*chat.table()[whisper]["members"]], ["1", "2"])
+    same("nothing has been heard", [[text for _, text in await heard(who)] for who in (b, c)], [["one", "two", "three"], []])
+    await a.told()
+    same("too long", await say(a, whisper, "x" * (chat.LONG + 1)), chat.NOT_IN)
+
+    # a group
+    group = (await a.ask(IGC, chat.ENSURE, {"targets": ["2"], "p2p": False, "channelName": "Raid", "extra": {"k": "v"}}))["channelInfo"]
+    name = group["channelId"]
+    same("a group", (name[0], group["channelName"], group["isOwner"], group["extra"]), ("U", "Raid", True, {"k": "v"}))
+    (command, said), = await b.told()
+    same("he is told", (command, said["aid"], said["channelSummary"]["channelId"], said["channelSummary"]["type"], [*said["channelSummary"]["members"]]),
+         (chat.CHANGED, "2", name, 3, ["1", "2"]))
+    same("lists", [[one["channelId"] for one in (await who.ask(IGC, chat.CHANNELS, {"cursor": 0, "limit": 20, "aid": who.aid, "type": 3,
+                    "no_get_all_type": True}))["channelInfo"]] for who in (a, b, c)], [[name], [name], []])
+    found = await a.ask(IGC, chat.CHANNELS, {"cursor": 0, "limit": 1, "aid": "1"})
+    same("lists in parts", (found["count"], len(found["channelInfo"]), found["nextCursor"]), (2, 1, 1))
+    await say(a, name, "before")
+    joined = await c.ask(IGC, chat.ENSURE, {"channelId": name, "targets": ["3"]})  # with the id from an invitation
+    same("he comes in", joined["channelInfo"]["uids"], ["1", "2", "3"])
+    await say(c, name, "hi")
+    same("all hear it", [(await heard(who))[-1] for who in (a, b, c)], [("3", "hi")] * 3)
+    await a.ask(IGC, chat.LEAVE, {"aid": "1", "channelId": name})
+    same("he has left", (await say(a, name, "x"), (await info(b, name))["channelInfo"]["ownerAid"]), (chat.NOT_IN, "2"))
+    for who in b, c:
+        await who.ask(IGC, chat.LEAVE, {"aid": who.aid, "channelId": name})
+    same("an empty group is gone", name in chat.table(), False)
+
+    # blocked
+    for who in a, b, c:
+        await who.told()
+    await b.ask(SAF, friends.BLOCK, {"target": "1"})
+    same("he is not told that he is blocked", (await say(a, whisper, "are you there"))["done"], True)
+    same("only he sees it", (await heard(a), await heard(b)), ([("1", "are you there")], []))
+    same("nor later", "are you there" in await texts(b, whisper), False)
+    group = (await a.ask(IGC, chat.ENSURE, {"targets": ["2", "3"], "p2p": False, "channelName": "x"}))["channelInfo"]
+    same("nor in a new group", group["uids"], ["1", "3"])
+
+    # after a restart
+    friends.STORE.path = None
+    same("still there", await texts(b, whisper), ["hello", "one", "two", "three"])
+    chat.KEPT = 3
+    await say(b, whisper, "four")
+    same("the oldest ones go", await texts(b, whisper), ["two", "three", "four"])
+
+    same("mail is still mail", (await a.ask(IGC, 323, {"before_time": 0, "limit": 50, "excludeStates": ["deleted"]}))["data"], [])
+    for who in a, b, c:
+        await who.leave()
+    server.close()
+
+
+asyncio.run(main())
+done()

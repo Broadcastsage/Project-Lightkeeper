@@ -46,7 +46,7 @@ in the header of the first one `metaData: {"first-push-packet": "1"}`.
 
 Online is who has a connection to this service. A connection belongs to the first player that it names, and ends
 when he comes with another one. **Nobody checks that he is that player**: that
-has to come before the server lets in anybody from another computer.
+has to come before the server lets in anybody from another computer. Error 500 is one of ours, when the saved friends cannot be read.
 
 ## Name cards
 
@@ -125,6 +125,31 @@ Pushes: 26 a friend comes or goes, 35 and 38 an invitation, 46 a new friend, 53 
 Ours: only the player who was invited can answer; a blocked player is not told so, his invitation just does not arrive; the limits; an invitation is
 kept for seven days. A player who is not here has the name card that he had when he left.
 
+## Chat
+
+`server/chat.py`, tested by `tools/test_chat.py`; **not tried in the game yet**. Whispers and groups, saved with the friends, the last 200 messages of
+each. Questions and answers are from the scripts (`InGameChatClient`, `ChatComponent`), the numbers from the same notes as those of the friends.
+
+| `cmd` | Question | Answer |
+|---|---|---|
+| 49 | A new channel: `targets`, `p2p`, `channelName`, `extra`. More players for a group: `channelId` or `channelInfo`, `targets` | `channelInfo` |
+| 53 | Channels: `cursor`, `limit`, `type` | `channelInfo` (a list), `count`, `nextCursor` (-1: no more) |
+| 55 | Say: `channelId`, `message`, `messageType`, `extra`, `at_all`, `at_aids` | `done`, `messageId` |
+| 57 | Read up to: `channelId`, `ts` | `channelId` |
+| 61 | Messages: `channelId`, `beforeTime`, `afterTime`, `limitTime`, `limit` | `channelInfo`, `messages`, `summary` |
+| 139 | What is unread: `ts` | `fetchId`, `ts`; the channels come as push 142: `fetchId`, `infos`, `isLast` |
+| 143 | Leave: `channelId` | |
+
+Pushes: 132 a message (`message`; the sender gets his own as well, his client waits for it), 146 a channel (`aid`, `channelChangeType`,
+`channelSummary`, `changeMembers`). Times are in milliseconds.
+
+- The client goes by the first letter of a channel's id: `P` a whisper, `U` a group, `W` a world channel. In a summary, `type` 3 is a group.
+- Error 40032 makes it forget a whisper and ask for a new one: it is the answer about any channel that the player is not in.
+- We only know one `channelChangeType` (1). So a group shows that somebody has come, but not that he has left, until the client asks again.
+- Whoever knows the id of a group can come in: the client sends it in invitations. What a blocked player writes in a whisper, only he sees.
+
+The channels of the world, Haven, the fireteam and the clan are not there: the client gets their ids from the game server. Nor is the voice chat.
+
 ## Rankings
 
 `xyq-rank`, and the second tab of the titles: `docs/rankings.md`.
@@ -138,7 +163,7 @@ kept for seven days. A player who is not here has the name card that he had when
 ## Not there yet
 
 - Commendations, gold medals, matches of the Crucible.
-- The chat (`igc`), the timeline (Updates), the Mentor Handbook. That somebody has blocked the player (`CmdOnUserBlocked`, its number is not known).
+- World, Haven, fireteam and clan channels, voice; the timeline (Updates), the Mentor Handbook. That somebody has blocked the player (`CmdOnUserBlocked`, its number is not known).
 - What `PersonalInterface.SetRoleExpression` chooses for the poses.
 - One or a few impressions that the client has not released make it report an error if somebody owns them. We only saw that by giving a test
   character every single one.
