@@ -73,6 +73,7 @@ ROWS = {
        (1974, *passive(912, "Unknown Trait", "104n6"))],
     "RoleData": [(LIKE, ROLE, {
         "roleId": ROLE, "reliquary": 113, "name": NAME, "sortName": NAME,
+        "fightMontage": None,  # how Tan-2 comes in on the character screen: her beams and her camera, with a stage that is dark at times
         "roleItem": None, "constellationItem": None})],  # these items are Tan-2's; the client also looks for the role of an item
     "ReliquaryData": [(104, 113, {
         "reliquaryID": 113, "weaponID": "relic113", "modelIDList": ["relic113"], "skillPairDict": [],

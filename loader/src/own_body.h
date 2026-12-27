@@ -14,6 +14,8 @@ typedef struct {  // what is bound for the next draw
     VkBuffer vertices[STREAMS], indices;
     VkDeviceSize vertices_at[STREAMS], indices_at;
     VkIndexType type;
+    bool viewed;
+    VkViewport view;
 } bound_now;
 bool own_body_on(void);
 void own_body_device(VkPhysicalDevice pd, VkDevice dev, VkInstance inst, PFN_vkGetInstanceProcAddr gipa, PFN_vkGetDeviceProcAddr gdpa);
@@ -22,3 +24,4 @@ uint32_t own_body_shader(const VkShaderModuleCreateInfo *ci);
 void own_body_pipeline(VkDevice d, const VkGraphicsPipelineCreateInfo *ci, look *l);  // l has the shaders
 bool own_body_draw(const bound_now *b, uint32_t indices, uint32_t instances, uint32_t first, int32_t base, uint32_t first_instance);  // true: the game's own is left out
 bool own_body_preview_effect(const bound_now *b, uint32_t count, bool indexed);
+bool own_body_backdrop(const bound_now *b, uint32_t count);  // the light and the haze behind him on the character screen

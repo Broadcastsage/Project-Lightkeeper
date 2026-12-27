@@ -43,7 +43,7 @@ static bool get(table *t, uint64_t key, void *out, size_t size) {
 // ---- the next function: the loader's own hook (System V) or the driver's ----
 #define FUNCTIONS(X) X(CreateImage) X(CreateBuffer) X(CreateImageView) X(CreateShaderModule) X(CreateGraphicsPipelines) X(CreateRenderPass) \
     X(CreateRenderPass2KHR) X(CreateFramebuffer) X(UpdateDescriptorSets) X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdBeginRenderPass) \
-    X(CmdBindVertexBuffers) X(CmdBindIndexBuffer) X(CmdDraw) X(CmdDrawIndexed) X(CmdEndRenderPass) X(BindBufferMemory) X(BindBufferMemory2) X(BindBufferMemory2KHR) X(MapMemory) X(UnmapMemory) X(QueueSubmit)
+    X(CmdBindVertexBuffers) X(CmdBindIndexBuffer) X(CmdSetViewport) X(CmdDraw) X(CmdDrawIndexed) X(CmdEndRenderPass) X(BindBufferMemory) X(BindBufferMemory2) X(BindBufferMemory2KHR) X(MapMemory) X(UnmapMemory) X(QueueSubmit)
 #define X(n) static struct { void *fn; bool sysv; } next_##n;
 FUNCTIONS(X)
 #undef X
@@ -212,6 +212,19 @@ static SYSV void h_CmdBindIndexBuffer(VkCommandBuffer cb, VkBuffer b, VkDeviceSi
     if (own_body_on()) { actor_buffer(cb); g_actor.indices = b; g_actor.indices_at = at; g_actor.type = type; }
     NEXT(CmdBindIndexBuffer, cb, b, at, type);
 }
+static SYSV void h_CmdSetViewport(VkCommandBuffer cb, uint32_t first, uint32_t n, const VkViewport *v) {
+    if (own_body_on() && first == 0 && n) { actor_buffer(cb); g_actor.view = *v; g_actor.viewed = true; }
+    NEXT(CmdSetViewport, cb, first, n, v);
+}
+// The floor of the character screen is nearer than the feet of a body with a camera of its own. Its draws go to the far end of the depth, which is 0.
+static bool behind(VkCommandBuffer cb, uint32_t n) {
+    if (!own_body_on() || g_actor.cb != cb || !g_actor.viewed || !own_body_backdrop(&g_actor, n)) return false;
+    VkViewport v = g_actor.view;
+    v.minDepth = 0; v.maxDepth = .001f;
+    NEXT(CmdSetViewport, cb, 0, 1, &v);
+    return true;
+}
+static void in_front(VkCommandBuffer cb) { NEXT(CmdSetViewport, cb, 0, 1, &g_actor.view); }
 static SYSV void h_CmdBindPipeline(VkCommandBuffer cb, VkPipelineBindPoint p, VkPipeline pipe) {
     if (active() && p == VK_PIPELINE_BIND_POINT_GRAPHICS) { same_buffer(cb); if (!get(&g_pipes, (uint64_t)pipe, &t.scaler, sizeof t.scaler)) t.scaler = false; }
     if (g_fsr3 && p == VK_PIPELINE_BIND_POINT_COMPUTE) { compute_buffer(cb); g_compute.pipe = pipe; }
@@ -251,11 +264,15 @@ static bool replaced(VkCommandBuffer cb) {  // this draw is the scaler's and FSR
 }
 static SYSV void h_CmdDraw(VkCommandBuffer cb, uint32_t v, uint32_t i, uint32_t fv, uint32_t fi) {
     if (own_body_on() && g_actor.cb == cb && own_body_preview_effect(&g_actor, v, false)) return;
+    const bool far_ = behind(cb, v);
     if (!replaced(cb)) NEXT(CmdDraw, cb, v, i, fv, fi);
+    if (far_) in_front(cb);
 }
 static SYSV void h_CmdDrawIndexed(VkCommandBuffer cb, uint32_t n, uint32_t i, uint32_t f, int32_t o, uint32_t fi) {
     if (own_body_on() && g_actor.cb == cb && own_body_draw(&g_actor, n, i, f, o, fi)) return;
+    const bool far_ = behind(cb, n);
     if (!replaced(cb)) NEXT(CmdDrawIndexed, cb, n, i, f, o, fi);
+    if (far_) in_front(cb);
 }
 static SYSV void h_CmdEndRenderPass(VkCommandBuffer cb) {
     NEXT(CmdEndRenderPass, cb);
@@ -301,7 +318,7 @@ void *vk_follow_hook(const char *name, void *fn, bool sysv) {
     if (!fn || (!g_frame_dump_n && !g_fsr3 && !own_body_on())) return fn;
     if (!g_frame_dump_n && !g_fsr3) {  // only for a body of the player's own: images and passes stay as they are
         static const char *const needed[] = { "vkCreateShaderModule", "vkCreateGraphicsPipelines", "vkUpdateDescriptorSets", "vkCmdBindPipeline", "vkCmdBindDescriptorSets",
-            "vkCmdBindVertexBuffers", "vkCmdBindIndexBuffer", "vkCmdDraw", "vkCmdDrawIndexed", "vkBindBufferMemory", "vkBindBufferMemory2", "vkBindBufferMemory2KHR", "vkMapMemory", "vkUnmapMemory" };
+            "vkCmdBindVertexBuffers", "vkCmdBindIndexBuffer", "vkCmdSetViewport", "vkCmdDraw", "vkCmdDrawIndexed", "vkBindBufferMemory", "vkBindBufferMemory2", "vkBindBufferMemory2KHR", "vkMapMemory", "vkUnmapMemory" };
         bool yes = false;
         for (size_t i = 0; i < sizeof needed / sizeof *needed; i++) yes |= !strcmp(name, needed[i]);
         if (!yes) return fn;

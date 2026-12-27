@@ -448,10 +448,23 @@ static void lamp(float *o, float t) {
     p[4] = t >= 6.68f;
 }
 
+// What the game's stage has behind Tan-2 there, and for Osiris as well: the light on the floor, that of the horizon, and the haze. Her
+// threads, beams and trails have the same shaders, so that it takes the count or the material to know them.
+bool own_body_backdrop(const bound_now *b, uint32_t n) {
+    if (!g_preview_osiris || !b->have_look || g_preview_frame <= 0 || g_frame - g_preview_frame > 1) return false;
+    const uint32_t v = b->l.vertex, f = b->l.fragment;
+    if ((v == 0x4a3adc11 && f == 0xf7fa2d2c && n == 6) || (v == 0x57dc2e3e && f == 0x54c92ac5 && n == 504)) return true;
+    if ((v != 0x95a6416d && v != 0xea88678f) || f != 0x92fc2a6e) return false;
+    const slot_info *s = &b->skin.s[0];
+    const float *m = b->s[1].set && s->buffer && s->range == 100 ? follow_read(s->buffer, s->offset + ((b->skin.dynamic & 1) && b->s[1].n ? b->s[1].dynamic[0] : 0), 100) : NULL;
+    return m && fabsf(m[11] - .2f) < .001f;  // how much of it is seen: 1 for her trails
+}
+
 // The replacement only owns these effects while the Osiris overview body is being drawn.
 bool own_body_preview_effect(const bound_now *b, uint32_t n, bool indexed) {
     if (!g_preview_osiris || !b->have_look || g_preview_frame <= 0 || g_frame - g_preview_frame > 1)
         return false;
+    if (own_body_backdrop(b, n)) return false;
     const look *l = &b->l;
     if (indexed && l->colors == 5) {
         if (l->vertex == SKIN && l->fragment == SKIN_COLOUR && (n == 17982 || n == 4656)) return true;
