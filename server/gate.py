@@ -62,11 +62,13 @@ import friends
 import handbook
 import haven
 import highs
+import hotfix
 import legacy
 import leviathan
 import mail
 import missions
 import nine
+import osiris
 import mpack
 import others
 import mutated
@@ -643,6 +645,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             mission = step == LOGIN_STEP_M1
             # who plays: a new account starts as Wolf (docs/prologue.md). DRGATE_RELIQUARY: somebody else, for experiments
             role = characters.WOLF if mission else avatar.get("role", characters.WOLF)
+            if role == osiris.ROLE and not osiris.on():
+                role = characters.WOLF  # chosen with DRGATE_OSIRIS=1: without it the client does not know him
             if os.environ.get("DRGATE_RELIQUARY"):
                 role = "h" + os.environ["DRGATE_RELIQUARY"]
             # Role_roleID, Role_roleData: without them Ghost -> Characters fails in
@@ -1361,6 +1365,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         # aid is an int (AccountManager.OnServerLogin stores it with SetPropInt); a str fails the
         # client's native argument conversion (ConvertError ... [OnLogin]).
         self.entity_call("OnLogin", "local", "local", 1)
+        if osiris.on():
+            hotfix.send(self, hotfix.rows(osiris.ROWS), self.entity_id)  # before there is a player: he can be Osiris
         DB.offer_character()
         self.entity_call("GameDBAvatarsRet", self.free_characters(), "local")
 
@@ -1641,7 +1647,7 @@ def game_table(name):
             LOGF(f"runtime/tables/{name}.json is missing (tools/gamedata.py makes it)")
         return {}
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        return osiris.add(name, json.load(f))
 
 
 # The newest season that the user's copy has (a copy from before 2026-12-24 ends with 6); see GateSession.avatar_login
