@@ -52,6 +52,7 @@ import duels
 import emanare
 import enchant
 import enemies
+import feats
 import fishing
 import football
 import handbook
@@ -59,6 +60,7 @@ import haven
 import highs
 import legacy
 import leviathan
+import mail
 import missions
 import nine
 import mpack
@@ -81,6 +83,8 @@ import shields
 import sparrow
 import strikes
 import synthesis
+import talents
+import traits
 import trove
 import weaponry
 
@@ -296,7 +300,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
                   enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers,
-                  commissions.Handlers):
+                  mail.Handlers, commissions.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -330,6 +334,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.draws = draws.Draws(self)
         self.quests = quests.Quests(self)
         self.handbook = handbook.Handbook(self)
+        self.mail = mail.Mail(self)
         self.commissions = commissions.Commissions(self)
         self.season = season.Season(self)
         self.battlepass = battlepass.BattlePass(self)
@@ -355,7 +360,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.sparrow = sparrow.Sparrow(self)
         self.platforms = platforms.Platforms(self)
         self.relics = relics.Relics(self)
-        self.artifacts = artifacts.Artifacts(self)
+        self.artifacts, self.feats, self.talents = artifacts.Artifacts(self), feats.Feats(self), talents.Talents(self)
+        self.traits = traits.Traits(self)
         self.weaponry = weaponry.Weaponry(self)
         self.conditions = conditions.Conditions(self)
         self.prologue_init()
@@ -717,6 +723,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.dungeon = (ex_data or {}).get("dungeon")
         self.begin_mission(self.dungeon)
         self.perks.reset()
+        self.feats.reset()
+        self.traits.reset()
         self.enemies.leave()
         self.strikes.leave()
         self.prey.leave()

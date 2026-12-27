@@ -14,7 +14,7 @@ import rewards
 MAIN, FIRST = 1, 1  # UConst.WeaponCatalystConst: the group with the catalyst itself, and its node
 OPEN = 30303  # ConstData.CATALYST_UNLOCK_CONDITION
 PRECISE, BLAST, HIGH, CLOSE = "precise", "blast", "high", "close"
-# Nodes that only make some hits of the weapon stronger, by the first number in their text: what has to be so. The others are not there yet
+# Nodes that only make some hits of the weapon stronger, by the first number in their text: what has to be so. perks.py has more
 STRONGER = {"ctaw05s01_01": {PRECISE}, "ctaw09s02_01": {PRECISE}, "ctaw10s01": {HIGH}, "ctaw10s02_02": {PRECISE, HIGH}, "ctaw03s01_02": {BLAST},
             "ctaw15s03_02": {BLAST}, "ctaw07s01_01": {CLOSE}}
 
@@ -78,10 +78,14 @@ class Catalysts:
         """What they add to the Power of a weapon (CharacterWeaponTools.GetCatalystPower)."""
         return sum(group(number).get(str(place), {}).get("score", 0) for number, place in self.unlocked(weapon))
 
+    def perks(self, weapon):
+        """Those of the nodes that he has. What they do is here (STRONGER) or in perks.py."""
+        known = catalyst(weapon)  # of another version of the game it can have fewer than he has unlocked
+        return [perk for number, last in self.state.get(weapon, {}).items() for perk in (known.get(f"perks{number}") or [])[:last]]
+
     def extra(self, weapon, *facts):
         """How much more a hit hurts. facts: PRECISE and so on, what is so for this hit."""
-        names = [catalyst(weapon)[f"perks{number}"][place - 1] for number, place in self.unlocked(weapon)]
-        return sum(perks.numbers(name).get("num_0", 0.0) for name in names if name in STRONGER and STRONGER[name] <= {*facts})
+        return sum(perks.numbers(name).get("num_0", 0.0) for name in self.perks(weapon) if name in STRONGER and STRONGER[name] <= {*facts})
 
 
 class Handlers:

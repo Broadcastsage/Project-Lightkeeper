@@ -207,5 +207,8 @@ all the same.
 - What is special about the Ogre. The Walker has no legs to shoot at.
 - Three of the events for a whole match: Proliferating Echoes and Close Range Support are about other players, and for Lockdown nothing says which
   half of the map is closed. That there is less heavy ammunition elsewhere during the Ammo Emissary.
+- The server now sends the selected deck's passive `TroveCardData.addSkills` records during ordinary matches.
+  It removes them on exit or deck changes and leaves weapon slots alone. The client effects still need verification,
+  including whether they stack with the existing server effects.
 - The cards Adapter, Boogieman, Group Work and half of Academic Pirate: abilities that charge faster, running faster, coming back sooner. Weekly challenges that
   want friends or other players are left out.

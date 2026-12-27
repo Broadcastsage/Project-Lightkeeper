@@ -18,9 +18,19 @@ def control(gameplay):
     return combat.table("ActivityTierData").get(str(kind), {}).get("highRewardId")
 
 
+def members(rule):
+    """Fixed and rotating activities, as used by Commander and strikes."""
+    return rule.get("gamePlayList") or rule.get("gamePlayListRotate") or ()
+
+
 def playlist(gameplay):
     """The activity that stands for any one of some, this one among them."""
-    return next((name for name, rule in combat.table("ActivityRuleData").items() if int(gameplay) in (rule.get("gamePlayList") or ())), str(gameplay))
+    rules = combat.table("ActivityRuleData")
+    for field in ("gamePlayList", "gamePlayListRotate"):
+        for name, rule in rules.items():
+            if int(gameplay) in (rule.get(field) or ()):
+                return name
+    return str(gameplay)
 
 
 class Highs:
@@ -49,29 +59,40 @@ class Highs:
         ways = combat.table("GameplayRewardData").get(str(gameplay), {}).get("Normal", {})
         if "first_replace" in ways and not self.session.avatar.get("finished", {}).get(str(gameplay)):
             return ways["first_replace"], False
-        if 0 < ways.get("weekly", {}).get("count", 0) <= self.left(control(gameplay)):
-            return ways["weekly"], True
         wish = self.session.avatar.get("wishes", {}).get(playlist(gameplay), "choose1")
-        if 0 < ways.get("week_" + wish, {}).get("count", 0) <= self.left(control(gameplay)):
-            return ways["week_" + wish], True
+        better = self.better(gameplay, ways, wish)
+        if better:
+            return better, True
         return ways.get(wish) or ways.get("default", {}), False
+
+    def better(self, gameplay, ways, wish):
+        """The shared limited reward, independent of first clears and ordinary rewards."""
+        left = self.left(control(gameplay))
+        for key in ("weekly", "week_" + wish):
+            if 0 < ways.get(key, {}).get("count", 0) <= left:
+                return ways[key]
 
     def wish(self, gameplay, wish):
         """What he wants from Morgran's Prey: choose1 to choose3. Without a wish the client does not let him in. gameplay: a playlist."""
-        if any(wish in combat.table("GameplayRewardData").get(str(one), {}).get("Normal", {}) for one in
-               combat.table("ActivityRuleData").get(str(gameplay), {}).get("gamePlayList") or ()):
+        rule = combat.table("ActivityRuleData").get(str(gameplay), {})
+        if wish in ("choose1", "choose2", "choose3") and any(
+                wish in combat.table("GameplayRewardData").get(str(one), {}).get("Normal", {}) for one in members(rule)):
             self.session.avatar.setdefault("wishes", {})[str(gameplay)] = wish
             gate.DB.save()
             self.session.set_attr(self.session.avatar_id, ["Gameplay_mutatorWish", int(gameplay)], wish)
 
-    def take(self, gameplay):
-        """He has got a better one."""
+    def spend(self, gameplay, count):
+        """Update the allowance in memory so a payout can save both changes together."""
         number = control(gameplay)
-        count = self.way(gameplay)[0]["count"]
         when = PERIODS[combat.table("GameRewardControlData")[str(number)]["period"]]()
         highs = self.session.avatar.setdefault("highs", {})
         had, before = highs.get(str(number), (0, 0))
         highs[str(number)] = [had * (before == when) + count, when]
+        return number
+
+    def take(self, gameplay):
+        """He has got a better one."""
+        number = self.spend(gameplay, self.way(gameplay)[0]["count"])
         gate.DB.save()
         self.tell()
         self.session.log(f"better reward of {gameplay}: {self.left(number)} left")

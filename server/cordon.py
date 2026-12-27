@@ -230,6 +230,9 @@ class Cordon:
         self.session.log(f"operation cordon: tower {tower}, stage {level}, score {score}: {grade}")
         first, before = level > it["passed"], it["open"]
         if grade != "C":
+            best = it.setdefault("best", {})
+            if str(level) not in best or score > best[str(level)]["score"]:
+                best[str(level)] = {"score": score, "role": role}
             it["passed"], it["open"] = max(it["passed"], level), max(it["open"], min(last(tower), level + 1 + far.get("normal", 0)))
             it["roles"][role] = max(it["roles"].get(role, 0), level)
             if far.get("starRecord"):

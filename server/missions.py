@@ -17,6 +17,7 @@ import re
 import statistics
 
 import combat
+import seen
 
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
 FIGHT, GO = "TID_ReusableTerms_a4", "TID_ReusableTerms_wn"  # "Defeat the combatants.", "Go to the indicated location.", in every language
@@ -54,6 +55,7 @@ WAY, RIDDEN = "MonsterAIPath", re.compile("玩家路径|路径-玩家")  # entit
 GATE = "VexGate"  # and the gates of the Vex. The client throws him by itself, but asks the server to take him through a gate
 THROWS = PAD, "CabalManCannonPad"
 MOVING = "MovingPlatformEntity", "DynamicPlatformEntity"
+WRITTEN = {}  # dungeon -> story(): those that somebody has recorded, such as ikora.py
 RIDE, SWING, STAY = "ride", "swing", "stay"  # what a platform does: it carries him, it goes to and fro, or it only has to be there
 RAIL = re.compile("轨道")
 LIFT, HOPS, SCENERY = re.compile("电梯"), re.compile("跳跳乐|循环"), re.compile("表演|怪物|定位用|掉落|封门|Boss$")
@@ -510,14 +512,18 @@ def cast(dungeon, things, groups, alone, names):
     the order in which the player meets them."""
     known = combat.table("BasePrefab/MonsterPrefab")
     kinds = collections.Counter({kind: number_ for kind, number_ in listed(dungeon).items() if kind in known and not EXTRAS.search(kind)})
-    who = {}
+    unknown = not kinds
+    who = {key: crew for key in groups if (crew := seen.crew(key))}  # those that somebody has recorded
+    kinds = collections.Counter({kind: number_ for kind, number_ in (kinds - collections.Counter(itertools.chain(*who.values()))).items()})
+    groups = [key for key in groups if key not in who]
     for key in reversed(alone):  # of somebody who is there only once, but stands in several places, the last one counts
         kind = things[key]["PrefabID"]
-        if kinds[kind] > 0 or not kinds:
+        if kinds[kind] > 0 or unknown:
             who[key] = [kind]
             kinds[kind] -= 1
     left = {kind: number_ for kind, number_ in kinds.items() if number_ > 0}
-    who.update(spread({kind: number_ for kind, number_ in left.items() if not is_boss([kind])}, {key: names[key] for key in groups}))
+    if groups:
+        who.update(spread({kind: number_ for kind, number_ in left.items() if not is_boss([kind])}, {key: names[key] for key in groups}))
     # Bosses without a place of their own wait in the last groups, one in each. The one with the shortest name is the real one, the others are
     # his earlier forms ("..._Boss_Init"), or "stage1" and "stage2"
     there = {kind for people in who.values() for kind in people}
@@ -577,6 +583,8 @@ def ending(fights, who, placed, chests):
 @functools.lru_cache(None)
 def plan(dungeon):
     """The story of a mission, as prologue.Prologue runs it, or [] if it is none or we have no level script of it."""
+    if dungeon in WRITTEN:
+        return WRITTEN[dungeon]()
     things, data = script(dungeon) if dungeon in dungeons() else {}, combat.table("DungeonData").get(str(dungeon), {})
     space = combat.table("SpaceData").get(str(data.get("spaceno")), {})  # enableCallVehicle: there he can call his Sparrow
     where = space.get("location")

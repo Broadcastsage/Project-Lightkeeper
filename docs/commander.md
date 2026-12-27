@@ -29,8 +29,14 @@ whole list is replaced.
 
 The keys are in the Seasonal Shop (`VendorItem` `10000` to `10002`).
 
+At collection, the server checks the final activity's shared allowance (see [strikes](strikes.md)).
+An eligible `weekly` or `week_<wish>` row replaces the ordinary reward. Each team spends the row's
+`count` before the next team is paid. Each payout saves the updated allowance with the loot, leaving teams still waiting for payment in the save.
+Power scales the loot only. Deployments skip first-clear rewards.
+Sharing the allowance with played activities and checking it at collection are assumptions pending client verification.
+
 ## Not there yet
 
-- What he has wished for (strikes, Gauntlet: Blitz; Morgran's Prey has it), and the better reward that some have once a week.
+- Verify how strikes and Gauntlet: Blitz send wishes. Fixed and rotating playlists now accept the existing Morgran's Prey choices when their reward rows exist. An explicit choice takes precedence over the ordinary default.
 - The Season Rank, which makes the operations shorter.
 - `ExchangeDeployKey`, which the client has but does not use on this page.

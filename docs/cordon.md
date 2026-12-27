@@ -39,6 +39,16 @@ The client knows what a whole run is worth: `PreTotalScore` x the share of the d
 least 1). With the preset S that is exactly the score for an S. When the time is over (`TimePenalty`: from so many seconds on, so much), the
 score falls.
 
+## Personal bests
+
+Each tower saves its best passing score and the character who earned it under `best`, keyed by stage number as text.
+A tie keeps the earlier clear. Records follow the existing two-week cycle reset. Older saves start recording on the
+next clear because past scores cannot be inferred from grades. These are server records only. The ranking request
+and display still need verification.
+
+The normal `tools/gamedata.py` collection requests `RankData`, `RankTypeData` and `RankTitleData` for checking
+ranking categories and titles against the installed version. Saving a score works even when these tables are absent.
+
 ## What is ours, and not there yet
 
 - How the score grows: with each enemy, all worth the same. The penalty is taken each second.

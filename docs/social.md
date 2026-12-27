@@ -67,6 +67,26 @@ What a new character has (the emblem Wolfborn, two impressions, the default them
 Name (`Name.Rename`) and intro (`PersonalInterface.SetSignature`) can be changed on the same page: the first new name is free, any other costs a Rename
 Card; the intro five times a month, as the client says.
 
+## Mail
+
+`server/mail.py`, tested by `tools/test_mail.py`; **not tried in the game yet**. The letters come from a file that you write yourself, `runtime/mail.json`:
+
+```json
+[{"id": "hello", "title": "Hello", "text": "Welcome back", "from": "Lightkeeper", "items": {"2500023": 100}}]
+```
+
+Every character gets each letter once; an `id` that is new is a new letter. `items` are the numbers of `ItemData`. Without the file there is no mail.
+
+- Part `igc`, `cmd` 323, asks for the list (`before_time`, `limit`, `excludeStates`) → `{"count", "has_more", "nextCursor", "data": [letter]}`. Further
+  questions: how many there are (→ `total`), those of a time (`beg_ts`, `end_ts`), certain ones (`mailIds`), and what the player has done with some
+  (`mails`: a letter and its new `states`, such as `read`). We only know the number of the first, so the server goes by what a question holds.
+- A letter (`MailInfo`): `mailId`, `uniqueId`, `title`, `content`, `type` (0: normal), `states`, `extra` (JSON as text), and `send_at` and `valid_time` in
+  milliseconds. The client hides it when `send_at + valid_time` is over.
+- What is in it is asked for on the game server: `Mail.GetSingleMailReward`, `Mail.GetAllMailReward` → `Mail.GetMailRewardResult` with the letters.
+
+How a letter shows its items before they are taken is not known: that part of the client was not in memory when its scripts were read. So say it in the
+text. If the button for taking them does not appear either, the items cannot be had yet.
+
 ## What is ours
 
 - The numbers of the parts, the address, and that the token is not signed.
@@ -76,7 +96,7 @@ Card; the intro five times a month, as the client says.
 ## Not there yet
 
 - Triumphs and Seals (0 on the page), commendations, gold medals, matches of the Crucible.
-- Rankings (`xyq-rank`), mail (`igc`, `cmd` 323 asks for the list), friends (`saf`), the timeline (Updates), the Mentor Handbook.
+- Rankings (`xyq-rank`), friends (`saf`), the timeline (Updates), the Mentor Handbook.
 - Rank titles (the second tab of the titles), and what `PersonalInterface.SetRoleExpression` chooses for the poses.
 - One or a few impressions that the client has not released make it report an error if somebody owns them. We only saw that by giving a test
   character every single one.

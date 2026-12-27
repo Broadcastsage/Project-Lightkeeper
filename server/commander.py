@@ -20,7 +20,7 @@ def operation(gameplay):
 def done(session, gameplay):
     """Whether he has cleared the activity himself, one of a group is enough (GameplayUtil.IsGampelayHadFinished)."""
     rules = combat.table("ActivityRuleData").get(str(gameplay), {})
-    some = rules.get("gamePlayList") or rules.get("gamePlayListRotate") or [gameplay]
+    some = highs.members(rules) or [gameplay]
     return any(session.avatar.get("finished", {}).get(str(one)) for one in some)
 
 
@@ -98,15 +98,25 @@ class Commander:
     def finish(self, *numbers):
         """He takes what these teams have brought."""
         state, now = self.state(), time.time()
-        back = [number for number in numbers if 0 <= number < len(state["teams"]) and state["teams"][number]["end"] <= now]
-        for team in [state["teams"].pop(number) for number in sorted(back, reverse=True)]:
+        back = {number for number in numbers if 0 <= number < len(state["teams"]) and state["teams"][number]["end"] <= now}
+        for number in sorted(back, reverse=True):
+            team = state["teams"][number]
             final = operation(team["gameplay"])["finalGameplayID"]
             ways = combat.table("GameplayRewardData").get(str(final), {}).get("Normal", {})
-            way = ways.get("default") or ways.get(self.session.avatar.get("wishes", {}).get(highs.playlist(final), "choose1")) or {}
+            wishes = self.session.avatar.get("wishes", {})
+            wish = wishes.get(str(team["gameplay"])) or wishes.get(highs.playlist(final))
+            better = self.session.highs.better(final, ways, wish or "choose1")
+            way = better or ways.get(wish) or ways.get("default") or ways.get("choose1") or {}
             # what an activity costs is worth the same, no matter how strong they are
             energy = rewards.ENERGY + str(rewards.cost(final))
             more = rewards.roll(energy, self.session.rewards.rank)
+            # give() saves the avatar. Keep unpaid teams and save this team's allowance with its loot.
+            state["teams"].pop(number)
+            if better:
+                self.session.highs.spend(final, better["count"])
             self.session.rewards.give(way.get("rewardID"), times=team["share"], **{energy: more})
+            if better:
+                self.session.highs.tell()
         self.tell(gone=back)
 
     def end(self, number):
