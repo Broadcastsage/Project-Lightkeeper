@@ -11,7 +11,7 @@
 #
 # It says at the end what is still missing. The files are the game's own data: they stay in runtime/ and are never
 # committed.
-import csv, glob, os, subprocess, sys
+import csv, glob, json, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUNTIME = os.path.join(HERE, '..', 'runtime')
@@ -34,6 +34,8 @@ TABLES = {  # what the emulator has them for
     'bounties': 'BountyTypeData BountyTaskData BountyCondStringData BountyWeekRewardData BountySeasonRewardData',
     'the season': 'SeasonData SeasonQuestDataS4 SeasonQuestRewardDataS4 SeasonPhaseDataS4 SeasonLevelDataS4 SeasonCasualGamepalyData '
                   'SeasonCasualRewardData BattlePassSeasonData BattlePassRewardData BattlePassTaskData',
+    'exploration': 'ExplorationEntryData ExplorationEntryTypeData BubbleExplorationData Ets2Data/DestTreasureBoxData Ets2Data/DestViewPointData '
+                   'Ets2Data/DestGamePlayData Ets2Data/DestInteractExplorationData',
     'Iron Commander': 'DeployActionData',
     'Operation Cordon': 'ScheduleMultipleData RealmStrikePeriodData RealmStrikeLevelData RealmStrikeDiffcultyData RealmStrikePassUnlockData '
                         'RealmStrikeStarRewardData RealmStrikeAffixGroupData PrestigeModifierData',
@@ -79,6 +81,16 @@ def path(*names): return os.path.normpath(os.path.join(RUNTIME, *names))
 def table(name): return path('tables', name + '.json')
 
 
+def unexplored():
+    """The level scripts of the exploration (server/exploration.py) that are not there yet."""
+    names = set()
+    for name in TABLES['exploration'].split():
+        if name.startswith('Ets2Data/') and os.path.exists(table(name)):
+            with open(table(name), encoding='utf-8') as f:
+                names |= {row.get('etsName') for row in json.load(f).values() if row.get('explorationID')}
+    return sorted(name for name in names if isinstance(name, str) and name.strip() and not os.path.exists(path('levels', name + '.json')))
+
+
 def tool(what, name, *args):
     print(f'{what} ({name}) ...', flush=True)
     return subprocess.run([sys.executable, '-I', os.path.join(HERE, name), *map(str, args)]).returncode == 0
@@ -117,7 +129,10 @@ for what, group in TABLES.items():
     print(f'{what}: ' + (f'still missing: {" ".join(missing)}' if missing else 'complete'))
 levels, skills, quests = (len(glob.glob(path(*p))) for p in (
     ['levels', '*.json'], ['tables', *SKILLS.split('/'), '*.json'], ['tables', 'taskData_*.json']))
+lost = unexplored()
+if lost:
+    print(f'level scripts of the exploration still missing: {len(lost)}, such as {", ".join(lost[:3])}')
 print(f'level scripts: {levels}, skills of the enemies: {skills}, scripts of quests: {quests}')
-if not skills or not os.path.exists(path('tables', *SKILLS.split('/'), WALKER + '.json')) or quests < FEW or not all(os.path.exists(path('levels', name + '.json')) for name in LATER):
+if lost or not skills or not os.path.exists(path('tables', *SKILLS.split('/'), WALKER + '.json')) or quests < FEW or not all(os.path.exists(path('levels', name + '.json')) for name in LATER):
     print('Next: close the game and the emulator. Start the emulator with DRGATE_LEVELS=1 ($env:DRGATE_LEVELS = "1") and the\n'
           'game, stand in Haven until the emulator says that the client has loaded everything, and run this again.')

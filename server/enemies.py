@@ -24,6 +24,7 @@ import time
 
 import bulwark
 import combat
+import exploration
 import gate
 import ground
 import haven
@@ -208,7 +209,7 @@ class Enemies:
                 # those of the quests that say which enemy stands at a certain spot
                 *(script for script, things in combat.table("Ets2Data/PyNeedEtsData").items()
                   if any(thing["entityType"] == "Monster" for thing in things.values())), *missions.scripts(), *nine.scripts(), *prey.scripts(),
-                *legacy.scripts(), *bulwark.scripts(), *leviathan.scripts(), *trove.scripts()]),
+                *legacy.scripts(), *bulwark.scripts(), *leviathan.scripts(), *trove.scripts(), *exploration.scripts()]),
                 *(quests[at:at + 10] for at in range(0, len(quests), 10)), CONVERSATIONS]
 
     def load_level(self, now):
