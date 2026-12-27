@@ -24,8 +24,9 @@ loader sent the mouse as a finger on a touch screen, so the game stayed with its
 - Losing the focus frees the cursor and releases the held buttons. The cursor is caught again with the focus.
   Only a clip that this window made is taken away, and without raw input the cursor is never captured.
 - A mouse can report up to 8000 times a second. Movement that the engine has not read yet is added up in one event, so
-  movement alone cannot fill the queue (512 events) and lose a button release. Other events can still fill it if the
-  engine stops reading.
+  movement alone cannot fill the queue (512 events). The same goes for the movement of the fingers (the mouse without
+  `--mouse`, `--touch-keys`). Other events, such as a key that repeats, can still fill it if the engine stops reading;
+  then repeats and movement are dropped, but never the press or the release of a finger, a button or a key.
 - `--tap` stays a finger.
 
 ## Tests
@@ -47,4 +48,6 @@ loader sent the mouse as a finger on a touch screen, so the game stayed with its
 ```powershell
 clang loader/tests/mouse_test.c -luser32 -lgdi32 -o build/mouse_test.exe
 .\build\mouse_test.exe
+clang loader/tests/input_queue_test.c -luser32 -lgdi32 -o build/input_queue_test.exe
+.\build\input_queue_test.exe
 ```

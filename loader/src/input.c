@@ -12,6 +12,7 @@
 #include <string.h>
 
 #define MAX_PTRS 4
+#define TOUCH 0x1002            // AINPUT_SOURCE_TOUCHSCREEN
 #define MOUSE 0x2002            // AINPUT_SOURCE_MOUSE
 #define MOUSE_RELATIVE 0x20004  // AINPUT_SOURCE_MOUSE_RELATIVE
 typedef struct in_event {
@@ -61,17 +62,23 @@ static void push(in_event *e) {
     // that it cannot fill the queue and push out a button release.
     in_event *t = g_queue.tail;
     if (t && e->type == 2 && t->type == 2 && e->source == t->source && e->action == t->action &&
-        e->button_state == t->button_state &&
-        (e->source == MOUSE_RELATIVE || (e->source == MOUSE && (e->action == 2 || e->action == 7)))) {
+        e->button_state == t->button_state && e->npointers == t->npointers && !memcmp(e->ids, t->ids, sizeof e->ids) &&
+        (e->source == MOUSE_RELATIVE || (e->source == MOUSE && (e->action == 2 || e->action == 7)) ||
+         (e->source == TOUCH && e->action == 2))) {
         bool add = e->source == MOUSE_RELATIVE;
-        t->x[0] = add ? t->x[0] + e->x[0] : e->x[0];
-        t->y[0] = add ? t->y[0] + e->y[0] : e->y[0];
+        for (int k = 0; k < e->npointers; k++) {
+            t->x[k] = add ? t->x[k] + e->x[k] : e->x[k];
+            t->y[k] = add ? t->y[k] + e->y[k] : e->y[k];
+        }
         t->time_ns = e->time_ns;
         ReleaseSRWLockExclusive(&g_queue.lock);
         free(e);
         return;
     }
-    if (g_queue.pending > 512) {  // the engine stopped reading: drop instead of growing forever
+    // The engine stopped reading: drop what comes again and again instead of growing forever. A press and its release
+    // always go in, both or the engine would hold, or let go of, something that is not so.
+    bool again = e->type == 1 ? e->action == 0 && e->repeat > 0 : e->action == 2 || e->action == 7 || e->action == 8;
+    if (g_queue.pending > 512 && again) {
         ReleaseSRWLockExclusive(&g_queue.lock);
         free(e);
         return;
@@ -102,7 +109,7 @@ static void finger(int id, int action, float x, float y) {  // action: 0 down, 1
     in_event *e = calloc(1, sizeof *e);
     if (!e) return;
     e->type = 2;
-    e->source = 0x1002;  // AINPUT_SOURCE_TOUCHSCREEN
+    e->source = TOUCH;
     e->device = 1;
     // a further finger: AMOTION_EVENT_ACTION_POINTER_DOWN 5 or _UP 6, its index in the second byte
     e->action = action != 2 && g_nfingers > 1 ? (action + 5) | i << 8 : action;
