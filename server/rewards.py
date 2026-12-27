@@ -62,7 +62,7 @@ CRYSTAL = "talentItem"  # the class of the Light Crystals; the Talent Tree looks
 # What the player has once: the class of the item, and the property that says since when (as in a recording)
 WARDROBE = {"dressGhost": "Dress_ghostBag", "dressVehicle": "Dress_vehicleBag", "dressRelic": "Dress_reliquarySkinBag",
             "dressHelmet": "Dress_helmetBag", "dressWeapon": "Equip_acquiredWeaponSkins", "teleportEffect": "Dress_teleportEffectBag",
-            "facialExpression": "Emote_emoteBag", "emoteBubble": "Emote_bubbleBag"}
+            "facialExpression": "Emote_emoteBag", "emoteBubble": "Emote_bubbleBag", "emoteBadge": "Emote_badgeBag"}
 ORNAMENT = "dressRole"  # how a character looks: the same, but with more to it (Dress_dressBag)
 # Cards for duels, other pictures for them, and their backs: the property, and the number in clsParam
 DUEL = {"destinyCard": ("DestinyCard_cardData", "cardID"), "destinyCardFace": ("DestinyCard_cardFaceData", "cardFaceID"),

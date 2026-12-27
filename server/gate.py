@@ -86,6 +86,7 @@ import synthesis
 import talents
 import traits
 import trove
+import wardrobe
 import weaponry
 
 LOGF = print  # replaced by drserver.log
@@ -300,7 +301,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
                   enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers,
-                  mail.Handlers, commissions.Handlers):
+                  mail.Handlers, commissions.Handlers, wardrobe.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
@@ -336,6 +337,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.handbook = handbook.Handbook(self)
         self.mail = mail.Mail(self)
         self.commissions = commissions.Commissions(self)
+        self.wardrobe = wardrobe.Wardrobe(self)
         self.season = season.Season(self)
         self.battlepass = battlepass.BattlePass(self)
         self.cordon = cordon.Cordon(self)
@@ -673,7 +675,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 self.characters.ready(props)
                 props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
                              **self.duels.props(), **self.mutated.login(),
-                             **self.artifacts.login(), **self.sparrow.props(props), **self.research.props(), **self.emanare.props(),
+                             **self.artifacts.login(), **self.wardrobe.props(props), **self.sparrow.props(props), **self.research.props(), **self.emanare.props(),
                              **self.enchant.props(), **self.resonance.props(), **self.catalysts.props(), **self.synthesis.props())
                 props.update(self.season.props())  # after all that its quests can ask for
                 props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
@@ -871,6 +873,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.fishing.arrive()
         self.conditions.arrive()
         self.rewards.arrive()
+        self.wardrobe.arrive()
         self.playercard.arrive()
         self.commissions.arrive()
         self.quests.arrive()
@@ -1010,8 +1013,6 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_Backpack__ChangeItemRedDotState(self, eid, item, *rest):
         self.rewards.look(item)
-
-    cs_Dress__ChangeDressRedDotState = cs_Backpack__ChangeItemRedDotState
 
     def cs_Backpack__ChangeEquipLvItemRedDotState(self, eid, item, level, *rest):
         self.rewards.look(item, level)
