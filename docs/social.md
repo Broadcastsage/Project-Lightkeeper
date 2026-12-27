@@ -69,7 +69,8 @@ Card; the intro five times a month, as the client says.
 
 ## Mail
 
-`server/mail.py`, tested by `tools/test_mail.py`; **not tried in the game yet**. The letters come from a file that you write yourself, `runtime/mail.json`:
+`server/mail.py`, tested by `tools/test_mail.py`; **not tried in the game yet**. The list, reading and taking are as in a recording of
+the live game (2026-12-27, client 1.3.61482375). The letters come from a file that you write yourself, `runtime/mail.json`:
 
 ```json
 [{"id": "hello", "title": "Hello", "text": "Welcome back", "from": "Lightkeeper", "items": {"2500023": 100}}]
@@ -77,15 +78,18 @@ Card; the intro five times a month, as the client says.
 
 Every character gets each letter once; an `id` that is new is a new letter. `items` are the numbers of `ItemData`. Without the file there is no mail.
 
-- Part `igc`, `cmd` 323, asks for the list (`before_time`, `limit`, `excludeStates`) → `{"count", "has_more", "nextCursor", "data": [letter]}`. Further
-  questions: how many there are (→ `total`), those of a time (`beg_ts`, `end_ts`), certain ones (`mailIds`), and what the player has done with some
-  (`mails`: a letter and its new `states`, such as `read`). We only know the number of the first, so the server goes by what a question holds.
+- Part `igc`, `cmd` 323, asks for the list (`before_time`, `limit`, `excludeStates`) → `{"count", "has_more", "nextCursor", "data": [letter]}`; `nextCursor` is -1
+  when there are no more. `cmd` 329 says what the player has done with some (`mails`: a letter and its new `states`, such as `read`), and gets each
+  whole letter back as `{"mails": [{"mail": letter}]}`, with all its states and not only the new ones. Further
+  questions: how many there are (→ `total`), those of a time (`beg_ts`, `end_ts`), certain ones (`mailIds`). We do not
+  know the numbers of these, so the server goes by what a question holds.
 - A letter (`MailInfo`): `mailId`, `uniqueId`, `title`, `content`, `type` (0: normal), `states`, `extra` (JSON as text), and `send_at` and `valid_time` in
   milliseconds. The client hides it when `send_at + valid_time` is over.
-- What is in it is asked for on the game server: `Mail.GetSingleMailReward`, `Mail.GetAllMailReward` → `Mail.GetMailRewardResult` with the letters.
-
-How a letter shows its items before they are taken is not known: that part of the client was not in memory when its scripts were read. So say it in the
-text. If the button for taking them does not appear either, the items cannot be had yet.
+- What is in it is asked for on the game server: `Mail.GetSingleMailReward`, `Mail.GetAllMailReward` → `Mail.GetMailRewardResult` with the letters,
+  and then `Item.OnReceiveItems` with the source `Mail`. After that the client marks the letter as read once more, and the answer has `rewarded` too.
+- **What is in a letter** is in `extra`: `itemDict` (number of the item as text → how many), and `equipList`, `artifactFragmentList` and `moduleList` for
+  weapons, artifacts and mods (empty in all four letters of the recording, so we do not know what they hold). `mailTemplateID` is the row of `MailTemplateData`
+  whose texts `title` and `content` name (`TID_CA.MailTemplateData.2006.title`); 0 for a letter with texts of its own, as ours are.
 
 ## Rankings
 
