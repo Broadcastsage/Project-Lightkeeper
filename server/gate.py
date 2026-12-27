@@ -796,7 +796,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if prefab is None:
             return None
         x, y, z = npc["position"]
-        yaw = NPC_YAW.get(npc["entityKey"], NPC_YAW.get(npc["prefabID"]))
+        yaw = npc.get("yaw", NPC_YAW.get(npc["entityKey"], NPC_YAW.get(npc["prefabID"])))
         if yaw is None:  # towards the nearest pin
             pins = [p["Position"] for p in places.values() if p.get("transportSpace") == self.spaceno]
             to = min(pins, key=lambda p: math.dist((x, z), (p[0], p[2])), default=(x, y, z + 1))

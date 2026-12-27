@@ -50,7 +50,7 @@ down by hand, from recordings ([prologue.md](prologue.md), [unsheathed.md](unshe
 
 So the places, the enemies, their numbers and the films are those of the game. The order is, as far as the names tell it.
 Who stands in which group is ours, and so are the texts of the objectives, which are only general ones. **We have no recording of
-these missions**, except of "Conspiracy" ([quests.md](quests.md)), which has a course of its own. They have been run from start to end by a script
+these missions**, except of those with a course of their own (below). They have been run from start to end by a script
 that jumps from goal to goal and kills the enemies by command: that shows that a mission does not get stuck, not that it feels like the original,
 or that one can walk everywhere.
 A recording is worth more than all of this.
@@ -110,6 +110,44 @@ What each one does is ours (`RIDE`, `SWING`, `STAY`):
 
 ## A course of its own for a mission
 
-A mission that somebody has recorded can get one at any time: a list like `unsheathed.STORY`, and a line in
-`prologue.MISSIONS`, or a function that makes the list, in `missions.WRITTEN` (as in `server/ikora.py`). It is then used instead of the one
-that is worked out.
+A mission that somebody has recorded or filmed gets one: a module with a `story()` that makes the list of steps, and a line in
+`missions.WRITTEN`. It is then used instead of the one that is worked out. `server/courses.py` has what they share: `Script` makes the steps from
+the names in the level script, and the top of the file says what a step can have (lines, conversations, enemies on the way, a boss who flees or
+is protected). `prologue.MISSIONS` has the two that are older.
+
+| Mission | Module | From |
+|---|---|---|
+| Conspiracy (604201) | `ikora.py` | a recording of the traffic ([quests.md](quests.md)) |
+| Surrounded (601301) | `rescue.py` | a video |
+| Revelations (602001) | `revelations.py` | a video |
+| Forgotten Bounty (601401) | `bounty.py` | a video |
+| Trespassers, inside (601801) | `trespassers.py` | a video |
+| Mine Rescue (602601) | `minerescue.py` | a video |
+| Labyrinth (602401) | `labyrinth.py` | a video |
+| Desperado (602701) | `desperado.py` | a video |
+
+**What a video tells, and what it does not.** On the picture are the goals with their words, the moment when one follows the other, what somebody
+says and when, the films, who comes, and the bar of a boss with what happens at which share of it. With the words one finds the real ids, so none
+of the lines and goals is made up:
+
+- *Goals and titles.* A text has a number, the murmur3 (32 bit, seed 0) of its name. The page takes the number as text (`"31334766"`) as well as the
+  name, like the client's own tables do. So one looks for the words among the texts of the client.
+- *Lines.* `Data.DialogFlowData.DialogData` has the names of all lines; those of the campaign are `camp_ch01_M3_01` and so on, by mission. The
+  client loads a line (`Data.DialogFlowData.<name>`) when it is said. It has the speakers, the seconds and the names of the texts.
+- *Places.* The level script has them. `guidePos` of an area (`LandmineByVolume`) is where the mark of the goal was while the player stood in it.
+
+Not on the picture: how many enemies a group has (counted, as far as one sees them, so that the sum fits `DungeonMonstersData`), which group of the
+level script it was (told by its name and place), at which spot exactly a goal was reached, and what the player did not see. The levels and the
+damage are those of our rules. Those who fight at the player's side stand there, but do not fight.
+
+The video is from September 2025, and a few texts have changed since. Then the client's text of today stands there: "Check up on the guerrilla."
+instead of "Check on the wounded guerrilla.".
+
+Still missing in these missions:
+
+- The weapon that Wolf finds on the Ketch, and the electric fences and energy barriers there.
+- The 90 seconds to get out of the factory. The second half of Trespassers (601601), where one shoots from the back of Radegast's Sparrow, still
+  has the course that is worked out.
+- The tank that shoots at the player before the last fight of Mine Rescue.
+- The part of Desperado in which one flies past the guards as Wolf's Ghost.
+- Those who walk ahead of him, and the small films within the game (`cj_...`).

@@ -8,6 +8,7 @@ films are the game's. The order is the game's as far as the names tell it; where
 Who stands in which group is ours, and so is that the player is brought on where we find no way: lifts, gates and machines are missing."""
 import collections
 import functools
+import importlib
 import heapq
 import itertools
 import json
@@ -55,7 +56,9 @@ WAY, RIDDEN = "MonsterAIPath", re.compile("玩家路径|路径-玩家")  # entit
 GATE = "VexGate"  # and the gates of the Vex. The client throws him by itself, but asks the server to take him through a gate
 THROWS = PAD, "CabalManCannonPad"
 MOVING = "MovingPlatformEntity", "DynamicPlatformEntity"
-WRITTEN = {}  # dungeon -> story(): those that somebody has recorded, such as ikora.py
+# Those that somebody has recorded or filmed: the module with the story() of each (courses.py)
+WRITTEN = {604201: "ikora", 601301: "rescue", 602001: "revelations", 601401: "bounty", 601801: "trespassers", 602601: "minerescue",
+           602401: "labyrinth", 602701: "desperado"}
 RIDE, SWING, STAY = "ride", "swing", "stay"  # what a platform does: it carries him, it goes to and fro, or it only has to be there
 RAIL = re.compile("轨道")
 LIFT, HOPS, SCENERY = re.compile("电梯"), re.compile("跳跳乐|循环"), re.compile("表演|怪物|定位用|掉落|封门|Boss$")
@@ -584,7 +587,7 @@ def ending(fights, who, placed, chests):
 def plan(dungeon):
     """The story of a mission, as prologue.Prologue runs it, or [] if it is none or we have no level script of it."""
     if dungeon in WRITTEN:
-        return WRITTEN[dungeon]()
+        return importlib.import_module(WRITTEN[dungeon]).story()
     things, data = script(dungeon) if dungeon in dungeons() else {}, combat.table("DungeonData").get(str(dungeon), {})
     space = combat.table("SpaceData").get(str(data.get("spaceno")), {})  # enableCallVehicle: there he can call his Sparrow
     where = space.get("location")

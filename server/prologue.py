@@ -17,9 +17,9 @@ import time
 
 import abilities
 import combat
+import courses
 import enemies
 import gate  # the module that imports this one: used only when a session runs
-import ikora
 import militia
 import missions
 import nine
@@ -364,6 +364,7 @@ class Prologue:
         self.step = -1
         self.node = None  # id of the objective on screen
         self.zev, self.militia, self.sights = zev.Zev(self), militia.Militia(self), sights.Sights(self)
+        self.acts = courses.Acts(self)
         self.meets = False  # he is there, and waits for Zev
         self.staged = -1  # the step whose `scene` he has seen
         self.taking, self.waits = None, False  # the thing that he is to pick up, and whether he stands there
@@ -470,7 +471,6 @@ class Prologue:
             self.sights.words(step["words"])
         self.set_doors(step.get("doors", {}))
         self.lines = []  # nobody goes on about what is over
-        ikora.show(self, step)
         if "movie" in step:
             self.hush()
         for wait, line in step.get("says", []):
@@ -504,7 +504,8 @@ class Prologue:
             self.later(step["panel"][0], self.step, functools.partial(self.show_panel, step["panel"][1]))
         if "tip" in step:
             self.later(step["tip"][0], self.step, functools.partial(self.show_tip, *step["tip"][1:]))
-        self.later(step.get("timeout", 300 if {"movie", "talk"} & step.keys() else 0), self.step, self.next_step)
+        self.acts.begin(step)
+        self.later(step.get("timeout", 300 if {"movie", "talk", "chat"} & step.keys() else 0), self.step, self.next_step)
 
     def say(self, line=None):
         """Somebody says something, when the others have finished (DialogComponent._OnDialogDictSet)."""
@@ -537,7 +538,7 @@ class Prologue:
     def talking(self):
         """The conversation of this step, if it is one."""
         step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
-        return VOICE + step["talk"] if "talk" in step else None
+        return VOICE + step["talk"] if "talk" in step else step.get("chat")
 
     def pick(self, lines):
         """One of these lines, if this is the mission that has them, and nobody else speaks."""
@@ -1326,7 +1327,7 @@ class Prologue:
                 if hp <= amount:
                     self.season.happened("KillMonster")
                     self.triumphs.killed(enemy, weak)
-        hp = self.monsters[monster] = max(0.0, hp - amount)
+        hp = self.monsters[monster] = self.acts.hurt(monster, max(0.0, hp - amount))
         self.set_props(monster, {"hp": hp})
         info = {KEY_HIT_POS: hit.get(KEY_HIT_POS), KEY_HIT_WEAK: weak, KEY_HIT_RATIO: 1.0, KEY_SOURCE_TYPE: 1,
                 KEY_ELEMENT_TYPE: 0, KEY_IS_KILLED: hp <= 0}
@@ -1387,6 +1388,7 @@ class Prologue:
 
     def beaten(self, monster):
         """An enemy is dead: by the player, or because it has blown itself up. With the last one the fight is over."""
+        self.acts.gone(monster)
         step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
         if "victory" in step and (enemy := self.enemies.find(monster)) and enemy.walker:
             self.play_music(step["victory"])
