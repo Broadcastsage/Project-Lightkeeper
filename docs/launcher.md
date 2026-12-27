@@ -76,8 +76,10 @@ code is new, and the colours are those of `images/banner.webp`: black, blue and 
 
 ### Mods
 
-There is one so far: **Osiris** as a character (`osiris.md`). The switch gives the server `DRGATE_OSIRIS=1`. Without a model he
-looks like Tan-2. **Import** adds one from a `.zip`, and turns him on. Nothing is downloaded: the project has no models and
+There is one so far: **Osiris** as a character (`osiris.md`). He is in the game only while his mod is there and on: then the
+server gets `DRGATE_OSIRIS=1`, and otherwise the launcher takes that variable out of its environment. **Import** adds the mod
+from a `.zip` and turns him on. Without it the page does not list him, the game does not have him among the characters, and a save
+where he was chosen starts with Wolf. Nothing is downloaded: the project has no models and
 must not give any away, so each player makes the zip from files of their own:
 
 ```powershell
@@ -93,7 +95,7 @@ python -I tools\osiris_mod.py runtime\osiris\body.osm runtime\osiris\preview.dat
 A mod is data only. `launcher/src/mods.rs` takes just these three names out of the zip, through a pipe, so a zip can neither
 bring a program nor write elsewhere. It checks the numbers at the start of the files and their exact size, as the loader does,
 in `runtime\mod.new`, and only then replaces what is in `runtime\osiris`. The loader still looks at every vertex when it starts.
-**Remove model** deletes files that came from a zip; files that the player put there by hand get a name that ends in `.old1`,
+**Remove** deletes files that came from a zip; files that the player put there by hand get a name that ends in `.old1`,
 also when a zip replaces them. Both are refused while a game is open.
 
 The page says so if `runtime\opmap.json` is missing (without it the client never hears of him), or if the loader that was built is
@@ -130,7 +132,7 @@ It does not build the loader. After you change or update `loader/`, build it as 
 | anything else | goes to `drloader`: `--fullscreen`, `--width 1920`, `--touch-keys`, ... |
 
 Options for the game (the last two rows) also start it at once, and win over what was chosen in the window. The
-`DRGATE_...` variables of its environment reach the server; `DRGATE_DB` only without the window, which chooses the save.
+`DRGATE_...` variables of its environment reach the server, but not `DRGATE_OSIRIS`, which is on the page **Mods**; `DRGATE_DB` only without the window, which chooses the save.
 
 ## How it works
 

@@ -1224,6 +1224,12 @@ impl<'a> Ui<'a> {
         }
         y += 10.0;
         self.section(c, &mut y, self.tr("CHARACTERS", "PERSONAJES"));
+        if self.model == Model::None {
+            let text = self.tr("None yet. What you import appears here.", "Ninguno todavía. Lo que importes aparece aquí.");
+            c.text(Font::Body, 15.0, LIST.x, y - 4.0, MUTED, text);
+            self.end(c, y + 26.0);
+            return;
+        }
         let on = self.settings.osiris;
         let opcodes = self.mods.has_opcodes();
         let detail = if !opcodes {
@@ -1231,28 +1237,23 @@ impl<'a> Ui<'a> {
                 "The server needs runtime\\opmap.json for him (tools\\opmap.py makes it).",
                 "El servidor necesita runtime\\opmap.json para él (lo hace tools\\opmap.py).",
             )
-        } else if self.model != Model::None && !self.checks.bodies {
+        } else if !self.checks.bodies {
             self.tr(
                 "The loader that was built is older and cannot show his model: run loader\\run.ps1 once.",
                 "El port compilado es antiguo y no puede mostrar su modelo: ejecuta loader\\run.ps1 una vez.",
             )
+        } else if on {
+            self.tr("On: he is one of the characters in the game.", "Activado: es uno de los personajes del juego.")
         } else {
-            match (on, self.model) {
-                (_, Model::None) => self.tr("Without his model he looks like Tan-2.", "Sin su modelo se ve como Tan-2."),
-                (true, _) => self.tr("On, with his own model.", "Activado, con su propio modelo."),
-                (false, _) => self.tr("Off. His model is ready.", "Desactivado. Su modelo está listo."),
-            }
+            self.tr("Off: he is not in the game.", "Desactivado: no aparece en el juego.")
         };
-        let fine = opcodes && (self.model == Model::None || self.checks.bodies);
-        let top = self.row(c, &mut y, fine, on, "Osiris", detail, 320.0);
+        let top = self.row(c, &mut y, opcodes && self.checks.bodies, on, "Osiris", detail, 320.0);
         if self.switch(c, "osiris", right, top + 6.0, on, true) {
             self.settings.osiris = !on;
         }
-        if self.model != Model::None {
-            let label = self.tr("REMOVE MODEL", "QUITAR MODELO");
-            if self.corner_button(c, "remove model", right - 56.0, top, label, !busy).0 && self.closed_game() {
-                self.dialog = Some(Dialog::RemoveMod);
-            }
+        let label = self.tr("REMOVE", "QUITAR");
+        if self.corner_button(c, "remove mod", right - 56.0, top, label, !busy).0 && self.closed_game() {
+            self.dialog = Some(Dialog::RemoveMod);
         }
         y += 8.0;
         for line in [
@@ -1261,8 +1262,8 @@ impl<'a> Ui<'a> {
                 "Elígelo dentro del juego, en Personajes. Cuenta a partir de la próxima vez que juegues.",
             ),
             self.tr(
-                "If you turn him off, a save where he was the chosen one starts with Wolf.",
-                "Si lo desactivas, una partida que lo tenga elegido empieza con Wolf.",
+                "Without the mod, a save where he was the chosen one starts with Wolf.",
+                "Sin el mod, una partida que lo tenga elegido empieza con Wolf.",
             ),
         ] {
             c.text(Font::Body, 14.5, LIST.x, y, MUTED, line);
@@ -1342,7 +1343,7 @@ impl<'a> Ui<'a> {
                 self.tr("RESTORE", "RESTAURAR"),
             ),
             Dialog::RemoveMod => (
-                self.tr("Remove the model?", "¿Quitar el modelo?"),
+                self.tr("Remove this mod?", "¿Quitar este mod?"),
                 "Osiris".into(),
                 if self.model == Model::FromZip {
                     self.tr(
@@ -1397,6 +1398,7 @@ impl<'a> Ui<'a> {
                 Dialog::RemoveMod => {
                     let result = self.mods.remove();
                     self.model = self.mods.model();
+                    self.settings.osiris &= self.model != Model::None;
                     self.report(result)
                 }
                 Dialog::Note(_) => true,
@@ -1638,7 +1640,7 @@ mod tests {
         let mut p = Player::with(&saves, &game, (true, true), &in_use);
         p.click("page Mods");
         p.picture("mods.bmp");
-        assert!(!p.can("remove model") && !p.ui.settings.osiris);
+        assert!(!p.can("remove mod") && !p.can("osiris") && !p.ui.settings.osiris);
         assert_eq!(p.click("import").choose, Some(Part::Mod));
         let import = |p: &mut Player, file: PathBuf| {
             p.ui.chosen(Part::Mod, file);
@@ -1662,10 +1664,12 @@ mod tests {
         assert!(matches!(p.ui.dialog, Some(Dialog::Note(_))));
         running.set(false);
         p.click("no");
-        p.click("remove model");
+        p.click("osiris");
+        p.click("remove mod");
         p.picture("mods-remove.bmp");
         p.click("yes");
         assert!(p.ui.model == Model::None && !dir.join("osiris/body.osm").exists());
+        assert!(!p.ui.settings.osiris && !p.can("osiris"));
     }
 
     #[test]

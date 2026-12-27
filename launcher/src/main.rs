@@ -344,9 +344,13 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     let err = out.try_clone().map_err(|e| e.to_string())?;
     let job = win::Job::new().map_err(|e| format!("No job object: {e}"))?;
     let mut command = Command::new(&python);
-    if settings.osiris {
+    // Osiris is in the game only while his mod is there and on, whatever the environment says
+    let model = paths.game().mods().model();
+    if settings.osiris && model != mods::Model::None {
         command.env("DRGATE_OSIRIS", "1");
-        log.line(&format!("mod: Osiris, model: {:?}", paths.game().mods().model()));
+        log.line(&format!("mod: Osiris, model: {model:?}"));
+    } else {
+        command.env_remove("DRGATE_OSIRIS");
     }
     let mut server = command
         .arg("-I")

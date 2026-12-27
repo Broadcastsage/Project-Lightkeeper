@@ -43,7 +43,7 @@ pub struct Settings {
     pub upscale: String,
     /// A made picture between two of the game. It counts only with a mode of FSR 3.1.
     pub frame_generation: bool,
-    /// Osiris is one of the characters (docs/osiris.md)
+    /// Osiris is one of the characters (docs/osiris.md), if his mod is there
     pub osiris: bool,
     /// "es", "en", or empty for that of Windows
     pub language: String,
