@@ -11,6 +11,7 @@ import time
 
 import abilities
 import artifacts
+import cn_tarik
 import combat
 import weaponry
 
@@ -37,8 +38,14 @@ class Feats:
         self.counted = True  # whether they counted when his health and shield were worked out
         self.reset()
 
+    @staticmethod
+    def now():
+        return time.monotonic()
+
     def reset(self):
         """He comes to another place."""
+        cn_tarik.reset(self)
+        self.passive = {}
         self.place, self.moved = None, NEVER  # where he was, and when he has moved last
         self.until = {}  # skill -> until when it holds
         self.again = {}  # skill -> not before
@@ -161,11 +168,14 @@ class Feats:
                     self.healing.append([now + STEP, now + self.number(skill, "duration"), self.number(skill, "ratio_2")])
 
     def died(self):
+        cn_tarik.reset(self)
         self.until.clear()
         self.healing.clear()
 
     def tick(self, now):
         """Ten times a second."""
+        if self.session.characters.role == cn_tarik.ROLE:
+            cn_tarik.tick(self, now)
         if self.usable != self.counted:
             self.refit()
         position = self.session.position
