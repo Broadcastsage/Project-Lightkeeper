@@ -86,6 +86,7 @@ import strikes
 import synthesis
 import talents
 import traits
+import training
 import triumphs
 import trove
 import wardrobe
@@ -300,6 +301,7 @@ def now_ms():
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers, rankings.Handlers,
+                  training.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
                   enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers,
@@ -349,6 +351,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.nine = nine.Nine(self)
         self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
         self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
+        self.training = training.Training(self)
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
         self.enchant, self.resonance = enchant.Enchant(self), resonance.Resonance(self)
         self.catalysts, self.synthesis = catalysts.Catalysts(self), synthesis.Synthesis(self)
@@ -737,6 +740,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.bulwark.leave()
         self.leviathan.leave()
         self.trove.leave()
+        self.training.leave()
         self.race.leave()
         self.football.leave()
         self.haven.leave()
@@ -873,6 +877,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.race.arrive()
         self.football.arrive()
         self.haven.arrive()
+        self.training.arrive()
         self.fishing.arrive()
         self.conditions.arrive()
         self.rewards.arrive()
@@ -1072,6 +1077,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.strikes.use(eid)
         self.leviathan.use(eid)
         self.trove.use(eid)
+        self.training.use(eid, choice)
         self.nine.use(eid)
         self.football.use(eid)
         self.haven.use(eid)
@@ -1517,7 +1523,7 @@ NPC_CHOICES = {
     "n2060": [(180, "Vendor_ARTIFACT")],  # Saoirse: Artifact Institute
     "n2080": [(77, "RenownReward_JSM"), commissions.CHOICE],  # Mu Ying: Your Reputation (Jiangshi), the daily commissions
     "n2120": [(13, "ActivityPanel_PVE_Strike")],  # Kevarrh: Strike Entrance
-    "n2135": [(114, "Vendor_WEAPON")],  # Bazinet: Decrypt Engrams
+    "n2135": [(114, "Vendor_WEAPON"), (145, "")],  # Bazinet: Decrypt Engrams, and the way to the Training Ground (training.py; ours)
     "n2139": [(50, "ActivityPanel_PVE_DC_Total"), (56, "Vendor_DC")],  # Xur: Enter the Realm of the IX, Paraverse
     "n2146": [(184, "GachaUI"), (155, "FishLevelUI"), (156, "FishSkillUI"),
               (161, "Exchange_FISH")],  # Pandora-7, as in a recording: the draws, Fishing Level, Fishing Ability, Fishing Supplies
@@ -1751,6 +1757,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.bulwark.tick(time.monotonic())
                     s.leviathan.tick(time.monotonic())
                     s.trove.tick(time.monotonic())
+                    s.training.tick(time.monotonic())
                     s.nine.tick(time.monotonic())
                     s.season.tick(time.monotonic())
                     s.race.tick(time.monotonic())

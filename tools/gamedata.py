@@ -76,8 +76,8 @@ QUESTS, FEW = 'Universal.UData.TaskFlowData.*', 50  # a client that has not load
 WALKER = 'MS_Walker_Default_13'  # one of the skills of the boss of the first mission. Who made the files before lacks them
 SCRIPT = 'RedSea_Human_Battle'  # one of the level scripts; livetable.py finds the others next to it
 LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing', 'race_02', 'M3', 'dc_end4', 'Mutator_JSC_lake', 'Legacy_Sewer_mix', \
-    'TowerDefense_solo_map1_1', 'S2_Trove_monster', 'S2_Trove_area_1'
-# of a strike, of Haven, a race, a mission, the Realm of the Nine, Morgran's Prey, Legacy, Bulwark Ops, Shifting Gates. Who made the files before lacks them
+    'TowerDefense_solo_map1_1', 'S2_Trove_monster', 'S2_Trove_area_1', 'TrainingGround'
+# of a strike, of Haven, a race, a mission, the Realm of the Nine, Morgran's Prey, Legacy, Bulwark Ops, Shifting Gates, the Training Ground. Who made the files before lacks them
 
 
 def path(*names): return os.path.normpath(os.path.join(RUNTIME, *names))

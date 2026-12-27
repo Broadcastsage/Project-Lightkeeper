@@ -270,5 +270,5 @@ the void to three altars. At each he defeats those who come, and then holds the 
 - A step can go on in several ways (choices in a conversation). Only the first is followed, and the log says so.
 - Quest 20820 and the seven after it.
 - Calls that come by themselves (`unlockCond` in `CommunicationData`), without a quest.
-- Training ranks and the Training Ground: the Handbook shows "20/0" where the recording has "0/346".
+- Training ranks (the hall itself is there, [training.md](training.md)): the Handbook shows "20/0" where the recording has "0/346".
 - The events of many targets of the later chapters.
