@@ -36,6 +36,13 @@ GUIDES = {
     (20801, 37): ("Ikora_Quest01_OldCity", "蛇夫座2", ["AI路径-蛇夫座-引路4"]),
     (20801, 40): ("Ikora_Quest01_OldCity", "蛇夫座2", ["AI路径-蛇夫座-引路5"]),
     (20801, 23): ("Ikora_Quest01_OldCity", "蛇夫座3", ["AI路径-蛇夫座-引路6"]),
+    (20822, 3): ("Efrideet_Quest01_RSR", "萨拉丁", ["[AI路径]01前往维里迪亚门口"]),
+    (20822, 5): ("Efrideet_Quest01_RSR", "萨拉丁", ["[AI路径]02离开维里迪亚", "[AI路径]03前往翻倒矿车位置"]),
+    (20822, 45): ("Efrideet_Quest01_RSR", "萨拉丁", ["[AI路径]05前往讨论矿工位置"]),
+    (20822, 10): ("Efrideet_Quest01_RSR", "萨拉丁", ["[AI路径]06前往斥候位置"]),
+    (20822, 17): ("Efrideet_Quest01_RSR", "萨拉丁", ["[AI路径]08前往枪位置"]),
+    (20822, 30): ("Efrideet_Quest01_RSR", "萨拉丁_解救斥候会合后", ["[AI路径]09前往巡逻结束对话点"]),
+    (20822, 43): ("Efrideet_Quest01_RSR", "萨拉丁", ["[AI路径]12前往弹射点"]),
 }
 STAYS = 20.0  # seconds that somebody stays who is not known as a character of the quests
 
@@ -101,15 +108,27 @@ class Walk(steps.Step):
             return self.alone()
         name, who = self.person(script, key, points[0])
         who["yaw"] = math.degrees(enemies.direction(points[0], points[1]))
-        self.away(self.quests.character(name) if name else None)
-        eid = self.session.create_character(who, quest=True)
+        self.name, self.who, self.end = name, who, points[-1]
+        eid = self.put()
         if not eid:
             return self.alone()
-        self.session.free.add(eid)
-        if name:
-            self.quests.people[eid] = name
-        self.name, self.walker = name, Walker(self.session, eid, points[0])
+        self.walker = Walker(self.session, eid, points[0])
         self.walker.lead(points)
+
+    def put(self):
+        """He is there, and only once."""
+        import quests
+        if self.name:
+            for eid, key in list(self.quests.people.items()):
+                if quests.person(key) == quests.person(self.name):
+                    self.away(eid)
+            self.away(self.quests.character(self.name))
+        eid = self.session.create_character(self.who, quest=True)
+        if eid:
+            self.session.free.add(eid)
+            if self.name:
+                self.quests.people[eid] = self.name
+        return eid
 
     def alone(self):
         """Nobody goes ahead."""
@@ -148,6 +167,13 @@ class Guide(Walk):
 
     def arrived(self):
         pass
+
+    def leave(self):
+        """If the player is there before him, he stands there as well."""
+        super().leave()
+        if self.walker and self.name and not self.there and math.dist(self.end, self.session.position) < START:
+            self.who["position"] = self.end
+            self.put()
 
 
 steps.KINDS["TaskRadarMonitor"] = Walk

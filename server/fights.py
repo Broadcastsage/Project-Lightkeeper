@@ -12,7 +12,7 @@ WORDS = {  # what the names say -> who that is. The first that fits counts
     "Cabal": [("装甲", "Colossus_HeavySlugThrower"), ("百夫长", "Centurion_BFG"), ("狙|辅助|灵能", "Psion_SniperRifle"), ("角斗士|刀", "Gladiator_Cleaver"), ("炮台", "Scorpius_Default"),
               ("战兽|狗|近战", "WarBeast_Default"), ("盾|方阵", "Phalanx_SlugRifle"), ("火枪", "Incendior_MagmaThrower"),
               ("霰弹|喷子", "Legionary_ShotGun"), ("军团|步枪|防守|主体|填充", "Legionary_SlugRifle"),
-              ("机制|精英|boss", "Centurion_BFG")],  # 201003: a centurion has the key
+              ("机制|精英|boss|头目", "Centurion_BFG")],  # 201003: a centurion has the key
     "Fallen": [("队长", "Captain_Blade"), ("魔眼", "Servitor_Default"), ("自爆", "Shank_Exploder"), ("重型机", "HeavyShank_Turret"), ("线融", "HeavyShank_Turret"), ("飞狙", "Shank_Sniper"),
                ("狙击", "Vandal_WireRifle"), ("飞机", "Shank_Pistol"), ("近战精英|隐身|劫匪", "Marauder_Blade"), ("长枪|长矛", "Wretch_Spear"), ("近战", "Wretch_Spear"),
                ("枪兵|暴徒", "Vandal_Rifle"), ("手枪", "Dreg_Pistol"),
@@ -20,9 +20,9 @@ WORDS = {  # what the names say -> who that is. The first that fits counts
     "Hive": [("虫瘤", "Ogre_Default"), ("boomer", "Knight_Boomer"), ("狙击", "Acolyte_SoulfireRifle"), ("手枪|仆从", "Acolyte_Shredder"), ("女巫", "Wizard_Default"), ("爆炸", "Thrall_Cursed"),
              ("近战|小鬼|小怪", "Thrall_Default")],
     "Vex": [("米诺陶", "Minotaur_SlapRifle"), ("小怪", "Goblin_SlapRifle")]}
-ALONE = "机制|装甲|百夫长|队长|炮台|精英|boss|狙|刀|角斗士|虫瘤|boomer|火枪"  # one of them stands there, or else it is
+ALONE = "头目|机制|装甲|百夫长|队长|炮台|精英|boss|狙|刀|角斗士|虫瘤|boomer|火枪"  # one of them stands there, or else it is
 SOME = 2
-STRONG = "机制|精英|百夫长|队长|装甲|boss|火枪|boomer|虫瘤"
+STRONG = "头目|机制|精英|百夫长|队长|装甲|boss|火枪|boomer|虫瘤"
 NUMBERS = {sign: number for number, sign in enumerate("一二三四五", 1)}
 
 # (quest, idx of the step) -> (level script, race, [what is fought at the same time: "folder/name" of the groups])
@@ -54,6 +54,10 @@ FIGHTS = {
     (20812, 6): ("Estela_Quest01_RSR", "Cabal", ["战斗1.*波1", "战斗1.*波2", "战斗1.*波3"]),
     (20814, 22): ("Estela_Quest02_RSR", "Cabal", ["战斗4刷怪-.*主体", "战斗4.*(波2|boss)"]),
     (20816, 12): ("Estela_Quest03_RSR", "Cabal", ["战斗2.*(走廊|波1)", "战斗2.*波2"]),
+    # the way to the place where he and Saladin shoot, and the two rounds of their contest there: the enemies are about 90 m away
+    (20822, 47): ("Efrideet_Quest01_RSR", "Cabal", ["战斗4刷怪-波2主体", "战斗4刷怪-波2(霰弹|头目)"]),
+    (20822, 37): ("Efrideet_Quest01_RSR", "Cabal", ["战斗3刷怪-波次1", "战斗3刷怪-波次2"]),
+    (20822, 44): ("Efrideet_Quest01_RSR", "Cabal", ["战斗3刷怪-波次3", "战斗3刷怪-波次4"]),
     (20822, 25): ("Efrideet_Quest01_RSR", "Vex", ["战斗2-波次1"]),
     (20822, 22): ("Efrideet_Quest01_RSR", "Vex", ["战斗2-波次2"]),
     (20822, 27): ("Efrideet_Quest01_RSR", "Vex", ["战斗2-波次3"]),

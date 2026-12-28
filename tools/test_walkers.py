@@ -128,6 +128,19 @@ class WalkerTests(unittest.TestCase):
                 what()
             self.assertEqual((len(self.made), step.there, self.over), (there, bool(there), []))
 
+    def test_the_player_is_there_first(self):
+        script = {"w": {**who(), "Edit": {"editName": "3-1_带路卜巴克"}}, "1": {**path(0, 60), "Edit": {"editName": "3-1_男孩带路第一段"}}}
+        quests.characters = lambda: {"JarenQuest01_w": {"prefabID": "NPC_Harrow", "mapDataID": None, "position": [0.0, 0.0, 0.0]}}
+        steps.level = lambda name: script
+        for place, stands in ((58.0, 60.0), (20.0, None)):
+            self.made, self.quests.people = [], {}
+            step = walkers.Guide(self.quests, 20432, "first", {"Type": "TaskTargetPos", "Param": {"idx": 301}})
+            step.begin()
+            self.session.position = (place, 0.0, 0.0)
+            step.leave()
+            self.assertEqual([npc["position"][0] for npc in self.made[1:]], [stands] if stands else [])
+            self.assertEqual(len(self.quests.people), len(self.made) - 1)
+
     def test_the_others(self):
         for key in ("tank", "nobody"):
             step = self.start(key)
