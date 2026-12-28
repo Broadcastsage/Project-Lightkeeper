@@ -74,7 +74,7 @@ class Sparrow:
         """Whether one may call it here, as in the client (UIUtils.CheckDungeonCanCallVehicle). Without the tables we do not know."""
         place = combat.table("SpaceData").get(str(self.session.spaceno))
         dungeon = combat.table("DungeonData").get(str(self.session.dungeon), {}) if self.session.dungeon else {}
-        return place is None or bool(place.get("enableCallVehicle")) and dungeon.get("vehicle") != 1
+        return dungeon.get("vehicle") != 1 and (place is None or bool(place.get("enableCallVehicle")))
 
     def call(self, data):
         """He calls it. As soon as it is there, the client gets on by itself (isFirstBorn)."""
