@@ -272,8 +272,8 @@ class Handlers:
 
     def cs_ChildProtect__ActiviteFunction(self, eid, function=0, on=True, *rest):
         """The chat or the friends, on or off. The client asks for both by itself, once, unless the account is that of a child."""
-        what = OPENS.get(function)
-        if what:
+        what = OPENS.get(function) if isinstance(function, int) else None
+        if what and on in (0, 1):
             self.avatar.setdefault("open", {})[what] = bool(on)
             gate.DB.save()
             self.set_props(self.avatar_id, {f"ChildProtect_initOpen{what}": True, f"ChildProtect_open{what}": bool(on)})

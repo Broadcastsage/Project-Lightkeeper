@@ -1,5 +1,6 @@
 """The chat (server/chat.py) without the game: python -I tools/test_chat.py [folder with the tables]"""
 import asyncio
+import json
 import os
 import sys
 import types
@@ -245,8 +246,14 @@ async def main():
     me.cs_ChildProtect__ActiviteFunction(me.avatar_id, 2, True)
     me.cs_ChildProtect__ActiviteFunction(me.avatar_id, 1, False)
     me.cs_ChildProtect__ActiviteFunction(me.avatar_id, 9, True)
+    for wrong in ("false", None, 2, [1]):
+        me.cs_ChildProtect__ActiviteFunction(me.avatar_id, 1, wrong)
+        me.cs_ChildProtect__ActiviteFunction(me.avatar_id, wrong if wrong != 2 else "2", False)
     same("what he has chosen stays", me.open_props(),
          {"ChildProtect_openChat": False, "ChildProtect_initOpenChat": True, "ChildProtect_openFriend": True, "ChildProtect_initOpenFriend": True})
+
+    before, me.avatar = me.open_props(), json.loads(json.dumps(me.avatar))  # as it is written to the file and read again
+    same("also after a restart", me.open_props(), before)
 
     chat.KEPT = 3
     await say(b, whisper, "four")

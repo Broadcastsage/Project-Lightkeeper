@@ -110,6 +110,12 @@ itself for both to be opened when it comes in: `ChildProtect.ActiviteFunction(fu
 as `ChildProtect_initOpenChat` and `ChildProtect_initOpenFriend` are not set. The button "Enable" sends the same call. We do what it asks for and
 save it with the character. Seen in the game on 2026-12-27: both pages are open.
 
+## Who is online
+
+`onlineState` of the name card is -1 for somebody who is there. Any other number is the time (Unix) when he was last here
+(`SocialContactsUI.GetOnlineCount`, `_SortUserByOnline`, `ComCardUISmall.UpdateOnlineState`). We sent 1, so everybody was offline,
+"Last login: 20815d ago", and could not be invited to a fireteam. The time is saved with the card when he comes and when he goes.
+
 ## Friends
 
 `server/friends.py`, tested by `tools/test_friends.py` with several players over loopback; **not tried in the game yet**. Saved in the folder `social` next to the characters, a file for each save

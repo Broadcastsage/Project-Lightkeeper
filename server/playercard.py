@@ -188,7 +188,7 @@ class PlayerCard:
         session, avatar, state = self.session, self.session.avatar, self.state()
         weapons = {item for item in avatar.get("acquired", []) if "bitSetIndex" in rewards.entry("ItemData", item)}
         return {"id": session.avatar_id.decode(), "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "level": 1,
-                "teamLevel": avatar.get("teamLevel", 1), "seasonLevel": session.season.state()["level"], "onlineState": 1,
+                "teamLevel": avatar.get("teamLevel", 1), "seasonLevel": session.season.state()["level"], "onlineState": -1,
                 "usingRoleID": session.characters.role, "createRoleTime": int(avatar.get("createTime", 0)),
                 "roleNum": len(session.characters.equips), "weaponNum": len(weapons),
                 "exoticWeaponNum": sum(rewards.entry("ItemData", item).get("quality") == EXOTIC for item in weapons),

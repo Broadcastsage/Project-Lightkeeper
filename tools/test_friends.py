@@ -3,6 +3,7 @@ Several players are connected to the social service over loopback, each with que
 import asyncio
 import os
 import sys
+import time
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 from simfight import done, gate, session
@@ -84,7 +85,8 @@ async def main():
     del social.sessions["2"]  # as after a restart of the server
     friends.STORE.path = None
     card = social.card("2", "name,onlineState,teamLevel")
-    same("his card is still there", card, {"name": "Bo", "onlineState": 0, "teamLevel": 60})
+    same("his card says when he was here", 0 <= time.time() - card.pop("onlineState") < 60, True)
+    same("his card is still there", card, {"name": "Bo", "teamLevel": 60})
     same("they are still friends", await a.friends(), ["2"])
     who = session()
     who.avatar, who.avatar_id = gate.DB.data["avatars"]["2"], b"Bo"
@@ -98,7 +100,7 @@ async def main():
         old.writer.write(social.frame(SAF, 1, {"header": {"rpcid": "7", **({"aid": name} if name else {})}, "body": {"cmd": friends.LIST}}))
         same("the old connection is over", await old.ended(), True)
     await b.leave()  # and its end is not that of the new one
-    same("he never went", (await a.told(), social.card("2", "onlineState")), ([], {"onlineState": 1}))
+    same("he never went", (await a.told(), social.card("2", "onlineState")), ([], {"onlineState": -1}))
     b = again
 
     # the end of it
