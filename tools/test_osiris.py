@@ -793,6 +793,19 @@ class OsirisTests(unittest.TestCase):
             self.assertEqual({name: pictures()[osiris.ROLE][name] for name in osiris.PICTURES}, osiris.PICTURES)
             self.assertEqual(pictures()[osiris.LIKE], {"newRoleIcon": "his", "roleIcon": "his"})
 
+    def test_mark(self):
+        """The eye on an enemy with his weak point: only with the file, and never on Umeko's"""
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(osiris, "MARK", os.path.join(folder, "mark.dat")):
+            before = osiris.rows()["BaseModel"]
+            self.assertFalse([row for row in before if "weakness" in row[1]])
+            open(osiris.MARK, "wb").close()
+            *others, (like, key, row) = osiris.rows()["BaseModel"]
+            self.assertEqual((others, like, key), (before, "e113a1_weakness", "e113a1_weakness"))
+            self.assertEqual((row["modelFile"], row["fpsModelFile"]), (osiris.MARK_LOOKS, osiris.MARK_LOOKS))
+        root = Path(__file__).resolve().parent.parent
+        source = (root / "loader" / "src" / "portrait.c").read_text(encoding="utf-8")
+        self.assertEqual([int(size) for size in re.findall(r"\{ 0x[0-9a-f]{16}, (\d+) \}", source)], [*osiris_mod.MARK_SIZES])
+
     def test_card(self):
         """His card: an enemy loses 3, the others in its row get 1"""
         plain = {"cost": 1, "initHP": 5, "quality": 1, "type": 1}

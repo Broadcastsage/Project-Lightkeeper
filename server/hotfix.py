@@ -396,6 +396,20 @@ def osiris_float(table):
     return replace(table, "SuperAbility", "SuperAbilityComponent", "ExitTransform", leave, package="Component.AvatarComponent", more=(None,))
 
 
+def osiris_mark_place(table):
+    """His weak point, and the mark that shows it, in the middle of the enemy instead of somewhere on it. Buff2711 (AddWeak) draws two numbers with
+    random.uniform: how far to the side, from -1 to 1, and how high. Nothing else in its module uses random, and Umeko's has its own, so there:
+        def middle(low, high): return (low + high) / 2
+        Buff113.random = middle; middle.uniform = middle"""
+    middle = function(table, "middle", ("low", "high"), ("RESUME", 0), ("LOAD_FAST", "low"), ("LOAD_FAST", "high"), ("BINARY_OP", 0),
+                      ("LOAD_CONST", 2), ("BINARY_OP", 11), ("RETURN_VALUE", 0))
+    return function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("Buff113",)), ("IMPORT_NAME", "Data.SkillLite.BuffCls"),
+                    ("IMPORT_FROM", "Buff113"), ("STORE_NAME", "buffs"), ("POP_TOP", 0),
+                    ("LOAD_CONST", middle), ("MAKE_FUNCTION", 0), ("STORE_NAME", "middle"),
+                    ("LOAD_NAME", "middle"), ("LOAD_NAME", "middle"), ("STORE_ATTR", "uniform"),
+                    ("LOAD_NAME", "middle"), ("LOAD_NAME", "buffs"), ("STORE_ATTR", "random"), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+
+
 def osiris_small_picture(table):
     """The smallest size of his own portrait, which has a name of its own.
 
@@ -608,7 +622,8 @@ def rows(new):
         for path, more in new.items() for *folder, name in [path.split("/")] for like, key, row in more]
     if any(key == "h113" for _, key, _ in new.get("RoleData", ())):
         bodies.extend(osiris_preview_role(table))
-        bodies.extend((*osiris_result(table), osiris_film(table), *osiris_films(table), osiris_hover(table), osiris_float(table), *osiris_ghost(table)))
+        bodies.extend((*osiris_result(table), osiris_film(table), *osiris_films(table), osiris_hover(table), osiris_float(table), osiris_mark_place(table),
+                       *osiris_ghost(table)))
     if any("newRoleIcon" in row for _, _, row in new.get("RoleData", ())):
         bodies.extend((osiris_small_picture(table), osiris_moving_picture(table)))
     if new.get("GachaPoolData"):
