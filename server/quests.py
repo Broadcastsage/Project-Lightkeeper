@@ -10,6 +10,7 @@ import time
 import combat
 import gate
 import handbook
+import nine
 import prologue
 import seen
 import steps
@@ -836,10 +837,12 @@ class Quests:
                 self.pass_mission(quest, param)
 
     def won_strike(self, gameplay):
-        """A quest wants its own strike, however hard. If the server does not have that one, any other will do."""
+        """A quest wants its own strike, however hard. If the server does not have that one, any other will do. In the Realm of the Nine
+        it wants a kind ("Complete Singularity: Order once"), so any tower of that kind counts."""
         for quest, param in self.missions():
             if (rules(param).get("gameplayType") == STRIKE and strikes.place(activity(param)) in (None, strikes.place(gameplay))
-                    or activity(param) == gameplay and trove.dungeon(gameplay)):
+                    or activity(param) == gameplay and trove.dungeon(gameplay)
+                    or nine.mode(gameplay) and nine.mode(gameplay) == rules(param).get("gameplayType")):
                 # its reward comes from the strike
                 self.finish(quest, self.active()[str(quest)]["node"])
 
@@ -858,7 +861,8 @@ class Quests:
         self.finish(quest, self.active()[str(quest)]["node"])
 
     def playable(self, param):
-        return rules(param).get("gameplayType") == STRIKE or bool(self.dungeon_of(param) or trove.dungeon(activity(param)))
+        return (rules(param).get("gameplayType") == STRIKE or self.session.nine.known(activity(param))
+                or bool(self.dungeon_of(param) or trove.dungeon(activity(param))))
 
     def dungeon_of(self, param):
         """The dungeon of the mission of a step, if the server has a story for it (prologue.story_of). The way into a strike is another one."""
