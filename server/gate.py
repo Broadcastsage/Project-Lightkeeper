@@ -209,12 +209,12 @@ class LoginKey:
         raw = self.key.raw(blob)
         if raw is None or len(blob) != len(raw):
             return None, None
-        if raw[:2] == b"\0\2" and b"\0" in raw[2:]:
-            return "pkcs1", raw[raw.index(b"\0", 2) + 1:]
-        if raw[0] == 0:
+        if raw[0] == 0:  # OAEP first: it has a hash to check, and one in 256 of them begins like the other padding
             plain = keys.unpad_oaep(raw)
             if plain is not None:
                 return "oaep", plain
+        if raw[:2] == b"\0\2" and b"\0" in raw[2:]:
+            return "pkcs1", raw[raw.index(b"\0", 2) + 1:]
         return "none", raw
 
 
