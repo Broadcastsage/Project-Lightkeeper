@@ -106,9 +106,10 @@ python -I tools\osiris_mod.py runtime\osiris\body.osm runtime\osiris\preview.dat
 | `osiris/preview.dat` | his idle on the character screen; may be missing |
 | `osiris/portrait.dat` | his pictures in the game's own format (osiris.md); may be missing (leave out `pictures.zip`) |
 | `osiris/mark.dat` | his mark on an enemy with the weak point (osiris.md); may be missing |
+| `osiris/signature.dat` | his signature on the page where he ascends (osiris.md); may be missing |
 | `osiris/texts.json` | his texts in the languages of the game (osiris.md); without it they are English |
 
-A mod is data only. `launcher/src/mods.rs` takes just these six names out of the zip, through a pipe, so a zip can neither
+A mod is data only. `launcher/src/mods.rs` takes just these seven names out of the zip, through a pipe, so a zip can neither
 bring a program nor write elsewhere. It checks the numbers at the start of the files and their exact size, as the loader does,
 in `runtime\mod.new`, and only then replaces what is in `runtime\osiris`. The loader still looks at every vertex when it starts.
 **Remove** deletes files that came from a zip; files that the player put there by hand get a name that ends in `.old1`,

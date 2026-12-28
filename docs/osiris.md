@@ -422,8 +422,21 @@ which every place with such a portrait calls: for him a sprite shows one part of
 `avatar_anim_yx_h113.png` has 90 frames, 9 in a line, each in a cell of 164x164: 160x160, and 2 more on each side with the colour of the edge, so that the
 next one does not shine through. The numbers are in `osiris.py` (`FRAMES`, `IN_A_LINE`, `CELL`, `BORDER`).
 
-Seen in the game on 2026-12-28, with no script error: the list of characters, the window that shows it before the sixth talent, and the
+The ring below the sixth talent has a way of its own to the sprite frames (`CharacterTreeUI.ShowDynamicAvatar`) and stayed empty. `hotfix.osiris_ring`
+lets it show that of Tan-2, takes hers out and puts his in, so that the client clears it as usual when another character is chosen.
+
+Seen in the game on 2026-12-28, with no script error: the ring (also after Jaren and back), the list of characters, the window that shows it before the sixth talent, and the
 one that comes with it; and that those of others in the list (Wolf, Jaren and one more) move as well. Not seen: the list of a team in a fight.
+
+### His signature
+
+The page where a character ascends has a signature (`CharacterPrimeUI`). The client takes its name from `diaryRoleSign` in `RoleStoryCtrlData`, by
+`CharacterStoryTools.GetRoleSignImg`. He is not in that table, and what is missing shows as a white square. A row of his own there would also say that he has a story, so
+`hotfix.osiris_signature` only changes the answer of that function: `img_tower_icon_bg_FeatheredArrowDamageIncrease_06`, a picture of 320x320 like
+the signatures, which no table, code or layout names and which has no twin; or the client's empty picture if the player has no signature for him.
+
+The file is `runtime/osiris/signature.dat`: `OSG1`, then the picture in BC7. `tools/osiris_mod.py` makes it from `signature_yx_h113.png` in the
+zip of pictures. It is a file of its own, like the mark, so that older zips still work. Seen in the game next to Jaren's, at the first and the fifth level.
 
 ## In the draws
 

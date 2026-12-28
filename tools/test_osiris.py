@@ -21,6 +21,7 @@ import cards  # noqa: E402
 import draws  # noqa: E402
 import duels  # noqa: E402
 import gate  # noqa: E402
+import hotfix  # noqa: E402
 import osiris  # noqa: E402
 import osiris_fight as fight  # noqa: E402
 import osiris_mod  # noqa: E402
@@ -805,7 +806,20 @@ class OsirisTests(unittest.TestCase):
             self.assertEqual((row["modelFile"], row["fpsModelFile"]), (osiris.MARK_LOOKS, osiris.MARK_LOOKS))
         root = Path(__file__).resolve().parent.parent
         source = (root / "loader" / "src" / "portrait.c").read_text(encoding="utf-8")
-        self.assertEqual([int(size) for size in re.findall(r"\{ 0x[0-9a-f]{16}, (\d+) \}", source)], [*osiris_mod.MARK_SIZES])
+        self.assertEqual([int(size) for size in re.findall(r"\{ 0x[0-9a-f]{16}, (\d+) \}", source)], [*osiris_mod.MARK_SIZES, osiris_mod.SIGNATURE_SIDE])
+
+    def test_signature(self):
+        """The place of his signature is never the white square of a missing picture"""
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(osiris, "SIGNATURE", os.path.join(folder, "signature.dat")):
+            table = hotfix.opnames()
+            if not table:
+                self.skipTest("no runtime/opmap.json")
+            picture = osiris.SIGNATURE_PICTURE.encode()
+            without = hotfix.osiris_signature(table)
+            self.assertIn(hotfix.NOBODY.encode(), without)
+            self.assertNotIn(picture, without)
+            open(osiris.SIGNATURE, "wb").close()
+            self.assertIn(picture, hotfix.osiris_signature(table))
 
     def test_texts(self):
         """All of his texts are in each language that the game has, with its numbers, and a mod can change no others"""
