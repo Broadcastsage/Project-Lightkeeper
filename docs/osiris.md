@@ -10,6 +10,12 @@ The code is `server/osiris.py` (his rows), `server/osiris_fight.py` (how he figh
 - `relic113`, his relic, which looks like Tan-2's sword, and form 100 in `SkillLiteTransformData` (his Super, 30 s).
   Where there is fighting a relic hangs on the back of its character (`AvatarWeaponBase._RefreshCarryWeaponPos`). His does not show there: `carryScale`
   in `BaseModel` is 0.001 for him. In the hand the client sets the size again (`_ResetScale`), so his Super keeps its sword.
+  To the player his relic is the bracers that glow on his arms: `osiris.RELIC`, Phoenix Bracers, is the title of his page Relic Abilities, and the sword
+  of his Super comes from them. The name is OURS (`BaseModel` calls the unfinished one 亡者之书, Book of the Dead). The model stays the sword, so the
+  screen after an activity gets none for him (`hotfix.osiris_result`). The ready room (`MatchEntityManager._CreateRelicForActor`), which the emulator
+  does not open, would still show it.
+  Still to do, seen in the game on 2026-12-28 after a strike and not new: the MVP film before that screen shows nobody, and the screen itself shows
+  the body of Tan-2, as the loader does not draw his there.
 - His Ghost, Sagira (NPC n2298, model n368).
 
 It has no rows for him in `RoleData`, `ReliquaryData` and `RoleReliquaryCfgData`, none for most of his skills in `SkillInfo`, no numbers for

@@ -22,6 +22,7 @@ CARD, ITEM = 10300, 13010300  # far from the numbers of the game
 SELF, CRYSTAL, CONDENSATE = 4300113, 4310113, 4320113  # what the draws give for him: himself, his Light Crystal, and what Ascend takes
 SAGIRA, SHELL = 6110113, "g1113"  # his Ghost: what he wears for it, and how it looks
 NAME = "Osiris"  # not one of the client's texts: it shows a text that it does not know as it is
+RELIC = "Phoenix Bracers"  # OURS: his relic is what glows on his arms, the sword of his Super comes from it
 
 # What the spells of his Super cost an enemy. A GUESS: the game has no numbers for him, so these are those of like attacks of others, which also
 # makes them grow with the level. What his abilities do is in osiris_fight.py
@@ -43,7 +44,7 @@ TEXTS = {
     1849: ("Restore health for 7 seconds.", "Precise hits restore more and make it last longer, up to 15 seconds."),
     1851: ("A field that strikes who comes near.",
            "For 7 seconds it strikes and slows up to 3 enemies within 5 metres, and weakens the hits that you take."),
-    171: ("Wield a sword of Solar Light and hover for up to 30 seconds.",
+    171: ("Your bracers forge a sword of Solar Light, and you hover for up to 30 seconds.",
           "Fire to strike with the sword. The first ability is a dash, the second a dive that hurts everyone around the place where you land."),
     813: ("Your abilities share 200 Solar energy.",
           "A choice after Burn or Seal costs 40. It comes back by itself, and faster with weapon hits, most of all with precise ones."),
@@ -112,7 +113,7 @@ ROWS = {
     "DressData": [(6110028, SAGIRA, {"itemID": SAGIRA, "ghostID": SHELL, "roleId": [ROLE]})],
     "RoleFragmentData": [(4320006, CONDENSATE, {"fragmentId": CONDENSATE, "roleId": ROLE})],
     "ReliquaryData": [(104, 113, {
-        "reliquaryID": 113, "weaponID": "relic113", "modelIDList": ["relic113"], "skillPairDict": [],
+        "reliquaryID": 113, "name": RELIC, "getDesc": RELIC, "weaponID": "relic113", "modelIDList": ["relic113"], "skillPairDict": [],
         "activeSkill_1": ["1841", "1842", "1845"], "activeSkill_2": ["1848", "1849", "1851"], "activeSkill_3": ["120001"],
         "superAbility": "171", "passiveSkill": ["813"], **{f"passive2_{step}": ["824"] for step in range(1, 6)},
         "speciality_1": "902", "speciality_2": "904", "speciality_3": "912",

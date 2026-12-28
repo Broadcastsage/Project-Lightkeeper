@@ -221,6 +221,25 @@ def osiris_preview_role(table):
     ]
 
 
+def osiris_result(table):
+    """No sword beside him after an activity: his relic is his bracers, and those are on his body.
+
+    ResultViceWorldController._CreateRelics, what the characters there have with them:
+        def relics(self, avatar, data, role, old):
+            if role == ROLE:
+                self.reliquaryActor[avatar] = []  # _AttachReliquary looks there for everybody
+                return
+            old(self, avatar, data, role)"""
+    relics = function(
+        table, "relics", ("self", "avatar", "data", "role", "old"), ("RESUME", 0),
+        ("LOAD_FAST", "role"), ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "other"),
+        ("BUILD_LIST", 0), ("LOAD_FAST", "self"), ("LOAD_ATTR", "reliquaryActor"), ("LOAD_FAST", "avatar"), ("STORE_SUBSCR", 0),
+        ("LOAD_CONST", None), ("RETURN_VALUE", 0),
+        "other", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), *[("LOAD_FAST", name) for name in ("self", "avatar", "data", "role")],
+        ("PRECALL", 4), ("CALL", 4), ("RETURN_VALUE", 0))
+    return replace(table, "ResultViceWorldController", "ResultViceWorldController", "_CreateRelics", relics, package="NewGUI.GUIView.ResultUI")
+
+
 def osiris_small_picture(table):
     """The smallest size of his own portrait, which has a name of its own.
 
@@ -433,6 +452,7 @@ def rows(new):
         for path, more in new.items() for *folder, name in [path.split("/")] for like, key, row in more]
     if any(key == "h113" for _, key, _ in new.get("RoleData", ())):
         bodies.extend(osiris_preview_role(table))
+        bodies.append(osiris_result(table))
     if any("newRoleIcon" in row for _, _, row in new.get("RoleData", ())):
         bodies.extend((osiris_small_picture(table), osiris_moving_picture(table)))
     if new.get("GachaPoolData"):
