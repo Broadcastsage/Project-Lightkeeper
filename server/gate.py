@@ -261,7 +261,7 @@ def rpc_index(name):
 # index -> name for logging the client's calls: runtime/rpc_names.json (from tools/rpcnames.py, built
 # from the user's own dump) if present, plus every method the emulator implements.
 RPC_NAMES = {}
-QUIET = "ReqSyncByClient", "RespSyncByClient"  # not in the log: as long as a ball rolls, ten a second (football.py)
+QUIET = "ReqSyncByClient", "RespSyncByClient", "SyncLocationFromServer"  # not in the log: as long as a ball rolls, ten a second (football.py)
 _names = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "rpc_names.json")
 if os.path.exists(_names):
     RPC_NAMES.update({int(k): v for k, v in json.load(open(_names, encoding="utf-8")).items()})

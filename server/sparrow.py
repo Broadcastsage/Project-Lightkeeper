@@ -37,6 +37,7 @@ class Sparrow:
         """The player travels: the client drops everything of the old place by itself."""
         self.eid = self.ridden = None  # ridden: the same entity id while he sits on it
         self.again = 0.0  # when he gets another one, in a mission that he rides through
+        self.seen, self.spot = None, None  # seen: its properties, for the other players (others.py); spot: where it stands without him, and its direction
         self.fast, self.at, self.hits = False, None, {}  # at: where he was, and when; hits: enemy -> when he was run over
 
     # ---- which one it is ----
@@ -76,11 +77,12 @@ class Sparrow:
         self.send_away()
         self.numbers = {**FIRST, **combat.table("VehicleParams").get(data["charid"], {})}
         self.hp = self.numbers["vehicleHP"]
-        self.eid = session.create_in_space("SparrowVehicle", {
-            "charid": data["charid"], "ownerID": me, "driverID": "", "passengerID": "", "isFirstBorn": True, "createTime": time.time(),
-            "hp": self.hp, "maxhp": self.hp, "finalValue": {"maxHP": self.hp},
-            "rotation": [0.0, math.degrees(data["summonDir"]), 0.0]}, data["summonPos"])
+        props = {"charid": data["charid"], "ownerID": me, "driverID": "", "passengerID": "", "isFirstBorn": True, "createTime": time.time(),
+                 "hp": self.hp, "maxhp": self.hp, "finalValue": {"maxHP": self.hp}}
+        self.eid = session.create_in_space("SparrowVehicle", {**props, "rotation": [0.0, math.degrees(data["summonDir"]), 0.0]}, data["summonPos"])
+        self.seen, self.spot = {**props, "isFirstBorn": False}, (tuple(data["summonPos"]), data["summonDir"])
         self.stay()
+        session.others.rode()
         session.set_props(session.avatar_id, {"Vehicle_summonVehicleID": self.eid.decode()})
 
     def lend(self):
@@ -94,6 +96,13 @@ class Sparrow:
         self.numbers = {**FIRST, **combat.table("VehicleParams").get(self.model(), {})}
         self.hp = self.numbers["vehicleHP"]
 
+    def change(self, props):
+        """For him and for those who see it."""
+        self.session.set_props(self.eid, props)
+        if self.seen:  # that of a race is only his
+            self.seen = {**self.seen, **props}
+            self.session.others.rode()
+
     def stay(self):
         """It waits for him."""
         self.until = time.monotonic() + self.numbers["maxIdleTime"]
@@ -101,16 +110,16 @@ class Sparrow:
     def ride(self, eid):
         if eid.encode() == self.eid and not self.ridden:
             self.ridden, self.at = self.eid, None
-            self.session.set_props(self.eid, {"driverID": self.session.avatar_id.decode()})
+            self.change({"driverID": self.session.avatar_id.decode()})
             self.session.set_props(self.session.avatar_id, {"Vehicle_steerVehicleID": eid})
 
     def get_off(self):
         """The client asks for it, and waits: for the player himself it does nothing when driverID changes (VehicleBase._OnSteerVehicle)."""
         if self.ridden and not self.session.race.data:
             session, me = self.session, self.session.avatar_id
-            self.ridden = None
+            self.ridden, self.spot = None, (session.position, session.yaw)
             self.stay()
-            session.set_props(self.eid, {"driverID": "", "isFirstBorn": False})
+            self.change({"driverID": "", "isFirstBorn": False})
             session.set_props(me, {"Vehicle_steerVehicleID": ""})
             for command in (SLOWS_DOWN, GETS_OFF) if self.fast else (GETS_OFF,):
                 session.entity_call("State.Handle", command, {"vehicleID": self.eid.decode()}, eid=me)
@@ -119,7 +128,7 @@ class Sparrow:
         """A bullet or a blow of an enemy has hit it, not him. In a race that costs nothing (ours)."""
         if self.eid and not self.session.race.data:
             self.hp = max(0.0, self.hp - damage)
-            self.session.set_props(self.eid, {"hp": self.hp})
+            self.change({"hp": self.hp})
             if not self.hp:  # the client throws him off
                 self.send_away()
 
@@ -130,6 +139,7 @@ class Sparrow:
             self.session.remove_entity(self.eid)
             self.session.set_props(self.session.avatar_id, {"Vehicle_summonVehicleID": ""})
             self.leave()
+            self.session.others.rode()
             self.again = time.monotonic() + LENT
 
     def run_over(self, now):
@@ -182,5 +192,6 @@ class Handlers:
         if command in (SPEEDS_UP, SLOWS_DOWN):
             self.sparrow.fast = command == SPEEDS_UP
 
-    def cs_SyncByClient(self, eid, *rest):
+    def cs_SyncByClient(self, eid, how=None, *rest):
         """How it leans and steers, for the other players."""
+        self.others.leans(eid, how)
