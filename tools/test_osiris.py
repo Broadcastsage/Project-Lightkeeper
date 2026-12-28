@@ -263,6 +263,36 @@ class OsirisTests(unittest.TestCase):
         self.assertGreater(self.cost(2203)[0], 100)
         self.assertEqual(self.f.energy, 200)
 
+    def test_super_back_up(self):
+        """The button of the dive is the way up while he stands on the ground."""
+        def on():
+            buttons = {told[1][1]: told[2] for told in self.s.told if len(told) == 3 and told[1][0] == "SkillLite_skillData" and told[1][2:] == ["button"]}
+            return [skill for skill in (fight.DIVE, fight.RISE) if buttons[skill] == fight.DIVE_BUTTON]
+        self.send(START, _1=500, _10=fight.SUPER)
+        self.s.landed = False
+        self.wait(1)
+        self.assertEqual(on(), [fight.DIVE])
+        self.s.landed = True
+        self.wait(1)
+        self.assertEqual(on(), [fight.RISE])
+        self.s.landed = False
+        self.wait(0.2)
+        self.assertEqual(on(), [fight.DIVE])
+        me = self.s.avatar_id
+        self.assertIn((me, fight.HOVERS), self.f.buffs)
+        self.wait(60)
+        self.assertIsNone(self.s.abilities.form)
+        self.assertNotIn((me, fight.HOVERS), self.f.buffs)
+
+    def test_super_ends_the_hovering(self):
+        """The state goes with the Super itself, not only at the next tick: until it is gone he hangs in the air."""
+        self.send(START, _1=500, _10=fight.SUPER)
+        self.s.landed = False
+        self.wait(1)
+        self.assertIn((self.s.avatar_id, fight.HOVERS), self.f.buffs)
+        self.s.abilities.leave()
+        self.assertNotIn((self.s.avatar_id, fight.HOVERS), self.f.buffs)
+
     def test_death(self):
         self.use(fight.BURN)
         self.use(fight.FIRE)

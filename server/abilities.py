@@ -353,6 +353,7 @@ class Abilities:
         """The Super is over: the client has said so, or did not answer."""
         if self.form:
             old, self.form, self.leaving = self.form, None, False
+            self.osiris.hover(time.monotonic())  # at once: until then he hangs in the air with his gun
             self.blows.clear()
             self.session.entity_call("SuperAbility.ExitTransformServer", old["TransformID"], eid=self.session.avatar_id)
             self.session.set_props(self.session.avatar_id, {"SuperAbility_preExiting": False, "SuperAbility_transformID": 0})
