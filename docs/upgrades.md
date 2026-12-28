@@ -207,17 +207,24 @@ its skill: 116 on 2026-12-28. The server does those where name, notes and text a
 | 1571, 1572 | a signature ability or the Super heals at once; a signature ability heals every second for a while, three of them at a time |
 | 1548, 1620 | a kill in the air, or while moving, heals |
 | 1578, 1580, 1582 | a kill with Solar, Void or Arc damage heals |
+| 1576, 1583 | a signature ability makes the next one stronger |
+| 1574, 1637 | signature abilities heal a share of their damage (1574); so does each hit after five in a row on the same enemy (1637) |
+| 1634, 1673 | each hit: hits hurt less for 3 seconds, up to 10 times; from up to 15 m away, stronger signature abilities, up to 6 times |
+| 1662 | more damage with a weapon whose last magazine has hit 10 times |
+| 1674 | precise shots hurt more while standing (that they are more accurate is not there) |
+| 1675 | a hit that would cost more than a fifth of his health hurts less |
+| 1965 | after a precise shot, hits from up to 15 m away hurt less |
+| 1520, 1595 | above half of his health hits hurt less, but healing gives less; healing gives more |
 | 1621, 1663 | he is healed every second while standing; for a while after a hit from up to 15 m away, again after 15 seconds |
 
 Of 1562 the text says that he does *less damage while moving*, the note of the number says "less damage taken", and we go by the note. We have not seen which is right.
 
-Ours: that they are added up and multiply the rest; that at least a fifth of a hit gets through; half a second without a step is standing; the healing of 1537
+Ours: that 1576 and 1583 count for all hits until the next signature ability; that "damage dealt" is what the enemy has lost; that they are added up and multiply the rest; that at least a fifth of a hit gets through; half a second without a step is standing; the healing of 1537
 comes once a second; a skill that an artifact and a suit have counts once, with the higher level; and that they do nothing in Bulwark Ops, like the perks
 (his health and shield change when it begins and when he has left it).
 Tested with simulated fights and the tables of client 1.0.55905540 (Season 7), not in the game yet.
 
-**Not there yet:** the other skills: those with Overshields, summoned things, Movement abilities, status effects or rapid fire, those for allies, and those that
-make the next ability stronger. Their texts are clear, but the server does not know what they need. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
+**Not there yet:** the other skills: those with Overshields, summoned things, Movement abilities, status effects, and those for allies. Their texts are clear, but the server does not know what they need. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
 
 ## Weapons
 

@@ -376,6 +376,85 @@ s = has(1572)
 s.feats.cast('activeSkill_1')
 s.feats.learn()
 check('taken off: no more healing', len(s.feats.healing), 0)
+# those that wait for hits
+s = has(1576)
+s.feats.cast('activeSkill_1')
+check('1576 the first', s.feats.skill('activeSkill_1'), 1)
+s.feats.cast('activeSkill_2')
+check('1576 the next', s.feats.skill('activeSkill_2'), 1 + n(1576, 'ratio'))
+check('1576 not the Super', s.feats.skill('superAbility'), 1)
+s.feats.cast('activeSkill_1')
+check('1576 not from one that had it', s.feats.skill('activeSkill_1'), 1)
+clock[0] += 6.1
+s.feats.cast('activeSkill_2')
+check('1576 too late', s.feats.skill('activeSkill_2'), 1)
+s = has(1583)
+for want in (0, 1, 1):
+    s.feats.cast('activeSkill_1')
+    check('1583', s.feats.skill('activeSkill_1'), 1 + want * n(1583, 'ratio'))
+clock[0] += n(1583, 'duration') + 0.1
+s.feats.cast('activeSkill_1')
+check('1583 too late', s.feats.skill('activeSkill_1'), 1)
+s = has(1634)
+for _ in range(15):
+    s.feats.dealt(M, 1.0, False, gun, 30.0)
+check('1634 at most 10', s.feats.guard, max(feats.LEAST, 1 - 10 * n(1634, 'ratio')))
+clock[0] += 3.1
+check('1634 over', s.feats.guard, 1)
+s = has(1673)
+s.feats.dealt(M, 1.0, False, gun, 20.0)
+check('1673 far', s.feats.skill('activeSkill_1'), 1)
+for _ in range(9):
+    s.feats.dealt(M, 1.0, False, gun, 10.0)
+check('1673 near', s.feats.skill('activeSkill_1'), 1 + round(n(1673, 'buffLayer')) * n(1673, 'ratio'))
+s = has(1965)
+s.feats.dealt(M, 1.0, False, gun, 10.0)
+check('1965 a body shot', s.feats.through(5.0), 1)
+s.feats.dealt(M, 1.0, True, gun, 10.0)
+check('1965 near', s.feats.through(5.0), 1 - n(1965, 'ratio'))
+check('1965 far', s.feats.through(16.0), 1)
+s = has(1574)
+s.abilities.place = lambda k: 'activeSkill_1' if k == 5 else 'superAbility'
+full = s.combat.full['hp']
+check('1574 signature', share_of(s, lambda: s.feats.dealt(M, 50.0, False, 5, 10.0)) * full, 50 * n(1574, 'ratio'))
+check('1574 Super', share_of(s, lambda: s.feats.dealt(M, 50.0, False, 6, 10.0)), 0)
+check('1574 weapon', share_of(s, lambda: s.feats.dealt(M, 50.0, False, gun, 10.0)), 0)
+s = has(1637)
+times = round(n(1637, 'triggerCount'))
+check('1637 the first ones', share_of(s, lambda: [s.feats.dealt(M, 50.0, False, gun, 10.0) for _ in range(times)]), 0)
+check('1637 then each', share_of(s, lambda: s.feats.dealt(M, 50.0, False, gun, 10.0)) * full, 50 * n(1637, 'ratio'))
+check('1637 another enemy', share_of(s, lambda: s.feats.dealt(b'N' * 16, 50.0, False, gun, 10.0)), 0)
+s = has(1662)
+times = round(n(1662, 'triggerCount'))
+for hits, want in ((times - 1, 1), (times, 1 + n(1662, 'ratio')), (0, 1)):
+    s.slot = 'kinetic'
+    for _ in range(hits):
+        s.feats.dealt(M, 1.0, False, gun, 10.0)
+    s.feats.reloaded('kinetic')
+    check(f'1662 after {hits} hits', shot(s), want)
+    check(f'1662 the other weapon after {hits}', shot(s, 'energy'), 1)
+check('1674 precise, standing', has(1674).feats.gun(True, False, 10), 1 + n(1674, 'ratio'))
+check('1674 body', has(1674).feats.gun(False, False, 10), 1)
+s = has(1674)
+walk(s)
+check('1674 precise, moving', s.feats.gun(True, False, 10), 1)
+check('1675 a small hit', has(1675).feats.cushion(n(1675, 'ratio_1')), 1)
+check('1675 a big one', has(1675).feats.cushion(n(1675, 'ratio_1') + 0.01), 1 - n(1675, 'ratio_3'))
+s = has(1520)
+check('1520 healthy: hits', s.feats.guard, 1 - n(1520, 'ratio_1'))
+check('1520 healthy: healing', s.feats.healing_received, -n(1520, 'ratio_3'))
+s.combat.life['hp'] = 0.9 * n(1520, 'ratio_2') * s.combat.full['hp']
+check('1520 hurt: hits', s.feats.guard, 1)
+check('1520 hurt: healing', s.feats.healing_received, 0)
+s = has(1595)
+check('1595', share_of(s, lambda: s.combat.heal(10.0)) * full, 10 * (1 + n(1595, 'ratio_1')))
+# the same through a real shot
+s = has(1637)
+s.feats.row = M, 99
+s.position = (0.0, 0.0, 0.0)
+s.combat.life['hp'] = 100.0
+s.shoot(M, {combat.KEY_HIT_POS: [10.0, 1.0, 0.0]}, False)
+check('1637 through shoot()', s.combat.life['hp'] > 100, 1)
 # every number that the code asks for is in the table
 src = open(os.path.join(simfight.SERVER, 'feats.py'), encoding='utf8').read()
 used = set(re.findall('number\\((\\d{4}), "(\\w+)"', src)) | {(str(k), v[1]) for d in (feats.STRONGER, feats.GUNS, feats.SKILLS,

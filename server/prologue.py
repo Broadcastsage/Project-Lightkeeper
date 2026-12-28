@@ -1410,6 +1410,8 @@ class Prologue:
             amount += shown.get(shields.KEY_BURST, 0.0)
             self.strikes.dealt(enemy, min(hp, amount))
             self.training.dealt(min(hp, amount), how, hit.get(KEY_HIT_POS))
+            if hit and how is not None:
+                self.feats.dealt(monster, min(hp, amount), weak, how, math.dist(self.position, enemy.pos))
             if not self.beginner:
                 self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)
                 if hp <= amount:
