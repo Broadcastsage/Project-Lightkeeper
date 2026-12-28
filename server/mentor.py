@@ -1,0 +1,80 @@
+"""The Mentor Handbook (a page of the player's profile): from New Light to Junior Mentor. docs/mentor.md.
+
+The client's MentorComponent has the state as properties (Mentor_...), and the page takes the rest from the name card (playercard.py).
+Saved in avatar["mentor"]: the status, since when he has had each one, and whether the client has shown the last promotion."""
+import time
+
+import gate
+import handbook
+
+NEW_LIGHT, JUNIOR = 1, 2  # UConst.MentorType: ROOKIE, INTERNSHIP. 3 is a Mentor, 4 an Expert
+TIMES = {NEW_LIGHT: "graduationTime", JUNIOR: "internshipTime"}
+
+
+class Mentor:
+    """That of a session's player."""
+    def __init__(self, session):
+        self.session = session
+
+    def state(self):
+        return self.session.avatar.setdefault("mentor", {"status": NEW_LIGHT, "times": {}, "shown": 1})
+
+    def graduated(self):
+        """Whether he is at the last chapter of the Handbook: the client opens the questions then (MentorComponent.IsInternshipVerifiable)."""
+        return bool(handbook.chapters()) and self.session.handbook.level() >= max(handbook.chapters())
+
+    def grown(self):
+        """The player may have come to the last chapter. Gives whether that is new."""
+        times = self.state()["times"]
+        if not self.graduated() or str(NEW_LIGHT) in times:
+            return False
+        times[str(NEW_LIGHT)] = int(time.time())
+        gate.DB.save()
+        return True
+
+    def props(self):
+        self.grown()
+        state = self.state()
+        return {"Mentor_status": state["status"], "Mentor_effectFlag": state["shown"],
+                **{"Mentor_" + name: state["times"].get(str(status), 0) for status, name in TIMES.items()}}
+
+    def fields(self):
+        """For the name card."""
+        state = self.state()
+        return {"chapterLevel": max(1, self.session.handbook.level()), "mentorStatus": state["status"], "mentorStatusTime": dict(state["times"])}
+
+    def tell(self, **props):
+        self.session.set_props(self.session.avatar_id, {"Mentor_" + name: value for name, value in props.items()})
+
+    def chapter(self):
+        """The Handbook has gone on by a chapter."""
+        if self.grown():
+            self.tell(graduationTime=self.state()["times"][str(NEW_LIGHT)])
+
+    def answered(self):
+        """He has answered all questions. The client checks the answers. It reads the time when the status changes, so that goes first."""
+        state = self.state()
+        if state["status"] != NEW_LIGHT or not self.graduated():
+            return
+        state["times"][str(JUNIOR)] = int(time.time())
+        state["status"], state["shown"] = JUNIOR, 0
+        gate.DB.save()
+        self.session.log("mentor: the player is a Junior Mentor")
+        self.tell(internshipTime=state["times"][str(JUNIOR)], effectFlag=0)
+        self.tell(status=JUNIOR)
+
+    def seen(self):
+        """The client has shown the promotion."""
+        if not self.state()["shown"]:
+            self.state()["shown"] = 1
+            gate.DB.save()
+            self.tell(effectFlag=1)
+
+
+class Handlers:
+    """The client's calls, for GateSession."""
+    def cs_Mentor__MentorQAFinished(self, eid, *rest):
+        self.mentor.answered()
+
+    def cs_Mentor__PromotionEffectFinish(self, eid, *rest):
+        self.mentor.seen()
