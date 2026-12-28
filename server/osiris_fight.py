@@ -319,6 +319,7 @@ class Fight:
             if self.alive(eid):
                 self.points[eid] = [now + WEAKNESS, POINTS, now]
                 self.buff(eid, WEAK, WEAKNESS)
+                self.session.feats.afflict(eid, WEAKNESS)
         elif spell == STRIKE and eid == self.aim:
             self.strike(now)
 
@@ -342,6 +343,7 @@ class Fight:
             return
         self.strikes, self.strikes_at = self.strikes - 1, now + STRIKE_AGAIN
         self.slow[eid] = now + SLOWED
+        self.session.feats.afflict(eid, SLOWED)
         self.damage(eid, {}, self.much(FIELD), FIELD, spell=STRIKE)
         self.buff(self.session.avatar_id, FIELDED, None, self.strikes, STRIKES)
         if not self.strikes:

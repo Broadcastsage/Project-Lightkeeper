@@ -221,6 +221,8 @@ its skill: 116 on 2026-12-28. The server does those where name, notes and text a
 | 1555, 1558 | after a hit of an element (1555), or any hit from up to 15 m away (1558), the next one of an element hurts less. The element is that of the bullet; blows without one have none |
 | 1683 | several kills with one shot of a spread weapon heal. Ours: that kills within a tenth of a second are of one shot |
 | 1577 | while his health is coming back, a hit may not interrupt that. Ours: that "Recovery" means his health, not his shield |
+| 1623 | health every second while an enemy within 20 m burns, is weak or slow because of an ability of his. "Including the wielder" is not there: the server has no such effects on him |
+| 2265 | more damage after such an ability, longer with every further one, up to its most |
 | 1594, 1538, 1661 | he reloads and goes faster for each quarter of his health that is missing; goes faster after a hit; shoots faster after some hits on the same enemy. The client does this (`handling.py`) |
 | 1605 | more damage when he is no longer critically wounded. Ours: that he is below 30 % of his health |
 | 1613, 2266 | while a barrier of his is there: hits hurt less within 10 m of it; more damage. Barriers are the first signature ability of the second Kabr and Jolder's Super; those of others do not count yet |
@@ -258,7 +260,10 @@ comes once a second; a skill that an artifact and a suit have counts once, with 
 (his health and shield change when it begins and when he has left it).
 Tested with simulated fights and the tables of client 1.0.55905540 (Season 7), not in the game yet.
 
-**Not there yet:** the other skills: those with Overshields, summoned things, Movement abilities, status effects, and those for allies. Their texts are clear, but the server does not know what they need. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
+**Not there yet:** the other skills: those with Overshields, summoned things, Movement abilities, status effects, and those for allies. Their texts are clear, but the server does not know what they need. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute. What they need:
+the player's own summons (1676, 1679, 1680, 1686, 1690, 1691, 1692, 2263; the server has none), effects on the player (1625, 1628), Blind and Confined
+(1936, 1962), effects for other players (1585, 1606, 1957, 1960), how many a shot of a spread weapon has hit, and its radius (1684, 1685), and what
+an ability has just given him (1687, 1934, 1959, 2419).
 
 ## Weapons
 

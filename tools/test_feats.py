@@ -906,4 +906,29 @@ s.combat.hurt, s.combat.mending, feats.random.random = 1.0, True, lambda: n(1577
 s.combat.wound(arm(s), 1.0, 0)
 check('1577: it is a chance', s.combat.hurt, clock[0])
 feats.random.random = chance
+s = has(1623)
+arm(s, 19.0)
+s.abilities.burn(M, 1.0, 5.0, None)
+check('1623 near one that burns', share_of(s, lambda: beat(s, 3)), 3 * n(1623, 'ratio'), 1.01 * n(1623, 'ratio'))
+s.places[M] = [21.0, 0.0, 0.0]
+check('1623 too far away', share_of(s, lambda: beat(s, 1)), 0)
+s.places[M] = [1.0, 0.0, 0.0]
+beat(s, 2)
+check('1623 when the fire is out', share_of(s, lambda: beat(s, 3)), 0)
+s = wear(2265)
+base = s.feats.skill()
+arm(s)
+lasts, most = n(2265, 'duration_1'), n(2265, 'duration_2')
+s.feats.afflict(M, 1.0)
+check('2265 after a debuff', s.feats.skill() - base, n(2265, 'ratio'))
+clock[0] += 1
+s.feats.afflict(M, 1.0)
+clock[0] += 2 * lasts - 1.5
+check('2265: a second one makes it longer', s.feats.skill() - base, n(2265, 'ratio'))
+clock[0] += 1
+check('2265: it ends', s.feats.skill() - base, 0)
+for _ in range(20):
+    s.feats.afflict(M, 1.0)
+clock[0] += most + 0.1
+check('2265: no longer than its most', s.feats.skill() - base, 0)
 done()

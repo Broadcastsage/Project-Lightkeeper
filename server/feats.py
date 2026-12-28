@@ -35,6 +35,7 @@ MENDED, LOST, AFTER_FULL = 6.0, 0.2, 2.0  # from the texts: seconds that 1568 an
 RAGE, RAGES, RAGE_NEEDS = 2.0, 3, 0.3  # 1631: seconds between two losses, the most stacks, and the health that he must have (its text)
 CRITICAL = 0.3  # OURS: with less than this share of his health he is critically wounded (1605)
 BARRIER = 10.0  # metres (the text of 1613)
+AILING = 20.0  # metres (the text of 1623)
 PRECISE_NEAR = 20.0  # metres (the text of 1966)
 BROKEN = {1526: "ratio", 1529: "ratio"}  # hits that he takes without a shield
 SIGNATURE = ("activeSkill_1", "activeSkill_2")
@@ -80,6 +81,7 @@ class Feats:
         self.quick = set()  # slots for which 1661 holds
         self.low = False  # whether he is critically wounded
         self.rested = NEVER  # when 1621 has healed last
+        self.ailing, self.nursed = {}, NEVER  # enemy -> until when it burns, is weak or slow because of him; when 1623 has healed last
         self.mended = NEVER  # when 1596 has
         self.wards, self.warded = 0, NEVER  # stacks of 2264, and when it has given the last one
         self.raging, self.rages = NEVER, NEVER  # until when 1631 costs him health, and when it does so next
@@ -239,7 +241,7 @@ class Feats:
         if 1602 in self.levels:  # the note of its number: the share of the shield that becomes damage. OURS: measured by his health
             fight = self.session.combat
             more += min(self.number(1602, "ratio_2"), self.number(1602, "ratio_1") * fight.life.get("shield", 0.0) / max(1.0, fight.full.get("hp", 1.0)))
-        more += self.timed((1569,)) + (self.number(1570, "ratio") if self.healing or self.session.traits.array or self.session.traits.song else 0.0)
+        more += self.timed((1569, 2265)) + (self.number(1570, "ratio") if self.healing or self.session.traits.array or self.session.traits.song else 0.0)
         more += self.many(1610) * self.number(1610, "ratio") + self.timed((1605,))
         if self.session.traits.holds("barrier"):
             more += self.number(2266, "ratio")
@@ -342,6 +344,13 @@ class Feats:
         return max(LEAST, 1 - less)
 
     # ---- what happens ----
+    def afflict(self, enemy, seconds):
+        """An ability of his has set an enemy on fire, or made it weak or slow."""
+        now = time.monotonic()
+        self.ailing[enemy] = max(self.ailing.get(enemy, NEVER), now + seconds)
+        if 2265 in self.levels:  # once more makes it last longer
+            self.until[2265] = min(now + self.number(2265, "duration_2"), max(now, self.until.get(2265, NEVER)) + self.number(2265, "duration_1"))
+
     def heal(self, share):
         self.session.combat.heal(share * self.session.combat.full["hp"])
 
@@ -516,6 +525,12 @@ class Feats:
         if 1621 in self.levels and self.state == STANDING and now - self.rested >= STEP:
             self.rested = now
             self.heal(self.number(1621, "ratio"))
+        if self.ailing:
+            self.ailing = {enemy: until for enemy, until in self.ailing.items() if until > now and self.session.monsters.get(enemy, 0) > 0}
+        if 1623 in self.levels and now - self.nursed >= STEP and any(
+                enemy in self.session.places and math.dist(self.session.places[enemy], position) <= AILING for enemy in self.ailing):
+            self.nursed = now
+            self.heal(self.number(1623, "ratio"))
         if 1596 in self.levels and self.session.overshield.now and now - self.mended >= STEP:
             self.mended = now
             self.heal(self.number(1596, "ratio_1"))
