@@ -214,6 +214,55 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
 - The order in an operation is that of the names: "2楼" (floor 2), "P2", "房间2" (room 2), "刷怪笼2-" (cage 2), and in each of these parts
   "波次3-1" (wave 3). The return points are called "阶段3" (phase 3). A boss comes at the end of his part, and the greatest one at the end
   of all, or the one at the chest if there are several (`ending()`). Where a boss belongs is ours.
+- **Coliseum** (`998501`) has a last fight of its own (`server/coliseum.py`, `missions.ENDS`). Nobody has recorded it. From the client are: the
+  order, out of the commentator's lines (`game_Strike_Strike5_Strike05_part7_1` to `_10`: the War Beast begins, its tamer joins, each falls by
+  itself); the traps (`CabalTrap` tells the server with `ReqEntityEnterClientRadar` when that beast steps into one, and only then); the beast's five
+  weak spots, legs and tail; and who stands on the terraces in which phase (names in the level script). Ours: when a phase begins (75 and 40
+  percent of what the two have together), that a trap holds the beast for 8 seconds and opens again after 25, and that its weak spots are open
+  just then. A blow that is still to come has to be dropped when a trap catches it: after the state 269 it is a script error.
+- **Apadana** (`300701`) has its bosses from `server/apadana.py`. From the client: who is there (`DungeonMonstersData`; with this course the
+  numbers of all kinds are exactly those of the list) and the parts of the last fight (level script `RSS6`). Six "keepers of the dream" stand
+  around Jaloc, Dreamkeeper; then comes the phantom of Ta'mor; in another place six more keepers, three tentacles while Ta'mor watches, and
+  Ta'mor himself. Ours: that the keepers protect Jaloc two at a time (at 100, 66 and 33 percent), when the helpers of the phantom come, and who
+  is in the groups without a list. The Arc and the Solar form (`Strike6_..._Boss_Arc`, `_Solar_Float`) are not in the list of this strike.
+  A tentacle has seven weak spots in `MonsterWeakSpotData`. One, at its top (`..._WS4`), has no health of its own: it is open while the tentacle
+  lives, and a shot there does six times the damage (`hitRatio` 5, as with the core of a Walker). That this is the one is our reading; a player's
+  guide of the raid with Njorun only says that one shoots a glowing spot on each tentacle. The other six, three "right" and three "wrong" ones at
+  its foot with 16 and 8 percent of its health, stay shut and count as no weak spot: nothing in the client says when they open or what a wrong one does.
+- **The operation on the tracks** (`210401`) has its way and its Servitor (Labiks-2, Ablator) from `server/track.py`. The general plan wanted the
+  player within 26 m of each group, but in the parts 2 and 3 he stands on a platform over a chasm, and the enemies on others: the nearest group is
+  31 m away, so nobody could get past part 2. From the client: the places where the platforms begin and end, the groups (they stand where the
+  platforms of the enemies end), the three places of the Servitor and the four waves of part 4. Ours: where his platform stops in part 3, that it
+  goes on to the respawn point of part 4 (there is no ground), that he is put on it after part 1, that the platforms of the enemies are there from the start,
+  and that it is one Servitor, which flees with 66 and with 33 percent. The batteries, the power walls and the black hole of the level script
+  (`InteractBuffTransportEntity`, `GroupingRayTrap`, `GPBlackHoleModifier`) are not done.
+- **The operation of the compactor** (`210501`) has its way from `server/compactor.py`. The general plan began with a Wizard 95 m above the first room
+  and went to the respawn point of part 2 before part 1. The level script marks the real way with numbered respawn points
+  (`SpecialProcessRebornPoint`), and the names of the groups say where they belong. Ours: which group waits at which point (`P1特殊阶段复活点3` has no floor below it, so another place is used), and that the three waves of
+  the last fight come at 75, 50 and 25 percent of the Ogre. Left out: that one Wizard. Not done: the
+  cores (`RaidHopeCrystal`), the traps, the doors and the moving wall of fire.
+- **The operation of the key** (`210601`) has its way and the fight with Motraks-2 from `server/monitor.py`. From the client: the respawn points of the
+  way, who is there, and three rooms around the eye with three small eyes at the walls of each (`SpiderEye`; the general plan had put eight of the
+  nine where their guards stand). Ours: that the rooms wake one after the other, at 80, 55 and 30 percent, with their guards. Not done: the heat in
+  the rooms, and the enemies that drop a ball (buff 2448) for the engine in the middle (`CombatDestructible`, two rounds). The groups A0 to C2 have
+  no list of enemies in the client, so they are empty.
+- **The operation of the collapse** (`210701`, twice Ogrom the Cursed) has its way from `server/collapse.py`: along the numbered respawn points, first one way with its hall and
+  Gladiator, then the other. The general plan mixed the turrets and the waves of both. Ours: which group waits at which point, and that he is put at the
+  beginning of each way, because we know nothing in the level script that leads there. **Not solved:** the floor in the middle
+  of both arenas, three `BrokenAnimFloor` things each. Without it one falls through. We created them with the status 2, 256, 258 and 1, before he
+  came and while he stood at the door: he still falls. The rim around the middle is solid (measured in 20 places), and
+  the Gladiators stand on it, so the fights are there: he is put on the rim of the first arena and can walk to that of the second, and the mutants
+  that belong to the middle stand beside the Gladiator. Not done: that the floor breaks, and the phantoms (`输出幻影`).
+- **The operation of the torches** (`210801`, "Incomplete Domain", with Halimedron) has its way from `server/torches.py`: three places with a candelabrum each, then the lower and the upper arena.
+  From the client: who is there, the names of the groups ("0-1" to "0-7" first, then "1-1" and so on) and the respawn points. Ours: the order of
+  the places, three waves in each, that he is put at the beginning of each, and that the Minotaur is only in the upper arena (in the game he goes
+  from one to the other). Not done: the sparks that one gathers and brings to the candelabra, the nets, the way between the arenas.
+- **The raid with Njorun, the Ahamkara** (`200503`, harder `200506`) ends with him now (`server/ahamkara.py`). The general plan left him out, because the
+  game's list has him with "Test" at the end of his name. From the client: he and the chest are in the middle of the first hall, two rooms are high
+  above it, and there is a place "inside the ball" with six waves. Ours: that one meets him first and last, that he goes at half of his health and
+  comes back with it, and that the player is put in the hall again. Not done: the six places to capture in the hall, the balls that one carries,
+  the flight through the tunnel, and his long tentacles (`CompositeMonster`). Four tentacles of the list are missing.
+- To read a line nobody has recorded: set `Dialog_dialogData` to its *name* (`DialogData[key].id`, not the key) and the client shows it.
 - The strike 300902 is left out: its map was never published (`SpaceData.notPublished`), and the client has no page for it.
 - About 50 of these activities have no page in the client (`ActivityShowInfoData`). No menu leads to them. If the server starts one all the
   same, the client stops at the loading screen.

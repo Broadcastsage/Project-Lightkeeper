@@ -937,6 +937,11 @@ class Prologue:
         if eid in self.gates:
             self.teleport(*self.gates[eid])
 
+    def cs_OnHitGP2SpaceShip(self, eid, *rest):
+        """A shell from the gun of the train has hit the ship (guns.py)."""
+        if self.acts.gun and self.acts.gun.hit(eid):
+            self.later(1.0, self.step, self.held)
+
     def touch_ground(self):
         """The client says that he has taken off, or landed (Behavior.OnLandedChanged). If he stands still then, it says nothing more."""
         self.air = time.monotonic()
@@ -1251,7 +1256,8 @@ class Prologue:
             return {**prefab["Property"], "prefabID": name, "hp": hp, "maxhp": hp, "level": self.combat.level, "camp": camp,
                     "rotation": [0.0, yaw, 0.0], "Weapon_weapons": weapons, "finalValue": {"maxHP": hp},  # for its health bar
                     "combatSceneId": self.combat.scene, "WeakSpot_weakSpotData": {
-                        name: {"weakSpotName": name, "state": spot["initialState"]} for name, spot in combat.weak_spots(name).items()}, **more}
+                        name: {"weakSpotName": name, "state": walker.OPEN if combat.EYE.get(prefab_id) == name else spot["initialState"]}
+                        for name, spot in combat.weak_spots(name).items()}, **more}
 
         names = table("MonsterMultiEntityData").get(prefab_id, {}).get("Children_PrefabID", [walker.GUN] * (prefab_id == walker.PREFAB))
         children = {base64.b64encode(gate.object_id()): name for name in names if name in known}
