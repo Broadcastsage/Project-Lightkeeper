@@ -37,6 +37,7 @@ END_SUCCESS = 0  # EndTaskNodeFromServer: the step ends with its message on the 
 SCENES = {10002: [(1, ("PQ-C0-02_rio2KyCUv8iYTQxSca3UGM", "PQ-C0-02_YxqDibh7Q2B35W99PWvd66"))]}  # Radegast and Kevarrh, inside the Archives
 MAIN = 4  # UConst.TaskTypeEnum: a quest of the story
 LEVEL = 1  # UConst.AchievementType: a TaskNewbie waits for a chapter of the Handbook; the other kind for a team level
+UNRELEASED = (20207, 20211)  # local follow-ups to 10164, see docs/quests.md
 SWITCHES = {"View_X _off": 1, "PQ_Gate_Off": 1}  # those of a new player, as recorded: Xûr and the gate to the Realm of the IX come with 10164
 SILENT = "TaskActivate", "TaskDelay"  # steps that are the server's own: nothing for the player to do
 BY_CLIENT = "TaskTargetPos", "TaskTargetListen", "TaskGuideComplete", "TaskItemNum"  # those that the client reports as done
@@ -357,10 +358,18 @@ class Quests:
         following = [q for done in self.finished() if script(int(done)) for q in script(int(done))["TaskData"].get("postTask", [])]
         for quest in map(int, data or following):
             wants = data.get(str(quest), {"Formal": 1})
-            if wants.get("Formal") and str(quest) not in {**self.active(), **self.finished()} and self.ready(quest, wants):
+            if str(quest) in self.active() or str(quest) in self.finished():
+                continue
+            extra = quest in UNRELEASED
+            if extra and "10164" not in self.finished():
+                continue
+            if (extra or wants.get("Formal")) and self.ready(quest, wants):
                 if not script(quest):
                     self.missing(quest)
-                elif script(quest)["TaskData"].get("autoGet") and self.ready(quest, script(quest)["TaskData"]):
+                elif (extra or script(quest)["TaskData"].get("autoGet")) and self.ready(quest, script(quest)["TaskData"]):
+                    if extra and not any(self.realm_run(node["Param"]) for node in script(quest)["NodeData"].values()
+                                         if node["Type"] == "TaskGamePlaySuccess"):
+                        continue
                     found.append(quest)
         return sorted(found, key=lambda quest: (kind_of(quest) != MAIN, quest))
 
@@ -879,8 +888,18 @@ class Quests:
             self.session.rewards.give(reward)
         self.finish(quest, self.active()[str(quest)]["node"])
 
+    def realm_run(self, param):
+        """20211 names an old Expanse tower. Any current tower of that kind counts."""
+        gameplay = activity(param)
+        if self.session.nine.known(gameplay):
+            return gameplay
+        kind = rules(param).get("gameplayType")
+        if kind in (nine.ORDER, nine.CHAOS, nine.EXPANSE):
+            towers = nine.expanse() if kind == nine.EXPANSE else combat.table("DungeonCrawlData")
+            return next((tower for tower in sorted(map(int, towers)) if nine.mode(tower) == kind and self.session.nine.known(tower)), None)
+
     def playable(self, param):
-        return (rules(param).get("gameplayType") == STRIKE or self.session.nine.known(activity(param))
+        return (rules(param).get("gameplayType") == STRIKE or bool(self.realm_run(param))
                 or bool(self.dungeon_of(param) or trove.dungeon(activity(param))))
 
     def dungeon_of(self, param):
@@ -946,6 +965,9 @@ class Quests:
             return
         if self.node(quest)["Type"] == "TaskTeleport":
             self.travel(quest, self.node(quest))
+        elif quest in UNRELEASED and self.node(quest)["Type"] == "TaskGamePlaySuccess":
+            if gameplay := self.realm_run(self.node(quest)["Param"]):
+                self.session.strikes.match(gameplay)
         elif self.node(quest)["Type"] == "TaskGamePlaySuccess" and trove.dungeon(activity(self.node(quest)["Param"])):
             self.session.strikes.match(activity(self.node(quest)["Param"]))  # the tutorial of Shifting Gates
         elif self.place(quest):

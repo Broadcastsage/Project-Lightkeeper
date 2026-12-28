@@ -22,7 +22,7 @@ changes.
 
 ## Who gets which quest
 
-All of this is in the client. A player gets a quest when
+Normally a player gets a quest when
 
 - `TaskData[id].Formal` is 1 and its script says `autoGet`, and
 - the quests or steps of `frontTask` are done: `"10157"` is a quest, `"10157:6"` its step with `idx` 6, and
@@ -31,6 +31,15 @@ All of this is in the client. A player gets a quest when
 `TaskData` has these for some, the script (`TaskData` in it) for all. The recording of a new account agrees: it gets 10001 and 20306
 at the start. Two quests (20218, 20220) wait for one that is not in the game; the Handbook asks for them, so they come with its chapter.
 Without `TaskData.json` only the quests in `postTask` of the last one follow.
+
+The emulator makes two exceptions. We chose to offer 20207 (Chaos) and 20211 (The Expanse) after 10164 (Order)
+when their runs are playable. The client marks both as unreleased (`Formal` is 0), and 20207 also has `autoGet` off.
+20211 still requires team level 40. Both scripts have titles, objectives and dialogue references. Neither has a node
+reward, so finishing the quest gives nothing extra beyond what the activity itself pays.
+
+Following the mission step starts the matching tower. 20211 names 2000201, outside the current Expanse rotation.
+We use the first playable tower in that rotation (2000501 in the tested tables). Otherwise the server would skip
+the mission as missing. `tools/test_realm_quests.py` simulates the three quests, including client step completions.
 
 20820 has no `autoGet`, so neither it nor the seven after it (20821-20827) ever come. What gave it to the player is not known.
 
@@ -176,7 +185,7 @@ otherwise soldiers of the race that lives there (ours). At most six at a time, t
 the story, of the characters and the strikes from their level scripts ([missions.md](missions.md), [strikes.md](strikes.md)). A strike
 counts for a quest at any difficulty. 10164 wants a run in the Realm of the Nine ("Complete Singularity: Order once", `2000107`,
 [nine.md](nine.md)): any tower of that kind counts, once the player is in the hall behind the boss. That every tower counts is ours; the text
-only names the kind. 20207 (Chaos) and 20211 (the Expanse) want one, too, but nobody gets them: `Formal` is 0 in `TaskData`. Anything else, or a mission whose level script is missing, is passed over: at its entrance the player taps
+only names the kind. 20207 and 20211 work the same way. Anything else, or a mission whose level script is missing, is passed over: at its entrance the player taps
 `LAUNCH` and it counts as won; without an entrance it does so after a moment. The log says which.
 
 ### SKIP
