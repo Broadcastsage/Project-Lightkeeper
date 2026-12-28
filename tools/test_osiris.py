@@ -534,7 +534,7 @@ class OsirisTests(unittest.TestCase):
         source = (root / "loader" / "src" / "portrait.c").read_text(encoding="utf-8")
         game = re.findall(r'\{ 0x[0-9a-f]{16}, (\d+), (\d+), "(\w+)" \}', source)
         self.assertEqual([(int(w), int(h)) for w, h, _ in game], [size for _, size in osiris_mod.PICTURES])
-        self.assertEqual({name for *_, name in game}, {*osiris.PICTURES.values(), osiris.SMALL, osiris.CARD_PICTURE})
+        self.assertEqual({name for *_, name in game}, {*osiris.PICTURES.values(), osiris.SMALL, osiris.CARD_PICTURE, *osiris.DRAW_PICTURES.values()})
         size = 4 + sum(w * h for _, (w, h) in osiris_mod.PICTURES)
         launcher = (root / "launcher" / "src" / "mods.rs").read_text(encoding="utf-8")
         sum_of = re.search(r"const PORTRAIT_SIZE: u64 =\s*([\d\s*+]+);", launcher)[1]

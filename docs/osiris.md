@@ -178,7 +178,7 @@ Verified on Global Season 7 with the local emulator: the overview showed the cus
 ## His pictures
 
 The game has no pictures for him, and it finds one only by the names in its own index (`resource.repository`). So he borrows the names
-of eleven pictures that no table and no code of the client uses any more, and the loader puts his into them on their way to the GPU
+of thirteen pictures that no table and no code of the client uses any more, and the loader puts his into them on their way to the GPU
 (`loader/src/portrait.c`), as it does with the logo (`title_logo.md`). Tan-2 keeps her own.
 
 | Field, of `RoleData` if nothing else is said | File in the zip of pictures | Its place | Size |
@@ -194,21 +194,23 @@ of eleven pictures that no table and no code of the client uses any more, and th
 | `img_card` | `img_card_yx_h113` | `bg_clan_create_flag` | 624x1272 (292x596) |
 | `driftbottleIcon`, `energySquadIconNew`: the page with comments on him | `img_story_rj_yx_h113` | `bg_event_roletopic_yx_h312` | 956x1140 (900x1080) |
 | `icon` in `DestinyCardData`: his card | `card_yx_h113` | `card_Ata` | 312x480 |
+| who is chosen for a draw (no field, `GachaUtil.GetOptionalRoleAvatar`) | `gacha_role_avatar_yx_h113` | `icon_battlepass_advanced` | 324x332 (192x196) |
+| the tab of that draw (`GachaUtil.GetOptionalRoleTabImg`) | `tab_gacha_role_yx_h113` | `bg_event_tab09` | 340x168 (348x168) |
 
-In brackets, the size that the others have: no unused picture has it, so one of nearly the same shape (within 1%) takes its place.
+In brackets, the size that the others have: no unused picture has it, so one of nearly the same shape (within 2.5%) takes its place.
 Four of them turned up in the 4151 layouts of the interface, which were looked through later: `bg_clan_create_flag` (`OG_Clan_Create`),
 `bg_event_roletopic_yx_h312` (`OG_Event_RoleTopic_Bg312`), `bg_event_reappearday_book01` (`OG_Event_ReappearDayProgress`) and `card_Ata`
 (`IG_CardBattle_CardSlotL`, where a card of the duel most likely takes its place). If the game still opens these pages, they may show Osiris while
 the mod is on. This was not tried.
 
 The loader knows a picture by what is in it, not by its name, so a borrowed one must not exist twice. `gacha_yx_210`, the first choice for
-`gachaImage`, is the same as `gacha_yx_h210`, and Cassian looked like Osiris in the draws. Of the eleven now none has a twin. 728 other textures of
+`gachaImage`, is the same as `gacha_yx_h210`, and Cassian looked like Osiris in the draws. Of the thirteen now none has a twin. 728 other textures of
 the game are 2048x2048 as well: the loader reads each of them once more when it is loaded.
 
 There is no unused picture with a name that ends in `_xs`, so `hotfix.osiris_small_picture` gives another name for that one. Two places of the
 client add `_xs` by themselves (`ItemRole.SetData` and the characters recommended for an activity) and find nothing.
 
-The file is `runtime/osiris/portrait.dat`: `OPT4`, then the pictures in BC7 (mode 6, with alpha) in the order of the table. `tools/osiris_mod.py`
+The file is `runtime/osiris/portrait.dat`: `OPT5`, then the pictures in BC7 (mode 6, with alpha) in the order of the table. `tools/osiris_mod.py`
 makes it from a zip of PNG files with the names above; `test_pictures_agree` compares the lists of the tool, the loader, the server and the
 launcher. The pictures are not in this repository. The server only uses the names if the file is there (`osiris.rows`); without it he has the
 pictures of Tan-2. As with the logo, it needs a GPU without ASTC and a copy of the game with BC7 textures: elsewhere the borrowed pictures would show.
@@ -229,7 +231,7 @@ The client makes much from the name of the character, and there is nothing for h
 
 | What | The game has | He gets |
 |---|---|---|
-| the picture in the list and on the tab | a name made from the character | his `roleIcon` |
+| the picture of who is chosen and on the tab | a name made from the character | two of his own: the places have a fixed size, so another shape is stretched |
 | the banner | a layout for each, `OG_Gacha_Qualify_Bg_<n>` | that of Siorra (h301), with his picture and the desert of h303; she gets hers back |
 | the entrance before the card | a montage | none; without this the client waits 15 s |
 | the place of the mythic one among ten | `ClippingCharacter<role>` in `OG_Gacha_SsrSlot` | that of Cassian (h210), with his picture; Cassian gets his back |

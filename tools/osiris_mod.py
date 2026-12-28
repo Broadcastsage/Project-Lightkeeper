@@ -24,6 +24,8 @@ PICTURES = (
     ("img_card_*", (624, 1272)),  # bg_clan_create_flag
     ("img_story_rj_*", (956, 1140)),  # bg_event_roletopic_yx_h312
     ("card_*", (312, 480)),  # card_Ata
+    ("gacha_role_avatar_*", (324, 332)),  # icon_battlepass_advanced
+    ("tab_gacha_role_*", (340, 168)),  # bg_event_tab09
 )
 DRAW = (2048, 1996)
 WEIGHTS = (0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64)
@@ -84,7 +86,7 @@ def encode(image):
 def portrait(path):
     """osiris/portrait.dat, from a zip with a PNG for each of PICTURES."""
     from PIL import Image
-    out = [b"OPT4"]
+    out = [b"OPT5"]
     with ZipFile(path) as pictures:
         for name, size in PICTURES:
             with pictures.open(name.replace("*", "yx_h113") + ".png") as file:

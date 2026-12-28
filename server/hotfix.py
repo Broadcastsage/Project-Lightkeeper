@@ -240,13 +240,13 @@ def osiris_draw_pictures(table):
     GachaUtil.GetOptionalRoleAvatar and GetOptionalRoleTabImg:
         def picture(role, old):
             return PICTURE if role == ROLE else old(role)   # without a picture of his own: old(LIKE)"""
-    own = osiris.draw_picture()
-    his = [("LOAD_CONST", own)] if own else [("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_CONST", osiris.LIKE), ("PRECALL", 1), ("CALL", 1)]
-    picture = function(
-        table, "picture", ("role", "old"), ("RESUME", 0), ("LOAD_FAST", "role"), ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="),
-        ("POP_JUMP_FORWARD_IF_FALSE", "other"), *his, ("RETURN_VALUE", 0),
-        "other", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "role"), ("PRECALL", 1), ("CALL", 1), ("RETURN_VALUE", 0))
-    return [replace(table, "GachaUtil", None, name, picture) for name in ("GetOptionalRoleAvatar", "GetOptionalRoleTabImg")]
+    def picture(own):
+        his = [("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_CONST", osiris.LIKE), ("PRECALL", 1), ("CALL", 1)]
+        return function(
+            table, "picture", ("role", "old"), ("RESUME", 0), ("LOAD_FAST", "role"), ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="),
+            ("POP_JUMP_FORWARD_IF_FALSE", "other"), *([("LOAD_CONST", own)] if osiris.has_pictures() else his), ("RETURN_VALUE", 0),
+            "other", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "role"), ("PRECALL", 1), ("CALL", 1), ("RETURN_VALUE", 0))
+    return [replace(table, "GachaUtil", None, name, picture(own)) for name, own in osiris.DRAW_PICTURES.items()]
 
 
 # Whose banner has a single picture of the character, that picture and the one behind it, which is purple; and one of the Sun for Osiris
@@ -364,7 +364,7 @@ def rows(new):
         bodies.append(osiris_small_picture(table))
     if new.get("GachaPoolData"):
         bodies.extend(osiris_draw_pictures(table))
-        bodies.extend(osiris_draws(table, osiris.PICTURES["gachaImage"] if osiris.draw_picture() else "gacha_yx_" + osiris.LIKE))
+        bodies.extend(osiris_draws(table, osiris.PICTURES["gachaImage"] if osiris.has_pictures() else "gacha_yx_" + osiris.LIKE))
     return bodies
 
 

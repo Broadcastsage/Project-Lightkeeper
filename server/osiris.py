@@ -133,20 +133,20 @@ PICTURES = {"newRoleIcon": "role_head_centurion", "newRoleIconN": "role_h403", "
             "roleBodyImg": "cloth_yx_h303_t1_0001_xl", "roleCardPortrait": "card_l_Donovan17", "rolePortrait": "bg_event_reappearday_book01",
             "img_card": "bg_clan_create_flag", "driftbottleIcon": "bg_event_roletopic_yx_h312", "energySquadIconNew": "bg_event_roletopic_yx_h312"}
 CARD_PICTURE = "card_Ata"
+DRAW_PICTURES = {"GetOptionalRoleAvatar": "icon_battlepass_advanced", "GetOptionalRoleTabImg": "bg_event_tab09"}  # by who asks for it in GachaUtil
 SMALL = "icon_creation_305"  # in the place of the name of the first one and "_xs", see hotfix.osiris_small_picture
 
 
 def rows():
     """ROWS, with his own pictures if they are there."""
-    if not os.path.isfile(PORTRAIT):
+    if not has_pictures():
         return ROWS
     shown = {"RoleData": PICTURES, "DestinyCardData": {"icon": CARD_PICTURE}}
     return {**ROWS, **{name: [(like, key, {**row, **more}) for like, key, row in ROWS[name]] for name, more in shown.items()}}
 
 
-def draw_picture():
-    """What stands for him where a player chooses the character of a draw. Without his own pictures, what Tan-2 has there."""
-    return PICTURES["roleIcon"] if os.path.isfile(PORTRAIT) else None
+def has_pictures():
+    return os.path.isfile(PORTRAIT)
 
 
 def for_client(table):

@@ -120,7 +120,7 @@ impl Paths {
         let program = fs::read(&self.loader).unwrap_or_default();
         let known = |mode: &str| program.windows(mode.len()).any(|part| part == mode.as_bytes());
         let modes = upscale_modes().into_iter().filter(|mode| known("--upscale") && known(mode)).collect();
-        (modes, known("--draw-size"), known("--frame-generation"), known("has not the pictures of OPT4"))
+        (modes, known("--draw-size"), known("--frame-generation"), known("has not the pictures of OPT5"))
     }
 
     /// What is missing, in words for the player.
