@@ -28,6 +28,7 @@ GUNS = {1564: (AIRBORNE, "ratio_2")}  # only those of weapons. That he reloads f
 SKILLS = {1565: (MOVING, "ratio")}  # only those of abilities
 WEAKER = {1562: (STANDING, "ratio_2"), 1615: (STANDING, "ratio"), 1617: (AIRBORNE, "ratio"), 1677: (MOVING, "ratio")}  # hits that he takes
 MOVEMENT = 1554, 1561, 1566, 2410  # they hold for a while after a movement ability
+RESIST = 1554, 1682, 1963, 1965, 2408  # those that make hits hurt less for a while
 GAINED = {1550: None, 1963: 2.0, 2408: None}  # what an Overshield brings when he gets one, and for how long; None: its number "duration"
 RAGE, RAGES, RAGE_NEEDS = 2.0, 3, 0.3  # 1631: seconds between two losses, the most stacks, and the health that he must have (its text)
 PRECISE_NEAR = 20.0  # metres (the text of 1966)
@@ -73,6 +74,7 @@ class Feats:
         self.hits, self.sharp = collections.Counter(), set()  # slot -> hits with this magazine; slots for which 1662 holds
         self.rested = NEVER  # when 1621 has healed last
         self.mended = NEVER  # when 1596 has
+        self.wards, self.warded = 0, NEVER  # stacks of 2264, and when it has given the last one
         self.raging, self.rages = NEVER, NEVER  # until when 1631 costs him health, and when it does so next
         self.covered = False  # whether an Overshield was there when he was hit last
         self.precise = None  # the enemy that his weapon has hit last, if it was a precision hit
@@ -89,8 +91,10 @@ class Feats:
             for skill in known.keys() - self.levels.keys():
                 del known[skill]
         self.healing = [one for one in self.healing if one[3] in self.levels]
-        if 1604 not in self.levels:
+        if not self.levels.keys() & {1604, 1609}:
             self.armor = 0
+        if 2264 not in self.levels:
+            self.wards = 0
         if not self.levels.keys() & {1566, 1576, 1583}:
             self.boost = 0.0
 
@@ -127,6 +131,36 @@ class Feats:
     def timed(self, skills):
         """What those of these skills add that hold now."""
         return sum(self.number(skill, "ratio") for skill in skills if self.until.get(skill, NEVER) > time.monotonic())
+
+    def begin(self, skill, until):
+        """One of RESIST holds from now on, or goes on. OURS: that only a new one counts as gained."""
+        new = self.until.get(skill, NEVER) <= time.monotonic()
+        self.until[skill] = until
+        if new:
+            self.resisting()
+
+    def resisting(self):
+        """He has got something that makes hits hurt less."""
+        self.stack(1610, self.number(1610, "duration"))
+        if 1609 in self.levels:
+            self.fades = self.fades if self.armor else time.monotonic() + FADES
+            self.armor = min(ARMORED, self.armor + round(self.number(1609, "buffLayer")))
+
+    @property
+    def resists(self):
+        """How many of them he has now. Armored is one, however many stacks it has, and so is 1634."""
+        now = time.monotonic()
+        return sum(self.until.get(skill, NEVER) > now for skill in RESIST) + (self.armor > 0) + (self.many(1634) > 0) + (self.wards > 0)
+
+    def overflow(self, amount):
+        """An ability of his has given him more health than he had room for."""
+        if amount > 0 and 1544 in self.levels:
+            self.session.overshield.add(amount * self.number(1544, "ratio"), self.number(1544, "duration"))
+
+    @property
+    def sooner(self):
+        """The share of the time that it takes until his health recovers."""
+        return 1.0 if self.bare else 1 - self.number(1592, "ratio")
 
     def many(self, skill):
         """How many stacks of a skill hold now."""
@@ -178,6 +212,9 @@ class Feats:
         if over := self.session.overshield.now:  # 1552: how it grows is ours, with the share that the Overshield is
             more += self.number(1547, "ratio_2")
             more += min(self.number(1552, "ratio_2"), self.number(1552, "ratio_1") * over / max(1.0, sum(self.session.combat.full.values())))
+        more += self.many(1610) * self.number(1610, "ratio")
+        if 1600 in self.levels:
+            more += self.resists * self.number(1600, "ratio_1")
         if step := self.number(1618, "ratio_1"):  # for each part of his health that he has lost
             more += self.number(1618, "ratio_2") * int((1 - self.life()) / step + 1e-6)
         return more
@@ -216,13 +253,18 @@ class Feats:
             return 1 - self.number(1675, "ratio_3")
         return 1.0
 
-    def dealt(self, monster, amount, weak, how, away):
+    def dealt(self, monster, amount, weak, how, away, blast=False):
         """A hit of his weapon (how: its id) or of an ability (the number of the skill) has cost an enemy so much."""
+        held = self.many(1634)
         self.stack(1634, WARDED)
+        if self.many(1634) > held == 0:
+            self.resisting()
+        if blast and 1964 in self.levels and self.session.overshield.now:
+            self.session.overshield.add(amount * self.number(1964, "ratio"), self.number(1964, "duration"))
         if away <= CLOSE:
             self.stack(1673, self.number(1673, "duration"))
         if weak and 1965 in self.levels:
-            self.until[1965] = time.monotonic() + self.number(1965, "duration")
+            self.begin(1965, time.monotonic() + self.number(1965, "duration"))
         if isinstance(how, int):
             if 1574 in self.levels and self.session.abilities.place(how) in SIGNATURE:
                 self.session.combat.heal(amount * self.number(1574, "ratio"))
@@ -242,13 +284,13 @@ class Feats:
 
     def through(self, away=math.inf):
         """The same for a hit from so many metres away."""
-        less = self.total(WEAKER) + self.number(1593, "ratio_2") + self.timed((1682,)) + self.armor * self.number(1604, "ratio")
+        less = self.total(WEAKER) + self.number(1593, "ratio_2") + self.timed((1682,)) + self.armor * max(self.number(1604, "ratio"), self.number(1609, "ratio"))
         if self.bare:
             less += sum(self.number(skill, name) for skill, name in BROKEN.items())
         if away <= CLOSE:
             less += self.number(1622, "triggerCount") + self.timed((1965,))  # that is its name in the table
         less += self.timed((1554, 1963, 2408)) + (self.number(1547, "ratio_1") if self.session.overshield.now else 0.0)
-        less += self.many(1634) * self.number(1634, "ratio")
+        less += self.many(1634) * self.number(1634, "ratio") + (self.number(2264, "ratio") if self.wards else 0.0)
         if 1520 in self.levels and self.life() > self.number(1520, "ratio_2"):
             less += self.number(1520, "ratio_1")
         return max(LEAST, 1 - less)
@@ -266,7 +308,7 @@ class Feats:
         if moves:
             for skill in MOVEMENT:
                 if skill in self.levels and (skill != 2410 or self.state == AIRBORNE):
-                    self.until[skill] = now + self.number(skill, "duration")
+                    (self.begin if skill in RESIST else self.until.__setitem__)(skill, now + self.number(skill, "duration"))
             self.heal(self.number(1619, "ratio"))
         for skill, (places, last) in CAST.items():
             if skill in self.levels and place in places and (skill != 1563 or self.state == STANDING):
@@ -305,7 +347,7 @@ class Feats:
         self.hits[slot] = 0
         for skill in (1682, *(1541,) * (slot != "energy")):
             if skill in self.levels:
-                self.until[skill] = time.monotonic() + self.number(skill, "duration")
+                (self.begin if skill in RESIST else self.until.__setitem__)(skill, time.monotonic() + self.number(skill, "duration"))
 
     def killed(self, enemy, how):
         """how: the id of the weapon, or the number of the skill; None: something else."""
@@ -333,7 +375,7 @@ class Feats:
                 last = seconds or self.number(skill, "duration")
                 if skill == 1963:  # each one adds to it
                     last = min(max(0.0, self.until.get(skill, NEVER) - now) + last, self.number(skill, "duration_2"))
-                self.until[skill] = now + last
+                (self.begin if skill in RESIST else self.until.__setitem__)(skill, now + last)
 
     def broken(self):
         """His shield is broken."""
@@ -351,6 +393,7 @@ class Feats:
     def hurt(self, away=math.inf):
         """A hit from so many metres away has cost him something, and he is still alive."""
         now, life = time.monotonic(), self.life()
+        self.wards = max(0, self.wards - 1)
         if self.covered:
             self.stack(1553, self.number(1553, "duration"), "layer")
         if 1604 in self.levels:
@@ -371,7 +414,7 @@ class Feats:
         self.healing.clear()
         self.stacks.clear()
         self.sharp.clear()
-        self.armor, self.boost, self.raging = 0, 0.0, NEVER
+        self.armor, self.boost, self.raging, self.wards = 0, 0.0, NEVER, 0
 
     def tick(self, now):
         """Ten times a second."""
@@ -386,6 +429,14 @@ class Feats:
             self.place, self.moved = tuple(position), now
         if self.armor and now >= self.fades:
             self.armor, self.fades = self.armor - 1, self.fades + FADES
+        if 2264 in self.levels:  # OURS: it is uninterrupted from the time when it would begin, also if his health is full
+            if now - self.session.combat.hurt <= combat.HEALTH_AFTER * self.sooner:
+                self.warded = now
+            elif now - self.warded >= self.number(2264, "cd"):
+                new, self.warded = not self.wards, now
+                self.wards = min(round(self.number(2264, "buffLayer_2")), self.wards + round(self.number(2264, "buffLayer_1")))
+                if new and self.wards:
+                    self.resisting()
         if 1621 in self.levels and self.state == STANDING and now - self.rested >= STEP:
             self.rested = now
             self.heal(self.number(1621, "ratio"))

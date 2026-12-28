@@ -1358,10 +1358,10 @@ class Prologue:
             amount *= self.traits.gun(monster, weapon) * self.abilities.osiris.gun(weak)
             if self.characters.role == cn_tarik.ROLE:
                 ctx = dict(gun=True, shot=self.feats.volley)
-                self.damage(monster, hit, amount, weak, how=weapon, tariq=ctx)
+                self.damage(monster, hit, amount, weak, how=weapon, tariq=ctx, blast=bool(grenade))
                 cn_tarik.standalone_impact(self, hit, grenade)
             else:
-                self.damage(monster, hit, amount, weak, how=weapon)
+                self.damage(monster, hit, amount, weak, how=weapon, blast=bool(grenade))
             self.perks.struck(monster, enemy, weak, grenade, away, amount)
             self.abilities.osiris.shot(monster, hit, weak)
             self.traits.struck(monster, combat.weapon(weapon)[1].get("maxExplosiveDamageMonster" if grenade else "maxHitDamageMonster", 0.0) * share)
@@ -1384,8 +1384,8 @@ class Prologue:
         return (monster in self.fight[1:] and self.monsters.get(self.fight[0], 0) > 0 and
                 "guard" in self.story[self.step])
 
-    def damage(self, monster, hit, amount, weak=False, how=None, tower_element=None, *, tariq=None):
-        """how: the id of the weapon, or the number of the skill."""
+    def damage(self, monster, hit, amount, weak=False, how=None, tower_element=None, *, tariq=None, blast=False):
+        """how: the id of the weapon, or the number of the skill. blast: an explosion of a weapon."""
         monster = self.parts.get(monster, (monster,))[0]
         hp, enemy = self.monsters.get(monster, 0), self.enemies.find(monster)
         if hp <= 0 or enemy and enemy.immune or self.guarded(monster):
@@ -1411,7 +1411,7 @@ class Prologue:
             self.strikes.dealt(enemy, min(hp, amount))
             self.training.dealt(min(hp, amount), how, hit.get(KEY_HIT_POS))
             if hit and how is not None:
-                self.feats.dealt(monster, min(hp, amount), weak, how, math.dist(self.position, enemy.pos))
+                self.feats.dealt(monster, min(hp, amount), weak, how, math.dist(self.position, enemy.pos), blast)
             if not self.beginner:
                 self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)
                 if hp <= amount:

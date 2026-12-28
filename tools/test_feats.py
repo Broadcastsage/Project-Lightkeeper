@@ -728,4 +728,54 @@ s.feats.cast = lambda place, moves=False: got.append((place, moves))
 s.abilities.cast(218, 5)
 s.abilities.cast(219, 6)
 check('the skill says whether it moves him', float(got == [('activeSkill_2', True), ('activeSkill_1', False)]), 1)
+# ---- what makes hits hurt less, and what follows from it ----
+s = wear(1610)
+for skill in feats.RESIST[:2]:
+    s.feats.begin(skill, clock[0] + 3)
+check('1610: one stack for each new one', s.feats.always(), 2 * n(1610, 'ratio'))
+s.feats.begin(1554, clock[0] + 3)
+check('1610: not when it only goes on', s.feats.always(), 2 * n(1610, 'ratio'))
+clock[0] += n(1610, 'duration') + 0.1
+check('1610: for a while', s.feats.always(), 0)
+s = wear(1600)
+s.feats.begin(1554, clock[0] + 3)
+s.feats.armor = 7
+check('1600: for each kind of them', s.feats.always(), 2 * n(1600, 'ratio_1'))
+s = wear(1609)
+s.feats.begin(1682, clock[0] + 3)
+check('1609: armored', s.feats.armor, n(1609, 'buffLayer'))
+s.feats.begin(1554, clock[0] + 3)
+check('1609: no more than all', s.feats.armor, feats.ARMORED)
+check('1609: hits hurt less', s.feats.through(), max(feats.LEAST, 1 - feats.ARMORED * n(1609, 'ratio')))
+s = wear(1592)
+check('1592: with a shield', s.feats.sooner, 1 - n(1592, 'ratio'))
+s.combat.life['shield'] = 0.0
+check('1592: without', s.feats.sooner, 1)
+s = wear(1964)
+s.overshield.share(0.01, 5.0)
+before = s.overshield.now
+s.feats.dealt(M, 100.0, False, gun, 5.0)
+check('1964: only a blast', s.overshield.now, before)
+s.feats.dealt(M, 100.0, False, gun, 5.0, True)
+check('1964: a blast', s.overshield.now - before, 100.0 * n(1964, 'ratio'))
+s = wear(1964)
+s.feats.dealt(M, 100.0, False, gun, 5.0, True)
+check('1964: only with an Overshield', s.overshield.now, 0)
+s = wear(1544)
+s.combat.life['hp'] = s.combat.full['hp'] - 10
+check('1544: what was too much', s.combat.heal(30.0), 20.0)
+s.feats.overflow(20.0)
+check('1544: becomes an Overshield', s.overshield.now, 20.0 * n(1544, 'ratio'))
+s = wear(2264)
+s.combat.hurt = clock[0]
+s.feats.tick(clock[0])
+check('2264: not yet', s.feats.through(), 1)
+clock[0] += combat.HEALTH_AFTER + 0.1
+for _ in range(2):
+    s.feats.tick(clock[0])
+    clock[0] += n(2264, 'cd') + 0.1
+check('2264: two stacks', s.feats.wards, 2)
+check('2264: the next hit hurts less', s.feats.through(), max(feats.LEAST, 1 - n(2264, 'ratio')))
+s.feats.hurt()
+check('2264: a hit costs one', s.feats.wards, 1)
 done()
