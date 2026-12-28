@@ -14,8 +14,6 @@ The code is `server/osiris.py` (his rows), `server/osiris_fight.py` (how he figh
   of his Super comes from them. The name is OURS (`BaseModel` calls the unfinished one 亡者之书, Book of the Dead). The model stays the sword, so the
   screen after an activity gets none for him (`hotfix.osiris_result`). The ready room (`MatchEntityManager._CreateRelicForActor`), which the emulator
   does not open, would still show it.
-  Still to do, seen in the game on 2026-12-28 after a strike and not new: the MVP film before that screen shows nobody, and the screen itself shows
-  the body of Tan-2, as the loader does not draw his there.
 - His Ghost, Sagira (NPC n2298, model n368).
 
 It has no rows for him in `RoleData`, `ReliquaryData` and `RoleReliquaryCfgData`, none for most of his skills in `SkillInfo`, no numbers for
@@ -181,6 +179,22 @@ The idle is that of Character Lab: twelve seconds at 30 FPS, without a sword. Th
 The light on him there is the Lab's too (`studio()` in `own_body.frag`, after its `profiles/h113/render/model.frag`): a cold lamp from the right, a warm one from the left, violet from above, and a sheen of its own for black cloth and feathers. Our camera is on the other side of him, so the directions are turned by half a turn. He is written as a dark surface in a strong light, so that the lamps of Tan-2's stage add little. The strength of it all, and more colour for the coat, its gold and its tips, are ours, by eye after the Lab's video: its model has a colour on each part and ours has not. The coat's tails are cut out by their alpha like the feathers, but are not lit like them, so the shader goes by the numbers of the pictures: 1 and 10 the coat, 9 the feathers. With another `body.osm` those have to change. What is behind him is described above; in the video it is a little redder and more uneven than ours.
 
 The camera is fixed. All this is only for the overview: elsewhere he has the engine's own pose and equipment. Without the file the overview falls back to the last pose in the world, or to the bind pose. A file made by an earlier version, with Dawnblade in his right hand, still loads, but without its crystal. In first person the legs are Tan-2's. The robe follows the legs.
+
+### After an activity
+
+The film of the most valuable player and the results screen after it have the body of the menus: pieces of 15762, 16899, 17814, 1152 and 4656 indices, and
+the braids. Unlike in the overview he does what the game's body does there, so his bones have to be found in theirs. Each piece has its own: `g_stage` in
+`own_body.c` says which piece and which of its bones each of ours is. How it was found (2026-12-28, 100 poses of the film and the results screen):
+
+- 4656 is also a piece of the body in the world. Its bones that move as ours do there are known, and with them their like in the other pieces: 14.
+- The others follow along the skeleton. Two neighbours move their joint to the same place in every pose, and where the joints are was measured before. All are within 2 mm.
+- Two bones of the feet are there twice, and the last bone of the left middle finger did not move against the one before it: it is the next in the order of the piece.
+
+So that Tan-2 stays herself in the menus while the player is Osiris, the client says when these screens are there (`hotfix.osiris_mark`: `film` in the file that
+has `h113` for the overview). The shadows of her body are left out, as they would lie on his.
+
+The film is that of Tan-2, with her sword, which is that of his Super. The client takes it from `fightMontage`, which is empty in his row so that he does not come in
+with it on the character screen; until `hotfix.osiris_film` there was nobody to see. Not tried: other players on the results screen, where only the nearest body changes.
 
 ### The light of his bracers
 

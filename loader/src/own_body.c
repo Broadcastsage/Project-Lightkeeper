@@ -30,6 +30,14 @@ static const uint8_t g_shade[BONES] = { 72, 63, 36, 5, 50, 57, 78, 28, 9, 28, 68
 static const uint8_t g_hand[34] = { 52, 27, 16, 0, 10, 24, 3, 26, 40, 62, 58, 14, 46, 36, 17, 18, 64, 21, 25, 55, 2, 23, 7, 51, 47, 9, 43, 1, 19, 50, 31, 15, 34, 54 };
 static const uint8_t g_sleeve[4][2] = { { 49, 4 }, { 22, 1 }, { 61, 3 }, { 57, 9 } };
 
+// The film of the most valuable player and the results screen have the body of the menus, in more pieces with bones of their own. Which piece
+// (g_stage_piece) and which of its bones ours is; found like the joints of the skeleton (docs/osiris.md)
+static const uint32_t g_stage_piece[3] = { 15762, 16899, 17814 };
+static const uint8_t g_stage[BONES][2] = { {0, 30}, {0, 17}, {0, 10}, {0, 33}, {0, 0}, {1, 15}, {1, 12}, {0, 12}, {1, 0}, {0, 15}, {0, 31}, {2, 7}, {0, 4}, {1, 21}, {0, 38}, {0, 21}, {0, 29},
+    {0, 41}, {0, 42}, {0, 18}, {2, 1}, {0, 7}, {0, 6}, {0, 11}, {0, 32}, {0, 8}, {0, 34}, {0, 28}, {0, 1}, {1, 9}, {1, 7}, {0, 20}, {1, 19}, {2, 5},
+    {0, 22}, {2, 12}, {0, 40}, {1, 3}, {2, 11}, {2, 2}, {0, 35}, {2, 6}, {0, 2}, {0, 16}, {1, 1}, {1, 10}, {0, 39}, {0, 14}, {1, 17}, {0, 26}, {0, 19},
+    {0, 13}, {0, 27}, {1, 8}, {0, 23}, {0, 9}, {1, 20}, {0, 24}, {0, 37}, {0, 5}, {2, 9}, {0, 44}, {0, 36}, {0, 25}, {0, 43}, {1, 14}, {0, 3}, {1, 23} };
+
 static char g_path[1100], g_preview_path[1100], g_preview_data_path[1100];
 static VkDevice g_dev;
 static VkPhysicalDeviceMemoryProperties g_memory;
@@ -44,7 +52,7 @@ static VkShaderModule g_vert, g_frag;
 static VkDescriptorSetLayout g_set_layout;
 static VkPipelineLayout g_layout;
 static VkDescriptorSet g_set;
-static volatile LONG g_ready, g_osiris, g_bare_there, g_bare_here, g_preview_osiris, g_frame, g_slot;
+static volatile LONG g_ready, g_osiris, g_bare_there, g_bare_here, g_preview_osiris, g_staged, g_frame, g_slot;
 static SRWLOCK g_preview_pose_lock = SRWLOCK_INIT;
 static float g_preview_pose[BONES][12];
 static bool g_have_preview_pose;
@@ -319,8 +327,9 @@ void own_body_frame(void) {
     if (g_ready && g_frame % 8 == 0) {
         char role[5];
         FILE *f = fopen(g_preview_path, "rb");
-        bool selected = f && fread(role, 1, sizeof role, f) == 4 && !memcmp(role, "h113", 4);
+        const bool four = f && fread(role, 1, sizeof role, f) == 4, selected = four && !memcmp(role, "h113", 4);
         if (f) fclose(f);
+        InterlockedExchange(&g_staged, four && !memcmp(role, "film", 4));  // hotfix.osiris_mark
         if (selected && !g_preview_osiris) g_preview_started = GetTickCount64();
         InterlockedExchange(&g_preview_osiris, selected);
     }
@@ -451,6 +460,33 @@ static bool arms(const bound_now *b, uint32_t n) {
     draw(b->cb, b, slot, g_indices, g_arms, g_indices + g_arms, g_arms_over, false);
     return true;
 }
+// On the two screens after an activity: he does what the game's body does there. The three pieces come in any order
+static bool staged(const bound_now *b, uint32_t n) {
+    static _Thread_local struct { LONG frame; VkCommandBuffer cb; int have; float bones[3][50][12]; } t;
+    const look *l = &b->l;
+    const bool piece = n == 15762 || n == 16899 || n == 17814 || n == 1152 || n == 4656;
+    if (!piece && n != 28440) return false;
+    if (l->vertex == SHADE || l->vertex == 0x7f790f83) return true;  // shadows of a body that is not there would lie on ours
+    if (l->fragment == 0xf8c24a6f || n == 28440) return true;  // her outline, her braids
+    if (l->vertex != SKIN || !l->ours) return false;
+    const float *u = constants(b, CONSTANTS);
+    if (!u || !followed(u)) return false;
+    int k = 0;
+    while (k < 3 && g_stage_piece[k] != n) k++;
+    if (k == 3) return true;
+    if (t.frame != g_frame || t.cb != b->cb) { t.frame = g_frame; t.cb = b->cb; t.have = 0; }
+    memcpy(t.bones[k], u + 20, sizeof t.bones[k]);
+    t.have |= 1 << k;
+    if (t.have != 7) return true;
+    t.have = 0;
+    uint32_t slot;
+    float *o = actor(&slot);
+    if (!light(b, o)) return false;
+    memcpy(o, u + 1556, 28 * 4); memcpy(o + 28, u + 4, 3 * 4);
+    for (int i = 0; i < BONES; i++) memcpy(o + 32 + 12 * i, t.bones[g_stage[i][0]][g_stage[i][1]], 48);
+    draw(b->cb, b, slot, 0, solid(g_bare_there), g_solid, g_indices - g_solid, false);
+    return true;
+}
 // With the game's own pipeline: the fire of the Super, and the shadow
 static bool with_theirs(const bound_now *b, VkDeviceSize skin, bool both_sides) {
     const VkDeviceSize at[STREAMS] = { g_at_streams[0], g_at_streams[1], skin };
@@ -544,6 +580,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
     static volatile LONG body_frame;  // the last one with the body from nearby or from afar in it
     if ((!g_osiris && !g_preview_osiris) || !b->have_look || instances != 1 || first || base || first_instance || !b->vertices[0] || !b->indices || !b->s[0].set) return false;
     const look *l = &b->l;
+    if (g_staged && g_osiris && staged(b, n)) return true;
     const bool preview_shown = g_preview_osiris && g_preview_frame > 0 && g_frame - g_preview_frame <= 1;
     if (preview_shown) {
         // Separate pieces of the stock character preview, identified by Character Lab.

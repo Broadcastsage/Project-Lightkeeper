@@ -196,6 +196,13 @@ def long_term(pool):
             replace(table, "GachaRuleUI", "GachaRuleUI", "SwitchPool", history)]
 
 
+def osiris_mark(text):
+    """Tells the loader where he is to be seen besides the world (own_body.c): "h113" on the character screen, "film" as the most valuable
+    player and on the results screen, and nothing elsewhere."""
+    return [("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "builtins"),
+            *call("open", ("LOAD_CONST", "/sdcard/lightkeeper-preview-role"), ("LOAD_CONST", "w")), *call("write", text), ("POP_TOP", 0)]
+
+
 def osiris_preview_role(table):
     """Write a local marker when the character screen selects or hides a role."""
     def report(module, method, role):
@@ -208,10 +215,7 @@ def osiris_preview_role(table):
             ("LOAD_CONST", "h113"), ("JUMP_FORWARD", "write"),
             "other", ("LOAD_CONST", ""),
             "write", ("STORE_FAST", "marker"),
-            ("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "builtins"),
-            *call("open", ("LOAD_CONST", "/sdcard/lightkeeper-preview-role"), ("LOAD_CONST", "w")),
-            *call("write", ("LOAD_FAST", "marker")),
-            ("POP_TOP", 0), ("LOAD_FAST", "result"), ("RETURN_VALUE", 0),
+            *osiris_mark(("LOAD_FAST", "marker")), ("LOAD_FAST", "result"), ("RETURN_VALUE", 0),
             values=("result", "marker"))
         return replace(table, module, module, method, code, package="NewGUI.GUIView.CharacterUI")
 
@@ -228,16 +232,49 @@ def osiris_result(table):
         def relics(self, avatar, data, role, old):
             if role == ROLE:
                 self.reliquaryActor[avatar] = []  # _AttachReliquary looks there for everybody
+                mark("film")
                 return
-            old(self, avatar, data, role)"""
+            old(self, avatar, data, role)
+
+    ResultViceWorldController.Destroy:
+        def over(self, old):
+            mark("")
+            old(self)"""
     relics = function(
         table, "relics", ("self", "avatar", "data", "role", "old"), ("RESUME", 0),
         ("LOAD_FAST", "role"), ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "other"),
         ("BUILD_LIST", 0), ("LOAD_FAST", "self"), ("LOAD_ATTR", "reliquaryActor"), ("LOAD_FAST", "avatar"), ("STORE_SUBSCR", 0),
-        ("LOAD_CONST", None), ("RETURN_VALUE", 0),
+        *osiris_mark(("LOAD_CONST", "film")), ("LOAD_CONST", None), ("RETURN_VALUE", 0),
         "other", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), *[("LOAD_FAST", name) for name in ("self", "avatar", "data", "role")],
         ("PRECALL", 4), ("CALL", 4), ("RETURN_VALUE", 0))
-    return replace(table, "ResultViceWorldController", "ResultViceWorldController", "_CreateRelics", relics, package="NewGUI.GUIView.ResultUI")
+    over = function(
+        table, "over", ("self", "old"), ("RESUME", 0), *osiris_mark(("LOAD_CONST", "")),
+        ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("PRECALL", 1), ("CALL", 1), ("RETURN_VALUE", 0))
+    screen = "ResultViceWorldController"
+    return [replace(table, screen, screen, name, new, package="NewGUI.GUIView.ResultUI") for name, new in (("_CreateRelics", relics), ("Destroy", over))]
+
+
+def osiris_film(table):
+    """The film of the most valuable player is that of Tan-2: he has the same moves, and none of his own.
+
+    MovieComponent.PlayMVPMontagePersonal, which takes the film from the fightMontage of a character. His is empty, so that he does not come
+    in with it on the character screen:
+        def film(self, roleID, dressID, readyCallback=None, old=old):  # called by these names
+            if roleID == ROLE:
+                roleID = LIKE
+                mark("film")
+            else:
+                mark("")
+            old(self, roleID, dressID, readyCallback)"""
+    film = function(
+        table, "film", ("self", "roleID", "dressID", "readyCallback", "old"), ("RESUME", 0),
+        ("LOAD_FAST", "roleID"), ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "other"),
+        ("LOAD_CONST", osiris.LIKE), ("STORE_FAST", "roleID"), *osiris_mark(("LOAD_CONST", "film")), ("JUMP_FORWARD", "play"),
+        "other", *osiris_mark(("LOAD_CONST", "")),
+        "play", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), *[("LOAD_FAST", name) for name in ("self", "roleID", "dressID", "readyCallback")],
+        ("PRECALL", 4), ("CALL", 4), ("RETURN_VALUE", 0))
+    return replace(table, "MovieComponent", "MovieComponent", "PlayMVPMontagePersonal", film, package="Component.PlayerAvatarComponent",
+                   more=(None,))
 
 
 def osiris_small_picture(table):
@@ -452,7 +489,7 @@ def rows(new):
         for path, more in new.items() for *folder, name in [path.split("/")] for like, key, row in more]
     if any(key == "h113" for _, key, _ in new.get("RoleData", ())):
         bodies.extend(osiris_preview_role(table))
-        bodies.append(osiris_result(table))
+        bodies.extend((*osiris_result(table), osiris_film(table)))
     if any("newRoleIcon" in row for _, _, row in new.get("RoleData", ())):
         bodies.extend((osiris_small_picture(table), osiris_moving_picture(table)))
     if new.get("GachaPoolData"):
