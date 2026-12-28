@@ -87,9 +87,11 @@ until the player is within `activeDistance` (5 m), goes on, and calls `FinishCur
 server creates it, says that the player's client moves it (`Hosting_hostingAvtID`), and sets `Hosting_hostingData.route` a second later: the
 places of the `MonsterAIPath` in the script. The script leaves out the model; `s4547` ("detector") has the animations for it
 (`dynamic_guide_detector`). 202355 and 202358 have a fight halfway. That the way is cut at the point nearest to that fight is ours.
-The drone of 20712 and the mine cart of 20713 are such guides as well (`trackers.GUIDES`, five steps; which one belongs to which step
+The drone of 20712 and the mine carts of 20713 and 210402 are such guides as well (`trackers.GUIDES`, six steps; which one belongs to which step
 is put together from the places). The cart is a `MovingVehicleEntity` that goes along with its guide in the live game; here the guide looks like
-the cart. More have guides (210402, 20405, 20810, M13); they still go on by themselves.
+the cart. The way in 210402 begins at its other end and comes back; ours: that the cart sets off where it stands. More have guides (20405, 20810, M13);
+they still go on by themselves, and so do the carts of 10182 and 20713 (steps 7 and 26). Those are only `MovingVehicleEntity`, with a beginning and an end
+(`positionNavEnd`): the live server found the way between them itself, and we do not know it.
 
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest

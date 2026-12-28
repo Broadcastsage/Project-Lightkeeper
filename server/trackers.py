@@ -22,7 +22,10 @@ GUIDES = {
     (20712, 28): ("RossiQuest02", "[G]无人机第四段终", "第四段路径", MODEL),
     (20713, 20): ("RossiQuest03", "[G]矿车", "第一段矿车路径", CART),
     (20713, 21): ("RossiQuest03", "[G]矿车第二段", "第二段矿车路径", CART),
+    (210402, 13): ("MaruQuest01", "矿车", "矿车路径", CART),
 }
+# The way of 210402 first goes to the cart from its end. The cart begins where it stands (the point nearest to the guide)
+FROM_CART = {(210402, 13)}
 ACTIVE = 2  # UConst.SceneEntityStatus, and those of this kind of thing:
 WAITS, FLIES = 2 << 36, 3 << 36  # DYNAMICGUIDE_ACTIVE, DYNAMICGUIDE_FLY
 STEADY = 3  # CurveMotionMode.UNIFORM_MOTION
@@ -72,6 +75,8 @@ class Follow(steps.Step):
         things = steps.level(name) if name else {}
         key = next((key for key, thing in things.items() if thing["Type"] == "DynamicGuideEntity" and who in (None, thing["Edit"].get("editName"))), None)
         points = [] if key is None else way(things, path) if path else parts(quests.script(self.quest)["NodeData"], self.node_id, things)
+        if (self.quest, self.param.get("idx")) in FROM_CART and points:
+            points = points[min(range(len(points)), key=lambda number: math.dist(points[number], missions.place(things[key]))):]
         if len(points) < 2:  # another kind of signal, or no level script (runtime/levels)
             return super().begin()
         thing, me = things[key], self.session.avatar_id.decode()

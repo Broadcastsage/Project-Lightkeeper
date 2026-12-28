@@ -88,6 +88,18 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual((self.made[0][1]["entityKey"], self.made[0][1]["charid"]), ("cart", trackers.CART))
         self.assertEqual(self.told[-1][2], WAY[3:])
 
+    def test_a_way_that_first_goes_to_the_cart(self):
+        points = [[90.0, 0.0, 0.0], [40.0, 0.0, 0.0], [1.0, 0.0, 0.0], [50.0, 0.0, 0.0], [95.0, 0.0, 0.0]]
+        guide = {**THINGS["guide"], "Edit": {"editName": "矿车"}, "Property": {**THINGS["guide"]["Property"], "position": [0.0, 0.0, 0.0]}}
+        steps.level = lambda name: {"cart": guide, "path": {
+            "Type": "MonsterAIPath", "Edit": {"editName": "矿车路径"}, "Property": {"nodeList": [{"Property": {"node": point}} for point in points]}}}
+        nodes = {"first": follow(13, "end", "MaruQuest01"), "end": END}
+        quests.script = lambda quest: {"NodeData": nodes}
+        step = trackers.Follow(SimpleNamespace(session=self.session, made={}, work={}), 210402, "first", nodes["first"])
+        step.later = lambda seconds, what: what()
+        step.begin()
+        self.assertEqual((self.made[0][2], self.told[-1][2]), (points[2], points[2:]))
+
     def test_a_way_without_a_guide(self):
         steps.level = lambda name: {"path": {**THINGS["path"], "Edit": {"editName": "第一段矿车路径"}}}
         nodes = {"first": follow(20, "end", "RossiQuest03"), "end": END}
