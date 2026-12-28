@@ -23,6 +23,7 @@ LIFTS = {
 UPDRAFTS, WINDS = {20436: (300603, "JarenQuest03_2")}, "^上升气流"
 ALONE = "08平台"  # the platforms of 20434 come when the console is destroyed, whether he stands on them or not
 RIDES = {(210304, 8), (210304, 21)}  # steps that are over when the lift is there; the others say themselves where the player has to get
+OFF = 3.0  # metres: he may have stepped off already when it stops
 PANELS = {(210304, 7), (210304, 20)}  # steps that use something that stands on the lift
 
 
@@ -87,7 +88,7 @@ class Ride(steps.Step):
 
     def tick(self, player, step):
         if self.lift and self.lift.to is None and self.lift.at == self.goals[self.param["idx"]] and (
-                abs(self.session.position[1] - self.lift.pos[1]) < platforms.NEAR):
+                self.lift.has(self.session.position, OFF)):
             self.lift = None
             self.later(0.1, self.done)  # not in the middle of the round of the enemies
         return []

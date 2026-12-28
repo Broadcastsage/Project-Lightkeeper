@@ -111,6 +111,17 @@ class LiftTests(unittest.TestCase):
         self.assertEqual(lifts.stops(thing), ([(1.0, 5.0, 1.0), (1.0, -9.0, 1.0)], 7.0))
         self.assertEqual(lifts.stops({**thing, "MovingEnt": {}}), ([(1.0, 5.0, 1.0)], None))
 
+    def test_only_with_the_player_there(self):
+        """The lift stands where it has to be: that he is as high somewhere else is not enough."""
+        lifts.place(self.quests, QUEST, [7], 8)
+        lift = self.all.all[b"lift"]
+        lift.at, lift.pos = 1, tuple(STOPS[1])
+        step = self.ride(8)
+        for x, over in ((500.0, []), (14.0, []), (12.0, [8])):  # its edge is at 10
+            self.session.position = (x, 60.0, 0.0)
+            step.tick(None, platforms.STEP)
+            self.assertEqual(self.over, over, x)
+
     def test_updrafts(self):
         """Each is there once, with what the client has to know, and again after a travel."""
         (quest, (space, script)), = lifts.UPDRAFTS.items()
