@@ -196,11 +196,14 @@ def long_term(pool):
             replace(table, "GachaRuleUI", "GachaRuleUI", "SwitchPool", history)]
 
 
+MARKER = "/sdcard/lightkeeper-preview-role"
+
+
 def osiris_mark(text):
-    """Tells the loader where he is to be seen besides the world (own_body.c): "h113" on the character screen, "film" as the most valuable
-    player and on the results screen, and nothing elsewhere."""
+    """Tells the loader where he is to be seen besides the world (own_body.c): "h113" on the character screen, "film" in a film,
+    as the most valuable player and on the results screen, and nothing elsewhere."""
     return [("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "builtins"),
-            *call("open", ("LOAD_CONST", "/sdcard/lightkeeper-preview-role"), ("LOAD_CONST", "w")), *call("write", text), ("POP_TOP", 0)]
+            *call("open", ("LOAD_CONST", MARKER), ("LOAD_CONST", "w")), *call("write", text), ("POP_TOP", 0)]
 
 
 def osiris_preview_role(table):
@@ -275,6 +278,33 @@ def osiris_film(table):
         ("PRECALL", 4), ("CALL", 4), ("RETURN_VALUE", 0))
     return replace(table, "MovieComponent", "MovieComponent", "PlayMVPMontagePersonal", film, package="Component.PlayerAvatarComponent",
                    more=(None,))
+
+
+def osiris_films(table):
+    """In the films of missions and strikes the player's character has the body of the menus, as in that of the most valuable player.
+
+    MovieComponent._OnEnterMovie and _OnLeaveMovie, for every film:
+        def movie(self, movie, old):
+            if "tan2" not in movie and not movie.startswith("ui_"):  # her own missions, and what the menus play
+                file = open(MARKER, "a+")
+                file.seek(0)
+                if file.read() == WAS:  # not while the character screen is there
+                    mark(NOW)
+            old(self, movie)"""
+    def movie(name, was, now):
+        code = function(
+            table, "movie", ("self", "movie", "old"), ("RESUME", 0),
+            ("LOAD_CONST", "tan2"), ("LOAD_FAST", "movie"), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_TRUE", "end"),
+            ("LOAD_FAST", "movie"), *call("startswith", ("LOAD_CONST", "ui_")), ("POP_JUMP_FORWARD_IF_TRUE", "end"),
+            ("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "builtins"),
+            *call("open", ("LOAD_CONST", MARKER), ("LOAD_CONST", "a+")), ("STORE_FAST", "file"),
+            ("LOAD_FAST", "file"), *call("seek", ("LOAD_CONST", 0)), ("POP_TOP", 0),
+            ("LOAD_FAST", "file"), *call("read"), ("LOAD_CONST", was), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+            *osiris_mark(("LOAD_CONST", now)),
+            "end", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "movie"), ("PRECALL", 2), ("CALL", 2),
+            ("RETURN_VALUE", 0), values=("file",))
+        return replace(table, "MovieComponent", "MovieComponent", name, code, package="Component.PlayerAvatarComponent")
+    return [movie("_OnEnterMovie", "", "film"), movie("_OnLeaveMovie", "film", "")]
 
 
 def osiris_small_picture(table):
@@ -489,7 +519,7 @@ def rows(new):
         for path, more in new.items() for *folder, name in [path.split("/")] for like, key, row in more]
     if any(key == "h113" for _, key, _ in new.get("RoleData", ())):
         bodies.extend(osiris_preview_role(table))
-        bodies.extend((*osiris_result(table), osiris_film(table)))
+        bodies.extend((*osiris_result(table), osiris_film(table), *osiris_films(table)))
     if any("newRoleIcon" in row for _, _, row in new.get("RoleData", ())):
         bodies.extend((osiris_small_picture(table), osiris_moving_picture(table)))
     if new.get("GachaPoolData"):

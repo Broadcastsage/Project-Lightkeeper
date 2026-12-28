@@ -196,6 +196,13 @@ has `h113` for the overview). The shadows of her body are left out, as they woul
 The film is that of Tan-2, with the sword of his Super (below). The client takes it from `fightMontage`, which is empty in his row so that he does not come in
 with it on the character screen; until `hotfix.osiris_film` there was nobody to see. Not tried: other players on the results screen, where only the nearest body changes.
 
+### In films
+
+The films of strikes and missions that show the player's character have the same body as the film above. Where the braids are not one piece of 28440 indices,
+her head is one of 17982. `hotfix.osiris_films` marks the time from `MovieComponent._OnEnterMovie` to `_OnLeaveMovie` in the same way, except in the films of
+Tan-2's own missions (`tan2` in the name), where she is there herself, and in what the menus play (`ui_...`). In a film with only one such body it is his however far
+away; with more than one it is the nearest. Seen 2026-12-28 in `iec_strike2_intor`. Other films were not tried, among them those of missions.
+
 ### His sword
 
 The sword of the Super and of the film is one mesh of the game, that of Tan-2 (24264 indices, shaders `241f254f` and `0b1ed367`, constants of 6320 bytes: the eye

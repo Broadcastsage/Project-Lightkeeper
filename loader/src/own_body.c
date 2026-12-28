@@ -54,6 +54,7 @@ static VkDescriptorSetLayout g_set_layout;
 static VkPipelineLayout g_layout;
 static VkDescriptorSet g_set;
 static volatile LONG g_ready, g_osiris, g_bare_there, g_bare_here, g_preview_osiris, g_staged, g_frame, g_slot;
+static volatile LONG g_like_him, g_like_him_now;  // how many bodies as his the last picture of a film had
 static SRWLOCK g_preview_pose_lock = SRWLOCK_INIT;
 static float g_preview_pose[BONES][12];
 static bool g_have_preview_pose;
@@ -340,6 +341,7 @@ void own_body_frame(void) {
     }
     if (!g_ready) return;
     InterlockedIncrement(&g_frame);
+    InterlockedExchange(&g_like_him, InterlockedExchange(&g_like_him_now, 0));
     AcquireSRWLockExclusive(&g_nearest_lock);
     g_nearest = g_nearest_now; g_nearest_now = 1e9f;
     ReleaseSRWLockExclusive(&g_nearest_lock);
@@ -476,13 +478,15 @@ static bool arms(const bound_now *b, uint32_t n) {
 static bool staged(const bound_now *b, uint32_t n) {
     static _Thread_local struct { LONG frame; VkCommandBuffer cb; int have; float bones[3][50][12]; } t;
     const look *l = &b->l;
-    const bool piece = n == 15762 || n == 16899 || n == 17814 || n == 1152 || n == 4656;
+    const bool piece = n == 15762 || n == 16899 || n == 17814 || n == 1152 || n == 4656 || n == 17982;  // the last one has her head and braids where there is no 28440
     if (!piece && n != 28440) return false;
     if (l->vertex == SHADE || l->vertex == 0x7f790f83) return true;  // shadows of a body that is not there would lie on ours
     if (l->fragment == OUTLINE_COLOUR || n == 28440) return true;  // her outline, her braids
     if (l->vertex != SKIN || !l->ours) return false;
     const float *u = constants(b, CONSTANTS);
-    if (!u || !followed(u)) return false;
+    if (!u) return false;
+    if (n == g_stage_piece[0]) InterlockedIncrement(&g_like_him_now);
+    if (!followed(u) && g_like_him > 1) return false;  // alone he may be far away, or suddenly further than before
     int k = 0;
     while (k < 3 && g_stage_piece[k] != n) k++;
     if (k == 3) return true;
