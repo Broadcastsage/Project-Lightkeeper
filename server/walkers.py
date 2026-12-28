@@ -30,6 +30,12 @@ LEADS = {
 GUIDES = {
     (20432, 301): ("JarenQuest01", "3-1_带路卜巴克", ["3-1_男孩带路第一段"]),
     (20432, 304): ("JarenQuest01", "3-1_带路卜巴克", ["3-4_男孩带路第二段"]),
+    (20801, 12): ("Ikora_Quest01_OldCity", "蛇夫座1", ["AI路径-蛇夫座-引路1"]),
+    (20801, 14): ("Ikora_Quest01_OldCity", "蛇夫座1", ["AI路径-蛇夫座-引路2"]),
+    (20801, 19): ("Ikora_Quest01_OldCity", "蛇夫座2", ["AI路径-蛇夫座-引路3"]),
+    (20801, 37): ("Ikora_Quest01_OldCity", "蛇夫座2", ["AI路径-蛇夫座-引路4"]),
+    (20801, 40): ("Ikora_Quest01_OldCity", "蛇夫座2", ["AI路径-蛇夫座-引路5"]),
+    (20801, 23): ("Ikora_Quest01_OldCity", "蛇夫座3", ["AI路径-蛇夫座-引路6"]),
 }
 STAYS = 20.0  # seconds that somebody stays who is not known as a character of the quests
 
