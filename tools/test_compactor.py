@@ -43,6 +43,7 @@ far = []
 for step in plan:
     at = step.get("at", at)
     far += [compactor.math.dist(at, enemy[1]) for enemy in step.get("enemies", ())]
+    far += [compactor.math.dist(at, enemy[1]) for _, group, *_ in step.get("help", ()) for enemy in group]
 print(f"the farthest enemy is {max(far):.0f} m from the point")
 check("all enemies are near", max(far) < 75, True)
 ogre = plan[-1]
