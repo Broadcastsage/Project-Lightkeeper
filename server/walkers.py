@@ -74,7 +74,7 @@ class Walk(steps.Step):
         if name in quests.characters():
             return name, {**quests.characters()[name], "position": start}
         prefab = "NPC_" + (steps.level(script)[key].get("PrefabID") or "").removeprefix("AvatarNpc_").split("_")[0]  # AvatarNpc_Attal_Common
-        return None, {"prefabID": prefab, "etsName": script, "entityKey": key, "position": start}
+        return None, {"prefabID": prefab, "etsName": script, "entityKey": key, "mapDataID": None, "position": start}
 
     def begin(self):
         named = self.param.get("moveNpc") or {}

@@ -29,7 +29,7 @@ class WalkerTests(unittest.TestCase):
     def setUp(self):
         self.real = steps.level, quests.characters
         steps.level = lambda name: THINGS if name == "S" else {}
-        quests.characters = lambda: {"S_who": {"prefabID": "NPC_Harrow", "etsName": "S", "entityKey": "who", "position": [0.0, 0.0, 0.0]}}
+        quests.characters = lambda: {"S_who": {"prefabID": "NPC_Harrow", "etsName": "S", "entityKey": "who", "mapDataID": None, "position": [0.0, 0.0, 0.0]}}
         self.made, self.gone, self.over, self.timers = [], [], [], []
         self.session = SimpleNamespace(avatar_id=b"me", guids={}, free=set(), people=set(), position=(0.0, 0.0, 0.0), create_character=self.create,
                                        remove_entity=self.remove, set_props=lambda *args: None, entity_call=lambda *args, **kwargs: None)
@@ -40,6 +40,7 @@ class WalkerTests(unittest.TestCase):
         steps.level, quests.characters = self.real
 
     def create(self, npc, quest=False):
+        self.assertIn("mapDataID", npc)  # duels.meet wants it from everybody
         eid = b"npc%d" % len(self.made)
         self.made.append(npc)
         self.session.guids[eid] = len(self.made)
