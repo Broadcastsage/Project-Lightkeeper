@@ -81,6 +81,16 @@ The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskEntityAttrChec
 something that happens in a level script. The client has the names of these signals, but not what sets them off. They go on when the
 player has been near the place of the step for a moment; that is ours.
 
+**Following a tracking device** (`server/trackers.py`): the rumours 202351 to 202359 (`TaskWaitEtsSignal`, 11 steps). It is the
+`DynamicGuideEntity` of the level script (`JSM_Rumor_Mission_Arrow_1` to `_9`, needs `runtime/levels`), and the client flies it by itself: it waits
+until the player is within `activeDistance` (5 m), goes on, and calls `FinishCurveMotionPath` at the end, once the player is there too. The
+server creates it, says that the player's client moves it (`Hosting_hostingAvtID`), and sets `Hosting_hostingData.route` a second later: the
+places of the `MonsterAIPath` in the script. The script leaves out the model; `s4547` ("detector") has the animations for it
+(`dynamic_guide_detector`). 202355 and 202358 have a fight halfway. That the way is cut at the point nearest to that fight is ours.
+The drone of 20712 and the mine cart of 20713 are such guides as well (`trackers.GUIDES`, five steps; which one belongs to which step
+is put together from the places). The cart is a `MovingVehicleEntity` that goes along with its guide in the live game; here the guide looks like
+the cart. More have guides (210402, 20405, 20810, M13); they still go on by themselves.
+
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
 would carry the player away from the story.

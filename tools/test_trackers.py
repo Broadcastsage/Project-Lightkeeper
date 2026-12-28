@@ -1,0 +1,99 @@
+"""Steps in which the player follows a tracking device (server/trackers.py): made-up quests, no game and no level scripts needed.
+
+python -I tools/test_trackers.py"""
+import os
+import sys
+from types import SimpleNamespace
+import unittest
+
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "server"))
+import gate  # noqa: E402, F401
+import quests  # noqa: E402
+import steps  # noqa: E402
+import trackers  # noqa: E402
+
+SCRIPT = "JSM_Rumor_Mission_Arrow_1"
+WAY = [[float(x), 0.0, 0.0] for x in (0, 10, 20, 30, 40)]
+THINGS = {
+    "guide": {"Type": "DynamicGuideEntity", "Edit": {}, "Property": {"position": WAY[0], "activeDistance": 5.0, "curveMotionSpeed": 8.0}},
+    "path": {"Type": "MonsterAIPath", "Edit": {}, "Property": {"nodeList": [{"Property": {"node": point}} for point in WAY]}},
+    "foe": {"Type": "BatchSpawn", "Edit": {}, "Property": {"position": [21.0, 0.0, 3.0]}}}
+
+
+def follow(idx, then, name=SCRIPT):
+    return {"Type": "TaskWaitEtsSignal", "Param": {"idx": idx, "wait_ets": [{"name": name, "entity": ["signal"]}]}, "Output": {"__out__": [then]}}
+
+
+FIGHT = {"Type": "TaskKillMonster", "Param": {"idx": 3, "entSpawn": {"name": SCRIPT, "entity": ["foe"]}}, "Output": {"__out__": ["second"]}}
+END = {"Type": "TaskFinishNode", "Param": {}, "Output": {}}
+ONE = {"first": follow(2, "fight"), "fight": {**FIGHT, "Output": {"__out__": ["end"]}}, "end": END}
+TWO = {"first": follow(2, "fight"), "fight": FIGHT, "second": follow(4, "end"), "end": END}
+
+
+class TrackerTests(unittest.TestCase):
+    def setUp(self):
+        self.real = steps.level, quests.script
+        steps.level = lambda name: THINGS if name == SCRIPT else {}
+        self.made, self.told, self.over, self.timers = [], [], [], []
+        self.session = SimpleNamespace(avatar_id=b"me", create_in_space=self.create, log=lambda text: None,
+                                       set_props=lambda eid, props: self.told.append((eid, props)),
+                                       set_attr=lambda eid, path, value: self.told.append((eid, path, value)))
+
+    def tearDown(self):
+        steps.level, quests.script = self.real
+
+    def create(self, kind, props, place):
+        self.made.append((kind, props, place))
+        return b"tracker"
+
+    def step(self, nodes, key):
+        quests.script = lambda quest: {"NodeData": nodes}
+        mine = SimpleNamespace(session=self.session, made={}, work={}, nodes=lambda quest: nodes, finish=lambda quest, node: self.over.append(node))
+        step = mine.work[1] = trackers.Follow(mine, 1, key, nodes[key])
+        step.later = lambda seconds, what: self.timers.append(what)
+        step.begin()
+        return mine, step
+
+    def test_the_whole_way(self):
+        self.assertEqual(trackers.parts(ONE, "first", THINGS), WAY)
+
+    def test_a_fight_halfway(self):
+        self.assertEqual(trackers.parts(TWO, "first", THINGS), WAY[:3])
+        self.assertEqual(trackers.parts(TWO, "second", THINGS), WAY[2:])
+
+    def test_it_flies_and_arrives(self):
+        mine, _ = self.step(ONE, "first")
+        kind, props, place = self.made[0]
+        self.assertEqual((kind, place, props["Hosting_hostingAvtID"], props["activeDistance"]), ("DynamicGuideEntity", WAY[0], "me", 5.0))
+        self.assertEqual(mine.made, {1: [b"tracker"]})  # it goes with the step
+        self.timers.pop()()
+        self.assertEqual(self.told[-1], (b"tracker", ["Hosting_hostingData", "route"], WAY))
+        session = SimpleNamespace(quests=mine)
+        quests.Handlers.cs_FinishCurveMotionPath(session, b"another")
+        self.assertEqual(self.over, [])
+        quests.Handlers.cs_FinishCurveMotionPath(session, b"tracker")
+        self.assertEqual(self.over, ["first"])
+
+    def test_one_of_several(self):
+        named = lambda name, thing: {**thing, "Edit": {"editName": name}}
+        many = {"another": named("another", THINGS["guide"]), "cart": named("[G]矿车", THINGS["guide"]), "wrong": named("wrong", THINGS["path"]),
+                "path": named("第一段矿车路径", {**THINGS["path"], "Property": {"nodeList": [{"Property": {"node": point}} for point in WAY[3:]]}})}
+        steps.level = lambda name: many if name == "RossiQuest03" else {}
+        nodes = {"first": follow(20, "end", "RossiQuest03"), "end": END}
+        mine = SimpleNamespace(session=self.session, made={}, work={}, finish=lambda quest, node: self.over.append(node))
+        quests.script = lambda quest: {"NodeData": nodes}
+        step = trackers.Follow(mine, 20713, "first", nodes["first"])
+        step.later = lambda seconds, what: what()
+        step.begin()
+        self.assertEqual((self.made[0][1]["entityKey"], self.made[0][1]["charid"]), ("cart", trackers.CART))
+        self.assertEqual(self.told[-1][2], WAY[3:])
+
+    def test_other_signals(self):
+        mine, step = self.step({"first": follow(2, "end", "PQDataCenter"), "end": END}, "first")
+        self.assertEqual((self.made, len(self.timers)), ([], 1))  # as before: it goes on by itself
+        quests.Handlers.cs_FinishCurveMotionPath(SimpleNamespace(quests=mine), b"tracker")
+        self.assertEqual(self.over, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

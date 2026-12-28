@@ -14,6 +14,7 @@ import prologue
 import seen
 import steps
 import strikes
+import trackers
 import trove
 
 FIRST = 10001  # The City of Light, the quest after the prologue
@@ -933,6 +934,12 @@ class Handlers:
     """The client's calls about quests, for GateSession."""
     def cs_Task__TryFinishTaskNode(self, eid, quest, node, *rest):
         self.quests.reported(quest, node)
+
+    def cs_FinishCurveMotionPath(self, eid, *rest):
+        """What the player follows is at the end of its way."""
+        for work in list(self.quests.work.values()):
+            if isinstance(work, trackers.Follow):
+                work.arrived(eid)
 
     def launch(self, eid, interact, panel, *rest):
         """LAUNCH on the screen of a mission."""
