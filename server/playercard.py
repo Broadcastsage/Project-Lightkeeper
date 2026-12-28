@@ -10,6 +10,7 @@ import gate
 import rankings
 import rewards
 import shops
+import wardrobe
 
 EMBLEM, IMPRESSION, SKIN = 47010, 48001, 100101  # what a new character wears (from a recording)
 # The class of the item -> the sets of bits in which the client looks for it and for its red dot
@@ -199,7 +200,23 @@ class PlayerCard:
                 "faceId": avatar.get("faceId", 0), "faceCreateData": avatar.get("faceCreateData", {}),
                 "signature": state["shown"].get("signature", ""), **SHOWN["privacySetting"], **state["shown"].get("privacySetting", {}),
                 "guildName": "", "guildId": "", "tempGuild": 0, "AchiNum": session.triumphs.points(),
-                "badgeNum": len(session.triumphs.state()["seals"]), **self.stats()}
+                "badgeNum": len(session.triumphs.state()["seals"]), **self.stats(), **self.main()}
+
+    def main(self):
+        """The character and the weapon on his page (GhostPlayerMainUIProxy.NameCardDataLoaded). When he has chosen no weapon, the client takes the
+        first one of the character ("_kinetic"). Without any, the page of another player reports an error and shows no weapon."""
+        session, shown = self.session, {**SHOWN, **self.state()["shown"]}
+        role, found = shown["mainRoleID"], {"mainDisplayRole": shown["mainRoleID"]}
+        if weapon := session.weapons.get(shown["mainWeaponUid"]):
+            found["mainDisplayWeapon"] = weapon
+        for slot in ("kinetic", "energy"):
+            if weapon := session.weapons.get(session.characters.equips.get(role, {}).get(slot)):
+                found[f"{role}_{slot}"] = weapon
+        dresses = {**wardrobe.plain(role), **session.wardrobe.dresses.get(role, {})}
+        for slot, name in ((wardrobe.DRESS, "roleDress"), (wardrobe.RELIC, "reliquaryDress"), (wardrobe.GHOST, "ghost"),
+                           (wardrobe.VEHICLE, "vehicle"), (wardrobe.HELMET, "helmet")):
+            found[f"{role}_{name}"] = dresses[slot]
+        return {**found, f"{role}_showHelmet": session.relics.saved(role).get("showHelmet", True)}
 
     def stats(self):
         """How often he has done what, and how well. We only know it from all times; since our server only knows one season, it is the same."""

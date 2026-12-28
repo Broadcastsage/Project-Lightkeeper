@@ -103,6 +103,20 @@ async def main():
     same("he never went", (await a.told(), social.card("2", "onlineState")), ([], {"onlineState": -1}))
     b = again
 
+    # the character and the weapon on his page
+    who = session()
+    who.avatar, who.avatar_id = gate.DB.data["avatars"]["2"], b"Bo"
+    who.weapons = {"w1": {"weaponID": "rifle"}, "w2": {"weaponID": "bow"}}
+    who.characters.equips = {"h308": {"kinetic": "w1", "energy": "gone"}}
+    asked = "mainDisplayRole,mainDisplayWeapon,h308_kinetic,h308_energy,h308_vehicle,h308_roleDress,h308_showHelmet"
+    before, social.sessions["2"] = social.sessions["2"], who
+    page = {"mainDisplayRole": "h308", "h308_kinetic": {"weaponID": "rifle"}, "h308_vehicle": 6000001, "h308_roleDress": 0, "h308_showHelmet": True}
+    same("what his character has", social.card("2", asked), page)
+    who.wardrobe.dresses["h308"] = {"roleDress": 77}
+    who.avatar.setdefault("card", {})["shown"] = {"mainWeaponUid": "w2"}
+    same("the weapon that he shows, and his outfit", social.card("2", asked), {**page, "mainDisplayWeapon": {"weaponID": "bow"}, "h308_roleDress": 77})
+    social.sessions["2"] = before
+
     # the end of it
     await a.saf(friends.DELETE, target="2")
     same("no friends", [await a.friends(), await b.friends()], [[], []])
