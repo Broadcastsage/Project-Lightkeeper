@@ -59,4 +59,54 @@ session.dungeon = session.nine.room
 session.nine.arrive()
 check("won in the hall", len(session.done), 1)
 check("where the next step waits for him", session.nine.room, 500203)
+
+
+def progression():
+    """Drive the quest graph with simulated client completions for non-mission steps."""
+    session = simfight.session()
+    book = session.quests
+    book.finished()["10163"] = 1
+    book.look = book.show_people = lambda: None
+    book.loading = lambda: True  # suppress client UI while stepping through the graph
+    session.handbook.check = lambda: None
+    rewards = []
+    session.rewards.give = lambda *args: rewards.append(args)
+    launched = []
+    session.strikes.match = launched.append
+    check("no extra quests before Order", bool(set(book.due()).intersection(quests.UNRELEASED)), False)
+    for quest, tower in ((10164, ORDER), (20207, CHAOS), (20211, EXPANSE)):
+        if quest == 20207:
+            session.avatar["teamLevel"] = 39
+            check("Chaos after Order", 20207 in book.due(), True)
+            check("Expanse waits for level 40", 20211 in book.due(), False)
+            session.avatar["teamLevel"] = 40
+        check(f"{quest} offered", quest in book.due(), True)
+        rewards.clear()
+        book.accept(quest)
+        check(f"{quest} already active", quest in book.due(), False)
+        played = False
+        for _ in range(80):
+            if str(quest) in book.finished():
+                break
+            node = book.node(quest)
+            current = book.active()[str(quest)]["node"]
+            if node["Type"] == "TaskGamePlaySuccess":
+                check(f"{quest} playable", book.playable(node["Param"]), True)
+                if quest != 10164:
+                    book.follow(quest)
+                    check(f"{quest} launches an open tower", launched.pop(), tower)
+                book.won_strike(CHAOS if tower == ORDER else ORDER)
+                check(f"{quest} ignores other modes", book.active()[str(quest)]["node"] == current, True)
+                book.won_strike(tower)
+                played = True
+            else:
+                book.finish(quest, current)
+        if quest != 10164:
+            check(f"{quest} no extra reward", len(rewards), 0)
+        check(f"{quest} played", played, True)
+        check(f"{quest} complete", str(quest) in book.finished(), True)
+        check(f"{quest} not repeated", quest in book.due(), False)
+
+
+progression()
 simfight.done()
