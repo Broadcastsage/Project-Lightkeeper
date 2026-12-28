@@ -1,11 +1,21 @@
 # test_keys.py: checks server/keys.py: keys, certificates and what the client encrypts. Where OpenSSL is installed, it has to agree.
-import os, shutil, ssl, subprocess, sys, tempfile
+import hashlib, os, shutil, ssl, subprocess, sys, tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'server'))
 import drserver, gate, keys  # noqa: E402
 
 HOST, OPENSSL = 'some.host.example', shutil.which('openssl')
 gate.LOGF = drserver.log = lambda text: None
+
+
+def oaep(message, seed, size=256):
+    """A message with the padding that the client gives it (RFC 8017, with SHA-1)."""
+    def mask(data, by):
+        more = b''.join(hashlib.sha1(by + i.to_bytes(4, 'big')).digest() for i in range(len(data) // 20 + 1))
+        return bytes(x ^ y for x, y in zip(data, more))
+    block = hashlib.sha1(b'').digest() + bytes(size - len(message) - 42) + b'\1' + message
+    block = mask(block, seed)
+    return b'\0' + mask(seed, block) + block
 
 
 def talk(ca, context, host=HOST):
@@ -41,6 +51,11 @@ with tempfile.TemporaryDirectory() as folder:
     value = int.from_bytes(b'\0\2' + b'\7' * 242 + b'\0' + b'session key', 'big')
     text = pow(value, keys.E, login.key.n).to_bytes(256, 'big')
     assert login.decrypt(text)[0] == 'pkcs1', login.decrypt(text)
+    for seed in range(2000):  # OAEP is random, and some of it begins like PKCS #1
+        text = oaep(b'session key', seed.to_bytes(20, 'big'))
+        if text[1] == 2 and b'\0' in text[2:]: break
+    else: raise AssertionError('no such text')
+    assert login.decrypt(pow(int.from_bytes(text, 'big'), keys.E, login.key.n).to_bytes(256, 'big')) == ('oaep', b'session key')
     if OPENSSL:
         crt = os.path.join(folder, HOST + '.crt')
         assert b'OK' in openssl('verify', '-x509_strict', '-CAfile', pki.ca_crt, crt)
