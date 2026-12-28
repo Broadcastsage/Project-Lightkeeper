@@ -61,6 +61,7 @@ WRITTEN = {604201: "ikora", 601301: "rescue", 602001: "revelations", 601401: "bo
            602401: "labyrinth", 602701: "desperado", 602901: "armageddon"}
 STRIKES = {200101: "breakin", 200201: "menace", 200301: "tabernacle", 210101: "powercut", 210201: "hack", 210301: "lift", 300205: "fulminator",
            300206: "fulminator", 300208: "fulminator", 300501: "nexus", 300601: "foundry", 300602: "foundry"}
+ENDS = {998501: "coliseum"}  # made from its level script, but with a fight of its own at the end
 RIDE, SWING, STAY = "ride", "swing", "stay"  # what a platform does: it carries him, it goes to and fro, or it only has to be there
 RAIL = re.compile("轨道")
 LIFT, HOPS, SCENERY = re.compile("电梯"), re.compile("跳跳乐|循环"), re.compile("表演|怪物|定位用|掉落|封门|Boss$")
@@ -682,7 +683,8 @@ def plan(dungeon):
                 goal["ride"] = True
     first, between, last = films(dungeon)
     marks = [placed[key] for key in placed if things[key]["Type"] == "SpaceRadar" and "IEC" in names[key]]
-    return [{"movie": film} for film in first] + show(story, between, marks) + [{"movie": film} for film in last]
+    story = [{"movie": film} for film in first] + show(story, between, marks) + [{"movie": film} for film in last]
+    return importlib.import_module(ENDS[dungeon]).story(story, things) if dungeon in ENDS else story
 
 
 def aside(spot, start, end):

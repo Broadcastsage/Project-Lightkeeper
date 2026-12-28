@@ -26,6 +26,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   message what appears for some seconds at the top of the screen (MessageData key)
   zone    a place that he is to capture: (key of the script, seconds that he has to stand in it) (Script.capture)
   slag    words in the names of the enemies that leave slag, which he can throw at what is to be broken (orbs.Slag)
+  arena   the War Beast of the Coliseum and its tamer (coliseum.py)
   key     the Access Key that he is to take (Script.pick). He has it until a step with `loses`"""
 import asyncio
 import math
@@ -34,6 +35,7 @@ import time
 
 import chase
 import codes
+import coliseum
 import combat
 import contracts
 import gate
@@ -170,6 +172,7 @@ class Acts:
         self.keyed = False  # he has the Access Key
         self.hot, self.breaks = [], {}  # places that are hot; what is to be shot -> its key
         self.shock = 0.0  # when high voltage hurts him again
+        self.arena = None  # the fight in the Coliseum
         self.data = None  # the entity that says which parts of the map are there
 
     def begin(self, step):
@@ -246,6 +249,7 @@ class Acts:
             session.set_props(boss, {"hp": session.monsters[boss]})
         if session.fight and self.wards and self.wards[0][0] >= 1:
             self.guard()
+        self.arena = coliseum.Arena(session, self) if "arena" in step and session.fight else None
         self.open = random.choice(step["weak"]) if "weak" in step else step.get("core")
         if self.open and session.fight:
             boss = session.fight[0]
@@ -262,12 +266,16 @@ class Acts:
 
     def closed(self, monster):
         """The weak spots of an enemy that are none now."""
+        if self.arena and monster == self.arena.beast:
+            return self.arena.shut()
         if not self.open or monster not in self.session.fight[:1]:
             return ()
         return combat.weak_spots(self.session.enemies.find(monster).prefab_id).keys() - {self.open}
 
     def struck(self, monster, enemy, hit, amount):
         """What a hit costs a boss with such a weak spot. Without a hit it is something that kills him in any case."""
+        if self.arena and monster == self.arena.beast and hit:
+            return self.arena.struck(combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)), amount)
         if not self.open or monster not in self.session.fight[:1]:
             return amount
         here = not hit or combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)) == self.open
@@ -549,6 +557,8 @@ class Acts:
     def hurt(self, monster, hp):
         """The first enemy of a fight has only so much health left. Returns how much he keeps."""
         session = self.session
+        if self.arena and monster in session.fight:
+            self.arena.hurt(monster, hp)
         if monster not in session.fight[:1] or not self.step.keys() & {"until", "wards", "cries"}:
             return hp
         full = session.full[monster]
@@ -566,6 +576,8 @@ class Acts:
 
     def gone(self, monster):
         """An enemy is dead."""
+        if self.arena:
+            self.arena.gone(monster)
         enemy = self.session.enemies.find(monster)
         for arm in ARMS:
             if enemy and arm in enemy.prefab_id:

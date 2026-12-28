@@ -214,6 +214,13 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
 - The order in an operation is that of the names: "2楼" (floor 2), "P2", "房间2" (room 2), "刷怪笼2-" (cage 2), and in each of these parts
   "波次3-1" (wave 3). The return points are called "阶段3" (phase 3). A boss comes at the end of his part, and the greatest one at the end
   of all, or the one at the chest if there are several (`ending()`). Where a boss belongs is ours.
+- **Coliseum** (`998501`) has a last fight of its own (`server/coliseum.py`, `missions.ENDS`). Nobody has recorded it. From the client are: the
+  order, out of the commentator's lines (`game_Strike_Strike5_Strike05_part7_1` to `_10`: the War Beast begins, its tamer joins, each falls by
+  itself); the traps (`CabalTrap` tells the server with `ReqEntityEnterClientRadar` when that beast steps into one, and only then); the beast's five
+  weak spots, legs and tail; and who stands on the terraces in which phase (names in the level script). Ours: when a phase begins (75 and 40
+  percent of what the two have together), that a trap holds the beast for 8 seconds and opens again after 25, and that its weak spots are open
+  just then. A blow that is still to come has to be dropped when a trap catches it: after the state 269 it is a script error.
+- To read a line nobody has recorded: set `Dialog_dialogData` to its *name* (`DialogData[key].id`, not the key) and the client shows it.
 - The strike 300902 is left out: its map was never published (`SpaceData.notPublished`), and the client has no page for it.
 - About 50 of these activities have no page in the client (`ActivityShowInfoData`). No menu leads to them. If the server starts one all the
   same, the client stops at the loading screen.
