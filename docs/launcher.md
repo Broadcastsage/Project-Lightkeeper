@@ -83,7 +83,7 @@ where he was chosen starts with Wolf. Nothing is downloaded: the project has no 
 must not give any away, so each player makes the zip from files of their own:
 
 ```powershell
-python -I tools\osiris_mod.py runtime\osiris\body.osm runtime\osiris\preview.dat Osiris.zip portrait.png
+python -I tools\osiris_mod.py runtime\osiris\body.osm runtime\osiris\preview.dat Osiris.zip pictures.zip
 ```
 
 | In the zip | What |
@@ -91,7 +91,7 @@ python -I tools\osiris_mod.py runtime\osiris\body.osm runtime\osiris\preview.dat
 | `mod.json` | `{"format": "lightkeeper-mod-1", "id": "osiris", "name": "Osiris"}`; another format or id is refused |
 | `osiris/body.osm` | his body, as `osiris.md` describes it |
 | `osiris/preview.dat` | his idle on the character screen; may be missing |
-| `osiris/portrait.dat` | his portrait in the game's own format; may be missing (leave out `portrait.png`) |
+| `osiris/portrait.dat` | his pictures in the game's own format (osiris.md); may be missing (leave out `pictures.zip`) |
 
 A mod is data only. `launcher/src/mods.rs` takes just these four names out of the zip, through a pipe, so a zip can neither
 bring a program nor write elsewhere. It checks the numbers at the start of the files and their exact size, as the loader does,

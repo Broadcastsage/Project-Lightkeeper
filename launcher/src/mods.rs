@@ -1,5 +1,5 @@
 //! Mods that the player adds from a zip file. A mod is data only: what uses it is in the loader and in the server, so a zip can
-//! never bring a program. There is one so far, Osiris (docs/osiris.md): his body, his idle and his portrait, in runtime\osiris. Nothing is
+//! never bring a program. There is one so far, Osiris (docs/osiris.md): his body, his idle and his pictures, in runtime\osiris. Nothing is
 //! downloaded, and the project has no models: the zip is made from the player's own files (tools/osiris_mod.py).
 use crate::game::{names_in_zip, set_aside};
 use crate::json::Json;
@@ -15,8 +15,10 @@ const ABOUT: &str = "mod.json";
 const BODY: &str = "body.osm";
 const IDLE: &str = "preview.dat";
 const PORTRAIT: &str = "portrait.dat";
-/// Three pictures of 148 x 148 and one of 52 x 52, a byte for each texel, after 4 letters (portrait.c)
-const PORTRAIT_SIZE: u64 = 4 + 3 * 148 * 148 + 52 * 52;
+const PORTRAIT_KIND: &[u8; 4] = b"OPT2";
+/// Ten pictures, a byte for each texel, after those 4 letters (portrait.c)
+const PORTRAIT_SIZE: u64 =
+    4 + 3 * 148 * 148 + 52 * 52 + 2048 * 1996 + 632 * 1080 + 1476 * 1916 + 804 * 956 + 624 * 1272 + 956 * 1140;
 /// A picture of 1024 x 1024
 const PICTURE: u64 = 4 << 20;
 const VERTEX: u64 = 44;
@@ -127,7 +129,7 @@ impl Mods {
         if portrait {
             take(new, "osiris/portrait.dat", PORTRAIT, PORTRAIT_SIZE)?;
             let bytes = fs::read(new.join(PORTRAIT))?;
-            if bytes.len() as u64 != PORTRAIT_SIZE || !bytes.starts_with(b"OPT1") {
+            if bytes.len() as u64 != PORTRAIT_SIZE || !bytes.starts_with(PORTRAIT_KIND) {
                 return Err(Problem::Damaged);
             }
         }
@@ -253,7 +255,7 @@ pub mod tests {
     }
 
     fn portrait() -> Vec<u8> {
-        bytes(&[u32::from_le_bytes(*b"OPT1")], PORTRAIT_SIZE)
+        bytes(&[u32::from_le_bytes(*PORTRAIT_KIND)], PORTRAIT_SIZE)
     }
 
     fn about(id: &str) -> Vec<u8> {

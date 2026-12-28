@@ -3,6 +3,8 @@
 python -I tools/test_osiris.py [folder with the tables]"""
 import math
 import os
+from pathlib import Path
+import re
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -15,6 +17,7 @@ import simfight  # noqa: E402
 import abilities  # noqa: E402
 import osiris  # noqa: E402
 import osiris_fight as fight  # noqa: E402
+import osiris_mod  # noqa: E402
 import relics  # noqa: E402
 import training  # noqa: E402
 
@@ -289,6 +292,18 @@ class OsirisTests(unittest.TestCase):
             open(osiris.PORTRAIT, "wb").close()
             self.assertEqual({name: pictures()[osiris.ROLE][name] for name in osiris.PICTURES}, osiris.PICTURES)
             self.assertEqual(pictures()[osiris.LIKE], {"newRoleIcon": "his", "roleIcon": "his"})
+
+    def test_pictures_agree(self):
+        """The tool that writes them, the loader that reads them and the names that the server gives"""
+        root = Path(__file__).resolve().parent.parent
+        source = (root / "loader" / "src" / "portrait.c").read_text(encoding="utf-8")
+        game = re.findall(r'\{ 0x[0-9a-f]{16}, (\d+), (\d+), "(\w+)" \}', source)
+        self.assertEqual([(int(w), int(h)) for w, h, _ in game], [size for _, size in osiris_mod.PICTURES])
+        self.assertEqual({name for *_, name in game}, {*osiris.PICTURES.values(), osiris.SMALL})
+        size = 4 + sum(w * h for _, (w, h) in osiris_mod.PICTURES)
+        launcher = (root / "launcher" / "src" / "mods.rs").read_text(encoding="utf-8")
+        sum_of = re.search(r"const PORTRAIT_SIZE: u64 =\s*([\d\s*+]+);", launcher)[1]
+        self.assertEqual(sum(math.prod(map(int, part.split("*"))) for part in sum_of.split("+")), size)
 
 
 if __name__ == "__main__":

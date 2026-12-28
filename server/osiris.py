@@ -9,7 +9,7 @@ reflection (1845, 1851). When that is offered and what it does is in osiris_figh
 
 So the rows are made here, from those of Tan-2 (h104, a Solar Warlock too), of Tariq's passive skill, which fills up as well, and of the older
 skills. Buttons, energy and icons are what the classes of the skills say. His voice, talents and pictures are still Tan-2's,
-except for the portrait, if the player has one for him (PORTRAIT).
+except for the pictures that the player has for him (PORTRAIT).
 Both sides need the same rows: the server gets them with its tables (add), the client through its own way to correct its data
 (hotfix.rows)."""
 import os
@@ -86,12 +86,14 @@ ROWS = {
 
 # Pictures that nothing in the game shows any more. The loader puts his portrait into them if the player has one (loader/src/portrait.c)
 PORTRAIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "osiris", "portrait.dat")
-PICTURES = {"newRoleIcon": "role_head_centurion", "newRoleIconN": "role_h403", "roleIcon": "role_h402"}
+PICTURES = {"newRoleIcon": "role_head_centurion", "newRoleIconN": "role_h403", "roleIcon": "role_h402", "gachaImage": "gacha_yx_210",
+            "roleBodyImg": "cloth_yx_h303_t1_0001_xl", "roleCardPortrait": "card_l_Donovan17", "rolePortrait": "bg_event_reappearday_book01",
+            "img_card": "bg_clan_create_flag", "driftbottleIcon": "bg_event_roletopic_yx_h312", "energySquadIconNew": "bg_event_roletopic_yx_h312"}
 SMALL = "icon_creation_305"  # in the place of the name of the first one and "_xs", see hotfix.osiris_small_picture
 
 
 def rows():
-    """ROWS, with his own portrait if it is there."""
+    """ROWS, with his own pictures if they are there."""
     if not os.path.isfile(PORTRAIT):
         return ROWS
     return {**ROWS, "RoleData": [(like, key, {**row, **PICTURES}) for like, key, row in ROWS["RoleData"]]}

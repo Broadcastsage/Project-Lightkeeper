@@ -1,32 +1,43 @@
-// Osiris' portrait, from the player's own osiris/portrait.dat (tools/osiris_mod.py makes it). See docs/osiris.md.
+// Osiris' pictures, from the player's own osiris/portrait.dat (tools/osiris_mod.py makes it). See docs/osiris.md.
 //
-// The game has none for him, and finds a picture only by the names in its own index. So the server gives him the names of four pictures
+// The game has none for him, and finds a picture only by the names in its own index. So the server gives him the names of pictures
 // that nothing in the game shows any more (server/osiris.py), and here they are recognised on their way to the GPU, as the logo is.
 #include "portrait.h"
 #include "common.h"
 #include "title_logo.h"
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-enum { BIG = 148, SMALL = 52, BIG_BYTES = BIG * BIG, SMALL_BYTES = SMALL * SMALL };  // BC7: a byte for each texel
 // In the order of the file, after its 4 letters
-static const struct { uint64_t hash; uint32_t side; const char *what; } g_game[] = {
-    { 0x68477217b257dd5c, BIG, "role_head_centurion" },
-    { 0x430c5e29db8f124a, BIG, "role_h403" },
-    { 0x82a243fba1d97ae1, BIG, "role_h402" },
-    { 0xe4ed15cb7cc3c8c1, SMALL, "icon_creation_305" },
+static const struct { uint64_t hash; uint32_t w, h; const char *what; } g_game[] = {
+    { 0x68477217b257dd5c, 148, 148, "role_head_centurion" },
+    { 0x430c5e29db8f124a, 148, 148, "role_h403" },
+    { 0x82a243fba1d97ae1, 148, 148, "role_h402" },
+    { 0xe4ed15cb7cc3c8c1, 52, 52, "icon_creation_305" },
+    { 0x4c6f5d862d5a841e, 2048, 1996, "gacha_yx_210" },
+    { 0xffc12cafe5315b02, 632, 1080, "cloth_yx_h303_t1_0001_xl" },
+    { 0x18f42c40f327b39d, 1476, 1916, "card_l_Donovan17" },
+    { 0x535432e51973aaca, 804, 956, "bg_event_reappearday_book01" },
+    { 0x51d47aaf623f96ff, 624, 1272, "bg_clan_create_flag" },
+    { 0x3aa0b4d66d3a01cd, 956, 1140, "bg_event_roletopic_yx_h312" },
 };
-static uint8_t g_file[4 + 3 * BIG_BYTES + SMALL_BYTES + 1];  // one more, to see that the file ends
+enum { PICTURES = sizeof g_game / sizeof *g_game };
+static uint8_t *g_file;
+static size_t bytes_of(size_t i) { return (size_t)g_game[i].w * g_game[i].h; }  // BC7: a byte for each texel
 
 static BOOL CALLBACK start(PINIT_ONCE o, PVOID p, PVOID *c) {
     char path[MAX_PATH * 2];
     snprintf(path, sizeof path, "%s\\osiris\\portrait.dat", g_opt.data_root);
     FILE *f = fopen(path, "rb");
     if (!f) return TRUE;
-    *(bool *)p = fread(g_file, 1, sizeof g_file, f) == sizeof g_file - 1 && !memcmp(g_file, "OPT1", 4);
+    size_t size = 4;
+    for (size_t i = 0; i < PICTURES; i++) size += bytes_of(i);
+    g_file = malloc(size + 1);  // one more, to see that the file ends
+    *(bool *)p = g_file && fread(g_file, 1, size + 1, f) == size && !memcmp(g_file, "OPT2", 4);
     fclose(f);
-    if (!*(bool *)p) LOGW("portrait: %s is not one", path);
+    if (!*(bool *)p) LOGW("portrait: %s has not the pictures of OPT2", path);
     return TRUE;
 }
 static bool ready(void) {
@@ -37,7 +48,9 @@ static bool ready(void) {
 }
 
 size_t portrait_bytes(uint32_t w, uint32_t h) {
-    return w == h && (w == BIG || w == SMALL) && ready() ? (size_t)w * w : 0;
+    for (size_t i = 0; i < PICTURES; i++)
+        if (g_game[i].w == w && g_game[i].h == h) return ready() ? bytes_of(i) : 0;
+    return 0;
 }
 
 bool portrait_draw(uint8_t *px, uint32_t w, uint32_t h) {
@@ -45,8 +58,8 @@ bool portrait_draw(uint8_t *px, uint32_t w, uint32_t h) {
     if (!n) return false;
     uint64_t have = picture_hash(px, n);
     const uint8_t *from = g_file + 4;
-    for (size_t i = 0; i < sizeof g_game / sizeof *g_game; from += g_game[i].side * g_game[i].side, i++) {
-        if (g_game[i].hash != have || g_game[i].side != w) continue;
+    for (size_t i = 0; i < PICTURES; from += bytes_of(i), i++) {
+        if (g_game[i].hash != have || g_game[i].w != w || g_game[i].h != h) continue;
         memcpy(px, from, n);
         LOGI("portrait: Osiris in the place of %s", g_game[i].what);
         return true;

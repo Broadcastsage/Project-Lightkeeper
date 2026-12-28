@@ -1,74 +1,100 @@
 """Packs the player's own model of Osiris as a mod for the launcher (docs/osiris.md, docs/launcher.md).
 
-python -I tools/osiris_mod.py runtime/osiris/body.osm runtime/osiris/preview.dat Osiris.zip [portrait.png]
+python -I tools/osiris_mod.py runtime/osiris/body.osm runtime/osiris/preview.dat Osiris.zip [pictures.zip]
 
 The zip has only data: mod.json, osiris/body.osm, osiris/preview.dat (how he stands on the character screen; "-" leaves it out) and, from
-a square picture, osiris/portrait.dat (this part needs Pillow).
+a zip with his pictures (PICTURES), osiris/portrait.dat (this part needs Pillow and numpy).
 It holds a model that is not ours to give away: it is for the player's own use, and never goes into the repository or a release."""
 import json
 import sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+# How the files of the pictures are called ("yx_h113" in the place of the *), the size that each one goes in with, which is that of the
+# picture of the game whose place it takes, and what that one is. In the order of loader/src/portrait.c.
+PICTURES = (
+    ("role_head_*", (148, 148)),  # role_head_centurion
+    ("role_head_n_*", (148, 148)),  # role_h403
+    ("role_*", (148, 148)),  # role_h402
+    ("role_head_*_xs", (52, 52)),  # icon_creation_305
+    ("gacha_*", (2048, 1996)),  # gacha_yx_210
+    ("cloth_*_0001_xl", (632, 1080)),  # cloth_yx_h303_t1_0001_xl
+    ("score_*", (1476, 1916)),  # card_l_Donovan17
+    ("dec_strategy_*", (804, 956)),  # bg_event_reappearday_book01
+    ("img_card_*", (624, 1272)),  # bg_clan_create_flag
+    ("img_story_rj_*", (956, 1140)),  # bg_event_roletopic_yx_h312
+)
 WEIGHTS = (0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64)
-FACE = (0.06, 0.05, 0.94, 0.93)  # the part of the picture that is shown, so that the face can be made out when it is small
-ORANGE = (190, 112, 58)  # the frame of the characters of his rank
 
 
-def block(texels):
-    """16 opaque texels in BC7 mode 6: two colours, and 4 bits for each texel to say where between them it is."""
-    middle = [sum(t[c] for t in texels) / 16 for c in range(3)]
-    apart = [[t[c] - middle[c] for c in range(3)] for t in texels]
-    axis = [max(t[c] for t in texels) - min(t[c] for t in texels) + 0.01 for c in range(3)]
-    for _ in range(6):  # the direction in which the colours differ most
-        along = [sum(a * b for a, b in zip(t, axis)) for t in apart]
-        axis = [sum(s * t[c] for s, t in zip(along, apart)) for c in range(3)]
-        size = sum(a * a for a in axis) ** 0.5
-        if size < 1e-6:
-            axis = [0, 0, 0]
-            break
-        axis = [a / size for a in axis]
-    along = [sum(a * b for a, b in zip(t, axis)) for t in apart]
-    ends = [[max(0, min(127, round((middle[c] + s * axis[c] - 1) / 2))) for c in range(3)] for s in (min(along), max(along))]
-    first, last = ([2 * v + 1 for v in end] for end in ends)
-    steps = [[a + (b - a) * w / 64 for a, b in zip(first, last)] for w in WEIGHTS]
-    index = [min(range(16), key=lambda i: sum((a - b) ** 2 for a, b in zip(steps[i], t))) for t in texels]
-    if index[0] > 7:  # the first index has only 3 bits
-        ends, index = ends[::-1], [15 - i for i in index]
-    bits, at = 1 << 6, 7
-    for c in range(3):
-        for end in ends:
-            bits |= end[c] << at
-            at += 7
-    bits |= 0xFFFF << at  # the alpha of both, and the lowest bit of all
-    at += 16
-    for i, v in enumerate(index):
-        bits |= v << at
-        at += 4 if i else 3
-    return bits.to_bytes(16, "little")
+def blocks(texels):
+    """Blocks of 16 RGBA texels in BC7 mode 6: two colours with alpha, and 4 bits for each texel to say where between them it is."""
+    import numpy as np
+    steps = np.array(WEIGHTS, np.float32) / 64
+    texels = texels.astype(np.float32)
+    count = np.arange(len(texels))
+    seen = texels[..., 3:] / 255
+    colour = (texels[..., :3] * seen).sum(1) / np.maximum(seen.sum(1), 1e-3)
+    texels[..., :3] = colour[:, None] + (texels[..., :3] - colour[:, None]) * seen  # the colour of what cannot be seen is free
+    middle = texels.mean(1)
+    apart = texels - middle[:, None]
+    axis = np.ptp(texels, 1) + 0.01
+    spread = np.einsum("btc,btd->bcd", apart, apart)
+    for _ in range(12):  # the direction in which they differ most
+        axis = np.einsum("bcd,bd->bc", spread, axis) + 1e-6
+        axis /= np.linalg.norm(axis, axis=1, keepdims=True)
+    along = np.einsum("btc,bc->bt", apart, axis)
+    ends = np.stack([middle + axis * along.min(1)[:, None], middle + axis * along.max(1)[:, None]], 1)
+    least = np.full(len(texels), np.inf, np.float32)
+    best, low, index = np.zeros((len(texels), 2, 4), np.int64), np.zeros((len(texels), 2), np.int64), np.zeros((len(texels), 16), np.int64)
+    for odd in ((0, 0), (0, 1), (1, 0), (1, 1)):  # the lowest bit is one for all of a colour: only 1 gives an alpha of 255, only 0 one of 0
+        odd = np.array(odd)
+        high = np.clip(np.rint((ends - odd[None, :, None]) / 2), 0, 127).astype(np.int64)
+        first, last = np.moveaxis((2 * high + odd[None, :, None]).astype(np.float32), 1, 0)
+        way = last - first
+        at = np.einsum("btc,bc->bt", texels - first[:, None], way) / np.maximum((way * way).sum(1), 1e-6)[:, None]
+        near = np.abs(at[..., None] - steps).argmin(2)
+        wrong = ((first[:, None] + way[:, None] * steps[near][..., None] - texels) ** 2).sum((1, 2))
+        better = wrong < least
+        least = np.where(better, wrong, least)
+        best[better], low[better], index[better] = high[better], odd, near[better]
+    turn = index[:, 0] > 7  # the first index has only 3 bits
+    best[turn], low[turn], index[turn] = best[turn][:, ::-1], low[turn][:, ::-1], 15 - index[turn]
+    out = np.zeros((len(texels), 2), np.uint64)
+    out[:, 0] = 1 << 6
+    for c in range(4):
+        for end in range(2):
+            out[:, 0] |= best[:, end, c].astype(np.uint64) << np.uint64(7 + 14 * c + 7 * end)
+    out[:, 0] |= low[:, 0].astype(np.uint64) << np.uint64(63)
+    out[:, 1] = low[count, 1].astype(np.uint64) | index[:, 0].astype(np.uint64) << np.uint64(1)
+    for i in range(1, 16):
+        out[:, 1] |= index[:, i].astype(np.uint64) << np.uint64(4 * i)
+    return out.astype("<u8").tobytes()
 
 
 def encode(image):
-    px = image.load()
-    return b"".join(block([px[x + i % 4, y + i // 4] for i in range(16)]) for y in range(0, image.height, 4) for x in range(0, image.width, 4))
+    import numpy as np
+    w, h = image.size
+    texels = np.asarray(image.convert("RGBA")).reshape(h // 4, 4, w // 4, 4, 4).swapaxes(1, 2).reshape(-1, 16, 4)
+    return b"".join(blocks(texels[i:i + 16384]) for i in range(0, len(texels), 16384))
 
 
 def portrait(path):
-    """The four pictures that loader/src/portrait.c wants: two of the face, one with a frame, and a small one."""
+    """osiris/portrait.dat, from a zip with a PNG for each of PICTURES."""
     from PIL import Image
-    whole = Image.open(path).convert("RGB")
-    face = whole.crop([round(part * side) for part, side in zip(FACE, whole.size * 2)])
-    face = face.point([round(255 * max(0, (v / 255 - 0.05) / 0.95) ** 0.65) for v in range(256)] * 3)  # lighter, as he is dark, but not the black
-    big, small = (face.resize((side, side), Image.LANCZOS) for side in (148, 52))
-    framed = Image.new("RGB", big.size, ORANGE)
-    framed.paste(face.resize((140, 134), Image.LANCZOS, (0, 0, face.width, face.height * 134 // 140)), (4, 4))
-    return b"OPT1" + b"".join(map(encode, (big, big, framed, small)))
+    out = [b"OPT2"]
+    with ZipFile(path) as pictures:
+        for name, size in PICTURES:
+            with pictures.open(name.replace("*", "yx_h113") + ".png") as file:
+                image = Image.open(file).convert("RGBA")
+            out.append(encode(image if image.size == size else image.resize(size, Image.LANCZOS)))
+    return b"".join(out)
 
 
 if __name__ == "__main__":
     if len(sys.argv) not in (4, 5):
         sys.exit(__doc__)
-    body, idle, output, *picture = sys.argv[1:]
+    body, idle, output, *pictures = sys.argv[1:]
     if Path(body).read_bytes()[:4] != b"OSM1":
         sys.exit(f"{body} is not a body")
     with ZipFile(output, "w", ZIP_DEFLATED) as out:
@@ -76,6 +102,6 @@ if __name__ == "__main__":
         out.write(body, "osiris/body.osm")
         if idle != "-":
             out.write(idle, "osiris/preview.dat")
-        if picture:
-            out.writestr("osiris/portrait.dat", portrait(picture[0]))
+        if pictures:
+            out.writestr("osiris/portrait.dat", portrait(pictures[0]))
     print(f"{output}: {Path(output).stat().st_size / 1e6:.1f} MB")
