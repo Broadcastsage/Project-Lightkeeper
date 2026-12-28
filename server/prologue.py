@@ -868,7 +868,10 @@ class Prologue:
         if f.get(1, [b""])[0] not in whose or not self.arrived:  # on the way, it is one in the old place
             return
         info = gate.pb_parse(f[2][0])
+        body = info[8][0] if 8 in info and whose[0] == f[1][0] else b""
         if 4 not in info:
+            if body:
+                self.others.moved(0.0, body)
             return
         at = gate.pb_parse(info[4][0])
         self.position = tuple(gate.pb_float(at[i][0]) if i in at else 0.0 for i in (1, 2, 3))
@@ -877,7 +880,7 @@ class Prologue:
         if self.platforms.on:  # then it is his place on the platform
             self.position, self.yaw = self.platforms.stands(self.position), self.yaw + self.platforms.on.yaw
         self.platforms.feel()
-        self.others.moved(gate.pb_float(info[6][0]) if 6 in info else 0.0)
+        self.others.moved(gate.pb_float(info[6][0]) if 6 in info else 0.0, body)
         if os.environ.get("DRGATE_CONSOLE"):
             self.log(f"position {self.position} {self.yaw}")
         self.gets_somewhere()

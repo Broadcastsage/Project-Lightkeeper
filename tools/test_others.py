@@ -340,6 +340,21 @@ a.calls.clear()
 a.cs_State__GetStateDataFromClient(a.avatar_id, b.avatar_id.decode())
 same("the states of a copy are for the one who asks", a.calls, [("State.SyncStateData", a.avatar_id.decode(), others.IDLE)])
 
+# how his body moves
+heard(a)
+place = gate.pb_field(4, struct.pack("<Bf", 1 << 3 | 5, 7.0))
+extra = lambda: [gate.pb_parse(gate.pb_parse(body)[1][0]).get(8) for method, body in heard(a) if method == "update_aoi_info"]
+b.on_game_update_pos_info({1: [b.avatar_id], 2: [place + gate.pb_field(8, b"dance")]})
+same("the others get it with his place", (extra(), b.position[0]), ([[b"dance"]], 7.0))
+b.on_game_update_pos_info({1: [b.avatar_id], 2: [gate.pb_field(8, b"wave")]})
+same("or without a new one", (extra(), b.position[0]), ([[b"wave"]], 7.0))
+a.others.hide(b.avatar_id)
+heard(a)
+tick()
+same("and whoever comes later", extra(), [[b"wave"]])
+b.on_game_update_pos_info({1: [b.avatar_id], 2: [gate.pb_field(8, b"x" * 5000)]})
+same("not too much", b.others.body, b"wave")
+
 # his skills
 CASTS = "SkillLite.HandleTotalSkillLiteEventFromRPC"
 alive(a, b)

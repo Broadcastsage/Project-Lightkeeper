@@ -28,9 +28,20 @@ first window asks which one, the second gets the one that is left. A character i
 
 `DRGATE_GHOST=ride` has the player who does not exist sit on one, to look at this with one client, also in Haven, where one cannot call a Sparrow.
 
+## How the body of another player moves
+
+**Read from the scripts and the definitions in `libGame.so`, not seen in the game yet.** The client of a player is the master of his animations
+(`PlayerBehavior.SyncGraph`: `SetGraphSyncMaster`, `PoseSender.SetEnableSendGraphState`). For the others he is a slave (`AvatarBehavior.SyncGraph`:
+`SetGraphSyncSlave`). `PositionInfo` has the bytes `sextra` (8) for it, most likely a `GraphSyncStateMsg`; the server passes them on as they are.
+Commands alone do not move the body: with 44 (an emote) and 309 (`EMOTE_PLAY_SOLO_ANIM`), he stands there idle.
+
+`State.SyncStateData` begins with the player it is for, and the client drops it when that is not its own one. Until 2026-12-27 we named the player who
+is shown: he was in no state at all.
+
 ## The skills of another player
 
-**Read from the scripts, not seen in the game yet.** The client says what its skills do with `SkillLite.HandleTotalSkillLiteEventFromRPC`
+Seen in Jiangshi with two clients on 2026-12-27: the fire of Wolf, and a stance for as long as the skill lasts, but not yet his blow.
+The client says what its skills do with `SkillLite.HandleTotalSkillLiteEventFromRPC`
 ([[owner, command, data], …]), and has a method of the same name to show it of somebody else (`SkillLiteComponent`). The server passes on the events
 that the player himself owns. His skills (`SkillLite_skillData`) go to the others too: `UseSkill` takes its timeline from them.
 
