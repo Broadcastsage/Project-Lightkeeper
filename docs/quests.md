@@ -174,7 +174,9 @@ otherwise soldiers of the race that lives there (ours). At most six at a time, t
 
 `TaskGamePlaySuccess` waits for a mission (`ActivityRuleData`). The server has "Unsheathed", and makes the other missions of
 the story, of the characters and the strikes from their level scripts ([missions.md](missions.md), [strikes.md](strikes.md)). A strike
-counts for a quest at any difficulty. Anything else, or a mission whose level script is missing, is passed over: at its entrance the player taps
+counts for a quest at any difficulty. 10164 wants a run in the Realm of the Nine ("Complete Singularity: Order once", `2000107`,
+[nine.md](nine.md)): any tower of that kind counts, once the player is in the hall behind the boss. That every tower counts is ours; the text
+only names the kind. 20207 (Chaos) and 20211 (the Expanse) want one, too, but nobody gets them: `Formal` is 0 in `TaskData`. Anything else, or a mission whose level script is missing, is passed over: at its entrance the player taps
 `LAUNCH` and it counts as won; without an entrance it does so after a moment. The log says which.
 
 ### SKIP
