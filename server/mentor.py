@@ -4,10 +4,13 @@ The client's MentorComponent has the state as properties (Mentor_...), and the p
 Saved in avatar["mentor"]: the status, since when he has had each one, and whether the client has shown the last promotion."""
 import time
 
+import combat
 import gate
 import handbook
 
 NEW_LIGHT, JUNIOR = 1, 2  # UConst.MentorType: ROOKIE, INTERNSHIP. 3 is a Mentor, 4 an Expert
+DAILY = 0  # UConst.MentorTaskType
+CHANNEL = 4  # MentorTargetData.group, UConst.MentorDepartment: the Mentor channel. 1 Mentor mode, 2 drift bottles, 3 interactions
 TIMES = {NEW_LIGHT: "graduationTime", JUNIOR: "internshipTime"}
 
 
@@ -36,6 +39,7 @@ class Mentor:
         self.grown()
         state = self.state()
         return {"Mentor_status": state["status"], "Mentor_effectFlag": state["shown"],
+                "Mentor_targetFinishCount": {int(target): count for target, count in state.get("counts", {}).items()},
                 **{"Mentor_" + name: state["times"].get(str(status), 0) for status, name in TIMES.items()}}
 
     def fields(self):
@@ -62,6 +66,17 @@ class Mentor:
         self.session.log("mentor: the player is a Junior Mentor")
         self.tell(internshipTime=state["times"][str(JUNIOR)], effectFlag=0)
         self.tell(status=JUNIOR)
+
+    def did(self, group):
+        """He has done something that a Daily Quest of a Junior Mentor counts."""
+        state = self.state()
+        if state["status"] != JUNIOR:
+            return
+        for target, row in combat.table("MentorTargetData").items():
+            if row.get("taskType") == DAILY and row.get("group") == group and (count := state.setdefault("counts", {}).get(target, 0)) < row["dailyLimit"]:
+                state["counts"][target] = count + 1
+                gate.DB.save()
+                self.session.set_attr(self.session.avatar_id, ["Mentor_targetFinishCount", int(target)], count + 1)
 
     def seen(self):
         """The client has shown the promotion."""

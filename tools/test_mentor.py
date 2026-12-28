@@ -32,7 +32,7 @@ def player(level):
 
 
 new = player(LAST - 1)
-check("a New Light", new.seen, {"Mentor_status": 1, "Mentor_effectFlag": 1, "Mentor_graduationTime": 0, "Mentor_internshipTime": 0})
+check("a New Light", new.seen, {"Mentor_status": 1, "Mentor_effectFlag": 1, "Mentor_targetFinishCount": {}, "Mentor_graduationTime": 0, "Mentor_internshipTime": 0})
 check("his name card", new.mentor.fields(), {"chapterLevel": LAST - 1, "mentorStatus": 1, "mentorStatusTime": {}})
 new.cs_Mentor__MentorQAFinished(None)
 new.cs_Mentor__PromotionEffectFinish(None)
@@ -58,7 +58,18 @@ new.cs_Mentor__PromotionEffectFinish(None)
 check("the promotion is shown once", (new.seen["Mentor_effectFlag"], new.mentor.props()["Mentor_effectFlag"]), (1, 1))
 check("the next login", (new.mentor.props()["Mentor_status"], new.mentor.props()["Mentor_graduationTime"]), (2, since))
 
+TARGET = next(int(t) for t, row in mentor.combat.table("MentorTargetData").items() if row["taskType"] == mentor.DAILY and row["group"] == mentor.CHANNEL)
+sent = []
+new.set_attr = lambda eid, path, value, oper=None: sent.append((path, value))
+for _ in range(5):
+    new.mentor.did(mentor.CHANNEL)
+check("messages in the Mentor channel count, three at most", sent, [(["Mentor_targetFinishCount", TARGET], n) for n in (1, 2, 3)])
+check("and are there at the next login", new.mentor.props()["Mentor_targetFinishCount"], {TARGET: 3})
+
 old = player(LAST)
 check("a save from before: the time of its next login", old.seen["Mentor_graduationTime"] > 0, True)
+old.set_attr = None
+old.mentor.did(mentor.CHANNEL)
+check("those of a New Light do not", old.mentor.props()["Mentor_targetFinishCount"], {})
 check("the card of the profile has the fields", {"chapterLevel", "mentorStatus", "mentorStatusTime"} <= old.playercard.fields().keys(), True)
 done()

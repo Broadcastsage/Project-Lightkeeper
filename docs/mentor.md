@@ -26,11 +26,19 @@ The client reads the time and the flag when `status` changes, so we send `status
 
 Ours: for a save that was at the last chapter before, the time is that of its next login.
 
+## The Mentor channel
+
+A channel for all, like the world (`docs/social.md`): number 15 (`TUTOR_OFFICIAL_CHAT`) in `Chat_officialChannels`. Everybody may read and write there. Each
+message of a Junior Mentor counts for the Daily Quest "Orator" (`Mentor_targetFinishCount`), up to its `dailyLimit` of 3.
+
+Ours: the count does not begin again the next day. The page compares the same numbers with the 3 of a day and the 12 of all, so with a new count each day all
+12 would have to be done on one day. What the live server did is not known.
+
 ## Not there yet
 
 - From Junior Mentor to Mentor. Test Quests: four activities, which the client counts itself from `Gameplay_finishGameplays`. Daily Quests: 12 points
   (`targetFinishCount`, `MentorTargetData`), at most three a day for each of: an activity with New Lights in Mentor mode, an answer to a drift bottle,
-  an interaction with a New Light, a message in the Mentor channel. Nothing counts these.
+  an interaction with a New Light, a message in the Mentor channel. Only the last one is counted, so nobody gets to 12 yet.
 - After that: the four departments (`MentorDepartmentData`) and their rewards (`Mentor.ReceiveExpertReward`), the tasks of an Adept Mentor
   (`Mentor.ReceiveExpertTaskReward`) and the titles (`Mentor.EquipMentorTitle`).
 - `ROOKIE_OUT`: when somebody stops being a New Light without the Handbook is not known.
@@ -38,4 +46,4 @@ Ours: for a save that was at the last chapter before, the time is that of its ne
 ## Tried
 
 In the game (2026-12-27, Season 7), with a save set to chapter 23: the book, the questions with right and wrong answers, the promotion, and the pages of a
-Junior Mentor. No game reports. Getting to chapter 23 by playing was not tried. `tools/test_mentor.py` tests the server.
+Junior Mentor. Then, with a save of a Junior Mentor, a message in the Mentor channel: the quest went to 1/3. No game reports. Getting to chapter 23 by playing was not tried. `tools/test_mentor.py` tests the server.

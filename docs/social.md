@@ -201,7 +201,7 @@ Pushes: 132 a message (`message`; the sender gets his own as well, his client wa
   11 a new owner, 12 a manager. In a summary, `type` 0 is a whisper, 2 a channel of the server, 3 a group, 7 voice, 8 for a while (from recordings).
 - Whoever knows the id of a group can come in, unless its owner has blocked him or sent him away (then only the owner can ask him in): the client sends it in invitations. He sees what is said from then on. What a blocked player writes in a whisper, only he sees.
 
-The world and the place where one is: the game server says which channel that is, as properties of the player (`ChatComponent.GetChannelID`):
+The world, the Mentor channel (15, `docs/mentor.md`) and the place where one is: the game server says which channel that is, as properties of the player (`ChatComponent.GetChannelID`):
 `Chat_officialChannels` = `{12: {"subUniChannelId": id}}` for the world, `Chat_sceneChannelId` for the place, at every arrival. A place of the
 open world, such as Haven, is one channel for all; a mission is the player's own. Only who is there can read or write, the last 200 messages are
 kept until the server stops, and nobody sees what a player he has blocked writes. `Chat.ReqOfficialChannelMemberUIds` to the game
