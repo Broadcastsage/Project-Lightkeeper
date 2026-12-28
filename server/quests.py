@@ -449,7 +449,7 @@ class Quests:
         self.clear(quest)
         if node["Param"].get("achievementType") == LEVEL:  # a player who was at this step before there was a Handbook
             session.handbook.open()
-        if node["Type"] not in steps.OTHERS:
+        if node["Type"] not in steps.OTHERS or (quest, node["Param"].get("idx")) in steps.OWN:
             self.work[quest] = steps.work(quest, node)(self, quest, saved["node"], node)
         session.set_attr(session.avatar_id, ["Task_taskData", quest], self.record(quest))
         if quest not in self.told and not session.avatar.get("topTask"):

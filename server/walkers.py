@@ -17,6 +17,7 @@ START = 15.0  # metres: and that one has to begin near the place of whoever walk
 # Steps that wait for a signal of the level script (TaskWaitEtsSignal) while somebody leads the way, but do not say who: (quest, idx) -> (level script,
 # who, their ways), by the names in the script. Put together from the places and the order of the steps: ours
 LEADS = {
+    (20432, 401): ("JarenQuest01", "3-1_带路卜巴克", ["3-5_男孩位移3", "3-6_男孩带路第三段"]),
     (20702, 23): ("FinnalaQuest01", "克里斯1", ["[P]阿里前往电梯"]),
     (20702, 13): ("FinnalaQuest01", "克里斯1", ["[P]阿里前往仪器前"]),
     (20702, 12): ("FinnalaQuest01", "克里斯1", ["[P]阿里撤离基地"]),
@@ -24,6 +25,11 @@ LEADS = {
     (210401, 21): ("MaruPreQuest", "泽薇", ["泽薇镇内移动路径"]),
     (210404, 22): ("MaruQuest02", "狼", ["第一段寻路", "第二段寻路"]),
     (210404, 7): ("MaruQuest02", "狼", ["第三段寻路", "第四段寻路"]),
+}
+# Steps that are over when the player is at a place (TaskTargetPos), where somebody leads him there
+GUIDES = {
+    (20432, 301): ("JarenQuest01", "3-1_带路卜巴克", ["3-1_男孩带路第一段"]),
+    (20432, 304): ("JarenQuest01", "3-1_带路卜巴克", ["3-4_男孩带路第二段"]),
 }
 STAYS = 20.0  # seconds that somebody stays who is not known as a character of the quests
 
@@ -79,25 +85,29 @@ class Walk(steps.Step):
     def begin(self):
         named = self.param.get("moveNpc") or {}
         script, key = named.get("name"), next(iter(named.get("entity") or []), None)
-        if own := LEADS.get((self.quest, self.param.get("idx"))):
+        if own := {**LEADS, **GUIDES}.get((self.quest, self.param.get("idx"))):
             script = own[0]
             key, points = lead(steps.level(script), *own[1:])
         else:
             things, end = steps.level(script) if script else {}, steps.spot(self.param)
             points = way(things, key, end) if end and things.get(key, {}).get("Type") in steps.PEOPLE else []
         if not points:  # a tank or an enemy, or no level script (runtime/levels)
-            return super().begin()
+            return self.alone()
         name, who = self.person(script, key, points[0])
         who["yaw"] = math.degrees(enemies.direction(points[0], points[1]))
         self.away(self.quests.character(name) if name else None)
         eid = self.session.create_character(who, quest=True)
         if not eid:
-            return super().begin()
+            return self.alone()
         self.session.free.add(eid)
         if name:
             self.quests.people[eid] = name
         self.name, self.walker = name, Walker(self.session, eid, points[0])
         self.walker.lead(points)
+
+    def alone(self):
+        """Nobody goes ahead."""
+        super().begin()
 
     def away(self, eid):
         if eid in self.session.guids:
@@ -113,8 +123,11 @@ class Walk(steps.Step):
             if not self.name:
                 asyncio.get_running_loop().call_later(STAYS, self.away, self.walker.eid)
             self.there = True
-            self.later(0.1, self.done)  # not in the middle of the round of the enemies
+            self.later(0.1, self.arrived)  # not in the middle of the round of the enemies
         return moved
+
+    def arrived(self):
+        self.done()
 
     def leave(self):
         super().leave()
@@ -122,5 +135,14 @@ class Walk(steps.Step):
             self.away(self.walker.eid)
 
 
+class Guide(Walk):
+    """The client says when the player is there: whoever leads him does not end the step."""
+    def alone(self):
+        pass
+
+    def arrived(self):
+        pass
+
+
 steps.KINDS["TaskRadarMonitor"] = Walk
-steps.OWN.update(dict.fromkeys(LEADS, Walk))
+steps.OWN.update({**dict.fromkeys(LEADS, Walk), **dict.fromkeys(GUIDES, Guide)})
