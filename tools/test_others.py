@@ -238,6 +238,7 @@ same("another character is nobody's business", second.over, False)
 # his Sparrow
 proto.sessions = {"1": a, "2": b}
 a.others.reset(), b.others.reset()
+a.spaceno = 100201  # where one may call a Sparrow
 b.spaceno, b.arrived, b.over, b.position, b.yaw = a.spaceno, True, False, (7.0, 8.0, 9.0), 1.0
 alive(a, b)
 tick()
@@ -290,6 +291,7 @@ same("the client has lost it", entities(a), [("update_aoi_guid", None), ("area_c
 # somebody comes later
 c = player("3", (0.0, 0.0, 0.0))
 alive(a, b, c)
+c.spaceno = a.spaceno
 tick()
 same("he sees both, and who sits on it", ([name for method, name in entities(c) if name], c.others.rides[b.avatar_id][1]["driverID"]),
      ([b"Avatar", b"Avatar", b"SparrowVehicle"], b.avatar_id.decode()))
