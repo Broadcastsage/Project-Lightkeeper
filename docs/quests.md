@@ -123,6 +123,10 @@ that they have been healed.
 `InteractGhostActEntity`: while the player uses it, for the 12 seconds that the level script says, the Ghost works on the machine. The step does not
 name it; it is the only one in all level scripts, at the place of the step.
 
+**The Gate of Thirst in 10211** (`server/braziers.py`): the player lights two braziers with a shot each. Their flames (`e32408`), four more along the way,
+the gate (`e30716`) and its end (`e32482`) are in the level script `PQ-D9-01-bb3`. In the live game only some abilities could light them
+(`effectSkillList`); here every hit does. That the step ends four seconds after the second one is ours.
+
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
 would carry the player away from the story.

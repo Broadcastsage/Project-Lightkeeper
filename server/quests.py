@@ -7,6 +7,7 @@ import functools
 import math
 import time
 
+import braziers  # noqa: F401  (its step)
 import combat
 import fights
 import gate
