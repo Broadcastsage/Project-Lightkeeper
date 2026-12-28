@@ -233,6 +233,11 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   goes on to the respawn point of part 4 (there is no ground), that he is put on it after part 1, that the platforms of the enemies are there from the start,
   and that it is one Servitor, which flees with 66 and with 33 percent. The batteries, the power walls and the black hole of the level script
   (`InteractBuffTransportEntity`, `GroupingRayTrap`, `GPBlackHoleModifier`) are not done.
+- **The operation of the compactor** (`210501`) has its way from `server/compactor.py`. The general plan began with a Wizard 95 m above the first room
+  and went to the respawn point of part 2 before part 1. The level script marks the real way with numbered respawn points
+  (`SpecialProcessRebornPoint`), and the names of the groups say where they belong. Ours: which group waits at which point (`P1特殊阶段复活点3` has no floor below it, so another place is used), and that the three waves of
+  the last fight come at 75, 50 and 25 percent of the Ogre. Left out: that one Wizard, and five Thralls of the list that no group names. Not done: the
+  cores (`RaidHopeCrystal`), the traps, the doors and the moving wall of fire.
 - To read a line nobody has recorded: set `Dialog_dialogData` to its *name* (`DialogData[key].id`, not the key) and the client shows it.
 - The strike 300902 is left out: its map was never published (`SpaceData.notPublished`), and the client has no page for it.
 - About 50 of these activities have no page in the client (`ActivityShowInfoData`). No menu leads to them. If the server starts one all the
