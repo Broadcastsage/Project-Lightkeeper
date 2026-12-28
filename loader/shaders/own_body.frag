@@ -52,7 +52,7 @@ void crystal() {
         float inner = 1. - smoothstep(.002, .018, abs(e - .072)), glint = pow(clamp(1. - abs(dot(n, v)), 0., 1.), 2.);
         float wave = bc.x + .19 * bc.y - .07 * bc.z + .12 * sin(2.06 * t + face);
         float sweep = exp(-120. * abs(wave - .426 + .33 * sin(2.36 * t)));
-        rgb = mix(vec3(.11, 1.45, 2.54), vec3(1.31, 2.79, 4.18), smoothstep(0., .83, bc.x)) * (.60 + .59 * max(0., dot(n, normalize(vec3(.63, .44, -.62)))));
+        rgb = mix(vec3(.11, 1.45, 2.54), vec3(1.31, 2.79, 4.18), smoothstep(0., .83, bc.x)) * (.60 + .59 * max(0., dot(n, normalize(vec3(-.63, .44, .62)))));
         rgb += vec3(1.78, 1.89, 1.78) * exp(-18. * pow(abs(wave - .46), 2.)) * (.68 + e) + vec3(2.2, 2.4, 2.8) * exp(-24. * abs(wave - .58));
         rgb += vec3(.66, 1.7, 2.) * (.45 * inner + glint) + vec3(3.84, 4.7, 4.9) * (bevel + .64 * sweep);
         rgb *= (.88 + .12 * cos(t * 4.9)) * (.48 + .52 * s);
@@ -84,7 +84,6 @@ vec3 from_crystal(vec3 n, vec3 v) {
 }
 // The light on the character screen, that of Character Lab's profiles/h113/render/model.frag: a cold lamp from the right, a warm one from
 // the left, violet from above, and for black cloth and feathers a sheen of their own. c: the picture's colour; edge: of a feather's card
-const vec3 AROUND = vec3(-1, 1, -1);  // the Lab's camera is on the other side
 vec3 studio(vec3 c, vec3 N, vec3 V, bool feather, bool coat, bool hair, bool skin, float edge) {
     vec3 forward = normalize(vec3(V.x, 0., V.z)), R = vec3(forward.z, 0., -forward.x);
     vec3 L = normalize(forward * .52 + R * .86 + vec3(0., .87, 0.)), B = normalize(-forward * .36 - R * .75 + vec3(0., .47, 0.));
@@ -110,8 +109,9 @@ vec3 studio(vec3 c, vec3 N, vec3 V, bool feather, bool coat, bool hair, bool ski
     }
     vec3 raven = vec3(.64, .79, 1.) * pow(grey, 2.5) * (.087 + .155 * sun) + glint * (.34 + 1.08 * smoothstep(.075, .42, grey));
     light = mix(light, raven, cloth);
-    // Where on him this is, from the middle of him: idle_camera() has the eye at -.22, 1.5, -8.3
-    float x = .1048 + i_eye.x, y = 1.5 - i_eye.y;
+    // Where this is on the stage, from the middle of him
+    vec3 here = rows[first + 7].xyz - i_eye;
+    float x = here.x - .1152, y = here.y;
     float right = smoothstep(-.28, .31, x), upper = smoothstep(.55, 1.42, y), head = smoothstep(1.43, 1.68, y);
     vec3 K = normalize(vec3(.91, .84, .48)), F = normalize(vec3(-1., .48, -.26)), U = normalize(vec3(-.10, .82, .64));
     float key = pow(max(0., .16 + .84 * dot(N, K)), 1.45) * (.37 + .87 * right), kick = pow(max(0., .12 + .88 * dot(N, F)), 1.45) * (1. - right);
@@ -200,7 +200,7 @@ void main() {
     distance_ = vec4(away);
     if (rows[first + 7].w > 0.) {
         bool feather = (picture & 255u) == 9u, coat = (picture & 255u) == 10u || (picture & 255u) == 1u;  // the coat and the legs; its tails are cut out as well
-        vec3 shown = studio(c.rgb, N * AROUND, V * AROUND, feather, coat, (picture & 255u) == 0u, (picture & 255u) == 4u, edge);
+        vec3 shown = studio(c.rgb, N, V, feather, coat, (picture & 255u) == 0u, (picture & 255u) == 4u, edge);
         if (lamp_eye.w > 0.) shown += from_crystal(N, V);
         shown *= 3.;
         if ((picture & 1024u) != 0u) { vec3 e = look(n + 2, level).rgb; shown += 1.1 * e * e; }
