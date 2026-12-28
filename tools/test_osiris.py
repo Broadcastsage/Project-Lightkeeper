@@ -284,6 +284,15 @@ class OsirisTests(unittest.TestCase):
         self.assertIsNone(self.s.abilities.form)
         self.assertNotIn((me, fight.HOVERS), self.f.buffs)
 
+    def test_super_ends_the_hovering(self):
+        """The state goes with the Super itself, not only at the next tick: until it is gone he hangs in the air."""
+        self.send(START, _1=500, _10=fight.SUPER)
+        self.s.landed = False
+        self.wait(1)
+        self.assertIn((self.s.avatar_id, fight.HOVERS), self.f.buffs)
+        self.s.abilities.leave()
+        self.assertNotIn((self.s.avatar_id, fight.HOVERS), self.f.buffs)
+
     def test_death(self):
         self.use(fight.BURN)
         self.use(fight.FIRE)

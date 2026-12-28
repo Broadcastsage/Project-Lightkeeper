@@ -73,6 +73,9 @@ things were missing:
   button, and that makes the dash in the Super. `osiris_fight.hover` puts it on the button of the dive while he stands on the ground.
 - State 3125 ("113 Super", the first in the `AddLogicEffectList` of form 100). Its end makes `SkillEvent5229` leave `SkillFloat`. Without it he
   went on hovering after the Super, with his gun in his hand; nobody saw that as long as he had sunk to the ground before.
+  `Abilities.leave` takes it away at once and does not wait for the next tick, which left him hanging for up to 0.3 s. Measured: `SkillFloat`
+  ends about 10 ms after `OnExitTransform`, and he falls 6.5 m in 1.03 s, as gravity -12.8 has it. (Taking pictures of the window makes the game
+  three times as slow: do not time a fall while doing that.)
 
 ## What is a guess
 
