@@ -27,6 +27,9 @@ STRONGER = {1559: (AIRBORNE, "ratio"), 1562: (STANDING, "ratio_1"), 1567: (MOVIN
 GUNS = {1564: (AIRBORNE, "ratio_2")}  # only those of weapons. That he reloads faster is the client's part
 SKILLS = {1565: (MOVING, "ratio")}  # only those of abilities
 WEAKER = {1562: (STANDING, "ratio_2"), 1615: (STANDING, "ratio"), 1617: (AIRBORNE, "ratio"), 1677: (MOVING, "ratio")}  # hits that he takes
+GAINED = {1550: None, 1963: 2.0, 2408: None}  # what an Overshield brings when he gets one, and for how long; None: its number "duration"
+RAGE, RAGES, RAGE_NEEDS = 2.0, 3, 0.3  # 1631: seconds between two losses, the most stacks, and the health that he must have (its text)
+PRECISE_NEAR = 20.0  # metres (the text of 1966)
 BROKEN = {1526: "ratio", 1529: "ratio"}  # hits that he takes without a shield
 SIGNATURE = ("activeSkill_1", "activeSkill_2")
 ABILITIES = (*SIGNATURE, "superAbility")  # OURS: that the melee attack and the finisher are none
@@ -68,6 +71,11 @@ class Feats:
         self.row = None, 0  # the enemy that his weapon has hit last, and how often in a row
         self.hits, self.sharp = collections.Counter(), set()  # slot -> hits with this magazine; slots for which 1662 holds
         self.rested = NEVER  # when 1621 has healed last
+        self.mended = NEVER  # when 1596 has
+        self.raging, self.rages = NEVER, NEVER  # until when 1631 costs him health, and when it does so next
+        self.covered = False  # whether an Overshield was there when he was hit last
+        self.precise = None  # the enemy that his weapon has hit last, if it was a precision hit
+        self.session.overshield.clear()
 
     def learn(self):
         """He is another character now, or wears something else. A skill that an artifact and a suit have counts once, with the higher level."""
@@ -125,11 +133,11 @@ class Feats:
         self.stacks[skill] = [until for until in self.stacks.get(skill, ()) if until > now]
         return len(self.stacks[skill])
 
-    def stack(self, skill, seconds):
+    def stack(self, skill, seconds, most="buffLayer"):
         """One more. When he has all of them, it takes the place of the oldest."""
         if skill in self.levels:
             self.many(skill)
-            most = max(1, round(self.number(skill, "buffLayer")))
+            most = max(1, round(self.number(skill, most)))
             self.stacks[skill] = [*self.stacks[skill], time.monotonic() + seconds][-most:]
 
     @property
@@ -165,6 +173,10 @@ class Feats:
         more = self.total(STRONGER) + self.timed(CAST_ALL)
         if self.bare:
             more += self.number(1601, "ratio_1")
+        more += self.timed((1550,)) + self.many(1631) * self.number(1631, "ratio_2") + self.many(1553) * self.number(1553, "ratio")
+        if over := self.session.overshield.now:  # 1552: how it grows is ours, with the share that the Overshield is
+            more += self.number(1547, "ratio_2")
+            more += min(self.number(1552, "ratio_2"), self.number(1552, "ratio_1") * over / max(1.0, sum(self.session.combat.full.values())))
         if step := self.number(1618, "ratio_1"):  # for each part of his health that he has lost
             more += self.number(1618, "ratio_2") * int((1 - self.life()) / step + 1e-6)
         return more
@@ -192,7 +204,7 @@ class Feats:
 
     def skill(self, place=None):
         """The same for an ability. place: Abilities.place."""
-        more = self.always() + self.total(SKILLS)
+        more = self.always() + self.total(SKILLS) + (self.number(1942, "ratio_2") if self.session.overshield.now else 0.0)
         if place in SIGNATURE:
             more += self.boost + self.many(1673) * self.number(1673, "ratio")
         return 1 + more
@@ -214,6 +226,9 @@ class Feats:
             if 1574 in self.levels and self.session.abilities.place(how) in SIGNATURE:
                 self.session.combat.heal(amount * self.number(1574, "ratio"))
             return
+        self.precise = monster if weak else None
+        if weak and away <= PRECISE_NEAR and 1966 in self.levels:
+            self.session.combat.heal(amount * self.number(1966, "ratio"))
         self.hits[self.session.slot] += 1
         self.row = monster, self.row[1] + 1 if self.row[0] == monster else 1
         if 1637 in self.levels and self.row[1] > self.number(1637, "triggerCount"):
@@ -231,6 +246,7 @@ class Feats:
             less += sum(self.number(skill, name) for skill, name in BROKEN.items())
         if away <= CLOSE:
             less += self.number(1622, "triggerCount") + self.timed((1965,))  # that is its name in the table
+        less += self.timed((1963, 2408)) + (self.number(1547, "ratio_1") if self.session.overshield.now else 0.0)
         less += self.many(1634) * self.number(1634, "ratio")
         if 1520 in self.levels and self.life() > self.number(1520, "ratio_2"):
             less += self.number(1520, "ratio_1")
@@ -246,6 +262,8 @@ class Feats:
         for skill, (places, last) in CAST.items():
             if skill in self.levels and place in places and (skill != 1563 or self.state == STANDING):
                 self.until[skill] = now + (last or self.number(skill, "duration"))
+        if place in ABILITIES and 1631 in self.levels:
+            self.raging, self.rages = now + self.number(1631, "duration"), max(self.rages, now)
         if place in ABILITIES and self.ready(1571, now):
             self.heal(self.number(1571, "ratio"))
         if place in SIGNATURE:  # what the last one has left for this one, and this one for the next
@@ -295,9 +313,37 @@ class Feats:
             if share := self.number(1573, "ratio_2" if tier >= weaponry.ELITE else "ratio_1"):
                 self.heal(share)
 
+        elif isinstance(how, str) and self.precise == enemy.eid and 1667 in self.levels:  # this number is no share
+            self.session.overshield.add(self.number(1667, "ratio"), self.number(1667, "duration"))
+
+    def shielded(self):
+        """He has got an Overshield."""
+        now = time.monotonic()
+        for skill, seconds in GAINED.items():
+            if skill in self.levels and (skill != 2408 or self.state == AIRBORNE):
+                last = seconds or self.number(skill, "duration")
+                if skill == 1963:  # each one adds to it
+                    last = min(max(0.0, self.until.get(skill, NEVER) - now) + last, self.number(skill, "duration_2"))
+                self.until[skill] = now + last
+
+    def broken(self):
+        """His shield is broken."""
+        now = time.monotonic()
+        if self.ready(1546, now):
+            self.session.overshield.share(self.number(1546, "ratio"), self.number(1546, "duration"))
+        if self.ready(1530, now):  # after the hit, or that would take it away again
+            self.session.later(0.0, self.session.step, self.patch)
+
+    def patch(self):
+        fight = self.session.combat
+        if not fight.dead:
+            fight.show(shield=min(fight.full["shield"], fight.life["shield"] + self.number(1530, "ratio") * fight.full["shield"]))
+
     def hurt(self, away=math.inf):
         """A hit from so many metres away has cost him something, and he is still alive."""
         now, life = time.monotonic(), self.life()
+        if self.covered:
+            self.stack(1553, self.number(1553, "duration"), "layer")
         if 1604 in self.levels:
             self.fades = self.fades if self.armor else now + FADES
             self.armor = min(ARMORED, self.armor + 1)
@@ -316,7 +362,7 @@ class Feats:
         self.healing.clear()
         self.stacks.clear()
         self.sharp.clear()
-        self.armor, self.boost = 0, 0.0
+        self.armor, self.boost, self.raging = 0, 0.0, NEVER
 
     def tick(self, now):
         """Ten times a second."""
@@ -334,6 +380,16 @@ class Feats:
         if 1621 in self.levels and self.state == STANDING and now - self.rested >= STEP:
             self.rested = now
             self.heal(self.number(1621, "ratio"))
+        if 1596 in self.levels and self.session.overshield.now and now - self.mended >= STEP:
+            self.mended = now
+            self.heal(self.number(1596, "ratio_1"))
+        if 1614 in self.levels and self.usable and self.ready(1614, now):
+            self.session.overshield.share(self.number(1614, "ratio"), self.number(1614, "duration"))
+        if self.rages <= now < self.raging:
+            self.rages, fight = now + RAGE, self.session.combat
+            if self.life() > RAGE_NEEDS and not fight.dead:
+                fight.show(hp=fight.life["hp"] - self.number(1631, "ratio_1") * fight.full["hp"])
+                self.stacks[1631] = [*self.stacks.get(1631, ()), now + self.number(1631, "duration")][-RAGES:]
         for one in self.healing:
             if now >= one[0]:
                 one[0] += STEP

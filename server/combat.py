@@ -585,6 +585,8 @@ class Combat:
         self.hurt, damage = now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * self.session.research.guard * harder
         if enemy:
             damage *= self.session.feats.cushion(damage * HEALTH_RATE / max(1.0, self.full["hp"]))
+        self.session.feats.covered = self.session.overshield.now > 0
+        damage = self.session.overshield.catch(damage * SHIELD_RATE) / SHIELD_RATE
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.session.strikes.counts[TAKEN] += caught + min(self.life["hp"], left * HEALTH_RATE)
@@ -592,6 +594,7 @@ class Combat:
             self.session.nine.gifts.broken()
             self.session.research.broken()
             self.session.perks.broken()
+            self.session.feats.broken()
         if enemy:
             self.session.perks.hurt((caught + left * HEALTH_RATE) / max(1.0, self.full["shield"] + self.full["hp"]))
         self.show(shield=self.life["shield"] - caught, hp=max(0.0, self.life["hp"] - left * HEALTH_RATE))
@@ -633,6 +636,7 @@ class Combat:
             return
         self.session.emanare.tick(now)
         self.session.feats.tick(now)
+        self.session.overshield.tick(now)
         self.session.traits.tick(now)
         pace = {"hp": 1 + self.bonuses[artifacts.RECOVERY], "shield": 1.0}
         more = {name: min(self.full[name], self.life[name] + self.recovery[name] * pace[name] * 0.1)
@@ -654,6 +658,7 @@ class Combat:
         self.dead, self.killer, self.back = True, killer, back
         self.session.perks.died()
         self.session.feats.died()
+        self.session.overshield.clear()
         self.session.traits.reset()
         self.bullets.clear()
         self.session.abilities.leave()

@@ -177,6 +177,10 @@ attributes the points that the other artifact has, in the order of their numbers
 **In a fight** the server uses the shares that need no more than a number: how fast health comes back, healing, the damage of Primary and Power weapons, of
 abilities, Supers and elements, and how much less a hit hurts, from near and from afar. That they are added up is ours.
 
+**The Overshield** (`server/overshield.py`) is `temporaryShield` of the player, with `maxTemporaryShield`; the client shows the blue bar as soon as
+it is more than 0 (`MainBloodNewUI._SetShieldBlueVisible`). It catches a hit before the shield. The client does not say what a share of it is a
+share of, nor how much there can be: a share of health and shield together, and at most as much as the shield, are ours.
+
 **What the skills do in a fight** (`server/feats.py`). `SkillInfo` has an entry for each of the 100 skills of artifacts and the 19 of attributes, and
 `SkillLiteParamData` its numbers (`Artifact_Att_<skill>_<name>`), with a note what each is and a value for every level (`PVEVal`, `PVEVal_2` and so on). The English
 texts name the same numbers (`{Artifact_Att_1583_ratio}`), so in the memory of the running game (read-only) a search for `Artifact_Att_` finds them, each with
@@ -191,6 +195,11 @@ its skill: 116 on 2026-12-28. The server does those where name, notes and text a
 | 1664 | body shots hurt more, precise ones less |
 | 1671 | more weapon damage from 20 m on, and again from 30 m on |
 | 1672 | more weapon damage for 10 seconds after a signature ability (its text says 6, its number 10) |
+| 1546, 1614, 1667 | an Overshield: when the shield breaks; by itself from time to time; for a last shot that is precise |
+| 1547, 1550, 1552, 1553, 1942 | more damage with an Overshield, after getting one, the bigger it is, for each hit taken with it, and of abilities |
+| 1547, 1963, 2408 | hits hurt less with an Overshield, after getting one, and after getting one in the air |
+| 1596, 1942, 2409 | health comes back with an Overshield; it can be bigger |
+| 1530, 1631, 1966 | some shield when it breaks; health for damage after an ability; health for precision hits from within 20 m |
 | 1540, 1575, 1584 | after a signature ability or the Super: more weapon damage; more damage; 1584 only after the Super |
 | 1563 | more weapon damage after a signature ability that he has used while standing |
 | 1541 | more damage of Primary weapons after one was reloaded |

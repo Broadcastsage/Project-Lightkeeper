@@ -72,6 +72,7 @@ import osiris
 import mpack
 import others
 import mutated
+import overshield
 import perks
 import platforms
 import playercard
@@ -377,6 +378,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.sparrow = sparrow.Sparrow(self)
         self.platforms = platforms.Platforms(self)
         self.relics = relics.Relics(self)
+        self.overshield = overshield.Overshield(self)
         self.artifacts, self.feats, self.talents = artifacts.Artifacts(self), feats.Feats(self), talents.Talents(self)
         self.traits = traits.Traits(self)
         self.weaponry = weaponry.Weaponry(self)
