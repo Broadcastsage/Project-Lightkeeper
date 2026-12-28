@@ -14,6 +14,7 @@ import time
 
 import cn_tarik
 import combat
+import corruption
 import mutated
 import osiris
 import osiris_fight
@@ -100,6 +101,8 @@ def of(role):
             buttons[skill] = next(b for b in ABILITY_BUTTONS if b not in buttons.values())
     if role == cn_tarik.ROLE and info(cn_tarik.PASSIVE).get("FireType") == cn_tarik.SLOT:
         buttons[cn_tarik.PASSIVE] = 0
+    if role == corruption.ROLE and info(corruption.PASSIVE):
+        buttons[corruption.PASSIVE] = 0
     if role == osiris.ROLE and info(osiris_fight.PASSIVE):
         buttons.update({skill: 0 for skill in (osiris_fight.PASSIVE, osiris_fight.MASTERY)})
     return buttons or {prologue.MELEE_SKILL: info(prologue.MELEE_SKILL).get("buttonEnum", 0)}
@@ -124,6 +127,7 @@ class Abilities:
         self.form, self.until, self.leaving = None, 0.0, False  # the Super he is in, and when it ends
         self.charged = {}  # button -> (its energy, when that was so)
         self.osiris = osiris_fight.Fight(session)
+        self.corruption = corruption.Corruption(session)
 
     def set(self, *path, value):
         self.session.set_attr(self.session.avatar_id, list(path), value)
@@ -136,6 +140,8 @@ class Abilities:
             cn_tarik.loadout(self, self.known)
         if role == osiris.ROLE:
             self.osiris.loadout(self.known)
+        if corruption.PASSIVE in self.own:
+            self.corruption.loadout(self.known)
         return self.known
 
     def become(self, role, weapon):
@@ -143,6 +149,8 @@ class Abilities:
             cn_tarik.reset(self.session.feats)
         if osiris_fight.PASSIVE in self.own:
             self.osiris.reset()
+        if corruption.PASSIVE in self.own:
+            self.corruption.reset()
         self.own = of(role)
         self.charged.clear()
         self.hold(weapon)
@@ -154,6 +162,8 @@ class Abilities:
             cn_tarik.loadout(self, new)
         if osiris_fight.PASSIVE in self.own:
             self.osiris.loadout(new)
+        if corruption.PASSIVE in self.own:
+            self.corruption.loadout(new)
         maps = [(name, new.get(name, {}), self.known.get(name, {})) for name in ("SkillLite_skillData", "Slot_slotData")]
         for name, now, before in maps:
             for key in before:
@@ -275,8 +285,9 @@ class Abilities:
             if skill == cn_tarik.PASSIVE:
                 return
             cn_tarik.cast(self.session.feats, skill, self.place(skill))
-        if skill in osiris_fight.SKILLS and not self.osiris.cast(skill, effect):
+        if skill in osiris_fight.SKILLS and not self.osiris.cast(skill, effect) or skill == corruption.PASSIVE:
             return
+        self.corruption.cast(skill, self.place(skill))
         conf = info(skill)
         if not self.form and self.place(skill) == "superAbility":
             self.session.bounties.super = 0
@@ -334,6 +345,7 @@ class Abilities:
     def tick(self, now):
         """Ten times a second."""
         self.osiris.tick(now)
+        self.corruption.tick(now)
         for enemy, (until, again, cost, skill) in list(self.fires.items()):
             if self.session.monsters.get(enemy, 0) <= 0:  # the client puts out the fires of the dead
                 del self.fires[enemy]
