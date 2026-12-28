@@ -82,6 +82,7 @@ static void game_key(unsigned vk, bool down, bool repeat) {
 
 // ---- --mouse: a real mouse for the game's own PC controls, instead of a finger ----
 bool g_window_mouse;
+bool g_window_hidden;  // --hidden: the game runs as usual, but nobody sees its window
 void input_mouse(int action, float x, float y, int buttons);
 void input_mouse_relative(float dx, float dy, int buttons);
 #define WM_LOCK_CURSOR (WM_APP + 1)
@@ -315,9 +316,11 @@ static DWORD WINAPI window_thread(void *p) {
         RECT c;
         GetClientRect(g_hwnd, &c);
         g_cw = c.right; g_ch = c.bottom;
-        ShowWindow(g_hwnd, SW_SHOWNORMAL);  // the first call may follow STARTUPINFO (e.g. minimized)
-        ShowWindow(g_hwnd, SW_SHOWNORMAL);
-        if (a->fullscreen) set_fullscreen(g_hwnd, true);
+        if (!g_window_hidden) {
+            ShowWindow(g_hwnd, SW_SHOWNORMAL);  // the first call may follow STARTUPINFO (e.g. minimized)
+            ShowWindow(g_hwnd, SW_SHOWNORMAL);
+        }
+        if (a->fullscreen && !g_window_hidden) set_fullscreen(g_hwnd, true);
         GetClientRect(g_hwnd, &c);
         g_cw = c.right; g_ch = c.bottom;
     }

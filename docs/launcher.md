@@ -31,11 +31,11 @@ not a real folder in `dump\`. `tools\mumudump.py` is still the way for a game in
 ### People, enemies and shops
 
 The server reads them from the player's copy. While they are missing, the button of **Play** is **Prepare**: `tools\prepare.py`
-starts the game by itself, enters Haven with a save of its own (`runtime\prepare\save.json`), has `tools\gamedata.py` read them, and does
+starts the game by itself, without a window or sound (`--hidden`, `window.md`), enters Haven with a save of its own (`runtime\prepare\save.json`), has `tools\gamedata.py` read them, and does
 it a second time with `DRGATE_LEVELS=1` for the places and the enemies. It takes about ten minutes, the window shows how far it is, and
 **Cancel** or closing the launcher ends its game and its server too. **Not now** plays without them: then Haven is empty and there is
 no first mission. After an update of the game, **Settings** does it again. If it fails, look at `runtime\prepare.log` (the server), `runtime\prepare` (what was read) and `runtime\drloader.log`.
-If its window was closed in the second time, the next try goes on there.
+If it was stopped in the second time, the next try goes on there. `tools\prepare.py --show` shows the window of the game, to see where it stops.
 
 Two things it cannot get, because the client loads them only when one opens their page: the decks of Shadowshaper Duels and the cards of
 Mutated Shield. For those, open the page in the game and run `tools\gamedata.py`, which says what is missing.

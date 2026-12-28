@@ -99,11 +99,12 @@ int audio_out_room(audio_out *a, uint32_t *queued) {
     return (int)(a->size - padding);
 }
 
+bool g_silent;
 bool audio_out_write(audio_out *a, const void *data, uint32_t frames) {
     BYTE *to;
     if (FAILED(IAudioRenderClient_GetBuffer(a->render, frames, &to))) return false;
     memcpy(to, data, (size_t)frames * a->block);
-    return SUCCEEDED(IAudioRenderClient_ReleaseBuffer(a->render, frames, 0));
+    return SUCCEEDED(IAudioRenderClient_ReleaseBuffer(a->render, frames, g_silent ? AUDCLNT_BUFFERFLAGS_SILENT : 0));
 }
 
 bool audio_out_start(audio_out *a) { return SUCCEEDED(IAudioClient_Start(a->client)); }

@@ -54,6 +54,13 @@ cmake --build build/loader --target draw_size_test
 with the HUD at its usual size and no game reports. At 2560x1440 six Alt+Enter each took about 0.09 s. Not tried: 4K in fights and
 other zones, the mouse in a menu, and other graphics cards.
 
+## Without a window
+
+With `--hidden` the window is made but never shown, and the sound is played as silence: the game does not notice either. The volume that Windows
+keeps for the program is not touched. `tools/prepare.py` uses it. Nobody can close such a game, so give it `--run-seconds`.
+
+2026-12-28, RX 5700 XT: the whole of Prepare without a window took 15.5 minutes at 120 fps and some 6 % of the graphics card, and what it read is the same as with the window.
+
 ## Playing the touch controls with a keyboard
 
 With `--touch-keys` some keys are fingers on the game's touch buttons, each its own finger, so one can walk, turn (drag

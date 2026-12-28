@@ -830,16 +830,16 @@ impl<'a> Ui<'a> {
         let heading = format!("{} {} %", self.tr("Preparing the game", "Preparando el juego"), progress.percent());
         c.text(Font::Strong, 18.0, bar.x + 20.0, bar.y + 17.0, TEXT, &heading);
         let step = match progress.step {
-            1 => self.tr("The game opens by itself.", "El juego se abre solo."),
+            1 => self.tr("Starting the game.", "Iniciando el juego."),
             2 => self.tr("Reading people, shops and weapons.", "Leyendo personajes, tiendas y armas."),
-            3 => self.tr("The game opens once more.", "El juego se abre otra vez."),
+            3 => self.tr("Starting the game once more.", "Iniciando el juego otra vez."),
             4 => self.tr("Loading places and enemies.", "Cargando lugares y enemigos."),
             5 => self.tr("Reading places and enemies.", "Leyendo lugares y enemigos."),
             _ => self.tr("Checking.", "Comprobando."),
         };
         let hint = self.tr(
-            "Leave its window open and do not play in it: it closes by itself.",
-            "Deja su ventana abierta y no juegues en ella: se cierra sola.",
+            "It works out of sight, so you can use the computer meanwhile.",
+            "Trabaja sin mostrarse: puedes usar el PC mientras tanto.",
         );
         let detail = format!("{step} {hint}");
         c.text_in(Font::Body, 15.0, rect(bar.x + 20.0, bar.y + 46.0, 780.0, 24.0), MUTED, &detail);

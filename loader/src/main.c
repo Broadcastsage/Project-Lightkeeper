@@ -23,7 +23,7 @@ static void usage(void) {
     fprintf(stderr,
             "drloader --lib-dir <dir> --data-root <dir> [--dump-root <dir>] [--apk base.apk] [--strict] [--trace-fs]\n"
             "         [--log-level 0-4] [--no-init] [--no-run] [--run-seconds N (0 = until closed)]\n"
-            "         [--width W] [--height H] [--draw-size WxH] [--fullscreen] [--touch-keys | --mouse] [--perf] [--walk FROM,TO] [--no-prefetch]\n"
+            "         [--width W] [--height H] [--draw-size WxH] [--fullscreen | --hidden] [--touch-keys | --mouse] [--perf] [--walk FROM,TO] [--no-prefetch]\n"
             "         [--upscale MODE] [--upscale-next MODE (repeatable)] [--sharpen] [--render-option NAME=VALUE (repeatable)] [--frame-generation] [--dump-frame SEC] [lib.so ...]\n"
             "  default libraries: libNgSocialNet.so libGame.so (dependencies first)\n");
 }
@@ -121,6 +121,10 @@ int main(int argc, char **argv) {
             if (argv[i][18]) g_frame_generation_always = true;
         }
         else if (!strcmp(argv[i], "--fullscreen")) fullscreen = true;
+        else if (!strcmp(argv[i], "--hidden")) {  // neither seen nor heard, for tools/prepare.py
+            extern bool g_window_hidden, g_silent;
+            g_window_hidden = g_silent = true;
+        }
         else if (!strcmp(argv[i], "--touch-keys")) {
             extern bool g_touch_keys;
             g_touch_keys = true;
