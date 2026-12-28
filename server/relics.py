@@ -199,8 +199,10 @@ class Relics:
         """A talent, for Light Crystals of this character: again one after the other."""
         if role not in self.levels or number not in range(len(TALENTS)) or number != self.number(role, TALENTS):
             return
-        if self.session.rewards.spend({crystal(role): talent_price(role, number)}):
+        if self.crystals(role) > 0 if role == osiris.ROLE else self.session.rewards.spend({crystal(role): talent_price(role, number)}):
             self.set(role, {[*TALENTS][number]: 1})
+            if role == osiris.ROLE:
+                self.count()
             if number == len(TALENTS) - 1:
                 self.halo(role, 0)
             self.answer("RoleTalentUnlock", role, number)
@@ -217,7 +219,7 @@ class Relics:
         """Ascend, for the condensate of this character. common: where that is not enough, the universal one takes its place."""
         session, kinds, level = self.session, combat.table("RoleFragmentData"), self.saved(role).get("primeLevel", 0) + 1
         left, cost = combat.table("RolePrimeLevelData").get(str(level), {}).get("fragment", 0), {}
-        if role not in self.levels or not mythic(role) or not left or role == osiris.ROLE:  # it would do nothing for him
+        if role not in self.levels or not mythic(role) or not left:
             return
         own = [int(item) for item, data in kinds.items() if data.get("roleId") == role]
         for item in own + [int(item) for item, data in kinds.items() if common and "roleId" not in data]:
@@ -247,7 +249,14 @@ class Relics:
 
     # ---- Light Crystals ----
     def crystals(self, role):
+        if role == osiris.ROLE:  # his are not things in a bag: they come with the team level (osiris.CRYSTALS)
+            return sum(level <= self.team_level for level in osiris.CRYSTALS) - self.number(role, TALENTS) if role in self.levels else 0
         return self.session.avatar.get("items", {}).get(str(crystal(role)), 0)
+
+    def count(self):
+        """Tells the client how many crystals Osiris has now: one more team level, or one talent."""
+        if osiris.ROLE in self.levels:
+            self.session.set_attr(self.session.avatar_id, ["Reliquary_specialityItemDict", osiris.ROLE], self.crystals(osiris.ROLE))
 
     def wanted(self, role):
         """How many more of his crystals are of use."""

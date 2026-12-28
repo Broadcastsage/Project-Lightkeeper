@@ -301,14 +301,134 @@ class OsirisTests(unittest.TestCase):
             self.assertEqual((skills[number]["ALL_TEXT_TOKEN"], skills[number]["tipDesc"]), ({}, osiris.TEXTS[number][0]))
         self.assertNotIn("104c1", [icon for row in skills.values() for icon in row["IconList"]])
 
-    def test_ascend_takes_nothing(self):
-        spent = []
-        page = relics.Relics(SimpleNamespace(avatar={}, rewards=SimpleNamespace(spend=spent.append)))
-        page.levels = {osiris.ROLE: {}}
-        with mock.patch.object(relics.combat, "table", lambda name: {"RoleData": {osiris.ROLE: {"rarity": 0}}, "RolePrimeLevelData": {
-                "1": {"fragment": 40}}}.get(name, {})):
-            page.ascend(osiris.ROLE, True)
-        self.assertEqual((spent, page.saved(osiris.ROLE)), ([], {}))
+    def with_talents(self, *talents, traits=0):
+        self.s = self.session(traits=traits)
+        self.f = self.s.abilities.osiris
+        self.s.relics.levels[osiris.ROLE].update({[*relics.TALENTS][n - 1]: 1 for n in talents})
+
+    def both(self, talent, amount):
+        """What this gives without the talent and with it"""
+        found = []
+        for talents in ((), (talent,)):
+            self.with_talents(*talents)
+            found.append(amount())
+        return found
+
+    def test_talent_phoenix(self):
+        def one():
+            self.hits(self.phoenix(), self.foe())
+            return self.cost(fight.FIRE)[0]
+        plain, more = self.both(fight.WINGS, one)
+        self.assertAlmostEqual(more / plain, 1.25)
+
+    def test_talent_paths(self):
+        def one():
+            for gesture, choice in ((fight.BURN, fight.FIRE), (fight.BURN, fight.WEAKEN), (fight.SEAL, fight.FIELD)):
+                self.use(gesture)
+                self.use(choice)
+            return self.f.energy
+        self.assertEqual(self.both(fight.PATHS, one), [80, 95])  # not from Burn to Burn
+        self.f.energy = 200
+        self.wait(10.2)
+        self.use(fight.BURN)
+        self.use(fight.FIRE)
+        self.assertEqual(self.f.energy, 160)  # too late
+
+    def test_talent_weak_point(self):
+        def one():
+            eid = self.foe()
+            self.use(fight.BURN)
+            self.hits(self.effect(self.use(fight.WEAKEN), fight.FLARE), eid)
+            self.wait(0.3)
+            self.shoot(eid, _26=fight.WEAK_PART)
+            self.wait(6.5)
+            return self.cost(fight.WEAKEN)[1], bool(self.f.points)
+        (plain, over), (more, still) = self.both(fight.FORESEEN, one)
+        self.assertAlmostEqual(more / plain, 1.3)
+        self.assertEqual((over, still), (False, True))
+
+    def test_talent_field(self):
+        def one():
+            self.foe()
+            self.s.combat.life["hp"], self.s.combat.full["hp"], self.s.combat.hurt = 10.0, 1000.0, simfight.clock[0] + 99
+            self.use(fight.SEAL)
+            self.use(fight.FIELD)
+            self.wait(5)
+            return self.s.combat.life["hp"]
+        self.assertEqual(self.both(fight.WARD, one), [10, 85])
+
+    def test_talent_super(self):
+        def one():
+            self.send(START, _1=500, _10=171)
+            self.wait(1)
+            before = self.s.abilities.until
+            for n in range(9):
+                self.f.killed(b"x", 2203)
+            self.f.killed(b"x", GUN)
+            return self.s.abilities.until - before
+        plain, more = self.both(fight.DAWN, one)
+        self.assertEqual(plain, 0)
+        self.assertGreater(more, 0)
+        self.assertLessEqual(more, 12.01)
+
+    def test_talent_rebirth(self):
+        self.with_talents(fight.REBIRTH)
+        life, full = self.s.combat.life, self.s.combat.full
+        self.f.energy, life["shield"] = 20.0, 0.0
+        self.s.combat.wound(None, 1e6, 0)
+        self.assertEqual((self.s.combat.dead, self.f.energy), (False, 200))
+        self.assertAlmostEqual(life["hp"], 0.3 * full["hp"])
+        self.assertTrue(self.f.mending)
+        self.s.combat.wound(None, 1e6, 0)  # nothing hurts him for a moment
+        self.assertFalse(self.s.combat.dead)
+        self.f.reset()  # another place does not bring it back sooner
+        self.assertIsNone(self.f.rise())
+        simfight.clock[0] += 120
+        self.assertTrue(self.f.rise())
+        self.with_talents()
+        self.assertIsNone(self.f.rise())
+
+    def test_third_trait(self):
+        for traits, energy in ((2, 100), (3, 120)):
+            self.with_talents(traits=traits)
+            eid, self.f.energy = self.foe(), 100.0
+            self.f.killed(eid, GUN)
+            self.assertEqual(self.f.energy, 100)  # without the weak point
+            self.f.points[eid] = [simfight.clock[0] + 5, 6, 0]
+            self.f.killed(eid, GUN)
+            self.assertEqual(self.f.energy, energy)
+
+    def test_ascend(self):
+        def one(level):
+            self.with_talents()
+            self.s.relics.saved(osiris.ROLE)["primeLevel"] = level
+            before = self.s.traits.always(b"x")
+            self.use(fight.SEAL)
+            self.use(fight.MEND)
+            during = self.s.traits.always(b"x")
+            self.wait(6.1)
+            return before, during, self.s.traits.always(b"x")
+        self.assertEqual([one(level) for level in (0, 1, 5)], [(0, 0, 0), (0, 0.08, 0), (0, 0.2, 0)])
+
+    def test_crystals(self):
+        """One for each of the team levels, and each talent takes one"""
+        told = []
+        s = SimpleNamespace(avatar={"teamLevel": 9}, avatar_id=b"me", characters=SimpleNamespace(role="h104"), handbook=mock.Mock(),
+                            set_attr=lambda eid, path, value: told.append((path, value)), entity_call=lambda *args, **more: None)
+        page = relics.Relics(s)
+        page.measure = lambda *roles: None
+        page.levels = {osiris.ROLE: dict.fromkeys(relics.FIELDS, 0)}
+        with mock.patch.object(relics.gate, "DB", mock.Mock()):
+            page.talent(osiris.ROLE, 0)
+            self.assertEqual((page.crystals(osiris.ROLE), page.number(osiris.ROLE, relics.TALENTS)), (0, 0))
+            s.avatar["teamLevel"] = 25
+            page.count()
+            self.assertEqual(told[-1], (["Reliquary_specialityItemDict", osiris.ROLE], 2))
+            page.talent(osiris.ROLE, 1)  # not before the first
+            for number in range(3):
+                page.talent(osiris.ROLE, number)
+            self.assertEqual((page.crystals(osiris.ROLE), page.number(osiris.ROLE, relics.TALENTS)), (0, 2))
+            self.assertEqual(told[-1], (["Reliquary_specialityItemDict", osiris.ROLE], 0))
 
     def test_portrait(self):
         def pictures():

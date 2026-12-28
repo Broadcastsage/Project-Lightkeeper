@@ -46,12 +46,26 @@ TEXTS = {
           "Each choice after Burn or Seal gives 3 stacks, up to 10. A weapon hit uses one for more Solar damage. Each step makes that stronger."),
     902: ("Burn and Seal weaken the hits that you take.", "For 2 seconds after Burn or Seal you take 10% less damage."),
     904: ("Burn and Seal strengthen precise shots.", "Each Burn or Seal makes your precise shots 2% stronger for 10 seconds, up to 10 times."),
-    912: ("Not known.", "What this trait was meant to do is not known. It does nothing here."),
+    912: ("Enemies who fall with a weak point give Solar energy.",
+          "When an enemy falls while he has the weak point of Burn: Reflection, you get 20 Solar energy back."),
+    113001: ("Burn: Phoenix deals more damage.", "Burn: Phoenix deals 25% more damage."),
+    113002: ("Going from Burn to Seal, or back, gives Solar energy.",
+             "A choice after Seal within 10 seconds of one after Burn gives 15 Solar energy back, and the other way around."),
+    113003: ("The weak point of Burn: Reflection is weaker still.", "The weak point lasts 2 seconds longer, and hits on it deal 30% more damage."),
+    113004: ("The field of Seal: Reflection heals you.", "Each enemy that the field strikes restores some of your health. It grows with the level of Seal."),
+    113005: ("Phoenix Strike lasts longer with each enemy who falls to it.",
+             "Each enemy whom you defeat with Phoenix Strike makes it 5% longer, up to 40% for one use."),
+    113006: ("You rise again instead of falling.",
+             "A hit that would defeat you leaves you with 30% of your health instead, fills your Solar energy and heals you like Seal: Phoenix. "
+             "Once every 120 seconds."),
+    113007: ("For 6 seconds after a choice you deal more damage.",
+             "For 6 seconds after a choice of Burn or Seal, all damage you deal is raised by 8%, 10%, 13%, 16% or 20%, more with each step."),
 }
-TALENTS = range(113001, 113007)  # numbers that no skill of the game has
+TALENTS = {113001: "Tireless Wings", 113002: "Many Paths", 113003: "Foreseen", 113004: "Sunlit Ward", 113005: "Dawn Without End",
+           113006: "Rebirth"}  # numbers that no skill of the game has. The game has no talents for him: these are OURS
 ASCEND = 113007
-TEXTS.update({number: ("Not known.", "The game has no talents for Osiris. This one does nothing.") for number in TALENTS})
-TEXTS[ASCEND] = "The game has no Ascend for Osiris. It does nothing.", "The game has no Ascend for Osiris. It does nothing."
+# He is not in the draws, where the others get the Light Crystals for their talents from. So he has one for each of these team levels
+CRYSTALS = 10, 20, 30, 40, 50, 60
 
 
 def skill(number, name, image, **more):
@@ -76,11 +90,13 @@ ROWS = {
     + [(812, *skill(171, "Phoenix Strike", "105s1", FireType=3, buttonEnum=12, SkillType=3, maxEnergy=100, useEnergy=100)),
        (445, *passive(813, "Solar Projection", "104b1", maxEnergy=200)), (2828, *passive(824, "Reckoning", "104n5", maxEnergy=100)),
        (1976, *passive(902, "Forbidden Words", "104n6")), (1862, *passive(904, "Master's Wisdom", "104c3")),
-       (1974, *passive(912, "Unknown Trait", "104n6")), (2524, *passive(ASCEND, "Ascend", "104n6"))]
-    + [(1975, *passive(number, "Unknown Talent", "104n6")) for number in TALENTS],
+       (1974, *passive(912, "Sagira's Echo", "104n6")), (2524, *passive(ASCEND, "Ascend", "104n6"))]
+    + [(1975, *passive(number, name, "104n6")) for number, name in TALENTS.items()],
+    "SkillLiteParamData": [("303_prime_1", "113_prime_1", {"paramID": "113_prime_1", "skillID": ASCEND})],  # how much his Ascend brings: as for Jaren
     "RoleData": [(LIKE, ROLE, {
         "roleId": ROLE, "reliquary": 113, "name": NAME, "sortName": NAME,
         "fightMontage": None,  # how Tan-2 comes in on the character screen: her beams and her camera, with a stage that is dark at times
+        "avatarFrameNum": None, "avatarFrameNumEx": None,  # her moving portrait, which the sixth talent brings
         "roleItem": None, "constellationItem": None})],  # these items are Tan-2's; the client also looks for the role of an item
     "ReliquaryData": [(104, 113, {
         "reliquaryID": 113, "weaponID": "relic113", "modelIDList": ["relic113"], "skillPairDict": [],

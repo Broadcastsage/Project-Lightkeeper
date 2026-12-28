@@ -852,5 +852,6 @@ class Rewards:
             self.session.set_props(self.session.avatar_id, self.session.combat.props())
             self.session.highs.tell()
             self.session.relics.measure()
+            self.session.relics.count()
             self.session.handbook.check()
             self.session.quests.grown()

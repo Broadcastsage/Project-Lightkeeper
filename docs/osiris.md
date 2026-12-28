@@ -44,7 +44,7 @@ if it is precise.
 | 824 Reckoning | Weapon Mastery | a choice gives 3 stacks (state 2748, at most 10); each shot that hits uses one for more damage |
 | 902 Forbidden Words | first trait | 10% less damage for 2 s after a gesture (state 2707) |
 | 904 Master's Wisdom | second trait | a gesture makes precise shots 2% stronger for 10 s, up to 10 times (state 2706) |
-| 912 | third trait | not known; does nothing |
+| 912 Sagira's Echo | third trait | ours, see below |
 
 His punch is that of the Warlocks. The server binds the buttons (`SkillLite_skillData[skill]["button"]`, then `Slot.UpdateSlot`). A button shows
 the last skill it was given, so an open choice is closed before the Super gets its attacks: afterwards it would take the buttons back.
@@ -78,9 +78,34 @@ Strike, and they did what they should.
 What he did have of hers was only to be seen, and is gone:
 
 - Burn had the icon of Twilight Shift (`104c1`), and pressing it gives both buttons other abilities, as his kit does. Now it is `308p2`.
-- Her six talents, which speak of Duskstar and Dawnstar. The game has none for him, so there are six rows of our own (113001 to 113006) that say so.
+- Her six talents, which speak of Duskstar and Dawnstar. In their place there are six of our own (113001 to 113006), see below.
 - What comes after her talents (`halo_0` to `halo_6`). Without them the client leaves that part out, as for most characters.
-- Ascend, with a text about her stances. It has a row that says that it does nothing (113007), and the server takes no material for it.
+- Ascend, with a text about her stances. It has a row of our own, too (113007).
+
+## His talents, third trait and Ascend
+
+The game has none for him, and what trait 912 was meant to do is not known. **All of this is OURS**: names, texts, rules and numbers
+(`osiris.TEXTS`, `osiris_fight.py`). Each one builds on something that he does already.
+
+| What | What it does |
+|---|---|
+| Trait 3, Sagira's Echo | an enemy who falls with the weak point gives 20 Solar energy |
+| Talent 1, Tireless Wings | Burn: Phoenix deals 25% more damage |
+| Talent 2, Many Paths | a choice after Seal within 10 s of one after Burn gives 15 Solar energy back, and the other way around |
+| Talent 3, Foreseen | the weak point lasts 2 s longer, and hits on it deal 30% more |
+| Talent 4, Sunlit Ward | each strike of the field heals him by 25, growing with the level of Seal |
+| Talent 5, Dawn Without End | each enemy who falls to Phoenix Strike makes it 5% longer, at most 40% for one use |
+| Talent 6, Rebirth | a hit that would kill him leaves him with 30% of his health, all his Solar energy and the healing of Seal: Phoenix; nothing hurts him for 1.5 s. Once every 120 s, also if he goes to another place in between. An abyss still kills him |
+| Ascend | for 6 s after a choice he deals 8, 10, 13, 16 or 20% more damage: the numbers of Jaren's (`303_prime_1`) |
+
+The others pay for talents with their Light Crystals, which come from draws. He is in no draw, so he has a crystal for each of the team levels 10, 20,
+30, 40, 50 and 60 (`osiris.CRYSTALS`). They are not in a bag: the server counts them (`relics.crystals`) and tells the client the number in
+`Reliquary_specialityItemDict`, where the Talent Tree looks. Ascend takes the universal condensate.
+
+The sixth talent also brings a moving portrait (`avatarFrameNum` pictures in RoleData). Tan-2's is left out, so the client shows his usual one.
+
+Tried in the game: all six talents taken on their page, with the crystals counted down; the pages of the third trait and Ascend; Rebirth (30% health, 200
+Solar energy, and a second hit within 120 s kills). The other effects were only seen in the simulated fights of `tools/test_osiris.py`.
 
 ## A body of the player's own
 
