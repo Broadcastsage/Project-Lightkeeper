@@ -31,6 +31,7 @@ import struct
 import subprocess
 import sys
 import time
+import traceback
 import json
 import math
 from compression import zstd
@@ -1813,7 +1814,7 @@ class GateUdp(asyncio.DatagramProtocol):
         try:
             s.datagram(payload)
         except Exception as e:  # keep the emulator running
-            s.log(f"error {type(e).__name__}: {e}")
+            s.log(f"error {type(e).__name__}: {e}\n{traceback.format_exc()}")
 
     async def ticker(self):
         while True:
@@ -1851,4 +1852,4 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.sparrow.tick(time.monotonic())
                     s.others.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running
-                    s.log(f"enemies: error {type(e).__name__}: {e}")
+                    s.log(f"tick: error {type(e).__name__}: {e}\n{traceback.format_exc()}")
