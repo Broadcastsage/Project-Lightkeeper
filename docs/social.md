@@ -131,6 +131,9 @@ Two clients in Haven (2026-12-27, cf218cd):
   Both ended in `GhostPlayerMainUI._ShowRoleActorAnim_Weapon` → `LocalActorWeapon.AttachWeapon` (TypeError, NoneType is not iterable).
   The page takes the weapon from `mainDisplayWeapon`, or else from `h308_kinetic` (`h308`: `mainDisplayRole`), and we sent neither. Now the name card
   has them, and the outfit, helmet, Ghost and vehicle of that character (`PlayerCard.main`): he holds his rifle, and there are no errors.
+- Retested on ec048fb with Bravo viewing Fena. Overview showed the rifle. Showcase displayed 22/22 characters and 19/144 weapons
+  with empty display slots. Cosmetics showed 0/323 on both the owner's and visitor's screens. Emotes showed 0/74 and populated
+  the grid when Display Unacquired was checked. No client reports or server tracebacks. A populated showcase remains unverified.
   Not there yet: `roleDisplay` and the values of the other characters for the Showcase, and the stickers.
 
 `server/friends.py`, tested by `tools/test_friends.py` with several players over loopback. Saved in the folder `social` next to the characters, a file for each save
