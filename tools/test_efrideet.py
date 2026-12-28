@@ -5,7 +5,7 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
-import gate  # noqa: E402, F401
+import gate  # noqa: E402
 import efrideet  # noqa: E402
 import quests  # noqa: E402
 import steps  # noqa: E402
@@ -73,6 +73,41 @@ class EfrideetTests(unittest.TestCase):
         self.assertEqual((step.round, len(step.targets), len(step.wrong), set(self.gone)), (0, 1, 1, {wrong, right}))
         self.assertFalse(step.hit(b"somebody else"))
 
+    def test_the_paint(self):
+        armed, disarmed = [], []
+        real = efrideet.strikes.arm, efrideet.strikes.disarm
+        efrideet.strikes.arm, efrideet.strikes.disarm = lambda session, form, *rest: armed.append(form) or 1, lambda session, form, own: disarmed.append(form)
+        self.addCleanup(lambda: (setattr(efrideet.strikes, "arm", real[0]), setattr(efrideet.strikes, "disarm", real[1])))
+        step = self.start(20826, 10, {"ball": thing("StickerInteractMissileEntity", efrideet.Paint.NAME)})
+        session = step.session
+        session.combat, session.quests = SimpleNamespace(dead=False), step.quests
+        session.leviathan, session.acts, step.quests.work[20826] = SimpleNamespace(orb=None), SimpleNamespace(slag=[]), step
+        session.thrown = lambda eid: gate.GateSession.thrown(session, eid)
+        self.assertEqual((self.made[step.ball.eid][0], self.made[step.ball.eid][2]), ("StickerInteractMissileEntity", (1.0, 2.0, 3.0)))
+        for number in range(1, efrideet.Paint.THROWS + 1):
+            eid = step.ball.eid
+            self.assertEqual((list(step.things), self.over), ([eid], []))
+            step.used(eid)
+            gate.GateSession.cs_MissileEntity__CalibrationEntityPosition(session, eid, (1.0, 3.0, 5.0))
+            gate.GateSession.cs_MissileEntity__OnHitScene(session, eid, (1.0, 3.0, 9.0))
+            self.assertEqual((step.thrown, len(armed), len(disarmed)), (number, number, number))
+            self.assertIn(eid, self.gone)
+        self.assertEqual(self.over, ["node"])
+        step.leave()
+        self.assertEqual(step.ball.eid, None)
+
+    def test_a_ball_in_the_hand_and_a_fall(self):
+        real = efrideet.strikes.arm, efrideet.strikes.disarm
+        efrideet.strikes.arm = efrideet.strikes.disarm = lambda *args: 1
+        self.addCleanup(lambda: (setattr(efrideet.strikes, "arm", real[0]), setattr(efrideet.strikes, "disarm", real[1])))
+        step = self.start(20826, 10, {"ball": thing("StickerInteractMissileEntity", efrideet.Paint.NAME)})
+        step.session.combat = SimpleNamespace(dead=True)
+        step.used(step.ball.eid)
+        step.tick((0.0, 0.0, 0.0), 0.1)  # he dies with it
+        self.assertEqual((step.ball.own, list(step.things)), (None, [step.ball.eid]))
+        step.ball.land()  # it falls out of the place: that is no throw at a wall
+        self.assertEqual((step.thrown, self.over), (0, []))
+
     def test_the_light(self):
         points = [{"Property": {"node": [float(x), 0.0, 0.0]}} for x in (0, 9)]
         amy = {**thing("Npc", "艾米-酒馆引路"), "PrefabID": "NPC_X"}
@@ -82,7 +117,7 @@ class EfrideetTests(unittest.TestCase):
         self.assertEqual(self.over, ["node"])
 
     def test_without_the_level_script(self):
-        for quest, idx in ((20826, 63), (20824, 35)):
+        for quest, idx in ((20826, 63), (20826, 10), (20824, 35)):
             self.start(quest, idx, {})
             self.assertEqual((self.made, len(self.timers)), ({}, 1))  # it goes on by itself
 

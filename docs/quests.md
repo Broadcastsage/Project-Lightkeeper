@@ -118,7 +118,9 @@ steps of 20432 that are over when the player is at a place (`walkers.GUIDES`); t
 The Ghost Ophiuchus does the same in six steps of 20801, and Saladin in seven of 20822. If the player is there first, they stand at the end of the way; ours. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
 
 **Efrideet's quests** (`server/efrideet.py`). In 20824 the Ghost Amy leads to the fuse box of the bar; whoever uses it goes on. The light does not go out
-yet. The trial of the Nine in 20826 is a shooting gallery: `TargetDestructiblePad` in the level script, cardboard monsters and villagers, in folders for a
+yet. In 20826 the player throws paint at a wall: another form with a ball in the hand (`SkillLiteTransformData` 10044,
+bullet 593), as with the orbs of the Leviathan (`server/orbs.py`). The entity is a `StickerInteractMissileEntity`, and the client makes the spot. Ours: that three
+throws are enough, at any wall. The trial of the Nine in the same quest is a shooting gallery: `TargetDestructiblePad` in the level script, cardboard monsters and villagers, in folders for a
 lesson and two rounds, and Rita-4 at the end. The client breaks one when its `Status_state` is 3, as with other things. Ours: who comes together, and that
 the round begins again after a hit on a villager. The scenes between the rounds (Astrid, the fire) are missing.
 

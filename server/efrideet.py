@@ -1,10 +1,11 @@
-"""Two steps of Efrideet's quests that are neither a fight nor a talk (docs/quests.md): the light in the bar (20824), and the shooting gallery
-of the Nine (20826)."""
+"""Steps of Efrideet's quests that are neither a fight nor a talk (docs/quests.md): the light in the bar (20824), the paint on the wall and the
+shooting gallery of the Nine (20826)."""
 import re
 import time
 
 import fights
 import missions
+import orbs
 import steps
 import strikes
 import walkers
@@ -103,5 +104,56 @@ class Light(walkers.Guide):
         self.done()
 
 
+class Ball(orbs.Orb):
+    """A paint ball. The client makes the spot where it hits."""
+    form, kind = "10044", "StickerInteractMissileEntity"
+
+    def props(self, away):
+        return {"charid": "s5311", "MissileEntity_trueBulletID": 593, "MissileEntity_lockAndHit": True, "MissileEntity_filterEntityTypeList": [],
+                "GuideUI_visible": 1, **strikes.usable(10007, 0, None, pickUpLiteTransformID=int(self.form))}
+
+    def land(self, spot=None, enemy=None):
+        """There is always one at the bucket."""
+        self.lie(self.home)
+        if spot:
+            self.hit(spot)
+
+
+class Paint(steps.Step):
+    """He throws paint at a wall; any wall will do."""
+    NAME, THROWS = "贴花投掷物", 3  # how often: ours
+    ball, thrown = None, 0
+
+    def begin(self):
+        thing = next((thing for thing in steps.level("Efrideet_Quest03_HAV").values() if fights.name(thing) == self.NAME), None)
+        if not thing:  # no level script (runtime/levels)
+            return super().begin()
+        x, y, z = missions.place(thing)
+        self.ball = Ball(self.session, 0, (x, y - orbs.HIGHER, z), self.painted)
+        self.things = {self.ball.eid: self.NAME}
+
+    def used(self, eid):
+        self.ball.take()
+
+    def painted(self, spot):
+        self.thrown += 1
+        self.things = {self.ball.eid: self.NAME}
+        if self.thrown >= self.THROWS:
+            self.done()
+
+    def tick(self, player, step):
+        if self.ball:
+            if self.ball.own and self.session.combat.dead:
+                self.ball.lie(self.ball.home)
+            self.ball.tick(time.monotonic())
+            self.things = {self.ball.eid: self.NAME}
+        return []
+
+    def leave(self):
+        if self.ball:
+            self.ball.remove()
+        super().leave()
+
+
 walkers.GUIDES[20824, 35] = ("Efrideet_Quest02_HAV", "艾米-酒馆引路", ["AI路径"])
-steps.OWN.update({(20824, 35): Light, (20826, 63): Gallery})
+steps.OWN.update({(20824, 35): Light, (20826, 10): Paint, (20826, 63): Gallery})
