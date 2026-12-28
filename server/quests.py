@@ -8,6 +8,7 @@ import math
 import time
 
 import combat
+import fights
 import gate
 import handbook
 import prologue
@@ -204,6 +205,16 @@ class Quests:
 
     def call(self, method, *args):
         self.session.entity_call(method, *args, eid=self.session.avatar_id)
+
+    def bosses(self):
+        """The enemies of the steps of steps.Wound and steps.Waves, for DRGATE_LEVELS (enemies.py): nobody else has their blows."""
+        nodes = [node for quest in combat.table("TaskData") for node in (script(quest) or {}).get("NodeData", {}).values() if node["Type"] == "TaskMonitorHp"]
+        waves = {prefab for script_, race, stages in fights.FIGHTS.values() for _, _, thing in fights.groups(steps.level(script_), stages)
+                 for prefab in fights.prefabs(race, thing) or ()}
+        return sorted({prefab for node in nodes for prefab in [steps.boss(node["Param"])[0]] if prefab} | waves)
+
+    def nodes(self, quest):
+        return script(quest)["NodeData"]
 
     def node(self, quest):
         return script(quest)["NodeData"][self.active()[str(quest)]["node"]]
@@ -438,7 +449,7 @@ class Quests:
         if node["Param"].get("achievementType") == LEVEL:  # a player who was at this step before there was a Handbook
             session.handbook.open()
         if node["Type"] not in steps.OTHERS:
-            self.work[quest] = steps.KINDS.get(node["Type"], steps.Step)(self, quest, saved["node"], node)
+            self.work[quest] = steps.work(quest, node)(self, quest, saved["node"], node)
         session.set_attr(session.avatar_id, ["Task_taskData", quest], self.record(quest))
         if quest not in self.told and not session.avatar.get("topTask"):
             session.avatar["topTask"] = quest
@@ -495,7 +506,8 @@ class Quests:
 
     def clear(self, quest):
         """What was only there for the step the quest is at."""
-        self.work.pop(quest, None)
+        if quest in self.work:
+            self.work.pop(quest).leave()
         for eid in self.made.pop(quest, []):
             self.session.remove_entity(eid)
 
@@ -725,6 +737,10 @@ class Quests:
             "belongEtsName": script_name, "entityKey": key, "Interact_cfgs": [gate.interact_cfg(*choice) for choice in choices]}, thing["position"])
         self.made.setdefault(quest, []).append(eid)
         return eid
+
+    def hit(self, eid):
+        """Whether the player has shot something that belongs to the step of a quest."""
+        return any(work.hit(eid) for work in list(self.work.values()))
 
     def character(self, *keys):
         """The entity id of the first of these characters that is here, in whichever spot."""

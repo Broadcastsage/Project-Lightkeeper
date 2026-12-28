@@ -66,6 +66,7 @@ on the way waits until the player has arrived (`Quests.loading`).
 | `TaskTeleport` | 470 | the server has moved the player. With `node_phaseNotifyAvatar` or `needConfirm` the client asks him first and reports his yes. `customData.TaskTeleport_flag` 1: nothing happens until he taps on the line of the quest |
 | `TaskInteract` | 400 | the player has used things, or asked somebody, `num` times. `interactOnlyOnce`: each thing once. `customData.TaskInteract_num`, `TaskInteract_done` (keys) |
 | `TaskKillMonster` | 293 | `num` enemies are dead, or with `numType` 1 all of them. `customData.TaskKillMonsterNew_killCnt`, `TaskKillMonsterNew_total` |
+| `TaskMonitorHp` | 7 | the enemy `target` has only `hp` percent of its health left. `customData.TaskMonitorHp_hp`: how much it has now. 630011 wants 81 and then 51 of the same one, so it is what is left, not what it has lost. That it is gone then is ours |
 | `TaskCommunication` | 76 | the player has heard the call |
 | `TaskPlayTimelineMovie`, `TaskPlayVideo` | 55 | the client reports the end of the film (`Movie.PlayMontageOver`, `Movie.PlayVideoOver`) |
 | `TaskGamePlaySuccess` | 55 | the mission is won. `autoAddInteract_cfgs` is the way in ("Start Mission") |
@@ -76,6 +77,31 @@ on the way waits until the player has arrived (`Quests.loading`).
 | `TaskItemNum` | 9 | the client reports that he has so many of an item |
 | `TaskGuideComplete` | 8 | the client reports that its lesson is over |
 | `TaskFinishNode` | | the end |
+
+**Fights that a step only waits for** (`server/fights.py`). 50 steps of 34 quests wait for a signal or a counter
+that a fight gives in the live game (`TaskWaitEtsSignal`, `TaskEtsVarCheck`, `TaskEntityAttrCheck`): Finnala's siege, the fights D, E and F of Rossi's foundry,
+the three waves at the missile bases, and others. What `ets_switch` turns on is not in the client's level scripts, so nothing says which
+enemies belong to such a step. The scripts do have the groups, in folders that no step names. A step has one of these if the place, the
+order of the steps and the name agree (the counter of 20712 is called `d完成战斗`, and the folder at that place `D战斗集合`). This is put
+together by us. So is that a wave comes when the one before it is dead, and that the step ends with the last enemy: where the live game
+also wants something destroyed or carried (10201, 201003, 210304), only the fight is there.
+The name of a group often says who is in it: `军团3N 辅助1E` are three normal Legionaries and an elite Psion. The groups of
+`TaskKillMonster` use that, too. If the name has no number, the number is ours.
+30 steps also want something destroyed (`fights.TARGETS`): Xuanwei's three stabilizers, Jaren's control hubs, the runes and the spine of
+the Ahamkara in 20810, Efrideet's three walls of Vex lenses. These are `Destructible` in the level script, at the place of the step. One hit
+is enough, with any weapon: that is ours (20902 has bombs for it, 20801 wants an ability). In 10232 some are called right and others
+wrong; that a wrong one brings all of them back is a guess. The nine "crack the data matrix" of 202452 to 202457 and 202501 to 202503 have
+three each, and want the laser prism that their minotaur leaves (`effectSkillList`); here any weapon does it.
+The client's scripts leave out what a `Destructible` looks like, and without a `charid` it reports an error and shows nothing. `fights.LOOKS` has
+the models that `BaseModel` names after the thing ("JarenQuest - steam valve of the Cabal", "Maru, canister of ether", the overload
+stabilizer, the spine of the Ahamkara). The runes and lenses are effects. For 10201, 10232, 20106 and 20801 no model has a fitting name:
+there the thing can be hit, but is not to be seen.
+Folders that did not fit any step for sure were left out (patrols on the way, 10192, 20822, 20902 and others).
+**Camps** (630000 to 630015, daily commissions): their steps say that the race is Fallen, also where the text and the names say Hive or Cabal
+(`fights.RACES`). The boss of a camp is a `Monster` in the level script, with its model. Its step names a `BatchSpawn` with the same name and the
+word for "cage" behind it, so whoever has the name comes out of it (`fights.caged`): Umbrix-8, Ramagoth, Helix. In 630000 and 630002 the step
+before that also speaks of the boss; there only the others of its folder fight, because he belongs to the next step. The batteries and barriers of 630010
+to 630013 are not there yet.
 
 The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskEntityAttrCheck`, `TaskRadarMonitor`, `TaskMonitorHp` ...) wait for
 something that happens in a level script. The client has the names of these signals, but not what sets them off. They go on when the
