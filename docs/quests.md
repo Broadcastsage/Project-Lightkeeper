@@ -127,6 +127,12 @@ name it; it is the only one in all level scripts, at the place of the step.
 the gate (`e30716`) and its end (`e32482`) are in the level script `PQ-D9-01-bb3`. In the live game only some abilities could light them
 (`effectSkillList`); here every hit does. That the step ends four seconds after the second one is ours.
 
+**Tried without success: the parts of a map.** Some steps show or hide a part of the map (`TaskSceneLevelChangeComponent`, `ex_sceneLevel_*`), for example
+the light in 20403 or `pq_gwynn` in 210301. The client has a property for that, `Weather_sceneLevels`: `{space: {part: {"levelName", "load",
+"onlyPhysic"}}}`, read in `PlayerWeatherComponent._CheckSceneLevel`. Three ways to set it (an entry, the whole property, both with `load` on and off)
+changed nothing that could be seen: the pictures before and after differ no more than two pictures without a change, in 20403, 210304 and 210301. There
+are no errors either. Open: whether the client had the part loaded at all, and whether it wants another call besides the property.
+
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
 would carry the player away from the story.
