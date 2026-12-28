@@ -622,7 +622,8 @@ class Combat:
         board = 1 + self.bonuses[emanare.WEAPONS] + self.bonuses[emanare.POWER if self.session.slot == "energy" else emanare.PRIMARY]
         board += self.session.emanare.guns(gun)
         grown = (better(mine) * share * board * self.force(gun.get("elementType"), kind)
-                 * (1 + self.session.weaponry.extra(mine, prefab_id, away, weak, explosion)))
+                 * (1 + self.session.weaponry.extra(mine, prefab_id, away, weak, explosion)
+                    + self.session.fittings.extra(mine.get("uid"), explosion, gun.get("elementType"))))
         if explosion:
             return bullet.get("maxExplosiveDamageMonster", 0.0) * grown, False
         amount = bullet.get("maxHitDamageMonster", 25.0) * grown

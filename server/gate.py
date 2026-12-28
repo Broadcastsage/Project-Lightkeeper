@@ -57,6 +57,7 @@ import enchant
 import enemies
 import feats
 import fishing
+import fittings
 import football
 import friends
 import handbook
@@ -362,7 +363,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
         self.training = training.Training(self)
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
-        self.handling = handling.Handling(self)
+        self.fittings, self.handling = fittings.Fittings(self), handling.Handling(self)
         self.enchant, self.resonance = enchant.Enchant(self), resonance.Resonance(self)
         self.catalysts, self.synthesis = catalysts.Catalysts(self), synthesis.Synthesis(self)
         self.playercard = playercard.PlayerCard(self)
