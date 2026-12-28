@@ -44,8 +44,7 @@ is shown: he was in no state at all.
 
 ## The skills of another player
 
-Seen in Jiangshi with two clients on 2026-12-27: the punch of Wolf, his leap and slash with the sword and its fire, and his second ability. Not
-tried yet: his Super, and the skills of the other characters.
+Seen in Jiangshi with two clients on 2026-12-27: the punch of Wolf, his leap and slash with the sword and its fire, and his second ability. Wolf's Super remains untested.
 The client says what its skills do with `SkillLite.HandleTotalSkillLiteEventFromRPC`
 ([[owner, command, data], …]), and has a method of the same name to show it of somebody else (`SkillLiteComponent`). The server passes on the events
 that the player himself owns. His skills (`SkillLite_skillData`) go to the others too: `UseSkill` takes its timeline from them.
@@ -54,5 +53,11 @@ that the player himself owns. His skills (`SkillLite_skillData`) go to the other
 - Only the commands in `CASTS` go on, and only up to a size. `CMD_SKILL_EVENT` (24) stays out: it can name another entity, so one client could
   reach into the player of another.
 
-Not there yet: emotes of others, enemies that are the same for all, and fireteams. Who comes later sees a player standing, whatever
+## Additional two-client checks (2026-12-27)
+
+In Haven, Bravo saw Fena wave Goodbye, perform Fisticuffs and nod Yes. The cloak made Please and Cry difficult to judge from behind.
+In Jiangshi, with the roles reversed, Fena saw Bravo punch, cast both abilities and activate a Super with a blue burst.
+These checks cover what the observer sees. They do not establish damage or shared enemy state.
+
+Not there yet: enemies that are the same for all, and fireteams. Who comes later sees a player standing, whatever
 he is doing.
