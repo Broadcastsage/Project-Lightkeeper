@@ -541,24 +541,6 @@ static bool sword(const bound_now *b) {
     InterlockedExchange(&g_sword_frame, g_frame);
     return true;
 }
-// Frame the idle independently of the entrance camera. The framing is based on Character Lab's overview.
-static void idle_camera(float *out) {
-    int w, h;
-    window_size(&w, &h);
-    const float y = 7.59575f, x = y * (w > 0 && h > 0 ? (float)h / w : 9.f / 16.f);
-    const float c = .9988061f, s = .0488498f;
-    const float eye_y = 1.5f * c - 8.3f * s, eye_z = 1.5f * s + 8.3f * c;
-    const float rows[32] = {
-        -x, 0, 0, -x * .22f,
-        0, y * c, y * s, -y * eye_y,
-        0, .00719f * s, -.00719f * c, .20f - .00719f * eye_z,
-        0, -s, c, eye_z,
-        .96f, 0, 0, 0,  0, .96f, 0, 0,  0, 0, .96f, 0,
-        -.22f, 1.5f, -8.3f, 1.f
-    };
-    memcpy(out, rows, sizeof rows);
-}
-
 // Where the crystal over his left hand is, for the shaders: how much of it there is, and whether it comes apart. From Character Lab's
 // profiles/h113/presentation/idle.h (c12_place). While it comes apart it stays where the hand held it.
 static float ramp(float a, float b, float t) { t = fminf(1, fmaxf(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); }
@@ -649,7 +631,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
             // The menu uses a different palette layout even with the same shader.
             AcquireSRWLockShared(&g_preview_pose_lock);
             if (g_idle) {
-                idle_camera(o);
+                for (int r = 16; r < 28; r += 4) { o[r] = -o[r]; o[r + 2] = -o[r + 2]; }  // the idle looks the other way than the game's bodies
                 for (int channel = 0; channel < 3; channel++) o[LIGHT + channel] += .16f;
                 uint64_t time = (GetTickCount64() - g_preview_started) * g_idle_fps;
                 // The feathers have waves of twelve seconds, and the crystal comes in the last twelve

@@ -51,58 +51,65 @@ static bool ready(void) {
     return on;
 }
 
-// The mark on an enemy with the weak point of Burn: Reflection, from osiris/mark.dat: 4 letters, then the picture in each of its sizes.
-// It takes the place of the only texture of an effect that nothing in the game uses (server/osiris.py: MARK).
-static const struct { uint64_t hash; uint32_t size; } g_mark[] = {
-    { 0xa05159c87f833e8a, 512 }, { 0x4d3d388cd2b4b0c6, 256 }, { 0x9ed34175cdfab886, 128 }, { 0xc4acb22867feb1b7, 64 },
-    { 0x0e625b4ac8ebd048, 32 }, { 0x28f49e00c11b1c8e, 16 }, { 0x12dadbbeffba36ad, 8 }, { 0x49c3c55add59da98, 4 },
+// Pictures with a file of their own, square and in one or more sizes: 4 letters, then the picture in each of them.
+// The mark on an enemy with the weak point of Burn: Reflection takes the place of the only texture of an effect that nothing in the game uses
+// (server/osiris.py: MARK), the signature on the page where he ascends that of an unused picture (SIGNATURE_PICTURE).
+static struct { const char *file, *letters; struct { uint64_t hash; uint32_t size; } in[8]; uint8_t *ours; } g_more[] = {
+    { "mark.dat", "OMK1", {
+        { 0xa05159c87f833e8a, 512 }, { 0x4d3d388cd2b4b0c6, 256 }, { 0x9ed34175cdfab886, 128 }, { 0xc4acb22867feb1b7, 64 },
+        { 0x0e625b4ac8ebd048, 32 }, { 0x28f49e00c11b1c8e, 16 }, { 0x12dadbbeffba36ad, 8 }, { 0x49c3c55add59da98, 4 },
+    } },
+    { "signature.dat", "OSG1", { { 0x0d44d6527373916d, 320 } } },
 };
-enum { MARKS = sizeof g_mark / sizeof *g_mark };
-static uint8_t *g_mark_file;
-static BOOL CALLBACK start_mark(PINIT_ONCE o, PVOID p, PVOID *c) {
-    char path[MAX_PATH * 2];
-    snprintf(path, sizeof path, "%s\\osiris\\mark.dat", g_opt.data_root);
-    FILE *f = fopen(path, "rb");
-    if (!f) return TRUE;
-    size_t size = 4;
-    for (size_t i = 0; i < MARKS; i++) size += (size_t)g_mark[i].size * g_mark[i].size;
-    g_mark_file = malloc(size + 1);
-    *(bool *)p = g_mark_file && fread(g_mark_file, 1, size + 1, f) == size && !memcmp(g_mark_file, "OMK1", 4);
-    fclose(f);
-    if (!*(bool *)p) LOGW("portrait: %s is not a mark", path);
+enum { MORE = sizeof g_more / sizeof *g_more, SIZES = 8 };
+static BOOL CALLBACK start_more(PINIT_ONCE o, PVOID p, PVOID *c) {
+    for (size_t m = 0; m < MORE; m++) {
+        char path[MAX_PATH * 2];
+        snprintf(path, sizeof path, "%s\\osiris\\%s", g_opt.data_root, g_more[m].file);
+        FILE *f = fopen(path, "rb");
+        if (!f) continue;
+        size_t size = 4;
+        for (size_t i = 0; i < SIZES; i++) size += (size_t)g_more[m].in[i].size * g_more[m].in[i].size;
+        uint8_t *b = malloc(size + 1);
+        if (b && fread(b, 1, size + 1, f) == size && !memcmp(b, g_more[m].letters, 4)) g_more[m].ours = b;
+        else { LOGW("portrait: %s is not what it should be", path); free(b); }
+        fclose(f);
+    }
     return TRUE;
 }
-static bool mark_ready(void) {
+static size_t more_bytes(uint32_t w, uint32_t h) {
     static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
-    static bool on;
-    InitOnceExecuteOnce(&once, start_mark, &on, NULL);
-    return on;
-}
-static size_t mark_bytes(uint32_t w, uint32_t h) {
-    for (size_t i = 0; w == h && i < MARKS; i++)
-        if (g_mark[i].size == w) return mark_ready() ? (size_t)w * w : 0;
+    for (size_t m = 0; w == h && m < MORE; m++) for (size_t i = 0; i < SIZES; i++) {
+        if (g_more[m].in[i].size != w) continue;
+        InitOnceExecuteOnce(&once, start_more, NULL, NULL);
+        if (g_more[m].ours) return (size_t)w * w;
+    }
     return 0;
 }
-static bool mark_draw(uint8_t *px, uint32_t w, uint32_t h) {
-    size_t n = mark_bytes(w, h);
+static bool more_draw(uint8_t *px, uint32_t w, uint32_t h) {
+    size_t n = more_bytes(w, h);
     if (!n) return false;
-    const uint8_t *from = g_mark_file + 4;
-    size_t i = 0;
-    for (; g_mark[i].size != w; i++) from += (size_t)g_mark[i].size * g_mark[i].size;
-    if (picture_hash(px, n) != g_mark[i].hash) return false;
-    memcpy(px, from, n);
-    LOGI("portrait: Osiris' mark, %ux%u", w, h);
-    return true;
+    const uint64_t have = picture_hash(px, n);
+    for (size_t m = 0; m < MORE; m++) {
+        const uint8_t *from = g_more[m].ours + 4;
+        for (size_t i = 0; g_more[m].ours && i < SIZES; from += (size_t)g_more[m].in[i].size * g_more[m].in[i].size, i++) {
+            if (g_more[m].in[i].size != w || g_more[m].in[i].hash != have) continue;
+            memcpy(px, from, n);
+            LOGI("portrait: Osiris' %s, %ux%u", g_more[m].file, w, h);
+            return true;
+        }
+    }
+    return false;
 }
 
 size_t portrait_bytes(uint32_t w, uint32_t h) {
     for (size_t i = 0; i < PICTURES; i++)
         if (g_game[i].w == w && g_game[i].h == h) return ready() ? bytes_of(i) : 0;
-    return mark_bytes(w, h);
+    return more_bytes(w, h);
 }
 
 bool portrait_draw(uint8_t *px, uint32_t w, uint32_t h) {
-    if (mark_draw(px, w, h)) return true;
+    if (more_draw(px, w, h)) return true;
     size_t n = portrait_bytes(w, h);
     if (!n || !ready()) return false;
     uint64_t have = picture_hash(px, n);

@@ -230,9 +230,13 @@ The idle is that of Character Lab: twelve seconds at 30 FPS, without a sword. Th
 
 `lamp()` in `own_body.c` tells the shaders where the crystal is (row 252 of the slot) and whether it comes apart (row 253); `own_body.vert` makes the crystal, its shards and the movement of the feathers, `own_body.frag` its light on him. The game multiplies the light with the colour of the surface, which left the crystal and its light on his dark clothes almost black, so the shader gives the brightness as light and the hue as colour. They are 1.8 times as bright as the Lab's numbers, by eye.
 
-The light on him there is the Lab's too (`studio()` in `own_body.frag`, after its `profiles/h113/render/model.frag`): a cold lamp from the right, a warm one from the left, violet from above, and a sheen of its own for black cloth and feathers. Our camera is on the other side of him, so the directions are turned by half a turn. He is written as a dark surface in a strong light, so that the lamps of Tan-2's stage add little. The strength of it all, and more colour for the coat, its gold and its tips, are ours, by eye after the Lab's video: its model has a colour on each part and ours has not. The coat's tails are cut out by their alpha like the feathers, but are not lit like them, so the shader goes by the numbers of the pictures: 1 and 10 the coat, 9 the feathers. With another `body.osm` those have to change. What is behind him is described above; in the video it is a little redder and more uneven than ours.
+The light on him there is the Lab's too (`studio()` in `own_body.frag`, after its `profiles/h113/render/model.frag`): a cold lamp from the right, a warm one from the left, violet from above, and a sheen of its own for black cloth and feathers. He is written as a dark surface in a strong light, so that the lamps of Tan-2's stage add little. The strength of it all, and more colour for the coat, its gold and its tips, are ours, by eye after the Lab's video: its model has a colour on each part and ours has not. The coat's tails are cut out by their alpha like the feathers, but are not lit like them, so the shader goes by the numbers of the pictures: 1 and 10 the coat, 9 the feathers. With another `body.osm` those have to change. What is behind him is described above; in the video it is a little redder and more uneven than ours.
 
-The camera is fixed. All this is only for the overview: elsewhere he has the engine's own pose and equipment. Without the file the overview falls back to the last pose in the world, or to the bind pose. A file made by an earlier version, with Dawnblade in his right hand, still loads, but without its crystal. A file without vertices of the crystal has no light of it either, so an idle whose hands are elsewhere can leave it out (three vertices in one place will do); the light of the stage and the feathers need twelve seconds, or a multiple of them. The crystal comes in the last twelve, at the times above. A file has at most 600 samples: 24 seconds at 25 FPS. In first person the legs are Tan-2's. The robe follows the legs.
+The camera is the game's, and so is the way he faces: `own_body.c` takes both from the constants of the draw, as for the body in the world. So he can be turned by dragging and brought nearer with the wheel, as
+the others can, and each page of the menu has its own distance. (Until 2026-12-28 he had a fixed camera, from the time when the entrance of Tan-2 moved that of the stage. The client turned a body that nobody saw.)
+Our idle looks the other way than the game's bodies, so it is turned by half a turn. The lamps stay where they are when he turns. As long as the entrance film of a character plays, the client allows neither; he has none.
+
+All this is only for the overview: elsewhere he has the engine's own pose and equipment. Without the file the overview falls back to the last pose in the world, or to the bind pose. A file made by an earlier version, with Dawnblade in his right hand, still loads, but without its crystal. A file without vertices of the crystal has no light of it either, so an idle whose hands are elsewhere can leave it out (three vertices in one place will do); the light of the stage and the feathers need twelve seconds, or a multiple of them. The crystal comes in the last twelve, at the times above. A file has at most 600 samples: 24 seconds at 25 FPS. In first person the legs are Tan-2's. The robe follows the legs.
 
 ### After an activity
 
@@ -418,8 +422,21 @@ which every place with such a portrait calls: for him a sprite shows one part of
 `avatar_anim_yx_h113.png` has 90 frames, 9 in a line, each in a cell of 164x164: 160x160, and 2 more on each side with the colour of the edge, so that the
 next one does not shine through. The numbers are in `osiris.py` (`FRAMES`, `IN_A_LINE`, `CELL`, `BORDER`).
 
-Seen in the game on 2026-12-28, with no script error: the list of characters, the window that shows it before the sixth talent, and the
+The ring below the sixth talent has a way of its own to the sprite frames (`CharacterTreeUI.ShowDynamicAvatar`) and stayed empty. `hotfix.osiris_ring`
+lets it show that of Tan-2, takes hers out and puts his in, so that the client clears it as usual when another character is chosen.
+
+Seen in the game on 2026-12-28, with no script error: the ring (also after Jaren and back), the list of characters, the window that shows it before the sixth talent, and the
 one that comes with it; and that those of others in the list (Wolf, Jaren and one more) move as well. Not seen: the list of a team in a fight.
+
+### His signature
+
+The page where a character ascends has a signature (`CharacterPrimeUI`). The client takes its name from `diaryRoleSign` in `RoleStoryCtrlData`, by
+`CharacterStoryTools.GetRoleSignImg`. He is not in that table, and what is missing shows as a white square. A row of his own there would also say that he has a story, so
+`hotfix.osiris_signature` only changes the answer of that function: `img_tower_icon_bg_FeatheredArrowDamageIncrease_06`, a picture of 320x320 like
+the signatures, which no table, code or layout names and which has no twin; or the client's empty picture if the player has no signature for him.
+
+The file is `runtime/osiris/signature.dat`: `OSG1`, then the picture in BC7. `tools/osiris_mod.py` makes it from `signature_yx_h113.png` in the
+zip of pictures. It is a file of its own, like the mark, so that older zips still work. Seen in the game next to Jaren's, at the first and the fifth level.
 
 ## In the draws
 

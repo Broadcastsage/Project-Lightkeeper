@@ -168,6 +168,10 @@ MOVING, FRAMES, IN_A_LINE, CELL, BORDER = "card_l_Pandora7", 90, 9, 164, 2
 MARK = os.path.join(os.path.dirname(PORTRAIT), "mark.dat")
 MARK_EFFECT, MARK_LOOKS, MARK_SIZE = "e113a1_weakness", ["Effect/Effect_raid/raid1/item/Raid1_UI_plane01"], 0.8
 
+# His signature on the page where he ascends, also from the player. Without it that place is empty: the client would show a white square.
+SIGNATURE = os.path.join(os.path.dirname(PORTRAIT), "signature.dat")
+SIGNATURE_PICTURE = "img_tower_icon_bg_FeatheredArrowDamageIncrease_06"
+
 
 def rows():
     """ROWS, with his own pictures and his mark if they are there."""
