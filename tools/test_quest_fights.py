@@ -88,7 +88,8 @@ for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
         continue
     session = simfight.session()
     session.create_in_space = lambda *args, **kwargs: f"thing{len(made.append(args) or made):011d}".encode()
-    session.remove_entity = lambda eid: session.monsters.pop(eid, None)
+    gone = set()
+    session.remove_entity = gone.add
     made, timers, over = [], [], []
     session.quests.finish = lambda number, step: over.append(step)
     session.quests.update = lambda number: None
@@ -102,9 +103,11 @@ for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
     same(f"{quest}, {idx}: the right one", {one["charid"] for one in shown}, {LOOK.get((quest, idx), fights.NOTHING)})
     same(f"{quest}, {idx}: other shots do nothing", session.quests.hit(b"somebody else"), False)
     if wrong:
-        session.quests.hit(next(iter(work.targets)))
+        broken, before = next(iter(work.targets)), {*work.targets, *work.wrong}
+        session.quests.hit(broken)
         same(f"{quest}, {idx}: one is left out", len(work.targets), many - 1)
         session.quests.hit(next(iter(work.wrong)))
+        same(f"{quest}, {idx}: the old ones go, the broken one, too", gone, before)
         same(f"{quest}, {idx}: the wrong one brings them back", len(work.targets), many)
     for _ in range(100):  # the enemies first
         if not work.here and not work.to_come:
@@ -115,6 +118,13 @@ for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
     same(f"{quest}, {idx}: it waits for the last of them", len(over), 0)
     for eid in list(work.targets):
         session.quests.hit(eid)
+    if wrong:  # in the second before the end
+        timers.pop()()
+        session.quests.hit(next(iter(work.wrong)))
+        timers.pop()()
+        same(f"{quest}, {idx}: a wrong shot at the last moment counts", (len(over), len(work.targets)), (0, many))
+        for eid in list(work.targets):
+            session.quests.hit(eid)
     for _ in range(2):
         timers.pop()()
     same(f"{quest}, {idx}: it ends", len(over), 1)
