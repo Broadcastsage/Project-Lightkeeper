@@ -27,6 +27,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   zone    a place that he is to capture: (key of the script, seconds that he has to stand in it) (Script.capture)
   slag    words in the names of the enemies that leave slag, which he can throw at what is to be broken (orbs.Slag)
   arena   the War Beast of the Coliseum and its tamer (coliseum.py)
+  cannon  (key of a gun of the train, key of the ship, how many hits): he shoots it down (guns.Gun)
   key     the Access Key that he is to take (Script.pick). He has it until a step with `loses`"""
 import asyncio
 import math
@@ -39,6 +40,7 @@ import coliseum
 import combat
 import contracts
 import gate
+import guns
 import missions
 import orbs
 import prologue
@@ -170,6 +172,7 @@ class Acts:
         self.zone = None  # what he captures (contracts.Point)
         self.slag = []  # what lies there or flies (orbs.Slag)
         self.keyed = False  # he has the Access Key
+        self.gun = None  # that of the train
         self.hot, self.breaks = [], {}  # places that are hot; what is to be shot -> its key
         self.shock = 0.0  # when high voltage hurts him again
         self.arena = None  # the fight in the Coliseum
@@ -185,6 +188,9 @@ class Acts:
         if self.ride:
             self.ride.over()
         self.ride = chase.Ride(session) if "chase" in step else None
+        if self.gun:
+            self.gun.over()
+        self.gun = guns.Gun(session, self, *step["cannon"]) if "cannon" in step else None
         self.wards, self.cries = list(step.get("wards", ())), list(step.get("cries", ()))
         for wait, line in step.get("lines", ()):
             session.later(wait, session.step, lambda line=line: session.say(line))
@@ -295,6 +301,8 @@ class Acts:
                 one.take()
         if self.code and self.code.use(eid):
             session.later(1.5, session.step, session.held)
+        if self.gun:
+            self.gun.use(eid)
         if self.key and eid == self.key:
             self.take()
             session.held()
@@ -461,6 +469,9 @@ class Acts:
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""
         self.clear()
+        if self.gun:
+            self.gun.rise()
+            self.gun = None
         if self.cell:
             self.put_down()
         self.lose()
@@ -474,6 +485,8 @@ class Acts:
     def dead(self):
         """He has died: the power cell is back at its place, and he has to get it once more."""
         self.drop()
+        if self.gun:
+            self.gun.rise()
         for one in self.slag:
             if one.own:
                 one.lie(one.home)

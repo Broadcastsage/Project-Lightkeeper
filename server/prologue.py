@@ -934,6 +934,11 @@ class Prologue:
         if eid in self.gates:
             self.teleport(*self.gates[eid])
 
+    def cs_OnHitGP2SpaceShip(self, eid, *rest):
+        """A shell from the gun of the train has hit the ship (guns.py)."""
+        if self.acts.gun and self.acts.gun.hit(eid):
+            self.later(1.0, self.step, self.held)
+
     def touch_ground(self):
         """The client says that he has taken off, or landed (Behavior.OnLandedChanged). If he stands still then, it says nothing more."""
         self.air = time.monotonic()
