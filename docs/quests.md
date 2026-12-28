@@ -78,7 +78,7 @@ on the way waits until the player has arrived (`Quests.loading`).
 | `TaskGuideComplete` | 8 | the client reports that its lesson is over |
 | `TaskFinishNode` | | the end |
 
-**Fights that a step only waits for** (`server/fights.py`). 22 steps of 14 quests that everybody gets wait for a signal or a counter
+**Fights that a step only waits for** (`server/fights.py`). 25 steps of 15 quests that everybody gets wait for a signal or a counter
 that a fight gives in the live game (`TaskWaitEtsSignal`, `TaskEtsVarCheck`): Finnala's siege, the fights D, E and F of Rossi's foundry,
 the three waves at the missile bases, and others. What `ets_switch` turns on is not in the client's level scripts, so nothing says which
 enemies belong to such a step. The scripts do have the groups, in folders that no step names. A step has one of these if the place, the
@@ -87,6 +87,10 @@ together by us. So is that a wave comes when the one before it is dead, and that
 also wants something destroyed or carried (10201, 201003, 210304), only the fight is there.
 The name of a group often says who is in it: `军团3N 辅助1E` are three normal Legionaries and an elite Psion. The groups of
 `TaskKillMonster` use that, too. If the name has no number, the number is ours.
+19 steps also want something destroyed (`fights.TARGETS`): Xuanwei's three stabilizers, Jaren's control hubs, the runes and the spine of
+the Ahamkara in 20810, Efrideet's three walls of Vex lenses. These are `Destructible` in the level script, at the place of the step. One hit
+is enough, with any weapon: that is ours (20902 has bombs for it, 20801 wants an ability). In 10232 some are called right and others
+wrong; that a wrong one brings all of them back is a guess.
 Folders that did not fit any step for sure were left out (patrols on the way, 10192, 20822, 20902 and others).
 
 The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskEntityAttrCheck`, `TaskRadarMonitor`, `TaskMonitorHp` ...) wait for

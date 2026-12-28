@@ -17,7 +17,8 @@ WORDS = {  # what the names say -> who that is. The first that fits counts
                ("狙击", "Vandal_WireRifle"), ("飞机", "Shank_Pistol"), ("近战精英", "Marauder_Blade"), ("长枪", "Wretch_Spear"), ("近战", "Wretch_Spear"),
                ("枪兵|暴徒", "Vandal_Rifle"), ("手枪", "Dreg_Pistol"),
                ("机制", "Captain_Blade")],
-    "Hive": [("虫瘤", "Ogre_Default"), ("boomer", "Knight_Boomer"), ("手枪", "Acolyte_Shredder"), ("近战", "Thrall_Default")]}
+    "Hive": [("虫瘤", "Ogre_Default"), ("boomer", "Knight_Boomer"), ("手枪", "Acolyte_Shredder"), ("近战", "Thrall_Default")],
+    "Vex": [("米诺陶", "Minotaur_SlapRifle"), ("小怪", "Goblin_SlapRifle")]}
 ALONE = "机制|装甲|百夫长|队长|炮台|精英|boss|狙击|虫瘤|boomer|火枪"  # one of them stands there, or else it is
 SOME = 2
 STRONG = "机制|精英|百夫长|队长|装甲|boss|火枪|boomer|虫瘤"
@@ -41,6 +42,9 @@ FIGHTS = {
     (20712, 19): ("RossiQuest02", "Cabal", ["D刷怪.*波1", "D刷怪-波2"]),
     (20712, 28): ("RossiQuest02", "Cabal", ["E.*波1", "E.*波2"]),
     (20713, 11): ("RossiQuest03", "Cabal", ["E.*通道", "E.*波1", "E.*波2", "E原型-装甲兵"]),
+    (20822, 25): ("Efrideet_Quest01_RSR", "Vex", ["战斗2-波次1"]),
+    (20822, 22): ("Efrideet_Quest01_RSR", "Vex", ["战斗2-波次2"]),
+    (20822, 27): ("Efrideet_Quest01_RSR", "Vex", ["战斗2-波次3"]),
     (201003, 16): ("Quest1", "Cabal", ["^战斗B/B2"]),
     (201003, 19): ("Quest1", "Cabal", ["^战斗A/A(15|16)", "^战斗A/A2"]),
     (210301, 10): ("GwynnSubPreQuest", "Hive", ["^01刷怪笼/"]),
@@ -48,6 +52,33 @@ FIGHTS = {
     (210404, 14): ("MaruQuest02", "Fallen", ["演唱会第一波", "演唱会第二+波", "演唱会第三波"]),
     (210406, 17): ("MaruQuest03", "Cabal", ["守点刷怪第一波", "守点刷怪第二波", "守点间奏", "守点刷怪第三波"]),
 }
+# (quest, idx of the step) -> (level script, what has to be destroyed, what must not be)
+TARGETS = {
+    (10201, 16): ("PQ-D7-01", "^格纳库装置", None),
+    (10232, 30): ("PQ_C8-2", "^组件-正确", "^组件-错误"),
+    (20106, 33): ("Tan-2_Quest02_JSC", "能量装置", None),
+    (20434, 305): ("JarenQuest02_2", "升降台装置", None),
+    (20434, 402): ("JarenQuest02_2", "^4-2_开门机关", None),
+    (20436, 404): ("JarenQuest03_2", "^4-4_开门机关", None),
+    (20436, 503): ("JarenQuest03_2", "^5-3_开门机关", None),
+    (20801, 31): ("Ikora_Quest01_OldCity", "^强力摧毁", None),
+    (20810, 28): ("Estela_Prequest_RSR", "符文1", None),
+    (20810, 30): ("Estela_Prequest_RSR", "符文2", None),
+    (20810, 34): ("Estela_Prequest_RSR", "符文3", None),
+    (20810, 43): ("Estela_Prequest_RSR", "蛇脊骨", None),
+    (20822, 25): ("Efrideet_Quest01_RSR", "^VEX透镜1-", None),
+    (20822, 22): ("Efrideet_Quest01_RSR", "^VEX透镜2-", None),
+    (20822, 27): ("Efrideet_Quest01_RSR", "^VEX透镜3-", None),
+    (20902, 11): ("XuanweiQuest01", "^破坏目标1", None),
+    (20902, 14): ("XuanweiQuest01", "^破坏目标2", None),
+    (20902, 17): ("XuanweiQuest01", "^破坏目标3", None),
+    (210404, 24): ("MaruQuest02", "^外部罐子", None),
+}
+
+
+def targets(quest, node):
+    """What has to be destroyed in a step: (level script, names, names of what must not be), or nothing."""
+    return TARGETS.get((int(quest), (node.get("Param") or {}).get("idx")), ("",))
 
 
 def of(quest, node):

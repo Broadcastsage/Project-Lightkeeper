@@ -24,7 +24,7 @@ same("numbers and ranks", crew("Cabal", "A15 军团3N 辅助1E"), {"Legionary_Sl
 same("without a space", crew("Fallen", "24队长1E飞机3N"), {"Captain_Blade_Elite": 1, "Shank_Pistol_Normal": 3})
 same("one sniper", crew("Cabal", "F刷怪-波1狙击"), {"Psion_SniperRifle_Normal": 1})
 same("a name that says nothing", fights.crew("Cabal", "D刷怪-波2二层后"), None)
-same("a race that we do not know", fights.crew("Vex", "军团3N"), None)
+same("a race that we do not know", fights.crew("Taken", "军团3N"), None)
 
 seen = 0
 for (quest, idx), (script, race, stages) in fights.FIGHTS.items():
@@ -47,6 +47,8 @@ for (quest, idx), (script, race, stages) in fights.FIGHTS.items():
     for _ in range(300):
         if over:
             break
+        for eid in list(work.targets):  # some want something destroyed, too: that is looked at below
+            work.hit(eid)
         most = max(most, len(work.here))
         for eid in work.here:  # all that are there are dead
             session.monsters[eid] = 0.0
@@ -64,5 +66,39 @@ for (quest, idx), (script, race, stages) in fights.FIGHTS.items():
     same(f"{quest}, {idx}: somebody is there", bool(session.enemies.groups), True)
     again.leave()
     same(f"{quest}, {idx}: nobody stays when he follows another quest", session.enemies.groups, [])
+for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
+    key, node = next((key, node) for key, node in quests.script(quest)["NodeData"].items() if (node.get("Param") or {}).get("idx") == idx)
+    same(f"{quest}, {idx}: waits for them", node["Type"] in ("TaskWaitEtsSignal", "TaskEtsVarCheck"), True)
+    if not steps.level(script):
+        continue
+    session = simfight.session()
+    session.create_in_space = lambda *args, **kwargs: f"thing{len(made.append(args) or made):011d}".encode()
+    session.remove_entity = lambda eid: session.monsters.pop(eid, None)
+    made, timers, over = [], [], []
+    session.quests.finish = lambda number, step: over.append(step)
+    session.quests.update = lambda number: None
+    work = session.quests.work[quest] = steps.work(quest, node)(session.quests, quest, key, node)
+    work.later = lambda wait, what: timers.append(what)
+    work.begin()
+    many = len(work.targets)
+    same(f"{quest}, {idx}: there is something", many > 0, True)
+    same(f"{quest}, {idx}: other shots do nothing", session.quests.hit(b"somebody else"), False)
+    if wrong:
+        session.quests.hit(next(iter(work.targets)))
+        same(f"{quest}, {idx}: one is left out", len(work.targets), many - 1)
+        session.quests.hit(next(iter(work.wrong)))
+        same(f"{quest}, {idx}: the wrong one brings them back", len(work.targets), many)
+    for _ in range(100):  # the enemies first
+        if not work.here and not work.to_come:
+            break
+        session.monsters.update(dict.fromkeys(work.here, 0.0))
+        timers.pop()()
+    timers.pop()()
+    same(f"{quest}, {idx}: it waits for the last of them", len(over), 0)
+    for eid in list(work.targets):
+        session.quests.hit(eid)
+    for _ in range(2):
+        timers.pop()()
+    same(f"{quest}, {idx}: it ends", len(over), 1)
 print(seen, "of", len(fights.FIGHTS), "fights looked at")
 simfight.done()

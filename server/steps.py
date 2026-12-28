@@ -10,6 +10,7 @@ import json
 import math
 import os
 import random
+import re
 
 import combat
 import duels
@@ -26,6 +27,7 @@ LONGEST = 240.0  # seconds: a film that the client says nothing about is over th
 FILM, VIDEO = 0, 1  # Movie_curMovie.movieType
 ALL = 1  # UConst.TaskMonsterKillNumType: all the enemies of these spots
 PEOPLE = "Npc", "AvatarNpc"
+WHOLE, BROKEN = 2, 3  # Status_state of something that can be destroyed (UConst.SceneEntityStatus)
 INTERACT = 99  # InteractData: "Interact"
 TASK_INTERACT, TASK_INTERACT_EX = 2, 6  # UConst.InteractUIChoiceEnum: with the text of the step, or that of an InteractData entry
 TOLD = {"ChangeEquip", "Gachaed", "ShopBuy"}  # events that the server tells the quests (Quests.event)
@@ -119,6 +121,10 @@ class Step:
     def used(self, eid):
         """He has done it."""
 
+    def hit(self, eid):
+        """Whether a shot has hit something that belongs to the step."""
+        return False
+
 
 class Use(Step):
     """Use something, or ask somebody (TaskInteract)."""
@@ -202,6 +208,7 @@ class Fight(Step):
         return found if found in enemies.SOLDIERS else next(iter(enemies.SOLDIERS))
 
     def soldiers(self, race, key, thing):
+        race = race if race in enemies.SOLDIERS else next(iter(enemies.SOLDIERS))
         kinds = random.Random(key).choices(enemies.SOLDIERS[race], k=1 if thing["entityType"] == "Monster" else 3)
         return [f"Common_{race}_{kind}_Normal" for kind in kinds]
 
@@ -211,7 +218,7 @@ class Fight(Step):
         self.killed, self.here, before = self.killed + len(self.here) - len(alive), alive, self.killed
         if self.killed != before:
             self.tell()
-        if self.killed >= self.total:
+        if self.killed >= self.total and self.enough():
             return self.later(1.0, self.done)
         for wave in self.next():
             prefabs, position = wave[:2]
@@ -223,6 +230,10 @@ class Fight(Step):
                 self.here += [enemy.eid for enemy in group.members]
         self.later(0.5, self.look)
 
+    def enough(self):
+        """Whether nothing else has to be done here."""
+        return True
+
     def next(self):
         """The groups that can come now, the nearest first."""
         return sorted(self.to_come, key=lambda wave: math.dist(wave[1], self.session.position))
@@ -232,17 +243,56 @@ class Fight(Step):
 
 
 class Waves(Fight):
-    """A step that waits for the end of a fight (fights.py). A wave comes when the one before it is dead."""
+    """A step that waits for the end of a fight, or until things are destroyed (fights.py). A wave comes when the one before it is dead."""
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.targets, self.wrong = {}, {}  # what he has to shoot, and what not: entity id -> its key
+
     def begin(self):
-        script, race, stages = fights.of(self.quest, {"Param": self.param})
+        node = {"Param": self.param}
+        self.lay(*fights.targets(self.quest, node))
+        script, race, stages = fights.of(self.quest, node) or ("", None, ())
         for stage, key, thing in fights.groups(level(script), stages):
             prefabs = seen.crew(key) or fights.prefabs(race, thing) or self.soldiers(race, key, {"entityType": thing["Type"]})
             self.to_come.append((prefabs, fights.place(thing), stage))
         self.total = sum(len(wave[0]) for wave in self.to_come)
-        if not self.to_come:
-            self.session.log(f"quest {self.quest}: the groups of {script} are missing, it goes on without them")
+        if not self.to_come and not self.targets:
+            self.session.log(f"quest {self.quest}: its level script is missing, it goes on without a fight")
             return Step.begin(self)
         self.look()
+
+    def lay(self, script, right=None, wrong=None):
+        """The things that he has to destroy."""
+        for eid in [*self.targets, *self.wrong]:
+            self.session.remove_entity(eid)
+        self.targets, self.wrong = {}, {}
+        for key, thing in level(script).items():
+            if thing["Type"] == "Destructible":
+                for pattern, them in (right, self.targets), (wrong, self.wrong):
+                    if pattern and re.search(pattern, fights.name(thing)):
+                        them[self.put(script, key, thing)] = key
+
+    def put(self, script, key, thing):
+        inside = {name: value for name, value in thing["Property"].items() if name in ("shapeType", "shapeArgs", "shapeOffset")}
+        eid = self.session.create_in_space("Destructible", {
+            "belongEtsName": script, "entityKey": key, "instanceID": key, "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0],
+            **inside, "Status_state": WHOLE, "maxhp": 1.0, "hp": 1.0, "camp": 3}, fights.place(thing))
+        self.quests.made.setdefault(self.quest, []).append(eid)
+        return eid
+
+    def hit(self, eid):
+        """Whether the player has shot one of them. One hit is enough; that is ours."""
+        if eid in self.wrong:  # then all of them are there again
+            self.lay(*fights.targets(self.quest, {"Param": self.param}))
+            return True
+        if eid not in self.targets:
+            return False
+        del self.targets[eid]
+        self.session.set_props(eid, {"hp": 0.0, "Status_state": BROKEN})
+        return True
+
+    def enough(self):
+        return not self.targets
 
     def next(self):
         first = min((wave[2] for wave in self.to_come), default=None)
@@ -407,7 +457,7 @@ KINDS = {"TaskInteract": Use, "TaskDeliverItems": Deliver, "TaskKillMonster": Fi
 
 def work(quest, node):
     """The class for a step."""
-    return Waves if fights.of(quest, node) else KINDS.get(node["Type"], Step)
+    return Waves if fights.of(quest, node) or fights.targets(quest, node)[0] else KINDS.get(node["Type"], Step)
 
 
 OTHERS = "TaskTalk", "TaskTeleport", "TaskNewbie", "TaskFinishNode", "TaskTargetPos", "TaskItemNum"  # Quests does them, or the client

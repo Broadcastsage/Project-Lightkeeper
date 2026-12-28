@@ -1326,7 +1326,7 @@ class Prologue:
                     monster = hit[KEY_TARGET_ID].encode()
                     if self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
-                    elif self.trove.hit(monster) or self.acts.hit(
+                    elif self.trove.hit(monster) or self.quests.hit(monster) or self.acts.hit(
                             monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
                     elif self.training.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None,

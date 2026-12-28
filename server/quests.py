@@ -738,6 +738,10 @@ class Quests:
         self.made.setdefault(quest, []).append(eid)
         return eid
 
+    def hit(self, eid):
+        """Whether the player has shot something that belongs to the step of a quest."""
+        return any(work.hit(eid) for work in list(self.work.values()))
+
     def character(self, *keys):
         """The entity id of the first of these characters that is here, in whichever spot."""
         there = {person(key): eid for people in (self.standing, self.people) for eid, key in people.items()}
