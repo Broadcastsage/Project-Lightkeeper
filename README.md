@@ -70,7 +70,8 @@ python -I server\drserver.py --port 47000
 Or both at once, with one program: [`docs/launcher.md`](docs/launcher.md).
 
 The emulator reads the game's own tables from your copy: who stands where, what things cost, what a hit does. Without them
-Haven is empty, and there are no enemies. `tools/gamedata.py` takes them from the running game, once (it only reads):
+Haven is empty, and there are no enemies. The launcher takes them from the game with one button (**Prepare**), and so does
+`python -I tools\prepare.py`. By hand, `tools/gamedata.py` takes them from the running game, once (it only reads):
 
 1. Start both as above, log in, and when you stand in Haven: `python -I tools\gamedata.py`
 2. Close both. Start the emulator with `$env:DRGATE_LEVELS = "1"` set in its terminal, and the game. Stand in Haven until

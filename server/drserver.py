@@ -17,11 +17,11 @@ import os
 import shutil
 import ssl
 import struct
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script folder out
 import gate  # noqa: E402
+import keys  # noqa: E402
 import newcomers  # noqa: E402
 import osiris  # noqa: E402
 import social  # noqa: E402
@@ -39,35 +39,39 @@ def log(msg):
 
 
 # ---- local PKI: our own CA, and one leaf certificate per host name the game asks for ----
+CA = "drloader local server emulator CA"
+
+
 class Pki:
     def __init__(self, folder):
         self.dir = folder
         os.makedirs(folder, exist_ok=True)
-        self.openssl = shutil.which("openssl") or r"C:\Program Files\Git\usr\bin\openssl.exe"
         self.ca_key = os.path.join(folder, "ca.key")
         self.ca_crt = os.path.join(folder, "ca.crt")
         if not os.path.exists(self.ca_crt):
-            self.run("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", self.ca_key, "-out", self.ca_crt,
-                     "-days", "3650", "-subj", "/CN=drloader local server emulator CA",
-                     "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+            key = keys.Key.new()
+            key.save(self.ca_key)
+            self.write(self.ca_crt, keys.certificate(CA, key, 3650, CA, key))
             log(f"PKI: created CA {self.ca_crt}")
         self.contexts = {}
 
-    def run(self, *args):
-        subprocess.run([self.openssl, *args], check=True, capture_output=True)
+    @staticmethod
+    def write(path, text):
+        """All of it or nothing: whether it is there decides if it is made"""
+        with open(path + ".tmp", "w", encoding="ascii", newline="\n") as f:
+            f.write(text)
+        os.replace(path + ".tmp", path)
 
     def context_for(self, host):
         host = (host or "localhost").lower()
         if host in self.contexts:
             return self.contexts[host]
         safe = "".join(c if c.isalnum() or c in ".-" else "_" for c in host)
-        key, csr, crt, ext = (os.path.join(self.dir, safe + x) for x in (".key", ".csr", ".crt", ".ext"))
+        crt, key = (os.path.join(self.dir, safe + x) for x in (".crt", ".key"))
         if not os.path.exists(crt):
-            with open(ext, "w") as f:
-                f.write(f"subjectAltName=DNS:{host}\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n")
-            self.run("req", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", csr, "-subj", f"/CN={host}")
-            self.run("x509", "-req", "-in", csr, "-CA", self.ca_crt, "-CAkey", self.ca_key, "-CAcreateserial",
-                     "-out", crt, "-days", "825", "-extfile", ext)
+            mine = keys.Key.new()
+            mine.save(key)
+            self.write(crt, keys.certificate(host, mine, 825, CA, keys.Key.load(self.ca_key), host))
             log(f"PKI: issued certificate for {host}")
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -368,7 +372,7 @@ async def main():
     srv = await asyncio.start_server(handle, "127.0.0.1", a.port)
     loop = asyncio.get_running_loop()
     gate.LOGF = log
-    gate.LOGIN_KEY = gate.LoginKey(PKI.dir, PKI.openssl)
+    gate.LOGIN_KEY = gate.LoginKey(PKI.dir)
     await loop.create_datagram_endpoint(gate.GateUdp, sock=gate.udp_socket("127.0.0.1", a.port))
     arrivals = loop.create_task(newcomers.bring(log))  # kept, or it could be gone before it has ended
     async with srv:
