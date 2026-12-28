@@ -997,7 +997,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.entity_call("State.SyncStateData", who, {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {},
                                                           "suspendStateKeys": [], "suspendStateParams": {}}, eid=self.avatar_id)
         elif who.encode() in self.others.shown:
-            self.entity_call("State.SyncStateData", who, others.IDLE, eid=who.encode())
+            # First who it is for: the client drops it when that is not its own player. Without states, a copy shows no emote and no blow
+            self.entity_call("State.SyncStateData", self.avatar_id.decode(), others.IDLE, eid=who.encode())
         elif who.encode() in self.monsters or who.encode() in self.parts or who.encode() in self.ships:
             if not self.enemies.waits(who.encode()):
                 self.monster_state(eid, who.encode())

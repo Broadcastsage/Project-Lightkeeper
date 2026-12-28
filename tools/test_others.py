@@ -333,6 +333,13 @@ heard(a)
 a.others.reset()
 same("the client drops both when it travels", (heard(a), a.others.rides, bike in a.guids), ([], {}, False))
 
+# what he is doing when he appears
+alive(a, b)
+tick()
+a.calls.clear()
+a.cs_State__GetStateDataFromClient(a.avatar_id, b.avatar_id.decode())
+same("the states of a copy are for the one who asks", a.calls, [("State.SyncStateData", a.avatar_id.decode(), others.IDLE)])
+
 # somebody who does not exist
 os.environ["DRGATE_GHOST"] = "1"
 proto.sessions = {"1": a}
