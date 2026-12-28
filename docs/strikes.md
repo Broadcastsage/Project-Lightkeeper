@@ -226,6 +226,13 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   Ta'mor himself. Ours: that the keepers protect Jaloc two at a time (at 100, 66 and 33 percent), when the helpers of the phantom come, and who
   is in the groups without a list. The Arc and the Solar form (`Strike6_..._Boss_Arc`, `_Solar_Float`) are not in the list of this strike.
   Tentacles take damage like any enemy: the right and the wrong weak spots of `MonsterWeakSpotData` are not done.
+- **The operation on the tracks** (`210401`) has its way and its Servitor (Labiks-2, Ablator) from `server/track.py`. The general plan wanted the
+  player within 26 m of each group, but in the parts 2 and 3 he stands on a platform over a chasm, and the enemies on others: the nearest group is
+  31 m away, so nobody could get past part 2. From the client: the places where the platforms begin and end, the groups (they stand where the
+  platforms of the enemies end), the three places of the Servitor and the four waves of part 4. Ours: where his platform stops in part 3, that it
+  goes on to the respawn point of part 4 (there is no ground), that he is put on it after part 1, that the platforms of the enemies are there from the start,
+  and that it is one Servitor, which flees with 66 and with 33 percent. The batteries, the power walls and the black hole of the level script
+  (`InteractBuffTransportEntity`, `GroupingRayTrap`, `GPBlackHoleModifier`) are not done.
 - To read a line nobody has recorded: set `Dialog_dialogData` to its *name* (`DialogData[key].id`, not the key) and the client shows it.
 - The strike 300902 is left out: its map was never published (`SpaceData.notPublished`), and the client has no page for it.
 - About 50 of these activities have no page in the client (`ActivityShowInfoData`). No menu leads to them. If the server starts one all the
