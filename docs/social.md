@@ -102,6 +102,14 @@ Every character gets each letter once; an `id` that is new is a new letter. `ite
   weapons, artifacts and mods (empty in all four letters of the recording, so we do not know what they hold). `mailTemplateID` is the row of `MailTemplateData`
   whose texts `title` and `content` name (`TID_CA.MailTemplateData.2006.title`); 0 for a letter with texts of its own, as ours are.
 
+## The lock on friends and chat
+
+Both pages are locked ("Friends feature inaccessible", "Chat feature inaccessible") while `ChildProtect_openFriend` and `ChildProtect_openChat` are not set
+(`ChildProtectComponent`). Unless the account is that of a child (`MINOR_STATUS` of the SDK: 101 or 105; for the chat also 103 or 104), the client asks by
+itself for both to be opened when it comes in: `ChildProtect.ActiviteFunction(function, on)`, 1 the chat, 2 the friends. It does that once for each, as long
+as `ChildProtect_initOpenChat` and `ChildProtect_initOpenFriend` are not set. The button "Enable" sends the same call. We do what it asks for and
+save it with the character. Seen in the game on 2026-12-27: both pages are open.
+
 ## Friends
 
 `server/friends.py`, tested by `tools/test_friends.py` with several players over loopback; **not tried in the game yet**. Saved in the folder `social` next to the characters, a file for each save

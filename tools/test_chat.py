@@ -202,7 +202,7 @@ async def main():
     for who in a, b, c:
         await who.told()
     session = social.sessions
-    same("what the client is told", session["1"].chat_props(), {"Chat_officialChannels": {12: {"subUniChannelId": chat.EVERYWHERE}}})
+    same("what the client is told", {name: value for name, value in session["1"].chat_props().items() if name.startswith("Chat")}, {"Chat_officialChannels": {12: {"subUniChannelId": chat.EVERYWHERE}}})
     here = chat.place(session["1"])
     session["3"].spaceno = 7
     await say(a, chat.EVERYWHERE, "hello world")
@@ -234,6 +234,20 @@ async def main():
     # after a restart
     friends.STORE.path = None
     same("still there", await texts(b, whisper), ["hello", "one", "two", "three"])
+
+    # the lock on the chat and the friends (ChildProtectComponent)
+    me, seen = session["1"], {}
+    me.set_props = lambda eid, props: seen.update(props)
+    same("a new player: the client has not asked yet", me.open_props(),
+         {"ChildProtect_openChat": False, "ChildProtect_initOpenChat": False, "ChildProtect_openFriend": False, "ChildProtect_initOpenFriend": False})
+    me.cs_ChildProtect__ActiviteFunction(me.avatar_id, 1, True)
+    same("the chat opens", seen, {"ChildProtect_openChat": True, "ChildProtect_initOpenChat": True})
+    me.cs_ChildProtect__ActiviteFunction(me.avatar_id, 2, True)
+    me.cs_ChildProtect__ActiviteFunction(me.avatar_id, 1, False)
+    me.cs_ChildProtect__ActiviteFunction(me.avatar_id, 9, True)
+    same("what he has chosen stays", me.open_props(),
+         {"ChildProtect_openChat": False, "ChildProtect_initOpenChat": True, "ChildProtect_openFriend": True, "ChildProtect_initOpenFriend": True})
+
     chat.KEPT = 3
     await say(b, whisper, "four")
     same("the oldest ones go", await texts(b, whisper), ["two", "three", "four"])
