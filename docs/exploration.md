@@ -1,6 +1,6 @@
 # The exploration of the destinations
 
-The map shows how much of an area has been explored, with a reward at 80, 180 and 300 points. The emulator now counts area quests. The client methods in `DestinationComponent` and `ExplorationModel` describe the display and claims.
+The map shows how much of an area has been explored, with a reward at 80, 180 and 300 points. The emulator counts area quests and photographed sights. The client methods in `DestinationComponent` and `ExplorationModel` describe the display and claims.
 The counts below come from the local tables used for testing.
 
 ## The points
@@ -37,10 +37,21 @@ On login and completion, `server/exploration.py` counts completed task IDs in `q
 A player can therefore claim the first reward in four areas from quests alone. The server looks up the reward
 in `levelCfg` and saves the claimed thresholds in `areaRewards` with the inventory change.
 
+## Sights
+
+`DestinationViewPoint.OnEventSendServerInteractEnd` starts the camera. The client sends
+`Destination.OnViewPointPhotoStart` and reports success, cancellation or closure by viewPointID. Count only
+a success for a picture started in the current space. Persist the distinct IDs in `sights`, sync the bits of
+`viewPointRecord` on login and success, and leave the marker until the camera UI closes.
+
+The local levels supplied 24 of 38 exploration sights, four in each of the six areas above. Those four
+pictures add 40 points per area, enough to reach the first reward with the area quests in all six.
+The other 14 are in Ceres, whose corresponding scripts were missing in the test setup.
+
 Run `python -I tools/test_exploration.py` with tables and levels from `tools/gamedata.py`. The checks simulate
-interaction, progress and reward claims. Marker appearance, confirmation and reward display still need in-game checks.
+interaction, picture callbacks, progress and reward claims. Marker appearance, camera controls, confirmation and reward display still need in-game checks.
 
 ## What is missing
 
-Sights, puzzles and exploration chests still need their own credit. The offline chests in `OfflineTreasureBoxData`
+Puzzles and exploration chests still need their own credit. The offline chests in `OfflineTreasureBoxData`
 do not count. The remaining thresholds need sources besides quests. Missing level scripts omit their markers.

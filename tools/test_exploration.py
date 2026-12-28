@@ -22,10 +22,10 @@ def check(label, actual, expected):
 
 
 session = simfight.session()
-session.create_in_space = lambda *args: str(len(session.area_tasks)).encode()
+session.create_in_space = lambda *args: str(len(session.area_tasks) + len(session.photo_spots)).encode()
 session.remove_entity = Mock()
 session.quests.accept = Mock()
-seen = set()
+seen, photos = set(), set()
 for key, space in combat.table("SpaceData").items():
     if not space.get("isDestination"):
         continue
@@ -33,6 +33,7 @@ for key, space in combat.table("SpaceData").items():
     session.scripts = space.get("serverSpaceTaskOppositePhaseEvents", [])
     exploration.arrive(session)
     seen.update(session.area_tasks.values())
+    photos.update(session.photo_spots)
     if session.area_tasks and not session.quests.accept.called:
         eid, quest = next(iter(session.area_tasks.items()))
         exploration.use(session, eid, -1)
@@ -76,4 +77,34 @@ for area, record in records.items():
     check("claim by threshold", exploration.records(session.avatar)[area]["rewardRecord"], [80] if earned else [])
 
 check("rewards reached the inventory", bool(session.avatar.get("items")), True)
+check("at least one photo marker", bool(photos), True)
+session = simfight.session()
+session.photo_spots = {number: str(number).encode() for number in photos}
+session.taking_photo = None
+session.remove_entity = Mock()
+session.entity_call = Mock()
+one = min(photos)
+session.cs_Destination__OnViewPointPhotoSuccess(session.avatar_id, one)
+session.cs_Destination__OnViewPointPhotoStart(session.avatar_id, one)
+session.cs_Destination__OnViewPointPhotoCancel(session.avatar_id, one)
+session.cs_Destination__OnViewPointPhotoSuccess(session.avatar_id, one)
+check("cancel or success without start", exploration.records(session.avatar), {})
+for number in photos:
+    session.cs_Destination__OnViewPointPhotoStart(session.avatar_id, number)
+    session.cs_Destination__OnViewPointPhotoSuccess(session.avatar_id, number)
+    session.cs_Destination__OnViewPointPhotoSuccess(session.avatar_id, number)
+    assert number in session.photo_spots
+    session.cs_Destination__OnViewPointPhotoClose(session.avatar_id, number)
+check("remove markers on close", session.photo_spots, {})
+check("one notification per sight", session.entity_call.call_count, len(photos))
+check("photo credit after reload", sum(r["value"] for r in exploration.records(json.loads(json.dumps(session.avatar))).values()), 10 * len(photos))
+session.avatar["questsDone"] = {str(q): 1 for q in offers}
+combined = exploration.records(session.avatar)
+for area, record in records.items():
+    check("photo points added to quest points", combined[area]["value"], record["value"] + 40)
+session.scripts = []
+session.entity_call.reset_mock()
+exploration.arrive(session)
+exploration.arrive(session)
+check("sync sight bits once on login", session.entity_call.call_count, len(photos))
 simfight.done()

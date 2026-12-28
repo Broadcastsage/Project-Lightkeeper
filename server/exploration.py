@@ -23,9 +23,16 @@ def offers():
     return {row["taskID"]: row for row in combat.table("Ets2Data/DestInteractExplorationData").values() if row.get("taskID") and row.get("explorationID")}
 
 
+@functools.lru_cache(None)
+def sights():
+    """The photo calls identify a sight by viewPointID, not the entity id."""
+    return {row["viewPointID"]: row for row in combat.table("Ets2Data/DestViewPointData").values() if row.get("explorationID")}
+
+
 def records(avatar):
-    """Use completed tasks as the sole source of credit, including on older saves."""
+    """Count completed quests and distinct pictures, including on older saves."""
     counts = collections.Counter(row["explorationID"] for quest, row in offers().items() if str(quest) in avatar.get("questsDone", {}))
+    counts.update(sights()[number]["explorationID"] for number in set(avatar.get("sights", [])) if number in sights())
     if not counts:
         return {}
     entries = combat.table("ExplorationEntryData")
@@ -73,10 +80,12 @@ def claim(session, area, points):
 
 def arrive(session):
     """Offer unclaimed quests at their level-script markers in the open world."""
-    import missions
     import quests
-    import steps
-    session.area_tasks = {}
+    session.area_tasks, session.photo_spots, session.taking_photo = {}, {}, None
+    if not getattr(session, "sights_sent", False):
+        for number in session.avatar.get("sights", []):
+            sync_photo(session, number)
+        session.sights_sent = True
     if session.dungeon:
         return
     space = combat.table("SpaceData").get(str(session.spaceno), {})
@@ -84,9 +93,14 @@ def arrive(session):
     if not dest or not space.get("isDestination"):
         return
     tasks = combat.table("TaskData")
+    for number, row in sights().items():
+        if row["destID"] != dest or row["etsName"] not in session.scripts or number in session.avatar.get("sights", []):
+            continue
+        marker = create(session, row, "DestinationViewPoint", viewPointID=number)
+        if marker:
+            session.photo_spots[number] = marker
     for quest, row in offers().items():
-        script = row["etsName"]
-        if row["destID"] != dest or script not in session.scripts:
+        if row["destID"] != dest or row["etsName"] not in session.scripts:
             continue
         if str(quest) in session.quests.active() or str(quest) in session.quests.finished():
             continue
@@ -95,18 +109,53 @@ def arrive(session):
             continue
         if not session.quests.ready(quest, quests.script(quest)["TaskData"]):
             continue
-        things = steps.level(script)
-        key = row["onlyKey"].removeprefix(script + "_")
-        if things.get(key, {}).get("Type") != "InteractExplorationEntity":
-            continue
-        thing = things[key]
-        own = thing["Property"]
-        eid = session.create_in_space(thing["Type"], {
-            **missions.ids({**things, key: {**thing, "script": script}}, key),
-            "charid": own["charid"], "taskID": quest, "explorationID": row["explorationID"],
-            "showEnterPhaseEffect": own.get("showEnterPhaseEffect", False),
-            "Interact_cfgs": [gate.interact_cfg(INTERACT, "")]}, row["position"])
-        session.area_tasks[eid] = quest
+        marker = create(session, row, "InteractExplorationEntity", taskID=quest)
+        if marker:
+            session.area_tasks[marker] = quest
+
+
+def create(session, row, kind, **props):
+    import missions
+    import steps
+    script = row["etsName"]
+    things = steps.level(script)
+    key = row["onlyKey"].removeprefix(script + "_")
+    if things.get(key, {}).get("Type") != kind:
+        return None
+    thing = things[key]
+    own = thing["Property"]
+    fields = ("targetPos", "targetSize", "viewEffectID", "targetFOV", "targetType") if kind == "DestinationViewPoint" else ("showEnterPhaseEffect",)
+    return session.create_in_space(kind, {
+        **missions.ids({**things, key: {**thing, "script": script}}, key),
+        "charid": own["charid"], "explorationID": row["explorationID"], **props,
+        **{name: own[name] for name in fields if name in own},
+        "Interact_cfgs": [gate.interact_cfg(INTERACT, "")]}, row["position"])
+
+
+def sync_photo(session, number):
+    session.entity_call("Destination.BitsetAutoSyncFunc", "viewPointRecord", number, True, eid=session.avatar_id)
+
+
+def photo(session, number, action):
+    """Keep the entity for the camera callback until the UI closes. Only a started photo can earn credit."""
+    if type(number) is not int or number not in getattr(session, "photo_spots", {}):
+        return
+    if action == "start":
+        session.taking_photo = number
+        return
+    if action == "close" and number in session.avatar.get("sights", []):
+        session.remove_entity(session.photo_spots.pop(number))
+    if number != session.taking_photo:
+        return
+    session.taking_photo = None
+    if action != "success" or number in session.avatar.get("sights", []):
+        return
+    session.avatar.setdefault("sights", []).append(number)
+    gate.DB.save()
+    sync_photo(session, number)
+    area = sights()[number]["bubbleID"]
+    if record := records(session.avatar).get(area):
+        session.set_attr(session.avatar_id, [RECORD, area], record)
 
 
 def use(session, eid, choice):

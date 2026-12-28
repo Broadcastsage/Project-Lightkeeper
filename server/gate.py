@@ -917,6 +917,18 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.quests.arrive()
         exploration.arrive(self)
 
+    def cs_Destination__OnViewPointPhotoStart(self, eid, number, *rest):
+        exploration.photo(self, number, "start")
+
+    def cs_Destination__OnViewPointPhotoCancel(self, eid, number, *rest):
+        exploration.photo(self, number, "cancel")
+
+    def cs_Destination__OnViewPointPhotoSuccess(self, eid, number, *rest):
+        exploration.photo(self, number, "success")
+
+    def cs_Destination__OnViewPointPhotoClose(self, eid, number, *rest):
+        exploration.photo(self, number, "close")
+
     def cs_Destination__ReceiveExplorationStageReward(self, eid, area, points, *rest):
         exploration.claim(self, area, points)
 
