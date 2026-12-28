@@ -66,6 +66,7 @@ on the way waits until the player has arrived (`Quests.loading`).
 | `TaskTeleport` | 470 | the server has moved the player. With `node_phaseNotifyAvatar` or `needConfirm` the client asks him first and reports his yes. `customData.TaskTeleport_flag` 1: nothing happens until he taps on the line of the quest |
 | `TaskInteract` | 400 | the player has used things, or asked somebody, `num` times. `interactOnlyOnce`: each thing once. `customData.TaskInteract_num`, `TaskInteract_done` (keys) |
 | `TaskKillMonster` | 293 | `num` enemies are dead, or with `numType` 1 all of them. `customData.TaskKillMonsterNew_killCnt`, `TaskKillMonsterNew_total` |
+| `TaskMonitorHp` | 7 | the enemy `target` has only `hp` percent of its health left. `customData.TaskMonitorHp_hp`: how much it has now. 630011 wants 81 and then 51 of the same one, so it is what is left, not what it has lost. That it is gone then is ours |
 | `TaskCommunication` | 76 | the player has heard the call |
 | `TaskPlayTimelineMovie`, `TaskPlayVideo` | 55 | the client reports the end of the film (`Movie.PlayMontageOver`, `Movie.PlayVideoOver`) |
 | `TaskGamePlaySuccess` | 55 | the mission is won. `autoAddInteract_cfgs` is the way in ("Start Mission") |

@@ -216,6 +216,67 @@ class Fight(Step):
         return {"TaskKillMonsterNew_killCnt": min(self.killed, self.total), "TaskKillMonsterNew_total": self.total}
 
 
+def boss(param):
+    """Who is meant by a TaskMonitorHp: (its prefab, where it stands), or (None, None)."""
+    target = param.get("target") or {}
+    for key, thing in things(target).items():
+        prefab = level(target["name"]).get(key, {}).get("PrefabID")
+        if prefab in combat.table("BasePrefab/MonsterPrefab"):
+            return prefab, thing["position"]
+    return None, None
+
+
+class Wound(Step):
+    """Bring one enemy down to a share of its health (TaskMonitorHp, hp percent). Then it is gone: what happens to it in the live game is not
+    known. A quest can want that of the same enemy again, and it comes back with what it had."""
+    eid, told = None, None
+
+    def begin(self):
+        prefab, place = boss(self.param)
+        if not prefab:
+            self.session.log(f"quest {self.quest}: nobody knows who fights here, it goes on without them")
+            return super().begin()
+        name, crowd = f"quest {self.quest}", self.session.enemies
+        for group in [group for group in crowd.groups if group.name == name]:  # he has followed another quest in between
+            crowd.remove(group)
+            crowd.groups.remove(group)
+        self.group = crowd.come(name, [prefab], place, random.uniform(-math.pi, math.pi), None, {})
+        self.eid = self.group.members[0].eid
+        self.session.monsters[self.eid] = self.session.full[self.eid] * self.had() / 100
+        self.session.set_props(self.eid, {"hp": self.session.monsters[self.eid]})
+        self.tell()
+        self.look()
+
+    def had(self):
+        """The percent that an earlier step of the quest has left it."""
+        want, target = self.param["hp"], self.param["target"]
+        return min((other["Param"]["hp"] for other in self.quests.nodes(self.quest).values()
+                    if other["Type"] == self.kind and other["Param"]["target"] == target and other["Param"]["hp"] > want), default=100)
+
+    def left(self):
+        """How many percent it still has."""
+        return math.ceil(100 * max(0.0, self.session.monsters.get(self.eid, 0)) / self.session.full[self.eid]) if self.eid in self.session.full else 0
+
+    def look(self):
+        """Twice a second."""
+        now = self.left()
+        if now != self.told:
+            self.tell()
+        if now > self.param["hp"]:
+            return self.later(0.5, self.look)
+        self.later(1.0, self.goes)
+
+    def goes(self):
+        self.session.enemies.remove(self.group)
+        self.done()
+
+    def custom(self):
+        if not self.eid:
+            return {}
+        self.told = self.left()
+        return {"TaskMonitorHp_hp": self.told}
+
+
 class Film(Step):
     """A film, or a video (TaskPlayTimelineMovie, TaskPlayVideo). The client says when it is over."""
     @property
@@ -301,7 +362,7 @@ class Mission(Step):
             self.later(PAUSE, functools.partial(self.quests.pass_mission, self.quest, self.param))
 
 
-KINDS = {"TaskInteract": Use, "TaskDeliverItems": Deliver, "TaskKillMonster": Fight, "TaskPlayTimelineMovie": Film, "TaskPlayVideo": Film,
+KINDS = {"TaskInteract": Use, "TaskDeliverItems": Deliver, "TaskKillMonster": Fight, "TaskMonitorHp": Wound, "TaskPlayTimelineMovie": Film, "TaskPlayVideo": Film,
          "TaskCommunication": Call, "TaskOccupy": Hold, "TaskTargetListen": Listen, "TaskGuideComplete": Guide,
          "TaskGamePlaySuccess": Mission}
 OTHERS = "TaskTalk", "TaskTeleport", "TaskNewbie", "TaskFinishNode", "TaskTargetPos", "TaskItemNum"  # Quests does them, or the client

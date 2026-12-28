@@ -205,6 +205,14 @@ class Quests:
     def call(self, method, *args):
         self.session.entity_call(method, *args, eid=self.session.avatar_id)
 
+    def bosses(self):
+        """The enemies of the steps of steps.Wound, for DRGATE_LEVELS (enemies.py): nobody else has their blows."""
+        nodes = [node for quest in combat.table("TaskData") for node in (script(quest) or {}).get("NodeData", {}).values() if node["Type"] == "TaskMonitorHp"]
+        return sorted({prefab for node in nodes for prefab in [steps.boss(node["Param"])[0]] if prefab})
+
+    def nodes(self, quest):
+        return script(quest)["NodeData"]
+
     def node(self, quest):
         return script(quest)["NodeData"][self.active()[str(quest)]["node"]]
 

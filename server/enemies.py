@@ -205,7 +205,7 @@ class Enemies:
         if os.environ.get("DRGATE_LEVELS") == "1":
             armed, scripts = self.session.strikes.needs()
             quests = [*map(int, combat.table("TaskData"))]
-            self.scripts = [*dict.fromkeys([*ARMED, *armed, *combat.secrets(), *missions.kinds()]), *dict.fromkeys([
+            self.scripts = [*dict.fromkeys([*ARMED, *armed, *combat.secrets(), *missions.kinds(), *self.session.quests.bosses()]), *dict.fromkeys([
                 *scripts, *haven.THINGS, "Haven_Fishing", *races.scripts(), *sorted(
                 {script for spaceno, place in combat.table("SpaceData").items()
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])}),
