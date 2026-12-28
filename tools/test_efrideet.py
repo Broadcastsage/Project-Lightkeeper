@@ -96,6 +96,18 @@ class EfrideetTests(unittest.TestCase):
         step.leave()
         self.assertEqual(step.ball.eid, None)
 
+    def test_his_hands_are_empty_again_in_haven(self):
+        """There he has no weapon that he could take back: that is a slot of its own."""
+        strikes, real = efrideet.strikes, (efrideet.strikes.combat.table, efrideet.strikes.skills)
+        self.addCleanup(lambda: (setattr(strikes.combat, "table", real[0]), setattr(strikes, "skills", real[1])))
+        strikes.combat.table = lambda name: {"Data": {"10044": {"tmpUseWeapon": 5, "TransformID": 6}}}
+        strikes.skills = lambda *args: None
+        nothing = lambda *args, **more: None  # noqa: E731
+        session = SimpleNamespace(avatar_id=b"me", slot="", ammo={}, combat=SimpleNamespace(numbers=iter([1, 2])), set_props=nothing, set_attr=nothing, entity_call=nothing)
+        self.assertEqual(strikes.arm(session, "10044", b"ball", {}), gate.NO_WEAPON)
+        session.slot, session.ammo = "kinetic", {"kinetic": []}
+        self.assertEqual(strikes.arm(session, "10044", b"ball", {}), "kinetic")
+
     def test_a_ball_in_the_hand_and_a_fall(self):
         real = efrideet.strikes.arm, efrideet.strikes.disarm
         efrideet.strikes.arm = efrideet.strikes.disarm = lambda *args: 1

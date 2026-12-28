@@ -253,7 +253,8 @@ def arm(session, number, orb, data, loaded=False):
     player, form = session.avatar_id, combat.table("SkillLiteTransformData").get("Data", {}).get(number)
     if form is None:
         return None
-    own, uid = session.slot, f"{form['tmpUseWeapon']}_{next(session.combat.numbers)}"
+    own = session.slot if session.ammo else gate.NO_WEAPON  # in Haven he has none in his hands
+    uid = f"{form['tmpUseWeapon']}_{next(session.combat.numbers)}"
     session.set_props(orb, {"Interact_carryOwnerID": player.decode()})
     session.set_attr(player, ["Backpack_weaponData", uid], {"weaponID": form["tmpUseWeapon"], "ammoNum": 0}, gate.PROP_AMAP)
     session.set_attr(player, ["Equip_showWeaponItems", HAND], {"weaponID": form["tmpUseWeapon"], "dyeColor": 0}, gate.PROP_AMAP)
