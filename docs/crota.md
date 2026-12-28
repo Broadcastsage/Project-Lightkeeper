@@ -1,7 +1,7 @@
-# Crota's End, the raid (200601 to 200604)
+# Crota's End, the raid (200601 to 200608)
 
-One dungeon for each part. Nobody has recorded any of them. The server runs each as a list of fights (`missions.plan`); the first has a course of its
-own (`server/crota.py`). Raids are for a team; here one player does it alone.
+One dungeon for each part, 200605 to 200608 are the harder form. Nobody has recorded any of them. The server runs each as a list of fights
+(`missions.plan`); the Abyss and Crota have a course of their own (`server/crota.py`). Raids are for a team; here one player does it alone.
 
 ## The Abyss (200601)
 - **The way**: the hall above with its first fights, then down (he would fall for a kilometre), 16 lanterns (`HiveLamp`, `Hive光能灯笼1` to `16`), the
@@ -11,6 +11,19 @@ own (`server/crota.py`). Raids are for a team; here one player does it alone.
 - **Ours**: how the Thralls are divided among the lanterns, that a lantern lights up at once, that he is put down there, and that the bridge is
   there when everybody is dead.
 - **Not done**: the Chalice of Light and what it does, the darkness that slows a player down, the plate and the bridge of the first hall, the door.
+
+## Ir Yut (200603)
+- The general plan is complete here: eleven of the enemies are her help in the last fight.
+- Not done: the runes that the Knights guard and that open the chains (`HiveCollectRune`, `HiveRuneChain`), the choir, her two phantoms.
+
+## Crota (200604)
+- **The order**: his guards in the hall, Crota, the Oversoul, then the inner arena, and Crota once more. The
+  general plan had him last, but in the hall. The chest is in the inner arena, and the level script has eight respawn points on the way there (six in
+  the harder form), so the end must be there.
+- **Ours**: that he goes at half of his health and comes back with it, and that the player is put into the inner arena.
+- **The way inside is not done.** Of the eight points at least three have no ground ((-87,203,249), (-77,207,324) and (-84,206,340), measured in the
+  game): what one walks on there, or what carries one across, is not there yet. So the player is put at the last one, beside the arena.
+- Not done: his shield and the swords that break it (`InteractWeaponEntity`), the chalice, the portals, the bridges of the inner arena.
 
 ## What the client knows of it (Client/Addons/RaidHive)
 - `HiveLamp`: `CHARGING` (8192) is dark, `CHARGE_END` (12288) is lit, `CHARGE_WARNING` (16384) is about to go out, with an effect and a sound.
