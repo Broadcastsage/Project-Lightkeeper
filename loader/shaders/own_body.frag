@@ -4,7 +4,7 @@
 layout(location=0) in vec2 uv;
 layout(location=1) in vec3 i_normal;
 layout(location=2) in vec3 i_eye;
-layout(location=3) flat in uint picture;  // the number; +256: it glows; +512: it is cut out by its alpha
+layout(location=3) flat in uint picture;  // the number; +256: it glows; +512: it is cut out by its alpha; +4096: light over the rest; +8192: the glass
 layout(location=4) flat in int first;     // of this actor's rows
 layout(location=0) out vec4 around;
 layout(location=1) out vec4 material;
@@ -17,6 +17,7 @@ layout(location=7) flat in vec4 lamp_eye;
 layout(set=0, binding=0, std430) readonly buffer Actors { vec4 rows[]; };
 layout(set=0, binding=1, std430) readonly buffer Pictures { uint texel[]; };
 const int SIDE = 1024, LEVELS = 11, WHOLE = 1398101;  // the texels of all levels of one
+const float BRIGHT = 1.5;  // of the bracers, by eye
 const int LIGHT = 212;  // the constants of the game's own material: ambient, camera, eye, exposure, two lights from the eye, ...
 vec4 smooth_(int start, int side, vec2 u) {
     vec2 c = fract(u) * float(side) - .5, f = fract(c);
@@ -26,9 +27,14 @@ vec4 smooth_(int start, int side, vec2 u) {
     return mix(mix(p, q, f.x), mix(r, s, f.x), f.y);
 }
 int level_start(int l) { int at = 0; for (int i = 0; i < l; i++) at += (SIDE >> i) * (SIDE >> i); return at; }
-vec4 look(int which, float level) {
+vec4 look(int which, float level, vec2 uv) {
     int l = int(level), m = min(l + 1, LEVELS - 1);
     return mix(smooth_(which * WHOLE + level_start(l), SIDE >> l, uv), smooth_(which * WHOLE + level_start(m), SIDE >> m, uv), fract(level));
+}
+vec4 look(int which, float level) { return look(which, level, uv); }
+float level_of(vec2 u) {
+    vec2 du = dFdx(u), dv = dFdy(u);
+    return clamp(.5 * log2(max(max(dot(du, du), dot(dv, dv)) * float(SIDE * SIDE), 1e-9)) - .5, 0., float(LEVELS - 1));
 }
 // The crystal of the character screen and its light on him: from the CN Character Lab by criersjs7030-ux (AGPL-3.0, NOTICE.md),
 // profiles/h113/presentation/crystal.frag.glsl
@@ -130,11 +136,48 @@ vec3 studio(vec3 c, vec3 N, vec3 V, bool feather, bool coat, float edge) {
     if (coat) fabric = fabric * vec3(.55, .72, 1.25) + base * vec3(.18, .26, .62) * (.35 + key + .5 * kick);
     return mix(portrait, fabric, cloth);
 }
+// The bracers: rings and signs of light around them, and glass with something moving in it. The numbers and the speeds are those of
+// their own materials (docs/osiris.md), only the orange of the glass is ours. This is laid over what is drawn already: alpha is how much of that goes.
+vec3 solar(vec3 c) {  // of the glass, which is grey there: here the orange of his element, hotter where it is brighter
+    float m = max(c.r, max(c.g, c.b));
+    return m * mix(vec3(1., .20, .012), vec3(1., .42, .07), smoothstep(.25, .8, m));
+}
+void over() {
+    int n = int(picture & 255u) * 2;
+    float away = 1. - abs(dot(normalize(i_eye), normalize(i_normal))), edge = away * away, clock = rows[first + 254].x;
+    vec3 light;
+    float cover = 0.;
+    if ((picture & 8192u) != 0u) {
+        vec2 bent = uv * vec2(2., 1.) - vec2(0., fract(.05 * clock));
+        vec2 at = uv - vec2(0., fract(.1 * clock));
+        vec4 tint = mix(vec4(.5691, .5578, .5908, .4375), vec4(.0284, .1702, .224, 0.), clamp(2.4997 - 2.4997 * (1. - edge), 0., 1.));
+        vec4 c = look(n, level_of(uv), at + look(n + 1, level_of(uv * vec2(2., 1.)), bent).xy);
+        c = vec4(c.rgb * c.rgb, c.a) * min(4. * tint, vec4(1.)) + max(tint - .25, vec4(0.));
+        light = solar(c.rgb) * 1.2;
+        cover = min(1., 1.2 * c.a);
+    } else {
+        vec3 tint = mix(vec3(.5691, .5578, .5908), vec3(.0764, .4581, .6027), edge), c = look(n, level_of(uv)).rgb;
+        c *= c;
+        light = c * (c + tint - 2. * c * tint) + c * tint;
+        cover = min(1., 1.6 * max(light.r, max(light.g, light.b)));  // or gold and silver in a strong light would make it white
+    }
+    material = o_normal = distance_ = vec4(0.);
+    if (rows[first + 7].w > 0.) {  // the character screen: every colour there is .1, and the light has the rest
+        around = vec4(light * 2.5 / .1, cover);
+        colour = vec4(0.);
+        return;
+    }
+    // Elsewhere the game multiplies the light with the colour, so that both have to give some
+    float most = max(light.r, max(light.g, light.b)), some = max(sqrt(min(most, 1.)), max(cover, .001));
+    around = vec4(vec3(BRIGHT * most / some), some);
+    colour = vec4(light / max(most, .0001) * some * .75, some);
+}
 void main() {
     if ((picture & 2048u) != 0u) { crystal(); return; }
+    if ((picture & 4096u) != 0u) { over(); return; }
     vec2 du = dFdx(uv), dv = dFdy(uv);
     vec3 dx = dFdx(-i_eye), dy = dFdy(-i_eye);
-    float level = clamp(.5 * log2(max(max(dot(du, du), dot(dv, dv)) * float(SIDE * SIDE), 1e-9)) - .5, 0., float(LEVELS - 1));
+    float level = level_of(uv);
     int n = int(picture & 255u) * 2;
     vec4 c = look(n, level), d = look(n + 1, level);
     if ((picture & 512u) != 0u && c.a < .4) discard;
