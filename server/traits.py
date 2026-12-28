@@ -234,6 +234,7 @@ class Traits:
 
     def struck(self, monster, base):
         """A hit with a weapon, after its damage. base: what the bullet does by itself."""
+        self.session.abilities.corruption.struck()
         if not self.usable:
             return
         self.stacks = max(0, self.stacks - 1)
@@ -244,6 +245,7 @@ class Traits:
 
     def landed(self, monster, skill, base):
         """A hit with an ability, after its damage. base: its number."""
+        self.session.abilities.corruption.landed(skill)
         if not self.usable:
             return
         seconds = MARKS.get(self.role, {}).get(skill)

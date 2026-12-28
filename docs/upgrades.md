@@ -105,6 +105,12 @@ versions and in no text (`204_t4_11`, a shorter recharge time for Jolder).
 | Wolf, trait 3 | more damage to elites that burn |
 | Helhest, talent 3 | more for his Weapon Mastery |
 
+**Corruption** (`server/corruption.py`) is the energy of Estela for her Illusions. The client keeps it in the slot of her passive skill (2184, FireType 90),
+and `Skill2212.CanUse` refuses the ability without that slot: she could never use it. A hit with a weapon gives 1.5, ten times a second at most, and each enemy
+that gets Misfortune 7. From 15, 40 and 100 on, an Illusion has level 1, 2 and 3, and takes that much; 10, 15 or 20 come back when it is gone. Trait 2 makes
+it faster during the Super, talent 6 gives some every second. Ours: that it begins full, that an Illusion leaves what is above its level, and that a fight is
+over 2.5 seconds after the last hit. Not there: what Accidents (Weapon Mastery) give.
+
 **Weapon Mastery** works for the six whose text is "so much of the shot besides", and only waits for something that the server knows: Gwynn (4 seconds after
 an ability, longer with step 4), Ning Fei (6 shots after an ability), Wolf (enemies that burn), Helhest (6 seconds after Salvo), Umeko (Shadow's Curse) and
 Siorra (Corrupt).

@@ -749,6 +749,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.perks.reset()
         self.feats.reset()
         self.abilities.osiris.reset()
+        self.abilities.corruption.reset()
         self.traits.reset()
         self.enemies.leave()
         self.strikes.leave()

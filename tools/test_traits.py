@@ -86,6 +86,72 @@ def more(name, s, want):
     check(name, shoot(s) / PLAIN, want, 1e-5)
 
 
+# ---- Corruption: what Estela needs for an Illusion ----
+def estela(amount, **more):
+    s = hero("h108", **more)
+    s.settled, s.guids[s.avatar_id] = True, 1
+    s.abilities.corruption.amount = amount
+    s.abilities.corruption.rested = clock[0]
+    return s, s.abilities.corruption
+
+
+def passes(s, seconds):
+    for _ in range(round(seconds * 10)):
+        clock[0] += 0.1
+        s.abilities.tick(clock[0])
+
+
+s, energy = estela(100.0)
+slot = s.abilities.known["Slot_slotData"][90]
+check("Estela has the slot that the client asks for", slot["skillID"], 2184)
+check("and it does not fill by itself", slot["rateData"]["base"]["rate"], 0)
+passes(s, 0.1)
+check("her passive skill is on", s.abilities.known["SkillLite_skillData"][2184]["cid"] > 0, 1)
+cast(s, 2184)
+check("which takes nothing", energy.amount, 100)
+for amount, cost, level in ((100, 100, 3), (60, 40, 2), (20, 15, 1)):
+    s, energy = estela(float(amount))
+    cast(s, 2212)
+    check(f"an Illusion with {amount}", energy.amount, amount - cost)
+    check("the client is told", s.abilities.known["Slot_slotData"][90]["curEnergy"], energy.amount)
+    passes(s, value("108_a1_06") + 0.2)
+    check(f"what comes back from level {level}", energy.amount, amount - cost + value(f"108_a1_2{level}"))
+s, energy = estela(10.0)
+cast(s, 2212)
+check("no Illusion with too little", energy.amount + len(energy.illusions), 10)
+for _ in range(15):
+    shoot(s)
+check("ten hits a second count", energy.amount, 10 + 10 * value("108_b1_01"))
+clock[0] += 1.1
+shoot(s)
+check("and more in the next", energy.amount, 10 + 11 * value("108_b1_01"))
+hit(s, 2029)
+check("Misfortune", energy.amount, 10 + 11 * value("108_b1_01") + value("108_a2_07"))
+s.abilities.hold(GUN)
+check("another weapon does not fill it", s.abilities.known["Slot_slotData"][90]["curEnergy"], energy.amount)
+s, energy = estela(100.0)
+for _ in range(4):
+    energy.amount = 20.0
+    cast(s, 2212)
+passes(s, 0.1)
+check("the fourth Illusion takes the place of the first", len(energy.illusions), 3)
+s, energy = estela(0.0, trait=(2,))
+cast(s, 2374)
+shoot(s)
+check("trait 2: faster during the Super", energy.amount, value("108_b1_01") * (1 + value("108_p2_02")))
+s, energy = estela(0.0, talent=(6,))
+s.combat.hurt = clock[0]
+passes(s, 1.1)
+check("talent 6 in a fight", energy.amount, value("108_t6_05"))
+passes(s, 3.0)
+check("talent 6 after it", energy.amount > 3 * value("108_t6_05"), 1)
+s, energy = estela(0.0)
+passes(s, 5.0)
+check("without the talent nothing comes back", energy.amount, 0)
+s = hero("h308")
+check("nobody else has it", 90 in s.abilities.known["Slot_slotData"], 0)
+
+
 # ---- Ascend: what sets it off, each level, and that it ends ----
 SETS = {"h103": (lambda s: s.traits.killed(M, None), 6), "h104": (lambda s: cast(s, 1815), 6), "h108": (lambda s: cast(s, 2212), 25),
         "h204": (lambda s: s.traits.hurt(), combat.HEALTH_AFTER), "h206": (lambda s: hit(s, 1632), 10), "h211": (lambda s: cast(s, 1387), 32),
