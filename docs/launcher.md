@@ -39,7 +39,10 @@ If its window was closed in the second time, the next try goes on there.
 
 To check exploration without starting the game, run `python -I tools/exploration_status.py` from the project root.
 The same report appears in `runtime/prepare/gamedata3.txt` after the second pass. It counts each referenced script
-once per destination. Missing source tables make the counts incomplete. The check only verifies file presence.
+once per destination, distinguishing missing files from invalid JSON or an invalid Entities section. A readable
+level can still lack markers. The report checks quest and photo keys against their expected entity types and
+lists scripts with mismatches. Matching markers do not guarantee that their prompts display correctly.
+Missing or unreadable source tables make the counts incomplete.
 
 Two things it cannot get, because the client loads them only when one opens their page: the decks of Shadowshaper Duels and the cards of
 Mutated Shield. For those, open the page in the game and run `tools\gamedata.py`, which says what is missing.

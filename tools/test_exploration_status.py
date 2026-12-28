@@ -17,9 +17,11 @@ class Coverage(unittest.TestCase):
             root = Path(folder)
             (root / "tables/Ets2Data").mkdir(parents=True)
             (root / "levels").mkdir()
-            (root / "levels/present.json").write_text("{}")
+            (root / "levels/present.json").write_text(json.dumps({"Entities": {
+                "photo": {"Type": "DestinationViewPoint"}, "quest": {"Type": "InteractExplorationEntity"}}}))
             for name in status.TABLES:
-                rows = {i: {"destID": dest, "etsName": script, "explorationID": entry}
+                key = "photo" if name.endswith("ViewPointData") else "quest"
+                rows = {i: {"destID": dest, "etsName": script, "explorationID": entry, "onlyKey": script + "_" + key if script else ""}
                         for i, (dest, script, entry) in enumerate([
                             (1002, "present", 1), (1002, "missing", 2), (1004, "missing", 3),
                             (1003, "unused", 0), (1003, " ", 4), (1003, None, 5)])}
@@ -29,6 +31,25 @@ class Coverage(unittest.TestCase):
             self.assertIn("Ceres: 0/1", output.getvalue())
             self.assertIn("Jiangshi: 1/2", output.getvalue())
             self.assertNotIn("Red Sea Rift", output.getvalue())
+
+    def test_bad_levels_and_marker_types(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "tables/Ets2Data").mkdir(parents=True)
+            (root / "levels").mkdir()
+            for script, content in {"broken": "{", "wrong": '{"Entities":{"spot":{"Type":"Monster"}}}',
+                                    "empty": '{"Entities":{}}', "bad": '{"Entities":[]}',
+                                    "ok": '{"Entities":{"spot":{"Type":"DestinationViewPoint"}}}'}.items():
+                (root / "levels" / (script + ".json")).write_text(content)
+            rows = {s: dict(etsName=s, onlyKey=s + "_spot", destID=1004, explorationID=1)
+                    for s in ("broken", "wrong", "empty", "bad", "ok", "gone")}
+            (root / "tables/Ets2Data/DestViewPointData.json").write_text(json.dumps(rows))
+            (root / "tables/Ets2Data/DestGamePlayData.json").write_text("[]")
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(status.report(root), ["bad", "broken", "empty", "gone", "wrong"])
+            self.assertIn("Ceres: 3/6 exploration scripts readable, 1 missing, 2 invalid", output.getvalue())
+            self.assertIn("photos: 1/6 markers matched", output.getvalue())
+            self.assertIn("unreadable Ets2Data/DestGamePlayData", output.getvalue())
 
     def test_missing_tables(self):
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as output:

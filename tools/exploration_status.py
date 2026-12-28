@@ -9,28 +9,76 @@ TABLES = ("Ets2Data/DestTreasureBoxData", "Ets2Data/DestViewPointData", "Ets2Dat
 PLACES = {1001: "Haven", 1002: "Jiangshi", 1003: "Red Sea Rift", 1004: "Ceres"}
 
 
+MARKERS = {"Ets2Data/DestViewPointData": ("photos", "DestinationViewPoint"),
+           "Ets2Data/DestInteractExplorationData": ("quests", "InteractExplorationEntity")}
+
+
+def level(root, name):
+    """Keep only the entity types. Large level files need not stay in memory."""
+    try:
+        with (root / "levels" / (name + ".json")).open(encoding="utf-8") as source:
+            entities = json.load(source)["Entities"]
+        if not isinstance(entities, dict):
+            return "invalid"
+        return {key: row.get("Type") for key, row in entities.items() if isinstance(row, dict)}
+    except FileNotFoundError:
+        return "missing"
+    except (OSError, ValueError, KeyError, TypeError):
+        return "invalid"
+
+
 def report(runtime):
-    """Count each level once per destination. Return the missing names for the preparation hint."""
+    """Count distinct scripts per destination and check the marker keys used by the server."""
     root = Path(runtime)
     areas = collections.defaultdict(set)
-    missing = set()
+    markers = collections.defaultdict(list)
     for table in TABLES:
         path = root / "tables" / (table + ".json")
-        if not path.is_file():
+        try:
+            with path.open(encoding="utf-8") as source:
+                rows = json.load(source)
+            if not isinstance(rows, dict) or not all(isinstance(row, dict) for row in rows.values()):
+                raise ValueError
+        except FileNotFoundError:
             print(f"Exploration coverage incomplete: missing {table}")
             continue
-        with path.open(encoding="utf-8") as source:
-            rows = json.load(source)
+        except (OSError, ValueError):
+            print(f"Exploration coverage incomplete: unreadable {table}")
+            continue
         for row in rows.values():
             name = row.get("etsName")
-            if row.get("explorationID") and isinstance(name, str) and name.strip():
-                dest = row.get("destID")
-                areas[PLACES.get(dest, f"Destination {dest}")].add(name)
+            if not row.get("explorationID") or not isinstance(name, str) or not name.strip():
+                continue
+            dest = row.get("destID")
+            place = PLACES.get(dest, f"Destination {dest}")
+            areas[place].add(name)
+            if table in MARKERS:
+                label, kind = MARKERS[table]
+                raw = row.get("onlyKey")
+                key = raw.removeprefix(name + "_") if isinstance(raw, str) else None
+                markers[place].append((label, name, key, kind))
+
+    levels = {name: level(root, name) for name in set().union(*areas.values())}
+    incomplete = {name for name, data in levels.items() if isinstance(data, str)}
     for place, names in sorted(areas.items()):
-        lost = {name for name in names if not (root / "levels" / (name + ".json")).is_file()}
-        missing.update(lost)
-        print(f"{place}: {len(names) - len(lost)}/{len(names)} exploration scripts present, {len(lost)} missing")
-    return sorted(missing)
+        counts = collections.Counter(levels[name] for name in names if isinstance(levels[name], str))
+        print(f"{place}: {len(names) - sum(counts.values())}/{len(names)} exploration scripts readable, "
+              f"{counts['missing']} missing, {counts['invalid']} invalid")
+        total, found, mismatch = collections.Counter(), collections.Counter(), set()
+        for label, name, key, kind in markers[place]:
+            total[label] += 1
+            entities = levels[name]
+            if isinstance(entities, dict):
+                if entities.get(key) == kind:
+                    found[label] += 1
+                else:
+                    mismatch.add(name)
+        for label in sorted(total):
+            print(f"  {label}: {found[label]}/{total[label]} markers matched")
+        if mismatch:
+            print(f"  Missing or wrong marker types in: {', '.join(sorted(mismatch))}")
+            incomplete.update(mismatch)
+    return sorted(incomplete)
 
 
 if __name__ == "__main__":
