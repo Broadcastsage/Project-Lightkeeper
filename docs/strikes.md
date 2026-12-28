@@ -254,6 +254,11 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   From the client: who is there, the names of the groups ("0-1" to "0-7" first, then "1-1" and so on) and the respawn points. Ours: the order of
   the places, three waves in each, that he is put at the beginning of each, and that the Minotaur is only in the upper arena (in the game he goes
   from one to the other). Not done: the sparks that one gathers and brings to the candelabra, the nets, the way between the arenas.
+- **The raid with Njorun, the Ahamkara** (`200503`, harder `200506`) ends with him now (`server/ahamkara.py`). The general plan left him out, because the
+  game's list has him with "Test" at the end of his name. From the client: he and the chest are in the middle of the first hall, two rooms are high
+  above it, and there is a place "inside the ball" with six waves. Ours: that one meets him first and last, that he goes at half of his health and
+  comes back with it, and that the player is put in the hall again. Not done: the six places to capture in the hall, the balls that one carries,
+  the flight through the tunnel, and his long tentacles (`CompositeMonster`). Four tentacles of the list are missing.
 - To read a line nobody has recorded: set `Dialog_dialogData` to its *name* (`DialogData[key].id`, not the key) and the client shows it.
 - The strike 300902 is left out: its map was never published (`SpaceData.notPublished`), and the client has no page for it.
 - About 50 of these activities have no page in the client (`ActivityShowInfoData`). No menu leads to them. If the server starts one all the
