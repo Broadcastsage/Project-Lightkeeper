@@ -44,7 +44,8 @@ is shown: he was in no state at all.
 
 ## The skills of another player
 
-Seen in Jiangshi with two clients on 2026-12-27: the fire of Wolf, and a stance for as long as the skill lasts, but not yet his blow.
+Seen in Jiangshi with two clients on 2026-12-27: the punch of Wolf, his leap and slash with the sword and its fire, and his second ability. Not
+tried yet: his Super, and the skills of the other characters.
 The client says what its skills do with `SkillLite.HandleTotalSkillLiteEventFromRPC`
 ([[owner, command, data], …]), and has a method of the same name to show it of somebody else (`SkillLiteComponent`). The server passes on the events
 that the player himself owns. His skills (`SkillLite_skillData`) go to the others too: `UseSkill` takes its timeline from them.
