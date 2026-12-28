@@ -386,14 +386,14 @@ class Combat:
         board = {"superAbility": emanare.SUPERS, "activeSkill_1": emanare.SIGNATURE, "activeSkill_2": emanare.SIGNATURE}.get(place)
         stronger = 1 + self.bonuses[emanare.ABILITIES] + self.bonuses[board] + self.session.emanare.skills(place, element)
         return ((1 + self.skill / SKILL) * self.force(element, artifacts.ABILITIES, kind) * stronger * self.session.enchant.factor(place)
-                * self.session.feats.skill() * self.session.talents.stronger(place))
+                * self.session.feats.skill(place) * self.session.talents.stronger(place))
 
     def toughness(self, enemy):
         """How much of a hit gets through to him: his defence (the constants are the game's, the formula is ours) and his artifacts."""
         away = math.dist(self.session.position, enemy.pos)
         less = self.bonuses[artifacts.FAR] if away > FAR else self.bonuses[artifacts.CLOSE] if away < NEAR else 0.0
         return ((1 - self.defence / (self.defence + DEFENCE_LEVEL * self.level + DEFENCE)) * (1 - self.bonuses[artifacts.TOUGH]) * (1 - less)
-                * self.session.emanare.guard(enemy, away) * self.session.feats.guard * self.session.traits.guard)
+                * self.session.emanare.guard(enemy, away) * self.session.feats.through(away) * self.session.traits.guard)
 
     def recover(self, role):
         """Every character has his own pace."""
@@ -563,7 +563,7 @@ class Combat:
         self.session.set_props(self.session.avatar_id, life)
 
     def heal(self, amount):
-        amount *= 1 + self.bonuses[artifacts.HEALING] + self.session.emanare.healing + self.session.traits.healing
+        amount *= 1 + self.bonuses[artifacts.HEALING] + self.session.emanare.healing + self.session.traits.healing + self.session.feats.healing_received
         if amount and not self.dead and time.monotonic() > self.session.prey.sick and self.life["hp"] < self.full["hp"]:
             self.session.strikes.counts[HEALED] += min(amount, self.full["hp"] - self.life["hp"])
             self.show(hp=min(self.full["hp"], self.life["hp"] + amount))
@@ -583,6 +583,8 @@ class Combat:
             harder = (self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy)
                       * self.session.leviathan.harder * self.session.mutated.rage(enemy))
         self.hurt, damage = now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * self.session.research.guard * harder
+        if enemy:
+            damage *= self.session.feats.cushion(damage * HEALTH_RATE / max(1.0, self.full["hp"]))
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.session.strikes.counts[TAKEN] += caught + min(self.life["hp"], left * HEALTH_RATE)
@@ -600,7 +602,7 @@ class Combat:
             # back to the last checkpoint of the mission, or to where no enemy saw him
             self.die(enemy and (enemy, skill), self.session.back or (self.session.enemies.safe, self.session.yaw))
         elif enemy:
-            self.session.feats.hurt()
+            self.session.feats.hurt(math.dist(self.session.position, enemy.pos))
             self.session.traits.hurt()
 
     def strength(self, mine, explosion, prefab_id, hit, share=1.0, closed=()):
