@@ -105,6 +105,9 @@ TARGETS = {
     (20902, 17): ("XuanweiQuest01", "^破坏目标3", None),
     (210404, 24): ("MaruQuest02", "^外部罐子", None),
     (630002, 3): ("Camp_Liegu_1", "^可破坏物", None),
+    # "crack the data matrix": three things to hit. The live game wants the laser prism of the minotaur for it (their effectSkillList)
+    **{(202450 + number, 2): (f"RSR_Human_Vex{number}", "^可破坏物", None) for number in range(2, 8)},
+    **{(202500 + number, 2): (f"RSR_BB3_Vex{number}", "^可破坏物", None) for number in range(1, 4)},
 }
 
 

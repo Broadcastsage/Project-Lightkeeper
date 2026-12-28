@@ -87,10 +87,11 @@ together by us. So is that a wave comes when the one before it is dead, and that
 also wants something destroyed or carried (10201, 201003, 210304), only the fight is there.
 The name of a group often says who is in it: `军团3N 辅助1E` are three normal Legionaries and an elite Psion. The groups of
 `TaskKillMonster` use that, too. If the name has no number, the number is ours.
-21 steps also want something destroyed (`fights.TARGETS`): Xuanwei's three stabilizers, Jaren's control hubs, the runes and the spine of
+30 steps also want something destroyed (`fights.TARGETS`): Xuanwei's three stabilizers, Jaren's control hubs, the runes and the spine of
 the Ahamkara in 20810, Efrideet's three walls of Vex lenses. These are `Destructible` in the level script, at the place of the step. One hit
 is enough, with any weapon: that is ours (20902 has bombs for it, 20801 wants an ability). In 10232 some are called right and others
-wrong; that a wrong one brings all of them back is a guess.
+wrong; that a wrong one brings all of them back is a guess. The nine "crack the data matrix" of 202452 to 202457 and 202501 to 202503 have
+three each, and want the laser prism that their minotaur leaves (`effectSkillList`); here any weapon does it.
 The client's scripts leave out what a `Destructible` looks like, and without a `charid` it reports an error and shows nothing. `fights.LOOKS` has
 the models that `BaseModel` names after the thing ("JarenQuest - steam valve of the Cabal", "Maru, canister of ether", the overload
 stabilizer, the spine of the Ahamkara). The runes and lenses are effects. For 10201, 10232, 20106 and 20801 no model has a fitting name:
