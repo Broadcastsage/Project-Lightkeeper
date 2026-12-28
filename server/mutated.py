@@ -24,10 +24,14 @@ AEGIS, HEAL, RAMPAGE = "msAegis01", "msHeal01", "msOverload01"  # GameplayModifi
 WEAPON, ABILITY = 1, 2  # TargetListenData.condition.damageType
 
 
+def layers(gameplay):
+    return combat.table("MutatedShieldGameplayData").get(str(gameplay), {}).get("mutatedShieldParams") or []
+
+
 def params(gameplay):
     """The shield of an activity: {"shieldType", "shieldValue", "perkID"}"""
-    rows = combat.table("MutatedShieldGameplayData").get(str(gameplay), {}).get("mutatedShieldParams") or [{}]
-    return rows[0] if strikes.rules(gameplay).get("enableMutatedShield") else {}
+    rows = layers(gameplay)
+    return rows[0] if rows and strikes.rules(gameplay).get("enableMutatedShield") else {}
 
 
 def card(item):
@@ -60,6 +64,7 @@ class Mutated:
     def __init__(self, session):
         self.session = session
         self.on, self.hits = {}, {}  # enemy -> [what is left of the shield, all of it]; when it was hit last
+        self.second = {}  # enemy -> current tag after the first shield breaks
         self.kept = set()  # enemies that nothing hurts for a moment (msAegis01)
         self.count, self.ready, self.since, self.next, self.turn = 0, False, 0.0, 0.0, 0
         self.told = False  # whether the task is on the screen
@@ -141,11 +146,15 @@ class Mutated:
             strikes.skills(self.session, {"skillID": card(self.item)["skillID"], "ReplaceSkills": []}, False)
         self.tell(None)
         self.on.clear()
+        self.second.clear()
+        self.hits.clear()
         self.kept.clear()
         self.count, self.ready = 0, False
 
     def remove(self, eid):
         self.on.pop(eid, None)
+        self.second.pop(eid, None)
+        self.hits.pop(eid, None)
         self.kept.discard(eid)
 
     def won(self):
@@ -174,14 +183,31 @@ class Mutated:
         """Whether nothing but a Light ability hurts this enemy."""
         return eid in self.on and self.on[eid][0] > 0
 
+    def next_shield(self, eid):
+        """Only an explicit second layer. Perks and loot belong to the owner throughout."""
+        if eid in self.second or not self.here:
+            return False
+        rows = layers(self.session.strikes.gameplay)
+        if len(rows) < 2 or not isinstance(rows[1], dict):
+            return False
+        kind, full = rows[1].get("shieldType"), rows[1].get("shieldValue")
+        if type(kind) is not int or kind not in range(1, 7) or type(full) not in (int, float) or not 0 < full < math.inf:
+            return False
+        self.second[eid] = kind
+        self.on[eid] = [full, full]
+        self.session.set_props(eid, {"mutatedShieldType": kind, "shield": full, "maxshield": full})
+        return True
+
     def strike(self, eid, skill):
         """A Light ability has hit an enemy."""
         now = time.monotonic()
         if not self.holds(eid) or now < self.hits.get(eid, 0.0) + AGAIN:
             return
         self.hits[eid] = now
-        here, shield = self.here, self.on[eid]
-        shield[0] = max(0.0, shield[0] - card(self.item).get("value", 0) * ALONE * (1.0 if fits(skill, here.get("shieldType")) else WRONG))
+        kind, shield = self.second.get(eid, self.here.get("shieldType")), self.on[eid]
+        shield[0] = max(0.0, shield[0] - card(self.item).get("value", 0) * ALONE * (1.0 if fits(skill, kind) else WRONG))
+        if not shield[0] and self.next_shield(eid):
+            return
         self.session.set_props(eid, {"shield": shield[0]})
         self.session.log(f"mutated shield: {shield[0]:.0f} of {shield[1]:.0f} left")
 

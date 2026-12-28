@@ -17,7 +17,7 @@ class LightCard(unittest.TestCase):
         self.session.strikes.gameplay = 2
         self.game = mutated.Mutated(self.session)
         self.enemy = Mock(prefab_id="common")
-        tables = {
+        self.tables = tables = {
             "MutatedShieldGameplayData": {"2": {"mutatedShieldParams": [{"shieldType": 1}]}},
             "MutatedShieldSkillItemData": {"1": {"targetID": 3, "skillID": 4}},
             "TargetListenData": {"3": {"targetValue": 2, "condition": {"damageType": mutated.WEAPON}}},
@@ -29,6 +29,38 @@ class LightCard(unittest.TestCase):
         strikes.skills = Mock()
         self.game.begin()
         self.path = ["Task_taskUIControlNodes", "lightcard"]
+
+    def test_second_shield(self):
+        rows = self.tables["MutatedShieldGameplayData"]["2"]["mutatedShieldParams"]
+        rows.append({"shieldType": 2, "shieldValue": 600})
+        self.tables["MutatedShieldSkillItemData"]["1"]["value"] = 100
+        self.tables["SkillLite/SkillInfo"] = {"4": {"mutatedShieldTag": 1}, "5": {"mutatedShieldTag": 2}}
+        for eid in (7, 8):
+            self.game.add(eid, {"shield": 100, "mutatedShieldType": 1})
+        with patch.object(mutated.time, "monotonic", side_effect=[10, 10, 11, 12, 13, 13]):
+            self.game.strike(7, 4)
+            self.session.set_props.assert_called_with(7, {"mutatedShieldType": 2, "shield": 600, "maxshield": 600})
+            self.game.strike(7, 4)
+            self.assertEqual(self.game.on, {7: [600, 600], 8: [100, 100]})
+            self.game.strike(7, 4)
+            self.assertEqual(self.game.on[7][0], 570)
+            self.game.strike(7, 5)
+            self.assertEqual(self.game.on[7][0], 270)
+            self.game.strike(7, 5)
+            self.assertFalse(self.game.holds(7))
+            self.game.remove(7)
+            self.assertNotIn(7, self.game.second)
+            self.assertNotIn(7, self.game.hits)
+            self.game.strike(8, 4)
+            self.assertTrue(self.game.holds(8))
+        self.game.leave()
+        self.assertFalse(self.game.second or self.game.hits)
+
+    def test_no_explicit_second_shield(self):
+        rows = self.tables["MutatedShieldGameplayData"]["2"]["mutatedShieldParams"]
+        for row in (None, {}, {"shieldPool": [1]}, {"shieldType": 2, "shieldValue": -1}):
+            rows[1:] = [row]
+            self.assertFalse(self.game.next_shield(7))
 
     def test_kills(self):
         args = self.session.set_attr.call_args.args
