@@ -251,6 +251,7 @@ its skill: 116 on 2026-12-28. The server does those where name, notes and text a
 | 1675 | a hit that would cost more than a fifth of his health hurts less |
 | 1965 | after a precise shot, hits from up to 15 m away hurt less |
 | 1520, 1595 | above half of his health hits hurt less, but healing gives less; healing gives more |
+| 1959 | while he is healed over time, healing gives more: a stack every 2 seconds, up to 5. OURS: a new one makes the others last as long |
 | 1621, 1663 | he is healed every second while standing; for a while after a hit from up to 15 m away, again after 15 seconds |
 
 Of 1562 the text says that he does *less damage while moving*, the note of the number says "less damage taken", and we go by the note. We have not seen which is right.
@@ -263,7 +264,7 @@ Tested with simulated fights and the tables of client 1.0.55905540 (Season 7), n
 **Not there yet:** the other skills: those with Overshields, summoned things, Movement abilities, status effects, and those for allies. Their texts are clear, but the server does not know what they need. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute. What they need:
 the player's own summons (1676, 1679, 1680, 1686, 1690, 1691, 1692, 2263; the server has none), effects on the player (1625, 1628), Blind and Confined
 (1936, 1962), effects for other players (1585, 1606, 1957, 1960), how many a shot of a spread weapon has hit, and its radius (1684, 1685), and what
-an ability has just given him (1687, 1934, 1959, 2419).
+an ability has just given him (1687, 1934, 2419).
 
 ## Weapons
 

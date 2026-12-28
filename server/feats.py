@@ -83,6 +83,7 @@ class Feats:
         self.rested = NEVER  # when 1621 has healed last
         self.ailing, self.nursed = {}, NEVER  # enemy -> until when it burns, is weak or slow because of him; when 1623 has healed last
         self.mended = NEVER  # when 1596 has
+        self.nourished = NEVER  # when 1959 has given its last stack
         self.wards, self.warded = 0, NEVER  # stacks of 2264, and when it has given the last one
         self.raging, self.rages = NEVER, NEVER  # until when 1631 costs him health, and when it does so next
         self.covered = False  # whether an Overshield was there when he was hit last
@@ -202,9 +203,14 @@ class Feats:
             self.stacks[skill] = [*self.stacks[skill], time.monotonic() + seconds][-most:]
 
     @property
+    def lasting(self):
+        """Whether he is being healed over time."""
+        return bool(self.healing or self.session.traits.array or self.session.traits.song)
+
+    @property
     def healing_received(self):
         """How much more or less every healing gives him."""
-        more = self.number(1595, "ratio_1")
+        more = self.number(1595, "ratio_1") + self.many(1959) * self.number(1959, "ratio")
         if 1520 in self.levels and self.life() > self.number(1520, "ratio_2"):
             more -= self.number(1520, "ratio_3")
         return more
@@ -241,7 +247,7 @@ class Feats:
         if 1602 in self.levels:  # the note of its number: the share of the shield that becomes damage. OURS: measured by his health
             fight = self.session.combat
             more += min(self.number(1602, "ratio_2"), self.number(1602, "ratio_1") * fight.life.get("shield", 0.0) / max(1.0, fight.full.get("hp", 1.0)))
-        more += self.timed((1569, 2265)) + (self.number(1570, "ratio") if self.healing or self.session.traits.array or self.session.traits.song else 0.0)
+        more += self.timed((1569, 2265)) + (self.number(1570, "ratio") if self.lasting else 0.0)
         more += self.many(1610) * self.number(1610, "ratio") + self.timed((1605,))
         if self.session.traits.holds("barrier"):
             more += self.number(2266, "ratio")
@@ -531,6 +537,11 @@ class Feats:
                 enemy in self.session.places and math.dist(self.session.places[enemy], position) <= AILING for enemy in self.ailing):
             self.nursed = now
             self.heal(self.number(1623, "ratio"))
+        if 1959 in self.levels and self.lasting and now - self.nourished >= self.number(1959, "duration_1"):
+            self.nourished = now
+            self.stack(1959, self.number(1959, "duration_2"))
+            # one every 2 seconds for 6 seconds, up to 5: that only works if a new one makes the others last as long
+            self.stacks[1959] = [now + self.number(1959, "duration_2")] * len(self.stacks[1959])
         if 1596 in self.levels and self.session.overshield.now and now - self.mended >= STEP:
             self.mended = now
             self.heal(self.number(1596, "ratio_1"))

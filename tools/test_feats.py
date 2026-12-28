@@ -915,6 +915,17 @@ check('1623 too far away', share_of(s, lambda: beat(s, 1)), 0)
 s.places[M] = [1.0, 0.0, 0.0]
 beat(s, 2)
 check('1623 when the fire is out', share_of(s, lambda: beat(s, 3)), 0)
+s = wear(1959)
+beat(s, 4)
+check('1959: not without healing', s.feats.healing_received, 0)
+s.feats.healing = [[clock[0], clock[0] + 100, 0.0, 1959, 1.0]]
+beat(s, 1)
+check('1959: the first stack', s.feats.healing_received, n(1959, 'ratio'))
+beat(s, 30)
+check('1959: no more than its most', s.feats.healing_received, n(1959, 'buffLayer') * n(1959, 'ratio'))
+s.feats.healing = []
+beat(s, n(1959, 'duration_2') + 1)
+check('1959: it ends', s.feats.healing_received, 0)
 s = wear(2265)
 base = s.feats.skill()
 arm(s)
