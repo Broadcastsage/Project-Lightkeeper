@@ -75,6 +75,7 @@ on the way waits until the player has arrived (`Quests.loading`).
 | `TaskDeliverItems` | 12 | he has brought the items to somebody |
 | `TaskItemNum` | 9 | the client reports that he has so many of an item |
 | `TaskGuideComplete` | 8 | the client reports that its lesson is over |
+| `TaskGroup` | 3 | `groupNum` of the steps in `childNodeList` are done; the client shows those that are not in `invisibleNodes`. Only the one of 10165 works: three runs of Morgran's Prey, of which one is enough ([prey.md](prey.md)). That any run counts, also a harder one, is ours |
 | `TaskFinishNode` | | the end |
 
 The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskEntityAttrCheck`, `TaskRadarMonitor`, `TaskMonitorHp` ...) wait for

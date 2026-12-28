@@ -301,7 +301,17 @@ class Mission(Step):
             self.later(PAUSE, functools.partial(self.quests.pass_mission, self.quest, self.param))
 
 
-KINDS = {"TaskInteract": Use, "TaskDeliverItems": Deliver, "TaskKillMonster": Fight, "TaskPlayTimelineMovie": Film, "TaskPlayVideo": Film,
+class Group(Step):
+    """Several steps at a time, of which the player does one (TaskGroup, groupNum 1). Quests.missions knows the missions in it. A group
+    with none that the server has goes on like a step that nothing more is known about."""
+    background = True
+
+    def begin(self):
+        if not any(self.quests.playable(node["Param"]) for node in self.quests.children(self.quest)):
+            super().begin()
+
+
+KINDS = {"TaskGroup": Group, "TaskInteract": Use, "TaskDeliverItems": Deliver, "TaskKillMonster": Fight, "TaskPlayTimelineMovie": Film, "TaskPlayVideo": Film,
          "TaskCommunication": Call, "TaskOccupy": Hold, "TaskTargetListen": Listen, "TaskGuideComplete": Guide,
          "TaskGamePlaySuccess": Mission}
 OTHERS = "TaskTalk", "TaskTeleport", "TaskNewbie", "TaskFinishNode", "TaskTargetPos", "TaskItemNum"  # Quests does them, or the client

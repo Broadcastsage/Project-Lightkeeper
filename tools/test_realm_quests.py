@@ -1,9 +1,10 @@
-"""Quests that want a run in the Realm of the Nine (server/quests.py, server/nine.py): python -I tools/test_realm_quests.py [TABLES]
+"""Quests that want a run in the Realm of the Nine or of Morgran's Prey (server/quests.py): python -I tools/test_realm_quests.py [TABLES]
 It needs runtime/levels, too."""
 import os
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
+import prey  # noqa: E402
 import quests  # noqa: E402
 import steps  # noqa: E402
 
@@ -59,4 +60,37 @@ session.dungeon = session.nine.room
 session.nine.arrive()
 check("won in the hall", len(session.done), 1)
 check("where the next step waits for him", session.nine.room, 500203)
+
+# 10165 has a group of three runs of Morgran's Prey, and one of them is enough
+RUN, HARDER = 3000201, 3000102
+if not prey.dungeon(RUN):
+    sys.exit("No level scripts of Morgran's Prey in runtime/levels: tools/gamedata.py makes them.")
+nodes = quests.script(10165)["NodeData"]
+key = next(key for key, node in nodes.items() if node["Type"] == "TaskGroup")
+
+
+def group():
+    session = waits(10165)
+    session.quests.active()["10165"] = {"node": key, "done": []}
+    return session
+
+
+session = group()
+check("three runs", sum(quest == 10165 for quest, _ in session.quests.missions()), 3)
+work = steps.KINDS["TaskGroup"](session.quests, 10165, key, nodes[key])
+work.later = lambda *args: session.done.append("passed over")
+work.begin()
+check("the group is not passed over", len(session.done), 0)
+for run, want in ((RUN, 1), (HARDER, bool(prey.dungeon(HARDER))), (ORDER, 0)):
+    session = group()
+    session.quests.won_strike(run)
+    check(f"10165 after {run}", len(session.done), want)
+session = group()  # the next step must not end with the same run
+session.quests.finish = lambda quest, node: (session.done.append(quest), session.quests.active()["10165"].update(node=nodes[key]["Output"]["__out__"][0]))
+session.quests.won_strike(RUN)
+check("one run is one step", len(session.done), 1)
+session = group()
+session.quests.active()["10164"] = {"node": step(10164), "done": []}
+session.quests.won_strike(RUN)
+check("and the quest of the Nine does not count it", session.done == [10165], True)
 simfight.done()
