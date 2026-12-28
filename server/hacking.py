@@ -11,13 +11,17 @@ import strikes
 
 LIGHT = "Light"
 INTERACT = 99  # InteractData: "Interact"
-# (quest, idx of the step) -> (level script, name of the thing to use, [(kind, puzzle, how many parts)]). By the places, and by the look of the
-# puzzle: 6 is the one with the "saladin" look. That the last terminal of 10168 wants two puzzles is because two things are at its place
+# (quest, idx of the step) -> (level script, name of the thing to use, [(kind, puzzle, its parts)]). By the places, and by the look of the
+# puzzle: 6 is the one with the "saladin" look. That the last terminal of 10168 wants two puzzles is because two things are at its place.
+# 20801 has three terminals, one after the other, and 7 is the one with three parts that no other place claims: that each has one part is a guess
 HACKS = {
-    (10168, 25): ("PQDataCenter", "小游戏prefab-大关1", [(LIGHT, 1, 2)]),
-    (10168, 26): ("PQDataCenter", "小游戏prefab-大关2", [(LIGHT, 2, 2)]),
-    (10168, 22): ("PQDataCenter", "小游戏prefab-大关3", [(LIGHT, 3, 2), (LIGHT, 4, 1)]),
-    (10192, 13): ("NPQ_06_02", "小游戏交互物", [(LIGHT, 6, 3)]),
+    (10168, 25): ("PQDataCenter", "小游戏prefab-大关1", [(LIGHT, 1, (1, 2))]),
+    (10168, 26): ("PQDataCenter", "小游戏prefab-大关2", [(LIGHT, 2, (1, 2))]),
+    (10168, 22): ("PQDataCenter", "小游戏prefab-大关3", [(LIGHT, 3, (1, 2)), (LIGHT, 4, (1,))]),
+    (10192, 13): ("NPQ_06_02", "小游戏交互物", [(LIGHT, 6, (1, 2, 3))]),
+    (20801, 11): ("Ikora_Quest01_OldCity", "解密交互1", [(LIGHT, 7, (1,))]),
+    (20801, 18): ("Ikora_Quest01_OldCity", "解密交互2", [(LIGHT, 7, (2,))]),
+    (20801, 30): ("Ikora_Quest01_OldCity", "解谜交互3", [(LIGHT, 7, (3,))]),
 }
 NOTHING = {"type": "", "step": 0, "subStep": 0}
 
@@ -27,7 +31,7 @@ class Hack(steps.Step):
 
     def begin(self):
         script, name, puzzles = HACKS[self.quest, self.param["idx"]]
-        self.parts = [(kind, number, part) for kind, number, many in puzzles for part in range(1, many + 1)]
+        self.parts = [(kind, number, part) for kind, number, parts in puzzles for part in parts]
         self.solved = 0  # he goes on where he has stopped; ours
         key, thing = next(((key, thing) for key, thing in steps.level(script).items() if fights.name(thing) == name), (None, None))
         if not thing:  # no level script (runtime/levels)

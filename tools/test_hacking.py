@@ -71,6 +71,12 @@ class HackTests(unittest.TestCase):
         step.used(b"terminal")
         self.assertEqual(self.shown(), ("Light", 3, 2, "terminal"))
 
+    def test_every_part_only_once(self):
+        """The three terminals of 20801 share one puzzle; no part belongs to two terminals."""
+        parts = [(kind, puzzle, part) for _, _, puzzles in hacking.HACKS.values() for kind, puzzle, own in puzzles for part in own]
+        self.assertEqual(len(parts), len(set(parts)))
+        self.assertEqual([hacking.HACKS[20801, idx][2] for idx in (11, 18, 30)], [[("Light", 7, (part,))] for part in (1, 2, 3)])
+
     def test_without_the_level_script(self):
         self.begin({})
         self.assertEqual((self.made, len(self.timers)), ([], 1))  # it goes on by itself
