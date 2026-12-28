@@ -27,6 +27,7 @@ STRONGER = {1559: (AIRBORNE, "ratio"), 1562: (STANDING, "ratio_1"), 1567: (MOVIN
 GUNS = {1564: (AIRBORNE, "ratio_2")}  # only those of weapons. That he reloads faster is the client's part
 SKILLS = {1565: (MOVING, "ratio")}  # only those of abilities
 WEAKER = {1562: (STANDING, "ratio_2"), 1615: (STANDING, "ratio"), 1617: (AIRBORNE, "ratio"), 1677: (MOVING, "ratio")}  # hits that he takes
+MOVEMENT = 1554, 1561, 1566, 2410  # they hold for a while after a movement ability
 GAINED = {1550: None, 1963: 2.0, 2408: None}  # what an Overshield brings when he gets one, and for how long; None: its number "duration"
 RAGE, RAGES, RAGE_NEEDS = 2.0, 3, 0.3  # 1631: seconds between two losses, the most stacks, and the health that he must have (its text)
 PRECISE_NEAR = 20.0  # metres (the text of 1966)
@@ -90,7 +91,7 @@ class Feats:
         self.healing = [one for one in self.healing if one[3] in self.levels]
         if 1604 not in self.levels:
             self.armor = 0
-        if not self.levels.keys() & {1576, 1583}:
+        if not self.levels.keys() & {1566, 1576, 1583}:
             self.boost = 0.0
 
     def number(self, skill, name):
@@ -173,7 +174,7 @@ class Feats:
         more = self.total(STRONGER) + self.timed(CAST_ALL)
         if self.bare:
             more += self.number(1601, "ratio_1")
-        more += self.timed((1550,)) + self.many(1631) * self.number(1631, "ratio_2") + self.many(1553) * self.number(1553, "ratio")
+        more += self.timed((1550, 1561, 2410)) + self.many(1631) * self.number(1631, "ratio_2") + self.many(1553) * self.number(1553, "ratio")
         if over := self.session.overshield.now:  # 1552: how it grows is ours, with the share that the Overshield is
             more += self.number(1547, "ratio_2")
             more += min(self.number(1552, "ratio_2"), self.number(1552, "ratio_1") * over / max(1.0, sum(self.session.combat.full.values())))
@@ -246,7 +247,7 @@ class Feats:
             less += sum(self.number(skill, name) for skill, name in BROKEN.items())
         if away <= CLOSE:
             less += self.number(1622, "triggerCount") + self.timed((1965,))  # that is its name in the table
-        less += self.timed((1963, 2408)) + (self.number(1547, "ratio_1") if self.session.overshield.now else 0.0)
+        less += self.timed((1554, 1963, 2408)) + (self.number(1547, "ratio_1") if self.session.overshield.now else 0.0)
         less += self.many(1634) * self.number(1634, "ratio")
         if 1520 in self.levels and self.life() > self.number(1520, "ratio_2"):
             less += self.number(1520, "ratio_1")
@@ -256,9 +257,17 @@ class Feats:
     def heal(self, share):
         self.session.combat.heal(share * self.session.combat.full["hp"])
 
-    def cast(self, place):
-        """He uses an ability. place: Abilities.place."""
+    def cast(self, place, moves=False):
+        """He uses an ability. place: Abilities.place. moves: whether it is a movement ability."""
         now = time.monotonic()
+        after = self.timed((1566,)) if place in SIGNATURE else 0.0  # what a movement ability has left for this one
+        if after:
+            self.until[1566] = NEVER
+        if moves:
+            for skill in MOVEMENT:
+                if skill in self.levels and (skill != 2410 or self.state == AIRBORNE):
+                    self.until[skill] = now + self.number(skill, "duration")
+            self.heal(self.number(1619, "ratio"))
         for skill, (places, last) in CAST.items():
             if skill in self.levels and place in places and (skill != 1563 or self.state == STANDING):
                 self.until[skill] = now + (last or self.number(skill, "duration"))
@@ -268,7 +277,7 @@ class Feats:
             self.heal(self.number(1571, "ratio"))
         if place in SIGNATURE:  # what the last one has left for this one, and this one for the next
             chain = self.timed((1576,))
-            self.boost, self.chained = chain + self.timed((1583,)), chain > 0
+            self.boost, self.chained = chain + after + self.timed((1583,)), chain > 0
             if 1583 in self.levels:
                 self.until[1583] = now + self.number(1583, "duration")
             if 1576 in self.levels:

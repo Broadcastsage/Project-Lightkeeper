@@ -199,6 +199,7 @@ its skill: 116 on 2026-12-28. The server does those where name, notes and text a
 | 1547, 1550, 1552, 1553, 1942 | more damage with an Overshield, after getting one, the bigger it is, for each hit taken with it, and of abilities |
 | 1547, 1963, 2408 | hits hurt less with an Overshield, after getting one, and after getting one in the air |
 | 1596, 1942, 2409 | health comes back with an Overshield; it can be bigger |
+| 1554, 1561, 1566, 1619, 2410 | after a movement ability: hits hurt less; more damage; a stronger next signature ability; health; more damage if it was in the air. Which ones are: tag 8 in `SkillInfo.funcTagsList`. The client's name for the tag is not known, but all 13 skills with it move the character |
 | 1530, 1631, 1966 | some shield when it breaks; health for damage after an ability; health for precision hits from within 20 m |
 | 1540, 1575, 1584 | after a signature ability or the Super: more weapon damage; more damage; 1584 only after the Super |
 | 1563 | more weapon damage after a signature ability that he has used while standing |
