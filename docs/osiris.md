@@ -47,6 +47,7 @@ if it is precise.
 | 2203 | fire button in the Super | spells 1178 (hits what is straight ahead) and 1177 (hits all around); 1179 never hit |
 | 2204 | first ability in the Super | a dash |
 | 2207 | second ability in the Super | a dive, spell 1250; hits all around where he lands |
+| 2208 | second ability in the Super, while he stands on the ground | back up into the air |
 | 824 Reckoning | Weapon Mastery | a choice gives 3 stacks (state 2748, at most 10); each shot that hits uses one for more damage |
 | 902 Forbidden Words | first trait | 10% less damage for 2 s after a gesture (state 2707) |
 | 904 Master's Wisdom | second trait | a gesture makes precise shots 2% stronger for 10 s, up to 10 times (state 2706) |
@@ -58,6 +59,20 @@ the last skill it was given, so an open choice is closed before the Super gets i
 The rules come from the [CN Character Lab](https://github.com/criersjs7030-ux/Lightkeeper-CN-Character-Lab) by criersjs7030-ux (AGPL-3.0,
 `integrations/osiris/v12`, `90dc08f`), written anew for this server. There he takes the place of Tan-2 in the Chinese client; here he is a character of
 his own. Left out: its overlay, tips and practice range, and how it works out by itself whom the phoenix reaches: our client says so.
+
+### He stays in the air in his Super
+
+He rose, sank slowly, stood on the ground after 26 of the 30 seconds and could not get up again (height in the log of the server: -0.005 m
+times the square of the seconds). The Super puts him in the state `SkillFloat` (`SkillEvent5184`) without gravity, but
+`GravityKeyMotion.SetGravity` makes -0.01 of 0, so that the client still finds out about the ground, and that adds up frame by frame. Three
+things were missing:
+
+- `hotfix.osiris_hover` takes the speed that has added up away again, only for the player, only in form 100 and only while the gravity is that
+  -0.01: the dive and the dash have motions of their own.
+- After a dive he stood on the ground for good. The client has the move for it, 2208 ("back to hovering"), but its table puts it on the jump
+  button, and that makes the dash in the Super. `osiris_fight.hover` puts it on the button of the dive while he stands on the ground.
+- State 3125 ("113 Super", the first in the `AddLogicEffectList` of form 100). Its end makes `SkillEvent5229` leave `SkillFloat`. Without it he
+  went on hovering after the Super, with his gun in his hand; nobody saw that as long as he had sunk to the ground before.
 
 ## What is a guess
 

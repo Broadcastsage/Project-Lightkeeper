@@ -25,12 +25,16 @@ SKILLS = BURN, SEAL, *CHOICES
 SLOTS = 50, 51, 52, 53, 54, 55  # their FireTypes
 PASSIVE, MASTERY = 813, 824  # his Solar energy, and Weapon Mastery
 PASSIVE_SLOT, MASTERY_SLOT = 90, 95
+SUPER, DIVE, RISE = 171, 2207, 2208  # his Super, and two of its moves: down to the ground, and back up from there
+DIVE_BUTTON, SUPER_SLOTS = 9, (57, 58)  # where the dive is; the FireTypes of those two
+STANDS = 0.4  # seconds on the ground until that button brings him up again
 WORDS, WISDOM, ECHO = 1, 2, 3  # his traits (902, 904 and 912): which one
 WINGS, PATHS, FORESEEN, WARD, DAWN, REBIRTH = range(1, 7)  # his talents (osiris.TALENTS)
 # Effects (spells) of the client
 PHOENIX, FLARE, STRIKE, AROUND = 982, 1018, 512, 1035
 # States (SkillLite/BuffInfo): what the client shows for them
 MENDING, WISE, WORDED, WEAK, RECKONING, FIELDED = 2703, 2706, 2707, 2711, 2748, 2824
+HOVERS = 3125  # "113 Super", without a picture: when it goes, the client ends his hovering
 CMD_EFFECT, CMD_AIM, CMD_SKILL, CMD_STOP, CMD_OVER = 2, 4, 5, 10, 11  # SkillLiteEventCMD
 KEY_OWNER, KEY_PARENT, KEY_SPELL, KEY_LIST, KEY_AIM, KEY_PART, KEY_POS, KEY_CASTER, KEY_PHASE = 2, 3, 11, 16, 21, 26, 27, 50, 57
 KEY_ID = 1
@@ -87,6 +91,7 @@ class Fight:
         self.strikes, self.aim, self.strikes_at = 0, None, 0.0
         self.called, self.too, self.shots = 0.0, {}, {}
         self.bullet = None
+        self.low, self.flew = None, 0.0  # in his Super: whether he stands on the ground, and when he last did not
         self.path = None, 0.0  # the gesture of his last choice, and until when the other one gives energy back
 
     def reset(self):
@@ -148,6 +153,30 @@ class Fight:
                 known[skill]["button"] = button
                 self.set("SkillLite_skillData", skill, "button", value=button)
         self.tell(*SLOTS)
+
+    def hover(self, now):
+        """In his Super he stays in the air (hotfix.osiris_hover) until he dives. The button of the dive then has the move that brings him
+        up again. The client's table has that one on the jump button, which makes the dash instead: he could not fly any more.
+        The server has to say when the Super is over, with the state that the client's table gives him for it. Without that he goes on
+        hovering afterwards."""
+        skills = self.session.abilities
+        if not skills.form or skills.form["skillID"] != SUPER:
+            if self.low is not None:
+                self.low = None
+                self.unbuff(self.session.avatar_id, HOVERS)
+            return
+        if self.low is None:
+            self.buff(self.session.avatar_id, HOVERS, -1)
+        if self.low is None or not self.session.landed:
+            self.flew = now
+        low = now - self.flew > STANDS
+        if low == self.low:
+            return
+        self.low = low
+        off, on = (DIVE, RISE) if low else (RISE, DIVE)
+        for skill, button in ((off, 0), (on, DIVE_BUTTON)):  # first off the button, then the other on it
+            self.set("SkillLite_skillData", skill, "button", value=button)
+        self.tell(*SUPER_SLOTS)
 
     def tell(self, *slots):
         if self.there:
@@ -454,6 +483,7 @@ class Fight:
                     cid = self.session.abilities.known["SkillLite_skillData"][skill]["cid"] = self.number()
                     self.set("SkillLite_skillData", skill, "cid", value=cid)
             self.tell(PASSIVE_SLOT, MASTERY_SLOT)
+        self.hover(now)
         if now >= self.back:
             self.back = now + 1.0
             if self.energy < FULL:
