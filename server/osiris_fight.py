@@ -27,10 +27,9 @@ SLOTS = 50, 51, 52, 53, 54, 55  # their FireTypes
 PASSIVE, MASTERY = 813, 824  # his Solar energy, and Weapon Mastery
 PASSIVE_SLOT, MASTERY_SLOT = 90, 95
 SUPER, SWORD, DASH, DIVE, RISE = 171, 2203, 2204, 2207, 2208  # his Super and its moves: the sword, a dash, down to the ground, and back up from there
-# The second Super, Eye of Horus: he rises with his gun in his hand. The client has no skill for it, but it has the move that brings him up, which
-# also works without the sword: when Burn: Reflection was his last attack, that one is on the button of the Super
-SUPER_BUTTON, SUPER_SLOT, RISE_SLOT, DASH_SLOT = 12, 3, 58, 56
-EXTRA = RISE, DASH  # what he has besides SKILLS, so that they can come onto a button
+# The second Super, Eye of Horus: he rises with his gun in his hand. The client has no skill for it, but 171 itself already brings him up (its
+# event 5229). So the button stays the same, and when Burn: Reflection was his last attack he does not get the form that has the sword. (Another skill on that button is not drawn: only one of FireType 3 is.)
+SUPER_SLOT, DASH_SLOT = 3, 56
 DIVE_BUTTON, SUPER_SLOTS = 9, (57, 58)  # where the dive is; the FireTypes of those two
 STANDS = 0.4  # seconds on the ground until that button brings him up again
 WORDS, WISDOM, ECHO = 1, 2, 3  # his traits (902, 904 and 912): which one
@@ -39,11 +38,10 @@ WINGS, PATHS, FORESEEN, WARD, DAWN, REBIRTH = range(1, 7)  # his talents (osiris
 PHOENIX, FLARE, STRIKE, AROUND = 982, 1018, 512, 1035
 # States (SkillLite/BuffInfo): what the client shows for them
 MENDING, WISE, WORDED, WEAK, RECKONING, FIELDED = 2703, 2706, 2707, 2711, 2748, 2824
-SIGNAL = SEAL  # what is on the button of the Super while he is in it, for the echo: a gesture that does nothing else then
 HOVERS = 3125  # "113 Super", without a picture: when it goes, the client ends his hovering
-CMD_EFFECT, CMD_AIM, CMD_SKILL, CMD_STOP, CMD_OVER = 2, 4, 5, 10, 11  # SkillLiteEventCMD
+CMD_START, CMD_EFFECT, CMD_AIM, CMD_SKILL, CMD_STOP, CMD_OVER = 1, 2, 4, 5, 10, 11  # SkillLiteEventCMD
 KEY_OWNER, KEY_PARENT, KEY_SPELL, KEY_LIST, KEY_AIM, KEY_PART, KEY_POS, KEY_CASTER, KEY_PHASE = 2, 3, 11, 16, 21, 26, 27, 50, 57
-KEY_ID, KEY_FROM, KEY_WAY = 1, 106, 107
+KEY_ID, KEY_SKILL, KEY_FROM, KEY_WAY, KEY_FIRST = 1, 10, 106, 107, 202
 DONE = 3  # KEY_PHASE: the gesture has come to where it counts
 WEAK_PART = "Buff2711"  # what a shot at the weak point says it has hit
 
@@ -64,7 +62,7 @@ DAWN_MORE, DAWN_MOST = 0.05, 0.4  # how much longer each enemy makes the Super, 
 REBORN, REBORN_AGAIN, REBORN_SAFE = 0.3, 120.0, 1.5  # with how much of his health he rises again, how often, and how long nothing hurts him then
 ASCENDED = 6.0  # seconds that Ascend holds after a choice
 RECKONS, RECKONS_MOST = 3, 10  # Weapon Mastery: a choice gives so many more hits to his next shots
-MASTERED = 0.0, 250.0, 325.0, 400.0, 450.0, 500.0  # Phoenix Pursuit: what one of them costs an enemy at the first level, with so many steps of it
+MASTERED = 0.0, 100.0, 125.0, 150.0, 175.0, 200.0  # Phoenix Pursuit: what one of them costs an enemy at the first level, with so many steps of it
 GROWS, GROWN = 0.1, 10  # each second from its first hit makes the phoenix stronger, so often at most. V40: 0.15 and 16
 LONGER, LONGER_LINEAR = 0.5, 1.5  # seconds more for the phoenix with a precise shot, and with one of a linear fusion rifle
 OVERLOAD, OVERLOADS = 3, 0.5  # every third hit on the weak point: this share of what the last three shots did. V40: 0.8
@@ -72,12 +70,19 @@ SINGS = 3  # so many hits of the phoenix are in each blow of the sword while it 
 EYE_OFFERED, EYE = 8.0, 10.0  # seconds: until when Burn: Reflection makes the Super the second one, and how long that one lasts
 EYE_GUARD, EYE_RECKONS = 0.7, 1  # how much of a hit gets through to him then; stacks of Reckoning in a second (V40: all of it, and 2)
 RING, RING_HIGH, RING_LASTS, RING_SLOW, RING_MORE = 4.0, 2.0, 5, 0.7, 1.1  # Fire Ring: metres, seconds, how fast one is in it, and how much harder shots are
+# The client goes into the form with the sword by itself when he uses 171. So it is told to leave it, so many seconds later; when it is not in it,
+# it does nothing (SuperAbility.ExitTransform)
+FORM, NO_SWORD = 100, (0.0, 0.3)
+# That also ends his hovering, so the client then hears that he uses the move that brings him up again (RISE): its phases, and when they are
+LIFTS = (0.4, (1, 2)), (0.95, (DONE, 5))
 FLARE_FAR, FLARE_FAST = 70.0, 80.0  # how far Burn: Reflection flies, and how fast (its spell, 1018)
-ECHO_LASTS, ECHOED = 4.0, 0.5  # his echo repeats the attacks of so many seconds, with this share of what they did
+# His echo repeats the attacks of the last seconds of a Super, with this share of what they did. V40 has it at a second press on the button of the
+# Super, but in the sword that button ends the Super, in the client itself. So here it comes with the end: whoever wants it sooner presses there
+ECHO_LASTS, ECHOED = 4.0, 0.5
 # Pictures of the client in the world
 RING_LOOKS, BURST_LOOKS, ECHO_LOOKS = "e113a1_circle_preview", "e113a1_boom2", "e113p_mirage"
 # What they do at the first level. They grow like the numbers of the other characters
-NUMBERS = {FIRE: 65.0, WEAKEN: 1125.0, "point": 250.0, MEND: 35.0, "second": 20.0, "precise": 25.0, FIELD: 55.0, "ward": 25.0}
+NUMBERS = {FIRE: 65.0, WEAKEN: 400.0, "point": 150.0, MEND: 35.0, "second": 20.0, "precise": 25.0, FIELD: 55.0, "ward": 25.0}
 CURVE = "@104_a1_02"
 # Skills of artifacts for what one calls, as the phoenix is: always, after an ability, and against whom he has just hit himself
 CALLED, CALLED_CAST, CALLED_TOO, TOO_LASTS = 1690, 1691, 1692, 3.0
@@ -111,11 +116,13 @@ class Fight:
         self.bullet = None
         self.low, self.flew = None, 0.0  # in his Super: whether he stands on the ground, and when he last did not
         self.eye, self.eye_until, self.risen, self.reckons = 0.0, 0.0, None, 0.0  # until when it is offered and lasts; from which height; the next stack
+        self.unarm = []  # when the client hears that he has no sword, or the phases of the move that lifts him
+        self.lift = None  # the number of that
         self.rung = None  # Fire Ring: None before it, then the number of the cast, then True
         self.flares = {}  # what Burn: Reflection has sent out in it -> (where it lands, when)
         self.ring = None  # [the middle, the next hurt, how many are left]
         self.breaks = {}  # enemy -> what the last shots at his weak point did
-        self.log, self.echo, self.echoes = [], [], None  # what he did in this Super: (when, enemy, how much). What is repeated. None: not yet used
+        self.log, self.echo = [], []  # what he did in this Super: (when, enemy, how much). What the echo is still to repeat
         self.ticked = None
         self.path = None, 0.0  # the gesture of his last choice, and until when the other one gives energy back
 
@@ -126,6 +133,7 @@ class Fight:
             self.unbuff(who, buff)
         self.mode = 0
         self.eye = self.eye_until = 0.0
+        self.give_dash(self.session.abilities.known, False)
         self.arrange()
         self.clear()
         self.meter()
@@ -154,6 +162,8 @@ class Fight:
         for skill, button in self.shown().items():
             if skill in known:
                 known[skill]["button"] = button
+        if self.eye_until:
+            self.give_dash(made, True)
         if WEAKEN in known:
             known[WEAKEN]["enable"] = not (self.eye_until and self.rung)
         for skill, slot, energy in ((PASSIVE, PASSIVE_SLOT, self.energy), (MASTERY, MASTERY_SLOT, self.reckoning * 10.0)):
@@ -170,16 +180,11 @@ class Fight:
 
     def shown(self):
         """What is on which button. In the first Super the client's own moves are on the two of the abilities (Abilities.enter)."""
-        in_super = self.in_super
         if self.eye_until:
             buttons = {DASH: BUTTONS[0], WEAKEN: BUTTONS[1]}
         else:
-            buttons = dict(zip(NEXT[self.mode], BUTTONS)) if not in_super else {}
-        if in_super:
-            buttons[SIGNAL if self.can_echo else SUPER] = SUPER_BUTTON
-        else:
-            buttons[RISE if self.eye else SUPER] = SUPER_BUTTON
-        return {skill: buttons.get(skill, 0) for skill in (*SKILLS, SUPER, *EXTRA)}
+            buttons = dict(zip(NEXT[self.mode], BUTTONS)) if not self.in_super else {}
+        return {skill: buttons.get(skill, 0) for skill in (*SKILLS, DASH)}
 
     def arrange(self):
         """Tells the client what is on the buttons now, if that is something else than before."""
@@ -192,7 +197,7 @@ class Fight:
         if changed:
             for slot in SLOTS:
                 self.show(slot, self.worth(slot))
-            self.tell(*SLOTS, SUPER_SLOT, RISE_SLOT, DASH_SLOT)
+            self.tell(*SLOTS, DASH_SLOT)
 
     def offer(self, mode):
         """What is on the two buttons from here on."""
@@ -209,10 +214,6 @@ class Fight:
     def in_super(self):
         return bool(self.eye_until or self.session.abilities.form)
 
-    @property
-    def can_echo(self):
-        return self.echoes is None and self.talent(REBIRTH)
-
     def full(self):
         """Whether the Super is ready. The client counts its energy by itself: from what we have told it."""
         slot = self.session.abilities.known.get("Slot_slotData", {}).get(SUPER_SLOT)
@@ -226,38 +227,50 @@ class Fight:
         self.session.log("osiris: Eye of Horus")
         self.mode, self.eye, self.eye_until, self.rung = 0, 0.0, now + EYE, None
         self.risen = self.session.position[1] if self.session.position else None
-        self.reckons = now + 1.0
+        self.lift = None
+        self.reckons, self.unarm = now + 1.0, [(now + seconds, None) for seconds in NO_SWORD] + [(now + seconds, phases) for seconds, phases in LIFTS]
         self.begin()
         self.buff(self.session.avatar_id, HOVERS, EYE)  # its end lets go of him, in the client
         self.arrange()
+        self.give_dash(self.session.abilities.known, True)  # after what was on that button is off it: a button shows the last one it was given
+        self.tell(DASH_SLOT)
+
+    def give_dash(self, known, on):
+        """The dash is his only in the second Super (the first has its own): the client puts it on the button of its table (10) if it hears 0."""
+        import prologue
+        mine = prologue.skills((DASH,), buttons={DASH: BUTTONS[0]})
+        for name, key in ("SkillLite_skillData", DASH), ("Slot_slotData", DASH_SLOT):
+            if on:
+                known[name][key] = mine[name][key]
+            elif known.get(name, {}).pop(key, None) is None:
+                continue
+            if known is self.session.abilities.known:
+                self.set(name, key, value=mine[name][key] if on else None)
 
     def begin(self):
         """One of the two Supers begins: what the echo can repeat is new."""
-        self.log, self.echoes = [], None
+        self.log = []
 
     def come_down(self):
         self.eye_until = 0.0
         self.unbuff(self.session.avatar_id, HOVERS)
+        self.give_dash(self.session.abilities.known, False)
         known = self.session.abilities.known.get("SkillLite_skillData", {})
         if WEAKEN in known and not known[WEAKEN]["enable"]:
             known[WEAKEN]["enable"] = True
             self.set("SkillLite_skillData", WEAKEN, "enable", value=True)
         self.arrange()
+        self.repeat()
 
     def press(self, skill, number):
         """He uses something that is only there in a Super, or begins the second one. Whether it was such a thing."""
         now, skills = time.monotonic(), self.session.abilities
         if not self.on:
             return False
-        if skill == RISE and not skills.form:
-            if self.eye and not self.eye_until:
-                skills.skills[number] = skill
-                skills.spend(SUPER)
-                self.rise_with_gun(now)
-            return True
-        if skill == SIGNAL and self.in_super:
-            if self.can_echo:
-                self.repeat(now)
+        if skill == SUPER and self.eye and not self.in_super:
+            skills.skills[number] = skill
+            skills.spend(SUPER)
+            self.rise_with_gun(now)
             return True
         if self.eye_until and skill in (*SKILLS, DASH):
             skills.skills[number] = skill
@@ -269,17 +282,17 @@ class Fight:
     def did(self, eid, amount):
         """An attack in a Super has hit: the echo can repeat it."""
         now = time.monotonic()
-        if amount > 0 and self.can_echo and (self.eye_until or self.session.abilities.form and not self.session.abilities.leaving):
+        if amount > 0 and self.talent(REBIRTH) and (self.eye_until or self.session.abilities.form and not self.session.abilities.leaving):
             self.log = [one for one in self.log if one[0] >= now - ECHO_LASTS] + [(now, eid, amount)]
 
-    def repeat(self, now):
-        """The echo: each of his last attacks once more, as long after it as the echo lasts."""
+    def repeat(self):
+        """The Super is over. The echo: each of his last attacks once more, as long after it as the echo lasts."""
+        now = time.monotonic()
         self.echo = [(when + ECHO_LASTS, eid, amount * ECHOED) for when, eid, amount in self.log if when >= now - ECHO_LASTS]
-        if self.echo:  # without any attack it is not used up
-            self.echoes, self.log = now + ECHO_LASTS, []
+        self.log = []
+        if self.echo:
             self.session.log(f"osiris: echo of {len(self.echo)} attacks")
             self.picture(ECHO_LOOKS, self.session.position, ECHO_LASTS, 1.0)
-            self.arrange()
 
     def echo_strikes(self, now):
         due, self.echo = [one for one in self.echo if one[0] <= now], [one for one in self.echo if one[0] > now]
@@ -290,9 +303,9 @@ class Fight:
                 self.picture(BURST_LOOKS, self.session.places[eid], 0.5, 0.7)
                 self.session.damage(eid, {KEY_POS: self.breast(eid)}, amount, how=SUPER)
 
-    def nearest(self, place, far, *but):
+    def nearest(self, place, far):
         near = [(math.dist(there, place), eid) for eid, there in self.session.places.items()
-                if eid not in but and math.dist(there, place) <= far and self.alive(eid)] if place else []
+                if math.dist(there, place) <= far and self.alive(eid)] if place else []
         return min(near)[1] if near else None
 
     def breast(self, eid):
@@ -783,18 +796,24 @@ class Fight:
                 del known[key]
 
     def supers(self, now):
-        """The clocks of the two Supers. While he is in one, that of the phoenix (first) or of the weak points (second) stands still."""
+        """The clocks of the second Super. While he is in it, that of the weak points stands still."""
         passed, self.ticked = now - self.ticked if self.ticked is not None else 0.0, now
-        if self.session.abilities.form:
-            for bird in self.birds.values():
-                if bird["end"] is not None:
-                    bird["until"], bird["end"] = bird["until"] + passed, bird["end"] + passed
         if self.eye and now >= self.eye:
             self.eye = 0.0
             self.arrange()
         if self.eye_until:
             for point in self.points.values():
                 point[0] += passed
+            while self.unarm and now >= self.unarm[0][0]:
+                _, phases = self.unarm.pop(0)
+                if not phases:
+                    self.session.entity_call("SuperAbility.ExitTransformServer", FORM, eid=self.session.avatar_id)
+                    continue
+                if self.lift is None:
+                    self.lift = self.number()
+                    self.event(CMD_START, {KEY_ID: self.lift, KEY_SKILL: RISE, KEY_FIRST: True})
+                for phase in phases:
+                    self.event(CMD_SKILL, {KEY_ID: self.lift, KEY_PHASE: phase})
             if now >= self.reckons:
                 self.reckons += 1.0
                 if self.mastered:

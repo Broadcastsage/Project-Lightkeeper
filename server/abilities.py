@@ -104,7 +104,7 @@ def of(role):
     if role == corruption.ROLE and info(corruption.PASSIVE):
         buttons[corruption.PASSIVE] = 0
     if role == osiris.ROLE and info(osiris_fight.PASSIVE):
-        buttons.update({skill: 0 for skill in (osiris_fight.PASSIVE, osiris_fight.MASTERY, *osiris_fight.EXTRA)})
+        buttons.update({skill: 0 for skill in (osiris_fight.PASSIVE, osiris_fight.MASTERY)})
     return buttons or {prologue.MELEE_SKILL: info(prologue.MELEE_SKILL).get("buttonEnum", 0)}
 
 
@@ -383,9 +383,9 @@ class Abilities:
             self.session.entity_call("SuperAbility.ExitTransformServer", old["TransformID"], eid=self.session.avatar_id)
             self.session.set_props(self.session.avatar_id, {"SuperAbility_preExiting": False, "SuperAbility_transformID": 0})
             for skill in old["ReplaceSkills"]:
-                kind = info(skill)["FireType"]  # Osiris has two of them all the time
-                self.set("SkillLite_skillData", skill, value=self.known.get("SkillLite_skillData", {}).get(skill))
-                self.set("Slot_slotData", kind, value=self.known.get("Slot_slotData", {}).get(kind))
+                self.set("SkillLite_skillData", skill, value=None)
+                self.set("Slot_slotData", info(skill)["FireType"], value=None)
             self.set("Slot_slotData", SUPER_ENERGY, value=None)
             if self.session.characters.role == osiris.ROLE:
                 self.osiris.arrange()
+                self.osiris.repeat()

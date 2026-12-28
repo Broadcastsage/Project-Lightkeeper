@@ -240,35 +240,38 @@ class OsirisTests(unittest.TestCase):
     def rise(self, eid=None, **more):
         self.s.position = [0.0, 0.0, 0.0]
         self.weak(eid or self.foe(**more))
-        self.use(fight.RISE)
+        self.use(fight.SUPER)
 
     def test_which_super(self):
-        """That on the button follows his last attack, only while the Super is ready, and not for long"""
-        def on():
-            return [skill for skill in (fight.SUPER, fight.RISE) if self.button(skill)]
+        """It follows his last attack, only while the Super is ready, and not for long"""
         eid = self.foe()
-        self.assertEqual(on(), [fight.SUPER])
+        self.assertFalse(self.f.eye)
         self.weak(eid)
-        self.assertEqual(on(), [fight.RISE])
+        self.assertTrue(self.f.eye)
         self.wait(8.1)
-        self.assertEqual(on(), [fight.SUPER])
+        self.assertFalse(self.f.eye)
         self.weak(eid)
         self.use(fight.BURN)
         self.use(fight.FIRE)
-        self.assertEqual(on(), [fight.SUPER])
+        self.assertFalse(self.f.eye)
         self.wait(20)
         self.s.abilities.charge(abilities.info(fight.SUPER), 10)
         self.weak(eid)
-        self.assertEqual(on(), [fight.SUPER])
-        self.use(fight.RISE)
+        self.assertFalse(self.f.eye)
+        self.use(fight.SUPER)
         self.assertFalse(self.f.eye_until)
+        self.assertTrue(self.s.abilities.form)
 
     def test_eye(self):
         self.rise()
         me = self.s.avatar_id
         self.assertTrue(self.f.eye_until and (me, fight.HOVERS) in self.f.buffs)
-        self.assertEqual(([self.button(skill) for skill in (fight.DASH, fight.WEAKEN, fight.SUPER)], self.f.guard), ([10, 9, 12], fight.EYE_GUARD))
+        self.assertEqual(([self.button(skill) for skill in (fight.DASH, fight.WEAKEN, fight.SUPER)], self.f.guard, self.s.abilities.form), ([10, 9, 12], fight.EYE_GUARD, None))
         self.assertFalse(self.f.full())
+        self.wait(1)
+        told = [one[1][0] for one in self.s.told if one[0] == "SkillLite.HandleTotalSkillLiteEventFromRPC"][-5:]
+        self.assertEqual([(command, data.get(10), data.get(57)) for _, command, data in told],
+                         [(START, fight.RISE, None), *((SKILL, None, phase) for phase in (1, 2, 3, 5))])
         self.s.abilities.hold("aw13b02")  # with another weapon he stays in it
         self.assertEqual([self.button(skill) for skill in (fight.DASH, fight.WEAKEN, fight.BURN)], [10, 9, 0])
         energy = self.f.energy
@@ -276,7 +279,7 @@ class OsirisTests(unittest.TestCase):
         self.assertEqual(self.f.energy, energy)
         self.wait(10.1)
         self.assertFalse(self.f.eye_until or (me, fight.HOVERS) in self.f.buffs)
-        self.assertEqual((self.on_buttons(), self.button(fight.DASH), self.button(fight.SUPER)), ((fight.BURN, fight.SEAL), 0, 12))
+        self.assertEqual((self.on_buttons(), fight.DASH in self.s.abilities.known["SkillLite_skillData"], self.button(fight.SUPER)), ((fight.BURN, fight.SEAL), False, 12))
 
     def test_eye_breaks_everywhere(self):
         """In it the weak point waits, a shot anywhere hits it, and it takes more than six"""
@@ -325,56 +328,52 @@ class OsirisTests(unittest.TestCase):
         self.assertEqual((self.f.pace(b"x"), self.f.gun(False, b"x")), (1, 1))
 
     def test_sword_sings(self):
-        """The phoenix waits during the sword, and is in its blows"""
+        """While the phoenix flies it is in the blows of the sword"""
         eid, bird = self.foe(), self.phoenix()
         self.hits(bird, eid)
         self.send(START, _1=500, _10=fight.SUPER)
-        self.wait(9)
-        self.s.cost.clear()
-        self.send(START, _1=501, _10=fight.SWORD)
-        self.hits(self.effect(501, 1178), eid)
-        self.assertEqual([how for _, _, how in self.s.cost], [fight.SWORD, fight.FIRE])
-        self.assertIsNotNone(self.f.bird)
+        for seconds, expected in (3, [fight.SWORD, fight.FIRE]), (3, [fight.SWORD]):
+            self.wait(seconds)
+            self.s.cost.clear()
+            self.send(START, _1=501, _10=fight.SWORD)
+            self.hits(self.effect(501, 1178), eid)
+            self.assertEqual([how for _, _, how in self.s.cost], expected)
 
     def test_echo(self):
-        eid = self.foe()
-        self.with_talents(fight.REBIRTH)
-        eid = self.foe()
-        self.rise(eid)
-        self.assertEqual((self.button(fight.SIGNAL), self.button(fight.SUPER)), (fight.SUPER_BUTTON, 0))
-        self.use(fight.SIGNAL)  # nothing to repeat: it is not used up
-        self.assertEqual(self.button(fight.SIGNAL), fight.SUPER_BUTTON)
-        self.wait(1)
-        self.shoot(eid)
-        did = sum(amount for *_, amount in self.f.log)
-        self.wait(1)
-        self.s.cost.clear()
-        self.use(fight.SIGNAL)
-        self.assertEqual((self.button(fight.SIGNAL), self.button(fight.SUPER), self.cost(fight.SUPER)), (0, fight.SUPER_BUTTON, []))
-        self.wait(4.1)
-        self.assertAlmostEqual(sum(self.cost(fight.SUPER)), did / 2)
-        self.use(fight.SIGNAL)
-        self.wait(4.1)
-        self.assertAlmostEqual(sum(self.cost(fight.SUPER)), did / 2)  # once in each Super
+        """After a Super his last attacks come once more, each four seconds after it was"""
+        for talents, share in (((), 0), ((fight.REBIRTH,), 0.5)):
+            self.with_talents(*talents)
+            eid = self.foe()
+            self.rise(eid)
+            self.wait(2)
+            self.shoot(eid)  # too early for it
+            self.wait(6)
+            self.s.cost.clear()
+            self.shoot(eid)
+            did = sum(amount for _, amount, how in self.s.cost)
+            self.wait(2.2)
+            self.assertEqual((self.f.eye_until, self.cost(fight.SUPER)), (0, []))
+            self.wait(2)
+            self.assertAlmostEqual(sum(self.cost(fight.SUPER)), did * share)
 
     def test_echo_of_the_sword(self):
         self.with_talents(fight.REBIRTH)
-        eid = self.foe()
+        eid, other = self.foe(), self.foe("B")
         self.send(START, _1=500, _10=fight.SUPER)
-        self.assertEqual(self.button(fight.SIGNAL), fight.SUPER_BUTTON)
         self.send(START, _1=501, _10=fight.SWORD)
         self.hits(self.effect(501, 1178), eid)
-        self.use(fight.SIGNAL)
-        self.wait(4.1)
+        self.wait(1)
+        self.s.monsters[eid] = 0  # whom he had hit is dead: another one gets it
+        self.s.abilities.leave()  # the button that ends it
+        self.wait(3.2)
         self.assertAlmostEqual(self.cost(fight.SUPER)[0], self.cost(fight.SWORD)[0] / 2)
-        self.wait(60)
-        self.assertEqual((self.button(fight.SIGNAL), self.button(fight.SUPER)), (9, fight.SUPER_BUTTON))
+        self.assertEqual(self.s.cost[-1][0], other)
 
     def test_nothing_of_it_for_others(self):
         self.rise()
         self.s.characters.role = "h104"
         self.s.abilities.become("h104", GUN)
-        self.assertFalse(self.f.eye_until or self.f.buffs or self.f.press(fight.RISE, 1))
+        self.assertFalse(self.f.eye_until or self.f.buffs or self.f.press(fight.SUPER, 1))
 
     def test_health(self):
         combat = self.s.combat
