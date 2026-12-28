@@ -303,6 +303,9 @@ the void to three altars. At each he defeats those who come, and then holds the 
   the carrying of the Strikes). The form is `SkillLiteTransformData` 10024, whose name and model are those of the core. Ours: that the core lies
   where the fight was, and that it is there again if he dies. The barriers themselves (`EffectDoor`) are not shown: which side of them the
   machine is on has to be seen first.
+- The two warheads of 201003 want two keys each: the step counts to 2 (`cmpValue` of the variable "stored balls"), and the level script has four of the
+  same cores and a machine at each warhead (`batteries.KEYS`). Ours: that a key lies where the group of its centurion was, and that all of them lie there
+  when the fight is won.
 - In 630013 the player loads Glimmersteel (`server/holds.py`): he stays at an `OccupyPointPVE` of the level script. The second one is done in two
   steps, with the boss between them (the variable is called "the capture brings the boss"). Ours: 12 s for a whole one, half of it before the
   boss, and that what he has stays when he leaves. The carts that take it away do not drive yet.

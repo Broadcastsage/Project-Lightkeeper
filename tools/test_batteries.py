@@ -81,5 +81,59 @@ class CarryTests(unittest.TestCase):
         self.assertEqual((self.made, len(self.timers)), ([], 1))  # as before: it goes on by itself
 
 
+class KeysTests(CarryTests):  # with the same made-up session
+    """Two cores for one machine."""
+    def keys(self, idx, monsters=()):
+        script, cores, machine = batteries.KEYS[201003, idx]
+        named = [*((name, "InteractWeaponEntity") for name in cores), *((name, "BatchSpawn") for name in cores.values()), (machine, "InteractSubmitorEntity")]
+        steps.level = lambda name: {who: thing(kind, who, float(number)) for number, (who, kind) in enumerate(named)} if name == script else {}
+        node = {"Type": "TaskEtsVarCheck", "Param": {"idx": idx}}
+        self.assertIs(steps.work(201003, node), batteries.Keys)
+        step = batteries.Keys(self.step.quests, 201003, "step", node)
+        step.later = lambda seconds, what: self.timers.append(what)
+        return step, [name.encode() for name in cores], machine.encode()
+
+    def test_two_keys(self):
+        step, (one, two), machine = self.keys(5)
+        step.begin()
+        self.assertEqual([place for _, _, place in self.made], [[4.0, 0.0, 0.0], [2.0, 0.0, 0.0], [3.0, 0.0, 0.0]])  # the cores: where the groups are
+        for core in (one, two):
+            self.timers.pop()()
+            self.assertEqual(self.over, [])
+            step.used(machine)  # with empty hands
+            step.used(core)
+            step.used(two)  # one at a time
+            self.session.combat.dead = core is one  # he dies with the first one, and takes it again
+            step.look()
+            self.session.combat.dead = False
+            step.used(core)
+            step.used(machine)
+        self.assertEqual((step.placed, step.own), (2, None))
+        self.assertIn((machine, {"Status_state": strikes.DONE, "Interact_open": 0}), self.told)
+        while self.timers and not self.over:
+            self.timers.pop()()
+        self.assertEqual(self.over, ["step"])
+
+    def test_after_the_fight(self):
+        step, cores, machine = self.keys(16)
+        self.assertTrue(steps.fights.of(201003, {"Param": {"idx": 16}}))
+        real, steps.Waves.begin = steps.Waves.begin, lambda work: setattr(work, "total", 1) or work.look()
+        self.addCleanup(setattr, steps.Waves, "begin", real)
+        step.begin()
+        self.assertEqual(len(self.made), 1)  # only the machine
+        step.killed = 1
+        step.look()
+        self.assertEqual((len(self.made), self.over), (3, []))
+
+    def test_keys_without_the_level_script(self):
+        step, _, _ = self.keys(5)
+        steps.level = lambda name: {}
+        self.timers.clear()
+        self.session.log = lambda text: None
+        self.session.spaceno = 0
+        step.begin()
+        self.assertEqual((self.made, len(self.timers)), ([], 1))  # it goes on by itself
+
+
 if __name__ == "__main__":
     unittest.main()
