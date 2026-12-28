@@ -128,6 +128,9 @@ is protected). `prologue.MISSIONS` has the two that are older.
 has the places, the things and the people, and the client has 23 lines for it. The order is inferred from their names, the folders of the script
 (Heart, Dream, Wish) and what is said: the skull in the cave, Elathi's house with the firewood, the bow and four targets, four pictures, the rune,
 the birthday, and the choice. The words of the objectives are ours. It brought two kinds of steps:
+**Its dream house is missing**: the things and the people are at their places, but the building around them is not. It is a part of the map
+`Mission_Estela` that the server has to switch on (`Weather_sceneLevels`, as quests do with theirs), and we do not know its name. It is in no table
+and in no level script, and a search of the running game's memory only found the name of the map itself. Not worth another search without a recording.
 
 - `gathers`: things of the level script that he is to use (`InteractEntity`). With the last one the step is over.
 - `aligns`: a `SceneEffectJigsawPuzzleEntity` with its two halves (`leftEff`, `rightEff`, found by their entity keys). The client compares where their
