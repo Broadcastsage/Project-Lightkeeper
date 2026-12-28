@@ -298,6 +298,15 @@ alive(a, b)
 tick()
 heard(a), a.calls.clear()
 
+# he has left, and nobody has noticed yet
+b.spaceno = 7
+a.others.again(bike)
+same("his Sparrow is not put back, and he goes with it", (entities(a), a.others.shown, a.others.rides), ([("update_aoi_guid", None)] * 2, {}, {}))
+b.spaceno = a.spaceno
+alive(a, b)
+tick()
+heard(a), a.calls.clear()
+
 # he gets off, and it goes
 b.sparrow.get_off()
 same("he gets off", [b"driverID" in body for _, body in heard(a)], [True])

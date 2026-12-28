@@ -97,16 +97,18 @@ class Others:
     def again(self, eid):
         """The client has lost him, or his Sparrow: once more, but as he is and where he is now."""
         owner = next((who for who, (sparrow, _) in self.rides.items() if sparrow == eid), None)
-        if owner:
+        one = self.shown.get(owner or eid)
+        if not one:
+            return False
+        here = one is self.ghost or self.together(one)
+        if owner and here:
             self.no_sparrow(owner)
-            self.sparrow(self.shown[owner])
-            return True
-        one = self.shown.get(eid)
-        if one:
-            self.hide(eid)
-            if one is self.ghost or self.together(one):
+            self.sparrow(one)
+        else:
+            self.hide(owner or eid)
+            if here:
                 self.show(eid, one)
-        return bool(one)
+        return True
 
     def place(self, one, speed):
         """Where he is. While he rides, that is where his Sparrow is: the client has him sit on it."""
