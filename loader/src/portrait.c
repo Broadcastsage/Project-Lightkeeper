@@ -22,6 +22,7 @@ static const struct { uint64_t hash; uint32_t w, h; const char *what; } g_game[]
     { 0x535432e51973aaca, 804, 956, "bg_event_reappearday_book01" },
     { 0x51d47aaf623f96ff, 624, 1272, "bg_clan_create_flag" },
     { 0x3aa0b4d66d3a01cd, 956, 1140, "bg_event_roletopic_yx_h312" },
+    { 0x5afd21642c14346d, 312, 480, "card_Ata" },
 };
 enum { PICTURES = sizeof g_game / sizeof *g_game };
 static uint8_t *g_file;
@@ -35,9 +36,9 @@ static BOOL CALLBACK start(PINIT_ONCE o, PVOID p, PVOID *c) {
     size_t size = 4;
     for (size_t i = 0; i < PICTURES; i++) size += bytes_of(i);
     g_file = malloc(size + 1);  // one more, to see that the file ends
-    *(bool *)p = g_file && fread(g_file, 1, size + 1, f) == size && !memcmp(g_file, "OPT2", 4);
+    *(bool *)p = g_file && fread(g_file, 1, size + 1, f) == size && !memcmp(g_file, "OPT3", 4);
     fclose(f);
-    if (!*(bool *)p) LOGW("portrait: %s has not the pictures of OPT2", path);
+    if (!*(bool *)p) LOGW("portrait: %s has not the pictures of OPT3", path);
     return TRUE;
 }
 static bool ready(void) {

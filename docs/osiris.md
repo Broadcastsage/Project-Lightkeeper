@@ -137,10 +137,10 @@ Verified on Global Season 7 with the local emulator: the overview showed the cus
 ## His pictures
 
 The game has no pictures for him, and it finds one only by the names in its own index (`resource.repository`). So he borrows the names
-of ten pictures that no table and no code of the client uses any more, and the loader puts his into them on their way to the GPU
+of eleven pictures that no table and no code of the client uses any more, and the loader puts his into them on their way to the GPU
 (`loader/src/portrait.c`), as it does with the logo (`title_logo.md`). Tan-2 keeps her own.
 
-| Field of `RoleData` | File in the zip of pictures | Its place | Size |
+| Field, of `RoleData` if nothing else is said | File in the zip of pictures | Its place | Size |
 |---|---|---|---|
 | `newRoleIcon`: the list of characters, the corner of the screen in a fight | `role_head_yx_h113` | `role_head_centurion` | 148x148 (that of the others is 140x140) |
 | `newRoleIconN`: rankings | `role_head_n_yx_h113` | `role_h403` | 148x148 |
@@ -152,25 +152,40 @@ of ten pictures that no table and no code of the client uses any more, and the l
 | `rolePortrait` | `dec_strategy_yx_h113` | `bg_event_reappearday_book01` | 804x956 (1000x1200) |
 | `img_card` | `img_card_yx_h113` | `bg_clan_create_flag` | 624x1272 (292x596) |
 | `driftbottleIcon`, `energySquadIconNew`: the page with comments on him | `img_story_rj_yx_h113` | `bg_event_roletopic_yx_h312` | 956x1140 (900x1080) |
+| `icon` in `DestinyCardData`: his card | `card_yx_h113` | `card_Ata` | 312x480 |
 
 In brackets, the size that the others have: no unused picture has it, so one of nearly the same shape (within 1%) takes its place. That a layout of
 the interface has one of these pictures in itself was not looked into: it would then show Osiris, while the mod is on.
 There is no unused picture with a name that ends in `_xs`, so `hotfix.osiris_small_picture` gives another name for that one. Two places of the
 client add `_xs` by themselves (`ItemRole.SetData` and the characters recommended for an activity) and find nothing.
 
-The file is `runtime/osiris/portrait.dat`: `OPT2`, then the pictures in BC7 (mode 6, with alpha) in the order of the table. `tools/osiris_mod.py`
+The file is `runtime/osiris/portrait.dat`: `OPT3`, then the pictures in BC7 (mode 6, with alpha) in the order of the table. `tools/osiris_mod.py`
 makes it from a zip of PNG files with the names above; `test_pictures_agree` compares the lists of the tool, the loader, the server and the
 launcher. The pictures are not in this repository. The server only uses the names if the file is there (`osiris.rows`); without it he has the
 pictures of Tan-2. As with the logo, it needs a GPU without ASTC and a copy of the game with BC7 textures: elsewhere the borrowed pictures would show.
 
-Seen in the game on 2026-12-27, with no script error: the list of characters, the corner of the screen and the page with comments. The other big
-ones, `role_h403` and `role_h402` were seen by giving their names to other characters in the list for a moment, not in their own places. Not seen: the one of 52x52.
+Seen in the game on 2026-12-27, with no script error: the list of characters, the corner of the screen, the page with comments
+and his card. That of a duel was put in its place when one began (the log says so), without a look at it. The other big ones, `role_h403` and `role_h402` were seen by giving their names to other characters in the list for a moment, not in their own places. Not seen: the one of 52x52.
+
+## His card
+
+In Shadowshaper Duels (`duels.md`) he has a card, 10300, with the item 13010300: rows like those of Tan-2's in `server/osiris.py`, which
+go to the client as the others do. The numbers are far from those of the game. The player has it as long as the mod is on, without a reward.
+
+The game has no card of him, so what it does is ours: Exotic, cost 5, Power 6; when played it deals 3 damage to an enemy card and gives 1 Power to the
+others in its row. Both effects are of the kinds that cards of the game have, and a like card (10101) costs 6. Its texts are in English in every language.
+
+A deck may have the card when the mod is turned off. The client would not know it, so `Duels.for_client` and `Duels.cards_of` put a common one in its
+place, and the cover of the deck goes back to the first; the save is not changed, so with the mod the card is there again.
+
+Seen in the game on 2026-12-27, in a duel that a test had set up: the card in the hand, its page, the choice of the enemy, the 3 damage and
+the Power of the others in the row. Not seen: the page where decks are made, which shows a part of the picture (`inDeckPos` is that of Tan-2's card).
 
 ## Not done
 
 The H113 skill rows carry original English short and expanded descriptions in the `tipDesc` and `detailedDesc` fields read by `CharacterUtil`. The Super description covers its transformed slash (2203), dash (2204) and dive (2207). The shared transformed and Warlock melee rows are unchanged. The descriptions say what `osiris_fight.py` does. The demonstration video is still that of another character.
 
-His own voice and talents are still missing, and a card of his own in the card game (`DestinyCardData`, 312x480): the one there is of Tan-2. A body needs one of the
+His own voice and talents are still missing. A body needs one of the
 skeletons of the game; Tan-2's (`a103`) uses `Graph/char/111/base/01.graph` and the parts `char01f123` to `char05f123`.
 
 The feathers move by small offsets in the shader, without cloth simulation.

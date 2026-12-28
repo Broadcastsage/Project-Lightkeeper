@@ -23,6 +23,7 @@ PICTURES = (
     ("dec_strategy_*", (804, 956)),  # bg_event_reappearday_book01
     ("img_card_*", (624, 1272)),  # bg_clan_create_flag
     ("img_story_rj_*", (956, 1140)),  # bg_event_roletopic_yx_h312
+    ("card_*", (312, 480)),  # card_Ata
 )
 WEIGHTS = (0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64)
 
@@ -82,7 +83,7 @@ def encode(image):
 def portrait(path):
     """osiris/portrait.dat, from a zip with a PNG for each of PICTURES."""
     from PIL import Image
-    out = [b"OPT2"]
+    out = [b"OPT3"]
     with ZipFile(path) as pictures:
         for name, size in PICTURES:
             with pictures.open(name.replace("*", "yx_h113") + ".png") as file:

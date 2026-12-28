@@ -15,6 +15,8 @@ os.environ["DRGATE_OSIRIS"] = "1"
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import abilities  # noqa: E402
+import cards  # noqa: E402
+import duels  # noqa: E402
 import osiris  # noqa: E402
 import osiris_fight as fight  # noqa: E402
 import osiris_mod  # noqa: E402
@@ -293,13 +295,45 @@ class OsirisTests(unittest.TestCase):
             self.assertEqual({name: pictures()[osiris.ROLE][name] for name in osiris.PICTURES}, osiris.PICTURES)
             self.assertEqual(pictures()[osiris.LIKE], {"newRoleIcon": "his", "roleIcon": "his"})
 
+    def test_card(self):
+        """His card: an enemy loses 3, the others in its row get 1"""
+        plain = {"cost": 1, "initHP": 5, "quality": 1, "type": 1}
+        data = {"1": plain, str(osiris.CARD): {**plain, **osiris.ROWS["DestinyCardData"][0][2], "effectTypeList": [1, 1, 1], "effectRoundsList": [-1] * 3,
+                                               "effectLimitList": [{}] * 3, "effectConditionList": [{}] * 3, "effectEnableConditionList": [{}] * 3}}
+        table = cards.Table(data, ["me", "you"], {"me": [osiris.CARD] * cards.DECK, "you": [1] * cards.DECK})
+        table.start("me")
+        table.energy["me"] = 9
+        friend, foe, other = table.new(1, "me"), table.new(1, "you"), table.new(1, "me")
+        other.x = cards.BACK
+        table.rows["me"][cards.FRONT].append(friend)
+        table.rows["me"][cards.BACK].append(other)
+        table.rows["you"][cards.FRONT].append(foe)
+        card = table.hands["me"][0]
+        self.assertFalse(isinstance(table.play("me", card.uid, cards.FRONT, 1, {"cardUID": foe.uid, "x": foe.x, "camp": "enemy"}), int))
+        self.assertEqual((card.hp, friend.hp, foe.hp, other.hp), (6, 6, 2, 5))
+
+    def test_card_only_with_the_mod(self):
+        data = {str(n): {"quality": 1, "initCard": n <= 20} for n in range(1, 21)}
+        player = duels.Duels(SimpleNamespace(avatar={}))
+        duels.starting.cache_clear()
+        self.addCleanup(duels.starting.cache_clear)
+        with mock.patch.object(duels, "table", lambda name: {"Data": data}.get(name, {})):
+            group = [osiris.CARD, *range(1, cards.DECK)]
+            player.saved["decks"]["1"].update(cardGroup=group, deckCover=osiris.CARD)
+            self.assertEqual((osiris.CARD in player.owned(), player.props()["DestinyCard_deckGroup"][1]["cardGroup"]), (True, group))
+            with mock.patch.dict(os.environ, DRGATE_OSIRIS="0"):
+                deck = player.props()["DestinyCard_deckGroup"][1]
+                self.assertFalse(osiris.CARD in player.owned() or osiris.CARD in deck["cardGroup"] or deck["deckCover"])
+                self.assertEqual(len(deck["cardGroup"]), cards.DECK)
+            self.assertEqual(player.saved["decks"]["1"]["cardGroup"], group)  # it is there again with the mod
+
     def test_pictures_agree(self):
         """The tool that writes them, the loader that reads them and the names that the server gives"""
         root = Path(__file__).resolve().parent.parent
         source = (root / "loader" / "src" / "portrait.c").read_text(encoding="utf-8")
         game = re.findall(r'\{ 0x[0-9a-f]{16}, (\d+), (\d+), "(\w+)" \}', source)
         self.assertEqual([(int(w), int(h)) for w, h, _ in game], [size for _, size in osiris_mod.PICTURES])
-        self.assertEqual({name for *_, name in game}, {*osiris.PICTURES.values(), osiris.SMALL})
+        self.assertEqual({name for *_, name in game}, {*osiris.PICTURES.values(), osiris.SMALL, osiris.CARD_PICTURE})
         size = 4 + sum(w * h for _, (w, h) in osiris_mod.PICTURES)
         launcher = (root / "launcher" / "src" / "mods.rs").read_text(encoding="utf-8")
         sum_of = re.search(r"const PORTRAIT_SIZE: u64 =\s*([\d\s*+]+);", launcher)[1]

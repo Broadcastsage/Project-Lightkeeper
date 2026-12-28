@@ -87,6 +87,10 @@ against a character of level 1. Whether a lost duel gives anything is not known;
   doubled. A bonus of a lasting card (`AuraEffect`) does not count as "acquiring a bonus". Not more than 14 effects follow from one card.
 - A player who leaves before the end has lost. The picture next to the player's name is always the same one.
 
+## The card of Osiris
+
+With the mod of Osiris there is one card more, 10300. It is ours; see `osiris.md`.
+
 ## Not there yet
 
 Duels against other players, at the tables, and of the events; the pictures for cards. Not every one of the 129 cards has been looked at in the game.

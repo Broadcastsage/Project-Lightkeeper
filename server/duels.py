@@ -8,6 +8,7 @@ import time
 import cards
 import combat
 import gate
+import osiris
 import rewards
 import strikes
 
@@ -95,13 +96,28 @@ class Duels:
     def owned(self):
         """The cards he has: {number: he has not looked at it yet}"""
         won = [rewards.entry("ItemData", item).get("clsParam", {}).get("cardID") for item in self.session.avatar.get("wardrobe", {})]
+        won += [osiris.CARD] * osiris.on()  # it comes with the mod
         return {**{card: card not in self.saved["seen"] for card in won if card}, **dict.fromkeys(starting(), False)}
+
+    def cards_of(self, deck):
+        """The cards of a deck. Without the mod, a common one is in the place of that of Osiris, which the client would not know."""
+        group = deck.get("cardGroup", [])
+        if osiris.on() or osiris.CARD not in group:
+            return group
+        rest = [card for card in group if card != osiris.CARD]
+        spare = (card for card in starting() if len(self.valid([*rest, card])) == len(self.valid(rest)) + 1)
+        return [*rest, *([card] if (card := next(spare, None)) else [])]
+
+    def for_client(self, deck):
+        """A deck as the client gets it."""
+        cover = deck.get("deckCover", 0)
+        return {**deck, "cardGroup": self.cards_of(deck), "deckCover": 0 if cover == osiris.CARD and not osiris.on() else cover}
 
     def props(self):
         """From the login on."""
         saved = self.saved
         return {"DestinyCard_level": saved["level"], "DestinyCard_exp": saved["xp"], "DestinyCard_usingDeck": saved["using"],
-                "DestinyCard_deckGroup": {int(number): deck for number, deck in saved["decks"].items()},
+                "DestinyCard_deckGroup": {int(number): self.for_client(deck) for number, deck in saved["decks"].items()},
                 "DestinyCard_cardData": {card: {"cardID": card, "new": new} for card, new in self.owned().items()},
                 "DestinyCard_levelReward": dict.fromkeys(saved["claimed"], 1), "DestinyCard_npcRecord": dict.fromkeys(saved["won"], 1)}
 
@@ -117,7 +133,7 @@ class Duels:
         """The player challenges one of the characters."""
         prefab, place = self.people.get(eid, (None, None))
         row = table("NPCDiffData").get(place, {}).get(str(difficulty))
-        mine = self.saved["decks"].get(str(self.saved["using"]), {}).get("cardGroup", [])
+        mine = self.cards_of(self.saved["decks"].get(str(self.saved["using"]), {}))
         beaten = difficulty == 1 or f"{place}_{difficulty - 1}" in self.saved["won"]
         if self.game or not row or not beaten or row["levelLimit"] > self.saved["level"] or len(mine) != cards.DECK:
             self.session.log(f"no duel with {place} ({difficulty}): {len(mine)} cards in the deck, level {self.saved['level']}")
@@ -144,7 +160,7 @@ class Duels:
 
     def sit_down(self, again=False):
         """The table as it is. again: the client has lost it."""
-        game, session, deck = self.game, self.session, self.saved["decks"][str(self.saved["using"])]
+        game, session, deck = self.game, self.session, self.for_client(self.saved["decks"][str(self.saved["using"])])
         role = session.characters.role
         foe = {"name": self.row["npcName"], "icon": self.looks.get("npcHeadIcon", ""), "portrait": self.looks.get("npcPortrait", ""),
                "cardImg": self.looks.get("npcCardImg", ""), "level": self.row["levelLimit"], "npcMapID": self.against[0],

@@ -15,6 +15,7 @@ Both sides need the same rows: the server gets them with its tables (add), the c
 import os
 
 ROLE, LIKE = "h113", "h104"
+CARD, ITEM = 10300, 13010300  # far from the numbers of the game
 NAME = "Osiris"  # not one of the client's texts: it shows a text that it does not know as it is
 
 # What the spells of his Super cost an enemy. A GUESS: the game has no numbers for him, so these are those of like attacks of others, which also
@@ -81,7 +82,16 @@ ROWS = {
         "activeSkill_1": ["1841", "1842", "1845"], "activeSkill_2": ["1848", "1849", "1851"], "activeSkill_3": ["120001"],
         "superAbility": "171", "passiveSkill": ["813"], **{f"passive2_{step}": ["824"] for step in range(1, 6)},
         "speciality_1": "902", "speciality_2": "904", "speciality_3": "912"})],
-    "RoleReliquaryCfgData": [(104, 113, {"id": 113})]}
+    "RoleReliquaryCfgData": [(104, 113, {"id": 113})],
+    # His card in Shadowshaper Duels (docs/duels.md), like that of Tan-2. What it does is OURS: a little less Power than like cards of others
+    "DestinyCardData": [(10102, CARD, {
+        "id": CARD, "itemID": ITEM, "name": NAME, "desc": "When played, deals 3 damage to an enemy card and gives 1 Power to the other cards in its row.",
+        "bgDesc": "The greatest Warlock of his age, exiled for his questions.", "affixList": [1], "logicAffixList": [1], "faceList": [], "cost": 5,
+        "initHP": 6, "score": 3, "inDeckColor": "4a2a16", "unlockSeason": 0, "effectList": ["Attack", "Heal"],
+        "effectArgsList": [{"calValue": "@damage", "target": "choseOne"}, {"calValue": "@heal", "target": "sameLine"}, {}],
+        "effectStateList": [100, 100, -1], "effectTimesList": [-1, -1, -1], "valParams": {"damage": 3, "heal": 1}})],
+    "ItemData": [(13010002, ITEM, {
+        "itemID": ITEM, "clsParam": {"cardID": CARD}, "name": NAME, "desc": "A card for Shadowshaper Duels.", "accessData2": [], "bitSetIndex": 0})]}
 
 
 # Pictures that nothing in the game shows any more. The loader puts his portrait into them if the player has one (loader/src/portrait.c)
@@ -89,6 +99,7 @@ PORTRAIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runti
 PICTURES = {"newRoleIcon": "role_head_centurion", "newRoleIconN": "role_h403", "roleIcon": "role_h402", "gachaImage": "gacha_yx_210",
             "roleBodyImg": "cloth_yx_h303_t1_0001_xl", "roleCardPortrait": "card_l_Donovan17", "rolePortrait": "bg_event_reappearday_book01",
             "img_card": "bg_clan_create_flag", "driftbottleIcon": "bg_event_roletopic_yx_h312", "energySquadIconNew": "bg_event_roletopic_yx_h312"}
+CARD_PICTURE = "card_Ata"
 SMALL = "icon_creation_305"  # in the place of the name of the first one and "_xs", see hotfix.osiris_small_picture
 
 
@@ -96,7 +107,8 @@ def rows():
     """ROWS, with his own pictures if they are there."""
     if not os.path.isfile(PORTRAIT):
         return ROWS
-    return {**ROWS, "RoleData": [(like, key, {**row, **PICTURES}) for like, key, row in ROWS["RoleData"]]}
+    shown = {"RoleData": PICTURES, "DestinyCardData": {"icon": CARD_PICTURE}}
+    return {**ROWS, **{name: [(like, key, {**row, **more}) for like, key, row in ROWS[name]] for name, more in shown.items()}}
 
 
 def on():
