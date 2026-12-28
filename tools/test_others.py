@@ -340,6 +340,63 @@ a.calls.clear()
 a.cs_State__GetStateDataFromClient(a.avatar_id, b.avatar_id.decode())
 same("the states of a copy are for the one who asks", a.calls, [("State.SyncStateData", a.avatar_id.decode(), others.IDLE)])
 
+# the weapon of his abilities, which is not in his bag
+b.characters = types.SimpleNamespace(role="r101", relic=lambda: ("2r101relic", {"weaponID": "sword", "secret": 1}))
+b.set_attr(b.avatar_id, ["Equip_weaponUid", "superability"], "2r101relic")
+same("the others know the sword", b.others.public["Equip_showWeaponItems"].get("superability"), {"weaponID": "sword", "dyeColor": 0})
+same("but not one that he does not have", b.others.weapon("other"), None)
+
+# how his body moves
+heard(a)
+place = gate.pb_field(4, struct.pack("<Bf", 1 << 3 | 5, 7.0))
+extra = lambda: [gate.pb_parse(gate.pb_parse(body)[1][0]).get(8) for method, body in heard(a) if method == "update_aoi_info"]
+b.on_game_update_pos_info({1: [b.avatar_id], 2: [place + gate.pb_field(8, b"dance")]})
+same("the others get it with his place", (extra(), b.position[0]), ([[b"dance"]], 7.0))
+b.on_game_update_pos_info({1: [b.avatar_id], 2: [gate.pb_field(8, b"wave")]})
+same("or without a new one", (extra(), b.position[0]), ([[b"wave"]], 7.0))
+a.others.hide(b.avatar_id)
+heard(a)
+tick()
+same("and whoever comes later", extra(), [[b"wave"]])
+b.on_game_update_pos_info({1: [b.avatar_id], 2: [gate.pb_field(8, b"x" * 5000)]})
+same("not too much", b.others.body, b"wave")
+b.others.reset()
+a.others.hide(b.avatar_id)
+heard(a)
+alive(a, b)
+tick()
+same("nor what he did before he travelled, for those who see him come", extra(), [None])
+
+# his skills
+CASTS = "SkillLite.HandleTotalSkillLiteEventFromRPC"
+alive(a, b)
+tick()
+me, other = b.avatar_id.decode(), a.avatar_id.decode()
+
+
+def seen(events):
+    a.calls.clear()
+    b.others.casts(events)
+    return [call[1] for call in a.calls if call[0] == CASTS]
+
+
+start, spell = {10: 1792, 1: 5}, {1: 6, 11: 3}
+same("a skill, with its owner named each time", seen([[me, 1, start], [2, spell]]), [[[me, 1, start], [me, 2, spell]]])
+same("not what an enemy did, nor what follows it", seen([["enemy", 3, {1: 9}], [3, {1: 9}], [me, 11, {1: 5}]]), [[[me, 11, {1: 5}]]])
+same("nor in the name of the one who watches", seen([[other, 1, start]]), [])
+same("nor other commands, such as events, which can be meant for another", seen([[me, command, {1: 5}] for command in (24, 20, 25, 0, -1, True)]), [])
+same("nor too much at once", seen([[me, 2, {1: "x" * 100}]] * 50), [])
+same("nor nonsense", [seen(what) for what in (None, 7, [], [7], [[me]], [[1, start]], [[me, "1", start]], [[me, 1, None]], [[me, 1, {1: "x" * 5000}]])], [[]] * 9)
+b.settled = False
+same("nor while he arrives", seen([[me, 1, start]]), [])
+b.settled = True
+a.calls.clear()
+b.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(b.avatar_id, [[me, 11, {1: 5}]])
+same("as the client says it", [call[1] for call in a.calls if call[0] == CASTS], [[[me, 11, {1: 5}]]])
+heard(a)
+b.set_attr(b.avatar_id, ["SkillLite_skillData", 1792], {"level": 1}, gate.PROP_AMAP)
+same("which ones he has", (b.others.public["SkillLite_skillData"][1792], "update_aoi_props" in methods(a)), ({"level": 1}, True))
+
 # somebody who does not exist
 os.environ["DRGATE_GHOST"] = "1"
 proto.sessions = {"1": a}

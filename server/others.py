@@ -17,7 +17,7 @@ import gate
 # What others may know. Role_roleData and Backpack_weaponData, with all that he owns, are not among it
 PUBLIC = ("name", "uid", "charid", "bodyType", "level", "pronoun", "voice", "hp", "maxhp", "shield", "maxshield", "camp", "Role_roleID", "Role_lastFormalRoleId",
           "Reliquary_nowReliquaryID", "Head_faceID", "Head_faceCreateData", "Dress_dressData", "Equip_weaponUid",
-          "Equip_showWeaponItems", "Weapon_usingSlot")
+          "Equip_showWeaponItems", "Weapon_usingSlot", "SkillLite_skillData")
 SILENT = 15  # seconds without a word: he is gone. The client says something every few seconds; ours
 EVERY = 1.0  # seconds
 LONG = 4000  # characters of what a client says about one thing it does; more than that goes to nobody. Ours
@@ -25,12 +25,16 @@ IDLE = {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {}, 
 
 ALONE = "Loading", "Teleport", 329, 241, 61, 33  # states and commands of the arrival: nobody else has anything to do with it
 SEAT = 97, 98  # getting on a Sparrow and off it: for others, the client does that by itself when driverID changes (VehicleBase._OnSteerVehicle)
+# What the others get of his skills (LogicFlowCmd): a skill, an effect, a hit, a trigger, news of a skill, a cancel, an end. Nothing else, least of
+# all CMD_SKILL_EVENT (24), which can be meant for another entity than the one who sends it
+CASTS = 1, 2, 3, 4, 5, 10, 11
 
 
 class Others:
     def __init__(self, session):
         self.session, self.public, self.shown, self.next = session, {}, {}, 0.0  # shown: entity id: session of the player
         self.ghost = None
+        self.body = b""  # how his body moves now, from his client (PositionInfo.sextra)
         self.rides = {}  # entity id of a player: (that of his Sparrow, what this client knows of it)
 
     def login(self, props):
@@ -42,6 +46,9 @@ class Others:
     def weapon(self, uid):
         """What others see of a weapon."""
         found = getattr(self.session, "weapons", {}).get(uid) or {}
+        characters = getattr(self.session, "characters", None)
+        if not found and characters and uid == f"{self.session.avatar['roleid']}{characters.role}relic":
+            found = characters.relic()[1]  # that of his abilities is not in his bag. Without it, the others see no blow with it
         return {"weaponID": found["weaponID"], "dyeColor": found.get("dyeColor", 0)} if found.get("weaponID") else None
 
     def reset(self):
@@ -51,6 +58,7 @@ class Others:
         for sparrow, _ in self.rides.values():
             self.session.guids.pop(sparrow, None)
         self.shown, self.rides = {}, {}
+        self.body = b""
 
     def there(self, now):
         """The players in the same place: {entity id: session}."""
@@ -115,7 +123,10 @@ class Others:
         import enemies  # it needs gate, which has this module
         sparrow, known = self.rides.get(one.avatar_id, (None, {}))
         eid = sparrow if known.get("driverID") else one.avatar_id
-        self.session.call("update_aoi_info", gate.pb_field(1, enemies.position_info(self.session.guids[eid], one.position, one.yaw, speed)), quiet=True)
+        info = enemies.position_info(self.session.guids[eid], one.position, one.yaw, speed)
+        if eid == one.avatar_id and one.others.body:
+            info += gate.pb_field(8, one.others.body)
+        self.session.call("update_aoi_info", gate.pb_field(1, info), quiet=True)
 
     def sparrow(self, one):
         """The Sparrow of a player who is shown: it comes, changes and goes as his own does."""
@@ -166,7 +177,26 @@ class Others:
                 if one.others.rides.get(self.session.avatar_id, (None,))[0] == eid:
                     one.entity_call("SyncLocationFromServer", how, eid=eid)
 
-    def moved(self, speed):
+    def casts(self, events):
+        """What his skills do (SkillLiteComponent.rpcCache): [[owner, command, data], [command, data]...]; one without an owner has that of the one
+        before. The others get his own ones, with the same call. His Sparrow and the enemies are not his skills."""
+        me, owner, his = self.session.avatar_id.decode(), None, []
+        for event in events if isinstance(events, (list, tuple)) else ():
+            if not isinstance(event, (list, tuple)) or len(event) not in (2, 3):
+                continue
+            *who, command, data = event
+            owner = who[0] if who else owner
+            if owner == me and type(command) is int and command in CASTS and isinstance(data, dict):
+                his.append([me, command, data])
+        if his and self.session.settled and len(repr(his)) <= LONG:
+            for one in self.watching():
+                one.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", his, eid=self.session.avatar_id)
+
+    def moved(self, speed, body=b""):
+        """Where he is now, and how his body moves: his client is the master of its animations, and those of the others follow (SetGraphSyncMaster,
+        SetGraphSyncSlave). For them, a command such as an emote does not move the body."""
+        if body and len(body) <= LONG:
+            self.body = body
         for one in self.watching():
             one.others.place(self.session, speed)
 
@@ -229,7 +259,7 @@ def ghost(me):
     x, y, z = me.position
     ahead, aside = (math.sin(me.yaw), math.cos(me.yaw)), (math.cos(me.yaw), -math.sin(me.yaw))
     one = types.SimpleNamespace(avatar_id=base64.b64encode(gate.object_id()), position=(x, y, z), yaw=0.0,
-                                others=types.SimpleNamespace(public={**me.others.public, "name": "Test Guardian", "uid": 1}),
+                                others=types.SimpleNamespace(body=b"", public={**me.others.public, "name": "Test Guardian", "uid": 1}),
                                 sparrow=types.SimpleNamespace(eid=None, ridden=None, seen=None))
     if os.environ.get("DRGATE_GHOST") == "ride":
         one.sparrow.eid = one.sparrow.ridden = base64.b64encode(gate.object_id())
