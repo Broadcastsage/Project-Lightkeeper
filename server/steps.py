@@ -225,7 +225,7 @@ class Fight(Step):
         if self.killed != before:
             self.tell()
         if self.killed >= self.total and self.enough():
-            return self.later(1.0, self.done)
+            return self.later(1.0, self.end)
         for wave in self.next():
             prefabs, position = wave[:2]
             # there is always somebody to go to, however far away he is
@@ -235,6 +235,10 @@ class Fight(Step):
                 self.crowds.append(group)
                 self.here += [enemy.eid for enemy in group.members]
         self.later(0.5, self.look)
+
+    def end(self):
+        """A second later. A wrong shot can have brought back what was destroyed; then it goes on."""
+        self.done() if self.enough() else self.look()
 
     def enough(self):
         """Whether nothing else has to be done here."""
@@ -253,6 +257,7 @@ class Waves(Fight):
     def __init__(self, *args):
         super().__init__(*args)
         self.targets, self.wrong = {}, {}  # what he has to shoot, and what not: entity id -> its key
+        self.laid = []  # all of them, also the broken ones
 
     def begin(self):
         node = {"Param": self.param}
@@ -270,9 +275,9 @@ class Waves(Fight):
 
     def lay(self, script, right=None, wrong=None):
         """The things that he has to destroy."""
-        for eid in [*self.targets, *self.wrong]:
+        for eid in self.laid:
             self.session.remove_entity(eid)
-        self.targets, self.wrong = {}, {}
+        self.targets, self.wrong, self.laid = {}, {}, []
         for key, thing in level(script).items():
             if thing["Type"] == "Destructible":
                 for pattern, them in (right, self.targets), (wrong, self.wrong):
@@ -284,6 +289,7 @@ class Waves(Fight):
             "belongEtsName": script, "entityKey": key, "instanceID": key, "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0],
             **fights.looks(script, thing), "Status_state": WHOLE, "maxhp": 1.0, "hp": 1.0, "camp": 3}, fights.place(thing))
         self.quests.made.setdefault(self.quest, []).append(eid)
+        self.laid.append(eid)
         return eid
 
     def hit(self, eid):
