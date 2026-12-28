@@ -7,6 +7,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import combat  # noqa: E402
 import fights  # noqa: E402
+import holds  # noqa: E402
 import quests  # noqa: E402
 import steps  # noqa: E402
 
@@ -43,7 +44,7 @@ seen = 0
 for (quest, idx), (script, race, stages) in fights.FIGHTS.items():
     key, node = next((key, node) for key, node in quests.script(quest)["NodeData"].items() if (node.get("Param") or {}).get("idx") == idx)
     same(f"{quest}, {idx}: waits", node["Type"] in ("TaskWaitEtsSignal", "TaskEtsVarCheck", "TaskEntityAttrCheck"), True)
-    if not steps.level(script):
+    if not steps.level(script) or (quest, idx) in holds.GUARDS:  # those are in test_holds.py
         continue
     seen += 1
     session = simfight.session()

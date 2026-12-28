@@ -444,6 +444,8 @@ class Enemies:
         moved += self.flown(now)
         moved += self.session.zev.tick(player, STEP)
         moved += self.session.militia.tick(now)
+        for work in list(self.session.quests.work.values()):
+            moved += work.tick(player, STEP)
         hidden, changed = True, False
         for group in self.groups[:]:
             away = math.dist(player, group.points[0])
