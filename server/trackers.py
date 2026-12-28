@@ -14,6 +14,8 @@ import steps
 SCRIPT = r"JSM_Rumor_Mission_Arrow_\d"
 MODEL = "s4547"  # "detector", with the animations dynamic_guide_detector. The level script leaves it out, as it does for all Destructibles
 CART = "s4875"  # "the new mine cart of m7, for quests"
+LIGHT = "s4455"  # "point of light that leads the way"
+GHOST = "s3005"  # "Ghost"
 # (quest, idx of the step) -> (level script, name of the guide, name of its way, model). Which guide belongs to which step is put together from
 # the places and the order of the steps: ours. In the live game the cart is a vehicle of its own that goes along with the guide
 GUIDES = {
@@ -22,6 +24,9 @@ GUIDES = {
     (20712, 28): ("RossiQuest02", "[G]无人机第四段终", "第四段路径", MODEL),
     (20713, 20): ("RossiQuest03", "[G]矿车", "第一段矿车路径", CART),
     (20713, 21): ("RossiQuest03", "[G]矿车第二段", "第二段矿车路径", CART),
+    (20405, 18): ("TricksterSubQuest03F", "克劳迪亚3-22", "机灵路径3-22", GHOST),  # out of the space of pain
+    (20810, 29): ("Estela_Prequest_RSR", "指引之光2", "光路径2", LIGHT),  # to the runes
+    (20810, 33): ("Estela_Prequest_RSR", "指引之光3", "光路径3", LIGHT),
     (210402, 13): ("MaruQuest01", "矿车", "矿车路径", CART),
 }
 # The way of 210402 first goes to the cart from its end. The cart begins where it stands (the point nearest to the guide)
