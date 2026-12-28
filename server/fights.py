@@ -105,6 +105,11 @@ TARGETS = {
     (20902, 17): ("XuanweiQuest01", "^破坏目标3", None),
     (210404, 24): ("MaruQuest02", "^外部罐子", None),
     (630002, 3): ("Camp_Liegu_1", "^可破坏物", None),
+    (630011, 3): ("Camp_KarstCave_Common", "^门口教学透镜", None),  # the live game wants the laser prism for these two
+    (630011, 19): ("Camp_KarstCave_Common", "^透镜", None),
+    (630012, 6): ("Camp_CabalM10_Common", "^战斗可破坏物$", None),  # generators of shields; the live game wants an overcharged battery thrown at them
+    (630012, 13): ("Camp_CabalM10_Common", "^战斗可破坏物1", None),
+    (630012, 11): ("Camp_CabalM10_Common", "^战斗可破坏物2", None),
     # "crack the data matrix": three things to hit. The live game wants the laser prism of the minotaur for it (their effectSkillList)
     **{(202450 + number, 2): (f"RSR_Human_Vex{number}", "^可破坏物", None) for number in range(2, 8)},
     **{(202500 + number, 2): (f"RSR_BB3_Vex{number}", "^可破坏物", None) for number in range(1, 4)},
@@ -121,7 +126,8 @@ LOOKS = {
     ("Estela_Prequest_RSR", "蛇脊骨"): "s4893",  # "Ahamkara - spine of a snake"
     ("MaruQuest02", "^外部罐子"): "s5266",  # "Maru, canister of ether"
 }
-SHOWS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "materialIDOnCreate", "canReportIdleEffectID", "customDestroyEffect",
+SHOWS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "materialIDOnCreate", "canReportIdleEffectID", "customShowEffect",
+         "customShowEffectForbidOnBroken", "customDestroyEffect",
          "destroyWhenBroken", "ignoredByMonster", "canBeExplode")
 
 

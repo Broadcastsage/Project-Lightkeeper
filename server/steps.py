@@ -11,6 +11,7 @@ import math
 import os
 import random
 import re
+import time
 
 import combat
 import duels
@@ -270,7 +271,7 @@ class Waves(Fight):
             self.session.remove_entity(eid)
         self.targets, self.wrong = {}, {}
         for key, thing in level(script).items():
-            if thing["Type"] == "Destructible":
+            if thing["Type"] in ("Destructible", "CombatDestructible"):
                 for pattern, them in (right, self.targets), (wrong, self.wrong):
                     if pattern and re.search(pattern, fights.name(thing)):
                         them[self.put(script, key, thing)] = key
@@ -278,7 +279,7 @@ class Waves(Fight):
     def put(self, script, key, thing):
         eid = self.session.create_in_space("Destructible", {
             "belongEtsName": script, "entityKey": key, "instanceID": key, "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0],
-            **fights.looks(script, thing), "Status_state": WHOLE, "maxhp": 1.0, "hp": 1.0, "camp": 3}, fights.place(thing))
+            **fights.looks(script, thing), "createTime": time.time(), "Status_state": WHOLE, "maxhp": 1.0, "hp": 1.0, "camp": 3}, fights.place(thing))
         self.quests.made.setdefault(self.quest, []).append(eid)
         return eid
 
