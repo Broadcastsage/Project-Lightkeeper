@@ -9,7 +9,7 @@ server when you close the game. Errors after that appear in a message box.
 It is in Spanish if Windows is, and in English otherwise; **Settings** has the choice, which also counts for the error
 messages. This is not the language of the game. What you choose is kept in `runtime\launcher.ini`.
 
-There are four pages: **Play** (what is there and what is missing, and the button), **Saves**, **Graphics** and
+There are five pages: **Play** (what is there and what is missing, and the button), **Saves**, **Graphics**, **Mods** and
 **Settings**.
 
 ### The first start
@@ -74,6 +74,37 @@ with the pages, the panels, the buttons in four corners, the field of dots that 
 code is new, and the colours are those of `images/banner.webp`: black, blue and white. The lettering
 (`launcher/assets/wordmark.png`) is cut out of that banner.
 
+### Mods
+
+There is one so far: **Osiris** as a character (`osiris.md`). He is in the game only while his mod is there and on: then the
+server gets `DRGATE_OSIRIS=1`, and otherwise the launcher takes that variable out of its environment. **Import** adds the mod
+from a `.zip` and turns him on. Without it the page does not list him, the game does not have him among the characters, and a save
+where he was chosen starts with Wolf. Nothing is downloaded: the project has no models and
+must not give any away, so each player makes the zip from files of their own:
+
+```powershell
+python -I tools\osiris_mod.py runtime\osiris\body.osm runtime\osiris\preview.dat Osiris.zip pictures.zip
+```
+
+| In the zip | What |
+|---|---|
+| `mod.json` | `{"format": "lightkeeper-mod-1", "id": "osiris", "name": "Osiris"}`; another format or id is refused |
+| `osiris/body.osm` | his body, as `osiris.md` describes it |
+| `osiris/preview.dat` | his idle on the character screen; may be missing |
+| `osiris/portrait.dat` | his pictures in the game's own format (osiris.md); may be missing (leave out `pictures.zip`) |
+
+A mod is data only. `launcher/src/mods.rs` takes just these four names out of the zip, through a pipe, so a zip can neither
+bring a program nor write elsewhere. It checks the numbers at the start of the files and their exact size, as the loader does,
+in `runtime\mod.new`, and only then replaces what is in `runtime\osiris`. The loader still looks at every vertex when it starts.
+**Remove** deletes files that came from a zip; files that the player put there by hand get a name that ends in `.old1`,
+also when a zip replaces them. Both are refused while a game is open.
+
+The page says so if `runtime\opmap.json` is missing (without it the client never hears of him), or if the loader that was built is
+too old to draw his body.
+
+Checked on 2026-12-27: a real zip was added by the same code as in the window (`cargo test real_zip -- --ignored`, with
+`LIGHTKEEPER_MOD` and `LIGHTKEEPER_RUNTIME`), and the game, started by the launcher, showed him with it.
+
 ## Build
 
 With Rust (`rustup`, the stable MSVC toolchain):
@@ -102,7 +133,7 @@ It does not build the loader. After you change or update `loader/`, build it as 
 | anything else | goes to `drloader`: `--fullscreen`, `--width 1920`, `--touch-keys`, ... |
 
 Options for the game (the last two rows) also start it at once, and win over what was chosen in the window. The
-`DRGATE_...` variables of its environment reach the server; `DRGATE_DB` only without the window, which chooses the save.
+`DRGATE_...` variables of its environment reach the server, but not `DRGATE_OSIRIS`, which is on the page **Mods**; `DRGATE_DB` only without the window, which chooses the save.
 
 ## How it works
 

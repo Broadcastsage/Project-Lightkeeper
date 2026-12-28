@@ -218,6 +218,7 @@ static SYSV VkResult vk_CreateDevice(VkPhysicalDevice pd, const VkDeviceCreateIn
     c.enabledLayerCount = 0; c.ppEnabledLayerNames = NULL;
     if (g_frame_generation && !g_fsr3) { LOGW("frame generation: it needs a mode --upscale fsr3-*; it is not used"); g_frame_generation = false; }
     if (g_frame_generation) { fsr3_game_made = frame_gen_record; follow_submit = frame_gen_submit; }
+    own_body_features(pd, inst, p_gipa, &c);
     VkResult r = real(pd, fsr3_game_features(pd, inst, p_gipa, &c), NULL, out);
     if (r == VK_SUCCESS) { g_pd = pd; g_dev = *out; vk_astc_device(pd, *out, inst, p_gipa, p_gdpa); draw_size_device(pd, *out, inst, p_gipa, p_gdpa); frame_dump_device(pd, *out, inst, p_gipa, p_gdpa); fsr3_game_device(pd, *out, inst, p_gipa, p_gdpa); frame_gen_device(pd, *out, inst, p_gipa, p_gdpa); own_body_device(pd, *out, inst, p_gipa, p_gdpa); }
     // Drivers and implicit layers may install their own first-chance exception handlers; put ours

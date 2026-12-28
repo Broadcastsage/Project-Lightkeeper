@@ -1440,6 +1440,7 @@ class Prologue:
                 self.perks.killed(monster, enemy, weak, how)
                 self.feats.killed(enemy, how)
                 self.traits.killed(monster, how)
+                self.abilities.osiris.killed(monster, how)
                 if self.characters.role == cn_tarik.ROLE:
                     cn_tarik.killed(self.feats, monster)
                 self.emanare.killed()

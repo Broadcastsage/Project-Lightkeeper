@@ -11,7 +11,7 @@
 // - To read that buffer we need its address, so buffers, their memory and its mapping are tracked.
 //   Memory stays mapped once the game has mapped it.
 //
-// The same path shows the pictures that may be the game's logo to title_logo.c.
+// The same path shows the pictures that may be the game's logo to title_logo.c, and those that Osiris' portrait goes into to portrait.c.
 //
 // Nothing here runs when the GPU supports ASTC.
 #define VK_NO_PROTOTYPES
@@ -19,6 +19,7 @@
 #include <vulkan/vulkan.h>
 #include "common.h"
 #include "astc.h"
+#include "portrait.h"
 #include "title_logo.h"
 #include <smmintrin.h>
 #include <stdlib.h>
@@ -76,7 +77,7 @@ typedef struct {
     VkBuffer src; VkDeviceSize off;
     uint32_t row, rows;       // the source's row length and image height in texels
     uint32_t w, h, slices;
-    uint8_t bw, bh;           // of an ASTC block; 0: a picture for title_logo.c
+    uint8_t bw, bh;           // of an ASTC block; 0: a picture for title_logo.c or portrait.c
     uint8_t *dst;
 } job;
 typedef struct { VkCommandPool pool; job *jobs; int n, cap; staging *blocks; VkCommandBuffer *sub; int nsub; } command;
@@ -110,6 +111,10 @@ static SYSV void h_GetPhysicalDeviceFormatProperties(VkPhysicalDevice pd, VkForm
 }
 
 // ---- images and views ----
+static size_t watched_bytes(uint32_t w, uint32_t h) {
+    size_t n = title_logo_bytes(w, h);
+    return n ? n : portrait_bytes(w, h);
+}
 static SYSV VkResult h_CreateImage(VkDevice dev, const VkImageCreateInfo *ci, const VkAllocationCallbacks *a, VkImage *out) {
     int bw, bh; bool srgb;
     if (!g_on || !astc_format(ci->format, &bw, &bh, &srgb)) {
@@ -119,7 +124,7 @@ static SYSV VkResult h_CreateImage(VkDevice dev, const VkImageCreateInfo *ci, co
         }
         VkResult r = real.CreateImage(dev, ci, a, out);
         if (g_on && r == VK_SUCCESS && (ci->format == VK_FORMAT_BC7_UNORM_BLOCK || ci->format == VK_FORMAT_BC7_SRGB_BLOCK) &&
-            title_logo_bytes(ci->extent.width, ci->extent.height)) {
+            watched_bytes(ci->extent.width, ci->extent.height)) {
             image *im = malloc(sizeof *im);
             *im = (image){ 0, 0, ci->extent.width, ci->extent.height };
             AcquireSRWLockExclusive(&g_lock);
@@ -446,11 +451,11 @@ static void drain(batch *b) {
 static VOID CALLBACK worker(PTP_CALLBACK_INSTANCE in, PVOID ctx, PTP_WORK w) { drain(ctx); }
 
 static void draw_logo(const job *j, uint8_t *at) {
-    size_t n = title_logo_bytes(j->w, j->h);
+    size_t n = watched_bytes(j->w, j->h);
     uint8_t *px = malloc(n);
     if (!px) return;
     read_wc(px, at, n);
-    if (title_logo_draw(px, j->w, j->h)) memcpy(at, px, n);
+    if (title_logo_draw(px, j->w, j->h) || portrait_draw(px, j->w, j->h)) memcpy(at, px, n);
     free(px);
 }
 static void collect(VkCommandBuffer cb, unit **u, long *n, long *cap, uint64_t *texels, int depth) {  // g_lock held

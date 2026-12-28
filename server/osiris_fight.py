@@ -25,7 +25,8 @@ SKILLS = BURN, SEAL, *CHOICES
 SLOTS = 50, 51, 52, 53, 54, 55  # their FireTypes
 PASSIVE, MASTERY = 813, 824  # his Solar energy, and Weapon Mastery
 PASSIVE_SLOT, MASTERY_SLOT = 90, 95
-WORDS, WISDOM = 1, 2  # his traits (902 and 904): which one
+WORDS, WISDOM, ECHO = 1, 2, 3  # his traits (902, 904 and 912): which one
+WINGS, PATHS, FORESEEN, WARD, DAWN, REBIRTH = range(1, 7)  # his talents (osiris.TALENTS)
 # Effects (spells) of the client
 PHOENIX, FLARE, STRIKE, AROUND = 982, 1018, 512, 1035
 # States (SkillLite/BuffInfo): what the client shows for them
@@ -46,10 +47,16 @@ GUARDS, STRIKES, NEAR, AIMS, STRIKE_AGAIN = 7.0, 3, 5.0, 0.29, 0.4  # the field:
 SLOWED, SLOW = 3.0, 0.65  # whom it strikes: seconds, and how fast he still is
 FIELD_GUARD, WORDS_GUARD, WORDS_LAST = 0.75, 0.9, 2.0  # how much of a hit gets through in the field, and after a gesture with the first trait
 WISE_MOST, WISE_LAST, WISE_MORE = 10, 10.0, 0.02  # the second trait: every gesture makes precise shots stronger
+ECHOES = 20.0  # the third trait, which is OURS like all that follows: Solar energy for an enemy who falls with the weak point
+STRONGER_WINGS, WEAKER, WEAKER_LONGER = 1.25, 1.3, 2.0  # his talents: the phoenix; hits on the weak point, and how many seconds more it lasts
+PATH_BACK, PATH_LASTS = 15.0, 10.0  # Solar energy for going from Burn to Seal or back, within so many seconds
+DAWN_MORE, DAWN_MOST = 0.05, 0.4  # how much longer each enemy makes the Super, and at most
+REBORN, REBORN_AGAIN, REBORN_SAFE = 0.3, 120.0, 1.5  # with how much of his health he rises again, how often, and how long nothing hurts him then
+ASCENDED = 6.0  # seconds that Ascend holds after a choice
 RECKONS, RECKONS_MOST = 3, 10  # Weapon Mastery: a choice gives so many more hits to his next shots
 MASTERED = 0.0, 44.0, 55.0, 66.0, 77.0, 88.0  # what one of them costs an enemy, with so many steps of it
 # What they do at the first level. They grow like the numbers of the other characters
-NUMBERS = {FIRE: 65.0, WEAKEN: 75.0, "point": 30.0, MEND: 35.0, "second": 20.0, "precise": 25.0, FIELD: 55.0}
+NUMBERS = {FIRE: 65.0, WEAKEN: 75.0, "point": 30.0, MEND: 35.0, "second": 20.0, "precise": 25.0, FIELD: 55.0, "ward": 25.0}
 CURVE = "@104_a1_02"
 # Skills of artifacts for what one calls, as the phoenix is: always, after an ability, and against whom he has just hit himself
 CALLED, CALLED_CAST, CALLED_TOO, TOO_LASTS = 1690, 1691, 1692, 3.0
@@ -62,6 +69,7 @@ class Fight:
         self.buffs = {}  # (who, state) -> its number
         self.field = None
         self.mode = 0
+        self.reborn_at = -math.inf  # when he last rose again. Another place or character does not change that
         self.clear()
 
     def clear(self):
@@ -79,6 +87,7 @@ class Fight:
         self.strikes, self.aim, self.strikes_at = 0, None, 0.0
         self.called, self.too, self.shots = 0.0, {}, {}
         self.bullet = None
+        self.path = None, 0.0  # the gesture of his last choice, and until when the other one gives energy back
 
     def reset(self):
         """He is somebody else, or comes to another place."""
@@ -213,6 +222,9 @@ class Fight:
     def trait(self, which):
         return self.session.traits.usable and self.session.traits.trait(ROLE, which)
 
+    def talent(self, which):
+        return self.session.traits.usable and self.session.traits.talent(ROLE, which)
+
     def cast(self, skill, number):
         """He uses one of SKILLS. Whether it is one that counts: a gesture does not yet, and nothing does without energy."""
         self.session.abilities.skills[number] = skill  # so that what it hits is not taken for a shot
@@ -235,17 +247,21 @@ class Fight:
             self.offer(skill)
             self.gesture(now)
             return
+        gesture = self.mode
         self.offer(0)
         self.back = now + 1.0
         self.gain(-COST)
+        if self.talent(PATHS) and self.path[0] not in (None, gesture) and now < self.path[1]:
+            self.gain(PATH_BACK)
+        self.path = gesture, now + PATH_LASTS
+        self.session.traits.start("ascend", ASCENDED)
         self.called = now + self.session.feats.number(CALLED_CAST, "duration") if CALLED_CAST in self.session.feats.levels else 0.0
         if self.mastered:
             self.reckon(self.reckoning + RECKONS)
         if skill == FIRE:
             self.birds[number] = {"cid": None, "until": now + FLIGHT, "end": None, "again": {}}
         elif skill == MEND:
-            self.mending, self.mends_most, self.mends = now + MENDS, now + MENDS_MOST, now + 1.0
-            self.buff(self.session.avatar_id, MENDING, MENDS)
+            self.mend(now)
             self.session.combat.heal(self.much(MEND))
         elif skill == FIELD:
             self.end_field()
@@ -253,6 +269,11 @@ class Fight:
             self.field, me = self.number(), self.session.avatar_id.decode()
             self.event(CMD_EFFECT, {KEY_ID: self.field, KEY_OWNER: me, KEY_PARENT: number, KEY_CASTER: me, KEY_SPELL: AROUND})
             self.buff(self.session.avatar_id, FIELDED, GUARDS, STRIKES, STRIKES)
+
+    def mend(self, now):
+        """Health for some seconds."""
+        self.mending, self.mends_most, self.mends = now + MENDS, now + MENDS_MOST, now + 1.0
+        self.buff(self.session.avatar_id, MENDING, MENDS)
 
     def gesture(self, now):
         """What his traits make of a gesture."""
@@ -317,8 +338,9 @@ class Fight:
             self.casts[root].append(eid)
             self.damage(eid, hit, self.much(WEAKEN), WEAKEN, spell=spell)
             if self.alive(eid):
-                self.points[eid] = [now + WEAKNESS, POINTS, now]
-                self.buff(eid, WEAK, WEAKNESS)
+                lasts = WEAKNESS + WEAKER_LONGER * self.talent(FORESEEN)
+                self.points[eid] = [now + lasts, POINTS, now]
+                self.buff(eid, WEAK, lasts)
         elif spell == STRIKE and eid == self.aim:
             self.strike(now)
 
@@ -331,7 +353,7 @@ class Fight:
         feats = self.session.feats
         more = 1 + feats.number(CALLED, "ratio") + (feats.number(CALLED_CAST, "ratio") if now < self.called else 0.0)
         more += feats.number(CALLED_TOO, "ratio") if now < self.too.get(eid, 0.0) else 0.0
-        self.damage(eid, hit, self.much(FIRE) * more, FIRE, spell=PHOENIX)
+        self.damage(eid, hit, self.much(FIRE) * more * (STRONGER_WINGS if self.talent(WINGS) else 1.0), FIRE, spell=PHOENIX)
         if self.session.monsters.get(eid, 0) <= 0:
             bird["until"] = min(bird["end"], bird["until"] + abilities.number("@113_a1_02"))
 
@@ -343,6 +365,8 @@ class Fight:
         self.strikes, self.strikes_at = self.strikes - 1, now + STRIKE_AGAIN
         self.slow[eid] = now + SLOWED
         self.damage(eid, {}, self.much(FIELD), FIELD, spell=STRIKE)
+        if self.talent(WARD):
+            self.session.combat.heal(self.much("ward", FIELD))
         self.buff(self.session.avatar_id, FIELDED, None, self.strikes, STRIKES)
         if not self.strikes:
             self.end_field()
@@ -375,12 +399,33 @@ class Fight:
             self.session.combat.heal(self.much("precise", MEND))
         if point and self.alive(eid):
             point[1:] = point[1] - 1, now + POINT_AGAIN
-            self.damage(eid, hit, self.much("point", WEAKEN), WEAKEN, weak=True)
+            self.damage(eid, hit, self.much("point", WEAKEN) * (WEAKER if self.talent(FORESEEN) else 1.0), WEAKEN, weak=True)
             if not point[1]:
                 self.forget(eid)
         if self.reckoning and self.alive(eid):
             self.reckon(self.reckoning - 1)
             self.damage(eid, hit, MASTERED[self.mastered], MASTERY)
+
+    def killed(self, eid, how):
+        """An enemy has fallen. how: the id of the weapon, or the number of the skill."""
+        if not self.on:
+            return
+        skills, traits = self.session.abilities, self.session.traits
+        if self.trait(ECHO) and eid in self.points and time.monotonic() < self.points[eid][0]:
+            self.gain(ECHOES)
+        if self.talent(DAWN) and skills.form and isinstance(how, int) and skills.place(how) == "superAbility":
+            skills.prolong(traits.give("superAbility", DAWN_MORE, DAWN_MOST))
+
+    def rise(self):
+        """A hit would be his last. With how much of his health he rises again and how long nothing hurts him then, or None."""
+        now = time.monotonic()
+        if not self.on or not self.talent(REBIRTH) or now < self.reborn_at + REBORN_AGAIN:
+            return None
+        self.reborn_at = now
+        self.session.log("osiris: rises again")
+        self.gain(FULL)
+        self.mend(now)
+        return REBORN, REBORN_SAFE
 
     def forget(self, eid):
         del self.points[eid]

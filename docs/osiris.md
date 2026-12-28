@@ -1,6 +1,6 @@
 # Osiris (113) as a character of his own
 
-He was never finished, and never playable. With `DRGATE_OSIRIS=1` (off by default) he is in CHARACTERS next to Tan-2, who stays as she is.
+He was never finished, and never playable. With `DRGATE_OSIRIS=1` (off by default; the switch on the launcher's page **Mods**, see `launcher.md`) he is in CHARACTERS next to Tan-2, who stays as she is.
 The code is `server/osiris.py` (his rows), `server/osiris_fight.py` (how he fights), `server/hotfix.py` (`rows`) and a few lines in `gate.py`,
 `abilities.py`, `prologue.py` and `enemies.py`.
 
@@ -44,7 +44,7 @@ if it is precise.
 | 824 Reckoning | Weapon Mastery | a choice gives 3 stacks (state 2748, at most 10); each shot that hits uses one for more damage |
 | 902 Forbidden Words | first trait | 10% less damage for 2 s after a gesture (state 2707) |
 | 904 Master's Wisdom | second trait | a gesture makes precise shots 2% stronger for 10 s, up to 10 times (state 2706) |
-| 912 | third trait | not known; does nothing |
+| 912 Sagira's Echo | third trait | ours, see below |
 
 His punch is that of the Warlocks. The server binds the buttons (`SkillLite_skillData[skill]["button"]`, then `Slot.UpdateSlot`). A button shows
 the last skill it was given, so an open choice is closed before the Super gets its attacks: afterwards it would take the buttons back.
@@ -67,6 +67,47 @@ death and return, and his page Relic Abilities with the names and texts of his m
 the enemies, as he hovers: their damage was only seen in earlier runs. Not tried in the game: artifacts 1690 to 1692, which make the
 phoenix stronger, and a second player.
 
+## Nothing of Tan-2's stances
+
+Twilight Shift (1815) turns Tan-2's abilities around: Sunset (1814) and Sunrise (1813) change places. His row in `ReliquaryData` is a copy of hers, so
+what is not said there is hers. In a fight none of that reaches him: `skillPairDict` is empty, the client's own code for the stances asks for relic 104,
+and the server's for `h104`. Tried in Jiangshi, with the character changed by the server in the middle of the game: Sunset and Twilight Shift as Tan-2, then
+Osiris; from his Super to her, and from her Super to him; a choice that was open when the Super began. Each time he had Burn, Seal and Phoenix
+Strike, and they did what they should.
+
+What he did have of hers was only to be seen, and is gone:
+
+- Burn had the icon of Twilight Shift (`104c1`), and pressing it gives both buttons other abilities, as his kit does. Now it is `308p2`.
+- Her six talents, which speak of Duskstar and Dawnstar. In their place there are six of our own (113001 to 113006), see below.
+- What comes after her talents (`halo_0` to `halo_6`). Without them the client leaves that part out, as for most characters.
+- Ascend, with a text about her stances. It has a row of our own, too (113007).
+
+## His talents, third trait and Ascend
+
+The game has none for him, and what trait 912 was meant to do is not known. **All of this is OURS**: names, texts, rules and numbers
+(`osiris.TEXTS`, `osiris_fight.py`). Each one builds on something that he does already.
+
+| What | What it does |
+|---|---|
+| Trait 3, Sagira's Echo | an enemy who falls with the weak point gives 20 Solar energy |
+| Talent 1, Tireless Wings | Burn: Phoenix deals 25% more damage |
+| Talent 2, Many Paths | a choice after Seal within 10 s of one after Burn gives 15 Solar energy back, and the other way around |
+| Talent 3, Foreseen | the weak point lasts 2 s longer, and hits on it deal 30% more |
+| Talent 4, Sunlit Ward | each strike of the field heals him by 25, growing with the level of Seal |
+| Talent 5, Dawn Without End | each enemy who falls to Phoenix Strike makes it 5% longer, at most 40% for one use |
+| Talent 6, Rebirth | a hit that would kill him leaves him with 30% of his health, all his Solar energy and the healing of Seal: Phoenix; nothing hurts him for 1.5 s. Once every 120 s, also if he goes to another place in between. An abyss still kills him |
+| Ascend | for 6 s after a choice he deals 8, 10, 13, 16 or 20% more damage: the numbers of Jaren's (`303_prime_1`) |
+
+The others pay for talents with their Light Crystals, which come from draws. So that nobody needs luck for his, he has a crystal for each of the team levels 10, 20,
+30, 40, 50 and 60 (`osiris.CRYSTALS`). They are not in a bag: the server counts them (`relics.crystals`) and tells the client the number in
+`Reliquary_specialityItemDict`, where the Talent Tree looks. Those from the draws (below) come on top, and are only taken when none of the
+others is left. Ascend takes the universal condensate, or his own from the draws.
+
+The sixth talent also brings a moving portrait. He has one of his own if his pictures are there, see below ("The one that moves"); without them his usual one stays.
+
+Tried in the game: all six talents taken on their page, with the crystals counted down; the pages of the third trait and Ascend; Rebirth (30% health, 200
+Solar energy, and a second hit within 120 s kills). The other effects were only seen in the simulated fights of `tools/test_osiris.py`.
+
 ## A body of the player's own
 
 `loader/src/own_body.c` draws another body in the place of Tan-2's while the player is h113. The body is a file of the player's own,
@@ -74,7 +115,8 @@ phoenix stronger, and a second player.
 one sees Tan-2's body. With a file that is not sound, the log says so, and the same happens.
 
 The file: `u32` magic `OSM1`, version 2, vertices, indices, 68 bones, 44 bytes a vertex, pictures, 1024 pixels a side; the vertices (position,
-normal, uv as floats, 4 bones and 4 weights as bytes, `u32` picture: +256 it glows, +512 it is cut out by its alpha); the `u32` indices; the
+normal, uv as floats, 4 bones and 4 weights as bytes, `u32` picture: +256 it glows, +512 it is cut out by its alpha, +4096 it is only light over the rest, +8192 with that: it is the glass of
+the bracers, +16384 the glow around it, +32768 a piece of the helmet); the `u32` indices; the
 pictures in RGBA8, two for each material: colour, then normal x and y, roughness, metal. Metres, up +Y, forward -Z, in the rest pose of
 Tan-2's skeleton; the bones are numbered as in the body from nearby.
 
@@ -130,15 +172,155 @@ The idle is that of Character Lab: twelve seconds at 30 FPS, without a sword. Th
 
 The light on him there is the Lab's too (`studio()` in `own_body.frag`, after its `profiles/h113/render/model.frag`): a cold lamp from the right, a warm one from the left, violet from above, and a sheen of its own for black cloth and feathers. Our camera is on the other side of him, so the directions are turned by half a turn. He is written as a dark surface in a strong light, so that the lamps of Tan-2's stage add little. The strength of it all, and more colour for the coat, its gold and its tips, are ours, by eye after the Lab's video: its model has a colour on each part and ours has not. The coat's tails are cut out by their alpha like the feathers, but are not lit like them, so the shader goes by the numbers of the pictures: 1 and 10 the coat, 9 the feathers. With another `body.osm` those have to change. What is behind him is described above; in the video it is a little redder and more uneven than ours.
 
-The camera is fixed. All this is only for the overview: elsewhere he has the engine's own pose and equipment. Without the file the overview falls back to the last pose in the world, or to the bind pose. A file made by an earlier version, with Dawnblade in his right hand, still loads, but without its crystal. In first person the legs are Tan-2's. The robe follows the legs, and the glass of the bracers is left out.
+The camera is fixed. All this is only for the overview: elsewhere he has the engine's own pose and equipment. Without the file the overview falls back to the last pose in the world, or to the bind pose. A file made by an earlier version, with Dawnblade in his right hand, still loads, but without its crystal. In first person the legs are Tan-2's. The robe follows the legs.
+
+### The light of his bracers
+
+In Destiny 2 (the files of build 86657) this is no particle effect: his entity has no sequence player, only that of his golden reflection has one. It is
+two materials of his model, drawn over it:
+
+- **Rings and signs** at the elbow, the wrist and the knuckles: one picture, added as light. With `t` the picture and `q = (1 - N.V)^2`, the tint is
+  `c = (.569, .558, .591) + q * (-.493, -.100, .012)` and the light `t * (c + t - 2ct) + ct`. It does not move by itself; it goes from white to cyan as one looks along it.
+- **The glass** around the forearms and its tubes: a picture of facets, whose place is shifted by a second one. They move up by 0.1 and 0.05 of a picture each second
+  (so all of it repeats after 20 s, `CLOCK` in `own_body.c`), the second at twice the width. The tint goes from `(.569, .558, .591, .4375)` to `(.028, .170, .224, 0)` with
+  `min(1, 2.5 * (1 - N.V)^2)`. It is grey there. Ours is fire behind the
+  facets: two layers of the same picture that move against each other, a wave that runs through, and around the glass a second shell of it, 11 mm further out, as its glow.
+
+`over()` in `own_body.frag` does both. The game lights its five pictures later and has no place for light that is only added, so `own_body.c` makes a second pipeline (`look.over`)
+that blends into two of them, the light and the colour, and leaves the depth and the others as they are. This takes the feature `independentBlend`, which `own_body_features` asks for;
+on a GPU without it the bracers have no light. This pipeline must leave the stencil alone too: in first person the game draws the arms first
+and keeps the world out of what they marked, so that light beside the arm left a hole of the sky's colour. The brightness (`BRIGHT`) is by eye. In `body.osm` both follow the bones of the metal and the glove under them: with one stiff bone for each piece
+the rings sink into the bracer when the wrist bends. The Super's fire and the shadow leave them out.
+
+### Sagira
+
+The client has the model of his Ghost (`g_sagira_shell_lv1`), but only for somebody to talk to: NPC n2298, model n368, with `ghostRefRoleID` h113. What a
+character has with him is an item of the wardrobe (`RoleData.ghostID` -> `DressData.ghostID` -> `BaseModel`), and he had that of Tan-2. So there are three
+more rows: item 6110113, which only he can wear, and model g1113, a copy of g1028 (the Ghost of Ikora: the same skeleton, eye, lights and effects) with the
+shell of Sagira. It needs no file of the player's.
+
+The page of his looks takes the Ghost from `Role_roleData[role].dresses`. Without one there it shows that of Wolf, for every character, so the server
+now always names it (`Wardrobe.props`). In the inventory of Ghosts one's own is not listed; that is so for all characters.
+
+Tried in Haven: she is above his hand in the Ghost menu and beside him on the page of his looks, and Wolf has his own there. Not tried: his death, where
+the Ghost stays behind, and scanning.
+
+### Without his helmet
+
+His head is whole under the helmet, with beard, teeth and ears, and there is only this one: no other model in those files has his face. The golden mask with the hood's feathers, the hood
+(a loose piece of the torso), the cloth before his mouth and the feathers of the collar that lay on the hood are marked in `body.osm` (+32768), and `own_body.c` draws them last of what is solid, or not at all.
+
+He follows the game's rule for all (`AvatarHeadComponent.InitIsWearHelmet`): in the world the helmet is on wherever there is fighting and off where there is none (`NonCombatArea` in SpaceData, as in Haven),
+whatever the player chose. The button on the Overview page is only for the character on that screen: `CharacterRequest.RequestShowHelmet` calls `Dress.SetHelmetShowFlag(role, on)`, which `relics.py` keeps as `showHelmet` of the character.
+The loader hears of it where it asks who the player is: `osiris.who_plays` puts `-bare` behind `h113` for the world and `-menu` for the character screen, and answers at once when it changes. His pictures keep the helmet.
 
 Verified on Global Season 7 with the local emulator: the overview showed the custom Osiris body, Wolf and Rossi-11 kept their own previews, and the marker cleared when the menu closed. Burn: Phoenix, Seal: Phoenix and Phoenix Strike displayed the new short or expanded text in Relic Abilities. The stock relic title and demonstration video still appear there. The idle was looked at over its whole twelve seconds, right after the screen opens, and after a change from Wolf to Osiris: no effect of Tan-2's is drawn over him any more, and Wolf keeps his own entrance. The backdrop was looked at when the screen opens, for eight seconds after a change from Wolf, and against Wolf's own.
+
+## His pictures
+
+The game has no pictures for him, and it finds one only by the names in its own index (`resource.repository`). So he borrows the names
+of fourteen pictures that no table and no code of the client uses any more, and the loader puts his into them on their way to the GPU
+(`loader/src/portrait.c`), as it does with the logo (`title_logo.md`). Tan-2 keeps her own.
+
+| Field, of `RoleData` if nothing else is said | File in the zip of pictures | Its place | Size |
+|---|---|---|---|
+| `newRoleIcon`: the list of characters, the corner of the screen in a fight | `role_head_yx_h113` | `role_head_centurion` | 148x148 (that of the others is 140x140) |
+| `newRoleIconN`: rankings | `role_head_n_yx_h113` | `role_h403` | 148x148 |
+| `roleIcon`, with a frame: bag, teams | `role_yx_h113` | `role_h402` | 148x148 |
+| `newRoleIcon` and `_xs`: who has a weapon | `role_head_yx_h113_xs` | `icon_creation_305` | 52x52 |
+| `gachaImage` | `gacha_yx_h113` | `bg_et_cs_wp_share` | 2048x2048 (2048x1996, the last lines are empty) |
+| `roleBodyImg` | `cloth_yx_h113_0001_xl` | `cloth_yx_h303_t1_0001_xl` | 632x1080 |
+| `roleCardPortrait`: duels | `score_yx_h113` | `card_l_Donovan17` | 1476x1916 |
+| `rolePortrait` | `dec_strategy_yx_h113` | `bg_event_reappearday_book01` | 804x956 (1000x1200) |
+| `img_card` | `img_card_yx_h113` | `bg_clan_create_flag` | 624x1272 (292x596) |
+| `driftbottleIcon`, `energySquadIconNew`: the page with comments on him | `img_story_rj_yx_h113` | `bg_event_roletopic_yx_h312` | 956x1140 (900x1080) |
+| `icon` in `DestinyCardData`: his card | `card_yx_h113` | `card_Ata` | 312x480 |
+| who is chosen for a draw (no field, `GachaUtil.GetOptionalRoleAvatar`) | `gacha_role_avatar_yx_h113` | `icon_battlepass_advanced` | 324x332 (192x196) |
+| the tab of that draw (`GachaUtil.GetOptionalRoleTabImg`) | `tab_gacha_role_yx_h113` | `bg_event_tab09` | 340x168 (348x168) |
+| his moving portrait (see below) | `avatar_anim_yx_h113` | `card_l_Pandora7` | 1476x1916 |
+
+In brackets, the size that the others have: no unused picture has it, so one of nearly the same shape (within 2.5%) takes its place.
+Four of them turned up in the 4151 layouts of the interface, which were looked through later: `bg_clan_create_flag` (`OG_Clan_Create`),
+`bg_event_roletopic_yx_h312` (`OG_Event_RoleTopic_Bg312`), `bg_event_reappearday_book01` (`OG_Event_ReappearDayProgress`) and `card_Ata`
+(`IG_CardBattle_CardSlotL`, where a card of the duel most likely takes its place). If the game still opens these pages, they may show Osiris while
+the mod is on. This was not tried.
+
+The loader knows a picture by what is in it, not by its name, so a borrowed one must not exist twice. `gacha_yx_210`, the first choice for
+`gachaImage`, is the same as `gacha_yx_h210`, and Cassian looked like Osiris in the draws. Of the fourteen now none has a twin. 728 other textures of
+the game are 2048x2048 as well: the loader reads each of them once more when it is loaded.
+
+There is no unused picture with a name that ends in `_xs`, so `hotfix.osiris_small_picture` gives another name for that one. Two places of the
+client add `_xs` by themselves (`ItemRole.SetData` and the characters recommended for an activity) and find nothing.
+
+The file is `runtime/osiris/portrait.dat`: `OPT6`, then the pictures in BC7 (mode 6, with alpha) in the order of the table. `tools/osiris_mod.py`
+makes it from a zip of PNG files with the names above; `test_pictures_agree` compares the lists of the tool, the loader, the server and the
+launcher. The pictures are not in this repository. The server only uses the names if the file is there (`osiris.rows`); without it he has the
+pictures of Tan-2. As with the logo, it needs a GPU without ASTC and a copy of the game with BC7 textures: elsewhere the borrowed pictures would show.
+
+Seen in the game on 2026-12-27, with no script error: the list of characters, the corner of the screen, the page with comments
+and his card. That of a duel was put in its place when one began (the log says so), without a look at it. The other big ones, `role_h403` and `role_h402` were seen by giving their names to other characters in the list for a moment, not in their own places. Not seen: the one of 52x52.
+
+### The one that moves
+
+With all six talents a character's portrait moves (`dynamicIcon` in `Role_roleData`; the server sends it for everybody who has them, `relics.py`). Those
+of the others are sprite frames, 128x128 and 15 a second, from a file in the packages of the game. The client can make none for him: `cc.SpriteFrame.create`
+gives None, also for a picture that is there, `cc.Animation.addSpriteFrameWithFile` adds nothing, and a list of frames in the folder of the app
+is not found (tried in the running game). `Sprite.setTextureRect` does work. So `hotfix.osiris_moving_picture` takes the place of `CommonRoleSlotBaseUI.SetDynamicAvatorSprite`,
+which every place with such a portrait calls: for him a sprite shows one part of `card_l_Pandora7` after the other, 15 a second, without an end.
+
+`avatar_anim_yx_h113.png` has 90 frames, 9 in a line, each in a cell of 164x164: 160x160, and 2 more on each side with the colour of the edge, so that the
+next one does not shine through. The numbers are in `osiris.py` (`FRAMES`, `IN_A_LINE`, `CELL`, `BORDER`).
+
+Seen in the game on 2026-12-28, with no script error: the list of characters, the window that shows it before the sixth talent, and the
+one that comes with it; and that those of others in the list (Wolf, Jaren and one more) move as well. Not seen: the list of a team in a fight.
+
+## In the draws
+
+While the mod is on he can be chosen where the player says which mythic character it is to be: pool 1012 ("Sorteo a elección celestial" in Spanish), and any other pool with
+`isOptional`. `osiris.add` puts him into `optionalRoleList` for the server and `osiris.for_client` sends the changed rows to the client. The
+odds and the guarantee are those of the pool.
+
+He needs three items of his own, like those of Tan-2: himself (4300113), his Light Crystal (4310113) and his condensate (4320113), and a row in
+`RoleFragmentData`. As the player has him already, a draw of him gives a Light Crystal, as long as a talent wants one, and 36 Fortuna Crystals.
+
+The client makes much from the name of the character, and there is nothing for h113 (`hotfix.osiris_draws`):
+
+| What | The game has | He gets |
+|---|---|---|
+| the picture of who is chosen and on the tab | a name made from the character | two of his own: the places have a fixed size, so another shape is stretched |
+| the banner | a layout for each, `OG_Gacha_Qualify_Bg_<n>` | that of Siorra (h301), with his picture and the desert of h303; she gets hers back |
+| the entrance before the card | a montage | none; without this the client waits 15 s |
+| the place of the mythic one among ten | `ClippingCharacter<role>` in `OG_Gacha_SsrSlot` | that of Cassian (h210), with his picture; Cassian gets his back |
+
+The picture in that place is a `cc.Sprite`. In this engine it has neither `loadTexture` (so `LOAD_UI_TEXTURE` fails) nor `setTexture`;
+`updateWithFile(name, cc.Rect(...))` works, and needs the rectangle.
+
+With the mod off he is in no list, a pool where he was chosen has no choice, and the lines about him are left out of the history that the client gets. The save
+keeps them.
+
+Seen in the game on 2026-12-27, with no script error: the list, the banner, ten draws with him as the mythic one, his card, the place among the ten,
+the details and the history; then Cassian with his own picture, and the banner of Siorra after that of Osiris. Not tried in the game, only in
+`tools/test_osiris.py`: a talent paid with a crystal from the draws, Ascend with his own condensate, and the draws without his pictures.
+
+## His card
+
+In Shadowshaper Duels (`duels.md`) he has a card, 10300, with the item 13010300: rows like those of Tan-2's in `server/osiris.py`, which
+go to the client as the others do. The numbers are far from those of the game. The player has it as long as the mod is on, without a reward.
+
+The game has no card of him, so what it does is ours: Exotic, cost 5, Power 6; when played it deals 3 damage to an enemy card and gives 1 Power to the
+others in its row. Both effects are of the kinds that cards of the game have, and a like card (10101) costs 6. Its texts are in English in every language.
+
+A deck may have the card when the mod is turned off. The client would not know it, so `Duels.for_client` and `Duels.cards_of` put a common one in its
+place, and the cover of the deck goes back to the first; the save is not changed, so with the mod the card is there again.
+
+Seen in the game on 2026-12-27, in a duel that a test had set up: the card in the hand, its page, the choice of the enemy, the 3 damage and
+the Power of the others in the row. Not seen: the page where decks are made, which shows a part of the picture (`inDeckPos` is that of Tan-2's card).
 
 ## Not done
 
 The H113 skill rows carry original English short and expanded descriptions in the `tipDesc` and `detailedDesc` fields read by `CharacterUtil`. The Super description covers its transformed slash (2203), dash (2204) and dive (2207). The shared transformed and Warlock melee rows are unchanged. The descriptions say what `osiris_fight.py` does. The demonstration video is still that of another character.
 
-His own portrait, voice and talents are still missing. A body needs one of the
+His own voice and talents are still missing. A body needs one of the
 skeletons of the game; Tan-2's (`a103`) uses `Graph/char/111/base/01.graph` and the parts `char01f123` to `char05f123`.
 
 The feathers move by small offsets in the shader, without cloth simulation.

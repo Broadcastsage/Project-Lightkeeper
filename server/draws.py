@@ -102,7 +102,9 @@ class Draws:
                 "Gacha_poolReward": {pool: deck["cards"] for pool, deck in decks.items()},
                 "Gacha_selectReward": {pool: deck["drawn"] for pool, deck in decks.items()},
                 "Gacha_postReward": {pool: deck["next"] for pool, deck in decks.items()},
-                "Gacha_gachaHistory": numbers(state.get("history", {})),
+                # without what the client does not know: Osiris, when his mod is off
+                "Gacha_gachaHistory": {pool: [line for line in lines if int(line.split("_")[1]) in rewards.items()]
+                                       for pool, lines in numbers(state.get("history", {})).items()},
                 "Gacha_treasureCardWeightData": {card: numbers(parts) for card, parts in numbers(state.get("parts", {})).items()},
                 "Gacha_cardRewardData": numbers(state.get("cards", {})), "Gacha_poolCollectReward": numbers(state.get("pools", {})),
                 "Gacha_optionalSelections": {pool: role for pool in pools() if (role := self.chosen(pool))},

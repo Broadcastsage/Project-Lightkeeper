@@ -1,20 +1,31 @@
 """How Osiris fights (server/osiris_fight.py): simulated fights, no game needed.
 
 python -I tools/test_osiris.py [folder with the tables]"""
+import asyncio
 import math
 import os
+from pathlib import Path
+import re
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 os.environ["DRGATE_OSIRIS"] = "1"
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import abilities  # noqa: E402
+import cards  # noqa: E402
+import draws  # noqa: E402
+import duels  # noqa: E402
+import gate  # noqa: E402
 import osiris  # noqa: E402
 import osiris_fight as fight  # noqa: E402
+import osiris_mod  # noqa: E402
 import relics  # noqa: E402
 import training  # noqa: E402
+import wardrobe  # noqa: E402
 
 GUN = "aw07c01"
 START, EFFECT, HIT, SKILL, OVER = 1, 2, 3, 5, 11
@@ -278,6 +289,301 @@ class OsirisTests(unittest.TestCase):
         for role in ("h104", "h308"):
             self.assertFalse(set(abilities.of(role)) & {*fight.SKILLS, fight.PASSIVE, fight.MASTERY})
         self.assertTrue(math.isfinite(sum(self.f.much(what, fight.MEND if isinstance(what, str) else what) for what in fight.NUMBERS)))
+
+    def test_ghost(self):
+        """Sagira is his Ghost, and nobody else can have her."""
+        self.assertEqual(wardrobe.plain(osiris.ROLE)[wardrobe.GHOST], osiris.SAGIRA)
+        dress = gate.game_table("DressData")[str(osiris.SAGIRA)]
+        self.assertEqual((dress["ghostID"], dress["roleId"]), (osiris.SHELL, [osiris.ROLE]))
+        self.assertIn("sagira", gate.game_table("BaseModel")[osiris.SHELL]["modelFile"][0])
+        self.assertNotEqual(wardrobe.plain(osiris.LIKE)[wardrobe.GHOST], osiris.SAGIRA)
+
+    def test_nothing_of_her_stances(self):
+        """Her talents, what comes after them, Ascend and the icon of Twilight Shift, which turns her abilities around, are not his"""
+        hers = {"talent_1": "1975", "talent_6": "1977", "halo_0": "3166", "halo_6": "3180", "passivePrimeSkill": ["2524"]}
+        his = osiris.add("ReliquaryData", {"104": {**hers, "skillPairDict": [{"originSkillID": 1814, "pairSkillID": 1813}]}})["113"]
+        self.assertFalse(his["skillPairDict"])
+        for name, skill in hers.items():
+            self.assertNotEqual(his[name], skill)
+        skills = {number: row for _, number, row in osiris.ROWS["SkillLite/SkillInfo"]}
+        with mock.patch.object(relics.combat, "table", lambda name: {"113": his} if name == "ReliquaryData" else {}):
+            shown = [int(skill) for place in relics.FIELDS for skill in relics.abilities(osiris.ROLE, place)]
+            self.assertFalse([skill for skill in shown if skill not in skills and skill != 120001])
+        for number in (*osiris.TALENTS, osiris.ASCEND):  # no text with a number of hers
+            self.assertEqual((skills[number]["ALL_TEXT_TOKEN"], skills[number]["tipDesc"]), ({}, osiris.TEXTS[number][0]))
+        self.assertNotIn("104c1", [icon for row in skills.values() for icon in row["IconList"]])
+
+    def with_talents(self, *talents, traits=0):
+        self.s = self.session(traits=traits)
+        self.f = self.s.abilities.osiris
+        self.s.relics.levels[osiris.ROLE].update({[*relics.TALENTS][n - 1]: 1 for n in talents})
+
+    def both(self, talent, amount):
+        """What this gives without the talent and with it"""
+        found = []
+        for talents in ((), (talent,)):
+            self.with_talents(*talents)
+            found.append(amount())
+        return found
+
+    def test_talent_phoenix(self):
+        def one():
+            self.hits(self.phoenix(), self.foe())
+            return self.cost(fight.FIRE)[0]
+        plain, more = self.both(fight.WINGS, one)
+        self.assertAlmostEqual(more / plain, 1.25)
+
+    def test_talent_paths(self):
+        def one():
+            for gesture, choice in ((fight.BURN, fight.FIRE), (fight.BURN, fight.WEAKEN), (fight.SEAL, fight.FIELD)):
+                self.use(gesture)
+                self.use(choice)
+            return self.f.energy
+        self.assertEqual(self.both(fight.PATHS, one), [80, 95])  # not from Burn to Burn
+        self.f.energy = 200
+        self.wait(10.2)
+        self.use(fight.BURN)
+        self.use(fight.FIRE)
+        self.assertEqual(self.f.energy, 160)  # too late
+
+    def test_talent_weak_point(self):
+        def one():
+            eid = self.foe()
+            self.use(fight.BURN)
+            self.hits(self.effect(self.use(fight.WEAKEN), fight.FLARE), eid)
+            self.wait(0.3)
+            self.shoot(eid, _26=fight.WEAK_PART)
+            self.wait(6.5)
+            return self.cost(fight.WEAKEN)[1], bool(self.f.points)
+        (plain, over), (more, still) = self.both(fight.FORESEEN, one)
+        self.assertAlmostEqual(more / plain, 1.3)
+        self.assertEqual((over, still), (False, True))
+
+    def test_talent_field(self):
+        def one():
+            self.foe()
+            self.s.combat.life["hp"], self.s.combat.full["hp"], self.s.combat.hurt = 10.0, 1000.0, simfight.clock[0] + 99
+            self.use(fight.SEAL)
+            self.use(fight.FIELD)
+            self.wait(5)
+            return self.s.combat.life["hp"]
+        self.assertEqual(self.both(fight.WARD, one), [10, 85])
+
+    def test_talent_super(self):
+        def one():
+            self.send(START, _1=500, _10=171)
+            self.wait(1)
+            before = self.s.abilities.until
+            for n in range(9):
+                self.f.killed(b"x", 2203)
+            self.f.killed(b"x", GUN)
+            return self.s.abilities.until - before
+        plain, more = self.both(fight.DAWN, one)
+        self.assertEqual(plain, 0)
+        self.assertGreater(more, 0)
+        self.assertLessEqual(more, 12.01)
+
+    def test_talent_rebirth(self):
+        self.with_talents(fight.REBIRTH)
+        life, full = self.s.combat.life, self.s.combat.full
+        self.f.energy, life["shield"] = 20.0, 0.0
+        self.s.combat.wound(None, 1e6, 0)
+        self.assertEqual((self.s.combat.dead, self.f.energy), (False, 200))
+        self.assertAlmostEqual(life["hp"], 0.3 * full["hp"])
+        self.assertTrue(self.f.mending)
+        self.s.combat.wound(None, 1e6, 0)  # nothing hurts him for a moment
+        self.assertFalse(self.s.combat.dead)
+        self.f.reset()  # another place does not bring it back sooner
+        self.assertIsNone(self.f.rise())
+        simfight.clock[0] += 120
+        self.assertTrue(self.f.rise())
+        self.with_talents()
+        self.assertIsNone(self.f.rise())
+
+    def test_third_trait(self):
+        for traits, energy in ((2, 100), (3, 120)):
+            self.with_talents(traits=traits)
+            eid, self.f.energy = self.foe(), 100.0
+            self.f.killed(eid, GUN)
+            self.assertEqual(self.f.energy, 100)  # without the weak point
+            self.f.points[eid] = [simfight.clock[0] + 5, 6, 0]
+            self.f.killed(eid, GUN)
+            self.assertEqual(self.f.energy, energy)
+
+    def test_ascend(self):
+        def one(level):
+            self.with_talents()
+            self.s.relics.saved(osiris.ROLE)["primeLevel"] = level
+            before = self.s.traits.always(b"x")
+            self.use(fight.SEAL)
+            self.use(fight.MEND)
+            during = self.s.traits.always(b"x")
+            self.wait(6.1)
+            return before, during, self.s.traits.always(b"x")
+        self.assertEqual([one(level) for level in (0, 1, 5)], [(0, 0, 0), (0, 0.08, 0), (0, 0.2, 0)])
+
+    def test_crystals(self):
+        """One for each of the team levels, and each talent takes one"""
+        told = []
+        s = SimpleNamespace(avatar={"teamLevel": 9}, avatar_id=b"me", characters=SimpleNamespace(role="h104"), handbook=mock.Mock(),
+                            set_attr=lambda eid, path, value: told.append((path, value)), entity_call=lambda *args, **more: None,
+                            rewards=mock.Mock(spend=lambda cost: False))
+        page = relics.Relics(s)
+        page.measure = lambda *roles, **more: None
+        page.levels = {osiris.ROLE: dict.fromkeys(relics.FIELDS, 0)}
+        with mock.patch.object(relics.gate, "DB", mock.Mock()):
+            page.talent(osiris.ROLE, 0)
+            self.assertEqual((page.crystals(osiris.ROLE), page.number(osiris.ROLE, relics.TALENTS)), (0, 0))
+            s.avatar["teamLevel"] = 25
+            page.count()
+            self.assertEqual(told[-1], (["Reliquary_specialityItemDict", osiris.ROLE], 2))
+            page.talent(osiris.ROLE, 1)  # not before the first
+            for number in range(3):
+                page.talent(osiris.ROLE, number)
+            self.assertEqual((page.crystals(osiris.ROLE), page.number(osiris.ROLE, relics.TALENTS)), (0, 2))
+            self.assertEqual(told[-1], (["Reliquary_specialityItemDict", osiris.ROLE], 0))
+            moves = (["Role_roleData", osiris.ROLE, "dynamicIcon"], True)
+            s.avatar["teamLevel"] = 60
+            for number in range(2, 6):
+                self.assertNotIn(moves, told)
+                page.talent(osiris.ROLE, number)
+            self.assertIn(moves, told)  # his portrait, with the sixth
+            data = {"Role_roleData": {osiris.ROLE: {"reliquaryData": {"levelData": dict(page.levels[osiris.ROLE])}}, "h104": {}}}
+            page.crystals = lambda role: 0
+            page.props(data)  # and at the next login
+            self.assertEqual([data["Role_roleData"][role]["dynamicIcon"] for role in (osiris.ROLE, "h104")], [True, False])
+
+    def test_crystals_from_the_draws(self):
+        """They come on top of those of the team level, which go first"""
+        s = SimpleNamespace(avatar={"teamLevel": 10, "items": {str(osiris.CRYSTAL): 2}}, avatar_id=b"me", characters=SimpleNamespace(role="h104"),
+                            handbook=mock.Mock(), set_attr=lambda *args: None, entity_call=lambda *args, **more: None)
+        page = relics.Relics(s)
+        page.measure = lambda *roles: None
+        page.levels = {osiris.ROLE: dict.fromkeys(relics.FIELDS, 0)}
+
+        def spend(cost):
+            items = s.avatar["items"]
+            if any(items.get(str(item), 0) < number for item, number in cost.items()):
+                return False
+            for item, number in cost.items():
+                items[str(item)] -= number
+            return True
+        s.rewards = SimpleNamespace(spend=spend)
+        with mock.patch.object(relics.gate, "DB", mock.Mock()):
+            left = [page.crystals(osiris.ROLE)]
+            for number in range(4):
+                page.talent(osiris.ROLE, number)
+                left.append(page.crystals(osiris.ROLE))
+            self.assertEqual((left, page.number(osiris.ROLE, relics.TALENTS)), ([3, 2, 1, 0, 0], 3))
+            s.avatar["teamLevel"] = 60  # five more, however the others were paid for
+            self.assertEqual(page.crystals(osiris.ROLE), 5)
+
+    def test_draws(self):
+        """He can be chosen where the player chooses, as long as the mod is on"""
+        open_to_all = [pool for pool in draws.pools() if draws.choices(pool)]
+        self.assertTrue(open_to_all)
+        for pool in open_to_all:
+            self.assertIn(osiris.ROLE, draws.choices(pool))
+        sent = osiris.for_client(draws.gate.game_table)["GachaPoolData"]
+        self.assertEqual({key: row["optionalRoleList"] for _, key, row in sent}, {pool: draws.choices(pool) for pool in open_to_all})
+        for pool in {*draws.pools()} - {*open_to_all}:
+            self.assertNotIn(osiris.ROLE, draws.choices(pool))
+        with mock.patch.dict(os.environ, {"DRGATE_OSIRIS": "0"}):
+            self.assertNotIn(osiris.ROLE, osiris.add("GachaPoolData", {"1": {"isOptional": True, "optionalRoleList": ["h104"]}})["1"]["optionalRoleList"])
+
+    def test_drawn(self):
+        pool = next(pool for pool in draws.pools() if draws.choices(pool))
+        s = mock.Mock(avatar={"items": {}}, avatar_id=b"me")
+        s.relics.wanted.return_value = 1
+        page = draws.Draws(s)
+        with mock.patch.object(draws.gate, "DB", mock.Mock()):
+            page.select(pool, osiris.ROLE)
+        card = next(card for card in draws.cards(pool).values() if card.get("isDynamicRole"))
+        self.assertEqual(page.item(pool, card), osiris.SELF)
+        self.assertEqual(page.item(pool, {"isDynamicFragment": True}), osiris.CONDENSATE)
+        self.assertEqual(page.again(osiris.SELF, 36), {osiris.CRYSTAL: 1, draws.FORTUNA_CRYSTAL: 36})
+        page.state["history"] = {str(pool): [f"1_{osiris.SELF}_1", "1_4300006_1"]}
+        self.assertEqual(len(page.props()["Gacha_gachaHistory"][pool]), 2)
+        known = {item: data for item, data in draws.rewards.items().items() if item != osiris.SELF}
+        with mock.patch.object(draws.rewards, "items", lambda: known):
+            self.assertEqual(page.props()["Gacha_gachaHistory"][pool], ["1_4300006_1"])  # the mod is off
+
+    def test_portrait(self):
+        def pictures():
+            return osiris.add("RoleData", {osiris.LIKE: {"newRoleIcon": "his", "roleIcon": "his"}})
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(osiris, "PORTRAIT", os.path.join(folder, "portrait.dat")):
+            self.assertEqual(pictures()[osiris.ROLE]["newRoleIcon"], "his")
+            open(osiris.PORTRAIT, "wb").close()
+            self.assertEqual({name: pictures()[osiris.ROLE][name] for name in osiris.PICTURES}, osiris.PICTURES)
+            self.assertEqual(pictures()[osiris.LIKE], {"newRoleIcon": "his", "roleIcon": "his"})
+
+    def test_card(self):
+        """His card: an enemy loses 3, the others in its row get 1"""
+        plain = {"cost": 1, "initHP": 5, "quality": 1, "type": 1}
+        data = {"1": plain, str(osiris.CARD): {**plain, **osiris.ROWS["DestinyCardData"][0][2], "effectTypeList": [1, 1, 1], "effectRoundsList": [-1] * 3,
+                                               "effectLimitList": [{}] * 3, "effectConditionList": [{}] * 3, "effectEnableConditionList": [{}] * 3}}
+        table = cards.Table(data, ["me", "you"], {"me": [osiris.CARD] * cards.DECK, "you": [1] * cards.DECK})
+        table.start("me")
+        table.energy["me"] = 9
+        friend, foe, other = table.new(1, "me"), table.new(1, "you"), table.new(1, "me")
+        other.x = cards.BACK
+        table.rows["me"][cards.FRONT].append(friend)
+        table.rows["me"][cards.BACK].append(other)
+        table.rows["you"][cards.FRONT].append(foe)
+        card = table.hands["me"][0]
+        self.assertFalse(isinstance(table.play("me", card.uid, cards.FRONT, 1, {"cardUID": foe.uid, "x": foe.x, "camp": "enemy"}), int))
+        self.assertEqual((card.hp, friend.hp, foe.hp, other.hp), (6, 6, 2, 5))
+
+    def test_card_only_with_the_mod(self):
+        data = {str(n): {"quality": 1, "initCard": n <= 20} for n in range(1, 21)}
+        player = duels.Duels(SimpleNamespace(avatar={}))
+        duels.starting.cache_clear()
+        self.addCleanup(duels.starting.cache_clear)
+        with mock.patch.object(duels, "table", lambda name: {"Data": data}.get(name, {})):
+            group = [osiris.CARD, *range(1, cards.DECK)]
+            player.saved["decks"]["1"].update(cardGroup=group, deckCover=osiris.CARD)
+            self.assertEqual((osiris.CARD in player.owned(), player.props()["DestinyCard_deckGroup"][1]["cardGroup"]), (True, group))
+            with mock.patch.dict(os.environ, DRGATE_OSIRIS="0"):
+                deck = player.props()["DestinyCard_deckGroup"][1]
+                self.assertFalse(osiris.CARD in player.owned() or osiris.CARD in deck["cardGroup"] or deck["deckCover"])
+                self.assertEqual(len(deck["cardGroup"]), cards.DECK)
+            self.assertEqual(player.saved["decks"]["1"]["cardGroup"], group)  # it is there again with the mod
+
+    def test_helmet(self):
+        """What the loader hears: in the world it is a matter of the space, on the character screen one of the button"""
+        avatar = {"roles": {}}
+        player = SimpleNamespace(over=False, avatar=avatar, last_seen=0, spaceno=2, characters=SimpleNamespace(role=osiris.ROLE))
+        here = SimpleNamespace(sessions={1: player})
+        self.addCleanup(osiris.peaceful.cache_clear)
+        osiris.peaceful.cache_clear()
+
+        def ask(was):
+            with mock.patch.object(gate.GateUdp, "here", here), mock.patch.object(gate.time, "monotonic", lambda: 0.0), \
+                    mock.patch.object(gate, "game_table", lambda name: {"1": {"NonCombatArea": True}, "2": {}}):
+                return asyncio.run(asyncio.wait_for(osiris.who_plays(was, -1), 5))
+        self.assertEqual(ask(""), "h113")
+        avatar["roles"][osiris.ROLE] = {"showHelmet": False}
+        self.assertEqual(ask("h113"), "h113-menu")
+        player.spaceno = 1
+        self.assertEqual(ask("h113-menu"), "h113-bare-menu")
+        avatar["roles"] = {osiris.LIKE: {"showHelmet": False}}
+        self.assertEqual(ask(""), "h113-bare")
+        here.sessions.clear()
+        self.assertEqual(ask("h113"), "")
+
+    def test_pictures_agree(self):
+        """The tool that writes them, the loader that reads them and the names that the server gives"""
+        root = Path(__file__).resolve().parent.parent
+        source = (root / "loader" / "src" / "portrait.c").read_text(encoding="utf-8")
+        game = re.findall(r'\{ 0x[0-9a-f]{16}, (\d+), (\d+), "(\w+)" \}', source)
+        self.assertEqual([(int(w), int(h)) for w, h, _ in game], [size for _, size in osiris_mod.PICTURES])
+        self.assertEqual({name for *_, name in game}, {*osiris.PICTURES.values(), osiris.SMALL, osiris.CARD_PICTURE, osiris.MOVING, *osiris.DRAW_PICTURES.values()})
+        width, height = osiris_mod.PICTURES[-1][1]  # the frames of the moving portrait are all inside
+        self.assertTrue(osiris.IN_A_LINE * osiris.CELL <= width and -(-osiris.FRAMES // osiris.IN_A_LINE) * osiris.CELL <= height)
+        size = 4 + sum(w * h for _, (w, h) in osiris_mod.PICTURES)
+        launcher = (root / "launcher" / "src" / "mods.rs").read_text(encoding="utf-8")
+        sum_of = re.search(r"const PORTRAIT_SIZE: u64 =\s*([\d\s*+]+);", launcher)[1]
+        self.assertEqual(sum(math.prod(map(int, part.split("*"))) for part in sum_of.split("+")), size)
 
 
 if __name__ == "__main__":

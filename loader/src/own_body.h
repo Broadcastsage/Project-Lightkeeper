@@ -1,8 +1,9 @@
 // A body of the player's own over that of a character: see own_body.c. Without the player's file nothing of this is there.
 #pragma once
 #include "vk_follow.h"
-// A pipeline: its shaders (FNV-1a of their words), how many pictures it writes, the vertex streams, and ours in its place.
-typedef struct { uint32_t vertex, fragment, colors, stride, streams; bool culls; VkPipeline ours; } look;
+// A pipeline: its shaders (FNV-1a of their words), how many pictures it writes, the vertex streams, and ours in its place
+// (over: for what is only light, laid over the rest).
+typedef struct { uint32_t vertex, fragment, colors, stride, streams; bool culls; VkPipeline ours, over; } look;
 enum { BOUND_SETS = 4, BOUND_DYNAMIC = 12, STREAMS = 3 };
 typedef struct {  // what is bound for the next draw
     VkCommandBuffer cb;
@@ -18,6 +19,7 @@ typedef struct {  // what is bound for the next draw
     VkViewport view;
 } bound_now;
 bool own_body_on(void);
+void own_body_features(VkPhysicalDevice pd, VkInstance inst, PFN_vkGetInstanceProcAddr gipa, VkDeviceCreateInfo *c);  // before the device is made
 void own_body_device(VkPhysicalDevice pd, VkDevice dev, VkInstance inst, PFN_vkGetInstanceProcAddr gipa, PFN_vkGetDeviceProcAddr gdpa);
 void own_body_frame(void);  // before each picture is shown
 uint32_t own_body_shader(const VkShaderModuleCreateInfo *ci);

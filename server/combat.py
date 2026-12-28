@@ -592,7 +592,10 @@ class Combat:
             self.session.perks.broken()
         if enemy:
             self.session.perks.hurt((caught + left * HEALTH_RATE) / max(1.0, self.full["shield"] + self.full["hp"]))
-        self.show(shield=self.life["shield"] - caught, hp=max(0.0, self.life["hp"] - left * HEALTH_RATE))
+        rest = max(0.0, self.life["hp"] - left * HEALTH_RATE)
+        if not rest and (risen := self.session.abilities.osiris.rise()):
+            rest, self.hurt = risen[0] * self.full["hp"], now + risen[1]
+        self.show(shield=self.life["shield"] - caught, hp=rest)
         if self.life["hp"] <= 0:
             # back to the last checkpoint of the mission, or to where no enemy saw him
             self.die(enemy and (enemy, skill), self.session.back or (self.session.enemies.safe, self.session.yaw))

@@ -1,5 +1,6 @@
 //! The player's own copy of the game, in dump\: the APK with its native libraries, and the data folder. The APK is copied.
 //! The data folder is about 20 GB, so it is only linked (a junction): the game reads it where it is.
+use crate::mods::Mods;
 use crate::win;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -60,6 +61,10 @@ impl Task {
 impl Game {
     pub fn new(dump: &Path, runtime: &Path) -> Game {
         Game { dump: dump.into(), runtime: runtime.into() }
+    }
+
+    pub fn mods(&self) -> Mods {
+        Mods::new(&self.runtime)
     }
 
     pub fn has_apk(&self) -> bool {
@@ -191,7 +196,7 @@ fn find_data(chosen: &Path) -> Option<PathBuf> {
 }
 
 /// Gives what is there another name: nothing of the player is deleted
-fn set_aside(path: &Path) -> io::Result<()> {
+pub fn set_aside(path: &Path) -> io::Result<()> {
     if fs::symlink_metadata(path).is_err() {
         return Ok(());
     }
@@ -220,7 +225,7 @@ fn copy(from: &Path, to: &Path, percent: &AtomicU32) -> io::Result<()> {
 }
 
 /// The names in the directory at the end of a zip file, which is what an APK is
-fn names_in_zip(path: &Path) -> io::Result<Vec<String>> {
+pub fn names_in_zip(path: &Path) -> io::Result<Vec<String>> {
     let bad = || io::Error::from(io::ErrorKind::InvalidData);
     let mut file = File::open(path)?;
     let size = file.metadata()?.len();

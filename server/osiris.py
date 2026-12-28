@@ -8,12 +8,19 @@ Burn (1841) and Seal (1848) are only a gesture: after it the two buttons offer h
 reflection (1845, 1851). When that is offered and what it does is in osiris_fight.py.
 
 So the rows are made here, from those of Tan-2 (h104, a Solar Warlock too), of Tariq's passive skill, which fills up as well, and of the older
-skills. Buttons, energy and icons are what the classes of the skills say. His voice, talents and pictures are still Tan-2's.
+skills. Buttons, energy and icons are what the classes of the skills say. His voice, talents and pictures are still Tan-2's,
+except for the pictures that the player has for him (PORTRAIT).
 Both sides need the same rows: the server gets them with its tables (add), the client through its own way to correct its data
 (hotfix.rows)."""
+import asyncio
+import functools
 import os
+import time
 
 ROLE, LIKE = "h113", "h104"
+CARD, ITEM = 10300, 13010300  # far from the numbers of the game
+SELF, CRYSTAL, CONDENSATE = 4300113, 4310113, 4320113  # what the draws give for him: himself, his Light Crystal, and what Ascend takes
+SAGIRA, SHELL = 6110113, "g1113"  # his Ghost: what he wears for it, and how it looks
 NAME = "Osiris"  # not one of the client's texts: it shows a text that it does not know as it is
 
 # What the spells of his Super cost an enemy. A GUESS: the game has no numbers for him, so these are those of like attacks of others, which also
@@ -44,8 +51,26 @@ TEXTS = {
           "Each choice after Burn or Seal gives 3 stacks, up to 10. A weapon hit uses one for more Solar damage. Each step makes that stronger."),
     902: ("Burn and Seal weaken the hits that you take.", "For 2 seconds after Burn or Seal you take 10% less damage."),
     904: ("Burn and Seal strengthen precise shots.", "Each Burn or Seal makes your precise shots 2% stronger for 10 seconds, up to 10 times."),
-    912: ("Not known.", "What this trait was meant to do is not known. It does nothing here."),
+    912: ("Enemies who fall with a weak point give Solar energy.",
+          "When an enemy falls while he has the weak point of Burn: Reflection, you get 20 Solar energy back."),
+    113001: ("Burn: Phoenix deals more damage.", "Burn: Phoenix deals 25% more damage."),
+    113002: ("Going from Burn to Seal, or back, gives Solar energy.",
+             "A choice after Seal within 10 seconds of one after Burn gives 15 Solar energy back, and the other way around."),
+    113003: ("The weak point of Burn: Reflection is weaker still.", "The weak point lasts 2 seconds longer, and hits on it deal 30% more damage."),
+    113004: ("The field of Seal: Reflection heals you.", "Each enemy that the field strikes restores some of your health. It grows with the level of Seal."),
+    113005: ("Phoenix Strike lasts longer with each enemy who falls to it.",
+             "Each enemy whom you defeat with Phoenix Strike makes it 5% longer, up to 40% for one use."),
+    113006: ("You rise again instead of falling.",
+             "A hit that would defeat you leaves you with 30% of your health instead, fills your Solar energy and heals you like Seal: Phoenix. "
+             "Once every 120 seconds."),
+    113007: ("For 6 seconds after a choice you deal more damage.",
+             "For 6 seconds after a choice of Burn or Seal, all damage you deal is raised by 8%, 10%, 13%, 16% or 20%, more with each step."),
 }
+TALENTS = {113001: "Tireless Wings", 113002: "Many Paths", 113003: "Foreseen", 113004: "Sunlit Ward", 113005: "Dawn Without End",
+           113006: "Rebirth"}  # numbers that no skill of the game has. The game has no talents for him: these are OURS
+ASCEND = 113007
+# He has a Light Crystal for each of these team levels, so that nobody needs luck in the draws for his talents. Those from the draws come on top
+CRYSTALS = 10, 20, 30, 40, 50, 60
 
 
 def skill(number, name, image, **more):
@@ -65,22 +90,81 @@ def passive(number, name, icon, **more):
 # table -> (the row it is like, its own key, what is different). The names of the skills are ours, after those in their classes
 ROWS = {
     "SkillLite/SkillInfo": [(like, *ability(*conf)) for like, *conf in (
-        (799, 1841, "Burn", 51, 10, "104c1"), (799, 1842, "Burn: Phoenix", 52, 0, "103b1"), (799, 1845, "Burn: Reflection", 53, 0, "308a1_special"),
+        (799, 1841, "Burn", 51, 10, "308p2"), (799, 1842, "Burn: Phoenix", 52, 0, "103b1"), (799, 1845, "Burn: Reflection", 53, 0, "308a1_special"),
         (823, 1848, "Seal", 50, 9, "206n4"), (823, 1849, "Seal: Phoenix", 54, 0, "101a2"), (823, 1851, "Seal: Reflection", 55, 0, "102"))]
     + [(812, *skill(171, "Phoenix Strike", "105s1", FireType=3, buttonEnum=12, SkillType=3, maxEnergy=100, useEnergy=100)),
        (445, *passive(813, "Solar Projection", "104b1", maxEnergy=200)), (2828, *passive(824, "Reckoning", "104n5", maxEnergy=100)),
        (1976, *passive(902, "Forbidden Words", "104n6")), (1862, *passive(904, "Master's Wisdom", "104c3")),
-       (1974, *passive(912, "Unknown Trait", "104n6"))],
+       (1974, *passive(912, "Sagira's Echo", "104n6")), (2524, *passive(ASCEND, "Ascend", "104n6"))]
+    + [(1975, *passive(number, name, "104n6")) for number, name in TALENTS.items()],
+    "SkillLiteParamData": [("303_prime_1", "113_prime_1", {"paramID": "113_prime_1", "skillID": ASCEND})],  # how much his Ascend brings: as for Jaren
     "RoleData": [(LIKE, ROLE, {
         "roleId": ROLE, "reliquary": 113, "name": NAME, "sortName": NAME,
         "fightMontage": None,  # how Tan-2 comes in on the character screen: her beams and her camera, with a stage that is dark at times
-        "roleItem": None, "constellationItem": None})],  # these items are Tan-2's; the client also looks for the role of an item
+        "avatarFrameNum": None, "avatarFrameNumEx": None,  # her moving portrait, which the sixth talent brings
+        "roleItem": SELF, "constellationItem": CRYSTAL, "ghostID": SAGIRA})],
+    # Sagira. The game has her as somebody to talk to (n368, "the Ghost of Osiris"), but not as the Ghost of a character: so she is that of Ikora
+    # (the same eye and the same lights) with her own shell
+    "BaseModel": [("g1028", SHELL, {"charID": SHELL, "name": "Sagira",
+                                    "modelFile": ["char/ghost/g_sagira_shell_lv1/g_sagira_shell_lv1", "char/ghost/g_commoneye_lv0"]})],
+    "DressData": [(6110028, SAGIRA, {"itemID": SAGIRA, "ghostID": SHELL, "roleId": [ROLE]})],
+    "RoleFragmentData": [(4320006, CONDENSATE, {"fragmentId": CONDENSATE, "roleId": ROLE})],
     "ReliquaryData": [(104, 113, {
         "reliquaryID": 113, "weaponID": "relic113", "modelIDList": ["relic113"], "skillPairDict": [],
         "activeSkill_1": ["1841", "1842", "1845"], "activeSkill_2": ["1848", "1849", "1851"], "activeSkill_3": ["120001"],
         "superAbility": "171", "passiveSkill": ["813"], **{f"passive2_{step}": ["824"] for step in range(1, 6)},
-        "speciality_1": "902", "speciality_2": "904", "speciality_3": "912"})],
-    "RoleReliquaryCfgData": [(104, 113, {"id": 113})]}
+        "speciality_1": "902", "speciality_2": "904", "speciality_3": "912",
+        # What Tan-2 has besides: it is all about her two stances, which he does not have
+        **{f"talent_{n}": str(number) for n, number in enumerate(TALENTS, 1)}, "passivePrimeSkill": [str(ASCEND)],
+        **{f"halo_{n}": None for n in range(7)}, "haloTargetID": None})],
+    "RoleReliquaryCfgData": [(104, 113, {"id": 113})],
+    # His card in Shadowshaper Duels (docs/duels.md), like that of Tan-2. What it does is OURS: a little less Power than like cards of others
+    "DestinyCardData": [(10102, CARD, {
+        "id": CARD, "itemID": ITEM, "name": NAME, "desc": "When played, deals 3 damage to an enemy card and gives 1 Power to the other cards in its row.",
+        "bgDesc": "The greatest Warlock of his age, exiled for his questions.", "affixList": [1], "logicAffixList": [1], "faceList": [], "cost": 5,
+        "initHP": 6, "score": 3, "inDeckColor": "4a2a16", "unlockSeason": 0, "effectList": ["Attack", "Heal"],
+        "effectArgsList": [{"calValue": "@damage", "target": "choseOne"}, {"calValue": "@heal", "target": "sameLine"}, {}],
+        "effectStateList": [100, 100, -1], "effectTimesList": [-1, -1, -1], "valParams": {"damage": 3, "heal": 1}})],
+    "ItemData": [
+        (6110028, SAGIRA, {"itemID": SAGIRA, "name": "Sagira", "desc": "The Ghost of Osiris.", "bitSetIndex": 0}),
+        (4300006, SELF, {"itemID": SELF, "clsParam": {"roleID": ROLE}, "name": NAME, "desc": "The greatest Warlock of his age.", "accessData2": [],
+                         "bitSetIndex": 0}),
+        (4310006, CRYSTAL, {"itemID": CRYSTAL, "clsParam": {"roleID": ROLE}, "name": "Light Crystal: Osiris",
+                            "desc": "Opens a talent of Osiris.", "accessData2": [], "bitSetIndex": 0}),
+        (4320006, CONDENSATE, {"itemID": CONDENSATE, "name": "Condensate: Osiris", "desc": "For Ascend of Osiris.", "accessData2": [],
+                               "icon": "item_fragment_weizhi", "bitSetIndex": 0}),
+        (13010002, ITEM, {
+        "itemID": ITEM, "clsParam": {"cardID": CARD}, "name": NAME, "desc": "A card for Shadowshaper Duels.", "accessData2": [], "bitSetIndex": 0})]}
+
+
+# Pictures that nothing in the game shows any more. The loader puts his portrait into them if the player has one (loader/src/portrait.c)
+PORTRAIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "osiris", "portrait.dat")
+PICTURES = {"newRoleIcon": "role_head_centurion", "newRoleIconN": "role_h403", "roleIcon": "role_h402", "gachaImage": "bg_et_cs_wp_share",
+            "roleBodyImg": "cloth_yx_h303_t1_0001_xl", "roleCardPortrait": "card_l_Donovan17", "rolePortrait": "bg_event_reappearday_book01",
+            "img_card": "bg_clan_create_flag", "driftbottleIcon": "bg_event_roletopic_yx_h312", "energySquadIconNew": "bg_event_roletopic_yx_h312"}
+CARD_PICTURE = "card_Ata"
+DRAW_PICTURES = {"GetOptionalRoleAvatar": "icon_battlepass_advanced", "GetOptionalRoleTabImg": "bg_event_tab09"}  # by who asks for it in GachaUtil
+SMALL = "icon_creation_305"  # in the place of the name of the first one and "_xs", see hotfix.osiris_small_picture
+# His moving portrait, which the sixth talent brings: all its pictures are in this one, line after line (hotfix.osiris_moving_picture)
+MOVING, FRAMES, IN_A_LINE, CELL, BORDER = "card_l_Pandora7", 90, 9, 164, 2
+
+
+def rows():
+    """ROWS, with his own pictures if they are there."""
+    if not has_pictures():
+        return ROWS
+    shown = {"RoleData": {**PICTURES, "avatarFrameNum": FRAMES}, "DestinyCardData": {"icon": CARD_PICTURE}}
+    return {**ROWS, **{name: [(like, key, {**row, **more}) for like, key, row in ROWS[name]] for name, more in shown.items()}}
+
+
+def has_pictures():
+    return os.path.isfile(PORTRAIT)
+
+
+def for_client(table):
+    """rows(), and the draws where he can be chosen. table: gate.game_table"""
+    return {**rows(), "GachaPoolData": [(int(pool), int(pool), {"optionalRoleList": data["optionalRoleList"]})
+                                        for pool, data in table("GachaPoolData").items() if ROLE in data.get("optionalRoleList", ())]}
 
 
 def on():
@@ -89,7 +173,40 @@ def on():
 
 def add(name, table):
     """His rows in one of the server's tables (gate.game_table), where the keys are texts."""
-    for like, key, row in ROWS.get(name, ()) if on() else ():
+    for like, key, row in rows().get(name, ()) if on() else ():
         if str(like) in table:
             table[str(key)] = {**table[str(like)], **row}
+    if name == "GachaPoolData" and on():
+        for pool, data in table.items():
+            if data.get("isOptional") and ROLE not in data.get("optionalRoleList", [ROLE]):  # where the player says who it is
+                table[pool] = {**data, "optionalRoleList": [*data["optionalRoleList"], ROLE]}
     return table
+
+
+@functools.cache
+def peaceful(spaceno):
+    """Whether nobody fights in this space, as in Haven."""
+    import gate  # which imports this module
+    return bool(gate.game_table("SpaceData").get(str(spaceno), {}).get("NonCombatArea"))
+
+
+def helmet(session):
+    """Where Osiris is without his helmet, as the client has it for all: "-bare" in the world, which is only a matter of the space
+    (AvatarHeadComponent.InitIsWearHelmet), and "-menu" on the character screen, where it is that of the button
+    (cs_Dress__SetHelmetShowFlag in relics.py)."""
+    shown = session.avatar.get("roles", {}).get(ROLE, {}).get("showHelmet", True)
+    return ("-bare" if peaceful(session.spaceno) else "") + ("" if shown else "-menu")
+
+
+async def who_plays(was, wait=5):
+    """gate.who_plays for the loader (own_body.c), with helmet() behind it: "h113-bare"."""
+    import gate
+    end = time.monotonic() + wait
+    while True:
+        role = await gate.who_plays(None, 0)
+        there = [s for s in gate.GateUdp.here.sessions.values() if not s.over and getattr(s, "avatar", None) and s.characters.role == role] if role else []
+        if there:
+            role += helmet(there[-1])
+        if role != was or time.monotonic() > end:
+            return role
+        await asyncio.sleep(0.1)

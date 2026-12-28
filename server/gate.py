@@ -1367,7 +1367,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         # client's native argument conversion (ConvertError ... [OnLogin]).
         self.entity_call("OnLogin", "local", "local", 1)
         if osiris.on():
-            hotfix.send(self, hotfix.rows(osiris.ROWS), self.entity_id)  # before there is a player: he can be Osiris
+            hotfix.send(self, hotfix.rows(osiris.for_client(game_table)), self.entity_id)  # before there is a player: he can be Osiris
         DB.offer_character()
         self.entity_call("GameDBAvatarsRet", self.free_characters(), "local")
 

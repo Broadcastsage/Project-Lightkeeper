@@ -7,3 +7,4 @@
 size_t title_logo_bytes(uint32_t w, uint32_t h);
 // If px holds one of them, puts ours there and returns true.
 bool title_logo_draw(uint8_t *px, uint32_t w, uint32_t h);
+uint64_t picture_hash(const uint8_t *px, size_t bytes);  // what a picture of the game is known by

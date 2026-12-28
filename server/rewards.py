@@ -695,7 +695,8 @@ class Rewards:
         self.session.set_attr(self.session.avatar_id, ["Backpack_" + name, "grids", thing], number)
         self.session.set_attr(self.session.avatar_id, ["Backpack_" + name, "usedCapacity"], len(grids))
         if items().get(thing, [None])[0] == CRYSTAL:
-            self.session.set_attr(self.session.avatar_id, ["Reliquary_specialityItemDict", entry("ItemData", thing)["clsParam"]["roleID"]], number or 0)
+            role = entry("ItemData", thing)["clsParam"]["roleID"]
+            self.session.set_attr(self.session.avatar_id, ["Reliquary_specialityItemDict", role], self.session.relics.crystals(role))
         self.moved[bag].append(item or thing)
 
     def tell(self):
@@ -852,5 +853,6 @@ class Rewards:
             self.session.set_props(self.session.avatar_id, self.session.combat.props())
             self.session.highs.tell()
             self.session.relics.measure()
+            self.session.relics.count()
             self.session.handbook.check()
             self.session.quests.grown()

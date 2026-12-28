@@ -97,6 +97,7 @@ me.cs_Dress__ChangeMultiPartsDress(b"", HIM, {"roleDress": 0, "ghost": 0, "vehic
 same("all off", (role_of(me)["dresses"]["roleDress"], role_of(me)["dressSuitIndex"]), (0, -1))
 same("a Ghost and a Sparrow are always there", (me.seen["Dress_dressData"]["ghost"], me.seen["Dress_dressData"]["vehicle"]),
      (wardrobe.plain(HIM)["ghost"], sparrow.MINE))
+same("and the pages know which one", (role_of(me)["dresses"]["ghost"], role_of(player())["dresses"]["ghost"]), (wardrobe.plain(HIM)["ghost"],) * 2)
 me.cs_DressSuit__SwitchSuit(b"", HIM, 2)
 same("on again", (role_of(me)["dresses"]["roleDress"], me.seen["Dress_dressData"]["vehicle"], role_of(me)["dressSuitIndex"]), (CLOTHES, SPARROW, 2))
 for number in (1, 9, None):

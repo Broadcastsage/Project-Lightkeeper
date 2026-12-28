@@ -292,6 +292,7 @@ pub fn show(
                     let path = match part {
                         Part::Apk => pick(window, title, Some(("APK", "*.apk"))),
                         Part::Data => pick(window, title, None),
+                        Part::Mod => pick(window, title, Some(("ZIP", "*.zip"))),
                     };
                     QUEUE.take(); // what happened under it
                     if let Some(path) = path {
