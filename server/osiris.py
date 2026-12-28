@@ -106,7 +106,9 @@ ROWS = {
     # Sagira. The game has her as somebody to talk to (n368, "the Ghost of Osiris"), but not as the Ghost of a character: so she is that of Ikora
     # (the same eye and the same lights) with her own shell
     "BaseModel": [("g1028", SHELL, {"charID": SHELL, "name": "Sagira",
-                                    "modelFile": ["char/ghost/g_sagira_shell_lv1/g_sagira_shell_lv1", "char/ghost/g_commoneye_lv0"]})],
+                                    "modelFile": ["char/ghost/g_sagira_shell_lv1/g_sagira_shell_lv1", "char/ghost/g_commoneye_lv0"]}),
+                  # his relic, which is Tan-2's sword: on his back it is too small to see, without its glow. In his hand the client gives it its size
+                  ("relic113", "relic113", {"carryScale": 0.001, "idleEffectIDDict": {}})],
     "DressData": [(6110028, SAGIRA, {"itemID": SAGIRA, "ghostID": SHELL, "roleId": [ROLE]})],
     "RoleFragmentData": [(4320006, CONDENSATE, {"fragmentId": CONDENSATE, "roleId": ROLE})],
     "ReliquaryData": [(104, 113, {

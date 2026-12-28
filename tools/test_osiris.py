@@ -298,6 +298,12 @@ class OsirisTests(unittest.TestCase):
         self.assertIn("sagira", gate.game_table("BaseModel")[osiris.SHELL]["modelFile"][0])
         self.assertNotEqual(wardrobe.plain(osiris.LIKE)[wardrobe.GHOST], osiris.SAGIRA)
 
+    def test_no_sword_on_his_back(self):
+        """Only his relic is too small to see there: Tan-2 keeps hers"""
+        models = gate.game_table("BaseModel")
+        self.assertLess(models["relic113"]["carryScale"], 0.01)
+        self.assertGreater(models["relic104"]["carryScale"], 0.5)
+
     def test_nothing_of_her_stances(self):
         """Her talents, what comes after them, Ascend and the icon of Twilight Shift, which turns her abilities around, are not his"""
         hers = {"talent_1": "1975", "talent_6": "1977", "halo_0": "3166", "halo_6": "3180", "passivePrimeSkill": ["2524"]}
