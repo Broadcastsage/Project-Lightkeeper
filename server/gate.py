@@ -28,7 +28,6 @@ import os
 import random
 import socket
 import struct
-import subprocess
 import sys
 import time
 import traceback
@@ -67,6 +66,7 @@ import handling
 import haven
 import highs
 import hotfix
+import keys
 import legacy
 import leviathan
 import mail
@@ -190,34 +190,31 @@ class Rc4:
 
 # ---- the emulator's RSA login key (never the official one) ----
 class LoginKey:
-    def __init__(self, folder, openssl):
-        self.openssl = openssl
-        self.key = os.path.join(folder, "gate_login.key")
+    def __init__(self, folder):
+        path = os.path.join(folder, "gate_login.key")
         self.pub = os.path.join(folder, "gate_login.pub")
         if not os.path.exists(self.pub):
-            subprocess.run([openssl, "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048",
-                            "-out", self.key], check=True, capture_output=True)
-            subprocess.run([openssl, "pkey", "-in", self.key, "-pubout", "-out", self.pub],
-                           check=True, capture_output=True)
+            self.key = keys.Key.new()
+            self.key.save(path)
+            with open(self.pub, "w", encoding="ascii", newline="\n") as f:
+                f.write(keys.pem("PUBLIC KEY", self.key.public()))
             LOGF(f"GATE: created the emulator's login key {self.pub}")
+        else:
+            self.key = keys.Key.load(path)
         with open(self.pub, "rb") as f:
             self.pem = f.read()
 
     def decrypt(self, blob):
-        """(padding, plaintext). Raw RSA first, then the padding is read from the result: OpenSSL 3
-        answers a wrong PKCS#1 guess with random bytes instead of an error, so do not guess."""
-        r = subprocess.run([self.openssl, "pkeyutl", "-decrypt", "-inkey", self.key,
-                            "-pkeyopt", "rsa_padding_mode:none"], input=blob, capture_output=True)
-        if r.returncode or not r.stdout:
+        """(padding, plaintext). The padding is read from the result."""
+        raw = self.key.raw(blob)
+        if raw is None or len(blob) != len(raw):
             return None, None
-        raw = r.stdout.rjust(len(blob), b"\0")
         if raw[:2] == b"\0\2" and b"\0" in raw[2:]:
             return "pkcs1", raw[raw.index(b"\0", 2) + 1:]
         if raw[0] == 0:
-            r = subprocess.run([self.openssl, "pkeyutl", "-decrypt", "-inkey", self.key,
-                                "-pkeyopt", "rsa_padding_mode:oaep"], input=blob, capture_output=True)
-            if r.returncode == 0 and r.stdout:
-                return "oaep", r.stdout
+            plain = keys.unpad_oaep(raw)
+            if plain is not None:
+                return "oaep", plain
         return "none", raw
 
 

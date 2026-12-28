@@ -1,7 +1,9 @@
-# gamedata.py [PID]: makes all the files that the emulator (server/) reads from your own copy of the game: its
+# gamedata.py [PID] [--dump DIR]: makes all the files that the emulator (server/) reads from your own copy of the game: its
 # data tables, the level scripts of the places and the names of its calls. Without them Haven has no people, and there
 # are no enemies, chests, shops, abilities or other characters. Read-only towards the game: it runs pydump.py, tables.py,
 # livetable.py and rpcnames.py for the running drloader (PID is only needed when there are several).
+#
+# tools/prepare.py, which the launcher runs, does all of this by itself:
 #
 #   1. Start the emulator and the game, log in, and run this when you stand in Haven. It takes about four minutes.
 #   2. The client loads the level scripts (where the enemies stand, what is in a strike, the football), the skills of the enemies,
@@ -106,7 +108,9 @@ def find_pid():
     return pids[0]
 
 
-pid = sys.argv[1] if len(sys.argv) > 1 else find_pid()
+args = sys.argv[1:]
+game = args.pop(at + 1) if (at := args.index('--dump') if '--dump' in args else -1) >= 0 else path('..', 'dump')
+pid = next((arg for arg in args if arg.isdigit()), None) or find_pid()
 names = [name for group in TABLES.values() for name in group.split()]
 os.makedirs(path('tables'), exist_ok=True)
 dump = path('gamedata_dump.json')
@@ -114,6 +118,8 @@ if not tool('The scripts of the game, about two minutes', 'pydump.py', pid, dump
     sys.exit('The scripts of the game could not be read. Does the player stand in Haven?')
 tool('Its tables', 'tables.py', dump, *(n for n in names if n not in LIVE), '--out', path('tables'))
 tool('The names of its calls', 'rpcnames.py', dump, path('rpc_names.json'))
+tool('The numbers of its instructions, for mods and corrected texts', 'opmap.py', dump, os.path.join(game, 'apk', 'lib', 'x86_64', 'libGame.so'),
+     path('opmap.json'))
 os.remove(dump)
 for name, module in LIVE.items(): tool(name, 'livetable.py', pid, module, '--out', table(name))
 tool('The scripts of the quests', 'livetable.py', pid, QUESTS, '--out', path('tables'))

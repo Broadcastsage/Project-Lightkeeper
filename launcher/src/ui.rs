@@ -5,6 +5,7 @@ use crate::backdrop::{opening, Backdrop, OPENING};
 use crate::canvas::{alpha, rect, Canvas, Colour, Font, Image, Rect};
 use crate::game::{Game, Problem, Task};
 use crate::mods::{self, Model, Mods};
+use crate::prepare::{Preparer, Progress, Work};
 use crate::saves::{valid_name, Backup, Save, Saves, State};
 use crate::settings::{has_quality, Settings, FSR3_LIMIT, LANGUAGES, QUALITIES, UPSCALERS};
 use std::io;
@@ -98,6 +99,8 @@ pub struct Checks {
     pub bodies: bool,
     /// Of the monitor, in Hz; 0 if not known
     pub refresh: u32,
+    /// Makes the files that the server needs from the game; None without Python
+    pub preparer: Option<Preparer>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -142,6 +145,9 @@ pub struct Ui<'a> {
     model: Model,
     /// A mod is being added
     mod_task: Option<mods::Task>,
+    /// The server has what it reads from the game
+    prepared: bool,
+    work: Option<Work>,
     saves: &'a Saves,
     in_use: &'a dyn Fn() -> bool,
     list: Vec<Save>,
@@ -195,6 +201,8 @@ impl<'a> Ui<'a> {
             mods: game.mods(),
             model: game.mods().model(),
             mod_task: None,
+            prepared: true,
+            work: None,
             saves,
             in_use,
             list: Vec::new(),
@@ -218,6 +226,7 @@ impl<'a> Ui<'a> {
             clip: None,
             covered: false,
         };
+        ui.look_at_data();
         ui.refresh();
         ui
     }
@@ -298,6 +307,38 @@ impl<'a> Ui<'a> {
             self.settings.save = name;
             self.name.clear();
             self.typing = false;
+        }
+    }
+
+    fn look_at_data(&mut self) {
+        self.prepared = self.checks.preparer.as_ref().is_none_or(Preparer::is_done);
+    }
+
+    /// Takes people, enemies and shops out of the game
+    fn prepare(&mut self) {
+        if !self.closed_game() {
+            return;
+        }
+        match self.checks.preparer.as_ref().map(Preparer::start) {
+            Some(Ok(work)) => self.work = Some(work),
+            Some(Err(e)) => {
+                self.report(Err(e));
+            }
+            None => {}
+        }
+    }
+
+    fn work_ended(&mut self, result: Result<(), String>) {
+        self.work = None; // which closes its game
+        self.look_at_data();
+        if let Err(e) = result {
+            let text = self.tr(
+                "The data of the game could not be prepared. Nothing of yours was changed, and you can try again. Details, also in \
+                 runtime\\prepare:",
+                "No se han podido preparar los datos del juego. No se ha cambiado nada tuyo y puedes volver a intentarlo. Detalles, \
+                 también en runtime\\prepare:",
+            );
+            self.dialog = Some(Dialog::Note(format!("{text} {e}")));
         }
     }
 
@@ -424,6 +465,9 @@ impl<'a> Ui<'a> {
             let stopped = |_| Err(io::Error::other("the work stopped").into());
             let result = self.mod_task.take().unwrap().join().unwrap_or_else(stopped);
             self.mod_added(result);
+        }
+        if let Some(end) = self.work.as_ref().and_then(|w| w.progress().end) {
+            self.work_ended(end);
         }
         self.buttons.clear();
         self.covered = false;
@@ -705,6 +749,13 @@ impl<'a> Ui<'a> {
         c.fill(bar, 0xE003_060D);
         c.frame(bar, 0.0, BORDER);
         let blocked = self.blocked();
+        if let Some(work) = &self.work {
+            let progress = work.progress();
+            return self.preparing(c, bar, &progress);
+        }
+        if blocked.is_none() && !self.prepared {
+            return self.to_prepare(c, bar, actions);
+        }
         let heading =
             if blocked.is_none() { self.tr("Ready to play", "Listo para jugar") } else { self.tr("Not yet", "Todavía no") };
         c.text(Font::Strong, 18.0, bar.x + 20.0, bar.y + 17.0, TEXT, heading);
@@ -729,12 +780,16 @@ impl<'a> Ui<'a> {
         let detail = blocked.unwrap_or(&how);
         c.text_in(Font::Body, 15.0, rect(bar.x + 20.0, bar.y + 46.0, 780.0, 24.0), MUTED, detail);
 
-        let r = rect(bar.right() - 214.0, bar.y + 17.0, 194.0, 56.0);
         let enabled = blocked.is_none();
-        let (pressed, hot) = self.press("play", r, enabled);
-        // Enter plays from here, if no other button has it
+        actions.play |= self.big_button(c, bar, "play", self.tr("PLAY", "JUGAR"), enabled);
+        self.foot(c);
+    }
+
+    /// The button of the first page. Enter presses it, if no other button has it.
+    fn big_button(&mut self, c: &mut Canvas, bar: Rect, id: &str, label: &str, enabled: bool) -> bool {
+        let r = rect(bar.right() - 214.0, bar.y + 17.0, 194.0, 56.0);
+        let (pressed, hot) = self.press(id, r, enabled);
         let enter = enabled && self.enter && !self.covered && self.focus.is_none();
-        actions.play |= pressed || enter;
         c.fill(
             r,
             if !enabled {
@@ -745,12 +800,58 @@ impl<'a> Ui<'a> {
                 BLUE
             },
         );
-        let (label, ink) = (self.tr("PLAY", "JUGAR"), if enabled { INK } else { MUTED });
+        let ink = if enabled { INK } else { MUTED };
         let w = c.spaced(Font::Bold, 20.0, None, 1.4, 0, label);
         let x = r.x + (r.w - w - 24.0) / 2.0;
         draw_icon(c, Icon::Play, (x + 6.0, r.y + 28.0), ink);
         c.spaced(Font::Bold, 20.0, Some((x + 24.0, r.y + 14.5)), 1.4, ink, label);
+        pressed || enter
+    }
 
+    /// Before the first game: the server lacks what it reads from the player's copy
+    fn to_prepare(&mut self, c: &mut Canvas, bar: Rect, actions: &mut Actions) {
+        let heading = self.tr("One more step, only once", "Un paso más, solo una vez");
+        c.text(Font::Strong, 18.0, bar.x + 20.0, bar.y + 17.0, TEXT, heading);
+        let detail = self.tr(
+            "People, enemies and shops are taken from your copy of the game. It takes some 15 minutes.",
+            "Los personajes, enemigos y tiendas se sacan de tu copia del juego. Tarda unos 15 minutos.",
+        );
+        c.text_in(Font::Body, 15.0, rect(bar.x + 20.0, bar.y + 46.0, 640.0, 24.0), MUTED, detail);
+        let without = self.tr("NOT NOW", "AHORA NO");
+        // One can play without it, in an empty Haven
+        actions.play |= self.corner_button(c, "play empty", bar.right() - 232.0, bar.y + 28.0, without, true).0;
+        if self.big_button(c, bar, "prepare", self.tr("PREPARE", "PREPARAR"), true) {
+            self.prepare();
+        }
+        self.foot(c);
+    }
+
+    fn preparing(&mut self, c: &mut Canvas, bar: Rect, progress: &Progress) {
+        let heading = format!("{} {} %", self.tr("Preparing the game", "Preparando el juego"), progress.percent());
+        c.text(Font::Strong, 18.0, bar.x + 20.0, bar.y + 17.0, TEXT, &heading);
+        let step = match progress.step {
+            1 => self.tr("The game opens by itself.", "El juego se abre solo."),
+            2 => self.tr("Reading people, shops and weapons.", "Leyendo personajes, tiendas y armas."),
+            3 => self.tr("The game opens once more.", "El juego se abre otra vez."),
+            4 => self.tr("Loading places and enemies.", "Cargando lugares y enemigos."),
+            5 => self.tr("Reading places and enemies.", "Leyendo lugares y enemigos."),
+            _ => self.tr("Checking.", "Comprobando."),
+        };
+        let hint = self.tr(
+            "Leave its window open and do not play in it: it closes by itself.",
+            "Deja su ventana abierta y no juegues en ella: se cierra sola.",
+        );
+        let detail = format!("{step} {hint}");
+        c.text_in(Font::Body, 15.0, rect(bar.x + 20.0, bar.y + 46.0, 780.0, 24.0), MUTED, &detail);
+        c.fill(rect(bar.x, bar.bottom() - 3.0, bar.w * progress.percent() as f32 / 100.0, 3.0), BLUE);
+        let cancel = self.tr("CANCEL", "CANCELAR");
+        if self.corner_button(c, "stop preparing", bar.right() - 20.0, bar.y + 28.0, cancel, true).0 {
+            self.work = None;
+        }
+        self.foot(c);
+    }
+
+    fn foot(&self, c: &mut Canvas) {
         let foot = self.tr("Not affiliated with NetEase or Bungie", "Sin afiliación con NetEase ni Bungie");
         let w = c.width(Font::Body, 13.0, foot);
         c.text(Font::Body, 13.0, (WIDTH - w) / 2.0, HEIGHT - 26.0, alpha(MUTED, 0.65), foot);
@@ -1305,9 +1406,26 @@ impl<'a> Ui<'a> {
         }
 
         // Only a link is changed here, never a real folder in dump
-        if let Some(folder) = self.game.linked_data() {
+        let link = self.game.linked_data();
+        let can_prepare = self.checks.preparer.is_some() && self.checks.loader && self.has_game();
+        if link.is_some() || can_prepare {
             y += 10.0;
             self.section(c, &mut y, self.tr("YOUR COPY OF THE GAME", "TU COPIA DEL JUEGO"));
+        }
+        if can_prepare {
+            let detail = self.tr(
+                "What the server takes from the game. Do it again after an update of the game.",
+                "Lo que el servidor saca del juego. Repítelo cuando el juego se actualice.",
+            );
+            let heading = self.tr("People, enemies and shops", "Personajes, enemigos y tiendas");
+            let top = self.row(c, &mut y, self.prepared, false, heading, detail, 180.0);
+            let label = if self.prepared { self.tr("AGAIN", "REPETIR") } else { self.tr("PREPARE", "PREPARAR") };
+            if self.corner_button(c, "prepare again", right, top, label, self.work.is_none()).0 {
+                self.prepare();
+                self.page = Page::Play;
+            }
+        }
+        if let Some(folder) = link {
             let detail = folder.display().to_string();
             let top = self.row(c, &mut y, self.parts.1, false, self.title(Part::Data), &detail, 160.0);
             let pressed = self.corner_button(c, "change:data", right, top, self.tr("CHANGE", "CAMBIAR"), true).0;
@@ -1522,6 +1640,7 @@ mod tests {
                 frame_generation: false,
                 bodies: true,
                 refresh: 120,
+                preparer: None,
             };
             let mut ui = Ui::new(Settings::default(), saves, game, checks, (1920, 1080), true, in_use);
             ui.parts = parts;
@@ -1888,6 +2007,67 @@ mod tests {
     }
 
     #[test]
+    fn the_first_game_is_prepared() {
+        let (dir, saves) = folder("prepare");
+        let busy = Cell::new(false);
+        let in_use = || busy.get();
+        let mut p = Player::new(&saves, &in_use);
+        let with = |p: &mut Player, text: &str| {
+            p.ui.checks.preparer = Some(Preparer::with(&dir, &["cmd", "/c", text]));
+            p.ui.look_at_data();
+            p.draw(&[]);
+        };
+        let heard = |p: &mut Player, end: &dyn Fn(&Player) -> bool| {
+            for _ in 0..500 {
+                p.draw(&[]);
+                if end(p) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            panic!("it goes on");
+        };
+        with(&mut p, "echo step 4 6 load& ping -n 30 127.0.0.1");
+        p.picture("prepare.bmp");
+        assert!(!p.can("play") && p.click("play empty").play);
+        busy.set(true); // a game is open
+        p.click("prepare");
+        assert!(p.ui.work.is_none() && p.ui.dialog.is_some());
+        p.click("no");
+        busy.set(false);
+        p.click("prepare");
+        heard(&mut p, &|p| p.ui.work.as_ref().unwrap().progress().step == 4);
+        p.picture("preparing.bmp");
+        assert!(!p.can("play") && !p.can("prepare") && !p.draw(&[Event::Key(13, false)]).play);
+        p.click("stop preparing");
+        assert!(p.ui.work.is_none() && p.can("prepare"));
+
+        with(&mut p, "echo failed no Haven");
+        p.click("prepare");
+        heard(&mut p, &|p| p.ui.work.is_none());
+        assert!(p.ui.dialog.is_some());
+        p.picture("not prepared.bmp");
+        p.click("no");
+
+        with(&mut p, "echo done");
+        fs::create_dir_all(dir.join("levels")).unwrap();
+        fs::create_dir_all(dir.join(r"tables\BasePrefab")).unwrap();
+        for name in ["SpaceData", r"BasePrefab\NpcPrefab", r"BasePrefab\MonsterPrefab"] {
+            fs::write(dir.join("tables").join(name).with_extension("json"), "{}").unwrap();
+        }
+        (0..100).for_each(|n| fs::write(dir.join("levels").join(format!("{n}.json")), "{}").unwrap());
+        p.click("prepare");
+        heard(&mut p, &|p| p.ui.work.is_none());
+        assert!(p.ui.dialog.is_none() && p.click("play").play);
+        p.click("page Settings");
+        p.draw(&[Event::Wheel(-100.0)]);
+        p.draw(&[]);
+        p.picture("again.bmp");
+        p.click("prepare again");
+        assert_eq!(p.ui.page, Page::Play);
+    }
+
+    #[test]
     fn it_plays_only_if_it_can() {
         let (dir, saves) = folder("play");
         let mut p = Player::new(&saves, &|| false);
@@ -1907,6 +2087,7 @@ mod tests {
             frame_generation: false,
             bodies: false,
             refresh: 0,
+            preparer: None,
         };
         p.picture("missing.bmp");
         assert!(!p.can("play"));

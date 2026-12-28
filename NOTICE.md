@@ -42,6 +42,9 @@ This permission is only about the code of this project. It gives no right to cop
   `profiles/h113/lightkeeper`; his idle in the overview, with its crystal, feathers and light, in `tools/osiris_preview.py` and
   `loader/shaders/own_body.*`, after its `profiles/h113/preview`, `presentation` and `render`; and the rules of how Osiris fights in `server/osiris_fight.py`, after its `integrations/osiris/v12`. None of its
   models or pictures are used.
+- **CPython**: `tools/cpython311.json.gz` is what CPython 3.11 makes (bytecode) of parts of its own standard library, to compare with.
+  Copyright (c) 2001 Python Software Foundation. All rights reserved. Python Software Foundation License Version 2. The `.zip` of a release also has a
+  part of CPython 3.14 in `python/`, with its license in `python/LICENSE.txt`; it is not in this repository.
 - **Jost**: the word "PROJECT" in `loader/assets/title_logo.png` is set in this font, <https://github.com/indestructible-type/Jost>.
   Copyright 2020 The Jost Project Authors. SIL Open Font License 1.1; the font itself is not in this repository.
 

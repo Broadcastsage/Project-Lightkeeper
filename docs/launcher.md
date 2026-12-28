@@ -28,7 +28,13 @@ Nothing is deleted: what is in the way in `dump\` gets a name that ends in `.old
 wrote for other data go to `runtime\old-patch-indexes` (see `CONTRIBUTING.md`, 3.2). Settings can change the link, but
 not a real folder in `dump\`. `tools\mumudump.py` is still the way for a game in MuMu Player.
 
-The files that the emulator needs for people, enemies and shops are another step: `tools\gamedata.py`.
+### People, enemies and shops
+
+The server reads them from the player's copy. While they are missing, the button of **Play** is **Prepare**: `tools\prepare.py`
+starts the game by itself, enters Haven with a save of its own (`runtime\prepare\save.json`), has `tools\gamedata.py` read them, and does
+it a second time with `DRGATE_LEVELS=1` for the places and the enemies. It takes about ten minutes, the window shows how far it is, and
+**Cancel** or closing the launcher ends its game and its server too. **Not now** plays without them: then Haven is empty and there is
+no first mission. After an update of the game, **Settings** does it again. If it fails, `runtime\prepare` has the logs.
 
 ### Settings and saves
 
@@ -143,7 +149,7 @@ Options for the game (the last two rows) also start it at once, and win over wha
   without one.
 
 - It needs `build\loader\drloader.exe`, the copy of the game in `dump\`, and a Python with `compression.zstd` (3.14):
-  that of `tools\venv`, `py -3.14` or `python`, in this order. It lists all that is missing at once.
+  that of a release (`python\`), that of `tools\venv`, `py -3.14` or `python`, in this order. It lists all that is missing at once.
 - `py.exe`, and the `python.exe` of a virtual environment, only start another process. The launcher asks for the real
   one (`sys._base_executable`), so that the process it stops is the server. The server only uses the standard library.
 - The server opens its UDP port last, when its keys are ready. That is the sign that it is ready.
