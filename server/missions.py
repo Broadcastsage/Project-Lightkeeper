@@ -58,7 +58,7 @@ THROWS = PAD, "CabalManCannonPad"
 MOVING = "MovingPlatformEntity", "DynamicPlatformEntity"
 # Those that somebody has recorded or filmed: the module with the story() of each (courses.py)
 WRITTEN = {604201: "ikora", 601301: "rescue", 602001: "revelations", 601401: "bounty", 601801: "trespassers", 601601: "chase", 602601: "minerescue",
-           602401: "labyrinth", 602701: "desperado", 602901: "armageddon"}
+           602401: "labyrinth", 602701: "desperado", 602901: "armageddon", 603702: "finalchoice"}
 STRIKES = {200101: "breakin", 200201: "menace", 200301: "tabernacle", 210101: "powercut", 210201: "hack", 210301: "lift", 300205: "fulminator",
            300206: "fulminator", 300208: "fulminator", 300501: "nexus", 300601: "foundry", 300602: "foundry"}
 RIDE, SWING, STAY = "ride", "swing", "stay"  # what a platform does: it carries him, it goes to and fro, or it only has to be there

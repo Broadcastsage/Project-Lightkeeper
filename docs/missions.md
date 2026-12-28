@@ -124,6 +124,16 @@ A mission that somebody has recorded or filmed gets one: a module with a `story(
 the names in the level script, and the top of the file says what a step can have (lines, conversations, enemies on the way, a boss who flees or
 is protected). `prologue.MISSIONS` has the two that are older.
 
+**Final Choice** (603702, Estela's quest 20816) has no source: nobody has recorded it, and Destinypedia ends with the mission before. Its level script
+has the places, the things and the people, and the client has 23 lines for it. The order is inferred from their names, the folders of the script
+(Heart, Dream, Wish) and what is said: the skull in the cave, Elathi's house with the firewood, the bow and four targets, four pictures, the rune,
+the birthday, and the choice. The words of the objectives are ours. It brought two kinds of steps:
+
+- `gathers`: things of the level script that he is to use (`InteractEntity`). With the last one the step is over.
+- `aligns`: a `SceneEffectJigsawPuzzleEntity` with its two halves (`leftEff`, `rightEff`, found by their entity keys). The client compares where their
+  ends are on the screen, ten times a second, from no more than 10 m away. When they meet it calls `Finish` on the entity. The server answers with
+  `isFinish`. `EffectAlignPuzzle` is another kind (`OnPuzzleSolved`); the script has four of them, too, and what they are for is not known.
+
 | Mission | Module | From |
 |---|---|---|
 | Conspiracy (604201) | `ikora.py` | a recording of the traffic ([quests.md](quests.md)) |
@@ -136,6 +146,7 @@ is protected). `prologue.MISSIONS` has the two that are older.
 | Labyrinth (602401) | `labyrinth.py` | a video |
 | Desperado (602701) | `desperado.py` | a video |
 | Armageddon (602901) | `armageddon.py` | a video |
+| Final Choice (603702) | `finalchoice.py` | nothing: the order is inferred from the level script and the lines, see below |
 | Strike Fulminator (300205, 300206, 300208) | `fulminator.py` | a video |
 | Strike Nexus Interface (300501) | `nexus.py` | a video |
 | Strike The Foundry (300601, 300602) | `foundry.py` | a video |
