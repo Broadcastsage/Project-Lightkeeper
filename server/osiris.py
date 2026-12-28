@@ -20,6 +20,7 @@ import time
 ROLE, LIKE = "h113", "h104"
 CARD, ITEM = 10300, 13010300  # far from the numbers of the game
 SELF, CRYSTAL, CONDENSATE = 4300113, 4310113, 4320113  # what the draws give for him: himself, his Light Crystal, and what Ascend takes
+SAGIRA, SHELL = 6110113, "g1113"  # his Ghost: what he wears for it, and how it looks
 NAME = "Osiris"  # not one of the client's texts: it shows a text that it does not know as it is
 
 # What the spells of his Super cost an enemy. A GUESS: the game has no numbers for him, so these are those of like attacks of others, which also
@@ -101,7 +102,12 @@ ROWS = {
         "roleId": ROLE, "reliquary": 113, "name": NAME, "sortName": NAME,
         "fightMontage": None,  # how Tan-2 comes in on the character screen: her beams and her camera, with a stage that is dark at times
         "avatarFrameNum": None, "avatarFrameNumEx": None,  # her moving portrait, which the sixth talent brings
-        "roleItem": SELF, "constellationItem": CRYSTAL})],
+        "roleItem": SELF, "constellationItem": CRYSTAL, "ghostID": SAGIRA})],
+    # Sagira. The game has her as somebody to talk to (n368, "the Ghost of Osiris"), but not as the Ghost of a character: so she is that of Ikora
+    # (the same eye and the same lights) with her own shell
+    "BaseModel": [("g1028", SHELL, {"charID": SHELL, "name": "Sagira",
+                                    "modelFile": ["char/ghost/g_sagira_shell_lv1/g_sagira_shell_lv1", "char/ghost/g_commoneye_lv0"]})],
+    "DressData": [(6110028, SAGIRA, {"itemID": SAGIRA, "ghostID": SHELL, "roleId": [ROLE]})],
     "RoleFragmentData": [(4320006, CONDENSATE, {"fragmentId": CONDENSATE, "roleId": ROLE})],
     "ReliquaryData": [(104, 113, {
         "reliquaryID": 113, "weaponID": "relic113", "modelIDList": ["relic113"], "skillPairDict": [],
@@ -120,6 +126,7 @@ ROWS = {
         "effectArgsList": [{"calValue": "@damage", "target": "choseOne"}, {"calValue": "@heal", "target": "sameLine"}, {}],
         "effectStateList": [100, 100, -1], "effectTimesList": [-1, -1, -1], "valParams": {"damage": 3, "heal": 1}})],
     "ItemData": [
+        (6110028, SAGIRA, {"itemID": SAGIRA, "name": "Sagira", "desc": "The Ghost of Osiris.", "bitSetIndex": 0}),
         (4300006, SELF, {"itemID": SELF, "clsParam": {"roleID": ROLE}, "name": NAME, "desc": "The greatest Warlock of his age.", "accessData2": [],
                          "bitSetIndex": 0}),
         (4310006, CRYSTAL, {"itemID": CRYSTAL, "clsParam": {"roleID": ROLE}, "name": "Light Crystal: Osiris",

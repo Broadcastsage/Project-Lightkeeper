@@ -57,6 +57,8 @@ class Wardrobe:
         for role, data in props["Role_roleData"].items():
             saved = self.session.avatar.get("looks", {}).get(role, {})
             data["dresses"] = {**(data.get("dresses") or {}), **saved.get("dresses", {})}
+            if not data["dresses"].get(GHOST):  # the page of his looks shows that of Wolf for everybody who has none
+                data["dresses"][GHOST] = plain(role)[GHOST]
             self.dresses[role] = data["dresses"]
             data["dressSuitIndex"] = saved.get("outfit", data.get("dressSuitIndex", NONE))
             for number, outfit in saved.get("outfits", {}).items():
@@ -105,7 +107,7 @@ class Wardrobe:
                 self.session.log(f"wardrobe: {role} cannot wear {item} as {slot}")
                 whole = False
                 continue
-            item = item or (sparrow.MINE if slot == VEHICLE else 0)
+            item = item or plain(role)[slot]
             changed |= item != (self.dresses[role].get(slot) or 0)
             if slot == VEHICLE:
                 self.session.sparrow.choose(item, role)

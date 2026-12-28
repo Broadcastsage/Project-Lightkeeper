@@ -192,6 +192,19 @@ on a GPU without it the bracers have no light. This pipeline must leave the sten
 and keeps the world out of what they marked, so that light beside the arm left a hole of the sky's colour. The brightness (`BRIGHT`) is by eye. In `body.osm` both follow the bones of the metal and the glove under them: with one stiff bone for each piece
 the rings sink into the bracer when the wrist bends. The Super's fire and the shadow leave them out.
 
+### Sagira
+
+The client has the model of his Ghost (`g_sagira_shell_lv1`), but only for somebody to talk to: NPC n2298, model n368, with `ghostRefRoleID` h113. What a
+character has with him is an item of the wardrobe (`RoleData.ghostID` -> `DressData.ghostID` -> `BaseModel`), and he had that of Tan-2. So there are three
+more rows: item 6110113, which only he can wear, and model g1113, a copy of g1028 (the Ghost of Ikora: the same skeleton, eye, lights and effects) with the
+shell of Sagira. It needs no file of the player's.
+
+The page of his looks takes the Ghost from `Role_roleData[role].dresses`. Without one there it shows that of Wolf, for every character, so the server
+now always names it (`Wardrobe.props`). In the inventory of Ghosts one's own is not listed; that is so for all characters.
+
+Tried in Haven: she is above his hand in the Ghost menu and beside him on the page of his looks, and Wolf has his own there. Not tried: his death, where
+the Ghost stays behind, and scanning.
+
 ### Without his helmet
 
 His head is whole under the helmet, with beard, teeth and ears, and there is only this one: no other model in those files has his face. The golden mask with the hood's feathers, the hood

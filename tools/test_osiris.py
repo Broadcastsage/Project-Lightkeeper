@@ -25,6 +25,7 @@ import osiris_fight as fight  # noqa: E402
 import osiris_mod  # noqa: E402
 import relics  # noqa: E402
 import training  # noqa: E402
+import wardrobe  # noqa: E402
 
 GUN = "aw07c01"
 START, EFFECT, HIT, SKILL, OVER = 1, 2, 3, 5, 11
@@ -288,6 +289,14 @@ class OsirisTests(unittest.TestCase):
         for role in ("h104", "h308"):
             self.assertFalse(set(abilities.of(role)) & {*fight.SKILLS, fight.PASSIVE, fight.MASTERY})
         self.assertTrue(math.isfinite(sum(self.f.much(what, fight.MEND if isinstance(what, str) else what) for what in fight.NUMBERS)))
+
+    def test_ghost(self):
+        """Sagira is his Ghost, and nobody else can have her."""
+        self.assertEqual(wardrobe.plain(osiris.ROLE)[wardrobe.GHOST], osiris.SAGIRA)
+        dress = gate.game_table("DressData")[str(osiris.SAGIRA)]
+        self.assertEqual((dress["ghostID"], dress["roleId"]), (osiris.SHELL, [osiris.ROLE]))
+        self.assertIn("sagira", gate.game_table("BaseModel")[osiris.SHELL]["modelFile"][0])
+        self.assertNotEqual(wardrobe.plain(osiris.LIKE)[wardrobe.GHOST], osiris.SAGIRA)
 
     def test_nothing_of_her_stances(self):
         """Her talents, what comes after them, Ascend and the icon of Twilight Shift, which turns her abilities around, are not his"""
