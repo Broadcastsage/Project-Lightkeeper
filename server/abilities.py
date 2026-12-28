@@ -225,6 +225,8 @@ class Abilities:
                 self.session.damage(enemy, hit, cost * stronger, how=sid, tariq=dict(skill_id=sid, spell=spell))
             else:
                 self.session.damage(enemy, hit, cost * stronger, how=self.skills.get(effect))
+                if self.session.characters.role == osiris.ROLE and self.form:
+                    self.osiris.slash(enemy, hit, cost * stronger)
         self.session.traits.landed(enemy, self.skills.get(effect), cost * (spell in HURTS))
         if spell in AGAIN and self.session.monsters.get(enemy, 0) <= 0:
             self.charge(info(AGAIN[spell]), info(AGAIN[spell])["maxEnergy"])
@@ -285,24 +287,15 @@ class Abilities:
             if skill == cn_tarik.PASSIVE:
                 return
             cn_tarik.cast(self.session.feats, skill, self.place(skill))
+        if self.osiris.press(skill, effect):
+            return
         if skill in osiris_fight.SKILLS and not self.osiris.cast(skill, effect) or skill == corruption.PASSIVE:
             return
         self.corruption.cast(skill, self.place(skill))
         conf = info(skill)
-        if not self.form and self.place(skill) == "superAbility":
-            self.session.bounties.super = 0
-            if self.session.trove.data:
-                self.session.research.happened("SkillUse", fireType=3)
         self.skills[effect] = skill
         self.skills.pop(effect - 1000, None)
-        if not self.form:  # the attacks in a Super are not another one
-            self.session.nine.gifts.cast(self.place(skill))
-            self.session.enchant.cast(self.place(skill))
-            self.session.feats.cast(self.place(skill), MOVES in (conf.get("funcTagsList") or ()))
-        if not self.form or self.place(skill) in ("activeSkill_1", "activeSkill_2"):
-            self.session.traits.cast(skill, self.place(skill))
-        if conf.get("useEnergy") and skill not in osiris_fight.SKILLS:
-            self.charge(conf, conf["maxEnergy"] - conf["useEnergy"])
+        self.spend(skill)
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:
             self.swing()
         self.session.feats.mend(self.number(HEALS.get(skill)))
@@ -311,6 +304,22 @@ class Abilities:
             self.session.emanare.cast()
         if form(skill) and not self.form:
             self.enter(form(skill))
+
+    def spend(self, skill):
+        """What comes with the use of a skill: its energy, and all that waits for one."""
+        conf = info(skill)
+        if not self.form and self.place(skill) == "superAbility":
+            self.session.bounties.super = 0
+            if self.session.trove.data:
+                self.session.research.happened("SkillUse", fireType=3)
+        if not self.form:  # the attacks in a Super are not another one
+            self.session.nine.gifts.cast(self.place(skill))
+            self.session.enchant.cast(self.place(skill))
+            self.session.feats.cast(self.place(skill), MOVES in (conf.get("funcTagsList") or ()))
+        if not self.form or self.place(skill) in ("activeSkill_1", "activeSkill_2"):
+            self.session.traits.cast(skill, self.place(skill))
+        if conf.get("useEnergy") and skill not in osiris_fight.SKILLS:
+            self.charge(conf, conf["maxEnergy"] - conf["useEnergy"])
 
     def swing(self):
         """A heavy blow with a sword. It takes all the energy of the sword (the bar under the crosshair, which is that of the
@@ -329,8 +338,11 @@ class Abilities:
 
     def enter(self, new):
         """The Super begins. A button shows the last skill it was given, so the fire button now has its attack."""
-        self.osiris.offer(0)  # before the Super has the buttons: later it would take them back
+        self.osiris.mode = 0
+        self.osiris.begin()
         self.form, self.until = new, time.monotonic() + new["keepEnergy"]
+        if self.session.characters.role == osiris.ROLE:
+            self.osiris.arrange()  # before the Super has the buttons: later it would take them back
         full = float(new["maxEnergy"])
         self.set("Slot_slotData", SUPER_ENERGY, value={
             "fireType": SUPER_ENERGY, "skillID": 0, "curEnergy": full, "maxEnergy": full, "useEnergy": 0.0,
@@ -374,3 +386,6 @@ class Abilities:
                 self.set("SkillLite_skillData", skill, value=None)
                 self.set("Slot_slotData", info(skill)["FireType"], value=None)
             self.set("Slot_slotData", SUPER_ENERGY, value=None)
+            if self.session.characters.role == osiris.ROLE:
+                self.osiris.arrange()
+                self.osiris.repeat()

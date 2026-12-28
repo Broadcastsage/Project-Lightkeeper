@@ -40,7 +40,7 @@ This permission is only about the code of this project. It gives no right to cop
 - **CN Character Lab** by criersjs7030-ux, <https://github.com/criersjs7030-ux/Lightkeeper-CN-Character-Lab>, AGPL-3.0: which draws are the body
   of a character, the order of its bones in each of them and how to put another body there, in `loader/src/own_body.c`, after its
   `profiles/h113/lightkeeper`; his idle in the overview, with its crystal, feathers and light, in `tools/osiris_preview.py` and
-  `loader/shaders/own_body.*`, after its `profiles/h113/preview`, `presentation` and `render`; and the rules of how Osiris fights in `server/osiris_fight.py`, after its `integrations/osiris/v12`. None of its
+  `loader/shaders/own_body.*`, after its `profiles/h113/preview`, `presentation` and `render`; and the rules of how Osiris fights in `server/osiris_fight.py`, after its `integrations/osiris/v12` and `integrations/osiris/v40`. None of its
   models or pictures are used.
 - **CPython**: `tools/cpython311.json.gz` is what CPython 3.11 makes (bytecode) of parts of its own standard library, to compare with.
   Copyright (c) 2001 Python Software Foundation. All rights reserved. Python Software Foundation License Version 2. The `.zip` of a release also has a

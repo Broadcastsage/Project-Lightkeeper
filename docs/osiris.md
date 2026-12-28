@@ -38,17 +38,18 @@ if it is precise.
 | Skill | Where | What it does |
 |---|---|---|
 | 1841 Burn | first ability | the gesture for 1842 and 1845 |
-| 1842 Burn: Phoenix | Burn, first ability | spells 984 and 982, a phoenix that returns to its enemies: 5 s from its first hit, 1 s more with each kill, at most 10 s. An enemy is hit at most five times a second |
-| 1845 Burn: Reflection | Burn, second ability | spell 1018 hits one enemy and gives him a weak point (state 2711) for 6 s or 6 hits |
+| 1842 Burn: Phoenix | Burn, first ability | spells 984 and 982, a phoenix that returns to its enemies: 5 s from its first hit, 1 s more with each kill, 0.5 s with a precise shot (1.5 s with a linear fusion rifle), at most 10 s. An enemy is hit at most five times a second, 10% harder with each second |
+| 1845 Burn: Reflection | Burn, second ability | spell 1018 hits one enemy and gives him a weak point (state 2711) for 6 s or 6 hits. Every third hit is an Overload: half of what the last three shots did, once more |
 | 1848 Seal | second ability | the gesture for 1849 and 1851 |
 | 1849 Seal: Phoenix | Seal, first ability | spell 1041; health at once and every second for 7 s (state 2703). Precise hits give more, and 2 s more, up to 15 s |
 | 1851 Seal: Reflection | Seal, second ability | a field (spell 1035, state 2824) for 7 s: it strikes and slows up to 3 enemies within 5 m, and he takes 25% less damage |
-| 171 Phoenix Strike | Super | he burns, hovers and has a sword of fire; ends by itself after 30 s |
+| 171 Phoenix Strike | Super | he burns, hovers and has a sword of fire; ends by itself after 30 s. While the phoenix flies, a blow has three of its hits in it, too |
+| 171, Eye of Horus | Super, within 8 s after Burn: Reflection | he hovers for 10 s with his own weapon, see below |
 | 2203 | fire button in the Super | spells 1178 (hits what is straight ahead) and 1177 (hits all around); 1179 never hit |
 | 2204 | first ability in the Super | a dash |
 | 2207 | second ability in the Super | a dive, spell 1250; hits all around where he lands |
 | 2208 | second ability in the Super, while he stands on the ground | back up into the air |
-| 824 Reckoning | Weapon Mastery | a choice gives 3 stacks (state 2748, at most 10); each shot that hits uses one for more damage |
+| 824 Reckoning | Weapon Mastery | a choice gives 3 stacks (state 2748, at most 10); each shot that hits uses one for Phoenix Pursuit, a small phoenix that hurts the enemy |
 | 902 Forbidden Words | first trait | 10% less damage for 2 s after a gesture (state 2707) |
 | 904 Master's Wisdom | second trait | a gesture makes precise shots 2% stronger for 10 s, up to 10 times (state 2706) |
 | 912 Sagira's Echo | third trait | ours, see below |
@@ -57,8 +58,26 @@ His punch is that of the Warlocks. The server binds the buttons (`SkillLite_skil
 the last skill it was given, so an open choice is closed before the Super gets its attacks: afterwards it would take the buttons back.
 
 The rules come from the [CN Character Lab](https://github.com/criersjs7030-ux/Lightkeeper-CN-Character-Lab) by criersjs7030-ux (AGPL-3.0,
-`integrations/osiris/v12`, `90dc08f`), written anew for this server. There he takes the place of Tan-2 in the Chinese client; here he is a character of
+`integrations/osiris/v12`, `90dc08f`, and for the second Super, the echo, Overload, Phoenix Pursuit and the phoenix that grows `integrations/osiris/v40`,
+`9d5cbac`), written anew for this server. There he takes the place of Tan-2 in the Chinese client; here he is a character of
 his own. Left out: its overlay, tips and practice range, and how it works out by itself whom the phoenix reaches: our client says so.
+
+### The second Super, Eye of Horus
+
+The last attack before the Super decides which one it is: the sword, or within 8 s after Burn: Reflection the Eye of Horus. The skill is 171 both times.
+It brings him up by itself (its event 5229). For the Eye the server does not give him form 100, which has the sword, only state 3125, whose end lets him
+down again. The client goes into the form all the same when he uses 171, so it hears that he leaves it (`SuperAbility.ExitTransformServer`). That
+ends `SkillFloat` and makes him fall, and an event of 2208 from the server changes nothing. So `hotfix.osiris_float` gives `ExitTransform` one more
+argument, `HOVER`, with which he goes back into that state at the top of his rise. Another skill on the button does not work: 2208 was tried, and the client drew no button.
+
+- His weapon reloads itself from what he has in reserve, and weak points do not pass: a shot anywhere hits them, and they take more than six.
+- First ability: the dash (2204). Second: Burn: Reflection once more, but it makes a Fire Ring, once: 5 s long it burns who is within 4 m, slows him
+  and makes shots at him 10% stronger. It opens where the flare meets an enemy, or on the ground that he rose from (15 m ahead if he does not look down); the server works out where that is.
+- He takes 30% less damage (in the sword 50%), and with Weapon Mastery a stack of Reckoning comes in each second.
+
+What V40 has and this has not: its pictures (golden feathers, the figure of the echo), its own display for the weak points and the Super, twelve blows
+instead of 30 s for the sword, the bigger heals and the numbers. Ours are set by the abilities of the other characters in `SkillLiteParamData`: a choice of
+his comes every five or six seconds, theirs every fifteen to thirty.
 
 ### He stays in the air in his Super
 
@@ -103,6 +122,11 @@ death and return, and his page Relic Abilities with the names and texts of his m
 the enemies, as he hovers: their damage was only seen in earlier runs. Not tried in the game: artifacts 1690 to 1692, which make the
 phoenix stronger, and a second player.
 
+The second Super, 2026-12-28, in a strike, with Osiris from the mod: he rises with his gun, hovers for the ten seconds about 3.5 m up (he sinks 0.3 m) and comes
+down; the magazine stays full and the reserve pays; shots at the weak point, Overload, the dash, another weapon, the Fire Ring with its five hurts, and the
+echo with its golden figure. The phoenix grew from 107 to 149. The sword as before, ended early with the button in the middle. Phoenix Pursuit, the
+sword with the phoenix in it and the echo of the sword: only in `tools/test_osiris.py`.
+
 ## Nothing of Tan-2's stances
 
 Twilight Shift (1815) turns Tan-2's abilities around: Sunset (1814) and Sunrise (1813) change places. His row in `ReliquaryData` is a copy of hers, so
@@ -131,7 +155,7 @@ The game has none for him, and what trait 912 was meant to do is not known. **Al
 | Talent 3, Foreseen | the weak point lasts 2 s longer, and hits on it deal 30% more |
 | Talent 4, Sunlit Ward | each strike of the field heals him by 25, growing with the level of Seal |
 | Talent 5, Dawn Without End | each enemy who falls to Phoenix Strike makes it 5% longer, at most 40% for one use |
-| Talent 6, Rebirth | a hit that would kill him leaves him with 30% of his health, all his Solar energy and the healing of Seal: Phoenix; nothing hurts him for 1.5 s. Once every 120 s, also if he goes to another place in between. An abyss still kills him |
+| Talent 6, Rebirth | a hit that would kill him leaves him with 30% of his health, all his Solar energy and the healing of Seal: Phoenix; nothing hurts him for 1.5 s. Once every 120 s, also if he goes to another place in between. An abyss still kills him. And when one of his Supers ends, an echo repeats his attacks of its last 4 s, each 4 s after it was, with half the damage; if whom he had hit is dead, the nearest one gets it. The Lab has this at a second press during the Super, but in the sword that button ends the Super, in the client itself |
 | Ascend | for 6 s after a choice he deals 8, 10, 13, 16 or 20% more damage: the numbers of Jaren's (`303_prime_1`) |
 
 The others pay for talents with their Light Crystals, which come from draws. So that nobody needs luck for his, he has a crystal for each of the team levels 10, 20,
