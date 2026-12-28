@@ -182,6 +182,10 @@ class Feats:
         """The share of the time that it takes until his health recovers."""
         return 1.0 if self.bare else 1 - self.number(1592, "ratio")
 
+    def steady(self):
+        """Whether a hit leaves his health coming back (1577)."""
+        return random.random() < self.number(1577, "ratio")
+
     def many(self, skill):
         """How many stacks of a skill hold now."""
         now = time.monotonic()

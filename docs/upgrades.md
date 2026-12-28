@@ -220,6 +220,7 @@ its skill: 116 on 2026-12-28. The server does those where name, notes and text a
 | 1602 | more damage the more shield he has. Ours: that it is measured by his health |
 | 1555, 1558 | after a hit of an element (1555), or any hit from up to 15 m away (1558), the next one of an element hurts less. The element is that of the bullet; blows without one have none |
 | 1683 | several kills with one shot of a spread weapon heal. Ours: that kills within a tenth of a second are of one shot |
+| 1577 | while his health is coming back, a hit may not interrupt that. Ours: that "Recovery" means his health, not his shield |
 | 1594, 1538, 1661 | he reloads and goes faster for each quarter of his health that is missing; goes faster after a hit; shoots faster after some hits on the same enemy. The client does this (`handling.py`) |
 | 1605 | more damage when he is no longer critically wounded. Ours: that he is below 30 % of his health |
 | 1613, 2266 | while a barrier of his is there: hits hurt less within 10 m of it; more damage. Barriers are the first signature ability of the second Kabr and Jolder's Super; those of others do not count yet |

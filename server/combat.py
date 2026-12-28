@@ -597,7 +597,7 @@ class Combat:
         if enemy:
             harder = (self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy)
                       * self.session.leviathan.harder * self.session.mutated.rage(enemy))
-        self.hurt, damage = now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * self.session.research.guard * harder
+        self.hurt, damage = self.hurt if enemy and self.mending and self.session.feats.steady() else now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * self.session.research.guard * harder
         if enemy:
             damage *= self.session.feats.braced(element(skill), math.dist(self.session.position, enemy.pos))
             damage *= self.session.feats.cushion(damage * HEALTH_RATE / max(1.0, self.full["hp"]))

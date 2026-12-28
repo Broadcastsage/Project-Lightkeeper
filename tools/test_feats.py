@@ -894,4 +894,16 @@ clock[0] += 1
 s.feats.killed(e, roles[1])
 s.feats.killed(e, roles[1])
 check('1683: another kind of weapon', s.combat.life['hp'], low)
+s = wear(1577)
+chance, feats.random.random = feats.random.random, lambda: n(1577, 'ratio') - 0.001
+s.combat.hurt, s.combat.mending = 1.0, True
+s.combat.wound(arm(s), 1.0, 0)
+check('1577: the health goes on coming back', s.combat.hurt, 1.0)
+s.combat.mending = False
+s.combat.wound(arm(s), 1.0, 0)
+check('1577: only if it was coming back', s.combat.hurt, clock[0])
+s.combat.hurt, s.combat.mending, feats.random.random = 1.0, True, lambda: n(1577, 'ratio')
+s.combat.wound(arm(s), 1.0, 0)
+check('1577: it is a chance', s.combat.hurt, clock[0])
+feats.random.random = chance
 done()
