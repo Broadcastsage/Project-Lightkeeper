@@ -1,7 +1,7 @@
 # The exploration of the destinations
 
-The map shows how much of an area has been explored, with a reward at 80, 180 and 300 points. **The server does not have it yet.** This is what is
-known, and what is missing. Read from the scripts (`DestinationComponent`, `ExplorationModel`) and the tables of an older client (seasons 0 to 6).
+The map shows how much of an area has been explored, with a reward at 80, 180 and 300 points. The emulator now counts area quests. The client methods in `DestinationComponent` and `ExplorationModel` describe the display and claims.
+The counts below come from the local tables used for testing.
 
 ## The points
 
@@ -20,15 +20,27 @@ known, and what is missing. Read from the scripts (`DestinationComponent`, `Expl
 ## What the client expects
 
 - Property `Destination_exploreRecord`: {area: {`finishedEntries`: {entry: how many}, `rewardRecord`: the rewards that he has}}. The client works out
-  the points itself. The form of `rewardRecord` is not known. `Destination.viewPointRecord` is a bit set of the sights.
+  the points itself. The client tests membership of the point threshold in `rewardRecord`
+  (`ExplorationModel.GetBubbleProgressRewardState`). We send a list of those thresholds and `value` for the total points. `Destination.viewPointRecord` is a bit set of the sights.
 - `Destination.ReceiveExplorationStageReward(area, points)`: he takes one of the three rewards.
 - `Destination.OnViewPointPhotoStart`, `…Success`, `…Cancel`, `…Close` (sight).
 
+## Area quests
+
+On arrival, only markers in the current space's scripts are eligible. The table key `onlyKey` joins the script name and
+the entity key with an underscore. All 46 markers matched an `InteractExplorationEntity` in the tested files.
+The generic Interact button (99) is our choice. The client calls the end of the interaction after confirmation.
+Active and completed tasks do not get a marker.
+
+On login and completion, `server/exploration.py` counts completed task IDs in `questsDone`, capped by each entry's
+`totalNum`. Old saves get the same credit. The six areas with tasks yield 60, 70, 80, 80, 80 and 90 points.
+A player can therefore claim the first reward in four areas from quests alone. The server looks up the reward
+in `levelCfg` and saves the claimed thresholds in `areaRewards` with the inventory change.
+
+Run `python -I tools/test_exploration.py` with tables and levels from `tools/gamedata.py`. The checks simulate
+interaction, progress and reward claims. Marker appearance, confirmation and reward display still need in-game checks.
+
 ## What is missing
 
-These chests, sights and people are entities of the server, unlike the chests that the client has by itself (`OfflineTreasureBoxData`; none of them
-counts). What they look like and how they behave is in their level scripts, and nobody has loaded those: 78 in the older tables, none of which was in
-`runtime/levels`. The quests alone give 60 to 90 points per area, and those who offer them are in the same scripts.
-
-So `server/exploration.py` only names the scripts. `tools/gamedata.py` now asks for the tables, and with `DRGATE_LEVELS=1` the client loads the
-scripts. Whoever has made the files before needs both steps once more. **Not tried in the game yet**: season 7 may name them differently.
+Sights, puzzles and exploration chests still need their own credit. The offline chests in `OfflineTreasureBoxData`
+do not count. The remaining thresholds need sources besides quests. Missing level scripts omit their markers.
