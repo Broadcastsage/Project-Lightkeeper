@@ -14,6 +14,7 @@ Both sides need the same rows: the server gets them with its tables (add), the c
 (hotfix.rows)."""
 import asyncio
 import functools
+import json
 import os
 import time
 
@@ -175,6 +176,31 @@ def rows():
         known = {**known, "BaseModel": [*known.get("BaseModel", ()), (MARK_EFFECT, MARK_EFFECT, {
             "modelFile": MARK_LOOKS, "fpsModelFile": MARK_LOOKS, "s": [MARK_SIZE] * 3})]}
     return known
+
+
+# His texts in the other languages of the game, from the mod: {language: {the English text of ROWS: how it is there}}. The names are those of the
+# client's files (LANG_2_NAME in Public.Localize), the numbers its LanguageEnum. It has more, but only lets one choose these (SUPPERT_LANGUAGE_SET).
+TRANSLATED = os.path.join(os.path.dirname(PORTRAIT), "texts.json")
+LANGUAGES = {"cn": 1, "hk": 2, "en": 3, "ja": 4, "es_la": 9}
+SHOWN = "name", "desc", "bgDesc", "getDesc", "SkillName", "tipTitle", "tipDesc", "detailedDesc"  # what of a row the player reads
+LONGEST = 2000
+
+
+def english():
+    """Every text of his that the player reads."""
+    return {row[name] for rows in ROWS.values() for _, _, row in rows for name in SHOWN if isinstance(row.get(name), str)}
+
+
+def texts():
+    """{number of the language: {English text: translation}}. Only texts of his: a mod changes no others. Without the file he stays English."""
+    try:
+        with open(TRANSLATED, encoding="utf-8") as file:
+            said = json.load(file)
+    except (OSError, ValueError, RecursionError):
+        return {}
+    ours = english()
+    return {LANGUAGES[language]: known for language, more in (said.items() if isinstance(said, dict) else ()) if language in LANGUAGES and isinstance(more, dict)
+            if (known := {text: new for text, new in more.items() if text in ours and isinstance(new, str) and 0 < len(new) <= LONGEST})}
 
 
 def pictured():
