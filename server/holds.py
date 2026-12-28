@@ -1,13 +1,17 @@
-"""Quest steps in which the player has to stay at a point until something is done (docs/quests.md): the Glimmersteel of the camp 630013 is
-loaded there. Their level script has an OccupyPointPVE for each. The second one stops at half until the boss is dead: that is the step between."""
+"""Quest steps in which the player has to stay at a point until something is done (docs/quests.md). Their level script has an OccupyPointPVE for
+each. TaskOccupy names it; in the camp 630013 Glimmersteel is loaded there, and the second one stops at half until the boss is dead: that is the
+step between."""
 import math
+import random
 import time
 
 import contracts
 import fights
 import missions
+import seen
 import steps
 
+POINT = "OccupyPointPVE"
 READY = 2  # Status_state
 HALF = 0.5
 LOOK, HIGH = 0.1, 5.0  # seconds; metres
@@ -17,26 +21,43 @@ POINTS = {
     (630013, 13): ("Camp_CabalStrike4_Common", "占领点2", 0.0, HALF),  # "the capture brings the boss"
     (630013, 11): ("Camp_CabalStrike4_Common", "占领点2", HALF, 1.0),
 }
+LONG = 30.0  # seconds to hold a point that is attacked; ours
+# (quest, idx of a TaskOccupy) -> (who lives there, or None: as the map says; the names of the groups that attack, wave by wave). The names say
+# that they belong to the point; when each comes is ours. The others of these steps have nobody
+ATTACKS = {
+    (10168, 48): ("Fallen", ["中枢刷怪-近点", "中枢刷怪-狙击", "中枢刷怪-自爆", "中枢原型-队长"]),
+    (20103, 4): ("Fallen", ["^第一波/", "^第二波/", "^第三波/"]),
+    (20104, 7): (None, ["城区守点-第1批", "城区守点-第2批"]),
+    (20424, 504): ("Fallen", ["5-3_守点前增援", "5-4_守点战斗1"]),
+    (20424, 5060): ("Fallen", ["5-4_守点战斗间隔", "5-4_守点战斗2"]),
+    (20904, 16): ("Cabal", ["守点进攻-(刀哥|火枪)", "守点进攻-(狗|狙击)"]),
+    (630003, 12): (None, ["开阔地敌人", "/内部"]),
+    (630004, 12): (None, ["开阔地敌人"]),
+}
 
 
 class Hold(steps.Step):
-    point = None
+    point, before, goal, seconds = None, 0.0, 1.0, contracts.HOLD
+
+    def where(self):
+        """The level script and the key of the point, or None."""
+        script, name, self.before, self.goal = POINTS[self.quest, self.param["idx"]]
+        return script, next((key for key, thing in steps.level(script).items() if thing["Type"] == POINT and fights.name(thing) == name), None)
 
     def begin(self):
-        script, name, before, self.goal = POINTS[self.quest, self.param["idx"]]
-        key, thing = next(((key, thing) for key, thing in steps.level(script).items()
-                           if thing["Type"] == "OccupyPointPVE" and fights.name(thing) == name), (None, None))
-        if not key:  # no level script (runtime/levels)
+        script, key = self.where()
+        thing = steps.level(script).get(key) if script else None
+        if not thing or thing["Type"] != POINT:  # no level script (runtime/levels)
             return super().begin()
-        eid = self.session.create_in_space("OccupyPointPVE", {
+        eid = self.session.create_in_space(POINT, {
             "belongEtsName": script, "entityKey": key, "instanceID": key, "createTime": time.time(), "Status_state": READY,
             "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0], "Interact_num": 1, "Interact_cfgs": [], "prefabShaderDataList": [],
-            **contracts.empty(thing["Property"]), "CProgress_point": 100.0 * before, "CProgress_refreshTime": time.time(),
+            **contracts.empty(thing["Property"]), "CProgress_point": 100.0 * self.before, "CProgress_refreshTime": time.time(),
             "GuideUI_template": "Occupation", "GuideUI_avatars": [self.session.avatar_id.decode()], "GuideUI_offset": [0, 1.0, 0],
             "GuideUI_style": -1, "GuideUI_visible": 1, "GuideUI_stamp": time.time()}, missions.place(thing))
         self.quests.made.setdefault(self.quest, []).append(eid)
-        self.point = contracts.Point(self, eid, missions.place(thing), contracts.HOLD)
-        self.point.held = before * contracts.HOLD
+        self.point = contracts.Point(self, eid, missions.place(thing), self.seconds)
+        self.point.held = self.before * self.seconds
         self.look()
 
     def near(self, spot=None, radius=None):
@@ -46,12 +67,55 @@ class Hold(steps.Step):
         x, y, z = self.session.position
         return math.hypot(x - spot[0], z - spot[2]) < radius and abs(y - spot[1]) < HIGH
 
+    def share(self, now):
+        """How much of it is done, 0 to 1."""
+        point = self.point
+        return min(1.0, (point.held + (now - point.since if point.since is not None else 0.0)) / point.seconds)
+
     def look(self):
-        now, point = time.monotonic(), self.point
-        full = point.tick(now)
-        if full or point.held + (now - point.since if point.since is not None else 0.0) >= self.goal * point.seconds:
+        now = time.monotonic()
+        if self.point.tick(now) or self.share(now) >= self.goal:
             return self.done()
+        self.come(self.share(now))
         self.later(LOOK, self.look)
+
+    def come(self, share):
+        """So much is done now."""
+
+
+class Occupy(Hold, steps.Hold):
+    """TaskOccupy, as in steps.py if there is no level script. Who attacks comes as the player gets on: that is ours. Those who are left when he has it stay."""
+    race, soldiers = steps.Fight.race, steps.Fight.soldiers
+
+    def where(self):
+        target = self.param.get("target") or {}
+        self.goal = (self.param.get("occupyDegree") or 100) / 100
+        return target.get("name"), next(iter(target.get("entity") or []), None)
+
+    def begin(self):
+        race, stages = ATTACKS.get((self.quest, self.param.get("idx")), (None, ()))
+        script, _ = self.where()
+        self.to_come = fights.groups(steps.level(script), stages) if stages else []  # [(wave, key, entity)]
+        self.who, self.waves = race or self.race(), len(stages)
+        if self.to_come:
+            self.seconds = LONG
+        super().begin()
+
+    def come(self, share):
+        if int(100 * share) != self.degree:
+            self.degree = int(100 * share)
+            self.tell()
+        if not self.point.held and self.point.since is None:  # nobody comes before he has been there
+            return
+        for each in [each for each in self.to_come if each[0] <= share * self.waves]:
+            self.to_come.remove(each)
+            _, key, thing = each
+            prefabs = seen.crew(key) or fights.prefabs(self.who, thing) or self.soldiers(self.who, key, {"entityType": thing["Type"]})
+            self.crowds.append(self.session.enemies.come(None, prefabs, fights.place(thing), random.uniform(-math.pi, math.pi), None, {}))
+
+    def custom(self):
+        return {"TaskOccupy_degree": self.degree}
 
 
 steps.OWN.update(dict.fromkeys(POINTS, Hold))
+steps.KINDS["TaskOccupy"] = Occupy

@@ -83,6 +83,49 @@ class HoldTests(unittest.TestCase):
         self.session.combat.dead = True
         self.assertIsNone(self.wait(20, 0.0))
 
+    def occupy(self, number=48, **param):
+        """A TaskOccupy of 10168, which three waves attack."""
+        group = lambda name: {"Type": "BatchSpawn", "Edit": {"editName": name}, "Property": {"position": [20.0, 0.0, 0.0]}}
+        things = {**THINGS, "far": group("内部刷怪-填充"), "b": group("中枢刷怪-狙击1N"), "a": group("中枢刷怪-近点队长1N"), "c": group("中枢刷怪-自爆2N")}
+        steps.level = lambda script: things if script == "S" else {}
+        self.came, self.told_degree = [], []
+        self.session.spaceno = 0
+        self.session.enemies = SimpleNamespace(groups=[], come=lambda name, prefabs, *more: self.came.append(prefabs))
+        mine = SimpleNamespace(session=self.session, made={}, work={}, finish=lambda quest, node: self.over.append(node),
+                               update=lambda quest: self.told_degree.append(step.custom()["TaskOccupy_degree"]))
+        node = {"Type": "TaskOccupy", "Param": {"idx": number, "occupyDegree": 100, "target": {"name": "S", "entity": ["one"]}, **param}}
+        self.assertIs(steps.work(10168, node), holds.Occupy)
+        step = holds.Occupy(mine, 10168, "node", node)
+        step.later = lambda seconds, what: self.timers.append(what)
+        step.begin()
+        return step
+
+    def test_attacked(self):
+        self.occupy()
+        self.assertIsNone(self.wait(5, 50.0))
+        self.assertEqual(self.came, [])  # nobody before he is there
+        self.assertIsNone(self.wait(1, 0.0))
+        self.assertEqual(len(self.came), 1)
+        self.assertIsNone(self.wait(holds.LONG / 2, 0.0))
+        self.assertEqual([len(who) for who in self.came], [1, 1, 2])
+        self.assertAlmostEqual(self.wait(60, 0.0), holds.LONG / 2 - 1, delta=0.5)
+        self.assertEqual((self.over, self.told_degree), (["node"], list(range(1, 100))))
+
+    def test_nobody_attacks(self):
+        self.occupy(number=1)
+        self.assertAlmostEqual(self.wait(60, 0.0), contracts.HOLD, delta=0.3)
+        self.assertEqual(self.came, [])
+
+    def test_a_part_is_enough(self):
+        self.occupy(number=1, occupyDegree=50)
+        self.assertAlmostEqual(self.wait(60, 0.0), contracts.HOLD / 2, delta=0.3)
+
+    def test_occupy_without_level_script(self):
+        step = self.occupy(target={"name": "T", "entity": ["one"]})
+        self.assertEqual((self.made, len(self.timers)), ([], 1))
+        self.timers.pop()()
+        self.assertEqual((self.over, step.degree), ([], steps.HOLD))  # as before: it counts by itself
+
     def test_without_level_script(self):
         steps.level = lambda script: {}
         self.step(8)
