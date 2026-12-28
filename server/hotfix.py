@@ -307,6 +307,39 @@ def osiris_films(table):
     return [movie("_OnEnterMovie", "", "film"), movie("_OnLeaveMovie", "film", "")]
 
 
+GHOST_ASIDE = (.2, .25, 0.)  # metres, from where she flies beside the others
+
+
+def osiris_ghost(table):
+    """On the character screen Sagira flies the way of the Ghost of Tan-2, which comes down where he has his hand and the crystal of his idle.
+    So she flies it higher and further out.
+
+    RoleActor._OnAllActorReadyToAppear and NeedAttachGhost, which bind a Ghost to the root of the character:
+        def aside(self, argument, old):
+            old(self, argument)
+            ghost = self.actors.get("ghost")
+            if self.roleID == ROLE and ghost and ghost.instance and ghost.instance.Tach:
+                place = ghost.instance.Tach.Transform
+                place.translation = MType.Vector3(*GHOST_ASIDE)
+                ghost.instance.Tach.Transform = place"""
+    def aside(name, argument, more=()):
+        tach = [("LOAD_FAST", "ghost"), ("LOAD_ATTR", "instance"), ("LOAD_ATTR", "Tach")]
+        code = function(
+            table, "aside", ("self", argument, "old"), ("RESUME", 0),
+            ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", argument), ("PRECALL", 2), ("CALL", 2), ("POP_TOP", 0),
+            ("LOAD_FAST", "self"), ("LOAD_ATTR", "roleID"), ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+            ("LOAD_FAST", "self"), ("LOAD_ATTR", "actors"), *call("get", ("LOAD_CONST", "ghost")), ("STORE_FAST", "ghost"),
+            ("LOAD_FAST", "ghost"), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+            ("LOAD_FAST", "ghost"), ("LOAD_ATTR", "instance"), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+            *tach, ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+            *tach, ("LOAD_ATTR", "Transform"), ("STORE_FAST", "place"),
+            ("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "MType"), *call("Vector3", *[("LOAD_CONST", v) for v in GHOST_ASIDE]),
+            ("LOAD_FAST", "place"), ("STORE_ATTR", "translation"), ("LOAD_FAST", "place"), *tach, ("STORE_ATTR", "Transform"),
+            "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0), values=("ghost", "place"))
+        return replace(table, "ViceWorldRole", "RoleActor", name, code, package="NewGUI.GUICommon", more=more)
+    return [aside("_OnAllActorReadyToAppear", "needFireEvent", (True,)), aside("NeedAttachGhost", "needAttach")]
+
+
 HOVERS = 100  # the form of his Super (SkillLiteTransformData)
 NO_GRAVITY = -0.01  # what the client makes of no gravity at all, so that it still finds out about the ground
 
@@ -551,7 +584,7 @@ def rows(new):
         for path, more in new.items() for *folder, name in [path.split("/")] for like, key, row in more]
     if any(key == "h113" for _, key, _ in new.get("RoleData", ())):
         bodies.extend(osiris_preview_role(table))
-        bodies.extend((*osiris_result(table), osiris_film(table), *osiris_films(table), osiris_hover(table)))
+        bodies.extend((*osiris_result(table), osiris_film(table), *osiris_films(table), osiris_hover(table), *osiris_ghost(table)))
     if any("newRoleIcon" in row for _, _, row in new.get("RoleData", ())):
         bodies.extend((osiris_small_picture(table), osiris_moving_picture(table)))
     if new.get("GachaPoolData"):

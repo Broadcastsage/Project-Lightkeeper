@@ -280,6 +280,11 @@ shell of Sagira. It needs no file of the player's.
 The page of his looks takes the Ghost from `Role_roleData[role].dresses`. Without one there it shows that of Wolf, for every character, so the server
 now always names it (`Wardrobe.props`). In the inventory of Ghosts one's own is not listed; that is so for all characters.
 
+On the character screen a Ghost comes by from time to time, at times of its own, for about fourteen seconds. It is bound to the root of the character
+(`RoleActor.NeedAttachGhost`, `ViceWorldRole.py`) and its way is in its animation, made for Tan-2: twice it comes down where he has his hand and the crystal of
+his idle, and it was seen between the two. `osiris_ghost` in `server/hotfix.py` gives that binding (`instance.Tach.Transform`) 20 cm outwards and 25 cm up,
+for him only, so she looks at the crystal from beside it.
+
 Tried in Haven: she is above his hand in the Ghost menu and beside him on the page of his looks, and Wolf has his own there. Not tried: his death, where
 the Ghost stays behind, and scanning.
 
