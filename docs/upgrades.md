@@ -301,8 +301,19 @@ only the next shot tells that it was one. Of 173 to ot108 the
 server only does the damage and the bullets: not the faster blows (331, e212), the energy of the sword (629) or the larger explosion and faster shots (373).
 Tested with simulated fights (`tools/test_perks.py`), not in the game yet.
 
-**Not there yet:** perks for handling, stability and reload speed, those that need allies, and most of those of exotic weapons. What the client shows while a perk is
-active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
+**In his hands** (`server/handling.py`, 23 perks). How fast a weapon is reloaded, aimed, drawn and fired, how steady and how precise it is: the
+client does that, and takes changes from the server in `Attribute_attrSyncValueDict`, `{"attribute@how@who@slot": value}`. The attributes are
+the `var` of its `AttributeData`. `reloadTime`, `aimTime`, `switchInTime` and `switchOutTime` are times (`multi`, -0.5 is half of it);
+`addonReloadTime`, `addonOperationalCoe`, `stabilityCoe`, `advPrecision`, `addonHitRange` and `advWarheadSpeed` are points (`add`), and
+`incFireSpeed` is a share more shots (`add`): the client divides `intervalTime` by it. It plays the reload faster by `basicReloadTime / reloadTime`.
+Ours: how long "for a short time" is, and that 346 looks at 15 metres around him.
+The enhanced forms of 132, 136, 163 and 609 number their values in another way than the plain ones (`perks.RENAMED`); a hit with one of
+these used to raise a KeyError in the server.
+The client also has `Perk_perkAttr`, `{"slot|perk|source": {"applyType": 3}}`: with it, it applies the fixed part of a perk by itself (sights, bouncing
+bullets, rockets that follow). The server does not send it yet.
+
+**Not there yet:** perks for hip fire and aiming (the server does not know when he aims), those that need allies, and most of those of exotic weapons.
+What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
 Forging and inheriting are switched off in this client.
 
 ### Exotic Resonance
