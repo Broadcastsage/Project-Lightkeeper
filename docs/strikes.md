@@ -225,7 +225,10 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   around Jaloc, Dreamkeeper; then comes the phantom of Ta'mor; in another place six more keepers, three tentacles while Ta'mor watches, and
   Ta'mor himself. Ours: that the keepers protect Jaloc two at a time (at 100, 66 and 33 percent), when the helpers of the phantom come, and who
   is in the groups without a list. The Arc and the Solar form (`Strike6_..._Boss_Arc`, `_Solar_Float`) are not in the list of this strike.
-  Tentacles take damage like any enemy: the right and the wrong weak spots of `MonsterWeakSpotData` are not done.
+  A tentacle has seven weak spots in `MonsterWeakSpotData`. One, at its top (`..._WS4`), has no health of its own: it is open while the tentacle
+  lives, and a shot there does six times the damage (`hitRatio` 5, as with the core of a Walker). That this is the one is our reading; a player's
+  guide of the raid with Njorun only says that one shoots a glowing spot on each tentacle. The other six, three "right" and three "wrong" ones at
+  its foot with 16 and 8 percent of its health, stay shut and count as no weak spot: nothing in the client says when they open or what a wrong one does.
 - **The operation on the tracks** (`210401`) has its way and its Servitor (Labiks-2, Ablator) from `server/track.py`. The general plan wanted the
   player within 26 m of each group, but in the parts 2 and 3 he stands on a platform over a chasm, and the enemies on others: the nearest group is
   31 m away, so nobody could get past part 2. From the client: the places where the platforms begin and end, the groups (they stand where the

@@ -275,7 +275,8 @@ class Acts:
         if self.arena and monster == self.arena.beast:
             return self.arena.shut()
         if not self.open or monster not in self.session.fight[:1]:
-            return ()
+            enemy = self.session.enemies.find(monster)
+            return combat.shut(enemy.prefab_id) if enemy else ()
         return combat.weak_spots(self.session.enemies.find(monster).prefab_id).keys() - {self.open}
 
     def struck(self, monster, enemy, hit, amount):
@@ -283,6 +284,9 @@ class Acts:
         if self.arena and monster == self.arena.beast and hit:
             return self.arena.struck(combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)), amount)
         if not self.open or monster not in self.session.fight[:1]:
+            eye = hit and combat.EYE.get(enemy.prefab_id)
+            if eye and combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)) == eye:
+                return amount * (1 + combat.weak_spots(enemy.prefab_id)[eye]["hitRatio"])
             return amount
         here = not hit or combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)) == self.open
         if "core" in self.step:

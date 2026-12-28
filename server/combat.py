@@ -268,6 +268,16 @@ def blows(prefab_id, scene, level):
     return {**found, **{name: blow for name, blow in beams.items() if any(frame["Type"] == BEAM for _, frame in blow.parts)}}
 
 
+# The eye of a tentacle that is open while it lives: prefab -> name (MonsterWeakSpotData). It is the only one of its seven without health of its own;
+# the other six ("right" and "wrong") stay shut
+EYE = {"Strike6_Cabal_Ahamkara_Tentacle": "GH2_Ahamkara_Tentacle_WS4"}
+
+
+def shut(prefab_id):
+    """The weak spots that stay shut on an enemy with such an eye."""
+    return weak_spots(prefab_id).keys() - {EYE[prefab_id]} if prefab_id in EYE else ()
+
+
 @functools.lru_cache(maxsize=None)
 def weak_spots(prefab_id):
     """Where a precise shot hurts an enemy more: name (MonsterWeakSpotData) -> its data."""
