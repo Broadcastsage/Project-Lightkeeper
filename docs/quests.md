@@ -78,6 +78,17 @@ on the way waits until the player has arrived (`Quests.loading`).
 | `TaskGuideComplete` | 8 | the client reports that its lesson is over |
 | `TaskFinishNode` | | the end |
 
+**Fights that a step only waits for** (`server/fights.py`). 22 steps of 14 quests that everybody gets wait for a signal or a counter
+that a fight gives in the live game (`TaskWaitEtsSignal`, `TaskEtsVarCheck`): Finnala's siege, the fights D, E and F of Rossi's foundry,
+the three waves at the missile bases, and others. What `ets_switch` turns on is not in the client's level scripts, so nothing says which
+enemies belong to such a step. The scripts do have the groups, in folders that no step names. A step has one of these if the place, the
+order of the steps and the name agree (the counter of 20712 is called `d完成战斗`, and the folder at that place `D战斗集合`). This is put
+together by us. So is that a wave comes when the one before it is dead, and that the step ends with the last enemy: where the live game
+also wants something destroyed or carried (10201, 201003, 210304), only the fight is there.
+The name of a group often says who is in it: `军团3N 辅助1E` are three normal Legionaries and an elite Psion. The groups of
+`TaskKillMonster` use that, too. If the name has no number, the number is ours.
+Folders that did not fit any step for sure were left out (patrols on the way, 10192, 20822, 20902 and others).
+
 The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskEntityAttrCheck`, `TaskRadarMonitor`, `TaskMonitorHp` ...) wait for
 something that happens in a level script. The client has the names of these signals, but not what sets them off. They go on when the
 player has been near the place of the step for a moment; that is ours.

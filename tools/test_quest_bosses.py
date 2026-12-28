@@ -51,10 +51,12 @@ for quest, share in WANTED.items():
         session.timers.pop()()
     check(f"{quest}: that is enough", len(session.over), 1)
     check(f"{quest}: and it is gone", len(work.group.members), 0)
-check("the client can load their blows", len(simfight.session().quests.bosses()), len(WANTED))
+check("the client can load their blows", len(simfight.session().quests.bosses()) >= len(WANTED), True)
 first, second = bosses(630011)
 session, work = begin(630011, second)
 check("the same one comes back with what it had", work.custom()["TaskMonitorHp_hp"], 81)
+work.leave()  # the player follows another quest, and then this one again
+check("it goes when the player does something else", len(session.enemies.groups), 0)
 work.begin()
 check("and there is only one of it", sum(group.name == "quest 630011" for group in session.enemies.groups), 1)
 session.monsters[work.eid] = 0.0

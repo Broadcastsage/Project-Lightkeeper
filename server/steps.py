@@ -14,6 +14,7 @@ import random
 import combat
 import duels
 import enemies
+import fights
 import handbook
 import seen
 
@@ -68,6 +69,7 @@ class Step:
         self.quests, self.session, self.quest, self.node_id = quests, quests.session, quest, node_id
         self.kind, self.param = node["Type"], node["Param"]
         self.things = {}  # what the player can use in this step: entity id -> its key
+        self.crowds, self.ended = [], False  # the groups of enemies that came for it
 
     def later(self, seconds, what):
         """what() after some seconds, if the player is still at this step."""
@@ -99,7 +101,15 @@ class Step:
         self.quests.update(self.quest)
 
     def done(self):
+        self.ended = True
         self.quests.finish(self.quest, self.node_id)
+
+    def leave(self):
+        """The step is over, or the player follows another quest. Then its enemies go, too: it begins again later, with new ones."""
+        for group in [] if self.ended else self.crowds:
+            if group in self.session.enemies.groups:
+                self.session.enemies.remove(group)
+                self.session.enemies.groups.remove(group)
 
     def choice(self):
         """What the player can do with a thing or a character of the step."""
@@ -171,7 +181,7 @@ class Fight(Step):
         for key, thing in things(spawn).items():
             known = level(spawn["name"]).get(key, {})
             named = [known["PrefabID"]] if known.get("Type") == "Monster" and known.get("PrefabID") else None
-            prefabs = named or seen.crew(key) or self.soldiers(race, key, thing)
+            prefabs = named or seen.crew(key) or fights.crew(race, fights.name(known)) or self.soldiers(race, key, thing)
             self.to_come.append((prefabs, thing["position"]))
         spots, self.total = list(self.to_come), sum(len(prefabs) for prefabs, _ in self.to_come)
         if spots and self.param.get("numType") != ALL:  # so many of them, however many there are
@@ -203,17 +213,48 @@ class Fight(Step):
             self.tell()
         if self.killed >= self.total:
             return self.later(1.0, self.done)
-        for wave in sorted(self.to_come, key=lambda wave: math.dist(wave[1], self.session.position)):
-            prefabs, position = wave
+        for wave in self.next():
+            prefabs, position = wave[:2]
             # there is always somebody to go to, however far away he is
             if not self.here or len(self.here) + len(prefabs) <= AT_ONCE and math.dist(position, self.session.position) < enemies.NEAR:
                 self.to_come.remove(wave)
                 group = self.session.enemies.come(None, prefabs, position, random.uniform(-math.pi, math.pi), None, {})
+                self.crowds.append(group)
                 self.here += [enemy.eid for enemy in group.members]
         self.later(0.5, self.look)
 
+    def next(self):
+        """The groups that can come now, the nearest first."""
+        return sorted(self.to_come, key=lambda wave: math.dist(wave[1], self.session.position))
+
     def custom(self):
         return {"TaskKillMonsterNew_killCnt": min(self.killed, self.total), "TaskKillMonsterNew_total": self.total}
+
+
+class Waves(Fight):
+    """A step that waits for the end of a fight (fights.py). A wave comes when the one before it is dead."""
+    def begin(self):
+        script, race, stages = fights.of(self.quest, {"Param": self.param})
+        for stage, key, thing in fights.groups(level(script), stages):
+            prefabs = seen.crew(key) or fights.prefabs(race, thing) or self.soldiers(race, key, {"entityType": thing["Type"]})
+            self.to_come.append((prefabs, fights.place(thing), stage))
+        self.total = sum(len(wave[0]) for wave in self.to_come)
+        if not self.to_come:
+            self.session.log(f"quest {self.quest}: the groups of {script} are missing, it goes on without them")
+            return Step.begin(self)
+        self.look()
+
+    def next(self):
+        first = min((wave[2] for wave in self.to_come), default=None)
+        if self.here and first != self.stage:
+            return []
+        self.stage = first
+        return [wave for wave in super().next() if wave[2] == first]
+
+    stage = None
+
+    def custom(self):
+        return {}
 
 
 def boss(param):
@@ -236,11 +277,8 @@ class Wound(Step):
         if not prefab:
             self.session.log(f"quest {self.quest}: nobody knows who fights here, it goes on without them")
             return super().begin()
-        name, crowd = f"quest {self.quest}", self.session.enemies
-        for group in [group for group in crowd.groups if group.name == name]:  # he has followed another quest in between
-            crowd.remove(group)
-            crowd.groups.remove(group)
-        self.group = crowd.come(name, [prefab], place, random.uniform(-math.pi, math.pi), None, {})
+        self.group = self.session.enemies.come(f"quest {self.quest}", [prefab], place, random.uniform(-math.pi, math.pi), None, {})
+        self.crowds.append(self.group)
         self.eid = self.group.members[0].eid
         self.session.monsters[self.eid] = self.session.full[self.eid] * self.had() / 100
         self.session.set_props(self.eid, {"hp": self.session.monsters[self.eid]})
@@ -365,4 +403,11 @@ class Mission(Step):
 KINDS = {"TaskInteract": Use, "TaskDeliverItems": Deliver, "TaskKillMonster": Fight, "TaskMonitorHp": Wound, "TaskPlayTimelineMovie": Film, "TaskPlayVideo": Film,
          "TaskCommunication": Call, "TaskOccupy": Hold, "TaskTargetListen": Listen, "TaskGuideComplete": Guide,
          "TaskGamePlaySuccess": Mission}
+
+
+def work(quest, node):
+    """The class for a step."""
+    return Waves if fights.of(quest, node) else KINDS.get(node["Type"], Step)
+
+
 OTHERS = "TaskTalk", "TaskTeleport", "TaskNewbie", "TaskFinishNode", "TaskTargetPos", "TaskItemNum"  # Quests does them, or the client

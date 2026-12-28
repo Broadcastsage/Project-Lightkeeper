@@ -1,0 +1,68 @@
+"""Fights that a quest step only waits for (server/fights.py): python -I tools/test_quest_fights.py [TABLES]
+It needs runtime/levels, too. A level script that is missing is passed over."""
+import collections
+import os
+import sys
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import simfight  # noqa: E402
+import fights  # noqa: E402
+import quests  # noqa: E402
+import steps  # noqa: E402
+
+
+def same(name, got, want):
+    if got != want:
+        print(f"  {name}: {got!r}, not {want!r}")
+    simfight.check(name, float(got == want), 1.0)
+
+
+def crew(race, name):
+    return dict(collections.Counter(prefab.removeprefix(f"Common_{race}_") for prefab in fights.crew(race, name) or ()))
+
+
+same("numbers and ranks", crew("Cabal", "A15 军团3N 辅助1E"), {"Legionary_SlugRifle_Normal": 3, "Psion_SniperRifle_Elite": 1})
+same("without a space", crew("Fallen", "24队长1E飞机3N"), {"Captain_Blade_Elite": 1, "Shank_Pistol_Normal": 3})
+same("one sniper", crew("Cabal", "F刷怪-波1狙击"), {"Psion_SniperRifle_Normal": 1})
+same("a name that says nothing", fights.crew("Cabal", "D刷怪-波2二层后"), None)
+same("a race that we do not know", fights.crew("Vex", "军团3N"), None)
+
+seen = 0
+for (quest, idx), (script, race, stages) in fights.FIGHTS.items():
+    key, node = next((key, node) for key, node in quests.script(quest)["NodeData"].items() if (node.get("Param") or {}).get("idx") == idx)
+    same(f"{quest}, {idx}: waits", node["Type"] in ("TaskWaitEtsSignal", "TaskEtsVarCheck"), True)
+    if not steps.level(script):
+        continue
+    seen += 1
+    session = simfight.session()
+    session.create_in_space = lambda *args, **kwargs: f"enemy{len(session.guids):011d}".encode()
+    session.remove_entity = lambda eid: session.monsters.pop(eid, None)
+    timers, over = [], []
+    session.quests.finish = lambda number, step: over.append(step)
+    session.quests.update = lambda number: work.custom()
+    work = steps.work(quest, node)(session.quests, quest, key, node)
+    work.later = lambda wait, what: timers.append(what)
+    same(f"{quest}, {idx}: every wave has somebody", {stage for stage, _, _ in fights.groups(steps.level(script), stages)}, set(range(len(stages))))
+    work.begin()
+    waves, most, fought = [work.stage], 0, 0
+    for _ in range(300):
+        if over:
+            break
+        most = max(most, len(work.here))
+        for eid in work.here:  # all that are there are dead
+            session.monsters[eid] = 0.0
+            fought += 1
+        timers.pop()()
+        waves += [work.stage] if work.stage not in (waves[-1], None) else []
+    same(f"{quest}, {idx}: it ends", len(over), 1)
+    same(f"{quest}, {idx}: the waves come in turn", waves, list(range(len(stages))))
+    same(f"{quest}, {idx}: all of them were there", fought, work.total)
+    same(f"{quest}, {idx}: not too many at a time", most <= steps.AT_ONCE, True)
+    session.enemies.groups.clear()
+    again = steps.work(quest, node)(session.quests, quest, key, node)
+    again.later = lambda wait, what: None
+    again.begin()
+    same(f"{quest}, {idx}: somebody is there", bool(session.enemies.groups), True)
+    again.leave()
+    same(f"{quest}, {idx}: nobody stays when he follows another quest", session.enemies.groups, [])
+print(seen, "of", len(fights.FIGHTS), "fights looked at")
+simfight.done()
