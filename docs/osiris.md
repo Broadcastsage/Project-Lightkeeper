@@ -122,7 +122,7 @@ one sees Tan-2's body. With a file that is not sound, the log says so, and the s
 
 The file: `u32` magic `OSM1`, version 2, vertices, indices, 68 bones, 44 bytes a vertex, pictures, 1024 pixels a side; the vertices (position,
 normal, uv as floats, 4 bones and 4 weights as bytes, `u32` picture: +256 it glows, +512 it is cut out by its alpha, +4096 it is only light over the rest, +8192 with that: it is the glass of
-the bracers, +16384 the glow around it, +32768 a piece of the helmet); the `u32` indices; the
+the bracers, +16384 the glow around it, +32768 a piece of the helmet, +65536 his sword); the `u32` indices; the
 pictures in RGBA8, two for each material: colour, then normal x and y, roughness, metal. Metres, up +Y, forward -Z, in the rest pose of
 Tan-2's skeleton; the bones are numbered as in the body from nearby.
 
@@ -193,8 +193,27 @@ the braids. Unlike in the overview he does what the game's body does there, so h
 So that Tan-2 stays herself in the menus while the player is Osiris, the client says when these screens are there (`hotfix.osiris_mark`: `film` in the file that
 has `h113` for the overview). The shadows of her body are left out, as they would lie on his.
 
-The film is that of Tan-2, with her sword, which is that of his Super. The client takes it from `fightMontage`, which is empty in his row so that he does not come in
+The film is that of Tan-2, with the sword of his Super (below). The client takes it from `fightMontage`, which is empty in his row so that he does not come in
 with it on the character screen; until `hotfix.osiris_film` there was nobody to see. Not tried: other players on the results screen, where only the nearest body changes.
+
+### His sword
+
+The sword of the Super and of the film is one mesh of the game, that of Tan-2 (24264 indices, shaders `241f254f` and `0b1ed367`, constants of 6320 bytes: the eye
+at float 0, its three bones from 16 on, camera and world from 1552 on). If `body.osm` has a sword (+65536), `sword()` in `own_body.c` draws it there; without one the
+game's own stays. It is in the space of the game's: the grip at 0, the blade along -Z, the guard along X, moved by bone 0 (in the Super that one turns it, in the film
+it does nothing; the other two fold the guard). Its fire and its shadow are the game's draws with our mesh, its outline is left out. Another Tan-2 has the same
+sword, so ours is only for one within 3 m of where his body was drawn in this picture or the last; it has the light of his body. In the menus Tan-2 keeps hers.
+
+It is put into the file with
+
+```
+python -I tools/osiris_sword.py body.osm sword.dat out.osm
+```
+
+where `sword.dat` is a preview with a sword in it, as `tools/osiris_preview.py` made them until 7f0cc78. The model is a Dawnblade of Destiny 2, for the player's own use only.
+Its own light is no more than three lines on the guard, so the tool marks the blade in that picture and `own_body.frag` makes it burn like the bracers.
+
+Seen 2026-12-28 in a strike (the Super, standing and striking) and in the film.
 
 ### The light of his bracers
 
