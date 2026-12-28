@@ -37,6 +37,8 @@ FIGHTS = {
     (20404, 5): ("TricksterSubQuest02", "Fallen", ["^Part2刷怪/(01|03|04|尤里克斯)"]),
     (20405, 27): ("TricksterSubQuest03B", "Fallen", ["^刷怪/", "/尤里克斯"]),
     (20405, 48): ("TricksterSubQuest03B", "Fallen", ["战斗A"]),
+    # the number of a group seems to be how far the defence has got (01 to 76)
+    (20403, 17): ("TristerSubQuest01B", "Fallen", ["^中枢刷怪集合/0", "^中枢刷怪集合/1", "^中枢刷怪集合/3", "^中枢刷怪集合/5", "^中枢刷怪集合/[67]"]),
     (20405, 53): ("TricksterSubQuest03B", "Fallen", ["^波次1/", "^波次2/", "战斗C"]),
     (20416, 407): ("AttalQuest03", "Fallen", ["/4-1超级魔眼"]),
     (20701, 3): ("FinnalaPreQuest", "Cabal", ["^进门.*(原型|过渡|战兽)", "^进门.*(高台|狙击|百夫长)"]),
@@ -46,6 +48,7 @@ FIGHTS = {
     (20703, 2): ("FinnalaQuest02", "Cabal", ["^进入"]),
     (20703, 23): ("FinnalaQuest02", "Cabal", ["清理.*波1", "清理.*波2", "清理.*波3", "清理.*波4"]),
     (20704, 3): ("FinnalaQuest03", "Cabal", ["^生存.*波0", "^生存.*波2", "^生存.*波3"]),
+    (20704, 9): ("FinnalaQuest03", "Cabal", ["^防守.*波1", "^防守.*波2", "^防守.*波3", "^防守.*波4", "^防守.*波5"]),
     (20710, 12): ("RossiPreQuest", "Cabal", ["^B战斗.*(初始|跳下[12])", "^B战斗.*跳下[34]", "^B战斗.*(百夫长|狙击)"]),
     (20712, 14): ("RossiQuest02", "Cabal", ["F刷怪-波1", "F刷怪-波2", "F原型"]),
     (20712, 19): ("RossiQuest02", "Cabal", ["D刷怪.*波1", "D刷怪-波2"]),
@@ -105,6 +108,11 @@ TARGETS = {
     (20902, 17): ("XuanweiQuest01", "^破坏目标3", None),
     (210404, 24): ("MaruQuest02", "^外部罐子", None),
     (630002, 3): ("Camp_Liegu_1", "^可破坏物", None),
+    (630011, 3): ("Camp_KarstCave_Common", "^门口教学透镜", None),  # the live game wants the laser prism for these two
+    (630011, 19): ("Camp_KarstCave_Common", "^透镜", None),
+    (630012, 6): ("Camp_CabalM10_Common", "^战斗可破坏物$", None),  # generators of shields; the live game wants an overcharged battery thrown at them
+    (630012, 13): ("Camp_CabalM10_Common", "^战斗可破坏物1", None),
+    (630012, 11): ("Camp_CabalM10_Common", "^战斗可破坏物2", None),
     # "crack the data matrix": three things to hit. The live game wants the laser prism of the minotaur for it (their effectSkillList)
     **{(202450 + number, 2): (f"RSR_Human_Vex{number}", "^可破坏物", None) for number in range(2, 8)},
     **{(202500 + number, 2): (f"RSR_BB3_Vex{number}", "^可破坏物", None) for number in range(1, 4)},
@@ -121,7 +129,8 @@ LOOKS = {
     ("Estela_Prequest_RSR", "蛇脊骨"): "s4893",  # "Ahamkara - spine of a snake"
     ("MaruQuest02", "^外部罐子"): "s5266",  # "Maru, canister of ether"
 }
-SHOWS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "materialIDOnCreate", "canReportIdleEffectID", "customDestroyEffect",
+SHOWS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "materialIDOnCreate", "canReportIdleEffectID", "customShowEffect",
+         "customShowEffectForbidOnBroken", "customDestroyEffect",
          "destroyWhenBroken", "ignoredByMonster", "canBeExplode")
 
 
