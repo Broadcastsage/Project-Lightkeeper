@@ -37,6 +37,10 @@ it a second time with `DRGATE_LEVELS=1` for the places and the enemies. It takes
 no first mission. After an update of the game, **Settings** does it again. If it fails, look at `runtime\prepare.log` (the server), `runtime\prepare` (what was read) and `runtime\drloader.log`.
 If its window was closed in the second time, the next try goes on there.
 
+To check exploration without starting the game, run `python -I tools/exploration_status.py` from the project root.
+The same report appears in `runtime/prepare/gamedata3.txt` after the second pass. It counts each referenced script
+once per destination. Missing source tables make the counts incomplete. The check only verifies file presence.
+
 Two things it cannot get, because the client loads them only when one opens their page: the decks of Shadowshaper Duels and the cards of
 Mutated Shield. For those, open the page in the game and run `tools\gamedata.py`, which says what is missing.
 
