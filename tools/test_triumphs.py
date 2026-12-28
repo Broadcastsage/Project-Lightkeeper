@@ -235,6 +235,10 @@ me.rewards.archived.clear()
 me.rewards.arrive()
 same("an old weapon is not received again at the login", heard, [])
 del me.triumphs.received
+kept = triumphs.rewards
+me.rewards.bags = {name: {} for name in (*kept.BAGS.values(), *(bag for _, _, bag, _ in kept.RECORDS.values()), "bagCrystal")}  # as from the login on
+for _ in range(50):  # what is in it is drawn: now and then something for another bag
+    me.rewards.give(butterfly)
 same("give tells", bool(moved(me, lambda: me.rewards.give(butterfly))), True)
 
 prefabs = combat.table("BasePrefab/MonsterPrefab")
