@@ -4,9 +4,11 @@ The level script has the lifts, their stops and how long the whole way takes (Mo
 this is ours: from which step on it has to be at which stop, by the places of the steps. It goes when the player stands on it, and it comes back to a
 stop where he waits."""
 import math
+import re
 
 import missions
 import platforms
+import prologue
 import steps
 
 # quest -> [(the place, its level script, name of the lift there, {idx of a step: number of the stop where it has to be from then on})]
@@ -17,6 +19,8 @@ LIFTS = {
     210302: [(3002, "GwynnSubQuest01", "电梯", {15: 1})],
     210304: [(603603, "GwynnSubQuest02", "电梯平台0-1", {8: 1, 21: 2})],
 }
+# quest -> (the place, its level script): the updrafts there throw the player up, 12 m and 67 m. There is no other way
+UPDRAFTS, WINDS = {20436: (300603, "JarenQuest03_2")}, "^上升气流"
 ALONE = "08平台"  # the platforms of 20434 come when the console is destroyed, whether he stands on them or not
 RIDES = {(210304, 8), (210304, 21)}  # steps that are over when the lift is there; the others say themselves where the player has to get
 PANELS = {(210304, 7), (210304, 20)}  # steps that use something that stands on the lift
@@ -63,6 +67,15 @@ def place(quests, quest, done, idx):
             platform = all_.put(things, key, missions.RIDE, points, len(all_.all) + 1, stop(goals, done, None))
             platform.speed, platform.alone = speed, name.startswith(ALONE)
         platform.goal = stop(goals, done, idx)
+    space, script = UPDRAFTS.get(quest, (None, None))
+    if space and quests.here() == space and not all_.blows:
+        things = {key: {**thing, "script": script} for key, thing in steps.level(script).items()}
+        for key, thing in things.items():
+            if thing["Type"] == missions.PAD and re.search(WINDS, thing["Edit"].get("editName") or ""):
+                own = thing["Property"]
+                all_.blows.append(quests.session.create_in_space(missions.PAD, {
+                    **missions.ids(things, key), **{name: own[name] for name in prologue.PAD_KNOWS if name in own},
+                    "Status_state": prologue.PAD_WORKS}, missions.place(thing)))
 
 
 class Ride(steps.Step):

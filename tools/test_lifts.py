@@ -111,6 +111,25 @@ class LiftTests(unittest.TestCase):
         self.assertEqual(lifts.stops(thing), ([(1.0, 5.0, 1.0), (1.0, -9.0, 1.0)], 7.0))
         self.assertEqual(lifts.stops({**thing, "MovingEnt": {}}), ([(1.0, 5.0, 1.0)], None))
 
+    def test_updrafts(self):
+        """Each is there once, with what the client has to know, and again after a travel."""
+        (quest, (space, script)), = lifts.UPDRAFTS.items()
+        wind = {"Type": "ParabolaLauncherPad", "Edit": {"editName": "上升气流1"}, "Property": {"position": [0.0, 1.0, 0.0], "endPos": [0.0, 9.0, 0.0], "effectLevel": 3}}
+        other = {**wind, "Edit": {"editName": "something else"}}
+        steps.level = lambda name: {"wind": wind, "other": other} if name == script else {}
+        made = []
+        self.session.create_in_space = lambda kind, props, place: made.append((kind, props, place)) or b"wind"
+        lifts.place(self.quests, quest, [], 301)
+        self.assertEqual(made, [])  # another place
+        self.quests.here = lambda: space
+        for _ in range(2):
+            lifts.place(self.quests, quest, [], 301)
+        (kind, props, place), = made
+        self.assertEqual((kind, props["entityKey"], props["endPos"], "effectLevel" in props, place), ("ParabolaLauncherPad", "wind", [0.0, 9.0, 0.0], False, [0.0, 1.0, 0.0]))
+        self.all.leave()
+        lifts.place(self.quests, quest, [], 301)
+        self.assertEqual(len(made), 2)
+
     def test_every_lift_has_its_stops(self):
         """With the level scripts of the game, if they are there."""
         for quest, own in lifts.LIFTS.items():

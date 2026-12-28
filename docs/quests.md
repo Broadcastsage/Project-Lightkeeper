@@ -122,6 +122,9 @@ which stop, by the places of the steps; that it goes when the player stands on i
 goes along (the level script only says where it is at the beginning). The platforms under the bosses of 20434 and the walls that go up and
 down in 20436 and 20712 (`跳跳乐移动平台`) do not move yet.
 
+In 20436 two updrafts ("上升气流", four `ParabolaLauncherPad`) throw the player up by 12 m and by 67 m. The step after them is that much higher, and there
+is no other way. They are in the level script and work like the launch pads of the missions; `lifts.py` puts them there.
+
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
 would carry the player away from the story.
