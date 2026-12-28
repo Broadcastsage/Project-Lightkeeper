@@ -125,6 +125,10 @@ class Step:
         """Whether a shot has hit something that belongs to the step."""
         return False
 
+    def tick(self, player, step):
+        """`step` seconds go by. Returns the PositionInfo of whoever has moved."""
+        return []
+
 
 class Use(Step):
     """Use something, or ask somebody (TaskInteract)."""
