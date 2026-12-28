@@ -88,7 +88,7 @@ for quest, idx in fights.FIGHTS:  # nobody is in the fights of two steps
                 if (quest, other) in fights.FIGHTS else set()
             same(f"{quest}: nobody is in {idx} and in {other}", [fights.name(steps.level(fights.FIGHTS[quest, idx][0])[key]) for key in mine & (
                 theirs | set((node["Param"].get("entSpawn") or {}).get("entity") or []))], [])
-LOOK = {(20434, 305): "s5328", (20434, 402): "s5328", (20436, 404): "s5328", (20436, 503): "s5328", (20810, 43): "s4893", (210404, 24): "s5266",
+LOOK = {(20405, 6): "e30885", (20434, 305): "s5328", (20434, 402): "s5328", (20436, 404): "s5328", (20436, 503): "s5328", (20810, 43): "s4893", (210404, 24): "s5266",
         (20902, 11): "s5179", (20902, 14): "s5179", (20902, 17): "s5179"}
 for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
     key, node = next((key, node) for key, node in quests.script(quest)["NodeData"].items() if (node.get("Param") or {}).get("idx") == idx)

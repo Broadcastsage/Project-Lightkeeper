@@ -90,6 +90,7 @@ TARGETS = {
     (10201, 16): ("PQ-D7-01", "^格纳库装置", None),
     (10232, 30): ("PQ_C8-2", "^组件-正确", "^组件-错误"),
     (20106, 33): ("Tan-2_Quest02_JSC", "能量装置", None),
+    (20405, 6): ("TricksterSubQuest03F", "^可破坏物3-", None),  # the three rifts
     (20434, 305): ("JarenQuest02_2", "升降台装置", None),
     (20434, 402): ("JarenQuest02_2", "^4-2_开门机关", None),
     (20436, 404): ("JarenQuest03_2", "^4-4_开门机关", None),
@@ -122,6 +123,7 @@ NOTHING = "s3127"  # a model without anything to see
 LOOKS = {
     ("XuanweiQuest01", "^破坏目标"): "s5179",  # their prefab is the overload stabilizer of the Cabal, and so is the model
     ("JarenQuest0[23]_2", "升降台装置|开门机关"): "s5328",  # "JarenQuest - steam valve of the Cabal (destructible)"
+    ("TricksterSubQuest03F", "^可破坏物3-"): "e30885",  # "Trickster - ball of light of the Ghost"; the counter of the step is called "balls hit"
     ("Estela_Prequest_RSR", "蛇脊骨"): "s4893",  # "Ahamkara - spine of a snake"
     ("MaruQuest02", "^外部罐子"): "s5266",  # "Maru, canister of ether"
 }
