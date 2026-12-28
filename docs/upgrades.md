@@ -309,8 +309,17 @@ the `var` of its `AttributeData`. `reloadTime`, `aimTime`, `switchInTime` and `s
 Ours: how long "for a short time" is, and that 346 looks at 15 metres around him.
 The enhanced forms of 132, 136, 163 and 609 number their values in another way than the plain ones (`perks.RENAMED`); a hit with one of
 these used to raise a KeyError in the server.
-The client also has `Perk_perkAttr`, `{"slot|perk|source": {"applyType": 3}}`: with it, it applies the fixed part of a perk by itself (sights, bouncing
-bullets, rockets that follow). The server does not send it yet.
+
+**Parts and what perks always do** (`server/fittings.py`). Barrels, sights, magazines, grips and the nodes of a catalyst have `perkProperty`: its
+entries lead over `PerkProData.customParam` to a row of `ParamReviseData`, with so much more of an attribute (`AttrsModify`), or with other numbers of
+the gun or its bullet (rockets that track: 155, 272, 378; bullets that bounce or go through: b105, b106, b113; zoom of a sight: `aimFactor`). The
+client applies them itself for `Perk_perkAttr`, `{"slot|perk|PerkList": {"applyType": 3}}` (`PerkComponent.AddPerkItem`), but leaves out attributes
+with `_filterKey` `SERVER_CLIENT` (`PerkComponent.ChangeProperty`): range, reload, blast radius, warhead speed, draw time of bows, those of swords.
+The server sends these in `Attribute_attrSyncValueDict`, like those above. Damage (`weaponHitIncDamage`, `weaponExplosiveIncDamage`, those of an
+element, and the three `...Attachment` ones) it counts itself; that these are added to those of the mods is ours.
+`tools/gamedata.py` makes the three new tables (`PerkProData`, `ParamReviseData`, `AttributeData`); without them nothing changes.
+Not there yet: `capacityAdv`, the size of the magazine. No script of the client names it, so how many bullets a point is worth is not known;
+what more range means for the damage from afar; and `weaponStateIncDamage`.
 
 **Not there yet:** perks for hip fire and aiming (the server does not know when he aims), those that need allies, and most of those of exotic weapons.
 What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).

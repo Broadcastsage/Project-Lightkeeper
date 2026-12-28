@@ -55,6 +55,7 @@ class Handling:
     def reset(self):
         """The client makes the player anew, without them."""
         self.sent = {}
+        self.session.fittings.reset()
 
     def often(self, uid, perk, p, what, now):
         """How often a perk counts right now."""
@@ -85,7 +86,7 @@ class Handling:
         return int(HALVES.get(what, left >= size / 2) == (left >= size / 2))  # 619
 
     def wanted(self, now):
-        found, perks = {}, self.session.perks
+        found, perks = self.session.fittings.hands(), self.session.perks
         for slot, ammo in list(self.session.ammo.items()):
             for perk, p in perks.of(ammo[0]).items():
                 for what, number, way in TURNS.get(perk, (None, ()))[1]:
@@ -95,6 +96,7 @@ class Handling:
         return found
 
     def tick(self, now=None):
+        self.session.fittings.tick()
         wanted = self.wanted(time.monotonic() if now is None else now)
         if wanted == self.sent:
             return

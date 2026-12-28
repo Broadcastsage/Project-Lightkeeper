@@ -81,18 +81,22 @@ def numbers(perk):
     return found
 
 
-def perks(weapon):
-    """{perk: its numbers} of a weapon of the backpack."""
-    found, levels = {}, weapon.get("perkLevel") or []
-    names = [*weapon.get("perkList", ()), weapon.get("masterWorkPerk"), weapon.get("fixPerk")]
-    for number, perk in enumerate(names):
+def names(weapon):
+    """All that a weapon of the backpack has: its parts and perks, "101et1" for an enhanced one."""
+    found, levels = [], weapon.get("perkLevel") or []
+    for number, perk in enumerate([*weapon.get("perkList", ()), weapon.get("masterWorkPerk"), weapon.get("fixPerk")]):
         if (perk or "").startswith("ctaw"):  # that of the catalyst: the weapon names it even if he has not unlocked it. See Perks.of
             continue
         if number < len(levels) and levels[number] and f"{perk}et1" in combat.table("PerkItemData"):
             perk = f"{perk}et1"
         if perk:
-            found[SUFFIX.sub("", perk)] = numbers(perk)
+            found.append(perk)
     return found
+
+
+def perks(weapon):
+    """{perk: its numbers} of a weapon of the backpack."""
+    return {SUFFIX.sub("", perk): numbers(perk) for perk in names(weapon)}
 
 
 class Perks:
