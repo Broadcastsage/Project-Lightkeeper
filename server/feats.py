@@ -225,7 +225,7 @@ class Feats:
         if over := self.session.overshield.now:  # 1552: how it grows is ours, with the share that the Overshield is
             more += self.number(1547, "ratio_2")
             more += min(self.number(1552, "ratio_2"), self.number(1552, "ratio_1") * over / max(1.0, sum(self.session.combat.full.values())))
-        more += self.timed((1569,)) + (self.number(1570, "ratio") if self.healing else 0.0)
+        more += self.timed((1569,)) + (self.number(1570, "ratio") if self.healing or self.session.traits.array or self.session.traits.song else 0.0)
         more += self.many(1610) * self.number(1610, "ratio")
         if 1600 in self.levels:
             more += self.resists * self.number(1600, "ratio_1")

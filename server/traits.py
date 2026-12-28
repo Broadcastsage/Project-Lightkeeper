@@ -22,6 +22,7 @@ JOLDER, MARU, FINNALA, RESOLUTE = "h204", "h206", "h207", "h211"  # the last one
 SIORRA, JAREN, NING, WOLF, HELHEST, UMEKO, TARIQ, EFRIDEET = "h301", "h303", "h305", "h308", "h309", "h310", "h311", "h312"
 # Their skills that something depends on
 SUNSET, SUNRISE, SHIFT, SIDETRICK, SALVO, DRONES, THREADS = 1814, 1813, 1815, 1627, 2805, (1055, 1060), 2621
+MISSILE, VOIDSTEP = 1652, 217
 # Seconds that the texts say and no number does: how long Ascend counts after what it waits for, the curse of Siorra ("Corrupt"), the damage
 # resistance of Jaren, how fast hits have to follow each other
 SPIRIT, SHIFTED, OVERSHIELD, CORRUPT, RESISTS, PULLED, ROW = 6.0, 6.0, 6.0, 8.0, 8.0, 15.0, 5.0
@@ -74,6 +75,9 @@ class Traits:
         self.given = {}  # which ability -> the share of its energy that this use has given back
         self.dusk = None  # whether Tan-2 is in Duskstar; not known until she uses one of the two
         self.song = []  # [when Mint heals again, until when]
+        self.array = []  # [when the Void Healing of Umeko heals again, until when, how much]
+        self.stepped = NEVER  # when she used Voidstep last
+        self.waltz = []  # until when each stack of Attal's second talent holds
         self.energy, self.turned = 0, NEVER  # the Passive Energy of Rossi-11, and when it has become an Overshield last
         self.danced = False  # whether Void Dance (Gwynn) has not hit anybody yet
 
@@ -144,9 +148,18 @@ class Traits:
         enemy = self.session.enemies.find(monster)
         return combat.table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {}).get("numericTier", 1) if enemy else 1
 
-    def gun(self, monster, weapon):
+    def gun(self, monster, weapon, weak=False):
         """How much harder a hit with a weapon is."""
-        return (1 + self.always(monster)) * (1 + self.shot(monster, weapon)) if self.usable else 1.0
+        if not self.usable:
+            return 1.0
+        near = weak and self.trait(RESOLUTE, 3) and self.holds("ascend")  # OURS, as with Ascend: that he is near his barrier
+        return (1 + self.always(monster) + (number("211_p3_01") if near else 0.0)) * (1 + self.shot(monster, weapon))
+
+    @property
+    def ricochets(self):
+        """How many stacks Attal has of her second talent."""
+        self.waltz = [until for until in self.waltz if until > time.monotonic()]
+        return len(self.waltz)
 
     def shot(self, monster, weapon):
         """The part of Weapon Mastery."""
@@ -186,12 +199,14 @@ class Traits:
         less = number(f"{self.role[1:]}_prime_2", self.prime) if self.prime and self.role in RESISTANCE and self.holds("ascend") else 0.0
         if self.talent(TAN, 1) and self.dusk is False:
             less += number("104_t1_03")
-        return 1 - less
+        return 1 - less - self.ricochets * number("105_t2_03")
 
     @property
     def healing(self):
         """How much more health he gets when something heals him."""
-        return number("103_t4_01") if self.usable and self.talent(GWYNN, 4) else 0.0  # Void Wave
+        if not self.usable:
+            return 0.0
+        return number("103_t4_01") * self.talent(GWYNN, 4) + self.ricochets * number("105_t2_04")  # Void Wave
 
     # ---- the Overshields that they give him. Those for others are not there ----
     def shield(self, amount, seconds):
@@ -234,6 +249,14 @@ class Traits:
             self.start("ascend", SHIFTED)
         elif role == JOLDER and place == SUPER:  # OURS: that she stays in the barrier for its whole time
             self.shield(self.session.overshield.most, number("204_s1_03"))
+        elif role == UMEKO and skill == VOIDSTEP:
+            level = self.session.abilities.number
+            self.array = [now + 1.0, now + number("310_a2_03"), level("@310_a2_04")]
+            if self.talent(UMEKO, 1) and now - self.stepped <= number("310_t1_01"):  # the second one
+                self.session.combat.heal(level("@310_t1_02"))
+                self.stepped = NEVER
+            else:
+                self.stepped = now
         elif role == SIORRA and place == ONE:
             self.until["veiled"] = now + number("301_a1_02")
         elif role == GWYNN and place in SIGNATURES:
@@ -293,6 +316,8 @@ class Traits:
             self.energy = min(int(number("109_b1_04")), self.energy + 1)
             if skill == THREADS:
                 self.shield(level("@109_a2_03"), number("109_a2_04"))
+        elif self.talent(ATTAL, 2) and skill == MISSILE:  # OURS: that each of its hits is a ricochet
+            self.waltz = [*self.waltz, time.monotonic() + number("105_t2_06")][-int(number("105_t2_05")):]
         elif self.role == GWYNN and place == ONE and self.danced:
             self.danced = False
             spare = self.session.combat.heal(level("@103_a1_08"))
@@ -362,6 +387,11 @@ class Traits:
             amount = self.energy * self.session.abilities.number("@109_b1_02") * (1 + number("109_t3_01") * self.talent(ROSSI, 3))
             self.energy, self.turned = 0, now
             self.shield(amount, number("109_b1_03"))
+        if self.array and now >= self.array[0]:
+            self.session.combat.heal(self.array[2])
+            self.array[0] += 1.0
+            if self.array[0] > self.array[1] + 0.01:
+                self.array = []
         if self.song and now >= self.song[0]:
             self.session.combat.heal(number("105_p1_03"))
             self.song[0] += number("105_p1_02")

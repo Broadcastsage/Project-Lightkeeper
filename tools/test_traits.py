@@ -370,6 +370,36 @@ check("103: what was too much", over(), (value("103_a1_08") - 1.0) * value("103_
 hit(s, 219)
 check("103: once for each use", over(), (value("103_a1_08") - 1.0) * value("103_p3_01"))
 
+# ---- Umeko heals herself; Attal and the second Kabr ----
+s = hero("h310")
+wounded(s)
+cast(s, 217)
+wait(s, value("310_a2_03") + 2)
+check("310: Void Healing", s.combat.life["hp"] - 1, round(value("310_a2_03")) * value("310_a2_04"), 1e-4)
+s = hero("h310", talent=(1,))
+wounded(s)
+cast(s, 217)
+check("310: the first Voidstep", s.combat.life["hp"], 1)
+cast(s, 217)
+check("310: the second one heals", s.combat.life["hp"] - 1, value("310_t1_02"))
+cast(s, 217)
+check("310: the third is a first one", s.combat.life["hp"] - 1, value("310_t1_02"))
+s = hero("h105", talent=(2,))
+for _ in range(3):
+    hit(s, 1652)
+check("105: hits hurt less", s.traits.guard, 1 - 3 * value("105_t2_03"))
+check("105: more healing", s.traits.healing, 3 * value("105_t2_04"))
+for _ in range(20):
+    hit(s, 1652)
+check("105: no more than that", s.traits.ricochets, value("105_t2_05"))
+clock[0] += value("105_t2_06") + 0.1
+check("105: for a while", s.traits.guard, 1)
+s = hero("h211", trait=(3,))
+check("211: without a barrier", s.traits.gun(M, GUN, True), 1)
+cast(s, 1387)
+check("211: only precision hits", s.traits.gun(M, GUN), 1)
+check("211: with one", s.traits.gun(M, GUN, True), 1 + value("211_p3_01"))
+
 # ---- every number is in the tables, and a talent has the numbers that its text names ----
 known, code = combat.table("SkillLiteParamData"), ""
 for name in ("traits.py", "talents.py"):

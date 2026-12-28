@@ -1355,7 +1355,7 @@ class Prologue:
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
             away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
             amount *= self.perks.stronger(monster, enemy, weak, grenade, away) * self.feats.gun(weak, grenade, away)
-            amount *= self.traits.gun(monster, weapon) * self.abilities.osiris.gun(weak)
+            amount *= self.traits.gun(monster, weapon, weak) * self.abilities.osiris.gun(weak)
             if self.characters.role == cn_tarik.ROLE:
                 ctx = dict(gun=True, shot=self.feats.volley)
                 self.damage(monster, hit, amount, weak, how=weapon, tariq=ctx, blast=bool(grenade))

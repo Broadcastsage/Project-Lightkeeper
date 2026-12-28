@@ -104,6 +104,9 @@ versions and in no text (`204_t4_11`, a shorter recharge time for Jolder).
 | Ning Fei, trait 2 and talent 2 | the Super hurts more with each hit in a row; more damage after the invisibility of Sidetrick |
 | Wolf, trait 3 | more damage to elites that burn |
 | Helhest, talent 3 | more for his Weapon Mastery |
+| Umeko | Voidstep heals her every second (it does not get stronger yet as the text says); talent 1: the second one within 6 seconds at once, too |
+| Attal, talent 2 | each hit of Arc Missile: hits hurt less, and more healing. Ours: that each hit is a ricochet |
+| Kabr (211), trait 3 | precision hits hurt more while a barrier is there |
 
 **Weapon Mastery** works for the six whose text is "so much of the shot besides", and only waits for something that the server knows: Gwynn (4 seconds after
 an ability, longer with step 4), Ning Fei (6 shots after an ability), Wolf (enemies that burn), Helhest (6 seconds after Salvo), Umeko (Shadow's Curse) and
