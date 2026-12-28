@@ -21,6 +21,10 @@ check("the rest stands where the name says nothing", [len(found[group]) for grou
 check("if no name fits, any group will do", sum(map(len, missions.spread({"Ogre": 3}, {4: "only Wizards"}).values())), 3)
 missions.fits = real
 
+found = missions.spread({"Acolyte": 9, "Vandal": 18}, {1: "rif", 2: "侍僧", 3: "neutral"})  # both fit into 1, only Acolytes into 2
+check("who can stand elsewhere makes room", [len(found[group]) for group in (1, 2, 3)] == [9, 9, 9], True)
+check("and nobody stands where he does not fit", "Vandal" not in found[2], True)
+
 missing = {}
 for dungeon in missions.dungeons(missions.KINDS + missions.TEAMS):
     plan = missions.plan(dungeon) if dungeon not in missions.WRITTEN and dungeon not in missions.STRIKES else []
