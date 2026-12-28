@@ -39,9 +39,9 @@ PHOENIX, FLARE, STRIKE, AROUND = 982, 1018, 512, 1035
 # States (SkillLite/BuffInfo): what the client shows for them
 MENDING, WISE, WORDED, WEAK, RECKONING, FIELDED = 2703, 2706, 2707, 2711, 2748, 2824
 HOVERS = 3125  # "113 Super", without a picture: when it goes, the client ends his hovering
-CMD_START, CMD_EFFECT, CMD_AIM, CMD_SKILL, CMD_STOP, CMD_OVER = 1, 2, 4, 5, 10, 11  # SkillLiteEventCMD
+CMD_EFFECT, CMD_AIM, CMD_SKILL, CMD_STOP, CMD_OVER = 2, 4, 5, 10, 11  # SkillLiteEventCMD
 KEY_OWNER, KEY_PARENT, KEY_SPELL, KEY_LIST, KEY_AIM, KEY_PART, KEY_POS, KEY_CASTER, KEY_PHASE = 2, 3, 11, 16, 21, 26, 27, 50, 57
-KEY_ID, KEY_SKILL, KEY_FROM, KEY_WAY, KEY_FIRST = 1, 10, 106, 107, 202
+KEY_ID, KEY_FROM, KEY_WAY = 1, 106, 107
 DONE = 3  # KEY_PHASE: the gesture has come to where it counts
 WEAK_PART = "Buff2711"  # what a shot at the weak point says it has hit
 
@@ -73,8 +73,9 @@ RING, RING_HIGH, RING_LASTS, RING_SLOW, RING_MORE = 4.0, 2.0, 5, 0.7, 1.1  # Fir
 # The client goes into the form with the sword by itself when he uses 171. So it is told to leave it, so many seconds later; when it is not in it,
 # it does nothing (SuperAbility.ExitTransform)
 FORM, NO_SWORD = 100, (0.0, 0.3)
-# That also ends his hovering, so the client then hears that he uses the move that brings him up again (RISE): its phases, and when they are
-LIFTS = (0.4, (1, 2)), (0.95, (DONE, 5))
+# That also ends his hovering, and he falls. So he begins it again (hotfix.osiris_float), when he has come to the top of his rise
+HOVER_AGAIN = 1.05
+RING_AHEAD = 15.0  # where it opens if he looks straight ahead, or up
 FLARE_FAR, FLARE_FAST = 70.0, 80.0  # how far Burn: Reflection flies, and how fast (its spell, 1018)
 # His echo repeats the attacks of the last seconds of a Super, with this share of what they did. V40 has it at a second press on the button of the
 # Super, but in the sword that button ends the Super, in the client itself. So here it comes with the end: whoever wants it sooner presses there
@@ -116,8 +117,7 @@ class Fight:
         self.bullet = None
         self.low, self.flew = None, 0.0  # in his Super: whether he stands on the ground, and when he last did not
         self.eye, self.eye_until, self.risen, self.reckons = 0.0, 0.0, None, 0.0  # until when it is offered and lasts; from which height; the next stack
-        self.unarm = []  # when the client hears that he has no sword, or the phases of the move that lifts him
-        self.lift = None  # the number of that
+        self.unarm = []  # when the client hears that he has no sword, or that he hovers
         self.rung = None  # Fire Ring: None before it, then the number of the cast, then True
         self.flares = {}  # what Burn: Reflection has sent out in it -> (where it lands, when)
         self.ring = None  # [the middle, the next hurt, how many are left]
@@ -224,11 +224,11 @@ class Fight:
 
     def rise_with_gun(self, now):
         """Eye of Horus begins."""
+        import hotfix
         self.session.log("osiris: Eye of Horus")
         self.mode, self.eye, self.eye_until, self.rung = 0, 0.0, now + EYE, None
         self.risen = self.session.position[1] if self.session.position else None
-        self.lift = None
-        self.reckons, self.unarm = now + 1.0, [(now + seconds, None) for seconds in NO_SWORD] + [(now + seconds, phases) for seconds, phases in LIFTS]
+        self.reckons, self.unarm = now + 1.0, [(now + seconds, ()) for seconds in NO_SWORD] + [(now + HOVER_AGAIN, (hotfix.HOVER,))]
         self.begin()
         self.buff(self.session.avatar_id, HOVERS, EYE)  # its end lets go of him, in the client
         self.arrange()
@@ -548,9 +548,12 @@ class Fight:
         """Burn: Reflection in Eye of Horus is on its way. It comes down where it meets somebody, or on the ground that he rose from."""
         now, start, way = time.monotonic(), data.get(KEY_FROM), data.get(KEY_WAY)
         place, far = None, FLARE_FAR
-        if start and way and self.risen is not None and way[1] < -0.01 and (self.risen - start[1]) / way[1] <= FLARE_FAR:
-            far = max(0.0, (self.risen - start[1]) / way[1])
-            place = [a + b * far for a, b in zip(start, way)]
+        if start and way and self.risen is not None:
+            if way[1] < -0.01 and (self.risen - start[1]) / way[1] <= FLARE_FAR:
+                far = max(0.0, (self.risen - start[1]) / way[1])
+            else:  # it would never come down
+                far = RING_AHEAD
+            place = [start[0] + way[0] * far, self.risen, start[2] + way[2] * far]
         self.rung = True
         self.flares[number] = place, now + far / FLARE_FAST + 0.1
         known = self.session.abilities.known.get("SkillLite_skillData", {})
@@ -805,15 +808,7 @@ class Fight:
             for point in self.points.values():
                 point[0] += passed
             while self.unarm and now >= self.unarm[0][0]:
-                _, phases = self.unarm.pop(0)
-                if not phases:
-                    self.session.entity_call("SuperAbility.ExitTransformServer", FORM, eid=self.session.avatar_id)
-                    continue
-                if self.lift is None:
-                    self.lift = self.number()
-                    self.event(CMD_START, {KEY_ID: self.lift, KEY_SKILL: RISE, KEY_FIRST: True})
-                for phase in phases:
-                    self.event(CMD_SKILL, {KEY_ID: self.lift, KEY_PHASE: phase})
+                self.session.entity_call("SuperAbility.ExitTransformServer", FORM, *self.unarm.pop(0)[1], eid=self.session.avatar_id)
             if now >= self.reckons:
                 self.reckons += 1.0
                 if self.mastered:

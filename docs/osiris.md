@@ -67,11 +67,12 @@ his own. Left out: its overlay, tips and practice range, and how it works out by
 The last attack before the Super decides which one it is: the sword, or within 8 s after Burn: Reflection the Eye of Horus. The skill is 171 both times.
 It brings him up by itself (its event 5229). For the Eye the server does not give him form 100, which has the sword, only state 3125, whose end lets him
 down again. The client goes into the form all the same when he uses 171, so it hears that he leaves it (`SuperAbility.ExitTransformServer`). That
-makes him fall, so it then hears that he uses 2208, which brings him up. Another skill on the button does not work: 2208 was tried, and the client drew no button.
+ends `SkillFloat` and makes him fall, and an event of 2208 from the server changes nothing. So `hotfix.osiris_float` gives `ExitTransform` one more
+argument, `HOVER`, with which he goes back into that state at the top of his rise. Another skill on the button does not work: 2208 was tried, and the client drew no button.
 
 - His weapon reloads itself from what he has in reserve, and weak points do not pass: a shot anywhere hits them, and they take more than six.
 - First ability: the dash (2204). Second: Burn: Reflection once more, but it makes a Fire Ring, once: 5 s long it burns who is within 4 m, slows him
-  and makes shots at him 10% stronger. It opens where the flare meets an enemy, or on the ground that he rose from; the server works out where that is.
+  and makes shots at him 10% stronger. It opens where the flare meets an enemy, or on the ground that he rose from (15 m ahead if he does not look down); the server works out where that is.
 - He takes 30% less damage (in the sword 50%), and with Weapon Mastery a stack of Reckoning comes in each second.
 
 What V40 has and this has not: its pictures (golden feathers, the figure of the echo), its own display for the weak points and the Super, twelve blows

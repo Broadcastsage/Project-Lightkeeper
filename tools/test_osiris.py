@@ -268,10 +268,8 @@ class OsirisTests(unittest.TestCase):
         self.assertTrue(self.f.eye_until and (me, fight.HOVERS) in self.f.buffs)
         self.assertEqual(([self.button(skill) for skill in (fight.DASH, fight.WEAKEN, fight.SUPER)], self.f.guard, self.s.abilities.form), ([10, 9, 12], fight.EYE_GUARD, None))
         self.assertFalse(self.f.full())
-        self.wait(1)
-        told = [one[1][0] for one in self.s.told if one[0] == "SkillLite.HandleTotalSkillLiteEventFromRPC"][-5:]
-        self.assertEqual([(command, data.get(10), data.get(57)) for _, command, data in told],
-                         [(START, fight.RISE, None), *((SKILL, None, phase) for phase in (1, 2, 3, 5))])
+        self.wait(1.2)
+        self.assertEqual([one[1:] for one in self.s.told if one[0] == "SuperAbility.ExitTransformServer"], [(100,), (100,), (100, {"hover": True})])
         self.s.abilities.hold("aw13b02")  # with another weapon he stays in it
         self.assertEqual([self.button(skill) for skill in (fight.DASH, fight.WEAKEN, fight.BURN)], [10, 9, 0])
         energy = self.f.energy
@@ -318,6 +316,16 @@ class OsirisTests(unittest.TestCase):
         self.assertFalse(self.f.ring and self.f.ring[2])
         self.wait(5)
         self.assertTrue(self.s.abilities.known["SkillLite_skillData"][fight.WEAKEN]["enable"])
+
+    def test_fire_ring_straight_ahead(self):
+        eid = self.foe(place=(14.0, 0.0, 0.0))
+        self.rise(eid)
+        root = self.use(fight.WEAKEN)
+        self.s.cost.clear()
+        self.number += 1
+        self.send(EFFECT, _1=self.number, _3=root, _11=fight.FLARE, _106=[0.0, 4.0, 0.0], _107=[1.0, 0.0, 0.0])
+        self.wait(6)
+        self.assertEqual(len(self.s.cost), 5)
 
     def test_ring_slows(self):
         eid = self.foe()
