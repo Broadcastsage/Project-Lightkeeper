@@ -2,7 +2,7 @@
 import json
 import os
 import sys
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
@@ -10,6 +10,7 @@ import combat  # noqa: E402
 import enemies  # noqa: E402
 import exploration  # noqa: E402
 import gate  # noqa: E402
+import quests  # noqa: E402
 
 enemies.LEVELS = os.path.join(os.path.dirname(gate.TABLES), "levels")
 offers = exploration.offers()
@@ -52,6 +53,21 @@ for key, space in combat.table("SpaceData").items():
         session.dungeon = None
 check("all area quests have markers", seen, set(offers))
 check("no progress on a fresh save", exploration.records(session.avatar), {})
+# Use each quest's real start node, suppressing only travel and client-side presentation.
+for task in sorted(offers):
+    player = simfight.session()
+    player.spaceno = quests.script(task)["TaskData"]["task_spacenos"][0]
+    player.scripts = combat.table("SpaceData")[str(player.spaceno)]["serverSpaceTaskOppositePhaseEvents"]
+    player.create_in_space = lambda *args: str(len(player.area_tasks) + len(player.photo_spots)).encode()
+    player.remove_entity = Mock()
+    player.quests.loading = lambda: True
+    player.quests.show_people = player.handbook.check = lambda: None
+    player.quests.bring = lambda *args: False
+    exploration.arrive(player)
+    marker = next(eid for eid, offered in player.area_tasks.items() if offered == task)
+    player.cs_Interact__OnInteractEnd(marker, exploration.INTERACT)
+    check(f"accept area quest {task}", str(task) in player.quests.active(), True)
+
 session.avatar["questsDone"] = {str(q): 1 for q in offers}
 records = exploration.records(session.avatar)
 check("all six areas", sorted(r["value"] for r in records.values()), [60, 70, 80, 80, 80, 90])
@@ -67,6 +83,10 @@ for area, record in records.items():
     for bad in (1, 79, 180, 300, "80", None):
         exploration.claim(session, area, bad)
     session.rewards.give.assert_not_called()
+    if record["value"] >= 80:
+        with patch.object(session.rewards, "give", side_effect=lambda name: {name: {"items": {}}}):
+            exploration.claim(session, area, 80)
+        check("empty payout can be retried", exploration.records(session.avatar)[area]["rewardRecord"], [])
     session.cs_Destination__ReceiveExplorationStageReward(session.avatar_id, area, 80)
     session.avatar = json.loads(json.dumps(session.avatar))
     inventory = dict(session.avatar.get("items", {}))
@@ -107,4 +127,16 @@ session.entity_call.reset_mock()
 exploration.arrive(session)
 exploration.arrive(session)
 check("sync sight bits once on login", session.entity_call.call_count, len(photos))
+# During travel the old interaction and camera callbacks can arrive before the next map is populated.
+traveller = simfight.session()
+traveller.quests.accept = Mock()
+traveller.area_tasks = {b"previous": quest}
+traveller.photo_spots = {one: b"camera"}
+traveller.cs_Destination__OnViewPointPhotoStart(traveller.avatar_id, one)
+exploration.leave(traveller)
+exploration.use(traveller, b"previous", exploration.INTERACT)
+traveller.cs_Destination__OnViewPointPhotoSuccess(traveller.avatar_id, one)
+traveller.quests.accept.assert_not_called()
+check("no photo credit after travel", exploration.records(traveller.avatar), {})
+check("no pending photo after travel", traveller.taking_photo, None)
 simfight.done()

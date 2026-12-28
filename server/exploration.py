@@ -70,7 +70,7 @@ def claim(session, area, points):
     if not reward or not rewards.entry("RewardDetail", reward):
         return
     with gate.DB.whole():
-        if reward not in session.rewards.give(reward):
+        if not any(session.rewards.give(reward).get(reward, {}).values()):
             return
         record["rewardRecord"].append(points)
         session.avatar.setdefault("areaRewards", {})[str(area)] = record["rewardRecord"]
@@ -78,10 +78,15 @@ def claim(session, area, points):
     session.set_attr(session.avatar_id, [RECORD, area], record)
 
 
+def leave(session):
+    """Stop accepting callbacks from the previous space as soon as a transfer begins."""
+    session.area_tasks, session.photo_spots, session.taking_photo = {}, {}, None
+
+
 def arrive(session):
     """Offer unclaimed quests at their level-script markers in the open world."""
     import quests
-    session.area_tasks, session.photo_spots, session.taking_photo = {}, {}, None
+    leave(session)
     if not getattr(session, "sights_sent", False):
         for number in session.avatar.get("sights", []):
             sync_photo(session, number)

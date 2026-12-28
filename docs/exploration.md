@@ -30,12 +30,13 @@ The counts below come from the local tables used for testing.
 On arrival, only markers in the current space's scripts are eligible. The table key `onlyKey` joins the script name and
 the entity key with an underscore. All 46 markers matched an `InteractExplorationEntity` in the tested files.
 The generic Interact button (99) is our choice. The client calls the end of the interaction after confirmation.
-Active and completed tasks do not get a marker.
+Active and completed tasks do not get a marker. Leaving a space clears its markers and pending photo immediately,
+so delayed callbacks cannot accept a task or finish a photo while the next map loads.
 
 On login and completion, `server/exploration.py` counts completed task IDs in `questsDone`, capped by each entry's
 `totalNum`. Old saves get the same credit. The six areas with tasks yield 60, 70, 80, 80, 80 and 90 points.
 A player can therefore claim the first reward in four areas from quests alone. The server looks up the reward
-in `levelCfg` and saves the claimed thresholds in `areaRewards` with the inventory change.
+in `levelCfg` and saves the claimed thresholds in `areaRewards` with the inventory change. An empty payout leaves the threshold available for retry.
 
 ## Sights
 
