@@ -173,7 +173,9 @@ Pushes: 132 a message (`message`; the sender gets his own as well, his client wa
 `channelSummary`, `changeMembers`). Times are in milliseconds.
 
 - The client goes by the first letter of a channel's id: `P` a whisper, `U` a group, `W` a world channel. In a summary, `type` 3 is a group.
-- Error 40032 makes it forget a whisper and ask for a new one: it is the answer about any channel that the player is not in.
+- Error 40032 is the answer about any channel that the player is not in. The client does not forget a whisper because of it (seen in the game):
+  it keeps the id with its own copy of the messages, and sends to it again and again. So a whisper that the server does not know, for example with
+  a new save, is made again when one of the two uses it. The id names them both.
 - `channelChangeType`: 0 left, 1 a new name, 2 sent away, 3 new `extra`, 4 joined, 5 members, 6 created, 7 and 10 voice, 8 voice state, 9 deleted,
   11 a new owner, 12 a manager. In a summary, `type` 0 is a whisper, 2 a channel of the server, 3 a group, 7 voice, 8 for a while (from recordings).
 - Whoever knows the id of a group can come in, unless its owner has blocked him or sent him away (then only the owner can ask him in): the client sends it in invitations. He sees what is said from then on. What a blocked player writes in a whisper, only he sees.

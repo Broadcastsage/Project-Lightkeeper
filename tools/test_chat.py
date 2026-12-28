@@ -236,6 +236,17 @@ async def main():
     friends.STORE.path = None
     same("still there", await texts(b, whisper), ["hello", "one", "two", "three"])
 
+    # a whisper that only the client knows: the save is another one
+    chat.table().pop(whisper)
+    same("not for others", (await say(c, whisper, "x"), whisper in chat.table()), (chat.NOT_IN, False))
+    for wrong in "P1_1", "P2_1", "P1_99", "P1", "P1_2_3", "U1_2":
+        same(f"not a whisper of theirs: {wrong}", (await say(a, wrong, "x"), wrong in chat.table()), (chat.NOT_IN, False))
+    same("b has blocked a", friends.has_blocked("2", "1"), True)
+    same("it is made again", (await say(b, whisper, "one"))["done"], True)
+    same("for both", (await texts(a, whisper), await texts(b, whisper)), (["one"], ["one"]))
+    for text in "two", "three":
+        await say(b, whisper, text)
+
     # the lock on the chat and the friends (ChildProtectComponent)
     me, seen = session["1"], {}
     me.set_props = lambda eid, props: seen.update(props)
