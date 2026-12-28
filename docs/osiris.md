@@ -122,6 +122,11 @@ death and return, and his page Relic Abilities with the names and texts of his m
 the enemies, as he hovers: their damage was only seen in earlier runs. Not tried in the game: artifacts 1690 to 1692, which make the
 phoenix stronger, and a second player.
 
+The second Super, 2026-12-28, in a strike, with Osiris from the mod: he rises with his gun, hovers for the ten seconds about 3.5 m up (he sinks 0.3 m) and comes
+down; the magazine stays full and the reserve pays; shots at the weak point, Overload, the dash, another weapon, the Fire Ring with its five hurts, and the
+echo with its golden figure. The phoenix grew from 107 to 149. The sword as before, ended early with the button in the middle. Phoenix Pursuit, the
+sword with the phoenix in it and the echo of the sword: only in `tools/test_osiris.py`.
+
 ## Nothing of Tan-2's stances
 
 Twilight Shift (1815) turns Tan-2's abilities around: Sunset (1814) and Sunrise (1813) change places. His row in `ReliquaryData` is a copy of hers, so
