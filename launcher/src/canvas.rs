@@ -60,7 +60,6 @@ extern "system" {
     fn GdiplusStartup(token: *mut usize, input: *const Startup, output: Handle) -> i32;
     fn GdipCreateBitmapFromScan0(w: i32, h: i32, stride: i32, format: i32, pixels: *mut u8, bitmap: *mut Handle) -> i32;
     fn GdipCreateBitmapFromStream(stream: Handle, bitmap: *mut Handle) -> i32;
-    fn GdipCreateHICONFromBitmap(bitmap: Handle, icon: *mut Handle) -> i32;
     fn GdipDisposeImage(image: Handle) -> i32;
     fn GdipGetImageGraphicsContext(image: Handle, graphics: *mut Handle) -> i32;
     fn GdipDeleteGraphics(graphics: Handle) -> i32;
@@ -265,15 +264,11 @@ impl Canvas {
         unsafe { GdipDrawImageRect(self.graphics, image.0, (x * s).round(), (y * s).round(), image.1 as f32, image.2 as f32) };
     }
 
-    /// What is drawn now, as an icon for a window
-    pub fn icon(&self) -> Handle {
-        let mut icon = null_mut();
-        // SAFETY: our own bitmap
-        unsafe {
-            GdipFlush(self.graphics, 1);
-            GdipCreateHICONFromBitmap(self.bitmap, &mut icon);
-        }
-        icon
+    /// The picture made smaller or larger, for one that moves
+    pub fn image_in(&mut self, image: &Image, r: Rect) {
+        let s = self.scale;
+        // SAFETY: both are ours.
+        unsafe { GdipDrawImageRect(self.graphics, image.0, r.x * s, r.y * s, r.w * s, r.h * s) };
     }
 
     fn with_brush(&mut self, c: Colour, draw: impl FnOnce(Handle, Handle)) {
