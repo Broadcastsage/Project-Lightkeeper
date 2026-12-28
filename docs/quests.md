@@ -296,6 +296,9 @@ the void to three altars. At each he defeats those who come, and then holds the 
 
 ## What is ours, and what is missing
 
+- In 630013 the player loads Glimmersteel (`server/holds.py`): he stays at an `OccupyPointPVE` of the level script. The second one is done in two
+  steps, with the boss between them (the variable is called "the capture brings the boss"). Ours: 12 s for a whole one, half of it before the
+  boss, and that what he has stays when he leaves. The carts that take it away do not drive yet.
 - Ours: who comes in a fight that nobody has recorded, how many at a time and where from; that a step which waits for a signal goes on
   when the player is there;
   that a place is held after 20 s; that only the followed quest brings the player somewhere; a mission that is not there counts as won; a player

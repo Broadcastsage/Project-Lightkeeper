@@ -1,0 +1,93 @@
+"""Quest steps with a point to hold (server/holds.py): made-up places, no game and no level scripts needed.
+
+python -I tools/test_holds.py"""
+import os
+import sys
+from types import SimpleNamespace
+import unittest
+
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "server"))
+import gate  # noqa: E402, F401
+import quests  # noqa: E402, F401
+import contracts  # noqa: E402
+import holds  # noqa: E402
+import steps  # noqa: E402
+
+
+def point(name, x):
+    return {"Type": "OccupyPointPVE", "script": "S", "Edit": {"editName": name}, "Property": {"position": [x, 0.0, 0.0], "effectRadius": 5.5}}
+
+
+THINGS = {"one": point("占领点1", 0.0), "two": point("占领点2", 100.0)}
+
+
+class HoldTests(unittest.TestCase):
+    def setUp(self):
+        self.real, self.clock = (steps.level, holds.time), 1000.0
+        steps.level = lambda script: THINGS
+        holds.time = SimpleNamespace(time=lambda: self.clock, monotonic=lambda: self.clock)
+        self.made, self.told, self.over, self.timers = [], {}, [], []
+        self.session = SimpleNamespace(avatar_id=b"me", position=(50.0, 0.0, 0.0), combat=SimpleNamespace(dead=False), create_in_space=self.create,
+                                       set_props=lambda eid, props: self.told.update(props), list_append=lambda *args: None,
+                                       list_pop=lambda *args: None)
+
+    def tearDown(self):
+        steps.level, holds.time = self.real
+
+    def create(self, kind, props, place):
+        self.made.append((kind, props, place))
+        return b"point"
+
+    def step(self, idx):
+        mine = SimpleNamespace(session=self.session, made={}, work={}, finish=lambda quest, node: self.over.append(node))
+        node = {"Type": "TaskEtsVarCheck", "Param": {"idx": idx}}
+        self.assertIs(steps.work(630013, node), holds.Hold)
+        step = holds.Hold(mine, 630013, "node", node)
+        step.later = lambda seconds, what: self.timers.append(what)
+        step.begin()
+        return mine
+
+    def wait(self, seconds, x):
+        """He is there for so long. How long until the step is over, or None."""
+        self.session.position = (x, 0.0, 0.0)
+        for number in range(round(seconds * 10)):
+            self.clock += 0.1
+            self.timers.pop()()
+            if self.over:
+                return (number + 1) / 10
+        return None
+
+    def test_the_first_one(self):
+        mine = self.step(8)
+        kind, props, place = self.made[0]
+        self.assertEqual((kind, props["entityKey"], props["CProgress_point"], place[0]), ("OccupyPointPVE", "one", 0.0, 0.0))
+        self.assertEqual(mine.made, {630013: [b"point"]})  # it goes with the step
+        self.assertIsNone(self.wait(20, 50.0))  # too far away
+        self.assertIsNone(self.wait(5, 1.0))
+        self.assertEqual(self.told["statusCode"], contracts.OCCUPYING)
+        self.assertIsNone(self.wait(20, 50.0))  # what he has stays
+        self.assertAlmostEqual(self.wait(20, 1.0), contracts.HOLD - 5, delta=0.3)
+        self.assertEqual((self.over, self.told["statusCode"]), (["node"], contracts.FINISHED))
+
+    def test_half_until_the_boss_comes(self):
+        self.step(13)
+        self.assertAlmostEqual(self.wait(20, 100.0), contracts.HOLD / 2, delta=0.3)
+
+    def test_the_rest(self):
+        self.step(11)
+        self.assertEqual((self.made[0][1]["entityKey"], self.made[0][1]["CProgress_point"]), ("two", 50.0))
+        self.assertAlmostEqual(self.wait(20, 100.0), contracts.HOLD / 2, delta=0.3)
+
+    def test_not_when_he_is_dead(self):
+        self.step(8)
+        self.session.combat.dead = True
+        self.assertIsNone(self.wait(20, 0.0))
+
+    def test_without_level_script(self):
+        steps.level = lambda script: {}
+        self.step(8)
+        self.assertEqual((self.made, len(self.timers)), ([], 1))  # as before: it goes on by itself
+
+
+if __name__ == "__main__":
+    unittest.main()

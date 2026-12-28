@@ -16,6 +16,7 @@ import seen
 import steps
 import strikes
 import trove
+import holds  # noqa: F401  (puts itself into steps.OWN)
 import walkers  # noqa: F401  (puts itself into steps.KINDS)
 
 FIRST = 10001  # The City of Light, the quest after the prologue
