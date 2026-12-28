@@ -35,7 +35,8 @@ first window asks which one, the second gets the one that is left. A character i
 that the player himself owns. His skills (`SkillLite_skillData`) go to the others too: `UseSkill` takes its timeline from them.
 
 - By itself the client leaves out most ordinary shots of others (`WeaponFireSpellID`, unless the bullet has `needCBOth`).
-- `CMD_SKILL_EVENT` (24) stays out: it can name another entity, so one client could reach into the player of another.
+- Only the commands in `CASTS` go on, and only up to a size. `CMD_SKILL_EVENT` (24) stays out: it can name another entity, so one client could
+  reach into the player of another.
 
 Not there yet: emotes of others, enemies that are the same for all, and fireteams. Who comes later sees a player standing, whatever
 he is doing.

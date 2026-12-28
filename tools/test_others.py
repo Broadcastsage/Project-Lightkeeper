@@ -350,7 +350,8 @@ start, spell = {10: 1792, 1: 5}, {1: 6, 11: 3}
 same("a skill, with its owner named each time", seen([[me, 1, start], [2, spell]]), [[[me, 1, start], [me, 2, spell]]])
 same("not what an enemy did, nor what follows it", seen([["enemy", 3, {1: 9}], [3, {1: 9}], [me, 11, {1: 5}]]), [[[me, 11, {1: 5}]]])
 same("nor in the name of the one who watches", seen([[other, 1, start]]), [])
-same("nor events, which can be meant for another", seen([[me, others.SKILL_EVENT, {1: 5}]]), [])
+same("nor other commands, such as events, which can be meant for another", seen([[me, command, {1: 5}] for command in (24, 20, 25, 0, -1, True)]), [])
+same("nor too much at once", seen([[me, 2, {1: "x" * 100}]] * 50), [])
 same("nor nonsense", [seen(what) for what in (None, 7, [], [7], [[me]], [[1, start]], [[me, "1", start]], [[me, 1, None]], [[me, 1, {1: "x" * 5000}]])], [[]] * 9)
 b.settled = False
 same("nor while he arrives", seen([[me, 1, start]]), [])

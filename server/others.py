@@ -25,7 +25,9 @@ IDLE = {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {}, 
 
 ALONE = "Loading", "Teleport", 329, 241, 61, 33  # states and commands of the arrival: nobody else has anything to do with it
 SEAT = 97, 98  # getting on a Sparrow and off it: for others, the client does that by itself when driverID changes (VehicleBase._OnSteerVehicle)
-SKILL_EVENT = 24  # LogicFlowCmd.CMD_SKILL_EVENT: it can be meant for another entity than the one who sends it, so it goes to nobody
+# What the others get of his skills (LogicFlowCmd): a skill, an effect, a hit, a trigger, news of a skill, a cancel, an end. Nothing else, least of
+# all CMD_SKILL_EVENT (24), which can be meant for another entity than the one who sends it
+CASTS = 1, 2, 3, 4, 5, 10, 11
 
 
 class Others:
@@ -176,9 +178,9 @@ class Others:
                 continue
             *who, command, data = event
             owner = who[0] if who else owner
-            if owner == me and isinstance(command, int) and command != SKILL_EVENT and isinstance(data, dict) and len(repr(data)) <= LONG:
+            if owner == me and type(command) is int and command in CASTS and isinstance(data, dict):
                 his.append([me, command, data])
-        if his and self.session.settled:
+        if his and self.session.settled and len(repr(his)) <= LONG:
             for one in self.watching():
                 one.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", his, eid=self.session.avatar_id)
 
