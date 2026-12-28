@@ -14,6 +14,7 @@ import handbook
 import prologue
 import seen
 import steps
+import wayside
 import strikes
 import trove
 
@@ -192,6 +193,7 @@ class Quests:
         self.standing = {}  # the same for the characters that are always there (GateSession.create_character)
         self.work = {}  # quest -> what the server does for its current step (steps.Step)
         self.made = {}  # quest -> the entities that are only there for its current step
+        self.wayside = wayside.Wayside(session)  # enemies that nobody has to defeat
         self.over = False  # the player has just won a mission, and leaves it
         self.inside = 0  # the quest that the place he is in is only there for (Task_phaseTaskId)
         self.lacks = set()  # the quests that we do not have the script of
@@ -455,6 +457,11 @@ class Quests:
             session.avatar["topTask"] = quest
         self.told.add(quest)
         self.show_top()
+        if self.runs(quest):
+            self.wayside.begin(quest, saved["done"], node["Param"].get("idx"), {
+                each["Param"].get("idx"): places(quest).get(key) for key, each in script(quest)["NodeData"].items()})
+        else:
+            self.wayside.leave(quest)
         if quest in self.fresh:  # the banner with its name
             self.fresh.discard(quest)
             self.call("Task.AcceptTask", quest)
@@ -503,6 +510,9 @@ class Quests:
                 if asked and each == quest and self.node(quest)["Type"] == "TaskTeleport" and asks(self.node(quest)):
                     continue  # the client asks him now
                 self.start(each, recover=True)
+
+    def tick(self):
+        self.wayside.tick(region)
 
     def clear(self, quest):
         """What was only there for the step the quest is at."""
@@ -585,6 +595,7 @@ class Quests:
                 return
             clean(self.switches(), quest)
             del self.active()[str(quest)]
+            self.wayside.over(quest)
             if session.avatar.get("topTask") == quest:
                 del session.avatar["topTask"]
             if not again:
