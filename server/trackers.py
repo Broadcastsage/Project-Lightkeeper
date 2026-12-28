@@ -71,7 +71,7 @@ class Follow(steps.Step):
         name, who, path, model = GUIDES.get((self.quest, self.param.get("idx"))) or (script({"Param": self.param}), None, None, MODEL)
         things = steps.level(name) if name else {}
         key = next((key for key, thing in things.items() if thing["Type"] == "DynamicGuideEntity" and who in (None, thing["Edit"].get("editName"))), None)
-        points = way(things, path) if path else parts(quests.script(self.quest)["NodeData"], self.node_id, things) if key else []
+        points = [] if key is None else way(things, path) if path else parts(quests.script(self.quest)["NodeData"], self.node_id, things)
         if len(points) < 2:  # another kind of signal, or no level script (runtime/levels)
             return super().begin()
         thing, me = things[key], self.session.avatar_id.decode()

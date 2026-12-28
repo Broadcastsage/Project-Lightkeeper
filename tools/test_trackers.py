@@ -88,6 +88,15 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual((self.made[0][1]["entityKey"], self.made[0][1]["charid"]), ("cart", trackers.CART))
         self.assertEqual(self.told[-1][2], WAY[3:])
 
+    def test_a_way_without_a_guide(self):
+        steps.level = lambda name: {"path": {**THINGS["path"], "Edit": {"editName": "第一段矿车路径"}}}
+        nodes = {"first": follow(20, "end", "RossiQuest03"), "end": END}
+        quests.script = lambda quest: {"NodeData": nodes}
+        step = trackers.Follow(SimpleNamespace(session=self.session, made={}, work={}), 20713, "first", nodes["first"])
+        step.later = lambda seconds, what: self.timers.append(what)
+        step.begin()
+        self.assertEqual((self.made, len(self.timers)), ([], 1))  # it goes on by itself
+
     def test_other_signals(self):
         mine, step = self.step({"first": follow(2, "end", "PQDataCenter"), "end": END}, "first")
         self.assertEqual((self.made, len(self.timers)), ([], 1))  # as before: it goes on by itself
