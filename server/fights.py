@@ -76,6 +76,26 @@ TARGETS = {
 }
 
 
+# What these look like. The client's level scripts leave the model of a Destructible out, and without one it reports an error and shows nothing.
+# (level script, name) -> model: the one of BaseModel whose name says that it is this. The others are an effect, or have a model that nothing names:
+# they are there and can be hit, and only a marker shows where
+NOTHING = "s3127"  # a model without anything to see
+LOOKS = {
+    ("XuanweiQuest01", "^破坏目标"): "s5179",  # their prefab is the overload stabilizer of the Cabal, and so is the model
+    ("JarenQuest0[23]_2", "升降台装置|开门机关"): "s5328",  # "JarenQuest - steam valve of the Cabal (destructible)"
+    ("Estela_Prequest_RSR", "蛇脊骨"): "s4893",  # "Ahamkara - spine of a snake"
+    ("MaruQuest02", "^外部罐子"): "s5266",  # "Maru, canister of ether"
+}
+SHOWS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "materialIDOnCreate", "canReportIdleEffectID", "customDestroyEffect",
+         "destroyWhenBroken", "ignoredByMonster", "canBeExplode")
+
+
+def looks(script, thing):
+    """What the client has to know to show something that can be destroyed."""
+    model = next((model for (where, what), model in LOOKS.items() if re.fullmatch(where, script) and re.search(what, name(thing))), NOTHING)
+    return {"charid": model, **{key: thing["Property"][key] for key in SHOWS if thing["Property"].get(key) not in (None, "")}}
+
+
 def targets(quest, node):
     """What has to be destroyed in a step: (level script, names, names of what must not be), or nothing."""
     return TARGETS.get((int(quest), (node.get("Param") or {}).get("idx")), ("",))

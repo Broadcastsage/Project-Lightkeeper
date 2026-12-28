@@ -273,10 +273,9 @@ class Waves(Fight):
                         them[self.put(script, key, thing)] = key
 
     def put(self, script, key, thing):
-        inside = {name: value for name, value in thing["Property"].items() if name in ("shapeType", "shapeArgs", "shapeOffset")}
         eid = self.session.create_in_space("Destructible", {
             "belongEtsName": script, "entityKey": key, "instanceID": key, "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0],
-            **inside, "Status_state": WHOLE, "maxhp": 1.0, "hp": 1.0, "camp": 3}, fights.place(thing))
+            **fights.looks(script, thing), "Status_state": WHOLE, "maxhp": 1.0, "hp": 1.0, "camp": 3}, fights.place(thing))
         self.quests.made.setdefault(self.quest, []).append(eid)
         return eid
 

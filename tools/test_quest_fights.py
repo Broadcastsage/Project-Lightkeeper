@@ -5,6 +5,7 @@ import os
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
+import combat  # noqa: E402
 import fights  # noqa: E402
 import quests  # noqa: E402
 import steps  # noqa: E402
@@ -66,6 +67,8 @@ for (quest, idx), (script, race, stages) in fights.FIGHTS.items():
     same(f"{quest}, {idx}: somebody is there", bool(session.enemies.groups), True)
     again.leave()
     same(f"{quest}, {idx}: nobody stays when he follows another quest", session.enemies.groups, [])
+LOOK = {(20434, 305): "s5328", (20434, 402): "s5328", (20436, 404): "s5328", (20436, 503): "s5328", (20810, 43): "s4893", (210404, 24): "s5266",
+        (20902, 11): "s5179", (20902, 14): "s5179", (20902, 17): "s5179"}
 for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
     key, node = next((key, node) for key, node in quests.script(quest)["NodeData"].items() if (node.get("Param") or {}).get("idx") == idx)
     same(f"{quest}, {idx}: waits for them", node["Type"] in ("TaskWaitEtsSignal", "TaskEtsVarCheck"), True)
@@ -82,6 +85,9 @@ for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
     work.begin()
     many = len(work.targets)
     same(f"{quest}, {idx}: there is something", many > 0, True)
+    shown = [args[1] for args in made if args[0] == "Destructible"]
+    same(f"{quest}, {idx}: each has a model that the client knows", all(one.get("charid") in combat.table("BaseModel") for one in shown), True)
+    same(f"{quest}, {idx}: the right one", {one["charid"] for one in shown}, {LOOK.get((quest, idx), fights.NOTHING)})
     same(f"{quest}, {idx}: other shots do nothing", session.quests.hit(b"somebody else"), False)
     if wrong:
         session.quests.hit(next(iter(work.targets)))
