@@ -12,7 +12,9 @@ skills. Buttons, energy and icons are what the classes of the skills say. His vo
 except for the pictures that the player has for him (PORTRAIT).
 Both sides need the same rows: the server gets them with its tables (add), the client through its own way to correct its data
 (hotfix.rows)."""
+import asyncio
 import os
+import time
 
 ROLE, LIKE = "h113", "h104"
 CARD, ITEM = 10300, 13010300  # far from the numbers of the game
@@ -169,3 +171,21 @@ def add(name, table):
             if data.get("isOptional") and ROLE not in data.get("optionalRoleList", [ROLE]):  # where the player says who it is
                 table[pool] = {**data, "optionalRoleList": [*data["optionalRoleList"], ROLE]}
     return table
+
+
+def bare(avatar):
+    """Whether the player took off his helmet on the character screen (cs_Dress__SetHelmetShowFlag in relics.py)."""
+    return not avatar.get("roles", {}).get(ROLE, {}).get("showHelmet", True)
+
+
+async def who_plays(was, wait=5):
+    """gate.who_plays for the loader (own_body.c), with "-bare" behind it while Osiris is without his helmet: "h113-bare"."""
+    import gate  # which imports this module
+    end = time.monotonic() + wait
+    while True:
+        role = await gate.who_plays(None, 0)
+        if role and any(bare(s.avatar) for s in gate.GateUdp.here.sessions.values() if not s.over and getattr(s, "avatar", None) and s.characters.role == role):
+            role += "-bare"
+        if role != was or time.monotonic() > end:
+            return role
+        await asyncio.sleep(0.1)

@@ -15,7 +15,7 @@
 void window_size(int *w, int *h);
 
 enum { MAGIC = 0x314D534F, VERSION = 2, BONES = 68, SIDE = 1024, MOST = 1 << 20, LEVELS = 11, WHOLE = 1398101 };  // WHOLE: the texels of a picture with its smaller ones
-enum { ACTORS = 128, ACTOR = 4096, CONSTANTS = 6340, SHADOW_CONSTANTS = 6256, LIGHT = 212 * 4, LIGHT_CONSTANTS = 288, CLOCK = 254 * 4, OVER = 4096 };  // OVER: of a vertex' picture, light over the rest
+enum { ACTORS = 128, ACTOR = 4096, CONSTANTS = 6340, SHADOW_CONSTANTS = 6256, LIGHT = 212 * 4, LIGHT_CONSTANTS = 288, CLOCK = 254 * 4, OVER = 4096, HELMET = 32768 };  // the last two of a vertex' picture: light over the rest; what the player can take off
 enum { SKIN = 0x3e207b6e, SKIN_NEAR = 0xa0257461, SKIN_COLOUR = 0x76e5588e, FIRE = 0x36644d17, FIRE_COLOUR = 0x09bb9647, SHADE = 0x57328f53, SHADE_COLOUR = 0xf2be3069 };
 typedef struct { uint32_t magic, version, vertices, indices, bones, stride, pictures, side; } header;
 typedef struct { float at[3], normal[3], uv[2]; uint8_t bone[4], weight[4]; uint32_t picture; } vertex;
@@ -36,14 +36,15 @@ static VkPhysicalDeviceMemoryProperties g_memory;
 static PFN_vkGetDeviceProcAddr g_gdpa;
 static bool g_blends;
 static buffer g_mesh, g_actors, g_pictures, g_dawnblade;
-// Indices: all, then those of the arms, then the solid ones again from both sides. In each what is only light comes last
-static uint32_t g_vertices, g_indices, g_solid, g_arms, g_arms_over;
+// Indices: all, then those of the arms, then the solid ones again from both sides. In each what is only light comes last, and before it, in
+// the first and the third, the pieces of the helmet
+static uint32_t g_vertices, g_indices, g_bare, g_solid, g_arms, g_arms_over;
 static VkDeviceSize g_at_indices, g_at_streams[STREAMS], g_at_far, g_at_shade;
 static VkShaderModule g_vert, g_frag;
 static VkDescriptorSetLayout g_set_layout;
 static VkPipelineLayout g_layout;
 static VkDescriptorSet g_set;
-static volatile LONG g_ready, g_osiris, g_preview_osiris, g_frame, g_slot;
+static volatile LONG g_ready, g_osiris, g_no_helmet, g_preview_osiris, g_frame, g_slot;
 static SRWLOCK g_preview_pose_lock = SRWLOCK_INIT;
 static float g_preview_pose[BONES][12];
 static bool g_have_preview_pose;
@@ -115,6 +116,8 @@ static void smaller(uint32_t *to) {  // each level from the one before
     }
 }
 static int16_t snorm(float f) { return (int16_t)(fmaxf(-1, fminf(1, f)) * 32767); }
+static int part_of(const vertex *v) { return v->picture & OVER ? 2 : v->picture & HELMET ? 1 : 0; }
+static uint32_t solid(void) { return g_no_helmet ? g_bare : g_solid; }
 static bool place(const header *h, const vertex *v, const uint32_t *index) {  // the mesh as our shader wants it, and once more as the game's fire and shadow do
     const VkDeviceSize n = h->vertices, i = (VkDeviceSize)h->indices * 4;
     g_vertices = h->vertices; g_indices = h->indices;
@@ -126,18 +129,20 @@ static bool place(const header *h, const vertex *v, const uint32_t *index) {  //
     if (!host_buffer(&g_mesh, at + n * 16, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT)) return false;
     memcpy(g_mesh.at, v, n * sizeof *v);
     uint32_t *o = (uint32_t *)(g_mesh.at + g_at_indices);
-    for (int over = 0, at_ = 0, arm = 0; over < 2; over++) {
+    for (int part = 0, at_ = 0, arm = 0; part < 3; part++) {  // the body, the helmet, the light
         for (uint32_t k = 0; k < h->indices; k += 3) {
             const vertex *a = &v[index[k]];
-            if (!(a->picture & OVER) != !over) continue;
+            if (part_of(a) != part) continue;
             memcpy(o + at_, index + k, 12); at_ += 3;
             // Without what glows but is solid: so near, it hides the arm
             if (!(a->picture & 256) && of_arm(a) && of_arm(&v[index[k + 1]]) && of_arm(&v[index[k + 2]])) { memcpy(o + h->indices + arm, index + k, 12); arm += 3; }
         }
-        if (!over) { g_solid = at_; g_arms = arm; } else g_arms_over = arm - g_arms;
+        if (part == 0) g_bare = at_;
+        if (part == 1) { g_solid = at_; g_arms = arm; }
+        if (part == 2) g_arms_over = arm - g_arms;
     }
     o += 2 * (size_t)h->indices;
-    for (uint32_t k = 0; k < h->indices; k += 3) if (!(v[index[k]].picture & OVER)) { o[0] = o[3] = index[k]; o[1] = o[5] = index[k + 1]; o[2] = o[4] = index[k + 2]; o += 6; }
+    for (int part = 0; part < 2; part++) for (uint32_t k = 0; k < h->indices; k += 3) if (part_of(&v[index[k]]) == part) { o[0] = o[3] = index[k]; o[1] = o[5] = index[k + 1]; o[2] = o[4] = index[k + 2]; o += 6; }
     for (uint32_t k = 0; k < h->vertices; k++) {
         struct { float at[3]; uint8_t colour[4]; float uv[2]; } a = { { v[k].at[0], v[k].at[1], v[k].at[2] }, { 255, 255, 255, 255 }, { v[k].uv[0], v[k].uv[1] } };
         const float *m = v[k].normal, along = fabsf(m[1]) < .9f ? 1.f : 0.f;
@@ -264,10 +269,11 @@ static DWORD WINAPI work(void *p) {
         char now[16] = "";
         if (ok) memcpy(now, body, n);
         free(body);
-        for (char *c = now; *c; c++) if (!isalnum((unsigned char)*c)) *c = 0;
-        if (strcmp(now, role)) LOGI("own body: the player is %s", *now ? now : "nobody");
+        for (char *c = now; *c; c++) if (!isalnum((unsigned char)*c) && *c != '-') *c = 0;
+        if (strcmp(now, role)) LOGI("own body: the player is %s", *now ? now : "nobody");  // "h113", or "h113-bare" without the helmet
         memcpy(role, now, sizeof role);
-        InterlockedExchange(&g_osiris, !strcmp(role, "h113"));
+        InterlockedExchange(&g_osiris, !strcmp(role, "h113") || !strncmp(role, "h113-", 5));
+        InterlockedExchange(&g_no_helmet, strstr(role, "-bare") != NULL);
         if (!ok) Sleep(2000);
     }
 }
@@ -362,6 +368,8 @@ void own_body_pipeline(VkDevice d, const VkGraphicsPipelineCreateInfo *ci, look 
     VkPipelineColorBlendStateCreateInfo mix = *ci->pColorBlendState;
     VkPipelineDepthStencilStateCreateInfo deep = *ci->pDepthStencilState;
     mix.logicOpEnable = VK_FALSE; mix.pAttachments = m; deep.depthWriteEnable = VK_FALSE;
+    // No mark either: in first person the world comes after the arms and stays out of what is marked, which would leave a hole of the sky's colour
+    deep.front.passOp = deep.front.failOp = deep.front.depthFailOp = deep.back.passOp = deep.back.failOp = deep.back.depthFailOp = VK_STENCIL_OP_KEEP;
     c.pColorBlendState = &mix; c.pDepthStencilState = &deep;
     if (VKF(CreateGraphicsPipelines)(d, VK_NULL_HANDLE, 1, &c, NULL, &l->over)) l->over = VK_NULL_HANDLE;
 }
@@ -390,8 +398,8 @@ static void vertices_back(VkCommandBuffer cb, const bound_now *b, uint32_t strea
     VKF(CmdBindIndexBuffer)(cb, b->indices, b->indices_at, b->type);
 }
 static float *actor(uint32_t *slot) { *slot = (uint32_t)InterlockedIncrement(&g_slot) % ACTORS; float *o = (float *)(g_actors.at + *slot * ACTOR); o[31] = 0; return o; }
-// n solid indices, then as many as over of light
-static void draw(VkCommandBuffer cb, const bound_now *b, uint32_t slot, uint32_t first, uint32_t n, uint32_t over, bool blade) {
+// n solid indices, and as many as over of light from light on
+static void draw(VkCommandBuffer cb, const bound_now *b, uint32_t slot, uint32_t first, uint32_t n, uint32_t light, uint32_t over, bool blade) {
     const VkDeviceSize zero = 0;
     ((float *)(g_actors.at + slot * ACTOR))[CLOCK] = (float)(GetTickCount64() % 20000) / 1000;  // what moves in the glass is back where it was after 20 s
     VKF(CmdBindPipeline)(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b->l.ours);
@@ -408,7 +416,7 @@ static void draw(VkCommandBuffer cb, const bound_now *b, uint32_t slot, uint32_t
         VKF(CmdBindPipeline)(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b->l.over);
         VKF(CmdBindVertexBuffers)(cb, 0, 1, &g_mesh.b, &zero);
         VKF(CmdBindIndexBuffer)(cb, g_mesh.b, g_at_indices, VK_INDEX_TYPE_UINT32);
-        VKF(CmdDrawIndexed)(cb, over, 1, first + n, 0, slot);
+        VKF(CmdDrawIndexed)(cb, over, 1, light, 0, slot);
     }
     put_back(cb, b);
     vertices_back(cb, b, 1);
@@ -439,7 +447,7 @@ static bool arms(const bound_now *b, uint32_t n) {
     for (int i = 0; i < 34; i++) memcpy(o + 32 + 12 * g_hand[i], t.hand[i], 48);
     for (int i = 0; i < 4; i++) memcpy(o + 32 + 12 * g_sleeve[i][0], t.sleeve[g_sleeve[i][1]], 48);
     if (!light(b, o)) return false;
-    draw(b->cb, b, slot, g_indices, g_arms, g_arms_over, false);
+    draw(b->cb, b, slot, g_indices, g_arms, g_indices + g_arms, g_arms_over, false);
     return true;
 }
 // With the game's own pipeline: the fire of the Super, and the shadow
@@ -449,7 +457,7 @@ static bool with_theirs(const bound_now *b, VkDeviceSize skin, bool both_sides) 
     for (uint32_t i = 0; i < STREAMS; i++) if (b->l.streams >> i & 1) { if (!b->vertices[i]) return false; }
     for (uint32_t i = 0; i < STREAMS; i++) if (b->l.streams >> i & 1) VKF(CmdBindVertexBuffers)(b->cb, i, 1, &g_mesh.b, &at[i]);
     VKF(CmdBindIndexBuffer)(b->cb, g_mesh.b, g_at_indices, VK_INDEX_TYPE_UINT32);
-    VKF(CmdDrawIndexed)(b->cb, both_sides ? 2 * g_solid : g_solid, 1, both_sides ? 2 * g_indices : 0, 0, 0);
+    VKF(CmdDrawIndexed)(b->cb, both_sides ? 2 * solid() : solid(), 1, both_sides ? 2 * g_indices : 0, 0, 0);
     vertices_back(b->cb, b, b->l.streams);
     return true;
 }
@@ -578,7 +586,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
                 for (int i = 0; i < BONES; i++) memcpy(o + 32 + 12 * i, identity, sizeof identity);
             }
             ReleaseSRWLockShared(&g_preview_pose_lock);
-            draw(b->cb, b, slot, 0, g_solid, g_indices - g_solid, true);
+            draw(b->cb, b, slot, 0, solid(), g_solid, g_indices - g_solid, true);
             InterlockedExchange(&g_preview_frame, g_frame);
             return true;
         }
@@ -601,7 +609,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
             g_have_preview_pose = true;
             ReleaseSRWLockExclusive(&g_preview_pose_lock);
         }
-        draw(b->cb, b, slot, 0, g_solid, g_indices - g_solid, false);
+        draw(b->cb, b, slot, 0, solid(), g_solid, g_indices - g_solid, false);
         return true;
     }
     const bool shown = g_osiris && body_frame > 0 && g_frame - body_frame <= 1;

@@ -116,7 +116,7 @@ one sees Tan-2's body. With a file that is not sound, the log says so, and the s
 
 The file: `u32` magic `OSM1`, version 2, vertices, indices, 68 bones, 44 bytes a vertex, pictures, 1024 pixels a side; the vertices (position,
 normal, uv as floats, 4 bones and 4 weights as bytes, `u32` picture: +256 it glows, +512 it is cut out by its alpha, +4096 it is only light over the rest, +8192 with that: it is the glass of
-the bracers); the `u32` indices; the
+the bracers, +16384 the glow around it, +32768 a piece of the helmet); the `u32` indices; the
 pictures in RGBA8, two for each material: colour, then normal x and y, roughness, metal. Metres, up +Y, forward -Z, in the rest pose of
 Tan-2's skeleton; the bones are numbered as in the body from nearby.
 
@@ -183,17 +183,22 @@ two materials of his model, drawn over it:
   `c = (.569, .558, .591) + q * (-.493, -.100, .012)` and the light `t * (c + t - 2ct) + ct`. It does not move by itself; it goes from white to cyan as one looks along it.
 - **The glass** around the forearms and its tubes: a picture of facets, whose place is shifted by a second one. They move up by 0.1 and 0.05 of a picture each second
   (so all of it repeats after 20 s, `CLOCK` in `own_body.c`), the second at twice the width. The tint goes from `(.569, .558, .591, .4375)` to `(.028, .170, .224, 0)` with
-  `min(1, 2.5 * (1 - N.V)^2)`. It is grey there; the orange of the facets is ours (`solar()`).
+  `min(1, 2.5 * (1 - N.V)^2)`. It is grey there. Ours is fire behind the
+  facets: two layers of the same picture that move against each other, a wave that runs through, and around the glass a second shell of it, 11 mm further out, as its glow.
 
 `over()` in `own_body.frag` does both. The game lights its five pictures later and has no place for light that is only added, so `own_body.c` makes a second pipeline (`look.over`)
 that blends into two of them, the light and the colour, and leaves the depth and the others as they are. This takes the feature `independentBlend`, which `own_body_features` asks for;
-on a GPU without it the bracers have no light. The brightness (`BRIGHT`) is by eye. In `body.osm` both follow the bones of the metal and the glove under them: with one stiff bone for each piece
+on a GPU without it the bracers have no light. This pipeline must leave the stencil alone too: in first person the game draws the arms first
+and keeps the world out of what they marked, so that light beside the arm left a hole of the sky's colour. The brightness (`BRIGHT`) is by eye. In `body.osm` both follow the bones of the metal and the glove under them: with one stiff bone for each piece
 the rings sink into the bracer when the wrist bends. The Super's fire and the shadow leave them out.
 
 ### Without his helmet
 
 His head is whole under the helmet, with beard, teeth and ears, and there is only this one: no other model in those files has his face. The golden mask with the hood's feathers, the hood
-(a loose piece of the torso) and the cloth before his mouth are pieces of their own that can be left out. Not made for the game yet.
+(a loose piece of the torso), the cloth before his mouth and the feathers of the collar that lay on the hood are marked in `body.osm` (+32768), and `own_body.c` draws them last of what is solid, or not at all.
+
+The button is the game's own, on the Overview page of the character: `CharacterRequest.RequestShowHelmet` calls `Dress.SetHelmetShowFlag(role, on)`, which `relics.py` keeps as `showHelmet` of the character.
+The loader hears of it where it asks who the player is: `osiris.who_plays` answers `h113-bare` instead of `h113`, at once when it changes. His pictures keep the helmet.
 
 Verified on Global Season 7 with the local emulator: the overview showed the custom Osiris body, Wolf and Rossi-11 kept their own previews, and the marker cleared when the menu closed. Burn: Phoenix, Seal: Phoenix and Phoenix Strike displayed the new short or expanded text in Relic Abilities. The stock relic title and demonstration video still appear there. The idle was looked at over its whole twelve seconds, right after the screen opens, and after a change from Wolf to Osiris: no effect of Tan-2's is drawn over him any more, and Wolf keeps his own entrance. The backdrop was looked at when the screen opens, for eight seconds after a change from Wolf, and against Wolf's own.
 

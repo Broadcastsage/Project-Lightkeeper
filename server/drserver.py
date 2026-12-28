@@ -23,6 +23,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script folder out
 import gate  # noqa: E402
 import newcomers  # noqa: E402
+import osiris  # noqa: E402
 import social  # noqa: E402
 
 LOG = None
@@ -308,7 +309,7 @@ async def handle(reader, writer):
         if body:
             log(f"    body ({len(body)} bytes): {body[:2000]!r}")
         method, path = (req.split(" ") + ["", ""])[:2]
-        r = (200, "text/plain", (await gate.who_plays(path.rpartition("was=")[2])).encode()) if quiet else route(host, method, path, headers, body)
+        r = (200, "text/plain", (await osiris.who_plays(path.rpartition("was=")[2])).encode()) if quiet else route(host, method, path, headers, body)
         if r is None:
             r = (404, "text/plain", b"not implemented by the drloader server emulator\n")
             log(f"    -> 404 (unknown endpoint)")

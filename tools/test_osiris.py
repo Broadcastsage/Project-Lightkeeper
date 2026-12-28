@@ -1,6 +1,7 @@
 """How Osiris fights (server/osiris_fight.py): simulated fights, no game needed.
 
 python -I tools/test_osiris.py [folder with the tables]"""
+import asyncio
 import math
 import os
 from pathlib import Path
@@ -18,6 +19,7 @@ import abilities  # noqa: E402
 import cards  # noqa: E402
 import draws  # noqa: E402
 import duels  # noqa: E402
+import gate  # noqa: E402
 import osiris  # noqa: E402
 import osiris_fight as fight  # noqa: E402
 import osiris_mod  # noqa: E402
@@ -527,6 +529,25 @@ class OsirisTests(unittest.TestCase):
                 self.assertFalse(osiris.CARD in player.owned() or osiris.CARD in deck["cardGroup"] or deck["deckCover"])
                 self.assertEqual(len(deck["cardGroup"]), cards.DECK)
             self.assertEqual(player.saved["decks"]["1"]["cardGroup"], group)  # it is there again with the mod
+
+    def test_helmet(self):
+        """What the loader hears: at once after the button on the character screen, and only about him"""
+        avatar = {"roles": {}}
+        player = SimpleNamespace(over=False, avatar=avatar, last_seen=0, characters=SimpleNamespace(role=osiris.ROLE))
+        here = SimpleNamespace(sessions={1: player})
+
+        def ask(was):
+            with mock.patch.object(gate.GateUdp, "here", here), mock.patch.object(gate.time, "monotonic", lambda: 0.0):
+                return asyncio.run(asyncio.wait_for(osiris.who_plays(was, -1), 5))
+        self.assertEqual(ask(""), "h113")
+        avatar["roles"][osiris.ROLE] = {"showHelmet": False}
+        self.assertEqual(ask("h113"), "h113-bare")
+        avatar["roles"][osiris.ROLE]["showHelmet"] = True
+        self.assertEqual(ask("h113-bare"), "h113")
+        avatar["roles"] = {osiris.LIKE: {"showHelmet": False}}
+        self.assertEqual(ask(""), "h113")
+        here.sessions.clear()
+        self.assertEqual(ask("h113"), "")
 
     def test_pictures_agree(self):
         """The tool that writes them, the loader that reads them and the names that the server gives"""

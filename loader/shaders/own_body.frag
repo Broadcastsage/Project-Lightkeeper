@@ -4,7 +4,7 @@
 layout(location=0) in vec2 uv;
 layout(location=1) in vec3 i_normal;
 layout(location=2) in vec3 i_eye;
-layout(location=3) flat in uint picture;  // the number; +256: it glows; +512: it is cut out by its alpha; +4096: light over the rest; +8192: the glass
+layout(location=3) flat in uint picture;  // the number; +256: it glows; +512: it is cut out by its alpha; +4096: light over the rest; +8192: the glass; +16384: its glow
 layout(location=4) flat in int first;     // of this actor's rows
 layout(location=0) out vec4 around;
 layout(location=1) out vec4 material;
@@ -17,7 +17,7 @@ layout(location=7) flat in vec4 lamp_eye;
 layout(set=0, binding=0, std430) readonly buffer Actors { vec4 rows[]; };
 layout(set=0, binding=1, std430) readonly buffer Pictures { uint texel[]; };
 const int SIDE = 1024, LEVELS = 11, WHOLE = 1398101;  // the texels of all levels of one
-const float BRIGHT = 1.5;  // of the bracers, by eye
+const float BRIGHT = 3.;  // of the bracers, by eye
 const int LIGHT = 212;  // the constants of the game's own material: ambient, camera, eye, exposure, two lights from the eye, ...
 vec4 smooth_(int start, int side, vec2 u) {
     vec2 c = fract(u) * float(side) - .5, f = fract(c);
@@ -85,7 +85,7 @@ vec3 from_crystal(vec3 n, vec3 v) {
 // The light on the character screen, that of Character Lab's profiles/h113/render/model.frag: a cold lamp from the right, a warm one from
 // the left, violet from above, and for black cloth and feathers a sheen of their own. c: the picture's colour; edge: of a feather's card
 const vec3 AROUND = vec3(-1, 1, -1);  // the Lab's camera is on the other side
-vec3 studio(vec3 c, vec3 N, vec3 V, bool feather, bool coat, float edge) {
+vec3 studio(vec3 c, vec3 N, vec3 V, bool feather, bool coat, bool hair, bool skin, float edge) {
     vec3 forward = normalize(vec3(V.x, 0., V.z)), R = vec3(forward.z, 0., -forward.x);
     vec3 L = normalize(forward * .52 + R * .86 + vec3(0., .87, 0.)), B = normalize(-forward * .36 - R * .75 + vec3(0., .47, 0.));
     vec3 base = pow(c, vec3(2.12));
@@ -98,6 +98,7 @@ vec3 studio(vec3 c, vec3 N, vec3 V, bool feather, bool coat, float edge) {
     vec3 light = base * (vec3(.305, .335, .395) + sun * vec3(.87, .84, .77)) * mix(1., .295, gold) + shine + vec3(.026, .029, .036) * rim;
     float grey = dot(c, vec3(.22, .66, .12));
     float cloth = feather ? 1. : .78 * (1. - smoothstep(.018, .076, c.r - c.b)) * (1. - smoothstep(.34, .52, grey));
+    if (hair || skin) cloth = 0.;  // the grey of his beard is not cloth
     vec3 refl = reflect(-V, N);
     float top = pow(half_, feather ? 49. : 70.);
     float side = pow(max(0., dot(normalize(vec3(refl.x, .38 * refl.y, refl.z)), normalize(-R + .06 * forward))), 19.);
@@ -133,33 +134,40 @@ vec3 studio(vec3 c, vec3 N, vec3 V, bool feather, bool coat, float edge) {
     } else fabric = (fabric + fres * (cold * key + warm * kick) * .25) * vec3(.74, .81, 1.13);
     // Ours, by eye after the Lab's video: its model has a colour on each part, that of the player's body only its pictures
     portrait *= mix(coat ? .8 + 1.4 * smoothstep(.3, .6, grey) : 1.15, 1.9, gold);
+    if (skin) portrait = portrait * vec3(1.55, 1.38, 1.22) + base * vec3(.20, .13, .09);
+    if (hair) portrait *= vec3(1.25, 1.2, 1.12);
     if (coat) fabric = fabric * vec3(.55, .72, 1.25) + base * vec3(.18, .26, .62) * (.35 + key + .5 * kick);
     return mix(portrait, fabric, cloth);
 }
 // The bracers: rings and signs of light around them, and glass with something moving in it. The numbers and the speeds are those of
-// their own materials (docs/osiris.md), only the orange of the glass is ours. This is laid over what is drawn already: alpha is how much of that goes.
-vec3 solar(vec3 c) {  // of the glass, which is grey there: here the orange of his element, hotter where it is brighter
-    float m = max(c.r, max(c.g, c.b));
-    return m * mix(vec3(1., .20, .012), vec3(1., .42, .07), smoothstep(.25, .8, m));
-}
+// their own materials (docs/osiris.md), the fire in the glass is ours. This is laid over what is drawn already: alpha is how much of that goes.
 void over() {
     int n = int(picture & 255u) * 2;
-    float away = 1. - abs(dot(normalize(i_eye), normalize(i_normal))), edge = away * away, clock = rows[first + 254].x;
+    float facing = abs(dot(normalize(i_eye), normalize(i_normal))), away = 1. - facing, edge = away * away, clock = rows[first + 254].x;
+    float wave = .5 + .5 * sin(6.2831853 * (uv.y - .35 * clock)), breath = .85 + .15 * sin(6.2831853 * .45 * clock);  // whole waves in the 20 s
     vec3 light;
-    float cover = 0.;
-    if ((picture & 8192u) != 0u) {
-        vec2 bent = uv * vec2(2., 1.) - vec2(0., fract(.05 * clock));
-        vec2 at = uv - vec2(0., fract(.1 * clock));
-        vec4 tint = mix(vec4(.5691, .5578, .5908, .4375), vec4(.0284, .1702, .224, 0.), clamp(2.4997 - 2.4997 * (1. - edge), 0., 1.));
-        vec4 c = look(n, level_of(uv), at + look(n + 1, level_of(uv * vec2(2., 1.)), bent).xy);
-        c = vec4(c.rgb * c.rgb, c.a) * min(4. * tint, vec4(1.)) + max(tint - .25, vec4(0.));
-        light = solar(c.rgb) * 1.2;
-        cover = min(1., 1.2 * c.a);
+    float cover = 0., some;
+    if ((picture & 16384u) != 0u) {  // the glow around the glass: a wider one, gone at its edge
+        float f = facing * facing * (3. - 2. * facing);
+        light = vec3(1., .20, .012) * f * (.42 + .38 * wave) * breath;
+        some = max(.001, .4 * f);
+    } else if ((picture & 8192u) != 0u) {
+        // Ours: there it is grey glass. Here it is fire behind the facets: two layers of them, one against the other, and a wave that runs through
+        float l = level_of(uv);
+        vec2 bend = look(n + 1, level_of(uv * vec2(2., 1.)), uv * vec2(2., 1.) - vec2(0., fract(.05 * clock))).xy;
+        float x = look(n, l, uv + bend - vec2(0., fract(.1 * clock))).r, y = look(n, min(l + .6, 10.), uv * 1.6 - bend + vec2(fract(.05 * clock), fract(.15 * clock))).r;
+        float heat = clamp(2.1 * x * x * (.35 + y) * (.65 + .6 * wave), 0., 1.) * breath;
+        light = mix(vec3(.24, .016, .001), vec3(1.25, .27, .016), smoothstep(.06, .5, heat));
+        light += vec3(3.6, 1.7, .34) * pow(smoothstep(.36, .95, heat), 2.) + vec3(.9, .2, .012) * edge;
+        cover = .92;
+        some = cover;
     } else {
         vec3 tint = mix(vec3(.5691, .5578, .5908), vec3(.0764, .4581, .6027), edge), c = look(n, level_of(uv)).rgb;
         c *= c;
         light = c * (c + tint - 2. * c * tint) + c * tint;
-        cover = min(1., 1.6 * max(light.r, max(light.g, light.b)));  // or gold and silver in a strong light would make it white
+        float m = max(light.r, max(light.g, light.b));
+        cover = min(1., 1.6 * m);  // or gold and silver in a strong light would make it white
+        some = max(sqrt(min(m, 1.)), .001);
     }
     material = o_normal = distance_ = vec4(0.);
     if (rows[first + 7].w > 0.) {  // the character screen: every colour there is .1, and the light has the rest
@@ -168,7 +176,7 @@ void over() {
         return;
     }
     // Elsewhere the game multiplies the light with the colour, so that both have to give some
-    float most = max(light.r, max(light.g, light.b)), some = max(sqrt(min(most, 1.)), max(cover, .001));
+    float most = max(light.r, max(light.g, light.b));
     around = vec4(vec3(BRIGHT * most / some), some);
     colour = vec4(light / max(most, .0001) * some * .75, some);
 }
@@ -192,7 +200,7 @@ void main() {
     distance_ = vec4(away);
     if (rows[first + 7].w > 0.) {
         bool feather = (picture & 255u) == 9u, coat = (picture & 255u) == 10u || (picture & 255u) == 1u;  // the coat and the legs; its tails are cut out as well
-        vec3 shown = studio(c.rgb, N * AROUND, V * AROUND, feather, coat, edge);
+        vec3 shown = studio(c.rgb, N * AROUND, V * AROUND, feather, coat, (picture & 255u) == 0u, (picture & 255u) == 4u, edge);
         if (lamp_eye.w > 0.) shown += from_crystal(N, V);
         shown *= 3.;
         if ((picture & 1024u) != 0u) { vec3 e = look(n + 2, level).rgb; shown += 1.1 * e * e; }
