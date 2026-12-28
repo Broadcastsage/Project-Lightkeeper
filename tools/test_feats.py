@@ -848,4 +848,50 @@ s.traits.wall(5.0)
 check('1613: near his barrier', s.feats.through(), 1 - n(1613, 'ratio'))
 s.position = (11.0, 0.0, 0.0)
 check('1613: away from it', s.feats.through(), 1)
+s = wear(1602)
+s.combat.life['shield'] = 0.0
+check('1602: without a shield', s.feats.always(), 0)
+s.combat.life['shield'] = 0.5 * s.combat.full['hp']
+check('1602: more with one', s.feats.always(), 0.5 * n(1602, 'ratio_1'))
+s.combat.life['shield'] = 9 * s.combat.full['hp']
+check('1602: but not without end', s.feats.always(), n(1602, 'ratio_2'))
+for skill in 1555, 1558:
+    s, less = wear(skill), 1 - n(skill, 'ratio')
+    check(f'{skill}: the first hit', s.feats.braced(1, 5.0), 1)
+    check(f'{skill}: one without an element', s.feats.braced(0, 5.0), 1)
+    check(f'{skill}: the next one of an element', s.feats.braced(2, 5.0), less)
+    check(f'{skill}: only one', s.feats.braced(2, 5.0), 1)
+    clock[0] += n(skill, 'duration')
+    check(f'{skill}: not again so soon', s.feats.braced(2, 5.0), 1)
+    clock[0] += n(skill, 'cd')
+    s.feats.braced(1, 5.0)
+    clock[0] += n(skill, 'duration') + 0.1
+    check(f'{skill}: too late', s.feats.braced(1, 5.0), 1)
+s = wear(1555)
+s.feats.braced(0, 5.0)
+check('1555: a hit without an element does not begin it', s.feats.braced(1, 5.0), 1)
+s = wear(1558)
+s.feats.braced(0, 5.0)
+check('1558: from far away it does not count', s.feats.braced(1, 20.0), 1)
+check('1558: from near it does', s.feats.braced(1, 5.0), 1 - n(1558, 'ratio'))
+roles = {role: next(k for k in combat.table('WeaponData') if feats.weaponry.role({'weaponID': k}) == role) for role in (1, 2)}
+s = wear(1683)
+s.combat.life['hp'] = low = 0.1 * s.combat.full['hp']
+e = arm(s)
+s.feats.killed(e, roles[2])
+check('1683: one kill', s.combat.life['hp'], low)
+s.feats.killed(e, roles[2])
+check('1683: two with one shot', s.combat.life['hp'], low + n(1683, 'ratio') * s.combat.full['hp'])
+s.feats.killed(e, roles[2])
+check('1683: a third one heals no more', s.combat.life['hp'], low + n(1683, 'ratio') * s.combat.full['hp'])
+clock[0] += 1
+s.combat.life['hp'] = low
+s.feats.killed(e, roles[2])
+clock[0] += 1
+s.feats.killed(e, roles[2])
+check('1683: one after the other', s.combat.life['hp'], low)
+clock[0] += 1
+s.feats.killed(e, roles[1])
+s.feats.killed(e, roles[1])
+check('1683: another kind of weapon', s.combat.life['hp'], low)
 done()

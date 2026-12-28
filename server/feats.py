@@ -14,6 +14,7 @@ import abilities
 import artifacts
 import cn_tarik
 import combat
+import shields
 import weaponry
 
 NEVER = -math.inf
@@ -43,6 +44,7 @@ CAST = {1540: (ABILITIES, None), 1563: (SIGNATURE, None), 1575: (ABILITIES, 10.0
 CAST_ALL, CAST_GUNS = (1575, 1584), (1540, 1563, 1672)  # stronger is everything, or only his weapons
 KILLS = {1548: AIRBORNE, 1620: MOVING}  # a kill in that state heals
 ELEMENTS = {1582: 1, 1578: 2, 1580: 3}  # one with this element (Arc, Solar, Void) heals, too
+AT_ONCE = 0.1  # OURS: seconds between two kills of one shot (1683)
 CLOSE, AGAIN = 15.0, 15.0  # metres, and seconds until 1663 heals again; both from the texts
 CHAIN, WARDED = 6.0, 3.0  # seconds, from the texts of 1576 and 1634
 STACKS, ARMORED, FADES = 3, 20, 1.0  # from the texts: of 1572; of 1604, and how many seconds until one is lost
@@ -82,6 +84,7 @@ class Feats:
         self.wards, self.warded = 0, NEVER  # stacks of 2264, and when it has given the last one
         self.raging, self.rages = NEVER, NEVER  # until when 1631 costs him health, and when it does so next
         self.covered = False  # whether an Overshield was there when he was hit last
+        self.last = NEVER, False  # when a spread weapon of his has killed last, and whether 1683 has healed for that shot
         self.precise = None  # the enemy that his weapon has hit last, if it was a precision hit
         self.session.overshield.clear()
 
@@ -229,6 +232,9 @@ class Feats:
         if over := self.session.overshield.now:  # 1552: how it grows is ours, with the share that the Overshield is
             more += self.number(1547, "ratio_2")
             more += min(self.number(1552, "ratio_2"), self.number(1552, "ratio_1") * over / max(1.0, sum(self.session.combat.full.values())))
+        if 1602 in self.levels:  # the note of its number: the share of the shield that becomes damage. OURS: measured by his health
+            fight = self.session.combat
+            more += min(self.number(1602, "ratio_2"), self.number(1602, "ratio_1") * fight.life.get("shield", 0.0) / max(1.0, fight.full.get("hp", 1.0)))
         more += self.timed((1569,)) + (self.number(1570, "ratio") if self.healing or self.session.traits.array or self.session.traits.song else 0.0)
         more += self.many(1610) * self.number(1610, "ratio") + self.timed((1605,))
         if self.session.traits.holds("barrier"):
@@ -319,6 +325,18 @@ class Feats:
             less += self.number(1520, "ratio_1")
         return max(LEAST, 1 - less)
 
+    def braced(self, element, away):
+        """The same for the next hit of an element, after one that has begun it (1555: one of an element, 1558: any from near)."""
+        now, less = time.monotonic(), 0.0
+        for skill, begins, counts in (1555, element, element), (1558, away <= CLOSE, element and away <= CLOSE):
+            if skill not in self.levels:
+                continue
+            if counts and self.until.get(skill, NEVER) > now:
+                less, self.until[skill] = less + self.number(skill, "ratio"), NEVER
+            elif begins and self.ready(skill, now):
+                self.until[skill] = now + self.number(skill, "duration")
+        return max(LEAST, 1 - less)
+
     # ---- what happens ----
     def heal(self, share):
         self.session.combat.heal(share * self.session.combat.full["hp"])
@@ -396,6 +414,12 @@ class Feats:
         for skill, when in KILLS.items():
             if skill in self.levels and self.state == when:
                 self.heal(self.number(skill, "ratio"))
+        if 1683 in self.levels and isinstance(how, str) and weaponry.role({"weaponID": how}) == shields.ROLE[shields.SPREAD]:
+            now, (before, healed) = time.monotonic(), self.last
+            together = now - before < AT_ONCE
+            if together and not healed:
+                self.heal(self.number(1683, "ratio"))
+            self.last = now, together
         ability = isinstance(how, int) and self.session.abilities.place(how) in ABILITIES
         source = combat.table("RoleData").get(self.session.characters.role, {}) if ability else combat.table("WeaponData").get(how, {})
         for skill, element in ELEMENTS.items():

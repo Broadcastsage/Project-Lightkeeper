@@ -167,6 +167,16 @@ def bullet_damage(frame):
     return table("BulletData").get(str(frame.get("bulletID")), {}).get("maxHitDamage", 0.0)
 
 
+@functools.lru_cache(maxsize=None)
+def element(skill):
+    """The element of what a skill of an enemy does (1 Arc, 2 Solar, 3 Void), by its first bullet; 0 if it has none, or if that is not known."""
+    if not isinstance(skill, str):  # a blast, or nothing that has a name
+        return 0
+    known = (table("BulletData").get(str(frame["bulletID"]), {}) for frame in frames(table("SunshineData/MonsterSkillData/" + skill).get("skillList"))
+             if frame.get("bulletID"))
+    return next((bullet.get("elementType") or 0 for bullet in known), 0)
+
+
 class Gun:
     """How an enemy shoots."""
     def __init__(self, prefab, scene, level, skill, frame, seconds):
@@ -589,6 +599,7 @@ class Combat:
                       * self.session.leviathan.harder * self.session.mutated.rage(enemy))
         self.hurt, damage = now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * self.session.research.guard * harder
         if enemy:
+            damage *= self.session.feats.braced(element(skill), math.dist(self.session.position, enemy.pos))
             damage *= self.session.feats.cushion(damage * HEALTH_RATE / max(1.0, self.full["hp"]))
         self.session.feats.covered = self.session.overshield.now > 0
         damage = self.session.overshield.catch(damage * SHIELD_RATE) / SHIELD_RATE
