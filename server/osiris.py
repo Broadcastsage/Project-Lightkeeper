@@ -22,6 +22,8 @@ CARD, ITEM = 10300, 13010300  # far from the numbers of the game
 SELF, CRYSTAL, CONDENSATE = 4300113, 4310113, 4320113  # what the draws give for him: himself, his Light Crystal, and what Ascend takes
 SAGIRA, SHELL = 6110113, "g1113"  # his Ghost: what he wears for it, and how it looks
 NAME = "Osiris"  # not one of the client's texts: it shows a text that it does not know as it is
+LINEAR = "aw05c01"  # the common linear fusion rifle, which Attal begins with as well
+KEPT = "level", "exp", "enhanceLevel", "gotTime", "isFocus", "isNew"  # what the rifle keeps that he begins with (rearm)
 RELIC = "Phoenix Bracers"  # OURS: his relic is what glows on his arms, the sword of his Super comes from it
 
 # What the spells of his Super cost an enemy. A GUESS: the game has no numbers for him, so these are those of like attacks of others, which also
@@ -103,7 +105,9 @@ ROWS = {
         "roleId": ROLE, "reliquary": 113, "name": NAME, "sortName": NAME,
         "fightMontage": None,  # how Tan-2 comes in on the character screen: her beams and her camera, with a stage that is dark at times
         "avatarFrameNum": None, "avatarFrameNumEx": None,  # her moving portrait, which the sixth talent brings
-        "roleItem": SELF, "constellationItem": CRYSTAL, "ghostID": SAGIRA})],
+        "roleItem": SELF, "constellationItem": CRYSTAL, "ghostID": SAGIRA,
+        # Tan-2's scout rifle stays, but in the place of her sniper rifle he has a linear fusion rifle (GunTypeData 5): ours
+        "Slot2Weapon": LINEAR, "Slot2Weapon2": LINEAR, "heavySlotGunType": [5]})],
     # Sagira. The game has her as somebody to talk to (n368, "the Ghost of Osiris"), but not as the Ghost of a character: so she is that of Ikora
     # (the same eye and the same lights) with her own shell
     "BaseModel": [("g1028", SHELL, {"charID": SHELL, "name": "Sagira",
@@ -168,6 +172,30 @@ def for_client(table):
     """rows(), and the draws where he can be chosen. table: gate.game_table"""
     return {**rows(), "GachaPoolData": [(int(pool), int(pool), {"optionalRoleList": data["optionalRoleList"]})
                                         for pool, data in table("GachaPoolData").items() if ROLE in data.get("optionalRoleList", ())]}
+
+
+def rearm(avatar, gear):
+    """For a save from the time when he had Tan-2's sniper rifle (Rewards.props). The rifle he began with is saved once something about it has
+    changed: it becomes the weapon that he begins with now, as good as it was, without its mods. Another one goes back into the bag.
+    gear: the weapons that every character begins with (gate.loadout)."""
+    import gate  # which imports this module
+    if not on():
+        return
+    saved, roles, guns = avatar.get("weapons", {}), gate.game_table("RoleData"), gate.game_table("WeaponData")
+    his = {uid: weapon for uid, weapon in gear.items() if uid[:-2].endswith(ROLE)}  # its last two letters are w1 or w2
+    for uid, weapon in his.items():
+        if uid in saved and saved[uid]["weaponID"] != weapon["weaponID"]:
+            saved[uid] = {**weapon, **{name: saved[uid][name] for name in KEPT if name in saved[uid]}}
+            for mod in avatar.get("mods", {}).values():
+                mod["usingWeapon"] = [gun for gun in mod.get("usingWeapon", ()) if gun != uid]
+    for role, equips in avatar.get("equips", {}).items():
+        for slot, uid in [*equips.items()]:
+            weapon = saved.get(uid) or gear.get(uid)
+            if weapon and (role == ROLE or uid in his) and role in roles and guns.get(weapon["weaponID"], {}).get("gunType") not in (
+                    *roles[role].get("primarySlotGunType", ()), *roles[role].get("heavySlotGunType", ())):
+                del equips[slot]  # so it is again the one that this character began with, also if that has been dismantled
+                avatar["gone"] = [thing for thing in avatar.get("gone", [])
+                                  if not (thing in gear and thing[:-2].endswith(role) and gate.weapon_slot(gear[thing]["weaponID"]) == slot)]
 
 
 def on():
