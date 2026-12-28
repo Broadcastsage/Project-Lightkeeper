@@ -187,7 +187,7 @@ class Fight(Step):
         for key, thing in things(spawn).items():
             known = level(spawn["name"]).get(key, {})
             named = [known["PrefabID"]] if known.get("Type") == "Monster" and known.get("PrefabID") else None
-            prefabs = named or seen.crew(key) or fights.crew(race, fights.name(known)) or self.soldiers(race, key, thing)
+            prefabs = named or fights.caged(level(spawn["name"]), known) or seen.crew(key) or fights.crew(race, fights.name(known)) or self.soldiers(race, key, thing)
             self.to_come.append((prefabs, thing["position"]))
         spots, self.total = list(self.to_come), sum(len(prefabs) for prefabs, _ in self.to_come)
         if spots and self.param.get("numType") != ALL:  # so many of them, however many there are
@@ -202,6 +202,8 @@ class Fight(Step):
 
     def race(self):
         """Who lives here: in a map that belongs to a destination or looks like it, or else as the step says."""
+        if self.quest in fights.RACES:
+            return fights.RACES[self.quest]
         spaces = combat.table("SpaceData")
         alias = spaces.get(str(self.session.spaceno), {}).get("alias")
         found = next((race for number, race in enemies.RACES.items() if spaces.get(str(number), {}).get("alias") == alias), self.param.get("race"))
@@ -252,6 +254,7 @@ class Waves(Fight):
         node = {"Param": self.param}
         self.lay(*fights.targets(self.quest, node))
         script, race, stages = fights.of(self.quest, node) or ("", None, ())
+        race = race or self.race()
         for stage, key, thing in fights.groups(level(script), stages):
             prefabs = seen.crew(key) or fights.prefabs(race, thing) or self.soldiers(race, key, {"entityType": thing["Type"]})
             self.to_come.append((prefabs, fights.place(thing), stage))

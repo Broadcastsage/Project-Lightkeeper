@@ -78,8 +78,8 @@ on the way waits until the player has arrived (`Quests.loading`).
 | `TaskGuideComplete` | 8 | the client reports that its lesson is over |
 | `TaskFinishNode` | | the end |
 
-**Fights that a step only waits for** (`server/fights.py`). 25 steps of 15 quests that everybody gets wait for a signal or a counter
-that a fight gives in the live game (`TaskWaitEtsSignal`, `TaskEtsVarCheck`): Finnala's siege, the fights D, E and F of Rossi's foundry,
+**Fights that a step only waits for** (`server/fights.py`). 50 steps of 34 quests wait for a signal or a counter
+that a fight gives in the live game (`TaskWaitEtsSignal`, `TaskEtsVarCheck`, `TaskEntityAttrCheck`): Finnala's siege, the fights D, E and F of Rossi's foundry,
 the three waves at the missile bases, and others. What `ets_switch` turns on is not in the client's level scripts, so nothing says which
 enemies belong to such a step. The scripts do have the groups, in folders that no step names. A step has one of these if the place, the
 order of the steps and the name agree (the counter of 20712 is called `d完成战斗`, and the folder at that place `D战斗集合`). This is put
@@ -87,7 +87,7 @@ together by us. So is that a wave comes when the one before it is dead, and that
 also wants something destroyed or carried (10201, 201003, 210304), only the fight is there.
 The name of a group often says who is in it: `军团3N 辅助1E` are three normal Legionaries and an elite Psion. The groups of
 `TaskKillMonster` use that, too. If the name has no number, the number is ours.
-19 steps also want something destroyed (`fights.TARGETS`): Xuanwei's three stabilizers, Jaren's control hubs, the runes and the spine of
+21 steps also want something destroyed (`fights.TARGETS`): Xuanwei's three stabilizers, Jaren's control hubs, the runes and the spine of
 the Ahamkara in 20810, Efrideet's three walls of Vex lenses. These are `Destructible` in the level script, at the place of the step. One hit
 is enough, with any weapon: that is ours (20902 has bombs for it, 20801 wants an ability). In 10232 some are called right and others
 wrong; that a wrong one brings all of them back is a guess.
@@ -96,6 +96,11 @@ the models that `BaseModel` names after the thing ("JarenQuest - steam valve of 
 stabilizer, the spine of the Ahamkara). The runes and lenses are effects. For 10201, 10232, 20106 and 20801 no model has a fitting name:
 there the thing can be hit, but is not to be seen.
 Folders that did not fit any step for sure were left out (patrols on the way, 10192, 20822, 20902 and others).
+**Camps** (630000 to 630015, daily commissions): their steps say that the race is Fallen, also where the text and the names say Hive or Cabal
+(`fights.RACES`). The boss of a camp is a `Monster` in the level script, with its model. Its step names a `BatchSpawn` with the same name and the
+word for "cage" behind it, so whoever has the name comes out of it (`fights.caged`): Umbrix-8, Ramagoth, Helix. In 630000 and 630002 the step
+before that also speaks of the boss; there only the others of its folder fight, because he belongs to the next step. The batteries and barriers of 630010
+to 630013 are not there yet.
 
 The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskEntityAttrCheck`, `TaskRadarMonitor`, `TaskMonitorHp` ...) wait for
 something that happens in a level script. The client has the names of these signals, but not what sets them off. They go on when the

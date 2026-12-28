@@ -27,10 +27,22 @@ same("one sniper", crew("Cabal", "F刷怪-波1狙击"), {"Psion_SniperRifle_Norm
 same("a name that says nothing", fights.crew("Cabal", "D刷怪-波2二层后"), None)
 same("a race that we do not know", fights.crew("Taken", "军团3N"), None)
 
+same("Shank has letters that look like ranks", crew("Fallen", "55重型Shank1E手枪3N"), {"HeavyShank_Turret_Elite": 1, "Dreg_Pistol_Normal": 3})
+same("so many of them", crew("Cabal", "D-战兽*6"), {"WarBeast_Default_Normal": 6})
+same("two kinds", crew("Cabal", "C-百夫长+方阵*2-1"), {"Centurion_BFG_Elite": 1, "Phalanx_SlugRifle_Normal": 2})
+same("the Hive", crew("Hive", "45a女巫2N"), {"Wizard_Default_Elite": 2})
+
+for quest, idx, boss in ((630001, 11, "Destination_Fallen_PrimeServitor_Default_MiniBoss_JHQ"), (630002, 11, "Destination_Hive_Ogre_Default_MiniBoss_JHQ"),
+                         (630005, 12, "Destination_Fallen_Captain_MoltenWelder_MiniBoss_JHQ")):
+    spawn = next(node["Param"]["entSpawn"] for node in quests.script(quest)["NodeData"].values() if node["Param"].get("idx") == idx)
+    script = steps.level(spawn["name"])
+    if script:
+        same(f"{quest}: the boss comes out of its cage", [fights.caged(script, script[key]) for key in spawn["entity"]], [[boss]])
+
 seen = 0
 for (quest, idx), (script, race, stages) in fights.FIGHTS.items():
     key, node = next((key, node) for key, node in quests.script(quest)["NodeData"].items() if (node.get("Param") or {}).get("idx") == idx)
-    same(f"{quest}, {idx}: waits", node["Type"] in ("TaskWaitEtsSignal", "TaskEtsVarCheck"), True)
+    same(f"{quest}, {idx}: waits", node["Type"] in ("TaskWaitEtsSignal", "TaskEtsVarCheck", "TaskEntityAttrCheck"), True)
     if not steps.level(script):
         continue
     seen += 1
@@ -71,7 +83,7 @@ LOOK = {(20434, 305): "s5328", (20434, 402): "s5328", (20436, 404): "s5328", (20
         (20902, 11): "s5179", (20902, 14): "s5179", (20902, 17): "s5179"}
 for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
     key, node = next((key, node) for key, node in quests.script(quest)["NodeData"].items() if (node.get("Param") or {}).get("idx") == idx)
-    same(f"{quest}, {idx}: waits for them", node["Type"] in ("TaskWaitEtsSignal", "TaskEtsVarCheck"), True)
+    same(f"{quest}, {idx}: waits for them", node["Type"] in ("TaskWaitEtsSignal", "TaskEtsVarCheck", "TaskEntityAttrCheck"), True)
     if not steps.level(script):
         continue
     session = simfight.session()
