@@ -55,3 +55,15 @@ interaction, picture callbacks, progress and reward claims. Marker appearance, c
 
 Puzzles and exploration chests still need their own credit. The offline chests in `OfflineTreasureBoxData`
 do not count. The remaining thresholds need sources besides quests. Missing level scripts omit their markers.
+
+## Separating treasure boxes from puzzle rewards
+
+Of 163 boxes with an exploration entry in the tested tables, 89 have `recordType` 2 and their `onlyKey` occurs
+as a puzzle's `boxOnlyKey`. Spawning all 163 on arrival would let the player bypass those puzzles.
+The remaining 74 have `recordType` 5. The available level scripts account for 48 of those, eight per area in
+Jiangshi and the Red Sea Rift. Their `treasureKey` selects a `SceneTreasureBox` and `bindPatternKey` points to
+a `SceneModelEffect`. Each is worth ten points. With the quests and sights, this would reach 180 in all six areas.
+
+The 48 boxes have empty `rewardList` in the destination table. In the levels, 40 have a numeric `rewardID`
+that does not directly match `RewardDetail`, and eight have none. The entry itself has a reward list, but
+when it is paid still needs confirmation. Do not infer a per-box payout from the area threshold rewards.
