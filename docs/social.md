@@ -129,7 +129,9 @@ Two clients in Haven (2026-12-27, cf218cd):
 - After one player quit, the other still saw Online briefly. Reopening Friends showed 0/1 and a last login one minute ago.
 - Both successful visits to the other player's homepage displayed the page, but the viewer reported two errors in the run.
   Both ended in `GhostPlayerMainUI._ShowRoleActorAnim_Weapon` → `LocalActorWeapon.AttachWeapon` (TypeError, NoneType is not iterable).
-  The missing value has not been identified.
+  The page takes the weapon from `mainDisplayWeapon`, or else from `h308_kinetic` (`h308`: `mainDisplayRole`), and we sent neither. Now the name card
+  has them, and the outfit, helmet, Ghost and vehicle of that character (`PlayerCard.main`): he holds his rifle, and there are no errors.
+  Not there yet: `roleDisplay` and the values of the other characters for the Showcase, and the stickers.
 
 `server/friends.py`, tested by `tools/test_friends.py` with several players over loopback. Saved in the folder `social` next to the characters, a file for each save
 (`runtime/social/gate_db.json`). The launcher does not know it: it stays when a save is renamed, copied or deleted there.
