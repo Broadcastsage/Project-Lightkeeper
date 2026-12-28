@@ -17,6 +17,7 @@ import steps
 import strikes
 import trove
 import walkers  # noqa: F401  (puts itself into steps.KINDS)
+import wounded  # noqa: F401  (its steps)
 
 FIRST = 10001  # The City of Light, the quest after the prologue
 ACCEPTED = 2  # UConst.TaskAcceptStatus
@@ -738,6 +739,11 @@ class Quests:
             "belongEtsName": script_name, "entityKey": key, "Interact_cfgs": [gate.interact_cfg(*choice) for choice in choices]}, thing["position"])
         self.made.setdefault(quest, []).append(eid)
         return eid
+
+    def helped(self):
+        """The player uses an ability: a step may wait for that."""
+        for work in list(self.work.values()):
+            work.helped()
 
     def hit(self, eid):
         """Whether the player has shot something that belongs to the step of a quest."""

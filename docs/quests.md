@@ -115,6 +115,10 @@ first mission, a few metres ahead, and wait for the player. Attal and Gwynn are 
 that Finnala runs where the way is meant for a vehicle. Seven steps that wait for a signal have somebody ahead as well, without saying who
 (`walkers.LEADS`): Kris in 20702, Estela in 20810, Zev in 210401 and the Wolf in 210404. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
 
+**The wounded of 20412** (`server/wounded.py`): three of them are in the level script. The step asks for an ability ("hold it and aim"), and waits for a
+signal that we do not know. Ours: either of the two abilities will do, whoever plays, and it helps everybody within 12 metres. One cannot see on them yet
+that they have been healed.
+
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
 would carry the player away from the story.
