@@ -78,6 +78,9 @@ on the way waits until the player has arrived (`Quests.loading`).
 | `TaskGuideComplete` | 8 | the client reports that its lesson is over |
 | `TaskFinishNode` | | the end |
 
+Three steps only wait for a signal, but their level script has such a point as well (`holds.GUARDS`): 20403:17 (protect the Ghost until the power is
+back), 20704:9 (hold the control room) and 210406:17 (Parrot cracks the gate). They are over when the player has held it, 12 seconds for each wave (ours).
+
 **Fights that a step only waits for** (`server/fights.py`). 50 steps of 34 quests wait for a signal or a counter
 that a fight gives in the live game (`TaskWaitEtsSignal`, `TaskEtsVarCheck`, `TaskEntityAttrCheck`): Finnala's siege, the fights D, E and F of Rossi's foundry,
 the three waves at the missile bases, and others. What `ets_switch` turns on is not in the client's level scripts, so nothing says which

@@ -111,6 +111,23 @@ class HoldTests(unittest.TestCase):
         self.assertAlmostEqual(self.wait(60, 0.0), holds.LONG / 2 - 1, delta=0.5)
         self.assertEqual((self.over, self.told_degree), (["node"], list(range(1, 100))))
 
+    def test_a_fight_around_a_point(self):
+        """The step only waits for a signal: the point and the waves are in holds.GUARDS."""
+        (quest, idx), (script, name, _, waves) = next(iter(holds.GUARDS.items()))
+        group = lambda name: {"Type": "BatchSpawn", "Edit": {"editName": name, "parent": "folder"}, "Property": {"position": [20.0, 0.0, 0.0]}}
+        things = {"it": point(name, 0.0), "folder": {"Type": "EmptyEntity", "Edit": {"editName": "中枢刷怪集合"}, "Property": {}},
+                  **{number: group(f"{number}手枪1N") for number in "01356"}}
+        steps.level = lambda called: things if called == script else {}
+        self.came = []
+        self.session.enemies = SimpleNamespace(groups=[], come=lambda name, prefabs, *more: self.came.append(prefabs))
+        mine = SimpleNamespace(session=self.session, made={}, work={}, finish=lambda quest, node: self.over.append(node), update=lambda quest: None)
+        node = {"Type": "TaskWaitEtsSignal", "Param": {"idx": idx}}
+        step = steps.work(quest, node)(mine, quest, "node", node)
+        step.later = lambda seconds, what: self.timers.append(what)
+        step.begin()
+        self.assertAlmostEqual(self.wait(90, 0.0), holds.Guard.wave * len(waves), delta=0.5)
+        self.assertEqual((self.over, len(self.came), step.custom()), (["node"], 5, {}))
+
     def test_nobody_attacks(self):
         self.occupy(number=1)
         self.assertAlmostEqual(self.wait(60, 0.0), contracts.HOLD, delta=0.3)

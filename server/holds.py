@@ -22,6 +22,13 @@ POINTS = {
     (630013, 11): ("Camp_CabalStrike4_Common", "占领点2", HALF, 1.0),
 }
 LONG = 30.0  # seconds to hold a point that is attacked; ours
+# Steps that only wait for a signal: a fight around such a point (level script, name of the point, who attacks and in which waves).
+# "Protect the Ghost until the power is back", "hold the control room for Kris", "wait until Parrot has cracked the gate"
+GUARDS = {
+    (20403, 17): ("TristerSubQuest01B", "中枢占领点-中心", "Fallen", ["^中枢刷怪集合/0", "^中枢刷怪集合/1", "^中枢刷怪集合/3", "^中枢刷怪集合/5", "^中枢刷怪集合/[67]"]),
+    (20704, 9): ("FinnalaQuest03", "防守占领点-主要", "Cabal", ["^防守.*波1", "^防守.*波2", "^防守.*波3", "^防守.*波4", "^防守.*波5"]),
+    (210406, 17): ("MaruQuest03", "通用PVE占领点", "Cabal", ["守点刷怪第一波", "守点刷怪第二波", "守点间奏", "守点刷怪第三波"]),
+}
 # (quest, idx of a TaskOccupy) -> (who lives there, or None: as the map says; the names of the groups that attack, wave by wave). The names say
 # that they belong to the point; when each comes is ours. The others of these steps have nobody
 ATTACKS = {
@@ -85,20 +92,23 @@ class Hold(steps.Step):
 
 class Occupy(Hold, steps.Hold):
     """TaskOccupy, as in steps.py if there is no level script. Who attacks comes as the player gets on: that is ours. Those who are left when he has it stay."""
-    race, soldiers = steps.Fight.race, steps.Fight.soldiers
+    race, soldiers, wave = steps.Fight.race, steps.Fight.soldiers, 0.0
 
     def where(self):
         target = self.param.get("target") or {}
         self.goal = (self.param.get("occupyDegree") or 100) / 100
         return target.get("name"), next(iter(target.get("entity") or []), None)
 
+    def attack(self):
+        return ATTACKS.get((self.quest, self.param.get("idx")), (None, ()))
+
     def begin(self):
-        race, stages = ATTACKS.get((self.quest, self.param.get("idx")), (None, ()))
+        race, stages = self.attack()
         script, _ = self.where()
         self.to_come = fights.groups(steps.level(script), stages) if stages else []  # [(wave, key, entity)]
         self.who, self.waves = race or self.race(), len(stages)
         if self.to_come:
-            self.seconds = LONG
+            self.seconds = max(LONG, self.wave * len(stages))
         super().begin()
 
     def come(self, share):
@@ -117,5 +127,20 @@ class Occupy(Hold, steps.Hold):
         return {"TaskOccupy_degree": self.degree}
 
 
-steps.OWN.update(dict.fromkeys(POINTS, Hold))
+class Guard(Occupy):
+    """A fight around a point: it is over when the player has held it, not when everybody is dead."""
+    wave = 12.0  # seconds for each wave; ours
+
+    def where(self):
+        script, name = GUARDS[self.quest, self.param["idx"]][:2]
+        return script, next((key for key, thing in steps.level(script).items() if thing["Type"] == POINT and fights.name(thing) == name), None)
+
+    def attack(self):
+        return GUARDS[self.quest, self.param["idx"]][2:]
+
+    def custom(self):
+        return {}
+
+
+steps.OWN.update({**dict.fromkeys(POINTS, Hold), **dict.fromkeys(GUARDS, Guard)})
 steps.KINDS["TaskOccupy"] = Occupy
