@@ -208,7 +208,7 @@ The idle is that of Character Lab: twelve seconds at 30 FPS, without a sword. Th
 
 The light on him there is the Lab's too (`studio()` in `own_body.frag`, after its `profiles/h113/render/model.frag`): a cold lamp from the right, a warm one from the left, violet from above, and a sheen of its own for black cloth and feathers. Our camera is on the other side of him, so the directions are turned by half a turn. He is written as a dark surface in a strong light, so that the lamps of Tan-2's stage add little. The strength of it all, and more colour for the coat, its gold and its tips, are ours, by eye after the Lab's video: its model has a colour on each part and ours has not. The coat's tails are cut out by their alpha like the feathers, but are not lit like them, so the shader goes by the numbers of the pictures: 1 and 10 the coat, 9 the feathers. With another `body.osm` those have to change. What is behind him is described above; in the video it is a little redder and more uneven than ours.
 
-The camera is fixed. All this is only for the overview: elsewhere he has the engine's own pose and equipment. Without the file the overview falls back to the last pose in the world, or to the bind pose. A file made by an earlier version, with Dawnblade in his right hand, still loads, but without its crystal. A file without vertices of the crystal has no light of it either, so an idle whose hands are elsewhere can leave it out (three vertices in one place will do); twelve seconds are still needed for the light of the stage and the feathers. In first person the legs are Tan-2's. The robe follows the legs.
+The camera is fixed. All this is only for the overview: elsewhere he has the engine's own pose and equipment. Without the file the overview falls back to the last pose in the world, or to the bind pose. A file made by an earlier version, with Dawnblade in his right hand, still loads, but without its crystal. A file without vertices of the crystal has no light of it either, so an idle whose hands are elsewhere can leave it out (three vertices in one place will do); the light of the stage and the feathers need twelve seconds, or a multiple of them. The crystal comes in the last twelve, at the times above. A file has at most 600 samples: 24 seconds at 25 FPS. In first person the legs are Tan-2's. The robe follows the legs.
 
 ### After an activity
 
@@ -279,6 +279,11 @@ shell of Sagira. It needs no file of the player's.
 
 The page of his looks takes the Ghost from `Role_roleData[role].dresses`. Without one there it shows that of Wolf, for every character, so the server
 now always names it (`Wardrobe.props`). In the inventory of Ghosts one's own is not listed; that is so for all characters.
+
+On the character screen a Ghost comes by from time to time, at times of its own, for about fourteen seconds. It is bound to the root of the character
+(`RoleActor.NeedAttachGhost`, `ViceWorldRole.py`) and its way is in its animation, made for Tan-2: twice it comes down where he has his hand and the crystal of
+his idle, and it was seen between the two. `osiris_ghost` in `server/hotfix.py` gives that binding (`instance.Tach.Transform`) 20 cm outwards and 25 cm up,
+for him only, so she looks at the crystal from beside it.
 
 Tried in Haven: she is above his hand in the Ghost menu and beside him on the page of his looks, and Wolf has his own there. Not tried: his death, where
 the Ghost stays behind, and scanning.
