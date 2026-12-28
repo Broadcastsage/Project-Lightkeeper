@@ -57,7 +57,7 @@ static volatile LONG g_ready, g_osiris, g_bare_there, g_bare_here, g_preview_osi
 static volatile LONG g_like_him, g_like_him_now;  // how many bodies as his the last picture of a film had
 static SRWLOCK g_preview_pose_lock = SRWLOCK_INIT;
 static float g_preview_pose[BONES][12];
-static bool g_have_preview_pose;
+static bool g_have_preview_pose, g_idle_crystal;
 static float (*g_idle)[BONES][12];
 static uint32_t g_idle_frames, g_idle_fps, g_blade_indices;
 static VkDeviceSize g_blade_index_offset;
@@ -207,10 +207,12 @@ static bool read_preview(uint32_t pictures, uint32_t *level) {
         for (int b = 0; b < BONES && ok; b++)
             for (int j = 0; j < 12; j++)
                 if (!isfinite(poses[i][b][j]) || fabsf(poses[i][b][j]) > 10) { ok = false; break; }
+    bool crystals = false;
     for (uint32_t i = 0; ok && i < h[3]; i++) {
         for (int j = 0; j < 3; j++)
             if (!isfinite(verts[i].at[j]) || !isfinite(verts[i].normal[j])) ok = false;
         const bool crystal = verts[i].picture == 2048 && verts[i].bone[0] == 27;
+        crystals |= crystal;
         verts[i].bone[0] = crystal ? 27 : 25;
         for (int j = 1; j < 4; j++) verts[i].bone[j] = verts[i].weight[j] = 0;
         verts[i].weight[0] = 255;
@@ -228,6 +230,7 @@ static bool read_preview(uint32_t pictures, uint32_t *level) {
             g_blade_indices = h[4];
             g_idle_frames = h[1];
             g_idle_fps = h[2];
+            g_idle_crystal = crystals;
             g_idle = poses;
             LOGI("own body: preview idle %u samples at %u FPS, %u triangles of what he holds", h[1], h[2], h[4] / 3);
         }
@@ -561,7 +564,7 @@ static void idle_camera(float *out) {
 static float ramp(float a, float b, float t) { t = fminf(1, fmaxf(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); }
 static void lamp(float *o, float t) {
     float *p = o + 252 * 4, there = ramp(3.19f, 4.17f, t);
-    if (there < .001f || t >= 8.42f) { memset(p, 0, 32); return; }
+    if (!g_idle_crystal || there < .001f || t >= 8.42f) { memset(p, 0, 32); return; }
     const float *held = g_idle[(uint32_t)(7.36f * g_idle_fps)][27], *hand = o + 32 + 12 * 27, let_go = ramp(7.14f, 7.58f, t);
     const float above[3] = { -.02f * there, .118f + there * (.064f + .009f * sinf(4.1f * t)), -.025f };
     for (int i = 0; i < 3; i++) {
