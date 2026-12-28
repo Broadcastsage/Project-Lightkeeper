@@ -44,6 +44,12 @@ def impression(emblem):
     return motif if str(motif) in combat.table("ImpressionData") else None
 
 
+def role_of(shown):
+    """The character in a place of the Showcase, or None."""
+    shown = shown.get("roleID") if isinstance(shown, dict) else shown
+    return shown if isinstance(shown, str) else None
+
+
 class PlayerCard:
     """That of a session's player."""
     def __init__(self, session):
@@ -206,17 +212,39 @@ class PlayerCard:
         """The character and the weapon on his page (GhostPlayerMainUIProxy.NameCardDataLoaded). When he has chosen no weapon, the client takes the
         first one of the character ("_kinetic"). Without any, the page of another player reports an error and shows no weapon."""
         session, shown = self.session, {**SHOWN, **self.state()["shown"]}
-        role, found = shown["mainRoleID"], {"mainDisplayRole": shown["mainRoleID"]}
+        found = {"mainDisplayRole": shown["mainRoleID"], **self.character(shown["mainRoleID"])}
         if weapon := session.weapons.get(shown["mainWeaponUid"]):
-            found["mainDisplayWeapon"] = weapon
+            found["mainDisplayWeapon"] = self.weapon(weapon)
+        # His Showcase (GhostAvatarArchiveUI.NameCardDataLoaded)
+        roles = [role for role in map(role_of, shown["roleDisplayList"]) if role in session.relics.levels]
+        found["roleDisplay"] = [{"roleID": role, "score": session.relics.power(role), "proficiency": self.known(role).get("proficiency", 0)}
+                                for role in roles]
+        for role in roles:
+            found.update({**self.character(role), f"{role}_score": session.relics.power(role),
+                          f"{role}_proficiency": self.known(role).get("proficiency", 0)})
+        weapons = [weapon for uid in shown["weaponDisplayList"] if isinstance(uid, str) and (weapon := session.weapons.get(uid))]
+        return {**found, **{f"weaponDisplay{number}": self.weapon(weapon) for number, weapon in enumerate(weapons[:3], 1)}}
+
+    def known(self, role):
+        """What is saved of a character (Relics.saved), but looking at it does not change the save."""
+        return self.session.avatar.get("roles", {}).get(role, {})
+
+    def weapon(self, weapon):
+        """With its Power: the client works it out only for its own weapons."""
+        return {**weapon, "score": self.session.weaponry.power(weapon)}
+
+    def character(self, role):
+        """The weapons and the outfit of one of his characters."""
+        session, known = self.session, self.known(role)
+        found = {f"{role}_showHelmet": known.get("showHelmet", True)}
         for slot in ("kinetic", "energy"):
             if weapon := session.weapons.get(session.characters.equips.get(role, {}).get(slot)):
-                found[f"{role}_{slot}"] = weapon
+                found[f"{role}_{slot}"] = self.weapon(weapon)
         dresses = {**wardrobe.plain(role), **session.wardrobe.dresses.get(role, {})}
         for slot, name in ((wardrobe.DRESS, "roleDress"), (wardrobe.RELIC, "reliquaryDress"), (wardrobe.GHOST, "ghost"),
                            (wardrobe.VEHICLE, "vehicle"), (wardrobe.HELMET, "helmet")):
             found[f"{role}_{name}"] = dresses[slot]
-        return {**found, f"{role}_showHelmet": session.avatar.get("roles", {}).get(role, {}).get("showHelmet", True)}
+        return found
 
     def stats(self):
         """How often he has done what, and how well. We only know it from all times; since our server only knows one season, it is the same."""

@@ -133,8 +133,14 @@ Two clients in Haven (2026-12-27, cf218cd):
   has them, and the outfit, helmet, Ghost and vehicle of that character (`PlayerCard.main`): he holds his rifle, and there are no errors.
 - Retested on ec048fb with Bravo viewing Fena. Overview showed the rifle. Showcase displayed 22/22 characters and 19/144 weapons
   with empty display slots. Cosmetics showed 0/323 on both the owner's and visitor's screens. Emotes showed 0/74 and populated
-  the grid when Display Unacquired was checked. No client reports or server tracebacks. A populated showcase remains unverified.
-  Not there yet: `roleDisplay` and the values of the other characters for the Showcase, and the stickers.
+  the grid when Display Unacquired was checked. No client reports or server tracebacks.
+- The Showcase, filled (2026-12-27). The owner's client sends four characters and three weapons, `''` for an empty place:
+  `PersonalInterface.SetRoleDisplay(['h312', 'h303', '', ''])` and `SetWeaponDisplay([uid, uid, ''])`. The visitor's client asks the name card for
+  `roleDisplay`, a list of `{roleID, score, proficiency}`, and `weaponDisplay1` to `weaponDisplay3`, whole weapon records
+  (`GhostAvatarArchiveUI.NameCardDataLoaded`). `score` is the Power: the client works it out only for its own things, so without it all of them show 0.
+  Seen in the game: the visitor sees both characters and both weapons with the same Power as the owner (6810 and 380). A tap on a character opens its
+  page, with its two weapons, its outfit and its Power.
+  Not there yet: on that page the level, abilities, artifacts and talents (`h312_level`, `_skills`, `_artifact`, `_talents`...), and the stickers.
 
 `server/friends.py`, tested by `tools/test_friends.py` with several players over loopback. Saved in the folder `social` next to the characters, a file for each save
 (`runtime/social/gate_db.json`). The launcher does not know it: it stays when a save is renamed, copied or deleted there.

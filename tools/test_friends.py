@@ -10,6 +10,7 @@ from simfight import done, gate, session
 from simsocial import SAF, USERS, Player, character, same
 
 import friends
+import relics
 import social
 
 
@@ -106,11 +107,13 @@ async def main():
     # the character and the weapon on his page
     who = session()
     who.avatar, who.avatar_id = gate.DB.data["avatars"]["2"], b"Bo"
-    who.weapons = {"w1": {"weaponID": "rifle"}, "w2": {"weaponID": "bow"}}
+    who.weapons = {uid: gate.weapon_record(uid, weapon, 0) for uid, weapon in (("w1", "aw01c02"), ("w2", "aw07c01"))}
+    rifle, sidearm = ({**who.weapons[uid], "score": who.weaponry.power(who.weapons[uid])} for uid in ("w1", "w2"))
     who.characters.equips = {"h308": {"kinetic": "w1", "energy": "gone"}}
+    who.relics.levels = {"h308": {place: int(place in relics.AT_FIRST) for place in relics.FIELDS}}
     asked = "mainDisplayRole,mainDisplayWeapon,h308_kinetic,h308_energy,h308_vehicle,h308_roleDress,h308_showHelmet"
     before, social.sessions["2"] = social.sessions["2"], who
-    page = {"mainDisplayRole": "h308", "h308_kinetic": {"weaponID": "rifle"}, "h308_vehicle": 6000001, "h308_roleDress": 0, "h308_showHelmet": True}
+    page = {"mainDisplayRole": "h308", "h308_kinetic": rifle, "h308_vehicle": 6000001, "h308_roleDress": 0, "h308_showHelmet": True}
     same("what his character has", social.card("2", asked), page)
     same("looking at it saves nothing", "h308" in who.avatar.get("roles", {}), False)
     who.avatar["roles"] = {"h308": {"showHelmet": False}}
@@ -118,7 +121,12 @@ async def main():
     del who.avatar["roles"]
     who.wardrobe.dresses["h308"] = {"roleDress": 77}
     who.avatar.setdefault("card", {})["shown"] = {"mainWeaponUid": "w2"}
-    same("the weapon that he shows, and his outfit", social.card("2", asked), {**page, "mainDisplayWeapon": {"weaponID": "bow"}, "h308_roleDress": 77})
+    same("the weapon that he shows, and his outfit", social.card("2", asked), {**page, "mainDisplayWeapon": sidearm, "h308_roleDress": 77})
+    who.avatar["card"]["shown"].update(roleDisplayList=["h308", "", "h999", ""], weaponDisplayList=["", "w2", "gone"])
+    same("his Showcase, without the empty places", social.card("2", "roleDisplay,weaponDisplay1,weaponDisplay2,h308_score"), {
+        "roleDisplay": [{"roleID": "h308", "score": who.relics.power("h308"), "proficiency": 0}], "weaponDisplay1": sidearm,
+        "h308_score": who.relics.power("h308")})
+    same("the Power counts", (rifle["score"] > 0, who.relics.power("h308") > 0), (True, True))
     social.sessions["2"] = before
 
     # the end of it
