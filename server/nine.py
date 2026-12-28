@@ -459,6 +459,8 @@ class Nine:
         """He flies through the portal. The window with the perks opens, if there are any after this room."""
         if self.tower is None or self.choice or self.wait or self.level > len(self.rooms):
             return
+        if not (self.done or self.halt):  # a delayed portal call must not skip the next fight
+            return
         self.rolls = 0
         self.choice = self.offers()
         if self.choice:
@@ -625,8 +627,11 @@ class Handlers:
     def cs_DungeonCrawl__EnterPortal(self, eid, portal, *rest):
         self.nine.choose()
 
-    def cs_DungeonCrawl__RollPerk(self, eid, *rest):
+    def cs_DungeonCrawl__ChosePerksRoll(self, eid, *rest):
+        # DungeonCrawlComponent.RollPerk calls the server under this name.
         self.nine.refresh()
+
+    cs_DungeonCrawl__RollPerk = cs_DungeonCrawl__ChosePerksRoll  # previous emulator name
 
     def cs_DungeonCrawl__SelectPerk(self, eid, root, *rest):
         self.nine.select(root)
