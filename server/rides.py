@@ -77,8 +77,9 @@ class Ride(steps.Step):
         self.quests.made.setdefault(self.quest, [])[:] = self.shown
 
     def look(self):
-        now = self.session.position
-        if passed(self.before, now, self.points[self.count][0]):
+        now, left = self.session.position, self.over - time.monotonic()
+        # a point is seen up to one look after he was there, but not later: the server can have been busy
+        if left >= -LOOK and passed(self.before, now, self.points[self.count][0]):
             self.count += 1
             self.show()
             if self.count == len(self.points):
@@ -86,10 +87,10 @@ class Ride(steps.Step):
                 return self.done()
             self.tell()
         self.before = now
-        if time.monotonic() >= self.over:
+        if left <= 0:
             self.session.log(f"quest {self.quest}: too slow, {self.count} of {len(self.points)} points")
             return self.quests.finish(self.quest, self.node_id, failed=True)
-        self.later(LOOK, self.look)
+        self.later(min(LOOK, left), self.look)  # the last look is at the end of the time
 
     def custom(self):
         return {"TaskEntityAttrCheck_v": getattr(self, "count", 0), "st": int(getattr(self, "start", time.time()))}

@@ -105,8 +105,22 @@ class RideTests(unittest.TestCase):
         ride = self.ride(limit=1)
         self.to(ride, 50.0)
         self.to(ride, 100.0)
-        self.to(ride, 150.0, seconds=1.0)
+        self.to(ride, 150.0, seconds=0.8)
         self.assertEqual(self.ended, [False])
+
+    def test_too_late_at_the_finish(self):
+        ride = self.ride(limit=1)
+        self.to(ride, 50.0)
+        self.to(ride, 100.0)
+        self.to(ride, 150.0, seconds=1.8)  # the time has been over for a second
+        self.assertEqual((self.ended, ride.count), ([True], 2))
+
+    def test_the_last_look_is_at_the_end(self):
+        ride, waits = self.ride(limit=1), []
+        ride.later = lambda seconds, what: waits.append(seconds)
+        self.to(ride, 10.0, seconds=0.5)
+        self.to(ride, 20.0, seconds=0.46)
+        self.assertEqual([round(wait, 3) for wait in waits], [0.1, 0.04])
 
 
 class WayTests(unittest.TestCase):
