@@ -82,7 +82,7 @@ FIGHTS = {
 # Quests whose steps name the wrong race (all the camps say Fallen)
 RACES = {630002: "Hive", 630012: "Cabal", 630014: "Cabal", 630015: "Cabal"}
 CAGE = "笼子"  # a "cage" is where somebody appears who has the same name without this
-# (quest, idx of the step) -> (level script, what has to be destroyed, what must not be)
+# (quest, idx of the step) -> (level script, what has to be destroyed, what must not be). With a "/" it is the name of the group and its own
 TARGETS = {
     (10201, 16): ("PQ-D7-01", "^格纳库装置", None),
     (10232, 30): ("PQ_C8-2", "^组件-正确", "^组件-错误"),
@@ -96,6 +96,9 @@ TARGETS = {
     (20810, 30): ("Estela_Prequest_RSR", "符文2", None),
     (20810, 34): ("Estela_Prequest_RSR", "符文3", None),
     (20810, 43): ("Estela_Prequest_RSR", "蛇脊骨", None),
+    (20814, 13): ("Estela_Quest02_RSR", "考验1.*/符文-正确", "考验1.*/符文-错误"),  # the answers to the three trials
+    (20814, 19): ("Estela_Quest02_RSR", "考验2.*/符文-正确", "考验2.*/符文-错误"),
+    (20814, 21): ("Estela_Quest02_RSR", "考验3.*/符文-正确", "考验3.*/符文-错误"),
     (20814, 33): ("Estela_Quest02_RSR", "蛇牙", None),
     (20822, 25): ("Efrideet_Quest01_RSR", "^VEX透镜1-", None),
     (20822, 22): ("Efrideet_Quest01_RSR", "^VEX透镜2-", None),
@@ -124,11 +127,20 @@ LOOKS = {
 SHOWS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData", "materialIDOnCreate", "canReportIdleEffectID", "customDestroyEffect",
          "destroyWhenBroken", "ignoredByMonster", "canBeExplode")
 
+BREAKS = "Destructible", "LegacyDestructibleCrystal"  # what can be destroyed
+CRYSTAL = {"configureRBData": True, "shapeType": 1, "shapeArgs": [0.64, 0.0, 0.0], "shapeOffset": [0.0, 0.1, 0.0], "playDestroyEffectOnBroken": True}
+
+
+def fits(script, thing, pattern):
+    """Whether this thing of a level script is meant."""
+    group = name(script.get((thing.get("Edit") or {}).get("parent"), {}))
+    return bool(pattern) and thing["Type"] in BREAKS and bool(re.search(pattern, f"{group}/{name(thing)}" if "/" in pattern else name(thing)))
+
 
 def looks(script, thing):
     """What the client has to know to show something that can be destroyed."""
     model = next((model for (where, what), model in LOOKS.items() if re.fullmatch(where, script) and re.search(what, name(thing))), NOTHING)
-    return {"charid": model, **{key: thing["Property"][key] for key in SHOWS if thing["Property"].get(key) not in (None, "")}}
+    return {"charid": model, **(CRYSTAL if thing["Type"] == BREAKS[1] else {}), **{key: thing["Property"][key] for key in SHOWS if thing["Property"].get(key) not in (None, "")}}
 
 
 def targets(quest, node):

@@ -279,10 +279,9 @@ class Waves(Fight):
             self.session.remove_entity(eid)
         self.targets, self.wrong, self.laid = {}, {}, []
         for key, thing in level(script).items():
-            if thing["Type"] == "Destructible":
-                for pattern, them in (right, self.targets), (wrong, self.wrong):
-                    if pattern and re.search(pattern, fights.name(thing)):
-                        them[self.put(script, key, thing)] = key
+            for pattern, them in (right, self.targets), (wrong, self.wrong):
+                if fights.fits(level(script), thing, pattern):
+                    them[self.put(script, key, thing)] = key
 
     def put(self, script, key, thing):
         eid = self.session.create_in_space("Destructible", {
