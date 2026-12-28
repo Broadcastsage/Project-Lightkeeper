@@ -102,6 +102,15 @@ endforeach()
 
 # FSR 3.1 is C++ (AMD's): without a C++ compiler the modes fsr3-* go over to FSR 1. Its tests without the game, on request:
 # cmake --build build/loader --target fsr3_test frame_dump_test. See docs/fsr3.md.
+# It has to be the C++ compiler of the C compiler: check_language() alone takes the first c++ on PATH (a MinGW g++, say),
+# whose objects do not link with ours.
+if(NOT DEFINED CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX})
+  cmake_path(GET CMAKE_C_COMPILER PARENT_PATH CC_DIR)
+  find_program(CC_DIR_CLANGXX NAMES clang++ PATHS "${CC_DIR}" NO_DEFAULT_PATH)
+  if(CC_DIR_CLANGXX)
+    set(CMAKE_CXX_COMPILER "${CC_DIR_CLANGXX}" CACHE FILEPATH "C++ compiler")
+  endif()
+endif()
 include(CheckLanguage)
 check_language(CXX)
 if(CMAKE_CXX_COMPILER)
