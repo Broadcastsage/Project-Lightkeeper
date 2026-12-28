@@ -340,6 +340,12 @@ a.calls.clear()
 a.cs_State__GetStateDataFromClient(a.avatar_id, b.avatar_id.decode())
 same("the states of a copy are for the one who asks", a.calls, [("State.SyncStateData", a.avatar_id.decode(), others.IDLE)])
 
+# the weapon of his abilities, which is not in his bag
+b.characters = types.SimpleNamespace(role="r101", relic=lambda: ("2r101relic", {"weaponID": "sword", "secret": 1}))
+b.set_attr(b.avatar_id, ["Equip_weaponUid", "superability"], "2r101relic")
+same("the others know the sword", b.others.public["Equip_showWeaponItems"].get("superability"), {"weaponID": "sword", "dyeColor": 0})
+same("but not one that he does not have", b.others.weapon("other"), None)
+
 # how his body moves
 heard(a)
 place = gate.pb_field(4, struct.pack("<Bf", 1 << 3 | 5, 7.0))

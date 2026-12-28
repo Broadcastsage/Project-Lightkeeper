@@ -46,6 +46,9 @@ class Others:
     def weapon(self, uid):
         """What others see of a weapon."""
         found = getattr(self.session, "weapons", {}).get(uid) or {}
+        characters = getattr(self.session, "characters", None)
+        if not found and characters and uid == f"{self.session.avatar['roleid']}{characters.role}relic":
+            found = characters.relic()[1]  # that of his abilities is not in his bag. Without it, the others see no blow with it
         return {"weaponID": found["weaponID"], "dyeColor": found.get("dyeColor", 0)} if found.get("weaponID") else None
 
     def reset(self):

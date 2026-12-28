@@ -36,6 +36,9 @@ Seen in Haven with two clients on 2026-12-27: a player cheers, and stops when he
 in Haven, in most updates and always next to a place); the server passes them on as they are.
 Commands alone do not move the body: with 44 (an emote) and 309 (`EMOTE_PLAY_SOLO_ANIM`), he stands there idle.
 
+A blow with the weapon of an ability (Wolf's sword) needs that weapon too, in the slot `superability` of `Equip_showWeaponItems`. Without it, the
+client of the others reports `create weapon error, invalid weaponType:0, weaponID:None` and shows no blow.
+
 `State.SyncStateData` begins with the player it is for, and the client drops it when that is not its own one. Until 2026-12-27 we named the player who
 is shown: he was in no state at all.
 
