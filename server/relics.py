@@ -199,7 +199,7 @@ class Relics:
         """A talent, for Light Crystals of this character: again one after the other."""
         if role not in self.levels or number not in range(len(TALENTS)) or number != self.number(role, TALENTS):
             return
-        if self.crystals(role) > 0 if role == osiris.ROLE else self.session.rewards.spend({crystal(role): talent_price(role, number)}):
+        if self.osiris_pays() if role == osiris.ROLE else self.session.rewards.spend({crystal(role): talent_price(role, number)}):
             self.set(role, {[*TALENTS][number]: 1})
             if role == osiris.ROLE:
                 self.count()
@@ -249,9 +249,23 @@ class Relics:
 
     # ---- Light Crystals ----
     def crystals(self, role):
-        if role == osiris.ROLE:  # his are not things in a bag: they come with the team level (osiris.CRYSTALS)
-            return sum(level <= self.team_level for level in osiris.CRYSTALS) - self.number(role, TALENTS) if role in self.levels else 0
-        return self.session.avatar.get("items", {}).get(str(crystal(role)), 0)
+        drawn = self.session.avatar.get("items", {}).get(str(crystal(role)), 0)
+        return drawn + self.earned() if role == osiris.ROLE and role in self.levels else drawn
+
+    def earned(self):
+        """Those that Osiris has from the team level (osiris.CRYSTALS). They are not things in a bag: what is left of them is what his talents
+        have not taken, without those talents that a crystal from the draws has paid for."""
+        used = self.number(osiris.ROLE, TALENTS) - self.session.avatar.get("osirisDrawnCrystals", 0)
+        return sum(level <= self.team_level for level in osiris.CRYSTALS) - used
+
+    def osiris_pays(self):
+        """One crystal for a talent: first those of the team level."""
+        if self.earned() > 0:
+            return True
+        if not self.session.rewards.spend({crystal(osiris.ROLE): 1}):
+            return False
+        self.session.avatar["osirisDrawnCrystals"] = self.session.avatar.get("osirisDrawnCrystals", 0) + 1
+        return True
 
     def count(self):
         """Tells the client how many crystals Osiris has now: one more team level, or one talent."""

@@ -16,7 +16,7 @@ static const struct { uint64_t hash; uint32_t w, h; const char *what; } g_game[]
     { 0x430c5e29db8f124a, 148, 148, "role_h403" },
     { 0x82a243fba1d97ae1, 148, 148, "role_h402" },
     { 0xe4ed15cb7cc3c8c1, 52, 52, "icon_creation_305" },
-    { 0x4c6f5d862d5a841e, 2048, 1996, "gacha_yx_210" },
+    { 0x72572d7a7830f3e4, 2048, 2048, "bg_et_cs_wp_share" },
     { 0xffc12cafe5315b02, 632, 1080, "cloth_yx_h303_t1_0001_xl" },
     { 0x18f42c40f327b39d, 1476, 1916, "card_l_Donovan17" },
     { 0x535432e51973aaca, 804, 956, "bg_event_reappearday_book01" },
@@ -36,9 +36,9 @@ static BOOL CALLBACK start(PINIT_ONCE o, PVOID p, PVOID *c) {
     size_t size = 4;
     for (size_t i = 0; i < PICTURES; i++) size += bytes_of(i);
     g_file = malloc(size + 1);  // one more, to see that the file ends
-    *(bool *)p = g_file && fread(g_file, 1, size + 1, f) == size && !memcmp(g_file, "OPT3", 4);
+    *(bool *)p = g_file && fread(g_file, 1, size + 1, f) == size && !memcmp(g_file, "OPT4", 4);
     fclose(f);
-    if (!*(bool *)p) LOGW("portrait: %s has not the pictures of OPT3", path);
+    if (!*(bool *)p) LOGW("portrait: %s has not the pictures of OPT4", path);
     return TRUE;
 }
 static bool ready(void) {

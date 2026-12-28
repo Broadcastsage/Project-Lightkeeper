@@ -16,6 +16,7 @@ import os
 
 ROLE, LIKE = "h113", "h104"
 CARD, ITEM = 10300, 13010300  # far from the numbers of the game
+SELF, CRYSTAL, CONDENSATE = 4300113, 4310113, 4320113  # what the draws give for him: himself, his Light Crystal, and what Ascend takes
 NAME = "Osiris"  # not one of the client's texts: it shows a text that it does not know as it is
 
 # What the spells of his Super cost an enemy. A GUESS: the game has no numbers for him, so these are those of like attacks of others, which also
@@ -64,7 +65,7 @@ TEXTS = {
 TALENTS = {113001: "Tireless Wings", 113002: "Many Paths", 113003: "Foreseen", 113004: "Sunlit Ward", 113005: "Dawn Without End",
            113006: "Rebirth"}  # numbers that no skill of the game has. The game has no talents for him: these are OURS
 ASCEND = 113007
-# He is not in the draws, where the others get the Light Crystals for their talents from. So he has one for each of these team levels
+# He has a Light Crystal for each of these team levels, so that nobody needs luck in the draws for his talents. Those from the draws come on top
 CRYSTALS = 10, 20, 30, 40, 50, 60
 
 
@@ -97,7 +98,8 @@ ROWS = {
         "roleId": ROLE, "reliquary": 113, "name": NAME, "sortName": NAME,
         "fightMontage": None,  # how Tan-2 comes in on the character screen: her beams and her camera, with a stage that is dark at times
         "avatarFrameNum": None, "avatarFrameNumEx": None,  # her moving portrait, which the sixth talent brings
-        "roleItem": None, "constellationItem": None})],  # these items are Tan-2's; the client also looks for the role of an item
+        "roleItem": SELF, "constellationItem": CRYSTAL})],
+    "RoleFragmentData": [(4320006, CONDENSATE, {"fragmentId": CONDENSATE, "roleId": ROLE})],
     "ReliquaryData": [(104, 113, {
         "reliquaryID": 113, "weaponID": "relic113", "modelIDList": ["relic113"], "skillPairDict": [],
         "activeSkill_1": ["1841", "1842", "1845"], "activeSkill_2": ["1848", "1849", "1851"], "activeSkill_3": ["120001"],
@@ -114,13 +116,20 @@ ROWS = {
         "initHP": 6, "score": 3, "inDeckColor": "4a2a16", "unlockSeason": 0, "effectList": ["Attack", "Heal"],
         "effectArgsList": [{"calValue": "@damage", "target": "choseOne"}, {"calValue": "@heal", "target": "sameLine"}, {}],
         "effectStateList": [100, 100, -1], "effectTimesList": [-1, -1, -1], "valParams": {"damage": 3, "heal": 1}})],
-    "ItemData": [(13010002, ITEM, {
+    "ItemData": [
+        (4300006, SELF, {"itemID": SELF, "clsParam": {"roleID": ROLE}, "name": NAME, "desc": "The greatest Warlock of his age.", "accessData2": [],
+                         "bitSetIndex": 0}),
+        (4310006, CRYSTAL, {"itemID": CRYSTAL, "clsParam": {"roleID": ROLE}, "name": "Light Crystal: Osiris",
+                            "desc": "Opens a talent of Osiris.", "accessData2": [], "bitSetIndex": 0}),
+        (4320006, CONDENSATE, {"itemID": CONDENSATE, "name": "Condensate: Osiris", "desc": "For Ascend of Osiris.", "accessData2": [],
+                               "icon": "item_fragment_weizhi", "bitSetIndex": 0}),
+        (13010002, ITEM, {
         "itemID": ITEM, "clsParam": {"cardID": CARD}, "name": NAME, "desc": "A card for Shadowshaper Duels.", "accessData2": [], "bitSetIndex": 0})]}
 
 
 # Pictures that nothing in the game shows any more. The loader puts his portrait into them if the player has one (loader/src/portrait.c)
 PORTRAIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "osiris", "portrait.dat")
-PICTURES = {"newRoleIcon": "role_head_centurion", "newRoleIconN": "role_h403", "roleIcon": "role_h402", "gachaImage": "gacha_yx_210",
+PICTURES = {"newRoleIcon": "role_head_centurion", "newRoleIconN": "role_h403", "roleIcon": "role_h402", "gachaImage": "bg_et_cs_wp_share",
             "roleBodyImg": "cloth_yx_h303_t1_0001_xl", "roleCardPortrait": "card_l_Donovan17", "rolePortrait": "bg_event_reappearday_book01",
             "img_card": "bg_clan_create_flag", "driftbottleIcon": "bg_event_roletopic_yx_h312", "energySquadIconNew": "bg_event_roletopic_yx_h312"}
 CARD_PICTURE = "card_Ata"
@@ -135,6 +144,17 @@ def rows():
     return {**ROWS, **{name: [(like, key, {**row, **more}) for like, key, row in ROWS[name]] for name, more in shown.items()}}
 
 
+def draw_picture():
+    """What stands for him where a player chooses the character of a draw. Without his own pictures, what Tan-2 has there."""
+    return PICTURES["roleIcon"] if os.path.isfile(PORTRAIT) else None
+
+
+def for_client(table):
+    """rows(), and the draws where he can be chosen. table: gate.game_table"""
+    return {**rows(), "GachaPoolData": [(int(pool), int(pool), {"optionalRoleList": data["optionalRoleList"]})
+                                        for pool, data in table("GachaPoolData").items() if ROLE in data.get("optionalRoleList", ())]}
+
+
 def on():
     return os.environ.get("DRGATE_OSIRIS") == "1"
 
@@ -144,4 +164,8 @@ def add(name, table):
     for like, key, row in rows().get(name, ()) if on() else ():
         if str(like) in table:
             table[str(key)] = {**table[str(like)], **row}
+    if name == "GachaPoolData" and on():
+        for pool, data in table.items():
+            if data.get("isOptional") and ROLE not in data.get("optionalRoleList", [ROLE]):  # where the player says who it is
+                table[pool] = {**data, "optionalRoleList": [*data["optionalRoleList"], ROLE]}
     return table

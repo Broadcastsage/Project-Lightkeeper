@@ -234,11 +234,108 @@ def osiris_small_picture(table):
     return replace(table, "CharacterUtil", None, "GetNewRoleTextureXS", small, package="NewGUI.GUIView.CharacterUI")
 
 
+def osiris_draw_pictures(table):
+    """Who can be chosen for a draw: the client makes the names of the pictures from the character, and there are none for him.
+
+    GachaUtil.GetOptionalRoleAvatar and GetOptionalRoleTabImg:
+        def picture(role, old):
+            return PICTURE if role == ROLE else old(role)   # without a picture of his own: old(LIKE)"""
+    own = osiris.draw_picture()
+    his = [("LOAD_CONST", own)] if own else [("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_CONST", osiris.LIKE), ("PRECALL", 1), ("CALL", 1)]
+    picture = function(
+        table, "picture", ("role", "old"), ("RESUME", 0), ("LOAD_FAST", "role"), ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="),
+        ("POP_JUMP_FORWARD_IF_FALSE", "other"), *his, ("RETURN_VALUE", 0),
+        "other", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "role"), ("PRECALL", 1), ("CALL", 1), ("RETURN_VALUE", 0))
+    return [replace(table, "GachaUtil", None, name, picture) for name in ("GetOptionalRoleAvatar", "GetOptionalRoleTabImg")]
+
+
+# Whose banner has a single picture of the character, that picture and the one behind it, which is purple; and one of the Sun for Osiris
+BANNER, BANNER_PICTURE, BANNER_BACK, SUN = "h301", "shop_role01_yx_h301_a", "bg_gacha_qualify_301", "bg_gacha_qualify_303"
+SLOT = "h210"  # whose place among what came out of a draw he shares
+
+
+def osiris_draws(table, picture):
+    """The banner and the card of a draw for him. picture: his gachaImage.
+
+    The items that stand for a character are in a list that the client makes when it starts:
+        CharacterUtil.CONSTELLATION_ITEM_ID_TO_ROLE_ID.update({SELF: ROLE, CRYSTAL: ROLE})
+
+    Each character has a layout for his banner, and he has none. So he takes the one of BANNER, with his own picture. The client keeps the
+    layout for the next time, so BANNER gets the old picture back.
+    GachaOptionalBannerUI.GetBgFileSuffix, the end of the name of the layout:
+        def suffix(self, old):
+            return BANNER[1:] if self.selectedRoleID == ROLE else old(self)
+    GachaOptionalBannerUI.OnBgNodeCreated, each time that it is shown:
+        def shown(self, node, old):
+            old(self, node)
+            if self.selectedRoleID in PICTURES:
+                LOAD_UI_TEXTURE(node["*ImgRole"], PICTURES[self.selectedRoleID])
+                LOAD_UI_TEXTURE(node["*ImgBg"], BACKS[self.selectedRoleID])
+
+    GachaRewardBaseUI._TryPlayMontage, how a character comes in before his card. There is nothing for him, and the client would wait 15 s:
+        def montage(self, old):
+            return self.StopRewardMontage() if self.rewardData.roleID == ROLE else old(self)
+
+    A mythic character has a place of his own, with his picture, beside the other cards (_SetSSRInfo) and at the end (GachaSSRItemUI.SetData).
+    Osiris takes that of SLOT. The place may be kept for the next draw, so SLOT gets its own picture back.
+        def place(self, old):
+            old(self)
+            if self.rewardData.ssrData and self.rewardData.ssrData.roleID in PLACES:  # SetData: self.roleID
+                self[CLIPPING].setVisible(True)
+                # LOAD_UI_TEXTURE cannot do a Sprite. The pictures have this size; under his there is an empty strip
+                self[CLIPPING + ".SpriteCharacter"].updateWithFile(PLACES[self.rewardData.ssrData.roleID], cc.Rect(0, 0, 2048, 1996))"""
+    old = [("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("PRECALL", 1), ("CALL", 1), ("RETURN_VALUE", 0)]
+    chosen = [("LOAD_FAST", "self"), ("LOAD_ATTR", "selectedRoleID")]
+    known = function(
+        table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", ("CharacterUtil",)), ("IMPORT_NAME", "NewGUI.GUIView.CharacterUI"),
+        ("IMPORT_FROM", "CharacterUtil"), ("LOAD_ATTR", "CONSTELLATION_ITEM_ID_TO_ROLE_ID"),
+        *call("update", ("LOAD_CONST", {osiris.SELF: osiris.ROLE, osiris.CRYSTAL: osiris.ROLE})), ("POP_TOP", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+    suffix = function(
+        table, "suffix", ("self", "old"), ("RESUME", 0), *chosen, ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="),
+        ("POP_JUMP_FORWARD_IF_FALSE", "other"), ("LOAD_CONST", BANNER[1:]), ("RETURN_VALUE", 0), "other", *old)
+    pictures, backs = {osiris.ROLE: picture, BANNER: BANNER_PICTURE}, {osiris.ROLE: SUN, BANNER: BANNER_BACK}
+    builtins = [("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "builtins")]
+
+    def load(widget, path, names, role):
+        return [*builtins, *call("LOAD_UI_TEXTURE", ("LOAD_FAST", widget), ("LOAD_CONST", path), ("BINARY_SUBSCR", 0),
+                                 ("LOAD_CONST", names), *role, ("BINARY_SUBSCR", 0), count=2), ("POP_TOP", 0)]
+
+    def place(arguments, path, role, *first):
+        """first: what has to be true before one can ask for the character."""
+        path, places = path + "NodeRole.PanelSsr.ClippingCharacter" + SLOT, {osiris.ROLE: picture + ".png", SLOT: f"gacha_yx_{SLOT}.png"}
+        return function(
+            table, "place", (*arguments, "old"), ("RESUME", 0), ("PUSH_NULL", 0), ("LOAD_FAST", "old"), *[("LOAD_FAST", name) for name in arguments],
+            ("PRECALL", len(arguments)), ("CALL", len(arguments)), ("POP_TOP", 0), *first, *role, ("LOAD_CONST", tuple(places)), ("CONTAINS_OP", 0),
+            ("POP_JUMP_FORWARD_IF_FALSE", "end"), ("LOAD_FAST", "self"), ("LOAD_CONST", path), ("BINARY_SUBSCR", 0),
+            *call("setVisible", ("LOAD_CONST", True)), ("POP_TOP", 0),
+            ("LOAD_FAST", "self"), ("LOAD_CONST", path + ".SpriteCharacter"), ("BINARY_SUBSCR", 0),
+            *call("updateWithFile", ("LOAD_CONST", places), *role, ("BINARY_SUBSCR", 0), ("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "cc"),
+                  *call("Rect", *[("LOAD_CONST", number) for number in (0, 0, 2048, 1996)]), count=2), ("POP_TOP", 0),
+            "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+    mythic = [("LOAD_FAST", "self"), ("LOAD_ATTR", "rewardData"), ("LOAD_ATTR", "ssrData")]
+    shown = function(
+        table, "shown", ("self", "node", "old"), ("RESUME", 0), ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "node"),
+        ("PRECALL", 2), ("CALL", 2), ("POP_TOP", 0), *chosen, ("LOAD_CONST", tuple(pictures)), ("CONTAINS_OP", 0),
+        ("POP_JUMP_FORWARD_IF_FALSE", "end"), *load("node", "*ImgRole", pictures, chosen), *load("node", "*ImgBg", backs, chosen),
+        "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+    montage = function(
+        table, "montage", ("self", "old"), ("RESUME", 0), ("LOAD_FAST", "self"), ("LOAD_ATTR", "rewardData"), ("LOAD_ATTR", "roleID"),
+        ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "other"),
+        ("LOAD_FAST", "self"), *call("StopRewardMontage"), ("RETURN_VALUE", 0), "other", *old)
+    return [known, replace(table, "GachaOptionalBannerUI", "GachaOptionalBannerUI", "GetBgFileSuffix", suffix),
+            replace(table, "GachaOptionalBannerUI", "GachaOptionalBannerUI", "OnBgNodeCreated", shown),
+            replace(table, "GachaPopMainUI", "GachaRewardBaseUI", "_TryPlayMontage", montage),
+            replace(table, "GachaPopMainUI", "GachaRewardBaseUI", "_SetSSRInfo", place(
+                ("self",), "NodeSsr.", [*mythic, ("LOAD_ATTR", "roleID")], *mythic, ("POP_JUMP_FORWARD_IF_FALSE", "end"))),
+            replace(table, "GachaRewardUI", "GachaSSRItemUI", "SetData", place(("self", "data"), "", [("LOAD_FAST", "self"), ("LOAD_ATTR", "roleID")]))]
+
+
 def rows(new):
     """More rows in the client's tables: {table: [(key of the row it is like, its own key, what is different)]}. The client's own way for it:
 
         CommonUtil.BeforeHotfixData()  # its tables cannot be changed otherwise
         table.Data[key] = {**table.Data[like], **row}
+        table.roleToFragment[row["roleId"]] = key  # only RoleFragmentData, which has its rows a second time, by character
         CAReleaseUtils.AfterHotfix(table)  # forget which rows are published, as it was found out before
         CommonUtil.AfterHotfixData()"""
     table = opnames()
@@ -256,6 +353,8 @@ def rows(new):
         ("LOAD_NAME", "CommonUtil"), *call("BeforeHotfixData"), ("POP_TOP", 0),
         ("BUILD_MAP", 0), *data(name), ("LOAD_CONST", like), ("BINARY_SUBSCR", 0), ("DICT_UPDATE", 1), ("LOAD_CONST", row), ("DICT_UPDATE", 1),
         *data(name), ("LOAD_CONST", key), ("STORE_SUBSCR", 0),
+        *([("LOAD_CONST", key), ("LOAD_NAME", name), ("LOAD_ATTR", "roleToFragment"), ("LOAD_CONST", row["roleId"]), ("STORE_SUBSCR", 0)]
+          if name == "RoleFragmentData" else []),
         ("LOAD_NAME", "CAReleaseUtils"), *call("AfterHotfix", ("LOAD_NAME", name)), ("POP_TOP", 0),
         ("LOAD_NAME", "CommonUtil"), *call("AfterHotfixData"), ("POP_TOP", 0), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
         for path, more in new.items() for *folder, name in [path.split("/")] for like, key, row in more]
@@ -263,6 +362,9 @@ def rows(new):
         bodies.extend(osiris_preview_role(table))
     if any("newRoleIcon" in row for _, _, row in new.get("RoleData", ())):
         bodies.append(osiris_small_picture(table))
+    if new.get("GachaPoolData"):
+        bodies.extend(osiris_draw_pictures(table))
+        bodies.extend(osiris_draws(table, osiris.PICTURES["gachaImage"] if osiris.draw_picture() else "gacha_yx_" + osiris.LIKE))
     return bodies
 
 

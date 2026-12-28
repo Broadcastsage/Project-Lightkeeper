@@ -16,6 +16,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import abilities  # noqa: E402
 import cards  # noqa: E402
+import draws  # noqa: E402
 import duels  # noqa: E402
 import osiris  # noqa: E402
 import osiris_fight as fight  # noqa: E402
@@ -414,7 +415,8 @@ class OsirisTests(unittest.TestCase):
         """One for each of the team levels, and each talent takes one"""
         told = []
         s = SimpleNamespace(avatar={"teamLevel": 9}, avatar_id=b"me", characters=SimpleNamespace(role="h104"), handbook=mock.Mock(),
-                            set_attr=lambda eid, path, value: told.append((path, value)), entity_call=lambda *args, **more: None)
+                            set_attr=lambda eid, path, value: told.append((path, value)), entity_call=lambda *args, **more: None,
+                            rewards=mock.Mock(spend=lambda cost: False))
         page = relics.Relics(s)
         page.measure = lambda *roles: None
         page.levels = {osiris.ROLE: dict.fromkeys(relics.FIELDS, 0)}
@@ -429,6 +431,61 @@ class OsirisTests(unittest.TestCase):
                 page.talent(osiris.ROLE, number)
             self.assertEqual((page.crystals(osiris.ROLE), page.number(osiris.ROLE, relics.TALENTS)), (0, 2))
             self.assertEqual(told[-1], (["Reliquary_specialityItemDict", osiris.ROLE], 0))
+
+    def test_crystals_from_the_draws(self):
+        """They come on top of those of the team level, which go first"""
+        s = SimpleNamespace(avatar={"teamLevel": 10, "items": {str(osiris.CRYSTAL): 2}}, avatar_id=b"me", characters=SimpleNamespace(role="h104"),
+                            handbook=mock.Mock(), set_attr=lambda *args: None, entity_call=lambda *args, **more: None)
+        page = relics.Relics(s)
+        page.measure = lambda *roles: None
+        page.levels = {osiris.ROLE: dict.fromkeys(relics.FIELDS, 0)}
+
+        def spend(cost):
+            items = s.avatar["items"]
+            if any(items.get(str(item), 0) < number for item, number in cost.items()):
+                return False
+            for item, number in cost.items():
+                items[str(item)] -= number
+            return True
+        s.rewards = SimpleNamespace(spend=spend)
+        with mock.patch.object(relics.gate, "DB", mock.Mock()):
+            left = [page.crystals(osiris.ROLE)]
+            for number in range(4):
+                page.talent(osiris.ROLE, number)
+                left.append(page.crystals(osiris.ROLE))
+            self.assertEqual((left, page.number(osiris.ROLE, relics.TALENTS)), ([3, 2, 1, 0, 0], 3))
+            s.avatar["teamLevel"] = 60  # five more, however the others were paid for
+            self.assertEqual(page.crystals(osiris.ROLE), 5)
+
+    def test_draws(self):
+        """He can be chosen where the player chooses, as long as the mod is on"""
+        open_to_all = [pool for pool in draws.pools() if draws.choices(pool)]
+        self.assertTrue(open_to_all)
+        for pool in open_to_all:
+            self.assertIn(osiris.ROLE, draws.choices(pool))
+        sent = osiris.for_client(draws.gate.game_table)["GachaPoolData"]
+        self.assertEqual({key: row["optionalRoleList"] for _, key, row in sent}, {pool: draws.choices(pool) for pool in open_to_all})
+        for pool in {*draws.pools()} - {*open_to_all}:
+            self.assertNotIn(osiris.ROLE, draws.choices(pool))
+        with mock.patch.dict(os.environ, {"DRGATE_OSIRIS": "0"}):
+            self.assertNotIn(osiris.ROLE, osiris.add("GachaPoolData", {"1": {"isOptional": True, "optionalRoleList": ["h104"]}})["1"]["optionalRoleList"])
+
+    def test_drawn(self):
+        pool = next(pool for pool in draws.pools() if draws.choices(pool))
+        s = mock.Mock(avatar={"items": {}}, avatar_id=b"me")
+        s.relics.wanted.return_value = 1
+        page = draws.Draws(s)
+        with mock.patch.object(draws.gate, "DB", mock.Mock()):
+            page.select(pool, osiris.ROLE)
+        card = next(card for card in draws.cards(pool).values() if card.get("isDynamicRole"))
+        self.assertEqual(page.item(pool, card), osiris.SELF)
+        self.assertEqual(page.item(pool, {"isDynamicFragment": True}), osiris.CONDENSATE)
+        self.assertEqual(page.again(osiris.SELF, 36), {osiris.CRYSTAL: 1, draws.FORTUNA_CRYSTAL: 36})
+        page.state["history"] = {str(pool): [f"1_{osiris.SELF}_1", "1_4300006_1"]}
+        self.assertEqual(len(page.props()["Gacha_gachaHistory"][pool]), 2)
+        known = {item: data for item, data in draws.rewards.items().items() if item != osiris.SELF}
+        with mock.patch.object(draws.rewards, "items", lambda: known):
+            self.assertEqual(page.props()["Gacha_gachaHistory"][pool], ["1_4300006_1"])  # the mod is off
 
     def test_portrait(self):
         def pictures():

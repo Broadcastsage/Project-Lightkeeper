@@ -98,9 +98,10 @@ The game has none for him, and what trait 912 was meant to do is not known. **Al
 | Talent 6, Rebirth | a hit that would kill him leaves him with 30% of his health, all his Solar energy and the healing of Seal: Phoenix; nothing hurts him for 1.5 s. Once every 120 s, also if he goes to another place in between. An abyss still kills him |
 | Ascend | for 6 s after a choice he deals 8, 10, 13, 16 or 20% more damage: the numbers of Jaren's (`303_prime_1`) |
 
-The others pay for talents with their Light Crystals, which come from draws. He is in no draw, so he has a crystal for each of the team levels 10, 20,
+The others pay for talents with their Light Crystals, which come from draws. So that nobody needs luck for his, he has a crystal for each of the team levels 10, 20,
 30, 40, 50 and 60 (`osiris.CRYSTALS`). They are not in a bag: the server counts them (`relics.crystals`) and tells the client the number in
-`Reliquary_specialityItemDict`, where the Talent Tree looks. Ascend takes the universal condensate.
+`Reliquary_specialityItemDict`, where the Talent Tree looks. Those from the draws (below) come on top, and are only taken when none of the
+others is left. Ascend takes the universal condensate, or his own from the draws.
 
 The sixth talent also brings a moving portrait (`avatarFrameNum` pictures in RoleData). Tan-2's is left out, so the client shows his usual one.
 
@@ -186,7 +187,7 @@ of eleven pictures that no table and no code of the client uses any more, and th
 | `newRoleIconN`: rankings | `role_head_n_yx_h113` | `role_h403` | 148x148 |
 | `roleIcon`, with a frame: bag, teams | `role_yx_h113` | `role_h402` | 148x148 |
 | `newRoleIcon` and `_xs`: who has a weapon | `role_head_yx_h113_xs` | `icon_creation_305` | 52x52 |
-| `gachaImage` | `gacha_yx_h113` | `gacha_yx_210` | 2048x1996 |
+| `gachaImage` | `gacha_yx_h113` | `bg_et_cs_wp_share` | 2048x2048 (2048x1996, the last lines are empty) |
 | `roleBodyImg` | `cloth_yx_h113_0001_xl` | `cloth_yx_h303_t1_0001_xl` | 632x1080 |
 | `roleCardPortrait`: duels | `score_yx_h113` | `card_l_Donovan17` | 1476x1916 |
 | `rolePortrait` | `dec_strategy_yx_h113` | `bg_event_reappearday_book01` | 804x956 (1000x1200) |
@@ -194,18 +195,54 @@ of eleven pictures that no table and no code of the client uses any more, and th
 | `driftbottleIcon`, `energySquadIconNew`: the page with comments on him | `img_story_rj_yx_h113` | `bg_event_roletopic_yx_h312` | 956x1140 (900x1080) |
 | `icon` in `DestinyCardData`: his card | `card_yx_h113` | `card_Ata` | 312x480 |
 
-In brackets, the size that the others have: no unused picture has it, so one of nearly the same shape (within 1%) takes its place. That a layout of
-the interface has one of these pictures in itself was not looked into: it would then show Osiris, while the mod is on.
+In brackets, the size that the others have: no unused picture has it, so one of nearly the same shape (within 1%) takes its place.
+Four of them turned up in the 4151 layouts of the interface, which were looked through later: `bg_clan_create_flag` (`OG_Clan_Create`),
+`bg_event_roletopic_yx_h312` (`OG_Event_RoleTopic_Bg312`), `bg_event_reappearday_book01` (`OG_Event_ReappearDayProgress`) and `card_Ata`
+(`IG_CardBattle_CardSlotL`, where a card of the duel most likely takes its place). If the game still opens these pages, they may show Osiris while
+the mod is on. This was not tried.
+
+The loader knows a picture by what is in it, not by its name, so a borrowed one must not exist twice. `gacha_yx_210`, the first choice for
+`gachaImage`, is the same as `gacha_yx_h210`, and Cassian looked like Osiris in the draws. Of the eleven now none has a twin. 728 other textures of
+the game are 2048x2048 as well: the loader reads each of them once more when it is loaded.
+
 There is no unused picture with a name that ends in `_xs`, so `hotfix.osiris_small_picture` gives another name for that one. Two places of the
 client add `_xs` by themselves (`ItemRole.SetData` and the characters recommended for an activity) and find nothing.
 
-The file is `runtime/osiris/portrait.dat`: `OPT3`, then the pictures in BC7 (mode 6, with alpha) in the order of the table. `tools/osiris_mod.py`
+The file is `runtime/osiris/portrait.dat`: `OPT4`, then the pictures in BC7 (mode 6, with alpha) in the order of the table. `tools/osiris_mod.py`
 makes it from a zip of PNG files with the names above; `test_pictures_agree` compares the lists of the tool, the loader, the server and the
 launcher. The pictures are not in this repository. The server only uses the names if the file is there (`osiris.rows`); without it he has the
 pictures of Tan-2. As with the logo, it needs a GPU without ASTC and a copy of the game with BC7 textures: elsewhere the borrowed pictures would show.
 
 Seen in the game on 2026-12-27, with no script error: the list of characters, the corner of the screen, the page with comments
 and his card. That of a duel was put in its place when one began (the log says so), without a look at it. The other big ones, `role_h403` and `role_h402` were seen by giving their names to other characters in the list for a moment, not in their own places. Not seen: the one of 52x52.
+
+## In the draws
+
+While the mod is on he can be chosen where the player says which mythic character it is to be: pool 1012 ("Sorteo a elección celestial" in Spanish), and any other pool with
+`isOptional`. `osiris.add` puts him into `optionalRoleList` for the server and `osiris.for_client` sends the changed rows to the client. The
+odds and the guarantee are those of the pool.
+
+He needs three items of his own, like those of Tan-2: himself (4300113), his Light Crystal (4310113) and his condensate (4320113), and a row in
+`RoleFragmentData`. As the player has him already, a draw of him gives a Light Crystal, as long as a talent wants one, and 36 Fortuna Crystals.
+
+The client makes much from the name of the character, and there is nothing for h113 (`hotfix.osiris_draws`):
+
+| What | The game has | He gets |
+|---|---|---|
+| the picture in the list and on the tab | a name made from the character | his `roleIcon` |
+| the banner | a layout for each, `OG_Gacha_Qualify_Bg_<n>` | that of Siorra (h301), with his picture and the desert of h303; she gets hers back |
+| the entrance before the card | a montage | none; without this the client waits 15 s |
+| the place of the mythic one among ten | `ClippingCharacter<role>` in `OG_Gacha_SsrSlot` | that of Cassian (h210), with his picture; Cassian gets his back |
+
+The picture in that place is a `cc.Sprite`. In this engine it has neither `loadTexture` (so `LOAD_UI_TEXTURE` fails) nor `setTexture`;
+`updateWithFile(name, cc.Rect(...))` works, and needs the rectangle.
+
+With the mod off he is in no list, a pool where he was chosen has no choice, and the lines about him are left out of the history that the client gets. The save
+keeps them.
+
+Seen in the game on 2026-12-27, with no script error: the list, the banner, ten draws with him as the mythic one, his card, the place among the ten,
+the details and the history; then Cassian with his own picture, and the banner of Siorra after that of Osiris. Not tried in the game, only in
+`tools/test_osiris.py`: a talent paid with a crystal from the draws, Ascend with his own condensate, and the draws without his pictures.
 
 ## His card
 

@@ -17,7 +17,7 @@ PICTURES = (
     ("role_head_n_*", (148, 148)),  # role_h403
     ("role_*", (148, 148)),  # role_h402
     ("role_head_*_xs", (52, 52)),  # icon_creation_305
-    ("gacha_*", (2048, 1996)),  # gacha_yx_210
+    ("gacha_*", (2048, 2048)),  # bg_et_cs_wp_share
     ("cloth_*_0001_xl", (632, 1080)),  # cloth_yx_h303_t1_0001_xl
     ("score_*", (1476, 1916)),  # card_l_Donovan17
     ("dec_strategy_*", (804, 956)),  # bg_event_reappearday_book01
@@ -25,6 +25,7 @@ PICTURES = (
     ("img_story_rj_*", (956, 1140)),  # bg_event_roletopic_yx_h312
     ("card_*", (312, 480)),  # card_Ata
 )
+DRAW = (2048, 1996)
 WEIGHTS = (0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64)
 
 
@@ -83,11 +84,14 @@ def encode(image):
 def portrait(path):
     """osiris/portrait.dat, from a zip with a PNG for each of PICTURES."""
     from PIL import Image
-    out = [b"OPT3"]
+    out = [b"OPT4"]
     with ZipFile(path) as pictures:
         for name, size in PICTURES:
             with pictures.open(name.replace("*", "yx_h113") + ".png") as file:
                 image = Image.open(file).convert("RGBA")
+            if name == "gacha_*":  # those of the others are 2048x1996, so the last lines stay empty
+                image, small = Image.new("RGBA", size), image if image.size == DRAW else image.resize(DRAW, Image.LANCZOS)
+                image.paste(small, (0, 0))
             out.append(encode(image if image.size == size else image.resize(size, Image.LANCZOS)))
     return b"".join(out)
 
