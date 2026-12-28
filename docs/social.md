@@ -121,7 +121,17 @@ save it with the character. Seen in the game on 2026-12-27: both pages are open.
 
 ## Friends
 
-`server/friends.py`, tested by `tools/test_friends.py` with several players over loopback; **not tried in the game yet**. Saved in the folder `social` next to the characters, a file for each save
+Two clients in Haven (2026-12-27, cf218cd):
+
+- Removing a friend cleared both lists. Blocking and then unblocking the same player cleared the blocked list and let a new friend request through.
+- Homepage Visibility set to Private (`usingRolePrivacy` 4) stopped a friend from opening the page through View. Changing it back to Visible to Everyone
+  (0) restored access. This checks the client UI only.
+- After one player quit, the other still saw Online briefly. Reopening Friends showed 0/1 and a last login one minute ago.
+- Both successful visits to the other player's homepage displayed the page, but the viewer reported two errors in the run.
+  Both ended in `GhostPlayerMainUI._ShowRoleActorAnim_Weapon` → `LocalActorWeapon.AttachWeapon` (TypeError, NoneType is not iterable).
+  The missing value has not been identified.
+
+`server/friends.py`, tested by `tools/test_friends.py` with several players over loopback. Saved in the folder `social` next to the characters, a file for each save
 (`runtime/social/gate_db.json`). The launcher does not know it: it stays when a save is renamed, copied or deleted there.
 
 What the questions and answers hold is from the scripts of the client (`SocialAndFriendClient`, `FriendComponent`, of an older version than Season 7).
@@ -195,7 +205,7 @@ them, the running client does: they are entries (name, number) of a dict, next t
 number of its `CmdOn…` + 1: `CmdOnRecvMessage` is 131, the message comes as 132.
 
 With Season 7 (2026-12-26), one client: the client asked for its friends, groups, the unread, the world and Haven, took all answers without an
-error, and stood in Haven. Not tried in the game yet: invitations and messages between two players.
+error, and stood in Haven. Friend invitations and private messages were subsequently tested in two windows on 2026-12-27.
 
 ## Rankings
 
