@@ -370,9 +370,10 @@ static void watch_logo(VkCommandBuffer cb, VkBuffer src, VkImage dst, uint32_t n
     const image *im = get(&g_logos, KEY(dst));
     for (uint32_t i = 0; im && i < n; i++) {
         const VkBufferImageCopy *r = &rg[i];
-        if (r->imageSubresource.mipLevel || r->imageOffset.x || r->imageOffset.y || r->imageExtent.width != im->w || r->imageExtent.height != im->h ||
-            (r->bufferRowLength && r->bufferRowLength != im->w)) continue;
-        add_job(command_of(cb), (job){ .src = src, .off = r->bufferOffset, .w = im->w, .h = im->h });
+        uint32_t w = mip(im->w, r->imageSubresource.mipLevel), h = mip(im->h, r->imageSubresource.mipLevel);
+        if (r->imageOffset.x || r->imageOffset.y || r->imageExtent.width != w || r->imageExtent.height != h ||
+            (r->bufferRowLength && r->bufferRowLength != w) || !watched_bytes(w, h)) continue;
+        add_job(command_of(cb), (job){ .src = src, .off = r->bufferOffset, .w = w, .h = h });
     }
     ReleaseSRWLockExclusive(&g_lock);
 }

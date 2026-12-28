@@ -367,6 +367,24 @@ pictures of Tan-2. As with the logo, it needs a GPU without ASTC and a copy of t
 Seen in the game on 2026-12-27, with no script error: the list of characters, the corner of the screen, the page with comments
 and his card. That of a duel was put in its place when one began (the log says so), without a look at it. The other big ones, `role_h403` and `role_h402` were seen by giving their names to other characters in the list for a moment, not in their own places. Not seen: the one of 52x52.
 
+### His mark on an enemy
+
+The weak point of Burn: Reflection has an effect of its own in the client, `e113a1_weakness` (`Buff2711.OnStart`), but its row in `BaseModel` leads
+to the purple star of Umeko, `310_ht_void_a2_weakness`. Her row is `e310a2_weakness`. The star is made of 19 textures that other effects have, too,
+so none of them can be changed. The mod may bring a picture instead, and then:
+
+- `server/osiris.py` (`rows`) gives only his row another effect, `Effect_raid/raid1/item/Raid1_UI_plane01`: one flat picture that faces the camera,
+  twice as wide as high, with one texture that nothing else has (`RAID1_UI01`, 512 x 512). No table, script, level, graph, montage or prefab
+  names it. (`ghost_icon01_renwu` looked free, but `Graph/scene/3003.graph`, the graph of every Ghost, has it.)
+- `loader/src/portrait.c` puts the player's picture into that texture, in each of its eight sizes.
+
+The file is `runtime/osiris/mark.dat`: `OMK1`, then the picture in BC7 from 512 x 512 down to 4 x 4. `tools/osiris_mod.py` makes it from
+`mark_yx_h113.png` in the zip with the pictures; 80% of its alpha is kept, so that one sees the enemy through it. Without the file he has the star.
+Like his pictures, it needs a GPU without ASTC and a copy of the game with BC7 textures: elsewhere the panel of the raid would show.
+
+Tried in one game, side by side: his row shows the new mark and Umeko's still the star. Hers was put on the enemy by the test server, as the
+emulator does not have that part of her second ability yet (`310_a2_07` to `_09`: the client's tables call it Void entanglement).
+
 ### The one that moves
 
 With all six talents a character's portrait moves (`dynamicIcon` in `Role_roleData`; the server sends it for everybody who has them, `relics.py`). Those

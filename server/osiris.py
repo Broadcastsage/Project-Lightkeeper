@@ -162,8 +162,22 @@ SMALL = "icon_creation_305"  # in the place of the name of the first one and "_x
 MOVING, FRAMES, IN_A_LINE, CELL, BORDER = "card_l_Pandora7", 90, 9, 164, 2
 
 
+# His mark on an enemy with the weak point. The client gives that point an effect of his own (Buff2711), but its row leads to the purple star of
+# Umeko. This one is a plain picture that nothing in the game uses, and the loader puts the player's into it (loader/src/portrait.c).
+MARK = os.path.join(os.path.dirname(PORTRAIT), "mark.dat")
+MARK_EFFECT, MARK_LOOKS, MARK_SIZE = "e113a1_weakness", ["Effect/Effect_raid/raid1/item/Raid1_UI_plane01"], 0.8
+
+
 def rows():
-    """ROWS, with his own pictures if they are there."""
+    """ROWS, with his own pictures and his mark if they are there."""
+    known = pictured()
+    if os.path.isfile(MARK):
+        known = {**known, "BaseModel": [*known.get("BaseModel", ()), (MARK_EFFECT, MARK_EFFECT, {
+            "modelFile": MARK_LOOKS, "fpsModelFile": MARK_LOOKS, "s": [MARK_SIZE] * 3})]}
+    return known
+
+
+def pictured():
     if not has_pictures():
         return ROWS
     shown = {"RoleData": {**PICTURES, "avatarFrameNum": FRAMES}, "DestinyCardData": {"icon": CARD_PICTURE}}
