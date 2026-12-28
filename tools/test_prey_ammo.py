@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
-deps = "anomaly archive artifacts combat emanare enchant gate ground legacy leviathan missions playercard trove"
+deps = "anomaly archive artifacts bulwark combat emanare enchant gate ground legacy leviathan missions playercard trove"
 with patch.dict(sys.modules, {name: Mock() for name in deps.split()}):
     import prey
     import rewards

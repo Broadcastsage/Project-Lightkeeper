@@ -109,6 +109,7 @@ class Enemy:
         self.walker = None  # the legs and the core of the one that has them (walker.py)
         self.dazed = 0.0  # until then it does nothing (shields.py)
         self.immune, self.led = False, False  # nothing hurts it; it only does what the boss's part says (strikes.py)
+        self.marches = False  # it goes on, whoever it sees (bulwark.py)
         self.hosted = False  # the player's client moves it (chase.py)
         self.home, self.away = list(pos), False  # its post, and whether a fight has led it away from there
         self.way, self.speed = [], 0.0  # the points that it is still walking to
@@ -125,7 +126,7 @@ class Enemy:
     @property
     def in_sight(self):
         """Whether it sees the player."""
-        return bool(self.sees & IN_SIGHT) and time.monotonic() > self.sure
+        return bool(self.sees & IN_SIGHT) and time.monotonic() > self.sure and not self.marches
 
     def notices(self, player):
         """Seconds until it is sure to have seen the player, as in NonPlayerPerceptionComponent.UpdateCandidateData."""

@@ -33,6 +33,8 @@ GRANTS = 3  # rounds of the endless stage for one reward; from its page
 CARDS, REFRESH = 3, 200  # what the shop shows, and what other cards cost (TowerCommonData.SHOP_REFRESH_COST)
 CHIPS = range(59, 102)  # which ones of TowerShopData; there are older ones, too. Ours
 TELL = 2.0  # seconds between two messages about the damage; ours
+POLYMER, LYING = 9200023, 40  # ItemData: gold on the ground (TDCoinDrop). So many can lie there, from the texts of the towers
+SPREAD = 2.0  # metres around the place where it falls; ours
 RUNS = 4.0  # metres a second: who is faster runs; ours
 
 
@@ -285,7 +287,8 @@ class Bulwark:
             if "fly" in (one.get("monsterAbility") or ()):
                 way = [way[0], way[-1]]
             enemy = self.session.enemies.come("bulwark", [one["prefab"]], way[0], enemies.direction(way[0], way[1]), None, {}).members[0]
-            enemy.led, self.walking[enemy] = True, Foe(enemy, one, own)
+            enemy.led = enemy.marches = True  # one without a way has reached the base (arrive), so nothing may stop it
+            self.walking[enemy] = Foe(enemy, one, own)
             self.fight.come(enemy, self.walking[enemy], STRONGER ** max(0, self.round - LATE))
             if tag:
                 self.session.shields.tower_shield(enemy.eid, one["rank"], tag)
@@ -308,6 +311,8 @@ class Bulwark:
         """An enemy is dead, by a tower or by the player."""
         if one := self.walking.pop(enemy, None):
             self.pay(one.data["goldWeight"] * GOLD)
+            if self.now < one.golden:
+                self.drop(enemy.pos, 3 * self.fight.minted)
             if more := one.data.get("shopGoldCnt"):  # a boss
                 self.tokens += more
                 self.mine(shopGoldCnt=self.tokens)
@@ -316,6 +321,26 @@ class Bulwark:
     def pay(self, gold):
         self.gold += gold
         self.mine(goldCnt=self.gold)
+
+    def drop(self, place, number):
+        """Polymer falls there."""
+        ground = self.session.rewards.ground
+        for _ in range(min(number, LYING - sum(item == POLYMER for item in ground.values()))):
+            turn, away = random.uniform(0, 2 * math.pi), random.uniform(0.0, SPREAD)
+            self.session.rewards.lay(POLYMER, (place[0] + away * math.sin(turn), place[1], place[2] + away * math.cos(turn)))
+
+    def pick(self):
+        """The player has picked up one."""
+        if self.data:
+            self.pay(table("ItemData")[str(POLYMER)]["itemArgs"]["cnt"])
+
+    def spot(self, one):
+        """A place in reach of a tower where the player can walk: on the way of the enemies, or else at the tower."""
+        spots = []
+        for _, way in self.paths.values():
+            for a, b in zip(way, way[1:]):
+                spots += [[p + (q - p) * i / 8 for p, q in zip(a, b)] for i in range(9)]
+        return random.choice([spot for spot in spots if math.dist(spot, one.place) < one.reach] or [one.place])
 
     def mine(self, **props):
         self.session.set_props(self.session.avatar_id, {"TowerDefense_" + name: value for name, value in props.items()})
