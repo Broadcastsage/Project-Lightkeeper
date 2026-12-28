@@ -248,7 +248,7 @@ stand(s)
 check('death ends it', s.feats.gun(False, False, 10), 1)
 s = session()
 s.feats.levels[1390] = 10
-e = arm(s)
+e = arm(s, 20.0)
 stand(s)
 s.reads = 0
 s.combat.hurt = -math.inf
@@ -256,10 +256,212 @@ s.combat.life = {'hp': 0.51 * s.combat.full['hp'], 'shield': 0.0}
 hp = s.combat.life['hp']
 s.combat.wound(e, 40.0, 1)
 check('wound() sets 1390 off', 1390 in s.feats.again, 1)
+# ---- those whose English texts say what sets them off ----
+
+
+def has(sk, **life):
+    s = session()
+    s.feats.levels[sk] = 5
+    arm(s)
+    stand(s)
+    s.combat.life = {**s.combat.full, **life}
+    return s
+
+
+def shot(s, slot='kinetic'):
+    s.slot = slot
+    return s.feats.gun(False, False, 10)
+
+
+def beat(s, seconds):
+    for _ in range(round(seconds * 10)):
+        clock[0] += 0.1
+        s.feats.tick(clock[0])
+
+
+def share_of(s, do):
+    before = s.combat.life['hp'] = 100.0
+    do()
+    return (s.combat.life['hp'] - before) / s.combat.full['hp']
+
+
+# after an ability
+for sk, places, last in ((1540, feats.ABILITIES, n(1540, 'duration')), (1563, feats.SIGNATURE, n(1563, 'duration')), (1575, feats.ABILITIES, 10),
+                         (1584, ('superAbility',), n(1584, 'duration'))):
+    for place in ('activeSkill_1', 'activeSkill_2', 'activeSkill_3', 'superAbility'):
+        s = has(sk)
+        s.feats.cast(place)
+        want = 1 + n(sk, 'ratio') * (place in places)
+        check(f'{sk} weapons after {place}', shot(s), want)
+        check(f'{sk} abilities after {place}', s.feats.skill(), want if sk in feats.CAST_ALL else 1)
+        clock[0] += last + 0.1
+        check(f'{sk} over after {place}', shot(s), 1)
+s = has(1563)
+air(s)
+s.feats.cast('activeSkill_1')
+stand(s)
+check('1563 cast in the air: nothing', shot(s), 1)
+s = has(1571)
+check('1571 heals', share_of(s, lambda: s.feats.cast('superAbility')), n(1571, 'ratio'))
+check('1571 not at once again', share_of(s, lambda: s.feats.cast('activeSkill_1')), 0)
+clock[0] += n(1571, 'cd') + 0.1
+check('1571 later', share_of(s, lambda: s.feats.cast('activeSkill_1')), n(1571, 'ratio'))
+for casts, stacks in ((1, 1), (3, 3), (5, 3)):
+    s = has(1572)
+    for _ in range(casts):
+        s.feats.cast('activeSkill_1')
+    check(f'1572 after {casts}', share_of(s, lambda: beat(s, 8)), stacks * int(n(1572, 'duration')) * n(1572, 'ratio'))
+# after a reload
+for slot in ('kinetic', 'energy'):
+    s = has(1541)
+    s.feats.reloaded(slot)
+    check(f'1541 {slot} reloaded, primary', shot(s), 1 + n(1541, 'ratio') * (slot == 'kinetic'))
+    check(f'1541 {slot} reloaded, power', shot(s, 'energy'), 1)
+# with and without a shield
+for sk, name in ((1526, 'ratio'), (1529, 'ratio')):
+    check(f'{sk} with a shield', has(sk).feats.guard, 1)
+    check(f'{sk} without', has(sk, shield=0.0).feats.guard, 1 - n(sk, name))
+check('1601 with a shield', shot(has(1601)), 1)
+check('1601 without', shot(has(1601, shield=0.0)), 1 + n(1601, 'ratio_1'))
+check('1608 with a shield', shot(has(1608)), 1 + n(1608, 'ratio'))
+check('1608 without', shot(has(1608, shield=0.0)), 1)
+check('1608 not for abilities', has(1608).feats.skill(), 1)
+# two weapons with the same element
+weapons = combat.table('WeaponData')
+arcs, solars = ([k for k, v in weapons.items() if v.get('elementType') == element] for element in (1, 2))
+for pair, want in (((arcs[0], arcs[1]), 1 + n(1665, 'ratio')), ((arcs[0], solars[0]), 1)):
+    s = has(1665)
+    s.ammo = {slot: ['W', one, 10, 100] for slot, one in zip(('kinetic', 'energy'), pair)}
+    check(f'1665 {pair}', shot(s), want)
+# kills
+for sk, how, doing in ((1548, air, stand), (1620, walk, stand)):
+    s = has(sk)
+    how(s)
+    e = s.enemies.find(M)
+    check(f'{sk}', share_of(s, lambda: s.feats.killed(e, gun)), n(sk, 'ratio'))
+    doing(s)
+    check(f'{sk} standing: nothing', share_of(s, lambda: s.feats.killed(e, gun)), 0)
+for sk, one, other in ((1582, arcs[0], solars[0]), (1578, solars[0], arcs[0])):
+    s = has(sk)
+    e = s.enemies.find(M)
+    check(f'{sk} another element', share_of(s, lambda: s.feats.killed(e, other)), 0)
+    check(f'{sk}', share_of(s, lambda: s.feats.killed(e, one)), n(sk, 'ratio'))
+    check(f'{sk} not at once again', share_of(s, lambda: s.feats.killed(e, one)), 0)
+# hits taken
+check('1622 near', has(1622).feats.through(15.0), 1 - n(1622, 'triggerCount'))
+check('1622 far', has(1622).feats.through(15.1), 1)
+s = has(1390, hp=100.0)
+s.feats.hurt(15.0)
+check('1390 near: nothing', s.combat.life['hp'], 100)
+s.feats.hurt(15.1)
+check('1390 far', s.combat.life['hp'] > 100, 1)
+s = has(1663)
+check('1663 far: nothing', share_of(s, lambda: (s.feats.hurt(20.0), beat(s, 8))), 0)
+check('1663 near', share_of(s, lambda: (s.feats.hurt(5.0), beat(s, 8))), int(n(1663, 'duration')) * n(1663, 'ratio'))
+check('1663 not at once again', share_of(s, lambda: (s.feats.hurt(5.0), beat(s, 6))), 0)
+s = has(1604)
+for _ in range(25):
+    s.feats.hurt()
+check('1604 at most 20', s.feats.guard, max(feats.LEAST, 1 - 20 * n(1604, 'ratio')))
+beat(s, 5.5)
+check('1604 one less a second', s.feats.armor, 15)
+beat(s, 20)
+check('1604 all gone', s.feats.guard, 1)
+s = has(1621)
+beat(s, 0.1)
+check('1621 standing', share_of(s, lambda: beat(s, 5)), 5 * n(1621, 'ratio'), 1.01 * n(1621, 'ratio'))
+air(s)
+check('1621 in the air', share_of(s, lambda: beat(s, 5)), 0)
+s = has(1572)
+s.feats.cast('activeSkill_1')
+s.feats.learn()
+check('taken off: no more healing', len(s.feats.healing), 0)
+# those that wait for hits
+s = has(1576)
+s.feats.cast('activeSkill_1')
+check('1576 the first', s.feats.skill('activeSkill_1'), 1)
+s.feats.cast('activeSkill_2')
+check('1576 the next', s.feats.skill('activeSkill_2'), 1 + n(1576, 'ratio'))
+check('1576 not the Super', s.feats.skill('superAbility'), 1)
+s.feats.cast('activeSkill_1')
+check('1576 not from one that had it', s.feats.skill('activeSkill_1'), 1)
+clock[0] += 6.1
+s.feats.cast('activeSkill_2')
+check('1576 too late', s.feats.skill('activeSkill_2'), 1)
+s = has(1583)
+for want in (0, 1, 1):
+    s.feats.cast('activeSkill_1')
+    check('1583', s.feats.skill('activeSkill_1'), 1 + want * n(1583, 'ratio'))
+clock[0] += n(1583, 'duration') + 0.1
+s.feats.cast('activeSkill_1')
+check('1583 too late', s.feats.skill('activeSkill_1'), 1)
+s = has(1634)
+for _ in range(15):
+    s.feats.dealt(M, 1.0, False, gun, 30.0)
+check('1634 at most 10', s.feats.guard, max(feats.LEAST, 1 - 10 * n(1634, 'ratio')))
+clock[0] += 3.1
+check('1634 over', s.feats.guard, 1)
+s = has(1673)
+s.feats.dealt(M, 1.0, False, gun, 20.0)
+check('1673 far', s.feats.skill('activeSkill_1'), 1)
+for _ in range(9):
+    s.feats.dealt(M, 1.0, False, gun, 10.0)
+check('1673 near', s.feats.skill('activeSkill_1'), 1 + round(n(1673, 'buffLayer')) * n(1673, 'ratio'))
+s = has(1965)
+s.feats.dealt(M, 1.0, False, gun, 10.0)
+check('1965 a body shot', s.feats.through(5.0), 1)
+s.feats.dealt(M, 1.0, True, gun, 10.0)
+check('1965 near', s.feats.through(5.0), 1 - n(1965, 'ratio'))
+check('1965 far', s.feats.through(16.0), 1)
+s = has(1574)
+s.abilities.place = lambda k: 'activeSkill_1' if k == 5 else 'superAbility'
+full = s.combat.full['hp']
+check('1574 signature', share_of(s, lambda: s.feats.dealt(M, 50.0, False, 5, 10.0)) * full, 50 * n(1574, 'ratio'))
+check('1574 Super', share_of(s, lambda: s.feats.dealt(M, 50.0, False, 6, 10.0)), 0)
+check('1574 weapon', share_of(s, lambda: s.feats.dealt(M, 50.0, False, gun, 10.0)), 0)
+s = has(1637)
+times = round(n(1637, 'triggerCount'))
+check('1637 the first ones', share_of(s, lambda: [s.feats.dealt(M, 50.0, False, gun, 10.0) for _ in range(times)]), 0)
+check('1637 then each', share_of(s, lambda: s.feats.dealt(M, 50.0, False, gun, 10.0)) * full, 50 * n(1637, 'ratio'))
+check('1637 another enemy', share_of(s, lambda: s.feats.dealt(b'N' * 16, 50.0, False, gun, 10.0)), 0)
+s = has(1662)
+times = round(n(1662, 'triggerCount'))
+for hits, want in ((times - 1, 1), (times, 1 + n(1662, 'ratio')), (0, 1)):
+    s.slot = 'kinetic'
+    for _ in range(hits):
+        s.feats.dealt(M, 1.0, False, gun, 10.0)
+    s.feats.reloaded('kinetic')
+    check(f'1662 after {hits} hits', shot(s), want)
+    check(f'1662 the other weapon after {hits}', shot(s, 'energy'), 1)
+check('1674 precise, standing', has(1674).feats.gun(True, False, 10), 1 + n(1674, 'ratio'))
+check('1674 body', has(1674).feats.gun(False, False, 10), 1)
+s = has(1674)
+walk(s)
+check('1674 precise, moving', s.feats.gun(True, False, 10), 1)
+check('1675 a small hit', has(1675).feats.cushion(n(1675, 'ratio_1')), 1)
+check('1675 a big one', has(1675).feats.cushion(n(1675, 'ratio_1') + 0.01), 1 - n(1675, 'ratio_3'))
+s = has(1520)
+check('1520 healthy: hits', s.feats.guard, 1 - n(1520, 'ratio_1'))
+check('1520 healthy: healing', s.feats.healing_received, -n(1520, 'ratio_3'))
+s.combat.life['hp'] = 0.9 * n(1520, 'ratio_2') * s.combat.full['hp']
+check('1520 hurt: hits', s.feats.guard, 1)
+check('1520 hurt: healing', s.feats.healing_received, 0)
+s = has(1595)
+check('1595', share_of(s, lambda: s.combat.heal(10.0)) * full, 10 * (1 + n(1595, 'ratio_1')))
+# the same through a real shot
+s = has(1637)
+s.feats.row = M, 99
+s.position = (0.0, 0.0, 0.0)
+s.combat.life['hp'] = 100.0
+s.shoot(M, {combat.KEY_HIT_POS: [10.0, 1.0, 0.0]}, False)
+check('1637 through shoot()', s.combat.life['hp'] > 100, 1)
 # every number that the code asks for is in the table
 src = open(os.path.join(simfight.SERVER, 'feats.py'), encoding='utf8').read()
 used = set(re.findall('number\\((\\d{4}), "(\\w+)"', src)) | {(str(k), v[1]) for d in (feats.STRONGER, feats.GUNS, feats.SKILLS,
     feats.WEAKER) for k, v in d.items()} | {(str(k), v) for d in (feats.HEALTH_NUMBER, feats.SHIELD_NUMBER) for k, v in d.items()}
+used |= {(str(k), 'ratio') for d in (feats.CAST, feats.KILLS, feats.ELEMENTS) for k in d} | {(str(k), v) for k, v in feats.BROKEN.items()}
+used |= {(str(k), 'duration') for k, (_, last) in feats.CAST.items() if not last} | {(str(k), 'cd') for k in feats.ELEMENTS}
+used |= {('1571', 'cd'), ('1572', 'duration'), ('1663', 'duration'), ('1541', 'ratio'), ('1541', 'duration'), ('1682', 'duration'), ('1682', 'ratio')}
 used |= {(str(k), x) for k in (1390, 1537) for x in ('ratio_1', 'ratio_2', 'cd')}
 check('numbers missing in the table', sum((f'Artifact_Att_{a}_{b}' not in P for a, b in used)), 0)
 # Codex's review: into Bulwark Ops and out again, by its own begin() and leave(), and Combat.tick
@@ -364,4 +566,244 @@ def strike(s):
 
 
 check('Wolf strike, dealt', strike(hero('h308', 3)) / strike(hero('h308')), 1.5, 1e-06)
+
+
+# ---- the Overshield ----
+def wear(skill, over=0.0):
+    module = any(v['skillID'] == skill for v in combat.table('ArtifactModuleLaunchData').values())
+    s = session(skill if module else None)
+    if skill and not module:  # one that comes with an attribute
+        s.feats.levels = {skill: 5}
+    s.sent = {}
+    s.set_props = lambda eid, props: s.sent.update(props)
+    s.later = lambda seconds, step, what: s.waits.append(what)
+    s.waits = []
+    s.reads = 0.0
+    if over:
+        s.overshield.share(over, 5.0)
+    return s
+
+
+def whole(s):
+    return sum(s.combat.full.values())
+
+
+def wound(s, damage):
+    clock[0] += 5  # not too soon after the last hit
+    s.combat.wound(arm(s), damage, None)
+
+
+s = wear(None, 0.1)
+check('shown', s.sent['temporaryShield'], 0.1 * whole(s))
+before = dict(s.combat.life)
+s.combat.dead = False
+s.overshield.catch(0.04 * whole(s))
+check('it catches a hit', s.sent['temporaryShield'], 0.06 * whole(s), 1e-3)
+check('and the shield keeps what it has', s.combat.life['shield'], before['shield'])
+check('what is too much gets through', s.overshield.catch(0.1 * whole(s)), 0.04 * whole(s), 1e-3)
+check('then it is gone', s.overshield.now, 0)
+s.overshield.share(0.1, 5.0)
+s.overshield.tick(clock[0] + 4.9)
+check('it stays for its time', s.overshield.now, 0.1 * whole(s))
+s.overshield.tick(clock[0] + 5.1)
+check('and ends', s.sent['temporaryShield'], 0)
+s.overshield.share(5.0, 5.0)
+check('never more than this', s.overshield.now, s.combat.full['shield'])
+s.combat.died() if hasattr(s.combat, 'died') else s.overshield.clear()
+check('gone with him', s.overshield.now, 0)
+for skill in (1942, 2409):
+    s = wear(skill)
+    check(f'{skill}: a bigger one', s.overshield.most, s.combat.full['shield'] * (1 + n(skill, 'ratio_1')))
+for skill, name in ((1547, 'ratio_2'), (1550, 'ratio')):
+    check(f'{skill}: stronger with it', wear(skill, 0.1).feats.always(), n(skill, name))
+    check(f'{skill}: not without', wear(skill).feats.always(), 0)
+check('1552: as strong as it is big', wear(1552, 0.05).feats.always(), n(1552, 'ratio_1') * 0.05)
+check('1552: up to its most', wear(1552, 0.5).feats.always(), n(1552, 'ratio_2'))
+check('1942: abilities', wear(1942, 0.1).feats.skill() - wear(1942).feats.skill(), n(1942, 'ratio_2'))
+check('1547: hits hurt less', wear(1547, 0.1).feats.through(), 1 - n(1547, 'ratio_1'))
+s = wear(1963, 0.1)
+check('1963: hits hurt less', s.feats.through(), 1 - n(1963, 'ratio'))
+clock[0] += 1.0
+s.overshield.share(0.01, 5.0)
+check('1963: another one makes it longer', s.feats.until[1963] - clock[0], 3.0)
+s = wear(2408)
+stand(s)
+s.overshield.share(0.1, 5.0)
+check('2408: on the ground nothing', s.feats.through(), 1)
+air(s)
+s.overshield.share(0.1, 5.0)
+check('2408: in the air', s.feats.through(), 1 - n(2408, 'ratio'))
+s = wear(1553, 0.1)
+s.feats.covered = True
+s.feats.hurt()
+s.feats.hurt()
+check('1553: two hits', s.feats.always(), 2 * n(1553, 'ratio'))
+s.feats.covered = False
+s.feats.hurt()
+check('1553: not without it', s.feats.always(), 2 * n(1553, 'ratio'))
+s = wear(1546)
+s.feats.broken()
+check('1546: when the shield breaks', s.overshield.now, min(n(1546, 'ratio') * whole(s), s.combat.full['shield']))
+s.overshield.clear()
+s.feats.broken()
+check('1546: not again at once', s.overshield.now, 0)
+s = wear(1530)
+s.combat.life['shield'] = 0.0
+s.feats.broken()
+s.waits.pop()()
+check('1530: some of it comes back', s.combat.life['shield'], n(1530, 'ratio') * s.combat.full['shield'])
+s = wear(1614)
+s.feats.tick(clock[0])
+check('1614: by itself', s.overshield.now, n(1614, 'ratio') * whole(s))
+s = wear(1596, 0.1)
+s.combat.life['hp'] = 0.5 * s.combat.full['hp']
+s.feats.tick(clock[0])
+check('1596: heals with it', s.combat.life['hp'] / s.combat.full['hp'], 0.5 + n(1596, 'ratio_1'), 1e-4)
+s = wear(1667)
+enemy = arm(s)
+s.feats.dealt(M, 10.0, True, gun, 10.0)
+s.feats.killed(enemy, gun)
+check('1667: a precise last shot', s.overshield.now, min(n(1667, 'ratio'), s.combat.full['shield']))
+s = wear(1667)
+enemy = arm(s)
+s.feats.dealt(M, 10.0, False, gun, 10.0)
+s.feats.killed(enemy, gun)
+check('1667: any other one', s.overshield.now, 0)
+s = wear(1966)
+s.combat.life['hp'] = 0.5 * s.combat.full['hp']
+s.feats.dealt(M, 100.0, True, gun, 25.0)
+check('1966: too far away', s.combat.life['hp'], 0.5 * s.combat.full['hp'])
+s.feats.dealt(M, 100.0, True, gun, 10.0)
+check('1966: from nearby', s.combat.life['hp'] - 0.5 * s.combat.full['hp'], 100.0 * n(1966, 'ratio'), 1e-4)
+s = wear(1631)
+s.feats.cast('activeSkill_1')
+s.feats.tick(clock[0])
+check('1631: it costs him', s.combat.life['hp'] / s.combat.full['hp'], 1 - n(1631, 'ratio_1'), 1e-4)
+check('1631: and makes him stronger', s.feats.always(), n(1631, 'ratio_2'))
+for _ in range(8):
+    clock[0] += 2.0
+    s.feats.tick(clock[0])
+check('1631: not for ever', s.combat.life['hp'] / s.combat.full['hp'], 1 - 5 * n(1631, 'ratio_1'), 1e-4)
+s = wear(1631)
+s.combat.life['hp'] = 0.25 * s.combat.full['hp']
+s.feats.cast('superAbility')
+s.feats.tick(clock[0])
+check('1631: not when he has little left', s.combat.life['hp'] / s.combat.full['hp'], 0.25)
+s = wear(None, 0.1)
+over, shield = s.overshield.now, s.combat.life['shield']
+wound(s, 1.0)
+check('a real hit takes it first', float(s.overshield.now < over or not s.overshield.parts), 1)
+check('and not the shield', s.combat.life['shield'], shield)
+# ---- movement abilities ----
+for skill in (1561, 2410):
+    s = wear(skill)
+    air(s)
+    s.feats.cast('activeSkill_2')
+    check(f'{skill}: not after another ability', s.feats.always(), 0)
+    s.feats.cast('activeSkill_2', True)
+    check(f'{skill}: after a movement ability', s.feats.always(), n(skill, 'ratio'))
+    clock[0] += n(skill, 'duration') + 0.1
+    check(f'{skill}: for a while', s.feats.always(), 0)
+s = wear(2410)
+stand(s)
+s.feats.cast('activeSkill_2', True)
+check('2410: only in the air', s.feats.always(), 0)
+s = wear(1554)
+s.feats.cast('activeSkill_2', True)
+check('1554: hits hurt less', s.feats.through(), 1 - n(1554, 'ratio'))
+s = wear(1619)
+s.combat.life['hp'] = 0.5 * s.combat.full['hp']
+s.feats.cast('activeSkill_2', True)
+check('1619: heals', s.combat.life['hp'] / s.combat.full['hp'], 0.5 + n(1619, 'ratio'), 1e-4)
+s = wear(1566)
+s.feats.cast('activeSkill_2', True)
+check('1566: not this one', s.feats.skill('activeSkill_2'), 1)
+s.feats.cast('activeSkill_1')
+check('1566: the next one', s.feats.skill('activeSkill_1'), 1 + n(1566, 'ratio'))
+s.feats.cast('activeSkill_1')
+check('1566: and only that', s.feats.skill('activeSkill_1'), 1)
+s = hero('h103')
+got = []
+s.feats.cast = lambda place, moves=False: got.append((place, moves))
+s.abilities.cast(218, 5)
+s.abilities.cast(219, 6)
+check('the skill says whether it moves him', float(got == [('activeSkill_2', True), ('activeSkill_1', False)]), 1)
+# ---- what makes hits hurt less, and what follows from it ----
+s = wear(1610)
+for skill in feats.RESIST[:2]:
+    s.feats.begin(skill, clock[0] + 3)
+check('1610: one stack for each new one', s.feats.always(), 2 * n(1610, 'ratio'))
+s.feats.begin(1554, clock[0] + 3)
+check('1610: not when it only goes on', s.feats.always(), 2 * n(1610, 'ratio'))
+clock[0] += n(1610, 'duration') + 0.1
+check('1610: for a while', s.feats.always(), 0)
+s = wear(1600)
+s.feats.begin(1554, clock[0] + 3)
+s.feats.armor = 7
+check('1600: for each kind of them', s.feats.always(), 2 * n(1600, 'ratio_1'))
+s = wear(1609)
+s.feats.begin(1682, clock[0] + 3)
+check('1609: armored', s.feats.armor, n(1609, 'buffLayer'))
+s.feats.begin(1554, clock[0] + 3)
+check('1609: no more than all', s.feats.armor, feats.ARMORED)
+check('1609: hits hurt less', s.feats.through(), max(feats.LEAST, 1 - feats.ARMORED * n(1609, 'ratio')))
+s = wear(1592)
+check('1592: with a shield', s.feats.sooner, 1 - n(1592, 'ratio'))
+s.combat.life['shield'] = 0.0
+check('1592: without', s.feats.sooner, 1)
+s = wear(1964)
+s.overshield.share(0.01, 5.0)
+before = s.overshield.now
+s.feats.dealt(M, 100.0, False, gun, 5.0)
+check('1964: only a blast', s.overshield.now, before)
+s.feats.dealt(M, 100.0, False, gun, 5.0, True)
+check('1964: a blast', s.overshield.now - before, 100.0 * n(1964, 'ratio'))
+s = wear(1964)
+s.feats.dealt(M, 100.0, False, gun, 5.0, True)
+check('1964: only with an Overshield', s.overshield.now, 0)
+s = wear(1544)
+s.combat.life['hp'] = s.combat.full['hp'] - 10
+check('what was too much', s.combat.heal(30.0), 20.0)
+s.combat.life['hp'] = s.combat.full['hp'] - 10
+s.feats.mend(30.0)
+check('1544: becomes an Overshield', s.overshield.now, 20.0 * n(1544, 'ratio'))
+s = wear(2264)
+s.combat.hurt = clock[0]
+s.feats.tick(clock[0])
+check('2264: not yet', s.feats.through(), 1)
+clock[0] += combat.HEALTH_AFTER + 0.1
+for _ in range(2):
+    s.feats.tick(clock[0])
+    clock[0] += n(2264, 'cd') + 0.1
+check('2264: two stacks', s.feats.wards, 2)
+check('2264: the next hit hurts less', s.feats.through(), max(feats.LEAST, 1 - n(2264, 'ratio')))
+s.feats.hurt()
+check('2264: a hit costs one', s.feats.wards, 1)
+# ---- an ability that heals ----
+s = wear(1568)
+s.combat.life['hp'] = 0.5 * s.combat.full['hp']
+s.feats.mend(1.0)
+check('1568: for each fifth that he has lost', s.overshield.now, 2 * n(1568, 'ratio_2') * sum(s.combat.full.values()))
+s = wear(1569)
+s.feats.mend(1.0)
+check('1569: not if nothing was missing', s.feats.always(), 0)
+s.combat.life['hp'] = s.combat.full['hp'] - 10
+s.feats.mend(5.0)
+check('1569: nor if something still is', s.feats.always(), 0)
+s.feats.mend(20.0)
+check('1569: healed to the full', s.feats.always(), n(1569, 'ratio'))
+clock[0] += feats.MENDED + 0.1
+check('1569: for a while', s.feats.always(), 0)
+s = wear(1560)
+s.combat.life['hp'] = s.combat.full['hp'] - 10
+s.feats.mend(20.0)
+s.combat.life['hp'], s.combat.hurt = 1.0, math.inf
+for _ in range(100):
+    clock[0] += 0.1
+    s.feats.tick(clock[0])
+check('1560: four times, every two seconds', (s.combat.life['hp'] - 1) / s.combat.full['hp'], 4 * n(1560, 'ratio'), 1e-4)
+s = wear(1570)
+check('1570: not without healing', s.feats.always(), 0)
+s.feats.healing = [[clock[0] + 1, clock[0] + 3, 0.0, 1570, 1.0]]
+check('1570: while it goes on', s.feats.always(), n(1570, 'ratio'))
 done()

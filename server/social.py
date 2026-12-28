@@ -82,10 +82,14 @@ def search(wish):
     return {"users": [user(aid) for aid in found[start:start + many]], "cursor": start + many if len(found) > start + many else 0}
 
 
+ONLINE = -1  # onlineState of a name card. Any other number is when he was last here (SocialContactsUI._SortUserByOnline)
+
+
 def keep(aid):
-    """His name card as it is now, for when he is not here."""
-    if session := sessions.get(aid):
-        friends.STORE.get("cards")[aid] = json.loads(json.dumps(session.playercard.fields()))
+    """His name card as it is now, for when he is not here, with the time (onlineState)."""
+    cards, session = friends.STORE.get("cards"), sessions.get(aid)
+    if data := session.playercard.fields() if session else cards.get(aid):
+        cards[aid] = {**json.loads(json.dumps(data)), "onlineState": int(time.time())}
         friends.STORE.save()
 
 
@@ -102,10 +106,11 @@ def card(aid, fields):
     """The name card of a player: the fields that he asks for. Of somebody who is not here, it is the last one."""
     aid = str(aid)
     session = sessions.get(aid)
-    data = session.playercard.fields() if session else friends.STORE.get("cards").get(aid)
+    kept = friends.STORE.get("cards").get(aid) or {}
+    data = session.playercard.fields() if session else kept
     if not data:
         return {}
-    data = {**data, "onlineState": int(aid in connections)}
+    data = {**data, "onlineState": ONLINE if aid in connections else kept.get("onlineState", 0)}
     return {name: data[name] for name in fields.split(",") if name in data} if fields else data
 
 

@@ -39,6 +39,7 @@ CMD_START, CMD_EFFECT, CMD_HIT, CMD_SKILL = 1, 2, 3, 5
 KEY_ID, KEY_BULLET = 1, 14  # in a CMD_EFFECT: its number, which a CMD_HIT repeats, and what was shot (BulletData)
 KEY_FROM, KEY_DIRECTION = 106, 107  # in the CMD_EFFECT of a blow that flies: a position and a unit vector
 KEY_SKILL = 10  # in a CMD_START
+LINEAR = 5  # GunTypeData: a linear fusion rifle
 KEY_SHOT = 210  # in a CMD_SKILL: the number of the shot
 KEY_BLAST = 71  # in a CMD_HIT: 1 the bullet itself, 2 its explosion. A grenade that lands on an enemy reports both
 KEY_TARGET_ID, KEY_HIT_POS, KEY_HIT_WEAK, KEY_HIT_RATIO, KEY_ELEMENT_TYPE, KEY_SOURCE_TYPE, KEY_IS_KILLED = \
@@ -871,7 +872,10 @@ class Prologue:
         if f.get(1, [b""])[0] not in whose or not self.arrived:  # on the way, it is one in the old place
             return
         info = gate.pb_parse(f[2][0])
+        body = info[8][0] if 8 in info and whose[0] == f[1][0] else b""
         if 4 not in info:
+            if body:
+                self.others.moved(0.0, body)
             return
         at = gate.pb_parse(info[4][0])
         self.position = tuple(gate.pb_float(at[i][0]) if i in at else 0.0 for i in (1, 2, 3))
@@ -880,7 +884,7 @@ class Prologue:
         if self.platforms.on:  # then it is his place on the platform
             self.position, self.yaw = self.platforms.stands(self.position), self.yaw + self.platforms.on.yaw
         self.platforms.feel()
-        self.others.moved(gate.pb_float(info[6][0]) if 6 in info else 0.0)
+        self.others.moved(gate.pb_float(info[6][0]) if 6 in info else 0.0, body)
         if os.environ.get("DRGATE_CONSOLE"):
             self.log(f"position {self.position} {self.yaw}")
         self.gets_somewhere()
@@ -945,6 +949,11 @@ class Prologue:
         """The player goes through a gate of the Vex."""
         if eid in self.gates:
             self.teleport(*self.gates[eid])
+
+    def cs_OnHitGP2SpaceShip(self, eid, *rest):
+        """A shell from the gun of the train has hit the ship (guns.py)."""
+        if self.acts.gun and self.acts.gun.hit(eid):
+            self.later(1.0, self.step, self.held)
 
     def touch_ground(self):
         """The client says that he has taken off, or landed (Behavior.OnLandedChanged). If he stands still then, it says nothing more."""
@@ -1112,7 +1121,7 @@ class Prologue:
             self.nine.gifts.reloaded(loaded / max(1, magazine(weapon)[0]))
             more = min(self.perks.reloaded(slot), reserve - taken)
             if taken + more > 0:
-                self.feats.reloaded()
+                self.feats.reloaded(slot)
             self.ammo[slot][2:] = loaded + taken + more, reserve - taken - more
             self.show_ammo(slot, reloaded=True)
 
@@ -1260,7 +1269,8 @@ class Prologue:
             return {**prefab["Property"], "prefabID": name, "hp": hp, "maxhp": hp, "level": self.combat.level, "camp": camp,
                     "rotation": [0.0, yaw, 0.0], "Weapon_weapons": weapons, "finalValue": {"maxHP": hp},  # for its health bar
                     "combatSceneId": self.combat.scene, "WeakSpot_weakSpotData": {
-                        name: {"weakSpotName": name, "state": spot["initialState"]} for name, spot in combat.weak_spots(name).items()}, **more}
+                        name: {"weakSpotName": name, "state": walker.OPEN if combat.EYE.get(prefab_id) == name else spot["initialState"]}
+                        for name, spot in combat.weak_spots(name).items()}, **more}
 
         names = table("MonsterMultiEntityData").get(prefab_id, {}).get("Children_PrefabID", [walker.GUN] * (prefab_id == walker.PREFAB))
         children = {base64.b64encode(gate.object_id()): name for name in names if name in known}
@@ -1293,6 +1303,7 @@ class Prologue:
         """What the player's skills did (SkillLiteComponent.rpcCache): [[owner, command, data], [command, data]...].
         A bullet that lands is CMD_HIT with the list of what it hit; the sword and the fist name nobody (strike).
         The bullets of the enemies are here too (combat.py). An event without an owner has that of the one before."""
+        self.others.casts(events)
         owner = None
         for *who, command, data in events:
             owner = who[0] if who else owner
@@ -1323,6 +1334,7 @@ class Prologue:
                 self.shot = data[KEY_SHOT]
                 self.perks.fire(self.slot)
                 self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
+                self.abilities.osiris.fired()
                 self.show_ammo(self.slot)
                 self.acts.fired()
                 if self.beginner and not self.guides and self.slot == "kinetic" and self.ammo[self.slot][2] <= BULLETS[RIFLE][0] // 4:
@@ -1338,7 +1350,7 @@ class Prologue:
                     monster = hit[KEY_TARGET_ID].encode()
                     if self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
-                    elif self.trove.hit(monster) or self.acts.hit(
+                    elif self.trove.hit(monster) or self.quests.hit(monster) or self.acts.hit(
                             monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
                     elif self.training.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None,
@@ -1367,15 +1379,15 @@ class Prologue:
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
             away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
             amount *= self.perks.stronger(monster, enemy, weak, grenade, away) * self.feats.gun(weak, grenade, away)
-            amount *= self.traits.gun(monster, weapon) * self.abilities.osiris.gun(weak)
+            amount *= self.traits.gun(monster, weapon, weak) * self.abilities.osiris.gun(weak, monster)
             if self.characters.role == cn_tarik.ROLE:
                 ctx = dict(gun=True, shot=self.feats.volley)
-                self.damage(monster, hit, amount, weak, how=weapon, tariq=ctx)
+                self.damage(monster, hit, amount, weak, how=weapon, tariq=ctx, blast=bool(grenade))
                 cn_tarik.standalone_impact(self, hit, grenade)
             else:
-                self.damage(monster, hit, amount, weak, how=weapon)
+                self.damage(monster, hit, amount, weak, how=weapon, blast=bool(grenade))
             self.perks.struck(monster, enemy, weak, grenade, away, amount)
-            self.abilities.osiris.shot(monster, hit, weak)
+            self.abilities.osiris.shot(monster, hit, weak, amount, combat.table("WeaponData").get(weapon, {}).get("gunType") == LINEAR)
             self.traits.struck(monster, combat.weapon(weapon)[1].get("maxExplosiveDamageMonster" if grenade else "maxHitDamageMonster", 0.0) * share)
 
     def strike(self, start, direction, length, width, amount, most=None):
@@ -1396,8 +1408,8 @@ class Prologue:
         return (monster in self.fight[1:] and self.monsters.get(self.fight[0], 0) > 0 and
                 "guard" in self.story[self.step])
 
-    def damage(self, monster, hit, amount, weak=False, how=None, tower_element=None, *, tariq=None):
-        """how: the id of the weapon, or the number of the skill."""
+    def damage(self, monster, hit, amount, weak=False, how=None, tower_element=None, *, tariq=None, blast=False):
+        """how: the id of the weapon, or the number of the skill. blast: an explosion of a weapon."""
         monster = self.parts.get(monster, (monster,))[0]
         hp, enemy = self.monsters.get(monster, 0), self.enemies.find(monster)
         if hp <= 0 or enemy and enemy.immune or self.guarded(monster):
@@ -1422,6 +1434,8 @@ class Prologue:
             amount += shown.get(shields.KEY_BURST, 0.0)
             self.strikes.dealt(enemy, min(hp, amount))
             self.training.dealt(min(hp, amount), how, hit.get(KEY_HIT_POS))
+            if hit and how is not None:
+                self.feats.dealt(monster, min(hp, amount), weak, how, math.dist(self.position, enemy.pos), blast)
             if not self.beginner:
                 self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)
                 if hp <= amount:

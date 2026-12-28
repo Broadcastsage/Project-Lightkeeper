@@ -13,6 +13,13 @@ way less than three metres in front of him, or when he has called one just befor
 one (`v1020`, or that of `DressData.vehicleID` for what he has chosen, `Dress_dressData["vehicle"]`), where he stands and 0.8 m higher, and in which direction
 (radians).
 
+Where it is allowed: `SpaceData.enableCallVehicle` of the place has to be set, and `DungeonData.vehicle` of the dungeon must not be 1
+(`UIUtils.CheckDungeonCanCallVehicle`). The server goes by the same rule (`Sparrow.allowed`) and writes a line into the log when it says no.
+If the place is missing from the table, the server still checks the dungeon. A missing place alone does not prevent a summon.
+A Sparrow that a mission lends, and those of the races, do not depend on it. Inside a place the client also knows areas that forbid the Sparrow or
+allow it (`LandmineByVolume.canSummonVehicle`, `VehicleAllowVolumeEffectSingleton`). None of our tables has that column, so the server does
+not look at them: an area that allows it in a place that does not would be refused.
+
 The server answers with an entity of the class `SparrowVehicle`:
 
 | Property | |

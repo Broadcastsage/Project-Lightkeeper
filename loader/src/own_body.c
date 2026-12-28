@@ -57,7 +57,7 @@ static volatile LONG g_ready, g_osiris, g_bare_there, g_bare_here, g_preview_osi
 static volatile LONG g_like_him, g_like_him_now;  // how many bodies as his the last picture of a film had
 static SRWLOCK g_preview_pose_lock = SRWLOCK_INIT;
 static float g_preview_pose[BONES][12];
-static bool g_have_preview_pose;
+static bool g_have_preview_pose, g_idle_crystal;
 static float (*g_idle)[BONES][12];
 static uint32_t g_idle_frames, g_idle_fps, g_blade_indices;
 static VkDeviceSize g_blade_index_offset;
@@ -207,10 +207,12 @@ static bool read_preview(uint32_t pictures, uint32_t *level) {
         for (int b = 0; b < BONES && ok; b++)
             for (int j = 0; j < 12; j++)
                 if (!isfinite(poses[i][b][j]) || fabsf(poses[i][b][j]) > 10) { ok = false; break; }
+    bool crystals = false;
     for (uint32_t i = 0; ok && i < h[3]; i++) {
         for (int j = 0; j < 3; j++)
             if (!isfinite(verts[i].at[j]) || !isfinite(verts[i].normal[j])) ok = false;
         const bool crystal = verts[i].picture == 2048 && verts[i].bone[0] == 27;
+        crystals |= crystal;
         verts[i].bone[0] = crystal ? 27 : 25;
         for (int j = 1; j < 4; j++) verts[i].bone[j] = verts[i].weight[j] = 0;
         verts[i].weight[0] = 255;
@@ -228,6 +230,7 @@ static bool read_preview(uint32_t pictures, uint32_t *level) {
             g_blade_indices = h[4];
             g_idle_frames = h[1];
             g_idle_fps = h[2];
+            g_idle_crystal = crystals;
             g_idle = poses;
             LOGI("own body: preview idle %u samples at %u FPS, %u triangles of what he holds", h[1], h[2], h[4] / 3);
         }
@@ -559,10 +562,10 @@ static void idle_camera(float *out) {
 // Where the crystal over his left hand is, for the shaders: how much of it there is, and whether it comes apart. From Character Lab's
 // profiles/h113/presentation/idle.h (c12_place). While it comes apart it stays where the hand held it.
 static float ramp(float a, float b, float t) { t = fminf(1, fmaxf(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); }
-static void lamp(float *o, float t) {
+static void lamp(float *o, float t) {  // t: of the last twelve seconds of the idle
     float *p = o + 252 * 4, there = ramp(3.19f, 4.17f, t);
-    if (there < .001f || t >= 8.42f) { memset(p, 0, 32); return; }
-    const float *held = g_idle[(uint32_t)(7.36f * g_idle_fps)][27], *hand = o + 32 + 12 * 27, let_go = ramp(7.14f, 7.58f, t);
+    if (!g_idle_crystal || t < 0 || there < .001f || t >= 8.42f) { memset(p, 0, 32); return; }
+    const float *held = g_idle[g_idle_frames - 12 * g_idle_fps + (uint32_t)(7.36f * g_idle_fps)][27], *hand = o + 32 + 12 * 27, let_go = ramp(7.14f, 7.58f, t);
     const float above[3] = { -.02f * there, .118f + there * (.064f + .009f * sinf(4.1f * t)), -.025f };
     for (int i = 0; i < 3; i++) {
         float now = hand[4 * i] * -.409f + hand[4 * i + 1] * 1.121f + hand[4 * i + 2] * -.351f + hand[4 * i + 3];
@@ -649,15 +652,17 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
                 idle_camera(o);
                 for (int channel = 0; channel < 3; channel++) o[LIGHT + channel] += .16f;
                 uint64_t time = (GetTickCount64() - g_preview_started) * g_idle_fps;
-                if (g_idle_frames == 12 * g_idle_fps)
-                    o[31] = 1.f + (float)(time % ((uint64_t)g_idle_frames * 1000)) / (1000.f * g_idle_fps);
+                // The feathers have waves of twelve seconds, and the crystal comes in the last twelve
+                const uint32_t turn = 12 * g_idle_fps;
+                const bool lit = g_idle_frames % turn == 0;
+                if (lit) o[31] = 1.f + (float)(time % ((uint64_t)turn * 1000)) / (1000.f * g_idle_fps);
                 uint32_t a = (uint32_t)(time / 1000 % g_idle_frames);
                 uint32_t z = (a + 1) % g_idle_frames;
                 float blend = (float)(time % 1000) / 1000.f;
                 for (int i = 0; i < BONES; i++)
                     for (int k = 0; k < 12; k++)
                         o[32 + 12 * i + k] = g_idle[a][i][k] + blend * (g_idle[z][i][k] - g_idle[a][i][k]);
-                if (o[31] >= 1) lamp(o, o[31] - 1);
+                if (lit) lamp(o, a >= g_idle_frames - turn ? o[31] - 1 : -1);
             } else if (g_have_preview_pose) {
                 memcpy(o + 32, g_preview_pose, sizeof g_preview_pose);
             } else {

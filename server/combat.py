@@ -268,6 +268,16 @@ def blows(prefab_id, scene, level):
     return {**found, **{name: blow for name, blow in beams.items() if any(frame["Type"] == BEAM for _, frame in blow.parts)}}
 
 
+# The eye of a tentacle that is open while it lives: prefab -> name (MonsterWeakSpotData). It is the only one of its seven without health of its own;
+# the other six ("right" and "wrong") stay shut
+EYE = {"Strike6_Cabal_Ahamkara_Tentacle": "GH2_Ahamkara_Tentacle_WS4"}
+
+
+def shut(prefab_id):
+    """The weak spots that stay shut on an enemy with such an eye."""
+    return weak_spots(prefab_id).keys() - {EYE[prefab_id]} if prefab_id in EYE else ()
+
+
 @functools.lru_cache(maxsize=None)
 def weak_spots(prefab_id):
     """Where a precise shot hurts an enemy more: name (MonsterWeakSpotData) -> its data."""
@@ -386,14 +396,14 @@ class Combat:
         board = {"superAbility": emanare.SUPERS, "activeSkill_1": emanare.SIGNATURE, "activeSkill_2": emanare.SIGNATURE}.get(place)
         stronger = 1 + self.bonuses[emanare.ABILITIES] + self.bonuses[board] + self.session.emanare.skills(place, element)
         return ((1 + self.skill / SKILL) * self.force(element, artifacts.ABILITIES, kind) * stronger * self.session.enchant.factor(place)
-                * self.session.feats.skill() * self.session.talents.stronger(place))
+                * self.session.feats.skill(place) * self.session.talents.stronger(place))
 
     def toughness(self, enemy):
         """How much of a hit gets through to him: his defence (the constants are the game's, the formula is ours) and his artifacts."""
         away = math.dist(self.session.position, enemy.pos)
         less = self.bonuses[artifacts.FAR] if away > FAR else self.bonuses[artifacts.CLOSE] if away < NEAR else 0.0
         return ((1 - self.defence / (self.defence + DEFENCE_LEVEL * self.level + DEFENCE)) * (1 - self.bonuses[artifacts.TOUGH]) * (1 - less)
-                * self.session.emanare.guard(enemy, away) * self.session.feats.guard * self.session.traits.guard)
+                * self.session.emanare.guard(enemy, away) * self.session.feats.through(away) * self.session.traits.guard)
 
     def recover(self, role):
         """Every character has his own pace."""
@@ -563,10 +573,15 @@ class Combat:
         self.session.set_props(self.session.avatar_id, life)
 
     def heal(self, amount):
-        amount *= 1 + self.bonuses[artifacts.HEALING] + self.session.emanare.healing + self.session.traits.healing
-        if amount and not self.dead and time.monotonic() > self.session.prey.sick and self.life["hp"] < self.full["hp"]:
+        """Gives him health. Returns how much of it he had no room for."""
+        amount *= 1 + self.bonuses[artifacts.HEALING] + self.session.emanare.healing + self.session.traits.healing + self.session.feats.healing_received
+        if amount <= 0 or self.dead or time.monotonic() <= self.session.prey.sick:
+            return 0.0
+        room = self.full["hp"] - self.life["hp"]
+        if room > 0:
             self.session.strikes.counts[HEALED] += min(amount, self.full["hp"] - self.life["hp"])
             self.show(hp=min(self.full["hp"], self.life["hp"] + amount))
+        return max(0.0, amount - room)
 
     def hit(self, number, whom=None):
         """A bullet of an enemy has hit the player. whom: or his Sparrow."""
@@ -583,6 +598,10 @@ class Combat:
             harder = (self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy)
                       * self.session.leviathan.harder * self.session.mutated.rage(enemy))
         self.hurt, damage = now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * self.session.research.guard * harder
+        if enemy:
+            damage *= self.session.feats.cushion(damage * HEALTH_RATE / max(1.0, self.full["hp"]))
+        self.session.feats.covered = self.session.overshield.now > 0
+        damage = self.session.overshield.catch(damage * SHIELD_RATE) / SHIELD_RATE
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.session.strikes.counts[TAKEN] += caught + min(self.life["hp"], left * HEALTH_RATE)
@@ -590,6 +609,7 @@ class Combat:
             self.session.nine.gifts.broken()
             self.session.research.broken()
             self.session.perks.broken()
+            self.session.feats.broken()
         if enemy:
             self.session.perks.hurt((caught + left * HEALTH_RATE) / max(1.0, self.full["shield"] + self.full["hp"]))
         rest = max(0.0, self.life["hp"] - left * HEALTH_RATE)
@@ -600,7 +620,7 @@ class Combat:
             # back to the last checkpoint of the mission, or to where no enemy saw him
             self.die(enemy and (enemy, skill), self.session.back or (self.session.enemies.safe, self.session.yaw))
         elif enemy:
-            self.session.feats.hurt()
+            self.session.feats.hurt(math.dist(self.session.position, enemy.pos))
             self.session.traits.hurt()
 
     def strength(self, mine, explosion, prefab_id, hit, share=1.0, closed=()):
@@ -615,7 +635,8 @@ class Combat:
         board = 1 + self.bonuses[emanare.WEAPONS] + self.bonuses[emanare.POWER if self.session.slot == "energy" else emanare.PRIMARY]
         board += self.session.emanare.guns(gun)
         grown = (better(mine) * share * board * self.force(gun.get("elementType"), kind)
-                 * (1 + self.session.weaponry.extra(mine, prefab_id, away, weak, explosion)))
+                 * (1 + self.session.weaponry.extra(mine, prefab_id, away, weak, explosion)
+                    + self.session.fittings.extra(mine.get("uid"), explosion, gun.get("elementType"))))
         if explosion:
             return bullet.get("maxExplosiveDamageMonster", 0.0) * grown, False
         amount = bullet.get("maxHitDamageMonster", 25.0) * grown
@@ -633,11 +654,13 @@ class Combat:
             self.fall(*self.session.way_back())
             return
         self.session.emanare.tick(now)
+        self.session.handling.tick(now)
         self.session.feats.tick(now)
+        self.session.overshield.tick(now)
         self.session.traits.tick(now)
         pace = {"hp": 1 + self.bonuses[artifacts.RECOVERY], "shield": 1.0}
         more = {name: min(self.full[name], self.life[name] + self.recovery[name] * pace[name] * 0.1)
-                for name, after in (("hp", HEALTH_AFTER), ("shield", SHIELD_AFTER * self.session.nine.gifts.rested))
+                for name, after in (("hp", HEALTH_AFTER * self.session.feats.sooner), ("shield", SHIELD_AFTER * self.session.nine.gifts.rested))
                 if self.life[name] < self.full[name] and now - self.hurt > after and (name != "hp" or now > self.session.prey.sick)}
         if more:
             self.show(**more)
@@ -655,6 +678,7 @@ class Combat:
         self.dead, self.killer, self.back = True, killer, back
         self.session.perks.died()
         self.session.feats.died()
+        self.session.overshield.clear()
         self.session.traits.reset()
         self.bullets.clear()
         self.session.abilities.leave()

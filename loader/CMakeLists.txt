@@ -100,8 +100,27 @@ foreach(PROPERTY COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LI
   set_target_properties(draw_size_test PROPERTIES ${PROPERTY} "${VALUE}")
 endforeach()
 
+# Some Windows LLVM packages ship only clang.exe. It selects C++ for .cpp files.
+# Keep explicit compiler paths and working CXX settings intact.
+if(WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "Clang" AND NOT DEFINED CMAKE_CXX_COMPILER
+   AND "$ENV{CXX}" STREQUAL "clang++")
+  find_program(CLANGXX_ON_PATH NAMES clang++ NO_CACHE)
+  if(NOT CLANGXX_ON_PATH)
+    set(CMAKE_CXX_COMPILER "${CMAKE_C_COMPILER}" CACHE FILEPATH "C++ compiler")
+  endif()
+endif()
+
 # FSR 3.1 is C++ (AMD's): without a C++ compiler the modes fsr3-* go over to FSR 1. Its tests without the game, on request:
 # cmake --build build/loader --target fsr3_test frame_dump_test. See docs/fsr3.md.
+# It has to be the C++ compiler of the C compiler: check_language() alone takes the first c++ on PATH (a MinGW g++, say),
+# whose objects do not link with ours.
+if(NOT DEFINED CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX})
+  cmake_path(GET CMAKE_C_COMPILER PARENT_PATH CC_DIR)
+  find_program(CC_DIR_CLANGXX NAMES clang++ PATHS "${CC_DIR}" NO_DEFAULT_PATH)
+  if(CC_DIR_CLANGXX)
+    set(CMAKE_CXX_COMPILER "${CC_DIR_CLANGXX}" CACHE FILEPATH "C++ compiler")
+  endif()
+endif()
 include(CheckLanguage)
 check_language(CXX)
 if(CMAKE_CXX_COMPILER)

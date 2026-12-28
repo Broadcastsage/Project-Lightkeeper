@@ -16,7 +16,7 @@ OPMAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime"
 
 
 LONG_TIME_OPEN = "TID_GameEvent_PY_All_LongTimeOpen"  # "Long term": the client's own text, which some events have, in all its languages
-COMPARE = {"==": 2, "!=": 3}
+COMPARE = {"<": 0, "==": 2, "!=": 3, ">": 4}
 STACK = 12
 
 
@@ -307,6 +307,95 @@ def osiris_films(table):
     return [movie("_OnEnterMovie", "", "film"), movie("_OnLeaveMovie", "film", "")]
 
 
+GHOST_ASIDE = (.2, .25, 0.)  # metres, from where she flies beside the others
+
+
+def osiris_ghost(table):
+    """On the character screen Sagira flies the way of the Ghost of Tan-2, which comes down where he has his hand and the crystal of his idle.
+    So she flies it higher and further out.
+
+    RoleActor._OnAllActorReadyToAppear and NeedAttachGhost, which bind a Ghost to the root of the character:
+        def aside(self, argument, old):
+            old(self, argument)
+            ghost = self.actors.get("ghost")
+            if self.roleID == ROLE and ghost and ghost.instance and ghost.instance.Tach:
+                place = ghost.instance.Tach.Transform
+                place.translation = MType.Vector3(*GHOST_ASIDE)
+                ghost.instance.Tach.Transform = place"""
+    def aside(name, argument, more=()):
+        tach = [("LOAD_FAST", "ghost"), ("LOAD_ATTR", "instance"), ("LOAD_ATTR", "Tach")]
+        code = function(
+            table, "aside", ("self", argument, "old"), ("RESUME", 0),
+            ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", argument), ("PRECALL", 2), ("CALL", 2), ("POP_TOP", 0),
+            ("LOAD_FAST", "self"), ("LOAD_ATTR", "roleID"), ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+            ("LOAD_FAST", "self"), ("LOAD_ATTR", "actors"), *call("get", ("LOAD_CONST", "ghost")), ("STORE_FAST", "ghost"),
+            ("LOAD_FAST", "ghost"), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+            ("LOAD_FAST", "ghost"), ("LOAD_ATTR", "instance"), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+            *tach, ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+            *tach, ("LOAD_ATTR", "Transform"), ("STORE_FAST", "place"),
+            ("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "MType"), *call("Vector3", *[("LOAD_CONST", v) for v in GHOST_ASIDE]),
+            ("LOAD_FAST", "place"), ("STORE_ATTR", "translation"), ("LOAD_FAST", "place"), *tach, ("STORE_ATTR", "Transform"),
+            "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0), values=("ghost", "place"))
+        return replace(table, "ViceWorldRole", "RoleActor", name, code, package="NewGUI.GUICommon", more=more)
+    return [aside("_OnAllActorReadyToAppear", "needFireEvent", (True,)), aside("NeedAttachGhost", "needAttach")]
+
+
+HOVERS = 100  # the form of his Super (SkillLiteTransformData)
+NO_GRAVITY = -0.01  # what the client makes of no gravity at all, so that it still finds out about the ground
+HOVER = {"hover": True}  # what the server says for osiris_float: the client only takes a dict there
+
+
+def osiris_hover(table):
+    """He does not sink in his Super.
+
+    The Super takes his gravity away, but GravityKeyMotion.SetGravity makes -0.01 of 0, and the speed of the fall adds up in every
+    frame: three metres in 25 seconds, and he stood on the ground for the rest of it. The game does so for everybody, but it only shows
+    in something this long. GravityKeyMotion.FrameTickUpdate:
+        def hover(self, dt, old):
+            if self.gravity == NO_GRAVITY and self.realVelocity.y < 0 and self.realVelocity.y > -1:  # a dive is faster
+                entity = self.GetEntity()
+                if entity.isPlayerAvatar and entity.SuperAbility.transformID == HOVERS:
+                    self.realVelocity = self.realVelocity * 0.0
+            old(self, dt)"""
+    speed = ("LOAD_FAST", "self"), ("LOAD_ATTR", "realVelocity")
+    hover = function(
+        table, "hover", ("self", "dt", "old"), ("RESUME", 0),
+        ("LOAD_FAST", "self"), ("LOAD_ATTR", "gravity"), ("LOAD_CONST", NO_GRAVITY), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        *speed, ("LOAD_ATTR", "y"), ("LOAD_CONST", 0.0), ("COMPARE_OP", "<"), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        *speed, ("LOAD_ATTR", "y"), ("LOAD_CONST", -1.0), ("COMPARE_OP", ">"), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        ("LOAD_FAST", "self"), *call("GetEntity"), ("STORE_FAST", "entity"),
+        ("LOAD_FAST", "entity"), ("LOAD_ATTR", "isPlayerAvatar"), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        ("LOAD_FAST", "entity"), ("LOAD_ATTR", "SuperAbility"), ("LOAD_ATTR", "transformID"), ("LOAD_CONST", HOVERS), ("COMPARE_OP", "=="),
+        ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        *speed, ("LOAD_CONST", 0.0), ("BINARY_OP", 5), ("LOAD_FAST", "self"), ("STORE_ATTR", "realVelocity"),
+        "end", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "dt"), ("PRECALL", 2), ("CALL", 2),
+        ("RETURN_VALUE", 0), values=("entity",))
+    return replace(table, "GravityKeyMotion", "GravityKeyMotion", "FrameTickUpdate", hover, package="Component.EntityComponent.Motion")
+
+
+def osiris_float(table):
+    """He hovers with his gun (osiris_fight.rise_with_gun). The client goes into the form with the sword by itself, and leaving that ends his
+    hovering. Nothing that the server can say begins it again, so SuperAbility.ExitTransform hears one more word:
+        def leave(self, transformID, args, old):
+            if args == HOVER:
+                EnterSkillFloatState(None, self.entity, -1.0, 0.0, False)  # as SkillEvent5184: without end and without gravity
+            elif args is None: old(self, transformID)
+            else: old(self, transformID, args)"""
+    start = "EnterSkillFloatState"
+    leave = function(
+        table, "leave", ("self", "transformID", "args", "old"), ("RESUME", 0),
+        ("LOAD_FAST", "args"), ("LOAD_CONST", HOVER), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "other"),
+        ("LOAD_CONST", 0), ("LOAD_CONST", (start,)), ("IMPORT_NAME", "Scene.Entities.Skill.SkillLite.LogicEffect.LogicEffectState"),
+        ("IMPORT_FROM", start), ("STORE_FAST", "start"), ("POP_TOP", 0),
+        ("PUSH_NULL", 0), ("LOAD_FAST", "start"), ("LOAD_CONST", None), ("LOAD_FAST", "self"), ("LOAD_ATTR", "entity"), ("LOAD_CONST", -1.0),
+        ("LOAD_CONST", 0.0), ("LOAD_CONST", False), ("PRECALL", 5), ("CALL", 5), ("RETURN_VALUE", 0),
+        "other", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "transformID"),
+        ("LOAD_FAST", "args"), ("POP_JUMP_FORWARD_IF_NONE", "short"),
+        ("LOAD_FAST", "args"), ("PRECALL", 3), ("CALL", 3), ("RETURN_VALUE", 0),
+        "short", ("PRECALL", 2), ("CALL", 2), ("RETURN_VALUE", 0), values=("start",))
+    return replace(table, "SuperAbility", "SuperAbilityComponent", "ExitTransform", leave, package="Component.AvatarComponent", more=(None,))
+
+
 def osiris_small_picture(table):
     """The smallest size of his own portrait, which has a name of its own.
 
@@ -519,7 +608,7 @@ def rows(new):
         for path, more in new.items() for *folder, name in [path.split("/")] for like, key, row in more]
     if any(key == "h113" for _, key, _ in new.get("RoleData", ())):
         bodies.extend(osiris_preview_role(table))
-        bodies.extend((*osiris_result(table), osiris_film(table), *osiris_films(table)))
+        bodies.extend((*osiris_result(table), osiris_film(table), *osiris_films(table), osiris_hover(table), osiris_float(table), *osiris_ghost(table)))
     if any("newRoleIcon" in row for _, _, row in new.get("RoleData", ())):
         bodies.extend((osiris_small_picture(table), osiris_moving_picture(table)))
     if new.get("GachaPoolData"):

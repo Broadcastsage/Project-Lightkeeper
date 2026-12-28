@@ -8,13 +8,18 @@ import math
 import time
 
 import combat
+import fights
 import gate
 import handbook
+import nine
 import prologue
 import seen
 import steps
 import strikes
 import trove
+import batteries  # noqa: F401  (puts itself into steps.OWN)
+import holds  # noqa: F401  (puts itself into steps.OWN)
+import walkers  # noqa: F401  (puts itself into steps.KINDS)
 
 FIRST = 10001  # The City of Light, the quest after the prologue
 ACCEPTED = 2  # UConst.TaskAcceptStatus
@@ -32,6 +37,7 @@ END_SUCCESS = 0  # EndTaskNodeFromServer: the step ends with its message on the 
 SCENES = {10002: [(1, ("PQ-C0-02_rio2KyCUv8iYTQxSca3UGM", "PQ-C0-02_YxqDibh7Q2B35W99PWvd66"))]}  # Radegast and Kevarrh, inside the Archives
 MAIN = 4  # UConst.TaskTypeEnum: a quest of the story
 LEVEL = 1  # UConst.AchievementType: a TaskNewbie waits for a chapter of the Handbook; the other kind for a team level
+UNRELEASED = (20207, 20211)  # local follow-ups to 10164, see docs/quests.md
 SWITCHES = {"View_X _off": 1, "PQ_Gate_Off": 1}  # those of a new player, as recorded: Xûr and the gate to the Realm of the IX come with 10164
 SILENT = "TaskActivate", "TaskDelay"  # steps that are the server's own: nothing for the player to do
 BY_CLIENT = "TaskTargetPos", "TaskTargetListen", "TaskGuideComplete", "TaskItemNum"  # those that the client reports as done
@@ -205,6 +211,16 @@ class Quests:
     def call(self, method, *args):
         self.session.entity_call(method, *args, eid=self.session.avatar_id)
 
+    def bosses(self):
+        """The enemies of the steps of steps.Wound and steps.Waves, for DRGATE_LEVELS (enemies.py): nobody else has their blows."""
+        nodes = [node for quest in combat.table("TaskData") for node in (script(quest) or {}).get("NodeData", {}).values() if node["Type"] == "TaskMonitorHp"]
+        waves = {prefab for script_, race, stages in fights.FIGHTS.values() for _, _, thing in fights.groups(steps.level(script_), stages)
+                 for prefab in fights.prefabs(race, thing) or ()}
+        return sorted({prefab for node in nodes for prefab in [steps.boss(node["Param"])[0]] if prefab} | waves)
+
+    def nodes(self, quest):
+        return script(quest)["NodeData"]
+
     def node(self, quest):
         return script(quest)["NodeData"][self.active()[str(quest)]["node"]]
 
@@ -342,10 +358,18 @@ class Quests:
         following = [q for done in self.finished() if script(int(done)) for q in script(int(done))["TaskData"].get("postTask", [])]
         for quest in map(int, data or following):
             wants = data.get(str(quest), {"Formal": 1})
-            if wants.get("Formal") and str(quest) not in {**self.active(), **self.finished()} and self.ready(quest, wants):
+            if str(quest) in self.active() or str(quest) in self.finished():
+                continue
+            extra = quest in UNRELEASED
+            if extra and "10164" not in self.finished():
+                continue
+            if (extra or wants.get("Formal")) and self.ready(quest, wants):
                 if not script(quest):
                     self.missing(quest)
-                elif script(quest)["TaskData"].get("autoGet") and self.ready(quest, script(quest)["TaskData"]):
+                elif (extra or script(quest)["TaskData"].get("autoGet")) and self.ready(quest, script(quest)["TaskData"]):
+                    if extra and not any(self.realm_run(node["Param"]) for node in script(quest)["NodeData"].values()
+                                         if node["Type"] == "TaskGamePlaySuccess"):
+                        continue
                     found.append(quest)
         return sorted(found, key=lambda quest: (kind_of(quest) != MAIN, quest))
 
@@ -438,7 +462,7 @@ class Quests:
         if node["Param"].get("achievementType") == LEVEL:  # a player who was at this step before there was a Handbook
             session.handbook.open()
         if node["Type"] not in steps.OTHERS:
-            self.work[quest] = steps.KINDS.get(node["Type"], steps.Step)(self, quest, saved["node"], node)
+            self.work[quest] = steps.work(quest, node)(self, quest, saved["node"], node)
         session.set_attr(session.avatar_id, ["Task_taskData", quest], self.record(quest))
         if quest not in self.told and not session.avatar.get("topTask"):
             session.avatar["topTask"] = quest
@@ -495,7 +519,8 @@ class Quests:
 
     def clear(self, quest):
         """What was only there for the step the quest is at."""
-        self.work.pop(quest, None)
+        if quest in self.work:
+            self.work.pop(quest).leave()
         for eid in self.made.pop(quest, []):
             self.session.remove_entity(eid)
 
@@ -726,6 +751,10 @@ class Quests:
         self.made.setdefault(quest, []).append(eid)
         return eid
 
+    def hit(self, eid):
+        """Whether the player has shot something that belongs to the step of a quest."""
+        return any(work.hit(eid) for work in list(self.work.values()))
+
     def character(self, *keys):
         """The entity id of the first of these characters that is here, in whichever spot."""
         there = {person(key): eid for people in (self.standing, self.people) for eid, key in people.items()}
@@ -836,10 +865,12 @@ class Quests:
                 self.pass_mission(quest, param)
 
     def won_strike(self, gameplay):
-        """A quest wants its own strike, however hard. If the server does not have that one, any other will do."""
+        """A quest wants its own strike, however hard. If the server does not have that one, any other will do. In the Realm of the Nine
+        it wants a kind ("Complete Singularity: Order once"), so any tower of that kind counts."""
         for quest, param in self.missions():
             if (rules(param).get("gameplayType") == STRIKE and strikes.place(activity(param)) in (None, strikes.place(gameplay))
-                    or activity(param) == gameplay and trove.dungeon(gameplay)):
+                    or activity(param) == gameplay and trove.dungeon(gameplay)
+                    or nine.mode(gameplay) and nine.mode(gameplay) == rules(param).get("gameplayType")):
                 # its reward comes from the strike
                 self.finish(quest, self.active()[str(quest)]["node"])
 
@@ -857,8 +888,19 @@ class Quests:
             self.session.rewards.give(reward)
         self.finish(quest, self.active()[str(quest)]["node"])
 
+    def realm_run(self, param):
+        """20211 names an old Expanse tower. Any current tower of that kind counts."""
+        gameplay = activity(param)
+        if self.session.nine.known(gameplay):
+            return gameplay
+        kind = rules(param).get("gameplayType")
+        if kind in (nine.ORDER, nine.CHAOS, nine.EXPANSE):
+            towers = nine.expanse() if kind == nine.EXPANSE else combat.table("DungeonCrawlData")
+            return next((tower for tower in sorted(map(int, towers)) if nine.mode(tower) == kind and self.session.nine.known(tower)), None)
+
     def playable(self, param):
-        return rules(param).get("gameplayType") == STRIKE or bool(self.dungeon_of(param) or trove.dungeon(activity(param)))
+        return (rules(param).get("gameplayType") == STRIKE or bool(self.realm_run(param))
+                or bool(self.dungeon_of(param) or trove.dungeon(activity(param))))
 
     def dungeon_of(self, param):
         """The dungeon of the mission of a step, if the server has a story for it (prologue.story_of). The way into a strike is another one."""
@@ -923,6 +965,9 @@ class Quests:
             return
         if self.node(quest)["Type"] == "TaskTeleport":
             self.travel(quest, self.node(quest))
+        elif quest in UNRELEASED and self.node(quest)["Type"] == "TaskGamePlaySuccess":
+            if gameplay := self.realm_run(self.node(quest)["Param"]):
+                self.session.strikes.match(gameplay)
         elif self.node(quest)["Type"] == "TaskGamePlaySuccess" and trove.dungeon(activity(self.node(quest)["Param"])):
             self.session.strikes.match(activity(self.node(quest)["Param"]))  # the tutorial of Shifting Gates
         elif self.place(quest):

@@ -104,6 +104,15 @@ versions and in no text (`204_t4_11`, a shorter recharge time for Jolder).
 | Ning Fei, trait 2 and talent 2 | the Super hurts more with each hit in a row; more damage after the invisibility of Sidetrick |
 | Wolf, trait 3 | more damage to elites that burn |
 | Helhest, talent 3 | more for his Weapon Mastery |
+| Umeko | Voidstep heals her every second (it does not get stronger yet as the text says); talent 1: the second one within 6 seconds at once, too |
+| Attal, talent 2 | each hit of Arc Missile: hits hurt less, and more healing. Ours: that each hit is a ricochet |
+| Kabr (211), trait 3 | precision hits hurt more while a barrier is there |
+
+**Corruption** (`server/corruption.py`) is the energy of Estela for her Illusions. The client keeps it in the slot of her passive skill (2184, FireType 90),
+and `Skill2212.CanUse` refuses the ability without that slot: she could never use it. A hit with a weapon gives 1.5, ten times a second at most, and each enemy
+that gets Misfortune 7. From 15, 40 and 100 on, an Illusion has level 1, 2 and 3, and takes that much; 10, 15 or 20 come back when it is gone. Trait 2 makes
+it faster during the Super, talent 6 gives some every second. Ours: that it begins full, that an Illusion leaves what is above its level, and that a fight is
+over 2.5 seconds after the last hit. Not there: what Accidents (Weapon Mastery) give.
 
 **Weapon Mastery** works for the six whose text is "so much of the shot besides", and only waits for something that the server knows: Gwynn (4 seconds after
 an ability, longer with step 4), Ning Fei (6 shots after an ability), Wolf (enemies that burn), Helhest (6 seconds after Salvo), Umeko (Shadow's Curse) and
@@ -118,6 +127,16 @@ Siorra (Corrupt).
 | the enemy | burns (Wolf), has Corrupt (Siorra) |
 | others | Jaren for 8 seconds after Emergency Evasion, Tariq for 15 after Cyclone Ablaze has hit, Jolder from a hit that she takes until her health comes back, Maru and Efrideet after an ability has hit until they are hurt |
 
+| Overshields | |
+|---|---|
+| Ikora the Hidden, trait 2 | an ability gives one, each hit with an ability a smaller one; if she has one already, it heals her, too |
+| Rossi-11 | each thread that hits; Passive Energy, 1 for each hit with an ability, becomes one every 2 seconds (talent 3: twice as much; trait 3: below half of the health it heals, too) |
+| Jolder | the whole of it with the Super |
+| Siorra, trait 2 | the first hit ends her invisibility and gives one for 3 seconds |
+| Gwynn, trait 3 | half of what Void Dance heals too much. That it heals is new as well; the Void Spirits, which should heal, too, do not yet |
+
+Ours for these: that Jolder stays in her barrier for its 20 seconds, and that all Passive Energy goes at once.
+
 Ours: that shares for everything are added up, and those for one ability and the part of Weapon Mastery multiply; that this part is not a hit of its own; that
 what somebody has put up stands for its whole time and he is near it; 10 seconds for Resonance and Competitive Advantage, which the server does not know; and
 how much energy an ability has by now when it gets some back (what the client has counted since its last use). A new recharge time comes with the next
@@ -130,7 +149,7 @@ are ready again, and the next one begins 10 seconds with more damage and faster 
 barrier give no energy. Tested with simulated fights (`tools/test_tariq.py`) and the tables of the global client, not in our game yet.
 
 **Not there yet:** Cassian, and Ascend for him (the server does not know his Sacred Flames); a second use of an ability ("max charges"), which nobody has seen
-yet in what the server sends; Overshields; what depends on Rage, Resonance, Flare, Night Energy or Neutron Rebirth; Jaren's third
+yet in what the server sends; the Overshields of Wolf and Maru, those that others get, and what Jolder's barrier catches; what depends on Rage, Resonance, Flare, Night Energy or Neutron Rebirth; Jaren's third
 talent, whose number is in no table that we know; the other steps of Weapon Mastery; the halo; and what the client shows of all this.
 
 ## Artifacts
@@ -177,9 +196,14 @@ attributes the points that the other artifact has, in the order of their numbers
 **In a fight** the server uses the shares that need no more than a number: how fast health comes back, healing, the damage of Primary and Power weapons, of
 abilities, Supers and elements, and how much less a hit hurts, from near and from afar. That they are added up is ours.
 
+**The Overshield** (`server/overshield.py`) is `temporaryShield` of the player, with `maxTemporaryShield`; the client shows the blue bar as soon as
+it is more than 0 (`MainBloodNewUI._SetShieldBlueVisible`). It catches a hit before the shield. The client does not say what a share of it is a
+share of, nor how much there can be: a share of health and shield together, and at most as much as the shield, are ours.
+
 **What the skills do in a fight** (`server/feats.py`). `SkillInfo` has an entry for each of the 100 skills of artifacts and the 19 of attributes, and
-`SkillLiteParamData` its numbers (`Artifact_Att_<skill>_<name>`), with a note what each is and a value for every level (`PVEVal`, `PVEVal_2` and so on). We have no
-English texts of them. So the server only does what the name and the notes say without doubt:
+`SkillLiteParamData` its numbers (`Artifact_Att_<skill>_<name>`), with a note what each is and a value for every level (`PVEVal`, `PVEVal_2` and so on). The English
+texts name the same numbers (`{Artifact_Att_1583_ratio}`), so in the memory of the running game (read-only) a search for `Artifact_Att_` finds them, each with
+its skill: 116 on 2026-12-28. The server does those where name, notes and text agree on what happens and when:
 
 | Skill | |
 |---|---|
@@ -189,20 +213,51 @@ English texts of them. So the server only does what the name and the notes say w
 | 1618 | more damage for each tenth of his health that is gone |
 | 1664 | body shots hurt more, precise ones less |
 | 1671 | more weapon damage from 20 m on, and again from 30 m on |
-| 1672 | more weapon damage for 10 seconds after a signature ability |
+| 1672 | more weapon damage for 10 seconds after a signature ability (its text says 6, its number 10) |
+| 1546, 1614, 1667 | an Overshield: when the shield breaks; by itself from time to time; for a last shot that is precise |
+| 1547, 1550, 1552, 1553, 1942 | more damage with an Overshield, after getting one, the bigger it is, for each hit taken with it, and of abilities |
+| 1547, 1963, 2408 | hits hurt less with an Overshield, after getting one, and after getting one in the air |
+| 1596, 1942, 2409 | health comes back with an Overshield; it can be bigger |
+| 1554, 1561, 1566, 1619, 2410 | after a movement ability: hits hurt less; more damage; a stronger next signature ability; health; more damage if it was in the air. Which ones are: tag 8 in `SkillInfo.funcTagsList`. The client's name for the tag is not known, but all 13 skills with it move the character |
+| 1600, 1609, 1610 | more damage for each kind of protection he has; Armored, or more damage, whenever he gets a new one. Ours: that one which only goes on is not new |
+| 1592, 2264 | his health recovers sooner while he has a shield; while nothing hits him he gets stacks of protection, and each hit costs one. Ours: that this also counts with full health |
+| 1544, 1964 | an Overshield from what an ability heals too much, and from explosions of his weapons if he has one already. Explosions of abilities do not count yet |
+| 1560, 1568, 1569, 1570 | a healing ability also gives an Overshield for what he had lost, or when it fills his health: more damage, or more health for a while; more damage while health comes back. Only for himself: whom else he heals the server does not know |
+| 1530, 1631, 1966 | some shield when it breaks; health for damage after an ability; health for precision hits from within 20 m |
+| 1540, 1575, 1584 | after a signature ability or the Super: more weapon damage; more damage; 1584 only after the Super |
+| 1563 | more weapon damage after a signature ability that he has used while standing |
+| 1541 | more damage of Primary weapons after one was reloaded |
+| 1601, 1608 | more damage without a shield (that he is faster is not there); more weapon damage with one |
+| 1665 | more weapon damage when both weapons have the same element |
+| 1526, 1529 | hits hurt less without a shield |
+| 1622 | hits from up to 15 m away hurt less |
+| 1604 | each hit that he takes makes the next ones hurt less, up to 20 times; one is lost every second |
 | 1682 | hits hurt less for 3 seconds after a reload that has brought bullets |
 | 1943 | more damage of explosions of weapons; that he also moves faster is not there |
 | 1556, 1597, 1593 | less health for more shield; the other way round; less health, but hits hurt less |
 | 1573 | a kill with an ability heals, one of an elite more |
-| 1390, 1537 | below 50 % health he is healed at once, below 30 % for 6 seconds; again after 30 and 40 seconds |
+| 1390, 1537 | below 50 % health he is healed at once, by a hit from more than 15 m away; below 30 % for 6 seconds; again after 30 and 40 seconds |
+| 1571, 1572 | a signature ability or the Super heals at once; a signature ability heals every second for a while, three of them at a time |
+| 1548, 1620 | a kill in the air, or while moving, heals |
+| 1578, 1580, 1582 | a kill with Solar, Void or Arc damage heals |
+| 1576, 1583 | a signature ability makes the next one stronger |
+| 1574, 1637 | signature abilities heal a share of their damage (1574); so does each hit after five in a row on the same enemy (1637) |
+| 1634, 1673 | each hit: hits hurt less for 3 seconds, up to 10 times; from up to 15 m away, stronger signature abilities, up to 6 times |
+| 1662 | more damage with a weapon whose last magazine has hit 10 times |
+| 1674 | precise shots hurt more while standing (that they are more accurate is not there) |
+| 1675 | a hit that would cost more than a fifth of his health hurts less |
+| 1965 | after a precise shot, hits from up to 15 m away hurt less |
+| 1520, 1595 | above half of his health hits hurt less, but healing gives less; healing gives more |
+| 1621, 1663 | he is healed every second while standing; for a while after a hit from up to 15 m away, again after 15 seconds |
 
-Ours: that they are added up and multiply the rest; that at least a fifth of a hit gets through; half a second without a step is standing; the healing of 1537
+Of 1562 the text says that he does *less damage while moving*, the note of the number says "less damage taken", and we go by the note. We have not seen which is right.
+
+Ours: that 1576 and 1583 count for all hits until the next signature ability; that "damage dealt" is what the enemy has lost; that they are added up and multiply the rest; that at least a fifth of a hit gets through; half a second without a step is standing; the healing of 1537
 comes once a second; a skill that an artifact and a suit have counts once, with the higher level; and that they do nothing in Bulwark Ops, like the perks
 (his health and shield change when it begins and when he has left it).
 Tested with simulated fights and the tables of client 1.0.55905540 (Season 7), not in the game yet.
 
-**Not there yet:** the other skills: those with Light shields, stacks of buffs, summoned things, dashes, melee or rapid fire, those for allies, and those where the
-notes do not say what sets them off. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
+**Not there yet:** the other skills: those with Overshields, summoned things, Movement abilities, status effects, and those for allies. Their texts are clear, but the server does not know what they need. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
 
 ## Weapons
 
@@ -252,8 +307,28 @@ only the next shot tells that it was one. Of 173 to ot108 the
 server only does the damage and the bullets: not the faster blows (331, e212), the energy of the sword (629) or the larger explosion and faster shots (373).
 Tested with simulated fights (`tools/test_perks.py`), not in the game yet.
 
-**Not there yet:** perks for handling, stability and reload speed, those that need allies, and most of those of exotic weapons. What the client shows while a perk is
-active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
+**In his hands** (`server/handling.py`, 23 perks). How fast a weapon is reloaded, aimed, drawn and fired, how steady and how precise it is: the
+client does that, and takes changes from the server in `Attribute_attrSyncValueDict`, `{"attribute@how@who@slot": value}`. The attributes are
+the `var` of its `AttributeData`. `reloadTime`, `aimTime`, `switchInTime` and `switchOutTime` are times (`multi`, -0.5 is half of it);
+`addonReloadTime`, `addonOperationalCoe`, `stabilityCoe`, `advPrecision`, `addonHitRange` and `advWarheadSpeed` are points (`add`), and
+`incFireSpeed` is a share more shots (`add`): the client divides `intervalTime` by it. It plays the reload faster by `basicReloadTime / reloadTime`.
+Ours: how long "for a short time" is, and that 346 looks at 15 metres around him.
+The enhanced forms of 132, 136, 163 and 609 number their values in another way than the plain ones (`perks.RENAMED`); a hit with one of
+these used to raise a KeyError in the server.
+
+**Parts and what perks always do** (`server/fittings.py`). Barrels, sights, magazines, grips and the nodes of a catalyst have `perkProperty`: its
+entries lead over `PerkProData.customParam` to a row of `ParamReviseData`, with so much more of an attribute (`AttrsModify`), or with other numbers of
+the gun or its bullet (rockets that track: 155, 272, 378; bullets that bounce or go through: b105, b106, b113; zoom of a sight: `aimFactor`). The
+client applies them itself for `Perk_perkAttr`, `{"slot|perk|PerkList": {"applyType": 3}}` (`PerkComponent.AddPerkItem`), but leaves out attributes
+with `_filterKey` `SERVER_CLIENT` (`PerkComponent.ChangeProperty`): range, reload, blast radius, warhead speed, draw time of bows, those of swords.
+The server sends these in `Attribute_attrSyncValueDict`, like those above. Damage (`weaponHitIncDamage`, `weaponExplosiveIncDamage`, those of an
+element, and the three `...Attachment` ones) it counts itself; that these are added to those of the mods is ours.
+`tools/gamedata.py` makes the three new tables (`PerkProData`, `ParamReviseData`, `AttributeData`); without them nothing changes.
+Not there yet: `capacityAdv`, the size of the magazine. No script of the client names it, so how many bullets a point is worth is not known;
+what more range means for the damage from afar; and `weaponStateIncDamage`.
+
+**Not there yet:** perks for hip fire and aiming (the server does not know when he aims), those that need allies, and most of those of exotic weapons.
+What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
 Forging and inheriting are switched off in this client.
 
 ### Exotic Resonance

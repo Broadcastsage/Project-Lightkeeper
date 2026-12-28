@@ -22,7 +22,7 @@ changes.
 
 ## Who gets which quest
 
-All of this is in the client. A player gets a quest when
+Normally a player gets a quest when
 
 - `TaskData[id].Formal` is 1 and its script says `autoGet`, and
 - the quests or steps of `frontTask` are done: `"10157"` is a quest, `"10157:6"` its step with `idx` 6, and
@@ -31,6 +31,15 @@ All of this is in the client. A player gets a quest when
 `TaskData` has these for some, the script (`TaskData` in it) for all. The recording of a new account agrees: it gets 10001 and 20306
 at the start. Two quests (20218, 20220) wait for one that is not in the game; the Handbook asks for them, so they come with its chapter.
 Without `TaskData.json` only the quests in `postTask` of the last one follow.
+
+The emulator makes two exceptions. We chose to offer 20207 (Chaos) and 20211 (The Expanse) after 10164 (Order)
+when their runs are playable. The client marks both as unreleased (`Formal` is 0), and 20207 also has `autoGet` off.
+20211 still requires team level 40. Both scripts have titles, objectives and dialogue references. Neither has a node
+reward, so finishing the quest gives nothing extra beyond what the activity itself pays.
+
+Following the mission step starts the matching tower. 20211 names 2000201, outside the current Expanse rotation.
+We use the first playable tower in that rotation (2000501 in the tested tables). Otherwise the server would skip
+the mission as missing. `tools/test_realm_quests.py` simulates the three quests, including client step completions.
 
 20820 has no `autoGet`, so neither it nor the seven after it (20821-20827) ever come. What gave it to the player is not known.
 
@@ -66,20 +75,61 @@ on the way waits until the player has arrived (`Quests.loading`).
 | `TaskTeleport` | 470 | the server has moved the player. With `node_phaseNotifyAvatar` or `needConfirm` the client asks him first and reports his yes. `customData.TaskTeleport_flag` 1: nothing happens until he taps on the line of the quest |
 | `TaskInteract` | 400 | the player has used things, or asked somebody, `num` times. `interactOnlyOnce`: each thing once. `customData.TaskInteract_num`, `TaskInteract_done` (keys) |
 | `TaskKillMonster` | 293 | `num` enemies are dead, or with `numType` 1 all of them. `customData.TaskKillMonsterNew_killCnt`, `TaskKillMonsterNew_total` |
+| `TaskMonitorHp` | 7 | the enemy `target` has only `hp` percent of its health left. `customData.TaskMonitorHp_hp`: how much it has now. 630011 wants 81 and then 51 of the same one, so it is what is left, not what it has lost. That it is gone then is ours |
 | `TaskCommunication` | 76 | the player has heard the call |
 | `TaskPlayTimelineMovie`, `TaskPlayVideo` | 55 | the client reports the end of the film (`Movie.PlayMontageOver`, `Movie.PlayVideoOver`) |
 | `TaskGamePlaySuccess` | 55 | the mission is won. `autoAddInteract_cfgs` is the way in ("Start Mission") |
 | `TaskNewbie` | 28 | `achievementType` 1: the player has reached chapter `num` of the Handbook (below); otherwise his team level is `num`. `customData.TaskNewbie_value` is how far he is |
 | `TaskTargetListen` | 25 | the event of `TargetListenData[targetID]` has happened often enough, such as `ChangeEquip` with a certain item. The server counts (`customData.targetProcess`); with `waitHud` 1 the client reports back at the main screen |
-| `TaskOccupy` | 18 | the player has held the place: `customData.TaskOccupy_degree`, 0 to 100 |
+| `TaskOccupy` | 18 | the player has held the place: `customData.TaskOccupy_degree`, 0 to 100. With level scripts its `OccupyPointPVE` is there (`server/holds.py`) |
 | `TaskDeliverItems` | 12 | he has brought the items to somebody |
 | `TaskItemNum` | 9 | the client reports that he has so many of an item |
 | `TaskGuideComplete` | 8 | the client reports that its lesson is over |
 | `TaskFinishNode` | | the end |
 
+Three steps only wait for a signal, but their level script has such a point as well (`holds.GUARDS`): 20403:17 (protect the Ghost until the power is
+back), 20704:9 (hold the control room) and 210406:17 (Parrot cracks the gate). They are over when the player has held it, 12 seconds for each wave (ours).
+
+**Fights that a step only waits for** (`server/fights.py`). 50 steps of 34 quests wait for a signal or a counter
+that a fight gives in the live game (`TaskWaitEtsSignal`, `TaskEtsVarCheck`, `TaskEntityAttrCheck`): Finnala's siege, the fights D, E and F of Rossi's foundry,
+the three waves at the missile bases, and others. What `ets_switch` turns on is not in the client's level scripts, so nothing says which
+enemies belong to such a step. The scripts do have the groups, in folders that no step names. A step has one of these if the place, the
+order of the steps and the name agree (the counter of 20712 is called `d完成战斗`, and the folder at that place `D战斗集合`). This is put
+together by us. So is that a wave comes when the one before it is dead, and that the step ends with the last enemy: where the live game
+also wants something destroyed or carried (10201, 201003, 210304), only the fight is there.
+The name of a group often says who is in it: `军团3N 辅助1E` are three normal Legionaries and an elite Psion. The groups of
+`TaskKillMonster` use that, too. If the name has no number, the number is ours.
+35 steps also want something destroyed (`fights.TARGETS`): Xuanwei's three stabilizers, Jaren's control hubs, the runes and the spine of
+the Ahamkara in 20810, Efrideet's three walls of Vex lenses. These are `Destructible` in the level script, at the place of the step. One hit
+is enough, with any weapon: that is ours (20902 has bombs for it, 20801 wants an ability). In 10232 some are called right and others
+wrong; that a wrong one brings all of them back is a guess. The nine "crack the data matrix" of 202452 to 202457 and 202501 to 202503 have
+three each, and want the laser prism that their minotaur leaves (`effectSkillList`); here any weapon does it.
+The camps 630011 and 630012 have lenses (one at the entrance, five around the boss) and three generators of a shield. They are
+`CombatDestructible` in the script and are shown by an effect (`customShowEffect`), which the client only plays if `createTime` is new. Ours:
+all five lenses have to go, any weapon does it (the live game wants the laser prism and an overcharged battery), and which generator belongs
+to which step: from their places.
+The client's scripts leave out what a `Destructible` looks like, and without a `charid` it reports an error and shows nothing. `fights.LOOKS` has
+the models that `BaseModel` names after the thing ("JarenQuest - steam valve of the Cabal", "Maru, canister of ether", the overload
+stabilizer, the spine of the Ahamkara). The runes and lenses are effects. For 10201, 10232, 20106 and 20801 no model has a fitting name:
+there the thing can be hit, but is not to be seen.
+Folders that did not fit any step for sure were left out (patrols on the way, 10192, 20822, 20902 and others).
+**Camps** (630000 to 630015, daily commissions): their steps say that the race is Fallen, also where the text and the names say Hive or Cabal
+(`fights.RACES`). The boss of a camp is a `Monster` in the level script, with its model. Its step names a `BatchSpawn` with the same name and the
+word for "cage" behind it, so whoever has the name comes out of it (`fights.caged`): Umbrix-8, Ramagoth, Helix. In 630000 and 630002 the step
+before that also speaks of the boss; there only the others of its folder fight, because he belongs to the next step. The batteries and barriers of 630010
+to 630013 are not there yet.
+
 The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskEntityAttrCheck`, `TaskRadarMonitor`, `TaskMonitorHp` ...) wait for
 something that happens in a level script. The client has the names of these signals, but not what sets them off. They go on when the
 player has been near the place of the step for a moment; that is ours.
+
+**Somebody goes ahead** (`server/walkers.py`): 14 of the 16 `TaskRadarMonitor` steps, in 10181, 10192, 210301, 210302, 210304 and 210401.
+`monitorType` is 4 (`NPC_MOVE`), `moveNpc` says who it is, and `position` where the way ends. The step is over when they are there. The ways are
+in the level script (`MonsterAIPath`), without a word about whose they are: it is the one that ends nearest to `position`. They go like Zev in the
+first mission, a few metres ahead, and wait for the player. Attal and Gwynn are `AvatarNpc` in the script; the server makes the ordinary character
+(`NPC_Attal`, `NPC_Gwynn`) out of them. Ours: the speed, the waiting (the thief in 210401 waits, too, and does not notice who follows him), and
+that Finnala runs where the way is meant for a vehicle. Seven steps that wait for a signal have somebody ahead as well, without saying who
+(`walkers.LEADS`): Kris in 20702, Estela in 20810, Zev in 210401 and the Wolf in 210404. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
 
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
@@ -133,7 +183,9 @@ otherwise soldiers of the race that lives there (ours). At most six at a time, t
 
 `TaskGamePlaySuccess` waits for a mission (`ActivityRuleData`). The server has "Unsheathed", and makes the other missions of
 the story, of the characters and the strikes from their level scripts ([missions.md](missions.md), [strikes.md](strikes.md)). A strike
-counts for a quest at any difficulty. Anything else, or a mission whose level script is missing, is passed over: at its entrance the player taps
+counts for a quest at any difficulty. 10164 wants a run in the Realm of the Nine ("Complete Singularity: Order once", `2000107`,
+[nine.md](nine.md)): any tower of that kind counts, once the player is in the hall behind the boss. That every tower counts is ours; the text
+only names the kind. 20207 and 20211 work the same way. Anything else, or a mission whose level script is missing, is passed over: at its entrance the player taps
 `LAUNCH` and it counts as won; without an entrance it does so after a moment. The log says which.
 
 ### SKIP
@@ -262,6 +314,19 @@ the void to three altars. At each he defeats those who come, and then holds the 
 
 ## What is ours, and what is missing
 
+- The point of a `TaskOccupy` can be seen, and it is attacked (`holds.ATTACKS`, 8 of the 11 steps): the names of the groups say "guard the
+  point", "1st wave". Ours: 30 s for a point that is attacked, 12 s for one that is not; that the waves come evenly while the player gets on,
+  and that nobody comes before he is there. For 20104 (idx 42) and 20106 no group belongs to the point.
+- In 630010 a centurion leaves a control core, twice, and the player carries it to a machine that shuts a barrier (`server/batteries.py`, with
+  the carrying of the Strikes). The form is `SkillLiteTransformData` 10024, whose name and model are those of the core. Ours: that the core lies
+  where the fight was, and that it is there again if he dies. The barriers themselves (`EffectDoor`) are not shown: which side of them the
+  machine is on has to be seen first.
+- The two warheads of 201003 want two keys each: the step counts to 2 (`cmpValue` of the variable "stored balls"), and the level script has four of the
+  same cores and a machine at each warhead (`batteries.KEYS`). Ours: that a key lies where the group of its centurion was, and that all of them lie there
+  when the fight is won.
+- In 630013 the player loads Glimmersteel (`server/holds.py`): he stays at an `OccupyPointPVE` of the level script. The second one is done in two
+  steps, with the boss between them (the variable is called "the capture brings the boss"). Ours: 12 s for a whole one, half of it before the
+  boss, and that what he has stays when he leaves. The carts that take it away do not drive yet.
 - Ours: who comes in a fight that nobody has recorded, how many at a time and where from; that a step which waits for a signal goes on
   when the player is there;
   that a place is held after 20 s; that only the followed quest brings the player somewhere; a mission that is not there counts as won; a player

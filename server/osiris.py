@@ -22,6 +22,8 @@ CARD, ITEM = 10300, 13010300  # far from the numbers of the game
 SELF, CRYSTAL, CONDENSATE = 4300113, 4310113, 4320113  # what the draws give for him: himself, his Light Crystal, and what Ascend takes
 SAGIRA, SHELL = 6110113, "g1113"  # his Ghost: what he wears for it, and how it looks
 NAME = "Osiris"  # not one of the client's texts: it shows a text that it does not know as it is
+LINEAR = "aw05c01"  # the common linear fusion rifle, which Attal begins with as well
+KEPT = "level", "exp", "enhanceLevel", "gotTime", "isFocus", "isNew"  # what the rifle keeps that he begins with (rearm)
 RELIC = "Phoenix Bracers"  # OURS: his relic is what glows on his arms, the sword of his Super comes from it
 
 # What the spells of his Super cost an enemy. A GUESS: the game has no numbers for him, so these are those of like attacks of others, which also
@@ -33,23 +35,29 @@ HURTS = {1177: "@308_s1_04", 1178: "@308_s1_04",  # the sword, all around and st
 # The short and the long text of each skill (tipDesc and detailedDesc, which CharacterUtil reads). The game has none for him: they are ours
 TEXTS = {
     1841: ("Prepare an attack: a phoenix or a weak point.",
-           "Then choose within 10 seconds. First ability: a phoenix that returns to its enemies for 5 seconds, longer with each kill. Second "
-           "ability: an enemy gets a weak point for 6 seconds; hits on it deal more damage. Each choice costs 40 Solar energy."),
+           "Then choose within 10 seconds. First ability: a phoenix that returns to its enemies and grows. Second ability: an enemy gets a weak "
+           "point; hits on it deal more damage. The one you used last also decides what Phoenix Strike is. Each choice costs 40 Solar energy."),
     1842: ("Send out a phoenix that returns to its enemies.",
-           "It burns for 5 seconds from its first hit, and one second longer with each kill, up to 10 seconds."),
-    1845: ("Give an enemy a weak point.", "It lasts for 6 seconds or 6 hits. Each hit on it deals more damage and counts as precise."),
+           "It burns for 5 seconds from its first hit and deals 10% more damage with each of them. A kill keeps it for 1 second more, a precise shot "
+           "for 0.5, or 1.5 with a linear fusion rifle, up to 10 seconds."),
+    1845: ("Give an enemy a weak point.", "It lasts for 6 seconds or 6 hits. Each hit on it deals more damage and counts as precise. Every third one is an Overload: it deals half "
+           "of what the last three did once more."),
     1848: ("Prepare support: healing or a guarding field.",
            "Then choose within 10 seconds. First ability: health for 7 seconds, longer with precise hits. Second ability: a field that strikes and "
            "slows up to 3 enemies who come within 5 metres. Each choice costs 40 Solar energy."),
     1849: ("Restore health for 7 seconds.", "Precise hits restore more and make it last longer, up to 15 seconds."),
     1851: ("A field that strikes who comes near.",
            "For 7 seconds it strikes and slows up to 3 enemies within 5 metres, and weakens the hits that you take."),
-    171: ("Your bracers forge a sword of Solar Light, and you hover for up to 30 seconds.",
-          "Fire to strike with the sword. The first ability is a dash, the second a dive that hurts everyone around the place where you land."),
+    171: ("Rise into the air with a sword of Solar Light, or with your gun.",
+          "Your bracers forge a sword for up to 30 seconds. Fire to strike with it; while your phoenix flies, it is in each blow, too. The first "
+          "ability is a dash, the second a dive that hurts everyone around the place where you land. Within 8 seconds after Burn: Reflection it is "
+          "the Eye of Horus instead: for 10 seconds you hover with your own weapon, which reloads itself. Weak points do not pass, and a shot "
+          "anywhere hits them. The first ability is a dash, the second sends out a Fire Ring, once: it burns and slows who is in it, and your "
+          "shots deal 10% more damage to them."),
     813: ("Your abilities share 200 Solar energy.",
           "A choice after Burn or Seal costs 40. It comes back by itself, and faster with weapon hits, most of all with precise ones."),
     824: ("Your abilities strengthen your next shots.",
-          "Each choice after Burn or Seal gives 3 stacks, up to 10. A weapon hit uses one for more Solar damage. Each step makes that stronger."),
+          "Each choice after Burn or Seal gives 3 stacks, up to 10. A weapon hit uses one to send a small phoenix after it. Each step makes that stronger."),
     902: ("Burn and Seal weaken the hits that you take.", "For 2 seconds after Burn or Seal you take 10% less damage."),
     904: ("Burn and Seal strengthen precise shots.", "Each Burn or Seal makes your precise shots 2% stronger for 10 seconds, up to 10 times."),
     912: ("Enemies who fall with a weak point give Solar energy.",
@@ -61,9 +69,9 @@ TEXTS = {
     113004: ("The field of Seal: Reflection heals you.", "Each enemy that the field strikes restores some of your health. It grows with the level of Seal."),
     113005: ("Phoenix Strike lasts longer with each enemy who falls to it.",
              "Each enemy whom you defeat with Phoenix Strike makes it 5% longer, up to 40% for one use."),
-    113006: ("You rise again instead of falling.",
+    113006: ("You rise again instead of falling, and an echo follows Phoenix Strike.",
              "A hit that would defeat you leaves you with 30% of your health instead, fills your Solar energy and heals you like Seal: Phoenix. "
-             "Once every 120 seconds."),
+             "Once every 120 seconds. When Phoenix Strike ends, an echo repeats your attacks of its last 4 seconds with half their damage."),
     113007: ("For 6 seconds after a choice you deal more damage.",
              "For 6 seconds after a choice of Burn or Seal, all damage you deal is raised by 8%, 10%, 13%, 16% or 20%, more with each step."),
 }
@@ -103,7 +111,9 @@ ROWS = {
         "roleId": ROLE, "reliquary": 113, "name": NAME, "sortName": NAME,
         "fightMontage": None,  # how Tan-2 comes in on the character screen: her beams and her camera, with a stage that is dark at times
         "avatarFrameNum": None, "avatarFrameNumEx": None,  # her moving portrait, which the sixth talent brings
-        "roleItem": SELF, "constellationItem": CRYSTAL, "ghostID": SAGIRA})],
+        "roleItem": SELF, "constellationItem": CRYSTAL, "ghostID": SAGIRA,
+        # Tan-2's scout rifle stays, but in the place of her sniper rifle he has a linear fusion rifle (GunTypeData 5): ours
+        "Slot2Weapon": LINEAR, "Slot2Weapon2": LINEAR, "heavySlotGunType": [5]})],
     # Sagira. The game has her as somebody to talk to (n368, "the Ghost of Osiris"), but not as the Ghost of a character: so she is that of Ikora
     # (the same eye and the same lights) with her own shell
     "BaseModel": [("g1028", SHELL, {"charID": SHELL, "name": "Sagira",
@@ -168,6 +178,30 @@ def for_client(table):
     """rows(), and the draws where he can be chosen. table: gate.game_table"""
     return {**rows(), "GachaPoolData": [(int(pool), int(pool), {"optionalRoleList": data["optionalRoleList"]})
                                         for pool, data in table("GachaPoolData").items() if ROLE in data.get("optionalRoleList", ())]}
+
+
+def rearm(avatar, gear):
+    """For a save from the time when he had Tan-2's sniper rifle (Rewards.props). The rifle he began with is saved once something about it has
+    changed: it becomes the weapon that he begins with now, as good as it was, without its mods. Another one goes back into the bag.
+    gear: the weapons that every character begins with (gate.loadout)."""
+    import gate  # which imports this module
+    if not on():
+        return
+    saved, roles, guns = avatar.get("weapons", {}), gate.game_table("RoleData"), gate.game_table("WeaponData")
+    his = {uid: weapon for uid, weapon in gear.items() if uid[:-2].endswith(ROLE)}  # its last two letters are w1 or w2
+    for uid, weapon in his.items():
+        if uid in saved and saved[uid]["weaponID"] != weapon["weaponID"]:
+            saved[uid] = {**weapon, **{name: saved[uid][name] for name in KEPT if name in saved[uid]}}
+            for mod in avatar.get("mods", {}).values():
+                mod["usingWeapon"] = [gun for gun in mod.get("usingWeapon", ()) if gun != uid]
+    for role, equips in avatar.get("equips", {}).items():
+        for slot, uid in [*equips.items()]:
+            weapon = saved.get(uid) or gear.get(uid)
+            if weapon and (role == ROLE or uid in his) and role in roles and guns.get(weapon["weaponID"], {}).get("gunType") not in (
+                    *roles[role].get("primarySlotGunType", ()), *roles[role].get("heavySlotGunType", ())):
+                del equips[slot]  # so it is again the one that this character began with, also if that has been dismantled
+                avatar["gone"] = [thing for thing in avatar.get("gone", [])
+                                  if not (thing in gear and thing[:-2].endswith(role) and gate.weapon_slot(gear[thing]["weaponID"]) == slot)]
 
 
 def on():

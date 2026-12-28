@@ -59,7 +59,9 @@ def player(old=None, place=100201):
 
     def come(monster, prefabs, position, *rest):
         who.fought += len(prefabs)
-        return types.SimpleNamespace(members=[types.SimpleNamespace(eid=object()) for _ in prefabs])  # nobody of them is in who.monsters: dead
+        members = [types.SimpleNamespace(eid=object()) for _ in prefabs]  # nobody of them is in who.monsters: dead
+        who.full.update((one.eid, 100.0) for one in members)
+        return types.SimpleNamespace(members=members)
     who.enemies.come = come
     return who
 
@@ -97,6 +99,7 @@ def play(who, quest):
         elif node["Type"] == "TaskInteract":
             who.quests.finish(quest, who.quests.active()[str(quest)]["node"])
         else:
+            who.monsters.update(dict.fromkeys(who.monsters, 0.0))  # the one of a TaskMonitorHp
             now, waiting[:] = waiting[:], []
             for step, what in now:
                 if who.quests.work.get(step.quest) is step:

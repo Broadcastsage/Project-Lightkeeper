@@ -109,6 +109,7 @@ class Enemy:
         self.walker = None  # the legs and the core of the one that has them (walker.py)
         self.dazed = 0.0  # until then it does nothing (shields.py)
         self.immune, self.led = False, False  # nothing hurts it; it only does what the boss's part says (strikes.py)
+        self.marches = False  # it goes on, whoever it sees (bulwark.py)
         self.hosted = False  # the player's client moves it (chase.py)
         self.home, self.away = list(pos), False  # its post, and whether a fight has led it away from there
         self.way, self.speed = [], 0.0  # the points that it is still walking to
@@ -125,7 +126,7 @@ class Enemy:
     @property
     def in_sight(self):
         """Whether it sees the player."""
-        return bool(self.sees & IN_SIGHT) and time.monotonic() > self.sure
+        return bool(self.sees & IN_SIGHT) and time.monotonic() > self.sure and not self.marches
 
     def notices(self, player):
         """Seconds until it is sure to have seen the player, as in NonPlayerPerceptionComponent.UpdateCandidateData."""
@@ -205,7 +206,7 @@ class Enemies:
         if os.environ.get("DRGATE_LEVELS") == "1":
             armed, scripts = self.session.strikes.needs()
             quests = [*map(int, combat.table("TaskData"))]
-            self.scripts = [*dict.fromkeys([*ARMED, *armed, *combat.secrets(), *missions.kinds()]), *dict.fromkeys([
+            self.scripts = [*dict.fromkeys([*ARMED, *armed, *combat.secrets(), *missions.kinds(), *self.session.quests.bosses()]), *dict.fromkeys([
                 *scripts, *haven.THINGS, "Haven_Fishing", *races.scripts(), *sorted(
                 {script for spaceno, place in combat.table("SpaceData").items()
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])}),
@@ -443,6 +444,8 @@ class Enemies:
         moved += self.flown(now)
         moved += self.session.zev.tick(player, STEP)
         moved += self.session.militia.tick(now)
+        for work in list(self.session.quests.work.values()):
+            moved += work.tick(player, STEP)
         hidden, changed = True, False
         for group in self.groups[:]:
             away = math.dist(player, group.points[0])

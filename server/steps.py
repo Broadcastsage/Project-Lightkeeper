@@ -10,10 +10,13 @@ import json
 import math
 import os
 import random
+import re
+import time
 
 import combat
 import duels
 import enemies
+import fights
 import handbook
 import seen
 
@@ -25,6 +28,7 @@ LONGEST = 240.0  # seconds: a film that the client says nothing about is over th
 FILM, VIDEO = 0, 1  # Movie_curMovie.movieType
 ALL = 1  # UConst.TaskMonsterKillNumType: all the enemies of these spots
 PEOPLE = "Npc", "AvatarNpc"
+WHOLE, BROKEN = 2, 3  # Status_state of something that can be destroyed (UConst.SceneEntityStatus)
 INTERACT = 99  # InteractData: "Interact"
 TASK_INTERACT, TASK_INTERACT_EX = 2, 6  # UConst.InteractUIChoiceEnum: with the text of the step, or that of an InteractData entry
 TOLD = {"ChangeEquip", "Gachaed", "ShopBuy"}  # events that the server tells the quests (Quests.event)
@@ -68,6 +72,7 @@ class Step:
         self.quests, self.session, self.quest, self.node_id = quests, quests.session, quest, node_id
         self.kind, self.param = node["Type"], node["Param"]
         self.things = {}  # what the player can use in this step: entity id -> its key
+        self.crowds, self.ended = [], False  # the groups of enemies that came for it
 
     def later(self, seconds, what):
         """what() after some seconds, if the player is still at this step."""
@@ -99,7 +104,15 @@ class Step:
         self.quests.update(self.quest)
 
     def done(self):
+        self.ended = True
         self.quests.finish(self.quest, self.node_id)
+
+    def leave(self):
+        """The step is over, or the player follows another quest. Then its enemies go, too: it begins again later, with new ones."""
+        for group in [] if self.ended else self.crowds:
+            if group in self.session.enemies.groups:
+                self.session.enemies.remove(group)
+                self.session.enemies.groups.remove(group)
 
     def choice(self):
         """What the player can do with a thing or a character of the step."""
@@ -108,6 +121,14 @@ class Step:
 
     def used(self, eid):
         """He has done it."""
+
+    def hit(self, eid):
+        """Whether a shot has hit something that belongs to the step."""
+        return False
+
+    def tick(self, player, step):
+        """`step` seconds go by. Returns the PositionInfo of whoever has moved."""
+        return []
 
 
 class Use(Step):
@@ -171,7 +192,7 @@ class Fight(Step):
         for key, thing in things(spawn).items():
             known = level(spawn["name"]).get(key, {})
             named = [known["PrefabID"]] if known.get("Type") == "Monster" and known.get("PrefabID") else None
-            prefabs = named or seen.crew(key) or self.soldiers(race, key, thing)
+            prefabs = named or fights.caged(level(spawn["name"]), known) or seen.crew(key) or fights.crew(race, fights.name(known)) or self.soldiers(race, key, thing)
             self.to_come.append((prefabs, thing["position"]))
         spots, self.total = list(self.to_come), sum(len(prefabs) for prefabs, _ in self.to_come)
         if spots and self.param.get("numType") != ALL:  # so many of them, however many there are
@@ -186,12 +207,15 @@ class Fight(Step):
 
     def race(self):
         """Who lives here: in a map that belongs to a destination or looks like it, or else as the step says."""
+        if self.quest in fights.RACES:
+            return fights.RACES[self.quest]
         spaces = combat.table("SpaceData")
         alias = spaces.get(str(self.session.spaceno), {}).get("alias")
         found = next((race for number, race in enemies.RACES.items() if spaces.get(str(number), {}).get("alias") == alias), self.param.get("race"))
         return found if found in enemies.SOLDIERS else next(iter(enemies.SOLDIERS))
 
     def soldiers(self, race, key, thing):
+        race = race if race in enemies.SOLDIERS else next(iter(enemies.SOLDIERS))
         kinds = random.Random(key).choices(enemies.SOLDIERS[race], k=1 if thing["entityType"] == "Monster" else 3)
         return [f"Common_{race}_{kind}_Normal" for kind in kinds]
 
@@ -201,19 +225,157 @@ class Fight(Step):
         self.killed, self.here, before = self.killed + len(self.here) - len(alive), alive, self.killed
         if self.killed != before:
             self.tell()
-        if self.killed >= self.total:
-            return self.later(1.0, self.done)
-        for wave in sorted(self.to_come, key=lambda wave: math.dist(wave[1], self.session.position)):
-            prefabs, position = wave
+        if self.killed >= self.total and self.enough():
+            return self.later(1.0, self.end)
+        for wave in self.next():
+            prefabs, position = wave[:2]
             # there is always somebody to go to, however far away he is
             if not self.here or len(self.here) + len(prefabs) <= AT_ONCE and math.dist(position, self.session.position) < enemies.NEAR:
                 self.to_come.remove(wave)
                 group = self.session.enemies.come(None, prefabs, position, random.uniform(-math.pi, math.pi), None, {})
+                self.crowds.append(group)
                 self.here += [enemy.eid for enemy in group.members]
         self.later(0.5, self.look)
 
+    def end(self):
+        """A second later. A wrong shot can have brought back what was destroyed; then it goes on."""
+        self.done() if self.enough() else self.look()
+
+    def enough(self):
+        """Whether nothing else has to be done here."""
+        return True
+
+    def next(self):
+        """The groups that can come now, the nearest first."""
+        return sorted(self.to_come, key=lambda wave: math.dist(wave[1], self.session.position))
+
     def custom(self):
         return {"TaskKillMonsterNew_killCnt": min(self.killed, self.total), "TaskKillMonsterNew_total": self.total}
+
+
+class Waves(Fight):
+    """A step that waits for the end of a fight, or until things are destroyed (fights.py). A wave comes when the one before it is dead."""
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.targets, self.wrong = {}, {}  # what he has to shoot, and what not: entity id -> its key
+        self.laid = []  # all of them, also the broken ones
+
+    def begin(self):
+        node = {"Param": self.param}
+        self.lay(*fights.targets(self.quest, node))
+        script, race, stages = fights.of(self.quest, node) or ("", None, ())
+        race = race or self.race()
+        for stage, key, thing in fights.groups(level(script), stages):
+            prefabs = seen.crew(key) or fights.prefabs(race, thing) or self.soldiers(race, key, {"entityType": thing["Type"]})
+            self.to_come.append((prefabs, fights.place(thing), stage))
+        self.total = sum(len(wave[0]) for wave in self.to_come)
+        if not self.to_come and not self.targets:
+            self.session.log(f"quest {self.quest}: its level script is missing, it goes on without a fight")
+            return Step.begin(self)
+        self.look()
+
+    def lay(self, script, right=None, wrong=None):
+        """The things that he has to destroy."""
+        for eid in self.laid:
+            self.session.remove_entity(eid)
+        self.targets, self.wrong, self.laid = {}, {}, []
+        for key, thing in level(script).items():
+            if thing["Type"] in ("Destructible", "CombatDestructible"):
+                for pattern, them in (right, self.targets), (wrong, self.wrong):
+                    if pattern and re.search(pattern, fights.name(thing)):
+                        them[self.put(script, key, thing)] = key
+
+    def put(self, script, key, thing):
+        eid = self.session.create_in_space("Destructible", {
+            "belongEtsName": script, "entityKey": key, "instanceID": key, "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0],
+            **fights.looks(script, thing), "createTime": time.time(), "Status_state": WHOLE, "maxhp": 1.0, "hp": 1.0, "camp": 3}, fights.place(thing))
+        self.quests.made.setdefault(self.quest, []).append(eid)
+        self.laid.append(eid)
+        return eid
+
+    def hit(self, eid):
+        """Whether the player has shot one of them. One hit is enough; that is ours."""
+        if eid in self.wrong:  # then all of them are there again
+            self.lay(*fights.targets(self.quest, {"Param": self.param}))
+            return True
+        if eid not in self.targets:
+            return False
+        del self.targets[eid]
+        self.session.set_props(eid, {"hp": 0.0, "Status_state": BROKEN})
+        return True
+
+    def enough(self):
+        return not self.targets
+
+    def next(self):
+        first = min((wave[2] for wave in self.to_come), default=None)
+        if self.here and first != self.stage:
+            return []
+        self.stage = first
+        return [wave for wave in super().next() if wave[2] == first]
+
+    stage = None
+
+    def custom(self):
+        return {}
+
+
+def boss(param):
+    """Who is meant by a TaskMonitorHp: (its prefab, where it stands), or (None, None)."""
+    target = param.get("target") or {}
+    for key, thing in things(target).items():
+        prefab = level(target["name"]).get(key, {}).get("PrefabID")
+        if prefab in combat.table("BasePrefab/MonsterPrefab"):
+            return prefab, thing["position"]
+    return None, None
+
+
+class Wound(Step):
+    """Bring one enemy down to a share of its health (TaskMonitorHp, hp percent). Then it is gone: what happens to it in the live game is not
+    known. A quest can want that of the same enemy again, and it comes back with what it had."""
+    eid, told = None, None
+
+    def begin(self):
+        prefab, place = boss(self.param)
+        if not prefab:
+            self.session.log(f"quest {self.quest}: nobody knows who fights here, it goes on without them")
+            return super().begin()
+        self.group = self.session.enemies.come(f"quest {self.quest}", [prefab], place, random.uniform(-math.pi, math.pi), None, {})
+        self.crowds.append(self.group)
+        self.eid = self.group.members[0].eid
+        self.session.monsters[self.eid] = self.session.full[self.eid] * self.had() / 100
+        self.session.set_props(self.eid, {"hp": self.session.monsters[self.eid]})
+        self.tell()
+        self.look()
+
+    def had(self):
+        """The percent that an earlier step of the quest has left it."""
+        want, target = self.param["hp"], self.param["target"]
+        return min((other["Param"]["hp"] for other in self.quests.nodes(self.quest).values()
+                    if other["Type"] == self.kind and other["Param"]["target"] == target and other["Param"]["hp"] > want), default=100)
+
+    def left(self):
+        """How many percent it still has."""
+        return math.ceil(100 * max(0.0, self.session.monsters.get(self.eid, 0)) / self.session.full[self.eid]) if self.eid in self.session.full else 0
+
+    def look(self):
+        """Twice a second."""
+        now = self.left()
+        if now != self.told:
+            self.tell()
+        if now > self.param["hp"]:
+            return self.later(0.5, self.look)
+        self.later(1.0, self.goes)
+
+    def goes(self):
+        self.session.enemies.remove(self.group)
+        self.done()
+
+    def custom(self):
+        if not self.eid:
+            return {}
+        self.told = self.left()
+        return {"TaskMonitorHp_hp": self.told}
 
 
 class Film(Step):
@@ -301,7 +463,18 @@ class Mission(Step):
             self.later(PAUSE, functools.partial(self.quests.pass_mission, self.quest, self.param))
 
 
-KINDS = {"TaskInteract": Use, "TaskDeliverItems": Deliver, "TaskKillMonster": Fight, "TaskPlayTimelineMovie": Film, "TaskPlayVideo": Film,
+KINDS = {"TaskInteract": Use, "TaskDeliverItems": Deliver, "TaskKillMonster": Fight, "TaskMonitorHp": Wound, "TaskPlayTimelineMovie": Film, "TaskPlayVideo": Film,
          "TaskCommunication": Call, "TaskOccupy": Hold, "TaskTargetListen": Listen, "TaskGuideComplete": Guide,
          "TaskGamePlaySuccess": Mission}
+
+OWN = {}  # (quest, idx) -> the class for this one step
+
+
+def work(quest, node):
+    """The class for a step."""
+    if own := OWN.get((quest, node["Param"].get("idx"))):
+        return own
+    return Waves if fights.of(quest, node) or fights.targets(quest, node)[0] else KINDS.get(node["Type"], Step)
+
+
 OTHERS = "TaskTalk", "TaskTeleport", "TaskNewbie", "TaskFinishNode", "TaskTargetPos", "TaskItemNum"  # Quests does them, or the client

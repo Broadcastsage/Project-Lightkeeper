@@ -46,6 +46,7 @@ extern "system" {
     fn CreateJobObjectW(security: *const c_void, name: *const u16) -> Handle;
     fn SetInformationJobObject(job: Handle, class: i32, info: *const c_void, size: u32) -> i32;
     fn AssignProcessToJobObject(job: Handle, process: Handle) -> i32;
+    fn TerminateJobObject(job: Handle, code: u32) -> i32;
     fn CreateMutexW(security: *const c_void, owner: i32, name: *const u16) -> Handle;
     fn GetLastError() -> u32;
     fn AttachConsole(process: u32) -> i32;
@@ -97,6 +98,12 @@ impl Job {
             0 => Err(io::Error::last_os_error()),
             _ => Ok(()),
         }
+    }
+
+    /// Ends all processes in it now
+    pub fn end(&self) {
+        // SAFETY: the handle is open.
+        unsafe { TerminateJobObject(self.0, 1) };
     }
 }
 

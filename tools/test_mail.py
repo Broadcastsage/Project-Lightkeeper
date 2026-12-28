@@ -86,7 +86,7 @@ same("how many", ask(999, {"excludeStates": ["deleted"]}), {"total": 3, "has_mor
 same("certain ones", [*ask(999, {"mailIds": ["b", "zzz"]})["mails"]], ["b"])
 now = letter["send_at"]
 same("before they came", ask(323, {**ALL, "before_time": now - 1000})["data"], [])
-same("the same in seconds", len(ask(323, {**ALL, "before_time": now // 1000 + 1})["data"]), 3)
+same("the same in seconds", len(ask(323, {**ALL, "before_time": max(one["send_at"] for one in found["data"]) // 1000 + 1})["data"]), 3)
 
 first = ask(323, {**ALL, "limit": 2})
 rest = ask(323, {**ALL, "limit": 2, "before_time": first["data"][-1]["send_at"]})

@@ -61,6 +61,8 @@ WRITTEN = {604201: "ikora", 601301: "rescue", 602001: "revelations", 601401: "bo
            602401: "labyrinth", 602701: "desperado", 602901: "armageddon"}
 STRIKES = {200101: "breakin", 200201: "menace", 200301: "tabernacle", 210101: "powercut", 210201: "hack", 210301: "lift", 300205: "fulminator",
            300206: "fulminator", 300208: "fulminator", 300501: "nexus", 300601: "foundry", 300602: "foundry"}
+ENDS = {998501: "coliseum", 300701: "apadana", 210401: "track", 210501: "compactor", 210601: "monitor", 210701: "collapse", 210801: "torches", 200601: "crota", 200604: "crota",
+        200605: "crota", 200608: "crota", 200503: "ahamkara", 200506: "ahamkara", 210901: "train"}  # made from their level scripts, but with bosses of their own
 RIDE, SWING, STAY = "ride", "swing", "stay"  # what a platform does: it carries him, it goes to and fro, or it only has to be there
 RAIL = re.compile("轨道")
 LIFT, HOPS, SCENERY = re.compile("电梯"), re.compile("跳跳乐|循环"), re.compile("表演|怪物|定位用|掉落|封门|Boss$")
@@ -277,7 +279,8 @@ def platforms(dungeon):
                 stops.insert(1, begin)
                 stops.sort(key=lambda stop, start=stops[0]: math.dist(stop, start))
                 break
-    return found
+    own = importlib.import_module(ENDS[dungeon]) if dungeon in ENDS else None
+    return own.platforms(found, things) if hasattr(own, "platforms") else found
 
 
 @functools.lru_cache(None)
@@ -513,14 +516,35 @@ def fits(kind, name):
 
 
 def spread(kinds, groups):
-    """Who stands in each group: {group: [prefabs]}. groups: {group: its name}, in the order in which they come."""
-    found = {group: [] for group in groups}
+    """Who stands in each group: {group: [prefabs]}. groups: {group: its name}, in the order in which they come. When the groups that are for
+    a kind are full, the rest of it stands in those whose names say nothing, and somebody who can stand elsewhere makes room."""
+    found, fit = {group: [] for group in groups}, {}
+    for kind in kinds:
+        said = {group: fits(kind, name) for group, name in groups.items()}
+        fit[kind] = [[group for group in groups if said[group] is answer] for answer in (True, None)]
+        if not any(fit[kind]):
+            fit[kind] = [list(groups)]
+
+    def put(kind, tried):
+        """Says whether there is a place for one more. tried: the groups that are full, and where nobody can make room."""
+        for some in fit[kind]:
+            room = [group for group in some if len(found[group]) < MOST]
+            if room:
+                found[min(room, key=lambda group: len(found[group]))].append(kind)
+                return True
+        for group in itertools.chain(*fit[kind]):
+            if group not in tried:
+                tried.add(group)
+                for other in sorted(set(found[group]) - {kind}):
+                    if put(other, tried):
+                        found[group][found[group].index(other)] = kind
+                        return True
+        return False
+
     for kind, number_ in sorted(kinds.items()):
-        fit = [group for group, name in groups.items() if fits(kind, name)] or [group for group, name in groups.items() if fits(kind, name) is None]
-        for at in range(number_):
-            into = min(fit or groups, key=lambda group: len(found[group]))
-            if len(found[into]) < MOST:
-                found[into].append(kind)
+        for _ in range(number_):
+            if not put(kind, set()):
+                break
     return found
 
 
@@ -704,7 +728,8 @@ def plan(dungeon):
                 goal["ride"] = True
     first, between, last = films(dungeon)
     marks = [placed[key] for key in placed if things[key]["Type"] == "SpaceRadar" and "IEC" in labels[key]]
-    return [{"movie": film} for film in first] + show(story, between, marks) + [{"movie": film} for film in last]
+    story = [{"movie": film} for film in first] + show(story, between, marks) + [{"movie": film} for film in last]
+    return importlib.import_module(ENDS[dungeon]).story(story, things) if dungeon in ENDS else story
 
 
 def aside(spot, start, end):

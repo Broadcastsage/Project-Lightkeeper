@@ -6,6 +6,10 @@ Why FSR 3.1 and what the engine offers: `docs/upscaling.md`.
 
 ## What is here
 
+On Windows, if the toolchain sets `CXX=clang++` but that executable is missing,
+CMake uses the Clang C driver for C++ sources. Configure in a fresh build directory
+if a previous configure cached a missing C++ compiler.
+
 - `loader/fsr3/amd/`: AMD's code from the FidelityFX SDK 1.1.4 (MIT, `NOTICE.md`), only the files that are used.
 - `loader/fsr3/fsr3_vk.cpp`, `fsr3_vk.h` and `ffx_vk.cpp`: the upscaler on a small Vulkan backend of our own under AMD's `ffx_fsr3upscaler.cpp`. AMD's backend serves
   all its effects and wants its own shader compiler; ours has the few things this effect uses. It works on a device that

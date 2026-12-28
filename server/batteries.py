@@ -1,0 +1,129 @@
+"""Quest steps in which the player carries something to a machine (docs/quests.md): in the camp 630010 a centurion leaves a control core, and with it
+the generator of a barrier is shut. He carries it as in a Strike (strikes.arm): another form, with the core in his hands."""
+import time
+
+import fights
+import missions
+import steps
+import strikes
+
+LOOK = 0.5  # seconds
+FORM = "10024"  # SkillLiteTransformData: "Cabal control core"; its weapon o3951 is the model of the core in the level script
+CORE = strikes.usable(84, 200045, (8, "104006"), pickUpLiteTransformID=int(FORM))
+MACHINE = strikes.usable(67, 200047, (4, ""), transformsLiteExit=[int(FORM)])
+# (quest, idx of the step) -> (level script, the core, the machine, the step with the fight before, whose enemy leaves the core)
+CORES = {
+    (630010, 1): ("Camp_StrangeLair_Common", "控制核心1", "塞球点", 9),
+    (630010, 16): ("Camp_StrangeLair_Common", "控制核心2", "塞球点1", 13),
+}
+
+# The keys of two warheads: the same cores, two for each. (level script, {core: the group of the centurion who has it}, the machine)
+KEYS = {
+    (201003, 5): ("Quest1", {"球1": "A20 机制1E军团3N", "球2": "A21 机制1E辅助2N"}, "05 塞球点A"),
+    (201003, 16): ("Quest1", {"球3": "B20 军团3N 机制1E", "球4": "B21 军团3N 机制1E"}, "05 塞球点B"),
+}
+
+
+class Carry(steps.Step):
+    core, own = None, None  # the core, an entity; the slot of the weapon that he has put away for it
+
+    def begin(self):
+        import quests
+        script, core, machine, fight = CORES[self.quest, self.param["idx"]]
+        found = {fights.name(thing): (key, thing) for key, thing in steps.level(script).items() if fights.name(thing) in (core, machine)}
+        if len(found) < 2:  # no level script (runtime/levels)
+            return super().begin()
+        before = next((node["Param"] for node in quests.script(self.quest)["NodeData"].values() if node["Param"].get("idx") == fight), {})
+        spot = steps.spot(before) or missions.place(found[core][1])
+        self.script, self.key = script, found[core][0]
+        self.core = self.put(*found[core], spot, CORE)
+        self.machine = self.put(*found[machine], missions.place(found[machine][1]), MACHINE, Status_state=strikes.READY, Interact_open=1)
+        self.things = {self.core: self.key, self.machine: found[machine][0]}
+        self.later(LOOK, self.look)
+
+    def put(self, key, thing, spot, choice, **props):
+        eid = self.session.create_in_space(thing["Type"], {
+            "belongEtsName": self.script, "entityKey": key, "instanceID": key, "createTime": time.time(), "charid": thing["Property"]["charid"],
+            "scaleVec3": thing["Property"].get("scaleVec3") or [1.0, 1.0, 1.0], "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0],
+            **choice, **props}, list(spot))
+        self.quests.made.setdefault(self.quest, []).append(eid)
+        return eid
+
+    def used(self, eid):
+        if eid == self.core and not self.own:
+            self.own = strikes.arm(self.session, FORM, eid, {"belongEtsName": self.script, "entityType": "InteractWeaponEntity", "entityKey": self.key})
+            if not self.own:  # the table is not there
+                return self.done()
+            self.session.set_props(eid, {"visible": False})
+        elif eid == self.machine and self.own:
+            self.empty_hands()
+            self.session.set_props(eid, {"Status_state": strikes.DONE, "Interact_open": 0})
+            self.done()
+
+    def empty_hands(self):
+        if self.own:
+            strikes.disarm(self.session, FORM, self.own)
+            self.own = None
+
+    def look(self):
+        """If he dies, the core lies at its place again."""
+        if self.own and self.session.combat.dead:
+            self.empty_hands()
+            self.session.set_props(self.core, {"visible": True, "Interact_carryOwnerID": ""})
+        self.later(LOOK, self.look)
+
+    def leave(self):
+        self.empty_hands()
+        super().leave()
+
+
+class Keys(Carry, steps.Waves):
+    """Several cores, one after the other. If there is a fight in this step, they are there when it is won."""
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.cores, self.placed, self.laid_out = {}, 0, False  # core, an entity -> its key
+
+    def begin(self):
+        self.script, cores, machine = KEYS[self.quest, self.param["idx"]]
+        self.found = {fights.name(thing): (key, thing) for key, thing in steps.level(self.script).items()}
+        if not all(name in self.found for name in (*cores, *cores.values(), machine)):  # no level script (runtime/levels)
+            return steps.Waves.begin(self)
+        key, thing = self.found[machine]
+        self.machine = self.put(key, thing, missions.place(thing), MACHINE, Status_state=strikes.READY, Interact_open=1)
+        self.things = {self.machine: key}
+        steps.Waves.begin(self) if fights.of(self.quest, {"Param": self.param}) else self.look()
+
+    def enough(self):
+        cores = KEYS[self.quest, self.param["idx"]][1]
+        if self.machine and not self.laid_out:
+            self.laid_out = True
+            for name, group in cores.items():
+                key, thing = self.found[name]
+                self.cores[self.put(key, thing, fights.place(self.found[group][1]), CORE)] = key
+            self.things.update(self.cores)
+        return not self.machine or self.placed >= len(cores)
+
+    machine = None
+
+    def look(self):
+        if self.own and self.session.combat.dead:
+            self.empty_hands()
+            self.session.set_props(self.core, {"visible": True, "Interact_carryOwnerID": ""})
+        steps.Waves.look(self)
+
+    def used(self, eid):
+        if eid in self.cores and not self.own:
+            self.core, self.key = eid, self.cores[eid]
+            self.own = strikes.arm(self.session, FORM, eid, {"belongEtsName": self.script, "entityType": "InteractWeaponEntity", "entityKey": self.key})
+            if not self.own:  # the table is not there
+                self.placed = len(self.cores)
+            self.session.set_props(eid, {"visible": False})
+        elif eid == self.machine and self.own:
+            self.empty_hands()
+            self.placed += 1
+            del self.cores[self.core], self.things[self.core]  # it stays out of sight
+            if self.enough():
+                self.session.set_props(eid, {"Status_state": strikes.DONE, "Interact_open": 0})
+
+
+steps.OWN.update({**dict.fromkeys(CORES, Carry), **dict.fromkeys(KEYS, Keys)})

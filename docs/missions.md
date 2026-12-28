@@ -32,7 +32,7 @@ separate from that function. Shadowing it stopped all 84 generated courses in th
    second wave, fists. In some missions words do it: "approach", "encounter", "void", "crossing" (`STAGES`). If enough of them do,
    that is the order; otherwise the groups come along the way (`order()`).
 3. **Who stands where.** The names also say who a group is: sniper, captain, Dreg, exploding. The enemies of
-   `DungeonMonstersData` are spread over the groups that fit. A group that is in a recording of the live game has those that were seen there
+   `DungeonMonstersData` are spread over the groups that fit; when those are full, over those whose names say nothing. A group that is in a recording of the live game has those that were seen there
    (`server/seen.py`), and they are not given to another one. Bosses that have no place of their own wait in the last groups, one in
    each (`cast()`).
 4. **Fights.** Groups of the same part and wave that stand close together are one fight, with at most 9 enemies and one boss. A
@@ -90,6 +90,8 @@ where each one begins, and for the map of the game where it ends (`positionNavEn
   `GetOnPlatform(x, y, z, yaw, ...)`, his place on the platform, and waits for his property `platformId`. From then on his positions are
   those on the platform. `LeaveTriggerRadar` and `GetOffPlatform` end that. While he stands still, the client says nothing.
 - `platformIdx` has to be another number for each of them.
+- A `DynamicPlatformEntity` also needs `Status_state` 256 (`UConst.SceneEntityStatus.SHOW`). Without it `DynamicBlockComponent` hides it and takes its
+  body away: the client still says that one gets on, and then one falls through it.
 - Whoever leaves the place while he is on one has to lose his `platformId` first, or his positions stay those on the platform.
 - `mapExportOffset` leads from its place to the middle of what one stands on, `mapExportOffsetEnd` the same at the end, and
   `directionNavEnd` is how it is turned there (0 also means that nobody has set it).

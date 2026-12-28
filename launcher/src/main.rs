@@ -8,6 +8,7 @@ mod game;
 mod json;
 mod mods;
 mod pick;
+mod prepare;
 mod saves;
 mod settings;
 mod ui;
@@ -15,6 +16,7 @@ mod win;
 mod window;
 
 use game::Game;
+use prepare::Preparer;
 use saves::Saves;
 use settings::{upscale_modes, Settings};
 use std::env;
@@ -153,7 +155,9 @@ impl Paths {
 /// environment only start another process, so ask for the real one: that is the process to stop later.
 fn find_python(root: &Path) -> Option<PathBuf> {
     let venv = root.join(r"tools\venv\Scripts\python.exe").to_string_lossy().into_owned();
-    let candidates: [&[&str]; 3] = [&[&venv], &["py", "-3.14"], &["python"]];
+    // That of a release, which brings its own
+    let own = root.join(r"python\python.exe").to_string_lossy().into_owned();
+    let candidates: [&[&str]; 4] = [&[&own], &[&venv], &["py", "-3.14"], &["python"]];
     candidates.iter().find_map(|python| {
         let out = Command::new(python[0])
             .args(&python[1..])
@@ -321,6 +325,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
             frame_generation,
             bodies,
             refresh: window::refresh(),
+            preparer: python.as_ref().map(|p| Preparer::new(p, &paths.root, &paths.runtime, &paths.loader, &paths.dump)),
         };
         let in_use = || window::game_is_open() || !port_is_free(port);
         let play = window::show(&mut settings, &saves, &paths.game(), checks, &in_use)?;

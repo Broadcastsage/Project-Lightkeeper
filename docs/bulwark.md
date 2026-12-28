@@ -80,8 +80,35 @@ The range and the pace of a tower are the only things of a tower that the client
 fireSpeedPct: 0.3}`. The signs over the places where the enemies come from show what is in the next round (`affixList`, `abilityList`, names of
 `TowerDefMonsterHintData`), and the client explains each one by itself when it comes for the first time.
 
-Not there: what a tower drops (Polymer, the runes of a Foxtrot M1, the slag of a Slag Launcher M33, the explosives of a Double-Clap Dance XF-14, the
+Not there: what else a tower drops (the runes of a Foxtrot M1, the slag of a Slag Launcher M33, the explosives of a Double-Clap Dance XF-14, the
 charms of a Nocturne XG-4), and what the last star of a Gungnir XR-0 adds.
+
+## Polymer
+
+Gold to pick up: item 9200023 of `ItemData` (`TDCoinDrop`, `itemArgs.cnt` 20 gold, `pickRange` 7 metres). It lies there like all things that enemies leave
+(`SpaceDrop_dropData`), and the client says when the player has walked over it (`SpaceDrop.PickSceneDrops`). From the texts of the towers in the Tower Archive:
+
+| Tower | Stars | |
+|---|---|---|
+| Magnetized Clay A20 (102) | 2 | 2 Polymer whenever it inflicts Slow |
+| | 4 | 2 Polymer for each hit on its main target below 50 % health |
+| Muqam M25 (202) | 2 | 12 % chance of a golden bullet, which drops 4 when it hits |
+| | 4 | 3 when an enemy dies from a golden bullet or soon after |
+| Coyote G01 (302) | 2 | 1 within its reach every 30 seconds |
+| | 4 | some with each Gravitational Field |
+
+Up to 40 can lie there at a time. Two chips double it: 79 (`tdn061`, `ratio` 1) what a Magnetized Clay drops when it slows, and 87 (`tdn069`,
+`goldMoneyPercent` 1) what comes from golden bullets. That is what their parameters say; we have not read their texts.
+
+Ours: "soon after" is 3 seconds, 1 Polymer with a Gravitational Field, that Polymer lies there for 90 seconds, and that the one of a Coyote falls on the way of
+the enemies.
+
+In the game (2026-12-27, stage 1, the three towers with four stars): Polymer lies on the way, Fena picks up 24 of them, and each one gives its 20 gold once.
+The client marks these three towers with "Bounty".
+
+An enemy whose way is empty has reached the base. Whoever saw the player stopped, and so its way was empty: the base lost a life every second when the
+player stood near the portal, and the towers had nobody to aim at. Now the enemies go on whoever they see (`Enemy.marches`). With the player at the same spot, the first wave ends with all 20 lives, and with the gold
+of 13 enemies and 2 Polymer (690).
 
 ## The shop ("Chip Decryption")
 
@@ -133,6 +160,5 @@ The indexing, boss share and display after spawning need client verification.
 ## Not there yet
 
 - The proficiency of a tower, and the end of a season, which takes all cards away.
-- Polymer to pick up.
 - That one sees all effects: those on the ground, and those whose buff has no picture.
 - The stages for a fireteam, and "Evolution".

@@ -38,16 +38,18 @@ if it is precise.
 | Skill | Where | What it does |
 |---|---|---|
 | 1841 Burn | first ability | the gesture for 1842 and 1845 |
-| 1842 Burn: Phoenix | Burn, first ability | spells 984 and 982, a phoenix that returns to its enemies: 5 s from its first hit, 1 s more with each kill, at most 10 s. An enemy is hit at most five times a second |
-| 1845 Burn: Reflection | Burn, second ability | spell 1018 hits one enemy and gives him a weak point (state 2711) for 6 s or 6 hits |
+| 1842 Burn: Phoenix | Burn, first ability | spells 984 and 982, a phoenix that returns to its enemies: 5 s from its first hit, 1 s more with each kill, 0.5 s with a precise shot (1.5 s with a linear fusion rifle), at most 10 s. An enemy is hit at most five times a second, 10% harder with each second |
+| 1845 Burn: Reflection | Burn, second ability | spell 1018 hits one enemy and gives him a weak point (state 2711) for 6 s or 6 hits. Every third hit is an Overload: half of what the last three shots did, once more |
 | 1848 Seal | second ability | the gesture for 1849 and 1851 |
 | 1849 Seal: Phoenix | Seal, first ability | spell 1041; health at once and every second for 7 s (state 2703). Precise hits give more, and 2 s more, up to 15 s |
 | 1851 Seal: Reflection | Seal, second ability | a field (spell 1035, state 2824) for 7 s: it strikes and slows up to 3 enemies within 5 m, and he takes 25% less damage |
-| 171 Phoenix Strike | Super | he burns, hovers and has a sword of fire; ends by itself after 30 s |
+| 171 Phoenix Strike | Super | he burns, hovers and has a sword of fire; ends by itself after 30 s. While the phoenix flies, a blow has three of its hits in it, too |
+| 171, Eye of Horus | Super, within 8 s after Burn: Reflection | he hovers for 10 s with his own weapon, see below |
 | 2203 | fire button in the Super | spells 1178 (hits what is straight ahead) and 1177 (hits all around); 1179 never hit |
 | 2204 | first ability in the Super | a dash |
 | 2207 | second ability in the Super | a dive, spell 1250; hits all around where he lands |
-| 824 Reckoning | Weapon Mastery | a choice gives 3 stacks (state 2748, at most 10); each shot that hits uses one for more damage |
+| 2208 | second ability in the Super, while he stands on the ground | back up into the air |
+| 824 Reckoning | Weapon Mastery | a choice gives 3 stacks (state 2748, at most 10); each shot that hits uses one for Phoenix Pursuit, a small phoenix that hurts the enemy |
 | 902 Forbidden Words | first trait | 10% less damage for 2 s after a gesture (state 2707) |
 | 904 Master's Wisdom | second trait | a gesture makes precise shots 2% stronger for 10 s, up to 10 times (state 2706) |
 | 912 Sagira's Echo | third trait | ours, see below |
@@ -56,8 +58,55 @@ His punch is that of the Warlocks. The server binds the buttons (`SkillLite_skil
 the last skill it was given, so an open choice is closed before the Super gets its attacks: afterwards it would take the buttons back.
 
 The rules come from the [CN Character Lab](https://github.com/criersjs7030-ux/Lightkeeper-CN-Character-Lab) by criersjs7030-ux (AGPL-3.0,
-`integrations/osiris/v12`, `90dc08f`), written anew for this server. There he takes the place of Tan-2 in the Chinese client; here he is a character of
+`integrations/osiris/v12`, `90dc08f`, and for the second Super, the echo, Overload, Phoenix Pursuit and the phoenix that grows `integrations/osiris/v40`,
+`9d5cbac`), written anew for this server. There he takes the place of Tan-2 in the Chinese client; here he is a character of
 his own. Left out: its overlay, tips and practice range, and how it works out by itself whom the phoenix reaches: our client says so.
+
+### The second Super, Eye of Horus
+
+The last attack before the Super decides which one it is: the sword, or within 8 s after Burn: Reflection the Eye of Horus. The skill is 171 both times.
+It brings him up by itself (its event 5229). For the Eye the server does not give him form 100, which has the sword, only state 3125, whose end lets him
+down again. The client goes into the form all the same when he uses 171, so it hears that he leaves it (`SuperAbility.ExitTransformServer`). That
+ends `SkillFloat` and makes him fall, and an event of 2208 from the server changes nothing. So `hotfix.osiris_float` gives `ExitTransform` one more
+argument, `HOVER`, with which he goes back into that state at the top of his rise. Another skill on the button does not work: 2208 was tried, and the client drew no button.
+
+- His weapon reloads itself from what he has in reserve, and weak points do not pass: a shot anywhere hits them, and they take more than six.
+- First ability: the dash (2204). Second: Burn: Reflection once more, but it makes a Fire Ring, once: 5 s long it burns who is within 4 m, slows him
+  and makes shots at him 10% stronger. It opens where the flare meets an enemy, or on the ground that he rose from (15 m ahead if he does not look down); the server works out where that is.
+- He takes 30% less damage (in the sword 50%), and with Weapon Mastery a stack of Reckoning comes in each second.
+
+What V40 has and this has not: its pictures (golden feathers, the figure of the echo), its own display for the weak points and the Super, twelve blows
+instead of 30 s for the sword, the bigger heals and the numbers. Ours are set by the abilities of the other characters in `SkillLiteParamData`: a choice of
+his comes every five or six seconds, theirs every fifteen to thirty.
+
+### He stays in the air in his Super
+
+He rose, sank slowly, stood on the ground after 26 of the 30 seconds and could not get up again (height in the log of the server: -0.005 m
+times the square of the seconds). The Super puts him in the state `SkillFloat` (`SkillEvent5184`) without gravity, but
+`GravityKeyMotion.SetGravity` makes -0.01 of 0, so that the client still finds out about the ground, and that adds up frame by frame. Three
+things were missing:
+
+- `hotfix.osiris_hover` takes the speed that has added up away again, only for the player, only in form 100 and only while the gravity is that
+  -0.01: the dive and the dash have motions of their own.
+- After a dive he stood on the ground for good. The client has the move for it, 2208 ("back to hovering"), but its table puts it on the jump
+  button, and that makes the dash in the Super. `osiris_fight.hover` puts it on the button of the dive while he stands on the ground.
+- State 3125 ("113 Super", the first in the `AddLogicEffectList` of form 100). Its end makes `SkillEvent5229` leave `SkillFloat`. Without it he
+  went on hovering after the Super, with his gun in his hand; nobody saw that as long as he had sunk to the ground before.
+  `Abilities.leave` takes it away at once and does not wait for the next tick, which left him hanging for up to 0.3 s. Measured: `SkillFloat`
+  ends about 10 ms after `OnExitTransform`, and he falls 6.5 m in 1.03 s, as gravity -12.8 has it. (Taking pictures of the window makes the game
+  three times as slow: do not time a fall while doing that.)
+
+## His weapons
+
+A scout rifle like Tan-2, but a linear fusion rifle (`GunTypeData` 5, the kind of Attal) in the place of her sniper rifle (10). That is OURS: the game
+says nothing about his. In `RoleData` it is `heavySlotGunType`, which the client asks wherever it matters (his bag, his page, who can use a weapon), and
+`Slot2Weapon`, the one that he begins with: `aw05c01`. Both kinds go into the same slot (`energyType` 2).
+
+`osiris.rearm` sees to saves from before, at the login: the sniper rifle that he began with becomes the linear one, with its level and without its mods
+(they are free again). Another sniper rifle goes back into the bag. If he had changed rifles with somebody else, each has his own again.
+
+Seen in the game on 2026-12-28, in a strike: he draws it, aims, charges, fires, reloads and hurts enemies; his page and his bag show
+linear fusion rifles only, and a Solar one from the bag could be put on. Old saves only in `tools/test_osiris.py`.
 
 ## What is a guess
 
@@ -72,6 +121,11 @@ all four choices with their effects, icons, energy and damage, shots at the weak
 death and return, and his page Relic Abilities with the names and texts of his mastery and traits. The blows of the sword were made, but went over
 the enemies, as he hovers: their damage was only seen in earlier runs. Not tried in the game: artifacts 1690 to 1692, which make the
 phoenix stronger, and a second player.
+
+The second Super, 2026-12-28, in a strike, with Osiris from the mod: he rises with his gun, hovers for the ten seconds about 3.5 m up (he sinks 0.3 m) and comes
+down; the magazine stays full and the reserve pays; shots at the weak point, Overload, the dash, another weapon, the Fire Ring with its five hurts, and the
+echo with its golden figure. The phoenix grew from 107 to 149. The sword as before, ended early with the button in the middle. Phoenix Pursuit, the
+sword with the phoenix in it and the echo of the sword: only in `tools/test_osiris.py`.
 
 ## Nothing of Tan-2's stances
 
@@ -101,7 +155,7 @@ The game has none for him, and what trait 912 was meant to do is not known. **Al
 | Talent 3, Foreseen | the weak point lasts 2 s longer, and hits on it deal 30% more |
 | Talent 4, Sunlit Ward | each strike of the field heals him by 25, growing with the level of Seal |
 | Talent 5, Dawn Without End | each enemy who falls to Phoenix Strike makes it 5% longer, at most 40% for one use |
-| Talent 6, Rebirth | a hit that would kill him leaves him with 30% of his health, all his Solar energy and the healing of Seal: Phoenix; nothing hurts him for 1.5 s. Once every 120 s, also if he goes to another place in between. An abyss still kills him |
+| Talent 6, Rebirth | a hit that would kill him leaves him with 30% of his health, all his Solar energy and the healing of Seal: Phoenix; nothing hurts him for 1.5 s. Once every 120 s, also if he goes to another place in between. An abyss still kills him. And when one of his Supers ends, an echo repeats his attacks of its last 4 s, each 4 s after it was, with half the damage; if whom he had hit is dead, the nearest one gets it. The Lab has this at a second press during the Super, but in the sword that button ends the Super, in the client itself |
 | Ascend | for 6 s after a choice he deals 8, 10, 13, 16 or 20% more damage: the numbers of Jaren's (`303_prime_1`) |
 
 The others pay for talents with their Light Crystals, which come from draws. So that nobody needs luck for his, he has a crystal for each of the team levels 10, 20,
@@ -178,7 +232,7 @@ The idle is that of Character Lab: twelve seconds at 30 FPS, without a sword. Th
 
 The light on him there is the Lab's too (`studio()` in `own_body.frag`, after its `profiles/h113/render/model.frag`): a cold lamp from the right, a warm one from the left, violet from above, and a sheen of its own for black cloth and feathers. Our camera is on the other side of him, so the directions are turned by half a turn. He is written as a dark surface in a strong light, so that the lamps of Tan-2's stage add little. The strength of it all, and more colour for the coat, its gold and its tips, are ours, by eye after the Lab's video: its model has a colour on each part and ours has not. The coat's tails are cut out by their alpha like the feathers, but are not lit like them, so the shader goes by the numbers of the pictures: 1 and 10 the coat, 9 the feathers. With another `body.osm` those have to change. What is behind him is described above; in the video it is a little redder and more uneven than ours.
 
-The camera is fixed. All this is only for the overview: elsewhere he has the engine's own pose and equipment. Without the file the overview falls back to the last pose in the world, or to the bind pose. A file made by an earlier version, with Dawnblade in his right hand, still loads, but without its crystal. In first person the legs are Tan-2's. The robe follows the legs.
+The camera is fixed. All this is only for the overview: elsewhere he has the engine's own pose and equipment. Without the file the overview falls back to the last pose in the world, or to the bind pose. A file made by an earlier version, with Dawnblade in his right hand, still loads, but without its crystal. A file without vertices of the crystal has no light of it either, so an idle whose hands are elsewhere can leave it out (three vertices in one place will do); the light of the stage and the feathers need twelve seconds, or a multiple of them. The crystal comes in the last twelve, at the times above. A file has at most 600 samples: 24 seconds at 25 FPS. In first person the legs are Tan-2's. The robe follows the legs.
 
 ### After an activity
 
@@ -249,6 +303,11 @@ shell of Sagira. It needs no file of the player's.
 
 The page of his looks takes the Ghost from `Role_roleData[role].dresses`. Without one there it shows that of Wolf, for every character, so the server
 now always names it (`Wardrobe.props`). In the inventory of Ghosts one's own is not listed; that is so for all characters.
+
+On the character screen a Ghost comes by from time to time, at times of its own, for about fourteen seconds. It is bound to the root of the character
+(`RoleActor.NeedAttachGhost`, `ViceWorldRole.py`) and its way is in its animation, made for Tan-2: twice it comes down where he has his hand and the crystal of
+his idle, and it was seen between the two. `osiris_ghost` in `server/hotfix.py` gives that binding (`instance.Tach.Transform`) 20 cm outwards and 25 cm up,
+for him only, so she looks at the crystal from beside it.
 
 Tried in Haven: she is above his hand in the Ghost menu and beside him on the page of his looks, and Wolf has his own there. Not tried: his death, where
 the Ghost stays behind, and scanning.

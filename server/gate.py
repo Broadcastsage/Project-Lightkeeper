@@ -28,9 +28,9 @@ import os
 import random
 import socket
 import struct
-import subprocess
 import sys
 import time
+import traceback
 import json
 import math
 from compression import zstd
@@ -46,6 +46,7 @@ import chase
 import characters
 import chat
 import combat
+import coliseum
 import commander
 import commissions
 import conditions
@@ -57,12 +58,15 @@ import enchant
 import enemies
 import feats
 import fishing
+import fittings
 import football
 import friends
 import handbook
+import handling
 import haven
 import highs
 import hotfix
+import keys
 import legacy
 import leviathan
 import mail
@@ -72,6 +76,7 @@ import osiris
 import mpack
 import others
 import mutated
+import overshield
 import perks
 import platforms
 import playercard
@@ -185,34 +190,31 @@ class Rc4:
 
 # ---- the emulator's RSA login key (never the official one) ----
 class LoginKey:
-    def __init__(self, folder, openssl):
-        self.openssl = openssl
-        self.key = os.path.join(folder, "gate_login.key")
+    def __init__(self, folder):
+        path = os.path.join(folder, "gate_login.key")
         self.pub = os.path.join(folder, "gate_login.pub")
         if not os.path.exists(self.pub):
-            subprocess.run([openssl, "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048",
-                            "-out", self.key], check=True, capture_output=True)
-            subprocess.run([openssl, "pkey", "-in", self.key, "-pubout", "-out", self.pub],
-                           check=True, capture_output=True)
+            self.key = keys.Key.new()
+            self.key.save(path)
+            with open(self.pub, "w", encoding="ascii", newline="\n") as f:
+                f.write(keys.pem("PUBLIC KEY", self.key.public()))
             LOGF(f"GATE: created the emulator's login key {self.pub}")
+        else:
+            self.key = keys.Key.load(path)
         with open(self.pub, "rb") as f:
             self.pem = f.read()
 
     def decrypt(self, blob):
-        """(padding, plaintext). Raw RSA first, then the padding is read from the result: OpenSSL 3
-        answers a wrong PKCS#1 guess with random bytes instead of an error, so do not guess."""
-        r = subprocess.run([self.openssl, "pkeyutl", "-decrypt", "-inkey", self.key,
-                            "-pkeyopt", "rsa_padding_mode:none"], input=blob, capture_output=True)
-        if r.returncode or not r.stdout:
+        """(padding, plaintext). The padding is read from the result."""
+        raw = self.key.raw(blob)
+        if raw is None or len(blob) != len(raw):
             return None, None
-        raw = r.stdout.rjust(len(blob), b"\0")
+        if raw[0] == 0:  # OAEP first: it has a hash to check, and one in 256 of them begins like the other padding
+            plain = keys.unpad_oaep(raw)
+            if plain is not None:
+                return "oaep", plain
         if raw[:2] == b"\0\2" and b"\0" in raw[2:]:
             return "pkcs1", raw[raw.index(b"\0", 2) + 1:]
-        if raw[0] == 0:
-            r = subprocess.run([self.openssl, "pkeyutl", "-decrypt", "-inkey", self.key,
-                                "-pkeyopt", "rsa_padding_mode:oaep"], input=blob, capture_output=True)
-            if r.returncode == 0 and r.stdout:
-                return "oaep", r.stdout
         return "none", raw
 
 
@@ -261,7 +263,7 @@ def rpc_index(name):
 # index -> name for logging the client's calls: runtime/rpc_names.json (from tools/rpcnames.py, built
 # from the user's own dump) if present, plus every method the emulator implements.
 RPC_NAMES = {}
-QUIET = "ReqSyncByClient", "RespSyncByClient"  # not in the log: as long as a ball rolls, ten a second (football.py)
+QUIET = "ReqSyncByClient", "RespSyncByClient", "SyncLocationFromServer"  # not in the log: as long as a ball rolls, ten a second (football.py)
 _names = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "rpc_names.json")
 if os.path.exists(_names):
     RPC_NAMES.update({int(k): v for k, v in json.load(open(_names, encoding="utf-8")).items()})
@@ -308,7 +310,7 @@ def now_ms():
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers, rankings.Handlers,
-                  training.Handlers, chase.Handlers,
+                  training.Handlers, chase.Handlers, coliseum.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
                   enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers,
@@ -360,6 +362,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
         self.training = training.Training(self)
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
+        self.fittings, self.handling = fittings.Fittings(self), handling.Handling(self)
         self.enchant, self.resonance = enchant.Enchant(self), resonance.Resonance(self)
         self.catalysts, self.synthesis = catalysts.Catalysts(self), synthesis.Synthesis(self)
         self.playercard = playercard.PlayerCard(self)
@@ -377,6 +380,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.sparrow = sparrow.Sparrow(self)
         self.platforms = platforms.Platforms(self)
         self.relics = relics.Relics(self)
+        self.overshield = overshield.Overshield(self)
         self.artifacts, self.feats, self.talents = artifacts.Artifacts(self), feats.Feats(self), talents.Talents(self)
         self.traits = traits.Traits(self)
         self.weaponry = weaponry.Weaponry(self)
@@ -713,6 +717,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             # DRGATE_PROPS: extra or replaced properties as a JSON object, for experiments
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.others.login(props)
+            self.handling.reset()
             self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props, eid)
             self.entity_call("ServerOpenTimestamp", OPENED, SERVER_ZONE, "", eid=eid)  # first: the client remembers what is open
             self.shops.open()
@@ -749,6 +754,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.perks.reset()
         self.feats.reset()
         self.abilities.osiris.reset()
+        self.abilities.corruption.reset()
         self.traits.reset()
         self.enemies.leave()
         self.strikes.leave()
@@ -997,7 +1003,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.entity_call("State.SyncStateData", who, {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {},
                                                           "suspendStateKeys": [], "suspendStateParams": {}}, eid=self.avatar_id)
         elif who.encode() in self.others.shown:
-            self.entity_call("State.SyncStateData", who, others.IDLE, eid=who.encode())
+            # First who it is for: the client drops it when that is not its own player. Without states, a copy shows no emote and no blow
+            self.entity_call("State.SyncStateData", self.avatar_id.decode(), others.IDLE, eid=who.encode())
         elif who.encode() in self.monsters or who.encode() in self.parts or who.encode() in self.ships:
             if not self.enemies.waits(who.encode()):
                 self.monster_state(eid, who.encode())
@@ -1813,7 +1820,7 @@ class GateUdp(asyncio.DatagramProtocol):
         try:
             s.datagram(payload)
         except Exception as e:  # keep the emulator running
-            s.log(f"error {type(e).__name__}: {e}")
+            s.log(f"error {type(e).__name__}: {e}\n{traceback.format_exc()}")
 
     async def ticker(self):
         while True:
@@ -1851,4 +1858,4 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.sparrow.tick(time.monotonic())
                     s.others.tick(time.monotonic())
                 except Exception as e:  # keep the emulator running
-                    s.log(f"enemies: error {type(e).__name__}: {e}")
+                    s.log(f"tick: error {type(e).__name__}: {e}\n{traceback.format_exc()}")

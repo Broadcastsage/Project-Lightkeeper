@@ -1,5 +1,6 @@
 """The chat (server/chat.py) without the game: python -I tools/test_chat.py [folder with the tables]"""
 import asyncio
+import json
 import os
 import sys
 import types
@@ -202,7 +203,7 @@ async def main():
     for who in a, b, c:
         await who.told()
     session = social.sessions
-    same("what the client is told", session["1"].chat_props(), {"Chat_officialChannels": {12: {"subUniChannelId": chat.EVERYWHERE}}})
+    same("what the client is told", {name: value for name, value in session["1"].chat_props().items() if name.startswith("Chat")}, {"Chat_officialChannels": {12: {"subUniChannelId": chat.EVERYWHERE}}})
     here = chat.place(session["1"])
     session["3"].spaceno = 7
     await say(a, chat.EVERYWHERE, "hello world")
@@ -234,6 +235,37 @@ async def main():
     # after a restart
     friends.STORE.path = None
     same("still there", await texts(b, whisper), ["hello", "one", "two", "three"])
+
+    # a whisper that only the client knows: the save is another one
+    chat.table().pop(whisper)
+    same("not for others", (await say(c, whisper, "x"), whisper in chat.table()), (chat.NOT_IN, False))
+    for wrong in "P1_1", "P2_1", "P1_99", "P1", "P1_2_3", "U1_2":
+        same(f"not a whisper of theirs: {wrong}", (await say(a, wrong, "x"), wrong in chat.table()), (chat.NOT_IN, False))
+    same("b has blocked a", friends.has_blocked("2", "1"), True)
+    same("it is made again", (await say(b, whisper, "one"))["done"], True)
+    same("for both", (await texts(a, whisper), await texts(b, whisper)), (["one"], ["one"]))
+    for text in "two", "three":
+        await say(b, whisper, text)
+
+    # the lock on the chat and the friends (ChildProtectComponent)
+    me, seen = session["1"], {}
+    me.set_props = lambda eid, props: seen.update(props)
+    same("a new player: the client has not asked yet", me.open_props(),
+         {"ChildProtect_openChat": False, "ChildProtect_initOpenChat": False, "ChildProtect_openFriend": False, "ChildProtect_initOpenFriend": False})
+    me.cs_ChildProtect__ActiviteFunction(me.avatar_id, 1, True)
+    same("the chat opens", seen, {"ChildProtect_openChat": True, "ChildProtect_initOpenChat": True})
+    me.cs_ChildProtect__ActiviteFunction(me.avatar_id, 2, True)
+    me.cs_ChildProtect__ActiviteFunction(me.avatar_id, 1, False)
+    me.cs_ChildProtect__ActiviteFunction(me.avatar_id, 9, True)
+    for wrong in ("false", None, 2, [1]):
+        me.cs_ChildProtect__ActiviteFunction(me.avatar_id, 1, wrong)
+        me.cs_ChildProtect__ActiviteFunction(me.avatar_id, wrong if wrong != 2 else "2", False)
+    same("what he has chosen stays", me.open_props(),
+         {"ChildProtect_openChat": False, "ChildProtect_initOpenChat": True, "ChildProtect_openFriend": True, "ChildProtect_initOpenFriend": True})
+
+    before, me.avatar = me.open_props(), json.loads(json.dumps(me.avatar))  # as it is written to the file and read again
+    same("also after a restart", me.open_props(), before)
+
     chat.KEPT = 3
     await say(b, whisper, "four")
     same("the oldest ones go", await texts(b, whisper), ["two", "three", "four"])

@@ -37,7 +37,7 @@ def fight(weapon, *names, enhanced=False, ammo=None):
         foe(s, m)
     s.dmg = []
     s.combat.strength = lambda mine, explosion, prefab, hit, share=1.0, closed=(): (100.0 * share, bool(hit.get('weak')))
-    s.damage = lambda monster, hit, amount, weak=False, how=None: (s.dmg.append(amount * s.perks.exposed(monster)),)
+    s.damage = lambda monster, hit, amount, weak=False, how=None, **more: (s.dmg.append(amount * s.perks.exposed(monster)),)
     return s
 
 

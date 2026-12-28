@@ -24,12 +24,14 @@ import time
 import anomaly
 import archive
 import artifacts
+import bulwark
 import combat
 import emanare
 import enchant
 import gate
 import legacy
 import leviathan
+import osiris
 import playercard
 import trove
 
@@ -353,6 +355,7 @@ class Rewards:
                 stone["uid"] = f"{stone['itemID']}_{uid}"
                 avatar["stones"][stone["uid"]] = avatar["stones"].pop(uid)
                 avatar["latestItems"] = [stone["uid"] if thing == uid else thing for thing in avatar.get("latestItems", [])]
+        osiris.rearm(avatar, gear["Backpack_weaponData"])
         weapons = {uid: weapon for uid, weapon in gear["Backpack_weaponData"].items()
                    if not {uid, weapon["weaponID"]} & {*avatar.get("gone", [])}}  # those he has dismantled
         self.first = {*weapons}
@@ -808,6 +811,8 @@ class Rewards:
             self.session.more_ammo(3)
         elif item == legacy.ITEM:
             self.session.legacy.pick()
+        elif item == bulwark.POLYMER:
+            self.session.bulwark.pick()
         elif item in leviathan.MOTES:
             self.session.leviathan.pick(item)
         elif item in trove.DATA or item == anomaly.NUCLEUS:

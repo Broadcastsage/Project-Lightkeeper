@@ -86,6 +86,72 @@ def more(name, s, want):
     check(name, shoot(s) / PLAIN, want, 1e-5)
 
 
+# ---- Corruption: what Estela needs for an Illusion ----
+def estela(amount, **more):
+    s = hero("h108", **more)
+    s.settled, s.guids[s.avatar_id] = True, 1
+    s.abilities.corruption.amount = amount
+    s.abilities.corruption.rested = clock[0]
+    return s, s.abilities.corruption
+
+
+def passes(s, seconds):
+    for _ in range(round(seconds * 10)):
+        clock[0] += 0.1
+        s.abilities.tick(clock[0])
+
+
+s, energy = estela(100.0)
+slot = s.abilities.known["Slot_slotData"][90]
+check("Estela has the slot that the client asks for", slot["skillID"], 2184)
+check("and it does not fill by itself", slot["rateData"]["base"]["rate"], 0)
+passes(s, 0.1)
+check("her passive skill is on", s.abilities.known["SkillLite_skillData"][2184]["cid"] > 0, 1)
+cast(s, 2184)
+check("which takes nothing", energy.amount, 100)
+for amount, cost, level in ((100, 100, 3), (60, 40, 2), (20, 15, 1)):
+    s, energy = estela(float(amount))
+    cast(s, 2212)
+    check(f"an Illusion with {amount}", energy.amount, amount - cost)
+    check("the client is told", s.abilities.known["Slot_slotData"][90]["curEnergy"], energy.amount)
+    passes(s, value("108_a1_06") + 0.2)
+    check(f"what comes back from level {level}", energy.amount, amount - cost + value(f"108_a1_2{level}"))
+s, energy = estela(10.0)
+cast(s, 2212)
+check("no Illusion with too little", energy.amount + len(energy.illusions), 10)
+for _ in range(15):
+    shoot(s)
+check("ten hits a second count", energy.amount, 10 + 10 * value("108_b1_01"))
+clock[0] += 1.1
+shoot(s)
+check("and more in the next", energy.amount, 10 + 11 * value("108_b1_01"))
+hit(s, 2029)
+check("Misfortune", energy.amount, 10 + 11 * value("108_b1_01") + value("108_a2_07"))
+s.abilities.hold(GUN)
+check("another weapon does not fill it", s.abilities.known["Slot_slotData"][90]["curEnergy"], energy.amount)
+s, energy = estela(100.0)
+for _ in range(4):
+    energy.amount = 20.0
+    cast(s, 2212)
+passes(s, 0.1)
+check("the fourth Illusion takes the place of the first", len(energy.illusions), 3)
+s, energy = estela(0.0, trait=(2,))
+cast(s, 2374)
+shoot(s)
+check("trait 2: faster during the Super", energy.amount, value("108_b1_01") * (1 + value("108_p2_02")))
+s, energy = estela(0.0, talent=(6,))
+s.combat.hurt = clock[0]
+passes(s, 1.1)
+check("talent 6 in a fight", energy.amount, value("108_t6_05"))
+passes(s, 3.0)
+check("talent 6 after it", energy.amount > 3 * value("108_t6_05"), 1)
+s, energy = estela(0.0)
+passes(s, 5.0)
+check("without the talent nothing comes back", energy.amount, 0)
+s = hero("h308")
+check("nobody else has it", 90 in s.abilities.known["Slot_slotData"], 0)
+
+
 # ---- Ascend: what sets it off, each level, and that it ends ----
 SETS = {"h103": (lambda s: s.traits.killed(M, None), 6), "h104": (lambda s: cast(s, 1815), 6), "h108": (lambda s: cast(s, 2212), 25),
         "h204": (lambda s: s.traits.hurt(), combat.HEALTH_AFTER), "h206": (lambda s: hit(s, 1632), 10), "h211": (lambda s: cast(s, 1387), 32),
@@ -300,6 +366,106 @@ for one in (s, hero("h104", prime=5)):
     one.combat.wound(one.enemies.find(M), 50.0, 1)
     hurts.append(before - one.combat.life["hp"])
 check("a real hit with Ascend", hurts[0] / hurts[1], 1 - value("104_prime_2", 5), 1e-5)
+# ---- Overshields ----
+def bare(s):
+    """He begins with full health and without an Overshield. Returns the function that says how much of it he has."""
+    s.combat.life = dict(s.combat.full)
+    s.overshield.clear()
+    return lambda: s.overshield.now
+
+
+s = hero("h115", trait=(2,))
+over = bare(s)
+cast(s, 1415)
+check("115: an ability gives an Overshield", over(), min(s.overshield.most, value("115_p2_01")))
+s = hero("h115")
+over = bare(s)
+cast(s, 1415)
+check("115: only with the trait", over(), 0)
+s = hero("h115", trait=(2,))
+over = bare(s)
+hit(s, 1415)
+check("115: a hit gives less", over(), value("115_p2_02"))
+wounded(s)
+hit(s, 1415)
+check("115: with an Overshield it heals her, too", s.combat.life["hp"] - 1, value("115_p2_02") * value("115_p2_04"))
+s = hero("h109")
+over = bare(s)
+hit(s, 2621)
+check("109: a thread", over(), value("109_a2_03"))
+s.traits.tick(clock[0])
+check("109: and Passive Energy", over(), value("109_a2_03") + value("109_b1_02"))
+hit(s, 2620)
+s.traits.tick(clock[0])
+check("109: only every two seconds", s.traits.energy, 1)
+clock[0] += value("109_b1_01") + 0.01
+s.traits.tick(clock[0])
+check("109: then again", s.traits.energy, 0)
+for _ in range(20):
+    hit(s, 2620)
+check("109: no more energy than that", s.traits.energy, value("109_b1_04"))
+s = hero("h109", talent=(3,), trait=(3,))
+over = bare(s)
+wounded(s)
+hit(s, 2620)
+s.traits.tick(clock[0])
+check("109: talent 3 doubles it", over(), 2 * value("109_b1_02"))
+check("109: trait 3 heals", s.combat.life["hp"] - 1, over() * value("109_p3_01"))
+s = hero("h204")
+over = bare(s)
+cast(s, 229)
+check("204: all of it with the Super", over(), s.overshield.most)
+s = hero("h301", trait=(2,))
+over = bare(s)
+cast(s, 950)
+check("301: not yet", over(), 0)
+shoot(s)
+check("301: the first hit ends the invisibility", over(), min(s.overshield.most, value("301_p2_03")))
+s = hero("h301", trait=(2,))
+over = bare(s)
+cast(s, 950)
+clock[0] += value("301_a1_02") + 0.1
+shoot(s)
+check("301: too late", over(), 0)
+s = hero("h103", trait=(3,))
+over = bare(s)
+s.combat.life["hp"] -= 1.0
+cast(s, 219)
+hit(s, 219)
+check("103: what was too much", over(), (value("103_a1_08") - 1.0) * value("103_p3_01"))
+hit(s, 219)
+check("103: once for each use", over(), (value("103_a1_08") - 1.0) * value("103_p3_01"))
+
+# ---- Umeko heals herself; Attal and the second Kabr ----
+s = hero("h310")
+wounded(s)
+cast(s, 217)
+wait(s, value("310_a2_03") + 2)
+check("310: Void Healing", s.combat.life["hp"] - 1, round(value("310_a2_03")) * value("310_a2_04"), 1e-4)
+s = hero("h310", talent=(1,))
+wounded(s)
+cast(s, 217)
+check("310: the first Voidstep", s.combat.life["hp"], 1)
+cast(s, 217)
+check("310: the second one heals", s.combat.life["hp"] - 1, value("310_t1_02"))
+cast(s, 217)
+check("310: the third is a first one", s.combat.life["hp"] - 1, value("310_t1_02"))
+s = hero("h105", talent=(2,))
+for _ in range(3):
+    hit(s, 1652)
+check("105: hits hurt less", s.traits.guard, 1 - 3 * value("105_t2_03"))
+check("105: more healing", s.traits.healing, 3 * value("105_t2_04"))
+for _ in range(20):
+    hit(s, 1652)
+check("105: no more than that", s.traits.ricochets, value("105_t2_05"))
+clock[0] += value("105_t2_06") + 0.1
+check("105: for a while", s.traits.guard, 1)
+s = hero("h211", trait=(3,))
+check("211: without a barrier", s.traits.gun(M, GUN, True), 1)
+cast(s, 1387)
+check("211: only precision hits", s.traits.gun(M, GUN), 1)
+check("211: with one", s.traits.gun(M, GUN, True), 1 + value("211_p3_01"))
+
 # ---- every number is in the tables, and a talent has the numbers that its text names ----
 known, code = combat.table("SkillLiteParamData"), ""
 for name in ("traits.py", "talents.py"):
