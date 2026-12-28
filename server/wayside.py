@@ -43,6 +43,7 @@ WAYS = {
     (20902, 6): ("XuanweiQuest01", "Cabal", "/基地门口-小队"),
     (20904, 19): ("XuanweiQuest02", "Cabal", "/隧道-"),
     (20906, 16): ("XuanweiQuest03", "Cabal", "/回防阻挡怪"),
+    (210406, 21): ("MaruQuest03", "Fallen", "^男爵战斗/男爵(前|中|后)"),
     (630001, 4): ("Camp_TaiKongDianTi_1", "Fallen", "^/走廊"),
     (630011, 4): ("Camp_KarstCave_Common", "Vex", "/门口VEX"),
     (630013, 9): ("Camp_CabalStrike4_Common", "Cabal", "^过度房间"),

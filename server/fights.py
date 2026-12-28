@@ -28,6 +28,7 @@ NUMBERS = {sign: number for number, sign in enumerate("一二三四五", 1)}
 # (quest, idx of the step) -> (level script, race, [what is fought at the same time: "folder/name" of the groups])
 FIGHTS = {
     (10201, 16): ("PQ-D7-01", "Cabal", ["^基座战斗/", "^第一波机制/", "^第二波机制/", "^第三波机制/"]),
+    (10213, 105): ("PQ-D9-03-jg", "Cabal", ["^1-5_刷怪笼&怪/"]),  # Zaul and eleven tentacles
     (20106, 26): ("Tan-2_Quest02_JSC", "Fallen", ["战斗2.*第一波", "战斗2.*第二波", "战斗2.*第三波"]),
     (20106, 33): ("Tan-2_Quest02_JSC", "Fallen", ["战斗4"]),
     (20108, 28): ("Tan-2_Quest03_JSC", "Hive", ["/最终战前-表演用虫瘤"]),
@@ -47,6 +48,7 @@ FIGHTS = {
     (20703, 23): ("FinnalaQuest02", "Cabal", ["清理.*波1", "清理.*波2", "清理.*波3", "清理.*波4"]),
     (20704, 3): ("FinnalaQuest03", "Cabal", ["^生存.*波0", "^生存.*波2", "^生存.*波3"]),
     (20710, 12): ("RossiPreQuest", "Cabal", ["^B战斗.*(初始|跳下[12])", "^B战斗.*跳下[34]", "^B战斗.*(百夫长|狙击)"]),
+    (20710, 13): ("RossiPreQuest", "Cabal", ["^D战斗集合/.*初始", "^D战斗集合/.*波2", "^D战斗集合/.*波3"]),
     (20712, 14): ("RossiQuest02", "Cabal", ["F刷怪-波1", "F刷怪-波2", "F原型"]),
     (20712, 19): ("RossiQuest02", "Cabal", ["D刷怪.*波1", "D刷怪-波2"]),
     (20712, 28): ("RossiQuest02", "Cabal", ["E.*波1", "E.*波2"]),
@@ -64,6 +66,7 @@ FIGHTS = {
     (210304, 14): ("GwynnSubQuest02", "Fallen", ["^2nd/2-2", "^2nd/2-破坏", "^3rd/"]),
     (210404, 14): ("MaruQuest02", "Fallen", ["演唱会第一波", "演唱会第二+波", "演唱会第三波"]),
     (210406, 17): ("MaruQuest03", "Cabal", ["守点刷怪第一波", "守点刷怪第二波", "守点间奏", "守点刷怪第三波"]),
+    (210406, 22): ("MaruQuest03", "Fallen", ["^仓库Boss战/埃皮斯克斯小队"]),  # the squads of the baron
     # camps: the daily commissions. Their boss belongs to the TaskKillMonster beside it
     (630000, 1): ("Camp_Controlling_1", "Fallen", ["^中间刷怪/(前|中)", "^中间刷怪/(04a|后)"]),
     (630000, 3): ("Camp_Controlling_1", "Fallen", ["/boss-敌人1", "/boss-敌人2|^中间刷怪/boss-魔眼"]),
@@ -96,6 +99,7 @@ TARGETS = {
     (20810, 30): ("Estela_Prequest_RSR", "符文2", None),
     (20810, 34): ("Estela_Prequest_RSR", "符文3", None),
     (20810, 43): ("Estela_Prequest_RSR", "蛇脊骨", None),
+    (20812, 8): ("Estela_Quest01_RSR", "符文-幻影[35]", None),  # those where the next steps are
     (20814, 33): ("Estela_Quest02_RSR", "蛇牙", None),
     (20822, 25): ("Efrideet_Quest01_RSR", "^VEX透镜1-", None),
     (20822, 22): ("Efrideet_Quest01_RSR", "^VEX透镜2-", None),
