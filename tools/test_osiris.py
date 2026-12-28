@@ -193,7 +193,188 @@ class OsirisTests(unittest.TestCase):
         for _ in range(7):
             self.wait(0.3)
             self.shoot(eid, _26=fight.WEAK_PART)
-        self.assertEqual((len(self.cost(fight.WEAKEN)), self.f.points), (7, {}))
+        self.assertEqual((len(self.cost(fight.WEAKEN)), self.f.points), (1 + 6 + 2, {}))  # with two Overloads
+
+    def weak(self, eid):
+        self.use(fight.BURN)
+        self.hits(self.effect(self.use(fight.WEAKEN), fight.FLARE), eid)
+
+    def test_overload(self):
+        """Every third hit on the weak point repeats a share of what the last three shots did"""
+        eid = self.foe()
+        self.weak(eid)
+        self.s.cost.clear()
+        for _ in range(3):
+            self.wait(0.3)
+            self.shoot(eid, _26=fight.WEAK_PART)
+        amounts = [amount for _, amount, _ in self.s.cost]
+        self.assertEqual(len(amounts), 7)
+        self.assertAlmostEqual(amounts[-1], fight.OVERLOADS * sum(amounts[:-1]), delta=amounts[-1] * 0.1)
+
+    def test_phoenix_grows(self):
+        eid, bird = self.foe(), self.phoenix()
+        self.hits(bird, eid)
+        self.wait(3.05)
+        self.hits(bird, eid)
+        first, later = self.cost(fight.FIRE)
+        self.assertAlmostEqual(later / first, 1 + 3 * fight.GROWS)
+
+    def test_phoenix_lasts_longer_with_precise_shots(self):
+        eid, bird = self.foe(), self.phoenix()
+        self.f.shot(eid, {}, True)
+        self.hits(bird, eid)
+        start = self.f.bird["until"]
+        self.f.shot(eid, {}, False)
+        self.assertEqual(self.f.bird["until"], start)
+        self.f.shots.clear()
+        self.f.shot(eid, {}, True, 1.0, True)
+        self.assertAlmostEqual(self.f.bird["until"], start + fight.LONGER_LINEAR)
+        for _ in range(9):
+            self.f.shots.clear()
+            self.f.shot(eid, {}, True)
+        self.assertEqual(self.f.bird["until"], self.f.bird["end"])
+
+    def button(self, skill):
+        return self.s.abilities.known["SkillLite_skillData"][skill]["button"]
+
+    def rise(self, eid=None, **more):
+        self.s.position = [0.0, 0.0, 0.0]
+        self.weak(eid or self.foe(**more))
+        self.use(fight.RISE)
+
+    def test_which_super(self):
+        """That on the button follows his last attack, only while the Super is ready, and not for long"""
+        def on():
+            return [skill for skill in (fight.SUPER, fight.RISE) if self.button(skill)]
+        eid = self.foe()
+        self.assertEqual(on(), [fight.SUPER])
+        self.weak(eid)
+        self.assertEqual(on(), [fight.RISE])
+        self.wait(8.1)
+        self.assertEqual(on(), [fight.SUPER])
+        self.weak(eid)
+        self.use(fight.BURN)
+        self.use(fight.FIRE)
+        self.assertEqual(on(), [fight.SUPER])
+        self.wait(20)
+        self.s.abilities.charge(abilities.info(fight.SUPER), 10)
+        self.weak(eid)
+        self.assertEqual(on(), [fight.SUPER])
+        self.use(fight.RISE)
+        self.assertFalse(self.f.eye_until)
+
+    def test_eye(self):
+        self.rise()
+        me = self.s.avatar_id
+        self.assertTrue(self.f.eye_until and (me, fight.HOVERS) in self.f.buffs)
+        self.assertEqual(([self.button(skill) for skill in (fight.DASH, fight.WEAKEN, fight.SUPER)], self.f.guard), ([10, 9, 12], fight.EYE_GUARD))
+        self.assertFalse(self.f.full())
+        self.s.abilities.hold("aw13b02")  # with another weapon he stays in it
+        self.assertEqual([self.button(skill) for skill in (fight.DASH, fight.WEAKEN, fight.BURN)], [10, 9, 0])
+        energy = self.f.energy
+        self.use(fight.DASH)
+        self.assertEqual(self.f.energy, energy)
+        self.wait(10.1)
+        self.assertFalse(self.f.eye_until or (me, fight.HOVERS) in self.f.buffs)
+        self.assertEqual((self.on_buttons(), self.button(fight.DASH), self.button(fight.SUPER)), ((fight.BURN, fight.SEAL), 0, 12))
+
+    def test_eye_breaks_everywhere(self):
+        """In it the weak point waits, a shot anywhere hits it, and it takes more than six"""
+        eid = self.foe()
+        self.rise(eid)
+        self.s.cost.clear()
+        for _ in range(8):
+            self.wait(1)
+            self.shoot(eid)
+        self.assertEqual(len(self.cost(fight.WEAKEN)), 8 + 2)
+        self.assertIn(eid, self.f.points)
+
+    def test_eye_reloads(self):
+        self.rise()
+        size = gate.combat.magazine(GUN)[0]
+        self.s.ammo["kinetic"][2:] = size - 1, 100
+        self.f.fired()
+        self.assertEqual(self.s.ammo["kinetic"][2:], [size, 99])
+        self.wait(10.1)
+        self.s.ammo["kinetic"][2:] = size - 1, 100
+        self.f.fired()
+        self.assertEqual(self.s.ammo["kinetic"][2:], [size - 1, 100])
+
+    def test_fire_ring(self):
+        eid, far = self.foe(), self.foe("B", (30.0, 0.0, 0.0))
+        self.rise(eid)
+        self.s.cost.clear()
+        root = self.use(fight.WEAKEN)
+        self.assertEqual(self.f.energy, 160)
+        self.number += 1
+        self.send(EFFECT, _1=self.number, _3=root, _11=fight.FLARE, _106=[0.0, 5.0, 0.0], _107=[0.6, -0.8, 0.0])
+        self.assertFalse(self.s.abilities.known["SkillLite_skillData"][fight.WEAKEN]["enable"])
+        self.wait(6)  # it meets the ground 3.75 metres away
+        self.assertEqual({one for one, *_ in self.s.cost}, {eid})
+        self.assertEqual(len(self.s.cost), 5)
+        self.assertFalse(self.f.ring and self.f.ring[2])
+        self.wait(5)
+        self.assertTrue(self.s.abilities.known["SkillLite_skillData"][fight.WEAKEN]["enable"])
+
+    def test_ring_slows(self):
+        eid = self.foe()
+        self.rise(eid)
+        root = self.use(fight.WEAKEN)
+        self.hits(self.effect(root, fight.FLARE), eid)
+        self.assertEqual((self.f.pace(eid), self.f.gun(False, eid)), (fight.RING_SLOW, fight.RING_MORE))
+        self.assertEqual((self.f.pace(b"x"), self.f.gun(False, b"x")), (1, 1))
+
+    def test_sword_sings(self):
+        """The phoenix waits during the sword, and is in its blows"""
+        eid, bird = self.foe(), self.phoenix()
+        self.hits(bird, eid)
+        self.send(START, _1=500, _10=fight.SUPER)
+        self.wait(9)
+        self.s.cost.clear()
+        self.send(START, _1=501, _10=fight.SWORD)
+        self.hits(self.effect(501, 1178), eid)
+        self.assertEqual([how for _, _, how in self.s.cost], [fight.SWORD, fight.FIRE])
+        self.assertIsNotNone(self.f.bird)
+
+    def test_echo(self):
+        eid = self.foe()
+        self.with_talents(fight.REBIRTH)
+        eid = self.foe()
+        self.rise(eid)
+        self.assertEqual((self.button(fight.SIGNAL), self.button(fight.SUPER)), (fight.SUPER_BUTTON, 0))
+        self.use(fight.SIGNAL)  # nothing to repeat: it is not used up
+        self.assertEqual(self.button(fight.SIGNAL), fight.SUPER_BUTTON)
+        self.wait(1)
+        self.shoot(eid)
+        did = sum(amount for *_, amount in self.f.log)
+        self.wait(1)
+        self.s.cost.clear()
+        self.use(fight.SIGNAL)
+        self.assertEqual((self.button(fight.SIGNAL), self.button(fight.SUPER), self.cost(fight.SUPER)), (0, fight.SUPER_BUTTON, []))
+        self.wait(4.1)
+        self.assertAlmostEqual(sum(self.cost(fight.SUPER)), did / 2)
+        self.use(fight.SIGNAL)
+        self.wait(4.1)
+        self.assertAlmostEqual(sum(self.cost(fight.SUPER)), did / 2)  # once in each Super
+
+    def test_echo_of_the_sword(self):
+        self.with_talents(fight.REBIRTH)
+        eid = self.foe()
+        self.send(START, _1=500, _10=fight.SUPER)
+        self.assertEqual(self.button(fight.SIGNAL), fight.SUPER_BUTTON)
+        self.send(START, _1=501, _10=fight.SWORD)
+        self.hits(self.effect(501, 1178), eid)
+        self.use(fight.SIGNAL)
+        self.wait(4.1)
+        self.assertAlmostEqual(self.cost(fight.SUPER)[0], self.cost(fight.SWORD)[0] / 2)
+        self.wait(60)
+        self.assertEqual((self.button(fight.SIGNAL), self.button(fight.SUPER)), (9, fight.SUPER_BUTTON))
+
+    def test_nothing_of_it_for_others(self):
+        self.rise()
+        self.s.characters.role = "h104"
+        self.s.abilities.become("h104", GUN)
+        self.assertFalse(self.f.eye_until or self.f.buffs or self.f.press(fight.RISE, 1))
 
     def test_health(self):
         combat = self.s.combat
@@ -257,7 +438,7 @@ class OsirisTests(unittest.TestCase):
         given = [told[1][1] for told in self.s.told if len(told) == 3 and told[1][0] == "SkillLite_skillData"]
         self.assertLess(max(n for n, skill in enumerate(given) if skill in fight.SKILLS), given.index(2204))
         self.wait(0.1)
-        self.assertEqual((self.s.abilities.form["skillID"], self.on_buttons()), (171, (fight.BURN, fight.SEAL)))
+        self.assertEqual((self.s.abilities.form["skillID"], self.button(fight.BURN), self.button(fight.SEAL)), (171, 0, 0))
         self.send(START, _1=501, _10=2203)
         self.hits(self.effect(501, 1178), eid)
         self.assertEqual(len(self.cost(2203)), 1)

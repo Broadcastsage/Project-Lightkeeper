@@ -39,6 +39,7 @@ CMD_START, CMD_EFFECT, CMD_HIT, CMD_SKILL = 1, 2, 3, 5
 KEY_ID, KEY_BULLET = 1, 14  # in a CMD_EFFECT: its number, which a CMD_HIT repeats, and what was shot (BulletData)
 KEY_FROM, KEY_DIRECTION = 106, 107  # in the CMD_EFFECT of a blow that flies: a position and a unit vector
 KEY_SKILL = 10  # in a CMD_START
+LINEAR = 5  # GunTypeData: a linear fusion rifle
 KEY_SHOT = 210  # in a CMD_SKILL: the number of the shot
 KEY_BLAST = 71  # in a CMD_HIT: 1 the bullet itself, 2 its explosion. A grenade that lands on an enemy reports both
 KEY_TARGET_ID, KEY_HIT_POS, KEY_HIT_WEAK, KEY_HIT_RATIO, KEY_ELEMENT_TYPE, KEY_SOURCE_TYPE, KEY_IS_KILLED = \
@@ -1321,6 +1322,7 @@ class Prologue:
                 self.shot = data[KEY_SHOT]
                 self.perks.fire(self.slot)
                 self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
+                self.abilities.osiris.fired()
                 self.show_ammo(self.slot)
                 self.acts.fired()
                 if self.beginner and not self.guides and self.slot == "kinetic" and self.ammo[self.slot][2] <= BULLETS[RIFLE][0] // 4:
@@ -1365,7 +1367,7 @@ class Prologue:
             amount, weak = self.combat.strength(mine, grenade, enemy.prefab_id, hit, share, closed)
             away = math.dist(self.position, hit.get(KEY_HIT_POS) or enemy.pos)
             amount *= self.perks.stronger(monster, enemy, weak, grenade, away) * self.feats.gun(weak, grenade, away)
-            amount *= self.traits.gun(monster, weapon, weak) * self.abilities.osiris.gun(weak)
+            amount *= self.traits.gun(monster, weapon, weak) * self.abilities.osiris.gun(weak, monster)
             if self.characters.role == cn_tarik.ROLE:
                 ctx = dict(gun=True, shot=self.feats.volley)
                 self.damage(monster, hit, amount, weak, how=weapon, tariq=ctx, blast=bool(grenade))
@@ -1373,7 +1375,7 @@ class Prologue:
             else:
                 self.damage(monster, hit, amount, weak, how=weapon, blast=bool(grenade))
             self.perks.struck(monster, enemy, weak, grenade, away, amount)
-            self.abilities.osiris.shot(monster, hit, weak)
+            self.abilities.osiris.shot(monster, hit, weak, amount, combat.table("WeaponData").get(weapon, {}).get("gunType") == LINEAR)
             self.traits.struck(monster, combat.weapon(weapon)[1].get("maxExplosiveDamageMonster" if grenade else "maxHitDamageMonster", 0.0) * share)
 
     def strike(self, start, direction, length, width, amount, most=None):
