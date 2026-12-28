@@ -103,8 +103,8 @@ class Wayside:
             return
         player, all_groups = self.session.position, self.session.enemies.groups
         self.drop(lambda _, group: group not in all_groups or math.dist(group.points[0], player) > enemies.FAR)
-        if self.session.quests.over or self.session.quests.away():
-            return
+        if self.session.quests.over or self.session.quests.away() or self.session.quests.loading():
+            return  # whoever comes while the client still loads the place is an error for it: his weapon has no body
         there = sum(self.session.monsters.get(enemy.eid, 0) > 0 for _, group in self.crowds for enemy in group.members)
         for quest, (_, place, waiting) in self.at.items():
             for each in sorted(waiting, key=lambda each: math.dist(each[2], player)) if region(place) == region(self.session.quests.here()) else ():

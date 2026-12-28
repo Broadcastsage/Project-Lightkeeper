@@ -23,7 +23,7 @@ def player(there):
     session = simfight.session()
     session.create_in_space = lambda *args, **kwargs: f"enemy{len(session.guids):011d}".encode()
     session.remove_entity = lambda eid: session.monsters.pop(eid, None)
-    session.quests.here, session.quests.away = lambda: there, lambda: False
+    session.quests.here, session.quests.away, session.quests.loading = lambda: there, lambda: False, lambda: False
     session.enemies.groups.clear()
     return session, wayside.Wayside(session)
 
@@ -54,6 +54,10 @@ for where, (script, race, names) in wayside.WAYS.items():
     way.tick(quests.region)
     same(f"{quest}, {idx}: nobody while he is far away", way.crowds, [])
     session.position = list(found[0][2])
+    session.quests.loading = lambda: True
+    way.tick(quests.region)
+    same(f"{quest}, {idx}: nobody while the client loads the place", way.crowds, [])
+    session.quests.loading = lambda: False
     way.tick(quests.region)
     alive = [enemy for _, group in way.crowds for enemy in group.members]
     same(f"{quest}, {idx}: they are there when he comes", 0 < len(alive) <= max(wayside.MOST, len(found[0][1])), True)
