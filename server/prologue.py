@@ -916,19 +916,24 @@ class Prologue:
         self.gates, place = {}, self.mission or self.strikes.game in (self.leviathan, self.trove) and self.dungeon
         things = missions.script(place) if place and place not in MISSIONS else {}
         self.platforms.furnish(things, place if things else 0)
-        rocks = missions.sinking((*(missions.names(place) if things else ()), *gate.level_scripts(self.spaceno)))
+        scripts = *(missions.names(place) if things else ()), *gate.level_scripts(self.spaceno)  # the open world has some, too
+        rocks, things = missions.sinking(scripts), missions.read(scripts)
         for key, rock in rocks.items():  # the client notices by itself that the player stands on one, and sinks it
             self.create_in_space(missions.SINKING, {**missions.ids(rocks, key), **{
                 name: rock["Property"][name] for name in ROCK_KNOWS if name in rock["Property"]}}, missions.place(rock))
-        for key, (at, to, yaw) in missions.ways(place).items() if things else ():
+        for key, (at, to, yaw) in missions.ways(scripts).items():
             if things[key]["Type"] == missions.GATE:
                 gate_ = self.create_in_space(missions.GATE, {
                     **missions.ids(things, key), "targetPos": list(to), "targetDirection": yaw, "Status_state": GATE_OPEN}, at)
                 self.gates[gate_] = to, yaw
             else:
-                self.create_in_space(things[key]["Type"], {
-                    **missions.ids(things, key), **{name: things[key]["Property"][name] for name in PAD_KNOWS if name in things[key]["Property"]},
-                    "Status_state": PAD_WORKS}, at)
+                self.pad(things, key, at)
+
+    def pad(self, things, key, at):
+        """One of the launch pads. The client does the rest."""
+        self.create_in_space(things[key]["Type"], {
+            **missions.ids(things, key), **{name: things[key]["Property"][name] for name in PAD_KNOWS if name in things[key]["Property"]},
+            "Status_state": PAD_WORKS}, at)
 
     def cs_GetOnPlatform(self, eid, x, y, z, *rest):
         self.platforms.get_on(eid, x, y, z)

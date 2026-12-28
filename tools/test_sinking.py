@@ -1,4 +1,4 @@
-"""The rocks in the Red Sea that sink under the player (missions.sinking): python -I tools/test_sinking.py [TABLES]"""
+"""The rocks in the Red Sea that sink under the player, and the launch pads of the open world (missions.sinking, missions.ways): python -I tools/test_sinking.py [TABLES]"""
 import json
 import os
 import sys
@@ -18,11 +18,15 @@ def rock(name, spot, kind="FloatingPlatformEntity"):
     return {"Type": kind, "Edit": {"editName": name}, "Property": {"position": spot, "fallTime": 3.0, "shakeCharID": "", "translation": spot}}
 
 
+def pad(spot):
+    return {"Type": "ParabolaLauncherPad", "Edit": {}, "Property": {"position": spot, "startPos": spot, "endPos": [30.0, 9.0, 0.0], "effectLevel": 3}}
+
+
 levels, missions.LEVELS = missions.LEVELS, tempfile.mkdtemp()
 for name, things in {
         "Mission": {"a": rock("M11浮力平台_02_A", [1.0, 2.0, 3.0]), "b": rock("M11浮力平台_07_B", [4.0, 5.0, 6.0])},
         "Place": {"c": rock("M11浮力平台_02_A", [1.0, 2.0, 3.0]), "d": rock("another", [7.0, 8.0, 9.0]),
-                  "e": rock("M11浮力平台_02_B", [7.0, 8.0, 9.0], "SpaceRadar")}}.items():
+                  "e": rock("M11浮力平台_02_B", [7.0, 8.0, 9.0], "SpaceRadar"), "pad": pad([0.0, 0.0, 0.0]), "same": pad([0.2, 0.0, 0.0])}}.items():
     with open(os.path.join(missions.LEVELS, name + ".json"), "w", encoding="utf-8") as f:
         json.dump({"Entities": things}, f)
 missions.sinking.cache_clear()
@@ -36,7 +40,9 @@ session.mission, session.spaceno, table = None, 1, combat.table
 combat.table = lambda name: {"1": {"serverSpaceEvents": ["Place"]}} if name == "SpaceData" else table(name)
 session.furnish()
 combat.table = table
-check("one in the open world", [(cls, props["charid"], position) for cls, props, position in made], [("FloatingPlatformEntity", "s5176", [1.0, 2.0, 3.0])])
+check("one in the open world", [(cls, props["charid"], position) for cls, props, position in made if cls == missions.SINKING], [("FloatingPlatformEntity", "s5176", [1.0, 2.0, 3.0])])
+check("one launch pad for a spot", [(props["endPos"], props["Status_state"], "effectLevel" in props) for cls, props, _ in made if cls == "ParabolaLauncherPad"],
+      [([30.0, 9.0, 0.0], 2, False)])
 check("what the client has to know", [name in made[0][1] for name in ("fallTime", "belongEtsName", "translation")], [True, True, False])
 missions.LEVELS = levels
 missions.sinking.cache_clear()

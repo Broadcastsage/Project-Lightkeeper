@@ -109,6 +109,12 @@ the player on the rock, tilts it, sinks it after `fallTime` (3 s) and brings it 
 (`missions.sinking`, `Prologue.furnish`). The level script leaves out the model; the model table (`BaseModel`) has two with the same names,
 A is `s5176` and B is `s5177`.
 
+### Launch pads of the open world
+
+The missions had theirs already (`missions.ways`). Area 100302 of the Red Sea has five as well (`CabalMachine`), around the Cabal machine, and the
+quests 10191 and 20822 lead past them. `Prologue.furnish` now also looks into the level scripts of the place. In the scripts none of them is there
+from the start (`isStartEntity`), so in the live game something must have switched them on. What that was is not known; here they always work.
+
 ## What the client needs
 
 - **`Dungeon_dgNo`**, the number of the dungeon. Without it the client does not know that it is in a mission, and shows the

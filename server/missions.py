@@ -231,12 +231,12 @@ def ids(things, key):
 
 
 @functools.lru_cache(None)
-def ways(dungeon):
+def ways(scripts):
     """What carries the player over a gap: launch pads and gates. {key: (its place, where it leads, the direction there)}"""
     found = {}
-    for key, thing in script(dungeon).items():
+    for key, thing in read(scripts).items():
         to = thing["Property"].get("endPos") if thing["Type"] in THROWS else thing["Edit"].get("endTargetPos") if thing["Type"] == GATE else None
-        if to and any(to):
+        if to and any(to) and all(math.dist(place(thing), at) > 1 for at, _, _ in found.values()):  # a place and a mission there can both have it
             found[key] = tuple(place(thing)), tuple(to), math.radians(thing["Edit"].get("direction") or 0.0)
     return found
 
@@ -637,7 +637,7 @@ def plan(dungeon):
     if not fighters:
         return []
     rides = not space.get("enableCallVehicle") and any(things[key]["Type"] == WAY and RIDDEN.search(names[key]) for key in placed)
-    ground = Ground(placed.values(), rides, [(start, end) for start, end, _ in ways(dungeon).values()] + [
+    ground = Ground(placed.values(), rides, [(start, end) for start, end, _ in ways(tuple(names(dungeon))).values()] + [
         pair for key, (how, stops) in platforms(dungeon).items() if how == RIDE
         for pair in itertools.pairwise(map(shifted, stops, middles(things[key], stops)))])
     start, yaw = origin(things, placed, names, data.get("bornPos", {}).get("2", where[0]))
