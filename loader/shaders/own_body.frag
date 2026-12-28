@@ -4,7 +4,7 @@
 layout(location=0) in vec2 uv;
 layout(location=1) in vec3 i_normal;
 layout(location=2) in vec3 i_eye;
-layout(location=3) flat in uint picture;  // the number; +256: it glows; +512: it is cut out by its alpha; +4096: light over the rest; +8192: the glass; +16384: its glow
+layout(location=3) flat in uint picture;  // the number; +256: it glows; +512: it is cut out by its alpha; +4096: light over the rest; +8192: the glass; +16384: its glow; +65536: his sword
 layout(location=4) flat in int first;     // of this actor's rows
 layout(location=0) out vec4 around;
 layout(location=1) out vec4 material;
@@ -221,7 +221,15 @@ void main() {
     if ((picture & 256u) != 0u) lit += base * 6.;
     if ((picture & 1024u) != 0u) {
         vec3 emission = look(n + 2, level).rgb;
-        lit += emission * emission * 4.;
+        if ((picture & 65536u) == 0u) lit += emission * emission * 4.;
+        else {  // the blade of the sword is Solar Light, that of the bracers: a wave runs through it, and it is hotter where one sees it from the side
+            float hot = smoothstep(.3, .6, max(emission.r, max(emission.g, emission.b))), side = 1. - abs(dot(N, V)), clock = rows[first + 254].x;
+            float wave = .5 + .5 * sin(6.2831853 * (3. * uv.y - .8 * clock)), detail = c.r * c.r;
+            vec3 fire = mix(vec3(1., .16, .008), vec3(1., .42, .06), clamp(.55 * wave + .8 * side * side, 0., 1.));
+            base = mix(base, fire, hot);
+            metal *= 1. - hot;
+            lit = mix(lit, vec3(BRIGHT * (.55 + .6 * detail + .35 * wave)), hot);
+        }
     }
     around = vec4(clamp(lit, vec3(0.), vec3(1000.)), away);
     material = vec4(metal, rough, 1., max(visible, 0.));

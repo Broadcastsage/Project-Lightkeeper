@@ -304,6 +304,11 @@ class OsirisTests(unittest.TestCase):
         self.assertLess(models["relic113"]["carryScale"], 0.01)
         self.assertGreater(models["relic104"]["carryScale"], 0.5)
 
+    def test_his_relic_has_its_own_name(self):
+        """It is his bracers, not the sword of Tan-2"""
+        his = osiris.add("ReliquaryData", {"104": {"name": "3600755472", "getDesc": "hers"}})["113"]
+        self.assertEqual((his["name"], his["getDesc"]), (osiris.RELIC, osiris.RELIC))
+
     def test_nothing_of_her_stances(self):
         """Her talents, what comes after them, Ascend and the icon of Twilight Shift, which turns her abilities around, are not his"""
         hers = {"talent_1": "1975", "talent_6": "1977", "halo_0": "3166", "halo_6": "3180", "passivePrimeSkill": ["2524"]}

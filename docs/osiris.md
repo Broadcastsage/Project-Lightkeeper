@@ -10,6 +10,10 @@ The code is `server/osiris.py` (his rows), `server/osiris_fight.py` (how he figh
 - `relic113`, his relic, which looks like Tan-2's sword, and form 100 in `SkillLiteTransformData` (his Super, 30 s).
   Where there is fighting a relic hangs on the back of its character (`AvatarWeaponBase._RefreshCarryWeaponPos`). His does not show there: `carryScale`
   in `BaseModel` is 0.001 for him. In the hand the client sets the size again (`_ResetScale`), so his Super keeps its sword.
+  To the player his relic is the bracers that glow on his arms: `osiris.RELIC`, Phoenix Bracers, is the title of his page Relic Abilities, and the sword
+  of his Super comes from them. The name is OURS (`BaseModel` calls the unfinished one 亡者之书, Book of the Dead). The model stays the sword, so the
+  screen after an activity gets none for him (`hotfix.osiris_result`). The ready room (`MatchEntityManager._CreateRelicForActor`), which the emulator
+  does not open, would still show it.
 - His Ghost, Sagira (NPC n2298, model n368).
 
 It has no rows for him in `RoleData`, `ReliquaryData` and `RoleReliquaryCfgData`, none for most of his skills in `SkillInfo`, no numbers for
@@ -118,7 +122,7 @@ one sees Tan-2's body. With a file that is not sound, the log says so, and the s
 
 The file: `u32` magic `OSM1`, version 2, vertices, indices, 68 bones, 44 bytes a vertex, pictures, 1024 pixels a side; the vertices (position,
 normal, uv as floats, 4 bones and 4 weights as bytes, `u32` picture: +256 it glows, +512 it is cut out by its alpha, +4096 it is only light over the rest, +8192 with that: it is the glass of
-the bracers, +16384 the glow around it, +32768 a piece of the helmet); the `u32` indices; the
+the bracers, +16384 the glow around it, +32768 a piece of the helmet, +65536 his sword); the `u32` indices; the
 pictures in RGBA8, two for each material: colour, then normal x and y, roughness, metal. Metres, up +Y, forward -Z, in the rest pose of
 Tan-2's skeleton; the bones are numbered as in the body from nearby.
 
@@ -175,6 +179,48 @@ The idle is that of Character Lab: twelve seconds at 30 FPS, without a sword. Th
 The light on him there is the Lab's too (`studio()` in `own_body.frag`, after its `profiles/h113/render/model.frag`): a cold lamp from the right, a warm one from the left, violet from above, and a sheen of its own for black cloth and feathers. Our camera is on the other side of him, so the directions are turned by half a turn. He is written as a dark surface in a strong light, so that the lamps of Tan-2's stage add little. The strength of it all, and more colour for the coat, its gold and its tips, are ours, by eye after the Lab's video: its model has a colour on each part and ours has not. The coat's tails are cut out by their alpha like the feathers, but are not lit like them, so the shader goes by the numbers of the pictures: 1 and 10 the coat, 9 the feathers. With another `body.osm` those have to change. What is behind him is described above; in the video it is a little redder and more uneven than ours.
 
 The camera is fixed. All this is only for the overview: elsewhere he has the engine's own pose and equipment. Without the file the overview falls back to the last pose in the world, or to the bind pose. A file made by an earlier version, with Dawnblade in his right hand, still loads, but without its crystal. In first person the legs are Tan-2's. The robe follows the legs.
+
+### After an activity
+
+The film of the most valuable player and the results screen after it have the body of the menus: pieces of 15762, 16899, 17814, 1152 and 4656 indices, and
+the braids. Unlike in the overview he does what the game's body does there, so his bones have to be found in theirs. Each piece has its own: `g_stage` in
+`own_body.c` says which piece and which of its bones each of ours is. How it was found (2026-12-28, 100 poses of the film and the results screen):
+
+- 4656 is also a piece of the body in the world. Its bones that move as ours do there are known, and with them their like in the other pieces: 14.
+- The others follow along the skeleton. Two neighbours move their joint to the same place in every pose, and where the joints are was measured before. All are within 2 mm.
+- Two bones of the feet are there twice, and the last bone of the left middle finger did not move against the one before it: it is the next in the order of the piece.
+
+So that Tan-2 stays herself in the menus while the player is Osiris, the client says when these screens are there (`hotfix.osiris_mark`: `film` in the file that
+has `h113` for the overview). The shadows of her body are left out, as they would lie on his.
+
+The film is that of Tan-2, with the sword of his Super (below). The client takes it from `fightMontage`, which is empty in his row so that he does not come in
+with it on the character screen; until `hotfix.osiris_film` there was nobody to see. Not tried: other players on the results screen, where only the nearest body changes.
+
+### In films
+
+The films of strikes and missions that show the player's character have the same body as the film above. Where the braids are not one piece of 28440 indices,
+her head is one of 17982. `hotfix.osiris_films` marks the time from `MovieComponent._OnEnterMovie` to `_OnLeaveMovie` in the same way, except in the films of
+Tan-2's own missions (`tan2` in the name), where she is there herself, and in what the menus play (`ui_...`). In a film with only one such body it is his however far
+away; with more than one it is the nearest. Seen 2026-12-28 in `iec_strike2_intor`. Other films were not tried, among them those of missions.
+
+### His sword
+
+The sword of the Super and of the film is one mesh of the game, that of Tan-2 (24264 indices, shaders `241f254f` and `0b1ed367`, constants of 6320 bytes: the eye
+at float 0, its three bones from 16 on, camera and world from 1552 on). If `body.osm` has a sword (+65536), `sword()` in `own_body.c` draws it there; without one the
+game's own stays. It is in the space of the game's: the grip at 0, the blade along -Z, the guard along X, moved by bone 0 (in the Super that one turns it, in the film
+it does nothing; the other two fold the guard). Its fire and its shadow are the game's draws with our mesh, its outline is left out. Another Tan-2 has the same
+sword, so ours is only for one within 3 m of where his body was drawn in this picture or the last; it has the light of his body. In the menus Tan-2 keeps hers.
+
+It is put into the file with
+
+```
+python -I tools/osiris_sword.py body.osm sword.dat out.osm
+```
+
+where `sword.dat` is a preview with a sword in it, as `tools/osiris_preview.py` made them until 7f0cc78. The model is a Dawnblade of Destiny 2, for the player's own use only.
+Its own light is no more than three lines on the guard, so the tool marks the blade in that picture and `own_body.frag` makes it burn like the bracers.
+
+Seen 2026-12-28 in a strike (the Super, standing and striking) and in the film.
 
 ### The light of his bracers
 
