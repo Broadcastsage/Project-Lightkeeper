@@ -37,6 +37,7 @@ class Platform:
         self.way = []  # the points on its way there
         self.came = 0  # which way it has brought the player (1 or -1), as long as he stands on it
         self.key = self.goal = self.speed = None  # its key in the level script; for a lift of a quest (lifts.py): the stop to go to, metres a second
+        self.alone = False  # it goes there without him as well
 
     def world(self, x, y, z):
         """A place on the platform, as one in the world."""
@@ -147,7 +148,7 @@ class Platforms:
             return self.send(platform, 1 - at, now + PAUSE)
         if platform.how != missions.RIDE or session.combat.dead or not session.arrived or session.position is None:
             return None
-        if self.on is platform:
+        if self.on is platform or platform.alone:
             step = session.story[session.step] if 0 <= session.step < len(session.story) else {}
             goal = step["at"] if "go" in step else session.trove.goal
             far = [math.dist(stop, goal) for stop in stops] if goal else []

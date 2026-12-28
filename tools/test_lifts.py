@@ -11,15 +11,16 @@ import platforms  # noqa: E402
 import steps  # noqa: E402
 
 QUEST = 210304
-SPACE, SCRIPT, NAME, WAITS = lifts.LIFTS[QUEST]
+SPACE, SCRIPT, NAME, GOALS = lifts.LIFTS[QUEST][0]
 STOPS = [[0.0, 100.0, 0.0], [0.0, 60.0, 0.0], [0.0, 20.0, 0.0]]
 THINGS = {"lift": {"Type": "MovingPlatformEntity", "Edit": {"editName": NAME}, "MovingEnt": {
-    "destPositions": [{"Property": {"pos": stop}} for stop in STOPS], "moveTotalTime": 40.0}, "Property": {"mapExportSize": [20.0, 3.0, 20.0]}}}
+    "destPositions": [{"Property": {"pos": stop}} for stop in STOPS], "moveTotalTime": 40.0}, "Property": {"position": STOPS[0], "mapExportSize": [20.0, 3.0, 20.0]}}}
 PANEL = {"panel": {"entityType": "InteractEntity", "position": [6.0, 100.5, 6.0]}}
 
 
 class LiftTests(unittest.TestCase):
     def setUp(self):
+        self.level = steps.level
         real = steps.level, steps.things, platforms.asyncio, platforms.time
         self.addCleanup(lambda: (setattr(steps, "level", real[0]), setattr(steps, "things", real[1]), setattr(platforms, "asyncio", real[2]),
                                  setattr(platforms, "time", real[3])))
@@ -93,6 +94,31 @@ class LiftTests(unittest.TestCase):
         self.session.position = 11.0, 100.0, 0.0
         self.go(25)
         self.assertEqual((lift.at, self.over), (0, []))
+
+    def test_one_that_goes_alone(self):
+        self.session.position = 300.0, 100.0, 0.0
+        lifts.place(self.quests, QUEST, [7], 8)
+        lift = self.all.all[b"lift"]
+        self.go(25)
+        self.assertEqual(lift.at, 0)
+        lift.alone = True
+        self.go(25)
+        self.assertEqual(lift.at, 1)
+
+    def test_stops(self):
+        """Some level scripts name the first stop twice, some only the last one, some no time."""
+        thing = {"Edit": {}, "Property": {"position": [1.0, 5.0, 1.0]}, "MovingEnt": {"destPositions": [{"Property": {"pos": [1.0, -9.0, 1.0]}}], "moveTotalTime": 2.0}}
+        self.assertEqual(lifts.stops(thing), ([(1.0, 5.0, 1.0), (1.0, -9.0, 1.0)], 7.0))
+        self.assertEqual(lifts.stops({**thing, "MovingEnt": {}}), ([(1.0, 5.0, 1.0)], None))
+
+    def test_every_lift_has_its_stops(self):
+        """With the level scripts of the game, if they are there."""
+        for quest, own in lifts.LIFTS.items():
+            for _, script, name, goals in own:
+                steps.level = self.level
+                things, key = lifts.lift(script, name)
+                if key:
+                    self.assertGreater(len(lifts.stops(things[key])[0]), max(goals.values()), (quest, name))
 
     def test_elsewhere_and_without_the_level_script(self):
         self.quests.here = lambda: 1002

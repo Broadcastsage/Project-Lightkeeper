@@ -1,62 +1,79 @@
-"""Lifts of the quests (docs/quests.md): the big one of Gwynn's quest 210304. They move as those of the missions do (platforms.py).
+"""Lifts of the quests (docs/quests.md), such as the big one of Gwynn's quest 210304. They move as those of the missions do (platforms.py).
 
-The level script has the lift, its stops and how long the whole way takes (MovingEnt). When it goes is in its logic, which we do not have. So this is
-ours: a step of the quest that waits for it names the stop, it goes when the player stands on it, and it comes back to a stop where he waits."""
+The level script has the lifts, their stops and how long the whole way takes (MovingEnt). When one goes is in its logic, which we do not have. So
+this is ours: from which step on it has to be at which stop, by the places of the steps. It goes when the player stands on it, and it comes back to a
+stop where he waits."""
 import math
 
 import missions
 import platforms
 import steps
 
-# quest -> (the place, its level script, name of the lift there, {idx of the step that waits for it: number of the stop where it goes})
-LIFTS = {210304: (603603, "GwynnSubQuest02", "电梯平台0-1", {8: 1, 21: 2})}
+# quest -> [(the place, its level script, name of the lift there, {idx of a step: number of the stop where it has to be from then on})]
+LIFTS = {
+    20403: [(6023, "TristerSubQuest01B", "移动平台-电梯", {12: 1})],
+    20434: [(602605, "JarenQuest02_2", "电梯", {501: 1}), *((602605, "JarenQuest02_2", f"08平台{number}", {401: 1}) for number in (11, 22, 33, 44, 55))],
+    20702: [(604102, "FinnalaQuest01", "移动平台_04_1", {13: 1})],
+    210302: [(3002, "GwynnSubQuest01", "电梯", {15: 1})],
+    210304: [(603603, "GwynnSubQuest02", "电梯平台0-1", {8: 1, 21: 2})],
+}
+ALONE = "08平台"  # the platforms of 20434 come when the console is destroyed, whether he stands on them or not
+RIDES = {(210304, 8), (210304, 21)}  # steps that are over when the lift is there; the others say themselves where the player has to get
 PANELS = {(210304, 7), (210304, 20)}  # steps that use something that stands on the lift
 
 
-def lift(quest):
-    """(The entities of its level script, the key of the lift), or ({}, None)."""
-    _, script, name, _ = LIFTS[quest]
+def lift(script, name):
+    """(The entities of a level script, the key of the lift), or ({}, None)."""
     things = steps.level(script)
-    key = next((key for key, thing in things.items() if thing["Edit"].get("editName") == name and thing.get("MovingEnt", {}).get("destPositions")), None)
+    key = next((key for key, thing in things.items() if thing["Type"] in missions.MOVING and thing["Edit"].get("editName") == name), None)
     return ({each: {**thing, "script": script} for each, thing in things.items()}, key) if key else ({}, None)
 
 
 def stops(thing):
-    """Where it stops, from the first to the last, and how many metres a second it goes."""
-    found = [tuple(each["Property"]["pos"]) for each in thing["MovingEnt"]["destPositions"]]
-    return found, sum(map(math.dist, found, found[1:])) / (thing["MovingEnt"].get("moveTotalTime") or platforms.LONGEST)
+    """Where it stops, from the first to the last, and how many metres a second it goes (None: as the others)."""
+    found = [tuple(missions.place(thing))]
+    for each in thing.get("MovingEnt", {}).get("destPositions") or []:
+        if math.dist(found[-1], each["Property"]["pos"]) > 1:  # most of them name the first one again
+            found.append(tuple(each["Property"]["pos"]))
+    time = thing.get("MovingEnt", {}).get("moveTotalTime")
+    return found, sum(map(math.dist, found, found[1:])) / time if time else None
 
 
-def stop(quest, done, idx):
-    """The number of the stop where it has to be: that of the last step that waited for it. done: the steps that are over."""
-    return max([number for step, number in LIFTS[quest][3].items() if step in done or step == idx], default=0)
+def stop(goals, done, idx):
+    """The number of the stop where it has to be. done: the steps that are over."""
+    return max([number for step, number in goals.items() if step in done or step == idx], default=0)
+
+
+def there(session, quest):
+    """(The lift of the quest that is there or None, {idx: stop}) for each of them."""
+    for _, script, name, goals in LIFTS.get(quest, []):
+        key = lift(script, name)[1]
+        yield next((platform for platform in session.platforms.all.values() if key and platform.key == key), None), goals
 
 
 def place(quests, quest, done, idx):
-    """A step begins in a place with a lift: the lift is there, and knows where it has to go."""
-    if quest not in LIFTS or quests.here() != LIFTS[quest][0]:
-        return
-    all_, (things, key) = quests.session.platforms, lift(quest)
-    if not key:  # no level script (runtime/levels)
-        return
-    there = next((platform for platform in all_.all.values() if platform.key == key), None)
-    if not there:
-        points, speed = stops(things[key])
-        there = all_.put(things, key, missions.RIDE, points, len(all_.all) + 1, stop(quest, done, None))
-        there.speed = speed
-    there.goal = stop(quest, done, idx)
+    """A step begins in a place with lifts: they are there, and know where they have to go."""
+    all_ = quests.session.platforms
+    for (space, script, name, goals), (platform, _) in zip(LIFTS.get(quest, []), list(there(quests.session, quest))):
+        things, key = lift(script, name)
+        if quests.here() != space or not key:  # or no level script (runtime/levels)
+            continue
+        if not platform:
+            points, speed = stops(things[key])
+            platform = all_.put(things, key, missions.RIDE, points, len(all_.all) + 1, stop(goals, done, None))
+            platform.speed, platform.alone = speed, name.startswith(ALONE)
+        platform.goal = stop(goals, done, idx)
 
 
 class Ride(steps.Step):
     """It is over when the lift has brought the player there."""
     def begin(self):
-        key = lift(self.quest)[1]
-        self.lift = next((platform for platform in self.session.platforms.all.values() if key and platform.key == key), None)
+        self.lift, self.goals = next(iter(there(self.session, self.quest)))
         if not self.lift:
             super().begin()
 
     def tick(self, player, step):
-        if self.lift and self.lift.to is None and self.lift.at == LIFTS[self.quest][3][self.param["idx"]] and (
+        if self.lift and self.lift.to is None and self.lift.at == self.goals[self.param["idx"]] and (
                 abs(self.session.position[1] - self.lift.pos[1]) < platforms.NEAR):
             self.lift = None
             self.later(0.1, self.done)  # not in the middle of the round of the enemies
@@ -66,12 +83,11 @@ class Ride(steps.Step):
 class Panel(steps.Use):
     """The button is where the lift is; the level script only says where both are at the beginning."""
     def targets(self):
-        things, key = lift(self.quest)
-        there = next((platform for platform in self.session.platforms.all.values() if key and platform.key == key), None)
-        if not there:
+        platform = next(iter(there(self.session, self.quest)))[0]
+        if not platform:
             return super().targets()
-        moved = [b - a for a, b in zip(there.stops[0], there.stops[there.at])]
+        moved = [b - a for a, b in zip(platform.stops[0], platform.stops[platform.at])]
         return {each: {**thing, "position": [a + b for a, b in zip(thing["position"], moved)]} for each, thing in super().targets().items()}
 
 
-steps.OWN.update({**{(quest, idx): Ride for quest, (*_, waits) in LIFTS.items() for idx in waits}, **dict.fromkeys(PANELS, Panel)})
+steps.OWN.update({**dict.fromkeys(RIDES, Ride), **dict.fromkeys(PANELS, Panel)})
