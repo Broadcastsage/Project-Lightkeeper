@@ -1281,6 +1281,7 @@ class Prologue:
         """What the player's skills did (SkillLiteComponent.rpcCache): [[owner, command, data], [command, data]...].
         A bullet that lands is CMD_HIT with the list of what it hit; the sword and the fist name nobody (strike).
         The bullets of the enemies are here too (combat.py). An event without an owner has that of the one before."""
+        self.others.casts(events)
         owner = None
         for *who, command, data in events:
             owner = who[0] if who else owner

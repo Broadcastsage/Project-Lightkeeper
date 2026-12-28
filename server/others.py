@@ -17,7 +17,7 @@ import gate
 # What others may know. Role_roleData and Backpack_weaponData, with all that he owns, are not among it
 PUBLIC = ("name", "uid", "charid", "bodyType", "level", "pronoun", "voice", "hp", "maxhp", "shield", "maxshield", "camp", "Role_roleID", "Role_lastFormalRoleId",
           "Reliquary_nowReliquaryID", "Head_faceID", "Head_faceCreateData", "Dress_dressData", "Equip_weaponUid",
-          "Equip_showWeaponItems", "Weapon_usingSlot")
+          "Equip_showWeaponItems", "Weapon_usingSlot", "SkillLite_skillData")
 SILENT = 15  # seconds without a word: he is gone. The client says something every few seconds; ours
 EVERY = 1.0  # seconds
 LONG = 4000  # characters of what a client says about one thing it does; more than that goes to nobody. Ours
@@ -25,6 +25,7 @@ IDLE = {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {}, 
 
 ALONE = "Loading", "Teleport", 329, 241, 61, 33  # states and commands of the arrival: nobody else has anything to do with it
 SEAT = 97, 98  # getting on a Sparrow and off it: for others, the client does that by itself when driverID changes (VehicleBase._OnSteerVehicle)
+SKILL_EVENT = 24  # LogicFlowCmd.CMD_SKILL_EVENT: it can be meant for another entity than the one who sends it, so it goes to nobody
 
 
 class Others:
@@ -165,6 +166,21 @@ class Others:
             for one in self.watching():
                 if one.others.rides.get(self.session.avatar_id, (None,))[0] == eid:
                     one.entity_call("SyncLocationFromServer", how, eid=eid)
+
+    def casts(self, events):
+        """What his skills do (SkillLiteComponent.rpcCache): [[owner, command, data], [command, data]...]; one without an owner has that of the one
+        before. The others get his own ones, with the same call. His Sparrow and the enemies are not his skills."""
+        me, owner, his = self.session.avatar_id.decode(), None, []
+        for event in events if isinstance(events, (list, tuple)) else ():
+            if not isinstance(event, (list, tuple)) or len(event) not in (2, 3):
+                continue
+            *who, command, data = event
+            owner = who[0] if who else owner
+            if owner == me and isinstance(command, int) and command != SKILL_EVENT and isinstance(data, dict) and len(repr(data)) <= LONG:
+                his.append([me, command, data])
+        if his and self.session.settled:
+            for one in self.watching():
+                one.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", his, eid=self.session.avatar_id)
 
     def moved(self, speed):
         for one in self.watching():

@@ -333,6 +333,35 @@ heard(a)
 a.others.reset()
 same("the client drops both when it travels", (heard(a), a.others.rides, bike in a.guids), ([], {}, False))
 
+# his skills
+CASTS = "SkillLite.HandleTotalSkillLiteEventFromRPC"
+alive(a, b)
+tick()
+me, other = b.avatar_id.decode(), a.avatar_id.decode()
+
+
+def seen(events):
+    a.calls.clear()
+    b.others.casts(events)
+    return [call[1] for call in a.calls if call[0] == CASTS]
+
+
+start, spell = {10: 1792, 1: 5}, {1: 6, 11: 3}
+same("a skill, with its owner named each time", seen([[me, 1, start], [2, spell]]), [[[me, 1, start], [me, 2, spell]]])
+same("not what an enemy did, nor what follows it", seen([["enemy", 3, {1: 9}], [3, {1: 9}], [me, 11, {1: 5}]]), [[[me, 11, {1: 5}]]])
+same("nor in the name of the one who watches", seen([[other, 1, start]]), [])
+same("nor events, which can be meant for another", seen([[me, others.SKILL_EVENT, {1: 5}]]), [])
+same("nor nonsense", [seen(what) for what in (None, 7, [], [7], [[me]], [[1, start]], [[me, "1", start]], [[me, 1, None]], [[me, 1, {1: "x" * 5000}]])], [[]] * 9)
+b.settled = False
+same("nor while he arrives", seen([[me, 1, start]]), [])
+b.settled = True
+a.calls.clear()
+b.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(b.avatar_id, [[me, 11, {1: 5}]])
+same("as the client says it", [call[1] for call in a.calls if call[0] == CASTS], [[[me, 11, {1: 5}]]])
+heard(a)
+b.set_attr(b.avatar_id, ["SkillLite_skillData", 1792], {"level": 1}, gate.PROP_AMAP)
+same("which ones he has", (b.others.public["SkillLite_skillData"][1792], "update_aoi_props" in methods(a)), ({"level": 1}, True))
+
 # somebody who does not exist
 os.environ["DRGATE_GHOST"] = "1"
 proto.sessions = {"1": a}

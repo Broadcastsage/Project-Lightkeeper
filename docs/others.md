@@ -28,5 +28,14 @@ first window asks which one, the second gets the one that is left. A character i
 
 `DRGATE_GHOST=ride` has the player who does not exist sit on one, to look at this with one client, also in Haven, where one cannot call a Sparrow.
 
-Not there yet: abilities and emotes of others, enemies that are the same for all, and fireteams. Who comes later sees a player standing, whatever
+## The skills of another player
+
+**Read from the scripts, not seen in the game yet.** The client says what its skills do with `SkillLite.HandleTotalSkillLiteEventFromRPC`
+([[owner, command, data], …]), and has a method of the same name to show it of somebody else (`SkillLiteComponent`). The server passes on the events
+that the player himself owns. His skills (`SkillLite_skillData`) go to the others too: `UseSkill` takes its timeline from them.
+
+- By itself the client leaves out most ordinary shots of others (`WeaponFireSpellID`, unless the bullet has `needCBOth`).
+- `CMD_SKILL_EVENT` (24) stays out: it can name another entity, so one client could reach into the player of another.
+
+Not there yet: emotes of others, enemies that are the same for all, and fireteams. Who comes later sees a player standing, whatever
 he is doing.
