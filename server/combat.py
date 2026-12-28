@@ -393,7 +393,7 @@ class Combat:
         away = math.dist(self.session.position, enemy.pos)
         less = self.bonuses[artifacts.FAR] if away > FAR else self.bonuses[artifacts.CLOSE] if away < NEAR else 0.0
         return ((1 - self.defence / (self.defence + DEFENCE_LEVEL * self.level + DEFENCE)) * (1 - self.bonuses[artifacts.TOUGH]) * (1 - less)
-                * self.session.emanare.guard(enemy, away) * self.session.feats.guard * self.session.traits.guard)
+                * self.session.emanare.guard(enemy, away) * self.session.feats.through(away) * self.session.traits.guard)
 
     def recover(self, role):
         """Every character has his own pace."""
@@ -597,7 +597,7 @@ class Combat:
             # back to the last checkpoint of the mission, or to where no enemy saw him
             self.die(enemy and (enemy, skill), self.session.back or (self.session.enemies.safe, self.session.yaw))
         elif enemy:
-            self.session.feats.hurt()
+            self.session.feats.hurt(math.dist(self.session.position, enemy.pos))
             self.session.traits.hurt()
 
     def strength(self, mine, explosion, prefab_id, hit, share=1.0, closed=()):

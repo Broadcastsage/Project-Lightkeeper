@@ -248,7 +248,7 @@ stand(s)
 check('death ends it', s.feats.gun(False, False, 10), 1)
 s = session()
 s.feats.levels[1390] = 10
-e = arm(s)
+e = arm(s, 20.0)
 stand(s)
 s.reads = 0
 s.combat.hurt = -math.inf
@@ -256,10 +256,133 @@ s.combat.life = {'hp': 0.51 * s.combat.full['hp'], 'shield': 0.0}
 hp = s.combat.life['hp']
 s.combat.wound(e, 40.0, 1)
 check('wound() sets 1390 off', 1390 in s.feats.again, 1)
+# ---- those whose English texts say what sets them off ----
+
+
+def has(sk, **life):
+    s = session()
+    s.feats.levels[sk] = 5
+    arm(s)
+    stand(s)
+    s.combat.life = {**s.combat.full, **life}
+    return s
+
+
+def shot(s, slot='kinetic'):
+    s.slot = slot
+    return s.feats.gun(False, False, 10)
+
+
+def beat(s, seconds):
+    for _ in range(round(seconds * 10)):
+        clock[0] += 0.1
+        s.feats.tick(clock[0])
+
+
+def share_of(s, do):
+    before = s.combat.life['hp'] = 100.0
+    do()
+    return (s.combat.life['hp'] - before) / s.combat.full['hp']
+
+
+# after an ability
+for sk, places, last in ((1540, feats.ABILITIES, n(1540, 'duration')), (1563, feats.SIGNATURE, n(1563, 'duration')), (1575, feats.ABILITIES, 10),
+                         (1584, ('superAbility',), n(1584, 'duration'))):
+    for place in ('activeSkill_1', 'activeSkill_2', 'activeSkill_3', 'superAbility'):
+        s = has(sk)
+        s.feats.cast(place)
+        want = 1 + n(sk, 'ratio') * (place in places)
+        check(f'{sk} weapons after {place}', shot(s), want)
+        check(f'{sk} abilities after {place}', s.feats.skill(), want if sk in feats.CAST_ALL else 1)
+        clock[0] += last + 0.1
+        check(f'{sk} over after {place}', shot(s), 1)
+s = has(1563)
+air(s)
+s.feats.cast('activeSkill_1')
+stand(s)
+check('1563 cast in the air: nothing', shot(s), 1)
+s = has(1571)
+check('1571 heals', share_of(s, lambda: s.feats.cast('superAbility')), n(1571, 'ratio'))
+check('1571 not at once again', share_of(s, lambda: s.feats.cast('activeSkill_1')), 0)
+clock[0] += n(1571, 'cd') + 0.1
+check('1571 later', share_of(s, lambda: s.feats.cast('activeSkill_1')), n(1571, 'ratio'))
+for casts, stacks in ((1, 1), (3, 3), (5, 3)):
+    s = has(1572)
+    for _ in range(casts):
+        s.feats.cast('activeSkill_1')
+    check(f'1572 after {casts}', share_of(s, lambda: beat(s, 8)), stacks * int(n(1572, 'duration')) * n(1572, 'ratio'))
+# after a reload
+for slot in ('kinetic', 'energy'):
+    s = has(1541)
+    s.feats.reloaded(slot)
+    check(f'1541 {slot} reloaded, primary', shot(s), 1 + n(1541, 'ratio') * (slot == 'kinetic'))
+    check(f'1541 {slot} reloaded, power', shot(s, 'energy'), 1)
+# with and without a shield
+for sk, name in ((1526, 'ratio'), (1529, 'ratio')):
+    check(f'{sk} with a shield', has(sk).feats.guard, 1)
+    check(f'{sk} without', has(sk, shield=0.0).feats.guard, 1 - n(sk, name))
+check('1601 with a shield', shot(has(1601)), 1)
+check('1601 without', shot(has(1601, shield=0.0)), 1 + n(1601, 'ratio_1'))
+check('1608 with a shield', shot(has(1608)), 1 + n(1608, 'ratio'))
+check('1608 without', shot(has(1608, shield=0.0)), 1)
+check('1608 not for abilities', has(1608).feats.skill(), 1)
+# two weapons with the same element
+weapons = combat.table('WeaponData')
+arcs, solars = ([k for k, v in weapons.items() if v.get('elementType') == element] for element in (1, 2))
+for pair, want in (((arcs[0], arcs[1]), 1 + n(1665, 'ratio')), ((arcs[0], solars[0]), 1)):
+    s = has(1665)
+    s.ammo = {slot: ['W', one, 10, 100] for slot, one in zip(('kinetic', 'energy'), pair)}
+    check(f'1665 {pair}', shot(s), want)
+# kills
+for sk, how, doing in ((1548, air, stand), (1620, walk, stand)):
+    s = has(sk)
+    how(s)
+    e = s.enemies.find(M)
+    check(f'{sk}', share_of(s, lambda: s.feats.killed(e, gun)), n(sk, 'ratio'))
+    doing(s)
+    check(f'{sk} standing: nothing', share_of(s, lambda: s.feats.killed(e, gun)), 0)
+for sk, one, other in ((1582, arcs[0], solars[0]), (1578, solars[0], arcs[0])):
+    s = has(sk)
+    e = s.enemies.find(M)
+    check(f'{sk} another element', share_of(s, lambda: s.feats.killed(e, other)), 0)
+    check(f'{sk}', share_of(s, lambda: s.feats.killed(e, one)), n(sk, 'ratio'))
+    check(f'{sk} not at once again', share_of(s, lambda: s.feats.killed(e, one)), 0)
+# hits taken
+check('1622 near', has(1622).feats.through(15.0), 1 - n(1622, 'triggerCount'))
+check('1622 far', has(1622).feats.through(15.1), 1)
+s = has(1390, hp=100.0)
+s.feats.hurt(15.0)
+check('1390 near: nothing', s.combat.life['hp'], 100)
+s.feats.hurt(15.1)
+check('1390 far', s.combat.life['hp'] > 100, 1)
+s = has(1663)
+check('1663 far: nothing', share_of(s, lambda: (s.feats.hurt(20.0), beat(s, 8))), 0)
+check('1663 near', share_of(s, lambda: (s.feats.hurt(5.0), beat(s, 8))), int(n(1663, 'duration')) * n(1663, 'ratio'))
+check('1663 not at once again', share_of(s, lambda: (s.feats.hurt(5.0), beat(s, 6))), 0)
+s = has(1604)
+for _ in range(25):
+    s.feats.hurt()
+check('1604 at most 20', s.feats.guard, max(feats.LEAST, 1 - 20 * n(1604, 'ratio')))
+beat(s, 5.5)
+check('1604 one less a second', s.feats.armor, 15)
+beat(s, 20)
+check('1604 all gone', s.feats.guard, 1)
+s = has(1621)
+beat(s, 0.1)
+check('1621 standing', share_of(s, lambda: beat(s, 5)), 5 * n(1621, 'ratio'), 1.01 * n(1621, 'ratio'))
+air(s)
+check('1621 in the air', share_of(s, lambda: beat(s, 5)), 0)
+s = has(1572)
+s.feats.cast('activeSkill_1')
+s.feats.learn()
+check('taken off: no more healing', len(s.feats.healing), 0)
 # every number that the code asks for is in the table
 src = open(os.path.join(simfight.SERVER, 'feats.py'), encoding='utf8').read()
 used = set(re.findall('number\\((\\d{4}), "(\\w+)"', src)) | {(str(k), v[1]) for d in (feats.STRONGER, feats.GUNS, feats.SKILLS,
     feats.WEAKER) for k, v in d.items()} | {(str(k), v) for d in (feats.HEALTH_NUMBER, feats.SHIELD_NUMBER) for k, v in d.items()}
+used |= {(str(k), 'ratio') for d in (feats.CAST, feats.KILLS, feats.ELEMENTS) for k in d} | {(str(k), v) for k, v in feats.BROKEN.items()}
+used |= {(str(k), 'duration') for k, (_, last) in feats.CAST.items() if not last} | {(str(k), 'cd') for k in feats.ELEMENTS}
+used |= {('1571', 'cd'), ('1572', 'duration'), ('1663', 'duration'), ('1541', 'ratio'), ('1541', 'duration'), ('1682', 'duration'), ('1682', 'ratio')}
 used |= {(str(k), x) for k in (1390, 1537) for x in ('ratio_1', 'ratio_2', 'cd')}
 check('numbers missing in the table', sum((f'Artifact_Att_{a}_{b}' not in P for a, b in used)), 0)
 # Codex's review: into Bulwark Ops and out again, by its own begin() and leave(), and Combat.tick

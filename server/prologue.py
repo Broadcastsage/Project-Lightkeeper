@@ -1100,7 +1100,7 @@ class Prologue:
             self.nine.gifts.reloaded(loaded / max(1, magazine(weapon)[0]))
             more = min(self.perks.reloaded(slot), reserve - taken)
             if taken + more > 0:
-                self.feats.reloaded()
+                self.feats.reloaded(slot)
             self.ammo[slot][2:] = loaded + taken + more, reserve - taken - more
             self.show_ammo(slot, reloaded=True)
 

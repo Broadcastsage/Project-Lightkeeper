@@ -178,8 +178,9 @@ attributes the points that the other artifact has, in the order of their numbers
 abilities, Supers and elements, and how much less a hit hurts, from near and from afar. That they are added up is ours.
 
 **What the skills do in a fight** (`server/feats.py`). `SkillInfo` has an entry for each of the 100 skills of artifacts and the 19 of attributes, and
-`SkillLiteParamData` its numbers (`Artifact_Att_<skill>_<name>`), with a note what each is and a value for every level (`PVEVal`, `PVEVal_2` and so on). We have no
-English texts of them. So the server only does what the name and the notes say without doubt:
+`SkillLiteParamData` its numbers (`Artifact_Att_<skill>_<name>`), with a note what each is and a value for every level (`PVEVal`, `PVEVal_2` and so on). The English
+texts name the same numbers (`{Artifact_Att_1583_ratio}`), so in the memory of the running game (read-only) a search for `Artifact_Att_` finds them, each with
+its skill: 116 on 2026-12-28. The server does those where name, notes and text agree on what happens and when:
 
 | Skill | |
 |---|---|
@@ -189,20 +190,34 @@ English texts of them. So the server only does what the name and the notes say w
 | 1618 | more damage for each tenth of his health that is gone |
 | 1664 | body shots hurt more, precise ones less |
 | 1671 | more weapon damage from 20 m on, and again from 30 m on |
-| 1672 | more weapon damage for 10 seconds after a signature ability |
+| 1672 | more weapon damage for 10 seconds after a signature ability (its text says 6, its number 10) |
+| 1540, 1575, 1584 | after a signature ability or the Super: more weapon damage; more damage; 1584 only after the Super |
+| 1563 | more weapon damage after a signature ability that he has used while standing |
+| 1541 | more damage of Primary weapons after one was reloaded |
+| 1601, 1608 | more damage without a shield (that he is faster is not there); more weapon damage with one |
+| 1665 | more weapon damage when both weapons have the same element |
+| 1526, 1529 | hits hurt less without a shield |
+| 1622 | hits from up to 15 m away hurt less |
+| 1604 | each hit that he takes makes the next ones hurt less, up to 20 times; one is lost every second |
 | 1682 | hits hurt less for 3 seconds after a reload that has brought bullets |
 | 1943 | more damage of explosions of weapons; that he also moves faster is not there |
 | 1556, 1597, 1593 | less health for more shield; the other way round; less health, but hits hurt less |
 | 1573 | a kill with an ability heals, one of an elite more |
-| 1390, 1537 | below 50 % health he is healed at once, below 30 % for 6 seconds; again after 30 and 40 seconds |
+| 1390, 1537 | below 50 % health he is healed at once, by a hit from more than 15 m away; below 30 % for 6 seconds; again after 30 and 40 seconds |
+| 1571, 1572 | a signature ability or the Super heals at once; a signature ability heals every second for a while, three of them at a time |
+| 1548, 1620 | a kill in the air, or while moving, heals |
+| 1578, 1580, 1582 | a kill with Solar, Void or Arc damage heals |
+| 1621, 1663 | he is healed every second while standing; for a while after a hit from up to 15 m away, again after 15 seconds |
+
+Of 1562 the text says that he does *less damage while moving*, the note of the number says "less damage taken", and we go by the note. We have not seen which is right.
 
 Ours: that they are added up and multiply the rest; that at least a fifth of a hit gets through; half a second without a step is standing; the healing of 1537
 comes once a second; a skill that an artifact and a suit have counts once, with the higher level; and that they do nothing in Bulwark Ops, like the perks
 (his health and shield change when it begins and when he has left it).
 Tested with simulated fights and the tables of client 1.0.55905540 (Season 7), not in the game yet.
 
-**Not there yet:** the other skills: those with Light shields, stacks of buffs, summoned things, dashes, melee or rapid fire, those for allies, and those where the
-notes do not say what sets them off. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
+**Not there yet:** the other skills: those with Overshields, summoned things, Movement abilities, status effects or rapid fire, those for allies, and those that
+make the next ability stronger. Their texts are clear, but the server does not know what they need. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
 
 ## Weapons
 
