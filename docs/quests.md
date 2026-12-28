@@ -75,11 +75,22 @@ on the way waits until the player has arrived (`Quests.loading`).
 | `TaskDeliverItems` | 12 | he has brought the items to somebody |
 | `TaskItemNum` | 9 | the client reports that he has so many of an item |
 | `TaskGuideComplete` | 8 | the client reports that its lesson is over |
+| `TaskEntityAttrCheck` | 28 | a thing in the level script has counted far enough: 7 are rides against the clock (below), the others count what is collected or destroyed, or the enemies that are left in a camp |
 | `TaskFinishNode` | | the end |
 
-The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskEntityAttrCheck`, `TaskRadarMonitor`, `TaskMonitorHp` ...) wait for
-something that happens in a level script. The client has the names of these signals, but not what sets them off. They go on when the
+The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskRadarMonitor`, `TaskMonitorHp` ...) wait for
+something that happens in a level script, and so do the other `TaskEntityAttrCheck`s. The client has the names of these signals, but not what sets them off. They go on when the
 player has been near the place of the step for a moment; that is ours.
+
+**Rides against the clock** (`server/rides.py`): 202312, 202319, 202320, 202411, 202460, 202469 and 202479 (the script of 202319, `Vehicle_Icefield`,
+is one that we do not have; that quest was not released). The step counts `num` up to its
+`cmpValue` (10 to 17) in `timeLimit` seconds (40 to 80). Its level script (`bb_ets`, needs `runtime/levels`) has exactly as many
+`SpaceRadar`s, numbered and with a finish, and at each of them a ring and an arrow (`SceneEffect`). The server shows those of the next
+point only. `customData.TaskEntityAttrCheck_v` is the number of points passed. Who is too slow leaves the step by the output `__fail__`,
+which leads back to the start, gets no reward and can try again. Ours: how near a point one has to come (10 m to the side, 12 m up or down,
+also between two looks, because a Sparrow is fast), as the scripts give the radars no size; that the points only count in their order; and
+that nobody checks that the player sits on the Sparrow. The client has no clock on the screen for this kind of step that we know of:
+`GenClientData` gives a duration of 0.
 
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
