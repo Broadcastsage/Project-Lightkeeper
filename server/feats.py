@@ -32,6 +32,8 @@ RESIST = 1554, 1682, 1963, 1965, 2408  # those that make hits hurt less for a wh
 GAINED = {1550: None, 1963: 2.0, 2408: None}  # what an Overshield brings when he gets one, and for how long; None: its number "duration"
 MENDED, LOST, AFTER_FULL = 6.0, 0.2, 2.0  # from the texts: seconds that 1568 and 1569 hold; the part of his health that 1568 counts; the pace of 1560
 RAGE, RAGES, RAGE_NEEDS = 2.0, 3, 0.3  # 1631: seconds between two losses, the most stacks, and the health that he must have (its text)
+CRITICAL = 0.3  # OURS: with less than this share of his health he is critically wounded (1605)
+BARRIER = 10.0  # metres (the text of 1613)
 PRECISE_NEAR = 20.0  # metres (the text of 1966)
 BROKEN = {1526: "ratio", 1529: "ratio"}  # hits that he takes without a shield
 SIGNATURE = ("activeSkill_1", "activeSkill_2")
@@ -73,6 +75,8 @@ class Feats:
         self.boost, self.chained = 0.0, False  # how much stronger the last signature ability is, and whether 1576 has a part in it
         self.row = None, 0  # the enemy that his weapon has hit last, and how often in a row
         self.hits, self.sharp = collections.Counter(), set()  # slot -> hits with this magazine; slots for which 1662 holds
+        self.quick = set()  # slots for which 1661 holds
+        self.low = False  # whether he is critically wounded
         self.rested = NEVER  # when 1621 has healed last
         self.mended = NEVER  # when 1596 has
         self.wards, self.warded = 0, NEVER  # stacks of 2264, and when it has given the last one
@@ -226,7 +230,9 @@ class Feats:
             more += self.number(1547, "ratio_2")
             more += min(self.number(1552, "ratio_2"), self.number(1552, "ratio_1") * over / max(1.0, sum(self.session.combat.full.values())))
         more += self.timed((1569,)) + (self.number(1570, "ratio") if self.healing or self.session.traits.array or self.session.traits.song else 0.0)
-        more += self.many(1610) * self.number(1610, "ratio")
+        more += self.many(1610) * self.number(1610, "ratio") + self.timed((1605,))
+        if self.session.traits.holds("barrier"):
+            more += self.number(2266, "ratio")
         if 1600 in self.levels:
             more += self.resists * self.number(1600, "ratio_1")
         if step := self.number(1618, "ratio_1"):  # for each part of his health that he has lost
@@ -288,6 +294,8 @@ class Feats:
             self.session.combat.heal(amount * self.number(1966, "ratio"))
         self.hits[self.session.slot] += 1
         self.row = monster, self.row[1] + 1 if self.row[0] == monster else 1
+        if 1661 in self.levels and self.row[1] >= self.number(1661, "triggerCount"):
+            self.quick.add(self.session.slot)
         if 1637 in self.levels and self.row[1] > self.number(1637, "triggerCount"):
             self.session.combat.heal(amount * self.number(1637, "ratio"))
 
@@ -305,6 +313,8 @@ class Feats:
             less += self.number(1622, "triggerCount") + self.timed((1965,))  # that is its name in the table
         less += self.timed((1554, 1963, 2408)) + (self.number(1547, "ratio_1") if self.session.overshield.now else 0.0)
         less += self.many(1634) * self.number(1634, "ratio") + (self.number(2264, "ratio") if self.wards else 0.0)
+        if self.session.traits.holds("barrier") and math.dist(self.session.traits.walled, self.session.position) <= BARRIER:
+            less += self.number(1613, "ratio")
         if 1520 in self.levels and self.life() > self.number(1520, "ratio_2"):
             less += self.number(1520, "ratio_1")
         return max(LEAST, 1 - less)
@@ -344,6 +354,23 @@ class Feats:
                 self.healing.remove(mine[0])
             self.regrow(1572, "ratio", now)
 
+    def hands(self, now):
+        """What the client has to know: {as in Attribute_attrSyncValueDict: how much}. How fast he goes, and how fast he reloads and shoots."""
+        found, quarters = {}, 0
+        if step := self.number(1594, "ratio_1") / 100:
+            quarters = int((1 - self.life()) / step + 1e-6)
+        faster = quarters * self.number(1594, "ratio_3")
+        if self.until.get(1538, NEVER) > now:
+            faster += self.number(1538, "ratio_2")
+        if faster:
+            found["incBaseSpeed@add@Artifact@entity"] = round(faster, 4)
+        for slot in list(self.session.ammo):
+            if quarters:  # so much faster: the time is divided by it
+                found[f"reloadTime@multi@Artifact@{slot}"] = round(1 / (1 + quarters * self.number(1594, "ratio_2")) - 1, 4)
+            if slot in self.quick and 1661 in self.levels:
+                found[f"incFireSpeed@add@Artifact@{slot}"] = self.number(1661, "ratio")
+        return found
+
     def ready(self, skill, now, cd=None):
         """Whether he has a skill, and it is not too soon after the last time. If so, its time begins again."""
         if skill not in self.levels or now < self.again.get(skill, NEVER):
@@ -359,6 +386,7 @@ class Feats:
         if 1662 in self.levels:
             (self.sharp.add if self.hits[slot] >= self.number(1662, "triggerCount") else self.sharp.discard)(slot)
         self.hits[slot] = 0
+        self.quick.discard(slot)
         for skill in (1682, *(1541,) * (slot != "energy")):
             if skill in self.levels:
                 (self.begin if skill in RESIST else self.until.__setitem__)(skill, time.monotonic() + self.number(skill, "duration"))
@@ -408,6 +436,8 @@ class Feats:
         """A hit from so many metres away has cost him something, and he is still alive."""
         now, life = time.monotonic(), self.life()
         self.wards = max(0, self.wards - 1)
+        if 1538 in self.levels and random.random() < self.number(1538, "ratio_1"):
+            self.until[1538] = now + self.number(1538, "duration")
         if self.covered:
             self.stack(1553, self.number(1553, "duration"), "layer")
         if 1604 in self.levels:
@@ -436,6 +466,10 @@ class Feats:
             cn_tarik.tick(self, now)
         if self.usable != self.counted:
             self.refit()
+        low = self.life() < CRITICAL
+        if self.low and not low and 1605 in self.levels:
+            self.until[1605] = now + self.number(1605, "duration")
+        self.low = low
         position = self.session.position
         if self.place is None:
             self.place = tuple(position)

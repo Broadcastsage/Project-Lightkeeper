@@ -217,6 +217,9 @@ its skill: 116 on 2026-12-28. The server does those where name, notes and text a
 | 1592, 2264 | his health recovers sooner while he has a shield; while nothing hits him he gets stacks of protection, and each hit costs one. Ours: that this also counts with full health |
 | 1544, 1964 | an Overshield from what an ability heals too much, and from explosions of his weapons if he has one already. Explosions of abilities do not count yet |
 | 1560, 1568, 1569, 1570 | a healing ability also gives an Overshield for what he had lost, or when it fills his health: more damage, or more health for a while; more damage while health comes back. Only for himself: whom else he heals the server does not know |
+| 1594, 1538, 1661 | he reloads and goes faster for each quarter of his health that is missing; goes faster after a hit; shoots faster after some hits on the same enemy. The client does this (`handling.py`) |
+| 1605 | more damage when he is no longer critically wounded. Ours: that he is below 30 % of his health |
+| 1613, 2266 | while a barrier of his is there: hits hurt less within 10 m of it; more damage. Barriers are the first signature ability of the second Kabr and Jolder's Super; those of others do not count yet |
 | 1530, 1631, 1966 | some shield when it breaks; health for damage after an ability; health for precision hits from within 20 m |
 | 1540, 1575, 1584 | after a signature ability or the Super: more weapon damage; more damage; 1584 only after the Super |
 | 1563 | more weapon damage after a signature ability that he has used while standing |

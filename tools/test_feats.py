@@ -806,4 +806,46 @@ s = wear(1570)
 check('1570: not without healing', s.feats.always(), 0)
 s.feats.healing = [[clock[0] + 1, clock[0] + 3, 0.0, 1570, 1.0]]
 check('1570: while it goes on', s.feats.always(), n(1570, 'ratio'))
+# ---- what the client does for him ----
+s = wear(1594)
+s.ammo = {'kinetic': ['U', 'w', 5, 5]}
+check('1594: not with full health', len(s.feats.hands(clock[0])), 0)
+s.combat.life['hp'] = 0.45 * s.combat.full['hp']
+check('1594: faster feet, for two quarters', s.feats.hands(clock[0])['incBaseSpeed@add@Artifact@entity'], 2 * n(1594, 'ratio_3'), 1e-3)
+check('1594: faster hands', s.feats.hands(clock[0])['reloadTime@multi@Artifact@kinetic'], 1 / (1 + 2 * n(1594, 'ratio_2')) - 1, 1e-3)
+s = wear(1538)
+for _ in range(200):  # one in five
+    s.feats.hurt()
+check('1538: after a hit', s.feats.hands(clock[0])['incBaseSpeed@add@Artifact@entity'], n(1538, 'ratio_2'), 1e-3)
+clock[0] += n(1538, 'duration') + 0.1
+check('1538: for a while', len(s.feats.hands(clock[0])), 0)
+s = wear(1661)
+s.ammo, s.slot = {'kinetic': ['U', 'w', 9, 9], 'energy': ['V', 'w', 9, 9]}, 'kinetic'
+for number in range(5):
+    check(f'1661: not after {number}', len(s.feats.hands(clock[0])), 0)
+    s.feats.dealt(b'x', 1.0, False, 'w', 20.0)
+check('1661: after five', s.feats.hands(clock[0]) == {'incFireSpeed@add@Artifact@kinetic': n(1661, 'ratio')}, True)
+s.feats.reloaded('kinetic')
+check('1661: until he reloads', len(s.feats.hands(clock[0])), 0)
+s = wear(1605)
+s.feats.tick(clock[0])
+s.combat.life['hp'] = 0.2 * s.combat.full['hp']
+s.feats.tick(clock[0])
+check('1605: not while he is in danger', s.feats.always(), 0)
+s.combat.life['hp'] = 0.5 * s.combat.full['hp']
+s.feats.tick(clock[0])
+check('1605: but afterwards', s.feats.always(), n(1605, 'ratio'))
+clock[0] += n(1605, 'duration') + 0.1
+check('1605: for a while', s.feats.always(), 0)
+s = wear(2266)
+check('2266: without a barrier', s.feats.always(), 0)
+s.traits.wall(5.0)
+check('2266: with one', s.feats.always(), n(2266, 'ratio'))
+clock[0] += 5.1
+check('2266: it is gone', s.feats.always(), 0)
+s = wear(1613)
+s.traits.wall(5.0)
+check('1613: near his barrier', s.feats.through(), 1 - n(1613, 'ratio'))
+s.position = (11.0, 0.0, 0.0)
+check('1613: away from it', s.feats.through(), 1)
 done()
