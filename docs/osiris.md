@@ -197,8 +197,9 @@ the rings sink into the bracer when the wrist bends. The Super's fire and the sh
 His head is whole under the helmet, with beard, teeth and ears, and there is only this one: no other model in those files has his face. The golden mask with the hood's feathers, the hood
 (a loose piece of the torso), the cloth before his mouth and the feathers of the collar that lay on the hood are marked in `body.osm` (+32768), and `own_body.c` draws them last of what is solid, or not at all.
 
-The button is the game's own, on the Overview page of the character: `CharacterRequest.RequestShowHelmet` calls `Dress.SetHelmetShowFlag(role, on)`, which `relics.py` keeps as `showHelmet` of the character.
-The loader hears of it where it asks who the player is: `osiris.who_plays` answers `h113-bare` instead of `h113`, at once when it changes. His pictures keep the helmet.
+He follows the game's rule for all (`AvatarHeadComponent.InitIsWearHelmet`): in the world the helmet is on wherever there is fighting and off where there is none (`NonCombatArea` in SpaceData, as in Haven),
+whatever the player chose. The button on the Overview page is only for the character on that screen: `CharacterRequest.RequestShowHelmet` calls `Dress.SetHelmetShowFlag(role, on)`, which `relics.py` keeps as `showHelmet` of the character.
+The loader hears of it where it asks who the player is: `osiris.who_plays` puts `-bare` behind `h113` for the world and `-menu` for the character screen, and answers at once when it changes. His pictures keep the helmet.
 
 Verified on Global Season 7 with the local emulator: the overview showed the custom Osiris body, Wolf and Rossi-11 kept their own previews, and the marker cleared when the menu closed. Burn: Phoenix, Seal: Phoenix and Phoenix Strike displayed the new short or expanded text in Relic Abilities. The stock relic title and demonstration video still appear there. The idle was looked at over its whole twelve seconds, right after the screen opens, and after a change from Wolf to Osiris: no effect of Tan-2's is drawn over him any more, and Wolf keeps his own entrance. The backdrop was looked at when the screen opens, for eight seconds after a change from Wolf, and against Wolf's own.
 

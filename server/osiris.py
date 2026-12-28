@@ -13,6 +13,7 @@ except for the pictures that the player has for him (PORTRAIT).
 Both sides need the same rows: the server gets them with its tables (add), the client through its own way to correct its data
 (hotfix.rows)."""
 import asyncio
+import functools
 import os
 import time
 
@@ -173,19 +174,30 @@ def add(name, table):
     return table
 
 
-def bare(avatar):
-    """Whether the player took off his helmet on the character screen (cs_Dress__SetHelmetShowFlag in relics.py)."""
-    return not avatar.get("roles", {}).get(ROLE, {}).get("showHelmet", True)
+@functools.cache
+def peaceful(spaceno):
+    """Whether nobody fights in this space, as in Haven."""
+    import gate  # which imports this module
+    return bool(gate.game_table("SpaceData").get(str(spaceno), {}).get("NonCombatArea"))
+
+
+def helmet(session):
+    """Where Osiris is without his helmet, as the client has it for all: "-bare" in the world, which is only a matter of the space
+    (AvatarHeadComponent.InitIsWearHelmet), and "-menu" on the character screen, where it is that of the button
+    (cs_Dress__SetHelmetShowFlag in relics.py)."""
+    shown = session.avatar.get("roles", {}).get(ROLE, {}).get("showHelmet", True)
+    return ("-bare" if peaceful(session.spaceno) else "") + ("" if shown else "-menu")
 
 
 async def who_plays(was, wait=5):
-    """gate.who_plays for the loader (own_body.c), with "-bare" behind it while Osiris is without his helmet: "h113-bare"."""
-    import gate  # which imports this module
+    """gate.who_plays for the loader (own_body.c), with helmet() behind it: "h113-bare"."""
+    import gate
     end = time.monotonic() + wait
     while True:
         role = await gate.who_plays(None, 0)
-        if role and any(bare(s.avatar) for s in gate.GateUdp.here.sessions.values() if not s.over and getattr(s, "avatar", None) and s.characters.role == role):
-            role += "-bare"
+        there = [s for s in gate.GateUdp.here.sessions.values() if not s.over and getattr(s, "avatar", None) and s.characters.role == role] if role else []
+        if there:
+            role += helmet(there[-1])
         if role != was or time.monotonic() > end:
             return role
         await asyncio.sleep(0.1)

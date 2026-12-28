@@ -531,21 +531,24 @@ class OsirisTests(unittest.TestCase):
             self.assertEqual(player.saved["decks"]["1"]["cardGroup"], group)  # it is there again with the mod
 
     def test_helmet(self):
-        """What the loader hears: at once after the button on the character screen, and only about him"""
+        """What the loader hears: in the world it is a matter of the space, on the character screen one of the button"""
         avatar = {"roles": {}}
-        player = SimpleNamespace(over=False, avatar=avatar, last_seen=0, characters=SimpleNamespace(role=osiris.ROLE))
+        player = SimpleNamespace(over=False, avatar=avatar, last_seen=0, spaceno=2, characters=SimpleNamespace(role=osiris.ROLE))
         here = SimpleNamespace(sessions={1: player})
+        self.addCleanup(osiris.peaceful.cache_clear)
+        osiris.peaceful.cache_clear()
 
         def ask(was):
-            with mock.patch.object(gate.GateUdp, "here", here), mock.patch.object(gate.time, "monotonic", lambda: 0.0):
+            with mock.patch.object(gate.GateUdp, "here", here), mock.patch.object(gate.time, "monotonic", lambda: 0.0), \
+                    mock.patch.object(gate, "game_table", lambda name: {"1": {"NonCombatArea": True}, "2": {}}):
                 return asyncio.run(asyncio.wait_for(osiris.who_plays(was, -1), 5))
         self.assertEqual(ask(""), "h113")
         avatar["roles"][osiris.ROLE] = {"showHelmet": False}
-        self.assertEqual(ask("h113"), "h113-bare")
-        avatar["roles"][osiris.ROLE]["showHelmet"] = True
-        self.assertEqual(ask("h113-bare"), "h113")
+        self.assertEqual(ask("h113"), "h113-menu")
+        player.spaceno = 1
+        self.assertEqual(ask("h113-menu"), "h113-bare-menu")
         avatar["roles"] = {osiris.LIKE: {"showHelmet": False}}
-        self.assertEqual(ask(""), "h113")
+        self.assertEqual(ask(""), "h113-bare")
         here.sessions.clear()
         self.assertEqual(ask("h113"), "")
 

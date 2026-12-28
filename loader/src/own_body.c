@@ -44,7 +44,7 @@ static VkShaderModule g_vert, g_frag;
 static VkDescriptorSetLayout g_set_layout;
 static VkPipelineLayout g_layout;
 static VkDescriptorSet g_set;
-static volatile LONG g_ready, g_osiris, g_no_helmet, g_preview_osiris, g_frame, g_slot;
+static volatile LONG g_ready, g_osiris, g_bare_there, g_bare_here, g_preview_osiris, g_frame, g_slot;
 static SRWLOCK g_preview_pose_lock = SRWLOCK_INIT;
 static float g_preview_pose[BONES][12];
 static bool g_have_preview_pose;
@@ -117,7 +117,7 @@ static void smaller(uint32_t *to) {  // each level from the one before
 }
 static int16_t snorm(float f) { return (int16_t)(fmaxf(-1, fminf(1, f)) * 32767); }
 static int part_of(const vertex *v) { return v->picture & OVER ? 2 : v->picture & HELMET ? 1 : 0; }
-static uint32_t solid(void) { return g_no_helmet ? g_bare : g_solid; }
+static uint32_t solid(bool bare) { return bare ? g_bare : g_solid; }
 static bool place(const header *h, const vertex *v, const uint32_t *index) {  // the mesh as our shader wants it, and once more as the game's fire and shadow do
     const VkDeviceSize n = h->vertices, i = (VkDeviceSize)h->indices * 4;
     g_vertices = h->vertices; g_indices = h->indices;
@@ -270,10 +270,11 @@ static DWORD WINAPI work(void *p) {
         if (ok) memcpy(now, body, n);
         free(body);
         for (char *c = now; *c; c++) if (!isalnum((unsigned char)*c) && *c != '-') *c = 0;
-        if (strcmp(now, role)) LOGI("own body: the player is %s", *now ? now : "nobody");  // "h113", or "h113-bare" without the helmet
+        if (strcmp(now, role)) LOGI("own body: the player is %s", *now ? now : "nobody");  // "h113-bare": without the helmet where he is; "-menu": on the character screen
         memcpy(role, now, sizeof role);
         InterlockedExchange(&g_osiris, !strcmp(role, "h113") || !strncmp(role, "h113-", 5));
-        InterlockedExchange(&g_no_helmet, strstr(role, "-bare") != NULL);
+        InterlockedExchange(&g_bare_there, strstr(role, "-bare") != NULL);
+        InterlockedExchange(&g_bare_here, strstr(role, "-menu") != NULL);
         if (!ok) Sleep(2000);
     }
 }
@@ -457,7 +458,7 @@ static bool with_theirs(const bound_now *b, VkDeviceSize skin, bool both_sides) 
     for (uint32_t i = 0; i < STREAMS; i++) if (b->l.streams >> i & 1) { if (!b->vertices[i]) return false; }
     for (uint32_t i = 0; i < STREAMS; i++) if (b->l.streams >> i & 1) VKF(CmdBindVertexBuffers)(b->cb, i, 1, &g_mesh.b, &at[i]);
     VKF(CmdBindIndexBuffer)(b->cb, g_mesh.b, g_at_indices, VK_INDEX_TYPE_UINT32);
-    VKF(CmdDrawIndexed)(b->cb, both_sides ? 2 * solid() : solid(), 1, both_sides ? 2 * g_indices : 0, 0, 0);
+    VKF(CmdDrawIndexed)(b->cb, solid(g_bare_there) * (both_sides ? 2 : 1), 1, both_sides ? 2 * g_indices : 0, 0, 0);
     vertices_back(b->cb, b, b->l.streams);
     return true;
 }
@@ -586,7 +587,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
                 for (int i = 0; i < BONES; i++) memcpy(o + 32 + 12 * i, identity, sizeof identity);
             }
             ReleaseSRWLockShared(&g_preview_pose_lock);
-            draw(b->cb, b, slot, 0, solid(), g_solid, g_indices - g_solid, true);
+            draw(b->cb, b, slot, 0, solid(g_bare_here), g_solid, g_indices - g_solid, true);
             InterlockedExchange(&g_preview_frame, g_frame);
             return true;
         }
@@ -609,7 +610,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
             g_have_preview_pose = true;
             ReleaseSRWLockExclusive(&g_preview_pose_lock);
         }
-        draw(b->cb, b, slot, 0, solid(), g_solid, g_indices - g_solid, false);
+        draw(b->cb, b, slot, 0, solid(g_bare_there), g_solid, g_indices - g_solid, false);
         return true;
     }
     const bool shown = g_osiris && body_frame > 0 && g_frame - body_frame <= 1;
