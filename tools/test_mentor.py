@@ -58,7 +58,10 @@ new.cs_Mentor__PromotionEffectFinish(None)
 check("the promotion is shown once", (new.seen["Mentor_effectFlag"], new.mentor.props()["Mentor_effectFlag"]), (1, 1))
 check("the next login", (new.mentor.props()["Mentor_status"], new.mentor.props()["Mentor_graduationTime"]), (2, since))
 
-TARGET = next(int(t) for t, row in mentor.combat.table("MentorTargetData").items() if row["taskType"] == mentor.DAILY and row["group"] == mentor.CHANNEL)
+TARGET = next((int(t) for t, row in mentor.combat.table("MentorTargetData").items()
+               if row["taskType"] == mentor.DAILY and row["group"] == mentor.CHANNEL), None)
+if TARGET is None:
+    sys.exit("MentorTargetData has no daily Mentor channel target. Run tools/gamedata.py again.")
 sent = []
 new.set_attr = lambda eid, path, value, oper=None: sent.append((path, value))
 for _ in range(5):

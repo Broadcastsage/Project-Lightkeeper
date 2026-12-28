@@ -29,6 +29,7 @@ TABLES = {  # what the emulator has them for
     'rewards': 'ItemData ItemTypeData ItemClassData RoleTeamLevelData RewardLevelCfg DestBoxRewardData RewardDetail RewardDrop RewardControlData '
                'RoleProficiencyData ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData ArtifactLevelExpLaunchData '
                'ArtifactAttrLaunchData WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData',
+    'mentor': 'MentorTargetData',
     'quests': 'TaskData TaskPassData TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData CommunicationData DialogData',
     'strikes and missions': 'ActivityRuleData ActivityTierData GameplayRewardData GameRewardControlData DungeonMonstersData TimelineMovieData',
     'bounties': 'BountyTypeData BountyTaskData BountyCondStringData BountyWeekRewardData BountySeasonRewardData',

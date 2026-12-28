@@ -1,5 +1,9 @@
 # The Mentor Handbook
 
+The Mentor channel uses `MentorTargetData` to count Orator messages. If you prepared your tables before this
+was added to `tools/gamedata.py`, run preparation again. Without that table the channel has no daily target.
+
+
 A page of the player's profile (`server/mentor.py`). A book for each step: New Light, Junior Mentor, Mentor, Adept Mentor. The first step, from New Light
 to Junior Mentor, works.
 
