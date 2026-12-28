@@ -87,6 +87,8 @@ where each one begins, and for the map of the game where it ends (`positionNavEn
   `GetOnPlatform(x, y, z, yaw, ...)`, his place on the platform, and waits for his property `platformId`. From then on his positions are
   those on the platform. `LeaveTriggerRadar` and `GetOffPlatform` end that. While he stands still, the client says nothing.
 - `platformIdx` has to be another number for each of them.
+- A `DynamicPlatformEntity` also needs `Status_state` 256 (`UConst.SceneEntityStatus.SHOW`). Without it `DynamicBlockComponent` hides it and takes its
+  body away: the client still says that one gets on, and then one falls through it.
 - Whoever leaves the place while he is on one has to lose his `platformId` first, or his positions stay those on the platform.
 - `mapExportOffset` leads from its place to the middle of what one stands on, `mapExportOffsetEnd` the same at the end, and
   `directionNavEnd` is how it is turned there (0 also means that nobody has set it).
