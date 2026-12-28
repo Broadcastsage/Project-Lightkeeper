@@ -112,7 +112,8 @@ player has been near the place of the step for a moment; that is ours.
 in the level script (`MonsterAIPath`), without a word about whose they are: it is the one that ends nearest to `position`. They go like Zev in the
 first mission, a few metres ahead, and wait for the player. Attal and Gwynn are `AvatarNpc` in the script; the server makes the ordinary character
 (`NPC_Attal`, `NPC_Gwynn`) out of them. Ours: the speed, the waiting (the thief in 210401 waits, too, and does not notice who follows him), and
-that Finnala runs where the way is meant for a vehicle. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
+that Finnala runs where the way is meant for a vehicle. Seven steps that wait for a signal have somebody ahead as well, without saying who
+(`walkers.LEADS`): Kris in 20702, Estela in 20810, Zev in 210401 and the Wolf in 210404. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
 
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest

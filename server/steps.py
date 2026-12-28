@@ -460,9 +460,13 @@ KINDS = {"TaskInteract": Use, "TaskDeliverItems": Deliver, "TaskKillMonster": Fi
          "TaskCommunication": Call, "TaskOccupy": Hold, "TaskTargetListen": Listen, "TaskGuideComplete": Guide,
          "TaskGamePlaySuccess": Mission}
 
+OWN = {}  # (quest, idx) -> the class for this one step
+
 
 def work(quest, node):
     """The class for a step."""
+    if own := OWN.get((quest, node["Param"].get("idx"))):
+        return own
     return Waves if fights.of(quest, node) or fights.targets(quest, node)[0] else KINDS.get(node["Type"], Step)
 
 

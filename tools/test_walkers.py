@@ -98,6 +98,19 @@ class WalkerTests(unittest.TestCase):
         self.assertEqual((self.made[0]["prefabID"], self.made[0]["etsName"], self.made[0]["entityKey"]), ("NPC_Attal", "S", "attal"))
         self.assertEqual(self.quests.people, {})
 
+    def test_by_name(self):
+        named = lambda name, thing: {**thing, "Edit": {"editName": name}}
+        things = {"w": named("wolf", who()), "1": named("one", path(0, 10)), "2": named("two", path(12, 20)), "3": named("wolf", path(5, 6))}
+        key, points = walkers.lead(things, "wolf", ["one", "two"])
+        self.assertEqual((key, [x for x, _, _ in points]), ("w", [0, 10, 12, 20]))
+        self.assertEqual(walkers.lead(things, "wolf", ["none"]), (None, []))
+        self.assertEqual(walkers.lead({}, "wolf", ["one"]), (None, []))
+
+    def test_which_class(self):
+        node = {"Type": "TaskWaitEtsSignal", "Param": {"idx": 35}}
+        self.assertIs(steps.work(20810, node), walkers.Walk)
+        self.assertIsNot(steps.work(20811, node), walkers.Walk)
+
     def test_the_others(self):
         for key in ("tank", "nobody"):
             step = self.start(key)

@@ -14,6 +14,17 @@ import zev
 END = 30.0  # metres: so near the end of the way has to be to that of the step
 JOINT = 3.0  # metres: a way that begins where another one ends goes on with it
 START = 15.0  # metres: and that one has to begin near the place of whoever walks
+# Steps that wait for a signal of the level script (TaskWaitEtsSignal) while somebody leads the way, but do not say who: (quest, idx) -> (level script,
+# who, their ways), by the names in the script. Put together from the places and the order of the steps: ours
+LEADS = {
+    (20702, 23): ("FinnalaQuest01", "克里斯1", ["[P]阿里前往电梯"]),
+    (20702, 13): ("FinnalaQuest01", "克里斯1", ["[P]阿里前往仪器前"]),
+    (20702, 12): ("FinnalaQuest01", "克里斯1", ["[P]阿里撤离基地"]),
+    (20810, 35): ("Estela_Prequest_RSR", "埃斯黛拉4-对话1", ["AI路径-埃斯黛拉引路离开-正式"]),
+    (210401, 21): ("MaruPreQuest", "泽薇", ["泽薇镇内移动路径"]),
+    (210404, 22): ("MaruQuest02", "狼", ["第一段寻路", "第二段寻路"]),
+    (210404, 7): ("MaruQuest02", "狼", ["第三段寻路", "第四段寻路"]),
+}
 STAYS = 20.0  # seconds that somebody stays who is not known as a character of the quests
 
 
@@ -39,6 +50,13 @@ def way(things, who, end):
     return points
 
 
+def lead(things, who, names):
+    """The key of somebody in a level script, and the points of these ways, one after the other: by their names there."""
+    named = {thing["Edit"].get("editName"): key for key, thing in things.items() if thing["Type"] in steps.PEOPLE}
+    known = {things[key]["Edit"].get("editName"): points for key, points in ways(things).items()}
+    return (named[who], [point for name in names for point in known[name]]) if who in named and all(name in known for name in names) else (None, [])
+
+
 class Walker(zev.Zev):
     """Goes like Zev, but somebody else has put him there, and he does not hide."""
     def __init__(self, session, eid, position):
@@ -61,8 +79,12 @@ class Walk(steps.Step):
     def begin(self):
         named = self.param.get("moveNpc") or {}
         script, key = named.get("name"), next(iter(named.get("entity") or []), None)
-        things, end = steps.level(script) if script else {}, steps.spot(self.param)
-        points = way(things, key, end) if end and things.get(key, {}).get("Type") in steps.PEOPLE else []
+        if own := LEADS.get((self.quest, self.param.get("idx"))):
+            script = own[0]
+            key, points = lead(steps.level(script), *own[1:])
+        else:
+            things, end = steps.level(script) if script else {}, steps.spot(self.param)
+            points = way(things, key, end) if end and things.get(key, {}).get("Type") in steps.PEOPLE else []
         if not points:  # a tank or an enemy, or no level script (runtime/levels)
             return super().begin()
         name, who = self.person(script, key, points[0])
@@ -101,3 +123,4 @@ class Walk(steps.Step):
 
 
 steps.KINDS["TaskRadarMonitor"] = Walk
+steps.OWN.update(dict.fromkeys(LEADS, Walk))
