@@ -8,6 +8,8 @@ The code is `server/osiris.py` (his rows), `server/osiris_fight.py` (how he figh
 
 - How his skills work: `Data.SkillLite.SkillCls.Skill113`, `SkillSpell113`, `SkillEvent113` and `Buff113`.
 - `relic113`, his relic, which looks like Tan-2's sword, and form 100 in `SkillLiteTransformData` (his Super, 30 s).
+  Where there is fighting a relic hangs on the back of its character (`AvatarWeaponBase._RefreshCarryWeaponPos`). His does not show there: `carryScale`
+  in `BaseModel` is 0.001 for him. In the hand the client sets the size again (`_ResetScale`), so his Super keeps its sword.
 - His Ghost, Sagira (NPC n2298, model n368).
 
 It has no rows for him in `RoleData`, `ReliquaryData` and `RoleReliquaryCfgData`, none for most of his skills in `SkillInfo`, no numbers for
