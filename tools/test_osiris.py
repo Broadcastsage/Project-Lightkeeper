@@ -2,6 +2,7 @@
 
 python -I tools/test_osiris.py [folder with the tables]"""
 import asyncio
+import json
 import math
 import os
 from pathlib import Path
@@ -805,6 +806,25 @@ class OsirisTests(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         source = (root / "loader" / "src" / "portrait.c").read_text(encoding="utf-8")
         self.assertEqual([int(size) for size in re.findall(r"\{ 0x[0-9a-f]{16}, (\d+) \}", source)], [*osiris_mod.MARK_SIZES])
+
+    def test_texts(self):
+        """All of his texts are in each language that the game has, with its numbers, and a mod can change no others"""
+        source = Path(__file__).resolve().parent / "osiris_texts.json"
+        said = json.loads(source.read_text(encoding="utf-8"))
+        self.assertEqual({*said}, {*osiris.LANGUAGES} - {"en"})
+        for language, known in said.items():
+            self.assertEqual({*known}, osiris.english(), language)
+            for text, new in known.items():
+                numbers = [{*re.findall(r"\d+(?:\.\d+)?", each)} for each in (text, new)]
+                self.assertLessEqual(numbers[0], numbers[1], (language, text))  # Japanese also has a 1 where English says "a"
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(osiris, "TRANSLATED", os.path.join(folder, "texts.json")):
+            self.assertEqual(osiris.texts(), {})
+            for bad in ("", "[]", "{", '{"ja": 3, "xx": {"Osiris": "a"}}', '{"ja": {"Haven": "a", "Osiris": 3, "Burn": ""}}'):
+                Path(osiris.TRANSLATED).write_text(bad, encoding="utf-8")
+                self.assertEqual(osiris.texts(), {}, bad)
+            Path(osiris.TRANSLATED).write_bytes(source.read_bytes())
+            self.assertEqual({number: len(known) for number, known in osiris.texts().items()}, {1: 69, 2: 69, 4: 69, 9: 69})
+            self.assertEqual(osiris.texts()[9]["Phoenix Strike"], "Asalto del fénix")
 
     def test_card(self):
         """His card: an enemy loses 3, the others in its row get 1"""

@@ -367,6 +367,23 @@ pictures of Tan-2. As with the logo, it needs a GPU without ASTC and a copy of t
 Seen in the game on 2026-12-27, with no script error: the list of characters, the corner of the screen, the page with comments
 and his card. That of a duel was put in its place when one began (the log says so), without a look at it. The other big ones, `role_h403` and `role_h402` were seen by giving their names to other characters in the list for a moment, not in their own places. Not seen: the one of 52x52.
 
+### His texts in the languages of the game
+
+The client has files for eleven languages, but only lets one choose five (`SUPPERT_LANGUAGE_SET` in `Public.Localize`): Chinese (simplified `cn` and
+traditional `hk`), English, Japanese and Latin American Spanish. The game's own texts are complete in these; of Korean, French, German, Russian and
+Portuguese there are only the few of the patcher. The texts in our rows are English. The mod may bring the others, as `osiris/texts.json`:
+`{language: {the English text: how it is there}}`.
+
+- `server/osiris.py` (`texts`) takes the languages that it knows and, of each, only texts that Osiris has. So a mod cannot change other texts.
+- `hotfix.osiris_texts` gives them to the client's own way to correct texts, `LocalizeManager.SetHotFixData({number of the language: {key: text}})`.
+  It keeps them for all languages and puts those of the chosen one in place, also when the player changes the language in the game. A key is what
+  stands in the table, usually an ID, but any text will do: for him it is the English one. One that is missing stays English.
+
+`tools/osiris_texts.json` has the translations, which are ours, with the game's own words where it has them (Phoenix Strike, Eye of Horus, Solar,
+precision hits). `tools/osiris_mod.py` puts it into the zip. Who changes an English text in `osiris.py` has to change it there as well:
+`test_texts` compares them, and the numbers in them. Seen in the game in all five languages, on the pages of his relic, also after a change
+of the language there; the draws, his card and the items were not looked at.
+
 ### His mark on an enemy
 
 The weak point of Burn: Reflection has an effect of its own in the client, `e113a1_weakness` (`Buff2711.OnStart`), but its row in `BaseModel` leads
@@ -438,7 +455,7 @@ In Shadowshaper Duels (`duels.md`) he has a card, 10300, with the item 13010300:
 go to the client as the others do. The numbers are far from those of the game. The player has it as long as the mod is on, without a reward.
 
 The game has no card of him, so what it does is ours: Exotic, cost 5, Power 6; when played it deals 3 damage to an enemy card and gives 1 Power to the
-others in its row. Both effects are of the kinds that cards of the game have, and a like card (10101) costs 6. Its texts are in English in every language.
+others in its row. Both effects are of the kinds that cards of the game have, and a like card (10101) costs 6.
 
 A deck may have the card when the mod is turned off. The client would not know it, so `Duels.for_client` and `Duels.cards_of` put a common one in its
 place, and the cover of the deck goes back to the first; the save is not changed, so with the mod the card is there again.
