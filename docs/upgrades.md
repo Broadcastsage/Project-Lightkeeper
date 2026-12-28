@@ -203,6 +203,7 @@ its skill: 116 on 2026-12-28. The server does those where name, notes and text a
 | 1600, 1609, 1610 | more damage for each kind of protection he has; Armored, or more damage, whenever he gets a new one. Ours: that one which only goes on is not new |
 | 1592, 2264 | his health recovers sooner while he has a shield; while nothing hits him he gets stacks of protection, and each hit costs one. Ours: that this also counts with full health |
 | 1544, 1964 | an Overshield from what an ability heals too much, and from explosions of his weapons if he has one already. Explosions of abilities do not count yet |
+| 1560, 1568, 1569, 1570 | a healing ability also gives an Overshield for what he had lost, or when it fills his health: more damage, or more health for a while; more damage while health comes back. Only for himself: whom else he heals the server does not know |
 | 1530, 1631, 1966 | some shield when it breaks; health for damage after an ability; health for precision hits from within 20 m |
 | 1540, 1575, 1584 | after a signature ability or the Super: more weapon damage; more damage; 1584 only after the Super |
 | 1563 | more weapon damage after a signature ability that he has used while standing |

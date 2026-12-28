@@ -294,7 +294,7 @@ class Abilities:
             self.charge(conf, conf["maxEnergy"] - conf["useEnergy"])
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:
             self.swing()
-        self.session.feats.overflow(self.session.combat.heal(self.number(HEALS.get(skill))))
+        self.session.feats.mend(self.number(HEALS.get(skill)))
         self.session.mutated.cast(skill)
         if mutated.tag(skill):
             self.session.emanare.cast()

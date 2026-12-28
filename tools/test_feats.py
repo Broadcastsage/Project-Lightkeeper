@@ -763,8 +763,9 @@ s.feats.dealt(M, 100.0, False, gun, 5.0, True)
 check('1964: only with an Overshield', s.overshield.now, 0)
 s = wear(1544)
 s.combat.life['hp'] = s.combat.full['hp'] - 10
-check('1544: what was too much', s.combat.heal(30.0), 20.0)
-s.feats.overflow(20.0)
+check('what was too much', s.combat.heal(30.0), 20.0)
+s.combat.life['hp'] = s.combat.full['hp'] - 10
+s.feats.mend(30.0)
 check('1544: becomes an Overshield', s.overshield.now, 20.0 * n(1544, 'ratio'))
 s = wear(2264)
 s.combat.hurt = clock[0]
@@ -778,4 +779,31 @@ check('2264: two stacks', s.feats.wards, 2)
 check('2264: the next hit hurts less', s.feats.through(), max(feats.LEAST, 1 - n(2264, 'ratio')))
 s.feats.hurt()
 check('2264: a hit costs one', s.feats.wards, 1)
+# ---- an ability that heals ----
+s = wear(1568)
+s.combat.life['hp'] = 0.5 * s.combat.full['hp']
+s.feats.mend(1.0)
+check('1568: for each fifth that he has lost', s.overshield.now, 2 * n(1568, 'ratio_2') * sum(s.combat.full.values()))
+s = wear(1569)
+s.feats.mend(1.0)
+check('1569: not if nothing was missing', s.feats.always(), 0)
+s.combat.life['hp'] = s.combat.full['hp'] - 10
+s.feats.mend(5.0)
+check('1569: nor if something still is', s.feats.always(), 0)
+s.feats.mend(20.0)
+check('1569: healed to the full', s.feats.always(), n(1569, 'ratio'))
+clock[0] += feats.MENDED + 0.1
+check('1569: for a while', s.feats.always(), 0)
+s = wear(1560)
+s.combat.life['hp'] = s.combat.full['hp'] - 10
+s.feats.mend(20.0)
+s.combat.life['hp'], s.combat.hurt = 1.0, math.inf
+for _ in range(100):
+    clock[0] += 0.1
+    s.feats.tick(clock[0])
+check('1560: four times, every two seconds', (s.combat.life['hp'] - 1) / s.combat.full['hp'], 4 * n(1560, 'ratio'), 1e-4)
+s = wear(1570)
+check('1570: not without healing', s.feats.always(), 0)
+s.feats.healing = [[clock[0] + 1, clock[0] + 3, 0.0, 1570, 1.0]]
+check('1570: while it goes on', s.feats.always(), n(1570, 'ratio'))
 done()

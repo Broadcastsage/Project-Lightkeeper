@@ -30,6 +30,7 @@ WEAKER = {1562: (STANDING, "ratio_2"), 1615: (STANDING, "ratio"), 1617: (AIRBORN
 MOVEMENT = 1554, 1561, 1566, 2410  # they hold for a while after a movement ability
 RESIST = 1554, 1682, 1963, 1965, 2408  # those that make hits hurt less for a while
 GAINED = {1550: None, 1963: 2.0, 2408: None}  # what an Overshield brings when he gets one, and for how long; None: its number "duration"
+MENDED, LOST, AFTER_FULL = 6.0, 0.2, 2.0  # from the texts: seconds that 1568 and 1569 hold; the part of his health that 1568 counts; the pace of 1560
 RAGE, RAGES, RAGE_NEEDS = 2.0, 3, 0.3  # 1631: seconds between two losses, the most stacks, and the health that he must have (its text)
 PRECISE_NEAR = 20.0  # metres (the text of 1966)
 BROKEN = {1526: "ratio", 1529: "ratio"}  # hits that he takes without a shield
@@ -66,7 +67,7 @@ class Feats:
         self.place, self.moved = None, NEVER  # where he was, and when he has moved last
         self.until = {}  # skill -> until when it holds
         self.again = {}  # skill -> not before
-        self.healing = []  # [when, until when, share of his health, skill]
+        self.healing = []  # [when, until when, share of his health, skill, seconds between two]
         self.armor, self.fades = 0, NEVER  # stacks of 1604, and when he loses the next one
         self.stacks = {}  # skill (1634, 1673) -> until when each of its stacks holds
         self.boost, self.chained = 0.0, False  # how much stronger the last signature ability is, and whether 1576 has a part in it
@@ -152,10 +153,22 @@ class Feats:
         now = time.monotonic()
         return sum(self.until.get(skill, NEVER) > now for skill in RESIST) + (self.armor > 0) + (self.many(1634) > 0) + (self.wards > 0)
 
-    def overflow(self, amount):
-        """An ability of his has given him more health than he had room for."""
-        if amount > 0 and 1544 in self.levels:
-            self.session.overshield.add(amount * self.number(1544, "ratio"), self.number(1544, "duration"))
+    def mend(self, amount):
+        """An ability of his gives him health. What these skills do for others whom he heals is not there."""
+        if amount <= 0:
+            return
+        lost = 1 - self.life()
+        spare = self.session.combat.heal(amount)
+        if 1544 in self.levels:
+            self.session.overshield.add(spare * self.number(1544, "ratio"), self.number(1544, "duration"))
+        if 1568 in self.levels:
+            self.session.overshield.share(int(lost / LOST + 1e-6) * self.number(1568, "ratio_2"), MENDED)
+        if lost > 0 and self.life() >= 1:  # OURS: that his health must not have been full before
+            if 1560 in self.levels:
+                self.healing = [one for one in self.healing if one[3] != 1560]
+                self.regrow(1560, "ratio", time.monotonic(), AFTER_FULL)
+            if 1569 in self.levels:
+                self.until[1569] = time.monotonic() + MENDED
 
     @property
     def sooner(self):
@@ -212,6 +225,7 @@ class Feats:
         if over := self.session.overshield.now:  # 1552: how it grows is ours, with the share that the Overshield is
             more += self.number(1547, "ratio_2")
             more += min(self.number(1552, "ratio_2"), self.number(1552, "ratio_1") * over / max(1.0, sum(self.session.combat.full.values())))
+        more += self.timed((1569,)) + (self.number(1570, "ratio") if self.healing else 0.0)
         more += self.many(1610) * self.number(1610, "ratio")
         if 1600 in self.levels:
             more += self.resists * self.number(1600, "ratio_1")
@@ -337,9 +351,9 @@ class Feats:
         self.again[skill] = now + (cd or self.number(skill, "cd"))
         return True
 
-    def regrow(self, skill, name, now):
-        """Health comes back every second for a while."""
-        self.healing.append([now + STEP, now + self.number(skill, "duration"), self.number(skill, name), skill])
+    def regrow(self, skill, name, now, pace=STEP):
+        """Health comes back every second, or every few, for a while."""
+        self.healing.append([now + pace, now + self.number(skill, "duration"), self.number(skill, name), skill, pace])
 
     def reloaded(self, slot="kinetic"):
         if 1662 in self.levels:
@@ -452,6 +466,6 @@ class Feats:
                 self.stacks[1631] = [*self.stacks.get(1631, ()), now + self.number(1631, "duration")][-RAGES:]
         for one in self.healing:
             if now >= one[0]:
-                one[0] += STEP
+                one[0] += one[4]
                 self.heal(one[2])
         self.healing = [one for one in self.healing if one[0] <= one[1] + 0.01]
