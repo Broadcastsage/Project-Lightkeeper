@@ -300,6 +300,76 @@ for one in (s, hero("h104", prime=5)):
     one.combat.wound(one.enemies.find(M), 50.0, 1)
     hurts.append(before - one.combat.life["hp"])
 check("a real hit with Ascend", hurts[0] / hurts[1], 1 - value("104_prime_2", 5), 1e-5)
+# ---- Overshields ----
+def bare(s):
+    """He begins with full health and without an Overshield. Returns the function that says how much of it he has."""
+    s.combat.life = dict(s.combat.full)
+    s.overshield.clear()
+    return lambda: s.overshield.now
+
+
+s = hero("h115", trait=(2,))
+over = bare(s)
+cast(s, 1415)
+check("115: an ability gives an Overshield", over(), min(s.overshield.most, value("115_p2_01")))
+s = hero("h115")
+over = bare(s)
+cast(s, 1415)
+check("115: only with the trait", over(), 0)
+s = hero("h115", trait=(2,))
+over = bare(s)
+hit(s, 1415)
+check("115: a hit gives less", over(), value("115_p2_02"))
+wounded(s)
+hit(s, 1415)
+check("115: with an Overshield it heals her, too", s.combat.life["hp"] - 1, value("115_p2_02") * value("115_p2_04"))
+s = hero("h109")
+over = bare(s)
+hit(s, 2621)
+check("109: a thread", over(), value("109_a2_03"))
+s.traits.tick(clock[0])
+check("109: and Passive Energy", over(), value("109_a2_03") + value("109_b1_02"))
+hit(s, 2620)
+s.traits.tick(clock[0])
+check("109: only every two seconds", s.traits.energy, 1)
+clock[0] += value("109_b1_01") + 0.01
+s.traits.tick(clock[0])
+check("109: then again", s.traits.energy, 0)
+for _ in range(20):
+    hit(s, 2620)
+check("109: no more energy than that", s.traits.energy, value("109_b1_04"))
+s = hero("h109", talent=(3,), trait=(3,))
+over = bare(s)
+wounded(s)
+hit(s, 2620)
+s.traits.tick(clock[0])
+check("109: talent 3 doubles it", over(), 2 * value("109_b1_02"))
+check("109: trait 3 heals", s.combat.life["hp"] - 1, over() * value("109_p3_01"))
+s = hero("h204")
+over = bare(s)
+cast(s, 229)
+check("204: all of it with the Super", over(), s.overshield.most)
+s = hero("h301", trait=(2,))
+over = bare(s)
+cast(s, 950)
+check("301: not yet", over(), 0)
+shoot(s)
+check("301: the first hit ends the invisibility", over(), min(s.overshield.most, value("301_p2_03")))
+s = hero("h301", trait=(2,))
+over = bare(s)
+cast(s, 950)
+clock[0] += value("301_a1_02") + 0.1
+shoot(s)
+check("301: too late", over(), 0)
+s = hero("h103", trait=(3,))
+over = bare(s)
+s.combat.life["hp"] -= 1.0
+cast(s, 219)
+hit(s, 219)
+check("103: what was too much", over(), (value("103_a1_08") - 1.0) * value("103_p3_01"))
+hit(s, 219)
+check("103: once for each use", over(), (value("103_a1_08") - 1.0) * value("103_p3_01"))
+
 # ---- every number is in the tables, and a talent has the numbers that its text names ----
 known, code = combat.table("SkillLiteParamData"), ""
 for name in ("traits.py", "talents.py"):

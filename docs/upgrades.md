@@ -118,6 +118,16 @@ Siorra (Corrupt).
 | the enemy | burns (Wolf), has Corrupt (Siorra) |
 | others | Jaren for 8 seconds after Emergency Evasion, Tariq for 15 after Cyclone Ablaze has hit, Jolder from a hit that she takes until her health comes back, Maru and Efrideet after an ability has hit until they are hurt |
 
+| Overshields | |
+|---|---|
+| Ikora the Hidden, trait 2 | an ability gives one, each hit with an ability a smaller one; if she has one already, it heals her, too |
+| Rossi-11 | each thread that hits; Passive Energy, 1 for each hit with an ability, becomes one every 2 seconds (talent 3: twice as much; trait 3: below half of the health it heals, too) |
+| Jolder | the whole of it with the Super |
+| Siorra, trait 2 | the first hit ends her invisibility and gives one for 3 seconds |
+| Gwynn, trait 3 | half of what Void Dance heals too much. That it heals is new as well; the Void Spirits, which should heal, too, do not yet |
+
+Ours for these: that Jolder stays in her barrier for its 20 seconds, and that all Passive Energy goes at once.
+
 Ours: that shares for everything are added up, and those for one ability and the part of Weapon Mastery multiply; that this part is not a hit of its own; that
 what somebody has put up stands for its whole time and he is near it; 10 seconds for Resonance and Competitive Advantage, which the server does not know; and
 how much energy an ability has by now when it gets some back (what the client has counted since its last use). A new recharge time comes with the next
@@ -130,7 +140,7 @@ are ready again, and the next one begins 10 seconds with more damage and faster 
 barrier give no energy. Tested with simulated fights (`tools/test_tariq.py`) and the tables of the global client, not in our game yet.
 
 **Not there yet:** Cassian, and Ascend for him (the server does not know his Sacred Flames); a second use of an ability ("max charges"), which nobody has seen
-yet in what the server sends; Overshields; what depends on Rage, Resonance, Flare, Night Energy or Neutron Rebirth; Jaren's third
+yet in what the server sends; the Overshields of Wolf and Maru, those that others get, and what Jolder's barrier catches; what depends on Rage, Resonance, Flare, Night Energy or Neutron Rebirth; Jaren's third
 talent, whose number is in no table that we know; the other steps of Weapon Mastery; the halo; and what the client shows of all this.
 
 ## Artifacts
