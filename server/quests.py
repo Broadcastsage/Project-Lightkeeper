@@ -10,6 +10,7 @@ import time
 import combat
 import fights
 import gate
+import ghostact  # noqa: F401  (its steps)
 import handbook
 import prologue
 import seen

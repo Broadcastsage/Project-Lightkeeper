@@ -119,6 +119,10 @@ that Finnala runs where the way is meant for a vehicle. Seven steps that wait fo
 signal that we do not know. Ours: either of the two abilities will do, whoever plays, and it helps everybody within 12 metres. One cannot see on them yet
 that they have been healed.
 
+**The Ghost at work in 20106** (`server/ghostact.py`): the interference in the data centre (idx 38). The client has a kind of thing of its own for it,
+`InteractGhostActEntity`: while the player uses it, for the 12 seconds that the level script says, the Ghost works on the machine. The step does not
+name it; it is the only one in all level scripts, at the place of the step.
+
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
 would carry the player away from the story.
