@@ -77,6 +77,18 @@ things were missing:
   ends about 10 ms after `OnExitTransform`, and he falls 6.5 m in 1.03 s, as gravity -12.8 has it. (Taking pictures of the window makes the game
   three times as slow: do not time a fall while doing that.)
 
+## His weapons
+
+A scout rifle like Tan-2, but a linear fusion rifle (`GunTypeData` 5, the kind of Attal) in the place of her sniper rifle (10). That is OURS: the game
+says nothing about his. In `RoleData` it is `heavySlotGunType`, which the client asks wherever it matters (his bag, his page, who can use a weapon), and
+`Slot2Weapon`, the one that he begins with: `aw05c01`. Both kinds go into the same slot (`energyType` 2).
+
+`osiris.rearm` sees to saves from before, at the login: the sniper rifle that he began with becomes the linear one, with its level and without its mods
+(they are free again). Another sniper rifle goes back into the bag. If he had changed rifles with somebody else, each has his own again.
+
+Seen in the game on 2026-12-28, in a strike: he draws it, aims, charges, fires, reloads and hurts enemies; his page and his bag show
+linear fusion rifles only, and a Solar one from the bag could be put on. Old saves only in `tools/test_osiris.py`.
+
 ## What is a guess
 
 - **How the choice is offered, what it costs, and every number above** but the two times of the phoenix (`113_a1_01`, `113_a1_02` in

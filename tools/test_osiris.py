@@ -24,6 +24,7 @@ import osiris  # noqa: E402
 import osiris_fight as fight  # noqa: E402
 import osiris_mod  # noqa: E402
 import relics  # noqa: E402
+import rewards  # noqa: E402
 import training  # noqa: E402
 import wardrobe  # noqa: E402
 
@@ -327,6 +328,52 @@ class OsirisTests(unittest.TestCase):
         self.assertEqual((dress["ghostID"], dress["roleId"]), (osiris.SHELL, [osiris.ROLE]))
         self.assertIn("sagira", gate.game_table("BaseModel")[osiris.SHELL]["modelFile"][0])
         self.assertNotEqual(wardrobe.plain(osiris.LIKE)[wardrobe.GHOST], osiris.SAGIRA)
+
+    def login(self, roleid="r", **avatar):
+        """What he and Tan-2 carry after a login with this save: {role: {slot: weaponID}}."""
+        gear = {"Backpack_weaponData": {}, "Role_roleData": {}}
+        for role in (osiris.ROLE, osiris.LIKE):
+            for name, data in gate.loadout(roleid, int(role[1:])).items():
+                if name in gear:
+                    gear[name].update(data)
+        s = mock.Mock(avatar=avatar, avatar_id=b"me")
+        s.season.state.return_value = {"stage": 1}
+        made = rewards.Rewards(s).props(gear)
+        return {role: {slot: made["Backpack_weaponData"][uid]["weaponID"] for slot, uid in data["equips"].items()}
+                for role, data in gear["Role_roleData"].items()}, made["Backpack_weaponData"]
+
+    def test_linear_fusion_rifle(self):
+        """He has one in the place of Tan-2's sniper rifle, and she keeps hers."""
+        guns, roles = gate.game_table("WeaponData"), gate.game_table("RoleData")
+        self.assertEqual([guns[roles[osiris.ROLE][slot]]["gunType"] for slot in ("Slot1Weapon", "Slot2Weapon")], [3, 5])
+        self.assertEqual(roles[osiris.ROLE]["heavySlotGunType"], [5])
+        self.assertEqual(roles[osiris.LIKE]["heavySlotGunType"], [10])
+        worn, _ = self.login()
+        self.assertEqual(worn[osiris.ROLE], {"kinetic": "aw03c01", "energy": osiris.LINEAR})
+        self.assertEqual(worn[osiris.LIKE]["energy"], "aw10c01")
+
+    def test_old_sniper_rifles(self):
+        """A save from before: what he may not carry any more is not lost, and nobody has a weapon that is not for him."""
+        def gun(uid, weapon, **more):
+            return {**gate.weapon_record(uid, weapon, 5), **more}
+        mine, hers = "rh113w2", "rh104w2"
+        # the one he began with, with another level and a mod
+        mods = {"m": {"usingWeapon": [mine, "x"]}}
+        worn, bag = self.login(weapons={mine: gun(mine, "aw10c01", level=30, isFocus=True, moduleDict={1: "m"})}, mods=mods,
+                               equips={osiris.ROLE: {"energy": mine}})
+        self.assertEqual(worn[osiris.ROLE]["energy"], osiris.LINEAR)
+        self.assertEqual((bag[mine]["level"], bag[mine]["isFocus"], bag[mine]["moduleDict"]), (30, True, {}))
+        self.assertEqual(bag[mine]["fixPerk"], gate.weapon_record(mine, osiris.LINEAR, 0)["fixPerk"])
+        self.assertEqual(mods["m"]["usingWeapon"], ["x"])
+        # another one, while his own had been dismantled
+        worn, bag = self.login(weapons={"found": gun("found", "aw10a07")}, equips={osiris.ROLE: {"energy": "found"}}, gone=[mine])
+        self.assertEqual((worn[osiris.ROLE]["energy"], bag["found"]["weaponID"]), (osiris.LINEAR, "aw10a07"))
+        # the two had changed their rifles
+        worn, _ = self.login(equips={osiris.ROLE: {"energy": hers}, osiris.LIKE: {"energy": mine}})
+        self.assertEqual((worn[osiris.ROLE]["energy"], worn[osiris.LIKE]["energy"]), (osiris.LINEAR, "aw10c01"))
+        # one that he may carry stays
+        worn, _ = self.login(weapons={"new": gun("new", "aw05a02")}, equips={osiris.ROLE: {"energy": "new"}})
+        self.assertEqual(worn[osiris.ROLE]["energy"], "aw05a02")
 
     def test_no_sword_on_his_back(self):
         """Only his relic is too small to see there: Tan-2 keeps hers"""
