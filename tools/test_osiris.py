@@ -429,7 +429,7 @@ class OsirisTests(unittest.TestCase):
                             set_attr=lambda eid, path, value: told.append((path, value)), entity_call=lambda *args, **more: None,
                             rewards=mock.Mock(spend=lambda cost: False))
         page = relics.Relics(s)
-        page.measure = lambda *roles: None
+        page.measure = lambda *roles, **more: None
         page.levels = {osiris.ROLE: dict.fromkeys(relics.FIELDS, 0)}
         with mock.patch.object(relics.gate, "DB", mock.Mock()):
             page.talent(osiris.ROLE, 0)
@@ -442,6 +442,16 @@ class OsirisTests(unittest.TestCase):
                 page.talent(osiris.ROLE, number)
             self.assertEqual((page.crystals(osiris.ROLE), page.number(osiris.ROLE, relics.TALENTS)), (0, 2))
             self.assertEqual(told[-1], (["Reliquary_specialityItemDict", osiris.ROLE], 0))
+            moves = (["Role_roleData", osiris.ROLE, "dynamicIcon"], True)
+            s.avatar["teamLevel"] = 60
+            for number in range(2, 6):
+                self.assertNotIn(moves, told)
+                page.talent(osiris.ROLE, number)
+            self.assertIn(moves, told)  # his portrait, with the sixth
+            data = {"Role_roleData": {osiris.ROLE: {"reliquaryData": {"levelData": dict(page.levels[osiris.ROLE])}}, "h104": {}}}
+            page.crystals = lambda role: 0
+            page.props(data)  # and at the next login
+            self.assertEqual([data["Role_roleData"][role]["dynamicIcon"] for role in (osiris.ROLE, "h104")], [True, False])
 
     def test_crystals_from_the_draws(self):
         """They come on top of those of the team level, which go first"""
@@ -567,7 +577,9 @@ class OsirisTests(unittest.TestCase):
         source = (root / "loader" / "src" / "portrait.c").read_text(encoding="utf-8")
         game = re.findall(r'\{ 0x[0-9a-f]{16}, (\d+), (\d+), "(\w+)" \}', source)
         self.assertEqual([(int(w), int(h)) for w, h, _ in game], [size for _, size in osiris_mod.PICTURES])
-        self.assertEqual({name for *_, name in game}, {*osiris.PICTURES.values(), osiris.SMALL, osiris.CARD_PICTURE, *osiris.DRAW_PICTURES.values()})
+        self.assertEqual({name for *_, name in game}, {*osiris.PICTURES.values(), osiris.SMALL, osiris.CARD_PICTURE, osiris.MOVING, *osiris.DRAW_PICTURES.values()})
+        width, height = osiris_mod.PICTURES[-1][1]  # the frames of the moving portrait are all inside
+        self.assertTrue(osiris.IN_A_LINE * osiris.CELL <= width and -(-osiris.FRAMES // osiris.IN_A_LINE) * osiris.CELL <= height)
         size = 4 + sum(w * h for _, (w, h) in osiris_mod.PICTURES)
         launcher = (root / "launcher" / "src" / "mods.rs").read_text(encoding="utf-8")
         sum_of = re.search(r"const PORTRAIT_SIZE: u64 =\s*([\d\s*+]+);", launcher)[1]

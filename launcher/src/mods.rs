@@ -15,10 +15,11 @@ const ABOUT: &str = "mod.json";
 const BODY: &str = "body.osm";
 const IDLE: &str = "preview.dat";
 const PORTRAIT: &str = "portrait.dat";
-const PORTRAIT_KIND: &[u8; 4] = b"OPT5";
-/// Thirteen pictures, a byte for each texel, after those 4 letters (portrait.c)
+const PORTRAIT_KIND: &[u8; 4] = b"OPT6";
+/// Fourteen pictures, a byte for each texel, after those 4 letters (portrait.c)
 const PORTRAIT_SIZE: u64 =
-    4 + 3 * 148 * 148 + 52 * 52 + 2048 * 2048 + 632 * 1080 + 1476 * 1916 + 804 * 956 + 624 * 1272 + 956 * 1140 + 312 * 480 + 324 * 332 + 340 * 168;
+    4 + 3 * 148 * 148 + 52 * 52 + 2048 * 2048 + 632 * 1080 + 1476 * 1916 + 804 * 956 + 624 * 1272 + 956 * 1140 + 312 * 480 + 324 * 332 + 340 * 168
+        + 1476 * 1916;
 /// A picture of 1024 x 1024
 const PICTURE: u64 = 4 << 20;
 const VERTEX: u64 = 44;

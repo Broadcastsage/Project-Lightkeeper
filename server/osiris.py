@@ -145,13 +145,15 @@ PICTURES = {"newRoleIcon": "role_head_centurion", "newRoleIconN": "role_h403", "
 CARD_PICTURE = "card_Ata"
 DRAW_PICTURES = {"GetOptionalRoleAvatar": "icon_battlepass_advanced", "GetOptionalRoleTabImg": "bg_event_tab09"}  # by who asks for it in GachaUtil
 SMALL = "icon_creation_305"  # in the place of the name of the first one and "_xs", see hotfix.osiris_small_picture
+# His moving portrait, which the sixth talent brings: all its pictures are in this one, line after line (hotfix.osiris_moving_picture)
+MOVING, FRAMES, IN_A_LINE, CELL, BORDER = "card_l_Pandora7", 90, 9, 164, 2
 
 
 def rows():
     """ROWS, with his own pictures if they are there."""
     if not has_pictures():
         return ROWS
-    shown = {"RoleData": PICTURES, "DestinyCardData": {"icon": CARD_PICTURE}}
+    shown = {"RoleData": {**PICTURES, "avatarFrameNum": FRAMES}, "DestinyCardData": {"icon": CARD_PICTURE}}
     return {**ROWS, **{name: [(like, key, {**row, **more}) for like, key, row in ROWS[name]] for name, more in shown.items()}}
 
 

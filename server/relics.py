@@ -125,6 +125,7 @@ class Relics:
         self.measure(tell=False)
         for role, data in props["Role_roleData"].items():
             data["maxScore"] = self.saved(role).get("maxScore", 0)  # 0 without the tables
+            data["dynamicIcon"] = self.number(role, TALENTS) == len(TALENTS)  # the portrait moves
         return {"Role_starRoleList": list(self.session.avatar.get("stars", [])),
                 "Reliquary_nowReliquaryDataDict": {"skillActiveLevelData": self.active(self.session.characters.role)},
                 "Reliquary_specialityItemDict": {role: self.crystals(role) for role in characters.everybody() if self.crystals(role)}}
@@ -205,6 +206,7 @@ class Relics:
                 self.count()
             if number == len(TALENTS) - 1:
                 self.halo(role, 0)
+                self.session.set_attr(self.session.avatar_id, ["Role_roleData", role, "dynamicIcon"], True)
             self.answer("RoleTalentUnlock", role, number)
 
     def halo(self, role, number):

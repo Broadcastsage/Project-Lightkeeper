@@ -50,8 +50,8 @@ def function(table, name, arguments, *instructions, values=()):
             argument = variables.index(argument)
         elif instruction == "COMPARE_OP":
             argument = COMPARE[argument]
-        elif "JUMP" in instruction:
-            argument = places[argument] - after
+        elif "JUMP" in instruction or instruction == "FOR_ITER":
+            argument = abs(places[argument] - after)
         elif isinstance(argument, str):
             argument = index(names, argument)
         text += bytes([numbers[instruction], argument]) + bytes(2 * caches.get(numbers[instruction], 0))
@@ -73,11 +73,13 @@ def call(method, *arguments, count=None):
     return [("LOAD_METHOD", method), *arguments, ("PRECALL", count), ("CALL", count)]
 
 
-def replace(table, module, owner, name, new, package="NewGUI.GUIView.GachaUI"):
-    """The function `name` of a module (of the draws' screen), or of its class `owner`, becomes `new`; the old one is its last argument."""
+def replace(table, module, owner, name, new, package="NewGUI.GUIView.GachaUI", more=()):
+    """The function `name` of a module (of the draws' screen), or of its class `owner`, becomes `new`; the old one is its last argument.
+    more: what the arguments before that are if the caller leaves them out."""
     return function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", (module,)), ("IMPORT_NAME", package),
                     ("IMPORT_FROM", module), *([("LOAD_ATTR", owner)] if owner else []), ("STORE_NAME", "owner"), ("POP_TOP", 0),
-                    ("LOAD_NAME", "owner"), ("LOAD_ATTR", name), ("BUILD_TUPLE", 1), ("LOAD_CONST", new), ("MAKE_FUNCTION", 1),
+                    *[("LOAD_CONST", value) for value in more],
+                    ("LOAD_NAME", "owner"), ("LOAD_ATTR", name), ("BUILD_TUPLE", len(more) + 1), ("LOAD_CONST", new), ("MAKE_FUNCTION", 1),
                     ("LOAD_NAME", "owner"), ("STORE_ATTR", name), ("LOAD_CONST", None), ("RETURN_VALUE", 0))
 
 
@@ -110,7 +112,7 @@ def prices(leaves):
 
 
 GHOST_LOWER = 89  # how far the bubble of Zev is below where the client puts that of a Ghost: right above his name, as in the recording
-MINUS = 10  # BINARY_OP
+MINUS, DIVIDED = 10, 11  # BINARY_OP
 
 
 def ghost_bubble(images):
@@ -232,6 +234,77 @@ def osiris_small_picture(table):
         ("POP_JUMP_FORWARD_IF_FALSE", "end"), ("LOAD_CONST", osiris.SMALL), ("RETURN_VALUE", 0),
         "end", ("LOAD_FAST", "name"), ("RETURN_VALUE", 0), values=("name",))
     return replace(table, "CharacterUtil", None, "GetNewRoleTextureXS", small, package="NewGUI.GUIView.CharacterUI")
+
+
+NOBODY = "role_head_yx_h000"  # the empty picture that the client puts under a moving one
+
+
+def osiris_moving_picture(table):
+    """His moving portrait, for his sixth talent. The client makes those of the others from sprite frames, which come from a file in its
+    packages; it can neither make one from a picture (cc.SpriteFrame.create gives None) nor read such a file from elsewhere. So for him a
+    sprite shows one part of a picture after the other.
+
+    CommonRoleSlotBaseUI.SetDynamicAvatorSprite, what every place with a moving portrait calls, for the character in data:
+        def moving(image, data, premium=None, old=old):
+            if data["roleID"] != ROLE:
+                return old(image, data) if premium is None else old(image, data, premium)
+            if not data.get("forceShowDynamic") and not (data.get("showDynamic") and CharacterUtil.GetShowDynamic(ROLE)):
+                return None
+            sprite = cc.Sprite.create()
+            sprite.updateWithFile(MOVING + ".png", cc.Rect(*FRAMES[0]))
+            image.addChild(sprite)
+            LOAD_UI_TEXTURE(image, NOBODY)
+            steps = []
+            for frame in FRAMES:
+                steps.append(cc.CallFunc.create(functools.partial(sprite.setTextureRect, cc.Rect(*frame))))
+                steps.append(cc.DelayTime.create(1 / 15))
+            sprite.runAction(cc.RepeatForever.create(cc.Sequence.create(steps)))
+            sprite.setAnchorPoint(cc.Vec2(0, 0))
+            sprite.setScale(image.getLayoutSize().width / SIDE)
+            return sprite"""
+    side = osiris.CELL - 2 * osiris.BORDER
+    frames = tuple((n % osiris.IN_A_LINE * osiris.CELL + osiris.BORDER, n // osiris.IN_A_LINE * osiris.CELL + osiris.BORDER, side, side)
+                   for n in range(osiris.FRAMES))
+    cc, sprite, image = ("LOAD_FAST", "cc"), ("LOAD_FAST", "sprite"), ("LOAD_FAST", "image")
+
+    def new(kind, *arguments):
+        return [cc, ("LOAD_ATTR", kind), *call("create", *arguments, count=int(bool(arguments)))]
+
+    def made(kind, numbers):
+        return [("PUSH_NULL", 0), cc, ("LOAD_ATTR", kind), numbers, ("CALL_FUNCTION_EX", 0)]
+
+    def step(action):
+        return [("LOAD_FAST", "steps"), *call("append", *action, count=1), ("POP_TOP", 0)]
+
+    def other(*names):
+        return [("PUSH_NULL", 0), ("LOAD_FAST", "old"), *[("LOAD_FAST", name) for name in names], ("PRECALL", len(names)), ("CALL", len(names)),
+                ("RETURN_VALUE", 0)]
+
+    def said(name):
+        return [("LOAD_FAST", "data"), *call("get", ("LOAD_CONST", name))]
+    moving = function(
+        table, "moving", ("image", "data", "premium", "old"), ("RESUME", 0),
+        ("LOAD_FAST", "data"), ("LOAD_CONST", "roleID"), ("BINARY_SUBSCR", 0), ("LOAD_CONST", osiris.ROLE), ("COMPARE_OP", "=="),
+        ("POP_JUMP_FORWARD_IF_TRUE", "his"), ("LOAD_FAST", "premium"), ("POP_JUMP_FORWARD_IF_NOT_NONE", "premium"), *other("image", "data"),
+        "premium", *other("image", "data", "premium"),
+        "his", *said("forceShowDynamic"), ("POP_JUMP_FORWARD_IF_TRUE", "show"), *said("showDynamic"), ("POP_JUMP_FORWARD_IF_FALSE", "still"),
+        ("LOAD_CONST", 0), ("LOAD_CONST", ("CharacterUtil",)), ("IMPORT_NAME", "NewGUI.GUIView.CharacterUI"), ("IMPORT_FROM", "CharacterUtil"),
+        ("STORE_FAST", "util"), ("POP_TOP", 0), ("LOAD_FAST", "util"), *call("GetShowDynamic", ("LOAD_CONST", osiris.ROLE)),
+        ("POP_JUMP_FORWARD_IF_TRUE", "show"), "still", ("LOAD_CONST", None), ("RETURN_VALUE", 0),
+        "show", ("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "cc"), ("STORE_FAST", "cc"), *new("Sprite"), ("STORE_FAST", "sprite"),
+        sprite, *call("updateWithFile", ("LOAD_CONST", osiris.MOVING + ".png"), *made("Rect", ("LOAD_CONST", frames[0])), count=2), ("POP_TOP", 0),
+        image, *call("addChild", sprite), ("POP_TOP", 0), ("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "builtins"),
+        *call("LOAD_UI_TEXTURE", image, ("LOAD_CONST", NOBODY)), ("POP_TOP", 0),
+        ("BUILD_LIST", 0), ("STORE_FAST", "steps"), ("LOAD_CONST", frames), ("GET_ITER", 0),
+        "next", ("FOR_ITER", "end"), ("STORE_FAST", "frame"),
+        *step(new("CallFunc", ("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", "functools"),
+                  *call("partial", sprite, ("LOAD_ATTR", "setTextureRect"), *made("Rect", ("LOAD_FAST", "frame")), count=2))),
+        *step(new("DelayTime", ("LOAD_CONST", 1 / 15))), ("JUMP_BACKWARD", "next"),
+        "end", sprite, *call("runAction", *new("RepeatForever", *new("Sequence", ("LOAD_FAST", "steps"))), count=1), ("POP_TOP", 0),
+        sprite, *call("setAnchorPoint", *made("Vec2", ("LOAD_CONST", (0, 0))), count=1), ("POP_TOP", 0),
+        sprite, *call("setScale", image, *call("getLayoutSize"), ("LOAD_ATTR", "width"), ("LOAD_CONST", side), ("BINARY_OP", DIVIDED), count=1),
+        ("POP_TOP", 0), sprite, ("RETURN_VALUE", 0), values=("util", "cc", "sprite", "steps", "frame"))
+    return replace(table, "CommonItemUI", "CommonRoleSlotBaseUI", "SetDynamicAvatorSprite", moving, package="NewGUI.GUIView.CommonUI", more=(None,))
 
 
 def osiris_draw_pictures(table):
@@ -361,7 +434,7 @@ def rows(new):
     if any(key == "h113" for _, key, _ in new.get("RoleData", ())):
         bodies.extend(osiris_preview_role(table))
     if any("newRoleIcon" in row for _, _, row in new.get("RoleData", ())):
-        bodies.append(osiris_small_picture(table))
+        bodies.extend((osiris_small_picture(table), osiris_moving_picture(table)))
     if new.get("GachaPoolData"):
         bodies.extend(osiris_draw_pictures(table))
         bodies.extend(osiris_draws(table, osiris.PICTURES["gachaImage"] if osiris.has_pictures() else "gacha_yx_" + osiris.LIKE))
