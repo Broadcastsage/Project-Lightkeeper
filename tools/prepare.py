@@ -3,7 +3,8 @@
 #
 # It does twice what gamedata.py asks for: start the emulator and the game, log in, stand in Haven, take the files. The second
 # time the emulator has the client load the level scripts and the skills of the enemies (DRGATE_LEVELS=1). It plays with a save
-# of its own, runtime/prepare/save.json, so those of the player stay as they are. It takes about a quarter of an hour.
+# of its own, runtime/prepare/save.json, so those of the player stay as they are. It takes about a quarter of an hour. If it stops
+# in the second time, it goes on there when it is started again.
 #
 # For the launcher each new step is a line "step N OF TEXT". The end is "done", or "failed TEXT" and exit code 1.
 import argparse, json, os, re, socket, subprocess, sys, time
@@ -12,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 RUNTIME = os.path.join(ROOT, 'runtime')
 WORK = os.path.join(RUNTIME, 'prepare')
+HALF = os.path.join(WORK, 'half.txt')  # there while only the first time is done; says for which game
 STEPS = 6
 QUIET = subprocess.CREATE_NO_WINDOW
 TAPS = range(35, 180, 7)  # seconds: "Tap Anywhere to Start" comes sooner or later, as fast as the disk is
@@ -47,6 +49,7 @@ def wait(what, limit, there, *running):
     end = time.monotonic() + limit
     while not there():
         for process in running:
+            if process.poll() == 0 and process is running[-1]: raise Failed('the window of the game was closed before the end')
             if process.poll() is not None: raise Failed(f'{what}: a program ended before that ({os.path.basename(process.args[0])}, {process.returncode})')
         if time.monotonic() > end: raise Failed(f'{what}: not within {limit} seconds')
         time.sleep(.5)
@@ -96,6 +99,18 @@ def take(first, args):
             if process: process.wait()
 
 
+def same_game():
+    """Tells one version of the game from another."""
+    file = os.stat(os.path.join(args.dump, 'apk', 'lib', 'x86_64', 'libGame.so'))
+    return f'{file.st_size} {file.st_mtime_ns}'
+
+
+def half_done():
+    try:
+        with open(HALF, encoding='ascii') as f: return f.read() == same_game()
+    except FileNotFoundError: return False
+
+
 def check():
     """What the emulator cannot do without. gamedata.py says the rest."""
     for name in ('tables/SpaceData.json', 'tables/BasePrefab/NpcPrefab.json', 'tables/BasePrefab/MonsterPrefab.json', 'rpc_names.json', 'opmap.json', 'levels'):
@@ -108,10 +123,13 @@ ap.add_argument('--loader', default=os.path.join(ROOT, 'build', 'loader', 'drloa
 ap.add_argument('--dump', default=os.path.join(ROOT, 'dump'))
 args = ap.parse_args()
 try:
-    take(1, args)
+    if not half_done():
+        take(1, args)
+        with open(HALF, 'w', encoding='ascii') as f: f.write(same_game())
     take(3, args)
     step(6, 'check')
     check()
+    os.remove(HALF)
 except (Failed, OSError) as e:
     print(f'failed {e}', flush=True)
     sys.exit(1)
