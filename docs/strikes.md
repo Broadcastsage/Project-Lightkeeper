@@ -243,6 +243,11 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   nine where their guards stand). Ours: that the rooms wake one after the other, at 80, 55 and 30 percent, with their guards. Not done: the heat in
   the rooms, and the enemies that drop a ball (buff 2448) for the engine in the middle (`CombatDestructible`, two rounds). The groups A0 to C2 have
   no list of enemies in the client, so they are empty.
+- **The operation of the torches** (`210801`, "Incomplete Domain", with Halimedron) has its way from `server/torches.py`: three places with a candelabrum each, then the lower and the upper arena.
+  From the client: who is there, the names of the groups ("0-1" to "0-7" first, then "1-1" and so on) and the respawn points. Ours: the order of
+  the places, three waves in each, that he is put at the beginning of each, and that the Minotaur is only in the upper arena (in the game he goes
+  from one to the other). Not done: the sparks that one gathers and brings to the candelabra, the nets, the way between the arenas. Five
+  Hobgoblins of the game's list are missing: the general plan does not find them either.
 - To read a line nobody has recorded: set `Dialog_dialogData` to its *name* (`DialogData[key].id`, not the key) and the client shows it.
 - The strike 300902 is left out: its map was never published (`SpaceData.notPublished`), and the client has no page for it.
 - About 50 of these activities have no page in the client (`ActivityShowInfoData`). No menu leads to them. If the server starts one all the
