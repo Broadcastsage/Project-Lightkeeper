@@ -2,7 +2,7 @@
 
 What a perk does is from its text (PerkItemData.perkDesc, or perkBaseDesc where the text is missing), and so are the numbers (descParam: num_0 and so
 on); its enhanced form ("101et1") has others. The server has those that change the damage, the magazine or the reserve. What makes a weapon steadier
-or its reload faster is the client's part.
+or its reload faster is in handling.py.
 
 Ours: that everything which makes a hit stronger is added up, and all that OURS says."""
 import collections
@@ -58,8 +58,18 @@ GROWS = {
     "291": (ANY_KILL, "num_0", "num_2", "num_3", ALL),
     "389": (KILL, None, "num_1", 8.0, ALL),  # each time half as much more: see stronger
     "173": (PACED, "num_0", "num_1", SHORT, PRECISE),  # see struck
+    "377": (PRECISE_HIT, "num_0", 3, 6.0, PRECISE),
+    # What these do is in handling.py
+    "186": (KILL, None, "num_2", SHORT, ALL),
+    "194": (KILL, None, 1, "num_2", ALL),
+    "164": (KILL, None, "num_1", SHORT, ALL),
+    "177": (PRECISE_HIT, None, "num_2", SHORT, ALL),
+    "208": (KILL, None, "num_2", "num_3", ALL),
+    "e213": (KILL, None, 1, RELOAD, ALL),
 }
 SUFFIX = re.compile(r"(et1|resonance\d*)$")
+# The enhanced forms of these name their numbers in another way than the plain ones: theirs -> that of the plain one
+RENAMED = {"132et1": {"num_2": "num_0"}, "136et1": {"num_2": "num_0"}, "163et1": {"num_2": "num_0"}, "609et1": {"num_3": "num_1", "num_4": "num_2"}}
 
 
 def numbers(perk):
@@ -67,7 +77,7 @@ def numbers(perk):
     found = {}
     for name, text in (combat.table("PerkItemData").get(perk, {}).get("descParam") or {}).items():
         if match := re.fullmatch(r"([\d.]+)(%?)", str(text)):
-            found[name] = float(match[1]) / (100 if match[2] else 1)
+            found[RENAMED.get(perk, {}).get(name, name)] = float(match[1]) / (100 if match[2] else 1)
     return found
 
 
@@ -215,7 +225,7 @@ class Perks:
         if p := n("644"):  # Yin & Yang
             more += p["num_0"] * (self.life() > 0.5)
         if p := n("203"):  # Frenzy
-            more += p["num_1"] * (now - self.last < FIGHT and now - self.fight >= p["num_0"])
+            more += p["num_1"] * (self.fighting(now) >= p["num_0"])
         if p := n("284"):  # Shellfire Respite
             more += p["num_2"] * max(0.0, min(p["num_3"], (now - max(self.calm, self.fight) - p["num_0"]) // p["num_1"]))
         if p := n("323"):  # Fraternity: alone, everybody is alive
@@ -225,7 +235,7 @@ class Perks:
             more += p["num_0"]
         if p := n("611"):  # Eager Aspirant
             more += p["num_0"] * self.eager
-        if (p := n("613")) and weak and session.emanare.place is not None and now - session.emanare.since >= STANDS:
+        if (p := n("613")) and weak and self.standing(now):
             more += p["num_1"]
         if (p := n("373")) and blast:
             more += p["num_0"] if self.life() > 0.6 else p["num_2"]
@@ -498,6 +508,14 @@ class Perks:
         for other in [other for other in self.session.ammo if other != slot]:
             self.load(other, share)
 
+    def fighting(self, now):
+        """For how many seconds he has been in a fight, 0 without one."""
+        return now - self.fight if now - self.last < FIGHT else 0.0
+
+    def standing(self, now):
+        """Whether he does not move."""
+        return self.session.emanare.place is not None and now - self.session.emanare.since >= STANDS
+
     def fought(self, now):
         if now - self.last > FIGHT:
             self.fight = now
@@ -610,6 +628,8 @@ class Perks:
         recent = sum(now - when < 8.0 for when in self.kills[uid])
         if (p := known.get("103")) and load["kills"]:
             self.until[uid, "103"] = now + p["num_1"]
+        if (p := known.get("207")) and load["kills"]:
+            self.until[uid, "207"] = now + p["num_2"]
         if (p := known.get("134")) and recent:
             self.until[uid, "134"] = now + p["num_1"]
         if p := known.get("627"):  # Ensured Yields

@@ -563,10 +563,15 @@ class Combat:
         self.session.set_props(self.session.avatar_id, life)
 
     def heal(self, amount):
+        """Gives him health. Returns how much of it he had no room for."""
         amount *= 1 + self.bonuses[artifacts.HEALING] + self.session.emanare.healing + self.session.traits.healing + self.session.feats.healing_received
-        if amount and not self.dead and time.monotonic() > self.session.prey.sick and self.life["hp"] < self.full["hp"]:
+        if amount <= 0 or self.dead or time.monotonic() <= self.session.prey.sick:
+            return 0.0
+        room = self.full["hp"] - self.life["hp"]
+        if room > 0:
             self.session.strikes.counts[HEALED] += min(amount, self.full["hp"] - self.life["hp"])
             self.show(hp=min(self.full["hp"], self.life["hp"] + amount))
+        return max(0.0, amount - room)
 
     def hit(self, number, whom=None):
         """A bullet of an enemy has hit the player. whom: or his Sparrow."""
@@ -585,6 +590,8 @@ class Combat:
         self.hurt, damage = now, damage * self.session.abilities.guard * self.session.nine.gifts.guard * self.session.research.guard * harder
         if enemy:
             damage *= self.session.feats.cushion(damage * HEALTH_RATE / max(1.0, self.full["hp"]))
+        self.session.feats.covered = self.session.overshield.now > 0
+        damage = self.session.overshield.catch(damage * SHIELD_RATE) / SHIELD_RATE
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
         self.session.strikes.counts[TAKEN] += caught + min(self.life["hp"], left * HEALTH_RATE)
@@ -592,6 +599,7 @@ class Combat:
             self.session.nine.gifts.broken()
             self.session.research.broken()
             self.session.perks.broken()
+            self.session.feats.broken()
         if enemy:
             self.session.perks.hurt((caught + left * HEALTH_RATE) / max(1.0, self.full["shield"] + self.full["hp"]))
         rest = max(0.0, self.life["hp"] - left * HEALTH_RATE)
@@ -635,11 +643,13 @@ class Combat:
             self.fall(*self.session.way_back())
             return
         self.session.emanare.tick(now)
+        self.session.handling.tick(now)
         self.session.feats.tick(now)
+        self.session.overshield.tick(now)
         self.session.traits.tick(now)
         pace = {"hp": 1 + self.bonuses[artifacts.RECOVERY], "shield": 1.0}
         more = {name: min(self.full[name], self.life[name] + self.recovery[name] * pace[name] * 0.1)
-                for name, after in (("hp", HEALTH_AFTER), ("shield", SHIELD_AFTER * self.session.nine.gifts.rested))
+                for name, after in (("hp", HEALTH_AFTER * self.session.feats.sooner), ("shield", SHIELD_AFTER * self.session.nine.gifts.rested))
                 if self.life[name] < self.full[name] and now - self.hurt > after and (name != "hp" or now > self.session.prey.sick)}
         if more:
             self.show(**more)
@@ -657,6 +667,7 @@ class Combat:
         self.dead, self.killer, self.back = True, killer, back
         self.session.perks.died()
         self.session.feats.died()
+        self.session.overshield.clear()
         self.session.traits.reset()
         self.bullets.clear()
         self.session.abilities.leave()

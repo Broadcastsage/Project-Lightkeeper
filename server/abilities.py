@@ -71,6 +71,7 @@ def number(name, level=1):
         return data.get(f"PVEVal_{level}", data.get("PVEVal", 0.0))
     return name or 0.0
 
+MOVES = 8  # SkillInfo.funcTagsList: a movement ability. The client has no name for it that we know, but all 13 with it move the character
 
 def info(skill):
     return combat.table("SkillLite/SkillInfo").get(str(skill), {})
@@ -286,14 +287,14 @@ class Abilities:
         if not self.form:  # the attacks in a Super are not another one
             self.session.nine.gifts.cast(self.place(skill))
             self.session.enchant.cast(self.place(skill))
-            self.session.feats.cast(self.place(skill))
+            self.session.feats.cast(self.place(skill), MOVES in (conf.get("funcTagsList") or ()))
         if not self.form or self.place(skill) in ("activeSkill_1", "activeSkill_2"):
             self.session.traits.cast(skill, self.place(skill))
         if conf.get("useEnergy") and skill not in osiris_fight.SKILLS:
             self.charge(conf, conf["maxEnergy"] - conf["useEnergy"])
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:
             self.swing()
-        self.session.combat.heal(self.number(HEALS.get(skill)))
+        self.session.feats.mend(self.number(HEALS.get(skill)))
         self.session.mutated.cast(skill)
         if mutated.tag(skill):
             self.session.emanare.cast()
