@@ -238,6 +238,11 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   (`SpecialProcessRebornPoint`), and the names of the groups say where they belong. Ours: which group waits at which point (`P1特殊阶段复活点3` has no floor below it, so another place is used), and that the three waves of
   the last fight come at 75, 50 and 25 percent of the Ogre. Left out: that one Wizard, and five Thralls of the list that no group names. Not done: the
   cores (`RaidHopeCrystal`), the traps, the doors and the moving wall of fire.
+- **The operation of the key** (`210601`) has its way and the fight with Motraks-2 from `server/monitor.py`. From the client: the respawn points of the
+  way, who is there, and three rooms around the eye with three small eyes at the walls of each (`SpiderEye`; the general plan had put eight of the
+  nine where their guards stand). Ours: that the rooms wake one after the other, at 80, 55 and 30 percent, with their guards. Not done: the heat in
+  the rooms, and the enemies that drop a ball (buff 2448) for the engine in the middle (`CombatDestructible`, two rounds). The groups A0 to C2 have
+  no list of enemies in the client, so they are empty.
 - To read a line nobody has recorded: set `Dialog_dialogData` to its *name* (`DialogData[key].id`, not the key) and the client shows it.
 - The strike 300902 is left out: its map was never published (`SpaceData.notPublished`), and the client has no page for it.
 - About 50 of these activities have no page in the client (`ActivityShowInfoData`). No menu leads to them. If the server starts one all the
