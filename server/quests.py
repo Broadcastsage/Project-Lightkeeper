@@ -9,6 +9,7 @@ import time
 
 import combat
 import fights
+import efrideet  # noqa: F401  (puts itself into steps.OWN)
 import gate
 import handbook
 import prologue

@@ -1,0 +1,91 @@
+"""Checks server/efrideet.py: the shooting gallery and the fuse box. Offline, with a made-up level script."""
+import os
+import sys
+import unittest
+from types import SimpleNamespace
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
+import gate  # noqa: E402, F401
+import efrideet  # noqa: E402
+import quests  # noqa: E402
+import steps  # noqa: E402
+
+NAMES = ["【0教学】/怪物-教学", "【0教学】/村民-教学", "【1初级挑战】/怪物-dreg-1", "【1初级挑战】/怪物-dreg-2", "【1初级挑战】/村民-1", "【1初级挑战】/怪物-wretch-5",
+         "【1初级挑战】/怪物-wretch-6", "【1初级挑战】/村民-3", "【1初级挑战】/怪物-wretch-1", "【1初级挑战】/怪物-wretch-2", "【1初级挑战】/村民-4", "【1初级挑战】/丽塔-4",
+         "【4进阶挑战-丽塔4号】/怪物-fallen-1", "【4进阶挑战-丽塔4号】/怪物-fallen-4", "【4进阶挑战-丽塔4号】/怪物-wretch-1", "【4进阶挑战-丽塔4号】/怪物-wretch-3", "/丽塔-4-最终决战"]
+
+
+def thing(kind, name, parent="", **more):
+    return {"Type": kind, "Edit": {"editName": name, "parent": parent}, "Property": {"position": [1.0, 2.0, 3.0], "charid": "s1", **more}}
+
+
+def gallery():
+    script = {folder: thing("EmptyEntity", folder) for folder in {name.split("/")[0] for name in NAMES if name[0] != "/"}}
+    return {**script, **{path: thing("TargetDestructiblePad", path.split("/")[1], path.split("/")[0], bornAnim=True) for path in NAMES}}
+
+
+class EfrideetTests(unittest.TestCase):
+    def start(self, quest, idx, level):
+        real = steps.level, quests.characters
+        steps.level, quests.characters = lambda name: level, dict
+        self.addCleanup(lambda: (setattr(steps, "level", real[0]), setattr(quests, "characters", real[1])))
+        self.made, self.gone, self.props, self.over, self.timers, self.people = {}, [], {}, [], [], []
+        session = SimpleNamespace(create_in_space=self.create, remove_entity=self.gone.append, set_props=lambda eid, props: self.props.__setitem__(eid, props),
+                                  create_character=lambda who, quest: self.people.append(who) or b"amy", free=set(), guids={}, position=(0.0, 0.0, 0.0))
+        node = {"Type": "TaskWaitEtsSignal", "Param": {"idx": idx}}
+        quests_ = SimpleNamespace(session=session, made={}, work={}, people={}, standing={}, finish=lambda quest, node: self.over.append(node), character=lambda name: None)
+        step = steps.work(quest, node)(quests_, quest, "node", node)
+        step.later = lambda seconds, what: self.timers.append(what)
+        step.begin()
+        return step
+
+    def create(self, kind, props, place):
+        eid = b"%d" % len(self.made)
+        self.made[eid] = kind, props, place
+        return eid
+
+    def wait(self):
+        timers, self.timers = self.timers, []
+        for what in timers:
+            what()
+
+    def test_all_rounds(self):
+        step, rounds = self.start(20826, 63, gallery()), []
+        while not self.over:
+            rounds.append((sorted(step.targets.values()), sorted(step.wrong.values())))
+            for eid in list(step.targets):
+                self.assertTrue(step.hit(eid))
+                self.assertEqual(self.props[eid], {"Status_state": steps.BROKEN})
+            self.wait()
+        self.assertEqual(len(rounds), len(efrideet.ROUNDS))
+        self.assertEqual(rounds[0], (["【0教学】/怪物-教学"], ["【0教学】/村民-教学"]))
+        self.assertEqual(rounds[3], (["【1初级挑战】/怪物-wretch-1"], ["【1初级挑战】/村民-4"]))
+        self.assertEqual(rounds[-1], (["/丽塔-4-最终决战"], []))
+        kind, props, place = self.made[b"0"]
+        self.assertEqual((kind, props["charid"], props["bornAnim"], props["Status_state"], place), ("TargetDestructiblePad", "s1", True, steps.WHOLE, [1.0, 2.0, 3.0]))
+
+    def test_a_villager(self):
+        step = self.start(20826, 63, gallery())
+        wrong, right = next(iter(step.wrong)), next(iter(step.targets))
+        self.assertTrue(step.hit(wrong))
+        self.assertFalse(step.hit(right))  # too late, the round begins again
+        self.wait()
+        self.assertEqual((step.round, len(step.targets), len(step.wrong), set(self.gone)), (0, 1, 1, {wrong, right}))
+        self.assertFalse(step.hit(b"somebody else"))
+
+    def test_the_light(self):
+        points = [{"Property": {"node": [float(x), 0.0, 0.0]}} for x in (0, 9)]
+        amy = {**thing("Npc", "艾米-酒馆引路"), "PrefabID": "NPC_X"}
+        step = self.start(20824, 35, {"box": thing("InteractEntity", efrideet.Light.BOX), "amy": amy, "way": thing("MonsterAIPath", "AI路径", nodeList=points)})
+        self.assertEqual((len(self.people), self.over), (1, []))
+        step.used(next(iter(step.things)))
+        self.assertEqual(self.over, ["node"])
+
+    def test_without_the_level_script(self):
+        for quest, idx in ((20826, 63), (20824, 35)):
+            self.start(quest, idx, {})
+            self.assertEqual((self.made, len(self.timers)), ({}, 1))  # it goes on by itself
+
+
+if __name__ == "__main__":
+    unittest.main()
