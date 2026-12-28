@@ -11,6 +11,7 @@ import combat
 import fights
 import gate
 import handbook
+import lifts
 import prologue
 import seen
 import steps
@@ -469,6 +470,8 @@ class Quests:
             if self.runs(quest) and not asks(node) and (self.over or not self.away()):
                 self.travel(quest, node)
         elif self.there(quest):
+            if self.runs(quest):
+                lifts.place(self, quest, saved["done"], node["Param"].get("idx"))
             self.show_things(quest, node)
             self.offer()
             if not self.runs(quest):

@@ -36,6 +36,7 @@ class Platform:
         self.pos, self.at, self.to, self.wait = stops[0], 0, None, 0.0  # its place; the number of the stop it is at, or goes to; when it goes
         self.way = []  # the points on its way there
         self.came = 0  # which way it has brought the player (1 or -1), as long as he stands on it
+        self.key = self.goal = self.speed = None  # its key in the level script; for a lift of a quest (lifts.py): the stop to go to, metres a second
 
     def world(self, x, y, z):
         """A place on the platform, as one in the world."""
@@ -66,18 +67,23 @@ class Platforms:
         """Puts them into the place."""
         self.leave()
         for index, (key, (how, stops)) in enumerate(missions.platforms(dungeon).items(), 1):
-            thing = things[key]
-            own, yaw, middles = thing["Property"], math.radians(missions.turn(things, thing)), missions.middles(thing, stops)
-            eid = self.session.create_in_space(thing["Type"], {
-                **missions.ids(things, key), "platformIdx": index, "state": STAND,
-                **{name: own[name] for name in KNOWS if own.get(name) not in (None, "", [])}}, stops[0])
-            size = [max(side, SMALLEST) for side in own.get("mapExportSize") or (0.0, 0.0, 0.0)]
-            # directionNavEnd is 0 as well when nobody has set it. If its middle is somewhere else at the end, it does turn
-            turns = own.get("directionNavEnd") or math.dist(middles[0], middles[-1]) > 0.5
-            yaws = [yaw] * (len(stops) - 1) + [math.radians(own.get("directionNavEnd") or 0.0) if turns and len(stops) > 1 else yaw]
-            self.all[eid] = Platform(eid, index, how, stops, size, middles, yaws)
-        if self.all:
-            self.timer = asyncio.get_running_loop().call_later(STEP, self.tick)
+            self.put(things, key, how, stops, index)
+
+    def put(self, things, key, how, stops, index, at=0):
+        """One more: it stands at the stop `at`."""
+        thing = things[key]
+        own, yaw, middles = thing["Property"], math.radians(missions.turn(things, thing)), missions.middles(thing, stops)
+        eid = self.session.create_in_space(thing["Type"], {
+            **missions.ids(things, key), "platformIdx": index, "state": STAND,
+            **{name: own[name] for name in KNOWS if own.get(name) not in (None, "", [])}}, stops[at])
+        size = [max(side, SMALLEST) for side in own.get("mapExportSize") or (0.0, 0.0, 0.0)]
+        # directionNavEnd is 0 as well when nobody has set it. If its middle is somewhere else at the end, it does turn
+        turns = own.get("directionNavEnd") or math.dist(middles[0], middles[-1]) > 0.5
+        yaws = [yaw] * (len(stops) - 1) + [math.radians(own.get("directionNavEnd") or 0.0) if turns and len(stops) > 1 else yaw]
+        platform = self.all[eid] = Platform(eid, index, how, stops, size, middles, yaws)
+        platform.key, platform.pos, platform.at, platform.middle, platform.yaw = key, stops[at], at, middles[at], yaws[at]
+        self.timer = self.timer or asyncio.get_running_loop().call_later(STEP, self.tick)
+        return platform
 
     def leave(self):
         """The player goes to another place. If the client still thought him on a platform, his positions there would be nonsense."""
@@ -145,9 +151,9 @@ class Platforms:
             step = session.story[session.step] if 0 <= session.step < len(session.story) else {}
             goal = step["at"] if "go" in step else session.trove.goal
             far = [math.dist(stop, goal) for stop in stops] if goal else []
-            to = min(range(len(stops)), key=far.__getitem__) if far else at
+            to = platform.goal if platform.goal is not None else min(range(len(stops)), key=far.__getitem__) if far else at
             to = at + (to > at) - (to < at)
-            if to - at == -platform.came:  # not back at once with him, he has just come from there
+            if platform.goal is None and to - at == -platform.came:  # not back at once with him, he has just come from there
                 to = at
         else:
             near = min(range(len(stops)), key=lambda number: math.dist(stops[number], session.position))
@@ -161,7 +167,7 @@ class Platforms:
     def advance(self, platform):
         """One step on its way: the PositionInfo."""
         goal, start = platform.stops[platform.to], platform.stops[platform.at]
-        speed = max(SPEED, math.dist(start, goal) / LONGEST)
+        speed = platform.speed or max(SPEED, math.dist(start, goal) / LONGEST)
         left, rest = speed * STEP, sum(map(math.dist, [platform.pos, *platform.way], platform.way))
         platform.turn(min(1.0, left / max(rest, 0.01)))
         while platform.way and left > 0:

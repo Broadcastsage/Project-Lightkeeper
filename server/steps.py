@@ -138,8 +138,12 @@ class Use(Step):
         super().__init__(*args)
         self.keys, self.count = [], 0  # what he has used already, if each only counts once; how often he has used something
 
+    def targets(self):
+        """What there is to use: {key: {"entityType", "position"}}."""
+        return things(self.param.get("target"))
+
     def begin(self):
-        for key, thing in things(self.param.get("target")).items():
+        for key, thing in self.targets().items():
             eid = self.quests.character(f"{self.param['target']['name']}_{key}")  # one more choice for somebody who is there anyway
             if not eid and thing["entityType"] not in PEOPLE:
                 eid = self.quests.make(self.quest, self.param["target"]["name"], key, thing, (self.param.get("interactID") or INTERACT, ""))

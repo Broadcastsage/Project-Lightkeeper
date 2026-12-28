@@ -115,6 +115,11 @@ first mission, a few metres ahead, and wait for the player. Attal and Gwynn are 
 that Finnala runs where the way is meant for a vehicle. Seven steps that wait for a signal have somebody ahead as well, without saying who
 (`walkers.LEADS`): Kris in 20702, Estela in 20810, Zev in 210401 and the Wolf in 210404. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
 
+**Lifts** (`server/lifts.py`): in 210304 the player presses a button on a big lift and rides it down twice. The level script has the lift, its three stops
+and how long the whole way takes (`MovingEnt.destPositions`, `moveTotalTime`: 84 metres in 42 seconds). It moves like those of the missions
+(`server/platforms.py`), and the step is over when it stands at its next stop with the player. Ours: it only goes when he stands on it, it comes back to a
+stop where he waits, and the button goes along with it (the level script only says where it is at the beginning).
+
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
 would carry the player away from the story.

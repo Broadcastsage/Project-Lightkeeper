@@ -1,0 +1,108 @@
+"""Checks server/lifts.py: a lift in a quest that brings the player from stop to stop. Offline, with a made-up level script."""
+import os
+import sys
+import unittest
+from types import SimpleNamespace
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
+import gate  # noqa: E402,F401
+import lifts  # noqa: E402
+import platforms  # noqa: E402
+import steps  # noqa: E402
+
+QUEST = 210304
+SPACE, SCRIPT, NAME, WAITS = lifts.LIFTS[QUEST]
+STOPS = [[0.0, 100.0, 0.0], [0.0, 60.0, 0.0], [0.0, 20.0, 0.0]]
+THINGS = {"lift": {"Type": "MovingPlatformEntity", "Edit": {"editName": NAME}, "MovingEnt": {
+    "destPositions": [{"Property": {"pos": stop}} for stop in STOPS], "moveTotalTime": 40.0}, "Property": {"mapExportSize": [20.0, 3.0, 20.0]}}}
+PANEL = {"panel": {"entityType": "InteractEntity", "position": [6.0, 100.5, 6.0]}}
+
+
+class LiftTests(unittest.TestCase):
+    def setUp(self):
+        real = steps.level, steps.things, platforms.asyncio, platforms.time
+        self.addCleanup(lambda: (setattr(steps, "level", real[0]), setattr(steps, "things", real[1]), setattr(platforms, "asyncio", real[2]),
+                                 setattr(platforms, "time", real[3])))
+        self.things, self.now, self.timers, self.over = THINGS, 0.0, [], []
+        steps.level = lambda name: self.things if name == SCRIPT else {}
+        steps.things = lambda reference: PANEL
+        platforms.time = SimpleNamespace(monotonic=lambda: self.now)
+        platforms.asyncio = SimpleNamespace(get_running_loop=lambda: SimpleNamespace(call_later=lambda *args: SimpleNamespace(cancel=lambda: None)))
+        self.session = SimpleNamespace(
+            avatar_id=b"me", position=(0.0, 100.0, 0.0), arrived=True, combat=SimpleNamespace(dead=False), story=[], step=-1, mission=0,
+            trove=SimpleNamespace(goal=None), guids={b"lift": 7}, create_in_space=self.create, set_props=lambda *args: None, set_attr=lambda *args: None,
+            entity_call=lambda *args, **more: None, call=lambda *args, **more: None, log=lambda *args: None, gets_somewhere=lambda: None)
+        self.session.platforms = self.all = platforms.Platforms(self.session)
+        self.quests = SimpleNamespace(session=self.session, work={}, here=lambda: SPACE, finish=lambda quest, node: self.over.append(node))
+
+    def create(self, kind, props, place):
+        self.made = kind, props["entityKey"], place
+        return b"lift"
+
+    def ride(self, idx):
+        step = self.quests.work[QUEST] = steps.work(QUEST, {"Type": "TaskWaitEtsSignal", "Param": {"idx": idx}})(
+            self.quests, QUEST, idx, {"Type": "TaskWaitEtsSignal", "Param": {"idx": idx}})
+        step.later = lambda seconds, what: self.timers.append(what) or (seconds < 1 and what())
+        step.begin()
+        return step
+
+    def go(self, seconds, step=None):
+        for _ in range(round(seconds / platforms.STEP)):
+            self.now += platforms.STEP
+            self.all.tick()
+            if step:
+                step.tick(None, platforms.STEP)
+
+    def test_from_stop_to_stop(self):
+        lifts.place(self.quests, QUEST, [], 7)
+        lift = self.all.all[b"lift"]
+        self.assertEqual((self.made, lift.speed), (("MovingPlatformEntity", "lift", tuple(STOPS[0])), 2.0))
+        self.all.get_on(b"lift", 0.0, 0.0, 0.0)
+        self.go(5)
+        self.assertEqual(lift.pos, tuple(STOPS[0]))  # nobody has pressed the button
+        lifts.place(self.quests, QUEST, [7], 8)
+        self.assertEqual(len(self.all.all), 1)  # still the same one
+        step = self.ride(8)
+        self.go(15, step)
+        self.assertEqual((self.over, 60 < lift.pos[1] < 80, self.session.position[1] == lift.pos[1]), ([], True, True))
+        self.go(10, step)
+        self.assertEqual((self.over, lift.pos), ([8], tuple(STOPS[1])))
+        lifts.place(self.quests, QUEST, [7, 8], 20)
+        self.go(5)
+        self.assertEqual(lift.at, 1)
+        lifts.place(self.quests, QUEST, [7, 8, 20], 21)
+        step = self.ride(21)
+        self.go(25, step)
+        self.assertEqual((self.over, lift.pos), ([8, 21], tuple(STOPS[2])))
+
+    def test_after_a_login(self):
+        lifts.place(self.quests, QUEST, [7, 8], 9)
+        self.assertEqual(self.made[2], tuple(STOPS[1]))
+        panel = steps.work(QUEST, {"Type": "TaskInteract", "Param": {"idx": 20}})(self.quests, QUEST, "n", {"Type": "TaskInteract", "Param": {"idx": 20}})
+        self.assertEqual(panel.targets()["panel"]["position"], [6.0, 60.5, 6.0])
+        self.assertEqual(PANEL["panel"]["position"], [6.0, 100.5, 6.0])
+
+    def test_it_waits_for_the_player_and_comes_back(self):
+        self.session.position = 30.0, 100.0, 0.0
+        lifts.place(self.quests, QUEST, [7], 8)
+        step = self.ride(8)
+        self.go(5, step)
+        lift = self.all.all[b"lift"]
+        self.assertEqual((lift.at, lift.to, self.over), (0, None, []))
+        lift.at, lift.pos = 1, tuple(STOPS[1])
+        self.session.position = 11.0, 100.0, 0.0
+        self.go(25)
+        self.assertEqual((lift.at, self.over), (0, []))
+
+    def test_elsewhere_and_without_the_level_script(self):
+        self.quests.here = lambda: 1002
+        lifts.place(self.quests, QUEST, [], 1)
+        self.quests.here, self.things = (lambda: SPACE), {}
+        lifts.place(self.quests, QUEST, [], 8)
+        self.assertEqual(self.all.all, {})
+        self.ride(8)
+        self.assertEqual(len(self.timers), 1)  # it goes on by itself
+
+
+if __name__ == "__main__":
+    unittest.main()
