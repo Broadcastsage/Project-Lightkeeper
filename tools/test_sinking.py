@@ -22,7 +22,8 @@ def pad(spot):
     return {"Type": "ParabolaLauncherPad", "Edit": {}, "Property": {"position": spot, "startPos": spot, "endPos": [30.0, 9.0, 0.0], "effectLevel": 3}}
 
 
-levels, missions.LEVELS = missions.LEVELS, tempfile.mkdtemp()
+levels = os.path.join(os.path.dirname(gate.TABLES), "levels")
+missions.LEVELS = tempfile.mkdtemp()
 for name, things in {
         "Mission": {"a": rock("M11浮力平台_02_A", [1.0, 2.0, 3.0]), "b": rock("M11浮力平台_07_B", [4.0, 5.0, 6.0])},
         "Place": {"c": rock("M11浮力平台_02_A", [1.0, 2.0, 3.0]), "d": rock("another", [7.0, 8.0, 9.0]),
@@ -48,4 +49,7 @@ missions.LEVELS = levels
 missions.sinking.cache_clear()
 if os.path.exists(os.path.join(levels, "LvCtrl_RSR_BB3.json")):
     check("the two of the broken bridge", len(missions.sinking(tuple(gate.level_scripts(100303)))), 2)
+# Exercise the general planner too: it uses the script names to find launch pads.
+if missions.script(300301):
+    check("a mission planned from its level script", bool(missions.plan(300301)), True)
 simfight.done()

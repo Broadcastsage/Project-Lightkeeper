@@ -620,13 +620,13 @@ def plan(dungeon):
     if not things or not where:
         return []
     placed = {key: tuple(place(thing)) for key, thing in things.items() if place(thing) and any(place(thing))}
-    names = {key: things[key]["Edit"].get("editName") or key for key in placed}
-    about = {key: (names[key], names.get(things[key]["Edit"].get("parent")) or things.get(things[key]["Edit"].get("parent"), {}).get(
+    labels = {key: things[key]["Edit"].get("editName") or key for key in placed}
+    about = {key: (labels[key], labels.get(things[key]["Edit"].get("parent")) or things.get(things[key]["Edit"].get("parent"), {}).get(
         "Edit", {}).get("editName") or "", spot) for key, spot in placed.items()}
-    returns = {key: about[key] for key in placed if RETURN.search(names[key]) and not STORED.search(names[key])}
+    returns = {key: about[key] for key in placed if RETURN.search(labels[key]) and not STORED.search(labels[key])}
     returns = {key: spot for key, spot in returns.items() if things[key]["Type"] in POINTS} or returns
     known = combat.table("BasePrefab/MonsterPrefab")
-    fighters = {key: about[key] for key in placed if not ACTORS.search(names[key] + about[key][1]) and (
+    fighters = {key: about[key] for key in placed if not ACTORS.search(labels[key] + about[key][1]) and (
         things[key]["Type"] == "BatchSpawn" or things[key]["Type"] == "Monster" and things[key].get("PrefabID") in known
         and not EXTRAS.search(things[key]["PrefabID"]))}
     team = dungeon not in dungeons(KINDS)
@@ -636,20 +636,20 @@ def plan(dungeon):
         fighters = {key: one for key, one in fighters.items() if one[1] or key in bosses or min(math.dist(one[2], home) for home in homes) < LONE}
     if not fighters:
         return []
-    rides = not space.get("enableCallVehicle") and any(things[key]["Type"] == WAY and RIDDEN.search(names[key]) for key in placed)
+    rides = not space.get("enableCallVehicle") and any(things[key]["Type"] == WAY and RIDDEN.search(labels[key]) for key in placed)
     ground = Ground(placed.values(), rides, [(start, end) for start, end, _ in ways(tuple(names(dungeon))).values()] + [
         pair for key, (how, stops) in platforms(dungeon).items() if how == RIDE
         for pair in itertools.pairwise(map(shifted, stops, middles(things[key], stops)))])
-    start, yaw = origin(things, placed, names, data.get("bornPos", {}).get("2", where[0]))
+    start, yaw = origin(things, placed, labels, data.get("bornPos", {}).get("2", where[0]))
     back = route(start, returns, team)
     course = order(fighters, [start, *(placed[key] for key in back)], bosses if team else None)
-    if any(stage(names[key]) is not None for key in fighters):  # the return points belong to the parts as well
+    if any(stage(labels[key]) is not None for key in fighters):  # the return points belong to the parts as well
         beside = {key: min(course, key=lambda group: math.dist(placed[group[-1]], placed[key]))[0] for key in back}
         back.sort(key=beside.get)
         course = [(part, wave_, far, max(sum(beside[key] < part for key in back), min(sum(beside[key] <= part for key in back), behind)), group)
                   for part, wave_, far, behind, group in course]
     who = cast(dungeon, things, [key for *_, key in course if things[key]["Type"] == "BatchSpawn"],
-               [key for *_, key in course if things[key]["Type"] == "Monster"], names)
+               [key for *_, key in course if things[key]["Type"] == "Monster"], labels)
     fights = []
     for part, number_, _, behind, key in course:
         if key not in who:
@@ -664,14 +664,14 @@ def plan(dungeon):
 
     def crowd(fight):
         """The enemies of a fight, each around his point. Who comes from above stands below."""
-        return [enemy for key in fight["keys"] for enemy in stand(who[key], ground.floor(placed[key]) if AIR.search(names[key]) else placed[key],
+        return [enemy for key in fight["keys"] for enemy in stand(who[key], ground.floor(placed[key]) if AIR.search(labels[key]) else placed[key],
                                                                  turn(things, things[key]))]
 
     fights, helpers = last_boss(fights, who, placed)
     if bosses and not helpers:
         fights = ending(fights, who, placed, [placed[key] for key in placed if things[key]["Type"] == CHEST])
     # where there is ground for certain; some enemies are in the air
-    firm = [start, *(placed[key] for key in placed if key in returns or MARK.search(names[key])), *(
+    firm = [start, *(placed[key] for key in placed if key in returns or MARK.search(labels[key])), *(
         tuple(thing["Property"]["endPos"]) for thing in things.values() if thing["Type"] == PAD and thing["Property"].get("endPos"))]
     story = [{"go": GO, "at": start, "range": 30, "back": (start, yaw)}]
     at, passed, since = start, 0, 0.0
@@ -703,7 +703,7 @@ def plan(dungeon):
             if rides:
                 goal["ride"] = True
     first, between, last = films(dungeon)
-    marks = [placed[key] for key in placed if things[key]["Type"] == "SpaceRadar" and "IEC" in names[key]]
+    marks = [placed[key] for key in placed if things[key]["Type"] == "SpaceRadar" and "IEC" in labels[key]]
     return [{"movie": film} for film in first] + show(story, between, marks) + [{"movie": film} for film in last]
 
 

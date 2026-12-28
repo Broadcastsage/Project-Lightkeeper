@@ -19,6 +19,9 @@ down by hand, from recordings ([prologue.md](prologue.md), [unsheathed.md](unshe
 
 ## How the course is worked out
 
+The planner uses `names(dungeon)` to find level scripts for launch pads. Keep the dictionary of entity labels
+separate from that function. Shadowing it stopped all 84 generated courses in the tested levels before the route was built.
+
 `plan(dungeon)` returns a list of steps, as `prologue.Prologue` runs them (`movie`, `go`, `fight`).
 
 1. **The way.** It begins at the `BornPoint` of the level script, or at `bornPos` if there is none. The two missions that the player
