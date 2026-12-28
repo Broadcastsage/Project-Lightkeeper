@@ -116,6 +116,9 @@ save it with the character. Seen in the game on 2026-12-27: both pages are open.
 (`SocialContactsUI.GetOnlineCount`, `_SortUserByOnline`, `ComCardUISmall.UpdateOnlineState`). We sent 1, so everybody was offline,
 "Last login: 20815d ago", and could not be invited to a fireteam. The time is saved with the card when he comes and when he goes.
 
+`rankTitle` has to be empty when he wears no title of a ranking. With `{"titleID": 0, "rank": 0}` the profile looks for title 0, breaks off
+(`PlayerUI._SetAchievement`, TypeError) and stays at "Loading", without its buttons: nobody could be added as a friend from there.
+
 ## Friends
 
 `server/friends.py`, tested by `tools/test_friends.py` with several players over loopback; **not tried in the game yet**. Saved in the folder `social` next to the characters, a file for each save

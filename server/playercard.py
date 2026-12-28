@@ -187,13 +187,14 @@ class PlayerCard:
         """The name card: everything that we know. The client asks for some of it."""
         session, avatar, state = self.session, self.session.avatar, self.state()
         weapons = {item for item in avatar.get("acquired", []) if "bitSetIndex" in rewards.entry("ItemData", item)}
+        rank = rankings.props(session)["curRankTitle"]
         return {"id": session.avatar_id.decode(), "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "level": 1,
                 "teamLevel": avatar.get("teamLevel", 1), "seasonLevel": session.season.state()["level"], "onlineState": -1,
                 "usingRoleID": session.characters.role, "createRoleTime": int(avatar.get("createTime", 0)),
                 "roleNum": len(session.characters.equips), "weaponNum": len(weapons),
                 "exoticWeaponNum": sum(rewards.entry("ItemData", item).get("quality") == EXOTIC for item in weapons),
                 "plaqueID": state["emblem"], "impressionID": state["motif"], "themeSkinID": state["theme"], "title": state["worn"],
-                "rankTitle": rankings.props(session)["curRankTitle"],
+                "rankTitle": rank if rank["titleID"] else {},  # the profile of a player breaks off at a title that there is not
                 "titleReceiveCnt": {title: one["times"] for title, one in state["title"].items()},
                 "faceId": avatar.get("faceId", 0), "faceCreateData": avatar.get("faceCreateData", {}),
                 "signature": state["shown"].get("signature", ""), **SHOWN["privacySetting"], **state["shown"].get("privacySetting", {}),
