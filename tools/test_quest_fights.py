@@ -48,7 +48,8 @@ for (quest, idx), (script, race, stages) in fights.FIGHTS.items():
         continue
     seen += 1
     session = simfight.session()
-    session.create_in_space = lambda *args, **kwargs: f"enemy{len(session.guids):011d}".encode()
+    ids = []
+    session.create_in_space = lambda *args, **kwargs: f"enemy{len(ids.append(1) or ids):011d}".encode()
     session.remove_entity = lambda eid: session.monsters.pop(eid, None)
     timers, over = [], []
     session.quests.finish = lambda number, step: over.append(step)
@@ -63,6 +64,9 @@ for (quest, idx), (script, race, stages) in fights.FIGHTS.items():
             break
         for eid in list(work.targets):  # some want something destroyed, too: that is looked at below
             work.hit(eid)
+        for eid in list(getattr(work, "cores", ())):  # or somebody had a key (batteries.py)
+            work.used(eid)
+            work.used(work.machine)
         most = max(most, len(work.here))
         for eid in work.here:  # all that are there are dead
             session.monsters[eid] = 0.0
