@@ -67,6 +67,21 @@ death and return, and his page Relic Abilities with the names and texts of his m
 the enemies, as he hovers: their damage was only seen in earlier runs. Not tried in the game: artifacts 1690 to 1692, which make the
 phoenix stronger, and a second player.
 
+## Nothing of Tan-2's stances
+
+Twilight Shift (1815) turns Tan-2's abilities around: Sunset (1814) and Sunrise (1813) change places. His row in `ReliquaryData` is a copy of hers, so
+what is not said there is hers. In a fight none of that reaches him: `skillPairDict` is empty, the client's own code for the stances asks for relic 104,
+and the server's for `h104`. Tried in Jiangshi, with the character changed by the server in the middle of the game: Sunset and Twilight Shift as Tan-2, then
+Osiris; from his Super to her, and from her Super to him; a choice that was open when the Super began. Each time he had Burn, Seal and Phoenix
+Strike, and they did what they should.
+
+What he did have of hers was only to be seen, and is gone:
+
+- Burn had the icon of Twilight Shift (`104c1`), and pressing it gives both buttons other abilities, as his kit does. Now it is `308p2`.
+- Her six talents, which speak of Duskstar and Dawnstar. The game has none for him, so there are six rows of our own (113001 to 113006) that say so.
+- What comes after her talents (`halo_0` to `halo_6`). Without them the client leaves that part out, as for most characters.
+- Ascend, with a text about her stances. It has a row that says that it does nothing (113007), and the server takes no material for it.
+
 ## A body of the player's own
 
 `loader/src/own_body.c` draws another body in the place of Tan-2's while the player is h113. The body is a file of the player's own,

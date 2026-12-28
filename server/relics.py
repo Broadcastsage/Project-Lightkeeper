@@ -13,6 +13,7 @@ import collections
 import characters
 import combat
 import gate
+import osiris
 import rewards
 
 PAGES = 1001, 1009, 2009, 2011, 2014, 2042  # FunOpenData, for the Characters screen (CharacterUtil.FUNC_OPEN_DICT): Overview,
@@ -216,7 +217,7 @@ class Relics:
         """Ascend, for the condensate of this character. common: where that is not enough, the universal one takes its place."""
         session, kinds, level = self.session, combat.table("RoleFragmentData"), self.saved(role).get("primeLevel", 0) + 1
         left, cost = combat.table("RolePrimeLevelData").get(str(level), {}).get("fragment", 0), {}
-        if role not in self.levels or not mythic(role) or not left:
+        if role not in self.levels or not mythic(role) or not left or role == osiris.ROLE:  # it would do nothing for him
             return
         own = [int(item) for item, data in kinds.items() if data.get("roleId") == role]
         for item in own + [int(item) for item, data in kinds.items() if common and "roleId" not in data]:

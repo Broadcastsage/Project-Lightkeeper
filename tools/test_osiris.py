@@ -286,6 +286,30 @@ class OsirisTests(unittest.TestCase):
             self.assertFalse(set(abilities.of(role)) & {*fight.SKILLS, fight.PASSIVE, fight.MASTERY})
         self.assertTrue(math.isfinite(sum(self.f.much(what, fight.MEND if isinstance(what, str) else what) for what in fight.NUMBERS)))
 
+    def test_nothing_of_her_stances(self):
+        """Her talents, what comes after them, Ascend and the icon of Twilight Shift, which turns her abilities around, are not his"""
+        hers = {"talent_1": "1975", "talent_6": "1977", "halo_0": "3166", "halo_6": "3180", "passivePrimeSkill": ["2524"]}
+        his = osiris.add("ReliquaryData", {"104": {**hers, "skillPairDict": [{"originSkillID": 1814, "pairSkillID": 1813}]}})["113"]
+        self.assertFalse(his["skillPairDict"])
+        for name, skill in hers.items():
+            self.assertNotEqual(his[name], skill)
+        skills = {number: row for _, number, row in osiris.ROWS["SkillLite/SkillInfo"]}
+        with mock.patch.object(relics.combat, "table", lambda name: {"113": his} if name == "ReliquaryData" else {}):
+            shown = [int(skill) for place in relics.FIELDS for skill in relics.abilities(osiris.ROLE, place)]
+            self.assertFalse([skill for skill in shown if skill not in skills and skill != 120001])
+        for number in (*osiris.TALENTS, osiris.ASCEND):  # no text with a number of hers
+            self.assertEqual((skills[number]["ALL_TEXT_TOKEN"], skills[number]["tipDesc"]), ({}, osiris.TEXTS[number][0]))
+        self.assertNotIn("104c1", [icon for row in skills.values() for icon in row["IconList"]])
+
+    def test_ascend_takes_nothing(self):
+        spent = []
+        page = relics.Relics(SimpleNamespace(avatar={}, rewards=SimpleNamespace(spend=spent.append)))
+        page.levels = {osiris.ROLE: {}}
+        with mock.patch.object(relics.combat, "table", lambda name: {"RoleData": {osiris.ROLE: {"rarity": 0}}, "RolePrimeLevelData": {
+                "1": {"fragment": 40}}}.get(name, {})):
+            page.ascend(osiris.ROLE, True)
+        self.assertEqual((spent, page.saved(osiris.ROLE)), ([], {}))
+
     def test_portrait(self):
         def pictures():
             return osiris.add("RoleData", {osiris.LIKE: {"newRoleIcon": "his", "roleIcon": "his"}})

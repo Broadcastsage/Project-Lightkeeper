@@ -48,6 +48,10 @@ TEXTS = {
     904: ("Burn and Seal strengthen precise shots.", "Each Burn or Seal makes your precise shots 2% stronger for 10 seconds, up to 10 times."),
     912: ("Not known.", "What this trait was meant to do is not known. It does nothing here."),
 }
+TALENTS = range(113001, 113007)  # numbers that no skill of the game has
+ASCEND = 113007
+TEXTS.update({number: ("Not known.", "The game has no talents for Osiris. This one does nothing.") for number in TALENTS})
+TEXTS[ASCEND] = "The game has no Ascend for Osiris. It does nothing.", "The game has no Ascend for Osiris. It does nothing."
 
 
 def skill(number, name, image, **more):
@@ -67,12 +71,13 @@ def passive(number, name, icon, **more):
 # table -> (the row it is like, its own key, what is different). The names of the skills are ours, after those in their classes
 ROWS = {
     "SkillLite/SkillInfo": [(like, *ability(*conf)) for like, *conf in (
-        (799, 1841, "Burn", 51, 10, "104c1"), (799, 1842, "Burn: Phoenix", 52, 0, "103b1"), (799, 1845, "Burn: Reflection", 53, 0, "308a1_special"),
+        (799, 1841, "Burn", 51, 10, "308p2"), (799, 1842, "Burn: Phoenix", 52, 0, "103b1"), (799, 1845, "Burn: Reflection", 53, 0, "308a1_special"),
         (823, 1848, "Seal", 50, 9, "206n4"), (823, 1849, "Seal: Phoenix", 54, 0, "101a2"), (823, 1851, "Seal: Reflection", 55, 0, "102"))]
     + [(812, *skill(171, "Phoenix Strike", "105s1", FireType=3, buttonEnum=12, SkillType=3, maxEnergy=100, useEnergy=100)),
        (445, *passive(813, "Solar Projection", "104b1", maxEnergy=200)), (2828, *passive(824, "Reckoning", "104n5", maxEnergy=100)),
        (1976, *passive(902, "Forbidden Words", "104n6")), (1862, *passive(904, "Master's Wisdom", "104c3")),
-       (1974, *passive(912, "Unknown Trait", "104n6"))],
+       (1974, *passive(912, "Unknown Trait", "104n6")), (2524, *passive(ASCEND, "Ascend", "104n6"))]
+    + [(1975, *passive(number, "Unknown Talent", "104n6")) for number in TALENTS],
     "RoleData": [(LIKE, ROLE, {
         "roleId": ROLE, "reliquary": 113, "name": NAME, "sortName": NAME,
         "fightMontage": None,  # how Tan-2 comes in on the character screen: her beams and her camera, with a stage that is dark at times
@@ -81,7 +86,10 @@ ROWS = {
         "reliquaryID": 113, "weaponID": "relic113", "modelIDList": ["relic113"], "skillPairDict": [],
         "activeSkill_1": ["1841", "1842", "1845"], "activeSkill_2": ["1848", "1849", "1851"], "activeSkill_3": ["120001"],
         "superAbility": "171", "passiveSkill": ["813"], **{f"passive2_{step}": ["824"] for step in range(1, 6)},
-        "speciality_1": "902", "speciality_2": "904", "speciality_3": "912"})],
+        "speciality_1": "902", "speciality_2": "904", "speciality_3": "912",
+        # What Tan-2 has besides: it is all about her two stances, which he does not have
+        **{f"talent_{n}": str(number) for n, number in enumerate(TALENTS, 1)}, "passivePrimeSkill": [str(ASCEND)],
+        **{f"halo_{n}": None for n in range(7)}, "haloTargetID": None})],
     "RoleReliquaryCfgData": [(104, 113, {"id": 113})],
     # His card in Shadowshaper Duels (docs/duels.md), like that of Tan-2. What it does is OURS: a little less Power than like cards of others
     "DestinyCardData": [(10102, CARD, {
