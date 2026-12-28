@@ -4,7 +4,7 @@ use crate::game::Game;
 use crate::pick::pick;
 use crate::saves::Saves;
 use crate::settings::Settings;
-use crate::ui::{mark, Actions, Checks, Event, Part, Ui, HEIGHT, WIDTH};
+use crate::ui::{Actions, Checks, Event, Part, Ui, HEIGHT, WIDTH};
 use crate::win::{system_is_spanish, wide, Handle};
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -77,6 +77,7 @@ extern "system" {
     fn ShowWindow(window: Handle, how: i32) -> i32;
     fn DestroyWindow(window: Handle) -> i32;
     fn DestroyIcon(icon: Handle) -> i32;
+    fn LoadImageW(instance: Handle, name: *const u16, kind: u32, w: i32, h: i32, flags: u32) -> Handle;
     fn DefWindowProcW(window: Handle, message: u32, w: usize, l: isize) -> isize;
     fn PeekMessageW(message: *mut Message, window: Handle, first: u32, last: u32, remove: u32) -> i32;
     fn MsgWaitForMultipleObjects(count: u32, handles: *const Handle, all: i32, wait: u32, kinds: u32) -> u32;
@@ -236,9 +237,10 @@ pub fn show(
             return Err(format!("The window could not be opened: {}", io::Error::last_os_error()));
         }
         DwmSetWindowAttribute(window, 33, &2, 4); // round corners, where Windows has them
-        let icon = icon();
-        SendMessageW(window, 0x80, 0, icon as isize); // WM_SETICON: small and big
-        SendMessageW(window, 0x80, 1, icon as isize);
+        let icons = [false, true].map(|large| icon(instance, large));
+        for (large, icon) in icons.into_iter().enumerate() {
+            SendMessageW(window, 0x80, large, icon as isize); // WM_SETICON
+        }
 
         let mut ui = Ui::new(settings.clone(), saves, game, checks, monitor(), system_is_spanish(), in_use);
         let info = PictureInfo { size: 40, w, h: -h, planes: 1, bits: 32, rest: [0; 6] };
@@ -317,15 +319,16 @@ pub fn show(
         };
         *settings = ui.settings.clone();
         DestroyWindow(window);
-        DestroyIcon(icon);
+        for icon in icons {
+            DestroyIcon(icon);
+        }
         Ok(play)
     }
 }
 
-/// The mark on a dark tile, for the task bar
-fn icon() -> Handle {
-    let mut c = Canvas::new(64, 64, 1.0);
-    c.pixels().fill(0xFF0C_172C);
-    mark(&mut c, (32.0, 32.0), 29.0, 0xFFF0_F3F8);
-    c.icon()
+/// The icon of the program (build.rs) in the size that Windows wants, for the title or for the task bar
+fn icon(instance: Handle, large: bool) -> Handle {
+    let size = if large { 11 } else { 49 }; // SM_CXICON, SM_CXSMICON
+                                            // SAFETY: the name is the number of the resource. Without one the window has the icon of Windows.
+    unsafe { LoadImageW(instance, 1 as *const u16, 1, GetSystemMetrics(size), GetSystemMetrics(size), 0) }
 }

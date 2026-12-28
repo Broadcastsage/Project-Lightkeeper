@@ -121,6 +121,18 @@ too old to draw his body.
 Checked on 2026-12-27: a real zip was added by the same code as in the window (`cargo test real_zip -- --ignored`, with
 `LIGHTKEEPER_MOD` and `LIGHTKEEPER_RUNTIME`), and the game, started by the launcher, showed him with it.
 
+## The logo
+
+The tree in the ring is `launcher/assets/mark.png`, white with a transparent ground: the opening and the title bar draw it. The icon of the
+program, `icon.ico`, is made from it with ten sizes. For another logo, white on a dark ground (needs Pillow):
+
+```powershell
+python -I tools\app_icon.py PICTURE.png
+```
+
+`launcher/build.rs` writes the icon as a `.res` file, which the linker takes, so no resource compiler is needed. The window, the task bar and the
+Explorer show the same icon.
+
 ## Build
 
 With Rust (`rustup`, the stable MSVC toolchain):

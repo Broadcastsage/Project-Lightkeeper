@@ -13,6 +13,8 @@ use std::path::PathBuf;
 
 pub const WIDTH: f32 = 1120.0;
 pub const HEIGHT: f32 = 680.0;
+const MARK_LARGE: f32 = 232.0;
+const MARK_SMALL: f32 = 26.0;
 
 const TEXT: Colour = 0xFFF0_F3F8;
 const MUTED: Colour = 0xFFA3_B0C6;
@@ -161,6 +163,8 @@ pub struct Ui<'a> {
     scroll: f32,
     backdrop: Backdrop,
     wordmark: Option<Image>,
+    /// The tree in the ring, large for the opening and small for the title bar
+    marks: Option<[Image; 2]>,
     time: f32,
     skip_opening: bool,
     // The events of this picture
@@ -214,6 +218,7 @@ impl<'a> Ui<'a> {
             scroll: 0.0,
             backdrop: Backdrop::default(),
             wordmark: None,
+            marks: None,
             time: 0.0,
             skip_opening: false,
             mouse: None,
@@ -456,6 +461,8 @@ impl<'a> Ui<'a> {
         }
         if self.wordmark.is_none() {
             self.wordmark = Some(Image::png(include_bytes!("../assets/wordmark.png"), 820.0, 110.0, c.scale));
+            self.marks =
+                Some([MARK_LARGE, MARK_SMALL].map(|size| Image::png(include_bytes!("../assets/mark.png"), size, size, c.scale)));
         }
         if self.task.as_ref().is_some_and(Task::is_finished) {
             let result = self.task.take().unwrap().result();
@@ -502,7 +509,11 @@ impl<'a> Ui<'a> {
             self.dialog(c);
         }
         if opening_now {
-            opening(c, time, |c, size| mark(c, (WIDTH / 2.0, HEIGHT / 2.0), size, TEXT));
+            if let Some([mark, _]) = &self.marks {
+                opening(c, time, |c, size| {
+                    c.image_in(mark, rect(WIDTH / 2.0 - size, HEIGHT / 2.0 - size, size * 2.0, size * 2.0))
+                });
+            }
             self.skip_opening = self.down || self.enter;
         }
         if self.up {
@@ -640,7 +651,9 @@ impl<'a> Ui<'a> {
     }
 
     fn title_bar(&mut self, c: &mut Canvas, actions: &mut Actions) {
-        mark(c, (28.0, 22.0), 11.0, TEXT);
+        if let Some([_, mark]) = &self.marks {
+            c.image(mark, 28.0 - MARK_SMALL / 2.0, 22.0 - MARK_SMALL / 2.0);
+        }
         c.text(Font::Strong, 17.0, 46.0, 10.0, TEXT, "Lightkeeper");
         c.text(Font::Body, 14.0, 146.0, 12.5, MUTED, concat!("v", env!("CARGO_PKG_VERSION")));
         for (id, x) in [("close", WIDTH - 44.0), ("minimise", WIDTH - 88.0)] {
@@ -1546,32 +1559,6 @@ fn status(c: &mut Canvas, at: (f32, f32), fine: bool) {
     } else {
         c.arc(at, 3.8, 0.0, 360.0, 1.8, WHITE);
     }
-}
-
-/// The mark of the program: a light in the circles of the banner
-pub fn mark(c: &mut Canvas, (x, y): (f32, f32), size: f32, ink: Colour) {
-    if size < 1.0 {
-        return;
-    }
-    let line = (size * 0.055).max(1.0);
-    c.arc((x, y), size * 0.72, -62.0, 124.0, line, ink);
-    c.arc((x, y), size * 0.72, 118.0, 124.0, line, ink);
-    let star = |long: f32, wide: f32, turn: usize| -> Vec<(f32, f32)> {
-        (0..8)
-            .map(|n| {
-                let r = if n % 2 == 1 {
-                    wide
-                } else if n % 4 == turn {
-                    long
-                } else {
-                    long * 0.55
-                };
-                let a = n as f32 * std::f32::consts::FRAC_PI_4;
-                (x + size * r * a.sin(), y - size * r * a.cos())
-            })
-            .collect()
-    };
-    c.polygon(&star(1.0, 0.13, 0), ink);
 }
 
 fn draw_icon(c: &mut Canvas, icon: Icon, (x, y): (f32, f32), ink: Colour) {
