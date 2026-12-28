@@ -101,6 +101,14 @@ What each one does is ours (`RIDE`, `SWING`, `STAY`):
 - A floor that rises or sinks somewhere in between is where the others around it are.
 - 5 m/s, or faster if the way would take more than 25 s.
 
+### Rocks that sink
+
+The Red Sea has another kind, `FloatingPlatformEntity` ("M11浮力平台"): four in mission M11, and the first two of them also in the open world,
+at the broken bridge of area 100303 (`LvCtrl_RSR_BB3`). Nobody created them, so there was a gap. The client does all of the work: it feels
+the player on the rock, tilts it, sinks it after `fallTime` (3 s) and brings it back. The server only has to put it there
+(`missions.sinking`, `Prologue.furnish`). The level script leaves out the model; the model table (`BaseModel`) has two with the same names,
+A is `s5176` and B is `s5177`.
+
 ## What the client needs
 
 - **`Dungeon_dgNo`**, the number of the dungeon. Without it the client does not know that it is in a mission, and shows the

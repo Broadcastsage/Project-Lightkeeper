@@ -107,6 +107,10 @@ def stand(kinds, spot, yaw):
 
 
 # ---- what the client knows of a mission ----
+# The level script does not say which model they have. The two models have the same names (BaseModel: "m11浮力平台A" and "B")
+SINKING, SINKS, ROCKS = "FloatingPlatformEntity", re.compile(r"^M11浮力平台_\d+_([AB])$"), {"A": "s5176", "B": "s5177"}
+
+
 def place(thing):
     return thing.get("Property", {}).get("position") or thing["Edit"].get("localPosition")
 
@@ -127,8 +131,13 @@ def names(dungeon):
 @functools.lru_cache(None)
 def script(dungeon):
     """All that stands in a mission, from its level scripts: {key: entity}. script: which one it is from."""
+    return read(names(dungeon))
+
+
+def read(scripts):
+    """The same for these level scripts."""
     found = {}
-    for name in names(dungeon):
+    for name in scripts:
         try:
             with open(os.path.join(LEVELS, name + ".json"), encoding="utf-8") as f:
                 found.update({key: {**thing, "script": name} for key, thing in json.load(f)["Entities"].items()})
@@ -268,6 +277,19 @@ def platforms(dungeon):
                 stops.insert(1, begin)
                 stops.sort(key=lambda stop, start=stops[0]: math.dist(stop, start))
                 break
+    return found
+
+
+@functools.lru_cache(None)
+def sinking(scripts):
+    """The rocks in the Red Sea that sink under the player: {key: entity}, with their models. The mission there and the place itself both have
+    them, so each spot counts once."""
+    found, spots = {}, set()
+    for key, thing in read(scripts).items():
+        name = SINKS.search(thing["Edit"].get("editName") or "")
+        if thing["Type"] == SINKING and name and place(thing) and tuple(place(thing)) not in spots:
+            spots.add(tuple(place(thing)))
+            found[key] = {**thing, "Property": {**thing["Property"], "charid": ROCKS[name[1]]}}
     return found
 
 

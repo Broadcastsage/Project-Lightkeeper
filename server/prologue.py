@@ -66,6 +66,9 @@ SHUTTER_DOWN, SHUTTER_UP = 16, 32  # the same of a Door: UNINTERACTABLE, UNINTER
 PAD_KNOWS = ("charid", "launcherUseTime", "calibrationRBRadius", "startPosUseOffset", "startPosOffset", "startPos", "endPos", "arch", "initSpeed",
              "accSpeed", "archRot", "applyRot", "turnDist", "targetYaw", "adsorbSpeed", "adsorbAccSpeed", "startAudioID", "inertiaDuration",
              "startScreenEffect", "midScreenEffect", "endScreenEffect", "lockCamera", "cameraLockPos", "disableCCT", "enablePreloadPivots")
+# And about a rock that sinks (missions.sinking)
+ROCK_KNOWS = ("charid", "tiltAngle", "tiltSpeed", "tiltTime", "fallSpeed", "fallTime", "recoverTime", "maxDropDistance", "onlyCreateTrigger",
+              "rigidBodyType", "rigidBodyArgs", "rigidBodyOffset", "shakeCharID", "shakeScale", "stepOnCameraEventDelay", "materialIDPermanent")
 # What the client explains on the screen (GuideInfo). The first one stops the game while it is read, and leads to a hint
 JUMP_UP = 204
 LOOK, MOVE, JUMP, FIRE, RELOAD, MELEE, ABILITY = 152, 153, 154, 155, 162, 163, 164  # hints: which key to press
@@ -913,6 +916,10 @@ class Prologue:
         self.gates, place = {}, self.mission or self.strikes.game in (self.leviathan, self.trove) and self.dungeon
         things = missions.script(place) if place and place not in MISSIONS else {}
         self.platforms.furnish(things, place if things else 0)
+        rocks = missions.sinking((*(missions.names(place) if things else ()), *gate.level_scripts(self.spaceno)))
+        for key, rock in rocks.items():  # the client notices by itself that the player stands on one, and sinks it
+            self.create_in_space(missions.SINKING, {**missions.ids(rocks, key), **{
+                name: rock["Property"][name] for name in ROCK_KNOWS if name in rock["Property"]}}, missions.place(rock))
         for key, (at, to, yaw) in missions.ways(place).items() if things else ():
             if things[key]["Type"] == missions.GATE:
                 gate_ = self.create_in_space(missions.GATE, {
