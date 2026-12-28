@@ -23,6 +23,7 @@ AGAIN = 2.0  # seconds after which the client is told again
 SMALLEST = 3.0  # metres: some have no size in the level script
 NEAR = 14.0  # metres: a lift comes to the end where the player waits
 STAND, MOVE = 0, 1  # UConst.MovingPlatformState
+SHOW = 256  # Status_state (UConst.SceneEntityStatus): without it the client hides a DynamicPlatformEntity, and one falls through it
 # What the client wants to know about them, from the level script
 KNOWS = ("charid", "scaleVec3", "shapeType", "shapeArgs", "shapeOffset", "shapeLayer", "shapeList", "editModelRBOffset", "isDoor", "moveAudio",
          "startAudio", "stopAudio", "reverseMoveAudio", "reverseStartAudio", "reverseStopAudio", "openEditDynamicShadow")
@@ -70,6 +71,7 @@ class Platforms:
             own, yaw, middles = thing["Property"], math.radians(missions.turn(things, thing)), missions.middles(thing, stops)
             eid = self.session.create_in_space(thing["Type"], {
                 **missions.ids(things, key), "platformIdx": index, "state": STAND,
+                **({"Status_state": SHOW} if thing["Type"] == "DynamicPlatformEntity" else {}),
                 **{name: own[name] for name in KNOWS if own.get(name) not in (None, "", [])}}, stops[0])
             size = [max(side, SMALLEST) for side in own.get("mapExportSize") or (0.0, 0.0, 0.0)]
             # directionNavEnd is 0 as well when nobody has set it. If its middle is somewhere else at the end, it does turn
