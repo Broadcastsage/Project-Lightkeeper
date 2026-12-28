@@ -28,6 +28,7 @@ wrong = {kind: (who[kind], number) for kind, number in {**dict.fromkeys(who, 0),
 print("not as in the game's list:", wrong)
 check("everybody of the game's list, and nobody else", len(wrong), 0)
 places = [(kind, place) for step in fights for kind, place, *_ in everybody(step)]
+check("somebody in each fight", all(step["enemies"] for step in fights), True)
 check("nobody twice in one place", len(places), len(set(places)))
 
 

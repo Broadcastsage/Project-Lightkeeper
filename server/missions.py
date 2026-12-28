@@ -494,14 +494,17 @@ def fits(kind, name):
 
 
 def spread(kinds, groups):
-    """Who stands in each group: {group: [prefabs]}. groups: {group: its name}, in the order in which they come."""
+    """Who stands in each group: {group: [prefabs]}. groups: {group: its name}, in the order in which they come. When the groups that are for
+    a kind are full, the rest of it stands in those whose names say nothing."""
     found = {group: [] for group in groups}
     for kind, number_ in sorted(kinds.items()):
-        fit = [group for group, name in groups.items() if fits(kind, name)] or [group for group, name in groups.items() if fits(kind, name) is None]
+        said = {group: fits(kind, name) for group, name in groups.items()}
+        fit = [[group for group in groups if said[group] is answer] for answer in (True, None)]
         for at in range(number_):
-            into = min(fit or groups, key=lambda group: len(found[group]))
-            if len(found[into]) < MOST:
-                found[into].append(kind)
+            into = next((room for some in (fit if any(fit) else [list(groups)]) if (
+                room := [group for group in some if len(found[group]) < MOST])), None)
+            if into:
+                found[min(into, key=lambda group: len(found[group]))].append(kind)
     return found
 
 

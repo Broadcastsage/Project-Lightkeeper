@@ -28,7 +28,7 @@ listed = missions.listed(DUNGEON)
 wrong = {kind: (who[kind], listed.get(kind, 0)) for kind in {**who, **listed} if who[kind] != listed.get(kind, 0)}
 print("not as in the game's list:", wrong)
 check("nobody who is not in the game's list", all(got < want for got, want in wrong.values()), True)
-check("only the stray Wizard and five Thralls are missing", sum(want - got for got, want in wrong.values()), 6)
+check("only the stray Wizard is missing", sum(want - got for got, want in wrong.values()), 1)
 points = {tuple(missions.place(thing)) for thing in things.values() if thing["Type"].endswith("RebornPoint")}
 ways = [step for step in plan if "go" in step]
 check("every way but one leads to a respawn point of the level", sum(tuple(step["at"]) not in points for step in ways[1:]), 1)

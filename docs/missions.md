@@ -29,7 +29,7 @@ down by hand, from recordings ([prologue.md](prologue.md), [unsheathed.md](unshe
    second wave, fists. In some missions words do it: "approach", "encounter", "void", "crossing" (`STAGES`). If enough of them do,
    that is the order; otherwise the groups come along the way (`order()`).
 3. **Who stands where.** The names also say who a group is: sniper, captain, Dreg, exploding. The enemies of
-   `DungeonMonstersData` are spread over the groups that fit. A group that is in a recording of the live game has those that were seen there
+   `DungeonMonstersData` are spread over the groups that fit; when those are full, over those whose names say nothing. A group that is in a recording of the live game has those that were seen there
    (`server/seen.py`), and they are not given to another one. Bosses that have no place of their own wait in the last groups, one in
    each (`cast()`).
 4. **Fights.** Groups of the same part and wave that stand close together are one fight, with at most 9 enemies and one boss. A

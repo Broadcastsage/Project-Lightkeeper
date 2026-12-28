@@ -24,7 +24,7 @@ def everybody(step):
 plan = missions.plan(DUNGEON)
 who, wanted = collections.Counter(enemy[0] for step in plan for enemy in everybody(step)), collections.Counter(missions.listed(DUNGEON))
 check("nobody who is not on the game's list", not who - wanted, True)
-check("only some Hobgoblins are missing, as in the general plan", sum((wanted - who).values()) == 5 and all("Hobgoblin" in kind for kind in wanted - who), True)
+check("nobody of the game's list is missing", not wanted - who, True)
 last = plan[-1]
 check("the Minotaur is alone at first, and the last", len(last["enemies"]) == 1 and "GP_Torch" in last["enemies"][0][0], True)
 check("he has help", len(last["help"]) > 2 and all(group for _, group in last["help"]), True)

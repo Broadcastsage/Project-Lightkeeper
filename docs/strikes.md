@@ -236,7 +236,7 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
 - **The operation of the compactor** (`210501`) has its way from `server/compactor.py`. The general plan began with a Wizard 95 m above the first room
   and went to the respawn point of part 2 before part 1. The level script marks the real way with numbered respawn points
   (`SpecialProcessRebornPoint`), and the names of the groups say where they belong. Ours: which group waits at which point (`P1特殊阶段复活点3` has no floor below it, so another place is used), and that the three waves of
-  the last fight come at 75, 50 and 25 percent of the Ogre. Left out: that one Wizard, and five Thralls of the list that no group names. Not done: the
+  the last fight come at 75, 50 and 25 percent of the Ogre. Left out: that one Wizard. Not done: the
   cores (`RaidHopeCrystal`), the traps, the doors and the moving wall of fire.
 - **The operation of the key** (`210601`) has its way and the fight with Motraks-2 from `server/monitor.py`. From the client: the respawn points of the
   way, who is there, and three rooms around the eye with three small eyes at the walls of each (`SpiderEye`; the general plan had put eight of the
@@ -253,8 +253,7 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
 - **The operation of the torches** (`210801`, "Incomplete Domain", with Halimedron) has its way from `server/torches.py`: three places with a candelabrum each, then the lower and the upper arena.
   From the client: who is there, the names of the groups ("0-1" to "0-7" first, then "1-1" and so on) and the respawn points. Ours: the order of
   the places, three waves in each, that he is put at the beginning of each, and that the Minotaur is only in the upper arena (in the game he goes
-  from one to the other). Not done: the sparks that one gathers and brings to the candelabra, the nets, the way between the arenas. Five
-  Hobgoblins of the game's list are missing: the general plan does not find them either.
+  from one to the other). Not done: the sparks that one gathers and brings to the candelabra, the nets, the way between the arenas.
 - To read a line nobody has recorded: set `Dialog_dialogData` to its *name* (`DialogData[key].id`, not the key) and the client shows it.
 - The strike 300902 is left out: its map was never published (`SpaceData.notPublished`), and the client has no page for it.
 - About 50 of these activities have no page in the client (`ActivityShowInfoData`). No menu leads to them. If the server starts one all the

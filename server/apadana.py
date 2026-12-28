@@ -6,6 +6,7 @@
   another place, the keepers, three tentacles and two groups with shotguns, and an effect that locks the boss; in part 3 the boss himself.
 Ours: that the keepers protect the captain two at a time, when the helpers of the shadow come, and who is in the groups without a list of their
 own: they get those that the strike's list has left."""
+import collections
 import math
 import re
 
@@ -20,8 +21,24 @@ SHIELD, SHIELDS = "Common_Cabal_Phalanx_SlugRifle_Elite", "Common_Cabal_Phalanx_
 BEASTS, SNIPER = "Common_Cabal_WarBeast_Default_Normal", "Common_Cabal_Psion_SniperRifle_Normal"
 CROWDS = {"草怪1": [RIFLE] * 5, "草怪2": [RIFLE] * 5, "战兽1": [BEASTS] * 3, "战兽2": [BEASTS] * 3, "狙击1": [SNIPER], "狙击2": [SNIPER],
           "狙击3": [SNIPER], "狙击4": [SNIPER], "霰弹1": [SHIELD, SHIELDS, SHIELD], "霰弹2": [SHIELD, SHIELDS, SHIELDS]}
+DUNGEON = 300701
 HELP = (0.8, ("草怪1", "草怪2")), (0.55, ("狙击1", "狙击2", "狙击3", "狙击4")), (0.3, ("战兽1", "战兽2"))  # of the shadow
 NEAR = 26.0  # metres, as in missions.plan
+
+
+def thinned(steps, later):
+    """The steps without those whom the general plan has put here, too, although they belong to the last fights (later). Who stands where one of
+    them will stand goes first, then they leave the largest groups."""
+    room = collections.Counter(missions.listed(DUNGEON)) - collections.Counter(enemy[0] for enemy in later)
+    taken = {(kind, spot) for kind, spot, *_ in later}
+    steps = [{**step, "enemies": list(step["enemies"])} if "enemies" in step else step for step in steps]
+    fights = [step["enemies"] for step in steps if "enemies" in step]
+    for kind, number in collections.Counter(enemy[0] for group in fights for enemy in group).items():
+        for _ in range(number - room[kind]):
+            group, at = max(((group, at) for group in fights for at, enemy in enumerate(group) if enemy[0] == kind),
+                            key=lambda one: ((kind, one[0][one[1]][1]) in taken, len(one[0]), one[1]))
+            group.pop(at)
+    return steps
 
 
 def story(plan, things):
@@ -68,4 +85,9 @@ def story(plan, things):
         way += [{"go": missions.GO, "at": keepers[0][1], "range": NEAR, "land": (keepers[0][1], 0.0)}, fight(keepers)]
     end = [go(THIRD), fight([one(f"触手{number}") for number in (1, 2, 3)], help=[(0.7, crowd("霰弹1")), (0.3, crowd("霰弹2"))],
                             stands=[one(BOSS)]), fight([one(BOSS)])]
-    return plan[:index(STAGE) + 1] + captain + plan[index(CAPTAINS):first(SHADOW)] + shadow + way + end
+    before, between = plan[:index(STAGE) + 1], plan[index(CAPTAINS):first(SHADOW)]
+    later = [enemy for step in (*captain, *shadow, *way, *end) for enemy in (*step.get("enemies", ()), *(
+        enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group))]
+    kept = thinned(before + between, later)
+    course = kept[:len(before)] + captain + kept[len(before):] + shadow + way + end
+    return [step for step in course if step.get("enemies", True)]
