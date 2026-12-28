@@ -495,16 +495,34 @@ def fits(kind, name):
 
 def spread(kinds, groups):
     """Who stands in each group: {group: [prefabs]}. groups: {group: its name}, in the order in which they come. When the groups that are for
-    a kind are full, the rest of it stands in those whose names say nothing."""
-    found = {group: [] for group in groups}
-    for kind, number_ in sorted(kinds.items()):
+    a kind are full, the rest of it stands in those whose names say nothing, and somebody who can stand elsewhere makes room."""
+    found, fit = {group: [] for group in groups}, {}
+    for kind in kinds:
         said = {group: fits(kind, name) for group, name in groups.items()}
-        fit = [[group for group in groups if said[group] is answer] for answer in (True, None)]
-        for at in range(number_):
-            into = next((room for some in (fit if any(fit) else [list(groups)]) if (
-                room := [group for group in some if len(found[group]) < MOST])), None)
-            if into:
-                found[min(into, key=lambda group: len(found[group]))].append(kind)
+        fit[kind] = [[group for group in groups if said[group] is answer] for answer in (True, None)]
+        if not any(fit[kind]):
+            fit[kind] = [list(groups)]
+
+    def put(kind, tried):
+        """Says whether there is a place for one more. tried: the groups that are full, and where nobody can make room."""
+        for some in fit[kind]:
+            room = [group for group in some if len(found[group]) < MOST]
+            if room:
+                found[min(room, key=lambda group: len(found[group]))].append(kind)
+                return True
+        for group in itertools.chain(*fit[kind]):
+            if group not in tried:
+                tried.add(group)
+                for other in sorted(set(found[group]) - {kind}):
+                    if put(other, tried):
+                        found[group][found[group].index(other)] = kind
+                        return True
+        return False
+
+    for kind, number_ in sorted(kinds.items()):
+        for _ in range(number_):
+            if not put(kind, set()):
+                break
     return found
 
 
