@@ -55,7 +55,7 @@ def wait(what, limit, there, *running):
 def take(first, args):
     """One time: `first` is the number of its first step."""
     os.makedirs(WORK, exist_ok=True)
-    save, log = os.path.join(WORK, 'save.json'), os.path.join(WORK, 'server.log')
+    save, log = os.path.join(WORK, 'save.json'), os.path.join(RUNTIME, 'prepare.log')  # beside it are the emulator's keys, as for a player
     with open(save, 'w', encoding='utf-8') as f:  # a character who is made and is past the first mission
         json.dump({'avatars': {'1000000001': {'roleid': '1000000001', 'name': 'Lightkeeper', 'login_step': 30}}}, f)
     if os.path.exists(log): os.remove(log)

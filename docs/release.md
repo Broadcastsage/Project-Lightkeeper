@@ -40,7 +40,7 @@ $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
 .\lightkeeper.exe
 ```
 
-Then do all that the player does, and look at `runtime\prepare\gamedata3.txt` (what is missing), `runtime\server.log` (`Traceback`) and
+Then do all that the player does, and look at `runtime\prepare\gamedata3.txt` (what is missing), `runtime\prepare.log` and `runtime\server.log` (`Traceback`) and
 `runtime\drloader.log` (`game report`).
 
 ## What the first release had wrong (2026-12-28)

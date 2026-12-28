@@ -334,9 +334,9 @@ impl<'a> Ui<'a> {
         if let Err(e) = result {
             let text = self.tr(
                 "The data of the game could not be prepared. Nothing of yours was changed, and you can try again. Details, also in \
-                 runtime\\prepare:",
+                 runtime\\prepare.log:",
                 "No se han podido preparar los datos del juego. No se ha cambiado nada tuyo y puedes volver a intentarlo. Detalles, \
-                 también en runtime\\prepare:",
+                 también en runtime\\prepare.log:",
             );
             self.dialog = Some(Dialog::Note(format!("{text} {e}")));
         }
