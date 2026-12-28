@@ -102,9 +102,47 @@ Every character gets each letter once; an `id` that is new is a new letter. `ite
   weapons, artifacts and mods (empty in all four letters of the recording, so we do not know what they hold). `mailTemplateID` is the row of `MailTemplateData`
   whose texts `title` and `content` name (`TID_CA.MailTemplateData.2006.title`); 0 for a letter with texts of its own, as ours are.
 
+## The lock on friends and chat
+
+Both pages are locked ("Friends feature inaccessible", "Chat feature inaccessible") while `ChildProtect_openFriend` and `ChildProtect_openChat` are not set
+(`ChildProtectComponent`). Unless the account is that of a child (`MINOR_STATUS` of the SDK: 101 or 105; for the chat also 103 or 104), the client asks by
+itself for both to be opened when it comes in: `ChildProtect.ActiviteFunction(function, on)`, 1 the chat, 2 the friends. It does that once for each, as long
+as `ChildProtect_initOpenChat` and `ChildProtect_initOpenFriend` are not set. The button "Enable" sends the same call. We do what it asks for and
+save it with the character. Seen in the game on 2026-12-27: both pages are open.
+
+## Who is online
+
+`onlineState` of the name card is -1 for somebody who is there. Any other number is the time (Unix) when he was last here
+(`SocialContactsUI.GetOnlineCount`, `_SortUserByOnline`, `ComCardUISmall.UpdateOnlineState`). We sent 1, so everybody was offline,
+"Last login: 20815d ago", and could not be invited to a fireteam. The time is saved with the card when he comes and when he goes.
+
+`rankTitle` has to be empty when he wears no title of a ranking. With `{"titleID": 0, "rank": 0}` the profile looks for title 0, breaks off
+(`PlayerUI._SetAchievement`, TypeError) and stays at "Loading", without its buttons: nobody could be added as a friend from there.
+
 ## Friends
 
-`server/friends.py`, tested by `tools/test_friends.py` with several players over loopback; **not tried in the game yet**. Saved in the folder `social` next to the characters, a file for each save
+Two clients in Haven (2026-12-27, cf218cd):
+
+- Removing a friend cleared both lists. Blocking and then unblocking the same player cleared the blocked list and let a new friend request through.
+- Homepage Visibility set to Private (`usingRolePrivacy` 4) stopped a friend from opening the page through View. Changing it back to Visible to Everyone
+  (0) restored access. This checks the client UI only.
+- After one player quit, the other still saw Online briefly. Reopening Friends showed 0/1 and a last login one minute ago.
+- Both successful visits to the other player's homepage displayed the page, but the viewer reported two errors in the run.
+  Both ended in `GhostPlayerMainUI._ShowRoleActorAnim_Weapon` → `LocalActorWeapon.AttachWeapon` (TypeError, NoneType is not iterable).
+  The page takes the weapon from `mainDisplayWeapon`, or else from `h308_kinetic` (`h308`: `mainDisplayRole`), and we sent neither. Now the name card
+  has them, and the outfit, helmet, Ghost and vehicle of that character (`PlayerCard.main`): he holds his rifle, and there are no errors.
+- Retested on ec048fb with Bravo viewing Fena. Overview showed the rifle. Showcase displayed 22/22 characters and 19/144 weapons
+  with empty display slots. Cosmetics showed 0/323 on both the owner's and visitor's screens. Emotes showed 0/74 and populated
+  the grid when Display Unacquired was checked. No client reports or server tracebacks.
+- The Showcase, filled (2026-12-27). The owner's client sends four characters and three weapons, `''` for an empty place:
+  `PersonalInterface.SetRoleDisplay(['h312', 'h303', '', ''])` and `SetWeaponDisplay([uid, uid, ''])`. The visitor's client asks the name card for
+  `roleDisplay`, a list of `{roleID, score, proficiency}`, and `weaponDisplay1` to `weaponDisplay3`, whole weapon records
+  (`GhostAvatarArchiveUI.NameCardDataLoaded`). `score` is the Power: the client works it out only for its own things, so without it all of them show 0.
+  Seen in the game: the visitor sees both characters and both weapons with the same Power as the owner (6810 and 380). A tap on a character opens its
+  page, with its two weapons, its outfit and its Power.
+  Not there yet: on that page the level, abilities, artifacts and talents (`h312_level`, `_skills`, `_artifact`, `_talents`...), and the stickers.
+
+`server/friends.py`, tested by `tools/test_friends.py` with several players over loopback. Saved in the folder `social` next to the characters, a file for each save
 (`runtime/social/gate_db.json`). The launcher does not know it: it stays when a save is renamed, copied or deleted there.
 
 What the questions and answers hold is from the scripts of the client (`SocialAndFriendClient`, `FriendComponent`, of an older version than Season 7).
@@ -156,7 +194,9 @@ Pushes: 132 a message (`message`; the sender gets his own as well, his client wa
 `channelSummary`, `changeMembers`). Times are in milliseconds.
 
 - The client goes by the first letter of a channel's id: `P` a whisper, `U` a group, `W` a world channel. In a summary, `type` 3 is a group.
-- Error 40032 makes it forget a whisper and ask for a new one: it is the answer about any channel that the player is not in.
+- Error 40032 is the answer about any channel that the player is not in. The client does not forget a whisper because of it (seen in the game):
+  it keeps the id with its own copy of the messages, and sends to it again and again. So a whisper that the server does not know, for example with
+  a new save, is made again when one of the two uses it. The id names them both.
 - `channelChangeType`: 0 left, 1 a new name, 2 sent away, 3 new `extra`, 4 joined, 5 members, 6 created, 7 and 10 voice, 8 voice state, 9 deleted,
   11 a new owner, 12 a manager. In a summary, `type` 0 is a whisper, 2 a channel of the server, 3 a group, 7 voice, 8 for a while (from recordings).
 - Whoever knows the id of a group can come in, unless its owner has blocked him or sent him away (then only the owner can ask him in): the client sends it in invitations. He sees what is said from then on. What a blocked player writes in a whisper, only he sees.
@@ -176,7 +216,7 @@ them, the running client does: they are entries (name, number) of a dict, next t
 number of its `CmdOn…` + 1: `CmdOnRecvMessage` is 131, the message comes as 132.
 
 With Season 7 (2026-12-26), one client: the client asked for its friends, groups, the unread, the world and Haven, took all answers without an
-error, and stood in Haven. Not tried in the game yet: invitations and messages between two players.
+error, and stood in Haven. Friend invitations and private messages were subsequently tested in two windows on 2026-12-27.
 
 ## Rankings
 

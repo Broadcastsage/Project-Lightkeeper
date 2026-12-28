@@ -14,6 +14,7 @@ import secrets
 import time
 
 import friends
+import gate
 
 ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META = 49, 53, 55, 57, 61, 115, 139, 143, 159, 215, 289, 291, 317
 COMMANDS = {ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META}
@@ -21,12 +22,13 @@ SAID, NEWS, CHANGED = 132, 142, 146  # what we say without being asked: a messag
 LEFT, RENAMED, KICKED, NEW_META, JOINED, CREATED, DELETED, NEW_OWNER = 0, 1, 2, 3, 4, 6, 9, 11  # kinds of CHANGED (ChannelChangeType)
 WHISPER, SYSTEM, GROUP = 0, 2, 3  # ChannelSummary.type. That 3 is a group is in ChatComponent, the others are from the notes
 LETTERS = {WHISPER: "P", GROUP: "U"}  # that an id begins with: ChatComponent goes by it
-NOT_IN = 40032  # an error after which the client forgets a whisper and asks for a new one
+NOT_IN = 40032  # no such channel, or not his. The client goes on with the id that it has
 KEPT, MANY, LONG = 200, 100, 16000  # messages of a channel, players of a group, characters of a message with its extra; ours
 
 
 WORLD, PLACE = 12, 4  # UConst.ChatChannelType: RELAXATION_OFFICIAL_CHAT, SIMPLE_CHAT
 EVERYWHERE = "Wworld"  # W: ChatComponent marks what one has said oneself as read, but not in the channels of the world
+OPENS = {1: "Chat", 2: "Friend"}  # ChildProtectFunction
 halls = {}  # id of the world or a place: its channel, as in the table
 
 
@@ -80,10 +82,19 @@ class Chat:
         return seen(channel, self.aid)
 
     def mine(self, name):
-        channel = self.hall(str(name or "")) or table().get(str(name or ""))
+        channel = self.hall(str(name or "")) or table().get(str(name or "")) or self.lost(str(name or ""))
         if not channel or self.aid not in channel["members"]:
             raise friends.Refused(NOT_IN)
         return channel
+
+    def lost(self, name):
+        """A whisper that we do not know (any more). The client keeps its id with the messages, and would never get out of that."""
+        pair = name.removeprefix(LETTERS[WHISPER]).split("_")
+        if len(pair) == 2 and self.aid in pair and (other := pair[pair[0] == self.aid]) != self.aid and name == self.whisper(other) and self.social.exists(other):
+            return self.ensure({"p2p": True, "targets": [other]})[1]
+
+    def whisper(self, other):
+        return LETTERS[WHISPER] + "_".join(sorted([self.aid, other]))
 
     def row(self, name, channel):
         """A channel as this player sees it (Channel)."""
@@ -199,7 +210,7 @@ class Chat:
         if wish.get("p2p"):
             if len(others) != 1:
                 raise friends.Refused(friends.GONE)
-            name = LETTERS[WHISPER] + "_".join(sorted([self.aid, *others]))
+            name = self.whisper(*others)
             if name in table():
                 return name, table()[name]
         else:
@@ -260,7 +271,21 @@ class Chat:
 class Handlers:
     """For GateSession: the client learns from the game server which channels there are."""
     def chat_props(self):
-        return {"Chat_officialChannels": {WORLD: {"subUniChannelId": EVERYWHERE}}}
+        return {"Chat_officialChannels": {WORLD: {"subUniChannelId": EVERYWHERE}}, **self.open_props()}
+
+    def open_props(self):
+        """Whether the chat and the friends are open, and whether the client has asked for that before (ChildProtectComponent)."""
+        chosen = self.avatar.get("open", {})
+        return {f"ChildProtect_{when}{what}": value for what in OPENS.values()
+                for when, value in (("open", chosen.get(what, False)), ("initOpen", what in chosen))}
+
+    def cs_ChildProtect__ActiviteFunction(self, eid, function=0, on=True, *rest):
+        """The chat or the friends, on or off. The client asks for both by itself, once, unless the account is that of a child."""
+        what = OPENS.get(function) if isinstance(function, int) else None
+        if what and on in (0, 1):
+            self.avatar.setdefault("open", {})[what] = bool(on)
+            gate.DB.save()
+            self.set_props(self.avatar_id, {f"ChildProtect_initOpen{what}": True, f"ChildProtect_open{what}": bool(on)})
 
     def chat_place(self):
         """He is somewhere else: the client then asks for what was said there."""

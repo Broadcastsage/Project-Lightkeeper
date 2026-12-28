@@ -152,6 +152,7 @@ first = next(title for title in rankings.titles("1") if combat.table("RankTitleD
 me.cs_Plaque__PutOnRankTitle(b"", first)
 me.cs_Plaque__PutOffRankTitle(b"")
 same("he takes it off", sent[-1], {"Plaque_curRankTitle": {"titleID": 0, "rank": 0}})
+same("and has none on his name card", me.playercard.fields()["rankTitle"], {})
 
 # Without the tables, as with files from before this
 table, combat.table = combat.table, lambda name: {} if name.startswith(("Rank", "Fish", "DCRole")) else table(name)
