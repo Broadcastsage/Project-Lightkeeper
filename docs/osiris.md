@@ -382,6 +382,11 @@ The file is `runtime/osiris/mark.dat`: `OMK1`, then the picture in BC7 from 512 
 `mark_yx_h113.png` in the zip with the pictures; 80% of its alpha is kept, so that one sees the enemy through it. Without the file he has the star.
 Like his pictures, it needs a GPU without ASTC and a copy of the game with BC7 textures: elsewhere the panel of the raid would show.
 
+The client puts the weak point, and the mark with it, somewhere else each time: `AddWeak` draws how far to the side (up to about one body) and how
+high with `random.uniform`. `hotfix.osiris_mark_place` gives that module a `random` that always says the middle, so both are in front of the
+chest and the head. This is ours and not the game's: the weak point is easier to hit. It does not need the picture. Seen on several marks and
+poses of one enemy, and shots at the eye still count as hits on the weak point.
+
 Tried in one game, side by side: his row shows the new mark and Umeko's still the star. Hers was put on the enemy by the test server, as the
 emulator does not have that part of her second ability yet (`310_a2_07` to `_09`: the client's tables call it Void entanglement).
 
