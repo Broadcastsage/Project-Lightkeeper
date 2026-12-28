@@ -115,6 +115,10 @@ first mission, a few metres ahead, and wait for the player. Attal and Gwynn are 
 that Finnala runs where the way is meant for a vehicle. Seven steps that wait for a signal have somebody ahead as well, without saying who
 (`walkers.LEADS`): Kris in 20702, Estela in 20810, Zev in 210401 and the Wolf in 210404. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
 
+**Lenses in the right order** (`server/sequences.py`): the Vex portal in 20820, three steps. Each has four lenses (`VEX透镜1-1` to `1-4`) and four hint
+effects at the same places, numbered differently: the hints give the order. Ours: a hint lights up every second, again and again, and a wrong
+shot brings all four lenses back. Any weapon does it.
+
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
 would carry the player away from the story.

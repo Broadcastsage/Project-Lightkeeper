@@ -13,6 +13,7 @@ import gate
 import handbook
 import prologue
 import seen
+import sequences  # noqa: F401  (puts itself into steps.OWN)
 import steps
 import strikes
 import trove
