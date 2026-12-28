@@ -1,5 +1,5 @@
-"""Steps of Efrideet's quests that are neither a fight nor a talk (docs/quests.md): the light in the bar (20824), the paint on the wall and the
-shooting gallery of the Nine (20826)."""
+"""Steps of Efrideet's quests that are neither a fight nor a talk (docs/quests.md): the light in the bar (20824), the paint on the wall,
+the game in the bar and the shooting gallery of the Nine (20826)."""
 import re
 import time
 
@@ -155,5 +155,15 @@ class Paint(steps.Step):
         super().leave()
 
 
+class Arcade(steps.Step):
+    """He plays at one of the machines in the bar (haven.py): once is enough, however it ends; ours."""
+    def begin(self):
+        if not self.session.haven.machines():  # no level script (runtime/levels)
+            super().begin()
+
+    def played(self):
+        self.done()
+
+
 walkers.GUIDES[20824, 35] = ("Efrideet_Quest02_HAV", "艾米-酒馆引路", ["AI路径"])
-steps.OWN.update({(20824, 35): Light, (20826, 10): Paint, (20826, 63): Gallery})
+steps.OWN.update({(20824, 35): Light, (20826, 10): Paint, (20826, 22): Arcade, (20826, 63): Gallery})

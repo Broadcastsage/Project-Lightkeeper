@@ -108,6 +108,20 @@ class EfrideetTests(unittest.TestCase):
         step.ball.land()  # it falls out of the place: that is no throw at a wall
         self.assertEqual((step.thrown, self.over), (0, []))
 
+    def test_the_arcade(self):
+        machines = [b"machine"]
+        real = efrideet.Arcade.__init__
+        efrideet.Arcade.__init__ = lambda work, quests_, *rest: (setattr(quests_.session, "haven", SimpleNamespace(machines=lambda: machines, free=lambda eid: None)), real(work, quests_, *rest))[1]
+        self.addCleanup(setattr, efrideet.Arcade, "__init__", real)
+        step = self.start(20826, 22, {})
+        self.assertEqual((self.over, self.timers), ([], []))
+        step.quests.work[20826], step.session.quests = step, step.quests
+        gate.GateSession.cs_LeaveGameArcade(step.session, b"machine")
+        self.assertEqual(self.over, ["node"])
+        machines.clear()
+        self.start(20826, 22, {})
+        self.assertEqual(len(self.timers), 1)  # no machine: it goes on by itself
+
     def test_the_light(self):
         points = [{"Property": {"node": [float(x), 0.0, 0.0]}} for x in (0, 9)]
         amy = {**thing("Npc", "艾米-酒馆引路"), "PrefabID": "NPC_X"}
