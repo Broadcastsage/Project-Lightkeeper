@@ -11,6 +11,7 @@ import combat
 import fights
 import gate
 import handbook
+import pictures  # noqa: F401  (puts itself into steps.OWN)
 import prologue
 import seen
 import steps
