@@ -2,6 +2,7 @@
 // The bytes come from the engine, which finds them in its packages; the pictures go back to it as YUV planes
 // and it draws them; the sound goes to waveOut. Details: docs/login_video.md.
 #include "video_player.h"
+#include "audio_out.h"
 #define COBJMACROS
 #include <windows.h>
 #include <mmsystem.h>
@@ -129,7 +130,7 @@ static DWORD WINAPI audio_thread(void *arg) {
                 if (SUCCEEDED(IMFMediaBuffer_Lock(b, &d, NULL, &n))) {
                     if (h->lpData) { waveOutUnprepareHeader(wo, h, sizeof *h); free(h->lpData); }
                     *h = (WAVEHDR){ .lpData = malloc(n), .dwBufferLength = n };
-                    memcpy(h->lpData, d, n);
+                    if (g_silent) memset(h->lpData, 0, n); else memcpy(h->lpData, d, n);
                     IMFMediaBuffer_Unlock(b);
                     waveOutPrepareHeader(wo, h, sizeof *h);
                     if (waveOutWrite(wo, h, sizeof *h)) h->dwFlags |= WHDR_DONE;

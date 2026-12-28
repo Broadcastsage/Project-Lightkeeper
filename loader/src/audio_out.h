@@ -13,6 +13,7 @@ void audio_out_close(audio_out *a);
 // The frames that fit now, or -1 when this output is of no more use (unplugged, or no longer the default):
 // close it and open another. *queued, if wanted, gets the frames that the device has not played yet.
 int audio_out_room(audio_out *a, uint32_t *queued);
+extern bool g_silent;  // --hidden: everything is played as usual, but as silence
 bool audio_out_write(audio_out *a, const void *data, uint32_t frames);
 bool audio_out_start(audio_out *a);
 bool audio_out_pause(audio_out *a);
