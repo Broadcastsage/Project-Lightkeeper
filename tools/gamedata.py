@@ -65,7 +65,7 @@ TABLES = {  # what the emulator has them for
     'Shifting Gates': 'TroveRankData TroveSeasonLevelData TroveTaskData TroveCardData',
     'rankings and rank titles': 'RankData RankTypeData RankTitleData',
     'the profile': 'EmblemData ImpressionData',
-    'the rankings and their titles': 'RankData RankTitleData FishRankData',
+    'the fishing rankings': 'FishRankData',
     'recordings (tools/recording.py)': 'UPropertyPath',
 }
 LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformData',  # only livetable.py finds these
