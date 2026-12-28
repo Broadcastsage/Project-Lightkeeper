@@ -70,6 +70,12 @@ class Sparrow:
         self.session.set_attr(self.session.avatar_id, ["Dress_dressData", "vehicle"], self.item())
 
     # ---- in the open world ----
+    def allowed(self):
+        """Whether one may call it here, as in the client (UIUtils.CheckDungeonCanCallVehicle). Without the tables we do not know."""
+        place = combat.table("SpaceData").get(str(self.session.spaceno))
+        dungeon = combat.table("DungeonData").get(str(self.session.dungeon), {}) if self.session.dungeon else {}
+        return dungeon.get("vehicle") != 1 and (place is None or bool(place.get("enableCallVehicle")))
+
     def call(self, data):
         """He calls it. As soon as it is there, the client gets on by itself (isFirstBorn)."""
         session, me = self.session, self.session.avatar_id.decode()
@@ -161,7 +167,10 @@ class Handlers:
         self.race.chosen()
 
     def cs_Vehicle__Summon(self, eid, data, *rest):
-        self.sparrow.call(data)
+        if self.sparrow.allowed():
+            self.sparrow.call(data)
+        else:
+            self.log(f"sparrow: not in {self.spaceno}, dungeon {self.dungeon}")
 
     def cs_Vehicle__Steer(self, eid, vehicle, *rest):
         self.sparrow.ride(vehicle)
