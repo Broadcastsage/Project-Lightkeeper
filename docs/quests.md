@@ -96,7 +96,12 @@ The client's scripts leave out what a `Destructible` looks like, and without a `
 the models that `BaseModel` names after the thing ("JarenQuest - steam valve of the Cabal", "Maru, canister of ether", the overload
 stabilizer, the spine of the Ahamkara). The runes and lenses are effects. For 10201, 10232, 20106 and 20801 no model has a fitting name:
 there the thing can be hit, but is not to be seen.
-Folders that did not fit any step for sure were left out (patrols on the way, 10192, 20822, 20902 and others).
+Folders that did not fit any step for sure were left out (10192, 20822 and others).
+**Enemies along the way** (`server/wayside.py`): 119 groups in 21 quests have names like `沿途` (on the way), `通道` (corridor), `过渡` (in between) or
+`巡逻` (patrol), and no step names them. Nobody has to defeat them: the step goes on when the player gets to its place. A group appears once, when the
+player who follows the quest is within 60 metres, at most nine enemies at a time, and goes when he is far away. Ours: from which step on they are there
+(place, order and name), the distance and the number, and who it is where the name does not say so. Who has been defeated comes back after a
+new login at the same step.
 **Camps** (630000 to 630015, daily commissions): their steps say that the race is Fallen, also where the text and the names say Hive or Cabal
 (`fights.RACES`). The boss of a camp is a `Monster` in the level script, with its model. Its step names a `BatchSpawn` with the same name and the
 word for "cage" behind it, so whoever has the name comes out of it (`fights.caged`): Umbrix-8, Ramagoth, Helix. In 630000 and 630002 the step
