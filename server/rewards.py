@@ -24,6 +24,7 @@ import time
 import anomaly
 import archive
 import artifacts
+import bulwark
 import combat
 import emanare
 import enchant
@@ -810,6 +811,8 @@ class Rewards:
             self.session.more_ammo(3)
         elif item == legacy.ITEM:
             self.session.legacy.pick()
+        elif item == bulwark.POLYMER:
+            self.session.bulwark.pick()
         elif item in leviathan.MOTES:
             self.session.leviathan.pick(item)
         elif item in trove.DATA or item == anomaly.NUCLEUS:
