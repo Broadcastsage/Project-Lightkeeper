@@ -354,6 +354,12 @@ tick()
 same("and whoever comes later", extra(), [[b"wave"]])
 b.on_game_update_pos_info({1: [b.avatar_id], 2: [gate.pb_field(8, b"x" * 5000)]})
 same("not too much", b.others.body, b"wave")
+b.others.reset()
+a.others.hide(b.avatar_id)
+heard(a)
+alive(a, b)
+tick()
+same("nor what he did before he travelled, for those who see him come", extra(), [None])
 
 # his skills
 CASTS = "SkillLite.HandleTotalSkillLiteEventFromRPC"

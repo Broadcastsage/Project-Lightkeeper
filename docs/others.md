@@ -30,9 +30,10 @@ first window asks which one, the second gets the one that is left. A character i
 
 ## How the body of another player moves
 
-**Read from the scripts and the definitions in `libGame.so`, not seen in the game yet.** The client of a player is the master of his animations
+Seen in Haven with two clients on 2026-12-27: a player cheers, and stops when he walks on. The client of a player is the master of his animations
 (`PlayerBehavior.SyncGraph`: `SetGraphSyncMaster`, `PoseSender.SetEnableSendGraphState`). For the others he is a slave (`AvatarBehavior.SyncGraph`:
-`SetGraphSyncSlave`). `PositionInfo` has the bytes `sextra` (8) for it, most likely a `GraphSyncStateMsg`; the server passes them on as they are.
+`SetGraphSyncSlave`). `PositionInfo` has the bytes `sextra` (8) for it, most likely a `GraphSyncStateMsg` (38 to 61 of them
+in Haven, in most updates and always next to a place); the server passes them on as they are.
 Commands alone do not move the body: with 44 (an emote) and 309 (`EMOTE_PLAY_SOLO_ANIM`), he stands there idle.
 
 `State.SyncStateData` begins with the player it is for, and the client drops it when that is not its own one. Until 2026-12-27 we named the player who

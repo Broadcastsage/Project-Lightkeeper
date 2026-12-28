@@ -55,6 +55,7 @@ class Others:
         for sparrow, _ in self.rides.values():
             self.session.guids.pop(sparrow, None)
         self.shown, self.rides = {}, {}
+        self.body = b""
 
     def there(self, now):
         """The players in the same place: {entity id: session}."""
