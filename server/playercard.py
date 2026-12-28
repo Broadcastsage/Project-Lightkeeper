@@ -216,7 +216,7 @@ class PlayerCard:
         for slot, name in ((wardrobe.DRESS, "roleDress"), (wardrobe.RELIC, "reliquaryDress"), (wardrobe.GHOST, "ghost"),
                            (wardrobe.VEHICLE, "vehicle"), (wardrobe.HELMET, "helmet")):
             found[f"{role}_{name}"] = dresses[slot]
-        return {**found, f"{role}_showHelmet": session.relics.saved(role).get("showHelmet", True)}
+        return {**found, f"{role}_showHelmet": session.avatar.get("roles", {}).get(role, {}).get("showHelmet", True)}
 
     def stats(self):
         """How often he has done what, and how well. We only know it from all times; since our server only knows one season, it is the same."""

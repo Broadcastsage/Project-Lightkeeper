@@ -112,6 +112,10 @@ async def main():
     before, social.sessions["2"] = social.sessions["2"], who
     page = {"mainDisplayRole": "h308", "h308_kinetic": {"weaponID": "rifle"}, "h308_vehicle": 6000001, "h308_roleDress": 0, "h308_showHelmet": True}
     same("what his character has", social.card("2", asked), page)
+    same("looking at it saves nothing", "h308" in who.avatar.get("roles", {}), False)
+    who.avatar["roles"] = {"h308": {"showHelmet": False}}
+    same("without his helmet", social.card("2", "h308_showHelmet"), {"h308_showHelmet": False})
+    del who.avatar["roles"]
     who.wardrobe.dresses["h308"] = {"roleDress": 77}
     who.avatar.setdefault("card", {})["shown"] = {"mainWeaponUid": "w2"}
     same("the weapon that he shows, and his outfit", social.card("2", asked), {**page, "mainDisplayWeapon": {"weaponID": "bow"}, "h308_roleDress": 77})
