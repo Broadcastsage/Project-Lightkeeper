@@ -16,5 +16,17 @@ first window asks which one, the second gets the one that is left. A character i
 - What he does (`EntityState`) the client says with `State.Handle`, `EnterState`, `LeaveState`, `SuspendState`, `ResumeState` and `HandleByList`; for
   the others there is `State.HandleFromRPC`, `EnterStateFromRPC` and so on.
 
-Not there yet: abilities, Sparrows and emotes of others, enemies that are the same for all, and fireteams. Who comes later sees a player standing, whatever
+## The Sparrow of another player
+
+- It is the same entity `SparrowVehicle` for all, with the same entity id. For others, `isFirstBorn` is false: with it, the owner gets on by himself.
+- Who sits on it is `driverID`. For another player the client does the rest: `VehicleBase._OnSteerVehicle` waits until his model is there and has him get
+  on (`State.Handle(97)`), and has him get off when it becomes empty. So 97 and 98 of the driver do not go to the others. It also runs when the model of the
+  Sparrow has loaded (`VehicleBase._OnModelInited`), so whoever comes later sees him sitting on it.
+- While he rides, the client only says where the Sparrow is (`docs/sparrow.md`), and the others get the place of the Sparrow as well.
+- `SyncByClient({...})` of the driver goes to the others as `SyncLocationFromServer({...})`, a method of the Sparrow: of it, `VehicleSyncComponent.TickSlaver`
+  takes `forwardSpeed` and `sideSpeed`.
+
+`DRGATE_GHOST=ride` has the player who does not exist sit on one, to look at this with one client, also in Haven, where one cannot call a Sparrow.
+
+Not there yet: abilities and emotes of others, enemies that are the same for all, and fireteams. Who comes later sees a player standing, whatever
 he is doing.

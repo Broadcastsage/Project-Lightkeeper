@@ -262,7 +262,7 @@ def rpc_index(name):
 # index -> name for logging the client's calls: runtime/rpc_names.json (from tools/rpcnames.py, built
 # from the user's own dump) if present, plus every method the emulator implements.
 RPC_NAMES = {}
-QUIET = "ReqSyncByClient", "RespSyncByClient"  # not in the log: as long as a ball rolls, ten a second (football.py)
+QUIET = "ReqSyncByClient", "RespSyncByClient", "SyncLocationFromServer"  # not in the log: as long as a ball rolls, ten a second (football.py)
 _names = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "rpc_names.json")
 if os.path.exists(_names):
     RPC_NAMES.update({int(k): v for k, v in json.load(open(_names, encoding="utf-8")).items()})
@@ -998,7 +998,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.entity_call("State.SyncStateData", who, {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {},
                                                           "suspendStateKeys": [], "suspendStateParams": {}}, eid=self.avatar_id)
         elif who.encode() in self.others.shown:
-            self.entity_call("State.SyncStateData", who, others.IDLE, eid=who.encode())
+            # First who it is for: the client drops it when that is not its own player. Without states, a copy shows no emote and no blow
+            self.entity_call("State.SyncStateData", self.avatar_id.decode(), others.IDLE, eid=who.encode())
         elif who.encode() in self.monsters or who.encode() in self.parts or who.encode() in self.ships:
             if not self.enemies.waits(who.encode()):
                 self.monster_state(eid, who.encode())
