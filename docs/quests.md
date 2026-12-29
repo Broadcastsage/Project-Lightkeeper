@@ -22,6 +22,8 @@ changes.
 
 The steps name 307 level scripts, with the people, things and enemies of a quest. The server asks for them in the next round with `DRGATE_LEVELS=1`,
 because their names are in the scripts of the quests (`quests.scripts`). Before that, 177 of them were missing in a complete copy.
+`tools/prepare.py` (**Prepare** in the launcher) saves the scripts of the quests while the client still loads the rest, and the server asks
+for what they name in the same round.
 
 ## Who gets which quest
 

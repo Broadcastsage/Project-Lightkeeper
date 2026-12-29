@@ -193,6 +193,7 @@ class Enemies:
         self.flights = {}  # ships that only fly by: entity id -> (from where, to where, since when)
         self.ground, self.trail = ground.Ground(), collections.deque(maxlen=int(LAG / STEP))  # where the player was a moment ago
         self.safe = None  # where no enemy saw the player the last time
+        self.asked = set()  # DRGATE_LEVELS: what the client was asked for; empty when it has everything
         self.since, self.scripts, self.shown = 0.0, [], {}  # DRGATE_LEVELS: what is still to load; who shows his blows, until when
 
     def leave(self):
@@ -216,6 +217,7 @@ class Enemies:
                 *legacy.scripts(), *bulwark.scripts(), *leviathan.scripts(), *trove.scripts(), *exploration.scripts(),
                 *training.scripts(), *self.session.quests.needs()]),
                 *(quests[at:at + 10] for at in range(0, len(quests), 10)), CONVERSATIONS]
+            self.asked = {name for name in self.scripts if isinstance(name, str)}
 
     def load_level(self, now):
         """DRGATE_LEVELS=1: the client loads the names of the conversations, the scripts of all quests, the level scripts and the skills
@@ -225,8 +227,12 @@ class Enemies:
         for enemy in [enemy for enemy, until in self.shown.items() if now > until]:
             self.session.remove_entity(enemy.eid)
             del self.shown[enemy]
+        if not self.scripts:  # tools/prepare.py has saved the scripts of the quests meanwhile, and they name more of them
+            self.scripts = [name for name in self.session.quests.needs(again=True) if name not in self.asked]
+            self.asked.update(self.scripts)
         if not self.scripts and not self.shown:
             self.session.log("DRGATE_LEVELS: the client has loaded everything. Now run tools/gamedata.py")
+            self.asked = set()
         if not self.scripts or len(self.shown) >= CROWD:
             return
         name, (x, y, z) = self.scripts.pop(), self.session.position
@@ -236,6 +242,8 @@ class Enemies:
         elif isinstance(name, list):
             for quest in name:
                 self.session.quests.load(quest)
+            if not self.scripts or not isinstance(self.scripts[-1], list):
+                self.session.log("DRGATE_LEVELS: the client has the scripts of the quests")
         elif name in combat.table("BasePrefab/MonsterPrefab"):
             enemy, fight = self.enemy(name, (x, y - 60, z), 0.0), self.session.combat
             enemy.blows.update(combat.skills(name, fight.scene, fight.level, combat.named(name)[1]))
@@ -436,7 +444,7 @@ class Enemies:
             return
         if not self.session.arrived:
             self.lose(now)
-        if (self.scripts or self.shown) and now - self.since > 10:  # before, a change of joinEtsData throws them out again
+        if self.asked and now - self.since > 10:  # before, a change of joinEtsData throws them out again
             self.load_level(now)
         for e in self.shown:
             self.session.combat.go_on(e, now)
