@@ -160,6 +160,11 @@ beginning and an end (`positionNavEnd`). The live server found the way between t
 **Lenses in the right order** (`server/sequences.py`): the Vex portal in 20820, three steps. Each has four lenses (`VEX透镜1-1` to `1-4`) and four hint
 effects at the same places, numbered differently: the hints give the order. Ours: a hint lights up every second, again and again, and a wrong
 shot brings all four lenses back. Any weapon does it.
+**Cracking a terminal** (`server/hacking.py`): three steps in 10168, Saladin's safe in 10192 and the three terminals of 20801. The things are `MiniGameEntity`, and the client has the
+puzzles (`Data.MiniGameData`: kind, puzzle, part). It opens the one in the player's property `MiniGame_cur` (`type`, `step`, `subStep`, `fromEntityId`), and
+calls `MiniGame.CompleteMiniGame(thing, kind, puzzle, part)` or `MiniGame.CancelMiniGame(thing, ...)`. The server names the next part, or empties
+the property. Ours: which puzzle belongs to which terminal, from the places and the look of the puzzle; that he goes on with the part where he left. For 20801 it is
+a guess: puzzle 7 has three parts and no other place, so each terminal has one of them.
 
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
