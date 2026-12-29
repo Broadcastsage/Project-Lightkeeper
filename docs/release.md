@@ -40,7 +40,8 @@ $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
 .\lightkeeper.exe
 ```
 
-Then do all that the player does, and look at `runtime\prepare\gamedata3.txt` (what is missing), `runtime\prepare.log` and `runtime\server.log` (`Traceback`) and
+Then do all that the player does. Press **Check** in **Settings** afterwards: it has to say that everything is there, without starting the game (`prepare.md`). If a tool now writes its files in
+another way, raise `OUTPUT` in `tools/generation.py`, or the players keep the old ones. Look at `runtime\prepare\gamedata3.txt` (what is missing), `runtime\prepare.log` and `runtime\server.log` (`Traceback`) and
 `runtime\drloader.log` (`game report`).
 
 ## What the first release had wrong (2026-12-28)

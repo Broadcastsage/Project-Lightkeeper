@@ -14,10 +14,24 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// How much of the whole time has gone when each step begins, in percent (the 7th is the end)
 const PARTS: [u32; 7] = [0, 8, 35, 43, 63, 99, 100];
 
+/// What was there before, as `tools\prepare.py` found it
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub enum Kind {
+    #[default]
+    New,
+    /// All of it: the game did not start
+    Reused,
+    /// A part of it, from a time that was stopped
+    Resumed,
+    /// Most of it: only what is missing is made
+    Repaired,
+}
+
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct Progress {
-    /// From 1
+    /// From 1. 0: it looks at what is there
     pub step: usize,
+    pub kind: Kind,
     /// None while it works
     pub end: Option<Result<(), String>>,
 }
@@ -27,6 +41,9 @@ impl Progress {
         let (word, rest) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
         match word {
             "step" => self.step = rest.split(' ').next().and_then(|n| n.parse().ok()).unwrap_or(self.step),
+            "resumed" => self.kind = Kind::Resumed,
+            "repaired" => self.kind = Kind::Repaired,
+            "reused" => (self.kind, self.end) = (Kind::Reused, Some(Ok(()))),
             "done" => self.end = Some(Ok(())),
             "failed" => self.end = Some(Err(rest.into())),
             _ => {}
@@ -56,8 +73,12 @@ impl Preparer {
         Preparer { runtime: runtime.into(), command: command.iter().map(OsString::from).collect() }
     }
 
-    /// The files that nobody can play well without. `tools\gamedata.py` knows all of them.
+    /// The files that nobody can play well without. `tools\generation.py` knows all of them, and which game they are of. While it moves
+    /// a new generation in, there is a journal: if it was stopped then, it ends that in the next try.
     pub fn is_done(&self) -> bool {
+        if self.runtime.join(r"prepare\activate.json").exists() {
+            return false;
+        }
         let tables = self.runtime.join("tables");
         ["SpaceData.json", r"BasePrefab\NpcPrefab.json", r"BasePrefab\MonsterPrefab.json"]
             .iter()
@@ -79,7 +100,7 @@ impl Preparer {
             let _ = child.kill();
             return Err(e);
         }
-        let progress = Arc::new(Mutex::new(Progress { step: 1, end: None }));
+        let progress = Arc::new(Mutex::new(Progress::default()));
         let (heard, output) = (progress.clone(), child.stdout.take().expect("it is piped"));
         thread::spawn(move || {
             for line in BufReader::new(output).lines().map_while(Result::ok) {
@@ -130,9 +151,32 @@ mod tests {
     #[test]
     fn it_hears_the_steps_and_the_end() {
         let run = |text: &str| end(&Preparer::with(Path::new(""), &["cmd", "/c", text]).start().unwrap());
-        assert_eq!(run("echo step 4 6 load& echo done"), Progress { step: 4, end: Some(Ok(())) });
+        assert_eq!(run("echo step 4 6 load& echo done"), Progress { step: 4, end: Some(Ok(())), kind: Kind::New });
         assert_eq!(run("echo step 2 6 read& echo failed no Haven").end, Some(Err("no Haven".into())));
         assert!(run("echo step 2 6 read").end.unwrap().is_err());
+        assert_eq!(run("echo reused"), Progress { step: 0, end: Some(Ok(())), kind: Kind::Reused });
+        assert_eq!(run("echo resumed& echo step 3 6 start& echo done").kind, Kind::Resumed);
+        let failed = run("echo repaired& echo step 4 6 load& echo failed no Haven");
+        assert_eq!(failed, Progress { step: 4, end: Some(Err("no Haven".into())), kind: Kind::Repaired });
+    }
+
+    #[test]
+    fn half_moved_is_not_done() {
+        let dir = std::env::temp_dir().join(format!("lightkeeper-prepare-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for name in ["SpaceData", r"BasePrefab\NpcPrefab", r"BasePrefab\MonsterPrefab"] {
+            let file = dir.join("tables").join(name).with_extension("json");
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "{}").unwrap();
+        }
+        std::fs::create_dir_all(dir.join("levels")).unwrap();
+        (0..100).for_each(|n| std::fs::write(dir.join("levels").join(format!("{n}.json")), "{}").unwrap());
+        let preparer = Preparer::with(&dir, &["cmd"]);
+        assert!(preparer.is_done());
+        std::fs::create_dir_all(dir.join("prepare")).unwrap();
+        std::fs::write(dir.join(r"prepare\activate.json"), "{}").unwrap();
+        assert!(!preparer.is_done());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -146,7 +190,7 @@ mod tests {
 
     #[test]
     fn the_percent_only_grows() {
-        let all: Vec<u32> = (1..=7).map(|step| Progress { step, end: None }.percent()).collect();
-        assert!(all.is_sorted() && all[0] == 0 && all[6] == 100);
+        let all: Vec<u32> = (0..=7).map(|step| Progress { step, ..Progress::default() }.percent()).collect();
+        assert!(all.is_sorted() && all[0] == 0 && all[7] == 100);
     }
 }

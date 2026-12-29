@@ -13,12 +13,13 @@
 #
 # It says at the end what is still missing. The files are the game's own data: they stay in runtime/ and are never
 # committed.
-import csv, glob, os, subprocess, sys
+import argparse, csv, glob, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(HERE)
 import exploration_status  # noqa: E402
 RUNTIME = os.path.join(HERE, '..', 'runtime')
+SERVER = os.path.join(HERE, '..', 'server')
 TABLES = {  # what the emulator has them for
     'places, people and chests': 'SpaceData DestinationMapData DungeonData BasePrefab/NpcPrefab Ets2Data/NpcEtsExportData '
                                  'Ets2Data/OfflineTreasureBoxData Ets2Data/OfflineAudioPrefabData Ets2Data/OfflineLandMineData '
@@ -100,52 +101,66 @@ def find_pid():
     return pids[0]
 
 
-args = sys.argv[1:]
-game = args.pop(at + 1) if (at := args.index('--dump') if '--dump' in args else -1) >= 0 else path('..', 'dump')
-pid = next((arg for arg in args if arg.isdigit()), None) or find_pid()
-names = [name for group in TABLES.values() for name in group.split()]
-os.makedirs(path('tables'), exist_ok=True)
-dump = path('gamedata_dump.json')
-if not tool('The scripts of the game, about two minutes', 'pydump.py', pid, dump):
-    sys.exit('The scripts of the game could not be read. Does the player stand in Haven?')
-tool('Its tables', 'tables.py', dump, *(n for n in names if n not in LIVE), '--out', path('tables'))
-tool('The names of its calls', 'rpcnames.py', dump, path('rpc_names.json'))
-tool('The numbers of its instructions, for mods and corrected texts', 'opmap.py', dump, os.path.join(game, 'apk', 'lib', 'x86_64', 'libGame.so'),
-     path('opmap.json'))
-os.remove(dump)
-for name, module in LIVE.items(): tool(name, 'livetable.py', pid, module, '--out', table(name))
-tool('The scripts of the quests', 'livetable.py', pid, QUESTS, '--out', path('tables'))
-tool('The skills of the enemies', 'livetable.py', pid, f'Data.{SKILLS.replace("/", ".")}.*', '--out', path('tables', *SKILLS.split('/')))
-tool('The level scripts', 'livetable.py', pid, SCRIPT, '--levels', path('levels'))
-
-print()
-if not os.path.exists(table('DestinyCardGroupData')):
-    print('The decks of the characters (DestinyCardGroupData) come when you have looked at one of them: challenge somebody in Haven to a duel, tap\n'
-          'LINEUP, and run this again.')
-if not os.path.exists(table('MutatedShieldSkillItemData')):
-    print('The Light Ability Cards (MutatedShieldSkillItemData) come when you have looked at Mutated Shield (Activities > Season): open its page, and\n'
-          'run this again.')
-for what, group in TABLES.items():
-    missing = [name for name in group.split() if not os.path.exists(table(name))]
-    print(f'{what}: ' + (f'still missing: {" ".join(missing)}' if missing else 'complete'))
 def unwritten():
     """The level scripts of the quests (quests.scripts) that are not there yet. Their names are in the scripts of the quests, so they come
     one round after those. A few do not load."""
-    sys.path.append(os.path.join(HERE, '..', 'server'))
+    sys.path.append(SERVER)
     import gate  # noqa: F401 (first: the modules of the server need each other in this order)
     import quests
     return [name for name in quests.scripts() if not os.path.exists(path('levels', name + '.json'))]
 
 
-levels, skills, quests = (len(glob.glob(path(*p))) for p in (
-    ['levels', '*.json'], ['tables', *SKILLS.split('/'), '*.json'], ['tables', 'taskData_*.json']))
-lost = exploration_status.report(RUNTIME)
-if lost:
-    print(f'missing or incomplete exploration scripts: {len(lost)}, such as {", ".join(lost[:3])}')
-if later := unwritten():
-    print(f'level scripts of the quests still missing: {len(later)}, such as {", ".join(later[:3])}. Another round with DRGATE_LEVELS=1 brings\n'
-          'them; the game works without them, too, but some steps of quests go on by themselves.')
-print(f'level scripts: {levels}, skills of the enemies: {skills}, scripts of quests: {quests}')
-if lost or not skills or not os.path.exists(path('tables', *SKILLS.split('/'), WALKER + '.json')) or quests < FEW or not all(os.path.exists(path('levels', name + '.json')) for name in LATER):
-    print('Next: close the game and the emulator. Start the emulator with DRGATE_LEVELS=1 ($env:DRGATE_LEVELS = "1") and the\n'
-          'game, stand in Haven until the emulator says that the client has loaded everything, and run this again.')
+def main():
+    global RUNTIME, SERVER
+    ap = argparse.ArgumentParser()
+    ap.add_argument('pid', nargs='?')
+    ap.add_argument('--dump', default=path('..', 'dump'))
+    ap.add_argument('--out', help='another folder for the files, instead of runtime/ (tools/prepare.py)')
+    ap.add_argument('--server', default=SERVER, help='the server whose tables name the level scripts of the quests')
+    args = ap.parse_args()
+    by_hand, RUNTIME, SERVER = not args.out, args.out or RUNTIME, args.server
+    game, pid = args.dump, args.pid or find_pid()
+    names = [name for group in TABLES.values() for name in group.split()]
+    os.makedirs(path('tables'), exist_ok=True)
+    dump = path('gamedata_dump.json')
+    if not tool('The scripts of the game, about two minutes', 'pydump.py', pid, dump):
+        sys.exit('The scripts of the game could not be read. Does the player stand in Haven?')
+    tool('Its tables', 'tables.py', dump, *(n for n in names if n not in LIVE), '--out', path('tables'))
+    tool('The names of its calls', 'rpcnames.py', dump, path('rpc_names.json'))
+    tool('The numbers of its instructions, for mods and corrected texts', 'opmap.py', dump, os.path.join(game, 'apk', 'lib', 'x86_64', 'libGame.so'),
+         path('opmap.json'))
+    os.remove(dump)
+    for name, module in LIVE.items(): tool(name, 'livetable.py', pid, module, '--out', table(name))
+    tool('The scripts of the quests', 'livetable.py', pid, QUESTS, '--out', path('tables'))
+    tool('The skills of the enemies', 'livetable.py', pid, f'Data.{SKILLS.replace("/", ".")}.*', '--out', path('tables', *SKILLS.split('/')))
+    tool('The level scripts', 'livetable.py', pid, SCRIPT, '--levels', path('levels'))
+
+    print()
+    if not os.path.exists(table('DestinyCardGroupData')):
+        print('The decks of the characters (DestinyCardGroupData) come when you have looked at one of them: challenge somebody in Haven to a duel, tap\n'
+              'LINEUP, and run this again.')
+    if not os.path.exists(table('MutatedShieldSkillItemData')):
+        print('The Light Ability Cards (MutatedShieldSkillItemData) come when you have looked at Mutated Shield (Activities > Season): open its page, and\n'
+              'run this again.')
+    for what, group in TABLES.items():
+        missing = [name for name in group.split() if not os.path.exists(table(name))]
+        print(f'{what}: ' + (f'still missing: {" ".join(missing)}' if missing else 'complete'))
+
+    levels, skills, quests = (len(glob.glob(path(*p))) for p in (
+        ['levels', '*.json'], ['tables', *SKILLS.split('/'), '*.json'], ['tables', 'taskData_*.json']))
+    lost = exploration_status.report(RUNTIME)
+    if lost:
+        print(f'missing or incomplete exploration scripts: {len(lost)}, such as {", ".join(lost[:3])}')
+    if later := unwritten():
+        print(f'level scripts of the quests still missing: {len(later)}, such as {", ".join(later[:3])}. Another round with DRGATE_LEVELS=1 brings\n'
+              'them; the game works without them, too, but some steps of quests go on by themselves.')
+    print(f'level scripts: {levels}, skills of the enemies: {skills}, scripts of quests: {quests}')
+    if lost or not skills or not os.path.exists(path('tables', *SKILLS.split('/'), WALKER + '.json')) or quests < FEW or not all(os.path.exists(path('levels', name + '.json')) for name in LATER):
+        print('Next: close the game and the emulator. Start the emulator with DRGATE_LEVELS=1 ($env:DRGATE_LEVELS = "1") and the\n'
+              'game, stand in Haven until the emulator says that the client has loaded everything, and run this again.')
+    if by_hand:
+        import generation
+        generation.refresh(RUNTIME, game)
+
+
+if __name__ == '__main__': main()
