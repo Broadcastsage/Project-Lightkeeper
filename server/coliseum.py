@@ -42,6 +42,11 @@ def named(things):
     return {name: key for key, name in names.items() if abs(missions.place(things[key])[0] - x) < FAR and abs(missions.place(things[key])[2] - z) < FAR}
 
 
+def traps(things, names):
+    """Only the traps that the final arena opens, not the cage or earlier traps."""
+    return [key for name, key in names.items() if TRAP.match(name) and things[key]["Type"] == "CabalTrap"]
+
+
 def enemy(things, key):
     return things[key]["PrefabID"], tuple(missions.place(things[key])), missions.turn(things, things[key])
 
@@ -56,7 +61,7 @@ def story(plan, things):
     return plan[:last + 1] + [
         {"go": missions.GO, "at": back[0], "range": 9, "back": back, "floor": floor},
         {"go": missions.GO, "at": tuple(missions.place(things[here[BEAST]])), "range": 45.0, "lines": [(0.5, WELCOME)], "floor": floor,
-         "sets": [(here[CAGE], SHUT), *((key, OPEN) for name, key in here.items() if TRAP.match(name))]},
+         "sets": [(here[CAGE], SHUT), *((key, OPEN) for key in traps(things, here))]},
         {"fight": missions.FIGHT, "enemies": [enemy(things, here[BEAST])], "arena": True, "lines": [(0.5, BEGINS)]}]
 
 
@@ -65,6 +70,7 @@ class Arena:
     def __init__(self, session, acts):
         self.session, self.acts, self.things = session, acts, missions.script(session.dungeon)
         self.names = named(self.things)
+        self.traps = traps(self.things, self.names)
         self.beast, self.tamer = session.fight[0], None
         self.phase, self.groups = 0, []  # and who has yet to come
         self.held, self.broken = False, set()  # whether the beast is in a trap; its weak spots that are none any more
@@ -120,7 +126,7 @@ class Arena:
     def steps_in(self, trap, who):
         """The client says that somebody is in a trap."""
         session = self.session
-        key = next((key for key, eid in self.acts.scene.items() if eid == trap), None)
+        key = next((key for key in self.traps if key in self.acts.scene and self.acts.scene[key] == trap), None)
         if key is None or key in self.closed or who != self.beast or self.held or session.monsters.get(self.beast, 0) <= 0:
             return
         beast = session.enemies.find(self.beast)
