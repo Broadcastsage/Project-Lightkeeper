@@ -48,6 +48,24 @@ def script(quest):
     return gate.game_table(f"taskData_{quest}")
 
 
+def scripts():
+    """The level scripts that the steps of the released quests name, for DRGATE_LEVELS (enemies.py)."""
+    def named(part):
+        if isinstance(part, dict):
+            for key, value in part.items():
+                if isinstance(value, str):
+                    if key in ("bb_ets", "ets") or key == "name" and "entity" in part:
+                        yield value
+                else:
+                    yield from named(value)
+        elif isinstance(part, list):
+            for value in part:
+                yield from named(value)
+
+    released = [quest for quest, data in combat.table("TaskData").items() if isinstance(data, dict) and data.get("Formal") == 1]
+    return sorted({name for quest in released for name in named((script(quest) or {}).get("NodeData")) if name.strip()})
+
+
 def listener(target):
     """What a TaskTargetListen waits for: an event, its condition and how often."""
     return combat.table("TargetListenData").get(str(target), {})
@@ -220,6 +238,10 @@ class Quests:
 
     def nodes(self, quest):
         return script(quest)["NodeData"]
+
+    def needs(self):
+        """For DRGATE_LEVELS (enemies.py)."""
+        return scripts()
 
     def node(self, quest):
         return script(quest)["NodeData"][self.active()[str(quest)]["node"]]

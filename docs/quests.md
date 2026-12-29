@@ -20,6 +20,9 @@ server needs; its second step (`DRGATE_LEVELS=1`, about eight minutes) makes the
 10000 and 20307 do not load. Without the script of a quest the server says so in its log and the player does not get it; nothing else
 changes.
 
+The steps name 307 level scripts, with the people, things and enemies of a quest. The server asks for them in the next round with `DRGATE_LEVELS=1`,
+because their names are in the scripts of the quests (`quests.scripts`). Before that, 177 of them were missing in a complete copy.
+
 ## Who gets which quest
 
 Normally a player gets a quest when
