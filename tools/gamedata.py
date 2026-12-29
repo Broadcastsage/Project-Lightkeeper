@@ -27,7 +27,7 @@ TABLES = {  # what the emulator has them for
     'shops': 'VendorType VendorItem',
     'draws': 'GachaPoolData GachaRewardData GachaSSRWeightData NewbieNormalSSRWeight GachaRandomGridData GachaRandomGridWeight '
              'GachaTreasureCardData ScheduleData',
-    'characters and abilities': 'RoleData ReliquaryData SkillLite/SkillInfo SkillLiteParamData SkillLiteTransformData',
+    'characters and abilities': 'RoleData ReliquaryData SkillLite/SkillInfo SkillLiteParamData SkillLiteTransformData BasePrefab/NPCLogicPrefab',
     'weapons': 'WeaponData WeaponLevelAttr FixPerkData BulletData PerkDropData',
     'enemies': 'BasePrefab/MonsterPrefab BaseModel CombatSceneData MonsterDifficultyConfigData MonsterLevelGrowthData MonsterWeakSpotData '
                'MonsterMultiEntityData GameChallengeInfoData DamageHPShieldData',

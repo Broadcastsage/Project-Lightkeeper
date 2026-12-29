@@ -400,7 +400,7 @@ class Feats:
         if self.until.get(1538, NEVER) > now:
             faster += self.number(1538, "ratio_2")
         if faster:
-            found["incBaseSpeed@add@Artifact@entity"] = round(faster, 4)
+            found["incBaseSpeed@add@Artifact@entity"] = round(faster, 4)  # handling.py makes of it what the client reads
         for slot in list(self.session.ammo):
             if quarters:  # so much faster: the time is divided by it
                 found[f"reloadTime@multi@Artifact@{slot}"] = round(1 / (1 + quarters * self.number(1594, "ratio_2")) - 1, 4)

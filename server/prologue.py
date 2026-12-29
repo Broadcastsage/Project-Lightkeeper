@@ -27,6 +27,7 @@ import nine
 import osiris_fight
 import rewards
 import shields
+import scenery
 import sights
 import strikes
 import towers
@@ -37,6 +38,7 @@ from missions import some
 
 # UConst.LogicFlowCmd, USkillLiteContextKey.LogicContextKeyCode, UConst.StateCmdType, UConst.EtsTaskNodeType
 CMD_START, CMD_EFFECT, CMD_HIT, CMD_SKILL = 1, 2, 3, 5
+CMD_NEWS = 23  # something of a skill has got somewhere, or is made: see Traits.told
 KEY_ID, KEY_BULLET = 1, 14  # in a CMD_EFFECT: its number, which a CMD_HIT repeats, and what was shot (BulletData)
 KEY_FROM, KEY_DIRECTION = 106, 107  # in the CMD_EFFECT of a blow that flies: a position and a unit vector
 KEY_SKILL = 10  # in a CMD_START
@@ -1371,7 +1373,11 @@ class Prologue:
                     self.combat.hit(data.get(KEY_ID))
                 elif self.sparrow.eid in reached:
                     self.combat.hit(data.get(KEY_ID), self.sparrow)
+                elif reached and (barrier := scenery.shelter(self, reached)):
+                    self.combat.hit(data.get(KEY_ID), barrier)
                 continue
+            if command == CMD_NEWS and isinstance(data, dict):
+                self.traits.told(data)
             if command == CMD_START and data.get(KEY_SKILL) == FLAMES_SKILL:
                 self.unfreeze()
             if command == CMD_START and data.get(KEY_SKILL) != JUMP_SKILL:

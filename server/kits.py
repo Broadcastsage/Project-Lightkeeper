@@ -4,7 +4,9 @@ stronger for a while is there.
 
 The numbers are in SkillLiteParamData, what they mean is in the texts of the skills in the game. Ours, for all of them:
 - an extra hit comes from the character, so it grows with his skill strength and everything that he deals more, but it does not begin another one;
-- the server creates no Illusion, clone, drone, flame or barrier. It knows where and how long one is, and does what it does;
+- what there is to see of an Illusion, clone, drone, flame or barrier is in scenery.py. What it does is here, whether somebody sees it or not;
+- an ally is another player in the same place. Every player has enemies of his own here, so what makes an enemy weaker for everybody only counts for
+  the one who did it;
 - three steps of Weapon Mastery that give "an additional 0.3, 0.6, 1.0" take the place of each other, as those with "increased to" do;
 - control (Blind, Confined and so on) counts for common enemies and elites, not for stronger ones;
 - all that OURS says."""
@@ -96,6 +98,8 @@ class Kit:
         self.last = NEVER  # when he has hit somebody last
         self.ready = {}  # what -> from when on it is there again
         self.offered = {}  # skill -> [the one that has its button now, until when]
+        self.waits = {}  # skill -> [until when it waits for its place, what is done there]
+        self.blew = NEVER  # when the last attack of his Super was
         self.begin()
 
     def begin(self):
@@ -197,6 +201,35 @@ class Kit:
     def prolong(self, what, seconds, who=None, most=math.inf):
         if self.many(what, who):
             self.stacks[what, who][1] = min(self.now + most, self.stacks[what, who][1] + seconds)
+
+    # ---- what one sees (scenery.py), and the others ----
+    @property
+    def scenery(self):
+        return self.traits.scenery
+
+    def barrier(self, key, shield, spot, seconds, life, end=None, yaw=None):
+        """One that stops the bullets of enemies. shield: SkillShieldInfo."""
+        return self.scenery.barrier(key, shield, spot, seconds, life, lambda *bullet: self.blocked(key, *bullet),
+                                    self.session.yaw if yaw is None else yaw, end)
+
+    def put_up(self, skill, show, seconds=2.5):
+        """The client says where something of a skill is, soon after its use (Traits.told): show(spot, yaw). If it does not, it is where he expects it:
+        show(None, yaw)."""
+        self.waits[skill] = [self.now + seconds, show]
+
+    def placed(self, skill, spot, yaw):
+        if skill in self.waits:
+            self.waits.pop(skill)[1](spot, self.session.yaw if yaw is None else yaw)
+
+    def allies(self, radius, center=None):
+        """The traits of the other players around a point, or around him."""
+        center = center or self.session.position
+        return [one.traits for one in self.session.others.seen() if not one.combat.dead and math.dist(one.position, center) <= radius]
+
+    def party(self, radius, center=None):
+        """The same with himself, if he is there."""
+        here = center is None or math.dist(center, self.session.position) <= radius
+        return [*[self.traits] * here, *self.allies(radius, center)]
 
     # ---- enemies ----
     def spot(self, monster):
@@ -365,9 +398,26 @@ class Kit:
 
     guard = 0.0  # how much of a hit does not get through to him
     healing = 0.0
+    pace = 0.0  # how much faster he is: walking, reloading, shooting. The client itself makes him faster in his Super
+    reloads = 0.0
+    rate = 0.0
+
+    def swing(self, weapon):
+        """The same for the blows of a sword."""
+        return 0.0
 
     def cast(self, skill, place):
         """He uses an ability."""
+
+    def blow(self, skill):
+        """An attack of his Super."""
+
+    def sparing(self, share):
+        """This attack of his Super takes so much less of its energy. OURS: here the energy runs out by time, so he gets that share of the time since the
+        last attack back; of a second at most."""
+        passed, self.blew = min(1.0, self.now - self.blew), self.now
+        if self.skills.form:
+            self.skills.prolong(share * passed / self.skills.form["keepEnergy"])
 
     def struck(self, monster, weapon, weak, amount, pellets):
         """A hit with a weapon has cost so much."""
@@ -384,6 +434,9 @@ class Kit:
     def absorb(self, damage):
         """What of a hit gets past something that catches it."""
         return damage
+
+    def blocked(self, key, enemy, damage, skill, session):
+        """A bullet has hit a barrier of his. session: that of the player at whom somebody shot. The health of the barrier is in scenery.py."""
 
     def wounded(self, monster, share):
         """A hit has cost him this share of his health and shield."""
@@ -412,6 +465,9 @@ class Kit:
         for skill, (_, until) in list(self.offered.items()):
             if now >= until:
                 self.withdraw(skill)
+        for skill, (until, _) in list(self.waits.items()):
+            if now >= until:
+                self.placed(skill, None, None)
         if self.cooled("second", 1.0):
             self.second()
             self.stacks = {key: one for key, one in self.stacks.items() if one[1] > now}

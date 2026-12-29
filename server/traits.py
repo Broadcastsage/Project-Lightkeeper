@@ -13,9 +13,11 @@ import abilities
 import combat
 import kits
 import relics
+import scenery
 import weaponry
 
 NEVER = -math.inf
+FAR = 150.0  # OURS: metres; nothing that he throws goes farther
 ONE, TWO, SUPER = "activeSkill_1", "activeSkill_2", "superAbility"  # Abilities.place
 SIGNATURES = ONE, TWO
 IKORA, GWYNN, TAN, ATTAL, ESTELA, ROSSI, HIDDEN = "h102", "h103", "h104", "h105", "h108", "h109", "h115"
@@ -59,16 +61,24 @@ def number(name, level=1):
     return abilities.number("@" + name, level) or 0.0
 
 
+def fine(place):
+    """Whether the client has said three numbers."""
+    return isinstance(place, (list, tuple)) and len(place) == 3 and all(isinstance(one, (int, float)) and math.isfinite(one) for one in place)
+
+
 class Traits:
     """Those of the character that a session's player is."""
     def __init__(self, session):
         self.session = session
         self.many = 1  # how many enemies this hit reaches
+        self.scenery = scenery.Scenery(session)
         self.reset()
 
     def reset(self):
         """He comes to another place, is another character or dies."""
         self.role = self.session.characters.role
+        self.scenery.clear()
+        self.favors = {}  # what he or somebody near him has done for him -> [until when, {what it gives: how much}]
         self.until = {}  # what -> until when it holds
         self.marks = {}  # enemy -> until when he has the mark of MARKS
         self.row = {}  # enemy -> [hits of the Super in a row, when the last one was]
@@ -79,6 +89,7 @@ class Traits:
         self.array = []  # [when the Void Healing of Umeko heals again, until when, how much]
         self.stepped = NEVER  # when she used Voidstep last
         self.waltz = []  # until when each stack of Attal's second talent holds
+        self.mends = NEVER  # when the favors heal him again
         self.danced = False  # whether Void Dance (Gwynn) has not hit anybody yet
         self.weak = self.was_marked = False  # of the last hit with a weapon, and of the last enemy that has died
         self.kit = kits.of(self)
@@ -122,6 +133,30 @@ class Traits:
         self.start("barrier", seconds)
         self.walled = tuple(self.session.position)
 
+    # ---- what one player does for another. Each of the numbers is a share, but "mend" is health per second ----
+    def favor(self, what, seconds, **gives):
+        self.favors[what] = [time.monotonic() + seconds, gives]
+
+    def favored(self, name):
+        now = time.monotonic()
+        return sum(gives.get(name, 0.0) for until, gives in self.favors.values() if until > now)
+
+    def hands(self):
+        """How fast he walks, reloads and shoots: what the client has to know (handling.py)."""
+        if not self.usable:
+            return {}
+        found, faster = {}, self.kit.pace + self.favored("pace")
+        if faster:
+            found["incBaseSpeed@add@Kit@entity"] = round(faster, 4)
+        for slot, (_, weapon, *_) in list(self.session.ammo.items()):
+            if sooner := self.kit.reloads + self.favored("reloads"):  # so much faster: the time is divided by it
+                found[f"reloadTime@multi@Kit@{slot}"] = round(1 / (1 + sooner) - 1, 4)
+            if rate := self.kit.rate + self.favored("rate"):
+                found[f"incFireSpeed@add@Kit@{slot}"] = round(rate, 4)
+            if swing := self.kit.swing(weapon):
+                found[f"SwingSpeedUpRatio@add@Kit@{slot}"] = round(swing, 4)  # swordSpeed, of the weapon, does nothing. Measured in the game
+        return found
+
     def marked(self, monster):
         return self.marks.get(monster, NEVER) > time.monotonic()
 
@@ -133,6 +168,8 @@ class Traits:
         """Whether Ascend counts now, for a hit of this enemy."""
         if self.role == WOLF:
             return self.burns(monster)
+        if self.role == NING:  # while he is faster
+            return self.kit.pace + self.favored("pace") > 0
         if self.role in CHARGED:
             return self.kit.energy > 0
         return self.marked(monster) if self.role == SIORRA else self.holds("ascend")
@@ -151,7 +188,7 @@ class Traits:
                 del self.until["hidden"]
                 self.until["seen"] = time.monotonic() + number("305_t3_03")
             more += number("305_t3_02") * self.holds("seen")
-        return more + self.kit.always(monster)
+        return more + self.favored("harm") + self.kit.always(monster)
 
     def tier(self, monster):
         enemy = self.session.enemies.find(monster)
@@ -210,7 +247,7 @@ class Traits:
         less = number(f"{self.role[1:]}_prime_2", self.prime) if self.prime and self.role in RESISTANCE and self.rises(None) else 0.0
         if self.talent(TAN, 1) and self.dusk is False:
             less += number("104_t1_03")
-        return max(LEAST, 1 - less - self.ricochets * number("105_t2_03") - self.kit.guard)
+        return max(LEAST, 1 - less - self.ricochets * number("105_t2_03") - self.favored("guard") - self.kit.guard)
 
     @property
     def healing(self):
@@ -219,7 +256,7 @@ class Traits:
             return 0.0
         return number("103_t4_01") * self.talent(GWYNN, 4) + self.ricochets * number("105_t2_04") + self.kit.healing  # Void Wave
 
-    # ---- the Overshields that they give him. Those for others are not there ----
+    # ---- the Overshields that they give him ----
     def shield(self, amount, seconds):
         over, had = self.session.overshield, self.session.overshield.now
         over.add(amount, seconds)
@@ -299,6 +336,22 @@ class Traits:
             self.start("overclocked", number("309_g1_01"))
         self.kit.casts[skill] += 1
         self.kit.cast(skill, place)
+
+    def told(self, news):
+        """Something of a skill has got somewhere (CMD_NEWS): {64: [effect, entity, skill], 205: {what it is about}}. In there, 9 is what a
+        projectile has reached, 13 what the skill makes (as "CreatShield"), 5 what he aimed at."""
+        source, about = news.get(64), news.get(205)
+        if not (self.usable and isinstance(source, list) and len(source) > 2 and isinstance(about, dict)):
+            return
+        place = about.get(9) or about.get(13) or {}
+        spot, way = place.get("pos") or (about.get(5) or {}).get("aimTarget"), place.get("direction")
+        if fine(spot) and math.dist(spot, self.session.position) <= FAR:
+            self.kit.placed(source[2], tuple(spot), math.atan2(way[0], way[2]) if fine(way) and any(way) else None)
+
+    def blow(self, skill):
+        """An attack of his Super."""
+        if self.usable:
+            self.kit.blow(skill)
 
     def struck(self, monster, base, weapon=None, weak=False, amount=0.0, pellets=1):
         """A hit with a weapon, after its damage. base: what the bullet does by itself; amount: what it has cost."""
@@ -413,6 +466,11 @@ class Traits:
         if not self.usable:
             return
         self.kit.tick(now)
+        self.scenery.tick(now)
+        if now >= self.mends:
+            self.mends = now + 1.0
+            self.favors = {what: one for what, one in self.favors.items() if one[0] > now}
+            self.session.combat.heal(self.favored("mend"))
         if self.until.get("hidden", math.inf) <= now:  # nobody was hit: it counts from here on
             self.until["seen"] = self.until.pop("hidden") + number("305_t3_03")
         if self.array and now >= self.array[0]:

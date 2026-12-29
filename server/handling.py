@@ -8,6 +8,8 @@ import time
 import combat
 
 ATTR = "Attribute_attrSyncValueDict"
+BASE, MOST_PACE = "incBaseSpeed@", 0.4  # AttributeData 1205: its maxValue
+PACES = "incSprintSpeed", "incFlexibleSpeed", "incSquatSpeed"  # running; walking, aiming and to the sides; crouching (PlayerBehavior._GetSpeedByLevel)
 RELOAD_TIME, AIM_TIME, DRAW, STOW = "reloadTime", "aimTime", "switchInTime", "switchOutTime"  # seconds: a share more or less
 RELOAD, HANDLING, STEADY, PRECISE, RANGE, WARHEAD = (  # points, up to 100 or 200
     "addonReloadTime", "addonOperationalCoe", "stabilityCoe", "advPrecision", "addonHitRange", "advWarheadSpeed")
@@ -86,13 +88,23 @@ class Handling:
         return int(HALVES.get(what, left >= size / 2) == (left >= size / 2))  # 619
 
     def wanted(self, now):
-        found, perks = {**self.session.fittings.hands(), **self.session.feats.hands(now)}, self.session.perks
+        found, perks = {**self.session.fittings.hands(), **self.session.feats.hands(now), **self.session.traits.hands()}, self.session.perks
         for slot, ammo in list(self.session.ammo.items()):
             for perk, p in perks.of(ammo[0]).items():
                 for what, number, way in TURNS.get(perk, (None, ()))[1]:
                     value = p.get(number, 0.0) * way * self.often(ammo[0], perk, p, what, now)
                     if value:
                         found[f"{what}@{'multi' if what in TIMES else 'add'}@Perk{perk}@{slot}"] = round(value, 4)
+        return self.paced(found)
+
+    @staticmethod
+    def paced(found):
+        """incBaseSpeed (how much faster he goes, whatever the reason) into what the client looks at. Nothing there reads that one: the real server worked
+        it into others. Measured in the game: 7 m/s running and 3.8 walking, with it the same, with these so much more."""
+        faster = sum(value for key, value in found.items() if key.startswith(BASE))
+        found = {key: value for key, value in found.items() if not key.startswith(BASE)}
+        if faster:
+            found.update({f"{one}@add@Pace@entity": round(min(faster, MOST_PACE), 4) for one in PACES})
         return found
 
     def tick(self, now=None):

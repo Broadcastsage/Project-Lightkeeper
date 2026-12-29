@@ -1,6 +1,7 @@
 """The kits (kits.py) of both Kabrs, Jolder, Xuan Wei, Maru, Finnala and Cassian."""
 import math
 
+import abilities
 import gifts
 import weaponry
 from kits import (AUTO, BLADE, GRENADES, LIGHT_GRENADES, LINEAR, NEVER, ONE, PASS, RIFT, SCOUT, SIGNATURES, SMG, SUPER, TWO, Kit, kind_of, kit)
@@ -9,11 +10,28 @@ from kits import (AUTO, BLADE, GRENADES, LIGHT_GRENADES, LINEAR, NEVER, ONE, PAS
 class Walls(Kit):
     """Somebody with barriers of his own."""
     def begin(self):
-        self.walls = []  # [where, until when, Drifting Energy, when a shot takes some again], the oldest first
+        self.walls = []  # [where, until when, Drifting Energy, when a shot takes some again, its key in scenery.py], the oldest first
+        self.built = 0
 
-    def wall(self, metres, seconds, most=1, energy=0):
-        """A new one takes the place of the oldest."""
-        self.walls = [*self.walls, [self.before(metres), self.now + seconds, energy, NEVER]][-most:]
+    def wall(self, skill, metres, seconds, most=1, energy=0, shield=None, life=math.inf, end=None):
+        """A new one takes the place of the oldest. shield, life, end: see Kit.barrier."""
+        self.built += 1
+        self.walls = [*self.walls, [self.before(metres), self.now + seconds, energy, NEVER, ("wall", self.built)]][-most:]
+        self.scenery.only("wall", [wall[4] for wall in self.walls])
+        wall = self.walls[-1]
+
+        def show(spot, yaw):
+            wall[0] = spot or wall[0]
+            if wall in self.walls:
+                self.look(wall, shield, life, end, yaw)
+        self.put_up(skill, show)
+
+    def look(self, wall, shield, life, end, yaw):
+        self.barrier(wall[4], shield, wall[0], wall[1] - self.now, life, end, yaw)
+
+    def blocked(self, key, enemy, damage, skill, session):
+        if self.scenery.all[key].life <= 0:
+            self.walls = [wall for wall in self.walls if wall[4] != key]
 
     def through(self):
         """The barriers that a shot of his goes through. OURS: those near him."""
@@ -40,7 +58,8 @@ class Kabr(Walls):
 
     def cast(self, skill, place):
         if skill == self.BARRIER:
-            self.wall(2.0, self.n("p3_01" if self.trait(3) else "a1_03"))
+            self.wall(skill, 2.0, self.n("p3_01" if self.trait(3) else "a1_03"), shield=48, end="e202a1_shield_end",
+                      life=self.leveled("a1_02") * (1 + self.n("t3_11") * self.talent(3)))
             self.every(self.n("a1_05"), self.n("p3_01" if self.trait(3) else "a1_03"), self.touch)
             if self.talent(6):  # the flash, and once more when it is over
                 self.flash()
@@ -127,10 +146,22 @@ class Jolder(Kit):
         elif place == SUPER:
             self.bubble = [tuple(self.session.position), self.now + self.n("s1_03"), self.leveled("s1_02")]
 
+            def dome(spot, yaw):
+                self.bubble[0] = spot or self.bubble[0]
+                if self.inside or spot:
+                    self.barrier("bubble", 1, self.bubble[0], self.bubble[1] - self.now, self.bubble[2], "e07327", yaw)
+            self.put_up(skill, dome, 1.5)
+            for one in self.allies(4.5):
+                one.shield(one.session.overshield.most, self.n("s1_03"))
+
     def back(self, number):
         """The shield is with her again. OURS: that she always recalls it."""
         if number != self.thrown:
             return
+        self.stack("runs", self.n("a1_10"))
+        if self.starlight and self.talent(2):
+            for one in self.allies(self.n("t5_01")):
+                one.shield(self.starlight * self.leveled("a1_06") * self.n("t2_01"), self.n("a1_09"))
         if self.starlight:
             self.session.overshield.add(self.starlight * self.leveled("a1_06"), self.n("a1_09"))
             self.gain(self.starlight * self.n("a1_07") * 100)
@@ -173,7 +204,8 @@ class Jolder(Kit):
         """An enemy attacks her or her barrier."""
         self.attacked = self.now
         taunted = self.many("suppressed", monster)
-        self.gain(self.n("a2_05") if taunted else self.HIT)
+        friends = min(self.n("p2_03"), len(self.allies(math.inf)) * self.n("p2_02")) if self.trait(2) else 0.0
+        self.gain((self.n("a2_05") if taunted else self.HIT) * (1 + friends))
         if self.step:
             self.stack("retribution", self.n("g1_01"), self.most, more=int(self.n("g1_09")) if taunted and self.step >= 4 else 1)
 
@@ -181,17 +213,36 @@ class Jolder(Kit):
         if self.inside and self.bubble[2] > 0:
             caught = min(damage, self.bubble[2])
             self.bubble[2] -= caught
+            if "bubble" in self.scenery.all:
+                self.scenery.wear("bubble", self.bubble[2])
             if self.bubble[2] <= 0:
                 self.bubble[1] = self.now
             return damage - caught
         return damage
 
+    def blocked(self, key, enemy, damage, skill, session):
+        self.attack(enemy.eid)
+        self.bubble[2] = self.scenery.all[key].life
+        if self.bubble[2] <= 0:
+            self.bubble[1] = self.now
+
     def wounded(self, monster, share):
         self.attack(monster)
+
+    @property
+    def pace(self):
+        return self.n("a1_11") * self.many("runs")
+
+    def swing(self, weapon):
+        return self.n("t4_01") * (kind_of(weapon) == BLADE and self.many("lit"))
 
     def second(self):
         if self.inside and self.now - self.attacked >= 2.0:
             self.session.overshield.add(self.leveled("s1_04"), self.n("s1_05"))
+        if self.bubble[1] > self.now:
+            for one in self.allies(4.5, self.bubble[0]):
+                if self.now - one.session.combat.hurt >= 2.0:
+                    one.shield(self.leveled("s1_04"), self.n("s1_05"))
         if not self.fighting:
             self.gain(-10.0)  # OURS: how fast it fades
 
@@ -224,6 +275,10 @@ class Xuan(Kit):
             self.instincts.append([begins + self.n("p2_01"), 0.0])
         if skill == self.FIST and self.talent(6):
             self.stack("momentum", 60.0)
+
+    def blow(self, skill):
+        if self.talent(4):
+            self.sparing(self.n("t4_01"))
 
     def landed(self, monster, skill, spell, base):
         if self.place(skill) and self.cooled(("mark", monster, skill), 0.3):
@@ -280,6 +335,9 @@ class Maru(Kit):
             self.engulfs = NEVER if self.engulfs > self.now else self.now + self.HOLDS
             if self.engulfs > self.now:
                 self.every(0.5, self.HOLDS, self.touch)
+                self.barrier("engulf", 2, self.session.position, self.HOLDS, math.inf)
+            else:
+                self.scenery.gone("engulf")
 
     def touch(self):
         if self.engulfs > self.now:
@@ -307,6 +365,13 @@ class Maru(Kit):
                 self.strike(one, 3 * self.leveled("g1_01") * (more + min(self.n("g1_06"), row * self.n("g1_05"))), self.SPLIT)
                 self.stack("row", self.n("g1_07"), 9, one)
 
+    def blocked(self, key, enemy, damage, skill, session):
+        self.absorb(damage)
+
+    @property
+    def pace(self):
+        return self.n("t1_01") * (self.engulfs > self.now)
+
     def absorb(self, damage):
         if self.engulfs <= self.now:
             return damage
@@ -328,7 +393,7 @@ class Finnala(Walls):
 
     def begin(self):
         super().begin()
-        self.sprites = []  # [where, until when]
+        self.sprites, self.born = [], 0  # [where, until when, its key in scenery.py]; how many there were
         self.burning = {}  # enemy -> [stacks, until when, when it hurts again]
         self.ember = []  # [until when each stack is there, when it heals again]
 
@@ -355,7 +420,7 @@ class Finnala(Walls):
 
     def cast(self, skill, place):
         if skill == self.WALL:
-            self.wall(0.0, self.n("a1_02"))
+            self.wall(skill, 0.0, self.n("a1_02"), shield=49, end="e207a1_shield_end")
         if place == SUPER:
             self.stack("spin", 20.0)
 
@@ -371,6 +436,10 @@ class Finnala(Walls):
             if self.talent(2):
                 self.scorch(monster, int(self.n("t2_02")))
 
+    def blocked(self, key, enemy, damage, skill, session):
+        """It only stops a part of a bullet; for herself that is in guard."""
+        session.combat.wound(enemy, damage / session.combat.harder(enemy) * (1.0 if session is self.session else 1 - self.n("a1_03")), skill)
+
     def struck(self, monster, weapon, weak, amount, pellets):
         if not self.walls or not self.step:
             return
@@ -384,7 +453,11 @@ class Finnala(Walls):
 
     def sprite(self, monster, count=1):
         if spot := self.spot(monster):
-            self.sprites = [*self.sprites, *[[tuple(spot), self.now + 15.0]] * count][-12:]
+            for n in range(count):
+                self.born += 1
+                self.sprites = [*self.sprites, [tuple(spot), self.now + 15.0, ("sprite", self.born)]][-12:]
+                self.scenery.effect(self.sprites[-1][2], "e207_huojing_idle", (spot[0] + 0.7 * n, spot[1] + 0.8, spot[2]), 15.0)
+            self.scenery.only("sprite", [one[2] for one in self.sprites])
 
     def killed(self, monster, how):
         if self.burning.pop(monster, None):
@@ -406,7 +479,12 @@ class Finnala(Walls):
             if self.cooled(("wall", monster), 2.0):
                 self.scorch(monster, 2)
         here = [one for one in self.sprites if math.dist(one[0], self.session.position) <= PASS]
+        for friend in self.allies(math.inf) if self.sprites else ():  # they go to whoever is near
+            for one in [one for one in self.sprites if one not in here and math.dist(one[0], friend.session.position) <= PASS]:
+                friend.favor(("ember", one[2][1] % int(self.n("b1_08"))), self.n("b1_07"), mend=self.leveled("b1_05") / self.n("b1_06"))
+                one[1] = now
         self.sprites = [one for one in self.sprites if one not in here and one[1] > now]
+        self.scenery.only("sprite", [one[2] for one in self.sprites])
         for _ in here:
             seconds = self.n("t5_06" if self.talent(5) else "b1_07")
             self.ember = [now + seconds] * min(int(self.n("b1_08")), len(self.ember) + 1)
@@ -426,7 +504,8 @@ class Cassian(Walls):
 
     def begin(self):
         super().begin()
-        self.flames = []  # [where, until when, whether Solar Purify has touched it]
+        self.flames, self.lit = [], 0  # [where, until when, whether Solar Purify has touched it, its key in scenery.py]; how many there were
+        self.stigmas = {}  # who has a Stigmata: the traits of another player -> until when
         self.judged = {}  # enemy -> [stages, until when]
         self.bullets = 3.0
         self.touched = set()
@@ -436,9 +515,25 @@ class Cassian(Walls):
         """Whether he is near one."""
         return any(math.dist(one[0], self.session.position) <= self.NEAR for one in self.flames)
 
+    @property
+    def marks(self):
+        """How many others with a Stigmata make his Silver Bullets stronger: the fourth step."""
+        return min(2, sum(until > self.now for until in self.stigmas.values())) if self.step >= 4 else 0
+
+    @property
+    def rate(self):
+        return 0.1 * self.around(self.session)
+
+    def around(self, session):
+        """How many flames are near somebody."""
+        return sum(math.dist(one[0], session.position) <= self.NEAR for one in self.flames)
+
     def flame(self, spot):
         most = int(self.n("n1_01")) if self.talent(1) else 3
-        self.flames = [*self.flames, [tuple(spot), self.now + 10.0, False]][-most:]
+        self.lit += 1
+        self.flames = [*self.flames, [tuple(spot), self.now + 10.0, False, ("flame", self.lit)]][-most:]
+        self.scenery.effect(self.flames[-1][3], "e207_huojing_idle", (spot[0], spot[1] + 0.8, spot[2]), 10.0, 2.0)
+        self.scenery.only("flame", [one[3] for one in self.flames])
 
     def stages(self, monster):
         count, until = self.judged.get(monster, (0, NEVER))
@@ -452,23 +547,28 @@ class Cassian(Walls):
         found = self.near(spot, radius, skip)
         for monster in found:
             more = 1 + self.n("n2_01") * self.stages(monster) * self.talent(2)
-            self.deal(monster, (amount * self.n("g1_03") + self.leveled("g1_05") * self.power(monster)) * more, self.SILVER)
+            self.deal(monster, (amount * self.n("g1_03") + (self.leveled("g1_05") + 50.0 * self.marks) * self.power(monster)) * more, self.SILVER)
         return found
 
     def cast(self, skill, place):
         if skill == self.WALL:
-            self.wall(4.0, self.LASTS)
+            self.wall(skill, 4.0, self.LASTS)
             self.touched = set()
             self.later(self.LASTS, self.over)
         elif skill == self.AGAIN:
             self.withdraw(self.WALL)
             if self.flames:
                 self.flames.remove(min(self.flames, key=lambda one: math.dist(one[0], self.session.position)))
-            self.wall(0.0, self.LASTS / 2)
+                self.scenery.only("flame", [one[3] for one in self.flames])
+            self.wall(skill, 0.0, self.LASTS / 2)
             self.touched = set()
         elif skill == self.PURIFY:
             if math.isfinite(self.now):
                 self.purify()
+
+    def look(self, wall, shield, life, end, yaw):
+        """How the Solar Wall looks. OURS: the ring of flames of Finnala, as the client has none of ten metres."""
+        self.scenery.effect(wall[4], "e207a1_shield_open", wall[0], wall[1] - self.now, 5.0 / 3.0)
 
     def over(self):
         """The first trait: the Solar Wall has ended."""
@@ -478,6 +578,12 @@ class Cassian(Walls):
     def purify(self):
         """Each flame that it touches releases another one."""
         here, reached = [tuple(self.session.position)], []
+        friends = self.allies(5.0)
+        for one in friends:
+            one.session.combat.heal(self.leveled("a2_02"))
+        if friends:  # OURS: the nearest one gets the Stigmata
+            nearest = min(friends, key=lambda one: math.dist(one.session.position, self.session.position))
+            self.stigmas[nearest] = self.now + self.n("a2_04")
         while here:
             center = here.pop()
             for one in self.flames:
@@ -486,8 +592,8 @@ class Cassian(Walls):
                     here.append(one[0])
                     reached.append(one[0])
         for center in reached:
-            if math.dist(center, self.session.position) <= 5.0:
-                self.heal(self.leveled("a2_02"))
+            for one in self.party(5.0, center):
+                one.session.combat.heal(self.leveled("a2_02"))
             if self.trait(3):
                 for monster in self.burst(center, 0.0):
                     self.judge(monster, max(1, self.stages(monster)) if self.talent(6) else 1)
@@ -511,7 +617,7 @@ class Cassian(Walls):
         if self.step and self.bullets >= 1 and self.cooled("silver", 1.5):
             self.bullets -= 1
             more = 1 + self.steps("", "g1_06", "g1_07", "g1_07", "g1_09")
-            self.deal(monster, (amount * self.n("g1_03") + self.leveled("g1_04") * self.power(monster)) * more, self.SILVER)
+            self.deal(monster, (amount * self.n("g1_03") + (self.leveled("g1_04") + 100.0 * self.marks) * self.power(monster)) * more, self.SILVER)
             for one in [monster, *self.burst(self.spot(monster), amount * more, (monster,))]:
                 if self.step >= 4:
                     self.judge(one, 2 if self.talent(4) else 1)
@@ -535,8 +641,15 @@ class Cassian(Walls):
         self.gain(self.full() / self.n("p1_04" if self.fighting else "p1_05") * (1 + 0.1 * marked))  # OURS: how much Judgment helps
         most = self.n("n4_01") if self.talent(4) else 3.0
         self.bullets = min(most, self.bullets + (0.5 if self.bright else 0.25))  # OURS: one in four seconds, or in two near a flame
-        near = sum(math.dist(one[0], self.session.position) <= self.NEAR for one in self.flames)
+        near = self.around(self.session)
         self.heal(self.leveled("p1_06") * near)
+        for one in self.allies(math.inf):
+            count = len(self.flames) if self.stigmas.get(one, NEVER) > self.now else self.around(one.session)
+            if count:
+                one.favor("flames", 1.2, mend=self.leveled("p1_06") * count, rate=0.1 * count)
+        for wall in self.walls:  # their shots go through it as well
+            for one in self.allies(PASS, wall[0]):
+                one.favor("solar", 1.2, harm=self.n("a1_05"))
         if self.trait(2) and self.skills.form and near:
             self.skills.prolong(10.0 / 120.0)
         for one in list(self.flames):
@@ -572,12 +685,15 @@ class Resolute(Walls):
         if skill == self.BARRIER:
             if self.trait(1):
                 for wall in self.walls:
-                    wall[1] += self.n("p1_01") * self.n("a1_03")
-            self.wall(2.0, self.n("a1_03"), int(self.n("a1_07")), (2 if self.talent(6) else 1) * (self.step >= 4))
+                    self.scenery.mend(wall[4], self.n("p1_01"))
+            self.wall(skill, 2.0, self.n("a1_03"), int(self.n("a1_07")), (2 if self.talent(6) else 1) * (self.step >= 4), 108, self.leveled("a1_02"),
+                      "e211a1_shield_end")
         elif place == SUPER:  # they come back to him
             for wall in self.walls:
                 self.skills.refund(self.BARRIER, max(0.0, wall[1] - self.now) / self.n("a1_03"))
             self.walls = []
+            self.scenery.only("wall", ())
+            self.barrier("expanded", 109, self.session.position, abilities.form(skill)["keepEnergy"], self.leveled("s1_10"))
 
     def blind(self, monster, seconds, abilities=True):
         self.stack("blind", max(seconds, self.left("blind", monster)), who=monster)
@@ -626,6 +742,8 @@ class Resolute(Walls):
         return self.n("t1_02") * self.many("engraved", monster)
 
     def tick(self, now):
+        if self.casts[self.DEFENDER] and not self.skills.form:
+            self.scenery.gone("expanded")
         if self.walls and self.cooled("touch", self.n("a1_05")):
             for monster in self.touching():
                 self.strike(monster, self.leveled("a1_04"), self.BARRIER, self.BARRIER)

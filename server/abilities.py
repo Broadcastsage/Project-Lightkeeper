@@ -129,6 +129,7 @@ class Abilities:
         self.session = session
         self.own, self.known = {}, {}  # the skills of the character, and those that the client has got from us
         self.spells, self.skills = {}, {}  # the number of an effect -> its spell, and the skill it comes from
+        self.began = {}  # spell -> when he has done it last
         self.swung, self.blow = 0.0, 1.0  # the last heavy blow with a sword, and how much of a light one it was
         self.vows = []  # when the next bullets of Jaren hit
         self.marked = None  # whom, once he has aimed
@@ -201,6 +202,7 @@ class Abilities:
             if skill.get("FireType") == 0:  # the ray of a trace rifle has one, too, but it is a shot
                 return
             self.spells[number], self.skills[number] = data[KEY_SPELL], self.skills.get(data.get(KEY_PARENT))
+            self.began[data[KEY_SPELL]] = time.monotonic()
             for known in self.spells, self.skills:
                 known.pop(number - 1000, None)  # long gone
 
@@ -374,6 +376,8 @@ class Abilities:
             self.session.feats.cast(self.place(skill), MOVES in (conf.get("funcTagsList") or ()))
         if not self.form or self.place(skill) in ("activeSkill_1", "activeSkill_2"):
             self.session.traits.cast(skill, self.place(skill))
+        else:
+            self.session.traits.blow(skill)
         if self.place(skill) in ("activeSkill_1", "activeSkill_2"):
             self.session.quests.helped()
         if conf.get("useEnergy") and skill not in osiris_fight.SKILLS:

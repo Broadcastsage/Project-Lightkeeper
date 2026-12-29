@@ -173,7 +173,7 @@ check("nobody else has it", s.abilities.known["Slot_slotData"][90]["skillID"], 3
 # ---- Ascend: what sets it off, each level, and that it ends ----
 SETS = {"h103": (lambda s: s.traits.killed(M, None), 6), "h104": (lambda s: cast(s, 1815), 6), "h108": (lambda s: cast(s, 2212), 25),
         "h204": (lambda s: s.traits.hurt(M), combat.HEALTH_AFTER), "h206": (lambda s: hit(s, 1632, 947), 0), "h211": (lambda s: cast(s, 1387), 32),
-        "h301": (lambda s: hit(s, 979), 8), "h303": (lambda s: cast(s, 1895), 8), "h305": (lambda s: cast(s, 1627), 8),
+        "h301": (lambda s: hit(s, 979), 8), "h303": (lambda s: cast(s, 1895), 8), "h305": (lambda s: cast(s, 1627), 8 + value("305_a1_11")),  # as long as he is faster
         "h309": (lambda s: cast(s, 1055), 80), "h311": (lambda s: hit(s, 452), 15), "h312": (lambda s: hit(s, 855, 478), 0)}
 for role, (do, seconds) in SETS.items():
     for level in (1, 3, 5):

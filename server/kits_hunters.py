@@ -39,6 +39,10 @@ class Siorra(Kit):
     def veiled(self):
         return self.traits.holds("veiled")
 
+    @property
+    def pace(self):
+        return 0.4 * self.veiled
+
     def cast(self, skill, place):
         if skill == self.STRIKE:
             self.withdraw(self.SHROUD)
@@ -157,9 +161,14 @@ class Jaren(Kit):
         elif skill == self.EVASION:
             self.refill(slots=[slot for slot in ("kinetic", "energy") if slot in self.session.ammo])
             self.stack("evades", 8.0)
+            self.stack("runs", 6.0)
             self.stack("sidesteps", 8.0) if self.stag else None
         elif place == SUPER:
             self.skills.refund(self.EVASION, 2.0)
+
+    @property
+    def pace(self):
+        return 0.4 * self.many("runs")
 
     def runs(self, what, monster, seconds):
         """How many times this has hit him in a row before."""
@@ -230,15 +239,42 @@ class Jaren(Kit):
 class Ning(Kit):
     """His Clones, Arc Disarray and what is left of Overloaded Arc: whom it reaches besides."""
     STRIKE, TRICK, STAFF, CHAIN, OVERLOAD = 1635, 1627, 1728, 1991, 2988
+    FINAL, AT_ONCE = 1104, 0.2  # a spell; its first blow comes with it, the second a third of a second later
 
     def begin(self):
-        self.clones = []  # [where, until when, when it attacks again, whether it is a Trickster]
+        self.clones, self.made = [], 0  # [where, until when, when it attacks again, whether it is a Trickster, its key in scenery.py]; how many there were
         self.arcs = {}  # enemy -> what the last hits of Overloaded Arc have cost
 
     def cast(self, skill, place):
         if skill == self.TRICK:  # OURS: at the enemy that is nearest to the point before him
             spot = self.before(self.n("a1_03") / 2)
-            self.clones = [*self.clones, [spot, self.now + self.n("a1_04"), self.now + self.n("a1_05"), False]][-int(self.n("a1_15")):]
+            self.made += 1
+            self.clones = [*self.clones, [spot, self.now + self.n("a1_04"), self.now + self.n("a1_05"), False, ("clone", self.made)]][-int(self.n("a1_15")):]
+            self.scenery.only("clone", [one[4] for one in self.clones])
+            self.scenery.clone(self.clones[-1][4], spot, self.n("a1_04"), self.session.yaw)
+        if self.trait(3) and place in SIGNATURES:  # Lightning Fast Reload
+            self.stack("quick", 60.0)
+
+    def reloaded(self, slot):
+        self.take("quick")
+
+    @property
+    def reloads(self):
+        return self.n("p2_01") * self.many("quick")
+
+    @property
+    def pace(self):
+        return self.n("a1_09") * bool(self.beside or self.many("beside"))
+
+    def blow(self, skill):
+        if self.talent(5):
+            self.sparing(0.3)
+
+    def ability(self, monster, skill, spell):
+        """The final strike of the Arts of Staff. Held down, the button makes one effect (1070) with three blows and then, again and again, one (1104) that
+        begins with the fourth, half a second later, and goes on with the three. Seen in the game."""
+        final = spell == self.FINAL and self.now - self.skills.began.get(spell, NEVER) < self.AT_ONCE
+        return 1 + self.n("t5_02") * final * self.talent(5)
 
     def disarray(self, monster):
         """Chain Lightning has hit him."""
@@ -295,7 +331,7 @@ class Ning(Kit):
     @property
     def beside(self):
         """The Clones near him, and for a moment after that."""
-        near = [one for one in self.clones if math.dist(one[0], self.session.position) <= self.n("a1_08")]
+        near = [one for one in self.clones if one[1] > self.now and math.dist(one[0], self.session.position) <= self.n("a1_08")]
         if near:
             self.stack("beside", self.n("a1_11"))
         return near
@@ -338,7 +374,13 @@ class Wolf(Kit):
             if skill != usual:
                 self.skills.recharge(usual, 0.0)
             skill = usual
+            if skill == self.FLAMES and self.trait(1):  # Wolf's Dash
+                self.stack("dash", self.n("s1_10"))
             if strong:
+                if self.talent(2):
+                    for one in self.allies(self.n("t6_01")):
+                        one.favor("dash", self.n("s1_10"), pace=self.n("s1_11"))
+                    self.stack("dash", self.n("s1_10"))
                 self.amounts[self.NATURE] = 0.0
                 for one in self.BETTER:
                     self.withdraw(one)
@@ -349,6 +391,10 @@ class Wolf(Kit):
                 self.traits.shield(self.leveled("b1_03"), self.n("t1_02"))
         elif place == SUPER and self.once("super", self.BUTCHERY):
             self.nature(self.n("s1_08") * self.full())
+
+    @property
+    def pace(self):
+        return self.n("s1_11") * self.many("dash")
 
     def nature(self, more):
         before = self.energy
@@ -414,7 +460,7 @@ class Helhest(Kit):
     ROCKET = {107, 1972}
 
     def begin(self):
-        self.drones = {}  # skill -> [level, until when, when it fires again]
+        self.drones = {}  # skill -> [level, until when, when it fires again, where it is]
         self.storm = [NEVER, 0.0]  # until when her Super Drone is there, and when it fires again
         self.aim = None
 
@@ -438,17 +484,69 @@ class Helhest(Kit):
         if skill in (self.BOOST, self.HEAL):
             full = self.talent(1) and self.many("full")
             level = self.top if full or self.trait(3) and self.stormy else min(self.top, self.drone(skill) + 1)
-            self.drones[skill] = [level, self.now + self.n("a1_03"), self.now + 1.0]
+            self.drones[skill] = [level, self.now + self.n("a1_03"), self.now + 1.0, self.before(self.n("a1_02"))]
+            self.put_up(skill, lambda spot, yaw: self.send(skill, spot), 1.0)
             if self.trait(1):
                 self.stack("deployed", self.left("deployed") + self.n("p1_02"))
         elif skill == self.SALVO:
             self.stack("salvo", 30.0, 99, more=int(self.n("t5_01" if self.talent(5) else "a2_02")))
         elif place == SUPER:
             self.storm = [self.now + self.n("s1_02"), self.now + 1.0]
-            for one in self.drones.values():
+            self.scenery.summon("storm", "npc309_s", self.session.position, self.n("s1_02"), yaw=self.session.yaw)
+            for skill, one in self.drones.items():
                 one[2] = self.now
-                if self.trait(3):
+                if self.trait(3) and one[1] > self.now:
                     one[:2] = self.top, self.now + self.n("a1_03")
+                    self.fly(skill)
+
+    def send(self, skill, spot):
+        """To where she aimed, but no farther than it flies."""
+        if skill in self.drones:
+            if spot:
+                here = self.session.position
+                share = min(1.0, self.n("a1_04") / max(0.1, math.dist(here, spot)))
+                self.drones[skill][3] = tuple(a + (b - a) * share for a, b in zip(here, spot))
+            self.fly(skill)
+
+    def fly(self, skill):
+        """A drone as the client shows it: in the air, with its level and its time beside the health bar."""
+        level, until, _, spot = self.drones[skill]
+        self.scenery.local(("drone", skill), "npc309_4" if skill == self.BOOST else "npc309_5", spot, until - self.now, level, self.session.yaw)
+
+    def reach(self, skill):
+        """How far a drone helps."""
+        return self.n("a1_07" if skill == self.BOOST else "a1_11") * (1 + self.n("t6_02") * (self.drone(skill) > 2))
+
+    @property
+    def pace(self):
+        return self.n("p2_01") * self.many("wind")
+
+    def support_all(self):
+        """What the drones do for the others, and the second trait for everybody. OURS: for her they work wherever she is."""
+        for skill in (self.BOOST, self.HEAL):
+            if not self.drone(skill):
+                continue
+            if math.dist(self.drones[skill][3], self.session.position) > self.n("a1_20"):  # it flies back to her
+                self.skills.refund(skill, (self.drones[skill][1] - self.now) / self.n("a1_03"))
+                del self.drones[skill]
+                self.scenery.gone(("drone", skill))
+                continue
+            for one in self.party(self.reach(skill), self.drones[skill][3]):
+                if one is self.traits:
+                    if self.trait(2):
+                        self.stack("wind", self.n("p2_02"))
+                    continue
+                if self.trait(2):
+                    one.favor("wind", self.n("p2_02"), pace=self.n("p2_01"))
+                if skill == self.BOOST:
+                    one.favor("boost", self.n("a1_10"), harm=self.always(None))
+                else:
+                    one.favor("drone", 1.2, mend=self.mending)
+
+    @property
+    def mending(self):
+        level = self.drone(self.HEAL)
+        return self.leveled("a1_12" if level == 1 else "a1_13") * (1.5 if level > 2 else 1.0) * self.better if level else 0.0
 
     def always(self, monster):
         level = self.drone(self.BOOST)
@@ -499,9 +597,8 @@ class Helhest(Kit):
             self.gain(self.n("b1_09"))
 
     def second(self):
-        if self.drone(self.HEAL):
-            level = self.drone(self.HEAL)
-            self.heal(self.leveled("a1_12" if level == 1 else "a1_13") * (1.5 if level > 2 else 1.0) * self.better)
+        self.heal(self.mending)
+        self.support_all()
         if self.many("recovery"):
             self.heal(self.leveled("a2_12") * self.many("recovery"))
         if self.stormy:
@@ -581,6 +678,8 @@ class Umeko(Kit):
                 if self.trait(1) and len(self.reached) in (self.n("p1_01"), self.n("p1_03")):
                     self.shadow(self.n("p1_02"))
         elif skill == self.SINGULARITY:
+            if self.spot(monster) and self.once("wraith", skill):
+                self.scenery.summon("wraith", "npc310_s", self.spot(monster), 6.0, yaw=self.session.yaw)
             self.reached.add(monster)
             self.curse(monster, int(self.n("s1_03")), int(self.n("s1_03")), self.n("s1_04"))
 
@@ -634,6 +733,20 @@ class Umeko(Kit):
     def second(self):
         self.lights = [until for until in self.lights if until > self.now - 0.5]
         self.heal(len(self.lights) * self.leveled("p3_03") * (1 + self.n("t5_02") * self.talent(5)))
+        if self.traits.array:
+            left = max(1.2, self.traits.array[1] - self.now)
+            for one in self.allies(self.n("a2_02")):
+                one.favor("array", 1.2, mend=self.traits.array[2] * self.n("a2_13"))
+                if self.trait(2):
+                    one.favor("step", left, pace=self.n("a2_10"))
+
+    @property
+    def pace(self):
+        return self.n("a2_10") * bool(self.traits.array)
+
+    @property
+    def reloads(self):
+        return 0.4 * bool(self.traits.array)  # OURS: how much; the text only says that it is faster
 
 
 @kit("h312")
@@ -654,6 +767,14 @@ class Efrideet(Kit):
     def plays(self):
         return self.playing > self.now
 
+    @property
+    def pace(self):
+        return self.n("a1_04") * self.plays
+
+    @property
+    def rate(self):
+        return self.n("a1_03") * self.plays
+
     def point(self, more):
         had = self.score
         self.score = min(self.n("t5_02" if self.talent(5) else "a1_08"), self.score + more)
@@ -669,6 +790,8 @@ class Efrideet(Kit):
             if self.trait(2):
                 for slot in ("kinetic", "energy"):
                     self.refill(1e-6, [slot], self.n("p2_02"))
+        elif skill == self.STORM:
+            self.put_up(skill, lambda spot, yaw: self.storm(spot) if spot else None, 6.0)
 
     def ends(self):
         if not self.plays and self.score:
@@ -689,9 +812,16 @@ class Efrideet(Kit):
                     self.strike(one, self.leveled("a2_02") * self.n("p1_01"), skill, skill)
                     if self.session.monsters.get(one, 0) > 0:
                         self.pin(one, seconds)
-        elif self.place(skill) == SUPER and base and spot and self.once("storm", skill):
-            self.field = [tuple(spot), self.now + self.n("s1_10")]
+        elif self.place(skill) == SUPER and base and spot:
+            self.storm(tuple(spot))
+
+    def storm(self, spot):
+        """The field of lightning where the javelin of her Super has come down."""
+        if self.once("storm", self.STORM):
+            self.field = [spot, self.now + self.n("s1_10")]
             self.every(1 / self.n("s1_05"), self.n("s1_10"), self.lightning)
+            self.scenery.summon("tree", "npc312a2", spot, self.n("s1_10"), 9)
+            self.scenery.effect("storm", "e312a2_area", spot, self.n("s1_10"))
 
     def pin(self, monster, seconds):
         self.pinned[monster] = [self.now + seconds, self.n("g1_01")]

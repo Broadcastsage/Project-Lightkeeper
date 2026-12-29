@@ -318,4 +318,155 @@ check("312: Electrostatic Energy", s.kit.pinned[M][1], value("312_g1_01") - valu
 cast(s, 837)
 check("312: points", s.kit.score, value("312_a1_05"))
 check("312: they take a hit", s.traits.absorb(1.0), 0)
+
+
+# ---- what is seen, what others get of it, how fast he is (server/scenery.py, Traits.favor and hands) ----
+def seen(*args, **kwargs):
+    """Somebody whose client draws what the server says: sent is what it has got."""
+    s = hero(*args, **kwargs)
+    s.guids[s.avatar_id], s.space_id, s.sent = 1, 1, []
+
+    def make(cls, props, spot, old=None):
+        s.made = getattr(s, "made", 0) + 1
+        name = b"E%015d" % s.made
+        s.guids[name] = s.made + 1
+        s.in_space[name] = 1
+        s.sent.append((cls, props))
+        return name
+    s.create_in_space = make
+    s.remove_entity = lambda name: (s.guids.pop(name, None), s.in_space.pop(name, None))
+    s.entity_call = lambda name, *args, **kwargs: s.sent.append((name, args))
+    s.set_props = lambda name, props: s.sent.append((name, props))
+    s.call = lambda *args, **kwargs: None
+    return s
+
+
+def told(s, skill, spot, way=(0.0, 0.0, 1.0)):
+    s.traits.told({64: [1, "", skill], 205: {0: 17, 13: {"pos": list(spot), "direction": list(way)}}})
+
+
+def together(one, other):
+    one.others.seen, other.others.seen = lambda: [other], lambda: [one]
+
+
+def shot_at(s, key, damage=100.0):
+    s.traits.scenery.shot(key, s.enemies.find(M), damage, "MS", s)
+
+
+for talent, more in (((), 0), ((3,), value("202_t3_11"))):
+    s = seen("h202", talent)
+    cast(s, 1774)
+    told(s, 1774, (1.0, 0.0, 5.0))
+    wall = s.traits.scenery.all[("wall", 1)]
+    check(f"202: health of the barrier, talent {talent}", wall.life, s.kit.leveled("a1_02") * (1 + more), 1e-3)
+    check("202: it is where the client says", wall.spot == (1.0, 0.0, 5.0), 1)
+    check("202: a row of the client", sum(name == "SummonedShieldEntity" and props["skillShieldID"] == 48 and props["camp"] == 2 for name, props in
+                                          (one for one in s.sent if isinstance(one[1], dict))), 1)
+    before = wall.life
+    shot_at(s, ("wall", 1))
+    check("202: a bullet costs it", before - wall.life, 100 * s.combat.harder(s.enemies.find(M)), 1e-3)
+    shot_at(s, ("wall", 1), 1e9)
+    check("202: broken", (len(s.kit.walls), len(s.traits.scenery.all), len(s.in_space)) == (0, 0, 0), 1)
+s = seen("h202")
+cast(s, 1774)
+wait(s, 3.0)
+check("202: the client says nothing", ("wall", 1) in s.traits.scenery.all, 1)
+wait(s, value("202_a1_03"))
+check("202: its time is over", len(s.traits.scenery.all), 0)
+for wrong in ({}, {64: 5, 205: 5}, {64: [1, "", 1774], 205: {13: {"pos": "x"}}}, {64: [1, "", 1774], 205: {13: {"pos": [1.0, 2.0]}}},
+              {64: [1, "", 1774], 205: {13: {"pos": [1e9, 0.0, 0.0]}}}, {64: [1, "", 1774], 205: {13: {"pos": [math.nan, 0.0, 0.0]}}}):
+    s = seen("h202")
+    cast(s, 1774)
+    s.traits.told(wrong)
+    check("202: nonsense about its place", len(s.kit.waits), 1)
+
+for talent, more in (((), 0), ((5,), value("109_t5_01"))):
+    s = seen("h109", talent)
+    cast(s, 2620)
+    told(s, 2620, (0.0, 0.0, 10.0))
+    check(f"109: health of the cage, talent {talent}", s.traits.scenery.all["cage"].life, s.kit.leveled("a1_04") * (1 + more), 1e-3)
+    shot_at(s, "cage", 1e9)
+    check("109: the cage is broken", s.kit.cage is None, 1)
+s = seen("h109", trait=(2,))
+cast(s, 2622)
+told(s, 2622, (0.0, 0.0, 1.0))
+before = s.kit.energy
+shot_at(s, "gate", 1.0)
+check("109: a hit at the gate", s.kit.energy - before, s.kit.POINT)
+
+# the Well: Dawn and Dusk
+s = seen("h104", trait=(2,))
+cast(s, 1814)
+cast(s, 1816)
+wait(s, 0.1)
+told(s, 1816, (0.0, 0.0, 0.0))
+check("104: Dusk", s.kit.always(M), value("104_s1_03"))
+check("104: the other blessing is offered", s.kit.WELL in s.kit.offered, 1)
+cast(s, 1877)
+check("104: Dawn", (s.traits.dusk is False, s.kit.always(M)) == (True, 0.0), 1)
+wait(s, value("104_p2_01") + 0.2)
+cast(s, 1877)
+check("104: Dusk again", s.kit.always(M), value("104_s1_03"))
+wait(s, value("104_s1_02"))
+check("104: no more of it after the Well", s.kit.WELL in s.kit.offered, 0)
+s = seen("h104")
+cast(s, 1816)
+check("104: not without the trait", s.kit.WELL in s.kit.offered, 0)
+
+# allies
+s, ally = seen("h104", trait=(2,)), seen("h301")
+together(s, ally)
+plain = lost(ally, M, lambda: shoot(ally))
+cast(s, 1814)
+cast(s, 1816)
+told(s, 1816, (0.0, 0.0, 0.0))
+wait(s, 1.1)
+check("104: an ally in the Well", lost(ally, M, lambda: shoot(ally)) / plain, 1 + value("104_s1_03"), 1e-5)
+clock[0] += 5
+check("104: and out of it", lost(ally, M, lambda: shoot(ally)) / plain, 1, 1e-5)
+ally.position = (0.0, 0.0, 50.0)
+wait(s, 1.1)
+check("104: not far away", ally.traits.favored("harm"), 0)
+ally.traits.favor("x", 2.0, pace=0.2, reloads=0.25)
+hands = ally.traits.hands()
+check("favor: pace", hands["incBaseSpeed@add@Kit@entity"], 0.2)
+check("favor: reload", hands["reloadTime@multi@Kit@kinetic"], 1 / 1.25 - 1)
+clock[0] += 2.1
+check("favor: over", len(ally.traits.hands()), 0)
+
+s = seen("h204", (4,), kind=kits.BLADE)
+s.kit.stack("lit", 5.0)
+check("204: swings faster", s.traits.hands()["SwingSpeedUpRatio@add@Kit@kinetic"], value("204_t4_01"))
+
+# Supers whose attacks cost less
+XUAN = next(skill for skill in abilities.of("h205") if abilities.form(skill))
+for role, skill, attack, talent in ("h305", 1728, 1745, 5), ("h205", XUAN, abilities.form(XUAN)["ReplaceSkills"][0], 4):
+    s, other = seen(role, (talent,)), seen(role)
+    for one in s, other:
+        cast(one, skill)
+        one.start = one.abilities.until
+        clock[0] += 0.5
+        cast(one, attack)
+        clock[0] += 0.5
+        cast(one, attack)
+    check(f"{role}: the Super lasts longer", s.abilities.until - s.start > 0, 1)
+    check(f"{role}: not without the talent", other.abilities.until - other.start, 0)
+s, other = hero("h305", (5,)), hero("h305")
+for one in s, other:
+    one.abilities.skills[4] = 1745
+    one.abilities.spell({abilities.KEY_SPELL: 1104, abilities.KEY_ID: 5, abilities.KEY_PARENT: 4})
+first = [lost(one, M, lambda: hit(one, 1745, 1104)) for one in (s, other)]
+clock[0] += 0.33
+second = [lost(one, M, lambda: hit(one, 1745, 1104)) for one in (s, other)]
+check("305: the final strike", first[0] / first[1], 1 + value("305_t5_02"), 1e-5)
+check("305: the others", second[0] / second[1], 1, 1e-5)
+s = seen("h305")
+cast(s, 1627)
+check("305: his Clone is seen", sum(name == "Avatar" for name, _ in s.sent), 1)
+s.position = (0.0, 0.0, 80.0)
+check("305: not far from it", s.kit.pace, 0.0)
+s.position = s.kit.clones[0][0]
+check("305: faster beside it", s.traits.hands()["incBaseSpeed@add@Kit@entity"], value("305_a1_09"))
+wait(s, value("305_a1_04") + 0.1)
+check("305: and gone", len(s.traits.scenery.all), 0)
 done()

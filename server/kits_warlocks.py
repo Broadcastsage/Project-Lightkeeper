@@ -24,6 +24,17 @@ class Ikora(Kit):
     def cast(self, skill, place):
         if skill == self.SATELLITES:
             self.take("mini", None, 99)
+        elif skill == self.NOVA and self.talent(1):
+            self.put_up(skill, lambda spot, yaw: self.hole(spot) if spot else None, 6.0)
+
+    def hole(self, center):
+        """The Singularity where the Nova Bomb has burst."""
+        if self.once("hole", self.NOVA):
+            def pull():
+                self.blast(center, self.n("t1_01"), self.leveled("t1_02"), self.NOVA, self.NOVA)
+                self.reborn(1)
+            self.every(1.0, self.n("t1_03"), pull)
+            self.scenery.effect("hole", "e102s1_mf", center, self.n("t1_03"))
 
     def landed(self, monster, skill, spell, base):
         if spell in self.BLASTS and base:
@@ -34,13 +45,8 @@ class Ikora(Kit):
         if skill == self.MINI and self.trait(1):
             self.stack("gravity", self.n("t2_01"), who=monster)
         spot = self.spot(monster)
-        if skill == self.NOVA and spell == 960 and self.talent(1) and spot and self.once("hole", skill):
-            center = tuple(spot)
-
-            def pull():
-                self.blast(center, self.n("t1_01"), self.leveled("t1_02"), skill, skill)
-                self.reborn(1)
-            self.every(1.0, self.n("t1_03"), pull)
+        if skill == self.NOVA and spell == 960 and self.talent(1) and spot:
+            self.hole(tuple(spot))
         if skill == self.SATELLITES and spell in self.BLASTS and self.talent(6) and spot and self.many("mini", spell) < self.n("t6_04"):
             self.stack("mini", 10.0, 3, spell)
             center = tuple(spot)
@@ -78,7 +84,8 @@ class Gwynn(Kit):
     VERDICT, DANCE, SOUL, SPIRITS = 220, 219, 218, 221
 
     def begin(self):
-        self.lying = []  # [where one is, until when]
+        self.lying = []  # [where one is, until when, its key in scenery.py]
+        self.spirits = 0
         self.rounds = 0  # of her sidearm that have hit
         self.sent = NEVER  # when the client has sent them out by itself
 
@@ -86,7 +93,10 @@ class Gwynn(Kit):
         if self.skills.form:
             self.pick(count)
         elif spot:
-            self.lying += [[tuple(spot), self.now + self.n("b1_04")] for _ in range(count)]
+            for _ in range(count):
+                self.spirits += 1
+                self.lying.append([tuple(spot), self.now + self.n("b1_04"), ("spirit", self.spirits)])
+                self.scenery.local(self.lying[-1][2], "npc103", spot, self.n("b1_04"))
 
     def pick(self, count):
         for _ in range(count):
@@ -100,6 +110,8 @@ class Gwynn(Kit):
         here = self.session.position
         taken = [one for one in self.lying if math.dist(one[0], here) <= reach]
         self.lying = [one for one in self.lying if one not in taken]
+        for one in taken:
+            self.scenery.gone(one[2])
         self.pick(len(taken))
 
     def cast(self, skill, place):
@@ -124,6 +136,8 @@ class Gwynn(Kit):
 
     def explode(self, monster):
         amount = self.leveled("a1_05") * (1 + self.n("t5_01") * self.talent(5))
+        if self.spot(monster):
+            self.scenery.flash("e103_soul_boom", self.spot(monster))
         for one in self.blast(self.spot(monster), self.n("a1_04"), amount, self.DANCE, self.DANCE):
             self.omen(one)
 
@@ -174,9 +188,10 @@ class Gwynn(Kit):
 @kit("h104")
 class Tan(Kit):
     """Flare and Phosphorus."""
-    SUNSET, SUNRISE, SHIFT, WELL = 1814, 1813, 1815, 1816
+    SUNSET, SUNRISE, SHIFT, WELL, TURN = 1814, 1813, 1815, 1816, 1877  # the last one: the Well turns from one blessing to the other
     DUSK, DAWN = 1980, 2851  # the two kinds of Flare
     BURN = 1218
+    DAWNY, DUSKY = 1199, 1200  # states of the client: the two blessings
 
     def begin(self):
         self.well = None  # [where it is, until when]
@@ -206,11 +221,39 @@ class Tan(Kit):
                 self.bright = bright
                 if bright and self.talent(2):
                     self.stack("afterglow", 60.0)
-            else:  # OURS: that he stands in it
-                self.heal(self.leveled("a1_12"))
-                self.every(1.0, self.n("a1_09" if bright else "a1_08"), lambda: self.heal(self.leveled("a1_07")))
+            else:
+                self.put_up(skill, lambda spot, yaw: self.dawn(spot or tuple(self.session.position), bright))
         elif skill == self.WELL:
             self.well = tuple(self.session.position), self.now + self.n("s1_02")
+            self.put_up(skill, self.found, 2.0)
+            if self.trait(2):
+                self.offer(self.WELL, self.TURN, self.n("s1_02"))
+        elif skill == self.TURN and self.well and self.well[1] > self.now:
+            self.traits.dusk = self.traits.dusk is False
+            self.light()
+            self.later(self.n("p2_01"), lambda: self.skills.refund(self.TURN, 1.0))
+
+    def dawn(self, center, bright):
+        """Sunrise, where its orb has come down."""
+        radius, lasts = self.n("a1_06" if bright else "a1_05"), self.n("a1_09" if bright else "a1_08")
+
+        def mend(name="a1_07"):
+            for one in self.party(radius, center):
+                one.session.combat.heal(self.leveled(name))
+        mend("a1_12")
+        self.every(1.0, lasts, mend)
+        self.scenery.effect("sunrise", "e104a1_boom_w02", center, lasts, radius / self.n("a1_05"))
+
+    def found(self, spot, yaw):
+        self.well = spot or self.well[0], self.well[1]
+        self.light()
+
+    def light(self):
+        """How the Well looks, and in it he: red as Dusk, white as Dawn."""
+        dawn, left = self.traits.dusk is False, self.well[1] - self.now
+        self.scenery.effect("well", "e104s1_loop_w" if dawn else "e104s1_loop_r", self.well[0], left)
+        self.scenery.stateless(self.DUSKY if dawn else self.DAWNY)
+        self.scenery.state(self.DAWNY if dawn else self.DUSKY, left)
 
     @property
     def blessed(self):
@@ -220,8 +263,12 @@ class Tan(Kit):
         if self.many("phosphorus"):
             self.heal(self.n("g1_07"))
             self.flare(self.n("b1_05"))
-        if self.blessed and self.traits.dusk is False:
-            self.heal(self.n("s1_04"))
+        if self.well and self.well[1] > self.now:
+            for one in self.party(self.n("s1_01"), self.well[0]):
+                if self.traits.dusk is False:
+                    one.session.combat.heal(self.n("s1_04"))
+                elif one is not self.traits:  # for himself it is in always()
+                    one.favor("well", 1.2, harm=self.n("s1_03"))
         for (what, monster), (_, until) in list(self.stacks.items()):
             if what == "scorch" and until > self.now:
                 self.strike(monster, self.leveled("a1_04") * (1 + self.n("t4_02") * self.talent(4)), self.SUNSET, self.SUNSET)
@@ -259,6 +306,10 @@ class Tan(Kit):
         return self.n("s1_03") if self.blessed and self.traits.dusk is not False else 0.0
 
     @property
+    def pace(self):
+        return self.n("g1_08") * self.many("phosphorus")
+
+    @property
     def guard(self):
         return self.n("h0_02") * self.many("radiant")
 
@@ -281,6 +332,25 @@ class Attal(Kit):
             self.stack("joy", min(self.n("b1_03"), self.left("joy") + self.n("b1_02")))
             if place == TWO:
                 self.quiet(self.HEALS)
+                self.friend()
+        elif place == SUPER and self.trait(1):  # Song of Peace; what it does for herself is in traits.py
+            def sing():
+                for one in self.allies(self.n("p1_01")):
+                    one.session.combat.heal(self.n("p1_03"))
+            self.every(self.n("p1_02"), self.n("p1_04"), sing)
+
+    def friend(self):
+        """Mint Mend for somebody else. OURS: it always goes to the nearest one, too, whether she aims at him or not."""
+        for one in sorted(self.allies(30.0), key=lambda one: math.dist(one.session.position, self.session.position))[:1]:
+            one.session.combat.heal(self.leveled("a2_02"))
+            one.favor("joy", self.n("b1_02"), mend=self.n("b1_01"), pace=self.n("b1_04"))
+            if self.talent(6) and (self.skills.form or one.session.abilities.form):  # Light Fusion
+                self.traits.start("fusion", self.n("t6_02"))
+                one.favor("fusion", self.n("t6_02"), harm=self.n("t6_01"))
+
+    @property
+    def pace(self):
+        return self.n("b1_04") * self.many("joy")
 
     def second(self):
         if self.many("joy"):
@@ -326,6 +396,7 @@ class Estela(Kit):
 
     def begin(self):
         self.reverie = NEVER  # until when it is there
+        self.called, self.keys = 0, {}  # how many Illusions there were; those that are there -> their key in scenery.py
         self.strikes = []  # for each Illusion of corruption.py: [it, its next attack, its next Intrusion]
         self.spreads = {}  # enemy -> (how often Misfortune was handed on to him, for how long)
         self.fell = {}  # enemy -> how many Accidents he has had
@@ -344,6 +415,7 @@ class Estela(Kit):
         if place == SUPER:
             self.reverie = self.now + self.n("s1_02")
             self.every(self.n("s1_06"), self.n("s1_02"), self.beam)
+            self.scenery.summon("reverie", "npc108_s", self.before(3.0), self.n("s1_02"), yaw=self.session.yaw)
 
     def beam(self):
         for target in self.near(self.before(3.0), self.n("s1_05"), most=1):
@@ -361,12 +433,15 @@ class Estela(Kit):
         for one in there:
             if not any(known[0] is one for known in self.strikes):
                 self.strikes.append([one, now + 1.0, now + 3.0])
+                self.called += 1
+                self.keys[id(one)] = "illusion", self.called
         for known in self.strikes[:]:
             one, again, strong = known
             targets = self.near(self.session.position, self.n("a1_24"))
             target = next((m for m in targets if self.traits.marked(m)), targets[0] if targets else None)
             if not any(other is one for other in there):
                 self.strikes.remove(known)
+                self.scenery.gone(self.keys.pop(id(one), None))
                 if self.talent(2) and target:  # Sacrifice
                     amount = self.leveled(("t3_03", "t3_04", "t3_05")[one[1] - 1]) * (1 + self.n("h0_04") * self.willed(target))
                     for monster in self.near(self.spot(target), self.n("t3_06")):
@@ -379,6 +454,17 @@ class Estela(Kit):
                 if one[1] == 3 and now >= strong:  # Intrusion
                     known[2] = now + self.n("a1_16")
                     self.breathe(target, self.leveled("a1_18"))
+            if one[0] - now > 0.3 and (key := self.keys.get(id(one))):
+                self.stand(key, one)
+
+    def stand(self, key, one):
+        """An Illusion is beside her. OURS: it stays where it is until she is too far away."""
+        shown = self.scenery.all.get(key)
+        if not shown or math.dist(shown.spot, self.session.position) > 12.0:
+            aside = math.pi / 3 * (1 if key[1] % 2 else -1) + self.session.yaw
+            x, y, z = self.session.position
+            self.scenery.summon(key, ("npc108", "npc108_2", "npc108_3")[one[1] - 1], (x + 3 * math.sin(aside), y, z + 3 * math.cos(aside)),
+                                max(0.1, one[0] - self.now), one[1], self.session.yaw)
 
     def landed(self, monster, skill, spell, base):
         if skill == self.GUIDE and base:
@@ -431,7 +517,7 @@ class Rossi(Kit):
     def begin(self):
         self.turned = NEVER  # when it has become an Overshield last
         self.cage = None  # [where it is, until when]
-        self.gate = None  # from where, along which line, since when
+        self.gate = None  # since when it is there
 
     @property
     def points(self):
@@ -440,13 +526,34 @@ class Rossi(Kit):
     def cast(self, skill, place):
         if skill == self.GATE:
             self.gate = self.now
+            self.put_up(skill, lambda spot, yaw: self.barrier("gate", 63, spot or self.before(1.0), self.n("s1_02"), self.leveled("s1_01"),
+                                                              "e109s1_shieldend", yaw))
             self.later(self.n("s1_02"), self.advance)
-        elif skill == self.THREADS and self.talent(1) and self.cage and self.cage[1] > self.now:  # OURS: that one always goes through the cage
-            center = self.cage[0]
-            self.later(0.4, lambda: self.blast(center, self.n("t1_02"), self.leveled("t1_01"), self.CAGE, self.CAGE))
+        elif skill == self.CAGE:
+            self.put_up(skill, lambda spot, yaw: self.lock_up(spot) if spot else None, 5.0)
+        elif skill == self.THREADS:
+            if self.talent(1) and self.cage and self.cage[1] > self.now:  # OURS: that one always goes through the cage
+                center = self.cage[0]
+                self.later(0.4, lambda: self.blast(center, self.n("t1_02"), self.leveled("t1_01"), self.CAGE, self.CAGE))
+            if self.talent(2):  # once he has got his own
+                self.later(0.6, self.share_out)
+
+    def lock_up(self, spot):
+        """The Arc Cage, where the orb has burst."""
+        if self.once("cage", self.CAGE):
+            self.cage = spot, self.now + self.n("a1_05")
+            self.barrier("cage", 65, spot, self.n("a1_05"), self.leveled("a1_04") * (1 + self.n("t5_01") * self.talent(5)), "e109a1_end")
+
+    def share_out(self):
+        for one in self.allies(self.n("t2_02")):
+            if over := self.session.overshield.now * self.n("t2_01"):
+                one.shield(over, self.n("t2_03"))
 
     def advance(self):
         """The Photoelectric Gate goes off along his line. OURS: he turns with it."""
+        if self.gate is None:  # they have shot it to pieces
+            return
+        self.gate = None
         for monster in self.ahead(40.0, self.n("s1_04") / 2):
             self.strike(monster, self.leveled("s1_05") * (1 + self.n("s1_07")) * (1 + self.n("t4_01") * self.talent(4)), self.GATE, self.GATE)
             self.hold(monster, self.n("s1_06"))
@@ -455,8 +562,8 @@ class Rossi(Kit):
         if self.place(skill):
             self.gain(self.POINT)
         if skill == self.CAGE:
-            if self.once("cage", skill) and self.spot(monster):
-                self.cage = tuple(self.spot(monster)), self.now + self.n("a1_05")
+            if self.spot(monster):
+                self.lock_up(tuple(self.spot(monster)))
             self.hold(monster, self.n("a1_02"))
 
     def convert(self):
@@ -472,9 +579,11 @@ class Rossi(Kit):
         if self.take("weave"):
             self.blast(self.spot(monster), self.n("g1_01"), self.leveled("g1_02") * (1 + self.steps("", "g1_03", "g1_04", "g1_04", "g1_05")), self.CASCADE)
 
-    def wounded(self, monster, share):
-        if self.trait(2) and self.gate is not None and self.now - self.gate < self.n("s1_02") and self.cooled("gate", 1.0):  # OURS: it is hit when he is
+    def blocked(self, key, enemy, damage, skill, session):
+        if key == "gate" and self.trait(2) and self.cooled("gate", 1.0):
             self.gain(self.POINT)
+        if self.scenery.all[key].life <= 0:
+            setattr(self, key, None)
 
     def tick(self, now):
         if self.energy and now - self.turned >= self.n("b1_01"):
@@ -489,7 +598,7 @@ class Hidden(Kit):
     PIERCES, DETONATES, COLLAPSES, FALLS = 754, 950, 944, 804
 
     def begin(self):
-        self.prisms = []  # [where, until when]
+        self.prisms, self.made = [], 0  # [where, until when, its key in scenery.py]; how many there were
         self.empowered = False
         self.stored = 0.0  # Light Shattered
         self.stronger = set()  # the abilities for which this use was paid with Annihilating Light
@@ -555,6 +664,7 @@ class Hidden(Kit):
         if spell == self.PIERCES and spot:
             near = [one for one in self.prisms if math.dist(one[0], spot) <= self.n("g1_02")]
             self.prisms = [one for one in self.prisms if one not in near]
+            self.scenery.only("prism", [one[2] for one in self.prisms])
             self.reached += 1 + len(near)
             if self.talent(1):
                 self.volatile(monster, int(self.n("t1_02")))
@@ -594,7 +704,9 @@ class Hidden(Kit):
     def killed(self, monster, how):
         stacks, spot = self.take("volatile", monster, 9), self.spot(monster)
         if stacks and spot:
-            self.prisms = [*self.prisms, [tuple(spot), self.now + self.n("g1_05")]][-20:]
+            self.made += 1
+            self.prisms = [*self.prisms, [tuple(spot), self.now + self.n("g1_05"), ("prism", self.made)]][-20:]
+            self.scenery.local(self.prisms[-1][2], "npc115", spot, self.n("g1_05"))
             self.burst(monster, spot, stacks)
 
     def dealt(self, monster, amount, how):
