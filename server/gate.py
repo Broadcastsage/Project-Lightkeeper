@@ -56,6 +56,7 @@ import duels
 import emanare
 import enchant
 import enemies
+import exploration
 import feats
 import fishing
 import fittings
@@ -678,6 +679,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                      "FunctionOpen_funStateDict": {**dict.fromkeys((2015, *relics.PAGES), 0), **self.handbook.functions()},
                      "Reward_rewardLevel": 1,
                      "Gameplay_finishGameplays": {int(k): v for k, v in avatar.get("finished", {}).items()},
+                     exploration.RECORD: exploration.records(avatar),
                      # the butterflies the player has touched
                      "Destination_offlineBoxRecord": dict.fromkeys(avatar.get("collected", []), 1)}
             props["AvatarLogin_step"] = step
@@ -756,6 +758,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.abilities.osiris.reset()
         self.abilities.corruption.reset()
         self.traits.reset()
+        exploration.leave(self)
         self.enemies.leave()
         self.strikes.leave()
         self.prey.leave()
@@ -913,6 +916,22 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.commissions.arrive()
         self.triumphs.arrive()
         self.quests.arrive()
+        exploration.arrive(self)
+
+    def cs_Destination__OnViewPointPhotoStart(self, eid, number, *rest):
+        exploration.photo(self, number, "start")
+
+    def cs_Destination__OnViewPointPhotoCancel(self, eid, number, *rest):
+        exploration.photo(self, number, "cancel")
+
+    def cs_Destination__OnViewPointPhotoSuccess(self, eid, number, *rest):
+        exploration.photo(self, number, "success")
+
+    def cs_Destination__OnViewPointPhotoClose(self, eid, number, *rest):
+        exploration.photo(self, number, "close")
+
+    def cs_Destination__ReceiveExplorationStageReward(self, eid, area, points, *rest):
+        exploration.claim(self, area, points)
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):
         """The player has opened a chest or touched a butterfly (OfflineTreasureBoxData), and the client has
@@ -1125,6 +1144,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.haven.use(eid)
         self.picks_up(eid)
         self.quests.use(eid, choice)
+        exploration.use(self, eid, choice)
 
     def cs_TriggerInTrap(self, eid, *rest):
         """An electric ray (GroupingRayTrap) has touched the player."""
