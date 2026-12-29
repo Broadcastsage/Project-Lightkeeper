@@ -12,6 +12,7 @@ static const GUID clsid_enumerator = { 0xbcde0395, 0xe52f, 0x467c, { 0x8e, 0x3d,
 static const GUID iid_enumerator = { 0xa95664d2, 0x9614, 0x4f35, { 0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6 } };
 static const GUID iid_client = { 0x1cb9ad4c, 0xdbfa, 0x4c32, { 0xb1, 0x78, 0xc2, 0xf5, 0x68, 0xa7, 0x03, 0xb2 } };
 static const GUID iid_render = { 0xf294acfc, 0x3146, 0x4483, { 0xa7, 0xbf, 0xad, 0xdc, 0xa7, 0xc2, 0x60, 0xe2 } };
+static const GUID iid_volume = { 0x87ce5498, 0x68d6, 0x44e5, { 0x92, 0x15, 0x6d, 0xa4, 0x7e, 0xf8, 0x83, 0xd8 } };
 static const GUID iid_notify = { 0x7991eec9, 0x7e89, 0x4d85, { 0x83, 0x90, 0x6c, 0x70, 0x3c, 0xec, 0x60, 0xc0 } };
 static const GUID iid_unknown = { 0, 0, 0, { 0xc0, 0, 0, 0, 0, 0, 0, 0x46 } };
 
@@ -47,6 +48,19 @@ static HRESULT STDMETHODCALLTYPE n_default(IMMNotificationClient *self, EDataFlo
 static HRESULT STDMETHODCALLTYPE n_property(IMMNotificationClient *self, LPCWSTR id, const PROPERTYKEY key) { return S_OK; }
 static IMMNotificationClientVtbl notify_vt = { n_query, n_ref, n_ref, n_state, n_device, n_device, n_default, n_property };
 
+// Up to 0.1.0 a video with volume 0 set the volume of the whole program to 0 (see copy_sound in video_player.c), and Windows remembers
+// that. Whoever silences the game in the mixer uses its mute button, which is another setting and stays as it is.
+static void undo_silence(IAudioClient *client) {
+    ISimpleAudioVolume *volume;
+    float level;
+    if (FAILED(IAudioClient_GetService(client, &iid_volume, (void **)&volume))) return;
+    if (SUCCEEDED(ISimpleAudioVolume_GetMasterVolume(volume, &level)) && level == 0) {
+        ISimpleAudioVolume_SetMasterVolume(volume, 1, NULL);
+        LOGI("audio: the volume of the program was 0, now it is 100%%");
+    }
+    ISimpleAudioVolume_Release(volume);
+}
+
 audio_out *audio_out_open(const WAVEFORMATEX *format, HANDLE ready) {
     audio_out *a = calloc(1, sizeof *a);
     if (!a) return NULL;
@@ -66,6 +80,7 @@ audio_out *audio_out_open(const WAVEFORMATEX *format, HANDLE ready) {
     if (SUCCEEDED(hr)) hr = IAudioClient_SetEventHandle(a->client, ready);
     if (SUCCEEDED(hr)) hr = IAudioClient_GetBufferSize(a->client, &a->size);
     if (SUCCEEDED(hr)) hr = IAudioClient_GetService(a->client, &iid_render, (void **)&a->render);
+    if (SUCCEEDED(hr)) undo_silence(a->client);
     if (device) IMMDevice_Release(device);
     if (FAILED(hr)) {
         LOGD("audio: no WASAPI output (0x%lx)", (unsigned long)hr);

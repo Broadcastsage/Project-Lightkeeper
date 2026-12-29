@@ -32,6 +32,9 @@ If no message comes for 10 seconds, the game takes the video for finished (`Vide
   other could start**: the looping title video never came and the intro of the prologue stayed black.
 - Media Foundation decodes it (H.264 and whatever else Windows can). It is looked up at run time, since the N
   editions of Windows lack it. Without it, or if a file cannot be decoded, the video is reported as finished.
+- The volume that the game asks for is put into the samples. `waveOutSetVolume` is not for that: Windows keeps it for the whole program,
+  even for the next start, so a video without sound (the draws have one) silenced the game. `audio_out.c` turns up again what such a
+  video has left at zero.
 - Pictures are shown by the clock and skipped if they are over 100 ms late. Sound goes to waveOut from a
   thread of its own. Colours are converted from the usual BT.709 or BT.601 studio range.
 - `StopLive` or another start ends the video that is playing.

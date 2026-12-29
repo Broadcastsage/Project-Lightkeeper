@@ -29,6 +29,7 @@ import rewards
 import shields
 import sights
 import strikes
+import towers
 import unsheathed
 import walker
 import zev
@@ -137,10 +138,8 @@ JUMPS = [("VryJKdrSQQb6yHFuzvDuom", "7yzBtFVT6ufZM32cMsiJgf", "Jvt3x2HAY5SGYjojY
 WORDS = {60030: 1, 60003: 0, 60004: 0, 60032: 2}  # the Old City Library, Ghosts, Lightbearers, Haven
 DEAD = "Qaoe3ARyrjSUwdX4FJK8xB"  # the Lightbearer whose sword it was
 TAKE, TAKE_RELIC = 138, 139  # InteractData: to get a weapon, or the sword, in this mission
+WAITS = {"picks", "both", "actors", "loads", "scene", "gun", "skill"}  # steps of the story that he has to go to: something is there for him
 TAKES, DRAWS, FORGETS = 1.2, 0.1, 60.0  # seconds until it is in his hands, until the film of the sword begins, and until he has it if he stands there and does not press the button
-# The music of the mission: the client plays none by itself here. The bank has "section01" to
-# "section16": the first is the length of the first film, 14 to 16 belong to the last one, and the others are in the order of the story
-MUSIC = "music_m1.bnk", "play_m1_section{:02}"
 SKIFF_COMES, SKIFF_GOES = "ShipEnterSlow45", "ShipLeaveSlow45"  # UConst.SpawnShipEnterAnim, .SpawnShipLeaveAnim, and how long they take:
 SKIFF_LOADS, SKIFF_ENTERS, SKIFF_STAYS, SKIFF_LEAVES, SKIFF_DROPS = 1.5, 4.0, 3.0, 3.8, 1.5  # seconds; the last one is of who jumps down
 
@@ -200,7 +199,7 @@ SWAPS, BLACK = 1.0, 2.0  # seconds until a thing with a button is there for sure
 #   back    where the player comes back after a fall (place, direction), and `floor`, the height that counts as one
 #   militia the soldiers of Haven appear (militia.py)
 #   music   the piece of music from here on, by its number (MUSIC)
-#   victory the piece from the death of the Walker on. The last film has its own
+#   victory the piece from the death of the first enemy of the fight on. The last film has its own
 #   things  what lies there from here on, by its key in the level script (0), or is gone after so many seconds
 #   loads   the Walker of the next fight is there already, hidden, so that the client has its models
 #   actors  the enemies of the next fight that a film shows: the client waits for them (10 s) before it begins
@@ -297,6 +296,9 @@ STORY = [
 ]
 M1, M2 = 602201, 601901  # DungeonData
 MISSIONS = {M1: STORY, M2: unsheathed.STORY}
+# The music of the missions: the client plays none by itself here. The bank of M1 has "section01" to "section16": the first is the length of
+# the first film, 14 to 16 belong to the last one, and the others are in the order of the story. That of M2 has 13 (docs/unsheathed.md)
+MUSIC = {M1: ("music_m1.bnk", "play_m1_section{:02}"), M2: ("music_m2.bnk", "play_m2_section_{:02}")}
 
 
 def story_of(dungeon):
@@ -525,6 +527,12 @@ class Prologue:
         elif "fight" in step:
             self.fight = self.act(step["enemies"]) or (
                 self.wake if "loads" in self.story[self.step - 1] else self.enter)(step["enemies"])
+            if "guard" in step:
+                for monster in self.fight[1:]:
+                    self.strikes.protect(self.enemies.find(monster), True)
+                    towers.put_on(self, monster, towers.BUFFS["protect"], 3600.0)  # else nobody sees why he cannot hurt them
+            self.enemies.together(self.fight, [self.position, *(one[key][0] if key == "back" else one[key] for one in self.story[max(self.step - 1, 0):self.step + 2]
+                                                                 for key in ("at", "back") if key in one)])
             self.to_come = list(step.get("help", []))
             self.show_fight(step["fight"])
         elif "hold" in step:
@@ -857,7 +865,7 @@ class Prologue:
 
     def play_music(self, number):
         """The client starts the music when it hears of the first piece, and goes over to each one that comes after it."""
-        bank, piece = MUSIC
+        bank, piece = MUSIC[self.mission]
         self.entity_call("Audio.PlayAudioByBank", bank, piece.format(number), [], False, self.spaceno, eid=self.avatar_id)
 
     def end_node(self):
@@ -927,8 +935,21 @@ class Prologue:
                 self.later(FORGETS, self.step, self.next_step)
         elif "go" in step and self.mission not in MISSIONS:
             self.search_way(step)
+        elif "go" in step and self.further():
+            self.log(f"prologue: past step {self.step} without coming near it")
+            self.there()
         elif "fight" in step and self.mission not in MISSIONS:
             self.search_enemies()
+
+    def further(self):
+        """He has walked past the place where he should go, and is at one that comes after it: he need not turn back. Not if something waits
+        for him on the way."""
+        for step in self.story[self.step:]:
+            if "go" not in step or WAITS & step.keys():
+                return False
+            if math.dist(self.position, step["at"]) < step.get("range", 4):
+                return True
+        return False
 
     # ---- a mission that is made from its level script: nobody has checked whether the player gets everywhere ----
     def furnish(self):
@@ -1547,9 +1568,13 @@ class Prologue:
         """An enemy is dead: by the player, or because it has blown itself up. With the last one the fight is over."""
         self.acts.gone(monster)
         step = self.story[self.step] if 0 <= self.step < len(self.story) else {}
-        if "victory" in step and (enemy := self.enemies.find(monster)) and enemy.walker:
+        if "victory" in step and monster in self.fight[:1]:
             self.play_music(step["victory"])
         left = self.fight + (self.helpers if self.beginner else [])  # those that came to help the Walker have to die, too
+        if "guard" in step and monster in self.fight[:1]:  # from now on they can be hurt, and look like it
+            for other in filter(None, map(self.enemies.find, self.fight[1:])):
+                self.strikes.protect(other, False)
+                towers.take_off(self, other.eid, towers.BUFFS["protect"])
         if "fight" in step and monster in left and not any(self.monsters.get(m, 0) > 0 for m in left):
             if "ends" in step:
                 self.shout(step["ends"])

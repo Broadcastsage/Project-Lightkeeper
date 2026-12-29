@@ -128,6 +128,15 @@ static bool mouse_message(HWND h, UINT msg, WPARAM wp, LPARAM lp, LRESULT *res) 
         mouse_button(h, msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP ? 1 : msg == WM_RBUTTONDOWN || msg == WM_RBUTTONUP ? 2 : 4,
                      msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN || msg == WM_MBUTTONDOWN);
         return true;
+    case WM_XBUTTONDOWN: case WM_XBUTTONUP: {
+        // the side buttons: Android has them as the keys BACK and FORWARD, and the engine makes mouse buttons of these again
+        static bool held[2];
+        int side = GET_XBUTTON_WPARAM(wp) == XBUTTON2;
+        bool down = msg == WM_XBUTTONDOWN;
+        if (held[side] != down) input_key(side ? 125 : 4, held[side] = down, 0);
+        *res = TRUE;
+        return true;
+    }
     case WM_MOUSEMOVE:
         if (g_locked) return true;  // WM_INPUT has the movement
         if (g_mouse_at.x == GET_X_LPARAM(lp) && g_mouse_at.y == GET_Y_LPARAM(lp)) return true;

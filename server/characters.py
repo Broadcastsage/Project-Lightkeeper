@@ -124,6 +124,8 @@ class Characters:
         session.sparrow.show()
         session.wardrobe.show()
         session.set_props(me, self.looks())
+        # The portrait on the main screen is that of the player's place in his fireteam (TeamBtnInCombatMainUIProxy)
+        session.set_attr(me, ["Team_teamData", "teamMemberDict", me.decode(), "roleID"], role)
         session.entity_call("Reliquary.ReliquarySwitchFinish", int(role[1:]), eid=me)
         session.set_props(me, {"Role_preSwitchRoleID": ""})
         if session.ammo:  # not in Haven

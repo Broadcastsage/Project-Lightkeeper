@@ -196,6 +196,94 @@ def long_term(pool):
             replace(table, "GachaRuleUI", "GachaRuleUI", "SwitchPool", history)]
 
 
+def fishing_last():
+    """At a pond the client offers to fish twice a second, over whatever else is there to be used or picked up (PlayerFishComponent.
+    OnCanFishChanged sets customEntityInteracting). It has a second kind of offer that gives way to the others, and this makes it one:
+
+        def offer(self, before, pond, old):
+            who, timer = self.entity.InteractAvatar, self.entity.Timer
+            if pond and who.sendProxyDataLen and timer.HasTimer("CheckCanFish"):
+                return  # something else is offered; the timer asks again
+            who.customEntityInteractingLowPriority = False
+            old(self, before, pond)
+            if who.customEntityInteracting and timer.HasTimer("CheckCanFish"):
+                who.customEntityInteracting = False
+                who.customEntityInteractingLowPriority = True"""
+    table = opnames()
+    if not table:
+        return []
+    done = [("LOAD_CONST", None), ("RETURN_VALUE", 0)]
+    who, low = ("LOAD_FAST", "who"), "customEntityInteractingLowPriority"
+    waits = [("LOAD_FAST", "self"), ("LOAD_ATTR", "entity"), ("LOAD_ATTR", "Timer"), *call("HasTimer", ("LOAD_CONST", "CheckCanFish"))]
+
+    def unless(label):
+        return "POP_JUMP_FORWARD_IF_FALSE", label
+    offer = function(
+        table, "offer", ("self", "before", "pond", "old"), ("RESUME", 0),
+        ("LOAD_FAST", "self"), ("LOAD_ATTR", "entity"), ("LOAD_ATTR", "InteractAvatar"), ("STORE_FAST", "who"),
+        ("LOAD_FAST", "pond"), unless("ask"), who, ("LOAD_ATTR", "sendProxyDataLen"), unless("ask"), *waits, unless("ask"), *done,
+        "ask", ("LOAD_CONST", False), who, ("STORE_ATTR", low),
+        ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "before"), ("LOAD_FAST", "pond"),
+        ("PRECALL", 3), ("CALL", 3), ("POP_TOP", 0),
+        who, ("LOAD_ATTR", "customEntityInteracting"), unless("end"), *waits, unless("end"),
+        ("LOAD_CONST", False), who, ("STORE_ATTR", "customEntityInteracting"), ("LOAD_CONST", True), who, ("STORE_ATTR", low),
+        "end", *done, values=("who",))
+    return [replace(table, "PlayerFishComponent", "PlayerFishComponent", "OnCanFishChanged", offer, "Component.PlayerAvatarComponent")]
+
+
+def mouse_in_films():
+    """In a film the client does nothing with the buttons of the mouse, only with the keyboard (MouseBase.DoKeyCodeFunc asks whether the
+    camera may turn). So whoever has Interact on a mouse button cannot draw the sword of the prologue, which waits for it:
+
+        def press(self, event, key, old):
+            result = old(self, event, key)
+            for functions in self._inputfuncs.get(event, {}).get(key, {}).values():
+                for do in functions:
+                    if do.__name__ == "Interact" and not Game.Player.Movie.CanRotateCamInPCorGamepad():
+                        do()
+            return result
+
+    Game is not among the globals of ours, but among those of the old one."""
+    table = opnames()
+    if not table:
+        return []
+    press = function(
+        table, "press", ("self", "event", "key", "old"), ("RESUME", 0),
+        ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "event"), ("LOAD_FAST", "key"), ("PRECALL", 3), ("CALL", 3),
+        ("STORE_FAST", "result"),
+        ("LOAD_FAST", "self"), ("LOAD_ATTR", "_inputfuncs"), *call("get", ("LOAD_FAST", "event"), ("LOAD_CONST", {})),
+        *call("get", ("LOAD_FAST", "key"), ("LOAD_CONST", {})), *call("values"), ("GET_ITER", 0),
+        "lists", ("FOR_ITER", "end"), ("GET_ITER", 0),
+        "one", ("FOR_ITER", "lists again"), ("STORE_FAST", "do"),
+        ("LOAD_FAST", "do"), ("LOAD_ATTR", "__name__"), ("LOAD_CONST", "Interact"), ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "next"),
+        ("LOAD_FAST", "old"), ("LOAD_ATTR", "__globals__"), ("LOAD_CONST", "Game"), ("BINARY_SUBSCR", 0),
+        ("LOAD_ATTR", "Player"), ("LOAD_ATTR", "Movie"), *call("CanRotateCamInPCorGamepad"),
+        ("POP_JUMP_FORWARD_IF_TRUE", "next"),
+        ("PUSH_NULL", 0), ("LOAD_FAST", "do"), ("PRECALL", 0), ("CALL", 0), ("POP_TOP", 0),
+        "next", ("JUMP_BACKWARD", "one"),
+        "lists again", ("JUMP_BACKWARD", "lists"),
+        "end", ("LOAD_FAST", "result"), ("RETURN_VALUE", 0), values=("result", "do"))
+    return [replace(table, "MouseController", "MouseBase", "DoKeyCodeFunc", press, "Core.Input")]
+
+
+def peaceful_places():
+    """Where nobody fights, as in Haven, there is a button to throw what the player carries, and it is only seen then. The fire key of the PC
+    controls presses it all the same, and he shoots a blue ray with his bare hands. CombatInNoCombatUI.CmdShot, what the button does:
+
+        def shot(self, old):
+            if self["PanelShoot"].isVisible():
+                old(self)"""
+    table = opnames()
+    if not table:
+        return []
+    shot = function(
+        table, "shot", ("self", "old"), ("RESUME", 0), ("LOAD_FAST", "self"), ("LOAD_CONST", "PanelShoot"), ("BINARY_SUBSCR", 0),
+        *call("isVisible"), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("PRECALL", 1), ("CALL", 1), ("POP_TOP", 0),
+        "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+    return [replace(table, "CombatInNoCombatUI", "CombatInNoCombatUI", "CmdShot", shot, "NewGUI.GUIView.MainUI")]
+
+
 MARKER = "/sdcard/lightkeeper-preview-role"
 
 

@@ -26,6 +26,8 @@ import prologue
 
 STATE_DIE, STATE_REBORN, STATE_SHOOT, STATE_STRIKE, STATE_STRUCK, STATE_LAST_WORDS = 50, 53, 220, 222, 223, 396  # UConst.StateCmdType
 KEY_ID, KEY_HIT_PART, KEY_HIT_POS = 1, 26, 27  # USkillLiteContextKey.LogicContextKeyCode
+KEY_START_POS, KEY_FROM_ENTITY = 33, 157  # the same: where a hit comes from, and from whom
+CHEST = 1.2  # metres above the ground: where a hit is shown
 PELLETS = "pellets"  # in a hit of a shotgun: how many of a shot it stands for (prologue.pellets)
 
 # How hard a place is (CombatSceneData), by the first four digits of its number: Jiangshi, the Red Sea. A mission has
@@ -612,7 +614,7 @@ class Combat:
         if enemy:
             damage *= self.session.feats.braced(element(skill), math.dist(self.session.position, enemy.pos))
             damage *= self.session.feats.cushion(damage * HEALTH_RATE / max(1.0, self.full["hp"]))
-        self.session.feats.covered = self.session.overshield.now > 0
+        self.session.feats.covered, whole = self.session.overshield.now > 0, damage
         damage = self.session.overshield.catch(damage * SHIELD_RATE) / SHIELD_RATE
         caught = min(self.life["shield"], damage * SHIELD_RATE)
         left = damage - caught / SHIELD_RATE
@@ -627,6 +629,9 @@ class Combat:
         rest = max(0.0, self.life["hp"] - left * HEALTH_RATE)
         if not rest and (risen := self.session.abilities.osiris.rise()):
             rest, self.hurt = risen[0] * self.full["hp"], now + risen[1]
+        cost = caught + left * HEALTH_RATE
+        if enemy and whole and rest:  # first this: the client compares it with what he has left
+            self.feel(enemy, cost or 1.0)
         self.show(shield=self.life["shield"] - caught, hp=rest)
         if self.life["hp"] <= 0:
             # back to the last checkpoint of the mission, or to where no enemy saw him
@@ -634,6 +639,14 @@ class Combat:
         elif enemy:
             self.session.feats.hurt(math.dist(self.session.position, enemy.pos))
             self.session.traits.hurt()
+
+    def feel(self, enemy, cost):
+        """The client shows that he was hit, and from where: the arc around the crosshair, the shake and the sound (EntityBehavior.OnHitServer).
+        It asks nobody else for that: without this call only the bars go down."""
+        x, y, z = self.session.position
+        self.session.entity_call("Behavior.OnHitServer", {
+            KEY_FROM_ENTITY: enemy.eid.decode(), KEY_HIT_POS: [x, y + CHEST, z], KEY_START_POS: [enemy.pos[0], enemy.pos[1] + CHEST, enemy.pos[2]],
+            "maxHitDamage": float(cost)}, eid=self.session.avatar_id)
 
     def strength(self, mine, explosion, prefab_id, hit, share=1.0, closed=()):
         """What a hit of the player's weapon costs an enemy, and whether it was a precise one. mine: the weapon's record; share: of a

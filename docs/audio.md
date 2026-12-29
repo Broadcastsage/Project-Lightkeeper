@@ -43,7 +43,7 @@ player fills what is free in the device buffer, and Windows converts the format 
 - A device that fails right after it was opened is tried again after a second, not in a loop.
 - Only the player's thread uses the device. It runs with the "Audio" priority of Windows (MMCSS).
 
-The sound of the videos (`video_player.c`) still goes to `waveOut`.
+The sound of the videos (`video_player.c`) still goes to `waveOut`, without its volume control ([login_video.md](login_video.md)).
 
 ## Tests
 

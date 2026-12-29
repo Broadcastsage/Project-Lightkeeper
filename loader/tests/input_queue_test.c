@@ -3,6 +3,7 @@
 #include "../src/input.c"
 
 int g_log_level;
+bool g_window_mouse;
 void log_msg(int level, const char *tag, const char *fmt, ...) {}
 void window_size(int *w, int *h) { *w = 1280; *h = 720; }
 void *window_hwnd(void) { return NULL; }

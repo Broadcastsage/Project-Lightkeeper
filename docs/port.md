@@ -153,7 +153,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
   - The engine uses the classic NativeActivity API. It gets an `AInputQueue` through `onInputQueueCreated`, attaches it to its `ALooper` and reads with `AInputQueue_getEvent`/`finishEvent`. The queue wakes the looper with a semaphore-mode eventfd: one count per pending event.
   - The **mouse acts as a finger** on a touch screen (`AINPUT_SOURCE_TOUCHSCREEN`): press = DOWN, drag = MOVE, release = UP. If mouse capture is lost, the finger is lifted.
   - The **wheel** is a mouse scroll event (`ACTION_SCROLL`, `AXIS_VSCROLL`).
-  - The **keyboard** is translated to `AKEYCODE_*` (Esc = BACK, Enter, arrows = DPAD, letters, digits, F1-F12...). Alt+F4 still closes the window.
+  - The **keyboard** is translated to `AKEYCODE_*` (Esc = BACK, or ESCAPE with `--mouse`, Enter, arrows = DPAD, letters, digits, F1-F12...). Alt+F4 still closes the window.
   - Verified with real and simulated clicks: the launcher responds. "Repair Game" opens its dialog, and CANCEL/CONFIRM work.
   - **Careful:** confirming "Repair Game" would make the game delete its resources (in `runtime`, with whiteouts).
 - **Audio** (`audio_sl.c`): the sound engine is **Wwise** (`g_pAKPluginList`, Opus `_AK`).
@@ -638,6 +638,8 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       names say (巡逻 patrol, 狙击 sniper, 2-4 the fourth group of wave 2). A video of a place can correct it.
     - **Fights** (`server/combat.py`). The client does most of it; the server says when an enemy shoots and
       what a hit costs.
+      That the player was hit, and from where (the red arc, the shake, the sound), the client only shows when it is told so with
+      `Behavior.OnHitServer({157: enemy, 27: where, 33: from where, "maxHitDamage": n})`, before the health goes down.
       A shot of an enemy is two calls to it, one right after the other: `State.HandleFromRPC(220, {"skillID",
       "rseed", "targetID"})` and `Skill.RpcSkillTimelineAction({"frameID", "skillID", "harmID", "cidList",
       "maxCount", "curCount", "isWarnFire", "entitiesInfo"})`. The skill is `Skill.shootSkillID` of the prefab, and
@@ -755,7 +757,8 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
     - **The other characters** (issue #49, `server/characters.py`). The CHARACTERS screen shows the entries of
       `Role_roleData` {role: {"roleId", "level", "equips" {slot: uid}, ...}}. We give everybody the 22 that are `isFormal`
       in `RoleData`; on the live server a player gets them one by one, and the way to them (DRAW) is not there yet.
-      SELECT calls `Role.SwitchRole(role)`. The answer, in this order: `Role_preSwitchRoleID`; the entries of
+      SELECT calls `Role.SwitchRole(role)`. (The picture beside the minimap is that of `teamMemberDict[me].roleID` in
+      `Team_teamData`, so that has to change as well.) The answer, in this order: `Role_preSwitchRoleID`; the entries of
       `Equip_weaponUid`; the old skills and buttons out and the new ones in, entry by entry; `Role_roleID`,
       `Reliquary_nowReliquaryID`, `charid` (the model) and `bodyType`; `Reliquary.ReliquarySwitchFinish(number)`; and
       `Role_preSwitchRoleID` empty again. Then the player draws his weapon.
@@ -766,7 +769,10 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `weaponDefenseSkillLiteID` (14). The heavy one costs an enemy `maxNonChargedDamageRatioPVE` times as much
       (`FixPerkData`), and `maxChargedDamageRatioPVE` times with all the energy of the sword. That it uses this energy up
       is ours.
-      Not there yet: Jaren marks nobody with Vows, and his Super does not aim by itself; whatever the server has to put into
+      Jaren's first ability (1896) shoots nobody by itself: the client waits for whom the server has marked. He aims for 0.6 s
+      (`303_a1_03`), then six bullets (`_04`) go in turn to at most six enemies (`_02`) that he can see within 40 m (`_10`).
+      How they are shared out, the angle (35 degrees) and the time between two are ours.
+      Not there yet: his Super does not aim by itself; whatever the server has to put into
       the place (Estela's illusions, Helhest's drones, Ning Fei's clones, Rossi-11's gate, all barriers); what the abilities
       do besides damage (pull, blind, protect; only Attal's and Cassian's healing is there); and the second uses of an
       ability that the server offers for a moment (`FireType` 53 to 55).

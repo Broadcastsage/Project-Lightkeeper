@@ -51,6 +51,21 @@ def chip(perk):
     return table("GameplayModifierData").get(perk, {}).get("params") or {}
 
 
+def put_on(session, eid, buff, seconds, stacks=1):
+    """An effect that the client shows on an enemy (BuffInfo)."""
+    now = time.time()
+    session.set_attr(eid, ["BuffLite_syncBuffData", buff], {
+        "cid": buff, "buffID": buff, "buffLevel": 1, "stackNum": stacks, "casterID": session.avatar_id.decode()})
+    session.set_attr(eid, ["BuffLite_detailBuffData", buff], {
+        "cid": buff, "maxStackNum": 30, "startTime": now, "endTime": now + seconds, "duration": seconds, "effectInterval": 1.0,
+        "targetID": eid.decode()})
+
+
+def take_off(session, eid, buff):
+    for data in "BuffLite_syncBuffData", "BuffLite_detailBuffData":
+        session.set_attr(eid, [data, buff], None)
+
+
 class Tower:
     def __init__(self, eid, creator, number, place):
         self.eid, self.creator, self.number, self.place, self.level = eid, creator, number, place, 1
@@ -254,16 +269,10 @@ class Fight:
         """How that looks. The client takes it away by itself."""
         if not (buff := BUFFS.get(name)):
             return
-        now, me = time.time(), self.session.avatar_id.decode()
-        self.session.set_attr(enemy.eid, ["BuffLite_syncBuffData", buff], {
-            "cid": buff, "buffID": buff, "buffLevel": 1, "stackNum": stacks, "casterID": me})
-        self.session.set_attr(enemy.eid, ["BuffLite_detailBuffData", buff], {
-            "cid": buff, "maxStackNum": 30, "startTime": now, "endTime": now + seconds, "duration": seconds, "effectInterval": 1.0,
-            "targetID": enemy.eid.decode()})
+        put_on(self.session, enemy.eid, buff, seconds, stacks)
 
     def hide(self, enemy, name):
-        for data in "BuffLite_syncBuffData", "BuffLite_detailBuffData":
-            self.session.set_attr(enemy.eid, [data, BUFFS[name]], None)
+        take_off(self.session, enemy.eid, BUFFS[name])
 
     def jolt(self, one, enemy):
         """Lightning that jumps from an enemy to those around it."""
