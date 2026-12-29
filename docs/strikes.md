@@ -164,6 +164,8 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
   (`SkillLiteTransformData` 10008). When he dies he has to get it once more.
 - **Issakis** (the keys `weak` and `core`): eleven weak spots of `MonsterWeakSpotData`, of which one opens, by chance. Nothing else hurts him until it is
   broken. Then his energy core is open. In the raid two players see in other rooms which one it is; here he has to look for the one that glows.
+  A hit can break the selected spot before its two-second reveal. The phase waits another 1.5 seconds after
+  the break, so checking the step alone could still send OPEN after BROKEN. `tools/test_issakis.py` covers all eleven spots and the core.
 - **The bar of a boss** is at the top of the screen, as in the video (`SetMonsterHpUI`).
 - **Ours**: how many enemies a group has (so that the sum comes near `DungeonMonstersData`), how near one has to come to a goal, and when the
   helpers of a boss come. One player has the same enemies as three or six.
