@@ -16,6 +16,7 @@ import handbook
 import lifts
 import nine
 import prey
+import pictures  # noqa: F401  (puts itself into steps.OWN)
 import prologue
 import seen
 import rides  # noqa: F401: it adds itself to steps.KINDS

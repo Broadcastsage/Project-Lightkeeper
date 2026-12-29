@@ -193,6 +193,11 @@ bar will do (`server/haven.py`): the step ends when he gets up (`LeaveGameArcade
 lesson and two rounds, and Rita-4 at the end. The client breaks one when its `Status_state` is 3, as with other things. Ours: who comes together, and that
 the round begins again after a hit on a villager. The scenes between the rounds (Astrid, the fire) are missing.
 
+**Two halves of a picture** (`server/pictures.py`): "gain a revelation through observation", three times in 20812. They are a
+`SceneEffectJigsawPuzzleEntity` with `leftEff` and `rightEff`, as in the mission "Final Choice" ([missions.md](missions.md)): the client sees when the halves
+fit together and calls `Finish`. Which picture belongs to which step is clear from the places. That the thing to stand on (`解谜用垫脚物`) is there
+from the beginning is ours. The script also has an effect at the right spot (`正确位置提示特效`); when it is shown is not known, so it is left out.
+
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
 would carry the player away from the story.
