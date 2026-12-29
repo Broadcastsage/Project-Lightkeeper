@@ -16,6 +16,7 @@ import prey
 import prologue
 import seen
 import rides  # noqa: F401: it adds itself to steps.KINDS
+import sequences  # noqa: F401  (puts itself into steps.OWN)
 import steps
 import strikes
 import trackers

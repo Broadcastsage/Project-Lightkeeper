@@ -157,6 +157,9 @@ the lights and the Ghost are ours. A cart is a `MovingVehicleEntity` that goes a
 the cart. The way in 210402 begins at its other end and comes back; ours: that the cart sets off where it stands. The other guides of 20405 and those
 of M13 are not used yet. The carts of 10182 and 20713 (steps 7 and 26) still go on by themselves: they are only `MovingVehicleEntity`, with a
 beginning and an end (`positionNavEnd`). The live server found the way between them itself, and we do not know it.
+**Lenses in the right order** (`server/sequences.py`): the Vex portal in 20820, three steps. Each has four lenses (`VEX透镜1-1` to `1-4`) and four hint
+effects at the same places, numbered differently: the hints give the order. Ours: a hint lights up every second, again and again, and a wrong
+shot brings all four lenses back. Any weapon does it.
 
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
