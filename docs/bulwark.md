@@ -157,6 +157,19 @@ The shield uses scaled health and the ordinary elite or leader share. Bosses use
 Tower hits use the spell rates for their own element. The separate Shielded affix still reduces damage.
 The indexing, boss share and display after spawning need client verification.
 
+## Proficiency and seasons
+
+Prepare asks for `TowerDefProficiencyRewardData`. The local profile yielded six rows with
+`id`, `proficiency` and `rewardID`. In `PlayerTowerDefenseOGComponent.UpdateTowerProficiencyRedDot`
+the client compares proficiency by tower group with each threshold (default 100) and checks
+whether the reward index is already in that group's claimed list. The claim sends a tower ID
+and an index. This tells us when to show a reward, but leaves how towers earn proficiency open.
+
+In the same component, `OnSeasonRewardClaimedChanged` observes a reward flag. I found no
+card reset signal in the TowerDefense scripts examined. The schedule used for stage perks
+and the weekly task reset do not establish a season boundary. Keep the archive intact until
+there is evidence for when a reset happens and which fields it affects.
+
 ## Not there yet
 
 - The proficiency of a tower, and the end of a season, which takes all cards away.
