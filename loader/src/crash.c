@@ -5,6 +5,7 @@
 #include <stdio.h>
 
 void stub_report(void);
+bool guard_crash(EXCEPTION_POINTERS *ep);  // driver_guard.c
 
 int g_crash_dump_alloc;  // --crash-dump-alloc
 
@@ -185,6 +186,7 @@ static bool trace_hit(EXCEPTION_POINTERS *ep) {
 static LONG CALLBACK veh(EXCEPTION_POINTERS *ep) {
     DWORD code = ep->ExceptionRecord->ExceptionCode;
     if (g_ntrace && trace_hit(ep)) return EXCEPTION_CONTINUE_EXECUTION;
+    if (guard_crash(ep)) return EXCEPTION_CONTINUE_EXECUTION;
     if (code == EXCEPTION_BREAKPOINT && g_probe && (uint8_t *)ep->ContextRecord->Rip == g_probe) {
         uint8_t *at = g_probe;
         g_probe = NULL;
