@@ -48,6 +48,7 @@ class Haven:
 
     def leave(self):
         """The player travels. The client drops everything by itself."""
+        self.kinds = {}  # entity id of such a thing -> its class
         self.used = {}  # entity id of something that one player at a time can use -> what the level script says about it
 
     def arrive(self):
@@ -84,7 +85,7 @@ class Haven:
             props["currentUseAvatarID"] = ""
         eid = self.session.create_in_space(cls, props, level.place(thing))
         if "currentUseAvatarID" in props:
-            self.used[eid] = thing["Property"]
+            self.used[eid], self.kinds[eid] = thing["Property"], cls
         if "random" in props:
             self.play(eid, thing["Property"], self.session.space_id)
 
@@ -119,6 +120,10 @@ class Haven:
             session.set_props(me, {"Destination_catExtraItemObtained": True})
             session.rewards.give(THANKS)
 
+    def machines(self):
+        """The arcade machines that are here."""
+        return [eid for eid, kind in self.kinds.items() if kind == ARCADE]
+
     def free(self, eid):
         if eid in self.used:
             self.session.set_props(eid, {"currentUseAvatarID": "", **({"index": 0} if "succDresses" in self.used[eid] else {})})
@@ -131,6 +136,8 @@ class Handlers:
 
     def cs_LeaveGameArcade(self, eid, *rest):
         self.haven.free(eid)
+        for work in [work for work in self.quests.work.values() if hasattr(work, "played")]:  # a quest wants him to play
+            work.played()
 
     def cs_AvatarLeaveDress(self, eid, *rest):
         """He gets up from his seat, or the cat has enough."""

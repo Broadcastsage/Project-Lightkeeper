@@ -185,6 +185,13 @@ down in 20436 and 20712 (`跳跳乐移动平台`) do not move yet.
 
 In 20436 two updrafts ("上升气流", four `ParabolaLauncherPad`) throw the player up by 12 m and by 67 m. The step after them is that much higher, and there
 is no other way. They are in the level script and work like the launch pads of the missions; `lifts.py` puts them there.
+**Efrideet's quests** (`server/efrideet.py`). In 20824 the Ghost Amy leads to the fuse box of the bar; whoever uses it goes on. The light does not go out
+yet. In 20826 the player throws paint at a wall: another form with a ball in the hand (`SkillLiteTransformData` 10044,
+bullet 593), as with the orbs of the Leviathan (`server/orbs.py`). The entity is a `StickerInteractMissileEntity`, and the client makes the spot. Ours: that three
+throws are enough, at any wall. For the game with Astrid any of the machines in the
+bar will do (`server/haven.py`): the step ends when he gets up (`LeaveGameArcade`), whoever has won; ours. The trial of the Nine in the same quest is a shooting gallery: `TargetDestructiblePad` in the level script, cardboard monsters and villagers, in folders for a
+lesson and two rounds, and Rita-4 at the end. The client breaks one when its `Status_state` is 3, as with other things. Ours: who comes together, and that
+the round begins again after a hit on a villager. The scenes between the rounds (Astrid, the fire) are missing.
 
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
