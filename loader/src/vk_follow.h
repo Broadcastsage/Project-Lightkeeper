@@ -8,7 +8,7 @@
 enum { SLOTS = 5, ATTACHMENTS = 9 };
 typedef struct { VkFormat format; uint32_t w, h, mips, layers; VkImageUsageFlags usage; } image_info;
 typedef struct { VkImage image; VkFormat format; uint32_t mip, layer; } view_info;
-typedef struct { uint32_t n; VkFormat format[ATTACHMENTS]; VkImageLayout last[ATTACHMENTS]; VkAttachmentStoreOp store[ATTACHMENTS]; } pass_info;
+typedef struct { uint32_t n; VkFormat format[ATTACHMENTS]; VkImageLayout last[ATTACHMENTS]; VkAttachmentStoreOp store[ATTACHMENTS]; VkRenderPass again; } pass_info;  // again: the same, but it keeps what the attachment has
 typedef struct { uint32_t n; VkImageView view[ATTACHMENTS]; } target_info;
 typedef struct { VkDescriptorType type; VkImageView view; VkImageLayout layout; VkBuffer buffer; VkDeviceSize offset, range; } slot_info;
 typedef struct { slot_info s[SLOTS]; uint64_t dynamic; } set_info;

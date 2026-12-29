@@ -116,17 +116,27 @@ static SYSV VkResult h_CreateGraphicsPipelines(VkDevice d, VkPipelineCache c, ui
     }
     return r;
 }
-#define PASS(ci) pass_info p = { 0 }; \
+#define PASS(ci, MAKE, INFO, DESCRIPTION) pass_info p = { 0 }; \
     for (uint32_t i = 0; i < (ci)->attachmentCount && i < ATTACHMENTS; i++, p.n++) { p.format[i] = (ci)->pAttachments[i].format; p.last[i] = (ci)->pAttachments[i].finalLayout; p.store[i] = (ci)->pAttachments[i].storeOp; } \
+    if (g_fsr3 && (ci)->attachmentCount == 1 && (ci)->subpassCount == 1) {  /* the same pass on top of what is there: see others_wait() */ \
+        INFO c = *(ci); \
+        DESCRIPTION again = (ci)->pAttachments[0]; \
+        again.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; again.initialLayout = again.finalLayout; c.pAttachments = &again; \
+        if (MAKE(d, &c, a, &p.again) != VK_SUCCESS) p.again = VK_NULL_HANDLE; \
+    } \
     SET(g_passes, *out, p)
 static SYSV VkResult h_CreateRenderPass(VkDevice d, const VkRenderPassCreateInfo *ci, const VkAllocationCallbacks *a, VkRenderPass *out) {
     VkResult r = NEXT(CreateRenderPass, d, ci, a, out);
-    if (r == VK_SUCCESS) { PASS(ci); }
+#define MAKE(...) NEXT(CreateRenderPass, __VA_ARGS__)
+    if (r == VK_SUCCESS) { PASS(ci, MAKE, VkRenderPassCreateInfo, VkAttachmentDescription); }
+#undef MAKE
     return r;
 }
 static SYSV VkResult h_CreateRenderPass2KHR(VkDevice d, const VkRenderPassCreateInfo2 *ci, const VkAllocationCallbacks *a, VkRenderPass *out) {
     VkResult r = NEXT(CreateRenderPass2KHR, d, ci, a, out);
-    if (r == VK_SUCCESS) { PASS(ci); }
+#define MAKE(...) NEXT(CreateRenderPass2KHR, __VA_ARGS__)
+    if (r == VK_SUCCESS) { PASS(ci, MAKE, VkRenderPassCreateInfo2, VkAttachmentDescription2); }
+#undef MAKE
     return r;
 }
 static SYSV VkResult h_CreateFramebuffer(VkDevice d, const VkFramebufferCreateInfo *ci, const VkAllocationCallbacks *a, VkFramebuffer *out) {
@@ -249,18 +259,39 @@ static void compute_again(VkCommandBuffer cb) {
     if (g_compute.pipe) NEXT(CmdBindPipeline, cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_compute.pipe);
     for (uint32_t i = 0; i < COMPUTE_SETS; i++) if (g_compute.s[i].set) NEXT(CmdBindDescriptorSets, cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_compute.s[i].layout, i, 1, &g_compute.s[i].set, g_compute.s[i].n, g_compute.s[i].dyn);
 }
+// The scaler's draw as it was recorded. Its pass may go on: with a sight at the eye the engine draws the sight there too, with sets of its own.
+static _Thread_local struct { recording r; bool left_out; VkRenderPassBeginInfo begin; VkSubpassContents contents; } g_scaler;
 static SYSV void h_CmdBeginRenderPass(VkCommandBuffer cb, const VkRenderPassBeginInfo *bi, VkSubpassContents c) {
     if (active()) {
         same_buffer(cb);
-        t.drawn = false;
+        t.drawn = g_scaler.left_out = false;
+        g_scaler.begin = *bi; g_scaler.contents = c;
         t.in_pass = get(&g_passes, (uint64_t)bi->renderPass, &t.pass, sizeof t.pass) && get(&g_targets, (uint64_t)bi->framebuffer, &t.target, sizeof t.target);
     }
     NEXT(CmdBeginRenderPass, cb, bi, c);
 }
+// Something else is drawn on top of the scaler's picture, in the same pass. FSR 3.1 cannot run inside a pass, so the pass ends here and goes on after it.
+// What is bound for drawing stays bound.
+static SYSV void h_CmdEndRenderPass(VkCommandBuffer cb);
+static void others_wait(VkCommandBuffer cb) {
+    if (!t.pass.again) {
+        static LONG said;
+        if (!InterlockedExchange(&said, 1)) LOGW("fsr3: what the engine draws on top of its scaler's picture is lost: a pass with %u attachments", t.pass.n);
+        return;
+    }
+    NEXT(CmdEndRenderPass, cb);
+    g_scaler.left_out = false;
+    if (fsr3_game_pass(cb, &g_scaler.r)) compute_again(cb);
+    VkRenderPassBeginInfo bi = g_scaler.begin;
+    bi.pNext = NULL; bi.renderPass = t.pass.again; bi.clearValueCount = 0; bi.pClearValues = NULL;
+    NEXT(CmdBeginRenderPass, cb, &bi, g_scaler.contents);
+}
 static bool replaced(VkCommandBuffer cb) {  // this draw is the scaler's and FSR 3.1 takes its place
-    if (!active() || t.cb != cb || !t.scaler || !t.have_set || !t.in_pass) return false;
+    if (!active() || t.cb != cb || !t.in_pass) return false;
+    if (!t.scaler || !t.have_set) { if (g_scaler.left_out) others_wait(cb); return false; }
     t.drawn = true;
-    return g_fsr3 && fsr3_game_draw(&t);
+    g_scaler.r = t;
+    return g_scaler.left_out = g_fsr3 && fsr3_game_draw(&t);
 }
 static SYSV void h_CmdDraw(VkCommandBuffer cb, uint32_t v, uint32_t i, uint32_t fv, uint32_t fi) {
     if (own_body_on() && g_actor.cb == cb && own_body_preview_effect(&g_actor, v, false)) return;
@@ -282,8 +313,9 @@ static SYSV void h_CmdEndRenderPass(VkCommandBuffer cb) {
     view_info w;
     image_info i;
     if (g_fsr3 && v >= 0 && t.target.n && t.pass.store[v] == VK_ATTACHMENT_STORE_OP_STORE && follow_view(t.target.view[v], &w, &i)) fsr3_game_vectors(cb, &w, &i, t.pass.last[v]);
-    if (t.drawn && fsr3_game_pass(cb, &t)) compute_again(cb);
-    if (frame_dump_active()) frame_dump_pass(cb, &t);
+    if (g_scaler.left_out && fsr3_game_pass(cb, &g_scaler.r)) compute_again(cb);
+    g_scaler.left_out = false;
+    if (frame_dump_active()) frame_dump_pass(cb, t.drawn ? &g_scaler.r : &t);
 }
 
 // ---- where the game has its buffers mapped ----

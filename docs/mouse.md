@@ -46,6 +46,8 @@ The list is in the game: Settings, Mouse & Keyboard, Keybinding. Each function h
 
 - Where nobody fights, the fire key still pressed the hidden button for throwing what the player carries (`CombatInNoCombatUI`), and he shot a
   blue ray with his bare hands in Haven. Now the button only works while it is seen (`hotfix.peaceful_places`).
+- A Super has no button to aim (`disableActionList` in its data: 7 is the aim button), but the aim key did not look there: the two guns of
+  Jaren's Super were gone from his hands while it was held. Now the key does nothing in a Super whose data says so (`hotfix.no_aim_in_supers`).
 
 ## Tests
 

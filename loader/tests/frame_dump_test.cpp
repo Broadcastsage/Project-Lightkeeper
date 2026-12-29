@@ -1,6 +1,7 @@
 // vk_follow.c, frame_dump.c and fsr3_game.c without the game: a program that draws like the engine (world, vectors of moving objects,
 // temporal scaler), through their hooks. With FSR3=1 in the environment FSR 3.1 takes the scaler's place; FSR3=late: and the constants
-// are written after the draw is recorded, which must end in the way back to FSR 1.
+// are written after the draw is recorded, which must end in the way back to FSR 1. FSR3=sight: something else with other textures is drawn in the
+// corner in the scaler's pass, like the sight of a gun at the eye. The world must be as bright as with FSR3=1 and the corner must be there.
 // REPLAY=FILE: instead of the scene, pictures from a file; per frame 41 constants, colour (RGBA16F), distance (R32F), vectors (RG16F).
 // The results go to DATA_ROOT/replay.raw (B10G11R11). SIZES=1: the constants start with the sizes, for the shader of FSR 1.
 //   frame_dump_test SCENE.spv VERTEX.spv VELOCITY.spv SCALER.spv DATA_ROOT        then: python -I tools/check_vectors.py DATA_ROOT/frames/0.json
@@ -71,7 +72,7 @@ static VkPipeline pipeline(VkShaderModule vs, const char *fs, VkPipelineLayout l
 int main(int argc, char **argv) {
     if (argc != 6) { puts("frame_dump_test SCENE.spv VERTEX.spv VELOCITY.spv SCALER.spv DATA_ROOT"); return 2; }
     snprintf(g_opt.data_root, sizeof g_opt.data_root, "%s", argv[5]); g_frame_dump_n = 2; g_frame_dump_at[0] = 0.05; g_frame_dump_at[1] = 0.3;
-    const char *mode = getenv("FSR3"); g_fsr3 = mode; fsr3_game_made = made; const bool late = mode && !strcmp(mode, "late"); g_fsr1_sharpen = getenv("SHARPEN");
+    const char *mode = getenv("FSR3"); g_fsr3 = mode; fsr3_game_made = made; const bool late = mode && !strcmp(mode, "late"), sight = mode && !strcmp(mode, "sight"); g_fsr1_sharpen = getenv("SHARPEN");
     VkApplicationInfo app = { VK_STRUCTURE_TYPE_APPLICATION_INFO }; app.apiVersion = VK_API_VERSION_1_1; VkInstanceCreateInfo ic = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO }; ic.pApplicationInfo = &app;
     const char *layer = "VK_LAYER_KHRONOS_validation"; if (getenv("FSR3_VALIDATE")) { ic.enabledLayerCount = 1; ic.ppEnabledLayerNames = &layer; }
     VkInstance inst; VK(vkCreateInstance(&ic, 0, &inst)); uint32_t one = 1; VkPhysicalDevice pd; vkEnumeratePhysicalDevices(inst, &one, &pd); vkGetPhysicalDeviceMemoryProperties(pd, &mp);
@@ -98,12 +99,14 @@ int main(int argc, char **argv) {
     VkPushConstantRange pr = { VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(Push) }; VkDescriptorSetLayout two[2] = { l_zero, l_one }; VkPipelineLayout pl[3];
     VkPipelineLayoutCreateInfo pc = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, 0, 0, 1, &l_scene, 1, &pr }; VK(vkCreatePipelineLayout(dev, &pc, 0, &pl[0])); pc = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, 0, 0, 1, &l_vel, 0, 0 }; VK(vkCreatePipelineLayout(dev, &pc, 0, &pl[1])); pc = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, 0, 0, 2, two, 0, 0 }; VK(vkCreatePipelineLayout(dev, &pc, 0, &pl[2]));
     VkComputePipelineCreateInfo cc = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO }; cc.stage = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, 0, 0, VK_SHADER_STAGE_COMPUTE_BIT, module(argv[1]), "main", 0 }; cc.layout = pl[0]; VkPipeline scene; VK(vkCreateComputePipelines(dev, 0, 1, &cc, 0, &scene));
-    VkRenderPass rp_vel = pass(VK_FORMAT_R16G16_SFLOAT, true), rp_big = pass(VK_FORMAT_B10G11R11_UFLOAT_PACK32, false); VkShaderModule vs = module(argv[2]); VkPipeline p_vel = pipeline(vs, argv[3], pl[1], rp_vel, SW, SH, true), p_big = pipeline(vs, argv[4], pl[2], rp_big, DW, DH, false);
+    VkRenderPass rp_vel = pass(VK_FORMAT_R16G16_SFLOAT, true), rp_big = pass(VK_FORMAT_B10G11R11_UFLOAT_PACK32, false); VkShaderModule vs = module(argv[2]); VkPipeline p_vel = pipeline(vs, argv[3], pl[1], rp_vel, SW, SH, true), p_big = pipeline(vs, argv[4], pl[2], rp_big, DW, DH, false), p_sight = pipeline(vs, argv[3], pl[1], rp_big, 64, 64, false);
+    VkDescriptorSet s_sight = alloc(l_one); buf(s_sight, 0); for (uint32_t i = 1; i < 5; i++) pic(s_sight, i, T, world[1][2].view, GEN);
     G(CreateFramebuffer); VkImageView av[2] = { vel.view, dep.view }; VkFramebuffer f_vel, f_big[2]; VkFramebufferCreateInfo fc = { VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, 0, 0, rp_vel, 2, av, SW, SH, 1 }; VK(g_CreateFramebuffer(dev, &fc, 0, &f_vel)); for (int b = 0; b < 2; b++) { fc = { VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, 0, 0, rp_big, 1, &big[b].view, DW, DH, 1 }; VK(g_CreateFramebuffer(dev, &fc, 0, &f_big[b])); }
     VkCommandPoolCreateInfo cp = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, 0, 2 }; VkCommandPool cpool; VK(vkCreateCommandPool(dev, &cp, 0, &cpool)); VkCommandBufferAllocateInfo ca = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, 0, cpool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 2 }; VkCommandBuffer cbs[2]; VK(vkAllocateCommandBuffers(dev, &ca, cbs));
     FILE *replay = getenv("REPLAY") ? fopen(getenv("REPLAY"), "rb") : 0, *result = 0; VkBuffer up = 0, down = 0; uint8_t *up_at = 0, *down_at = 0; float from_file[41];
     auto host = [&](VkDeviceSize n, VkBufferUsageFlags use, VkBuffer *b, uint8_t **at) { VkBufferCreateInfo c = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; c.size = n; c.usage = use; VK(vkCreateBuffer(dev, &c, 0, b)); VkMemoryRequirements r; vkGetBufferMemoryRequirements(dev, *b, &r); VkMemoryAllocateInfo a = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, 0, r.size, mem_type(r.memoryTypeBits, 6) }; VkDeviceMemory m; VK(vkAllocateMemory(dev, &a, 0, &m)); VK(vkBindBufferMemory(dev, *b, m, 0)); VK(vkMapMemory(dev, m, 0, VK_WHOLE_SIZE, 0, (void **)at)); };
     if (replay) { char path[1200]; snprintf(path, sizeof path, "%s/replay.raw", argv[5]); result = fopen(path, "wb"); g_frame_dump_at[0] = g_frame_dump_at[1] = -1; host(SW * SH * 20, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &up, &up_at); host(DW * DH * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &down, &down_at); }
+    else if (mode) host(DW * DH * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &down, &down_at);
     G(CmdBindPipeline); G(CmdBindDescriptorSets); G(CmdBeginRenderPass); G(CmdDraw); G(CmdEndRenderPass);
     for (int frame = 0; replay || frame < 120; frame++) {
         if (replay && (fread(from_file, 4, 41, replay) != 41 || fread(up_at, 1, SW * SH * 16, replay) != SW * SH * 16)) break;
@@ -126,8 +129,10 @@ int main(int argc, char **argv) {
         for (int row = 0; row < 4; row++) for (int k = 0; k < 3; k++) u[8 + row * 4 + 3] -= u[8 + row * 4 + k] * was[k];
         u[36] = j[0]; u[37] = j[1]; u[38] = 0.5f; if (replay) memcpy(u, from_file, sizeof u); if (getenv("SIZES")) { u[0] = SW; u[1] = SH; u[2] = 1.f / SW; u[3] = 1.f / SH; } uint32_t dyn[2] = { 512, 256u * (uint32_t)(frame % 8) }; if (late) { float wrong[41]; memcpy(wrong, u, sizeof u); wrong[36] += 0.1f; memcpy(ubo + 4096 + dyn[1], wrong, sizeof u); } else memcpy(ubo + 4096 + dyn[1], u, sizeof u);
         const int b = frame & 1; rb.renderPass = rp_big; rb.framebuffer = f_big[b]; rb.renderArea.extent = { DW, DH }; rb.clearValueCount = 1; VkDescriptorSet both[2] = { s_zero, s_one[!b] };
-        g_CmdBeginRenderPass(cb, &rb, VK_SUBPASS_CONTENTS_INLINE); g_CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pl[2], 0, 2, both, 2, dyn); g_CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p_big); g_CmdDraw(cb, 3, 1, 0, 0); g_CmdEndRenderPass(cb); if (late) memcpy(ubo + 4096 + dyn[1], u, sizeof u);
-        if (replay) {
+        g_CmdBeginRenderPass(cb, &rb, VK_SUBPASS_CONTENTS_INLINE); g_CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pl[2], 0, 2, both, 2, dyn); g_CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p_big); g_CmdDraw(cb, 3, 1, 0, 0);
+        if (sight) { g_CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pl[2], 1, 1, &s_sight, 1, dyn); g_CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pl[1], 0, 1, &s_vel, 0, 0); g_CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p_sight); g_CmdDraw(cb, 3, 1, 0, 0); }
+        g_CmdEndRenderPass(cb); if (late) memcpy(ubo + 4096 + dyn[1], u, sizeof u);
+        if (down) {
             VkImageMemoryBarrier m = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, 0, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, READ, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, big[b].im, { 1, 0, 1, 0, 1 } }; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, 1, &m);
             VkBufferImageCopy c = {}; c.imageSubresource = { 1, 0, 0, 1 }; c.imageExtent = { DW, DH, 1 }; vkCmdCopyImageToBuffer(cb, big[b].im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, down, 1, &c);
             std::swap(m.oldLayout, m.newLayout); vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, 0, 0, 0, 1, &m);
@@ -136,6 +141,10 @@ int main(int argc, char **argv) {
         VkSubmitInfo su = { VK_STRUCTURE_TYPE_SUBMIT_INFO }; su.commandBufferCount = 1; su.pCommandBuffers = &cb; VK(vkQueueSubmit(q, 1, &su, 0)); VK(vkQueueWaitIdle(q)); if (result) fwrite(down_at, 1, DW * DH * 4, result); frame_dump_present(); Sleep(4);
     }
     if (result) fclose(result);
+    if (mode && !replay) {
+        double sum[2] = {}; for (int y = 0; y < DH; y++) for (int x = 0; x < DW; x++) sum[x < 64 && y < 64] += ((const uint32_t *)down_at)[y * DW + x] >> 11 & 2047;
+        printf("green, as stored: %.1f in the world, %.1f in the corner\n", sum[0] / (DW * DH - 64 * 64), sum[1] / (64 * 64));
+    }
     if (mode && !late && !replay) printf("frame generation: told of %d frames, %d cuts, %d with odd values\n", told, cuts, odd);
     const char *why = fsr3_game_failure(); printf("FSR 3.1: %s\n", !mode ? "not asked for" : why ? why : "used to the end");
     return mode && !!why != late;
