@@ -40,6 +40,13 @@ leaving the activity removes only that entry. Simultaneous display with a strike
   With the harder kinds one card is enough.
 - How far the ability reaches (8 metres), and that `msOverload01` makes the hits half as strong again. The table says 5, which would be death.
 
+## Second shield
+
+The emulator treats a second entry in `mutatedShieldParams` with an explicit type (1 through 6) and positive numeric value as another layer.
+This is a working assumption tested with synthetic rows. The actual pool format and in-game transition remain unverified.
+Breaking the first layer replaces its type, current strength and maximum together. Excess damage does not carry over.
+The same hit cannot damage both layers. Each enemy advances independently and keeps its original perk and loot.
+
 ## Owner loot
 
 On a shield owner's death, the server checks `mutatedShieldParams[0].dropID` independently of Light Card progress.
@@ -49,5 +56,5 @@ This is additional to ordinary enemy drops. The field location, format and frequ
 
 ## Not there yet
 
-- `msCage01`, the leaderboard and the points, and a second shield (`perkPool`, `shieldPool`).
+- `msCage01`, the leaderboard and the points, and random selection from `perkPool` and `shieldPool`.
 - What the client shows when one chooses a card has not been tried: only the calls are answered.
