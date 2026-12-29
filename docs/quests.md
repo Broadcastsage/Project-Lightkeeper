@@ -198,6 +198,24 @@ the round begins again after a hit on a villager. The scenes between the rounds 
 fit together and calls `Finish`. Which picture belongs to which step is clear from the places. That the thing to stand on (`解谜用垫脚物`) is there
 from the beginning is ours. The script also has an effect at the right spot (`正确位置提示特效`); when it is shown is not known, so it is left out.
 
+**The wounded of 20412** (`server/wounded.py`): three of them are in the level script. The step asks for an ability ("hold it and aim"), and waits for a
+signal that we do not know. Ours: either of the two abilities will do, whoever plays, and it helps everybody within 12 metres. One cannot see on them yet
+that they have been healed.
+
+**The Ghost at work in 20106** (`server/ghostact.py`): the interference in the data centre (idx 38). The client has a kind of thing of its own for it,
+`InteractGhostActEntity`: while the player uses it, for the 12 seconds that the level script says, the Ghost works on the machine. The step does not
+name it; it is the only one in all level scripts, at the place of the step.
+
+**The Gate of Thirst in 10211** (`server/braziers.py`): the player lights two braziers with a shot each. Their flames (`e32408`), four more along the way,
+the gate (`e30716`) and its end (`e32482`) are in the level script `PQ-D9-01-bb3`. In the live game only some abilities could light them
+(`effectSkillList`); here every hit does. That the step ends four seconds after the second one is ours.
+
+**Tried without success: the parts of a map.** Some steps show or hide a part of the map (`TaskSceneLevelChangeComponent`, `ex_sceneLevel_*`), for example
+the light in 20403 or `pq_gwynn` in 210301. The client has a property for that, `Weather_sceneLevels`: `{space: {part: {"levelName", "load",
+"onlyPhysic"}}}`, read in `PlayerWeatherComponent._CheckSceneLevel`. Three ways to set it (an entry, the whole property, both with `load` on and off)
+changed nothing that could be seen: the pictures before and after differ no more than two pictures without a change, in 20403, 210304 and 210301. There
+are no errors either. Open: whether the client had the part loaded at all, and whether it wants another call besides the property.
+
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
 would carry the player away from the story.

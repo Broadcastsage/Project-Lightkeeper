@@ -139,8 +139,9 @@ for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
         same(f"{quest}, {idx}: a wrong shot at the last moment counts", (len(over), len(work.targets)), (0, many))
         for eid in list(work.targets):
             session.quests.hit(eid)
-    for _ in range(2):
-        timers.pop()()
+    for _ in range(3):  # the gate of 10211 takes one more: it dissolves first
+        if not over:
+            timers.pop()()
     same(f"{quest}, {idx}: it ends", len(over), 1)
 print(seen, "of", len(fights.FIGHTS), "fights looked at")
 simfight.done()

@@ -122,6 +122,9 @@ class Step:
     def used(self, eid):
         """He has done it."""
 
+    def helped(self):
+        """The player uses an ability of his character."""
+
     def hit(self, eid):
         """Whether a shot has hit something that belongs to the step."""
         return False
