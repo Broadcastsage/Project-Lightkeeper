@@ -67,7 +67,16 @@ client can't load it.
 
 ## Not there yet
 
-- The high difficulty with a clock (the client shows one when the player has buff 1853), and perks from the Chaotic Space.
-- The special rooms (`SRMA`, `SRMB`), and the clusters and enemies that the reward room has.
-- What the clusters and the Sentinel's Piece look like as it fills up (effects e30929 to e30937).
+- A third difficulty. It was begun (dungeons 320102 and 320103, `CombatSceneData` "legacy-3级", a clock with buff 1853), but no activity leads to it:
+  all six in `ActivityRuleData` have `difficulty` 1 or 2, and all are in dungeon 320101. So the menu cannot offer it. Perks from the Chaotic Space.
+- The special rooms. The level script has `SRMA` with a portal, eight places for enemies (`特殊房-1-1` to `-8`, some with a second form `-b`), a pool of
+  poison and a place for what one gets (`特殊掉落点`), and `SRMB` with only a portal and a radar. Unlike the other rooms they name no race. Nothing
+  found says when they open, who is there or what they give.
+- The clusters and enemies that the reward room has.
 - What the bosses do. The shields of the enemies ("Elemental Modifiers" in the menu) are in `docs/shields.md`.
+
+## What the client does by itself
+
+The Sentinel's Piece shows by itself that something was stored: `DropItemCollectEntity._OnLegacyCollectChanged` plays e30936 for 15 or more at once and
+e30937 for less, from `collect`. The looks for its levels (e30929 to e30935) are switched off: `DungeonUtil.GetLegacyRewardLevel` always gives 0. That is
+from the scripts of an older client (seasons 0 to 6). `effectLvl` of the data entity does not appear in them.

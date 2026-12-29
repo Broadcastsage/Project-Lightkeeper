@@ -1509,7 +1509,7 @@ class Prologue:
                 amount *= self.shields.surge(how)
                 amount, shown = self.shields.catch(monster, amount, how, hit)
             whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
-            amount += shown.get(shields.KEY_BURST, 0.0)
+            amount = self.prey.fatal(monster, enemy, hp, amount + shown.get(shields.KEY_BURST, 0.0))
             self.strikes.dealt(enemy, min(hp, amount))
             self.training.dealt(min(hp, amount), how, hit.get(KEY_HIT_POS))
             if hit and how is not None:
