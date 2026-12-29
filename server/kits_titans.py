@@ -290,6 +290,7 @@ class Xuan(Kit):
         if skill == self.TETHER:
             for one in [monster, *(self.near(self.spot(monster), self.n("a2_03"), (monster,), int(self.n("a2_04"))) if self.trait(2) else [])]:
                 self.hold(one, self.n("a2_02"))
+                self.draw(self.session.position, only=[one], gap=3.0)
 
     def struck(self, monster, weapon, weak, amount, pellets):
         if self.take("momentum"):
@@ -428,6 +429,7 @@ class Finnala(Walls):
         if self.place(skill) == SUPER and base:
             self.scorch(monster, int(self.n("s1_07")))
         elif skill == self.SLASH and base:
+            self.draw(self.session.position, only=[monster], gap=2.0)
             if monster in self.burning and self.talent(1) and self.stack(("feast", self.casts[skill]), 10.0, 9) <= self.n("t5_03"):
                 self.heal(self.leveled("t5_01"))
                 self.sprite(monster, int(self.n("t5_02")))

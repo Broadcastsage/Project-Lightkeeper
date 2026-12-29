@@ -336,7 +336,11 @@ comes once a second; a skill that an artifact and a suit have counts once, with 
 (his health and shield change when it begins and when he has left it).
 Tested with simulated fights and the tables of client 1.0.55905540 (Season 7), not in the game yet.
 
-**Not there yet:** the other skills: those with Overshields, summoned things, Movement abilities, status effects, and those for allies. Their texts are clear, but the server does not know what they need. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute. What they need:
+**The wish list** (Challenger's Wish): `Artifact.SetArtifactWish(activity, {place: artifact})`, one for each of the four places. The client shows what
+`Artifact_launchWishDict` says. An artifact that he finds in that activity is, half of the time (ours, no text gives a number), the one that he has wished
+for its place, of the same quality.
+
+**Not there yet:** the other skills: those with Overshields, summoned things, Movement abilities, status effects, and those for allies. Their texts are clear, but the server does not know what they need. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), and the items that choose an attribute. What they need:
 the player's own summons (1676, 1679, 1680, 1686, 1690, 1691, 1692, 2263; the server has none), effects on the player (1625, 1628), Blind and Confined
 (1936, 1962), effects for other players (1585, 1606, 1957, 1960), how many a shot of a spread weapon has hit, and its radius (1684, 1685), and what
 an ability has just given him (1687, 1934, 2419).

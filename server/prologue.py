@@ -17,6 +17,7 @@ import time
 
 import abilities
 import cn_tarik
+import bootcamp
 import combat
 import courses
 import enemies
@@ -306,7 +307,7 @@ MUSIC = {M1: ("music_m1.bnk", "play_m1_section{:02}"), M2: ("music_m2.bnk", "pla
 def story_of(dungeon):
     """The course of a mission: one that is written down here, or one that is made from its level script (missions.plan). Of a strike that is
     written down strikes.py takes care."""
-    return MISSIONS.get(dungeon) or ([] if dungeon in strikes.COURSES else missions.plan(dungeon) or nine.plan(dungeon))
+    return MISSIONS.get(dungeon) or ([] if dungeon in strikes.COURSES else missions.plan(dungeon) or bootcamp.story(dungeon) or nine.plan(dungeon))
 
 
 def begin(dungeon):
@@ -653,8 +654,10 @@ class Prologue:
             if prefab == WALKER and self.beginner:
                 arrival = {enemies.BORN_TYPE: walker.BY_SHIP, enemies.BORN_FROM: list(at), enemies.BORN_TO: list(at)}, walker.ARRIVES
                 looks = {"focusDir": math.radians(yaw)}  # the skiff flies where it looks: without this it turns to 0 meanwhile
+            if not arrival and not door(place) and not self.beginner:
+                arrival = self.enemies.appears(prefab, at)
             health = hp or [combat.health(prefab, self.combat.scene, self.combat.level) * self.cordon.harder()[0]]
-            come.append(self.enemies.add(prefab, at, yaw, *health, door=door(place), arrival=arrival, **looks))
+            come.append(self.enemies.add(prefab, at, yaw, *health, door=door(place), arrival=arrival and ({enemies.BORN_TO: list(at), **arrival[0]}, arrival[1]), **looks))
         return come
 
     def nearer(self, place):
@@ -760,6 +763,7 @@ class Prologue:
         """Back to the place that DungeonData names, unless the quest has somewhere else to go."""
         dungeon = self.mission
         self.end_node()
+        bootcamp.finished(self, dungeon)
         self.quests.won(dungeon)
         if self.mission == dungeon:
             self.go_out()

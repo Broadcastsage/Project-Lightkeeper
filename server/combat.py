@@ -188,6 +188,7 @@ class Gun:
         self.burst = conf.get("emitNum", [1, 3])  # shots one after the other
         self.warnings = conf.get("warnFireRound", [0, 0])  # bursts that miss on purpose, at the start of a fight
         self.first, self.pause = conf.get("firstEmitInterval", [0.0, 0.0]), conf.get("GlobalCd", 1.5)
+        self.aims = frame.get("duration", 0.0) if self.snipes else 0.0  # seconds: so long a sniper aims before he shoots
         self.interval = [seconds + wait for wait in conf.get("emitInterval", [0.0, 0.0])]
         self.reach = table("WeaponData").get((prefab.get("weaponIDList") or [None])[0], {}).get("absoluteDistance", [0.0, 50.0])[1]
         self.damage = bullet_damage(frame) * strength(prefab, scene, level)
@@ -338,6 +339,7 @@ class Combat:
         self.session = session
         self.numbers, self.bullets = itertools.count(1), {}  # number -> who has shot it
         self.enemies = []  # those that have seen the player
+        self.aims = {}  # snipers that aim: eid -> (when they shoot, the call)
         self.life, self.full, self.recovery = {}, {}, {}  # hp and shield: now, at most, back in a second
         self.mending = False  # whether his health is coming back
         self.defence, self.skill, self.bonuses, self.more = 0, 0, collections.Counter(), 0.0  # see grow
@@ -369,6 +371,7 @@ class Combat:
     def arrive(self):
         """In a new place nothing hurts for a moment, either."""
         self.bullets.clear()
+        self.aims.clear()
         self.session.abilities.leave()
         self.watch([])
         self.depth = table("SpaceData").get(str(self.session.spaceno), {}).get("fallDeadHeight", -math.inf)
@@ -453,11 +456,22 @@ class Combat:
         number = next(self.numbers)
         self.session.entity_call("State.HandleFromRPC", STATE_SHOOT, {
             "skillID": gun.skill, "rseed": random.randrange(1 << 30), "targetID": target}, eid=who.eid)
+        call = {"frameID": gun.frame, "skillID": gun.skill, "harmID": str(number)}
         self.session.entity_call("Skill.RpcSkillTimelineAction", {
-            "frameID": gun.frame, "skillID": gun.skill, "harmID": str(number), "cidList": [{KEY_ID: number}],
-            "maxCount": who.shots, "curCount": who.shot, "isWarnFire": warns,
+            **call, "cidList": [{KEY_ID: number}], "maxCount": who.shots, "curCount": who.shot, "isWarnFire": warns,
             **({"entityIDList": [target]} if gun.snipes else {"entitiesInfo": {target: {"visible": True}}})}, eid=who.eid)
+        if gun.aims:
+            self.aims[who.eid] = time.monotonic() + gun.aims, call
         return number
+
+    def pull_triggers(self, now):
+        """A sniper shoots when the server says that he has aimed long enough (NonPlayerSnipe.SyncEnd). Without that the bullet leaves only when his
+        whole skill is over, long after the light of his scope and the sound of the shot."""
+        for eid in [eid for eid, (when, _) in self.aims.items() if when <= now]:
+            _, call = self.aims.pop(eid)
+            enemy = self.session.enemies.find(eid)
+            if eid in self.session.guids and self.session.monsters.get(eid, 1) > 0 and not (enemy and enemy.dazed):
+                self.session.entity_call("Skill.RpcSkillTimelineAction", {**call, "isEnd": True}, eid=eid)
 
     def blow(self, enemy, away, now):
         """The skill of a blow with which an enemy can hit the player now, or None."""
@@ -675,7 +689,8 @@ class Combat:
         return amount * (bullet.get("hitRatio", 1.0) if weak else 1.0), weak
 
     def tick(self, now):
-        """Ten times a second: health and shield come back."""
+        """Ten times a second: snipers shoot, health and shield come back."""
+        self.pull_triggers(now)
         if self.dead or not self.life or not self.session.arrived:
             return
         if self.session.position[1] < self.depth and not self.session.watching:

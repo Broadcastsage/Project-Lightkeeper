@@ -47,6 +47,7 @@ RANGE, HEIGHT = 10.0, 12.0
 WIDE = {"radar_b1_show": (20.0, 12.0), "radar_b1_5": (23.5, 12.0), "radar_b1_2_4": (12.0, 12.0), "radar_toB3": (20.0, 12.0),
         "boss表演雷达": (11.0, 12.0), "Radar_L4start": (25.0, 25.0),
         "伤害电流": (30.0, 8.0), **{f"伤害毒水{i}": (45.0, 10.0) for i in range(1, 8)}}
+PATIENCE = 5.0  # seconds that a step without a way to go waits for him at such an area at least; ours
 HURT = 150.0  # what the floor of a "hurts" area costs every half second. It is ours
 
 FALLEN = "Common_Fallen_"
@@ -599,7 +600,8 @@ class Strikes:
         start = time.monotonic()
         while not self.ready and time.monotonic() < start + CONFIRM:
             yield 0.2
-        self.session.set_attr(player, ["Match_avatarState", me], 1)
+        if not self.ready:  # if he has said it himself, he is counted already: the client counts each time (2/1)
+            self.session.set_attr(player, ["Match_avatarState", me], 1)
         yield 1.0
         yield from self.start(strike)
 
@@ -709,6 +711,7 @@ class Strikes:
     def begin(self):
         """The strike begins. After OnTeleportOut the client shows the player only when he comes a second time."""
         self.film = None
+        self.events = [event for event in self.events if event[1] != "begin"]  # it waits for a film that never ends (FILM), and is not needed any more
         self.session.mutated.begin()
         if self.legendary:  # the clock on the screen starts
             self.started = time.time()
@@ -1064,6 +1067,8 @@ class Strikes:
             arrival = {enemies.BORN_TYPE: JUMPS if edge else WALKS, enemies.BORN_FROM: list(edge[0]) if alone else self.level.start(name)}, seconds
             if edge:
                 arrival[0][enemies.BORN_EDGE] = list(edge[0])
+        else:
+            arrival = self.session.enemies.appears(prefab_id, self.level.position(name))
         self.session.enemies.come(name, [prefab_id] * number, self.level.position(name),
                                   math.radians(self.level.rotation(name)[1]), arrival, self.level.ids(name))
 
@@ -1082,11 +1087,28 @@ class Strikes:
         (x, y, z), (px, py, pz), (wide, high) = self.level.position(area), self.session.position, WIDE.get(area, (RANGE, HEIGHT))
         return math.hypot(px - x, pz - z) < wide and abs(py - y) < high
 
+    def passed_by(self, now):
+        """This step ends only when enemies are dead, and those that are here are: the player has gone by the area where the others notice him.
+        They come nevertheless, or he would stand before a shut door for ever."""
+        step = self.course["steps"][self.step] if self.course and self.step >= 0 else {}
+        if "enemies" not in step or step.keys() & {"go", "orbs", "seconds", "boss"} or now < self.since + PATIENCE:
+            return False
+        waiting = {args[0] for _, what, *args in self.events if what == "come"}
+        here = {*(step.get("until") or (group[0] for group in step["enemies"]))} - waiting
+        return not self.session.enemies.alive(here) if here else False
+
+    def beaten_before(self):
+        """The enemies that the next step is about are dead already: he has shot them from afar and gone by the area where it begins."""
+        steps, later = self.course["steps"], self.step + 1
+        names = steps[later].get("until", ()) if later < len(steps) else ()
+        there = {group.name for group in self.session.enemies.groups}
+        return bool(names) and there.issuperset(names) and not self.session.enemies.alive(names)
+
     def happens(self, when, now):
         if when is None or isinstance(when, (int, float)):
             return now >= self.since + (when or 0)
         if isinstance(when, str):
-            return self.near(when)
+            return self.near(when) or self.passed_by(now)
         return self.dead(when)
 
     def tick(self, now):
@@ -1111,7 +1133,7 @@ class Strikes:
             self.session.combat.wound(None, HURT, None)
         step = self.course["steps"][self.step]
         self.tell_more(step)
-        if (self.near(step["go"]) if "go" in step else self.filled >= step["orbs"] if "orbs" in step else
+        if (self.near(step["go"]) or self.beaten_before() if "go" in step else self.filled >= step["orbs"] if "orbs" in step else
                 now > self.since + step["seconds"] if "seconds" in step else self.boss.health <= 0 if "boss" in step else
                 self.dead((), step.get("left", 0)) and ("until" not in step or self.dead(step["until"]))):
             self.next()

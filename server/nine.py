@@ -579,6 +579,13 @@ class Nine:
             self.rooms, self.again, self.total = draw(self.tower), True, 0.0
             self.go(1)
 
+    def reset(self):
+        """RESET STAGE: this room from its beginning, with the time that he has used. Not when he has won: then he would get its perk twice."""
+        if self.tower and self.data and not self.done and self.level <= len(self.rooms):
+            if self.started:
+                self.total += time.time() - self.started
+            self.go(self.level, self.halt)
+
     def had(self, reward):
         """Whether he can never have it again."""
         control, most, refresh = rewards.limit(reward) or (None, 0, None)
@@ -640,6 +647,10 @@ class Handlers:
         if later:
             self.nine.keep()
         self.strikes.exit()
+
+    def cs_ResetLevel(self, eid, *rest):
+        """RESET STAGE in the window of the door, a call of the entity of the tower."""
+        self.nine.reset()
 
     def cs_DungeonCrawl__RestoreProgress(self, eid, gameplay, *rest):
         self.strikes.match(gameplay, again=True)

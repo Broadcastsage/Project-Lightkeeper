@@ -53,7 +53,10 @@ its own language), `enemies`, `events`, `back` (where the player comes back) and
 the orbs, a time, or the boss.
 
 - **Enemies** come at a time, when the player enters an area, or when others are dead. `State` *Born* (51) shows how: out of a
-  door (4), or with a jump over an edge (3), in so many seconds.
+  door (4), or with a jump over an edge (3), in so many seconds. Without a way of its own an enemy up to 80 m away fades in (6): its outline first.
+  Bosses do not.
+- **Shot from afar.** Enemies that wait for the player in an area come nevertheless 5 seconds into the step, once those that are there are dead, and a step
+  whose enemies are all dead already is over (`passed_by`, `beaten_before`). Otherwise the gate after the first captain of The Pit stayed shut for ever.
 - A step ends when its enemies are dead, but not always all: `left` and `until` are from the recording.
 - **Areas**: the client has their middle, but not their size. Where it is known, it is from where the recorded player was.
 - **The objective** is an entry of `Task_taskUIControlNodes`. `style1_type` 3 gives it a counter.

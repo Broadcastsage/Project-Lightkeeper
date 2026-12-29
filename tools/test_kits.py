@@ -43,8 +43,9 @@ def hero(role, talent=(), trait=(), mastery=0, halo=0, kind=kits.AUTO, prefab=CO
     group = types.SimpleNamespace(members=[])
     for eid, spot in PLACES.items():
         group.members.append(types.SimpleNamespace(eid=eid, prefab_id=prefab, pos=spot, walker=None, immune=False, bursts=False, parts=[], session=s, led=False,
-                                                   dazed=0.0, way=[]))
+                                                   dazed=0.0, way=[], yaw=0.0))
         s.monsters[eid], s.full[eid], s.places[eid] = life, life, list(spot)
+        s.guids[eid] = len(s.guids) + 1
     s.enemies.groups = [group]
     s.enemies.find = lambda eid: next((one for one in group.members if one.eid == eid), None)
     s.abilities.first(role, gun(kind))

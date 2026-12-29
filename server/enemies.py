@@ -22,6 +22,7 @@ import re
 import struct
 import time
 
+import bootcamp
 import bulwark
 import combat
 import exploration
@@ -40,6 +41,7 @@ import walker
 
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
 IDLE, ALIVE, BORN_DONE, ENTER_SPACE, MOVE_NORMAL = 5, 49, 52, 146, 180  # StateCmdType
+FADES_IN, FADING, SEEN = 6, 1.5, 80.0  # BORN_GRADIENT; seconds (measured: the outline shows for about that long); metres, ours
 BORN_TYPE, BORN_TO, BORN_EDGE, BORN_FROM, BORN_END = 17, 18, 19, 20, 21  # UConst.BornInfo: how an enemy arrives
 FACE_DIRECTION, FACE_ENTITY, FACE_WAY = 0, 1, 5  # UConst.FaceTypeEnum
 WALK, RUN = "MoveF", "RunF"  # UConst.PostureType
@@ -54,6 +56,7 @@ ARMED = [*{f"Common_{race}_{kind}_Normal" for race in SOLDIERS for kind in [*SOL
          "Destination_Cabal_Centurion_BFG_MiniBoss_RS", "Destination_JSC_Fallen_Captain_Rifle_Boss",
          "Common_Fallen_Shank_Pistol_Normal", "M1_Fallen_Walker_Multi_Parent_Base", "Common_NPC_Guerrilla_RedSea"]  # DRGATE_LEVELS: all that shoot or strike
 
+APART = 20.0  # metres between two places of a fight, ours
 NEAR, FAR = 100.0, 130.0  # metres from the player where a group appears and disappears
 TURN = math.radians(20)  # the most that the legs turn in one step
 STEP = 0.1  # seconds between two positions (UConst.NONPLAYER_SYN_INTERVAL)
@@ -167,7 +170,7 @@ def level_groups(spaceno):
                 turn, entity = turn + entity["Edit"]["localDirection"][1], entities.get(entity["Edit"].get("parent"))
             return math.radians(turn)
 
-        bosses, patrols, others, first = [], [], [], {}
+        bosses, patrols, others, kept, first = [], [], [], [], {}
         for e in entities.values():
             name, pos = e["Edit"].get("editName", ""), e.get("Property", {}).get("position")
             if e["Type"] == "Monster":
@@ -178,7 +181,8 @@ def level_groups(spaceno):
                 if "巡逻" in name:  # patrol
                     patrols.append(group)
                     continue
-                # a fight can have several waves (their names end with wave-number); here only the first one
+                # a fight can have several waves (their names end with wave-number); here only the first one, and what stands somewhere else:
+                # in the Red Sea these numbers are places, up to 110 m from each other
                 wave = re.search(r"(\d+)-\d", name)
                 area, wave = (name[:wave.start()], int(wave[1])) if wave else (name, 0)
                 first[area] = min(wave, first.get(area, wave))
@@ -186,7 +190,12 @@ def level_groups(spaceno):
         for group in bosses + patrols:  # a patrol walks between the points of its boss and soldiers
             group.patrol = True
             group.points += [g.points[0] for g in bosses + patrols if 0 < math.dist(g.points[0], group.points[0]) < 50]
-        groups += bosses + patrols + [group for area, wave, group in others if wave == first[area]]
+        groups += bosses + patrols
+        for area, wave, group in sorted(others, key=lambda one: one[:2]):
+            here = [other for name, other in kept if name == area]
+            if wave == first[area] or min(math.dist(group.points[0], other.points[0]) for other in here) > APART:
+                kept.append((area, group))
+        groups += [group for _, group in kept]
     return groups
 
 
@@ -219,7 +228,7 @@ class Enemies:
                 *(script for script, things in combat.table("Ets2Data/PyNeedEtsData").items()
                   if any(thing["entityType"] == "Monster" for thing in things.values())), *missions.scripts(), *nine.scripts(), *prey.scripts(),
                 *legacy.scripts(), *bulwark.scripts(), *leviathan.scripts(), *trove.scripts(), *exploration.scripts(),
-                *training.scripts(), *self.session.quests.needs()]),
+                *training.scripts(), *bootcamp.scripts(), *self.session.quests.needs()]),
                 *(quests[at:at + 10] for at in range(0, len(quests), 10)), CONVERSATIONS]
             self.asked = {name for name in self.scripts if isinstance(name, str)}
 
@@ -259,6 +268,14 @@ class Enemies:
     def find(self, eid):
         """The enemy with this entity id, or None. The turrets of a tank are here, too."""
         return next((e for group in self.groups for one in group.members for e in (one, *one.parts) if e.eid == eid), None)
+
+    def appears(self, prefab_id, position):
+        """How an enemy comes that has no door and no edge, if the player can see it: its outline shows, and then the rest (BORN_GRADIENT). Without
+        that it is there from one picture to the next. Bosses have an entrance of their own."""
+        at = self.session.position
+        if at is None or math.dist(at, position) > SEEN or walker.built_like(prefab_id) or missions.is_boss([prefab_id]):
+            return None
+        return {BORN_TYPE: FADES_IN, BORN_FROM: list(position)}, FADING
 
     def add(self, prefab_id, position, yaw=0.0, *hp, door=None, arrival=None, **props):
         """An enemy of a mission. It comes only once, and from its door if it has one, or as `arrival` says (BornInfo, seconds). The client
@@ -317,6 +334,8 @@ class Enemies:
                 x, z = x + 2 * math.sin(math.tau * i / n), z + 2 * math.cos(math.tau * i / n)
             for turn in range(0, 360, 45):  # there is room around it
                 self.ground.learn([x, y, z], [x + 3 * math.sin(math.radians(turn)), y, z + 3 * math.cos(math.radians(turn))], 1)
+            if arrival and arrival[0][BORN_TYPE] == FADES_IN:
+                arrival = {**arrival[0], BORN_FROM: [x, y, z]}, arrival[1]
             enemy = self.enemy(prefab_id, arrival[0][BORN_FROM] if arrival else [x, y, z], group.yaw,
                                combat.health(prefab_id, self.session.combat.scene, self.session.combat.level),
                                CAMPS.get(prefab["Property"].get("race"), 3), **group.props)

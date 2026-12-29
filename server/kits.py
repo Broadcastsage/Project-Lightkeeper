@@ -63,6 +63,8 @@ CHARGES = {
     "h312": {855: (2, 0, None)},
 }
 TWINS = {1055: 1060, 1060: 1055}  # two skills that share their uses: the drones of Helhest
+GAP, STEPS, EVERY = 1.5, 4, 0.1  # OURS: metres from the middle where somebody comes to rest who is pulled there; in so many moves, so many seconds apart
+STEEP = 3.0  # OURS: metres of height over which nobody is pulled
 PASS = 8.0  # OURS: metres to his own barrier for a shot to go through it
 RIFT = 2.0  # OURS: how near an enemy is that touches something
 
@@ -303,6 +305,28 @@ class Kit:
             self.session.enemies.stop(enemy, True)
         self.held[monster] = enemy.dazed = max(until, self.held.get(monster, NEVER))
         return True
+
+    def draw(self, center, radius=math.inf, only=None, gap=GAP):
+        """Enemies are pulled to a place: those around it, or only these. Bosses, tanks and who is led somewhere stay."""
+        if center is None:
+            return
+        center = tuple(center)
+        for monster in self.near(center, radius) if only is None else only:
+            enemy = self.session.enemies.find(monster)
+            if enemy is None or self.tier(monster) > weaponry.ELITE or enemy.walker or enemy.led or abs(enemy.pos[1] - center[1]) > STEEP:
+                continue
+            away = math.dist(enemy.pos, center)
+            if away <= gap:
+                continue
+            if enemy.way:
+                self.session.enemies.stop(enemy, True)
+            start, end = list(enemy.pos), [a + (b - a) * (away - gap) / away for a, b in zip(enemy.pos, center)]
+
+            def move(part, monster=monster, start=start, end=end):
+                if (now := self.session.enemies.find(monster)) and self.session.monsters.get(monster, 0) > 0:
+                    self.session.enemies.put(now, [a + (b - a) * part for a, b in zip(start, end)])
+            for n in range(1, STEPS + 1):
+                self.later(EVERY * n, lambda part=n / STEPS, move=move: move(part))
 
     # ---- his own energy ----
     @property
