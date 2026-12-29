@@ -1,5 +1,5 @@
 """What traits, Weapon Mastery, Ascend and the talents that wait for something do in a fight (docs/upgrades.md). The talents that always make one
-ability stronger or sooner are in talents.py.
+ability stronger or sooner are in talents.py; energies, stacks and hits that come later are in kits.py.
 
 The numbers are in SkillLiteParamData ("308_p3_01"). Which of them a skill uses is in SkillInfo (TEXT_TOKEN): the name does not always say it, the
 third talent of Ikora has "102_t6_01". When they count is from the English texts of the game, as the Destinypedia has them.
@@ -11,6 +11,7 @@ import time
 
 import abilities
 import combat
+import kits
 import relics
 import weaponry
 
@@ -26,9 +27,7 @@ MISSILE, VOIDSTEP = 1652, 217
 # Seconds that the texts say and no number does: how long Ascend counts after what it waits for, the curse of Siorra ("Corrupt"), the damage
 # resistance of Jaren, how fast hits have to follow each other
 SPIRIT, SHIFTED, OVERSHIELD, CORRUPT, RESISTS, PULLED, ROW = 6.0, 6.0, 6.0, 8.0, 8.0, 15.0, 5.0
-# OURS: how long Resonance (Maru) and Competitive Advantage (Efrideet) last without another hit. A hit that he takes ends them; Jolder has Rage from
-# such a hit until her health comes back
-FADES = 10.0
+CHARGED = JOLDER, MARU, EFRIDEET  # Ascend counts for them while they have energy: Rage, Resonance, Competitive Advantage
 # character: the numbers of Weapon Mastery for each of its five steps. It is so much of the shot
 MASTERY = {
     GWYNN: ("103_g1_03", "103_g1_04", "103_g1_05", "103_g1_05", "103_g1_06"),
@@ -51,6 +50,8 @@ MARKS = {
     UMEKO: {737: "@310_a1_04", 481: "@310_s1_04"},  # Shadow's Curse
     EFRIDEET: {855: "@312_a2_04"},  # a javelin
 }
+SHROUD = 950  # Siorra
+LEAST = 0.1  # OURS: so much of a hit always gets through
 RESISTANCE = TAN, JOLDER, RESOLUTE, HELHEST, TARIQ  # Ascend makes hits weaker for these, too
 
 
@@ -78,8 +79,9 @@ class Traits:
         self.array = []  # [when the Void Healing of Umeko heals again, until when, how much]
         self.stepped = NEVER  # when she used Voidstep last
         self.waltz = []  # until when each stack of Attal's second talent holds
-        self.energy, self.turned = 0, NEVER  # the Passive Energy of Rossi-11, and when it has become an Overshield last
         self.danced = False  # whether Void Dance (Gwynn) has not hit anybody yet
+        self.weak = self.was_marked = False  # of the last hit with a weapon, and of the last enemy that has died
+        self.kit = kits.of(self)
 
     # ---- what he has ----
     @property
@@ -131,6 +133,8 @@ class Traits:
         """Whether Ascend counts now, for a hit of this enemy."""
         if self.role == WOLF:
             return self.burns(monster)
+        if self.role in CHARGED:
+            return self.kit.energy > 0
         return self.marked(monster) if self.role == SIORRA else self.holds("ascend")
 
     def always(self, monster):
@@ -147,7 +151,7 @@ class Traits:
                 del self.until["hidden"]
                 self.until["seen"] = time.monotonic() + number("305_t3_03")
             more += number("305_t3_02") * self.holds("seen")
-        return more
+        return more + self.kit.always(monster)
 
     def tier(self, monster):
         enemy = self.session.enemies.find(monster)
@@ -157,8 +161,10 @@ class Traits:
         """How much harder a hit with a weapon is."""
         if not self.usable:
             return 1.0
+        self.weak = weak
         near = weak and self.trait(RESOLUTE, 3) and self.holds("ascend")  # OURS, as with Ascend: that he is near his barrier
-        return (1 + self.always(monster) + (number("211_p3_01") if near else 0.0)) * (1 + self.shot(monster, weapon))
+        return (1 + self.always(monster) + (number("211_p3_01") if near else 0.0)) * (
+            1 + self.shot(monster, weapon) + self.kit.shot(monster, weapon, weak))
 
     @property
     def ricochets(self):
@@ -194,24 +200,24 @@ class Traits:
                 hits = hits + 1 if time.monotonic() - last < ROW else 0
                 self.row[monster] = hits, time.monotonic()
                 more *= 1 + min(hits * number("305_p3_01"), number("305_p3_02"))
-        return more
+        return more * self.kit.ability(monster, skill, spell)
 
     @property
     def guard(self):
         """How much of a hit gets through to him."""
         if not self.usable:
             return 1.0
-        less = number(f"{self.role[1:]}_prime_2", self.prime) if self.prime and self.role in RESISTANCE and self.holds("ascend") else 0.0
+        less = number(f"{self.role[1:]}_prime_2", self.prime) if self.prime and self.role in RESISTANCE and self.rises(None) else 0.0
         if self.talent(TAN, 1) and self.dusk is False:
             less += number("104_t1_03")
-        return 1 - less - self.ricochets * number("105_t2_03")
+        return max(LEAST, 1 - less - self.ricochets * number("105_t2_03") - self.kit.guard)
 
     @property
     def healing(self):
         """How much more health he gets when something heals him."""
         if not self.usable:
             return 0.0
-        return number("103_t4_01") * self.talent(GWYNN, 4) + self.ricochets * number("105_t2_04")  # Void Wave
+        return number("103_t4_01") * self.talent(GWYNN, 4) + self.ricochets * number("105_t2_04") + self.kit.healing  # Void Wave
 
     # ---- the Overshields that they give him. Those for others are not there ----
     def shield(self, amount, seconds):
@@ -222,7 +228,7 @@ class Traits:
 
     def converge(self, name):
         """Light's Convergence of Ikora the Hidden. If she has an Overshield already, it heals her."""
-        amount, had = number(name, self.level([*relics.TRAITS][1])), self.session.overshield.now
+        amount, had = number(name, self.level([*relics.TRAITS][1])) * (1 + number("115_t3_01") * self.talent(self.role, 3)), self.session.overshield.now
         self.shield(amount, number("115_p2_03"))
         if had:
             self.session.combat.heal(amount * number("115_p2_04"))
@@ -231,6 +237,7 @@ class Traits:
         """Siorra hits somebody: her invisibility is over, which gives her an Overshield (with the second trait)."""
         if self.role == SIORRA and self.holds("veiled"):
             del self.until["veiled"]
+            self.kit.uncovered()
             if self.trait(SIORRA, 2):
                 self.shield(number("301_p2_03"), number("301_p2_04"))
 
@@ -263,7 +270,7 @@ class Traits:
                 self.stepped = NEVER
             else:
                 self.stepped = now
-        elif role == SIORRA and place == ONE:
+        elif role == SIORRA and skill == SHROUD:
             self.until["veiled"] = now + number("301_a1_02")
         elif role == GWYNN and place in SIGNATURES:
             self.danced = place == ONE
@@ -290,12 +297,16 @@ class Traits:
             self.start("ascend", number("309_a1_03"))
         elif role == HELHEST and skill == SALVO:
             self.start("overclocked", number("309_g1_01"))
+        self.kit.casts[skill] += 1
+        self.kit.cast(skill, place)
 
-    def struck(self, monster, base):
-        """A hit with a weapon, after its damage. base: what the bullet does by itself."""
+    def struck(self, monster, base, weapon=None, weak=False, amount=0.0, pellets=1):
+        """A hit with a weapon, after its damage. base: what the bullet does by itself; amount: what it has cost."""
         self.session.abilities.corruption.struck()
         if not self.usable:
             return
+        self.kit.last = time.monotonic()
+        self.kit.struck(monster, weapon, weak, amount, pellets)
         self.stacks = max(0, self.stacks - 1)
         self.reveal()
         if self.role == GWYNN and self.mastery >= 4 and self.holds("piercing") and self.extended < number("103_g1_08"):
@@ -303,11 +314,12 @@ class Traits:
             self.until["piercing"] += 1
         self.drain(monster, base)
 
-    def landed(self, monster, skill, base):
-        """A hit with an ability, after its damage. base: its number."""
+    def landed(self, monster, skill, base, spell=None):
+        """A hit with an ability, after its damage. base: its number; spell: the effect that has hit."""
         self.session.abilities.corruption.landed(skill)
         if not self.usable:
             return
+        self.kit.last = time.monotonic()
         seconds = MARKS.get(self.role, {}).get(skill)
         if seconds:
             self.marks[monster] = time.monotonic() + abilities.number(seconds) + (
@@ -315,16 +327,12 @@ class Traits:
         place = self.session.abilities.place(skill)
         if self.role == TARIQ and place == TWO:  # it pulls them
             self.start("ascend", PULLED)
-        elif self.role == MARU and place in (ONE, TWO, SUPER) or self.role == EFRIDEET and place == TWO:
-            self.start("ascend", FADES)
         elif self.trait(HIDDEN, 2):
             self.start("ascend", OVERSHIELD)
             self.converge("115_p2_02")
         level = self.session.abilities.number
-        if self.role == ROSSI and place in (ONE, TWO, SUPER):
-            self.energy = min(int(number("109_b1_04")), self.energy + 1)
-            if skill == THREADS:
-                self.shield(level("@109_a2_03"), number("109_a2_04"))
+        if self.role == ROSSI and skill == THREADS:
+            self.shield(level("@109_a2_03"), number("109_a2_04"))
         elif self.talent(ATTAL, 2) and skill == MISSILE:  # OURS: that each of its hits is a ricochet
             self.waltz = [*self.waltz, time.monotonic() + number("105_t2_06")][-int(number("105_t2_05")):]
         elif self.role == GWYNN and place == ONE and self.danced:
@@ -336,6 +344,7 @@ class Traits:
         if self.trait(JAREN, 2):  # Light's Requite
             self.session.combat.heal(base * number("303_p2_01"))
         self.drain(monster, base)
+        self.kit.landed(monster, skill, spell, base)
 
     def drain(self, monster, base):
         """A hit that gives him health."""
@@ -356,6 +365,8 @@ class Traits:
         self.row.pop(monster, None)
         if not usable:
             return
+        self.was_marked = marked
+        self.kit.killed(monster, how)
         place = skills.place(how) if isinstance(how, int) else None
         if self.role == GWYNN:  # a Void Spirit
             self.start("ascend", SPIRIT)
@@ -379,23 +390,31 @@ class Traits:
         self.given[place] = self.given.get(place, 0.0) + share
         return share
 
-    def hurt(self):
-        """An enemy has hurt him."""
-        if self.role == JOLDER:
-            self.until["ascend"] = time.monotonic() + combat.HEALTH_AFTER
-        elif self.role in (MARU, EFRIDEET):
-            self.until.pop("ascend", None)
+    def hurt(self, enemy=None, share=0.0):
+        """An enemy has hurt him: it has cost this share of his health and shield."""
+        if self.usable:
+            self.kit.wounded(enemy, share)
+
+    def absorb(self, damage):
+        """What of a hit gets past a barrier around him."""
+        return self.kit.absorb(damage) if self.usable else damage
+
+    def dealt(self, monster, amount, how):
+        """Anything of his has cost an enemy so much."""
+        if self.usable:
+            self.kit.dealt(monster, amount, how)
+
+    def reloaded(self, slot):
+        if self.usable:
+            self.kit.reloaded(slot)
 
     def tick(self, now):
         """Ten times a second."""
         if not self.usable:
             return
+        self.kit.tick(now)
         if self.until.get("hidden", math.inf) <= now:  # nobody was hit: it counts from here on
             self.until["seen"] = self.until.pop("hidden") + number("305_t3_03")
-        if self.role == ROSSI and self.energy and now - self.turned >= number("109_b1_01"):  # Ionic Protection. OURS: that all of it goes
-            amount = self.energy * self.session.abilities.number("@109_b1_02") * (1 + number("109_t3_01") * self.talent(ROSSI, 3))
-            self.energy, self.turned = 0, now
-            self.shield(amount, number("109_b1_03"))
         if self.array and now >= self.array[0]:
             self.session.combat.heal(self.array[2])
             self.array[0] += 1.0
