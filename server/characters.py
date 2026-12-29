@@ -131,6 +131,17 @@ class Characters:
             session.arm()
             session.draw(next(iter(session.equipped)))
 
+    def lend(self, role):
+        """A mission is played as this character (quests.lead), or everybody may go on as who he likes (None): then he is again who he was
+        before the mission. That is saved, for a player who leaves the game in it."""
+        avatar = self.session.avatar
+        if role is None:
+            if before := avatar.pop("lent", None):
+                self.take(before)
+        elif role in self.equips and role != self.role:
+            avatar.setdefault("lent", self.role)
+            self.take(role)
+
     def equip(self, role, slot, uid):
         """A weapon for one of them. If another one carries it, he gets the old one for it."""
         session, me, old = self.session, self.session.avatar_id, self.equips[role].get(slot)

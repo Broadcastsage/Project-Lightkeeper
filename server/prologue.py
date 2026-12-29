@@ -397,6 +397,7 @@ class Prologue:
         self.guides, self.reads = set(), 0.0  # what the client explains now, and until when nothing hurts him because he reads it
         self.way = math.inf, 0.0, 0.0  # to the next point: how close he has been, seconds that he has walked since, and when he moved last
         self.slot, self.ammo = "", {}  # the weapon in the hands; slot -> [uid, weapon, bullets loaded, in reserve]
+        self.shells = {}  # slot -> how many bullets were left when he began to put in one cartridge after the other
         self.weapons = {}  # those the player owns: uid -> record
         self.shot = 0  # the number of the player's last shot
         self.equipped = {}  # slot -> (uid, weapon)
@@ -1117,13 +1118,33 @@ class Prologue:
     def cs_Weapon__OnReloadEnd(self, eid, slot, *rest):
         if slot in self.ammo:
             _, weapon, loaded, reserve = self.ammo[slot]
-            taken = min(magazine(weapon)[0] - loaded, reserve)
-            self.nine.gifts.reloaded(loaded / max(1, magazine(weapon)[0]))
-            more = min(self.perks.reloaded(slot), reserve - taken)
-            if taken + more > 0:
-                self.feats.reloaded(slot)
-            self.ammo[slot][2:] = loaded + taken + more, reserve - taken - more
+            self.reload(slot, min(magazine(weapon)[0] - loaded, reserve), loaded)
             self.show_ammo(slot, reloaded=True)
+
+    def cs_Weapon__OnSingleReloadEnd(self, eid, *rest):
+        """One more cartridge is in a shotgun (singleReloadNum). For these the client leaves the counting to the server: it takes the
+        number only if that is not negative, as after a shot. When the last one is in, he has reloaded."""
+        slot = self.slot
+        if slot not in self.ammo:
+            return
+        _, weapon, loaded, reserve = self.ammo[slot]
+        before, room = self.shells.setdefault(slot, loaded), magazine(weapon)[0] - loaded
+        taken = max(0, min(int(combat.weapon(weapon)[0].get("singleReloadNum") or 1), room, reserve))
+        if taken < min(room, reserve):
+            self.ammo[slot][2:] = loaded + taken, reserve - taken
+        else:
+            del self.shells[slot]
+            self.reload(slot, taken, before)
+        self.show_ammo(slot)
+
+    def reload(self, slot, taken, before):
+        """He has reloaded: so many bullets go from the reserve into the magazine, where `before` were left when he began."""
+        _, weapon, loaded, reserve = self.ammo[slot]
+        self.nine.gifts.reloaded(before / max(1, magazine(weapon)[0]))
+        more = min(self.perks.reloaded(slot), reserve - taken)
+        if taken + more > 0:
+            self.feats.reloaded(slot)
+        self.ammo[slot][2:] = loaded + taken + more, reserve - taken - more
 
     def create_person(self, prefab_id, position, yaw=0.0, free=False, **props):
         """A character. free: it moves or shoots (gate.cs_State__GetStateDataFromClient)."""
@@ -1332,6 +1353,7 @@ class Prologue:
                 self.grenades.add(data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot = data[KEY_SHOT]
+                self.shells.pop(self.slot, None)
                 self.perks.fire(self.slot)
                 self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
                 self.abilities.osiris.fired()

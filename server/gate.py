@@ -651,6 +651,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             step = avatar.get("login_step", LOGIN_STEP_DONE)
             mission = step == LOGIN_STEP_M1
             # who plays: a new account starts as Wolf (docs/prologue.md). DRGATE_RELIQUARY: somebody else, for experiments
+            if before := avatar.pop("lent", None):  # he has left the game in a mission where he had to be somebody else
+                avatar["role"] = before
             role = characters.WOLF if mission else avatar.get("role", characters.WOLF)
             if role == osiris.ROLE and not osiris.on():
                 role = characters.WOLF  # chosen with DRGATE_OSIRIS=1: without it the client does not know him
@@ -751,6 +753,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         exData, checkSpace) loads a map on the client. It also works while the player is in another
         space, or elsewhere in the same one."""
         out = out or bool(self.race.data) or bool(ex_data and ex_data.get("isMatchEnter"))
+        self.characters.lend(self.quests.lead(ex_data["dungeon"]) if ex_data and ex_data.get("dungeon") else None)
         self.spaceno, self.space_id, self.arrived, self.settled = spaceno, base64.b64encode(object_id()).decode(), False, False
         self.position, self.in_space = tuple(position), {}  # the client only tells it when the player moves
         self.dungeon = (ex_data or {}).get("dungeon")
@@ -1014,6 +1017,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_Role__SwitchRole(self, eid, role, *rest):
         """CHARACTERS -> SELECT."""
+        if self.dungeon and self.quests.lead(self.dungeon) == self.characters.role:
+            self.log(f"mission {self.dungeon}: he has to be {self.characters.role}")  # the client asks when he is dead
+            return
+        self.avatar.pop("lent", None)
         self.characters.take(role)
 
     def cs_State__GetStateDataFromClient(self, eid, who, *rest):
