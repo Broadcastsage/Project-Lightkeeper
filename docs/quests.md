@@ -89,6 +89,7 @@ on the way waits until the player has arrived (`Quests.loading`).
 | `TaskItemNum` | 9 | the client reports that he has so many of an item |
 | `TaskGuideComplete` | 8 | the client reports that its lesson is over |
 | `TaskGroup` | 3 | `groupNum` of the steps in `childNodeList` are done; the client shows those that are not in `invisibleNodes`. Only the one of 10165 works: three runs of Morgran's Prey, of which one is enough ([prey.md](prey.md)). That any run counts, also a harder one, is ours |
+| `TaskEntityAttrCheck` | 28 | a thing in the level script has counted far enough: 7 are rides against the clock (below), the others count what is collected or destroyed, or the enemies that are left in a camp |
 | `TaskFinishNode` | | the end |
 
 Three steps only wait for a signal, but their level script has such a point as well (`holds.GUARDS`): 20403:17 (protect the Ghost until the power is
@@ -123,8 +124,8 @@ word for "cage" behind it, so whoever has the name comes out of it (`fights.cage
 before that also speaks of the boss; there only the others of its folder fight, because he belongs to the next step. The batteries and barriers of 630010
 to 630013 are not there yet.
 
-The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskEntityAttrCheck`, `TaskRadarMonitor`, `TaskMonitorHp` ...) wait for
-something that happens in a level script. The client has the names of these signals, but not what sets them off. They go on when the
+The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskRadarMonitor`, `TaskMonitorHp` ...) wait for
+something that happens in a level script, and so do the other `TaskEntityAttrCheck`s. The client has the names of these signals, but not what sets them off. They go on when the
 player has been near the place of the step for a moment; that is ours.
 
 **Somebody goes ahead** (`server/walkers.py`): 14 of the 16 `TaskRadarMonitor` steps, in 10181, 10192, 210301, 210302, 210304 and 210401.
@@ -134,6 +135,16 @@ first mission, a few metres ahead, and wait for the player. Attal and Gwynn are 
 (`NPC_Attal`, `NPC_Gwynn`) out of them. Ours: the speed, the waiting (the thief in 210401 waits, too, and does not notice who follows him), and
 that Finnala runs where the way is meant for a vehicle. Seven steps that wait for a signal have somebody ahead as well, without saying who
 (`walkers.LEADS`): Kris in 20702, Estela in 20810, Zev in 210401 and the Wolf in 210404. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
+
+**Rides against the clock** (`server/rides.py`): 202312, 202319, 202320, 202411, 202460, 202469 and 202479 (the script of 202319, `Vehicle_Icefield`,
+is one that we do not have; that quest was not released). The step counts `num` up to its
+`cmpValue` (10 to 17) in `timeLimit` seconds (40 to 80). Its level script (`bb_ets`, needs `runtime/levels`) has exactly as many
+`SpaceRadar`s, numbered and with a finish, and at each of them a ring and an arrow (`SceneEffect`). The server shows those of the next
+point only. `customData.TaskEntityAttrCheck_v` is the number of points passed. Who is too slow leaves the step by the output `__fail__`,
+which leads back to the start, gets no reward and can try again. Ours: how near a point one has to come (10 m to the side, 12 m up or down,
+also between two looks, because a Sparrow is fast), as the scripts give the radars no size; that the points only count in their order; and
+that nobody checks that the player sits on the Sparrow. The client has no clock on the screen for this kind of step that we know of:
+`GenClientData` gives a duration of 0.
 
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
