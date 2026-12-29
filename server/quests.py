@@ -10,6 +10,7 @@ import time
 import combat
 import fights
 import gate
+import hacking
 import handbook
 import nine
 import prologue
@@ -982,6 +983,17 @@ class Handlers:
     def launch(self, eid, interact, panel, *rest):
         """LAUNCH on the screen of a mission."""
         self.quests.launch(panel)
+
+    def hacks(self):
+        return [work for work in self.quests.work.values() if isinstance(work, hacking.Hack)]
+
+    def cs_MiniGame__CompleteMiniGame(self, eid, thing, *part):
+        for work in self.hacks():
+            work.complete(thing, *part[:3])
+
+    def cs_MiniGame__CancelMiniGame(self, eid, thing, *rest):
+        for work in self.hacks():
+            work.cancel(thing)
 
     def cs_Task__SetTopTask(self, eid, quest, *rest):
         self.quests.track(quest, asked=True)
