@@ -213,8 +213,11 @@ Its health is at the top of the screen, not above it: `SetMonsterHpUI` (`Monster
 `Status_state` 1 and shut with 0, a `Door` (the shutter) with 32 and 16. All are there from the first step on.
 
 The Skiffs (`SpawnShip`) of the second stage of the Walker fly in and out by an animation: the properties `enterAnim`
-"ShipEnterSlow45" (4.0 s) and `leaveAnim` "ShipLeaveSlow45" (3.8 s). Their Vandals drop in between. The Tomb Ship over the city (a
-`MonsterShip`) moves by positions, at 13 m/s.
+"ShipEnterSlow45" (4.0 s) and `leaveAnim` "ShipLeaveSlow45" (3.8 s). Their Vandals drop in between. The two Tomb Ships over the
+city (`MonsterShip`) are flown by the client, at 13 m/s: it hosts them (`Hosting_hostingData`, mode 3) and gets the two ends of the way as
+`route`, a second after they were created. With the route in them from the start it only asks where they are
+(`Hosting.ReqCurveMotionRecoverMsg`) and does not move them. Until 0.1.0 the server sent their positions ten times a second: in the
+pictures of the client a ship then stood still for up to 0.4 s and jumped by half its length.
 
 ### What one hears
 

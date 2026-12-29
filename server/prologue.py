@@ -679,7 +679,7 @@ class Prologue:
                 self.doors[key] = self.create_in_space(thing["Type"], {
                     **missions.ids(missions.script(M1), key), "charid": thing["Property"]["charid"], "Status_state": state}, thing["Property"]["position"])
 
-    def ship(self, cls, prefab_id, key, position, yaw=None):
+    def ship(self, cls, prefab_id, key, position, yaw=None, **more):
         """A ship of the Fallen. Nobody can hurt it."""
         things = missions.script(M1)
         if key not in things or prefab_id not in table("BasePrefab/MonsterPrefab"):
@@ -687,7 +687,7 @@ class Prologue:
         known = missions.ids(things, key)
         if yaw is not None:
             known["rotation"] = [0.0, yaw, 0.0]
-        eid = self.create_monster(prefab_id, position, cls=cls, **known)
+        eid = self.create_monster(prefab_id, position, cls=cls, **known, **more)
         for of in (self.monsters, self.full, self.places):
             del of[eid]
         self.ships.add(eid)
@@ -719,7 +719,7 @@ class Prologue:
 
     def fly(self, key, start, end):
         """A ship flies from one place to another, and is gone."""
-        if ship := self.ship("MonsterShip", TOMB_SHIP, key, start, math.degrees(enemies.direction(start, end))):
+        if ship := self.ship("MonsterShip", TOMB_SHIP, key, start, math.degrees(enemies.direction(start, end)), **self.enemies.flying()):
             self.enemies.fly(ship, start, end)
 
     def unfreeze(self):
