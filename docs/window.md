@@ -54,6 +54,12 @@ cmake --build build/loader --target draw_size_test
 with the HUD at its usual size and no game reports. At 2560x1440 six Alt+Enter each took about 0.09 s. Not tried: 4K in fights and
 other zones, the mouse in a menu, and other graphics cards.
 
+## Before the first picture
+
+The game needs some seconds for its first picture. Until then the window paints itself black (`WM_ERASEBKGND`; after it the
+window paints nothing, since Vulkan fills all of it). Before 2026-12-28 it painted nothing at all, so Windows showed it white, and with `--fullscreen` a white
+rectangle stood on black: the window was shown small first. Now it gets the size of the screen before it is shown.
+
 ## Without a window
 
 With `--hidden` the window is made but never shown, and the sound is played as silence: the game does not notice either. The volume that Windows
