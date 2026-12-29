@@ -3,6 +3,29 @@
 How a strike runs in the client, and how `server/strikes.py` runs it. The first one is **The Pit** (dungeon 300301, map
 3003), alone, from the menu to the chest. Client 1.4.64158322.
 
+## Boss attacks from the prefab tables
+
+Run `python -I tools/boss_skills.py` against prepared tables. It checks prefabs whose names contain
+`Boss`, including mini-bosses. It compares direct stomp and grenade assignments with the server's
+attack lists and local timelines. A matching name alone does not establish that a skill can run.
+
+On the Season 7 copy, 19 previously unused `stampSkillID` assignments have a prepared timeline
+with a single area hit. The three groups below list the variants by their shared name parts.
+
+| Attack | Radius | Variants |
+| --- | ---: | --- |
+| `MS_Primeservitor_04` | 10 m | Fallen Prime Servitor in Common (mini), Destination FlashPoint (boss and mini), Morgran (boss and mini), TD (boss), and Trove Fallen BigMom (7) |
+| `MS_Hydra_Torchhammer_00` | 5 m | Vex Hydra TorchHammer in Common, DC, Morgran and PublicEvent Confluence (mini), Destination FlashPoint (boss and mini) (6) |
+| `MS_Minotaur_01` | 2 m | Vex Minotaur LaserRifle in Antonio (boss), Common, Halloween and Morgran (mini), and SlapRifle in Common and PublicEvent Confluence (mini) (6) |
+
+Assignment, hit timing, radius and damage come from the player's tables. Using the radius as the
+distance to choose the attack and sharing ordinary melee selection and cooldown are ours.
+`tools/test_boss_stamps.py` checks each variant in isolation. Scripted fights can override attack selection.
+
+The remaining 84 unused stomp and 28 unused grenade assignments lack timelines in this copy.
+These counts are per prefab, not unique skills. One already assigned stomp also lacks a timeline.
+We cannot infer hit frames or damage from the assignment alone. Recheck after preparing another copy.
+
 ## Who has what
 
 The client has the map, the **level script** (`JSS2`: every door, effect, enemy group and return point by name, with its

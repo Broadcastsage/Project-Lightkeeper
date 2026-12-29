@@ -51,6 +51,8 @@ BULLETS = ("NonPlayerCreateBullet", "NonPlayerSnipe")
 WAIT = (LEAPS, GOES, BEAM, THERE, TRANSITION, *BULLETS)
 AREA = "Attack"  # a frame that hurts all around the enemy. The client reports nobody for it: that is the server's
 MAIN = "mainTrackList"  # the first phase
+# Prepared stampSkillID timelines with one radial attack. Use its radius for selection too.
+STAMPS = {"MS_Minotaur_01", "MS_Hydra_Torchhammer_00", "MS_Primeservitor_04"}
 MORE = {"Strike2_Fallen_PrimeServitor_Default_MiniBoss": ["MS_Primeservitor_Default_30"],  # skills that only the recording shows
         "Strike2_Fallen_Servitor_Bigmom": ["MS_Primeservitor_Default_0" + n for n in "01346789"],
         "M1_Fallen_Walker_Multi_Parent_Base": ["MS_Walker_Default_" + n for n in ("07", "08", "11", "12", "13", "14", "15")]}
@@ -251,6 +253,14 @@ def skills(prefab_id, scene, level, names):
     """These skills of an enemy, by name."""
     prefab = table("BasePrefab/MonsterPrefab").get(prefab_id, {})
     found = {name: Blow(prefab, scene, level, table("SunshineData/MonsterSkillData/" + name)) for name in names}
+    stamp = prefab.get("Skill", {}).get("stampSkillID")
+    if "Boss" in prefab_id and stamp in STAMPS and stamp in found:
+        blow = found[stamp]
+        if len(blow.areas) == 1:
+            frame = blow.areas[0][1]
+            blow.reach = frame.get("radius", 0) if frame.get("frameId") in blow.damage else 0
+        else:
+            blow.reach = 0
     for name in found.keys() & secret(prefab_id)[1].keys():
         found[name].reach = secret(prefab_id)[1][name]
     for name in found.keys() & STORMS.keys():
@@ -276,7 +286,11 @@ def named(prefab_id):
     burst = [BURSTS[name] for name in skill.get("passiveSkills") or [] if name in BURSTS]
     gun, more = secret(prefab_id)
     shoots = skill.get("shootSkillID") or [gun] * bool(gun) if prefab_id != SILENT else ()
-    return (*(skill.get("meleeSkills") or []), *burst, *MORE.get(prefab_id, []), *more), tuple(shoots)
+    attacks = (*(skill.get("meleeSkills") or []), *burst, *MORE.get(prefab_id, []), *more)
+    stamp = skill.get("stampSkillID")
+    if "Boss" in prefab_id and stamp in STAMPS and stamp not in attacks and stamp not in shoots:
+        attacks += (stamp,)
+    return attacks, tuple(shoots)
 
 
 def secrets():
