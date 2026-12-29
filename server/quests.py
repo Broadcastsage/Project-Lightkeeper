@@ -12,6 +12,7 @@ import fights
 import gate
 import handbook
 import nine
+import prey
 import prologue
 import seen
 import steps
@@ -850,8 +851,13 @@ class Quests:
 
     def missions(self):
         """The quests that wait for a mission, and what they say about it."""
-        return [(quest, self.node(quest)["Param"]) for quest in map(int, list(self.active()))
-                if script(quest) and self.node(quest)["Type"] == "TaskGamePlaySuccess"]
+        return [(quest, node["Param"]) for quest in map(int, list(self.active())) if script(quest)
+                for node in (self.node(quest), *self.children(quest)) if node["Type"] == "TaskGamePlaySuccess"]
+
+    def children(self, quest):
+        """The steps in the current one, if that is a group (steps.Group)."""
+        nodes = script(quest)["NodeData"]
+        return [nodes[key] for key in self.node(quest)["Param"].get("childNodeList") or [] if key in nodes]
 
     def won(self, dungeon):
         """The player has won a mission (DungeonData key), and leaves it."""
@@ -866,13 +872,17 @@ class Quests:
 
     def won_strike(self, gameplay):
         """A quest wants its own strike, however hard. If the server does not have that one, any other will do. In the Realm of the Nine
-        it wants a kind ("Complete Singularity: Order once"), so any tower of that kind counts."""
+        it wants a kind ("Complete Singularity: Order once"), so any tower of that kind counts, and so does any run of Morgran's Prey."""
+        counted = set()  # a group has several missions, but one run is only one step
         for quest, param in self.missions():
-            if (rules(param).get("gameplayType") == STRIKE and strikes.place(activity(param)) in (None, strikes.place(gameplay))
+            if quest not in counted and (
+                    rules(param).get("gameplayType") == STRIKE and strikes.place(activity(param)) in (None, strikes.place(gameplay))
                     or activity(param) == gameplay and trove.dungeon(gameplay)
-                    or nine.mode(gameplay) and nine.mode(gameplay) == rules(param).get("gameplayType")):
+                    or nine.mode(gameplay) and nine.mode(gameplay) == rules(param).get("gameplayType")
+                    or prey.dungeon(gameplay) and prey.dungeon(activity(param))):
                 # its reward comes from the strike
                 self.finish(quest, self.active()[str(quest)]["node"])
+                counted.add(quest)
 
     def launch(self, panel):
         """LAUNCH at the entrance of a mission. One that the server does not have yet counts as won."""
@@ -899,7 +909,7 @@ class Quests:
             return next((tower for tower in sorted(map(int, towers)) if nine.mode(tower) == kind and self.session.nine.known(tower)), None)
 
     def playable(self, param):
-        return (rules(param).get("gameplayType") == STRIKE or bool(self.realm_run(param))
+        return (rules(param).get("gameplayType") == STRIKE or bool(self.realm_run(param)) or bool(prey.dungeon(activity(param)))
                 or bool(self.dungeon_of(param) or trove.dungeon(activity(param))))
 
     def dungeon_of(self, param):
