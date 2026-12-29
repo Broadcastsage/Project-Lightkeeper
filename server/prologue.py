@@ -41,6 +41,7 @@ KEY_FROM, KEY_DIRECTION = 106, 107  # in the CMD_EFFECT of a blow that flies: a 
 KEY_SKILL = 10  # in a CMD_START
 LINEAR = 5  # GunTypeData: a linear fusion rifle
 KEY_SHOT = 210  # in a CMD_SKILL: the number of the shot
+KEY_PELLETS = 18  # in a CMD_HIT of a shotgun (KEY_MULTI_HIT_INFO_DICT), see pellets
 KEY_BLAST = 71  # in a CMD_HIT: 1 the bullet itself, 2 its explosion. A grenade that lands on an enemy reports both
 KEY_TARGET_ID, KEY_HIT_POS, KEY_HIT_WEAK, KEY_HIT_RATIO, KEY_ELEMENT_TYPE, KEY_SOURCE_TYPE, KEY_IS_KILLED = \
     21, 27, 40, 51, 87, 103, 168
@@ -341,11 +342,25 @@ def magazine(weapon):
     return BULLETS.get(weapon) or combat.magazine(weapon)
 
 
+def pellets(targets):
+    """The hits of a shotgun, which come together: enemy -> [[position, normal, part, shield...]], the normal only in the first one
+    (SyncBulletHarmResult._DoReportHit). One record for each part of an enemy, with how many hit it: each does the damage of the bullet."""
+    for who, landed in targets.items():
+        parts = {}
+        for place, *more in landed:
+            part = more[0] if isinstance(more[0], str) else more[1]
+            hit = parts.setdefault(part, {KEY_TARGET_ID: who, KEY_HIT_POS: place, combat.KEY_HIT_PART: part, combat.PELLETS: 0})
+            hit[combat.PELLETS] += 1
+        yield from parts.values()
+
+
 def hits_in(data):
     """The records of a CMD_HIT that name a target, wherever they are (one bullet, several, an explosion)."""
     if isinstance(data, dict):
         if isinstance(data.get(KEY_TARGET_ID), str):
             yield data
+        elif isinstance(data.get(KEY_PELLETS), dict):
+            yield from pellets(data[KEY_PELLETS])
         else:
             for value in data.values():
                 yield from hits_in(value)
@@ -397,6 +412,7 @@ class Prologue:
         self.guides, self.reads = set(), 0.0  # what the client explains now, and until when nothing hurts him because he reads it
         self.way = math.inf, 0.0, 0.0  # to the next point: how close he has been, seconds that he has walked since, and when he moved last
         self.slot, self.ammo = "", {}  # the weapon in the hands; slot -> [uid, weapon, bullets loaded, in reserve]
+        self.shells = {}  # slot -> how many bullets were left when he began to put in one cartridge after the other
         self.weapons = {}  # those the player owns: uid -> record
         self.shot = 0  # the number of the player's last shot
         self.equipped = {}  # slot -> (uid, weapon)
@@ -663,7 +679,7 @@ class Prologue:
                 self.doors[key] = self.create_in_space(thing["Type"], {
                     **missions.ids(missions.script(M1), key), "charid": thing["Property"]["charid"], "Status_state": state}, thing["Property"]["position"])
 
-    def ship(self, cls, prefab_id, key, position, yaw=None):
+    def ship(self, cls, prefab_id, key, position, yaw=None, **more):
         """A ship of the Fallen. Nobody can hurt it."""
         things = missions.script(M1)
         if key not in things or prefab_id not in table("BasePrefab/MonsterPrefab"):
@@ -671,7 +687,7 @@ class Prologue:
         known = missions.ids(things, key)
         if yaw is not None:
             known["rotation"] = [0.0, yaw, 0.0]
-        eid = self.create_monster(prefab_id, position, cls=cls, **known)
+        eid = self.create_monster(prefab_id, position, cls=cls, **known, **more)
         for of in (self.monsters, self.full, self.places):
             del of[eid]
         self.ships.add(eid)
@@ -703,7 +719,7 @@ class Prologue:
 
     def fly(self, key, start, end):
         """A ship flies from one place to another, and is gone."""
-        if ship := self.ship("MonsterShip", TOMB_SHIP, key, start, math.degrees(enemies.direction(start, end))):
+        if ship := self.ship("MonsterShip", TOMB_SHIP, key, start, math.degrees(enemies.direction(start, end)), **self.enemies.flying()):
             self.enemies.fly(ship, start, end)
 
     def unfreeze(self):
@@ -1117,13 +1133,33 @@ class Prologue:
     def cs_Weapon__OnReloadEnd(self, eid, slot, *rest):
         if slot in self.ammo:
             _, weapon, loaded, reserve = self.ammo[slot]
-            taken = min(magazine(weapon)[0] - loaded, reserve)
-            self.nine.gifts.reloaded(loaded / max(1, magazine(weapon)[0]))
-            more = min(self.perks.reloaded(slot), reserve - taken)
-            if taken + more > 0:
-                self.feats.reloaded(slot)
-            self.ammo[slot][2:] = loaded + taken + more, reserve - taken - more
+            self.reload(slot, min(magazine(weapon)[0] - loaded, reserve), loaded)
             self.show_ammo(slot, reloaded=True)
+
+    def cs_Weapon__OnSingleReloadEnd(self, eid, *rest):
+        """One more cartridge is in a shotgun (singleReloadNum). For these the client leaves the counting to the server: it takes the
+        number only if that is not negative, as after a shot. When the last one is in, he has reloaded."""
+        slot = self.slot
+        if slot not in self.ammo:
+            return
+        _, weapon, loaded, reserve = self.ammo[slot]
+        before, room = self.shells.setdefault(slot, loaded), magazine(weapon)[0] - loaded
+        taken = max(0, min(int(combat.weapon(weapon)[0].get("singleReloadNum") or 1), room, reserve))
+        if taken < min(room, reserve):
+            self.ammo[slot][2:] = loaded + taken, reserve - taken
+        else:
+            del self.shells[slot]
+            self.reload(slot, taken, before)
+        self.show_ammo(slot)
+
+    def reload(self, slot, taken, before):
+        """He has reloaded: so many bullets go from the reserve into the magazine, where `before` were left when he began."""
+        _, weapon, loaded, reserve = self.ammo[slot]
+        self.nine.gifts.reloaded(before / max(1, magazine(weapon)[0]))
+        more = min(self.perks.reloaded(slot), reserve - taken)
+        if taken + more > 0:
+            self.feats.reloaded(slot)
+        self.ammo[slot][2:] = loaded + taken + more, reserve - taken - more
 
     def create_person(self, prefab_id, position, yaw=0.0, free=False, **props):
         """A character. free: it moves or shoots (gate.cs_State__GetStateDataFromClient)."""
@@ -1332,6 +1368,7 @@ class Prologue:
                 self.grenades.add(data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot = data[KEY_SHOT]
+                self.shells.pop(self.slot, None)
                 self.perks.fire(self.slot)
                 self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
                 self.abilities.osiris.fired()
@@ -1388,7 +1425,8 @@ class Prologue:
                 self.damage(monster, hit, amount, weak, how=weapon, blast=bool(grenade))
             self.perks.struck(monster, enemy, weak, grenade, away, amount)
             self.abilities.osiris.shot(monster, hit, weak, amount, combat.table("WeaponData").get(weapon, {}).get("gunType") == LINEAR)
-            self.traits.struck(monster, combat.weapon(weapon)[1].get("maxExplosiveDamageMonster" if grenade else "maxHitDamageMonster", 0.0) * share)
+            self.traits.struck(monster, combat.weapon(weapon)[1].get("maxExplosiveDamageMonster" if grenade else "maxHitDamageMonster", 0.0)
+                               * share * hit.get(combat.PELLETS, 1))
 
     def strike(self, start, direction, length, width, amount, most=None):
         """A blow the client leaves to the server: it hurts the enemies (the `most` nearest) that are less than

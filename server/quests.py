@@ -8,6 +8,7 @@ import math
 import time
 
 import braziers  # noqa: F401  (its step)
+import characters as roles
 import combat
 import exploration
 import fights
@@ -172,6 +173,21 @@ def activity(param):
 def rules(param):
     """Its kind and its dungeons."""
     return combat.table("ActivityRuleData").get(str(activity(param)), {})
+
+
+CAMPAIGN, ALONE = 17, 30  # gameplayType of the missions of the story, and of those of the characters
+
+
+def formal(role):
+    """The character himself, for one of his versions: a trial (t308), a fixed one (g308) or that of a mission (t20401)."""
+    return "h" + role[1:4]
+
+
+@functools.lru_cache(None)
+def story():
+    """The missions of the campaign (DungeonData keys)."""
+    return {dungeon for rule in combat.table("ActivityRuleData").values() if rule.get("gameplayType") == CAMPAIGN
+            for dungeon in rule.get("dungeonList", [])}
 
 
 def panel_of(param):
@@ -623,6 +639,7 @@ class Quests:
     def switch_character(self, quest, param):
         """The quest goes on with a certain character, if the player has him. The client has asked him."""
         if param.get("ex_switch_roleID") and quest == self.session.avatar.get("topTask"):
+            self.session.avatar.pop("lent", None)  # he goes on as this one after a mission, too
             self.session.characters.take(param["ex_switch_roleID"])
 
     def skip(self, quest):
@@ -907,6 +924,20 @@ class Quests:
         """The quests that wait for a mission, and what they say about it."""
         return [(quest, node["Param"]) for quest in map(int, list(self.active())) if script(quest)
                 for node in (self.node(quest), *self.children(quest)) if node["Type"] == "TaskGamePlaySuccess"]
+
+    def lead(self, dungeon):
+        """Who the player has to be in this mission, or None. DungeonData says it for some (useRole), and the entrance for others
+        (switch_roleID). Of the campaign six entrances say Wolf, and the others nothing. There it is always Wolf, who is in its films."""
+        if role := combat.table("DungeonData").get(str(dungeon), {}).get("useRole"):
+            return formal(role)
+        if dungeon in story():
+            return roles.WOLF
+        for _, param in self.missions():
+            if rules(param).get("gameplayType") == ALONE and dungeon in rules(param).get("dungeonList", []):
+                for choice in (choice for added in param.get("autoAddInteract_cfgs") or [] for choice in added["cfgs"]):
+                    if choice.get("switch_roleID"):
+                        return formal(choice["switch_roleID"])
+        return None
 
     def children(self, quest):
         """The steps in the current one, if that is a group (steps.Group)."""

@@ -71,6 +71,8 @@ LEASH = 40.0  # metres: so far an enemy goes from its post
 LOST = 1.5  # seconds without seeing the player until it goes to where he was
 LAG = 0.5  # seconds: so old can be what the client says about what an enemy sees
 SHIP = 13.0  # metres a second: a Tomb Ship (BaseModel)
+SHIP_LOADS = 1.0  # seconds until the client has it; ours, as in chase.py
+STEADY = 3  # CurveMotionMode.UNIFORM_MOTION
 CROWD = 6  # DRGATE_LEVELS: so many show their blows at the same time
 CONVERSATIONS = "DialogData"  # and this is not a level script
 
@@ -190,7 +192,7 @@ class Enemies:
     """The enemies that a session's player can meet."""
     def __init__(self, session):
         self.session, self.groups = session, []
-        self.flights = {}  # ships that only fly by: entity id -> (from where, to where, since when)
+        self.flights = {}  # ships that only fly by: entity id -> (their way, until they have it; when they set off, when they are gone)
         self.ground, self.trail = ground.Ground(), collections.deque(maxlen=int(LAG / STEP))  # where the player was a moment ago
         self.safe = None  # where no enemy saw the player the last time
         self.asked = set()  # DRGATE_LEVELS: what the client was asked for; empty when it has everything
@@ -383,18 +385,27 @@ class Enemies:
         enemy.sees = flags
 
     def fly(self, ship, start, end):
-        """A ship sets off."""
-        self.flights[ship] = start, end, time.monotonic()
+        """A ship that is flying (below) sets off as soon as the client has it."""
+        since = time.monotonic() + SHIP_LOADS
+        self.flights[ship] = [list(start), list(end)], since, since + math.dist(start, end) / SHIP
+
+    def flying(self):
+        """What a ship needs so that the client flies it (NonPlayerCurveMotionComponent): it puts a MonsterShip into its place in every
+        picture. With our positions it stood still for up to 0.4 s and then jumped."""
+        me = self.session.avatar_id.decode()
+        return {"Hosting_hostingAvtID": me, "Hosting_candidate": [me], "Hosting_hostingData": {
+            "defaultSpeed": SHIP, "minSpeed": SHIP, "maxSpeed": SHIP, "isPause": 0, "pathID": "", "route": [], "storylineName": "",
+            "isServerCtrlDir": 0, "enablePitch": 0, "mode": STEADY}}
 
     def flown(self, now):
-        """Where the ships are (PositionInfo). At the end of its way each one leaves."""
-        for ship, (start, end, since) in list(self.flights.items()):
-            share = SHIP * (now - since) / math.dist(start, end)
-            if share >= 1 or ship not in self.session.guids:
+        """The ships get their way, not before the client has them: then it only asks where they are. At its end each one leaves."""
+        for ship, (way, since, until) in list(self.flights.items()):
+            if now >= until or ship not in self.session.guids:
                 del self.flights[ship]
                 self.session.remove_entity(ship)
-            else:
-                yield position_info(self.session.guids[ship], [a + (b - a) * share for a, b in zip(start, end)], direction(start, end), SHIP)
+            elif way and now >= since:
+                self.flights[ship] = None, since, until
+                self.session.set_attr(ship, ["Hosting_hostingData", "route"], way)
 
     def walk(self, enemy, way, posture=None):
         """An enemy sets off along these points. posture: of a fight."""
@@ -449,7 +460,7 @@ class Enemies:
         for e in self.shown:
             self.session.combat.go_on(e, now)
         self.learn(player, now)
-        moved += self.flown(now)
+        self.flown(now)
         moved += self.session.zev.tick(player, STEP)
         moved += self.session.militia.tick(now)
         for work in list(self.session.quests.work.values()):
