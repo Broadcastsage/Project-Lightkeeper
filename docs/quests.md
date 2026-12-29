@@ -95,7 +95,7 @@ on the way waits until the player has arrived (`Quests.loading`).
 Three steps only wait for a signal, but their level script has such a point as well (`holds.GUARDS`): 20403:17 (protect the Ghost until the power is
 back), 20704:9 (hold the control room) and 210406:17 (Parrot cracks the gate). They are over when the player has held it, 12 seconds for each wave (ours).
 
-**Fights that a step only waits for** (`server/fights.py`). 50 steps of 34 quests wait for a signal or a counter
+**Fights that a step only waits for** (`server/fights.py`). 53 steps of 35 quests wait for a signal or a counter
 that a fight gives in the live game (`TaskWaitEtsSignal`, `TaskEtsVarCheck`, `TaskEntityAttrCheck`): Finnala's siege, the fights D, E and F of Rossi's foundry,
 the three waves at the missile bases, and others. What `ets_switch` turns on is not in the client's level scripts, so nothing says which
 enemies belong to such a step. The scripts do have the groups, in folders that no step names. A step has one of these if the place, the
@@ -104,7 +104,7 @@ together by us. So is that a wave comes when the one before it is dead, and that
 also wants something destroyed or carried (10201, 201003, 210304), only the fight is there.
 The name of a group often says who is in it: `军团3N 辅助1E` are three normal Legionaries and an elite Psion. The groups of
 `TaskKillMonster` use that, too. If the name has no number, the number is ours.
-35 steps also want something destroyed (`fights.TARGETS`): Xuanwei's three stabilizers, Jaren's control hubs, the runes and the spine of
+36 steps also want something destroyed (`fights.TARGETS`): the three rifts of 20405, Xuanwei's three stabilizers, Jaren's control hubs, the runes and the spine of
 the Ahamkara in 20810, Efrideet's three walls of Vex lenses. These are `Destructible` in the level script, at the place of the step. One hit
 is enough, with any weapon: that is ours (20902 has bombs for it, 20801 wants an ability). In 10232 some are called right and others
 wrong; that a wrong one brings all of them back is a guess. The nine "crack the data matrix" of 202452 to 202457 and 202501 to 202503 have
@@ -117,7 +117,14 @@ The client's scripts leave out what a `Destructible` looks like, and without a `
 the models that `BaseModel` names after the thing ("JarenQuest - steam valve of the Cabal", "Maru, canister of ether", the overload
 stabilizer, the spine of the Ahamkara). The runes and lenses are effects. For 10201, 10232, 20106 and 20801 no model has a fitting name:
 there the thing can be hit, but is not to be seen.
-Folders that did not fit any step for sure were left out (patrols on the way, 10192, 20822, 20902 and others).
+In 10213 Zaul and eleven tentacles fight at the same time, six of them at once at most. The tentacles stand and are only there to be shot:
+what they do in the live game is not known here. The thing to destroy in the fight of 20710 (`D组件-可破坏物`) is not made.
+Folders that did not fit any step for sure were left out (10192, 20822 and others).
+**Enemies along the way** (`server/wayside.py`): 126 groups in 22 quests have names like `沿途` (on the way), `通道` (corridor), `过渡` (in between) or
+`巡逻` (patrol), and no step names them. Nobody has to defeat them: the step goes on when the player gets to its place. A group appears once, when the
+player who follows the quest is within 60 metres, at most nine enemies at a time, and goes when he is far away. Ours: from which step on they are there
+(place, order and name), the distance and the number, and who it is where the name does not say so. Who has been defeated comes back after a
+new login at the same step.
 **Camps** (630000 to 630015, daily commissions): their steps say that the race is Fallen, also where the text and the names say Hive or Cabal
 (`fights.RACES`). The boss of a camp is a `Monster` in the level script, with its model. Its step names a `BatchSpawn` with the same name and the
 word for "cage" behind it, so whoever has the name comes out of it (`fights.caged`): Umbrix-8, Ramagoth, Helix. In 630000 and 630002 the step

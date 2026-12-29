@@ -1844,6 +1844,7 @@ class GateUdp(asyncio.DatagramProtocol):
                 s.keepalive()
                 try:
                     s.enemies.tick()
+                    s.quests.tick()
                     s.strikes.tick(time.monotonic())
                     s.shields.tick(time.monotonic())
                     s.mutated.tick(time.monotonic())
