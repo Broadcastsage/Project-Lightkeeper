@@ -595,6 +595,7 @@ class Fight:
                 self.points[eid] = [now + lasts, POINTS, now]
                 self.breaks[eid] = []
                 self.buff(eid, WEAK, lasts)
+                self.session.feats.afflict(eid, lasts)
         elif spell == STRIKE and eid == self.aim:
             self.strike(now)
 
@@ -635,6 +636,7 @@ class Fight:
             return
         self.strikes, self.strikes_at = self.strikes - 1, now + STRIKE_AGAIN
         self.slow[eid] = now + SLOWED
+        self.session.feats.afflict(eid, SLOWED)
         self.damage(eid, {}, self.much(FIELD), FIELD, spell=STRIKE)
         if self.talent(WARD):
             self.session.combat.heal(self.much("ward", FIELD))

@@ -238,6 +238,7 @@ class Abilities:
     def burn(self, enemy, cost, seconds, skill):
         now = time.time()
         self.fires[enemy] = [time.monotonic() + seconds, time.monotonic() + 1, cost, skill]
+        self.session.feats.afflict(enemy, seconds)
         self.session.set_attr(enemy, ["BuffLite_syncBuffData", FIRE], {
             "cid": FIRE, "buffID": FIRE, "buffLevel": 1, "stackNum": 1, "casterID": self.session.avatar_id.decode()})
         self.session.set_attr(enemy, ["BuffLite_detailBuffData", FIRE], {
