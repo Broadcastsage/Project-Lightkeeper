@@ -17,6 +17,7 @@ import time
 
 import abilities
 import cn_tarik
+import bootcamp
 import combat
 import courses
 import enemies
@@ -306,7 +307,7 @@ MUSIC = {M1: ("music_m1.bnk", "play_m1_section{:02}"), M2: ("music_m2.bnk", "pla
 def story_of(dungeon):
     """The course of a mission: one that is written down here, or one that is made from its level script (missions.plan). Of a strike that is
     written down strikes.py takes care."""
-    return MISSIONS.get(dungeon) or ([] if dungeon in strikes.COURSES else missions.plan(dungeon) or nine.plan(dungeon))
+    return MISSIONS.get(dungeon) or ([] if dungeon in strikes.COURSES else missions.plan(dungeon) or bootcamp.story(dungeon) or nine.plan(dungeon))
 
 
 def begin(dungeon):
@@ -762,6 +763,7 @@ class Prologue:
         """Back to the place that DungeonData names, unless the quest has somewhere else to go."""
         dungeon = self.mission
         self.end_node()
+        bootcamp.finished(self, dungeon)
         self.quests.won(dungeon)
         if self.mission == dungeon:
             self.go_out()

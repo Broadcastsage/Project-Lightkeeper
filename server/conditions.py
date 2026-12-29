@@ -4,6 +4,7 @@ UnlockConditionData says what each of them takes: one of several things (orLogic
 itself. It has a set of bits, ConditionListen.unlockCondData, and asks it (IsConditionUnlocked); the server sets them.
 Like the targets of the Handbook, they are not counted when something happens, but read from what the player has done and owns.
 Those that wait for something the server does not have yet (KINDS) are never met."""
+import bootcamp
 import combat
 import handbook
 
@@ -37,6 +38,7 @@ class Conditions:
         if self.waiting is None and not self.session.beginner:
             self.waiting = {int(number): data for number, data in combat.table("UnlockConditionData").items()}
             self.check()
+            bootcamp.login(self.session)
 
     def check(self):
         """Something has changed that a condition may wait for. One that was met once stays met."""

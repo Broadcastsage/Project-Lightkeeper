@@ -7,6 +7,7 @@ import functools
 import math
 import time
 
+import bootcamp
 import braziers  # noqa: F401  (its step)
 import characters as roles
 import combat
@@ -930,6 +931,8 @@ class Quests:
         (switch_roleID). Of the campaign six entrances say Wolf, and the others nothing. There it is always Wolf, who is in its films."""
         if role := combat.table("DungeonData").get(str(dungeon), {}).get("useRole"):
             return formal(role)
+        if dungeon in bootcamp.dungeons():
+            return bootcamp.role(dungeon)
         if dungeon in story():
             return roles.WOLF
         for _, param in self.missions():

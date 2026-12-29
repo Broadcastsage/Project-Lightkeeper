@@ -12,6 +12,7 @@ server knows. The story waits for the chapters (quests.py), so a target that a c
 nothing for yet, such as a mode that is missing, is done when its chapter begins (the log says which)."""
 import functools
 
+import bootcamp
 import combat
 import gate
 import relics
@@ -245,6 +246,10 @@ class Handbook:
 
 class Handlers:
     """The client's calls about the Handbook, for GateSession."""
+    def cs_HandBook__StartTraining(self, eid, dungeon, *rest):
+        """BEGIN of a lesson or of a trial."""
+        bootcamp.begin(self, dungeon)
+
     def cs_HandBook__ReceiveTargetReward(self, eid, target, *rest):
         self.handbook.claim(target)
 

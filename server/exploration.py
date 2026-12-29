@@ -90,7 +90,7 @@ def lift_fog(session, place):
     if isinstance(place, int) and place not in seen:
         seen.append(place)
         gate.DB.save()
-        session.set_attr(session.avatar_id, [FOG, place], 1)
+        session.list_append(session.avatar_id, FOG, place)
 
 
 def arrive(session):
@@ -100,7 +100,7 @@ def arrive(session):
     if not getattr(session, "sights_sent", False):
         for number in session.avatar.get("sights", []):
             sync_photo(session, number)
-        session.set_props(session.avatar_id, {FOG: dict.fromkeys(session.avatar.get("mapsSeen", []), 1)})
+        session.set_props(session.avatar_id, {FOG: list(session.avatar.get("mapsSeen", []))})
         session.sights_sent = True
     if session.dungeon:
         return
