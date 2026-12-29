@@ -137,11 +137,23 @@ if not os.path.exists(table('MutatedShieldSkillItemData')):
 for what, group in TABLES.items():
     missing = [name for name in group.split() if not os.path.exists(table(name))]
     print(f'{what}: ' + (f'still missing: {" ".join(missing)}' if missing else 'complete'))
+def unwritten():
+    """The level scripts of the quests (quests.scripts) that are not there yet. Their names are in the scripts of the quests, so they come
+    one round after those. A few do not load."""
+    sys.path.append(os.path.join(HERE, '..', 'server'))
+    import gate  # noqa: F401 (first: the modules of the server need each other in this order)
+    import quests
+    return [name for name in quests.scripts() if not os.path.exists(path('levels', name + '.json'))]
+
+
 levels, skills, quests = (len(glob.glob(path(*p))) for p in (
     ['levels', '*.json'], ['tables', *SKILLS.split('/'), '*.json'], ['tables', 'taskData_*.json']))
 lost = unexplored()
 if lost:
     print(f'level scripts of the exploration still missing: {len(lost)}, such as {", ".join(lost[:3])}')
+if later := unwritten():
+    print(f'level scripts of the quests still missing: {len(later)}, such as {", ".join(later[:3])}. Another round with DRGATE_LEVELS=1 brings\n'
+          'them; the game works without them, too, but some steps of quests go on by themselves.')
 print(f'level scripts: {levels}, skills of the enemies: {skills}, scripts of quests: {quests}')
 if lost or not skills or not os.path.exists(path('tables', *SKILLS.split('/'), WALKER + '.json')) or quests < FEW or not all(os.path.exists(path('levels', name + '.json')) for name in LATER):
     print('Next: close the game and the emulator. Start the emulator with DRGATE_LEVELS=1 ($env:DRGATE_LEVELS = "1") and the\n'
