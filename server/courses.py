@@ -28,6 +28,8 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   slag    words in the names of the enemies that leave slag, which he can throw at what is to be broken (orbs.Slag)
   arena   the War Beast of the Coliseum and its tamer (coliseum.py)
   cannon  (key of a gun of the train, key of the ship, how many hits): he shoots it down (guns.Gun)
+  gathers things that he is to use, all of them: (what the button says, their keys) (Script.gather). They are gone then
+  aligns  a picture in two halves: he has to stand where they fit together (Script.align). The client sees to that, and says so
   key     the Access Key that he is to take (Script.pick). He has it until a step with `loses`"""
 import asyncio
 import math
@@ -125,6 +127,15 @@ class Script:
                 "kind": kind, "look": look, **more}
 
 
+    def gather(self, text, button, *names, **more):
+        """He is to use these things, in any order. button: what the client writes there (InteractData)."""
+        return {**self.stay(text, names[0], LONG), "gathers": (button, [self.keys[name] for name in names]), **more}
+
+    def align(self, text, number, **more):
+        """He is to find the place from where the two halves of a picture make one."""
+        name = f"特效拼图解谜{number}"
+        return {**self.stay(text, name, LONG), "aligns": self.keys[name], **more}
+
     def fetch(self, text, name, since, **more):
         """He is to take a power cell that is there, and carries it in the next steps, as long as they have `brings`."""
         return {**self.stay(text, name, LONG), "cell": (self.keys[name], self.by[name]["Type"], self.spot(name)), "back": self.back(since), **more}
@@ -170,6 +181,7 @@ class Acts:
         self.cannons, self.cannon, self.mine = {}, None, None  # entity -> (key of the script, name in ARMS); the one he has, its slot
         self.scene, self.key = {}, None  # what `sets` has put there: key of the script -> entity; the Access Key that lies there
         self.zone = None  # what he captures (contracts.Point)
+        self.gathers, self.aligns = {}, None  # what he is to use: entity -> key of the script; the picture that he is to put together
         self.slag = []  # what lies there or flies (orbs.Slag)
         self.keyed = False  # he has the Access Key
         self.gun = None  # that of the train
@@ -208,6 +220,17 @@ class Acts:
             self.take()
         if "key" in step:
             self.key = self.set(step["key"], None, **strikes.usable(GRAB, 0, None))
+        for key in self.gathers.values():  # it took him too long
+            self.set(key, GONE)
+        button, keys = step.get("gathers", (0, ()))
+        self.gathers = {self.set(key, None, **strikes.usable(button, 0, None)): key for key in keys}
+        if self.aligns:
+            self.unite(False)
+        if "aligns" in step:
+            picture = missions.script(session.dungeon)[step["aligns"]]["Property"]
+            for half in (picture["leftEff"], picture["rightEff"]):
+                self.set(half, None)
+            self.aligns = self.set(step["aligns"], None, isFinish=False)
         self.zone = None
         if "zone" in step:
             self.claim(*step["zone"])
@@ -310,6 +333,10 @@ class Acts:
         if self.key and eid == self.key:
             self.take()
             session.held()
+        if eid in self.gathers:
+            self.set(self.gathers.pop(eid), GONE)
+            if not self.gathers:
+                session.held()
         if eid in self.cannons and not self.cannon and not self.own:
             key, arm = self.cannons[eid]
             self.mine = strikes.arm(session, ARMS[arm][0], eid, {"belongEtsName": missions.script(session.dungeon)[key]["script"],
@@ -327,6 +354,26 @@ class Acts:
             self.own = strikes.arm(session, CARRY, eid, {"belongEtsName": missions.script(session.dungeon)[key]["script"],
                                                          "entityType": self.step["cell"][1], "entityKey": key})
             session.held()
+
+    def solve(self, eid):
+        """The client says that the two halves fit together."""
+        if eid == self.aligns and "aligns" in self.step:
+            self.unite(True)
+            self.session.later(2.0, self.session.step, self.session.held)
+
+    def unite(self, solved):
+        """The picture is whole: the client shows that by itself. Or he has not found it in time."""
+        session, eid = self.session, self.aligns
+        self.aligns = None
+        if solved and eid in session.guids:
+            session.set_props(eid, {"isFinish": True})
+        key = next(key for key, one in self.scene.items() if one == eid)
+        picture = missions.script(session.dungeon)[key]["Property"]
+        for one in (key, picture["leftEff"], picture["rightEff"]):
+            if solved:  # its last effect is where the halves are
+                asyncio.get_running_loop().call_later(1.5, lambda one=one: session.acts is self and self.set(one, GONE))
+            else:
+                self.set(one, GONE)
 
     def claim(self, key, seconds):
         """The place that he is to capture, with its mark. The client shows the bar when he is in it."""
