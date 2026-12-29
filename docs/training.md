@@ -68,3 +68,20 @@ history. An empty list is sent with oper 1; with the oper of a map the client do
 - What the three calls do is worked out from their names and the texts of the page; nobody used them in the recording.
 - The statues, trying the character of another player, and the pillars that charge the Super (`GuildRangeChargeSpiling`): these need a clan.
 - Other players: each has the hall for himself.
+
+# The lessons and the trials
+
+`server/bootcamp.py`. BEGIN on a page of the Handbook, or of a character, is `HandBook.StartTraining(dungeon)`. There are 67 dungeons on map 9980
+(`DungeonData.dungeonType` 37): the lessons of the characters, the basic ones, and trials. `TrainingLevelData` says whose each one is, and he is that character
+there.
+
+Their level scripts (`Bootcamp...`, `Tryout...`) have the enemies of the practice room, the platform out of it, where the challenge begins, and its waves. The
+names say who comes and when: "W2A手枪4N" is four normal Dregs in the second wave. Where they do not, `DungeonMonstersData` does.
+
+- `HandBook.StartTrainingFaild()` is the answer when there is no level script. Who prepared the game before this has to do it once more.
+- What he has finished is a set of bits (`HandBook.BitsetAutoSyncFunc("finishedTrainDungeons", dungeon, True)`).
+- **Ours:** in the practice the enemies only have to be beaten. The live server asked for an ability at a time, and what it said is not in the client.
+- **Not there yet:** the rewards of the lessons (`TrainingRewardData`), the friendly robots, and the first lesson's lift. That one only has its marks to jump to.
+
+The videos of the abilities on the page of a character are not in the game's packages: the client downloads each one from NetEase when somebody
+looks at it for the first time (`VideoTools.DownloadVideo`), which the loader does not let it. Only those that were seen on the device before are there.

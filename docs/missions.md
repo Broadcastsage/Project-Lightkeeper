@@ -103,6 +103,9 @@ where each one begins, and for the map of the game where it ends (`positionNavEn
 - `mapExportOffset` leads from its place to the middle of what one stands on, `mapExportOffsetEnd` the same at the end, and
   `directionNavEnd` is how it is turned there (0 also means that nobody has set it).
 
+An upright lift whose own two stops (`MovingEnt.destPositions`) begin beyond its start waits at the first of them. In the seven dungeons of
+Fulminator it stood at a height that nobody could reach.
+
 What each one does is ours (`RIDE`, `SWING`, `STAY`):
 
 - A lift, or what goes across: it leaves a second after the player gets on, if he has to go where it leads. It comes back to him if he

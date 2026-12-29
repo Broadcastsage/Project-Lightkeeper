@@ -10,8 +10,11 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: dis.py here
 import simfight  # noqa: E402
 from simfight import check, clock  # noqa: E402
 import abilities  # noqa: E402
+import artifacts  # noqa: E402
+import bootcamp  # noqa: E402
 import combat  # noqa: E402
 import enemies  # noqa: E402
+import exploration  # noqa: E402
 import hotfix  # noqa: E402
 import prologue  # noqa: E402
 import towers  # noqa: E402
@@ -94,6 +97,57 @@ for _ in range(20):
 check("all of his bullets hit", len(hits), 6)
 check("each in turn", hits[0] == front and hits.count(front) == hits.count(side) == 3, True)
 check("nobody behind him", behind in hits, False)
+
+# ---- what an ability pulls in ----
+s, told, put = session("h205")
+ring = [s.enemies.add(prologue.WRETCH, list(at)) for at in ((0, 0, 8), (0, 6, 5), (0, 0, 1))]
+s.enemies.put = lambda enemy, pos: setattr(enemy, "pos", list(pos))
+s.position, kit = (0.0, 0.0, 0.0), s.traits.kit
+kit.draw(s.position, only=ring, gap=3.0)
+for _ in range(8):
+    clock[0] += .1
+    kit.tick(clock[0])
+check("he comes to 3 m", round(s.enemies.find(ring[0]).pos[2], 1), 3.0)
+check("nobody comes down from a roof", s.enemies.find(ring[1]).pos[1], 6)
+check("who is nearer stays", s.enemies.find(ring[2]).pos[2], 1)
+
+# ---- the lessons of the Handbook ----
+check("who a wave is", bootcamp.crew("W1A手枪4N暴徒1E") == ["Common_Fallen_Dreg_Pistol_Normal"] * 4 + ["Common_Fallen_Vandal_Rifle_Elite"], True)
+check("a name that does not say it", bootcamp.crew("W2A1") is None, True)
+check("the waves are in order", sorted(["W3a手枪4N", "W2B暴徒2N", "W3B队长1E", "W1A手枪3N"], key=bootcamp.numbers)[-2:] == ["W3B队长1E", "W3a手枪4N"], True)
+lesson = next((dungeon for dungeon in sorted(bootcamp.dungeons()) if any("take" in step for step in bootcamp.story(dungeon))), None)
+if lesson:
+    s, told, put = session()
+    s.avatar.pop("lessons", None)
+    bootcamp.finished(s, lesson)
+    bootcamp.finished(s, lesson)
+    check("a lesson is finished once", told == [("HandBook.BitsetAutoSyncFunc", ("finishedTrainDungeons", lesson, True))], True)
+else:
+    print("no level scripts of the lessons in runtime/levels: they were not checked")
+
+# ---- New Region Unlocked ----
+s, told, put = session()
+s.list_append = lambda eid, name, value: put.append((name, value))
+for _ in range(2):
+    exploration.lift_fog(s, 1003)
+check("a region is unlocked once", put == [("Destination_destFogFlag", 1003)], True)
+
+# ---- artifacts that he has wished for ----
+s, told, put = session()
+launched = combat.table("ArtifactModuleLaunchData")
+found = next(iter(launched.values()))
+other = next(one for one in launched.values() if one["slotID"] == found["slotID"] and one["quality"] == found["quality"] and one["templateID"] != found["templateID"])
+s.strikes.gameplay, artifacts.WISHED = 1300202, 1.0
+check("no wish, no change", s.artifacts.granted(found["itemID"]), found["itemID"])
+s.artifacts.wish(1300202, {1: other["templateID"]})
+check("he gets the one that he has wished for", s.artifacts.granted(found["itemID"]), other["itemID"])
+artifacts.WISHED = 0.0
+check("but not always", s.artifacts.granted(found["itemID"]), found["itemID"])
+
+# ---- the Red Sea ----
+if os.path.exists(os.path.join(enemies.LEVELS, "RedSea_Cabal_Battle.json")):
+    places = [group.points[0] for group in enemies.level_groups(100302)]
+    check("its fights stand at all of their places", len(places) > 25, True)
 
 # ---- what is changed in the client ----
 if hotfix.opnames():

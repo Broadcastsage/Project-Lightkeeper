@@ -68,3 +68,14 @@ a `SceneModelEffect`. Each is worth ten points. With the quests and sights, this
 The 48 boxes have empty `rewardList` in the destination table. In the levels, 40 have a numeric `rewardID`
 that does not directly match `RewardDetail`, and eight have none. The entry itself has a reward list, but
 when it is paid still needs confirmation. Do not infer a per-box payout from the area threshold rewards.
+
+## New Region Unlocked
+
+The map shows it for a destination whose fog can go, until the client has said `Destination.DestFogUnlock(destination)` and finds the number in the list
+`Destination_destFogFlag`. The server keeps it (`exploration.lift_fog`). Without it, the message came each time that one opened the map.
+
+## The enemies of the Red Sea Rift
+
+In Jiangshi the numbers in the names of the groups are the waves of a fight, and only the first one stands there. In the Red Sea Rift they are places, up to
+110 m from each other ("钻井1-1", "钻井4-1"): a group more than 20 m (`enemies.APART`) from the others of its fight stands there, too. That makes 76 groups
+in the three maps, not 53.

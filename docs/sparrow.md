@@ -18,7 +18,8 @@ Where it is allowed: `SpaceData.enableCallVehicle` of the place has to be set, a
 If the place is missing from the table, the server still checks the dungeon. A missing place alone does not prevent a summon.
 A Sparrow that a mission lends, and those of the races, do not depend on it. Inside a place the client also knows areas that forbid the Sparrow or
 allow it (`LandmineByVolume.canSummonVehicle`, `VehicleAllowVolumeEffectSingleton`). None of our tables has that column, so the server does
-not look at them: an area that allows it in a place that does not would be refused.
+not look at them. It lets him where `DungeonData.clientCanVehicle` is 1, such as in The Pit: there the client asks only inside such an area (at the start:
+"You can ride a Sparrow in this area").
 
 The server answers with an entity of the class `SparrowVehicle`:
 
