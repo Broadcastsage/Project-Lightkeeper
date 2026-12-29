@@ -274,7 +274,7 @@ volatile LONG g_vk_capture_now;  // set by the window message WM_APP+64 (tests):
 static struct { VkQueue q; uint32_t family; } g_queues[16];
 static int g_nqueues;
 static struct { VkSwapchainKHR sc; VkFormat fmt; VkExtent2D ext, window; uint32_t n; VkImage img[16]; } g_sc;  // ext, img: those of the game
-static volatile long g_presents;
+volatile LONG g_presents;
 
 static bool swapchain_size_changed(VkSwapchainKHR sc) {
     if (!sc || sc != g_sc.sc) return false;
