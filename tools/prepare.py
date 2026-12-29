@@ -3,7 +3,7 @@
 #
 # It does twice what gamedata.py asks for: start the emulator and the game, log in, stand in Haven, take the files. The second
 # time the emulator has the client load the level scripts and the skills of the enemies (DRGATE_LEVELS=1). It plays with a save
-# of its own, runtime/prepare/save.json, so those of the player stay as they are. It takes about a quarter of an hour. If it stops
+# of its own, runtime/prepare/save.json, so those of the player stay as they are. It takes about twenty minutes. If it stops
 # in the second time, it goes on there when it is started again. The game runs without a window and without sound; --show shows it.
 #
 # For the launcher each new step is a line "step N OF TEXT". The end is "done", or "failed TEXT" and exit code 1.

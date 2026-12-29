@@ -826,8 +826,8 @@ impl<'a> Ui<'a> {
         let heading = self.tr("One more step, only once", "Un paso más, solo una vez");
         c.text(Font::Strong, 18.0, bar.x + 20.0, bar.y + 17.0, TEXT, heading);
         let detail = self.tr(
-            "People, enemies and shops are taken from your copy of the game. It takes some 15 minutes.",
-            "Los personajes, enemigos y tiendas se sacan de tu copia del juego. Tarda unos 15 minutos.",
+            "People, enemies and shops are taken from your copy of the game. It takes some 20 minutes.",
+            "Los personajes, enemigos y tiendas se sacan de tu copia del juego. Tarda unos 20 minutos.",
         );
         c.text_in(Font::Body, 15.0, rect(bar.x + 20.0, bar.y + 46.0, 640.0, 24.0), MUTED, detail);
         let without = self.tr("NOT NOW", "AHORA NO");
