@@ -23,8 +23,12 @@ DECKS, SLOTS = 4, (0, 0, 0, 5)  # so many decks; the level of the Season Rank th
 OTHERS = "teamFriendNum", "isAvatar"
 # The cards. How much they do is in their texts (cardDes)
 JUNGLE, REMUNERATION, SPIRITS, CLAMOR, ACCUMULATION, EXCITATION = 1001, 1002, 1004, 1005, 1006, 1008
+ADAPTER, BOOGIEMAN = 2006, 3001
 RESERVOIR, EXTRA, HEART, PIRATE, SECOND, PRECAUTIONS = 3002, 3003, 3005, 3006, 3007, 3008
 STORED, EXTRA_AGAIN = 30, 20.0  # so much Data at once for ACCUMULATION; seconds until EXTRA works again
+RUNS, RUNS_AGAIN = 20.0, 30.0  # seconds that BOOGIEMAN makes him faster, and until it can again
+SOONER = 1.2  # how fast abilities come back with ADAPTER
+ABILITIES = "activeSkill_1", "activeSkill_2"  # the ones that it is about (ReliquaryData). That the Super is not one of them is ours
 ZONE = 25.0  # metres around a detector that are its zone; ours
 
 
@@ -59,6 +63,8 @@ class Research:
         """A match begins: what the cards remember."""
         self.stores = self.kills = 0  # for ACCUMULATION and EXCITATION
         self.saved, self.next = False, 0.0  # SECOND has worked; when EXTRA works again (time.monotonic())
+        self.runs, self.runs_next = 0.0, 0.0  # until when BOOGIEMAN makes him faster, and when it can again
+        self.sooner, self.rates = False, {}  # whether ADAPTER works now; skill -> how fast it comes back without it
 
     def state(self):
         state = self.session.avatar.setdefault("research", {})
@@ -282,6 +288,45 @@ class Research:
         return (1.0 - 0.05 * (self.has(HEART) and self.scanned()) - 0.10 * (self.has(PIRATE) and match.hunt.until is not None)
                 - 0.03 * self.has(PRECAUTIONS) * ((match.carried >= 30) + (match.carried >= 50)))
 
+    def hands(self):
+        """How much faster he runs: for the client (handling.py)."""
+        match = self.session.trove
+        if not match.data:
+            return {}
+        faster = 0.15 * (time.monotonic() < self.runs) + 0.05 * (match.hunt.until is not None and self.has(PIRATE))
+        return {"incBaseSpeed@add@Card@entity": round(faster, 4)} if faster else {}
+
+    def quicken(self, made):
+        """The skills that he gets (prologue.skills), with ADAPTER. Returns them."""
+        if self.sooner:
+            for slot in made.get("Slot_slotData", {}).values():
+                base = slot["rateData"]["base"]
+                if base["rate"] > 0 and self.session.abilities.place(slot["skillID"]) in ABILITIES:
+                    self.rates[slot["skillID"]] = base["rate"]
+                    base["rate"] *= SOONER
+        return made
+
+    def tick_cards(self, over=False):
+        """He comes into the zone of a detector, or leaves it. The client counts the energy from its last use on, so with a new rate it has to know, too,
+        how much there is by now."""
+        sooner = not over and self.has(ADAPTER) and self.scanned()
+        if over:
+            self.runs = 0.0
+        if sooner == self.sooner:
+            return
+        abilities, self.sooner = self.session.abilities, sooner
+        for kind, slot in abilities.known.get("Slot_slotData", {}).items():
+            skill, base = slot["skillID"], slot["rateData"]["base"]
+            if base["rate"] <= 0 or abilities.place(skill) not in ABILITIES:
+                continue
+            energy = abilities.energy(kind)
+            if sooner:
+                self.rates[skill] = base["rate"]
+            base["rate"] = self.rates[skill] * SOONER if sooner else self.rates.get(skill, base["rate"])
+            abilities.set("Slot_slotData", kind, "rateData", value={"base": dict(base)})
+            if kind in abilities.charged:  # without a use it is full
+                abilities.charge({"FireType": kind}, energy)
+
     def shield(self, share):
         """The live game has a second bar for this. Here it fills up his own shield."""
         self.session.nine.gifts.shield(share * self.session.combat.full["shield"])
@@ -301,6 +346,8 @@ class Research:
             self.counted(number, "troveCollectCountDouble")
         if number >= STORED:
             self.stores = min(3, self.stores + 1)
+        if self.has(BOOGIEMAN) and time.monotonic() >= self.runs_next:
+            self.runs, self.runs_next = time.monotonic() + RUNS, time.monotonic() + RUNS_AGAIN
 
     def nucleus(self):
         """He has picked one up."""
