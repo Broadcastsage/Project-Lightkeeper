@@ -164,6 +164,19 @@ check("no lightning is left", len(there(s, "SceneEffect")), 0)
 wait(4)
 check("no tower", len(there(s, "AnimationEntity")), 0)
 
+# Leaving while the delayed end sequence is queued, before Acts is replaced.
+s = player()
+s.acts.begin(story[fight])
+wait(2)
+s.acts.finished()
+wait(0.1)
+s.acts.over()
+late = []
+s.list_append = lambda *args: late.append(args)
+before = len(s.calls)
+wait(10)
+check("no weather updates after teardown", len(late) + len(s.calls) - before, 0)
+
 s = player()
 s.acts.begin(story[fight])
 wait(2)

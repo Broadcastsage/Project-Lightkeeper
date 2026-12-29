@@ -29,7 +29,7 @@ class Storm:
             asyncio.get_running_loop().call_later(wait, self.part, parts is ENDS, functools.partial(getattr(self, what), *args))
 
     def part(self, last, what):
-        if self.session.acts is self.acts and last == self.ended:
+        if self.session.acts is self.acts and self.acts.storm is self and last == self.ended:
             what()
 
     def end(self):
