@@ -359,8 +359,11 @@ async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=47000)
     ap.add_argument("--log", default="runtime/server.log")
+    ap.add_argument("--root", help="the project's folder, for a copy of server/ that is elsewhere (tools/prepare.py)")
     a = ap.parse_args()
-    global PKI
+    global PKI, CONTENT_DIR, DUMP_PATCH_DIR
+    if a.root:
+        CONTENT_DIR, DUMP_PATCH_DIR = (os.path.join(a.root, os.path.relpath(folder, ROOT)) for folder in (CONTENT_DIR, DUMP_PATCH_DIR))
     LOG = open(a.log, "a", encoding="utf-8")
     PKI = Pki(os.path.join(os.path.dirname(os.path.abspath(a.log)), "server_pki"))
     # The game's OpenSSL reads the default CA file /usr/local/ssl/cert.pem, which drloader maps to
