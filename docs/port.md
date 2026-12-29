@@ -769,10 +769,8 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `weaponDefenseSkillLiteID` (14). The heavy one costs an enemy `maxNonChargedDamageRatioPVE` times as much
       (`FixPerkData`), and `maxChargedDamageRatioPVE` times with all the energy of the sword. That it uses this energy up
       is ours.
-      Jaren's first ability (1896) shoots nobody by itself: the client waits for whom the server has marked. He aims for 0.6 s
-      (`303_a1_03`), then six bullets (`_04`) go in turn to at most six enemies (`_02`) that he can see within 40 m (`_10`).
-      How they are shared out, the angle (35 degrees) and the time between two are ours.
-      Not there yet: his Super does not aim by itself; whatever the server has to put into
+      The marks of Jaren's abilities are the client's work: see [jaren.md](jaren.md).
+      Not there yet: whatever the server has to put into
       the place (Estela's illusions, Helhest's drones, Ning Fei's clones, Rossi-11's gate, all barriers); what the abilities
       do besides damage (pull, blind, protect; only Attal's and Cassian's healing is there); and the second uses of an
       ability that the server offers for a moment (`FireType` 53 to 55).
