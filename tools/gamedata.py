@@ -60,7 +60,7 @@ TABLES = {  # what the emulator has them for
     "Morgran's Prey": 'MutatorDungeonConfData MutatorsData MutatorMonsterScoreData MutatorPlaySkillScoreData MonsterRank',
     'Bulwark Ops': 'TowerDefDungeonConfData TowerDefWaveConfigData TowerDefMonsterWaveData TowerDefMonsterConfigData TowerDefensePerkData '
                    'TowerDefensePerkGroupData TowerExternalData TowerInternalData TowerBulletData TowerShopData '
-                   'TowerDefUpgradeData TowerDefenseLevelData TowerDefenseCollectionData TowerDefProficiencyRewardData',
+                   'TowerDefUpgradeData TowerDefenseLevelData TowerDefenseCollectionData',
     'Mutated Shield': 'MutatedShieldGameplayData MutatedShieldTagData MutatedShieldSkillItemData',
     'Emanare': 'PeakBoardData PeakBoardCoreNodeData PeakBoardAttrNodeData PeakBoardRoleNodeData PeakBoardAssistRoleNodeData '
                'PeakBoardGemNodeData PeakBoardGemEffectData PeakBoardEffectData SeasonUpRoleData',
