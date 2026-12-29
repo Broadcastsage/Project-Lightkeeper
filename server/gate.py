@@ -1126,6 +1126,13 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.picks_up(eid)
         self.quests.use(eid, choice)
 
+    def cs_Finish(self, eid, *rest):
+        """The two halves of a picture (SceneEffectJigsawPuzzleEntity) are one on his screen."""
+        self.acts.solve(eid)
+        for work in list(self.quests.work.values()):
+            if hasattr(work, "solve"):
+                work.solve(eid)
+
     def cs_TriggerInTrap(self, eid, *rest):
         """An electric ray (GroupingRayTrap) has touched the player."""
         self.trove.hunt.touched(eid)

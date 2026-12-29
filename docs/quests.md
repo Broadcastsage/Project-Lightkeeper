@@ -131,6 +131,11 @@ first mission, a few metres ahead, and wait for the player. Attal and Gwynn are 
 that Finnala runs where the way is meant for a vehicle. Seven steps that wait for a signal have somebody ahead as well, without saying who
 (`walkers.LEADS`): Kris in 20702, Estela in 20810, Zev in 210401 and the Wolf in 210404. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
 
+**Two halves of a picture** (`server/pictures.py`): "gain a revelation through observation", three times in 20812. They are a
+`SceneEffectJigsawPuzzleEntity` with `leftEff` and `rightEff`, as in the mission "Final Choice" ([missions.md](missions.md)): the client sees when the halves
+fit together and calls `Finish`. Which picture belongs to which step is clear from the places. That the thing to stand on (`解谜用垫脚物`) is there
+from the beginning is ours. The script also has an effect at the right spot (`正确位置提示特效`); when it is shown is not known, so it is left out.
+
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
 would carry the player away from the story.
