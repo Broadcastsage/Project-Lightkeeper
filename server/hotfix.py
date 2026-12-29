@@ -307,6 +307,33 @@ def no_aim_in_supers():
     return [replace(table, "PlayerWeaponComponent", "PlayerWeaponComponent", "CmdOpenScope", aim, "Component.PlayerAvatarComponent", more=(False,))]
 
 
+LUMIA_ROW, LEAF = 1000, 2200001  # the number of the row, after all others
+
+
+def lumia(leaves):
+    """Lumia Leaves on top of what some rewards hold (rewards.leaves), wherever the client shows what is in them. leaves: {reward: how many}.
+    RewardManager.GetRewardConfigList, the rows of a reward for a reward level:
+
+        def rows(self, reward, level, with_keys, old):
+            found = old(self, reward, level, with_keys)
+            if with_keys and reward in LEAVES:  # only for the previews
+                found.append(LEAVES[reward])
+            return found"""
+    table = opnames()
+    if not table or not leaves:
+        return []
+    added = {reward: (LUMIA_ROW, {"dropID": str(LEAF), "dropWeight": float(number), "noCostCull": False, "number": reward, "source": reward})
+             for reward, number in leaves.items()}
+    more = function(
+        table, "rows", ("self", "reward", "level", "with_keys", "old"), ("RESUME", 0), ("PUSH_NULL", 0), ("LOAD_FAST", "old"),
+        ("LOAD_FAST", "self"), ("LOAD_FAST", "reward"), ("LOAD_FAST", "level"), ("LOAD_FAST", "with_keys"), ("PRECALL", 4), ("CALL", 4),
+        ("STORE_FAST", "found"), ("LOAD_FAST", "with_keys"), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        ("LOAD_FAST", "reward"), ("LOAD_CONST", added), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        ("LOAD_FAST", "found"), *call("append", ("LOAD_CONST", added), ("LOAD_FAST", "reward"), ("BINARY_SUBSCR", 0), count=1), ("POP_TOP", 0),
+        "end", ("LOAD_FAST", "found"), ("RETURN_VALUE", 0), values=("found",))
+    return [replace(table, "RewardManager", "RewardManager", "GetRewardConfigList", more, "NewGUI.GUIManager", more=(False,))]
+
+
 MARKER = "/sdcard/lightkeeper-preview-role"
 
 

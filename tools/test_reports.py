@@ -97,7 +97,8 @@ check("nobody behind him", behind in hits, False)
 
 # ---- what is changed in the client ----
 if hotfix.opnames():
-    for made in (hotfix.fishing_last(), hotfix.mouse_in_films(), hotfix.peaceful_places(), hotfix.no_aim_in_supers()):
+    for made in (hotfix.fishing_last(), hotfix.mouse_in_films(), hotfix.peaceful_places(), hotfix.no_aim_in_supers(),
+                 hotfix.lumia({"Strike_Normal": 60})):
         check("one function is replaced", len(made), 1)
         check("and it is code", made[0][:1] == marshal.dumps(compile("0", "", "eval"))[:1].replace(b"\xe3", b"c"), True)
 else:

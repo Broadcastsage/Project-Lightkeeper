@@ -52,7 +52,7 @@ A kill brings `(rankScores[rank] + playKillScore * scoreRatios[level of the stre
 
 The player says before what he wants (`Gameplay.SetMutatorWish(playlist, "choose1")`, property `Gameplay_mutatorWish` `{playlist: wish}`): without a
 wish the client does not let him in. `GameplayRewardData` has a reward for each wish, and in the Heroic form a better one for one time a week
-(`week_choose1`).
+(`week_choose1`). On top come 30 Lumia Leaves for each run, which is ours ([strikes.md](strikes.md)).
 
 ## The mutators
 

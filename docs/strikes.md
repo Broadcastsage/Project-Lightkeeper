@@ -113,6 +113,11 @@ character gets that much proficiency too. A recording of a strike shows how it g
 - `Dungeon_rewardInfo` `{"Strike_Normal": {itemDict, equipData: {weapon: level}, moduleData}, "Focus_reward": {...}}` and
   `Dungeon_rewardDone` 1: the page with the rewards. They are empty again when he leaves.
 
+**Lumia Leaves** (item 2200001) come with it, which is ours: 60 for each strike and 30 for Morgran's Prey, every time and at every difficulty
+(`rewards.LUMIA`). They are not in the tables of the client. `hotfix.lumia` adds a row to what `RewardManager.GetRewardConfigList` finds for these
+rewards, so that the previews show them. A team that is deployed there brings them too, by its share like everything else ([commander.md](commander.md)).
+Gauntlet: Blitz, the operations and the Legendary Campaign give none.
+
 Some activities have a better reward a few times a week (`server/highs.py`): `GameplayRewardData[activity].Normal.weekly`, instead of
 `default`. The rule is in the client (`GameplayUtil._GetGameplayNormalRewardImp`), and the recording fits: `Strike_Heroic_high`, and
 `Gameplay_highRewardDict.1 = 19` afterwards.

@@ -54,6 +54,8 @@ BAG_OTHER = 1  # UConst.SendItemType of everything else
 # client which levels came
 ENGRAM, LEVELS = 90, 1002
 BEFORE_SEASON = 8  # the highest reward level before those of the season
+LEAF = 2200001  # the Lumia Leaf
+LUMIA = {8: 60, 7: 30}  # ActivityRuleData.gameplayType, strikes and Morgran's Prey: so many leaves for each run. Ours
 ENERGY = "Energy_Reward_"  # and what an activity costs (cost): XP and Glimmer that it gives on top (ConstData.FOCUS__EXTRA_REWARD)
 # What the screen at the end of a run lists (Dungeon_rewardInfo): the names of its two parts as in a recording, and of what is in them
 RUN, COST = "Strike_Normal", "Focus_reward"
@@ -120,6 +122,24 @@ def cost(gameplay):
     """The Energy that an activity costs in the live game (ActivityUIHelper.GetPinnacleBonusCostByGameplayID)."""
     ways = combat.table("GameplayRewardData").get(str(gameplay), {}).values()
     return next((way["focusFactor"] for kinds in ways for way in kinds.values() if way.get("focusFactor")), 0)
+
+
+@functools.lru_cache(None)
+def leaves():
+    """{reward: the Lumia Leaves on top of it}: what the strikes and Morgran's Prey give (LUMIA). The client shows them in its previews
+    (hotfix.lumia)."""
+    ways = combat.table("GameplayRewardData")
+    return {way["rewardID"]: LUMIA[rule["gameplayType"]] for gameplay, rule in combat.table("ActivityRuleData").items()
+            if rule.get("gameplayType") in LUMIA for way in ways.get(gameplay, {}).get("Normal", {}).values() if way.get("rewardID")}
+
+
+def lumia(gameplay, reward, times=1.0):
+    """These leaves for this activity, as give() takes them. Others can have the reward of a strike when the tables have none for them
+    (Strikes.reward): they give no leaves."""
+    rule, ways = combat.table("ActivityRuleData").get(str(gameplay), {}), combat.table("GameplayRewardData").get(str(gameplay), {})
+    own = any(way.get("rewardID") == reward for way in ways.get("Normal", {}).values())
+    number = LUMIA.get(rule.get("gameplayType")) or (leaves().get(reward, 0) if own else 0)
+    return {reward: collections.Counter({(LEAF, None): int(number * times + 0.5)})} if number and reward else {}
 
 
 def limit(reward):
@@ -408,7 +428,7 @@ class Rewards:
         if price:
             session.characters.practise(price)
             session.entity_call("Dungeon.GameplayAddProficiency", price, 0, eid=session.avatar_id)
-        got = self.give(reward, *more, *[ENERGY + str(price)] * (price > 0), box=box)
+        got = self.give(reward, *more, *[ENERGY + str(price)] * (price > 0), box=box, **lumia(gameplay, reward))
         for name, shown in got.items():
             kinds = self.run.setdefault(COST if name.startswith(ENERGY) else RUN, {})
             for kind, things in filter(lambda one: one[1] and one[0] in LISTS, shown.items()):
