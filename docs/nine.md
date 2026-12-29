@@ -27,7 +27,8 @@ room from `curLevel`, `groupList` and `dungeonNo`.
 
 1. The player is in the room. When he first touches the screen the client calls `TimeStart` on the entity, and the server sets `startTime`.
 2. All are dead: `endTime`, then `stage` 2. The portal gets `isEnable` 2 (`nextLevelPoolNo` and `nextDungeonNo` say what it looks like).
-3. He flies into it. The client calls `DungeonCrawl.StartPerkChose()`. The server sets `DungeonCrawl_teleportState` 4, `chosePerks`
+3. A portal request only counts after the room is cleared or in a rest hall. A late request cannot skip the next fight.
+   He flies into it. The client calls `DungeonCrawl.StartPerkChose()`. The server sets `DungeonCrawl_teleportState` 4, `chosePerks`
    `{perk: the form that he would get}` and then `perkChoseTime`, which opens the window.
 4. `DungeonCrawl.SelectPerk(perk)`: `hasPerks[perk]`, `perkChoseTime` 0, `teleportState` 5, and the journey to the next room. There
    `teleportState` is 0 again.
@@ -120,7 +121,8 @@ The others can be chosen but do nothing: `tp065` `tp206` `tp456` `tp465` (abilit
   recording the first perk is chosen too, from a window with only one, and the journey goes on behind the window; here he has it from the start, and
   leaves when he has chosen.
 - Chaos and the Expanse: three perks are offered, as the weights of the pool say, and none that cannot get any better.
-- REFRESH (`DungeonCrawl.RollPerk`) draws again from the same perks, those that were not offered before first. The time to choose goes on, and
+- REFRESH calls the client method `DungeonCrawlComponent.RollPerk`, which sends `DungeonCrawl.ChosePerksRoll` to the server.
+  It draws again from the same perks, those that were not offered before first. The time to choose goes on, and
   `curPerkRollCnt` counts it. That it works once for each window is ours; if nothing else can be offered, it costs nothing.
 - What he has captured does not get less when he leaves the place.
 - Of a wave with more than 14 enemies the others come when the first ones are dead. The waves in the room of a boss are his help.
