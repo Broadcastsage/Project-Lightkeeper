@@ -97,8 +97,7 @@ on the way waits until the player has arrived (`Quests.loading`).
 Three steps only wait for a signal, but their level script has such a point as well (`holds.GUARDS`): 20403:17 (protect the Ghost until the power is
 back), 20704:9 (hold the control room) and 210406:17 (Parrot cracks the gate). They are over when the player has held it, 12 seconds for each wave (ours).
 
-**Fights that a step only waits for** (`server/fights.py`). 53 steps of 35 quests wait for a signal or a counter
-**Fights that a step only waits for** (`server/fights.py`). 53 steps of 34 quests wait for a signal or a counter
+**Fights that a step only waits for** (`server/fights.py`). 58 steps of 35 quests wait for a signal or a counter
 that a fight gives in the live game (`TaskWaitEtsSignal`, `TaskEtsVarCheck`, `TaskEntityAttrCheck`): Finnala's siege, the fights D, E and F of Rossi's foundry,
 the three waves at the missile bases, and others. What `ets_switch` turns on is not in the client's level scripts, so nothing says which
 enemies belong to such a step. The scripts do have the groups, in folders that no step names. A step has one of these if the place, the
@@ -107,7 +106,7 @@ together by us. So is that a wave comes when the one before it is dead, and that
 also wants something destroyed or carried (10201, 201003, 210304), only the fight is there.
 The name of a group often says who is in it: `军团3N 辅助1E` are three normal Legionaries and an elite Psion. The groups of
 `TaskKillMonster` use that, too. If the name has no number, the number is ours.
-36 steps also want something destroyed (`fights.TARGETS`): the three rifts of 20405, Xuanwei's three stabilizers, Jaren's control hubs, the runes and the spine of
+41 steps also want something destroyed (`fights.TARGETS`): the three rifts of 20405, Xuanwei's three stabilizers, Jaren's control hubs, the runes and the spine of
 the Ahamkara in 20810, Efrideet's three walls of Vex lenses. These are `Destructible` in the level script, at the place of the step. One hit
 is enough, with any weapon: that is ours (20902 has bombs for it, 20801 wants an ability). In 10232 some are called right and others
 wrong; that a wrong one brings all of them back is a guess. The nine "crack the data matrix" of 202452 to 202457 and 202501 to 202503 have
@@ -123,11 +122,13 @@ there the thing can be hit, but is not to be seen.
 In 10213 Zaul and eleven tentacles fight at the same time, six of them at once at most. The tentacles stand and are only there to be shot:
 what they do in the live game is not known here. The thing to destroy in the fight of 20710 (`D组件-可破坏物`) is not made.
 Folders that did not fit any step for sure were left out (10192, 20822 and others).
+
 **Enemies along the way** (`server/wayside.py`): 126 groups in 22 quests have names like `沿途` (on the way), `通道` (corridor), `过渡` (in between) or
 `巡逻` (patrol), and no step names them. Nobody has to defeat them: the step goes on when the player gets to its place. A group appears once, when the
 player who follows the quest is within 60 metres, at most nine enemies at a time, and goes when he is far away. Ours: from which step on they are there
 (place, order and name), the distance and the number, and who it is where the name does not say so. Who has been defeated comes back after a
 new login at the same step.
+
 **Camps** (630000 to 630015, daily commissions): their steps say that the race is Fallen, also where the text and the names say Hive or Cabal
 (`fights.RACES`). The boss of a camp is a `Monster` in the level script, with its model. Its step names a `BatchSpawn` with the same name and the
 word for "cage" behind it, so whoever has the name comes out of it (`fights.caged`): Umbrix-8, Ramagoth, Helix. In 630000 and 630002 the step
@@ -157,6 +158,7 @@ which leads back to the start, gets no reward and can try again. Ours: how near 
 also between two looks, because a Sparrow is fast), as the scripts give the radars no size; that the points only count in their order; and
 that nobody checks that the player sits on the Sparrow. The client has no clock on the screen for this kind of step that we know of:
 `GenClientData` gives a duration of 0.
+
 **Following a tracking device** (`server/trackers.py`): the rumours 202351 to 202359 (`TaskWaitEtsSignal`, 11 steps). It is the
 `DynamicGuideEntity` of the level script (`JSM_Rumor_Mission_Arrow_1` to `_9`, needs `runtime/levels`), and the client flies it by itself: it waits
 until the player is within `activeDistance` (5 m), goes on, and calls `FinishCurveMotionPath` at the end, once the player is there too. The
@@ -169,9 +171,11 @@ the lights and the Ghost are ours. A cart is a `MovingVehicleEntity` that goes a
 the cart. The way in 210402 begins at its other end and comes back; ours: that the cart sets off where it stands. The other guides of 20405 and those
 of M13 are not used yet. The carts of 10182 and 20713 (steps 7 and 26) still go on by themselves: they are only `MovingVehicleEntity`, with a
 beginning and an end (`positionNavEnd`). The live server found the way between them itself, and we do not know it.
+
 **Lenses in the right order** (`server/sequences.py`): the Vex portal in 20820, three steps. Each has four lenses (`VEX透镜1-1` to `1-4`) and four hint
 effects at the same places, numbered differently: the hints give the order. Ours: a hint lights up every second, again and again, and a wrong
 shot brings all four lenses back. Any weapon does it.
+
 **Cracking a terminal** (`server/hacking.py`): three steps in 10168, Saladin's safe in 10192 and the three terminals of 20801. The things are `MiniGameEntity`, and the client has the
 puzzles (`Data.MiniGameData`: kind, puzzle, part). It opens the one in the player's property `MiniGame_cur` (`type`, `step`, `subStep`, `fromEntityId`), and
 calls `MiniGame.CompleteMiniGame(thing, kind, puzzle, part)` or `MiniGame.CancelMiniGame(thing, ...)`. The server names the next part, or empties
@@ -187,6 +191,7 @@ down in 20436 and 20712 (`跳跳乐移动平台`) do not move yet.
 
 In 20436 two updrafts ("上升气流", four `ParabolaLauncherPad`) throw the player up by 12 m and by 67 m. The step after them is that much higher, and there
 is no other way. They are in the level script and work like the launch pads of the missions; `lifts.py` puts them there.
+
 **Efrideet's quests** (`server/efrideet.py`). In 20824 the Ghost Amy leads to the fuse box of the bar; whoever uses it goes on. The light does not go out
 yet. In 20826 the player throws paint at a wall: another form with a ball in the hand (`SkillLiteTransformData` 10044,
 bullet 593), as with the orbs of the Leviathan (`server/orbs.py`). The entity is a `StickerInteractMissileEntity`, and the client makes the spot. Ours: that three
