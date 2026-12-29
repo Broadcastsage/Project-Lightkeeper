@@ -182,7 +182,7 @@ It brought two kinds of steps:
 | Desperado (602701) | `desperado.py` | a video |
 | Armageddon (602901) | `armageddon.py` | a video |
 | Final Choice (603702) | `finalchoice.py` | nothing: the order is inferred from the level script and the lines, see below |
-| Strike Fulminator (300205, 300206, 300208) | `fulminator.py` | a video |
+| Strike Fulminator (300205, 300206, 300208) | `fulminator.py` | a video, and a recording for what is in [strikes.md](strikes.md) |
 | Strike Nexus Interface (300501) | `nexus.py` | a video |
 | Strike The Foundry (300601, 300602) | `foundry.py` | a video |
 | Gauntlet: Blitz, Power Cut (210101) | `powercut.py` | a video |

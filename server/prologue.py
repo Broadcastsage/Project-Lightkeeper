@@ -673,6 +673,7 @@ class Prologue:
             self.next_step()
 
     def reinforce(self, enemies):
+        enemies = self.acts.carry(enemies)
         self.helpers += self.enter([enemy for enemy in enemies if enemy[1] not in SKIFFS])
         for enemy in enemies:
             if enemy[1] in SKIFFS:
@@ -694,7 +695,7 @@ class Prologue:
 
     def ship(self, cls, prefab_id, key, position, yaw=None, **more):
         """A ship of the Fallen. Nobody can hurt it."""
-        things = missions.script(M1)
+        things = missions.script(self.mission)
         if key not in things or prefab_id not in table("BasePrefab/MonsterPrefab"):
             return None
         known = missions.ids(things, key)
@@ -711,16 +712,22 @@ class Prologue:
         prefab, place, yaw = enemy[:3]
         key = SKIFFS[place]
         above = missions.script(M1).get(key, {}).get("Property", {}).get("position")
-        skiff = above and self.ship("SpawnShip", SKIFF, key, above)
-        if not skiff:
+        if not above or not self.bring_all(key, above, [(prefab, place, yaw)]):
             self.helpers += self.enter([enemy])
-            return
+
+    def bring_all(self, key, above, crew, after=0.0):
+        """The same for several who jump down one after the other. Returns whether there is such a ship."""
+        skiff = self.ship("SpawnShip", SKIFF, key, above)
+        if not skiff:
+            return False
         call = asyncio.get_running_loop().call_later
         there = SKIFF_LOADS + SKIFF_ENTERS
         call(SKIFF_LOADS, self.order, skiff, {"enterAnim": SKIFF_COMES})
-        self.later(there, self.step, functools.partial(self.drop, prefab, place, yaw, above))
+        for number, one in enumerate(crew):
+            self.later(there + after * number, self.step, functools.partial(self.drop, *one, above))
         call(there + SKIFF_STAYS, self.order, skiff, {"leaveAnim": SKIFF_GOES})
         call(there + SKIFF_STAYS + SKIFF_LEAVES, self.remove_entity, skiff)
+        return True
 
     def order(self, ship, props):
         if ship in self.guids:
@@ -746,6 +753,7 @@ class Prologue:
         self.entity_call("Movie.FreezeTime", False, eid=self.avatar_id)
 
     def finish(self):
+        self.acts.finished()
         if not self.beginner:
             self.log(f"mission {self.mission}: won")
             if self.nine.tower:
