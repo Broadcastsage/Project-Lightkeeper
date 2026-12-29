@@ -124,7 +124,13 @@ static void pattern(VkExtent2D e) {
             *px++ = (x + y) & 1 ? 0xff000000 : x < e.width / 2 && y < e.height / 2 ? 0xff0000ff : 0xffffffff;
 }
 
-static VkResult frame(VkExtent2D e, VkImage read, uint32_t want, VkExtent2D window) {
+typedef struct {
+    VkImage real[16];
+    bool presented[16];
+    bool copied;
+} Readback;
+
+static VkResult frame(VkExtent2D e, Readback *check, VkExtent2D window) {
     VkSemaphoreCreateInfo si = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
     VkSemaphore got, drawn;
     OK(VK(vkCreateSemaphore)(dev, &si, NULL, &got));
@@ -133,7 +139,10 @@ static VkResult frame(VkExtent2D e, VkImage read, uint32_t want, VkExtent2D wind
     VkResult r = (VkResult)VK(vkAcquireNextImageKHR)(dev, sc, UINT64_MAX, got, (VkFence)VK_NULL_HANDLE, &i);
     if (r == VK_SUCCESS) {
         VkCommandBuffer cb = begin();
-        if (read && i == want) {  // what was shown the last time this image was
+        // Acquisition order varies. Read only after this particular image has been presented.
+        if (check && check->presented[i] && !check->copied) {
+            VkImage read = check->real[i];
+            check->copied = true;
             change(cb, read, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
             VkBufferImageCopy c = { .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .imageExtent = { window.width, window.height, 1 } };
             VK(vkCmdCopyImageToBuffer)(cb, read, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, down, 1u, &c);
@@ -150,6 +159,7 @@ static VkResult frame(VkExtent2D e, VkImage read, uint32_t want, VkExtent2D wind
         VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, NULL, 1, &drawn, 1, &sc, &i };
         r = (VkResult)VK(vkQueuePresentKHR)(queue, &pi);
         OK(VK(vkQueueWaitIdle)(queue));
+        if (check && r == VK_SUCCESS) check->presented[i] = true;
         VK(vkFreeCommandBuffers)(dev, pool, 1u, &cb);
     }
     OK(VK(vkQueueWaitIdle)(queue));  // a failed acquire signals the semaphore too
@@ -174,16 +184,17 @@ static void shows(int cw, int ch, const char *draw, int bar_x, int bar_y, int gr
     CHECK(window_draw_size(draw));
     bool other = cw != g_cw || ch != g_ch;
     size(cw, ch);
-    if (sc && other) CHECK(frame((VkExtent2D){ 1, 1 }, NULL, 0, (VkExtent2D){ 0 }) == VK_ERROR_OUT_OF_DATE_KHR);  // the engine is told
+    if (sc && other) CHECK(frame((VkExtent2D){ 1, 1 }, NULL, (VkExtent2D){ 0 }) == VK_ERROR_OUT_OF_DATE_KHR);  // the engine is told
     VkExtent2D e = swapchain(), window = { (uint32_t)cw, (uint32_t)ch };
     CHECK((int)e.width == g_draw_w && (int)e.height == g_draw_h);
     pattern(e);
-    VkImage real[16];
+    Readback check = {0};
     uint32_t n = 16;
     PFN_vkGetDeviceProcAddr get = (PFN_vkGetDeviceProcAddr)GetProcAddress(GetModuleHandleW(L"vulkan-1.dll"), "vkGetDeviceProcAddr");
-    OK(((PFN_vkGetSwapchainImagesKHR)get(dev, "vkGetSwapchainImagesKHR"))(dev, sc, &n, real));
+    OK(((PFN_vkGetSwapchainImagesKHR)get(dev, "vkGetSwapchainImagesKHR"))(dev, sc, &n, check.real));
     memset(down_px, 77, (size_t)cw * ch * 4);
-    for (int i = 0; i < 40; i++) OK(frame(e, i > 20 ? real[0] : NULL, 0, window));
+    for (int i = 0; i < 40; i++) OK(frame(e, &check, window));
+    CHECK(check.copied);
     if (grey) {
         pixel(window, bar_x + 9, bar_y + 9, 128, 0, 0);
         pixel(window, cw - bar_x - 9, bar_y + 9, 128, 128, 128);

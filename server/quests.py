@@ -7,19 +7,32 @@ import functools
 import math
 import time
 
+import braziers  # noqa: F401  (its step)
 import combat
+import exploration
 import fights
+import efrideet  # noqa: F401  (puts itself into steps.OWN)
 import gate
+import hacking
+import ghostact  # noqa: F401  (its steps)
 import handbook
+import lifts
 import nine
+import prey
+import pictures  # noqa: F401  (puts itself into steps.OWN)
 import prologue
 import seen
+import rides  # noqa: F401: it adds itself to steps.KINDS
+import sequences  # noqa: F401  (puts itself into steps.OWN)
 import steps
+import wayside
 import strikes
+import trackers
 import trove
 import batteries  # noqa: F401  (puts itself into steps.OWN)
 import holds  # noqa: F401  (puts itself into steps.OWN)
 import walkers  # noqa: F401  (puts itself into steps.KINDS)
+import wounded  # noqa: F401  (its steps)
 
 FIRST = 10001  # The City of Light, the quest after the prologue
 ACCEPTED = 2  # UConst.TaskAcceptStatus
@@ -46,6 +59,24 @@ BY_CLIENT = "TaskTargetPos", "TaskTargetListen", "TaskGuideComplete", "TaskItemN
 @functools.lru_cache(None)
 def script(quest):
     return gate.game_table(f"taskData_{quest}")
+
+
+def scripts():
+    """The level scripts that the steps of the released quests name, for DRGATE_LEVELS (enemies.py)."""
+    def named(part):
+        if isinstance(part, dict):
+            for key, value in part.items():
+                if isinstance(value, str):
+                    if key in ("bb_ets", "ets") or key == "name" and "entity" in part:
+                        yield value
+                else:
+                    yield from named(value)
+        elif isinstance(part, list):
+            for value in part:
+                yield from named(value)
+
+    released = [quest for quest, data in combat.table("TaskData").items() if isinstance(data, dict) and data.get("Formal") == 1]
+    return sorted({name for quest in released for name in named((script(quest) or {}).get("NodeData")) if name.strip()})
 
 
 def listener(target):
@@ -197,6 +228,7 @@ class Quests:
         self.standing = {}  # the same for the characters that are always there (GateSession.create_character)
         self.work = {}  # quest -> what the server does for its current step (steps.Step)
         self.made = {}  # quest -> the entities that are only there for its current step
+        self.wayside = wayside.Wayside(session)  # enemies that nobody has to defeat
         self.over = False  # the player has just won a mission, and leaves it
         self.inside = 0  # the quest that the place he is in is only there for (Task_phaseTaskId)
         self.lacks = set()  # the quests that we do not have the script of
@@ -220,6 +252,12 @@ class Quests:
 
     def nodes(self, quest):
         return script(quest)["NodeData"]
+
+    def needs(self, again=False):
+        """For DRGATE_LEVELS (enemies.py). again: there may be more scripts of quests than before."""
+        if again:
+            script.cache_clear()
+        return scripts()
 
     def node(self, quest):
         return script(quest)["NodeData"][self.active()[str(quest)]["node"]]
@@ -433,17 +471,17 @@ class Quests:
         return (self.node(quest)["Type"] == "TaskTargetPos" and self.node(quest)["Param"].get("targetType") == steps.ANYWHERE
                 and region(self.place(quest)) not in (0, *MAPS, region(self.here())))
 
-    def leave_node(self, quest):
+    def leave_node(self, quest, failed=False):
         saved, node = self.active()[str(quest)], self.node(quest)
-        if "idx" in node["Param"]:
+        if "idx" in node["Param"] and not failed and node["Param"]["idx"] not in saved["done"]:  # some come again after a failure
             saved["done"].append(node["Param"]["idx"])
         if any(name.startswith(handbook.UNLOCK) for name in node["Param"].get("ex_unLockNewFuncs", [])):
             self.session.handbook.open()
         self.session.handbook.check()
-        if node["Param"].get("reward"):
+        if node["Param"].get("reward") and not failed:
             self.session.rewards.give(*node["Param"]["reward"])
         end = [key for key, other in script(quest)["NodeData"].items() if other["Type"] == "TaskFinishNode"]
-        following = node["Output"].get("__out__") or end
+        following = node["Output"].get("__fail__" if failed else "__out__") or end
         if len(following) > 1:
             self.session.log(f"quest {quest}: {saved['node']} goes on in {len(following)} ways, only the first is followed")
         flip(self.switches(), node["Param"], end=True)
@@ -461,13 +499,18 @@ class Quests:
         self.clear(quest)
         if node["Param"].get("achievementType") == LEVEL:  # a player who was at this step before there was a Handbook
             session.handbook.open()
-        if node["Type"] not in steps.OTHERS:
+        if node["Type"] not in steps.OTHERS or (quest, node["Param"].get("idx")) in steps.OWN:
             self.work[quest] = steps.work(quest, node)(self, quest, saved["node"], node)
         session.set_attr(session.avatar_id, ["Task_taskData", quest], self.record(quest))
         if quest not in self.told and not session.avatar.get("topTask"):
             session.avatar["topTask"] = quest
         self.told.add(quest)
         self.show_top()
+        if self.runs(quest):
+            self.wayside.begin(quest, saved["done"], node["Param"].get("idx"), {
+                each["Param"].get("idx"): places(quest).get(key) for key, each in script(quest)["NodeData"].items()})
+        else:
+            self.wayside.leave(quest)
         if quest in self.fresh:  # the banner with its name
             self.fresh.discard(quest)
             self.call("Task.AcceptTask", quest)
@@ -481,6 +524,8 @@ class Quests:
             if self.runs(quest) and not asks(node) and (self.over or not self.away()):
                 self.travel(quest, node)
         elif self.there(quest):
+            if self.runs(quest):
+                lifts.place(self, quest, saved["done"], node["Param"].get("idx"))
             self.show_things(quest, node)
             self.offer()
             if not self.runs(quest):
@@ -516,6 +561,9 @@ class Quests:
                 if asked and each == quest and self.node(quest)["Type"] == "TaskTeleport" and asks(self.node(quest)):
                     continue  # the client asks him now
                 self.start(each, recover=True)
+
+    def tick(self):
+        self.wayside.tick(region)
 
     def clear(self, quest):
         """What was only there for the step the quest is at."""
@@ -553,17 +601,17 @@ class Quests:
         elif self.node(quest)["Type"] in BY_CLIENT:  # the others are for us to say
             self.finish(quest, node_id)
 
-    def finish(self, quest, node_id):
-        """The player has done a step."""
+    def finish(self, quest, node_id, failed=False):
+        """The player has done a step, or was too slow for it."""
         if self.active().get(str(quest), {}).get("node") == node_id:  # it tells us again until it has the next one
-            self.go_on(quest)
+            self.go_on(quest, failed=failed)
 
-    def go_on(self, quest, times=1):
-        """The next step, or one further on."""
+    def go_on(self, quest, times=1, failed=False):
+        """The next step, or one further on. failed: the way that the quest has for that."""
         node_id, param = self.active()[str(quest)]["node"], self.node(quest)["Param"]
         self.clear(quest)
         for _ in range(times):
-            self.leave_node(quest)
+            self.leave_node(quest, failed)
         self.pass_over(quest)
         self.show_people()
         self.call("Task.EndTaskNodeFromServer", quest, node_id, END_SUCCESS)
@@ -598,6 +646,7 @@ class Quests:
                 return
             clean(self.switches(), quest)
             del self.active()[str(quest)]
+            self.wayside.over(quest)
             if session.avatar.get("topTask") == quest:
                 del session.avatar["topTask"]
             if not again:
@@ -605,6 +654,7 @@ class Quests:
             gate.DB.save()
         if not again:
             session.set_attr(session.avatar_id, ["Task_finishedTaskRecord", quest], {"taskID": quest})
+            exploration.finished(session, quest)
         if quest in self.told:  # deleting what is not there is an error for the client
             session.set_attr(session.avatar_id, ["Task_taskData", quest], None)
         self.call("Task.TaskSuccess", quest)  # its line leaves the screen; the next quest would only replace it
@@ -751,6 +801,11 @@ class Quests:
         self.made.setdefault(quest, []).append(eid)
         return eid
 
+    def helped(self):
+        """The player uses an ability: a step may wait for that."""
+        for work in list(self.work.values()):
+            work.helped()
+
     def hit(self, eid):
         """Whether the player has shot something that belongs to the step of a quest."""
         return any(work.hit(eid) for work in list(self.work.values()))
@@ -850,8 +905,13 @@ class Quests:
 
     def missions(self):
         """The quests that wait for a mission, and what they say about it."""
-        return [(quest, self.node(quest)["Param"]) for quest in map(int, list(self.active()))
-                if script(quest) and self.node(quest)["Type"] == "TaskGamePlaySuccess"]
+        return [(quest, node["Param"]) for quest in map(int, list(self.active())) if script(quest)
+                for node in (self.node(quest), *self.children(quest)) if node["Type"] == "TaskGamePlaySuccess"]
+
+    def children(self, quest):
+        """The steps in the current one, if that is a group (steps.Group)."""
+        nodes = script(quest)["NodeData"]
+        return [nodes[key] for key in self.node(quest)["Param"].get("childNodeList") or [] if key in nodes]
 
     def won(self, dungeon):
         """The player has won a mission (DungeonData key), and leaves it."""
@@ -866,13 +926,17 @@ class Quests:
 
     def won_strike(self, gameplay):
         """A quest wants its own strike, however hard. If the server does not have that one, any other will do. In the Realm of the Nine
-        it wants a kind ("Complete Singularity: Order once"), so any tower of that kind counts."""
+        it wants a kind ("Complete Singularity: Order once"), so any tower of that kind counts, and so does any run of Morgran's Prey."""
+        counted = set()  # a group has several missions, but one run is only one step
         for quest, param in self.missions():
-            if (rules(param).get("gameplayType") == STRIKE and strikes.place(activity(param)) in (None, strikes.place(gameplay))
+            if quest not in counted and (
+                    rules(param).get("gameplayType") == STRIKE and strikes.place(activity(param)) in (None, strikes.place(gameplay))
                     or activity(param) == gameplay and trove.dungeon(gameplay)
-                    or nine.mode(gameplay) and nine.mode(gameplay) == rules(param).get("gameplayType")):
+                    or nine.mode(gameplay) and nine.mode(gameplay) == rules(param).get("gameplayType")
+                    or prey.dungeon(gameplay) and prey.dungeon(activity(param))):
                 # its reward comes from the strike
                 self.finish(quest, self.active()[str(quest)]["node"])
+                counted.add(quest)
 
     def launch(self, panel):
         """LAUNCH at the entrance of a mission. One that the server does not have yet counts as won."""
@@ -899,7 +963,7 @@ class Quests:
             return next((tower for tower in sorted(map(int, towers)) if nine.mode(tower) == kind and self.session.nine.known(tower)), None)
 
     def playable(self, param):
-        return (rules(param).get("gameplayType") == STRIKE or bool(self.realm_run(param))
+        return (rules(param).get("gameplayType") == STRIKE or bool(self.realm_run(param)) or bool(prey.dungeon(activity(param)))
                 or bool(self.dungeon_of(param) or trove.dungeon(activity(param))))
 
     def dungeon_of(self, param):
@@ -979,9 +1043,26 @@ class Handlers:
     def cs_Task__TryFinishTaskNode(self, eid, quest, node, *rest):
         self.quests.reported(quest, node)
 
+    def cs_FinishCurveMotionPath(self, eid, *rest):
+        """What the player follows is at the end of its way."""
+        for work in list(self.quests.work.values()):
+            if isinstance(work, trackers.Follow):
+                work.arrived(eid)
+
     def launch(self, eid, interact, panel, *rest):
         """LAUNCH on the screen of a mission."""
         self.quests.launch(panel)
+
+    def hacks(self):
+        return [work for work in self.quests.work.values() if isinstance(work, hacking.Hack)]
+
+    def cs_MiniGame__CompleteMiniGame(self, eid, thing, *part):
+        for work in self.hacks():
+            work.complete(thing, *part[:3])
+
+    def cs_MiniGame__CancelMiniGame(self, eid, thing, *rest):
+        for work in self.hacks():
+            work.cancel(thing)
 
     def cs_Task__SetTopTask(self, eid, quest, *rest):
         self.quests.track(quest, asked=True)

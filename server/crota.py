@@ -1,4 +1,4 @@
-"""Crota's End, the raid (dungeons 200601 to 200604, 200605 to 200608 are the harder form): the Abyss and Crota. The bridge and the wizard Ir Yut do without.
+"""Crota's End, the raid (dungeons 200601 to 200604, 200605 to 200608 are the harder form): the Abyss, Ir Yut on hard and Crota.
 docs/crota.md has more. The Abyss, from the client: the way along the 16 lanterns, the respawn points, the groups (each has the number of its lantern in its name) and how many of
 each kind there are. The general plan left out most of the Thralls, because it did not know where they belong.
 Ours: how many Thralls come at which lantern, that a lantern lights up as soon as he is there, and that the bridge at the end is there when
@@ -10,6 +10,8 @@ import re
 import missions
 
 ABYSS, CROTA = (200601, 200605), (200604, 200608)  # normal, harder
+IR_YUT = 200607  # only the harder roster includes the two phantoms
+WIZARD, PHANTOM = "CE_Hive_Wizard_Default_Boss", "Wizard_Hive_Incarnation"
 LANTERN, GROUP = re.compile(r"Hive光能灯笼(\d+)$"), re.compile(r"刷怪笼(\d+)-\d|刷怪笼-(?:勇士|锁台怪)(\d+)")
 THRALL = re.compile("Thrall_Default")
 DEEP = -500.0  # metres: the abyss is below that
@@ -31,8 +33,29 @@ def number(label):
 
 def story(plan, things):
     """The course of a part of the raid (missions.plan)."""
-    dungeon = next(one for one in (*ABYSS, *CROTA) if missions.script(one) is things)  # it is read only once
+    dungeon = next(one for one in (*ABYSS, *CROTA, IR_YUT) if missions.script(one) is things)  # it is read only once
+    if dungeon == IR_YUT:
+        return ir_yut(plan)
     return abyss(plan, things, dungeon) if dungeon in ABYSS else crota(plan, things)
+
+
+def ir_yut(plan):
+    """Move the two incarnations from the approach to Ir Yut's fight. The half-health trigger is ours."""
+    pair = [enemy for step in plan for enemy in step.get("enemies", ()) if enemy[0] == PHANTOM]
+    boss = next((step for step in plan if step.get("enemies") and step["enemies"][0][0] == WIZARD), None)
+    if len(pair) != 2 or boss is None:
+        return plan
+    steps = []
+    for step in plan:
+        if "enemies" in step:
+            group = [enemy for enemy in step["enemies"] if enemy[0] != PHANTOM]
+            if not group:
+                continue
+            if step is boss:
+                step = {**step, "wards": [(HALF, pair, None)]}
+            step = {**step, "enemies": group}
+        steps.append(step)
+    return steps
 
 
 def spot_of(things, label):

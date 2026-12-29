@@ -122,6 +122,9 @@ class Step:
     def used(self, eid):
         """He has done it."""
 
+    def helped(self):
+        """The player uses an ability of his character."""
+
     def hit(self, eid):
         """Whether a shot has hit something that belongs to the step."""
         return False
@@ -139,8 +142,12 @@ class Use(Step):
         super().__init__(*args)
         self.keys, self.count = [], 0  # what he has used already, if each only counts once; how often he has used something
 
+    def targets(self):
+        """What there is to use: {key: {"entityType", "position"}}."""
+        return things(self.param.get("target"))
+
     def begin(self):
-        for key, thing in things(self.param.get("target")).items():
+        for key, thing in self.targets().items():
             eid = self.quests.character(f"{self.param['target']['name']}_{key}")  # one more choice for somebody who is there anyway
             if not eid and thing["entityType"] not in PEOPLE:
                 eid = self.quests.make(self.quest, self.param["target"]["name"], key, thing, (self.param.get("interactID") or INTERACT, ""))
@@ -280,10 +287,9 @@ class Waves(Fight):
             self.session.remove_entity(eid)
         self.targets, self.wrong, self.laid = {}, {}, []
         for key, thing in level(script).items():
-            if thing["Type"] in ("Destructible", "CombatDestructible"):
-                for pattern, them in (right, self.targets), (wrong, self.wrong):
-                    if pattern and re.search(pattern, fights.name(thing)):
-                        them[self.put(script, key, thing)] = key
+            for pattern, them in (right, self.targets), (wrong, self.wrong):
+                if fights.fits(level(script), thing, pattern):
+                    them[self.put(script, key, thing)] = key
 
     def put(self, script, key, thing):
         eid = self.session.create_in_space("Destructible", {
@@ -463,7 +469,17 @@ class Mission(Step):
             self.later(PAUSE, functools.partial(self.quests.pass_mission, self.quest, self.param))
 
 
-KINDS = {"TaskInteract": Use, "TaskDeliverItems": Deliver, "TaskKillMonster": Fight, "TaskMonitorHp": Wound, "TaskPlayTimelineMovie": Film, "TaskPlayVideo": Film,
+class Group(Step):
+    """Several steps at a time, of which the player does one (TaskGroup, groupNum 1). Quests.missions knows the missions in it. A group
+    with none that the server has goes on like a step that nothing more is known about."""
+    background = True
+
+    def begin(self):
+        if not any(self.quests.playable(node["Param"]) for node in self.quests.children(self.quest)):
+            super().begin()
+
+
+KINDS = {"TaskGroup": Group, "TaskInteract": Use, "TaskDeliverItems": Deliver, "TaskKillMonster": Fight, "TaskMonitorHp": Wound, "TaskPlayTimelineMovie": Film, "TaskPlayVideo": Film,
          "TaskCommunication": Call, "TaskOccupy": Hold, "TaskTargetListen": Listen, "TaskGuideComplete": Guide,
          "TaskGamePlaySuccess": Mission}
 

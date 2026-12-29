@@ -19,6 +19,9 @@ down by hand, from recordings ([prologue.md](prologue.md), [unsheathed.md](unshe
 
 ## How the course is worked out
 
+The planner uses `names(dungeon)` to find level scripts for launch pads. Keep the dictionary of entity labels
+separate from that function. Shadowing it stopped all 84 generated courses in the tested levels before the route was built.
+
 `plan(dungeon)` returns a list of steps, as `prologue.Prologue` runs them (`movie`, `go`, `fight`).
 
 1. **The way.** It begins at the `BornPoint` of the level script, or at `bornPos` if there is none. The two missions that the player
@@ -103,6 +106,20 @@ What each one does is ours (`RIDE`, `SWING`, `STAY`):
 - A floor that rises or sinks somewhere in between is where the others around it are.
 - 5 m/s, or faster if the way would take more than 25 s.
 
+### Rocks that sink
+
+The Red Sea has another kind, `FloatingPlatformEntity` ("M11浮力平台"): four in mission M11, and the first two of them also in the open world,
+at the broken bridge of area 100303 (`LvCtrl_RSR_BB3`). Nobody created them, so there was a gap. The client does all of the work: it feels
+the player on the rock, tilts it, sinks it after `fallTime` (3 s) and brings it back. The server only has to put it there
+(`missions.sinking`, `Prologue.furnish`). The level script leaves out the model; the model table (`BaseModel`) has two with the same names,
+A is `s5176` and B is `s5177`.
+
+### Launch pads of the open world
+
+The missions had theirs already (`missions.ways`). Area 100302 of the Red Sea has five as well (`CabalMachine`), around the Cabal machine, and the
+quests 10191 and 20822 lead past them. `Prologue.furnish` now also looks into the level scripts of the place. In the scripts none of them is there
+from the start (`isStartEntity`), so in the live game something must have switched them on. What that was is not known; here they always work.
+
 ## What the client needs
 
 - **`Dungeon_dgNo`**, the number of the dungeon. Without it the client does not know that it is in a mission, and shows the
@@ -126,6 +143,22 @@ A mission that somebody has recorded or filmed gets one: a module with a `story(
 the names in the level script, and the top of the file says what a step can have (lines, conversations, enemies on the way, a boss who flees or
 is protected). `prologue.MISSIONS` has the two that are older.
 
+**Final Choice** (603702, Estela's quest 20816) has no source: nobody has recorded it, and Destinypedia ends with the mission before. Its level script
+has the places, the things and the people, and the client has 23 lines for it. The order is inferred from their names, the folders of the script
+(Heart, Dream, Wish) and what is said: the skull in the cave, Elathi's house with the firewood, the bow and four targets, four pictures, the rune,
+the birthday, and the choice. The words of the objectives are ours.
+
+**Its dream house is missing**: the things and the people are at their places, but the building around them is not. It is probably a part of
+the map `Mission_Estela` that the server has to switch on (`Weather_sceneLevels`, as quests do with theirs), but we do not know a name for it. There
+is none in the tables or the level script, and a search of the running game's memory only found the name of the map itself. Not worth another search without a recording.
+
+It brought two kinds of steps:
+
+- `gathers`: things of the level script that he is to use (`InteractEntity`). With the last one the step is over.
+- `aligns`: a `SceneEffectJigsawPuzzleEntity` with its two halves (`leftEff`, `rightEff`, found by their entity keys). The client compares where their
+  ends are on the screen, ten times a second, from no more than 10 m away. When they meet it calls `Finish` on the entity. The server answers with
+  `isFinish`. `EffectAlignPuzzle` is another kind (`OnPuzzleSolved`); the script has four of them, too, and what they are for is not known.
+
 | Mission | Module | From |
 |---|---|---|
 | Conspiracy (604201) | `ikora.py` | a recording of the traffic ([quests.md](quests.md)) |
@@ -138,6 +171,7 @@ is protected). `prologue.MISSIONS` has the two that are older.
 | Labyrinth (602401) | `labyrinth.py` | a video |
 | Desperado (602701) | `desperado.py` | a video |
 | Armageddon (602901) | `armageddon.py` | a video |
+| Final Choice (603702) | `finalchoice.py` | nothing: the order is inferred from the level script and the lines, see below |
 | Strike Fulminator (300205, 300206, 300208) | `fulminator.py` | a video |
 | Strike Nexus Interface (300501) | `nexus.py` | a video |
 | Strike The Foundry (300601, 300602) | `foundry.py` | a video |

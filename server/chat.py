@@ -15,6 +15,7 @@ import time
 
 import friends
 import gate
+import mentor
 
 ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META = 49, 53, 55, 57, 61, 115, 139, 143, 159, 215, 289, 291, 317
 COMMANDS = {ENSURE, CHANNELS, SAY, READ, INFO, KICK, UNREAD, LEAVE, RENAME, MY_WORLD, OWNER, DELETE, META}
@@ -26,8 +27,11 @@ NOT_IN = 40032  # no such channel, or not his. The client goes on with the id th
 KEPT, MANY, LONG = 200, 100, 16000  # messages of a channel, players of a group, characters of a message with its extra; ours
 
 
-WORLD, PLACE = 12, 4  # UConst.ChatChannelType: RELAXATION_OFFICIAL_CHAT, SIMPLE_CHAT
+WORLD, PLACE, TUTOR = 12, 4, 15  # UConst.ChatChannelType: RELAXATION_OFFICIAL_CHAT, SIMPLE_CHAT, TUTOR_OFFICIAL_CHAT (the Mentor channel)
+HALLS = WORLD, PLACE, TUTOR
 EVERYWHERE = "Wworld"  # W: ChatComponent marks what one has said oneself as read, but not in the channels of the world
+MENTORS = "Wmentor"
+OFFICIAL = {EVERYWHERE: WORLD, MENTORS: TUTOR}  # the channels that are the same for all
 OPENS = {1: "Chat", 2: "Friend"}  # ChildProtectFunction
 halls = {}  # id of the world or a place: its channel, as in the table
 
@@ -64,20 +68,20 @@ class Chat:
         self.social.push(aid, self.social.MODULES["igc"], command, payload)
 
     def hall(self, name):
-        """The world, or where he is now. Who is in it is looked up each time: people come and go."""
+        """The world, the Mentor channel, or where he is now. Who is in it is looked up each time: people come and go."""
         sessions = self.social.sessions
-        if self.aid not in sessions or name not in (EVERYWHERE, place(sessions[self.aid])):
+        if self.aid not in sessions or name not in (*OFFICIAL, place(sessions[self.aid])):
             return None
-        channel = halls.setdefault(name, {"type": WORLD if name == EVERYWHERE else PLACE, "name": "", "owner": "", "extra": {}, "made": now(),
+        channel = halls.setdefault(name, {"type": OFFICIAL.get(name, PLACE), "name": "", "owner": "", "extra": {}, "made": now(),
                                           "members": {}, "messages": []})
-        here = [aid for aid, one in sessions.items() if aid in self.social.connections and name in (EVERYWHERE, place(one))]
+        here = [aid for aid, one in sessions.items() if aid in self.social.connections and name in (*OFFICIAL, place(one))]
         channel["members"] = {aid: channel["members"].get(aid) or {"joined": now(channel), "read": last(channel)} for aid in {self.aid: 0, **dict.fromkeys(here)}}
-        for other in [one for one in halls if one != name and one not in {EVERYWHERE, *map(place, sessions.values())}]:
+        for other in [one for one in halls if one != name and one not in {*OFFICIAL, *map(place, sessions.values())}]:
             del halls[other]  # nobody is there any more
         return channel
 
     def seen(self, channel):
-        if channel["type"] in (WORLD, PLACE):  # also from before he came, but not from whom he has blocked
+        if channel["type"] in HALLS:  # also from before he came, but not from whom he has blocked
             return [one for one in channel["messages"] if not friends.has_blocked(self.aid, one["poster"])]
         return seen(channel, self.aid)
 
@@ -107,7 +111,7 @@ class Chat:
     def summary(self, name, channel, aid):
         """A channel as a player sees it (ChannelSummary)."""
         final = ((self.seen(channel) if aid == self.aid else seen(channel, aid) if aid else ()) or [{}])[-1]
-        return {"channelId": name, "type": SYSTEM if channel["type"] in (WORLD, PLACE) else channel["type"], "ownerAid": channel["owner"], "channelName": channel["name"], "extra": channel["extra"],
+        return {"channelId": name, "type": SYSTEM if channel["type"] in HALLS else channel["type"], "ownerAid": channel["owner"], "channelName": channel["name"], "extra": channel["extra"],
                 "members": {aid: {"joinTs": one["joined"]} for aid, one in channel["members"].items()}, "total": len(channel["members"]),
                 "lastMessageId": final.get("messageId", ""), "lastMessageTs": final.get("ts", 0), "lastMessage": final, "validTime": channel["made"]}
 
@@ -138,7 +142,7 @@ class Chat:
             found = [one for one in self.seen(channel) if one["ts"] > after and (not before or one["ts"] < before)]
             return {"channelInfo": self.row(name, channel), "messages": found[-(friends.number(wish.get("limit")) or KEPT):],
                     "summary": self.summary(name, channel, self.aid)}
-        if command == READ and channel["type"] in (WORLD, PLACE):
+        if command == READ and channel["type"] in HALLS:
             return {"channelId": name}
         if command == READ:
             with friends.STORE.change("channels"):
@@ -253,10 +257,12 @@ class Chat:
                "channelId": name, "messageType": friends.number(wish.get("messageType")), "at_all": bool(wish.get("at_all")),
                "at_aids": [str(aid) for aid in wish.get("at_aids") or ()][:MANY], "extra": extra}
         everybody = list(channel["members"])
-        if channel["type"] in (WORLD, PLACE):
+        if channel["type"] in HALLS:
             channel["messages"].append(one)
             del channel["messages"][:-KEPT]
             everybody = [aid for aid in everybody if not friends.has_blocked(aid, self.aid)]
+            if channel["type"] == TUTOR:
+                self.social.sessions[self.aid].mentor.did(mentor.CHANNEL)
         elif channel["type"] == WHISPER and any(friends.has_blocked(aid, self.aid) for aid in everybody):
             everybody = [self.aid]  # it goes nowhere, and he is not told why
         else:
@@ -271,7 +277,7 @@ class Chat:
 class Handlers:
     """For GateSession: the client learns from the game server which channels there are."""
     def chat_props(self):
-        return {"Chat_officialChannels": {WORLD: {"subUniChannelId": EVERYWHERE}}, **self.open_props()}
+        return {"Chat_officialChannels": {kind: {"subUniChannelId": name} for name, kind in OFFICIAL.items()}, **self.open_props()}
 
     def open_props(self):
         """Whether the chat and the friends are open, and whether the client has asked for that before (ChildProtectComponent)."""
@@ -297,4 +303,4 @@ class Handlers:
     def cs_Chat__ReqOfficialChannelMemberUIds(self, eid, channel=0, *rest):
         import social  # it has this module
         self.entity_call("Chat.RespOfficialChannelMemberUIds", channel, [int(aid) for aid in social.sessions if aid in social.connections]
-                         if channel == WORLD else [], eid=eid)
+                         if channel in OFFICIAL.values() else [], eid=eid)

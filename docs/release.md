@@ -5,7 +5,7 @@ Python of its own. It never has anything of the game in it.
 
 ## What the player does
 
-Extract it, open `lightkeeper.exe`, choose the APK and the data folder, press **Prepare** once (about ten minutes) and **Play**. No console, no
+Extract it, open `lightkeeper.exe`, choose the APK and the data folder, press **Prepare** once (about twenty minutes) and **Play**. No console, no
 Python, no OpenSSL, no Visual C++ package. If one of these is needed again, it is a bug.
 
 ## Build

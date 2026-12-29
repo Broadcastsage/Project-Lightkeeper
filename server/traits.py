@@ -115,6 +115,11 @@ class Traits:
     def start(self, what, seconds):
         self.until[what] = max(self.until.get(what, NEVER), time.monotonic() + seconds)
 
+    def wall(self, seconds):
+        """He has put up a barrier, where he is."""
+        self.start("barrier", seconds)
+        self.walled = tuple(self.session.position)
+
     def marked(self, monster):
         return self.marks.get(monster, NEVER) > time.monotonic()
 
@@ -249,6 +254,7 @@ class Traits:
             self.start("ascend", SHIFTED)
         elif role == JOLDER and place == SUPER:  # OURS: that she stays in the barrier for its whole time
             self.shield(self.session.overshield.most, number("204_s1_03"))
+            self.wall(number("204_s1_03"))
         elif role == UMEKO and skill == VOIDSTEP:
             level = self.session.abilities.number
             self.array = [now + 1.0, now + number("310_a2_03"), level("@310_a2_04")]
@@ -272,6 +278,7 @@ class Traits:
             self.start("ascend", number("108_t4_01" if self.talent(ESTELA, 3) else "108_a1_06"))
         elif role == RESOLUTE and place == ONE:  # a barrier
             self.start("ascend", number("211_a1_03"))
+            self.wall(number("211_a1_03"))
         elif role == JAREN and place == TWO:
             self.start("ascend", RESISTS)
             self.start("odds", number("303_t2_02"))

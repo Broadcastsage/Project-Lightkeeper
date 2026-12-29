@@ -56,6 +56,7 @@ import duels
 import emanare
 import enchant
 import enemies
+import exploration
 import feats
 import fishing
 import fittings
@@ -79,6 +80,7 @@ import mutated
 import overshield
 import perks
 import platforms
+import mentor
 import playercard
 import prey
 import prologue
@@ -313,7 +315,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   training.Handlers, chase.Handlers, coliseum.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
-                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers,
+                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers, mentor.Handlers,
                   mail.Handlers, commissions.Handlers, wardrobe.Handlers, triumphs.Handlers, chat.Handlers, others.Handlers, friends.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
@@ -366,6 +368,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.enchant, self.resonance = enchant.Enchant(self), resonance.Resonance(self)
         self.catalysts, self.synthesis = catalysts.Catalysts(self), synthesis.Synthesis(self)
         self.playercard = playercard.PlayerCard(self)
+        self.mentor = mentor.Mentor(self)
         self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
         self.shields, self.mutated = shields.Shields(self), mutated.Mutated(self)
@@ -678,6 +681,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                      "FunctionOpen_funStateDict": {**dict.fromkeys((2015, *relics.PAGES), 0), **self.handbook.functions()},
                      "Reward_rewardLevel": 1,
                      "Gameplay_finishGameplays": {int(k): v for k, v in avatar.get("finished", {}).items()},
+                     exploration.RECORD: exploration.records(avatar),
                      # the butterflies the player has touched
                      "Destination_offlineBoxRecord": dict.fromkeys(avatar.get("collected", []), 1)}
             props["AvatarLogin_step"] = step
@@ -703,7 +707,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                              **self.enchant.props(), **self.resonance.props(), **self.catalysts.props(), **self.synthesis.props())
                 props.update(self.season.props())  # after all that its quests can ask for
                 props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
-                              **self.playercard.props(), **self.commissions.props(), **self.triumphs.props(),
+                              **self.playercard.props(), **self.mentor.props(), **self.commissions.props(), **self.triumphs.props(),
                               "Gameplay_highRewardDict": self.highs.all(),
                               "Gameplay_mutatorWish": {int(k): wish for k, wish in avatar.get("wishes", {}).items()}})
             props.update(self.chat_props())
@@ -756,6 +760,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.abilities.osiris.reset()
         self.abilities.corruption.reset()
         self.traits.reset()
+        exploration.leave(self)
         self.enemies.leave()
         self.strikes.leave()
         self.prey.leave()
@@ -913,6 +918,22 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.commissions.arrive()
         self.triumphs.arrive()
         self.quests.arrive()
+        exploration.arrive(self)
+
+    def cs_Destination__OnViewPointPhotoStart(self, eid, number, *rest):
+        exploration.photo(self, number, "start")
+
+    def cs_Destination__OnViewPointPhotoCancel(self, eid, number, *rest):
+        exploration.photo(self, number, "cancel")
+
+    def cs_Destination__OnViewPointPhotoSuccess(self, eid, number, *rest):
+        exploration.photo(self, number, "success")
+
+    def cs_Destination__OnViewPointPhotoClose(self, eid, number, *rest):
+        exploration.photo(self, number, "close")
+
+    def cs_Destination__ReceiveExplorationStageReward(self, eid, area, points, *rest):
+        exploration.claim(self, area, points)
 
     def cs_Destination__OnInteractDestEntity(self, eid, key, kind, *rest):
         """The player has opened a chest or touched a butterfly (OfflineTreasureBoxData), and the client has
@@ -1125,6 +1146,14 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.haven.use(eid)
         self.picks_up(eid)
         self.quests.use(eid, choice)
+        exploration.use(self, eid, choice)
+
+    def cs_Finish(self, eid, *rest):
+        """The two halves of a picture (SceneEffectJigsawPuzzleEntity) are one on his screen."""
+        self.acts.solve(eid)
+        for work in list(self.quests.work.values()):
+            if hasattr(work, "solve"):
+                work.solve(eid)
 
     def cs_TriggerInTrap(self, eid, *rest):
         """An electric ray (GroupingRayTrap) has touched the player."""
@@ -1133,8 +1162,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     # An orb that the player has thrown (orbs.py). The client says where it is, and what it has hit
     def thrown(self, eid):
-        """The orb, or the slag of a mission, with this entity id."""
-        return next((one for one in (self.leviathan.orb, *self.acts.slag) if one and eid == one.eid), None)
+        """The orb, the slag of a mission or the ball of a quest, with this entity id."""
+        balls = [getattr(work, "ball", None) for work in self.quests.work.values()]
+        return next((one for one in (self.leviathan.orb, *self.acts.slag, *balls) if one and eid == one.eid), None)
 
     def cs_MissileEntity__CalibrationEntityPosition(self, eid, spot, *rest):
         if orb := self.thrown(eid):
@@ -1838,6 +1868,7 @@ class GateUdp(asyncio.DatagramProtocol):
                 s.keepalive()
                 try:
                     s.enemies.tick()
+                    s.quests.tick()
                     s.strikes.tick(time.monotonic())
                     s.shields.tick(time.monotonic())
                     s.mutated.tick(time.monotonic())

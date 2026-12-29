@@ -206,7 +206,7 @@ class PlayerCard:
                 "faceId": avatar.get("faceId", 0), "faceCreateData": avatar.get("faceCreateData", {}),
                 "signature": state["shown"].get("signature", ""), **SHOWN["privacySetting"], **state["shown"].get("privacySetting", {}),
                 "guildName": "", "guildId": "", "tempGuild": 0, "AchiNum": session.triumphs.points(),
-                "badgeNum": len(session.triumphs.state()["seals"]), **self.stats(), **self.main()}
+                "badgeNum": len(session.triumphs.state()["seals"]), **self.stats(), **self.main(), **self.session.mentor.fields()}
 
     def main(self):
         """The character and the weapon on his page (GhostPlayerMainUIProxy.NameCardDataLoaded). When he has chosen no weapon, the client takes the

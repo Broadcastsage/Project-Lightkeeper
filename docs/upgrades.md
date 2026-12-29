@@ -223,6 +223,15 @@ its skill: 116 on 2026-12-28. The server does those where name, notes and text a
 | 1592, 2264 | his health recovers sooner while he has a shield; while nothing hits him he gets stacks of protection, and each hit costs one. Ours: that this also counts with full health |
 | 1544, 1964 | an Overshield from what an ability heals too much, and from explosions of his weapons if he has one already. Explosions of abilities do not count yet |
 | 1560, 1568, 1569, 1570 | a healing ability also gives an Overshield for what he had lost, or when it fills his health: more damage, or more health for a while; more damage while health comes back. Only for himself: whom else he heals the server does not know |
+| 1602 | more damage the more shield he has. Ours: that it is measured by his health |
+| 1555, 1558 | after a hit of an element (1555), or any hit from up to 15 m away (1558), the next one of an element hurts less. The element is that of the bullet; blows without one have none |
+| 1683 | several kills with one shot of a spread weapon heal. Ours: that kills within a tenth of a second are of one shot |
+| 1577 | while his health is coming back, a hit may not interrupt that. Ours: that "Recovery" means his health, not his shield |
+| 1623 | health every second while an enemy within 20 m burns, is weak or slow because of an ability of his. "Including the wielder" is not there: the server has no such effects on him |
+| 2265 | more damage after such an ability, longer with every further one, up to its most |
+| 1594, 1538, 1661 | he reloads and goes faster for each quarter of his health that is missing; goes faster after a hit; shoots faster after some hits on the same enemy. The client does this (`handling.py`) |
+| 1605 | more damage when he is no longer critically wounded. Ours: that he is below 30 % of his health |
+| 1613, 2266 | while a barrier of his is there: hits hurt less within 10 m of it; more damage. Barriers are the first signature ability of the second Kabr and Jolder's Super; those of others do not count yet |
 | 1530, 1631, 1966 | some shield when it breaks; health for damage after an ability; health for precision hits from within 20 m |
 | 1540, 1575, 1584 | after a signature ability or the Super: more weapon damage; more damage; 1584 only after the Super |
 | 1563 | more weapon damage after a signature ability that he has used while standing |
@@ -248,6 +257,7 @@ its skill: 116 on 2026-12-28. The server does those where name, notes and text a
 | 1675 | a hit that would cost more than a fifth of his health hurts less |
 | 1965 | after a precise shot, hits from up to 15 m away hurt less |
 | 1520, 1595 | above half of his health hits hurt less, but healing gives less; healing gives more |
+| 1959 | while he is healed over time, healing gives more: a stack every 2 seconds, up to 5. OURS: a new one makes the others last as long |
 | 1621, 1663 | he is healed every second while standing; for a while after a hit from up to 15 m away, again after 15 seconds |
 
 Of 1562 the text says that he does *less damage while moving*, the note of the number says "less damage taken", and we go by the note. We have not seen which is right.
@@ -257,7 +267,10 @@ comes once a second; a skill that an artifact and a suit have counts once, with 
 (his health and shield change when it begins and when he has left it).
 Tested with simulated fights and the tables of client 1.0.55905540 (Season 7), not in the game yet.
 
-**Not there yet:** the other skills: those with Overshields, summoned things, Movement abilities, status effects, and those for allies. Their texts are clear, but the server does not know what they need. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute.
+**Not there yet:** the other skills: those with Overshields, summoned things, Movement abilities, status effects, and those for allies. Their texts are clear, but the server does not know what they need. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), the wish list (`SetArtifactWish`), and the items that choose an attribute. What they need:
+the player's own summons (1676, 1679, 1680, 1686, 1690, 1691, 1692, 2263; the server has none), effects on the player (1625, 1628), Blind and Confined
+(1936, 1962), effects for other players (1585, 1606, 1957, 1960), how many a shot of a spread weapon has hit, and its radius (1684, 1685), and what
+an ability has just given him (1687, 1934, 2419).
 
 ## Weapons
 

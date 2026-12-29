@@ -9,6 +9,7 @@ import combat
 import gate
 import rewards
 
+DAILY_TASKS = "10"  # ActivityTierData: DesDailyTask, whose highRewardId says how many better rewards there are a day
 PERIODS = {1: rewards.today, 2: bounties.week}  # UConst.HighRewardType
 
 
@@ -49,7 +50,13 @@ class Highs:
 
     def all(self):
         """Gameplay_highRewardDict: how many there still are."""
-        return {int(number): self.left(number) for number in combat.table("GameRewardControlData") if self.left(number)}
+        controls = combat.table("GameRewardControlData")
+        left = {int(key): count for key in controls if (count := self.left(key))}
+        # Daily commissions have a fixed allowance and their own saved count, including on older saves.
+        number = combat.table("ActivityTierData").get(DAILY_TASKS, {}).get("highRewardId")
+        if number and str(number) in controls and combat.table("BasicDailyTaskData"):
+            left[number] = self.session.commissions.left()
+        return left
 
     def tell(self):
         self.session.set_props(self.session.avatar_id, {"Gameplay_highRewardDict": self.all()})

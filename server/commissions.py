@@ -12,7 +12,6 @@ import quests
 import rewards
 
 BASIC, SPECIAL = 1, 2  # UConst.DailyTaskType
-KIND = "10"  # ActivityTierData: DesDailyTask, whose highRewardId says how many better rewards there are a day
 CHOICE = 78, ""  # InteractData: he asks for them. The client only shows it while some are left (InteractCondType.DAILY_TASK_CNT)
 MOST = 3  # that number in the older tables (GameRewardControlData.periodCounts)
 
@@ -73,6 +72,8 @@ class Commissions:
             if self.shown.get(name) != value:
                 self.shown[name] = value
                 self.session.set_props(self.session.avatar_id, {name: value})
+                if name == "DailyTask_leftDailyTaskCount":
+                    self.session.highs.tell()
 
     def arrive(self):
         """It may be another day."""

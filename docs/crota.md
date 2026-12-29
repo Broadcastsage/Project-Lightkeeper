@@ -12,9 +12,14 @@ One dungeon for each part, 200605 to 200608 are the harder form. Nobody has reco
   there when everybody is dead.
 - **Not done**: the Chalice of Light and what it does, the darkness that slows a player down, the plate and the bridge of the first hall, the door.
 
-## Ir Yut (200603)
-- The general plan is complete here: eleven of the enemies are her help in the last fight.
-- Not done: the runes that the Knights guard and that open the chains (`HiveCollectRune`, `HiveRuneChain`), the choir, her two phantoms.
+## Ir Yut (200603 and 200607)
+- Both level scripts place two phantoms to her left and right. Only the harder roster (200607) includes
+  two `Wizard_Hive_Incarnation` enemies. The general plan put them in an earlier fight with two Knights.
+- On hard, the Knights stay there and the two phantoms appear at their original positions when Ir Yut reaches
+  half health. A hit cannot take her below half until both are dead. The other four waves do not protect her.
+  The health threshold and immunity are our solo rules. Normal mode keeps its original encounters.
+- The runes guarded by the Knights, their chains (`HiveCollectRune`, `HiveRuneChain`) and the choir are still missing.
+  The phantom phase has been simulated, but sight lines and movement still need a playthrough.
 
 ## Crota (200604)
 - **The order**: his guards in the hall, Crota, the Oversoul, then the inner arena, and Crota once more. The

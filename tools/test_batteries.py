@@ -58,6 +58,24 @@ class CarryTests(unittest.TestCase):
         self.step.leave()
         self.assertEqual(len(self.hands), 2)  # only once
 
+    def test_another_form(self):
+        """The battery of 10232 is carried as something else than a control core, and its machine has no model but a prefab."""
+        battery, machine = thing("InteractWeaponEntity", "卡巴尔便携电池（pq8）", 1.0), thing("InteractSubmitorEntity", "组件-电池提交", 30.0)
+        del machine["Property"]["charid"]
+        machine["PrefabID"] = "Strike2Transmission"
+        steps.level = lambda script: {"battery": battery, "machine": machine}
+        made = []
+        self.session.create_in_space = lambda kind, props, place: made.append(props) or props["entityKey"].encode()
+        self.step.quest, self.step.param = 10232, {"idx": 19}
+        self.step.begin()
+        results = [one["Interact_cfgs"][0]["interactResult"] for one in made]
+        self.assertEqual((results[0]["pickUpLiteTransformID"], results[1]["transformsLiteExit"]), (10046, [10046]))
+        self.assertEqual((made[1]["sunshinePrefabID"], "charid" in made[1]), ("Strike2Transmission", False))
+        self.step.used(b"battery")
+        self.step.used(b"machine")
+        self.assertEqual((self.hands, self.over), (["10046", "kinetic"], ["step"]))
+        self.assertEqual(batteries.CORE["Interact_cfgs"][0]["interactResult"]["pickUpLiteTransformID"], 10024)  # that one stays as it is
+
     def test_he_dies(self):
         self.step.begin()
         self.step.used(b"core")

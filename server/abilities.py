@@ -238,6 +238,7 @@ class Abilities:
     def burn(self, enemy, cost, seconds, skill):
         now = time.time()
         self.fires[enemy] = [time.monotonic() + seconds, time.monotonic() + 1, cost, skill]
+        self.session.feats.afflict(enemy, seconds)
         self.session.set_attr(enemy, ["BuffLite_syncBuffData", FIRE], {
             "cid": FIRE, "buffID": FIRE, "buffLevel": 1, "stackNum": 1, "casterID": self.session.avatar_id.decode()})
         self.session.set_attr(enemy, ["BuffLite_detailBuffData", FIRE], {
@@ -318,6 +319,8 @@ class Abilities:
             self.session.feats.cast(self.place(skill), MOVES in (conf.get("funcTagsList") or ()))
         if not self.form or self.place(skill) in ("activeSkill_1", "activeSkill_2"):
             self.session.traits.cast(skill, self.place(skill))
+        if self.place(skill) in ("activeSkill_1", "activeSkill_2"):
+            self.session.quests.helped()
         if conf.get("useEnergy") and skill not in osiris_fight.SKILLS:
             self.charge(conf, conf["maxEnergy"] - conf["useEnergy"])
 

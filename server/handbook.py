@@ -227,6 +227,7 @@ class Handbook:
         self.session.list_pop(self.session.avatar_id, "HandBook_chapterRewardData", 0)
         self.session.rewards.give(chapters()[chapter]["chapterReward"])
         self.session.quests.grown()
+        self.session.mentor.chapter()
 
     def receive(self, reward):
         """The player has got a reward (RewardDetail) that targets wait for."""

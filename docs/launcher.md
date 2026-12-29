@@ -32,10 +32,17 @@ not a real folder in `dump\`. `tools\mumudump.py` is still the way for a game in
 
 The server reads them from the player's copy. While they are missing, the button of **Play** is **Prepare**: `tools\prepare.py`
 starts the game by itself, without a window or sound (`--hidden`, `window.md`), enters Haven with a save of its own (`runtime\prepare\save.json`), has `tools\gamedata.py` read them, and does
-it a second time with `DRGATE_LEVELS=1` for the places and the enemies. It takes about ten minutes, the window shows how far it is, and
+it a second time with `DRGATE_LEVELS=1` for the places and the enemies. It takes about twenty minutes, the window shows how far it is, and
 **Cancel** or closing the launcher ends its game and its server too. **Not now** plays without them: then Haven is empty and there is
 no first mission. After an update of the game, **Settings** does it again. If it fails, look at `runtime\prepare.log` (the server), `runtime\prepare` (what was read) and `runtime\drloader.log`.
 If it was stopped in the second time, the next try goes on there. `tools\prepare.py --show` shows the window of the game, to see where it stops.
+
+To check exploration without starting the game, run `python -I tools/exploration_status.py` from the project root.
+The same report appears in `runtime/prepare/gamedata3.txt` after the second pass. It counts each referenced script
+once per destination, distinguishing missing files from invalid JSON or an invalid Entities section. A readable
+level can still lack markers. The report checks quest and photo keys against their expected entity types and
+lists scripts with mismatches. Matching markers do not guarantee that their prompts display correctly.
+Missing or unreadable source tables make the counts incomplete.
 
 Two things it cannot get, because the client loads them only when one opens their page: the decks of Shadowshaper Duels and the cards of
 Mutated Shield. For those, open the page in the game and run `tools\gamedata.py`, which says what is missing.

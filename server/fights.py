@@ -12,7 +12,7 @@ WORDS = {  # what the names say -> who that is. The first that fits counts
     "Cabal": [("装甲", "Colossus_HeavySlugThrower"), ("百夫长", "Centurion_BFG"), ("狙|辅助|灵能", "Psion_SniperRifle"), ("角斗士|刀", "Gladiator_Cleaver"), ("炮台", "Scorpius_Default"),
               ("战兽|狗|近战", "WarBeast_Default"), ("盾|方阵", "Phalanx_SlugRifle"), ("火枪", "Incendior_MagmaThrower"),
               ("霰弹|喷子", "Legionary_ShotGun"), ("军团|步枪|防守|主体|填充", "Legionary_SlugRifle"),
-              ("机制|精英|boss", "Centurion_BFG")],  # 201003: a centurion has the key
+              ("机制|精英|boss|头目", "Centurion_BFG")],  # 201003: a centurion has the key
     "Fallen": [("队长", "Captain_Blade"), ("魔眼", "Servitor_Default"), ("自爆", "Shank_Exploder"), ("重型机", "HeavyShank_Turret"), ("线融", "HeavyShank_Turret"), ("飞狙", "Shank_Sniper"),
                ("狙击", "Vandal_WireRifle"), ("飞机", "Shank_Pistol"), ("近战精英|隐身|劫匪", "Marauder_Blade"), ("长枪|长矛", "Wretch_Spear"), ("近战", "Wretch_Spear"),
                ("枪兵|暴徒", "Vandal_Rifle"), ("手枪", "Dreg_Pistol"),
@@ -20,14 +20,15 @@ WORDS = {  # what the names say -> who that is. The first that fits counts
     "Hive": [("虫瘤", "Ogre_Default"), ("boomer", "Knight_Boomer"), ("狙击", "Acolyte_SoulfireRifle"), ("手枪|仆从", "Acolyte_Shredder"), ("女巫", "Wizard_Default"), ("爆炸", "Thrall_Cursed"),
              ("近战|小鬼|小怪", "Thrall_Default")],
     "Vex": [("米诺陶", "Minotaur_SlapRifle"), ("小怪", "Goblin_SlapRifle")]}
-ALONE = "机制|装甲|百夫长|队长|炮台|精英|boss|狙|刀|角斗士|虫瘤|boomer|火枪"  # one of them stands there, or else it is
+ALONE = "头目|机制|装甲|百夫长|队长|炮台|精英|boss|狙|刀|角斗士|虫瘤|boomer|火枪"  # one of them stands there, or else it is
 SOME = 2
-STRONG = "机制|精英|百夫长|队长|装甲|boss|火枪|boomer|虫瘤"
+STRONG = "头目|机制|精英|百夫长|队长|装甲|boss|火枪|boomer|虫瘤"
 NUMBERS = {sign: number for number, sign in enumerate("一二三四五", 1)}
 
 # (quest, idx of the step) -> (level script, race, [what is fought at the same time: "folder/name" of the groups])
 FIGHTS = {
     (10201, 16): ("PQ-D7-01", "Cabal", ["^基座战斗/", "^第一波机制/", "^第二波机制/", "^第三波机制/"]),
+    (10213, 105): ("PQ-D9-03-jg", "Cabal", ["^1-5_刷怪笼&怪/"]),  # Zaul and eleven tentacles
     (20106, 26): ("Tan-2_Quest02_JSC", "Fallen", ["战斗2.*第一波", "战斗2.*第二波", "战斗2.*第三波"]),
     (20106, 33): ("Tan-2_Quest02_JSC", "Fallen", ["战斗4"]),
     (20108, 28): ("Tan-2_Quest03_JSC", "Hive", ["/最终战前-表演用虫瘤"]),
@@ -50,6 +51,7 @@ FIGHTS = {
     (20704, 3): ("FinnalaQuest03", "Cabal", ["^生存.*波0", "^生存.*波2", "^生存.*波3"]),
     (20704, 9): ("FinnalaQuest03", "Cabal", ["^防守.*波1", "^防守.*波2", "^防守.*波3", "^防守.*波4", "^防守.*波5"]),
     (20710, 12): ("RossiPreQuest", "Cabal", ["^B战斗.*(初始|跳下[12])", "^B战斗.*跳下[34]", "^B战斗.*(百夫长|狙击)"]),
+    (20710, 13): ("RossiPreQuest", "Cabal", ["^D战斗集合/.*初始", "^D战斗集合/.*波2", "^D战斗集合/.*波3"]),
     (20712, 14): ("RossiQuest02", "Cabal", ["F刷怪-波1", "F刷怪-波2", "F原型"]),
     (20712, 19): ("RossiQuest02", "Cabal", ["D刷怪.*波1", "D刷怪-波2"]),
     (20712, 28): ("RossiQuest02", "Cabal", ["E.*波1", "E.*波2"]),
@@ -57,6 +59,10 @@ FIGHTS = {
     (20812, 6): ("Estela_Quest01_RSR", "Cabal", ["战斗1.*波1", "战斗1.*波2", "战斗1.*波3"]),
     (20814, 22): ("Estela_Quest02_RSR", "Cabal", ["战斗4刷怪-.*主体", "战斗4.*(波2|boss)"]),
     (20816, 12): ("Estela_Quest03_RSR", "Cabal", ["战斗2.*(走廊|波1)", "战斗2.*波2"]),
+    # the way to the place where he and Saladin shoot, and the two rounds of their contest there: the enemies are about 90 m away
+    (20822, 47): ("Efrideet_Quest01_RSR", "Cabal", ["战斗4刷怪-波2主体", "战斗4刷怪-波2(霰弹|头目)"]),
+    (20822, 37): ("Efrideet_Quest01_RSR", "Cabal", ["战斗3刷怪-波次1", "战斗3刷怪-波次2"]),
+    (20822, 44): ("Efrideet_Quest01_RSR", "Cabal", ["战斗3刷怪-波次3", "战斗3刷怪-波次4"]),
     (20822, 25): ("Efrideet_Quest01_RSR", "Vex", ["战斗2-波次1"]),
     (20822, 22): ("Efrideet_Quest01_RSR", "Vex", ["战斗2-波次2"]),
     (20822, 27): ("Efrideet_Quest01_RSR", "Vex", ["战斗2-波次3"]),
@@ -67,6 +73,7 @@ FIGHTS = {
     (210304, 14): ("GwynnSubQuest02", "Fallen", ["^2nd/2-2", "^2nd/2-破坏", "^3rd/"]),
     (210404, 14): ("MaruQuest02", "Fallen", ["演唱会第一波", "演唱会第二+波", "演唱会第三波"]),
     (210406, 17): ("MaruQuest03", "Cabal", ["守点刷怪第一波", "守点刷怪第二波", "守点间奏", "守点刷怪第三波"]),
+    (210406, 22): ("MaruQuest03", "Fallen", ["^仓库Boss战/埃皮斯克斯小队"]),  # the squads of the baron
     # camps: the daily commissions. Their boss belongs to the TaskKillMonster beside it
     (630000, 1): ("Camp_Controlling_1", "Fallen", ["^中间刷怪/(前|中)", "^中间刷怪/(04a|后)"]),
     (630000, 3): ("Camp_Controlling_1", "Fallen", ["/boss-敌人1", "/boss-敌人2|^中间刷怪/boss-魔眼"]),
@@ -85,11 +92,13 @@ FIGHTS = {
 # Quests whose steps name the wrong race (all the camps say Fallen)
 RACES = {630002: "Hive", 630012: "Cabal", 630014: "Cabal", 630015: "Cabal"}
 CAGE = "笼子"  # a "cage" is where somebody appears who has the same name without this
-# (quest, idx of the step) -> (level script, what has to be destroyed, what must not be)
+# (quest, idx of the step) -> (level script, what has to be destroyed, what must not be). With a "/" it is the name of the group and its own
 TARGETS = {
     (10201, 16): ("PQ-D7-01", "^格纳库装置", None),
+    (10211, 203): ("PQ-D9-01-bb3", "^破坏物_火炬", None),  # braziers.py
     (10232, 30): ("PQ_C8-2", "^组件-正确", "^组件-错误"),
     (20106, 33): ("Tan-2_Quest02_JSC", "能量装置", None),
+    (20405, 6): ("TricksterSubQuest03F", "^可破坏物3-", None),  # the three rifts
     (20434, 305): ("JarenQuest02_2", "升降台装置", None),
     (20434, 402): ("JarenQuest02_2", "^4-2_开门机关", None),
     (20436, 404): ("JarenQuest03_2", "^4-4_开门机关", None),
@@ -99,6 +108,10 @@ TARGETS = {
     (20810, 30): ("Estela_Prequest_RSR", "符文2", None),
     (20810, 34): ("Estela_Prequest_RSR", "符文3", None),
     (20810, 43): ("Estela_Prequest_RSR", "蛇脊骨", None),
+    (20814, 13): ("Estela_Quest02_RSR", "考验1.*/符文-正确", "考验1.*/符文-错误"),  # the answers to the three trials
+    (20814, 19): ("Estela_Quest02_RSR", "考验2.*/符文-正确", "考验2.*/符文-错误"),
+    (20814, 21): ("Estela_Quest02_RSR", "考验3.*/符文-正确", "考验3.*/符文-错误"),
+    (20812, 8): ("Estela_Quest01_RSR", "符文-幻影[35]", None),  # those where the next steps are
     (20814, 33): ("Estela_Quest02_RSR", "蛇牙", None),
     (20822, 25): ("Efrideet_Quest01_RSR", "^VEX透镜1-", None),
     (20822, 22): ("Efrideet_Quest01_RSR", "^VEX透镜2-", None),
@@ -126,6 +139,7 @@ NOTHING = "s3127"  # a model without anything to see
 LOOKS = {
     ("XuanweiQuest01", "^破坏目标"): "s5179",  # their prefab is the overload stabilizer of the Cabal, and so is the model
     ("JarenQuest0[23]_2", "升降台装置|开门机关"): "s5328",  # "JarenQuest - steam valve of the Cabal (destructible)"
+    ("TricksterSubQuest03F", "^可破坏物3-"): "e30885",  # "Trickster - ball of light of the Ghost"; the counter of the step is called "balls hit"
     ("Estela_Prequest_RSR", "蛇脊骨"): "s4893",  # "Ahamkara - spine of a snake"
     ("MaruQuest02", "^外部罐子"): "s5266",  # "Maru, canister of ether"
 }
@@ -133,11 +147,20 @@ SHOWS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData"
          "customShowEffectForbidOnBroken", "customDestroyEffect",
          "destroyWhenBroken", "ignoredByMonster", "canBeExplode")
 
+BREAKS = "Destructible", "LegacyDestructibleCrystal", "CombatDestructible"  # what can be destroyed
+CRYSTAL = {"configureRBData": True, "shapeType": 1, "shapeArgs": [0.64, 0.0, 0.0], "shapeOffset": [0.0, 0.1, 0.0], "playDestroyEffectOnBroken": True}
+
+
+def fits(script, thing, pattern):
+    """Whether this thing of a level script is meant."""
+    group = name(script.get((thing.get("Edit") or {}).get("parent"), {}))
+    return bool(pattern) and thing["Type"] in BREAKS and bool(re.search(pattern, f"{group}/{name(thing)}" if "/" in pattern else name(thing)))
+
 
 def looks(script, thing):
     """What the client has to know to show something that can be destroyed."""
     model = next((model for (where, what), model in LOOKS.items() if re.fullmatch(where, script) and re.search(what, name(thing))), NOTHING)
-    return {"charid": model, **{key: thing["Property"][key] for key in SHOWS if thing["Property"].get(key) not in (None, "")}}
+    return {"charid": model, **(CRYSTAL if thing["Type"] == BREAKS[1] else {}), **{key: thing["Property"][key] for key in SHOWS if thing["Property"].get(key) not in (None, "")}}
 
 
 def targets(quest, node):

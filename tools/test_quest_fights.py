@@ -84,7 +84,16 @@ for (quest, idx), (script, race, stages) in fights.FIGHTS.items():
     same(f"{quest}, {idx}: somebody is there", bool(session.enemies.groups), True)
     again.leave()
     same(f"{quest}, {idx}: nobody stays when he follows another quest", session.enemies.groups, [])
-LOOK = {(20434, 305): "s5328", (20434, 402): "s5328", (20436, 404): "s5328", (20436, 503): "s5328", (20810, 43): "s4893", (210404, 24): "s5266",
+for quest, idx in fights.FIGHTS:  # nobody is in the fights of two steps
+    mine = {key for _, key, _ in fights.groups(steps.level(fights.FIGHTS[quest, idx][0]), fights.FIGHTS[quest, idx][2])}
+    for node in quests.script(quest)["NodeData"].values():
+        other = node["Param"].get("idx")
+        if other != idx:
+            theirs = {key for _, key, _ in fights.groups(steps.level(fights.FIGHTS[quest, other][0]), fights.FIGHTS[quest, other][2])} \
+                if (quest, other) in fights.FIGHTS else set()
+            same(f"{quest}: nobody is in {idx} and in {other}", [fights.name(steps.level(fights.FIGHTS[quest, idx][0])[key]) for key in mine & (
+                theirs | set((node["Param"].get("entSpawn") or {}).get("entity") or []))], [])
+LOOK = {(20405, 6): "e30885", (20434, 305): "s5328", (20434, 402): "s5328", (20436, 404): "s5328", (20436, 503): "s5328", (20810, 43): "s4893", (210404, 24): "s5266",
         (20902, 11): "s5179", (20902, 14): "s5179", (20902, 17): "s5179"}
 for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
     key, node = next((key, node) for key, node in quests.script(quest)["NodeData"].items() if (node.get("Param") or {}).get("idx") == idx)
@@ -130,8 +139,9 @@ for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
         same(f"{quest}, {idx}: a wrong shot at the last moment counts", (len(over), len(work.targets)), (0, many))
         for eid in list(work.targets):
             session.quests.hit(eid)
-    for _ in range(2):
-        timers.pop()()
+    for _ in range(3):  # the gate of 10211 takes one more: it dissolves first
+        if not over:
+            timers.pop()()
     same(f"{quest}, {idx}: it ends", len(over), 1)
 print(seen, "of", len(fights.FIGHTS), "fights looked at")
 simfight.done()

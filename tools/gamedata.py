@@ -13,9 +13,11 @@
 #
 # It says at the end what is still missing. The files are the game's own data: they stay in runtime/ and are never
 # committed.
-import csv, glob, json, os, subprocess, sys
+import csv, glob, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(HERE)
+import exploration_status  # noqa: E402
 RUNTIME = os.path.join(HERE, '..', 'runtime')
 TABLES = {  # what the emulator has them for
     'places, people and chests': 'SpaceData DestinationMapData DungeonData BasePrefab/NpcPrefab Ets2Data/NpcEtsExportData '
@@ -31,13 +33,13 @@ TABLES = {  # what the emulator has them for
     'rewards': 'ItemData ItemTypeData ItemClassData RoleTeamLevelData RewardLevelCfg DestBoxRewardData RewardDetail RewardDrop RewardControlData '
                'RoleProficiencyData ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData ArtifactLevelExpLaunchData '
                'ArtifactAttrLaunchData WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData',
+    'mentor': 'MentorTargetData',
     'quests': 'TaskData TaskPassData TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData CommunicationData DialogData',
     'strikes and missions': 'ActivityRuleData ActivityTierData GameplayRewardData GameRewardControlData DungeonMonstersData TimelineMovieData',
     'bounties': 'BountyTypeData BountyTaskData BountyCondStringData BountyWeekRewardData BountySeasonRewardData',
     'the season': 'SeasonData SeasonQuestDataS4 SeasonQuestRewardDataS4 SeasonPhaseDataS4 SeasonLevelDataS4 SeasonCasualGamepalyData '
                   'SeasonCasualRewardData BattlePassSeasonData BattlePassRewardData BattlePassTaskData',
-    'exploration': 'ExplorationEntryData ExplorationEntryTypeData BubbleExplorationData Ets2Data/DestTreasureBoxData Ets2Data/DestViewPointData '
-                   'Ets2Data/DestGamePlayData Ets2Data/DestInteractExplorationData',
+    'exploration': 'ExplorationEntryData ExplorationEntryTypeData BubbleExplorationData ' + ' '.join(exploration_status.TABLES),
     'the daily commissions': 'BasicDailyTaskData DailyTaskLibData',
     'the Triumphs': 'AchievementData BadgeTypeData CareerAchiNumReward',
     'Iron Commander': 'DeployActionData',
@@ -86,16 +88,6 @@ def path(*names): return os.path.normpath(os.path.join(RUNTIME, *names))
 def table(name): return path('tables', name + '.json')
 
 
-def unexplored():
-    """The level scripts of the exploration (server/exploration.py) that are not there yet."""
-    names = set()
-    for name in TABLES['exploration'].split():
-        if name.startswith('Ets2Data/') and os.path.exists(table(name)):
-            with open(table(name), encoding='utf-8') as f:
-                names |= {row.get('etsName') for row in json.load(f).values() if row.get('explorationID')}
-    return sorted(name for name in names if isinstance(name, str) and name.strip() and not os.path.exists(path('levels', name + '.json')))
-
-
 def tool(what, name, *args):
     print(f'{what} ({name}) ...', flush=True)
     return subprocess.run([sys.executable, '-I', os.path.join(HERE, name), *map(str, args)]).returncode == 0
@@ -136,11 +128,23 @@ if not os.path.exists(table('MutatedShieldSkillItemData')):
 for what, group in TABLES.items():
     missing = [name for name in group.split() if not os.path.exists(table(name))]
     print(f'{what}: ' + (f'still missing: {" ".join(missing)}' if missing else 'complete'))
+def unwritten():
+    """The level scripts of the quests (quests.scripts) that are not there yet. Their names are in the scripts of the quests, so they come
+    one round after those. A few do not load."""
+    sys.path.append(os.path.join(HERE, '..', 'server'))
+    import gate  # noqa: F401 (first: the modules of the server need each other in this order)
+    import quests
+    return [name for name in quests.scripts() if not os.path.exists(path('levels', name + '.json'))]
+
+
 levels, skills, quests = (len(glob.glob(path(*p))) for p in (
     ['levels', '*.json'], ['tables', *SKILLS.split('/'), '*.json'], ['tables', 'taskData_*.json']))
-lost = unexplored()
+lost = exploration_status.report(RUNTIME)
 if lost:
-    print(f'level scripts of the exploration still missing: {len(lost)}, such as {", ".join(lost[:3])}')
+    print(f'missing or incomplete exploration scripts: {len(lost)}, such as {", ".join(lost[:3])}')
+if later := unwritten():
+    print(f'level scripts of the quests still missing: {len(later)}, such as {", ".join(later[:3])}. Another round with DRGATE_LEVELS=1 brings\n'
+          'them; the game works without them, too, but some steps of quests go on by themselves.')
 print(f'level scripts: {levels}, skills of the enemies: {skills}, scripts of quests: {quests}')
 if lost or not skills or not os.path.exists(path('tables', *SKILLS.split('/'), WALKER + '.json')) or quests < FEW or not all(os.path.exists(path('levels', name + '.json')) for name in LATER):
     print('Next: close the game and the emulator. Start the emulator with DRGATE_LEVELS=1 ($env:DRGATE_LEVELS = "1") and the\n'
