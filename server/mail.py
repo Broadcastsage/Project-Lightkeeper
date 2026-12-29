@@ -47,21 +47,20 @@ def things(letter):
 
 
 class Mail:
-    """That of a session's player."""
+    """One request. Keep the same letters through listing, marking and paying out."""
     def __init__(self, session):
         self.session = session
-
-    def state(self):
-        state = self.session.avatar.setdefault("mail", {})
-        for letter in letters():
-            if letter not in state:
-                last = max((one["sent"] for one in state.values()), default=0)
-                state[letter] = {"sent": max(int(time.time() * 1000), last + 1), "states": []}
-        return state
+        self.known = letters()
+        self.state = session.avatar.setdefault("mail", {})
+        last = max((one["sent"] for one in self.state.values()), default=0)
+        for letter in self.known:
+            if letter not in self.state:
+                last = max(int(time.time() * 1000), last + 1)
+                self.state[letter] = {"sent": last, "states": []}
 
     def row(self, name):
         """A letter as the client wants it (MailInfo). Times are in milliseconds. What is in it is in `extra`, as in the live game."""
-        letter, one = letters()[name], self.state()[name]
+        letter, one = self.known[name], self.state[name]
         extra = {"itemDict": {str(item): number for item, number in things(letter).items()}, **EXTRA}
         sender = str(letter.get("from", ""))
         return {"mailId": name, "uniqueId": name, "from": sender, "from_str": sender, "type": 0, "title": str(letter.get("title", "")),
@@ -71,7 +70,7 @@ class Mail:
 
     def listed(self, wish):
         """The letters that a question is about, the newest first."""
-        known, state = letters(), self.state()
+        known, state = self.known, self.state
         with_, without = {*(wish.get("includeStates") or ())}, {*(wish.get("excludeStates") or ())}
         begin, end, before = (wish.get(name) or 0 for name in ("beg_ts", "end_ts", "before_time"))
         begin, end, before = (moment * 1000 if moment < SECONDS else moment for moment in (begin, end, before))
@@ -87,7 +86,8 @@ class Mail:
             # The live server sends the whole letter back, with all its states and not only the new ones
             return {"mails": [{"mail": {**self.row(str(one["mailId"])), "del_states": one.get("del_states") or []}} for one in done]}
         if "mailIds" in wish:
-            found = [name for name in map(str, wish["mailIds"]) if name in self.listed({})]
+            visible = set(self.listed({}))
+            found = [name for name in map(str, wish["mailIds"]) if name in visible]
             return {"mails": {name: self.row(name) for name in found}}
         found = self.listed(wish)
         if not {"limit", "before_time", "beg_ts"} & {*wish}:
@@ -97,9 +97,9 @@ class Mail:
 
     def mark(self, name, more, less=()):
         """TAKEN is ours to say: otherwise a letter could be emptied without its things."""
-        if name not in letters():
+        if name not in self.known:
             return False
-        one = self.state()[name]
+        one = self.state[name]
         states = dict.fromkeys([*one["states"], *(state for state in more if state != TAKEN)])
         one["states"] = [state for state in states if state == TAKEN or state not in less]
         gate.DB.save()
@@ -107,7 +107,7 @@ class Mail:
 
     def take(self, *names):
         """What is in these letters; they count as emptied once he has it. The client marks them as read itself (NewMailManager._OnReceiveMail)."""
-        state, known, taken, found = self.state(), letters(), [], {}
+        state, known, taken, found = self.state, self.known, [], {}
         for name in dict.fromkeys(names):
             if name in known and TAKEN not in state[name]["states"] and not deleted(state[name]) and things(known[name]):
                 taken.append(name)
@@ -137,7 +137,8 @@ def deleted(one):
 class Handlers:
     """The client's calls about it to the game server, for GateSession."""
     def cs_Mail__GetSingleMailReward(self, eid, name, *rest):
-        self.mail.take(str(name))
+        Mail(self).take(str(name))
 
     def cs_Mail__GetAllMailReward(self, eid, *rest):
-        self.mail.take(*self.mail.listed({}))
+        mailbox = Mail(self)
+        mailbox.take(*mailbox.listed({}))

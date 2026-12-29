@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import sys
+from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 from simfight import check, done, gate, session
@@ -74,7 +75,12 @@ for broken in ("{", '{"a": 1}', "[1]", "[{}]", "null"):
     same("a broken file is left out", ask(323, ALL)["data"], [])
 write([{"id": "a", "title": "A", "text": "one", "items": {str(ITEM): 5, "999999999": 1, "x": 1, "200": -3}}, {"id": "b", "title": "B"},
        {"id": 3, "items": [1]}])
-found = ask(323, ALL)
+with patch.object(mail, "letters", wraps=mail.letters) as reads:
+    found = ask(323, ALL)
+    same("one file read for a page", reads.call_count, 1)
+    reads.reset_mock()
+    ask(999, {"mailIds": ["a", "b", "3"]})
+    same("one file read for several ids", reads.call_count, 1)
 same("all letters", sorted(one["mailId"] for one in found["data"]), ["3", "a", "b"])
 letter = next(one for one in found["data"] if one["mailId"] == "a")
 same("what is in it", (letter["title"], letter["content"], letter["type"], letter["states"]), ("A", "one", 0, []))
@@ -124,7 +130,9 @@ ask(999, {"mails": [{"mailId": "a", "states": ["deleted"]}]})
 same("deleted", sorted(one["mailId"] for one in ask(323, ALL)["data"]), ["3", "b"])
 write([{"id": "a", "items": {str(ITEM): 5}}, {"id": "c", "items": {str(ITEM): 1}}])
 same("a new letter, and a deleted one stays away", [one["mailId"] for one in ask(323, ALL)["data"]], ["c"])
-me.cs_Mail__GetAllMailReward(b"")
+with patch.object(mail, "letters", wraps=mail.letters) as reads:
+    me.cs_Mail__GetAllMailReward(b"")
+    same("one file read to claim all after an edit", reads.call_count, 1)
 same("all at once", given[-1], ((), {"Mail": {(ITEM, None): 1}}))
 
 # ---- the server may stop at any moment ----
