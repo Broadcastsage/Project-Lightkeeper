@@ -260,6 +260,10 @@ def platforms(dungeon):
                 found[key] = STAY, [start]
             continue
         upright = math.hypot(end[0] - start[0], end[2] - start[2]) < SHORTEST
+        said = [tuple(stop["Property"]["pos"]) for stop in thing.get("MovingEnt", {}).get("destPositions", ())]
+        if upright and len(said) == 2 and math.dist(said[1], end) < SHORTEST < math.dist(said[0], start) and (
+                abs(math.dist(said[0], start) + away - math.dist(*said)) < 1.0):  # it hangs in its shaft at first, where nobody gets on (Fulminator)
+            start = said[0]
         size = sorted(own.get("mapExportSize") or (0.0, 0.0, 0.0))
         if HOPS.search(name):
             found[key] = SWING, [start, end]

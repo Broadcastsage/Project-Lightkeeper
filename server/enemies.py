@@ -40,6 +40,7 @@ import walker
 
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
 IDLE, ALIVE, BORN_DONE, ENTER_SPACE, MOVE_NORMAL = 5, 49, 52, 146, 180  # StateCmdType
+FADES_IN, FADING, SEEN = 6, 1.5, 80.0  # BORN_GRADIENT; seconds (measured: the outline shows for about that long); metres, ours
 BORN_TYPE, BORN_TO, BORN_EDGE, BORN_FROM, BORN_END = 17, 18, 19, 20, 21  # UConst.BornInfo: how an enemy arrives
 FACE_DIRECTION, FACE_ENTITY, FACE_WAY = 0, 1, 5  # UConst.FaceTypeEnum
 WALK, RUN = "MoveF", "RunF"  # UConst.PostureType
@@ -260,6 +261,14 @@ class Enemies:
         """The enemy with this entity id, or None. The turrets of a tank are here, too."""
         return next((e for group in self.groups for one in group.members for e in (one, *one.parts) if e.eid == eid), None)
 
+    def appears(self, prefab_id, position):
+        """How an enemy comes that has no door and no edge, if the player can see it: its outline shows, and then the rest (BORN_GRADIENT). Without
+        that it is there from one picture to the next. Bosses have an entrance of their own."""
+        at = self.session.position
+        if at is None or math.dist(at, position) > SEEN or walker.built_like(prefab_id) or missions.is_boss([prefab_id]):
+            return None
+        return {BORN_TYPE: FADES_IN, BORN_FROM: list(position)}, FADING
+
     def add(self, prefab_id, position, yaw=0.0, *hp, door=None, arrival=None, **props):
         """An enemy of a mission. It comes only once, and from its door if it has one, or as `arrival` says (BornInfo, seconds). The client
         lets it walk and jump from where it is created, not from BORN_FROM. props: more of its properties."""
@@ -317,6 +326,8 @@ class Enemies:
                 x, z = x + 2 * math.sin(math.tau * i / n), z + 2 * math.cos(math.tau * i / n)
             for turn in range(0, 360, 45):  # there is room around it
                 self.ground.learn([x, y, z], [x + 3 * math.sin(math.radians(turn)), y, z + 3 * math.cos(math.radians(turn))], 1)
+            if arrival and arrival[0][BORN_TYPE] == FADES_IN:
+                arrival = {**arrival[0], BORN_FROM: [x, y, z]}, arrival[1]
             enemy = self.enemy(prefab_id, arrival[0][BORN_FROM] if arrival else [x, y, z], group.yaw,
                                combat.health(prefab_id, self.session.combat.scene, self.session.combat.level),
                                CAMPS.get(prefab["Property"].get("race"), 3), **group.props)
