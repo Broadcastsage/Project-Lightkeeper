@@ -21,7 +21,6 @@ GHOST = "s3005"  # "Ghost"
 GUIDES = {
     (20712, 9): ("RossiQuest02", "[G]无人机第一段", "第一段路径", MODEL),
     (20712, 8): ("RossiQuest02", "[G]无人机前往门前", "第三段路径前往门前", MODEL),
-    (20712, 28): ("RossiQuest02", "[G]无人机第四段终", "第四段路径", MODEL),
     (20713, 20): ("RossiQuest03", "[G]矿车", "第一段矿车路径", CART),
     (20713, 21): ("RossiQuest03", "[G]矿车第二段", "第二段矿车路径", CART),
     (20405, 18): ("TricksterSubQuest03F", "克劳迪亚3-22", "机灵路径3-22", GHOST),  # out of the space of pain
