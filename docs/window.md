@@ -58,6 +58,16 @@ cmake --build build/loader --target draw_size_test
 with the HUD at its usual size and no game reports. At 2560x1440 six Alt+Enter each took about 0.09 s. Not tried: 4K in fights and
 other zones, the mouse in a menu, and other graphics cards.
 
+## VSync
+
+The game always asks Vulkan for FIFO: each picture waits for the screen, so none is torn, and there are never more of them than the screen has refreshes.
+`--no-vsync` (`present_mode` in `vulkan.c`) gives it IMMEDIATE instead, which does not wait, or MAILBOX where there is no IMMEDIATE: that one does not hold
+the game back either, but shows whole pictures only. With neither, or with `--frame-generation`, which needs FIFO, it stays as it was, and the log says so.
+
+2026-12-29, RX 5700 XT, screen of 120 Hz, 960x540, hidden: in Haven 120 fps with VSync and 144 without. 144 is steady (median 6.9 ms), so it seems to be a limit of the
+game itself, like the 60 fps of the title screen, which are the same both ways. Not tried: whether the picture is torn on the screen, screens of
+more than 120 Hz, and other graphics cards.
+
 ## Before the first picture
 
 The game needs some seconds for its first picture. Until then the window paints itself black (`WM_ERASEBKGND`; after it the

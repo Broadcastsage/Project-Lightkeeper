@@ -18,7 +18,7 @@ frames than the screen shows, but at least 60:
 - it stops in menus, loads and without data from the upscaler. Menus are found by comparing 16 rows of the picture with and without the interface: less
   than 40 % equal is a menu (or the two have other colours, which only the game can tell);
 - no made picture after a cut: another place, more than 3 m or 25 degrees in a frame, or 100 ms;
-- never on a screen below 120 Hz, nor without FIFO.
+- never on a screen below 120 Hz, nor without FIFO (`--no-vsync` is not used with it).
 
 `--frame-generation-always` is for tests: also where the game fills the screen. The log says when it goes on and off and why, and every 10 s the frames
 made and shown. `--capture-at` also saves `frame_N_made.bmp` and `frame_N_scene.bmp` (without the interface).

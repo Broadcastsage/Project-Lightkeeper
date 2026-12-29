@@ -117,12 +117,12 @@ impl Paths {
     }
 
     /// What the loader that was built knows: the modes of upscaling, and whether it has `--draw-size`,
-    /// `--frame-generation` and all that mods bring (the big pictures came last). The names are texts in the program.
-    fn known(&self) -> (Vec<String>, bool, bool, bool) {
+    /// `--frame-generation`, `--no-vsync` and all that mods bring (the big pictures came last). The names are texts in the program.
+    fn known(&self) -> (Vec<String>, bool, bool, bool, bool) {
         let program = fs::read(&self.loader).unwrap_or_default();
         let known = |mode: &str| program.windows(mode.len()).any(|part| part == mode.as_bytes());
         let modes = upscale_modes().into_iter().filter(|mode| known("--upscale") && known(mode)).collect();
-        (modes, known("--draw-size"), known("--frame-generation"), known("has not the pictures of OPT6"))
+        (modes, known("--draw-size"), known("--frame-generation"), known("--no-vsync"), known("has not the pictures of OPT6"))
     }
 
     /// What is missing, in words for the player.
@@ -313,7 +313,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         }
         settings.save.clear();
     }
-    let (upscalers, draw_size, frame_generation, bodies) = paths.known();
+    let (upscalers, draw_size, frame_generation, no_vsync, bodies) = paths.known();
     if !options.play {
         // The server keeps the save in its memory and writes it again: no changes to the files while it runs
         let port = options.port.unwrap_or(DEFAULT_PORT);
@@ -323,6 +323,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
             upscalers: upscalers.clone(),
             draw_size,
             frame_generation,
+            no_vsync,
             bodies,
             refresh: window::refresh(),
             preparer: python.as_ref().map(|p| Preparer::new(p, &paths.root, &paths.runtime, &paths.loader, &paths.dump)),
@@ -378,7 +379,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
 
     let game = {
         let monitor = draw_size.then(window::monitor);
-        settings.game_options(&options.game, options.touch, &upscalers, monitor, frame_generation)
+        settings.game_options(&options.game, options.touch, &upscalers, monitor, frame_generation, no_vsync)
     };
     let result = play(&paths, port, &game, &job, &mut server, log);
     // Its save is written to a second file that then replaces the first, so it can be stopped at any time.

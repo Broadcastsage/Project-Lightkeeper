@@ -61,6 +61,8 @@ which they never do in a fight. That is only in this run.
   monitor. The game can draw more, or less, than the screen has: then the launcher passes `--draw-size` (see
   `window.md`), also for a window that would not fit. With a loader without that option only the sizes that fit can be
   chosen, and full screen has that of the monitor. Alt+Enter changes between both in the game, and keeps `--draw-size`.
+- **Graphics, VSync:** on by default. Off passes `--no-vsync` (see `window.md`). Frame generation needs it, so with that the switch is grey and on, and
+  the choice is kept for later. A loader without the option makes it grey too.
 - **Graphics, upscaler:** none, FSR 3.1, FSR 1, SGSR or DLSS (`drloader --upscale MODE`). See below.
 - **Graphics, frame generation:** off by default, and marked as experimental (`drloader --frame-generation`, see
   `frame_generation.md`). Only with FSR 3.1: with another upscaler it is grey, and the choice is kept but not passed on.

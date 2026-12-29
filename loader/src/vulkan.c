@@ -290,6 +290,23 @@ static SYSV void vk_GetDeviceQueue(VkDevice dev, uint32_t family, uint32_t index
     real(dev, family, index, q);
     if (g_nqueues < 16) { g_queues[g_nqueues].q = *q; g_queues[g_nqueues].family = family; g_nqueues++; }
 }
+// --no-vsync: the game always asks for FIFO, which waits for the screen. IMMEDIATE does not wait at all; where there is none, MAILBOX does
+// not hold the game back either, but shows whole pictures only. Frame generation needs FIFO to keep its two pictures apart.
+bool g_no_vsync;
+static VkPresentModeKHR present_mode(VkSurfaceKHR s, VkPresentModeKHR asked) {
+    if (!g_no_vsync) return asked;
+    if (g_frame_generation) { LOGW("vulkan: --no-vsync is not used: frame generation needs vsync"); return asked; }
+    PFN_vkGetPhysicalDeviceSurfacePresentModesKHR list = (void *)p_gipa(g_vk_last_instance, "vkGetPhysicalDeviceSurfacePresentModesKHR");
+    VkPresentModeKHR have[16];
+    uint32_t n = 16;
+    VkResult r = list ? list(g_pd, s, &n, have) : VK_ERROR_EXTENSION_NOT_PRESENT;
+    if (r >= 0) {
+        for (uint32_t i = 0; i < n; i++) if (have[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) return have[i];
+        for (uint32_t i = 0; i < n; i++) if (have[i] == VK_PRESENT_MODE_MAILBOX_KHR) return have[i];
+    }
+    LOGW("vulkan: no present mode without vsync (%d)", r);
+    return asked;
+}
 static SYSV VkResult vk_CreateSwapchainKHR(VkDevice dev, const VkSwapchainCreateInfoKHR *ci, const VkAllocationCallbacks *a, VkSwapchainKHR *out) {
     PFN_vkCreateSwapchainKHR real = (PFN_vkCreateSwapchainKHR)p_gdpa(dev, "vkCreateSwapchainKHR");
     VkSwapchainCreateInfoKHR c = *ci;
@@ -300,6 +317,7 @@ static SYSV VkResult vk_CreateSwapchainKHR(VkDevice dev, const VkSwapchainCreate
         c.imageExtent.height = (uint32_t)wh;
     }
     c.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;  // for frame capture
+    c.presentMode = present_mode(c.surface, c.presentMode);
     int gw, gh;
     window_size(&gw, &gh);
     VkExtent2D draw = { (uint32_t)gw, (uint32_t)gh };

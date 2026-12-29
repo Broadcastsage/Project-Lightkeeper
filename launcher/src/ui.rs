@@ -97,6 +97,8 @@ pub struct Checks {
     pub draw_size: bool,
     /// The loader has `--frame-generation`
     pub frame_generation: bool,
+    /// The loader has `--no-vsync`
+    pub no_vsync: bool,
     /// The loader can draw the body of a mod
     pub bodies: bool,
     /// Of the monitor, in Hz; 0 if not known
@@ -1157,6 +1159,7 @@ impl<'a> Ui<'a> {
         if self.switch(c, "fullscreen:", right, top + 6.0, full, true) {
             self.settings.fullscreen = !full;
         }
+        self.vsync(c, &mut y);
 
         let chosen = self.upscaler();
         let detail = match chosen {
@@ -1186,6 +1189,34 @@ impl<'a> Ui<'a> {
         }
         self.frame_generation(c, &mut y, chosen.is_some_and(|u| u.0 == "fsr3"));
         self.end(c, y);
+    }
+
+    fn vsync(&mut self, c: &mut Canvas, y: &mut f32) {
+        let there = self.checks.no_vsync;
+        let fsr3 = self.upscaler().is_some_and(|u| u.0 == "fsr3");
+        let needed = self.settings.frame_generation && self.checks.frame_generation && fsr3;
+        let on = self.settings.vsync || needed || !there;
+        let detail = if !there {
+            self.tr("The loader that was built cannot turn it off yet.", "El loader compilado aún no puede desactivarla.")
+        } else if needed {
+            self.tr("Frame generation needs it.", "La generación de fotogramas la necesita.")
+        } else if on {
+            self.tr(
+                "No torn pictures. The frame rate is at most that of the monitor.",
+                "Sin cortes en la imagen. Los FPS no pasan de los hercios del monitor.",
+            )
+        } else {
+            self.tr(
+                "The controls respond sooner, but the picture can look torn.",
+                "Los controles responden antes, pero la imagen puede verse cortada.",
+            )
+        };
+        let heading = self.tr("VSync", "VSync (sincronización vertical)");
+        let can = there && !needed;
+        let top = self.row(c, y, true, false, heading, detail, 80.0);
+        if self.switch(c, "vsync:", LIST.right() - 12.0, top + 6.0, on, can) {
+            self.settings.vsync = !on;
+        }
     }
 
     /// `fsr3`: FSR 3.1 is the upscaler. The rates are those of `loader/src/frame_gen_policy.h`.
@@ -1647,6 +1678,7 @@ mod tests {
                 upscalers: ["sgsr-quality", "fsr1-quality"].map(String::from).to_vec(),
                 draw_size: false,
                 frame_generation: false,
+                no_vsync: true,
                 bodies: true,
                 refresh: 120,
                 preparer: None,
@@ -1889,6 +1921,32 @@ mod tests {
     }
 
     #[test]
+    fn vsync_is_a_switch_without_frame_generation() {
+        let (_, saves) = folder("vsync");
+        let mut p = Player::new(&saves, &|| false);
+        p.ui.checks.upscalers = crate::settings::upscale_modes();
+        p.ui.checks.frame_generation = true;
+        p.click("page Graphics");
+        p.picture("vsync.bmp");
+        p.click("vsync:");
+        assert!(!p.ui.settings.vsync);
+        p.picture("vsync-off.bmp");
+        // Frame generation turns it on, but the choice stays
+        p.ui.settings.upscale = "fsr3-quality".into();
+        p.ui.settings.frame_generation = true;
+        p.draw(&[]);
+        assert!(!p.can("vsync:") && !p.ui.settings.vsync);
+        p.picture("vsync-frames.bmp");
+        p.ui.settings.frame_generation = false;
+        p.draw(&[]);
+        p.click("vsync:");
+        assert!(p.ui.settings.vsync);
+        p.ui.checks.no_vsync = false; // an older loader
+        p.draw(&[]);
+        assert!(!p.can("vsync:"));
+    }
+
+    #[test]
     fn frame_generation_is_a_switch_with_fsr_3() {
         let (_, saves) = folder("frames");
         let mut p = Player::new(&saves, &|| false);
@@ -2102,6 +2160,7 @@ mod tests {
             upscalers: vec![],
             draw_size: false,
             frame_generation: false,
+            no_vsync: false,
             bodies: false,
             refresh: 0,
             preparer: None,
