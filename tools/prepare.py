@@ -15,10 +15,12 @@ RUNTIME = os.path.join(ROOT, 'runtime')
 WORK = os.path.join(RUNTIME, 'prepare')
 HALF = os.path.join(WORK, 'half.txt')  # there while only the first time is done; says for which game
 STEPS = 6
+QUESTS = 'Universal.UData.TaskFlowData.*'  # as in gamedata.py
 QUIET = subprocess.CREATE_NO_WINDOW
 TAPS = range(35, 180, 7)  # seconds: "Tap Anywhere to Start" comes sooner or later, as fast as the disk is
 IN_HAVEN = 'Space.OnTeleportDoneSec('
 LOADED = 'DRGATE_LEVELS: the client has loaded everything'
+QUESTS_LOADED = 'DRGATE_LEVELS: the client has the scripts of the quests'
 
 
 class Failed(Exception): pass
@@ -88,6 +90,12 @@ def take(first, args):
         time.sleep(20)  # the client goes on loading for a while
         if first > 1:
             step(first + 1, 'load')
+            # The scripts of the quests name more level scripts. Saved now, the emulator still has the client load those as well
+            wait('the scripts of the quests', 300, lambda: said(QUESTS_LOADED), server, game)
+            time.sleep(10)
+            with open(os.path.join(WORK, 'quests.txt'), 'wb') as out:  # if it does not work, gamedata.py reads them at the end
+                subprocess.run([sys.executable, '-I', os.path.join(HERE, 'livetable.py'), str(game.pid), QUESTS, '--out', os.path.join(RUNTIME, 'tables')],
+                               cwd=ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, creationflags=QUIET)
             wait('the level scripts', 900, lambda: said(LOADED), server, game)
         step(first + (2 if first > 1 else 1), 'read')
         with open(os.path.join(WORK, f'gamedata{first}.txt'), 'wb') as out:

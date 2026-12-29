@@ -253,8 +253,10 @@ class Quests:
     def nodes(self, quest):
         return script(quest)["NodeData"]
 
-    def needs(self):
-        """For DRGATE_LEVELS (enemies.py)."""
+    def needs(self, again=False):
+        """For DRGATE_LEVELS (enemies.py). again: there may be more scripts of quests than before."""
+        if again:
+            script.cache_clear()
         return scripts()
 
     def node(self, quest):
