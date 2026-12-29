@@ -114,7 +114,8 @@ class Commander:
             state["teams"].pop(number)
             if better:
                 self.session.highs.spend(final, better["count"])
-            self.session.rewards.give(way.get("rewardID"), times=team["share"], **{energy: more})
+            self.session.rewards.give(way.get("rewardID"), times=team["share"], **{energy: more},
+                                      **rewards.lumia(final, way.get("rewardID"), team["share"]))
             if better:
                 self.session.highs.tell()
         self.tell(gone=back)

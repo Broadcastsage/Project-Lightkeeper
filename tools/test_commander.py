@@ -31,12 +31,13 @@ class Collection(unittest.TestCase):
         commander.rewards.ENERGY = "E"
         commander.rewards.cost.return_value = 5
         commander.rewards.roll.return_value = 7
+        commander.rewards.lumia.side_effect = lambda gameplay, reward, times: {"leaves": (gameplay, times)}
         self.teams = self.commander.state()["teams"]
         self.saved = []
         self.session.rewards.give.side_effect = self.payout
 
     def payout(self, reward, **kwargs):
-        self.assertEqual(kwargs, dict(times=1.1, E5=7))
+        self.assertEqual(kwargs, dict(times=1.1, E5=7, leaves=(2, 1.1)))
         self.saved.append((reward, len(self.teams), self.session.highs.left(4)))
 
     def collect(self):
