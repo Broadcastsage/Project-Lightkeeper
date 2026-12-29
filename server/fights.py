@@ -88,6 +88,7 @@ CAGE = "笼子"  # a "cage" is where somebody appears who has the same name with
 # (quest, idx of the step) -> (level script, what has to be destroyed, what must not be)
 TARGETS = {
     (10201, 16): ("PQ-D7-01", "^格纳库装置", None),
+    (10211, 203): ("PQ-D9-01-bb3", "^破坏物_火炬", None),  # braziers.py
     (10232, 30): ("PQ_C8-2", "^组件-正确", "^组件-错误"),
     (20106, 33): ("Tan-2_Quest02_JSC", "能量装置", None),
     (20434, 305): ("JarenQuest02_2", "升降台装置", None),
