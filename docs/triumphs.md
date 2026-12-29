@@ -38,6 +38,13 @@ The Triumphs that gild a Seal begin once he has that Seal: before, the client do
 - The Seals of other seasons are closed, and so are the events that are over.
 - He is alone in his team, and its best player.
 
+## Chat
+
+Target 18005 listens for `ChatClientSendMsg` 1,000 times without a channel filter.
+Count an accepted send once for its author. A whisper echoed only to its author counts too,
+so the progress display cannot reveal a block. Rejected sends and failed channel writes do not count.
+Older messages are not backfilled because history is limited and public channels are temporary.
+
 ## Not there yet
 
 - By their conditions, the server can count something for 326 of 586 Triumphs (tables of season 6), and only one of the 38 Seals can be
