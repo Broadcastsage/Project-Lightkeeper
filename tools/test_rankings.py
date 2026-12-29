@@ -91,6 +91,23 @@ for uid, seconds in ("1", 610.5), ("2", 540.25):
 for board in 2007, 2107:
     same(f"the times of {board}", [(row["uid"], -row["score"], row["info"]["costTime"]) for row in order(board)], [("2", 540.25, 540.25), ("1", 610.5, 610.5)])
 
+# Keep the character who set the time when the player switches.
+me.strikes.gameplay = int(raid)
+me.characters.equips = {"h104": {}, "h102": {}}
+result = me.strikes.result(500)
+same("record metadata stays out of the result", set(result["recordResultData"]), {1, 2, 3, "totalTime"})
+me.avatar["role"] = me.characters.role = "h102"
+me.strikes.result(480, won=False)
+me.strikes.result(510)
+me.strikes.result(500)
+for board in 2007, 2107:
+    record, old = order(board)
+    same("original winner after a loss, slower run and tie", (record["score"], record["info"]["roleID"]), (-500, "h104"))
+    same("old saves use the current character", old["info"]["roleID"], "h102")
+me.strikes.result(490)
+me.avatar["role"] = me.characters.role = "h104"
+same("new record changes the character", order(2007)[0]["info"]["roleID"], "h102")
+
 # The Sparrow races have a board for each track, and the race writes the time down
 players["2"]["tracks"] = {"340202": {"seconds": 80.0, "vehicle": 6000028}}
 race = races.Race(me)

@@ -63,7 +63,8 @@ def result(avatar, board):
         return (tower_score(floors, seconds), {}) if floors else None
     if combat.table("RankData").get(str(board), {}).get("reverse") and (gameplay := activity(board)):
         seconds = avatar.get("records", {}).get(str(gameplay), {}).get("totalTime")
-        return (-seconds, {"costTime": seconds, "gameplayID": gameplay}) if seconds else None
+        role = avatar.get("recordRoles", {}).get(str(gameplay), avatar.get("role"))
+        return (-seconds, {"costTime": seconds, "gameplayID": gameplay, "roleID": role}) if seconds else None
     return None
 
 

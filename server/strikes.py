@@ -815,8 +815,10 @@ class Strikes:
         counts = {kind: float(n) for kind, n in self.counts.items()}
         sums = {kind: sum(n for part, n in counts.items() if part // 1000 == kind) for kind in (1, 2, 3)}  # damage, healing, damage taken
         best.update({str(kind): max(n, best.get(str(kind), 0.0)) for kind, n in sums.items()})
-        if won:
-            best["totalTime"] = min(seconds, best.get("totalTime", math.inf))
+        if won and seconds < best.get("totalTime", math.inf):
+            best["totalTime"] = seconds
+            # Keep the character out of recordResultData, which holds only numbers.
+            avatar.setdefault("recordRoles", {})[gameplay] = session.characters.role
         gate.DB.save()
         equips = session.characters.equips[session.characters.role].values()
         player = self.player(isRobot=False, weapons={uid: session.weapons[uid] for uid in equips if uid in session.weapons}, bondData={},
