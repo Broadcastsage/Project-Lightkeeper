@@ -9,6 +9,7 @@ import time
 
 import braziers  # noqa: F401  (its step)
 import combat
+import exploration
 import fights
 import efrideet  # noqa: F401  (puts itself into steps.OWN)
 import gate
@@ -651,6 +652,7 @@ class Quests:
             gate.DB.save()
         if not again:
             session.set_attr(session.avatar_id, ["Task_finishedTaskRecord", quest], {"taskID": quest})
+            exploration.finished(session, quest)
         if quest in self.told:  # deleting what is not there is an error for the client
             session.set_attr(session.avatar_id, ["Task_taskData", quest], None)
         self.call("Task.TaskSuccess", quest)  # its line leaves the screen; the next quest would only replace it
