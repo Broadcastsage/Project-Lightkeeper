@@ -67,6 +67,7 @@ RETURN, UNSEEN = 180.0, 60.0  # seconds until a group that was killed is back, a
 STEPS, REST, HASTE = (2.0, 6.0), (1.5, 5.0), (0.3, 1.0)  # metres, and seconds until the next ones, of a soldier and of a blade
 SOLDIER, SNIPER = (10.0, 25.0), (15.0, 60.0)  # metres from the player, at least and at most
 CLOSE = 2.0  # metres: nobody walks closer to the player
+CALL = 25.0  # metres: so far away the others of a fight hear who has seen the player (ours)
 LEASH = 40.0  # metres: so far an enemy goes from its post
 LOST = 1.5  # seconds without seeing the player until it goes to where he was
 LAG = 0.5  # seconds: so old can be what the client says about what an enemy sees
@@ -143,6 +144,7 @@ class Group:
     def __init__(self, prefabs, point, yaw):
         self.prefabs, self.points, self.yaw, self.patrol = prefabs, [point], yaw, False
         self.members, self.alert, self.changed = [], False, 0.0  # changed: when it last saw what alert says
+        self.pack, self.called = (), 0.0  # the other groups of its fight; when one of those near it has seen the player last
         self.once = False  # it does not come back (the enemies of a mission)
         self.name, self.props = None, {}  # in the level script of a strike; more properties of its enemies
         self.spot = None  # where the player was when one of them saw him last
@@ -268,6 +270,20 @@ class Enemies:
         group.members[0].arrival = arrival
         self.groups.append(group)
         return group.members[0].eid
+
+    def together(self, eids, spots=()):
+        """The enemies of a fight of a mission: who sees the player calls the others near him, and they know the ground between them and
+        between these spots. Without that, whoever does not see the player himself stands still, because there he has not walked yet."""
+        pack = [group for group in self.groups if any(e.eid in eids for e in group.members)]
+        for group in pack:
+            group.pack = pack
+        for a, b in ground.lanes([*(group.points[0] for group in pack), *spots]):
+            self.ground.learn(a, b, 1)
+
+    def call(self, group, player, now):
+        for other in group.pack:
+            if other is not group and math.dist(other.points[0], group.points[0]) < CALL:
+                other.spot, other.called = player, now
 
     def come(self, name, prefabs, point, yaw, arrival, props):
         """A group of a strike. It comes only once. arrival: how it gets to its point (BornInfo), and in how many seconds."""
@@ -490,10 +506,13 @@ class Enemies:
             hidden = hidden and not seen and away > UNSEEN / 2
             if seen:
                 group.spot = player
-            if bool(seen) == group.alert:
+            if seen and group.alert:
+                self.call(group, player, now)
+            awake = bool(seen) or now - group.called < FORGET and not self.session.combat.dead
+            if awake == group.alert:
                 group.changed = now
-            elif now - group.changed > min(seen, default=FORGET):
-                self.notice(group, bool(seen))
+            elif now - group.changed > min(seen, default=REST[0] if awake else FORGET):
+                self.notice(group, awake)
                 changed = True
             for e in alive:
                 if e.arrival and now > e.arrives - LANDS:  # the client takes this place as soon as it has arrived

@@ -1412,6 +1412,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.entity_call("OnLogin", "local", "local", 1)
         if osiris.on():
             hotfix.send(self, hotfix.rows(osiris.for_client(game_table)), self.entity_id)  # before there is a player: he can be Osiris
+        hotfix.send(self, hotfix.fishing_last() + hotfix.mouse_in_films(), self.entity_id)  # and these before he has a FishComponent
         DB.offer_character()
         self.entity_call("GameDBAvatarsRet", self.free_characters(), "local")
 

@@ -233,13 +233,16 @@ void input_key(int keycode, bool down, int repeat) {
 }
 
 // Windows virtual key -> Android AKEYCODE_*
+extern bool g_window_mouse;  // window.c
 int input_keycode_from_vk(unsigned vk) {
     if (vk >= 'A' && vk <= 'Z') return 29 + (int)(vk - 'A');
     if (vk >= '0' && vk <= '9') return 7 + (int)(vk - '0');
     if (vk >= VK_F1 && vk <= VK_F12) return 131 + (int)(vk - VK_F1);
     if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) return 144 + (int)(vk - VK_NUMPAD0);
     switch (vk) {
-    case VK_ESCAPE: return 4;  // AKEYCODE_BACK: what the phone's back gesture sends
+    // With the game's PC controls its key "ESC", which goes back and opens the settings (AKEYCODE_ESCAPE); with the touch controls the
+    // phone's back gesture (AKEYCODE_BACK), which the engine takes for a side button of a mouse.
+    case VK_ESCAPE: return g_window_mouse ? 111 : 4;
     case VK_RETURN: return 66;
     case VK_SPACE: return 62;
     case VK_BACK: return 67;  // AKEYCODE_DEL

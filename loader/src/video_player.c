@@ -87,6 +87,13 @@ static bool wait_until(const struct video_job *job, int64_t when) {
 
 struct playback { const struct video_job *job; int64_t start, length; };  // ms
 
+// Not waveOutSetVolume: that is the volume of the whole program in the mixer of Windows, which keeps it for the next start as well. The
+// game plays the video of a draw at volume 0, and that left it without any sound.
+static void copy_sound(int16_t *to, const int16_t *from, size_t samples, float volume) {
+    volume = volume > 0 ? volume < 1 ? volume : 1 : 0;
+    for (size_t i = 0; i < samples; i++) to[i] = (int16_t)(from[i] * volume);
+}
+
 static DWORD WINAPI audio_thread(void *arg) {
     struct playback *p = arg;
     const struct video_job *job = p->job;
@@ -104,7 +111,6 @@ static DWORD WINAPI audio_thread(void *arg) {
         LOGI("video: sound %u Hz, %u channel(s)", rate, channels);
         if (waveOutOpen(&wo, WAVE_MAPPER, &wf, (DWORD_PTR)done, 0, CALLBACK_EVENT)) { wo = NULL; LOGW("video: no sound output"); }
     } else LOGI("video: no sound track");
-    float volume = -1;
     for (long loop = 0, i = 0; wo && loop < job->loops; loop++) {
         int64_t begin = p->start + loop * p->length;
         if (loop) { rewind_reader(r); if (!wait_until(job, begin - LEAD_MS)) break; }
@@ -112,11 +118,6 @@ static DWORD WINAPI audio_thread(void *arg) {
         bool playing = loop > 0;
         while (!job->stopped(job)) {
             if (!playing && now_ms() >= begin) { waveOutRestart(wo); playing = true; }
-            if (volume != job->volume()) {
-                volume = job->volume();
-                DWORD v = (DWORD)(65535 * (volume < 0 ? 0 : volume > 1 ? 1 : volume));
-                waveOutSetVolume(wo, v << 16 | v);
-            }
             WAVEHDR *h = &hdr[i % AUDIO_BUFFERS];
             if (h->lpData && !(h->dwFlags & WHDR_DONE)) { WaitForSingleObject(done, 10); continue; }
             DWORD flags = 0; IMFSample *s = NULL; IMFMediaBuffer *b = NULL;
@@ -130,7 +131,7 @@ static DWORD WINAPI audio_thread(void *arg) {
                 if (SUCCEEDED(IMFMediaBuffer_Lock(b, &d, NULL, &n))) {
                     if (h->lpData) { waveOutUnprepareHeader(wo, h, sizeof *h); free(h->lpData); }
                     *h = (WAVEHDR){ .lpData = malloc(n), .dwBufferLength = n };
-                    if (g_silent) memset(h->lpData, 0, n); else memcpy(h->lpData, d, n);
+                    copy_sound((int16_t *)h->lpData, (const int16_t *)d, n / 2, g_silent ? 0 : job->volume());
                     IMFMediaBuffer_Unlock(b);
                     waveOutPrepareHeader(wo, h, sizeof *h);
                     if (waveOutWrite(wo, h, sizeof *h)) h->dwFlags |= WHDR_DONE;

@@ -10,6 +10,7 @@ Tables (runtime/tables, tools/tables.py; the last one with tools/livetable.py):
 - SkillLiteParamData: the numbers of the skills;
 - SkillLiteTransformData: the Supers that last a while: how long, and the attack that the fire button has in them."""
 import functools
+import math
 import time
 
 import cn_tarik
@@ -72,6 +73,11 @@ def number(name, level=1):
         return data.get(f"PVEVal_{level}", data.get("PVEVal", 0.0))
     return name or 0.0
 
+# Jaren's first ability: he aims for a moment (303_a1_03) at up to six enemies (_02) and shoots six bullets of Light at them (_04, _05: what one
+# costs), at most 40 metres away (_10). The client waits for the server to say whom he has marked and shoots nobody by itself. How they are
+# shared out, the angle and the time between two bullets are ours
+VOWS, VOW, AIMS, BETWEEN = 1896, 1475, math.radians(35), 0.08
+
 MOVES = 8  # SkillInfo.funcTagsList: a movement ability. The client has no name for it that we know, but all 13 with it move the character
 
 def info(skill):
@@ -122,6 +128,8 @@ class Abilities:
         self.own, self.known = {}, {}  # the skills of the character, and those that the client has got from us
         self.spells, self.skills = {}, {}  # the number of an effect -> its spell, and the skill it comes from
         self.swung, self.blow = 0.0, 1.0  # the last heavy blow with a sword, and how much of a light one it was
+        self.vows = []  # when the next bullets of Jaren hit
+        self.marked = None  # whom, once he has aimed
         self.fires = {}  # enemy -> until when he burns, when it hurts next, and how much
         self.blows = {}  # enemy -> how many in a row he has got, and when the last one
         self.form, self.until, self.leaving = None, 0.0, False  # the Super he is in, and when it ends
@@ -297,6 +305,10 @@ class Abilities:
         self.skills[effect] = skill
         self.skills.pop(effect - 1000, None)
         self.spend(skill)
+        if skill == VOWS:
+            first = time.monotonic() + number("@303_a1_03") + 0.2  # and until the gun is up
+            self.vows = [first + i * BETWEEN for i in range(int(number("@303_a1_04")))]
+            self.marked = None
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:
             self.swing()
         self.session.feats.mend(self.number(HEALS.get(skill)))
@@ -305,6 +317,30 @@ class Abilities:
             self.session.emanare.cast()
         if form(skill) and not self.form:
             self.enter(form(skill))
+
+    def mark(self):
+        """Whom Jaren aims at: the enemies that he can see, those nearest to where he looks first."""
+        session, found = self.session, []
+        for group in session.enemies.groups:
+            for enemy in group.members:
+                away = math.dist(enemy.pos, session.position)
+                turn = math.atan2(enemy.pos[0] - session.position[0], enemy.pos[2] - session.position[2]) - session.yaw
+                turn = abs(math.remainder(turn, 2 * math.pi))
+                if session.monsters.get(enemy.eid, 0) > 0 and enemy.in_sight and away < number("@303_a1_10") and (turn < AIMS or away < 3):
+                    found.append((turn, enemy.eid))
+        return [enemy for _, enemy in sorted(found)[:int(number("@303_a1_02"))]]
+
+    def vow(self):
+        """One of the six bullets."""
+        if self.marked is None:
+            self.marked = self.mark()
+        self.marked = [enemy for enemy in self.marked if self.session.monsters.get(enemy, 0) > 0]
+        if self.marked:
+            self.marked.append(enemy := self.marked.pop(0))  # each in turn
+            x, y, z = self.session.places[enemy]
+            cost = self.number("@303_a1_05") * self.session.combat.skilled(self.place(VOWS)) * self.session.traits.skill(enemy, VOWS, VOW)
+            self.session.damage(enemy, {prologue.KEY_HIT_POS: [x, y + 1.2, z]}, cost, how=VOWS)
+            self.session.traits.landed(enemy, VOWS, cost)
 
     def spend(self, skill):
         """What comes with the use of a skill: its energy, and all that waits for one."""
@@ -360,6 +396,9 @@ class Abilities:
     def tick(self, now):
         """Ten times a second."""
         self.osiris.tick(now)
+        if self.vows and now >= self.vows[0]:
+            self.vows.pop(0)
+            self.vow()
         self.corruption.tick(now)
         for enemy, (until, again, cost, skill) in list(self.fires.items()):
             if self.session.monsters.get(enemy, 0) <= 0:  # the client puts out the fires of the dead
