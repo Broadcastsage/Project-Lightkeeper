@@ -109,6 +109,10 @@ def stand(kinds, spot, yaw):
 
 
 # ---- what the client knows of a mission ----
+# The level script does not say which model they have. The two models have the same names (BaseModel: "m11浮力平台A" and "B")
+SINKING, SINKS, ROCKS = "FloatingPlatformEntity", re.compile(r"^M11浮力平台_\d+_([AB])$"), {"A": "s5176", "B": "s5177"}
+
+
 def place(thing):
     return thing.get("Property", {}).get("position") or thing["Edit"].get("localPosition")
 
@@ -129,8 +133,13 @@ def names(dungeon):
 @functools.lru_cache(None)
 def script(dungeon):
     """All that stands in a mission, from its level scripts: {key: entity}. script: which one it is from."""
+    return read(names(dungeon))
+
+
+def read(scripts):
+    """The same for these level scripts."""
     found = {}
-    for name in names(dungeon):
+    for name in scripts:
         try:
             with open(os.path.join(LEVELS, name + ".json"), encoding="utf-8") as f:
                 found.update({key: {**thing, "script": name} for key, thing in json.load(f)["Entities"].items()})
@@ -224,12 +233,12 @@ def ids(things, key):
 
 
 @functools.lru_cache(None)
-def ways(dungeon):
+def ways(scripts):
     """What carries the player over a gap: launch pads and gates. {key: (its place, where it leads, the direction there)}"""
     found = {}
-    for key, thing in script(dungeon).items():
+    for key, thing in read(scripts).items():
         to = thing["Property"].get("endPos") if thing["Type"] in THROWS else thing["Edit"].get("endTargetPos") if thing["Type"] == GATE else None
-        if to and any(to):
+        if to and any(to) and all(math.dist(place(thing), at) > 1 for at, _, _ in found.values()):  # a place and a mission there can both have it
             found[key] = tuple(place(thing)), tuple(to), math.radians(thing["Edit"].get("direction") or 0.0)
     return found
 
@@ -272,6 +281,19 @@ def platforms(dungeon):
                 break
     own = importlib.import_module(ENDS[dungeon]) if dungeon in ENDS else None
     return own.platforms(found, things) if hasattr(own, "platforms") else found
+
+
+@functools.lru_cache(None)
+def sinking(scripts):
+    """The rocks in the Red Sea that sink under the player: {key: entity}, with their models. The mission there and the place itself both have
+    them, so each spot counts once."""
+    found, spots = {}, set()
+    for key, thing in read(scripts).items():
+        name = SINKS.search(thing["Edit"].get("editName") or "")
+        if thing["Type"] == SINKING and name and place(thing) and tuple(place(thing)) not in spots:
+            spots.add(tuple(place(thing)))
+            found[key] = {**thing, "Property": {**thing["Property"], "charid": ROCKS[name[1]]}}
+    return found
 
 
 @functools.lru_cache(None)
@@ -622,13 +644,13 @@ def plan(dungeon):
     if not things or not where:
         return []
     placed = {key: tuple(place(thing)) for key, thing in things.items() if place(thing) and any(place(thing))}
-    names = {key: things[key]["Edit"].get("editName") or key for key in placed}
-    about = {key: (names[key], names.get(things[key]["Edit"].get("parent")) or things.get(things[key]["Edit"].get("parent"), {}).get(
+    labels = {key: things[key]["Edit"].get("editName") or key for key in placed}
+    about = {key: (labels[key], labels.get(things[key]["Edit"].get("parent")) or things.get(things[key]["Edit"].get("parent"), {}).get(
         "Edit", {}).get("editName") or "", spot) for key, spot in placed.items()}
-    returns = {key: about[key] for key in placed if RETURN.search(names[key]) and not STORED.search(names[key])}
+    returns = {key: about[key] for key in placed if RETURN.search(labels[key]) and not STORED.search(labels[key])}
     returns = {key: spot for key, spot in returns.items() if things[key]["Type"] in POINTS} or returns
     known = combat.table("BasePrefab/MonsterPrefab")
-    fighters = {key: about[key] for key in placed if not ACTORS.search(names[key] + about[key][1]) and (
+    fighters = {key: about[key] for key in placed if not ACTORS.search(labels[key] + about[key][1]) and (
         things[key]["Type"] == "BatchSpawn" or things[key]["Type"] == "Monster" and things[key].get("PrefabID") in known
         and not EXTRAS.search(things[key]["PrefabID"]))}
     team = dungeon not in dungeons(KINDS)
@@ -638,20 +660,20 @@ def plan(dungeon):
         fighters = {key: one for key, one in fighters.items() if one[1] or key in bosses or min(math.dist(one[2], home) for home in homes) < LONE}
     if not fighters:
         return []
-    rides = not space.get("enableCallVehicle") and any(things[key]["Type"] == WAY and RIDDEN.search(names[key]) for key in placed)
-    ground = Ground(placed.values(), rides, [(start, end) for start, end, _ in ways(dungeon).values()] + [
+    rides = not space.get("enableCallVehicle") and any(things[key]["Type"] == WAY and RIDDEN.search(labels[key]) for key in placed)
+    ground = Ground(placed.values(), rides, [(start, end) for start, end, _ in ways(tuple(names(dungeon))).values()] + [
         pair for key, (how, stops) in platforms(dungeon).items() if how == RIDE
         for pair in itertools.pairwise(map(shifted, stops, middles(things[key], stops)))])
-    start, yaw = origin(things, placed, names, data.get("bornPos", {}).get("2", where[0]))
+    start, yaw = origin(things, placed, labels, data.get("bornPos", {}).get("2", where[0]))
     back = route(start, returns, team)
     course = order(fighters, [start, *(placed[key] for key in back)], bosses if team else None)
-    if any(stage(names[key]) is not None for key in fighters):  # the return points belong to the parts as well
+    if any(stage(labels[key]) is not None for key in fighters):  # the return points belong to the parts as well
         beside = {key: min(course, key=lambda group: math.dist(placed[group[-1]], placed[key]))[0] for key in back}
         back.sort(key=beside.get)
         course = [(part, wave_, far, max(sum(beside[key] < part for key in back), min(sum(beside[key] <= part for key in back), behind)), group)
                   for part, wave_, far, behind, group in course]
     who = cast(dungeon, things, [key for *_, key in course if things[key]["Type"] == "BatchSpawn"],
-               [key for *_, key in course if things[key]["Type"] == "Monster"], names)
+               [key for *_, key in course if things[key]["Type"] == "Monster"], labels)
     fights = []
     for part, number_, _, behind, key in course:
         if key not in who:
@@ -666,14 +688,14 @@ def plan(dungeon):
 
     def crowd(fight):
         """The enemies of a fight, each around his point. Who comes from above stands below."""
-        return [enemy for key in fight["keys"] for enemy in stand(who[key], ground.floor(placed[key]) if AIR.search(names[key]) else placed[key],
+        return [enemy for key in fight["keys"] for enemy in stand(who[key], ground.floor(placed[key]) if AIR.search(labels[key]) else placed[key],
                                                                  turn(things, things[key]))]
 
     fights, helpers = last_boss(fights, who, placed)
     if bosses and not helpers:
         fights = ending(fights, who, placed, [placed[key] for key in placed if things[key]["Type"] == CHEST])
     # where there is ground for certain; some enemies are in the air
-    firm = [start, *(placed[key] for key in placed if key in returns or MARK.search(names[key])), *(
+    firm = [start, *(placed[key] for key in placed if key in returns or MARK.search(labels[key])), *(
         tuple(thing["Property"]["endPos"]) for thing in things.values() if thing["Type"] == PAD and thing["Property"].get("endPos"))]
     story = [{"go": GO, "at": start, "range": 30, "back": (start, yaw)}]
     at, passed, since = start, 0, 0.0
@@ -705,7 +727,7 @@ def plan(dungeon):
             if rides:
                 goal["ride"] = True
     first, between, last = films(dungeon)
-    marks = [placed[key] for key in placed if things[key]["Type"] == "SpaceRadar" and "IEC" in names[key]]
+    marks = [placed[key] for key in placed if things[key]["Type"] == "SpaceRadar" and "IEC" in labels[key]]
     story = [{"movie": film} for film in first] + show(story, between, marks) + [{"movie": film} for film in last]
     return importlib.import_module(ENDS[dungeon]).story(story, things) if dungeon in ENDS else story
 
