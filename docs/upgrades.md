@@ -81,7 +81,7 @@ and **the formulas are ours**:
 Nothing changes at team level 1, where both are 0. At level 60 abilities do 3.17 times as much, and 0.76 of a hit gets through. It fits the enemies: at level 60
 they have 8.5 times the health of level 1, a weapon of that gear level does 3.9 times the damage, and an ability with the level that is allowed then 7.8 times.
 
-**What talents, traits, Weapon Mastery and Ascend do in a fight** (`server/talents.py`, `server/traits.py`). `SkillLiteParamData` has their numbers. The name
+**What talents, traits, Weapon Mastery and Ascend do in a fight** (`server/talents.py`, `server/traits.py`, `server/kits.py`). `SkillLiteParamData` has their numbers. The name
 of a number does not always say whose it is: `102_t6_01` belongs to the *third* talent of Ikora, `204_t4_03` to the fifth of Jolder. `TEXT_TOKEN` in
 `SkillInfo` says which numbers the text of a skill has, and that is what counts. What the texts say in English is from the Destinypedia, whose pages of the
 characters quote them (`destinypedia.com/Wolf/Rising` and so on). Both agree with each other for all that is here. Some numbers are left over from older
@@ -112,7 +112,7 @@ versions and in no text (`204_t4_11`, a shorter recharge time for Jolder).
 and `Skill2212.CanUse` refuses the ability without that slot: she could never use it. A hit with a weapon gives 1.5, ten times a second at most, and each enemy
 that gets Misfortune 7. From 15, 40 and 100 on, an Illusion has level 1, 2 and 3, and takes that much; 10, 15 or 20 come back when it is gone. Trait 2 makes
 it faster during the Super, talent 6 gives some every second. Ours: that it begins full, that an Illusion leaves what is above its level, and that a fight is
-over 2.5 seconds after the last hit. Not there: what Accidents (Weapon Mastery) give.
+over 2.5 seconds after the last hit.
 
 **Weapon Mastery** works for the six whose text is "so much of the shot besides", and only waits for something that the server knows: Gwynn (4 seconds after
 an ability, longer with step 4), Ning Fei (6 shots after an ability), Wolf (enemies that burn), Helhest (6 seconds after Salvo), Umeko (Shadow's Curse) and
@@ -125,7 +125,7 @@ Siorra (Corrupt).
 | for 6 seconds | Gwynn after a Void Spirit (a kill, or the Super), Tan-2 after Twilight Shift, Ikora the Hidden after an Overshield (with trait 2: after an ability) |
 | while it is there | Estela's illusion, a barrier of Kabr (211), a drone of Helhest, the clone of Ning Fei |
 | the enemy | burns (Wolf), has Corrupt (Siorra) |
-| others | Jaren for 8 seconds after Emergency Evasion, Tariq for 15 after Cyclone Ablaze has hit, Jolder from a hit that she takes until her health comes back, Maru and Efrideet after an ability has hit until they are hurt |
+| others | Jaren for 8 seconds after Emergency Evasion, Tariq for 15 after Cyclone Ablaze has hit, Jolder, Maru and Efrideet as long as they have Rage, Resonance and Competitive Advantage, Cassian near a Sacred Flame |
 
 | Overshields | |
 |---|---|
@@ -133,14 +133,14 @@ Siorra (Corrupt).
 | Rossi-11 | each thread that hits; Passive Energy, 1 for each hit with an ability, becomes one every 2 seconds (talent 3: twice as much; trait 3: below half of the health it heals, too) |
 | Jolder | the whole of it with the Super |
 | Siorra, trait 2 | the first hit ends her invisibility and gives one for 3 seconds |
-| Gwynn, trait 3 | half of what Void Dance heals too much. That it heals is new as well; the Void Spirits, which should heal, too, do not yet |
+| Gwynn, trait 3 | half of what Void Dance heals too much. The same for the Void Spirits |
 
 Ours for these: that Jolder stays in her barrier for its 20 seconds, and that all Passive Energy goes at once.
 
 Ours: that shares for everything are added up, and those for one ability and the part of Weapon Mastery multiply; that this part is not a hit of its own; that
-what somebody has put up stands for its whole time and he is near it; 10 seconds for Resonance and Competitive Advantage, which the server does not know; and
+what somebody has put up stands for its whole time and he is near it; and
 how much energy an ability has by now when it gets some back (what the client has counted since its last use). A new recharge time comes with the next
-weapon that he takes into his hands. Tested with simulated fights (`tools/test_feats.py`, `tools/test_traits.py`), not in the game yet.
+weapon that he takes into his hands. Tested with simulated fights (`tools/test_feats.py`, `tools/test_traits.py`).
 
 **Tariq** has his Solar energy, the marks of his scimitars and his Weapon Mastery (`server/cn_tarik.py`, `server/cn_tarik_mastery.py`), made by
 [criersjs7030-ux](https://github.com/criersjs7030-ux/Lightkeeper-CN-Character-Lab/tree/09e4ea8/mechanics/tarik), who measured the energy on the practice range of the
@@ -148,9 +148,55 @@ live CN game: 1.5 for each enemy that a sidearm bullet, an ability or an explosi
 are ready again, and the next one begins 10 seconds with more damage and faster reloading. The 6 metres of the mastery's explosion are a guess. His Super, melee and
 barrier give no energy. Tested with simulated fights (`tools/test_tariq.py`) and the tables of the global client, not in our game yet.
 
-**Not there yet:** Cassian, and Ascend for him (the server does not know his Sacred Flames); a second use of an ability ("max charges"), which nobody has seen
-yet in what the server sends; the Overshields of Wolf and Maru, those that others get, and what Jolder's barrier catches; what depends on Rage, Resonance, Flare, Night Energy or Neutron Rebirth; Jaren's third
-talent, whose number is in no table that we know; the other steps of Weapon Mastery; the halo; and what the client shows of all this.
+**The client has a skill for every passive, trait, talent and step of Weapon Mastery** (`server/inborn.py`), and its other skills ask for them
+(`LogicArgFunc.HasSkill`): with them Attal's missile ricochets more often, Rossi-11 launches more threads and Maru's cannon ejects five shells. It takes a record in
+`SkillLite_skillData` without a button, and for a passive skill a `cid` that is not 0, which starts it (`_OnSkillDataValueChanged`). It is set once the player is there,
+and again when he was made again.
+
+**Energies, charges and second uses** (`server/kits.py`):
+
+- An energy is in the slot of its passive skill (FireType 90; Tan-2 has two Flares in slots of their own), with a rate of 0: the server says how much there is, and the
+  client draws the bar over the health. The kinds and how much is full: `kits.ENERGIES`.
+- An ability that can be saved up ("max charges") has `maxEnergy` = charges x `useEnergy`, and the same rate as before. The client shows their number at the button.
+- Some abilities have a second use, a skill of its own with FireType 52 or 56 and no button. The server puts it on the button of the first one
+  (`SkillLite_skillData[skill].button`, the first one to 0 before) and calls `Slot.UpdateSlot`: Siorra's strike out of the Shroud (951), Wolf's enhanced strike and
+  flames (1052, 1053), Cassian's second Solar Wall (1161).
+
+**What each character has besides** is in `server/kits_warlocks.py`, `kits_titans.py` and `kits_hunters.py`, one class each, with the numbers of `SkillLiteParamData`:
+
+| | |
+|---|---|
+| Ikora | Neutron Rebirth, singularity of Nova Bomb, mini satellites, energy for kills |
+| Gwynn | Void Spirits: dropped, picked up, sent out with Void Dance; omens; Rending Wound |
+| Tan-2 | both Flares, Phosphorus, enhanced Sunset and Sunrise, Scorch, Well of Blessing |
+| Attal | Mint's Joy, Tranquility and Mini Missiles, Serenity |
+| Estela | attacks, Intrusion and Sacrifice of the Illusions, the beam of the Super, Accidents, Misfortune that spreads |
+| Rossi-11 | Weave and Ionic Cascade, the Photoelectric Gate that goes off, explosion of the cage |
+| Ikora the Hidden | Annihilating Light, Volatile Energy and Prisms, empowered Traversal, Light Shattered |
+| Kabr | hits through the barrier go on to others, Blind and Recovery |
+| Jolder | Rage, Retribution, Starlight, Indomitable, what the bubble catches |
+| Xuan Wei | Aftermath, Mighty Instinct, the tether |
+| Maru | Resonance, split shells, Engulf |
+| Finnala | Scorched, Firesprites and Ember, the barrier |
+| Cassian | Sacred Flames, Judgment, Solar Wall, Silver Bullets and Flame Bursts |
+| Kabr (211) | shots through barriers, Drifting Energy, Light Engraved, chains of the Super |
+| Siorra | Night Energy, stronger hits on who is Corrupt, invisible again after a kill |
+| Jaren | Stag Totem, Welling Light, Protection, Wanted |
+| Ning Fei | Clones, Arc Disarray, Overloaded Arc and Tremor |
+| Wolf | Lupine Nature, Overshield, recorded damage of Combustion |
+| Helhest | drones and their levels, the Super drone, volleys of Salvo, Data Fragments |
+| Umeko | stacks of Shadow's Curse, Shadow Energy, Spite, Redeeming Light |
+| Efrideet | Competitive Advantage, points of Competition, charges of the javelins, the storm |
+
+What the client does itself, it reports as hits of its own; what is only in the kits comes from the server as damage. What a text does not say (how much Rage a hit gives,
+how near "through the barrier" is, below which health somebody can be finished off) is ours and marked `OURS` in the code. Blind, Knockout and Suppression stop an
+enemy (`Kit.hold`), but no boss. Tested with simulated fights (`tools/test_kits.py`: every ability with every talent, and numbers of each character), and each of the 21
+characters has used all abilities on the practice range of the game without an error of the client.
+
+**Not there yet:** the server makes no entity for what somebody puts up (spirits, clones, drones, flames): it only does what they do, and what of them can be seen is up to the client;
+effects on allies; faster movement and reloading; Super energy that depends on how one hits (Xuan Wei 4, Ning Fei 5); that Tan-2 can switch the
+Well of Blessing (trait 2); how much the cage of Rossi-11 and the barrier of Kabr stand (109 talent 5, 202 talent 3); and Jaren's third
+talent and some numbers of Cassian are only in words, so they are written in the code.
 
 ## Artifacts
 

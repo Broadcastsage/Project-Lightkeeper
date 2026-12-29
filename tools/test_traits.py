@@ -35,8 +35,10 @@ def hero(role, talent=(), trait=(), mastery=0, prime=0, prefab=COMMON):
     s.landed, s.reads = True, 0
     s.combat.depth, s.arrived = -math.inf, True
     s.abilities.first(role, GUN)
-    enemy = types.SimpleNamespace(eid=M, prefab_id=prefab, pos=(10.0, 0.0, 0.0), walker=None, immune=False, bursts=False, parts=[], session=s)
+    enemy = types.SimpleNamespace(eid=M, prefab_id=prefab, pos=(10.0, 0.0, 0.0), walker=None, immune=False, bursts=False, parts=[], session=s, led=False, dazed=0.0,
+                                  way=[])
     s.enemies.find = lambda eid: enemy if eid == M else None
+    s.enemies.groups = [types.SimpleNamespace(members=[enemy])]
     s.monsters[M] = s.full[M] = 1e9
     s.places[M] = [10.0, 0.0, 0.0]
     s.weapons = {"W": {"weaponID": GUN, "level": 60, "enhanceLevel": 0}}
@@ -49,17 +51,33 @@ def cast(s, skill):
     s.abilities.cast(skill, 1)
 
 
+class alone:
+    """What kits.py adds to a hit stays away: here is only what is in traits.py. tools/test_kits.py is about the other."""
+    def __init__(self, s):
+        self.kit = s.traits.kit
+
+    def __enter__(self):
+        for name, value_ in (("deal", None), ("always", 0.0), ("shot", 0.0), ("ability", 1.0)):
+            setattr(self.kit, name, lambda *_, value_=value_: value_)
+
+    def __exit__(self, *_):
+        for name in ("deal", "always", "shot", "ability"):
+            delattr(self.kit, name)
+
+
 def hit(s, skill, spell=None):
     """An ability hits, as the client reports it. Returns what it costs."""
     before = s.monsters[M]
     s.abilities.skills[5], s.abilities.spells[5] = skill, spell or -1
-    s.abilities.hit(5, M, {combat.KEY_HIT_POS: [10.0, 1.0, 0.0]})
+    with alone(s):
+        s.abilities.hit(5, M, {combat.KEY_HIT_POS: [10.0, 1.0, 0.0]})
     return before - s.monsters[M]
 
 
 def shoot(s):
     before = s.monsters[M]
-    s.shoot(M, {combat.KEY_HIT_POS: [10.0, 1.0, 0.0]}, False)
+    with alone(s):
+        s.shoot(M, {combat.KEY_HIT_POS: [10.0, 1.0, 0.0]}, False)
     return before - s.monsters[M]
 
 
@@ -149,14 +167,14 @@ s, energy = estela(0.0)
 passes(s, 5.0)
 check("without the talent nothing comes back", energy.amount, 0)
 s = hero("h308")
-check("nobody else has it", 90 in s.abilities.known["Slot_slotData"], 0)
+check("nobody else has it", s.abilities.known["Slot_slotData"][90]["skillID"], 308001)
 
 
 # ---- Ascend: what sets it off, each level, and that it ends ----
 SETS = {"h103": (lambda s: s.traits.killed(M, None), 6), "h104": (lambda s: cast(s, 1815), 6), "h108": (lambda s: cast(s, 2212), 25),
-        "h204": (lambda s: s.traits.hurt(), combat.HEALTH_AFTER), "h206": (lambda s: hit(s, 1632), 10), "h211": (lambda s: cast(s, 1387), 32),
+        "h204": (lambda s: s.traits.hurt(M), combat.HEALTH_AFTER), "h206": (lambda s: hit(s, 1632, 947), 0), "h211": (lambda s: cast(s, 1387), 32),
         "h301": (lambda s: hit(s, 979), 8), "h303": (lambda s: cast(s, 1895), 8), "h305": (lambda s: cast(s, 1627), 8),
-        "h309": (lambda s: cast(s, 1055), 80), "h311": (lambda s: hit(s, 452), 15), "h312": (lambda s: hit(s, 855), 10)}
+        "h309": (lambda s: cast(s, 1055), 80), "h311": (lambda s: hit(s, 452), 15), "h312": (lambda s: hit(s, 855, 478), 0)}
 for role, (do, seconds) in SETS.items():
     for level in (1, 3, 5):
         s, share = hero(role, prime=level), value(f"{role[1:]}_prime_1", level)
@@ -164,8 +182,13 @@ for role, (do, seconds) in SETS.items():
         do(s)
         more(f"{role} Ascend {level}", s, 1 + share)
         less = value(f"{role[1:]}_prime_2", level) if role in traits.RESISTANCE else 0
-        check(f"{role} Ascend {level}: hits hurt less", s.traits.guard, 1 - less)
+        check(f"{role} Ascend {level}: hits hurt less", s.traits.guard, 1 - less - s.traits.kit.guard)
         clock[0] += seconds + 0.1
+        if role in traits.CHARGED:  # as long as there is energy
+            s.traits.hurt(M, 1.0) if role != "h204" else None
+            for _ in range(3):
+                s.traits.tick(clock[0])
+                clock[0] += 1.0
         more(f"{role} Ascend {level}: over", s, 1)
     s = hero(role)
     do(s)
@@ -174,7 +197,7 @@ check("Ascend 1 and 5 of Wolf", value("308_prime_1", 5) / value("308_prime_1", 1
 for role in ("h206", "h312"):
     s = hero(role, prime=1)
     SETS[role][0](s)
-    s.traits.hurt()
+    s.traits.hurt(M, 1.0)
     more(f"{role} Ascend: a hit that he takes ends it", s, 1)
 s = hero("h115", prime=1)
 cast(s, 1414)
@@ -322,6 +345,7 @@ check("Ning Fei trait 1", told[-1], 100)
 s = hero("h312", (1,))
 told = energy(s, 855)
 cast(s, 855)
+cast(s, 855)  # there are two of them
 hit(s, 855)
 check("Efrideet talent 1, health", healed(s, lambda: s.traits.killed(M, GUN)), value("312_t1_01"), 1e-5)
 check("Efrideet talent 1, energy", told[-1], 100 * value("312_t1_02"), 1e-5)
@@ -397,13 +421,13 @@ s.traits.tick(clock[0])
 check("109: and Passive Energy", over(), value("109_a2_03") + value("109_b1_02"))
 hit(s, 2620)
 s.traits.tick(clock[0])
-check("109: only every two seconds", s.traits.energy, 1)
+check("109: only every two seconds", s.traits.kit.points, 1)
 clock[0] += value("109_b1_01") + 0.01
 s.traits.tick(clock[0])
-check("109: then again", s.traits.energy, 0)
+check("109: then again", s.traits.kit.points, 0)
 for _ in range(20):
     hit(s, 2620)
-check("109: no more energy than that", s.traits.energy, value("109_b1_04"))
+check("109: no more energy than that", s.traits.kit.points, value("109_b1_04"))
 s = hero("h109", talent=(3,), trait=(3,))
 over = bare(s)
 wounded(s)
@@ -485,6 +509,8 @@ rows = [(role, which, name) for kind in (talents.STRONGER, talents.SOONER) for r
 rows += [(role, which, name) for role, found in traits.SPELLS.items() for which, _, name in found]
 rows += [(role, which, name) for role, (which, _, name) in talents.FASTER.items()]
 for role, which, name in rows:
+    if not isinstance(name, str):  # only in words
+        continue
     named = texts(role, f"talent_{which}")
     if role == "h308" and which == 3:  # its text has no number of its own
         continue

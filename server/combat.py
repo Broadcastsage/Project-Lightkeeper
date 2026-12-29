@@ -614,6 +614,7 @@ class Combat:
         if enemy:
             damage *= self.session.feats.braced(element(skill), math.dist(self.session.position, enemy.pos))
             damage *= self.session.feats.cushion(damage * HEALTH_RATE / max(1.0, self.full["hp"]))
+            damage = self.session.traits.absorb(damage)
         self.session.feats.covered, whole = self.session.overshield.now > 0, damage
         damage = self.session.overshield.catch(damage * SHIELD_RATE) / SHIELD_RATE
         caught = min(self.life["shield"], damage * SHIELD_RATE)
@@ -638,7 +639,7 @@ class Combat:
             self.die(enemy and (enemy, skill), self.session.back or (self.session.enemies.safe, self.session.yaw))
         elif enemy:
             self.session.feats.hurt(math.dist(self.session.position, enemy.pos))
-            self.session.traits.hurt()
+            self.session.traits.hurt(enemy.eid, cost / max(1.0, self.full["shield"] + self.full["hp"]))
 
     def feel(self, enemy, cost):
         """The client shows that he was hit, and from where: the arc around the crosshair, the shake and the sound (EntityBehavior.OnHitServer).

@@ -1181,6 +1181,7 @@ class Prologue:
         if taken + more > 0:
             self.feats.reloaded(slot)
         self.ammo[slot][2:] = loaded + taken + more, reserve - taken - more
+        self.traits.reloaded(slot)
 
     def create_person(self, prefab_id, position, yaw=0.0, free=False, **props):
         """A character. free: it moves or shoots (gate.cs_State__GetStateDataFromClient)."""
@@ -1447,7 +1448,7 @@ class Prologue:
             self.perks.struck(monster, enemy, weak, grenade, away, amount)
             self.abilities.osiris.shot(monster, hit, weak, amount, combat.table("WeaponData").get(weapon, {}).get("gunType") == LINEAR)
             self.traits.struck(monster, combat.weapon(weapon)[1].get("maxExplosiveDamageMonster" if grenade else "maxHitDamageMonster", 0.0)
-                               * share * hit.get(combat.PELLETS, 1))
+                               * share * hit.get(combat.PELLETS, 1), weapon, weak, amount, hit.get(combat.PELLETS, 1))
 
     def strike(self, start, direction, length, width, amount, most=None):
         """A blow the client leaves to the server: it hurts the enemies (the `most` nearest) that are less than
@@ -1510,6 +1511,8 @@ class Prologue:
         hints = [[monster.decode(), {**info, **shown}, whole]] + [[monster.decode(), {**info, **shown, shields.KEY_BURST: True}, burst]] * bool(burst)
         if whole:
             self.entity_call("Behavior.ShowDamageHintList", hints, eid=self.avatar_id)
+        if enemy and hit and how is not None:
+            self.traits.dealt(monster, whole, how)
         while monster in self.fight[:1] and self.to_come and 0 < hp < self.to_come[0][0] * self.full[monster]:
             _, others, *place = self.to_come.pop(0)
             self.reinforce(others)

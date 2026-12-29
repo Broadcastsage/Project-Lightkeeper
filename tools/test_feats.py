@@ -12,6 +12,7 @@ import simfight  # noqa: E402
 from simfight import check, clock, combat, done  # noqa: E402
 import artifacts  # noqa: E402
 import feats  # noqa: E402
+import abilities  # noqa: E402
 import relics  # noqa: E402
 import talents  # noqa: E402
 
@@ -512,7 +513,7 @@ def hero(role, *unlocked):
     return s
 
 
-val = lambda k: P[k]['PVEVal']
+val = lambda k: P[k]['PVEVal'] if isinstance(k, str) else k
 places = (talents.ONE, talents.TWO, talents.SUPER)
 for role, rows in talents.STRONGER.items():
     for t, where, name in rows:
@@ -525,7 +526,8 @@ for role, rows in talents.STRONGER.items():
 
 def rates(s):
     s.abilities.first(s.characters.role, gun)
-    return {v['skillID']: v['rateData']['base']['rate'] / v['maxEnergy'] for v in s.abilities.known['Slot_slotData'].values() if v['maxEnergy']}
+    return {v['skillID']: v['rateData']['base']['rate'] / abilities.info(v['skillID'])['maxEnergy']
+            for v in s.abilities.known['Slot_slotData'].values() if v['maxEnergy']}  # for one use: some can be saved up
 
 
 for role, rows in talents.SOONER.items():

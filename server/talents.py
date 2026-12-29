@@ -7,6 +7,7 @@ those with a new recharge time for one, and Wolf's longer fire. Those that wait 
 
 Ours: that they multiply what the ability does otherwise."""
 import abilities
+import kits
 import relics
 
 ONE, TWO, SUPER = "activeSkill_1", "activeSkill_2", "superAbility"  # Abilities.place
@@ -29,6 +30,7 @@ STRONGER = {
 }
 # character: [(which talent, the ability, how many seconds it takes now)]
 SOONER = {
+    "h104": [(5, TWO, 1.0)],  # Tan-2: only the text has this number
     "h105": [(4, TWO, "105_t4_03")],  # Attal
     "h202": [(4, TWO, "202_t4_11")],  # Kabr
     "h205": [(3, TWO, "205_t3_01")],  # Xuan Wei
@@ -37,13 +39,13 @@ SOONER = {
     "h301": [(3, TWO, "301_t3_01")],  # Siorra
     "h308": [(4, SUPER, "308_t4_02")],  # Wolf
 }
-LONGER = {1143: ("h308", 5, "308_t3_01")}  # the effect that sets an enemy on fire: for how many seconds then
+LONGER = {spell: ("h308", 5, "308_t3_01") for spell in (1143, 1425, 1423)}  # the effect that sets an enemy on fire: for how many seconds then
 # character: (which talent, his skills that come back so much faster, by how much)
 FASTER = {"h104": (3, (1814, 1813), "104_t3_01")}  # Tan-2: Sunset and Sunrise
 
 
 def number(name):
-    return abilities.number("@" + name)
+    return abilities.number("@" + name if isinstance(name, str) else name)
 
 
 class Talents:
@@ -56,9 +58,9 @@ class Talents:
         return self.session.characters.role
 
     def has(self, role, talent):
-        """Whether he has unlocked it: 1 to 6. From what is saved, because the login asks before relics.py has filled in its levels."""
-        levels = self.session.relics.saved(role).get("reliquaryData", {}).get("levelData", {})
-        return levels.get(str([*relics.TALENTS][talent - 1]), 0) > 0
+        """Whether he has unlocked it: 1 to 6, or a trait: -1 to -3. From what is saved, because the login asks before relics.py has filled in its levels."""
+        places = [*relics.TALENTS][talent - 1] if talent > 0 else [*relics.TRAITS][-talent - 1]
+        return self.session.relics.saved(role).get("reliquaryData", {}).get("levelData", {}).get(str(places), 0) > 0
 
     def stronger(self, place):
         """How much more an ability hurts. place: Abilities.place."""
@@ -80,4 +82,8 @@ class Talents:
         for slot in made.get("Slot_slotData", {}).values():
             if slot["skillID"] in skills and self.has(self.role, talent):
                 slot["rateData"]["base"]["rate"] *= 1 + number(name)
+        for slot in made.get("Slot_slotData", {}).values():  # those that can be saved up: more energy, which comes back as fast as before
+            uses = kits.charges(self.role, slot["skillID"], lambda which: self.has(self.role, which))
+            if uses > 1:
+                slot["maxEnergy"] = slot["curEnergy"] = uses * float(abilities.info(slot["skillID"])["maxEnergy"])
         return made
