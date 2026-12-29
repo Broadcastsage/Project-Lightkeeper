@@ -83,20 +83,56 @@ towers.take_off(s, eid, towers.BUFFS["protect"])
 check("and that they are not any more", [value for _, _, value in put[2:]] == [None, None], True)
 check("the mission has such a fight", any("guard" in step for step in unsheathed.STORY), True)
 
-# ---- the first ability of Jaren: six bullets for those that he looks at ----
+# ---- Jaren: whom his abilities mark, and what they cost ----
 s, told, put = session("h303")
-s.yaw, hits = 0.0, []
+me, made, hits = s.avatar_id.decode(), {}, []
+s.create_in_space = lambda kind, props, *args, **more: made.setdefault(kind, props) and os.urandom(8).hex().encode()
+s.yaw, s.position = 0.0, (0.0, 0.0, 0.0)
 front, side, behind = [s.enemies.add(prologue.WRETCH, list(at)) for at in ((0, 0, 20), (3, 0, 20), (0, 0, -20))]
 for group in s.enemies.groups:
     group.members[0].sees = enemies.IN_SIGHT
-s.damage = lambda enemy, hit, amount, **more: hits.append(enemy)
-s.abilities.vows, s.abilities.marked = [clock[0] + i * abilities.BETWEEN for i in range(6)], None
-for _ in range(20):
-    clock[0] += .1
-    s.abilities.tick(clock[0])
-check("all of his bullets hit", len(hits), 6)
-check("each in turn", hits[0] == front and hits.count(front) == hits.count(side) == 3, True)
-check("nobody behind him", behind in hits, False)
+check("an enemy is not protected", made["Monster"]["protectedParts"] == {"all": 0}, True)
+s.damage = lambda enemy, hit, amount, **more: hits.append((enemy, amount, more["how"]))
+
+
+def does(*events):
+    s.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(s.avatar_id, [[me, *event] for event in events])
+
+
+def later(seconds):
+    for _ in range(int(seconds * 10)):
+        clock[0] += .1
+        s.abilities.tick(clock[0])
+
+
+does((prologue.CMD_START, {10: abilities.VOWS, 1: 1}), (prologue.CMD_EFFECT, {1: 2, 3: 1, 11: 1474}))
+later(3)
+check("while he aims nobody is hurt, and neither is anybody without a target", len(hits), 0)
+bullets = 1475, 1622, 1623, 1624, 1625, 1855
+for i, bullet in enumerate(bullets):
+    does((prologue.CMD_EFFECT, {1: 10 + i, 3: 1, 11: bullet}),
+         (prologue.CMD_HIT, {1: 10 + i, 16: [{prologue.KEY_TARGET_ID: (front, side)[i % 2].decode(), prologue.KEY_HIT_POS: [0.0, 1.0, 20.0]}]}))
+later(3)
+check("each of his six bullets hurts once", [enemy for enemy, *_ in hits] == [front, side] * 3, True)
+check("as an ability", {how for *_, how in hits} == {abilities.VOWS}, True)
+check("what a bullet costs", {abilities.HURTS[bullet] for bullet in bullets} == {"@303_a1_05"}, True)
+check("he has marked those before him", s.abilities.marked == [front, side], True)
+
+
+def aims():
+    return [args[0][0] for method, args in told if method.endswith("EventFromRPC")]
+
+
+told.clear()
+s.abilities.enter(abilities.form(385))
+begun = aims()
+check("his Super looks for a target", [(command, data[11]) for _, command, data in begun] == [(prologue.CMD_EFFECT, abilities.DUEL_AIM)], True)
+s.abilities.leave()
+s.abilities.leave()
+check("and stops when it is over", [(command, data) for _, command, data in aims()[1:]] == [(abilities.CMD_END, {1: begun[0][2][1]})], True)
+s.abilities.enter(abilities.form(385))
+check("the next one has a number of its own", aims()[-1][2][1] != begun[0][2][1], True)
+s.abilities.leave()
 
 # ---- what an ability pulls in ----
 s, told, put = session("h205")

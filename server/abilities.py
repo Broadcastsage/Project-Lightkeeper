@@ -24,7 +24,8 @@ import osiris_fight
 import prologue
 import surprises
 
-KEY_ID, KEY_PARENT, KEY_SPELL = 1, 3, 11  # USkillLiteContextKey.LogicContextKeyCode
+KEY_ID, KEY_CASTER, KEY_PARENT, KEY_SPELL, KEY_OWNER = 1, 2, 3, 11, 50  # USkillLiteContextKey.LogicContextKeyCode
+CMD_END = 15  # as prologue.CMD_EFFECT: an effect is over
 SUPER_ENERGY, SUPER_SHOOT = 10, 60  # UConst.FireTypeEnum.TRANSFORM_POWER and SUPER_POWER_SHOOT: what the buttons of the Super
 # and of the shots are while a Super lasts
 LATER = 53, 54, 55  # UConst.SECOND_RELIQUARY_FIRETYPE: a second use that the server offers for a moment. Not yet
@@ -50,7 +51,7 @@ HURTS = {spell: "@" + name for name, spells in {
     "210_a1_04": [675], "210_s1_01": [664],  # Cassian: his hammer
     "211_a2_02": [748, 905], "211_s1_02": [1090],  # Kabr (211): the end of his beam
     "301_b2_01": [596, 835], "301_s1_01": [404],  # Siorra
-    "303_a1_11": [1475, 1622, 1623, 1624, 1625, 1855], "303_a2_09": [1148], "303_s1_08": [189, 1121],  # Jaren: Vows
+    "303_a1_05": [1475, 1622, 1623, 1624, 1625, 1855], "303_a2_09": [1148], "303_s1_08": [189, 1121],  # Jaren: Blazing Shot, the Duel
     "305_a2_04": [940, 1316], "305_s1_04": [426, 427, 1070, 1104],  # Ning Fei: his staff
     "308_a1_04": [1284, 1283], "308_a2_03": [1143, 1425, 1423], "308_s1_04": [1245],  # Wolf: strike, Flames, blow of the Super
     "309_a2_05": [107, 1972], "309_a2_17": [125],  # Helhest
@@ -75,10 +76,13 @@ def number(name, level=1):
         return data.get(f"PVEVal_{level}", data.get("PVEVal", 0.0))
     return name or 0.0
 
-# Jaren's first ability: he aims for a moment (303_a1_03) at up to six enemies (_02) and shoots six bullets of Light at them (_04, _05: what one
-# costs), at most 40 metres away (_10). The client waits for the server to say whom he has marked and shoots nobody by itself. How they are
-# shared out, the angle and the time between two bullets are ours
-VOWS, VOW, AIMS, BETWEEN = 1896, 1475, math.radians(35), 0.08
+# Jaren's first ability, Blazing Shot: while the button is held the client marks up to six enemies (303_a1_02), and when it is let go it shoots
+# six bullets (HURTS) at them, each of which it reports. VOW is the first of them. AIMS: how far from where he looks he still marks (the cone
+# of effect 1474). See docs/jaren.md
+VOWS, VOW, AIMS = 1896, 1475, math.radians(17)
+# His Super, High Noon Duel (TransformData): the effect that looks for his target and marks it. It does not begin by itself
+DUEL, DUEL_AIM = 8, 283
+OURS = 9000000  # the numbers of the effects that we begin: far from those that the client counts
 
 MOVES = 8  # SkillInfo.funcTagsList: a movement ability. The client has no name for it that we know, but all 13 with it move the character
 
@@ -131,8 +135,8 @@ class Abilities:
         self.spells, self.skills = {}, {}  # the number of an effect -> its spell, and the skill it comes from
         self.began = {}  # spell -> when he has done it last
         self.swung, self.blow = 0.0, 1.0  # the last heavy blow with a sword, and how much of a light one it was
-        self.vows = []  # when the next bullets of Jaren hit
-        self.marked = None  # whom, once he has aimed
+        self.marked = []  # whom the last Blazing Shot of Jaren was for
+        self.aiming = OURS  # the last effect that has marked a target for his Super
         self.fires = {}  # enemy -> until when he burns, when it hurts next, and how much
         self.blows = {}  # enemy -> how many in a row he has got, and when the last one
         self.form, self.until, self.leaving = None, 0.0, False  # the Super he is in, and when it ends
@@ -203,6 +207,8 @@ class Abilities:
                 return
             self.spells[number], self.skills[number] = data[KEY_SPELL], self.skills.get(data.get(KEY_PARENT))
             self.began[data[KEY_SPELL]] = time.monotonic()
+            if data[KEY_SPELL] == VOW:
+                self.marked = self.mark()
             for known in self.spells, self.skills:
                 known.pop(number - 1000, None)  # long gone
 
@@ -326,10 +332,6 @@ class Abilities:
         self.skills[effect] = skill
         self.skills.pop(effect - 1000, None)
         self.spend(skill)
-        if skill == VOWS:
-            first = time.monotonic() + number("@303_a1_03") + 0.2  # and until the gun is up
-            self.vows = [first + i * BETWEEN for i in range(int(number("@303_a1_04")))]
-            self.marked = None
         if conf.get("clsName") == "SkillSword" and conf["FireType"] == HEAVY:
             self.swing()
         self.session.feats.mend(self.number(HEALS.get(skill)))
@@ -340,7 +342,7 @@ class Abilities:
             self.enter(form(skill))
 
     def mark(self):
-        """Whom Jaren aims at: the enemies that he can see, those nearest to where he looks first."""
+        """Whom Jaren has marked, as far as we can tell: the client shoots at them, but does not say how many they are."""
         session, found = self.session, []
         for group in session.enemies.groups:
             for enemy in group.members:
@@ -351,17 +353,12 @@ class Abilities:
                     found.append((turn, enemy.eid))
         return [enemy for _, enemy in sorted(found)[:int(number("@303_a1_02"))]]
 
-    def vow(self):
-        """One of the six bullets."""
-        if self.marked is None:
-            self.marked = self.mark()
-        self.marked = [enemy for enemy in self.marked if self.session.monsters.get(enemy, 0) > 0]
-        if self.marked:
-            self.marked.append(enemy := self.marked.pop(0))  # each in turn
-            x, y, z = self.session.places[enemy]
-            cost = self.number("@303_a1_05") * self.session.combat.skilled(self.place(VOWS)) * self.session.traits.skill(enemy, VOWS, VOW)
-            self.session.damage(enemy, {prologue.KEY_HIT_POS: [x, y + 1.2, z]}, cost, how=VOWS)
-            self.session.traits.landed(enemy, VOWS, cost, VOW)
+    def aim(self, on):
+        """The client begins to mark the target of Jaren's Super, or stops."""
+        me = self.session.avatar_id
+        self.aiming += on
+        what = {KEY_ID: self.aiming, KEY_PARENT: 0, KEY_SPELL: DUEL_AIM, KEY_CASTER: me.decode(), KEY_OWNER: me.decode()} if on else {KEY_ID: self.aiming}
+        self.session.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), prologue.CMD_EFFECT if on else CMD_END, what]], eid=me)
 
     def spend(self, skill):
         """What comes with the use of a skill: its energy, and all that waits for one."""
@@ -416,13 +413,12 @@ class Abilities:
             self.set("SkillLite_skillData", skill, value=attacks["SkillLite_skillData"][skill])
             self.set("Slot_slotData", info(skill)["FireType"], value=attacks["Slot_slotData"][info(skill)["FireType"]])
         self.session.set_props(self.session.avatar_id, {"SuperAbility_transformID": new["TransformID"]})
+        if new["TransformID"] == DUEL:
+            self.aim(True)
 
     def tick(self, now):
         """Ten times a second."""
         self.osiris.tick(now)
-        if self.vows and now >= self.vows[0]:
-            self.vows.pop(0)
-            self.vow()
         self.corruption.tick(now)
         self.inborn.tick()
         for enemy, (until, again, cost, skill) in list(self.fires.items()):
@@ -447,6 +443,8 @@ class Abilities:
             old, self.form, self.leaving = self.form, None, False
             self.osiris.hover(time.monotonic())  # at once: until then he hangs in the air with his gun
             self.blows.clear()
+            if old["TransformID"] == DUEL:
+                self.aim(False)
             self.session.entity_call("SuperAbility.ExitTransformServer", old["TransformID"], eid=self.session.avatar_id)
             self.session.set_props(self.session.avatar_id, {"SuperAbility_preExiting": False, "SuperAbility_transformID": 0})
             for skill in old["ReplaceSkills"]:

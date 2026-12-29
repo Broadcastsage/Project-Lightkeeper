@@ -1340,6 +1340,7 @@ class Prologue:
             weapons = {w: {"weaponID": w, "isShow": True, "attachBone": "", "exoticResonance": {}} for w in prefab.get("weaponIDList", [])}
             return {**prefab["Property"], "prefabID": name, "hp": hp, "maxhp": hp, "level": self.combat.level, "camp": camp,
                     "rotation": [0.0, yaw, 0.0], "Weapon_weapons": weapons, "finalValue": {"maxHP": hp},  # for its health bar
+                    "protectedParts": {"all": 0},  # without any the client takes all of it as protected, and no ability aims at it
                     "combatSceneId": self.combat.scene, "WeakSpot_weakSpotData": {
                         name: {"weakSpotName": name, "state": walker.OPEN if combat.EYE.get(prefab_id) == name else spot["initialState"]}
                         for name, spot in combat.weak_spots(name).items()}, **more}
