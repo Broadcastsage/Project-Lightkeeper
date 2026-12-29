@@ -600,6 +600,10 @@ bool own_body_preview_effect(const bound_now *b, uint32_t n, bool indexed) {
     }
 }
 
+// What her body has besides the first piece: from nearby, and from afar the two that go with 27153 and her head, which has other counts at a
+// middling distance (a camera that a wall or a ledge pushes away, the third person in Haven).
+static bool rest(uint32_t n) { return n == 4656 || n == 17982 || n == 3360 || n == 6006 || n == 6720 || n == 6924; }
+
 bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t first, int32_t base, uint32_t first_instance) {
     if (own_body_preview_effect(b, n, true)) return true;
     static volatile LONG body_frame;  // the last one with the body from nearby or from afar in it
@@ -659,7 +663,7 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
         if (!g_osiris) return false;
         if (n == 17229 || n == 12024) return arms(b, n);
         const bool far_ = n == 27153;
-        if (n != 39021 && !far_ && n != 4656 && n != 17982 && n != 3360 && n != 6006) return false;
+        if (n != 39021 && !far_ && !rest(n)) return false;
         const float *u = constants(b, CONSTANTS);
         if (!u || !followed(u)) return false;
         if (n != 39021 && !far_) return g_frame - body_frame <= 1;  // the rest of the body: ours is in one piece. The character screen has some of it as well
@@ -680,13 +684,13 @@ bool own_body_draw(const bound_now *b, uint32_t n, uint32_t instances, uint32_t 
         return true;
     }
     const bool shown = g_osiris && body_frame > 0 && g_frame - body_frame <= 1;
-    if ((shown || preview_shown) && n == 28440 && ((l->vertex == 0x3589d9b4 && l->fragment == 0x5235bc33) || (l->vertex == 0x252515b5 && l->fragment == 0xf8c24a6f))) return true;  // her braids
+    if ((shown || preview_shown) && (n == 28440 || n == 21516) && ((l->vertex == 0x3589d9b4 && l->fragment == 0x5235bc33) || (l->vertex == 0x252515b5 && l->fragment == 0xf8c24a6f))) return true;  // her braids, and those from afar
     if (!g_osiris) return false;
     if (l->vertex == FIRE && l->fragment == FIRE_COLOUR) {
         if (!shown) return false;
         if (n == 39021) return with_theirs(b, g_at_streams[2], 0, solid(g_bare_there));
         if (n == 27153) return with_theirs(b, g_at_far, 0, solid(g_bare_there));
-        return n == 4656 || n == 17982 || n == 3360 || n == 6006;
+        return rest(n);
     }
     if (l->vertex == SHADE && l->fragment == SHADE_COLOUR && !l->colors && (n == 3342 || n == 312 || n == 5976)) {
         if (n == 5976) return shown;  // of the braids

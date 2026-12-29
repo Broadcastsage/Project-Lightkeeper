@@ -40,6 +40,12 @@ water.
 `result` (`GuildFishLiftRodResult`): 1 too early, 2 too late, 3 and 4 it got away; 10 and 11 it is on the hook; 12 and 13 he has it. From 2, 3 or 4 back to 1 means
 that the fish is gone. `Fish.ReqExitFishTransform()` puts the rod away; the client also sends that whenever he travels.
 
+## Something else at the pond
+
+As long as he can fish, the client offers it twice a second (`PlayerFishComponent.OnCanFishChanged`) in a way that hides all other offers
+(`customEntityInteracting`), so what lies or stands at the water could not be used or picked up. There is a second kind of offer, which gives
+way (`customEntityInteractingLowPriority`). The server makes the client take that one when the player logs in (`hotfix.fishing_last`).
+
 ## The rest
 
 | Property | |

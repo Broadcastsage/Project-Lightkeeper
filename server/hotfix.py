@@ -266,6 +266,24 @@ def mouse_in_films():
     return [replace(table, "MouseController", "MouseBase", "DoKeyCodeFunc", press, "Core.Input")]
 
 
+def peaceful_places():
+    """Where nobody fights, as in Haven, there is a button to throw what the player carries, and it is only seen then. The fire key of the PC
+    controls presses it all the same, and he shoots a blue ray with his bare hands. CombatInNoCombatUI.CmdShot, what the button does:
+
+        def shot(self, old):
+            if self["PanelShoot"].isVisible():
+                old(self)"""
+    table = opnames()
+    if not table:
+        return []
+    shot = function(
+        table, "shot", ("self", "old"), ("RESUME", 0), ("LOAD_FAST", "self"), ("LOAD_CONST", "PanelShoot"), ("BINARY_SUBSCR", 0),
+        *call("isVisible"), ("POP_JUMP_FORWARD_IF_FALSE", "end"),
+        ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("PRECALL", 1), ("CALL", 1), ("POP_TOP", 0),
+        "end", ("LOAD_CONST", None), ("RETURN_VALUE", 0))
+    return [replace(table, "CombatInNoCombatUI", "CombatInNoCombatUI", "CmdShot", shot, "NewGUI.GUIView.MainUI")]
+
+
 MARKER = "/sdcard/lightkeeper-preview-role"
 
 

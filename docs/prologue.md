@@ -295,6 +295,19 @@ table. `STORY` has it from a recording: each of the pieces 2 to 14 was played al
 They come in the order of their numbers, 13 when the Walker is dead. 01 (94.0 s) is as long as the first film and 14 (146.9 s) as the
 last one: the films have their own sound. 15 is what the last film goes on with when it is skipped.
 
+The bank and the names of the pieces are in `MUSIC` for each mission: "Unsheathed" has `music_m2.bnk` with `play_m2_section_01` to `_13`.
+
+### A goal that the player has walked past
+
+He need not turn back. If he is at a goal that comes after the one on the screen, the mission goes on from there (`further`), but not
+over a step where something waits for him: a fight, a film, a thing to pick up (`WAITS`).
+
+### Enemies that stand still
+
+Each enemy of a mission is a group of its own, sees the player by itself, and walks only on ground that somebody has walked on (`ground.py`). Whoever
+did not see him stood still and let himself be shot. Now the enemies of one fight call each other within 25 m, and know the ground
+between their posts, the goals next to the fight and the player (`Enemies.together`). The 25 m are ours.
+
 ### The militia
 
 `militia.py`. The level script has five soldiers (`Npc` "和稳港民兵_1" to "_5", n2224 to n2228). They are in the `BattleState`: there

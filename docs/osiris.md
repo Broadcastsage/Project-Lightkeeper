@@ -190,9 +190,10 @@ Which draws and which bones: from the [CN Character Lab](https://github.com/crie
 |---|---|
 | body from nearby, in three parts | 39021, 4656, 17982 |
 | from afar, with 71 bones in another order | 27153, 3360, 6006 |
+| at a middling distance the head is other pieces | 6720, 6924 instead of 6006 |
 | first person: sleeves, hands, legs | 12024, 17229, 17814 |
 | shadow, 93 bones; the braids' | 3342, 312; 5976 |
-| the braids | 28440 |
+| the braids | 28440, from farther away 21516 |
 | the fire in the Super: the same parts once more | shaders `36644d17`, `09bb9647` |
 
 - The body has the vertex shader `3e207b6e` (`a0257461` in first person) and the fragment shader `76e5588e` (FNV-1a of the SPIR-V words).
