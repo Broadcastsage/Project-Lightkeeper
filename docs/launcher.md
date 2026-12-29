@@ -167,7 +167,7 @@ It does not build the loader. After you change or update `loader/`, build it as 
 |---|---|
 | `--play` | start the game at once, with what was chosen in the window the last time |
 | `--root DIR` | the project's folder |
-| `--port N` | the port of the server; without it 47000, or a free one if that is taken |
+| `--port N` | the port of the server; without it 47000, or the next free one if that is taken |
 | `--check` | only look whether everything is there |
 | `--no-dialogs` | errors go to the terminal and the log only |
 | `--touch` | only the mouse, as a finger, as with `loader\run.ps1` |
