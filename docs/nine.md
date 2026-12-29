@@ -127,4 +127,6 @@ The others can be chosen but do nothing: `tp065` `tp206` `tp456` `tp465` (abilit
 - What he has captured does not get less when he leaves the place.
 - Of a wave with more than 14 enemies the others come when the first ones are dead. The waves in the room of a boss are his help.
 - When the time is up he dies, and the countdowns begin again when he is back; the room stays as it is.
-- RESET STAGE in the window of the door does nothing. The event and the shop are not there.
+- RESET STAGE in the window of the door is `ResetLevel` of the tower's entity. The room begins again; that the time goes on is ours. When the room is
+  won it does nothing.
+- The event and the shop are not there.

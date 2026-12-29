@@ -55,6 +55,7 @@ ARMED = [*{f"Common_{race}_{kind}_Normal" for race in SOLDIERS for kind in [*SOL
          "Destination_Cabal_Centurion_BFG_MiniBoss_RS", "Destination_JSC_Fallen_Captain_Rifle_Boss",
          "Common_Fallen_Shank_Pistol_Normal", "M1_Fallen_Walker_Multi_Parent_Base", "Common_NPC_Guerrilla_RedSea"]  # DRGATE_LEVELS: all that shoot or strike
 
+APART = 20.0  # metres between two places of a fight, ours
 NEAR, FAR = 100.0, 130.0  # metres from the player where a group appears and disappears
 TURN = math.radians(20)  # the most that the legs turn in one step
 STEP = 0.1  # seconds between two positions (UConst.NONPLAYER_SYN_INTERVAL)
@@ -168,7 +169,7 @@ def level_groups(spaceno):
                 turn, entity = turn + entity["Edit"]["localDirection"][1], entities.get(entity["Edit"].get("parent"))
             return math.radians(turn)
 
-        bosses, patrols, others, first = [], [], [], {}
+        bosses, patrols, others, kept, first = [], [], [], [], {}
         for e in entities.values():
             name, pos = e["Edit"].get("editName", ""), e.get("Property", {}).get("position")
             if e["Type"] == "Monster":
@@ -179,7 +180,8 @@ def level_groups(spaceno):
                 if "巡逻" in name:  # patrol
                     patrols.append(group)
                     continue
-                # a fight can have several waves (their names end with wave-number); here only the first one
+                # a fight can have several waves (their names end with wave-number); here only the first one, and what stands somewhere else:
+                # in the Red Sea these numbers are places, up to 110 m from each other
                 wave = re.search(r"(\d+)-\d", name)
                 area, wave = (name[:wave.start()], int(wave[1])) if wave else (name, 0)
                 first[area] = min(wave, first.get(area, wave))
@@ -187,7 +189,12 @@ def level_groups(spaceno):
         for group in bosses + patrols:  # a patrol walks between the points of its boss and soldiers
             group.patrol = True
             group.points += [g.points[0] for g in bosses + patrols if 0 < math.dist(g.points[0], group.points[0]) < 50]
-        groups += bosses + patrols + [group for area, wave, group in others if wave == first[area]]
+        groups += bosses + patrols
+        for area, wave, group in sorted(others, key=lambda one: one[:2]):
+            here = [other for name, other in kept if name == area]
+            if wave == first[area] or min(math.dist(group.points[0], other.points[0]) for other in here) > APART:
+                kept.append((area, group))
+        groups += [group for _, group in kept]
     return groups
 
 

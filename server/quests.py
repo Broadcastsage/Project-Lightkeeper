@@ -1104,6 +1104,9 @@ class Handlers:
     def cs_Task__clientCtrlPhase(self, eid, quest, enter, *rest):
         self.quests.follow(quest) if enter else self.quests.leave()
 
+    def cs_Destination__DestFogUnlock(self, eid, place, *rest):
+        exploration.lift_fog(self, place)
+
     def cs_Task__TryTeleport(self, eid, quest, *rest):
         self.quests.follow(quest)
 

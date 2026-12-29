@@ -6,7 +6,7 @@ import combat
 import gate
 
 INTERACT = 99  # InteractData: generic Interact prompt, as in codes.py
-RECORD = "Destination_exploreRecord"
+RECORD, FOG = "Destination_exploreRecord", "Destination_destFogFlag"
 
 PLACES = "DestTreasureBoxData", "DestViewPointData", "DestGamePlayData", "DestInteractExplorationData"  # chests, sights, puzzles, who gives quests
 
@@ -83,6 +83,16 @@ def leave(session):
     session.area_tasks, session.photo_spots, session.taking_photo = {}, {}, None
 
 
+def lift_fog(session, place):
+    """He has seen New Region Unlocked on the map of this destination, or how the fog of a part of it goes (RadarMapComponent.
+    MarkDestinationFogOpend). Without the mark the map shows it each time that he opens it."""
+    seen = session.avatar.setdefault("mapsSeen", [])
+    if isinstance(place, int) and place not in seen:
+        seen.append(place)
+        gate.DB.save()
+        session.set_attr(session.avatar_id, [FOG, place], 1)
+
+
 def arrive(session):
     """Offer unclaimed quests at their level-script markers in the open world."""
     import quests
@@ -90,6 +100,7 @@ def arrive(session):
     if not getattr(session, "sights_sent", False):
         for number in session.avatar.get("sights", []):
             sync_photo(session, number)
+        session.set_props(session.avatar_id, {FOG: dict.fromkeys(session.avatar.get("mapsSeen", []), 1)})
         session.sights_sent = True
     if session.dungeon:
         return

@@ -652,6 +652,8 @@ class Rewards:
 
     def add_record(self, bag, item, gear, perks=None):
         saved, name, grids, _ = RECORDS[bag]
+        if bag == ARTIFACT:
+            item = self.session.artifacts.granted(item)
         record = {WEAPON: new_weapon, ARTIFACT: new_artifact, MOD: lambda item, gear: new_mod(item),
                   GEM: lambda item, gear: emanare.new_gem(item), STONE: lambda item, gear: enchant.new_stone(item)}[bag](item, gear)
         if record is None:

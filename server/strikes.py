@@ -1094,8 +1094,15 @@ class Strikes:
         if "enemies" not in step or step.keys() & {"go", "orbs", "seconds", "boss"} or now < self.since + PATIENCE:
             return False
         waiting = {args[0] for _, what, *args in self.events if what == "come"}
-        here = {name for name in (*step.get("until", ()), *(group[0] for group in step["enemies"])) if name not in waiting}
+        here = {*(step.get("until") or (group[0] for group in step["enemies"]))} - waiting
         return not self.session.enemies.alive(here) if here else False
+
+    def beaten_before(self):
+        """The enemies that the next step is about are dead already: he has shot them from afar and gone by the area where it begins."""
+        steps, later = self.course["steps"], self.step + 1
+        names = steps[later].get("until", ()) if later < len(steps) else ()
+        there = {group.name for group in self.session.enemies.groups}
+        return bool(names) and there.issuperset(names) and not self.session.enemies.alive(names)
 
     def happens(self, when, now):
         if when is None or isinstance(when, (int, float)):
@@ -1126,7 +1133,7 @@ class Strikes:
             self.session.combat.wound(None, HURT, None)
         step = self.course["steps"][self.step]
         self.tell_more(step)
-        if (self.near(step["go"]) if "go" in step else self.filled >= step["orbs"] if "orbs" in step else
+        if (self.near(step["go"]) or self.beaten_before() if "go" in step else self.filled >= step["orbs"] if "orbs" in step else
                 now > self.since + step["seconds"] if "seconds" in step else self.boss.health <= 0 if "boss" in step else
                 self.dead((), step.get("left", 0)) and ("until" not in step or self.dead(step["until"]))):
             self.next()
