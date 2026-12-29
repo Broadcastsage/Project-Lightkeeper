@@ -130,4 +130,9 @@ for name in items:
 attributes = {"reloadTime", "aimTime", "switchInTime", "switchOutTime", "addonReloadTime", "addonOperationalCoe", "stabilityCoe", "advPrecision",
               "addonHitRange", "advWarheadSpeed", "incFireSpeed"}  # var in the client's AttributeData
 check("known attributes", {what for _, turns in handling.TURNS.values() for what, _, _ in turns} == attributes, True)
+# ---- how fast he goes: the client does not read incBaseSpeed, whoever it comes from ----
+paced = handling.Handling.paced({"incBaseSpeed@add@Kit@entity": 0.1, "incBaseSpeed@add@Artifact@entity": 0.05, "x@add@y@kinetic": 1.0})
+check("pace", paced == {"x@add@y@kinetic": 1.0, **{f"{one}@add@Pace@entity": 0.15 for one in handling.PACES}}, True)
+check("pace: at most", max(handling.Handling.paced({"incBaseSpeed@add@Kit@entity": 0.9}).values()), 0.4)
+check("pace: none", handling.Handling.paced({}) == {}, True)
 done()
