@@ -321,6 +321,10 @@ the void to three altars. At each he defeats those who come, and then holds the 
   the carrying of the Strikes). The form is `SkillLiteTransformData` 10024, whose name and model are those of the core. Ours: that the core lies
   where the fight was, and that it is there again if he dies. The barriers themselves (`EffectDoor`) are not shown: which side of them the
   machine is on has to be seen first.
+- The answers to the three trials of 20814 (13, 19, 21) are crystals: the level script has one right and two wrong ones for each. A wrong answer
+  brings all of them back, as in 10232; that, and that any weapon is good enough for them, is ours. They are plain `Destructible`s with the shape
+  of the crystals of Legacy, whose own class wants the right element.
+- 10232 (19): the battery is another form (`batteries.FORMS`). It lies where the Cabal who had it was; ours, as in 630010.
 - The two warheads of 201003 want two keys each: the step counts to 2 (`cmpValue` of the variable "stored balls"), and the level script has four of the
   same cores and a machine at each warhead (`batteries.KEYS`). Ours: that a key lies where the group of its centurion was, and that all of them lie there
   when the fight is won.

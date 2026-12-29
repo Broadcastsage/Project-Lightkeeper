@@ -15,7 +15,9 @@ MACHINE = strikes.usable(67, 200047, (4, ""), transformsLiteExit=[int(FORM)])
 CORES = {
     (630010, 1): ("Camp_StrangeLair_Common", "控制核心1", "塞球点", 9),
     (630010, 16): ("Camp_StrangeLair_Common", "控制核心2", "塞球点1", 13),
+    (10232, 19): ("PQ_C8-2", "卡巴尔便携电池（pq8）", "组件-电池提交", 13),  # a battery of the Cabal
 }
+FORMS = {(10232, 19): "10046"}  # what he carries it as, if it is no control core; its weapon o3971 is the battery
 
 # The keys of two warheads: the same cores, two for each. (level script, {core: the group of the centurion who has it}, the machine)
 KEYS = {
@@ -24,7 +26,15 @@ KEYS = {
 }
 
 
+def usable(choice, form):
+    """CORE or MACHINE for another form."""
+    result = choice["Interact_cfgs"][0]["interactResult"]
+    new = {"pickUpLiteTransformID": int(form)} if result["pickUpLiteTransformID"] else {"transformsLiteExit": [int(form)]}
+    return {**choice, "Interact_cfgs": [{**choice["Interact_cfgs"][0], "interactResult": {**result, **new}}]}
+
+
 class Carry(steps.Step):
+    form = FORM
     core, own = None, None  # the core, an entity; the slot of the weapon that he has put away for it
 
     def begin(self):
@@ -35,15 +45,16 @@ class Carry(steps.Step):
             return super().begin()
         before = next((node["Param"] for node in quests.script(self.quest)["NodeData"].values() if node["Param"].get("idx") == fight), {})
         spot = steps.spot(before) or missions.place(found[core][1])
-        self.script, self.key = script, found[core][0]
-        self.core = self.put(*found[core], spot, CORE)
-        self.machine = self.put(*found[machine], missions.place(found[machine][1]), MACHINE, Status_state=strikes.READY, Interact_open=1)
+        self.script, self.key, self.form = script, found[core][0], FORMS.get((self.quest, self.param["idx"]), FORM)
+        self.core = self.put(*found[core], spot, usable(CORE, self.form))
+        self.machine = self.put(*found[machine], missions.place(found[machine][1]), usable(MACHINE, self.form), Status_state=strikes.READY, Interact_open=1)
         self.things = {self.core: self.key, self.machine: found[machine][0]}
         self.later(LOOK, self.look)
 
     def put(self, key, thing, spot, choice, **props):
         eid = self.session.create_in_space(thing["Type"], {
-            "belongEtsName": self.script, "entityKey": key, "instanceID": key, "createTime": time.time(), "charid": thing["Property"]["charid"],
+            "belongEtsName": self.script, "entityKey": key, "instanceID": key, "createTime": time.time(),
+            **({"charid": thing["Property"]["charid"]} if thing["Property"].get("charid") else {"sunshinePrefabID": thing["PrefabID"]}),
             "scaleVec3": thing["Property"].get("scaleVec3") or [1.0, 1.0, 1.0], "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0],
             **choice, **props}, list(spot))
         self.quests.made.setdefault(self.quest, []).append(eid)
@@ -51,7 +62,7 @@ class Carry(steps.Step):
 
     def used(self, eid):
         if eid == self.core and not self.own:
-            self.own = strikes.arm(self.session, FORM, eid, {"belongEtsName": self.script, "entityType": "InteractWeaponEntity", "entityKey": self.key})
+            self.own = strikes.arm(self.session, self.form, eid, {"belongEtsName": self.script, "entityType": "InteractWeaponEntity", "entityKey": self.key})
             if not self.own:  # the table is not there
                 return self.done()
             self.session.set_props(eid, {"visible": False})
@@ -62,7 +73,7 @@ class Carry(steps.Step):
 
     def empty_hands(self):
         if self.own:
-            strikes.disarm(self.session, FORM, self.own)
+            strikes.disarm(self.session, self.form, self.own)
             self.own = None
 
     def look(self):
