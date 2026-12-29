@@ -8,6 +8,7 @@ from simfight import check, done, gate, session
 
 import characters
 import combat
+import races
 import rewards
 import rpcguess
 import sparrow
@@ -182,6 +183,20 @@ same("all of it is saved", {role: {k: v for k, v in data.items() if v} for role,
 again.wardrobe.arrive()
 again.wardrobe.arrive()
 same("and what he has looked at, once", again.sent, dots)
+
+# Result screens use the saved end-of-activity layout, never the regular emotes.
+me.cs_Emote__ChangeSettleEmoteSlot(b"", HIM, 1, dance)
+finish = player(me.avatar)
+finish.characters.equips = {HIM: {}, WOLF: {}}
+finish.strikes.gameplay = 300101
+for role, expected in ((HIM, {1: dance}), (WOLF, {})):
+    finish.characters.role = role
+    result = finish.strikes.result(60)["avatarInfo"][finish.avatar_id.decode()]
+    same(f"strike result for {role}", result["roleSettleEmoteSlots"], expected)
+    racer = races.Racer(finish.avatar_id, "Player", role, 1, SPARROW, 0)
+    same(f"race result for {role}", finish.race.result(racer)["roleSettleEmoteSlots"], expected)
+    racer.level = 1
+    same("bot does not inherit the player's layout", finish.race.result(racer)["roleSettleEmoteSlots"], {})
 
 # ---- the real way in ----
 same("the names of the calls are known", all(gate.RPC_NAMES.get(gate.rpc_index(name)) == name for names in wardrobe.GUESSED.values() for name in names), True)
