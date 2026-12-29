@@ -19,6 +19,9 @@ down by hand, from recordings ([prologue.md](prologue.md), [unsheathed.md](unshe
 
 ## How the course is worked out
 
+The planner uses `names(dungeon)` to find level scripts for launch pads. Keep the dictionary of entity labels
+separate from that function. Shadowing it stopped all 84 generated courses in the tested levels before the route was built.
+
 `plan(dungeon)` returns a list of steps, as `prologue.Prologue` runs them (`movie`, `go`, `fight`).
 
 1. **The way.** It begins at the `BornPoint` of the level script, or at `bornPos` if there is none. The two missions that the player
@@ -102,6 +105,20 @@ What each one does is ours (`RIDE`, `SWING`, `STAY`):
 - It does not leave while there is something to do where it is, a fight for example.
 - A floor that rises or sinks somewhere in between is where the others around it are.
 - 5 m/s, or faster if the way would take more than 25 s.
+
+### Rocks that sink
+
+The Red Sea has another kind, `FloatingPlatformEntity` ("M11浮力平台"): four in mission M11, and the first two of them also in the open world,
+at the broken bridge of area 100303 (`LvCtrl_RSR_BB3`). Nobody created them, so there was a gap. The client does all of the work: it feels
+the player on the rock, tilts it, sinks it after `fallTime` (3 s) and brings it back. The server only has to put it there
+(`missions.sinking`, `Prologue.furnish`). The level script leaves out the model; the model table (`BaseModel`) has two with the same names,
+A is `s5176` and B is `s5177`.
+
+### Launch pads of the open world
+
+The missions had theirs already (`missions.ways`). Area 100302 of the Red Sea has five as well (`CabalMachine`), around the Cabal machine, and the
+quests 10191 and 20822 lead past them. `Prologue.furnish` now also looks into the level scripts of the place. In the scripts none of them is there
+from the start (`isStartEntity`), so in the live game something must have switched them on. What that was is not known; here they always work.
 
 ## What the client needs
 
