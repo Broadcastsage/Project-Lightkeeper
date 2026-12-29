@@ -136,7 +136,7 @@ SHOWS = ("shapeType", "shapeArgs", "shapeOffset", "scaleVec3", "configureRBData"
          "customShowEffectForbidOnBroken", "customDestroyEffect",
          "destroyWhenBroken", "ignoredByMonster", "canBeExplode")
 
-BREAKS = "Destructible", "LegacyDestructibleCrystal"  # what can be destroyed
+BREAKS = "Destructible", "LegacyDestructibleCrystal", "CombatDestructible"  # what can be destroyed
 CRYSTAL = {"configureRBData": True, "shapeType": 1, "shapeArgs": [0.64, 0.0, 0.0], "shapeOffset": [0.0, 0.1, 0.0], "playDestroyEffectOnBroken": True}
 
 
