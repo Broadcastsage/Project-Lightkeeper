@@ -96,6 +96,7 @@ Three steps only wait for a signal, but their level script has such a point as w
 back), 20704:9 (hold the control room) and 210406:17 (Parrot cracks the gate). They are over when the player has held it, 12 seconds for each wave (ours).
 
 **Fights that a step only waits for** (`server/fights.py`). 53 steps of 35 quests wait for a signal or a counter
+**Fights that a step only waits for** (`server/fights.py`). 53 steps of 34 quests wait for a signal or a counter
 that a fight gives in the live game (`TaskWaitEtsSignal`, `TaskEtsVarCheck`, `TaskEntityAttrCheck`): Finnala's siege, the fights D, E and F of Rossi's foundry,
 the three waves at the missile bases, and others. What `ets_switch` turns on is not in the client's level scripts, so nothing says which
 enemies belong to such a step. The scripts do have the groups, in folders that no step names. A step has one of these if the place, the
@@ -140,8 +141,10 @@ player has been near the place of the step for a moment; that is ours.
 in the level script (`MonsterAIPath`), without a word about whose they are: it is the one that ends nearest to `position`. They go like Zev in the
 first mission, a few metres ahead, and wait for the player. Attal and Gwynn are `AvatarNpc` in the script; the server makes the ordinary character
 (`NPC_Attal`, `NPC_Gwynn`) out of them. Ours: the speed, the waiting (the thief in 210401 waits, too, and does not notice who follows him), and
-that Finnala runs where the way is meant for a vehicle. Seven steps that wait for a signal have somebody ahead as well, without saying who
-(`walkers.LEADS`): Kris in 20702, Estela in 20810, Zev in 210401 and the Wolf in 210404. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
+that Finnala runs where the way is meant for a vehicle. Eight steps that wait for a signal have somebody ahead as well, without saying who
+(`walkers.LEADS`): the boy Bubbak in 20432, Kris in 20702, Estela in 20810, Zev in 210401 and the Wolf in 210404. Bubbak also leads in two
+steps of 20432 that are over when the player is at a place (`walkers.GUIDES`); the client ends those, not he.
+The Ghost Ophiuchus does the same in six steps of 20801, and Saladin in seven of 20822. If the player is there first, they stand at the end of the way; ours. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
 
 **Rides against the clock** (`server/rides.py`): 202312, 202319, 202320, 202411, 202460, 202469 and 202479 (the script of 202319, `Vehicle_Icefield`,
 is one that we do not have; that quest was not released). The step counts `num` up to its
