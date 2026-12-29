@@ -141,11 +141,10 @@ levels, skills, quests = (len(glob.glob(path(*p))) for p in (
     ['levels', '*.json'], ['tables', *SKILLS.split('/'), '*.json'], ['tables', 'taskData_*.json']))
 lost = exploration_status.report(RUNTIME)
 if lost:
-    print(f'level scripts of the exploration still missing: {len(lost)}, such as {", ".join(lost[:3])}')
+    print(f'missing or incomplete exploration scripts: {len(lost)}, such as {", ".join(lost[:3])}')
 if later := unwritten():
     print(f'level scripts of the quests still missing: {len(later)}, such as {", ".join(later[:3])}. Another round with DRGATE_LEVELS=1 brings\n'
           'them; the game works without them, too, but some steps of quests go on by themselves.')
-    print(f'missing or incomplete exploration scripts: {len(lost)}, such as {", ".join(lost[:3])}')
 print(f'level scripts: {levels}, skills of the enemies: {skills}, scripts of quests: {quests}')
 if lost or not skills or not os.path.exists(path('tables', *SKILLS.split('/'), WALKER + '.json')) or quests < FEW or not all(os.path.exists(path('levels', name + '.json')) for name in LATER):
     print('Next: close the game and the emulator. Start the emulator with DRGATE_LEVELS=1 ($env:DRGATE_LEVELS = "1") and the\n'
