@@ -11,7 +11,7 @@ import contracts
 import missions
 import surprises
 
-FOLDERS = {"队长": "A1AAA区火箭井", "蜘蛛": "A2区域蜘蛛坦克", "九头蛇": "A3区域九头蛇", "死灵": "B2区死灵", "女妖": "B3BBB区女妖",
+FOLDERS = {"欧哥": None, "队长": "A1AAA区火箭井", "蜘蛛": "A2区域蜘蛛坦克", "九头蛇": "A3区域九头蛇", "死灵": "B2区死灵", "女妖": "B3BBB区女妖",
            "魔眼": "C1CCC区下水道魔眼", "女巫": "C2区三元素盾女巫", "米诺陶": "C3CCC区米诺陶"}  # as in anomaly.BOSSES -> the folder
 READY, COMES, ACTIVE, BROKEN = 0, 4, 2, 3  # Status_state (UConst.SceneEntityStatus): NONE, PRE_ACTIVE, ACTIVE, BROKEN
 NOTHING, LENS = "s3127", "s5251"  # models (BaseModel): one without anything to see, and "Trove - Minotaur Boss - Vex lens"
@@ -44,7 +44,8 @@ class Trial:
     def __init__(self, anomaly):
         self.anomaly, self.trove, self.session = anomaly, anomaly.trove, anomaly.session
         self.script = missions.script(self.trove.place)
-        self.known = folder(self.trove.place, FOLDERS[anomaly.name])
+        area = FOLDERS[anomaly.name]
+        self.known = folder(self.trove.place, area) if area else {}
         self.left, self.there, self.foes = [*self.AT], {}, {}  # there: key -> entity; foes: entity of an enemy -> its key
         self.groups = []  # all who have come
 
@@ -123,6 +124,28 @@ class Trial:
             if group in self.session.enemies.groups:
                 self.trove.remove(group)
         self.groups = []
+
+
+class TimedWard(Trial):
+    """Solo rule for an arena without reachable throwables. The boss keeps attacking."""
+    SECONDS = 4.0
+    until = None
+
+    def tick(self, now):
+        if self.until is not None:
+            if now >= self.until:
+                self.finish()
+            return
+        hp = self.session.monsters.get(self.boss.eid, 0)
+        if self.left and 0 < hp <= self.left[0] * self.session.full[self.boss.eid]:
+            self.left.clear()
+            self.until = now + self.SECONDS
+            self.ward(True)
+
+    def finish(self):
+        if self.until is not None:
+            self.until = None
+            self.ward(False)
 
 
 class Harpy(Trial):
@@ -357,4 +380,4 @@ class Captain(Trial):
             self.trove.surprises.hurt(0.0, TOUCH)
 
 
-KINDS = {"队长": Captain, "蜘蛛": Walker, "九头蛇": Hydra, "死灵": Shrieker, "女妖": Harpy, "魔眼": Servitor, "女巫": Wizard, "米诺陶": Minotaur}
+KINDS = {"欧哥": TimedWard, "队长": Captain, "蜘蛛": Walker, "九头蛇": Hydra, "死灵": Shrieker, "女妖": Harpy, "魔眼": Servitor, "女巫": Wizard, "米诺陶": Minotaur}
