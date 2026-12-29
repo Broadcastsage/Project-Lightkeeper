@@ -71,7 +71,10 @@ SECRET = [(re.compile(pattern), gun, blows) for pattern, gun, blows in (
     (r"Hive_Wizard", "MS_Wizard_01", {"MS_Wizard_00": 40.0}),  # a cloud of poison
     (r"Cabal_Colossus_HeavySlugThrower", "MS_Colossus_Heavyslugthrower_Fire",  # it stamps, four rockets
      {"MS_Colossus_Heavyslugthrower_Stamp": 4.0, "MS_Colossus_Heavyslugthrower_RocketBarrage": 45.0}),
-    (r"Strike1_ThunderCaptain", "MS_Captain_Strike1_10", {"MS_Captain_Strike1_07": 8.0}),
+    (r"Strike1_ThunderCaptain_ControlRoom", None, {"MS_Captain_Strike1_06": 0.0}),  # he only roars
+    (r"Strike1_ThunderCaptain", "MS_Captain_Strike1_10",  # which he uses is from a recording: a blow, a leap at the player, a storm around him, a
+     # heavy shot. Two more (_02, _05) let lightning strike at places that the client is never shown: magic fields (docs/strikes.md)
+     {"MS_Captain_Strike1_07": 8.0, "MS_Captain_06": 30.0, "MS_Captain_Strike1_04": 14.0, "MS_Captain_Strike1_11": 45.0}),
     (r"Cabal_AngryBull_Neo$", None, {"MS_Centurion_Angrybull_Melee": 8.0, "MS_Centurion_Angrybull_Missiling": 60.0}),
     (r"M10_Cabal_Centurion_BFG_Boss", None,  # a black hole; it stamps, three blows one after the other
      {"MS_Centurion_M10_02": 45.0, "MS_Centurion_M10_04": 9.0, "MS_Centurion_M10_05": 12.0}),
@@ -102,6 +105,8 @@ SECRET = [(re.compile(pattern), gun, blows) for pattern, gun, blows in (
     (r"M12_Vex_Minotaur_SlapRifle_CenturionBoss", None, {"MS_Minotaur_M12_14": 50.0, "MS_Minotaur_M12_Melee": 7.0}),
     (r"M13_Cabal_Psion_SniperRifle_MiniBoss", None, {"MS_Psion_M13_01": 60.0, "MS_Psion_M13_05": 45.0, "MS_Psion_M13_09": 15.0}),
     (r"Antonio_Vex_Minotaur_LaserRifle_Boss", None, {"MS_Minotaur_Antonio_03": 60.0, "MS_Minotaur_Antonio_05": 50.0}))]
+# What the script of the live server did at the end of such a skill: seconds, metres, and its avatarRatio (his blow has 60, his shot 200); the last two are ours
+STORMS = {"MS_Captain_Strike1_04": (3.94, 7.0, 120.0)}
 SILENT = "Quest_Cabal_GoliathTank_Default_MiniBoss_PQ6_Child_MainCannon"  # one shot of it is death: the live server knew when. Here it never shoots
 RARELY, SELDOM, SOON = 9.0, 4.0, 3.0  # seconds until it does the same again, and until another one of these; and one that has nothing else
 STAND = re.compile("Walker|Shrieker|Tentacle|GoliathTank|Ahamkara")  # in the names of the prefabs: they stay where they are. That is ours
@@ -248,6 +253,10 @@ def skills(prefab_id, scene, level, names):
     found = {name: Blow(prefab, scene, level, table("SunshineData/MonsterSkillData/" + name)) for name in names}
     for name in found.keys() & secret(prefab_id)[1].keys():
         found[name].reach = secret(prefab_id)[1][name]
+    for name in found.keys() & STORMS.keys():
+        wait, far, ratio = STORMS[name]
+        found[name].areas.append((wait, {"frameId": name, "radius": far, "height": 5.0}))
+        found[name].damage[name] = ratio * strength(prefab, scene, level)
     if prefab_id in MORE:
         for name in found.keys() & RANGES.keys():
             found[name].least, found[name].reach = RANGES[name]
@@ -483,6 +492,9 @@ class Combat:
     def strike(self, enemy, skill, now, to=None, up=0.0):
         """An enemy strikes at the player. to: where a skill takes it, so far above this point."""
         blow, number, player, stamp = enemy.blows[skill], str(next(self.numbers)), self.session.avatar_id.decode(), time.time()
+        if to is None and skill in secret(enemy.prefab_id)[1] and any(frame["Type"] == GOES for _, frame in blow.parts):
+            away = max(math.dist(enemy.pos, self.session.position), REACH)  # beside the player: from there he can strike
+            to = [b + (a - b) * REACH / away for a, b in zip(enemy.pos, self.session.position)]
         enemy.shoots = now + blow.seconds + PAUSE
         if skill in secret(enemy.prefab_id)[1]:
             other = enemy.gun or enemy.parts or len(enemy.blows) > len(secret(enemy.prefab_id)[1])

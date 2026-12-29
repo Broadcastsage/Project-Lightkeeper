@@ -12,6 +12,7 @@ The server decides what an enemy does and tells the client:
   90 degrees; the legs follow yawAngle.
 The client tells the server what an enemy can see (Perception.UpdateCandidateDataPacked)."""
 import asyncio
+import base64
 import collections
 import functools
 import json
@@ -62,6 +63,8 @@ TURN = math.radians(20)  # the most that the legs turn in one step
 STEP = 0.1  # seconds between two positions (UConst.NONPLAYER_SYN_INTERVAL)
 LANDS = 0.5  # seconds before an enemy has arrived from which on we say that it is there
 FORGET = 6.0  # seconds without seeing the player until a group goes on
+CLOAKED, CLOAKS = re.compile("Fallen_Marauder_Blade"), 1.0  # who is see-through, and how many seconds after the client has him
+CLOAK = tuple("CommonCombatant.combatant_state_fallen_marauder_blade_stealth" + part for part in ("attack", "state"))  # WorkFlowData
 RETURN, UNSEEN = 180.0, 60.0  # seconds until a group that was killed is back, and how far away the player must be; ours
 
 # What an enemy does in a fight was known to the live server alone ("AI" in MonsterPrefab only has a name for it). So this
@@ -404,12 +407,21 @@ class Enemies:
                     enemy.walker.show_bar(walker.NO_BAR)
             if enemy.post:
                 self.walk(enemy, [enemy.post], RUN)
+            if CLOAKED.search(enemy.prefab_id):
+                asyncio.get_running_loop().call_later(CLOAKS, self.cloak, enemy)
         for enemy in self.shown:
             if enemy.eid == eid:
                 start = time.monotonic() + 2  # its model comes a little later
                 self.shown[enemy] = start + 3 * len(enemy.blows)
                 for i, skill in enumerate(enemy.blows):
                     self.session.combat.strike(enemy, skill, start + 3 * i)
+
+    def cloak(self, enemy):
+        """A Marauder is see-through: the client has two workflows for that, and the live server started both (docs/strikes.md)."""
+        if enemy.eid in self.session.guids and self.session.monsters.get(enemy.eid, 0) > 0:
+            for flow in CLOAK:
+                self.session.entity_call("WorkFlow.StartEntityWorkFlow", enemy.prefab_id + flow, base64.b64encode(gate.object_id()).decode(),
+                                         f"{enemy.prefab_id}_{flow}", eid=enemy.eid)
 
     def look(self, enemy, flags):
         """The client says what an enemy sees."""

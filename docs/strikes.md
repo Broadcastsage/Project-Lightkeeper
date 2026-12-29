@@ -196,6 +196,18 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
   has the key gets through the big round doors (`FilterDoor`: 1 not there, 2 closed for everybody, else open for the buff in `canPassBuffID`, which
   the level script leaves out). At the end the gate rises (`RaidHopeDoor`: as soon as it has a state). Ours: a console is captured as soon as one stands
   on it, and he loses the key when he is over the bridge.
+- **Fulminator, from a recording** by another player of the community (a video does not show when things happen, nor which skill is which):
+  - **Trip mines** (`mines.py`, the key `mines`): ten `TripMine` of the level script around the elevator. Who touches a beam sets it off, and so does
+    a shot. How long each beam is, is from the recording, and so is the radius of 7 m. What it costs is ours.
+  - **The storm of the last fight** (`storm.py`, the key `storm`): the rain (`Weather_weather` on a `WeatherVolume`), the light (`worldWeathers`), the
+    current in the four cables, and the tower that opens, turns, and closes when Vanok is dead.
+  - **Vanok in the control room** (the keys `roars` and `flees`): he roars and runs away. Nobody can stop him.
+  - **Ships** (the key `skiff`): the fourth group and the helpers of Vanok come in one. When they get off is ours.
+  - **What Vanok does** (`combat.SECRET`): a blow around him, a leap at the player, a storm around him, a heavy shot. The live server hurt the
+    player in that storm with a workflow that nobody has; how far it reaches and what it costs is ours (`combat.STORMS`). In two more skills
+    (`MS_Captain_Strike1_02`, `_05`) lightning strikes at places that the server makes as magic fields. The client did not show ours (20010,
+    20009 and 501 as `MagicField`, 2026-12-29), and nobody can get out of the way of what he does not see, so Vanok does not use them.
+  - **Marauders** appear out of the air (two workflows, `enemies.cloak`), and the **music** goes on with the steps.
 - **The control room of Fulminator** (`Script.capture`, the key `zone`): the `OccupyPointPVE` of the level script. He has to stand in its ring (5.5 m)
   for 55 s, as long as it took the three in the video. The client shows the bar. That what he has does not get less when he leaves is ours.
 - **Slag** (`orbs.Slag`, the key `slag`), the "bomb" of The Foundry. The Colossi and the Centurion whom the level script calls "掉球怪" leave it when

@@ -30,7 +30,13 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   cannon  (key of a gun of the train, key of the ship, how many hits): he shoots it down (guns.Gun)
   gathers things that he is to use, all of them: (what the button says, their keys) (Script.gather). They are gone then
   aligns  a picture in two halves: he has to stand where they fit together (Script.align). The client sees to that, and says so
-  key     the Access Key that he is to take (Script.pick). He has it until a step with `loses`"""
+  key     the Access Key that he is to take (Script.pick). He has it until a step with `loses`
+  mines   mines with a laser, until he leaves the mission: (key, how long the beam is) (mines.Mines)
+  storm   it rains and thunders until the last step is over (storm.Storm)
+  skiff   (key of a SpawnShip, the height and the x of the ground below it): the `help` that the level script puts on its deck comes with it
+  roars   (skill, after how many seconds, ...): what the first one of `stands` does meanwhile
+  flees   (after how many seconds, points): and then he runs away
+"""
 import asyncio
 import math
 import random
@@ -41,12 +47,15 @@ import codes
 import coliseum
 import combat
 import contracts
+import enemies
 import gate
 import guns
+import mines
 import missions
 import orbs
 import prologue
 import seen
+import storm
 import strikes
 import walker
 
@@ -74,6 +83,8 @@ LONG = 240  # seconds, then he goes on although some of it is still there
 SHOW = 2  # UConst.SceneLevelShowType
 FLAGS = ("playSoundEffect", "is3DSoundEffect", "forceNotHLOD", "customSoundEffectType", "delayHide", "onlyPhysic", "selfIsTransitionLevel",
          "coverMaterialCategory", "needVexWarning")
+DECK = 8.0  # metres around a skiff: who is to appear there comes with it; ours
+AFTER = 0.4  # seconds between two who jump down; ours
 DEEP = 25.0  # so far below the lower end of a stretch he has fallen
 
 
@@ -189,6 +200,7 @@ class Acts:
         self.shock = 0.0  # when high voltage hurts him again
         self.arena = None  # the fight in the Coliseum
         self.data = None  # the entity that says which parts of the map are there
+        self.mines, self.storm = None, None  # those of the mission (mines.Mines), and its weather (storm.Storm)
 
     def begin(self, step):
         session, before, self.step, self.guards = self.session, self.step, step, set()
@@ -216,6 +228,10 @@ class Acts:
             session.entity_call("ShowTipsByMessageID", step["message"], eid=session.avatar_id)
         for key, state in step.get("sets", ()):
             self.set(key, state)
+        if "mines" in step and not self.mines:
+            self.mines = mines.Mines(session, self, step["mines"])
+        if "storm" in step and not self.storm:
+            self.storm = storm.Storm(session, self)
         if self.key:  # it took him too long: without it he cannot go on
             self.take()
         if "key" in step:
@@ -268,6 +284,8 @@ class Acts:
                 enemy.led = what == "stands"
                 if missions.is_boss([enemy.prefab_id]):
                     self.bar(monster)
+        if "flees" in step and session.helpers:
+            self.flee(session.enemies.find(session.helpers[0]), step)
         if "tune" in step:
             session.entity_call("Audio.PlayAudioByBank", *step["tune"], [], False, session.spaceno, eid=session.avatar_id)
         if "fight" in step and session.fight and missions.is_boss([session.enemies.find(session.fight[0]).prefab_id]):
@@ -292,6 +310,40 @@ class Acts:
         if not session.enemies.find(boss).walker:  # that one does it by itself
             session.later(1.5, session.step, lambda: boss in session.guids and session.entity_call(
                 "SetMonsterHpUI", walker.BAR, 0, [1], [boss.decode()], eid=session.avatar_id))
+
+    def flee(self, enemy, step):
+        """He roars and runs away. The next step need not wait until he is gone."""
+        session, (wait, way) = self.session, step["flees"]
+        skill, *times = step.get("roars", (None,))
+        if skill in enemy.blows and enemy.blows[skill].known:
+            for when in times:
+                session.later(when, session.step, lambda: session.combat.strike(enemy, skill, time.monotonic()))
+
+        def go():
+            if enemy.eid in session.helpers:
+                session.helpers.remove(enemy.eid)
+                far = sum(math.dist(a, b) for a, b in zip([enemy.pos, *way], way))
+                session.enemies.walk(enemy, [list(point) for point in way], enemies.RUN)
+                asyncio.get_running_loop().call_later(
+                    far / enemy.speed, lambda: enemy.eid in session.guids and session.remove_entity(enemy.eid))
+        session.later(wait, session.step, go)
+
+    def carry(self, others):
+        """Those of them who are to appear on the deck of the skiff come with it. Returns the others."""
+        session = self.session
+        if "skiff" not in self.step:
+            return others
+        key, x, ground = self.step["skiff"]
+        above = missions.place(missions.script(session.dungeon)[key])
+        crew = [enemy for enemy in others if math.dist(enemy[1], above) < DECK]
+        if crew and session.bring_all(key, above, [(prefab, (x, ground, place[2]), yaw) for prefab, place, yaw, *_ in crew], AFTER):
+            return [enemy for enemy in others if enemy not in crew]
+        return others
+
+    def finished(self):
+        """The last step is over."""
+        if self.storm:
+            self.storm.end()
 
     def closed(self, monster):
         """The weak spots of an enemy that are none now."""
@@ -520,6 +572,9 @@ class Acts:
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""
         self.clear()
+        if self.storm:
+            self.storm.over()
+            self.storm = None
         if self.gun:
             self.gun.rise()
             self.gun = None
@@ -575,6 +630,8 @@ class Acts:
 
     def hit(self, thing, damage):
         """Whether the player has hit such a thing. damage: a function, or None for an ability: that is enough."""
+        if self.mines and self.mines.explode(thing):
+            return True
         if thing not in self.things:
             return False
         session = self.session
