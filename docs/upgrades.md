@@ -193,9 +193,32 @@ how near "through the barrier" is, below which health somebody can be finished o
 enemy (`Kit.hold`), but no boss. Tested with simulated fights (`tools/test_kits.py`: every ability with every talent, and numbers of each character), and each of the 21
 characters has used all abilities on the practice range of the game without an error of the client.
 
-**Not there yet:** the server makes no entity for what somebody puts up (spirits, clones, drones, flames): it only does what they do, and what of them can be seen is up to the client;
-effects on allies; faster movement and reloading; Super energy that depends on how one hits (Xuan Wei 4, Ning Fei 5); that Tan-2 can switch the
-Well of Blessing (trait 2); how much the cage of Rossi-11 and the barrier of Kabr stand (109 talent 5, 202 talent 3); and Jaren's third
+**What one sees of them** (`server/scenery.py`). The client draws nothing that somebody puts up until the server creates it. There are four ways:
+
+- **Barriers, bubbles, panels, the cage:** an entity `SummonedShieldEntity` with its row of `SkillLite/SkillShieldInfo`. The client stops the bullets of enemies at it, lets those
+  of the player through, and says when one has hit it. The server counts its health, and its cracks follow from that. Who it shelters is not hit until it breaks.
+- **Illusions and clones:** entities of their own. A row of `BasePrefab/NPCLogicPrefab` says of which class an Illusion is (a table that `tools/gamedata.py` now makes, too; the
+  launcher brings it to those who have prepared the game before). A Clone of Ning Fei is an avatar with state 10141.
+- **Drones and Void Spirits:** the client makes them itself from the property `Summon_summoneds` of their owner.
+- **Flames, the Well, the singularity:** an effect in the world, `SFX.PlayEffectInWorldByServer`. The client cannot end one before its time: `ClearEffectByServer` and
+  `ClearEffectInWorldByServer` look for it at the body of the player, where those of the world are not. So the server sends a long one in pieces of about two seconds.
+
+Everything of a player has **camp 2**. The client does not know a camp 1 (`UConst.IsFriendNew` reports an error), and in any other camp a barrier is red, as that of an enemy.
+Where a thing belongs, the client says: event 23 of `HandleTotalSkillLiteEventFromRPC` is
+`{64: [effect, entity, skill], 205: {9: {pos}, 13: {pos, direction}, 5: {aimTarget}}}`, 9 for where a projectile has landed and 13 for what the skill makes.
+Other players in the same place see it all, but who comes later does not see the barriers and summons that are there already.
+
+**Speed.** Measured in the game: `incBaseSpeed`, which some texts and artifacts have, changes nothing in the client (running stays at 7 m/s). `incSprintSpeed`, `incFlexibleSpeed`
+and `incSquatSpeed` do: 0.2 makes 6.9 m/s into 8.4. `server/handling.py` sets these three instead, 0.4 at most (OURS), also for the artifacts 1594 and 1538, which did nothing before.
+A reload that is twice as fast takes 0.72 s instead of 1.45. A sword swings faster with `SwingSpeedUpRatio@add@Kit@<slot>` (0.5: a slash takes 0.35 s instead of 0.52), not with `swordSpeed`.
+
+**Allies** in the same place get their share of healing, shields and favors. **Super energy that depends on how one hits:** Xuan Wei (talent 4) and Ning Fei (talent 5). His final
+strike is the first blow of effect 1104, within 0.2 s of its beginning. **Tan-2** turns the Well with the Super button, every 3 seconds (trait 2).
+
+Played hidden: two stages of the strike 1300201 with Kabr, Tan-2, Estela and Cassian, against four and eight enemies.
+
+**Not there yet:** the rest of the strike, and a real second player: allies are only tested in simulation and with the test player (`DRGATE_GHOST=1`), and whether the numbers feel right
+only long play can tell. What makes an enemy take more damage counts only for the hits of the player who caused it. Jaren's third
 talent and some numbers of Cassian are only in words, so they are written in the code.
 
 ## Artifacts

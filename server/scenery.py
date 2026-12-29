@@ -15,6 +15,7 @@ import gate
 
 LOCAL = "Summon_summoneds"
 CLONE = 10141  # SkillLite/BuffInfo: the body of a Clone of Ning Fei
+PIECE, OVERLAP = 2.0, 0.6  # OURS: seconds of an effect that lasts, and how long it is there together with the next piece
 OURS = 2  # camp: that of a player. The client knows no 1, and in any other a barrier is red, as that of an enemy
 
 
@@ -25,6 +26,7 @@ class Sight:
         self.life = self.most = 0.0  # of a barrier
         self.caught = None  # what happens when somebody shoots at it: (enemy, damage, skill, whose bullet it was)
         self.end = None  # the effect with which it breaks
+        self.look, self.again = None, math.inf  # of an effect: what it is, and when its next piece is due
         self.seen = []  # the sessions that have it
 
 
@@ -66,16 +68,21 @@ class Scenery:
 
     def effect(self, key, look, spot, seconds, size=1.0, end=None, yaw=0.0):
         """A picture in the world. look: a row of BaseModel."""
-        old = self.all.get(key)
-        name = old.name if old and old.way == "effect" else self.name("kit")  # the same name takes the place of the one before
-        if old and old.way == "effect":
-            del self.all[key]
-        one = self.put(key, "effect", name, spot, seconds)
-        one.end = end
-        for who in one.seen:
-            who.entity_call("SFX.PlayEffectInWorldByServer", name, look, list(one.spot), [0.0, math.degrees(yaw), 0.0], float(seconds), [float(size)] * 3,
-                            eid=self.session.avatar_id)
+        one = self.put(key, "effect", self.name("kit"), spot, seconds)
+        one.end, one.look = end, (look, yaw, size)
+        self.play(one, time.monotonic())
         return one
+
+    def play(self, one, now):
+        """The next piece of an effect. The client ends one only when its time is over: ClearEffectByServer and ClearEffectInWorldByServer look for it at the
+        body of the player, where those of the world are not. So a long one is made of pieces, and what is gone gets no other one."""
+        (look, yaw, size), left = one.look, one.until - now
+        last = left <= PIECE + OVERLAP
+        one.again = math.inf if last else now + PIECE
+        one.seen = self.everybody()
+        for who in one.seen:
+            who.entity_call("SFX.PlayEffectInWorldByServer", one.name, look, list(one.spot), [0.0, math.degrees(yaw), 0.0],
+                            float(left if last else PIECE + OVERLAP), [float(size)] * 3, eid=self.session.avatar_id)
 
     def flash(self, look, spot, seconds=2.0, size=1.0):
         """One that nobody has to remember."""
@@ -202,9 +209,7 @@ class Scenery:
                     who.remove_entity(one.name)
                 else:  # that client is in another place by now
                     who.guids.pop(one.name, None)
-            elif me in who.guids and one.way == "effect":
-                who.entity_call("SFX.ClearEffectByServer", one.name, True, eid=me)
-            elif me in who.guids:
+            elif me in who.guids and one.way == "local":
                 who.set_attr(me, [LOCAL, one.name], None)
         if broken and one.end:
             self.flash(one.end, one.spot)
@@ -225,6 +230,9 @@ class Scenery:
     def tick(self, now):
         for key in [key for key, one in self.all.items() if one.until <= now]:
             self.gone(key)
+        for one in list(self.all.values()):
+            if one.way == "effect" and one.again <= now:
+                self.play(one, now)
         for who, state in [key for key, one in self.states.items() if one[1] <= now]:
             self.stateless(state, who)
 

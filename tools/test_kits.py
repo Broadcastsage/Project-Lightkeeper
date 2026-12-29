@@ -413,6 +413,18 @@ s = seen("h104")
 cast(s, 1816)
 check("104: not without the trait", s.kit.WELL in s.kit.offered, 0)
 
+s = seen("h104", trait=(2,))
+s.traits.scenery.effect("x", "e", (0.0, 0.0, 0.0), 5.0)
+played = lambda: [args[4] for name, args in s.sent if name == "SFX.PlayEffectInWorldByServer"]
+wait(s, 6.0)
+check("an effect of 5 seconds: pieces", len(played()), 3)
+check("an effect of 5 seconds: the last one", 0.5 < played()[-1] <= 1.0, 1)
+s.sent.clear()
+s.traits.scenery.effect("x", "e", (0.0, 0.0, 0.0), 50.0)
+s.traits.scenery.gone("x")
+wait(s, 6.0)
+check("an effect that is gone: no more of it", len(played()), 1)
+
 # allies
 s, ally = seen("h104", trait=(2,)), seen("h301")
 together(s, ally)
