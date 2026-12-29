@@ -26,6 +26,7 @@ import prologue
 
 STATE_DIE, STATE_REBORN, STATE_SHOOT, STATE_STRIKE, STATE_STRUCK, STATE_LAST_WORDS = 50, 53, 220, 222, 223, 396  # UConst.StateCmdType
 KEY_ID, KEY_HIT_PART, KEY_HIT_POS = 1, 26, 27  # USkillLiteContextKey.LogicContextKeyCode
+PELLETS = "pellets"  # in a hit of a shotgun: how many of a shot it stands for (prologue.pellets)
 
 # How hard a place is (CombatSceneData), by the first four digits of its number: Jiangshi, the Red Sea. A mission has
 # its own in DungeonData
@@ -650,7 +651,7 @@ class Combat:
                     + self.session.fittings.extra(mine.get("uid"), explosion, gun.get("elementType"))))
         if explosion:
             return bullet.get("maxExplosiveDamageMonster", 0.0) * grown, False
-        amount = bullet.get("maxHitDamageMonster", 25.0) * grown
+        amount = bullet.get("maxHitDamageMonster", 25.0) * grown * hit.get(PELLETS, 1)
         near, far = bullet.get("hitRange", 0.0), bullet.get("maxDecayRange", 0.0)
         if near < far and away > near:  # CombatUtils._CalcWeaponHitDistanceRatio
             least = bullet.get("minDamageRatio", 1.0)

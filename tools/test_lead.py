@@ -1,10 +1,11 @@
-"""Who the player has to be in a mission, and the reload of a shotgun, one cartridge after the other: python -I tools/test_lead.py [TABLES]"""
+"""Who the player has to be in a mission, and the shotguns, their reload and what they do: python -I tools/test_lead.py [TABLES]"""
 import os
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import combat  # noqa: E402
 import gate  # noqa: E402
+import prologue  # noqa: E402
 import quests  # noqa: E402
 
 
@@ -64,4 +65,14 @@ s.ammo["energy"][2:] = 2, 1
 s.cs_Weapon__OnSingleReloadEnd(b"")
 s.cs_Weapon__OnSingleReloadEnd(b"")
 check("no more than there are", s.ammo["energy"][2:] == [3, 0], True)
+
+# A shot that hits two enemies, as the client says it: the first pellet of each with a normal
+event = {1: 3, 18: {"A": [[[0, 0, 5], [0, 0, 1], "b10", 0, "", 0], [[0, 0, 5], "b10", 0, "", 0], [[0, 1, 5], "Head", 0, "", 0]],
+                    "B": [[[1, 0, 5], [0, 0, 1], "b10", 0, "", 0]]}}
+hits = list(prologue.hits_in(event))
+check("one for each part of an enemy", [(h[prologue.KEY_TARGET_ID], h[combat.KEY_HIT_PART], h[combat.PELLETS]) for h in hits]
+      == [("A", "b10", 2), ("A", "Head", 1), ("B", "b10", 1)], True)
+mine, prefab = {"weaponID": SHOTGUN}, "Common_Fallen_Dreg_Pistol_Normal"
+two, one = (s.combat.strength(mine, False, prefab, h)[0] for h in (hits[0], hits[2]))
+check("each does the damage of the bullet", one > 0 and abs(two / one - 2) < 0.1, True)
 simfight.done()

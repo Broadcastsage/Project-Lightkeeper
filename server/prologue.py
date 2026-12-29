@@ -41,6 +41,7 @@ KEY_FROM, KEY_DIRECTION = 106, 107  # in the CMD_EFFECT of a blow that flies: a 
 KEY_SKILL = 10  # in a CMD_START
 LINEAR = 5  # GunTypeData: a linear fusion rifle
 KEY_SHOT = 210  # in a CMD_SKILL: the number of the shot
+KEY_PELLETS = 18  # in a CMD_HIT of a shotgun (KEY_MULTI_HIT_INFO_DICT), see pellets
 KEY_BLAST = 71  # in a CMD_HIT: 1 the bullet itself, 2 its explosion. A grenade that lands on an enemy reports both
 KEY_TARGET_ID, KEY_HIT_POS, KEY_HIT_WEAK, KEY_HIT_RATIO, KEY_ELEMENT_TYPE, KEY_SOURCE_TYPE, KEY_IS_KILLED = \
     21, 27, 40, 51, 87, 103, 168
@@ -341,11 +342,25 @@ def magazine(weapon):
     return BULLETS.get(weapon) or combat.magazine(weapon)
 
 
+def pellets(targets):
+    """The hits of a shotgun, which come together: enemy -> [[position, normal, part, shield...]], the normal only in the first one
+    (SyncBulletHarmResult._DoReportHit). One record for each part of an enemy, with how many hit it: each does the damage of the bullet."""
+    for who, landed in targets.items():
+        parts = {}
+        for place, *more in landed:
+            part = more[0] if isinstance(more[0], str) else more[1]
+            hit = parts.setdefault(part, {KEY_TARGET_ID: who, KEY_HIT_POS: place, combat.KEY_HIT_PART: part, combat.PELLETS: 0})
+            hit[combat.PELLETS] += 1
+        yield from parts.values()
+
+
 def hits_in(data):
     """The records of a CMD_HIT that name a target, wherever they are (one bullet, several, an explosion)."""
     if isinstance(data, dict):
         if isinstance(data.get(KEY_TARGET_ID), str):
             yield data
+        elif isinstance(data.get(KEY_PELLETS), dict):
+            yield from pellets(data[KEY_PELLETS])
         else:
             for value in data.values():
                 yield from hits_in(value)
@@ -1410,7 +1425,8 @@ class Prologue:
                 self.damage(monster, hit, amount, weak, how=weapon, blast=bool(grenade))
             self.perks.struck(monster, enemy, weak, grenade, away, amount)
             self.abilities.osiris.shot(monster, hit, weak, amount, combat.table("WeaponData").get(weapon, {}).get("gunType") == LINEAR)
-            self.traits.struck(monster, combat.weapon(weapon)[1].get("maxExplosiveDamageMonster" if grenade else "maxHitDamageMonster", 0.0) * share)
+            self.traits.struck(monster, combat.weapon(weapon)[1].get("maxExplosiveDamageMonster" if grenade else "maxHitDamageMonster", 0.0)
+                               * share * hit.get(combat.PELLETS, 1))
 
     def strike(self, start, direction, length, width, amount, most=None):
         """A blow the client leaves to the server: it hurts the enemies (the `most` nearest) that are less than
