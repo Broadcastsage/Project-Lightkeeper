@@ -40,7 +40,11 @@ fails, the present of that frame only waits for its own semaphores, and an image
 
 `loader/tests/draw_size_test.c` runs this code on the real driver with a hidden window, without the game: it draws a pattern
 and reads what is shown, with larger, smaller and other shapes, and counts what Vulkan's validation layer says (it needs the
-SDK's layer):
+SDK's layer). The test tracks which images it has presented on each swapchain and copies a previously presented
+image when the driver returns it again. Waiting specifically for image zero in the last 19 frames sometimes left
+the readback buffer untouched (77 in all channels), even when earlier frames had displayed the pattern.
+
+To run the test:
 
 ```powershell
 cmake --build build/loader --target draw_size_test
