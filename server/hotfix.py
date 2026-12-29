@@ -284,6 +284,29 @@ def peaceful_places():
     return [replace(table, "CombatInNoCombatUI", "CombatInNoCombatUI", "CmdShot", shot, "NewGUI.GUIView.MainUI")]
 
 
+AIM = 7  # UConst.UIEnum.AIM
+
+
+def no_aim_in_supers():
+    """While a Super lasts there is no button to aim: its data says so (disableActionList, by the numbers of the buttons). The aim key of the PC
+    controls does not look there, and the weapon of the Super is gone from the hands while it is held. PlayerWeaponComponent.CmdOpenScope,
+    what the key does:
+
+        def aim(self, isAuto, old):
+            if AIM not in self.entity.SuperAbility.GetTransformData().get("disableActionList", ()):
+                return old(self, isAuto)"""
+    table = opnames()
+    if not table:
+        return []
+    aim = function(
+        table, "aim", ("self", "isAuto", "old"), ("RESUME", 0), ("LOAD_CONST", AIM),
+        ("LOAD_FAST", "self"), ("LOAD_ATTR", "entity"), ("LOAD_ATTR", "SuperAbility"), *call("GetTransformData"),
+        *call("get", ("LOAD_CONST", "disableActionList"), ("LOAD_CONST", ())), ("CONTAINS_OP", 0), ("POP_JUMP_FORWARD_IF_FALSE", "may"),
+        ("LOAD_CONST", None), ("RETURN_VALUE", 0),
+        "may", ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"), ("LOAD_FAST", "isAuto"), ("PRECALL", 2), ("CALL", 2), ("RETURN_VALUE", 0))
+    return [replace(table, "PlayerWeaponComponent", "PlayerWeaponComponent", "CmdOpenScope", aim, "Component.PlayerAvatarComponent", more=(False,))]
+
+
 MARKER = "/sdcard/lightkeeper-preview-role"
 
 
