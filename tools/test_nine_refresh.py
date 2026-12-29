@@ -15,6 +15,7 @@ class Refresh(unittest.TestCase):
         self.game = nine.Nine(self.session)
         self.session.nine = self.game
         self.game.tower, self.game.level, self.game.rooms = 1, 1, [1, 2]
+        self.game.done = True
         nine.tower = Mock(return_value={"perkpool": [[1], [1]]})
         nine.chaos = Mock(return_value=False)
         self.pool = {str(i): {"weight": i} for i in range(1, 8)}
@@ -22,7 +23,26 @@ class Refresh(unittest.TestCase):
         nine.combat.table.side_effect = lambda name: tables.get(name, {})
 
     def roll(self):
+        nine.Handlers.cs_DungeonCrawl__ChosePerksRoll(self.session, 0)
+
+    def test_previous_name_shares_the_roll_limit(self):
+        self.game.choose()
+        self.roll()
+        self.session.set_props.reset_mock()
         nine.Handlers.cs_DungeonCrawl__RollPerk(self.session, 0)
+        self.session.set_props.assert_not_called()
+        self.assertEqual(self.game.rolls, 1)
+
+    def test_portal_before_clear_and_in_rest_hall(self):
+        self.game.done = False
+        nine.Handlers.cs_DungeonCrawl__EnterPortal(self.session, 0, 1)
+        nine.Handlers.cs_DungeonCrawl__StartPerkChose(self.session, 0)
+        self.assertFalse(self.game.choice)
+        self.assertIsNone(self.game.wait)
+        self.session.set_props.assert_not_called()
+        self.game.halt = True
+        nine.Handlers.cs_DungeonCrawl__EnterPortal(self.session, 0, 1)
+        self.assertTrue(self.game.wait)
 
     def test_refresh_then_select(self):
         self.game.choose()
