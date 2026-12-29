@@ -53,6 +53,7 @@ def player(old=None, place=100201):
     who.quests.look = lambda: None  # the story is not what we look at
     who.quests.props()
     who.told.update(who.commissions.props())
+    who.highs.tell()
 
     who.create_in_space = lambda kind, props, position, *rest, **more: who.made.append(kind) or f"thing{len(who.made)}".encode()
     who.remove_entity = lambda eid: None
@@ -117,6 +118,7 @@ for dest, place in ((1002, 100201), (1003, 100301)):
     waiting.clear()
     me = player(place=place)
     same("three are left, and he has none", dots(me), (3, 0, 0))
+    same("Activities: three are left, and he has none", me.told["Gameplay_highRewardDict"].get(8, 0), 3)
     me.cs_DailyTask__ReceiveTask(b"", dest)
     group = me.told["DailyTask_basicTaskGroup"]
     first, second = GROUPS[str(group)]["tasks"]
@@ -129,13 +131,16 @@ for dest, place in ((1002, 100201), (1003, 100301)):
     same("its reward, and what others hear", me.given[-2:], [LIB[str(first)]["highRewardID"],
                                                               ("DailyTaskComplete", {"destID": dest, "roleID": "h104", "isSpecial": 0})])
     same("on with the second one", (dots(me), me.avatar["topTask"]), ((2, group, 0), second))
+    same("Activities: on with the second one", me.told["Gameplay_highRewardDict"].get(8, 0), 2)
     same("it can come again", (str(first) in me.quests.finished(), ("finished for good", first) in me.sent), (False, False))
     me = player(me.avatar, place)
     same("the next login", dots(me), (2, group, 0))
+    same("Activities: the next login", me.told["Gameplay_highRewardDict"].get(8, 0), 2)
     me.quests.arrive()
 
     # ---- the special one ----
     same("the second one", play(me, second), True)
+    same("Activities: the second one", me.told["Gameplay_highRewardDict"].get(8, 0), 1)
     special, = me.avatar["commissions"]["quests"]
     same("a special one follows", (dots(me), LIB[str(special)]["taskType"], LIB[str(special)]["destID"]), ((1, 0, group), 2, dest))
     same("the client has a group for its map", str(me.told["DailyTask_specialTaskGroup"]) in GROUPS, True)
@@ -143,11 +148,13 @@ for dest, place in ((1002, 100201), (1003, 100301)):
     same("with something to open at the end", len(me.made) > 0, True)
     same("it was special", me.given[-1][1]["isSpecial"], 1)
     same("all three are done", (dots(me), me.told["Task_taskData"]), ((0, 0, 0), {}))
+    same("Activities: all three are done", me.told["Gameplay_highRewardDict"].get(8, 0), 0)
     me.cs_DailyTask__ReceiveTask(b"", dest)
     same("no more today", (dots(me), me.quests.active()), ((0, 0, 0), {}))
     DAY[0] += 1
     me.commissions.arrive()
     same("tomorrow", dots(me), (3, 0, 0))
+    same("Activities: tomorrow", me.told["Gameplay_highRewardDict"].get(8, 0), 3)
 
 # ---- others instead, and what is not there ----
 me.cs_DailyTask__ReceiveTask(b"", 1003)
@@ -188,6 +195,7 @@ who.cs_DailyTask__ReceiveTask(b"", 1002)
 quest = who.avatar["topTask"]
 who.rewards.give = fail
 same("a reward that fails: the quest stays", (play(who, quest), dots(who)[0], quest in who.avatar["commissions"]["quests"]), (False, 3, True))
+same("Activities: a reward that fails: the quest stays", who.told["Gameplay_highRewardDict"].get(8, 0), 3)
 who = player(saves[-1], 100201)
 same("also after the next login", (str(quest) in who.quests.active(), who.commissions.holds(quest)), (True, True))
 saves.clear()

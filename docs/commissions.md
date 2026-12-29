@@ -33,7 +33,13 @@ A commission can come again, so it is not one of the finished quests (`Task_fini
 - All three give the better reward. He follows the first one at once, and the next one after it.
 - What he has not finished stays for the next day.
 
+## Activities counter
+
+The Activities page and the daily quest list use the same saved count. `ActivityTierData` maps type 10 to control 8.
+Its daily allowance is fixed (`periodCounts`), so the rank table lookup alone returned zero. Login, payment and
+arrival on a new day now publish `Gameplay_highRewardDict` from the commission balance, including zero when spent.
+A failed payout leaves the count unchanged. Other activities keep their rank-based limits.
+
 ## Not there yet
 
 - The exploration rewards of the parts of a destination (`BubbleExplorationData`), and side quests that are not in the tables.
-- The count of better rewards on the page of the activities (`Gameplay_highRewardDict` 8) does not go down.
