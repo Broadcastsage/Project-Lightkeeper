@@ -14,6 +14,7 @@ import handbook
 import nine
 import prologue
 import seen
+import rides  # noqa: F401: it adds itself to steps.KINDS
 import steps
 import strikes
 import trove
@@ -433,17 +434,17 @@ class Quests:
         return (self.node(quest)["Type"] == "TaskTargetPos" and self.node(quest)["Param"].get("targetType") == steps.ANYWHERE
                 and region(self.place(quest)) not in (0, *MAPS, region(self.here())))
 
-    def leave_node(self, quest):
+    def leave_node(self, quest, failed=False):
         saved, node = self.active()[str(quest)], self.node(quest)
-        if "idx" in node["Param"]:
+        if "idx" in node["Param"] and not failed and node["Param"]["idx"] not in saved["done"]:  # some come again after a failure
             saved["done"].append(node["Param"]["idx"])
         if any(name.startswith(handbook.UNLOCK) for name in node["Param"].get("ex_unLockNewFuncs", [])):
             self.session.handbook.open()
         self.session.handbook.check()
-        if node["Param"].get("reward"):
+        if node["Param"].get("reward") and not failed:
             self.session.rewards.give(*node["Param"]["reward"])
         end = [key for key, other in script(quest)["NodeData"].items() if other["Type"] == "TaskFinishNode"]
-        following = node["Output"].get("__out__") or end
+        following = node["Output"].get("__fail__" if failed else "__out__") or end
         if len(following) > 1:
             self.session.log(f"quest {quest}: {saved['node']} goes on in {len(following)} ways, only the first is followed")
         flip(self.switches(), node["Param"], end=True)
@@ -553,17 +554,17 @@ class Quests:
         elif self.node(quest)["Type"] in BY_CLIENT:  # the others are for us to say
             self.finish(quest, node_id)
 
-    def finish(self, quest, node_id):
-        """The player has done a step."""
+    def finish(self, quest, node_id, failed=False):
+        """The player has done a step, or was too slow for it."""
         if self.active().get(str(quest), {}).get("node") == node_id:  # it tells us again until it has the next one
-            self.go_on(quest)
+            self.go_on(quest, failed=failed)
 
-    def go_on(self, quest, times=1):
-        """The next step, or one further on."""
+    def go_on(self, quest, times=1, failed=False):
+        """The next step, or one further on. failed: the way that the quest has for that."""
         node_id, param = self.active()[str(quest)]["node"], self.node(quest)["Param"]
         self.clear(quest)
         for _ in range(times):
-            self.leave_node(quest)
+            self.leave_node(quest, failed)
         self.pass_over(quest)
         self.show_people()
         self.call("Task.EndTaskNodeFromServer", quest, node_id, END_SUCCESS)
