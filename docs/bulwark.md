@@ -159,7 +159,7 @@ The indexing, boss share and display after spawning need client verification.
 
 ## Proficiency and seasons
 
-Prepare asks for `TowerDefProficiencyRewardData`. The local profile yielded six rows with
+Add `TowerDefProficiencyRewardData` to Prepare when the server first uses it. A local extraction yielded six rows with
 `id`, `proficiency` and `rewardID`. In `PlayerTowerDefenseOGComponent.UpdateTowerProficiencyRedDot`
 the client compares proficiency by tower group with each threshold (default 100) and checks
 whether the reward index is already in that group's claimed list. The claim sends a tower ID
