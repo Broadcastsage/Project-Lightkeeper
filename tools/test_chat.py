@@ -203,11 +203,16 @@ async def main():
     for who in a, b, c:
         await who.told()
     session = social.sessions
-    same("what the client is told", {name: value for name, value in session["1"].chat_props().items() if name.startswith("Chat")}, {"Chat_officialChannels": {12: {"subUniChannelId": chat.EVERYWHERE}}})
+    same("what the client is told", {name: value for name, value in session["1"].chat_props().items() if name.startswith("Chat")}, {"Chat_officialChannels": {12: {"subUniChannelId": chat.EVERYWHERE}, 15: {"subUniChannelId": chat.MENTORS}}})
     here = chat.place(session["1"])
     session["3"].spaceno = 7
     await say(a, chat.EVERYWHERE, "hello world")
     same("all hear it", [await heard(who) for who in (a, b, c)], [[("1", "hello world")]] * 3)
+    counted = []
+    session["1"].mentor = types.SimpleNamespace(did=counted.append)
+    await say(a, chat.MENTORS, "hello mentors")
+    same("the Mentor channel: all hear it, and it counts", ([await heard(who) for who in (a, b, c)], counted), ([[("1", "hello mentors")]] * 3, [chat.mentor.CHANNEL]))
+    same("the world is another one", await texts(a, chat.EVERYWHERE), ["hello world"])
     await say(a, here, "hello haven")
     same("only who is there", [await heard(who) for who in (a, b, c)], [[("1", "hello haven")]] * 2 + [[]])
     same("nobody else", (await say(c, here, "x"), await info(c, here)), (chat.NOT_IN, chat.NOT_IN))
