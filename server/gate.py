@@ -1148,7 +1148,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.leviathan.use(eid)
         self.trove.use(eid)
         self.training.use(eid, choice)
-        self.nine.use(eid)
+        self.nine.use(eid, choice)
         self.football.use(eid)
         self.haven.use(eid)
         self.picks_up(eid)
