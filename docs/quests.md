@@ -90,7 +90,7 @@ on the way waits until the player has arrived (`Quests.loading`).
 Three steps only wait for a signal, but their level script has such a point as well (`holds.GUARDS`): 20403:17 (protect the Ghost until the power is
 back), 20704:9 (hold the control room) and 210406:17 (Parrot cracks the gate). They are over when the player has held it, 12 seconds for each wave (ours).
 
-**Fights that a step only waits for** (`server/fights.py`). 50 steps of 34 quests wait for a signal or a counter
+**Fights that a step only waits for** (`server/fights.py`). 53 steps of 34 quests wait for a signal or a counter
 that a fight gives in the live game (`TaskWaitEtsSignal`, `TaskEtsVarCheck`, `TaskEntityAttrCheck`): Finnala's siege, the fights D, E and F of Rossi's foundry,
 the three waves at the missile bases, and others. What `ets_switch` turns on is not in the client's level scripts, so nothing says which
 enemies belong to such a step. The scripts do have the groups, in folders that no step names. A step has one of these if the place, the
@@ -128,8 +128,18 @@ player has been near the place of the step for a moment; that is ours.
 in the level script (`MonsterAIPath`), without a word about whose they are: it is the one that ends nearest to `position`. They go like Zev in the
 first mission, a few metres ahead, and wait for the player. Attal and Gwynn are `AvatarNpc` in the script; the server makes the ordinary character
 (`NPC_Attal`, `NPC_Gwynn`) out of them. Ours: the speed, the waiting (the thief in 210401 waits, too, and does not notice who follows him), and
-that Finnala runs where the way is meant for a vehicle. Seven steps that wait for a signal have somebody ahead as well, without saying who
-(`walkers.LEADS`): Kris in 20702, Estela in 20810, Zev in 210401 and the Wolf in 210404. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
+that Finnala runs where the way is meant for a vehicle. Eight steps that wait for a signal have somebody ahead as well, without saying who
+(`walkers.LEADS`): the boy Bubbak in 20432, Kris in 20702, Estela in 20810, Zev in 210401 and the Wolf in 210404. Bubbak also leads in two
+steps of 20432 that are over when the player is at a place (`walkers.GUIDES`); the client ends those, not he.
+The Ghost Ophiuchus does the same in six steps of 20801, and Saladin in seven of 20822. If the player is there first, they stand at the end of the way; ours. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
+
+**Efrideet's quests** (`server/efrideet.py`). In 20824 the Ghost Amy leads to the fuse box of the bar; whoever uses it goes on. The light does not go out
+yet. In 20826 the player throws paint at a wall: another form with a ball in the hand (`SkillLiteTransformData` 10044,
+bullet 593), as with the orbs of the Leviathan (`server/orbs.py`). The entity is a `StickerInteractMissileEntity`, and the client makes the spot. Ours: that three
+throws are enough, at any wall. For the game with Astrid any of the machines in the
+bar will do (`server/haven.py`): the step ends when he gets up (`LeaveGameArcade`), whoever has won; ours. The trial of the Nine in the same quest is a shooting gallery: `TargetDestructiblePad` in the level script, cardboard monsters and villagers, in folders for a
+lesson and two rounds, and Rita-4 at the end. The client breaks one when its `Status_state` is 3, as with other things. Ours: who comes together, and that
+the round begins again after a hit on a villager. The scenes between the rounds (Astrid, the fire) are missing.
 
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest

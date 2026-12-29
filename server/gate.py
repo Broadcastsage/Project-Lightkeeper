@@ -1133,8 +1133,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     # An orb that the player has thrown (orbs.py). The client says where it is, and what it has hit
     def thrown(self, eid):
-        """The orb, or the slag of a mission, with this entity id."""
-        return next((one for one in (self.leviathan.orb, *self.acts.slag) if one and eid == one.eid), None)
+        """The orb, the slag of a mission or the ball of a quest, with this entity id."""
+        balls = [getattr(work, "ball", None) for work in self.quests.work.values()]
+        return next((one for one in (self.leviathan.orb, *self.acts.slag, *balls) if one and eid == one.eid), None)
 
     def cs_MissileEntity__CalibrationEntityPosition(self, eid, spot, *rest):
         if orb := self.thrown(eid):

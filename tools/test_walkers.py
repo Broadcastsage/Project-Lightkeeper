@@ -112,6 +112,35 @@ class WalkerTests(unittest.TestCase):
         self.assertIs(steps.work(20810, node), walkers.Walk)
         self.assertIsNot(steps.work(20811, node), walkers.Walk)
 
+    def test_who_only_leads(self):
+        node = {"Type": "TaskTargetPos", "Param": {"idx": 301}}
+        self.assertIs(steps.work(20432, node), walkers.Guide)
+        script = {"w": {**who(), "Edit": {"editName": "3-1_带路卜巴克"}}, "1": {**path(0, 3), "Edit": {"editName": "3-1_男孩带路第一段"}}}
+        quests.characters = lambda: {"JarenQuest01_w": {"prefabID": "NPC_Harrow", "mapDataID": None, "position": [0.0, 0.0, 0.0]}}
+        for things, there in ((script, 1), ({}, 0)):
+            steps.level, self.made, self.timers = lambda name, things=things: things, [], []
+            step = walkers.Guide(self.quests, 20432, "first", node)
+            step.later = lambda seconds, what: self.timers.append(what)
+            step.begin()
+            for _ in range(200):
+                step.tick((0.0, 0.0, 0.0), 0.1)
+            for what in self.timers:
+                what()
+            self.assertEqual((len(self.made), step.there, self.over), (there, bool(there), []))
+
+    def test_the_player_is_there_first(self):
+        script = {"w": {**who(), "Edit": {"editName": "3-1_带路卜巴克"}}, "1": {**path(0, 60), "Edit": {"editName": "3-1_男孩带路第一段"}}}
+        quests.characters = lambda: {"JarenQuest01_w": {"prefabID": "NPC_Harrow", "mapDataID": None, "position": [0.0, 0.0, 0.0]}}
+        steps.level = lambda name: script
+        for place, stands in ((58.0, 60.0), (20.0, None)):
+            self.made, self.quests.people = [], {}
+            step = walkers.Guide(self.quests, 20432, "first", {"Type": "TaskTargetPos", "Param": {"idx": 301}})
+            step.begin()
+            self.session.position = (place, 0.0, 0.0)
+            step.leave()
+            self.assertEqual([npc["position"][0] for npc in self.made[1:]], [stands] if stands else [])
+            self.assertEqual(len(self.quests.people), len(self.made) - 1)
+
     def test_the_others(self):
         for key in ("tank", "nobody"):
             step = self.start(key)
