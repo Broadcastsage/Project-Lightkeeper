@@ -22,7 +22,10 @@ LEG, CORE = "FallenWalkerLeg", "FallenWalkerNeck"  # MonsterWeakSpotData: the gr
 SHUT, OPEN, BROKEN = 0, 1, 2  # UConst.MonsterWeakSpotState
 LEG_HEALTH = 0.08  # of the health of the Walker
 DOWN, UP, DOWN_TIME = 209, 210, 11.0  # StateCmdType: into and out of the state Stun, in which it stands still; for how many seconds
-OPENS, PULSE, WAKES = 2.3, "MS_Walker_Default_07", 2.5  # seconds until its core is open; the blow with which it comes back, and when
+DROPS = {"m11501"}  # the models that have the combat state "down" (MonsterCombatStateData): it falls by itself, and aside. Others only stand still
+FALLS, LIES_DOWN, RISES = 1, 2, 3  # UConst.MonsterCombatStatePhase
+FALLING, RISING = 4.0, 3.0  # seconds of the first and of the last of them (beforeTime and afterTime there)
+OPENS, PULSE, WAKES = 2.3, "MS_Walker_Default_07", 3.2  # seconds until its core is open; the blow with which it comes back, and when
 BRICKS = [(-549.3, 103.0, 726.4), (-557.2, 102.5, 732.7), (-543.6, 102.7, 747.1), (-537.1, 102.7, 739.6)]  # where ammunition falls from it: the posts around it
 BY_SHIP, ARRIVES = 7, 6.0  # UConst.BornInfo.BORN_PERFORMANCE: a skiff brings it and lets it fall; seconds (protectedTime of the level script)
 LOADS = 10.0  # seconds that the client has for the models. It leaves out as much of the skiff as they take, all of it after 4.5 s; ours
@@ -51,6 +54,8 @@ class Walker:
         self.spots = {name: spot["initialState"] for name, spot in spots.items()}  # name -> its state
         self.legs = {name: 0.0 for name, spot in spots.items() if spot.get("group") == LEG}  # those that are left, and what they have taken
         self.core = next((name for name, spot in spots.items() if spot.get("group") == CORE), None)
+        look = combat.table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {}).get("Property", {})
+        self.drops = str(look.get("charid")) in DROPS
         self.nudge = 0.001  # radians: see twist
         self.until, self.falls = 0.0, 0  # it is down until then; how often it has been
 
@@ -66,6 +71,8 @@ class Walker:
     def show(self, name, state):
         self.spots[name] = state
         self.session.set_attr(self.enemy.eid, ["WeakSpot_weakSpotData", name, "state"], state)
+        if self.drops:  # the core shows by itself
+            return
         if name == self.core and state == OPEN:
             self.session.entity_call("SFX.PlayEffectOnHitBoneByServer", self.enemy.eid.decode(), GLOW, "", [0.0, 0.0, 0.0], -1, HEAD, eid=self.enemy.eid)
         elif name == self.core:
@@ -97,8 +104,13 @@ class Walker:
         self.session.combat.interrupt(self.enemy)
         self.state(DOWN)
         asyncio.get_running_loop().call_later(AGAIN_DOWN, self.stay)
-        yaw = enemies.direction(self.enemy.pos, self.session.position) + ASIDE
-        self.twist((yaw - self.enemy.yaw + math.pi) % math.tau - math.pi, TWISTS)
+        if self.drops:  # the animation turns it aside
+            yaw = self.enemy.yaw + ASIDE
+            self.phase("down", FALLS)
+            asyncio.get_running_loop().call_later(FALLING, self.lies, self.until)
+        else:
+            yaw = enemies.direction(self.enemy.pos, self.session.position) + ASIDE
+            self.twist((yaw - self.enemy.yaw + math.pi) % math.tau - math.pi, TWISTS)
         asyncio.get_running_loop().call_later(OPENS, self.open)
         if self.first:
             self.tell(yaw)
@@ -127,9 +139,23 @@ class Walker:
             self.session.say(prologue.VOICE + line)
 
     def state(self, command):
-        """The big gun lies still, too: it does not follow the player meanwhile."""
-        for one in (self.enemy, *self.enemy.parts):
+        """The big gun lies still, too: it does not follow the player meanwhile. A body that falls has no use for this state."""
+        for one in (*[self.enemy] * (not self.drops), *self.enemy.parts):
             self.session.entity_call("State.HandleFromRPC", command, {}, eid=one.eid)
+
+    def phase(self, name, phase):
+        """Its combat state, by which the body falls, lies there and stands up."""
+        self.session.set_props(self.enemy.eid, {"CombatState_curState": name, "CombatState_curStatePhase": phase})
+
+    def lies(self, until):
+        """The fall is over."""
+        if self.session.monsters.get(self.enemy.eid, 0) > 0 and self.until == until:
+            self.phase("down", LIES_DOWN)
+
+    def stands(self):
+        """It is on its legs again."""
+        if self.session.monsters.get(self.enemy.eid, 0) > 0 and not self.busy(time.monotonic()):
+            self.phase("default", LIES_DOWN)
 
     def stay(self):
         """Down once more: when it breaks off a blow for it, the client leaves the state at once and would not turn it."""
@@ -158,6 +184,9 @@ class Walker:
         if self.session.monsters.get(self.enemy.eid, 0) <= 0:
             return
         self.state(UP)
+        if self.drops:
+            self.phase("down", RISES)
+            asyncio.get_running_loop().call_later(RISING, self.stands)
         if self.legs and self.core:
             self.show(self.core, SHUT)
         self.enemy.shoots = time.monotonic() + WAKES

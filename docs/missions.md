@@ -17,6 +17,13 @@ down by hand, from recordings ([prologue.md](prologue.md), [unsheathed.md](unshe
 | what the enemies can do | `MonsterSkillData`. The client only loads what it meets, so `gamedata.py` shows it 67 of them that have all skills of the others between them (`kinds()`) |
 | **what comes when**, who belongs to which group, what lifts, gates and machines do, the phases of the bosses | nobody any more: that ran on the live server |
 
+### Whom the player is
+
+The missions of the campaign are played as Wolf, whoever the player has chosen: the films and the scenes in which one presses a button
+are made for Wolf alone, and another character keeps his weapon in his hands there. `Quests.lead(dungeon)` says it: a few
+missions name a character themselves (`DungeonData` `useRole`, or `switch_roleID` of the entrance), for the others of the campaign (`gameplayType` 17) it is Wolf. The server changes him on the way in (`Characters.lend`), remembers who he was (`lent`) and gives him
+back outside, also after the game was closed inside. Nobody can change the character in there.
+
 ## How the course is worked out
 
 The planner uses `names(dungeon)` to find level scripts for launch pads. Keep the dictionary of entity labels

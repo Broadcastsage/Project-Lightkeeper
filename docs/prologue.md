@@ -195,12 +195,17 @@ Its health is at the top of the screen, not above it: `SetMonsterHpUI` (`Monster
   `WeakSpot_weakSpotData[name]["state"]`. State 2 swaps the model of a leg for the broken one. The core (`FallenWalkerNeck`) is
   shut at first; `hitRatio` 1.0 is added to the usual damage, so a hit there counts double.
 - **A leg breaks** after 8 % of the health of the Walker. The Walker breaks off what it does and is down for 11 s. Its core opens 2.3 s
-  after the leg, as in the recording; without any legs it stays open. The red core is the effect `e31005`. When it is up again it
+  after the leg, as in the recording; without any legs it stays open. When it is up again it
   begins with a blast of electricity (skill 07).
-- **How it is down.** The state Stun (209, and 210 for the end) lifts its body so that the neck shows. The animation is called
-  `vehicle_spider_tank_any_expose_weakspot_r_50`: in the recording the Walker turns to the left of the player meanwhile. The
-  client does not turn it here, so the server does (`twist`): in this state it ignores `yawAngle`, and hears `ServerDirctionModify`.
-  When a blow is broken off for it, the state has to come a second time 0.4 s later (`stay`), or it does not turn. The states Anim (44, `nonPlayerShowID` 190001 and 190002) show the same pose.
+- **How it is down.** Its model (`m11501`) has a *combat state* of its own for that (`MonsterCombatStateData`: "default", "wounded" and
+  "down"): the properties `CombatState_curState` "down" and `CombatState_curStatePhase` 1 (it falls, 4 s), 2 (it lies there) and 3 (it
+  stands up, 3 s), then "default" (`phase`). The body falls, turns to the left of the player and slides its neck out, all by its
+  animation, also in the middle of a blow. The big gun gets the state Stun (209, and 210 for the end) meanwhile, or it follows the
+  player. Until 0.1.0 the body got only Stun, too: that lifts the turret, and the Walker stood there on its legs. "wounded" is another pose
+  that nothing uses yet. When it dies while it is down, it stands up a little and falls over.
+- **The Walker of Shifting Gates** has another model (`m11504`) without that state: it still gets Stun, and the server turns it
+  (`twist`). In Stun it ignores `yawAngle`, and hears `ServerDirctionModify`; when a blow is broken off for it, the state has to come
+  a second time 0.4 s later (`stay`), or it does not turn. There the red core is the effect `e31005`.
 - **It never walks.** In the recording it stays at the top of the stairs and turns to the player. It is also hard to do: the client
   (`SpiderMoveProxy`) walks by its own animation, ignores a `path`, and with `exArgs["targetPos"]` ends up somewhere else.
 - **Others that are built like it** (`built_like`): every enemy with weak spots of the group `FallenWalkerLeg`, so the Prime Anomaly of Shifting
@@ -411,6 +416,10 @@ element, not when the whole property is replaced.
   (`SkillLite` command 5, key 210) `<< 10 |` the bullets that are left; the client leaves out what is older than its last
   shot. After a reload (`Weapon.OnReloadEnd(slot)`) it is minus the full magazine. `bulletNum` does nothing: with only that,
   a weapon did not fire until it had been reloaded once.
+- **Shotguns** are reloaded one by one: the client says `Weapon.OnSingleReloadEnd` for each cartridge, not `OnReloadEnd`, and gets the new number as a
+  positive one. Its hits come together, not as one target: field 18 of the shot (`KEY_MULTI_HIT_INFO_DICT`) has for each enemy a list of
+  pellets, [where, normal, part, shield, shield id, through], the later ones without the normal (`pellets`). Those on the same part count as one hit
+  with so many times the damage.
 - Without the relic weapon (`relic308`) in the slot `superability`, casting the ability gives "create weapon error".
 - Bare hands are a weapon too, `aw00000`: a record in `Backpack_tempWeaponData`, its uid in the slot `emptyhand` of
   `Equip_weaponUid`, and `Weapon_usingSlot` `emptyhand`. The client does not show the player before he has a weapon in his hands
