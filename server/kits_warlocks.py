@@ -22,7 +22,9 @@ class Ikora(Kit):
             self.stack("rebirth", 3600.0, int(self.n("b1_03")), more=count)
 
     def cast(self, skill, place):
-        if skill == self.SATELLITES:
+        if skill == self.MINI:
+            self.put_up(skill, lambda spot, yaw: self.collapse(spot), 5.0)
+        elif skill == self.SATELLITES:
             self.take("mini", None, 99)
         elif skill == self.NOVA and self.talent(1):
             self.put_up(skill, lambda spot, yaw: self.hole(spot) if spot else None, 6.0)
@@ -31,10 +33,18 @@ class Ikora(Kit):
         """The Singularity where the Nova Bomb has burst."""
         if self.once("hole", self.NOVA):
             def pull():
+                self.draw(center, self.n("t1_01"))
                 self.blast(center, self.n("t1_01"), self.leveled("t1_02"), self.NOVA, self.NOVA)
                 self.reborn(1)
             self.every(1.0, self.n("t1_03"), pull)
             self.scenery.effect("hole", "e102s1_mf", center, self.n("t1_03"))
+
+    def collapse(self, center):
+        """Gravitational Collapse pulls them in where it has burst, and holds them there."""
+        if center and self.once("collapse", self.MINI):
+            self.draw(center, self.n("a1_01"))
+            for monster in self.near(center, self.n("a1_01")):
+                self.hold(monster, self.n("a1_07"))
 
     def landed(self, monster, skill, spell, base):
         if spell in self.BLASTS and base:
@@ -42,6 +52,8 @@ class Ikora(Kit):
                 self.reborn(1)
             if self.trait(3) and self.once(("first", skill), skill):
                 self.reborn(2)
+        if skill == self.MINI:
+            self.collapse(self.spot(monster))
         if skill == self.MINI and self.trait(1):
             self.stack("gravity", self.n("t2_01"), who=monster)
         spot = self.spot(monster)
@@ -542,6 +554,7 @@ class Rossi(Kit):
         """The Arc Cage, where the orb has burst."""
         if self.once("cage", self.CAGE):
             self.cage = spot, self.now + self.n("a1_05")
+            self.draw(spot, self.n("a1_01"))
             self.barrier("cage", 65, spot, self.n("a1_05"), self.leveled("a1_04") * (1 + self.n("t5_01") * self.talent(5)), "e109a1_end")
 
     def share_out(self):
@@ -679,6 +692,8 @@ class Hidden(Kit):
                     for one in (self.PROJECTION, self.TRAVERSAL):
                         self.skills.refund(one, self.n("p1_05"))
             self.hold(monster, seconds)
+            if spot and self.once("small hole", skill):
+                self.draw(spot, self.n("a2_10"))
         elif spell == self.FALLS:
             self.volatile(monster)
         if self.place(skill) == SUPER:
