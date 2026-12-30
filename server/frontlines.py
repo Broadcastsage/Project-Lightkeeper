@@ -110,8 +110,10 @@ def blooming(space):
         rounds = waves(script, "Fallen")
         if not rounds or row.get("flashVal") != 1:
             return False
-        if boss and (not chest(script) or not any(re.search(r"_Boss(_\d)?$", p) for group, _ in rounds[-1] for p in group)):
-            return False
+        if boss:  # the spring Ogre is a MiniBoss. The first group after reordering must be the boss alone.
+            last = [prefab for group, _ in rounds[-1] for prefab in group]
+            if not chest(script) or len(last) != 1 or not last[0].endswith(("_MiniBoss", "_Boss")):
+                return False
     return True
 
 

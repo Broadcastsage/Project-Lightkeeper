@@ -107,9 +107,10 @@ class Round(unittest.TestCase):
             with self.subTest(space=space):
                 area = frontlines.bubbles()[space]
                 self.assertTrue(all(frontlines.event(n)["etsName"] in frontlines.scripts(prepare=True) for n in route))
-                if not frontlines.blooming(space):
+                if not all(frontlines.steps.level(frontlines.event(n)["etsName"]) for n in route):
                     self.assertFalse(list(frontlines.openings(route[0])))
                     continue
+                self.assertTrue(frontlines.blooming(space))
                 played += 1
                 self.session.spaceno = space
                 self.mine.opening = dict(frontlines.openings())[route[0]]
@@ -340,13 +341,15 @@ class Round(unittest.TestCase):
                 self.assertLessEqual(sum(prefab.endswith("MiniBoss") for wave in waves for prefabs, _ in wave for prefab in prefabs), 1)
                 if "Boss" in script:
                     self.assertEqual(len(waves[-1]), 1)
-                    self.assertTrue(any(re.search(r"_Boss(_\d)?$", prefab) for prefabs, _ in waves[-1] for prefab in prefabs), waves[-1])
+                    pattern = r"_MiniBoss$" if script.endswith("_Blooming") else r"_Boss(_\d)?$"
+                    self.assertTrue(any(re.search(pattern, prefab) for prefabs, _ in waves[-1] for prefab in prefabs), waves[-1])
                     self.assertTrue(frontlines.chest(script))
 
     def test_he_can_go_to_the_enemies(self):
         """The enemies and the chest of each fight are where he still takes part."""
         for space, area in frontlines.bubbles().items():
-            for number in (*area["advancedEventIDs"], *(one for group in area["normalEventGroups"] for one in group)):
+            spring = frontlines.BLOOMING[space] if space in frontlines.BLOOMING and frontlines.blooming(space) else ()
+            for number in (*spring, *area["advancedEventIDs"], *(one for group in area["normalEventGroups"] for one in group)):
                 row = frontlines.event(number)
                 there = [place for wave in frontlines.waves(row["etsName"], enemies.RACES.get(space // 100, "Fallen")) for _, place in wave]
                 if found := frontlines.chest(row["etsName"]):
@@ -370,6 +373,10 @@ class Round(unittest.TestCase):
 
     def test_the_rewards_exist(self):
         known = combat.table("RewardDetail")
+        for route in frontlines.BLOOMING.values():
+            for number in route:
+                self.assertIn(frontlines.event(number)["rewardID"], known)
+            self.assertTrue(all(prize["rewardID"] in known for prize in frontlines.prizes(route[-1]).values()))
         for area in frontlines.bubbles().values():
             for number in (*area["advancedEventIDs"], *(one for group in area["normalEventGroups"] for one in group)):
                 self.assertIn(frontlines.event(number)["rewardID"], known)
