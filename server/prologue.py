@@ -938,7 +938,11 @@ class Prologue:
             self.play_movie(step["scene"][1])
         if self.position[1] < self.floor and self.back and not self.combat.dead and time.monotonic() > self.fell + 2:
             self.log("prologue: fell, back to the last checkpoint")
-            self.teleport(*self.comeback())
+            back = self.comeback()
+            if self.strikes.legendary and self.strikes.data and self.arrived and not self.watching:
+                self.combat.fall(*back)  # there it costs a revive (strikes.Strikes.drop)
+            else:
+                self.teleport(*back)
         elif self.hole and not self.combat.dead:
             self.go_around(step)
         elif "go" in step and math.dist(self.position, step["at"]) < step.get("range", 4):

@@ -86,11 +86,18 @@ class Locks:
         return (bool(wants) and not conditions.met(session, wants) and self.possible(str(rules(gameplay)["conditionID"]))
                 and str(gameplay) not in session.avatar.get("finished", {}) and not session.quests.asks_for(gameplay))
 
+    def away(self, gameplay):
+        """Whether it is a mission of the Legendary Campaign that does not come this week."""
+        rule = rules(gameplay)
+        return (rule.get("gameplayType") == strikes.LEGENDARY and strikes.on_page(f"{rule['entranceID']}01")
+                and rule["entranceID"] not in self.session.strikes.week
+                and not self.session.quests.asks_for(gameplay))
+
     def why(self, gameplay, asked=False):
         """Why the player may not start it (UConst.ActivityLockState), or None. asked: a quest wants the playlist that it is in, so its own
         condition does not count, but its team level does."""
         on = self.on
-        if on and not asked and self.locked(gameplay):
+        if on and not asked and (self.locked(gameplay) or self.away(gameplay)):
             return NOT_MET
         if not on and not hardprey.rules(gameplay):  # the Hunt always has its level: it is as new as that
             return None
