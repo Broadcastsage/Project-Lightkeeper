@@ -65,7 +65,7 @@ Crota. It has the condition of `10301` (80052), the quest that opens Season 3. H
 | A quest is over | `Task.TaskSuccess(id)`; without it its line stays on the screen until another quest takes its place |
 | "Primary Quest Start" | `Task.AcceptTask(id)` |
 | Who is where, for the marks on the map | `RadarMap.RefreshNpcData(place, {level script: {entity: {taskID, pos}}})`, when the client asks with `Task.GetNpcPosData(place)` |
-| A step begins, changes, ends | `Task.StartTaskNodeFromServer(id, node, {customData}, isRecover, firstRun)`, `UpdateTaskNodeFromServer(id, node, {customData})`, `EndTaskNodeFromServer(id, node, 0)` |
+| A step begins, changes, ends | `Task.StartTaskNodeFromServer(id, node, {customData}, isRecover, firstRun)`, `UpdateTaskNodeFromServer(id, node, {customData})`, `EndTaskNodeFromServer(id, node, result)` |
 
 `finishIdxs` holds the `idx` of the finished steps. After a login or a travel, the server starts the current step again with
 `isRecover`. The client reports with `Task.TryFinishTaskNode(id, node, data)`; the server believes it only for the kinds that the
@@ -74,6 +74,24 @@ client is meant to report.
 Nothing of this may come while the client loads another place. The line of a quest that begins then stays on the screen for good, below
 that of the next one, and a character who is created then never works: error reports until the game is closed. So a quest that begins
 on the way waits until the player has arrived (`Quests.loading`).
+
+### Starting and ending a step
+
+Across seven recordings (Fei, Ikora, Jiangshi, two Kabr and two Tan), the 21 starts with
+`firstRun` set match the 21 `AcceptTask` calls in order by quest. The 275 ordinary advances
+have both flags clear. The 437 recoveries have only `isRecover` set. Use the same pending
+announcement that sends the banner to decide when to set `firstRun`.
+
+All 319 observed ends had integer result 1. Send 1 for a completed step. The recordings do
+not identify the result of a timeout, so leave the old value 0 on the failure path.
+
+### Remembering which quests the player has seen
+
+In the Fei, Kabr and Tan recordings, the client sends `Task.SetTaskClientBB(id, "firstShow", 1)` repeatedly.
+For example, in quest 20503 the server clears `firstShow`, calls `Task.OnMarkTaskRead(id, 0)` and sets
+`clientBB.firstShow` to 1 before the first `FirstShowTask(id, 0)` call. The animation has a separate
+`firstAnim` flag. Save both flags with the active quest so later steps and reconnects keep them.
+An older save without these flags starts unread. Ignore repeated calls and calls after the quest ends.
 
 ## The steps
 

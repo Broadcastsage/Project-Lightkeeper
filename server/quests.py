@@ -48,7 +48,7 @@ MAPS = 1001, 1002, 1003, 1004  # the open world: Haven, Jiangshi, the Red Sea Ri
 NEAR = 4.0  # metres; ours
 TASK_CHOICE = 4  # and what the client reports for a choice with the text of a step (InteractPlayerComponent.OnReciveInteractChoiceList)
 TALK_AFTER = 1.0  # seconds until a conversation that begins by itself, after the one before; ours
-END_SUCCESS = 0  # EndTaskNodeFromServer: the step ends with its message on the screen
+END_SUCCESS = 1  # EndTaskNodeFromServer in the recordings (docs/quests.md)
 # Who stands where once a step is done: quest -> [(idx of the step, keys in NpcEtsExportData)]. The level script moves them with
 # its switches (ets_switch), which the client's copy names but does not explain; the places are those of the recording.
 SCENES = {10002: [(1, ("PQ-C0-02_rio2KyCUv8iYTQxSca3UGM", "PQ-C0-02_YxqDibh7Q2B35W99PWvd66"))]}  # Radegast and Kevarrh, inside the Archives
@@ -373,7 +373,8 @@ class Quests:
 
     def record(self, quest):
         saved = self.active()[str(quest)]
-        return {"taskID": quest, "taskAcceptStatus": ACCEPTED, "firstShow": True, "finishIdxs": saved["done"],
+        return {"taskID": quest, "taskAcceptStatus": ACCEPTED, "firstShow": not saved.get("clientBB", {}).get("firstShow"),
+                "clientBB": dict(saved.get("clientBB", {})), "finishIdxs": saved["done"],
                 "nodeMap": {saved["node"]: {"nodeID": saved["node"], "customData": self.custom(quest)}}}
 
     def update(self, quest):
@@ -557,10 +558,11 @@ class Quests:
                 each["Param"].get("idx"): places(quest).get(key) for key, each in script(quest)["NodeData"].items()})
         else:
             self.wayside.leave(quest)
-        if quest in self.fresh:  # the banner with its name
+        first = quest in self.fresh
+        if first:  # the banner with its name
             self.fresh.discard(quest)
             self.call("Task.AcceptTask", quest)
-        self.call("Task.StartTaskNodeFromServer", quest, saved["node"], {"customData": self.custom(quest, recover)}, recover, not recover)
+        self.call("Task.StartTaskNodeFromServer", quest, saved["node"], {"customData": self.custom(quest, recover)}, recover, first)
         session.log(f"quest {quest}: {node['Type']} {saved['node']}")
         for wait, line in () if recover or not self.runs(quest) else seen.LINES.get(saved["node"], ()):
             asyncio.get_running_loop().call_later(wait, self.remark, quest, saved["node"], line)
@@ -661,7 +663,7 @@ class Quests:
             self.leave_node(quest, failed)
         self.pass_over(quest)
         self.show_people()
-        self.call("Task.EndTaskNodeFromServer", quest, node_id, END_SUCCESS)
+        self.call("Task.EndTaskNodeFromServer", quest, node_id, 0 if failed else END_SUCCESS)
         self.switch_character(quest, param)
         if quest != self.session.avatar.get("topTask") or not self.bring(quest):
             self.start(quest)
@@ -1135,6 +1137,21 @@ class Handlers:
     def cs_MiniGame__CancelMiniGame(self, eid, thing, *rest):
         for work in self.hacks():
             work.cancel(thing)
+
+    def cs_Task__SetTaskClientBB(self, eid, quest, key, value, *rest):
+        """The quest was shown or its animation played. The client repeats these calls (docs/quests.md)."""
+        if type(quest) is not int or key not in ("firstShow", "firstAnim") or type(value) is not int or value != 1:
+            return
+        saved = self.quests.active().get(str(quest))
+        if not saved or saved.get("clientBB", {}).get(key):
+            return
+        saved.setdefault("clientBB", {})[key] = 1
+        gate.DB.save()
+        path = ["Task_taskData", quest]
+        if key == "firstShow":
+            self.set_attr(self.avatar_id, path + ["firstShow"], 0)
+            self.quests.call("Task.OnMarkTaskRead", quest, 0)
+        self.set_attr(self.avatar_id, path + ["clientBB", key], 1)
 
     def cs_Task__SetTopTask(self, eid, quest, *rest):
         self.quests.track(quest, asked=True)
