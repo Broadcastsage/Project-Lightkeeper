@@ -567,12 +567,12 @@ class Strikes:
         gameplay = self.today.get(gameplay, gameplay)
         self.plan, found = None, [g for g in rules(gameplay).get("gamePlayList") or [gameplay] if self.known(g)]
         if found:
-            if not self.session.quests.asks_for(gameplay):  # of a playlist only what he may play, unless a quest wants the playlist itself
-                reasons = {one: self.session.conditions.locks.why(one) for one in found}
-                found = [one for one in found if not reasons[one]]
-                if not found:
-                    self.refuse(gameplay, next(iter(reasons.values())))
-                    return
+            asked = self.session.quests.asks_for(gameplay)
+            reasons = {one: self.session.conditions.locks.why(one, asked) for one in found}
+            found = [one for one in found if not reasons[one]]  # of a playlist only what he may play
+            if not found:
+                self.refuse(gameplay, next(iter(reasons.values())))
+                return
             self.plan, self.until = self.search(gameplay, random.choice(found)), 0.0
         else:
             self.state(0, IDLE, **SEARCH)

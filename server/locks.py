@@ -60,9 +60,10 @@ class Locks:
         return (bool(wants) and not conditions.met(session, wants) and self.possible(str(rules(gameplay)["conditionID"]))
                 and str(gameplay) not in session.avatar.get("finished", {}) and not session.quests.asks_for(gameplay))
 
-    def why(self, gameplay):
-        """Why the player may not start it (UConst.ActivityLockState), or None."""
-        if self.locked(gameplay):
+    def why(self, gameplay, asked=False):
+        """Why the player may not start it (UConst.ActivityLockState), or None. asked: a quest wants the playlist that it is in, so its own
+        condition does not count, but its team level does."""
+        if not asked and self.locked(gameplay):
             return NOT_MET
         return LOW_LEVEL if self.session.avatar.get("teamLevel", 1) < rules(gameplay).get("minRoleLevel", 1) else None
 
@@ -74,10 +75,10 @@ class Locks:
         return MEMBER_LOCK, {"avatarData": {me: why}, "avatarName": {me: name}, "gameplayID": gameplay}
 
     def all(self):
-        return {int(gameplay): 1 for gameplay in combat.table("ActivityRuleData") if self.locked(gameplay)}
+        return [int(gameplay) for gameplay in combat.table("ActivityRuleData") if self.locked(gameplay)]
 
     def tell(self):
-        """The client shows a lock and what is missing."""
+        """The client shows a lock and what is missing. The property is a list: a map is a TypeError for the client."""
         if (now := self.all()) != self.told:
             self.told = now
             self.session.set_props(self.session.avatar_id, {"Gameplay_lockGameplay": now})

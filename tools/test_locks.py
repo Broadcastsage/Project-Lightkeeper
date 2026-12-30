@@ -103,7 +103,7 @@ class Locks(unittest.TestCase):
     def test_a_playlist_has_only_what_is_open(self):
         first, second = combat.table("ActivityRuleData")[str(STRIKES)]["gamePlayList"]
         asked = []
-        with patch.object(self.locks, "why", lambda gameplay: locks.NOT_MET if gameplay == second else None), \
+        with patch.object(self.locks, "why", lambda gameplay, asked=False: locks.NOT_MET if gameplay == second else None), \
                 patch.object(self.session.strikes, "known", lambda gameplay: True), \
                 patch.object(self.session.strikes, "search", lambda gameplay, strike: asked.append(strike)):
             for _ in range(20):
@@ -112,7 +112,7 @@ class Locks(unittest.TestCase):
 
     def test_a_playlist_with_nothing_open(self):
         children = combat.table("ActivityRuleData")[str(STRIKES)]["gamePlayList"]
-        with patch.object(self.locks, "why", lambda gameplay: locks.NOT_MET if gameplay in children else None), \
+        with patch.object(self.locks, "locked", lambda gameplay: gameplay in children), \
                 patch.object(self.session.strikes, "known", lambda gameplay: True), \
                 patch.object(self.session.strikes, "search", Mock()) as search:
             entered, said = self.start(STRIKES)
@@ -121,6 +121,15 @@ class Locks(unittest.TestCase):
             search.assert_not_called()
             with patch.object(self.session.quests, "missions", lambda: [(1, {"gamePlayID": STRIKES})]):  # a quest wants just this playlist
                 self.assertEqual(self.start(STRIKES), (True, []))
+
+    def test_a_quest_does_not_lift_the_team_level(self):
+        found, levels = [101, 102, 103], {101: 1, 102: 71, 103: 80}  # as in 1210002, where a player of level 46 may start and 1210402 takes 71
+        self.session.avatar["teamLevel"] = 46
+        rules = locks.rules
+        with patch.object(locks, "rules", lambda gameplay: {"minRoleLevel": levels[gameplay]} if gameplay in levels else rules(gameplay)), \
+                patch.object(self.locks, "locked", lambda gameplay: gameplay in levels):
+            self.assertEqual([self.locks.why(one) for one in found], [locks.NOT_MET] * 3)
+            self.assertEqual([self.locks.why(one, asked=True) for one in found], [None, locks.LOW_LEVEL, locks.LOW_LEVEL])
 
     def test_the_client_is_told_once(self):
         sent = []
