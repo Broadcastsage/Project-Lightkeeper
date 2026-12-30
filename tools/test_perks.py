@@ -345,6 +345,7 @@ def real(open_):
     if open_:
         s.perks.open[M] = (clock[0] + 5, 0.25)
     s.prey.taken = lambda m, e, a, *r: a
+    s.prey.fatal = lambda m, e, hp, a: a
     s.bulwark.taken = lambda e, a: a
     s.bounties.hit = lambda *a: None
     s.nine.gifts.stronger = lambda *a: 1.0

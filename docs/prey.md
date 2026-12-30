@@ -56,7 +56,8 @@ wish the client does not let him in. `GameplayRewardData` has a reward for each 
 
 ## The mutators
 
-These do something here. "Powerful" are all but the common enemies.
+These do something here. "Powerful" are all but the common enemies. Some of their numbers are in the tables: `MutatorsData.perk` names a row of
+`GameplayModifierData`, and that has `params`. Where such a number is used here, the list says "table".
 
 | | |
 |---|---|
@@ -64,8 +65,11 @@ These do something here. "Powerful" are all but the common enemies.
 | 1002 Deadly Blast, 1007 Self-Detonation Mania | common enemies explode when they die, at once or 1.5 seconds later |
 | 1006 Reflective Pulse | common enemies that are hit hurt all within 8 metres |
 | 1014 Vertigo Susceptibility | powerful enemies take 75 % less damage until a melee hit |
+| 1010 Buddy System | powerful enemies are linked in pairs. If the second one still lives 8 seconds after the first one fell, the first one comes back with half its health (table). It brings no points a second time, which is ours |
+| 1011 Reconstruction | the first hit that would kill a powerful enemy leaves it with 1 health. For 7 seconds nothing hurts it, and it gets half its health back (table). That it does so only once is ours |
 | 1021 Glass Cannon | all take twice the damage and deal 80 % more |
-| 1024 Hardened Helmet, 1122 Sweet Crit | weak spots take less damage and the rest more, or the other way round |
+| 1023 Safeguard | common enemies within 5 metres of a powerful one cannot be hurt |
+| 1024 Hardened Helmet, 1122 Sweet Crit | weak spots take 53 % less damage and the rest 30 % more; or, with a weapon, 50 % more and 50 % less (table) |
 | 1101 Mega Impact | powerful enemies deal less damage (that they push him farther is not there yet) |
 | 1105 Detonating Nuke | powerful enemies leave a great explosion |
 | 1106 Resistance Injection | powerful enemies take less damage near others |
@@ -75,12 +79,18 @@ These do something here. "Powerful" are all but the common enemies.
 | 1117 Quantum Entanglement | all take 2.5 times less damage, but the others within 8 metres take it, too |
 | 1118 Sound the Alarm | dying enemies heal the others within 10 metres a second later (in the live game that is a shield on top) |
 | 1119 Chameleon | a hit makes powerful enemies immune to its element, until 5 seconds later another element hits them |
-| 1120 Lysis | powerful enemies split into common ones |
-| 1121 Broken Armor | all take more damage, but a single hit has a limit |
+| 1120 Lysis | powerful enemies split into three common ones: a Legionary, Dreg or Thrall (table) |
+| 1121 Broken Armor | all take 40 % more damage (table), but a single hit takes at most a quarter of the health, which is ours: the table has 18,000 for weapons and 50,000 for skills |
 
 ## Not there yet
 
 - The window looks for a film for each mutator. That of 1014 (`311`) is not in our files: the client reports an error, and goes on without it.
+- What the shield of 1011, the link of 1010 and the protection of 1023 look like.
+- 1110 Medic heals 25 % each second (15 % an elite, 10 % a greater one; table), but who the medics are is only a label, `sp3`, that nothing
+  explains. The same goes for 1111 (`sp4`), 1125 (`sp5`) and 1026 (`sp1`).
+- 1003, 1008 and 1013 bring no points, and have no picture and no film: so they were most likely not offered.
+- Other numbers of the table that are not used, because it is not clear what they are a share of, or how they go with the text: 1006 (damage 50,
+  range 4, but the text says 8 metres), 1105 (0.1, 0.13 and 0.2 by rank), 1107 (three steps, 10 seconds apart), 1108 (0.2 for 3 seconds, again after 20).
 - The other mutators, among them all that need shields, things on the ground or special enemies, and what the mutators above look like on an enemy
   (the client has buffs for them).
 - Walls: the enemies walk from place to place as the level script has them (`lanes`), and the client lets them through what is in between.

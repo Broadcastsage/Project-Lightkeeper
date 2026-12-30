@@ -5,8 +5,9 @@ What the live server did with the mutators is known only by what the client says
 (EFFECTS), and how much it is, where the text has no number, is ours.
 
 Tables of the client: MutatorDungeonConfData (rounds, seconds, points), MutatorsData, MutatorMonsterScoreData and MutatorPlaySkillScoreData (what a
-kill is worth), and the level scripts of the waves, one for each of the three areas (Mutator_JSC_corridor), and one more for its bosses. They have
-the groups, their places and their order. Who belongs to a group only its name says (KINDS)."""
+kill is worth), GameplayModifierData (the numbers of some mutators: params), and the level scripts of the waves, one for each of the three areas
+(Mutator_JSC_corridor), and one more for its bosses. They have the groups, their places and their order. Who belongs to a group only its name
+says (KINDS)."""
 import functools
 import json
 import math
@@ -43,9 +44,14 @@ STYLES = {"": 4, "近战": 2, "狙击": 2, "精英": 2, "飞行": 1}  # how the 
 # The mutators that do something here, by their number in MutatorsData. Base enemies are the common ones, powerful the others
 RAMPAGE, BLAST, PULSE, MANIA, GLASS, HELMET, IMPACT, NUKE, INJECTION = 1001, 1002, 1006, 1007, 1021, 1024, 1101, 1105, 1106
 DIZZY, GROWTH, GENES, SICK, ENTANGLED, ALARM, CHAMELEON, LYSIS, ARMOR, SWEET = 1014, 1107, 1108, 1115, 1117, 1118, 1119, 1120, 1121, 1122
+BUDDIES, REBUILT, SAFEGUARD = 1010, 1011, 1023
 EFFECTS = (RAMPAGE, BLAST, PULSE, MANIA, GLASS, HELMET, IMPACT, NUKE, INJECTION, DIZZY, GROWTH, GENES, SICK, ENTANGLED, ALARM, CHAMELEON, LYSIS,
-           ARMOR, SWEET)
+           ARMOR, SWEET, BUDDIES, REBUILT, SAFEGUARD)
 BOOMS = {BLAST: (0.3, 4.0, 100.0), MANIA: (1.5, 5.0, 150.0), NUKE: (3.0, 9.0, 250.0)}  # seconds, metres, damage; ours but for the 1.5
+
+APART, RISEN = 8.0, 0.5  # mutatorGemini01: seconds in which both of a pair must fall, and the health with which one comes back
+REBUILDS, REBUILT_TO = 7.0, 0.5  # seconds (text of 1011), and mutatorDeathRecombine01: healRatio
+GUARDS = 5.0  # metres (text of 1023)
 
 # The words in the name of a group, by race: who that is, and how many. The first that fits. Names of the makers are left as they are
 KINDS = {
@@ -149,6 +155,12 @@ def start(place):
                 if thing["Type"] == missions.BORN)
 
 
+def params(mutator):
+    """The numbers that the tables have for a mutator."""
+    perk = (combat.table("MutatorsData").get(str(mutator), {}).get("perk") or [None])[0]
+    return combat.table("GameplayModifierData").get(perk, {}).get("params") or {}
+
+
 def tier(prefab):
     """How great an enemy is, as the tables of points call it."""
     number = combat.table("BasePrefab/MonsterPrefab").get(prefab, {}).get("numericTier", 1)
@@ -197,6 +209,8 @@ class Prey:
         self.soon = []  # (when, what, *with what)
         self.born, self.struck_at, self.dizzy = {}, {}, set()  # enemy -> since when, when it was hit last; those that a blow has hit
         self.colours = {}  # enemy -> (the element that does not hurt it, since when)
+        self.pairs, self.risen = {}, set()  # enemy -> the one it is linked with; those that came back
+        self.rebuilds = {}  # enemy -> until when it gets its health back. It does so once
         self.sick, self.healed = 0.0, 0.0  # until when nothing heals him; when the enemies were healed last
 
     def run(self):
@@ -381,11 +395,44 @@ class Prey:
             number += len(prefabs)
         self.session.enemies.hunt()
 
-    def come(self, prefab, place, turned):
-        for enemy in self.session.enemies.come("prey", [prefab], place, math.radians(turned), None, {}).members:
+    def come(self, prefab, place, turned, other=None):
+        """other: the enemy that it is linked with (Buddy System). Otherwise it is one that has nobody."""
+        members = self.session.enemies.come("prey", [prefab], place, math.radians(turned), None, {}).members
+        for enemy in members:
             self.born[enemy.eid] = time.monotonic()
+            if self.has(BUDDIES) and not self.base(enemy):
+                self.pair(enemy, other)
+        return members
 
     # ---- the mutators ----
+    def pair(self, enemy, other=None):
+        """Links it with another powerful enemy."""
+        other = other or next((one.eid for one in self.session.enemies.alive()
+                               if one.eid != enemy.eid and one.eid not in self.pairs and not self.base(one)), None)
+        if other:
+            self.pairs[enemy.eid], self.pairs[other] = other, enemy.eid
+
+    def rise(self, prefab, place, turned, other):
+        """The first of a pair comes back if the second one still lives."""
+        if self.session.monsters.get(other, 0) <= 0:
+            return
+        for enemy in self.come(prefab, place, turned, other):
+            self.risen.add(enemy.eid)
+            self.session.monsters[enemy.eid] = RISEN * self.session.full[enemy.eid]
+            self.session.set_props(enemy.eid, {"hp": self.session.monsters[enemy.eid]})
+
+    def fatal(self, monster, enemy, hp, amount):
+        """What a hit takes at last. With Reconstruction the first one that would kill a powerful enemy does not: for a while nothing hurts it."""
+        now = time.monotonic()
+        if self.rebuilds.get(monster, 0.0) > now:
+            return 0.0
+        if not enemy or amount < hp or not self.has(REBUILT) or monster in self.rebuilds or self.base(enemy):
+            return amount
+        self.rebuilds[monster] = now + REBUILDS
+        for second in range(1, int(REBUILDS) + 1):
+            self.soon.append((now + second, self.mend, monster, REBUILT_TO / REBUILDS))
+        return max(0.0, hp - 1.0)
+
     def base(self, enemy):
         """Whether it is a common enemy. The others are the powerful ones."""
         return tier(enemy.prefab_id)[1] == "Normal"
@@ -408,11 +455,14 @@ class Prey:
         if not self.running or how is None:
             return amount
         gun, now = isinstance(how, str), time.monotonic()
-        amount *= (2.0 if self.has(GLASS) else 1.0) * (1.5 if self.has(ARMOR) else 1.0) / (2.5 if self.has(ENTANGLED) else 1.0)
+        if self.rebuilds.get(monster, 0.0) > now or self.has(SAFEGUARD) and self.base(enemy) and any(
+                other and not self.base(other) for other in map(self.session.enemies.find, self.near(monster, GUARDS))):
+            return 0.0
+        amount *= (2.0 if self.has(GLASS) else 1.0) * (1.4 if self.has(ARMOR) else 1.0) / (2.5 if self.has(ENTANGLED) else 1.0)
         if self.has(HELMET):
-            amount *= 0.6 if weak else 1.3
+            amount *= 0.47 if weak else 1.3  # mutatorHelmet01
         if self.has(SWEET) and gun:
-            amount *= 1.6 if weak else 0.6
+            amount *= 1.5 if weak else 0.5  # mutatorSweetCrit
         if not self.base(enemy):
             if self.has(INJECTION) and self.near(monster, 8.0):
                 amount *= 0.5
@@ -469,12 +519,17 @@ class Prey:
         if self.has(SICK):  # in the live game they leave something that heals him
             self.sick = 0.0
             session.combat.heal(0.1 * session.combat.full["hp"])
+        other = self.pairs.pop(monster, None)
+        if self.has(BUDDIES) and session.monsters.get(other, 0) > 0:
+            self.soon.append((time.monotonic() + APART, self.rise, enemy.prefab_id, list(session.places[monster]), math.degrees(enemy.yaw), other))
         for mutator in (BLAST, MANIA) if base else (NUKE,):
             if self.has(mutator):
                 self.soon.append((time.monotonic() + BOOMS[mutator][0], self.boom, enemy, *BOOMS[mutator][1:]))
         race = next((race for race in KINDS if race in enemy.prefab_id), None)
         if self.has(LYSIS) and not base and race:
-            for prefab, place, turned in missions.stand(who(race, ""), session.places[monster], 0.0):
+            parts = params(LYSIS)
+            split = [parts[race]] * parts.get("num", 3) if race in parts else who(race, "")
+            for prefab, place, turned in missions.stand(split, session.places[monster], 0.0):
                 self.soon.append((time.monotonic() + 1.0, self.come, prefab, place, turned))
 
     def boom(self, enemy, radius, damage):
@@ -510,6 +565,9 @@ class Prey:
     def killed(self, enemy, weak, how):
         """The player has killed an enemy."""
         if not self.running:
+            return
+        if enemy.eid in self.risen:  # he has had the points for it
+            self.ends(enemy)
             return
         now, data, more = time.time(), conf(self.gameplay), {}
         number, rank = tier(enemy.prefab_id)
