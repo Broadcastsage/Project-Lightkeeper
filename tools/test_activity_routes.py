@@ -476,6 +476,17 @@ class Routes(unittest.TestCase):
         guest.crew.arrived()
         guest.season.events.joined.assert_called_once_with(1040101)
 
+    def test_earlier_expanse_towers(self):
+        numbers = [2000291, 2000292, *range(2000201, 2000207)]
+        if not all(nine.Nine.known(number) for number in numbers):
+            self.skipTest("Prepare the earlier Expanse towers and levels")
+        for number in numbers:
+            with self.subTest(number=number):
+                self.assertNotIn(str(number), nine.expanse())
+                self.assertEqual(nine.height(number, 10), 0)
+                self.assertEqual(len(nine.pools(number)), 10)
+                self.run_activity(number)
+
     def test_expanse_entry(self):
         session = player()
         tower, number = session.nine, 2000501
@@ -561,6 +572,15 @@ class Routes(unittest.TestCase):
                 tower.select(next(iter(tower.choice)))
             self.assertTrue(tower.wait)
             tower.tick(tower.wait + 1)
+            if tower.halt and nine.mode(tower.tower) == nine.EXPANSE:
+                self.assertIn(level, (3, 6, 9))
+                tower.arrive()
+                self.assertTrue(tower.chests)
+                tower.choose()
+                if tower.choice:
+                    tower.select(next(iter(tower.choice)))
+                self.assertTrue(tower.wait)
+                tower.tick(tower.wait + 1)
         tower.arrive()
 
     def waves(self, defense, data):
@@ -683,6 +703,35 @@ class Routes(unittest.TestCase):
         self.assertEqual(session.step, len(session.story))
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
+
+    def test_rift_sections(self):
+        import rifts
+        if not all(missions.script(n) for n in (rifts.STATION, rifts.STARS)):
+            self.skipTest("Prepare both Rift levels first")
+        for dungeon, prefix, specialist in ((rifts.STATION, "Station_Explore_", "Hive_Knight_Cleaver_Head"),
+                                             (rifts.STARS, "Vex_Stars_", "Vex_Hobgoblin_LineRifle_Elite")):
+            with self.subTest(dungeon=dungeon):
+                steps = missions.plan(dungeon)
+                waves = [step["enemies"] for step in steps if "fight" in step]
+                roster = [kind for wave in waves for kind, *_ in wave]
+                self.assertIn(prefix + specialist, roster)
+                self.assertGreater(len(roster), 100)
+                self.assertTrue(all(0 < len(wave) <= missions.MOST for wave in waves))
+                self.assertTrue(all(kind.startswith(prefix) for kind in roster))
+                for wave in waves:
+                    self.assertEqual(len(wave), len({enemy[1] for enemy in wave}))
+                self.assertGreaterEqual(sum("take" in step for step in steps), 4 if dungeon == rifts.STATION else 7)
+                markers = [step for step in steps if "go" in step]
+                for before, after in zip(markers, markers[1:]):
+                    if "take" not in after:
+                        self.assertLess(math.dist(before["at"], after["at"]), 150)
+                        self.assertLess(after["at"][1] - before["at"][1], 30)
+                if dungeon == rifts.STARS:
+                    self.assertEqual(roster.count(rifts.CORE + "_Clone"), 2)
+                    self.assertEqual(roster.count(rifts.CORE), 1)
+                    self.assertEqual(waves[-1][0][0], rifts.CORE)
+                else:
+                    self.assertEqual(waves[-1][0][0], rifts.WIZARD)
 
     def test_brute_walker(self):
         if not missions.listed(300901) or not all(missions.script(n) for n in (300902, 301108)):

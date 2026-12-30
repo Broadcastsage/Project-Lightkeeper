@@ -110,6 +110,12 @@ immune. When and how often he does what follows the recording; with a third of h
 later 396 ("last words"), buff 1103, which shows the explosion, and 0.17 s later 50 (dead) with `dir` 4. It reaches 5 m and
 sets off others. What it costs the player is ours: nobody was hit in the recording.
 
+**Cursed Thralls** use the bomber melee skill that the local models list alongside passive 30607.
+Finishing the attack or being killed starts a single explosion. Killing one during its windup cancels the
+pending attack. The five-metre radius, fuse, damage falloff and chain reactions use the Shank rules as an
+approximation. The Shank sound and buff stay specific to that enemy. Thrall visuals and balance still need
+a client playthrough. Run `python -I tools/test_bursts.py` with prepared skills to check both families.
+
 ## The end
 
 `Dungeon.Succeed({...})` gives the result: the MVP, the time, and in `avatarInfo` the numbers of each player. They have the

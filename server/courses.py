@@ -582,7 +582,7 @@ class Acts:
     def scorch(self):
         """It hurts him as long as he stands on it."""
         session = self.session
-        if session.acts is self and time.monotonic() - session.last_seen < 60:
+        if session.acts is self and (session.crew.guests if session.crew.empty else time.monotonic() - session.last_seen < 60):
             for one in session.crew.standing():
                 x, y, z = one.position
                 if any(math.hypot(x - at[0], z - at[2]) < WIDE and abs(y - at[1]) < DEEP / 5 for at in self.hot):

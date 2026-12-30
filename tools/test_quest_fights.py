@@ -81,10 +81,17 @@ for (quest, idx), (script, race, stages) in fights.FIGHTS.items():
     work = steps.work(quest, node)(session.quests, quest, key, node)
     work.later = lambda wait, what: timers.append(what)
     same(f"{quest}, {idx}: every wave has somebody", {stage for stage, _, _ in fights.groups(steps.level(script), stages)}, set(range(len(stages))))
+    if (quest, idx) == (20401, 22):
+        session.position = steps.spot(work.param)
     work.begin()
     if (quest, idx) == (630015, 4):
         same("three Cabal patrols by the bridge", work.total, 9)
         same("the patrols alone do not finish the step", work.enough(), False)
+    if (quest, idx) == (20401, 22):
+        same("the tunnel has seventeen Fallen", work.total, 17)
+        same("the Heavy Shank and three Dregs wait for the entrance to clear",
+             [len(kinds) for kinds, _, stage in work.to_come if stage == 1], [4])
+        same("walking to the tunnel exit does not finish it", len(over), 0)
     waves, most, fought = [work.stage], 0, 0
     for _ in range(300):
         if over:

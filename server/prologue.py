@@ -850,6 +850,7 @@ class Prologue:
         self.set_attr(self.avatar_id, ["Movie_curMovie", "movieID"], movie)
 
     def cs_Movie__PlayMontageOver(self, eid, movie, *rest):
+        self.crew.film = movie
         if self.sights.over(movie):
             return
         self.set_attr(self.avatar_id, ["Movie_curMovie", "movieID"], "")
