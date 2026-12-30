@@ -27,7 +27,7 @@ class Hard(unittest.TestCase):
                      patch.object(prey.Prey, "hard", property(lambda game: True))):
             what.start()
             self.addCleanup(what.stop)
-        self.session = session = Mock(monsters={}, full={}, places={}, avatar={}, avatar_id=b"me", landed=True)
+        self.session = session = Mock(monsters={}, full={}, places={}, avatar={}, avatar_id=b"me", landed=True, **{"crew.members": lambda: [1]})
         session.combat.dead, session.feats.ailing, session.feats.state = False, {}, feats.MOVING
         session.strikes.gameplay = 3001101
         self.foes = {}

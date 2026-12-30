@@ -1575,7 +1575,7 @@ class Prologue:
                     self.entity_call("State.Handle", STATE_DIE, {"fromEntityID": self.avatar_id.decode(), "type": 0, "dir": 0,
                                                                  "zone": "", "elementType": 0}, eid=one)
                 asyncio.get_running_loop().call_later(walker.LIES if enemy and enemy.walker else 6, self.remove_entity, monster)
-                self.beaten(monster)
+                self.crew.lead.beaten(monster)
         if enemy:
             self.nine.gifts.struck(monster, amount, weak, how)
             self.prey.struck(monster, amount, how)

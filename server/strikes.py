@@ -682,14 +682,23 @@ class Strikes:
             place = stage.position(start), math.radians(stage.rotation(start)[1])
         elif kind := game(gameplay):
             place = GAMES[kind].start(dungeon)
-        self.gameplay, avatar, me = gameplay, self.session.avatar, self.session.avatar_id.decode()
-        self.session.set_props(self.session.avatar_id, {"Dungeon_dgNo": dungeon})
-        self.session.enter_dungeon(
-            dungeon, place, gameplayID=gameplay, isMatchEnter=True,
-            exitSpaceNo=HAVEN, matchData={"gameplayID": gameplay, "avatarData": {me: {
-                "id": me, "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "roleID": self.session.characters.role, "camp": 2,
+        self.gameplay = gameplay
+        guests = self.session.crew.gather()
+        for one in (self.session, *guests):
+            one.set_props(one.avatar_id, {"Dungeon_dgNo": dungeon})
+        more = {"gameplayID": gameplay, "isMatchEnter": True, "exitSpaceNo": HAVEN, "matchData": {"gameplayID": gameplay, "avatarData": {
+            one.avatar_id.decode(): one.strikes.card(gameplay) for one in (self.session, *guests)}}}
+        self.session.enter_dungeon(dungeon, place, **more)
+        if guests:
+            self.session.crew.take(guests, self.session.position, self.session.yaw if place is None else place[1], {"dungeon": dungeon, **more})
+
+    def card(self, gameplay):
+        """What the loading screen shows of a player."""
+        avatar = self.session.avatar
+        return {
+                "id": self.session.avatar_id.decode(), "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "roleID": self.session.characters.role, "camp": 2,
                 "teamNo": 1, "team_level": avatar.get("teamLevel", 1), "chapter_level": 1, "plaqueID": 0, "curTitle": 0, "curRankTitle": {},
-                "guildBrief": "", **(self.session.trove.loading() if game(gameplay) == "trove" else {})}}})
+                "guildBrief": "", **(self.session.trove.loading() if game(gameplay) == "trove" else {})}
 
     def exit(self):
         """The player goes back to Haven."""
@@ -733,10 +742,10 @@ class Strikes:
                 "DungeonStrikeDataEntity")
         self.data = self.session.create_in_space(kind, {
             "createTime": now, "gameplayID": self.gameplay, "dungeonNo": self.session.dungeon, "gameTime": -1.0,
-            "spaceid": self.session.space_id, "modelVisibleDict": {0: {}}, "avatarInfo": {self.session.avatar_id.decode(): self.player()},
+            "spaceid": self.session.space_id, "modelVisibleDict": {0: {}}, "avatarInfo": {one.avatar_id.decode(): one.strikes.player() for one in self.session.crew.members()},
             **({"initReviveTime": REVIVES, "reviveTime": REVIVES} if self.legendary else {}),
             **(self.session.cordon.run() if self.cordon else {}), **(self.game.run() if self.game else {})}, self.session.position)
-        self.session.set_props(self.data, {"startTime": now, "endTime": now + 1e6, "playerAvatarCnt": 1, "isDungeonStart": 1})
+        self.session.set_props(self.data, {"startTime": now, "endTime": now + 1e6, "playerAvatarCnt": len(self.session.crew.members()), "isDungeonStart": 1})
         self.started = now
         self.since = time.monotonic()
         film = combat.table("DungeonData").get(str(self.session.dungeon), {}).get("startMovieData", {})
@@ -755,6 +764,8 @@ class Strikes:
 
     def begin(self):
         """The strike begins. After OnTeleportOut the client shows the player only when he comes a second time."""
+        if not self.session.crew.ready():
+            return self.later(0.5, "begin")
         self.film = None
         self.events = [event for event in self.events if event[1] != "begin"]  # it waits for a film that never ends (FILM), and is not needed any more
         self.session.mutated.begin()
@@ -765,14 +776,14 @@ class Strikes:
             self.started = time.time()
             self.session.cordon.begin()
         if self.game:
-            self.session.teleport(*GAMES[game(self.gameplay)].start(self.session.dungeon))
+            self.session.crew.go(*GAMES[game(self.gameplay)].start(self.session.dungeon))
             self.game.begin(self.data)
         elif self.course:
             start = self.course["start"]
-            self.session.teleport(self.level.position(start), math.radians(self.level.rotation(start)[1]))
+            self.session.crew.go(self.level.position(start), math.radians(self.level.rotation(start)[1]))
             self.next()
         else:  # it runs as a mission does (prologue.Prologue), but for its end
-            self.session.teleport(*missions.begin(self.session.dungeon))
+            self.session.crew.go(*missions.begin(self.session.dungeon))
 
     def next(self):
         """On to the next step."""
@@ -1038,7 +1049,8 @@ class Strikes:
 
     def comes_back(self, name):
         """Where the player comes back from now on."""
-        self.session.back = self.level.position(name), math.radians(self.level.rotation(name)[1])
+        for one in self.session.crew.members():
+            one.back = self.level.position(name), math.radians(self.level.rotation(name)[1])
 
     # ---- orbs ----
     def terminal(self, name, side):

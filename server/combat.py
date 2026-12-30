@@ -485,7 +485,8 @@ class Combat:
     def watch(self, enemies):
         """These enemies have seen the player: the client reports what their bullets hit."""
         self.enemies = enemies
-        self.session.set_props(self.session.avatar_id, {"SkillLite_assistReportList": [e.eid.decode() for e in enemies]})
+        for one in (self.session, *self.session.crew.here()):
+            one.set_props(one.avatar_id, {"SkillLite_assistReportList": [e.eid.decode() for e in enemies]})
 
     def shoot(self, enemy, away, now):
         """The next shot of an enemy that sees the player, when it is time for one."""
@@ -502,7 +503,7 @@ class Combat:
                 return
         enemy.shot += 1
         enemy.shoots = now + (random.uniform(*gun.interval) if enemy.shot < enemy.shots else gun.interval[1] + gun.pause)
-        number = self.show_shot(enemy, gun, self.session.avatar_id.decode(), enemy.warns)
+        number = self.show_shot(enemy, gun, (enemy.whom or self.session).avatar_id.decode(), enemy.warns)
         self.bullets[number] = enemy, gun.damage, gun.skill
         self.bullets.pop(number - 100, None)  # long gone
 
@@ -537,10 +538,11 @@ class Combat:
 
     def strike(self, enemy, skill, now, to=None, up=0.0):
         """An enemy strikes at the player. to: where a skill takes it, so far above this point."""
-        blow, number, player, stamp = enemy.blows[skill], str(next(self.numbers)), self.session.avatar_id.decode(), time.time()
+        whom = enemy.whom or self.session
+        blow, number, player, stamp = enemy.blows[skill], str(next(self.numbers)), whom.avatar_id.decode(), time.time()
         if to is None and skill in secret(enemy.prefab_id)[1] and any(frame["Type"] == GOES for _, frame in blow.parts):
-            away = max(math.dist(enemy.pos, self.session.position), REACH)  # beside the player: from there he can strike
-            to = [b + (a - b) * REACH / away for a, b in zip(enemy.pos, self.session.position)]
+            away = max(math.dist(enemy.pos, whom.position), REACH)  # beside the player: from there he can strike
+            to = [b + (a - b) * REACH / away for a, b in zip(enemy.pos, whom.position)]
         enemy.shoots = now + blow.seconds + PAUSE
         if skill in rare(enemy.prefab_id):
             other = enemy.gun or enemy.parts or len(enemy.blows) > len(rare(enemy.prefab_id))
@@ -583,29 +585,33 @@ class Combat:
     def fire(self, enemy, skill, call, damage, thrown=None):
         """A bullet of a skill. thrown: the number of a grenade (BulletData). The client shows how it goes off, but reports nothing: that was the
         live server's. How fast it flies and how far it reaches is from the table; that it lands where the player is now is ours."""
-        number, player = next(self.numbers), self.session.avatar_id.decode()
+        whom = enemy.whom or self.session
+        number, player = next(self.numbers), whom.avatar_id.decode()
         if thrown or skill not in extras(enemy.prefab_id) or stamps(skill):
             self.bullets[number] = enemy, damage, skill
         self.session.entity_call("Skill.RpcSkillTimelineAction", {
             **call, "cidList": [{KEY_ID: number}], "maxCount": 1, "curCount": 1, "isWarnFire": False, "entityIDList": [player],
             "entitiesInfo": {player: {"visible": True}}}, eid=enemy.eid)
-        if thrown and self.session.position:
-            spot, data = list(self.session.position), table("BulletData").get(str(thrown), {})
+        if thrown and whom.position:
+            spot, data = list(whom.position), table("BulletData").get(str(thrown), {})
             enemy.strike.append((time.monotonic() + math.dist(enemy.pos, spot) / (data.get("bulletSpeed") or 20.0), self.land, number, spot, data))
             enemy.strike.sort(key=lambda later: later[0])
 
     def land(self, number, spot, data):
         """A grenade goes off: whoever is farther from it than a part of its range gets less, down to a share of it."""
+        bullet = self.bullets.pop(number, None)  # none: it has hit somebody in the air
+        for one in self.session.crew.standing() if bullet else ():
+            one.combat.shaken(bullet, spot, data)
+
+    def shaken(self, bullet, spot, data):
         far, away = data.get("boomRange") or 0.0, math.dist(spot, self.session.position or spot)
-        if self.dead or not far or away > far:
-            self.bullets.pop(number, None)
+        if not far or away > far:
             return
         begin, end = data.get("EXPLODE_BEGIN_DECAY_DIS", 0.4), data.get("EXPLODE_END_DECAY_DIS", 1.0)
         lost = min(1.0, max(0.0, (away / far - begin) / max(end - begin, 0.01)))
-        if number in self.bullets:  # it may have hit him in the air
-            enemy, damage, skill = self.bullets[number]
-            self.bullets[number] = enemy, damage * (1 - lost * (1 - data.get("EXPLODE_MIN_DECAY_DAMAGE_RATIO", 0.5))), skill
-            self.hit(number, self.session.sparrow if self.session.sparrow.ridden else None)
+        enemy, damage, skill = bullet
+        whom = self.session.sparrow if self.session.sparrow.ridden else self
+        whom.wound(enemy, damage * (1 - lost * (1 - data.get("EXPLODE_MIN_DECAY_DAMAGE_RATIO", 0.5))), skill)
 
     def interrupt(self, enemy):
         """An enemy breaks off its blow."""
@@ -648,16 +654,21 @@ class Combat:
         for other in self.session.enemies.alive():
             if other.bursts and math.dist(other.pos, enemy.pos) < BLAST:
                 self.session.damage(other.eid, {}, self.session.monsters[other.eid])
-        away = math.dist(self.session.position, enemy.pos)
-        if away < BLAST and enemy.in_sight:
-            prefab = table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {})
-            self.wound(enemy, BLAST_DAMAGE * (1 - away / BLAST / 2) * strength(prefab, self.scene, self.level), enemy.bursts)
+        prefab = table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {})
+        for one in self.session.crew.standing():
+            away = math.dist(one.position, enemy.pos)
+            if away < BLAST and enemy.sees_him(one, self.session):
+                one.combat.wound(enemy, BLAST_DAMAGE * (1 - away / BLAST / 2) * strength(prefab, self.scene, self.level), enemy.bursts)
 
     def around(self, enemy, skill, frame):
         """A blow that hurts whoever stands around the enemy, or before it (shape 2). No recording shows one: that it has to see him is ours."""
+        for one in self.session.crew.standing():
+            if one.position and enemy.sees_him(one, self.session):
+                one.combat.beside(enemy, skill, frame)
+
+    def beside(self, enemy, skill, frame):
+        """That blow, for one of them."""
         player = self.session.position
-        if self.dead or player is None or not enemy.in_sight:
-            return
         away, turn = math.dist(enemy.pos[::2], player[::2]), math.atan2(player[0] - enemy.pos[0], player[2] - enemy.pos[2]) - enemy.yaw
         turn = math.degrees(math.remainder(turn, math.tau))
         far, near = frame.get("radius", 0), frame.get("minRadius", 0)  # some have a near one that is farther: that means nothing

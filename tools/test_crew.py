@@ -1,0 +1,154 @@
+"""Several players in one mission (server/crew.py) without the game: python -I tools/test_crew.py. Needs your own runtime/tables, see simfight.py."""
+import os
+import sys
+import types
+import unittest
+from unittest.mock import patch
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
+import simfight  # noqa: E402
+import chat  # noqa: E402
+import enemies  # noqa: E402
+import gate  # noqa: E402
+
+HAVEN, PIT, SPOT = 100101, 300301, (1.0, 2.0, 3.0)
+FOE = next(iter(sorted(name for name in simfight.gate.game_table("BasePrefab/MonsterPrefab") if name.startswith("Common_Fallen_Dreg"))), None)
+
+
+class Crew(unittest.TestCase):
+    def setUp(self):
+        self.proto = types.SimpleNamespace(transport=types.SimpleNamespace(sendto=lambda *args: None), sessions={})
+        self.a, self.b, self.c = (self.player(aid) for aid in "123")
+        ex_data = {"dungeon": PIT}
+        self.a.enter_space(PIT, SPOT, 0.0, ex_data)
+        self.a.crew.take([self.b], SPOT, 0.0, ex_data)
+        self.a.arrived = True
+        for one in (self.a, self.b, self.c):
+            one.heard.clear()
+
+    def player(self, aid):
+        one = simfight.session()
+        for name in ("entity_call", "set_props", "set_attr"):  # the real ones
+            delattr(one, name)
+        one.heard = []
+        one.send = lambda method, body=b"", quiet=False: one.heard.append((method, body))
+        one.proto, one.spaceno, one.avatar["roleid"], one.avatar["name"], one.avatar_id = self.proto, HAVEN, aid, "P" + aid, aid.encode() * 16
+        one.guids[one.avatar_id] = int(aid)
+        one.space_id, one.arrived = "haven", True
+        self.proto.sessions[aid] = one
+        return one
+
+    def arrive(self):
+        self.b.arrived = True
+        self.b.crew.arrived()
+
+    @staticmethod
+    def about(one, what):
+        """What a client has heard about an entity: the methods."""
+        guid = what[1]
+        found = []
+        for method, body in one.heard:
+            said = gate.pb_parse(body)
+            if (said.get(2, [None])[0] == guid if method == "entity_method" else said.get(3, [None])[0] == guid if method == "area_create_entity" else
+                    said.get(5, [None])[0] == guid if method == "update_aoi_guid" else said.get(1, [None])[0] == guid):
+                found.append(method)
+        return found
+
+    def thing(self, one):
+        eid = one.create_in_space("SceneEffect", {"hp": 1}, SPOT)
+        return eid, one.guids[eid]
+
+    def test_the_same_place(self):
+        self.assertEqual((self.b.space_id, self.b.dungeon, chat.place(self.b)), (self.a.space_id, PIT, chat.place(self.a)))
+        self.assertNotEqual(chat.place(self.c), chat.place(self.a))
+        self.assertEqual(len(self.b.crew.members()), 2)
+
+    def test_what_he_missed_on_the_way(self):
+        thing = self.thing(self.a)
+        self.a.set_props(thing[0], {"hp": 2})
+        self.assertEqual(self.about(self.b, thing), [])
+        self.assertFalse(self.a.crew.ready())
+        self.arrive()
+        self.assertTrue(self.a.crew.ready())
+        self.assertEqual(self.about(self.b, thing), ["area_create_entity", "update_aoi_props"])
+        self.assertEqual(self.about(self.a, thing), self.about(self.b, thing))
+        self.assertEqual(self.b.guids[thing[0]], thing[1])
+
+    def test_things_are_for_all_and_the_rest_is_not(self):
+        self.arrive()
+        thing = self.thing(self.a)
+        self.b.set_props(thing[0], {"hp": 2})  # whoever does it
+        self.assertEqual(self.about(self.a, thing), ["area_create_entity", "update_aoi_props"])
+        self.assertEqual(self.about(self.b, thing), ["area_create_entity", "update_aoi_props"])
+        self.assertEqual(self.about(self.c, thing), [])
+        before = len(self.b.heard)
+        self.a.set_props(self.a.avatar_id, {"hp": 5.0})
+        self.a.entity_call("Weapon.Something", eid=self.a.avatar_id)
+        with self.a.crew.only():
+            self.a.set_props(thing[0], {"hp": 3})
+        self.assertEqual(len(self.b.heard), before)
+        self.a.set_attr(self.a.avatar_id, ["Task_taskUIControlNodes", "n"], {"nodeID": "n"})  # the objective
+        self.assertEqual(len(self.b.heard), before + 1)
+        self.a.remove_entity(thing[0])
+        self.assertEqual(self.about(self.b, thing)[-1], "update_aoi_guid")
+        self.assertNotIn(thing[0], self.b.guids)
+
+    @unittest.skipUnless(FOE, "no tables")
+    def test_one_health_for_both(self):
+        self.arrive()
+        foe = self.a.enemies.add(FOE, SPOT, 0.0, 100.0)
+        with patch.object(self.b.shields, "catch", lambda eid, amount, *rest: (amount, {})):
+            self.b.damage(foe, {}, 30.0)
+        self.assertEqual((self.a.monsters[foe], self.b.monsters[foe]), (70.0, 70.0))
+        self.assertIs(self.b.enemies.find(foe), self.a.enemies.find(foe))
+
+    def test_the_objective_on_the_way(self):
+        path = ["Task_taskUIControlNodes", "n"]
+        self.a.set_attr(self.a.avatar_id, path, {"nodeID": "n"})
+        self.assertEqual(self.b.heard, [])
+        self.arrive()
+        self.b.arrived = False  # he is being moved: the client still listens
+        self.a.set_attr(self.a.avatar_id, [*path, "result"], 1)
+        self.assertEqual([method for method, _ in self.b.heard if method == "update_aoi_props"], ["update_aoi_props"] * 2)
+
+    @unittest.skipUnless(FOE, "no tables")
+    def test_whom_an_enemy_goes_for(self):
+        self.arrive()
+        foes, sight = self.a.enemies, enemies.IN_SIGHT
+        foe = foes.find(foes.add(FOE, SPOT, 0.0, 100.0))
+        group = next(g for g in foes.groups if foe in g.members)
+        self.a.position, self.b.position = (21.0, 2.0, 3.0), (11.0, 2.0, 3.0)
+        foes.look(foe, sight)
+        foes.choose(foe, group)
+        self.assertIs(foes.target(foe), self.a)  # the only one whom it sees
+        foes.look(foe, sight, self.b)
+        foes.choose(foe, group)
+        self.assertIs(foes.target(foe), self.b)
+        self.a.position = (10.0, 2.0, 3.0)
+        foes.choose(foe, group)
+        self.assertIs(foes.target(foe), self.b)  # hardly nearer
+        self.b.combat.dead = True
+        foes.choose(foe, group)
+        self.assertIs(foes.target(foe), self.a)
+
+    def test_the_guest_leaves(self):
+        self.arrive()
+        thing = self.thing(self.a)
+        self.a.monsters[b"foe"] = 5.0
+        self.b.enter_space(HAVEN, SPOT, 0.0)
+        self.assertEqual((self.a.monsters, self.b.monsters, self.b.enemies.session), ({b"foe": 5.0}, {}, self.b))
+        self.assertEqual((self.a.crew.guests, self.b.crew.host), ([], None))
+        self.assertIn(thing[0], self.a.guids)
+        self.assertNotIn(thing[0], self.b.guids)
+        self.b.heard.clear()
+        self.a.set_props(thing[0], {"hp": 2})
+        self.assertEqual(self.about(self.b, thing), [])
+
+    def test_the_host_leaves(self):
+        self.arrive()
+        self.a.enter_space(HAVEN, SPOT, 0.0)
+        self.assertEqual((self.b.dungeon, self.b.spaceno, self.b.crew.host, self.a.crew.guests), (None, HAVEN, None, []))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -14,13 +14,23 @@ import shields  # noqa: E402
 import solo  # noqa: E402
 
 
+PLAYERS = solo.players
+
+
 def team(number):
     return patch.object(solo, "players", lambda session: number)
 
 
 class Solo(unittest.TestCase):
-    def test_one_until_there_are_fireteams(self):
-        self.assertEqual(solo.players(Mock()), 1)
+    def setUp(self):
+        self.enterContext(team(1))  # without another number
+
+    def test_how_many_there_are(self):
+        host, guest = simfight.session(), simfight.session()
+        with patch.object(solo, "players", PLAYERS):
+            self.assertEqual(solo.players(host), 1)
+            host.crew.guests, guest.crew.host = [guest], host
+            self.assertEqual((solo.players(host), solo.players(guest)), (2, 2))
 
     def test_a_full_team_gets_the_live_numbers(self):
         for number, share, factor in ((0, 1 / 3, 0.5), (1, 1 / 3, 0.5), (2, 2 / 3, 0.6), (3, 1, 0.7), (6, 1, 1), (7, 1, 1)):

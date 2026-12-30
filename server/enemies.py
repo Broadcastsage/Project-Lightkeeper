@@ -77,6 +77,7 @@ CLOSE = 2.0  # metres: nobody walks closer to the player
 CALL = 25.0  # metres: so far away the others of a fight hear who has seen the player (ours)
 LEASH = 40.0  # metres: so far an enemy goes from its post
 LOST = 1.5  # seconds without seeing the player until it goes to where he was
+NEARER = 1.6  # another player has to be so much nearer before an enemy turns to him. Ours
 LAG = 0.5  # seconds: so old can be what the client says about what an enemy sees
 SHIP = 13.0  # metres a second: a Tomb Ship (BaseModel)
 SHIP_LOADS = 1.0  # seconds until the client has it; ours, as in chase.py
@@ -128,15 +129,30 @@ class Enemy:
         self.waits, self.asked = False, math.inf  # hidden until its time comes, and when the client asked for its states
         self.arrival, self.arrives = None, math.inf  # how it comes (BornInfo) and how many seconds that takes; when it is there
         self.wait = math.inf  # when it goes on; it cannot walk before the client has asked for its states
-        self.sees, self.turning = 0, False  # sees: what the client has said (PackedCandidateData)
+        self.whom, self.eyes = None, {}  # whom it goes for: a guest of the mission (crew.py), or None for its host; what it sees of each of them
+        self.turning = False
         self.seen = self.lost = 0.0  # since when it sees the player, or does not see him any more
         self.sure = 0.0  # from when on that is right again, after the player was somewhere else at once
         self.parts = []  # its turrets: they stand where it stands, and shoot by themselves
 
     @property
+    def sees(self):
+        """What the client of the player that it goes for has said (PackedCandidateData)."""
+        return self.eyes.get(self.whom, 0)
+
+    @sees.setter
+    def sees(self, flags):
+        self.eyes[self.whom] = flags
+
+    @property
     def in_sight(self):
         """Whether it sees the player."""
         return bool(self.sees & IN_SIGHT) and time.monotonic() > self.sure and not self.marches
+
+    def sees_him(self, one, host):
+        """The same for any of those who are in the mission."""
+        whom = None if one is host else one
+        return self.in_sight if whom is self.whom else bool(self.eyes.get(whom, 0) & IN_SIGHT)
 
     def notices(self, player):
         """Seconds until it is sure to have seen the player, as in NonPlayerPerceptionComponent.UpdateCandidateData."""
@@ -425,13 +441,37 @@ class Enemies:
                 self.session.entity_call("WorkFlow.StartEntityWorkFlow", enemy.prefab_id + flow, base64.b64encode(gate.object_id()).decode(),
                                          f"{enemy.prefab_id}_{flow}", eid=enemy.eid)
 
-    def look(self, enemy, flags):
-        """The client says what an enemy sees."""
+    def look(self, enemy, flags, whom=None):
+        """The client says what an enemy sees. whom: that of a guest."""
         if enemy.waits:
+            return
+        if whom is not enemy.whom:
+            enemy.eyes[whom] = flags
             return
         if (enemy.sees ^ flags) & IN_SIGHT:
             enemy.seen = enemy.lost = time.monotonic()
         enemy.sees = flags
+
+    def choose(self, enemy, group):
+        """Whom an enemy goes for, if there are several: somebody whom it sees, and the nearest of them. It stays with him until another one is
+        much nearer. That is ours."""
+        def far(whom):
+            return math.dist(enemy.pos, (whom or self.session).position)
+
+        there = [None if one is self.session else one for one in self.session.crew.standing()]
+        seen = [one for one in there if enemy.eyes.get(one, 0) & IN_SIGHT]
+        best = min(seen or there, key=far, default=None)
+        if best is enemy.whom or enemy.whom in (seen or there) and far(best) * NEARER > far(enemy.whom):
+            return
+        enemy.whom, enemy.seen, enemy.lost = best, time.monotonic(), time.monotonic()
+        if group.alert:
+            for one in (enemy, *enemy.parts):
+                one.whom = best
+                self.session.set_props(one.eid, {"targetID": self.target(one).avatar_id.decode()})
+
+    def target(self, enemy):
+        """The session of the player that it goes for."""
+        return enemy.whom or self.session
 
     def fly(self, ship, start, end):
         """A ship that is flying (below) sets off as soon as the client has it."""
@@ -492,7 +532,7 @@ class Enemies:
             if alert and not e.away:
                 e.home = e.pos
             for one in (e, *e.parts):
-                self.session.set_props(one.eid, {"targetID": self.session.avatar_id.decode(), "faceType": FACE_ENTITY} if alert else
+                self.session.set_props(one.eid, {"targetID": self.target(e).avatar_id.decode(), "faceType": FACE_ENTITY} if alert else
                                        {"targetID": "", "faceType": FACE_DIRECTION, "focusDir": e.yaw})
             if e.wait < math.inf:
                 e.wait = time.monotonic() + random.uniform(*(HASTE if e.blade and not e.gun else REST))
@@ -516,7 +556,7 @@ class Enemies:
             moved += work.tick(player, STEP)
         hidden, changed = True, False
         for group in self.groups[:]:
-            away = math.dist(player, group.points[0])
+            away = min(math.dist(one.position, group.points[0]) for one in (self.session, *self.session.crew.here()))
             here = [e for e in group.members if e.eid in self.session.monsters]
             if group.members and not here:  # the player has killed them all
                 group.back = now + group.rest
@@ -530,18 +570,21 @@ class Enemies:
             elif not here and away < NEAR and now > group.back:
                 self.create(group)
             alive = [e for e in group.members if self.session.monsters[e.eid] > 0]
+            for e in alive if self.session.crew.guests else ():
+                self.choose(e, group)
             for e in alive:
                 # The client forgets a player who is farther away than an enemy sees, and does not say so. The 10 metres are
                 # for a player who comes: he must not be there for the client already, and not yet for us
-                if e.sees and math.dist(e.pos, player) > e.sight + 10:
-                    self.look(e, 0)
-            seen = [e.notices(player) for e in alive if e.in_sight and not self.session.combat.dead]
+                if e.sees and math.dist(e.pos, self.target(e).position) > e.sight + 10:
+                    self.look(e, 0, e.whom)
+            seen = [e for e in alive if e.in_sight and not self.target(e).combat.dead]
+            seen, spot = [e.notices(self.target(e).position) for e in seen], self.target(seen[0]).position if seen else None
             hidden = hidden and not seen and away > UNSEEN / 2
             if seen:
-                group.spot = player
+                group.spot = spot
             if seen and group.alert:
                 self.call(group, player, now)
-            awake = bool(seen) or now - group.called < FORGET and not self.session.combat.dead
+            awake = bool(seen) or now - group.called < FORGET and bool(self.session.crew.standing())
             if awake == group.alert:
                 group.changed = now
             elif now - group.changed > min(seen, default=REST[0] if awake else FORGET):
@@ -554,11 +597,11 @@ class Enemies:
                     self.arrived(e)
                 self.session.combat.go_on(e, now)
                 for part in e.parts:
-                    self.turret(part, e, group.alert and player, now)
+                    self.turret(part, e, group.alert and self.target(e).position, now)
                 if e.way:
                     moved.append(self.advance(e, group.alert))
                 if group.alert:
-                    self.fight(e, group, player, now)
+                    self.fight(e, group, self.target(e).position, now)
                 elif e.way or now < e.wait:
                     pass
                 elif e.away and math.dist(e.pos, e.home) < CLOSE:
@@ -598,7 +641,7 @@ class Enemies:
     def fight(self, enemy, group, player, now):
         """What an enemy does when its group has seen the player."""
         sees, away = enemy.in_sight, math.dist(enemy.pos, player)
-        if (enemy.strike or enemy.post or enemy.arrival or enemy.led or enemy.dazed or self.session.combat.dead or
+        if (enemy.strike or enemy.post or enemy.arrival or enemy.led or enemy.dazed or self.target(enemy).combat.dead or
                 enemy.walker and enemy.walker.busy(now)):
             return
         skill = sees and self.session.combat.blow(enemy, away, now)
@@ -624,7 +667,7 @@ class Enemies:
         self.session.combat.go_on(part, now)
         if whole.walker and whole.walker.busy(now):
             return
-        if not player or part.strike or whole.led or whole.immune or not part.in_sight or self.session.combat.dead:
+        if not player or part.strike or whole.led or whole.immune or not part.in_sight or self.target(part).combat.dead:
             return
         if skill := self.session.combat.blow(part, away, now):
             self.session.combat.strike(part, skill, now)
