@@ -217,6 +217,7 @@ class Enemies:
         """The player travels. The client drops the enemies by itself."""
         self.groups, self.shown, self.ground, self.flights = [], {}, ground.Ground(), {}
         self.trail.clear()
+        self.session.shields.elites.clear()
 
     def arrive(self):
         self.since, self.safe = time.monotonic(), self.session.position
@@ -224,7 +225,7 @@ class Enemies:
         if os.environ.get("DRGATE_LEVELS") == "1":
             armed, scripts = self.session.strikes.needs()
             quests = [*map(int, combat.table("TaskData"))]
-            self.scripts = [*dict.fromkeys([*ARMED, *armed, *combat.secrets(), *missions.kinds(), *self.session.quests.bosses()]), *dict.fromkeys([
+            self.scripts = [*dict.fromkeys([*ARMED, *armed, *combat.secrets(), *combat.bosses(), *missions.kinds(), *self.session.quests.bosses()]), *dict.fromkeys([
                 *scripts, *haven.THINGS, "Haven_Fishing", *races.scripts(), *sorted(
                 {script for spaceno, place in combat.table("SpaceData").items()
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])}),
@@ -686,12 +687,16 @@ class Enemies:
     def moved(self, eid, pos):
         """An animation has moved an enemy, such as the leap of a blow: the client says where it is now."""
         if enemy := self.find(eid):
+            if self.session.bulwark.data:
+                self.session.bulwark.displaced(enemy, pos)
             enemy.pos = self.session.places[eid] = pos
             enemy.away = True
             self.ground.learn(pos, pos)
 
-    def put(self, enemy, pos):
+    def put(self, enemy, pos, *, advancing=False):
         """A skill has taken an enemy to another place."""
+        if self.session.bulwark.data and not advancing:
+            self.session.bulwark.displaced(enemy, pos)
         enemy.home = enemy.pos = self.session.places[enemy.eid] = list(pos)
         info = position_info(self.session.guids[enemy.eid], enemy.pos, enemy.yaw, 0.0)
         self.session.call("update_aoi_info", gate.pb_field(1, info), quiet=True)

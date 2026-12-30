@@ -5,8 +5,10 @@ then it bursts and hurts its owner; everything else does half. It is all from a 
 
 Tables of the client: ActivityRuleData (challengeInfoNew: which elements an activity has), GameChallengeInfoData (what these names stand for) and
 DamageHPShieldData (what a hit costs, by CombatUtils.CalcDamageRateForHPShield, which the live server shared with the client)."""
+import collections
 import functools
 import math
+import os
 import random
 import re
 import time
@@ -14,6 +16,7 @@ import time
 import combat
 import cordon
 import gifts
+import missions
 import solo
 import strikes
 import weaponry
@@ -59,9 +62,35 @@ def number(affix, name):
     return combat.table("GameplayModifierData").get(affix, {}).get("params", {}).get(name, 0.0)
 
 
+SHINKA = re.compile(r"(?:Common|Wishseeker)_([A-Z][a-z]+)_\w+_Shinka_([A-Z]{3})")
+ELITE = re.compile(r"Common_([A-Z][a-z]+)_\w+_Elite")
+
+
 @functools.lru_cache(None)
 def shinkas(race):
     return sorted(name for name in combat.table("BasePrefab/MonsterPrefab") if re.fullmatch(rf"Common_{race}_\w+_Shinka_[A-Z]{{3}}", name))
+
+
+@functools.lru_cache(maxsize=None)
+def missing(dungeon):
+    """The Shinkas of a place (DungeonMonstersData) whose level scripts have none at all, because the live server placed them: race -> their prefabs,
+    one of each kind after the other, and how many elites of that race come at least before the next one."""
+    texts = []
+    for name in missions.names(dungeon):
+        if not os.path.exists(path := os.path.join(missions.LEVELS, name + ".json")):
+            return {}
+        with open(path, encoding="utf-8") as f:
+            texts.append(f.read())
+    has = combat.table("DungeonMonstersData").get(str(dungeon), {}).get("monsters", {})
+    if not texts or any("_Shinka_" in text for text in texts):
+        return {}
+    found, elites = collections.defaultdict(list), collections.Counter()
+    for turn, name in sorted((turn, name) for name, number in has.items() if SHINKA.fullmatch(name) for turn in range(number)):
+        found[SHINKA.fullmatch(name)[1]].append(name)
+    for name, number in has.items():
+        if elite := ELITE.fullmatch(name):
+            elites[elite[1]] += number
+    return {race: (line, max(2, elites[race] // (len(line) + 1))) for race, line in found.items()}
 
 
 class Shield:
@@ -87,6 +116,7 @@ class Shields:
     def __init__(self, session):
         self.session = session
         self.on, self.shinkas, self.next = {}, {}, 0.0  # enemy -> its Shield, or Shinka; when they grow again
+        self.elites = collections.Counter()  # race -> how many have come in this place, see comes
         self.last, self.which = -WAVE, 0  # when an enemy with a shield came last, and which of the two elements it has
 
     def affixes(self, whose):
@@ -108,10 +138,28 @@ class Shields:
                 more += number(affix, "num_0")
         return 1.0 + more
 
+    def comes(self, prefab_id):
+        """An enemy is about to come. In a place whose Shinkas no level script has, one comes instead of some of the elites of its race, evenly spread.
+        How many, and of which kind, is from the tables (missing); instead of whom is ours."""
+        elite = ELITE.fullmatch(prefab_id)
+        line, every = missing(self.session.dungeon).get(elite[1], ((), 1)) if elite and self.session.dungeon else ((), 1)
+        if line:
+            self.elites[elite[1]] += 1
+            turn, rest = divmod(self.elites[elite[1]], every)
+            if not rest and turn <= len(line):
+                prefab_id = line[turn - 1]
+        return self.kind(prefab_id)
+
+    def kinds(self, prefab_ids):
+        """All that can come of these enemies, for the marks of a fight."""
+        lines = missing(self.session.dungeon) if self.session.dungeon else {}
+        races = {elite[1] for elite in map(ELITE.fullmatch, prefab_ids) if elite}
+        return sorted({*map(self.kind, [*prefab_ids, *(name for race in races & lines.keys() for name in lines[race][0])])})
+
     def kind(self, prefab_id):
         """The same enemy, but a Shinka is of one of the two kinds that the activity has now: some change them (dynShinkaType1 and 2). Another
         one of the same race has to be there; which one that is, is ours."""
-        name = re.fullmatch(r"(?:Common|Wishseeker)_([A-Z][a-z]+)_\w+_Shinka_([A-Z]{3})", prefab_id)
+        name = SHINKA.fullmatch(prefab_id)
         play = self.session.strikes.gameplay
         if not name or not play or strikes.course(play) != self.session.dungeon:
             return prefab_id
