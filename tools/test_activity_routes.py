@@ -15,6 +15,7 @@ import simfight
 import activities
 import breakin
 import matches
+import menace
 import missions
 import nine
 import duels
@@ -695,6 +696,32 @@ class Routes(unittest.TestCase):
             if "go" in step:
                 session.position = step["at"]
                 session.gets_somewhere()
+            elif "code" in step:
+                for terminal in list(session.acts.code.right):
+                    session.acts.use(terminal)
+                self.assertTrue(session.acts.code.done)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
+            elif "cell" in step:
+                session.position = step["at"]
+                session.acts.use(session.acts.cell)
+                self.assertTrue(session.acts.own)
+                if "take" in step:  # retry a delivery without replaying the control room
+                    session.acts.dead()
+                    self.assertTrue(session.acts.fell)
+                    session.acts.revived()
+                    self.assertEqual(session.step, index)
+                    session.acts.use(session.acts.cell)
+                    self.assertTrue(session.acts.own)
+            elif "breaks" in step and session.dungeon == 200201:
+                self.assertTrue(session.acts.cannons)
+                session.acts.use(next(iter(session.acts.cannons)))
+                self.assertTrue(session.acts.cannon)
+                for core in list(session.acts.things):
+                    self.assertTrue(session.acts.hit(core, lambda kind: 0))
+                self.assertFalse(session.acts.things)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
             elif "key" in step:
                 self.assertFalse(session.acts.keyed)
                 session.acts.use(session.acts.key)
@@ -711,7 +738,7 @@ class Routes(unittest.TestCase):
                 self.assertFalse(session.acts.things)
                 self.assertEqual(session.later.call_args.args[-1], session.held)
                 session.held()
-            elif "hold" in step and step.get("text") == breakin.PREPARE:
+            elif "hold" in step and step.get("text") in (breakin.PREPARE, menace.INSERT):
                 session.held()
             elif "crossing" in step:
                 import crota
@@ -788,6 +815,22 @@ class Routes(unittest.TestCase):
                         quest.use(eid)
                         self.assertFalse(quest.hit(eid))
                         self.assertEqual(session.combat.life["shield"], 0)
+
+    def test_menace(self):
+        for number in (1010201, 1030201, 1070102):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                deliveries = [step for step in session.story if step.get("go", "").startswith("Charge the elevator")]
+                self.assertEqual([step["go"] for step in deliveries], [f"Charge the elevator ({n}/6)." for n in range(1, 7)])
+                self.assertTrue(all(step["brings"] for step in deliveries))
+                self.assertEqual(sum("breaks" in step for step in session.story), 4)
+                asyncio.run(self.clear_course(session))
+                self.assertFalse(session.acts.own)
 
     def test_break_in(self):
         for number in (1010101, 1030101, 1070101):
