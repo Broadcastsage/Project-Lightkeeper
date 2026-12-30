@@ -1356,12 +1356,12 @@ class Handlers:
         """The screen of the clash with Crota is open (crota.Duel)."""
 
     def cs_CrotaQTESuccess(self, eid, *rest):
-        if self.acts.duel:
-            self.acts.duel.win()
+        if duel := self.crew.lead.acts.duel:
+            duel.win(self)
 
     def cs_CrotaQTEFail(self, eid, *rest):
-        if self.acts.duel:
-            self.acts.duel.lose()
+        if duel := self.crew.lead.acts.duel:
+            duel.lose(self)
 
     def cs_Match__CancelMatch(self, eid, *rest):
         self.strikes.match(0)
