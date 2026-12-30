@@ -90,7 +90,7 @@ class Locks:
         """Whether it is a mission of the Legendary Campaign that does not come this week."""
         rule = rules(gameplay)
         return (rule.get("gameplayType") == strikes.LEGENDARY and strikes.on_page(f"{rule['entranceID']}01")
-                and rule["entranceID"] not in strikes.of_the_week()
+                and rule["entranceID"] not in self.session.strikes.week
                 and not self.session.quests.asks_for(gameplay))
 
     def why(self, gameplay, asked=False):

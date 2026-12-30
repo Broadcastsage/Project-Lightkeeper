@@ -475,6 +475,7 @@ class Strikes:
     def __init__(self, session):
         self.session = session
         self.gameplay = None  # what he plays or wants to play (ActivityRuleData)
+        self.week = of_the_week()  # what his page of the Legendary Campaign shows if he has the limits
         self.today = {}  # which of several activities some entries of the menu stand for
         self.plan, self.until, self.ready = None, 0.0, False  # the way into it, and until when it waits; what he has said
         self.voting = True
@@ -519,12 +520,22 @@ class Strikes:
     def props(self):
         """For the login: what today's raids are, the missions of the Legendary Campaign that are open, all of them if the player does not
         have the limits (that is ours, locks.py), and what he has done there."""
-        state, week = self.legend(), of_the_week()
+        state = self.legend()
         self.today = rotation(rewards.today())
-        return {"Gameplay_legendMissionList": [page for page in legends() if page in week or not self.session.conditions.locks.on],
+        return {"Gameplay_legendMissionList": self.pages(),
                 "Gameplay_rotateGameplay": self.today,
                 "Gameplay_LMTaskDict": {task: REWARDED if task in state["tasks"] else UNDONE for task in challenges()},
                 "Gameplay_lmWeeklyItemLimit": {int(page): cores for page, cores in state["cores"].items()}}
+
+    def pages(self):
+        """The missions of the Legendary Campaign that he can play: what his page shows, until the next new_day."""
+        self.week = of_the_week()
+        return [page for page in legends() if page in self.week or not self.session.conditions.locks.on]
+
+    def new_day(self):
+        """It is 4:00 while he plays: on Mondays other missions of the Legendary Campaign are open."""
+        if of_the_week() != self.week:
+            self.session.set_props(self.session.avatar_id, {"Gameplay_legendMissionList": self.pages()})
 
     @property
     def legendary(self):

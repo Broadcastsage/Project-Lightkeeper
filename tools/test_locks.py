@@ -56,6 +56,18 @@ class Locks(unittest.TestCase):
                 self.assertEqual(shown(), weeks[week])
                 for page in strikes.legends():
                     self.assertEqual(self.start(int(f"{page}01"))[0], page in weeks[week], (week, page))
+        with patch.object(strikes.bounties, "week", return_value=1), patch.object(self.locks, "locked", return_value=False):
+            old, new = weeks[0][0], weeks[1][0]
+            with patch.object(strikes.bounties, "week", return_value=0):
+                shown()
+            self.assertTrue(self.start(int(f"{old}01"))[0])  # 4:00 has just gone by, and his page still has it
+            self.session.set_props = Mock()
+            self.session.strikes.new_day()
+            self.session.set_props.assert_called_once_with(self.session.avatar_id, {"Gameplay_legendMissionList": weeks[1]})
+            self.assertEqual([self.start(int(f"{page}01"))[0] for page in (old, new)], [False, True])
+            self.session.set_props.reset_mock()
+            self.session.strikes.new_day()
+            self.session.set_props.assert_not_called()
         self.avatar["limits"] = False
         self.assertEqual(shown(), strikes.legends())
         self.assertTrue(self.start(1503201)[0] and self.start(1503101)[0])

@@ -355,6 +355,6 @@ strikes that nobody has recorded.
   [Revelations on 4 September](https://www.youtube.com/watch?v=-NMqNbUFxRw), [Labyrinth](https://www.youtube.com/watch?v=VwkAjYBzVyA) and
   [Desperado](https://www.youtube.com/watch?v=WAg1OLty2fs) on 23 September, [Forgotten Bounty on 1 October](https://www.youtube.com/watch?v=zwbNTnTfahM).
   So the live game skipped or repeated a week in between. We count from the latest one (`strikes.SEEN`).
-- **What is ours**: without the switch all sixteen are open from the beginning. Which of its two forms a mission has in which week is a guess. Who is online on Monday at 4:00 has the old four on his page until the next login. Falls where the server finds that there is no ground cost
+- **What is ours**: without the switch all sixteen are open from the beginning. Which of its two forms a mission has in which week is a guess. Who is online on Monday at 4:00 gets the new four at once. Falls where the server finds that there is no ground cost
   nothing: we do not know every platform. The rewards for the times come by themselves with the result, no recording shows how
   the live server gave them. The special enemies ("Shinkas") are missing.
