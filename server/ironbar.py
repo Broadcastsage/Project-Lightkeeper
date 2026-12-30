@@ -23,6 +23,7 @@ ZONE, BIRTH = "OccupyPointPVP", "RebornPoint"
 RADIUS, HIGH = 5.0, 4.0  # metres: of a zone. Ours, until the level script says more
 READY = 5.0  # seconds before it begins. Ours
 SAFE = 25.0  # metres: nobody comes back with an enemy so near, if there is another place. Ours
+GONE = 10.0  # seconds until a team wins if nobody is left of the other one. Ours
 LEAVE = 30.0  # seconds that the result stays
 
 
@@ -146,7 +147,7 @@ class Match:
         self.seconds = float(numbers.get("stdFinishTime", 300))
         self.camps = rule(gameplay).get("teamCamp") or [101, 102]
         self.team, self.count, self.game, self.points = {camp: [] for camp in self.camps}, {}, None, {}
-        self.over = False
+        self.over, self.alone = False, None  # alone: since when only one of the teams is there
         self.team.update(sides(together(session.crew.members()), self.camps))
         for camp, spot in zip(self.camps, ends(self.place)):
             for number, one in enumerate(self.team[camp]):
@@ -202,6 +203,10 @@ class Match:
             self.among(key, those)
             there[key] = {camp: sum(self.side(one) == camp for one in those) for camp in self.camps}
         self.game.tick(now, there)
+        left = {self.side(one) for one in self.here()}
+        self.alone = (self.alone or now) if len(left) == 1 else None
+        if self.alone and now >= self.alone + GONE:  # the client sees from the points who has won
+            self.game.points[left.pop()], self.game.over = self.game.wins, True
         for key in self.points:
             self.show(key)
         if longer != self.game.longer:

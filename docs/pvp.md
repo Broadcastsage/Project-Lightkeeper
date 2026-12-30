@@ -40,4 +40,6 @@ The score on the screen moves when one entry of `camp2Score` changes, not when t
 | Where one comes back: not known | A place of the level script, near the own team and 25 metres from enemies | **Ours** |
 | Bots after 14 seconds | None yet: the search goes on until somebody comes. Offline it says that it is not open | Bots come later |
 | Wolf sets players on fire, too; other lasting effects | Only what hits at once hurts them | Later |
+| A team that has left altogether: not known | After 10 seconds the other one wins, with 100 points | **Ours** |
+| Somebody leaves: not known | The others play on. If it is the host, the match is over for all | Later: another one takes over |
 | Kill streaks, medals, heavy ammunition, prizes | None yet | Later |

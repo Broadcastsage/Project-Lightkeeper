@@ -149,6 +149,19 @@ class IronBar(unittest.TestCase):
         self.assertIn(victim.combat.back[0], [spot for spot, _ in ironbar.births(400201)])
         self.assertGreater(math.dist(victim.combat.back[0], shooter.position), ironbar.SAFE)
 
+    def test_a_team_leaves(self):
+        self.begin()
+        self.assertIn(self.a, self.red)
+        for one in self.blue:
+            self.assertFalse(self.match.over)
+            one.others.pvp.leave()
+            self.a.crew.guests.remove(one)
+            self.go(ironbar.GONE - 1)
+        self.go(2)
+        self.assertTrue(self.match.over)
+        self.assertEqual(self.a.props[b"data"]["camp2Score"], {101: 100, 102: 0})
+        self.assertEqual([[call[0] for call in one.calls].count("Dungeon.Succeed") for one in (*self.red, *self.blue)], [1, 1, 0, 0])
+
     def test_the_end(self):
         self.begin()
         self.now += 5
