@@ -259,6 +259,34 @@ same("fast enough", quick in moved(me, lambda: me.season.won(play, c["totalTime"
 calm = {n for n in ROW if "selfDeadNum" in (WANT(n).get("condition") or {}) or "allDeadNum" in (WANT(n).get("condition") or {})}
 same("nobody said whether he died", calm & moved(me, lambda: me.season.won(play, 1.0)), set())
 
+# ---- the fireteam at victory ----
+def win(leader, play, deaths=0):
+    leader.season.won(play, 30, allDeadNum=deaths)
+
+
+strike = next(int(n) for n, row in combat.table("ActivityRuleData").items() if row.get("gameplayType") == 1)
+operation = next(int(n) for n, row in combat.table("ActivityRuleData").items()
+                 if row.get("gameplayType") == 5 and row.get("difficulty") == 3)
+host, guest, third = player(), player(), player()
+host.crew.guests = [guest, third]
+guest.crew.host = third.crew.host = host
+guest.characters.role, third.characters.role = "h108", "h105"
+win(host, strike)
+same("three players without deaths", host.triumphs.so_far(11704), 1)
+same("only one teammate with the same element", host.triumphs.so_far(160226), 0)
+third.characters.role = "h104"
+win(guest, strike, deaths=1)
+same("a guest counts the other two", guest.triumphs.so_far(160226), 1)
+same("one death in the group", guest.triumphs.so_far(11704), 0)
+win(host, operation)
+same("three is too few", host.triumphs.so_far(10706), 0)
+host.crew.guests.extend(session() for _ in range(3))
+win(host, operation)
+same("six players without deaths", host.triumphs.so_far(10706), 1)
+host.crew.guests.clear()
+win(host, strike)
+same("solo again", host.triumphs.so_far(11704), 1)
+
 # ---- ways to die ----
 def dies(act, **more):
     """The Triumphs that wait for a death and hear of this one."""
