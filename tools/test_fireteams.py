@@ -539,6 +539,75 @@ class Fireteams(unittest.TestCase):
             self.assertIsNone(self.a.strikes.fireteam.vote)
             self.gone.clear()
 
+    # ---- all leave ----
+    def leaving(self):
+        """The leader leaves with all. Returns who has left."""
+        left = []
+        for one in (self.a, self.b, self.c):
+            one.walk_out = lambda one=one: left.append(one)
+        self.a.cs_Gameplay__TryExitDungeon(None, None)
+        return left
+
+    def test_who_is_the_leader_for_the_way_out(self):
+        self.join(self.a, self.b)
+        tags = lambda one: {entry["quitTeamTag"] for entry in one.has["Team_teamData"]["teamMemberDict"].values()}
+        self.assertEqual((tags(self.a), tags(self.b)), ({self.a.avatar_id.decode()},) * 2)
+        self.a.cs_Team__RequestChangeLeader(None, self.b.avatar_id.decode())
+        self.assertEqual((tags(self.a), tags(self.b)), ({self.b.avatar_id.decode()},) * 2)
+        self.a.cs_Team__RequestQuitTeamFromRPC(None)
+        self.assertEqual((tags(self.a), tags(self.b)), ({""},) * 2)
+
+    def test_all_leave(self):
+        self.join(self.a, self.b)
+        self.mission(self.b, self.a, self.c)  # the leader is not the host, and there is a stranger
+        left = self.leaving()
+        self.assertEqual((self.b.has["Gameplay_voteStarter"], self.b.has["Gameplay_exitTime"] > 0), (self.a.avatar_id.decode(), True))
+        self.assertNotIn("Gameplay_exitTime", self.c.has)
+        self.run_for(3)
+        self.assertEqual(left, [])
+        self.b.cs_Gameplay__ExitDungeonConfirm(None, True)
+        self.run_for(1)
+        self.assertEqual([len(self.heard(one, "Gameplay.AllPlayerConfirmExit")) for one in (self.a, self.b, self.c)], [1, 1, 0])
+        self.assertEqual((left, self.b.has["Gameplay_exitTime"]), ([], 0.0))
+        self.run_for(fireteams.BYE + 1)
+        self.assertEqual(left, [self.b, self.a])
+        self.check(self.a, self.b)
+
+    def test_not_all_leave(self):
+        for says in (lambda: self.b.cs_Gameplay__ExitDungeonConfirm(None, False), lambda: self.run_for(fireteams.LEAVE + 1)):
+            if not self.a.strikes.fireteam.team:
+                self.join(self.a, self.b)
+            self.mission(self.a, self.b)
+            left = self.leaving()
+            self.a.cs_Gameplay__TryPlayAgain(None)  # one question at a time
+            says()
+            self.run_for(fireteams.BYE + 2)
+            self.assertEqual((left, self.a.strikes.fireteam.vote, self.a.has["Gameplay_exitTime"]), ([], None, 0.0))
+
+    def test_he_goes_while_they_are_asked(self):
+        self.join(self.a, self.b)
+        self.join(self.a, self.c)
+        self.mission(self.a, self.b, self.c)
+        left = self.leaving()
+        self.b.cs_Team__RequestQuitTeamFromRPC(None)
+        self.c.cs_Gameplay__ExitDungeonConfirm(None, True)
+        self.run_for(fireteams.BYE + 2)
+        self.assertEqual((left, self.b.has["Gameplay_exitTime"]), ([self.c, self.a], 0.0))
+
+    def test_the_leader_goes_while_they_are_asked(self):
+        self.join(self.a, self.b)
+        self.mission(self.a, self.b)
+        left = self.leaving()
+        self.a.cs_Team__RequestQuitTeamFromRPC(None)
+        self.run_for(fireteams.LEAVE + 5)
+        self.assertEqual((left, self.b.has["Gameplay_exitTime"]), ([], 0.0))
+
+    def test_nobody_to_ask(self):
+        self.mission(self.a, self.c)
+        self.assertEqual(self.leaving(), [self.a])
+        self.join(self.a, self.b)  # not in the mission
+        self.assertEqual(self.leaving(), [self.a])
+
     # ---- asking ----
     def test_asking_to_join(self):
         self.join(self.a, self.b)

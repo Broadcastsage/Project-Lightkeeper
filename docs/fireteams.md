@@ -20,6 +20,9 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
   `teamMemberDict` changes, so his own entry is sent again after it.
 - **The way out of an activity.** The client has two (`UConst.ExitDungeonType`): `EXIT_DUNGEON_OWN` (1) is out of the activity *and* the fireteam (its text is
   `..._Exit_Dunegon_And_Team`), `EXIT_DUNGEON_OWN_IN_TEAM` (5) only out of the activity.
+- **All leave together.** The client offers this only to the member whose id is the `quitTeamTag` of the entries in `teamMemberDict`, the leader of the fireteam (`IsTeamLeaderByQuitTag`), and only with
+  another one who has the same. It calls `Gameplay.TryExitDungeon` without an argument. The others are asked with `Gameplay_againConfirm`, `Gameplay_voteStarter` and then `Gameplay_exitTime`, at which the
+  window opens (12 seconds). They answer with `Gameplay.ExitDungeonConfirm`; if all want to, `Gameplay.AllPlayerConfirmExit` shows a countdown of three seconds.
 - **A lost connection.** After 15 seconds of silence the others see him as "reconnecting", and his place is kept for two minutes. If he logs in again within that time he has a new session
   and a new entity id, and gets his place, his number and the lead back.
 
@@ -28,7 +31,6 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
 | Who can invite | any member. The client does not look; there is a code for "not the leader" and one for "a member has accepted" |
 | An activity that is for one player here but was for more | the leader goes alone (`matches.size`) |
 | How long the others can say that they play once more | 30 seconds. Who says no or nothing is sent home when the leader is the host, else he stays; strangers come along with the host as before |
-| The others are asked when the leader leaves with all | they are not asked yet (`Gameplay.ExitDungeonConfirm`) |
 | Codes, the fireteam finder, "no invitations" in the settings, the chat of the fireteam | not there yet |
 | Joining an activity that has begun (`joinAfterStart`) | not there yet: he joins the fireteam, and comes along the next time |
 | How long a place is kept | two minutes; ours |

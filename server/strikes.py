@@ -1653,6 +1653,9 @@ class Handlers(fireteams.Handlers):
     def cs_Dungeon__OnPlayerExitDungeon(self, eid, how=0, *rest):
         if how == fireteams.OWN and self.strikes.fireteam.together():  # "leave the activity and the fireteam"
             self.strikes.fireteam.quit(fireteams.ALONE)
+        self.walk_out()
+
+    def walk_out(self):
         self.go_out() if self.mission and not self.strikes.gameplay else self.strikes.exit()
 
     def cs_Gameplay__TryPlayAgain(self, eid, match=False, *rest):
@@ -1660,8 +1663,10 @@ class Handlers(fireteams.Handlers):
         self.strikes.again(match)
 
     def cs_Gameplay__TryExitDungeon(self, eid, again, *rest):
-        """The door on the right of the screen: CHALLENGE AGAIN or CONFIRM."""
-        if self.mission and not self.strikes.gameplay:
-            self.enter_dungeon(self.mission) if again else self.go_out()
+        """The door on the right of the screen: CHALLENGE AGAIN, CONFIRM, or the leader leaves with all (fireteams.py)."""
+        if not again:
+            self.strikes.fireteam.ask_leave()
+        elif self.mission and not self.strikes.gameplay:
+            self.enter_dungeon(self.mission)
         else:
-            self.strikes.again() if again else self.strikes.exit()
+            self.strikes.again()
