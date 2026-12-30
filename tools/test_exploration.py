@@ -293,4 +293,38 @@ for area in combined:
     expected = [180] if area == 100303 else [180, 300]
     check("final threshold where reachable", exploration.records(session.avatar)[area]["rewardRecord"], expected)
 check("one payout per eligible area", session.rewards.give.call_count, 5)
+# A solution reveals only that puzzle's chest. On the last map this unlocks the final reward.
+check("twelve alignment puzzles", len(exploration.alignments()), 12)
+for area in (100301, 100302, 100303):
+    session.spaceno = area
+    session.scripts = combat.table("SpaceData")[str(area)]["serverSpaceTaskOppositePhaseEvents"]
+    exploration.arrive(session)
+    old = next(iter(session.area_alignments))
+    exploration.leave(session)
+    exploration.arrive(session)
+    check("old alignment ignored", exploration.hit(session, old), False)
+    check("no solution from a prior visit", session.area_chests, {})
+    check("four puzzles", len(session.area_alignments), 4)
+    before = exploration.records(session.avatar)[area]["value"]
+    for eid, (number, symbols) in list(session.area_alignments.items()):
+        check("four parts", len(symbols), 4)
+        _, _, _, (a, b) = exploration.alignments()[number]
+        session.position = [(x + y) / 2 for x, y in zip(a, b)]
+        exploration.hit(session, eid)
+        check("no solution from inside the row", session.area_chests, {})
+        session.position = [x + (x - y) / 2 for x, y in zip(a, b)]
+        check("hit from the end", exploration.hit(session, eid), True)
+        check("no repeat", exploration.hit(session, eid), False)
+        chest, = session.area_chests
+        check("matching reward", session.area_chests[chest], number)
+        check("no reward before opening", exploration.records(session.avatar)[area]["value"], before)
+        session.cs_Interact__OnInteractEnd(chest, exploration.OPEN)
+        before += 10
+    session.avatar = json.loads(json.dumps(session.avatar))
+    exploration.arrive(session)
+    check("completed alignments stay complete", session.area_alignments, {})
+    check("points survive a reload", exploration.records(session.avatar)[area]["value"], before)
+exploration.claim(session, 100303, 300)
+exploration.claim(session, 100303, 300)
+check("final area payout", session.rewards.give.call_count, 6)
 simfight.done()
