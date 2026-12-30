@@ -1,0 +1,125 @@
+"""Iron Bar (server/ironbar.py) without the game: python -I tools/test_ironbar.py. Needs your own runtime/tables and runtime/levels, see simfight.py."""
+import math
+import os
+import sys
+import time
+import types
+import unittest
+from unittest.mock import patch
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
+import simfight  # noqa: E402
+import combat  # noqa: E402
+import ironbar  # noqa: E402
+import matches  # noqa: E402
+import missions  # noqa: E402
+import pvp  # noqa: E402
+import strikes  # noqa: E402
+
+IRON_BAR = 1100101
+
+
+@unittest.skipUnless(missions.script(400201), "needs the level scripts of the PvP maps")
+class IronBar(unittest.TestCase):
+    def setUp(self):
+        self.proto, self.now = types.SimpleNamespace(transport=types.SimpleNamespace(sendto=lambda *args: None), sessions={}), 1000.0
+        clock = types.SimpleNamespace(monotonic=lambda: self.now, time=time.time)
+        for module in ironbar, pvp, combat:
+            change = patch.object(module, "time", clock)
+            change.start()
+            self.addCleanup(change.stop)
+        self.players = [self.player(aid) for aid in "1234"]
+        self.a = self.players[0]
+        for one in self.players[1:]:
+            one.crew.host = self.a
+            self.a.crew.guests.append(one)
+        for one in self.players:
+            one.others.shown = {other.avatar_id: other for other in self.players if other is not one}
+        self.bar = self.a.strikes.ironbar
+
+    def player(self, aid):
+        one = simfight.session()
+        one.proto, one.calls, one.props = self.proto, [], {}
+        one.call = lambda *args, **more: None
+        one.entity_call = lambda name, *args, eid=None: one.calls.append((name, *args))
+        one.set_props = lambda eid, props: one.props.setdefault(eid, {}).update(props)
+        one.list_append = lambda eid, name, value: one.props[eid].setdefault("list", []).append(value)
+        one.list_pop = lambda eid, name, index: one.props[eid]["list"].pop(index)
+        one.create_in_space = lambda kind, props, spot: one.props.setdefault(b"%s %d" % (kind.encode(), len(one.props)), dict(props)) and [*one.props][-1]
+        one.teleport = lambda position, yaw=0.0: setattr(one, "position", tuple(position))
+        one.avatar.update(roleid=aid, name="P" + aid)
+        one.avatar_id, one.position, one.last_seen = aid.encode() * 16, (0.0, 0.0, 0.0), self.now
+        one.arrived, one.space_id, one.dungeon, one.reads, one.back = True, "same", 400201, 0.0, None
+        one.slot, one.ammo = "kinetic", {"kinetic": ["gun", "aw16t01", 30, 30]}
+        one.strikes.gameplay = IRON_BAR
+        self.proto.sessions[aid] = one
+        return one
+
+    def go(self, seconds):
+        for _ in range(round(seconds * 10)):
+            self.now += 0.1
+            self.bar.tick(self.now)
+
+    def begin(self):
+        self.bar.begin(b"data")
+        self.go(ironbar.READY + 0.2)
+        self.match = self.bar.match
+        self.red, self.blue = self.match.team.values()
+
+    def test_the_maps(self):
+        self.assertEqual(sorted(ironbar.maps(IRON_BAR)), [400101, 400201])
+        for place in 400101, 400201:
+            (one, _), (other, _) = ironbar.ends(place)
+            self.assertGreater(math.dist(one, other), 60.0)
+        self.assertEqual(strikes.game(IRON_BAR), "ironbar")
+        self.assertEqual((strikes.game(1100201), strikes.game(1100602)), (None, None))  # Clash; everybody against everybody
+        self.assertEqual(matches.size(IRON_BAR), 12)
+
+    def test_teams(self):
+        self.assertEqual({camp: len(team) for camp, team in ironbar.sides([[1], [2, 3, 4], [5], [6]], (101, 102)).items()}, {101: 3, 102: 3})
+        self.assertEqual(ironbar.sides([[1], [2, 3]], (101, 102)), {101: [2, 3], 102: [1]})
+
+    def test_the_beginning(self):
+        self.begin()
+        self.assertEqual((len(self.red), len(self.blue)), (2, 2))
+        self.assertEqual({one.others.pvp.camp for one in self.red}, {101})
+        self.assertGreater(math.dist(self.red[0].position, self.blue[0].position), 60.0)
+        self.assertEqual(len(self.match.points), 3)
+        self.assertEqual(self.a.props[b"data"]["camp2Score"], {101: 0, 102: 0})
+        self.assertGreater(self.a.props[b"data"]["endTime"], time.time() + 290)
+
+    def test_a_zone_is_taken(self):
+        self.begin()
+        key, (_, spot) = next(iter(ironbar.zones(400201).items()))
+        self.red[0].position = tuple(spot)
+        self.go(9)
+        zone = self.a.props[self.match.points[key]]
+        self.assertEqual((zone["occupyCamp"], zone["statusCode"], zone["list"]), (101, 4, [self.red[0].avatar_id.decode()]))
+        self.assertEqual(self.a.props[b"data"]["camp2Score"], {101: 1, 102: 0})
+
+    def test_somebody_is_shot(self):
+        self.begin()
+        shooter, victim = self.red[0], self.blue[0]
+        self.now += 5
+        victim.others.pvp.hurt(shooter, 5000.0, "aw16t01", True)
+        self.assertTrue(victim.combat.dead)
+        self.assertEqual(self.match.game.points, {101: 1, 102: 0})
+        self.assertEqual([name for name, *_ in self.blue[1].calls].count("Dungeon.SyncKillInfo"), 1)
+        self.assertIn(victim.combat.back[0], [spot for spot, _ in ironbar.births(400201)])
+        self.assertGreater(math.dist(victim.combat.back[0], shooter.position), ironbar.SAFE)
+
+    def test_the_end(self):
+        self.begin()
+        self.now += 5
+        self.match.game.points[102] = 99
+        self.red[0].others.pvp.hurt(self.blue[0], 5000.0, "aw16t01", False)
+        for one in self.players:
+            result = next(call[1] for call in one.calls if call[0] == "Dungeon.Succeed")
+            self.assertEqual((result["allScore"], result["mvp"]), ({101: 0, 102: 100}, self.blue[0].avatar_id.decode()))
+            self.assertEqual(len(result["avatarInfo"]), 4)
+        self.go(400)
+        self.assertEqual([call[0] for call in self.a.calls].count("Dungeon.Succeed"), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

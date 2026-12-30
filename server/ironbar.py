@@ -13,11 +13,12 @@ import time
 import combat
 import contracts
 import control
+import crew
 import missions
 
 TYPE = 11  # ActivityRuleData.gameplayType
 ENTITY = "DungeonPvpDataEntity"
-ZONE, BIRTH = "OccupyPointPVP", ("RebornPoint", missions.BORN)
+ZONE, BIRTH = "OccupyPointPVP", "RebornPoint"
 RADIUS, HIGH = 5.0, 4.0  # metres: of a zone. Ours, until the level script says more
 READY = 5.0  # seconds before it begins. Ours
 SAFE = 25.0  # metres: nobody comes back with an enemy so near, if there is another place. Ours
@@ -29,7 +30,7 @@ def rule(gameplay):
 
 
 def dungeon(gameplay):
-    """The map of the activity, or None if it is not one of these. With more than one it is drawn when the match begins."""
+    """The map of the activity, or None if it is not one of these. The first of them, until there is a draw."""
     return next(iter(maps(gameplay)), None)
 
 
@@ -37,7 +38,7 @@ def maps(gameplay):
     """Those of which we have the zones."""
     if rule(gameplay).get("gameplayType") != TYPE or rule(gameplay).get("teamNum") != 2:
         return []
-    return [place for place in missions.maps(rule(gameplay)) if len(zones(place)) == 3]
+    return [place for place in missions.maps(rule(gameplay)) if len(zones(place)) == 3 and len(ends(place)) == 2]
 
 
 @functools.lru_cache(None)
@@ -51,19 +52,22 @@ def births(place):
     """[(position, yaw)] where players appear: of the level script, or of SpaceData."""
     things = missions.script(place)
     found = [(tuple(missions.place(thing)), math.radians(missions.turn(things, thing))) for thing in things.values()
-             if thing["Type"] in BIRTH and missions.place(thing)]
+             if thing["Type"] == BIRTH and missions.place(thing)]
     space = combat.table("SpaceData").get(str(combat.table("DungeonData").get(str(place), {}).get("spaceno")), {})
     return found or [(tuple(spot[:3]), spot[3]) for spot in space.get("rebornPos") or space.get("location") or []]
 
 
+@functools.lru_cache(None)
 def ends(place):
-    """Where the two teams begin: the two places that are farthest apart."""
-    spots = births(place)
-    return max(((one, other) for one in spots for other in spots), key=lambda pair: math.dist(pair[0][0], pair[1][0]))
+    """Where the two teams begin: the level script has one place for each (BornPoint). They look at the middle of the zones, which is ours: the
+    places have no direction of their own."""
+    middle = [sum(spot[axis] for _, spot in zones(place).values()) / 3 for axis in range(3)]
+    spots = [missions.place(thing) for thing in missions.script(place).values() if thing["Type"] == missions.BORN][:2]
+    return [(tuple(spot), math.atan2(middle[0] - spot[0], middle[2] - spot[2])) for spot in spots]
 
 
 def start(place):
-    return births(place)[0]
+    return ends(place)[0]
 
 
 def birth(place, friends, enemies):
@@ -77,6 +81,49 @@ def birth(place, friends, enemies):
     return min(calm, key=lambda spot: min(math.dist(spot[0], friend) for friend in friends))
 
 
+def sides(groups, camps):
+    """{camp: [...]}: those who came together stay together, and the teams are as big as each other as far as that goes."""
+    team = {camp: [] for camp in camps}
+    for group in sorted(groups, key=len, reverse=True):
+        min(team.values(), key=len).extend(group)
+    return team
+
+
+def together(members):
+    """The fireteams among them, and everybody else alone."""
+    groups, left = [], list(members)
+    while left:
+        mates = left[0].strikes.fireteam.mates()
+        group = [one for one in left if one is left[0] or one in mates]
+        groups.append(group)
+        left = [one for one in left if one not in group]
+    return groups
+
+
+class Bar:
+    """The part of a session in it: the match, if it is the host of one."""
+    box = None
+
+    def __init__(self, session):
+        self.session, self.match = session, None
+
+    def leave(self):
+        self.match = None
+
+    def run(self):
+        return {"readyTime": 0.0, "startTime": 0.0, "endTime": 0.0, "extraTime": 0, "camp2Score": {}}
+
+    def begin(self, data):
+        self.match = Match(self.session, data, self.session.strikes.gameplay)
+
+    def tick(self, now):
+        if self.match:
+            self.match.tick(now)
+
+    def extra(self):
+        return ()
+
+
 class Match:
     """That of the host. team: {camp: [sessions]}."""
     def __init__(self, session, data, gameplay):
@@ -87,14 +134,13 @@ class Match:
         self.camps = rule(gameplay).get("teamCamp") or [101, 102]
         self.team, self.count, self.game, self.points = {camp: [] for camp in self.camps}, {}, None, {}
         self.over = False
-        for number, one in enumerate(session.crew.members()):  # in turn, so that the teams are as big as each other
-            self.team[self.camps[number % 2]].append(one)
+        self.team.update(sides(together(session.crew.members()), self.camps))
         for camp, spot in zip(self.camps, ends(self.place)):
             for number, one in enumerate(self.team[camp]):
                 self.count[one] = {"kill": 0, "dead": 0}
                 one.others.pvp.enter(camp, self.killed)
                 one.back = spot
-                one.teleport(spot[0], spot[1])
+                one.teleport(crew.beside(*spot, number), spot[1])
         self.begins = time.monotonic() + READY
         self.tell(readyTime=time.time() + READY, camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
 
@@ -207,4 +253,6 @@ class Match:
                 "mvp": best.avatar_id.decode(), "isSucceed": True, "gameplayID": self.gameplay, "logicEndTime": time.time(), "totalTime": self.seconds,
                 "leaveTime": LEAVE, "delayResultUI": 0, "hightRewrad": False, "taskFlag": False, "recordResultData": {},
                 "allScore": dict(self.game.points), "avatarInfo": info}, eid=one.avatar_id)
+            one.strikes.ended()
+            one.strikes.over = True
         self.tell(isFinish=1)

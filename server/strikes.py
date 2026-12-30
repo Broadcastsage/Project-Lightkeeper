@@ -21,6 +21,7 @@ import cordon
 import enemies
 import fireteams
 import gate
+import ironbar
 import legacy
 import leviathan
 import matches
@@ -291,7 +292,7 @@ def disarm(session, number, own):
 
 
 # Activities with a course of their own: what the session calls them
-GAMES = {"prey": prey, "legacy": legacy, "bulwark": bulwark, "leviathan": leviathan, "trove": trove}
+GAMES = {"prey": prey, "legacy": legacy, "bulwark": bulwark, "leviathan": leviathan, "trove": trove, "ironbar": ironbar}
 
 
 def rules(gameplay):
@@ -520,6 +521,7 @@ class Strikes:
         self.today = {}  # which of several activities some entries of the menu stand for
         self.party = None  # those who look for a strike with him (matches.py)
         self.fireteam = fireteams.Fireteam(session)
+        self.ironbar = ironbar.Bar(session)
         self.plan, self.until, self.ready = None, 0.0, False  # the way into it, and until when it waits; what he has said
         self.voting = True
         self.leave()
@@ -531,6 +533,7 @@ class Strikes:
                 self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node], None)
             self.session.mutated.leave()
         self.course, self.level = None, None
+        self.ironbar.leave()
         self.step, self.since = -1, 0.0  # since: when this step began
         self.node, self.count, self.number = None, 0, 1  # the objective on the screen, its counter and what that goes up to
         self.events = []  # what is still to happen
@@ -589,7 +592,8 @@ class Strikes:
     @property
     def game(self):
         """That of the session (GAMES), if this activity has a course of its own."""
-        return getattr(self.session, game(self.gameplay) or "", None)
+        kind = game(self.gameplay)
+        return self.ironbar if kind == "ironbar" else getattr(self.session, kind or "", None)
 
     @property
     def cordon(self):
@@ -842,6 +846,8 @@ class Strikes:
                 one.avatar_id.decode(): one.strikes.card(gameplay) for one in (self.session, *guests)}})
         previous_space = self.session.space_id
         self.session.enter_dungeon(dungeon, place, **more)
+        if self.game is self.ironbar:
+            self.session.mission = None  # on these maps that is the practice for one player
         if guests:
             self.session.crew.take(guests, self.session.position, self.session.yaw if place is None else place[1], {"dungeon": dungeon, **more})
         # RealmStrike reads the data entity while finishing the teleport, before arrive() (#363).
@@ -970,7 +976,8 @@ class Strikes:
             self.started = time.time()
             self.session.cordon.begin()
         if self.game:
-            self.session.crew.go(*GAMES[game(self.gameplay)].start(self.session.dungeon))
+            if self.game is not self.ironbar:  # there each team has its own place
+                self.session.crew.go(*GAMES[game(self.gameplay)].start(self.session.dungeon))
             self.game.begin(self.data)
         elif self.course:
             start = self.course["start"]
@@ -1568,6 +1575,7 @@ class Strikes:
             return
         if self.cordon:
             self.session.cordon.tick(now)
+        self.ironbar.tick(now)
         if self.boss:
             self.boss.tick(now)
         for event in self.events[:]:
