@@ -145,10 +145,12 @@ def frames(data):
 
 
 def rules(prefab, scene):
-    """How well an enemy fights: a place says it for each rank (numericTier: 1 is a common soldier, 6 a boss)."""
+    """How well an enemy fights: a place says it for each rank (numericTier: 1 is a common soldier, 6 a boss). Many bosses have only one
+    level, "1", whatever the place says: then the lowest one counts, as in the client (BaseMonster.GetDifficultyConfigValue)."""
     levels = table("CombatSceneData").get(scene, {}).get("monsterDifficulty", ["1"])
     level = levels[min(prefab.get("numericTier", 1), len(levels)) - 1]
-    return table("MonsterDifficultyConfigData").get(prefab.get("DifficultyTemplate"), {}).get(level, {})
+    known = table("MonsterDifficultyConfigData").get(prefab.get("DifficultyTemplate"), {})
+    return known.get(level if level in known else min(known, key=int, default=None), {})
 
 
 def by_rank(prefab, numbers):
@@ -160,11 +162,15 @@ def growth(level):
     return table("MonsterLevelGrowthData").get("1", {}).get(str(level), {})
 
 
+# A boss that has 97 times the health of others in the tables: the second stage in M10. Live something else must have ended it. Ours: as others
+SOFTER = {"M10_Cabal_Centurion_BFG_Boss_Stage2": 1.0}
+
+
 def health(prefab_id, scene, level):
     """Of an enemy. The places have a factor for it (hpSurvivalMulti1), which we leave out: it counts on what a player has
     made of his weapons by then."""
     prefab = table("BasePrefab/MonsterPrefab").get(prefab_id, {})
-    ratio = rules(prefab, scene).get("Property", {}).get("initMaxHpRatio", 1.0)
+    ratio = SOFTER.get(prefab_id) or rules(prefab, scene).get("Property", {}).get("initMaxHpRatio", 1.0)
     return ratio * by_rank(prefab, growth(level).get("baseHp", [100.0]))
 
 
