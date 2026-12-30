@@ -57,7 +57,7 @@ walker.position, heard = (0.0, 0.0, 0.0), []
 for name in ("set_props", "entity_call", "end_node", "start_node", "teleport", "enter", "play_movie"):
     setattr(walker, name, lambda *what, **more: None)
 walker.set_attr = lambda eid, path, value=None: heard.append(path[1][14:]) if path[0] == "Dialog_dialogData" and value else None
-walker.acts.begin = lambda step: [walker.say(line) for _, line in step.get("lines", ())]
+walker.create_in_space = lambda *what: b"thing"
 walker.later = lambda *what: None
 walker.settled, walker.step = True, 0  # its course is that of missions.plan
 long = next(at for at, step in enumerate(plan) if any(line.endswith("_19") for _, line in step.get("lines", ())))

@@ -233,7 +233,10 @@ class Acts:
                 session.later(1.0, session.step, functools.partial(self.wield, who))
         self.wards, self.cries = list(step.get("wards", ())), list(step.get("cries", ()))
         for wait, line in step.get("lines", ()):
-            session.later(wait, session.step, lambda line=line: session.say(line))
+            if wait:
+                session.later(wait, session.step, lambda line=line: session.say(line))
+            else:  # the step may be over in the next moment
+                session.say(line)
         if "chat" in step:
             session.hush()
             session.say(step["chat"])

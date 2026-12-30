@@ -54,7 +54,7 @@ def named(things):
 
 def says(*names):
     """The lines one after the other: the session waits until the last one is over (say)."""
-    return [(0.1, "camp_ch03_M13_" + name) for name in names]
+    return [(0.0, "camp_ch03_M13_" + name) for name in names]
 
 
 def platforms(found, things):
