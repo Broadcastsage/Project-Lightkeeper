@@ -71,6 +71,13 @@ way (`customEntityInteractingLowPriority`). The server makes the client take tha
 Some goods of the fishing shop are locked until a fishing level (`VendorItem.conditionID` -> `UnlockConditionData` -> `TargetListenData`, event `FishLevelUp`).
 The client only asks whether the condition is met: docs/upgrades.md, *Conditions*.
 
+## Five catches in the pond recording
+
+The seven `ReqLiftRod` results were 10, 10, 12, 10, 10, 12, 10. Two of the five catches
+needed the second pull. Each `RespFishingSuccess` gave the fish number and a map containing
+`fishId` (the same number), `fishPondId`, `size`, `count`, `first` and `sizeFirst`.
+One catch beat a previous size record. None was a first catch of its kind.
+
 ## The rules
 
 From the tables, the client's texts and `ClanFishCommonData`:
