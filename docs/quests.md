@@ -108,7 +108,8 @@ the one that the player follows, also when he changes it there; before, it was t
 
 **Where a step counts** (`TaskNodeBase.GetTaskActiveSpaceNos`): `space_type` 1: in the places of its `ets_spacenos`, 0: in those of the quest
 (`task_spacenos`), 2: anywhere. `guideTargetSpaceNo` is only the mark, and in some steps an old one: 20434 has 6051 in three steps that happen in 1003,
-20704 has 602704 in two in the middle of 604101. `place_of` goes by the list then. Not for the hall behind the gate in Haven (5002, 10164): there the
+20704 has 602704 in two in the middle of 604101, 20431 has 6026 in two fights of 602605 and 1002 in a conversation of 1003, and 10201 has 1003 in the
+conversation that begins the part in 100300. `place_of` goes by the list then. Not for the hall behind the gate in Haven (5002, 10164): there the
 player walks in.
 
 **Films of the client** (`State.Handle` 56 when one begins, 57 when it is over): for a conversation with cameras it can hide a part of the map
