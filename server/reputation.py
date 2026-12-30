@@ -74,19 +74,20 @@ class Reputation:
         state["today"] += number
         most = max(points for points, _ in levels(place).values())
         grown = min(number, most - state["points"])
+        state["points"] += grown
+        now = self.level(place)
+        if now != before:  # before the points: with those the client draws an open panel again (PrestigeComponent._PrestigeChange)
+            self.tell(place, "level", value=now)
+        for level in range(before + 1, now + 1):
+            if levels(place)[level][1]:
+                self.tell(place, "levelRewardData", self.key(place, level), value=READY)
         if grown:
-            state["points"] += grown
             self.tell(place, "value", value=state["points"])
         over = min(state["over"] + number - grown, row["honorBoxValue"] * row["maxHonorBoxNum"])
         if over != state["over"]:
             state["over"] = over
             self.tell(place, "honorBoxSchedule", value=over)
-        now = self.level(place)
-        for level in range(before + 1, now + 1):
-            if levels(place)[level][1]:
-                self.tell(place, "levelRewardData", self.key(place, level), value=READY)
         if now != before:
-            self.tell(place, "level", value=now)
             self.session.log(f"reputation: level {now} in {place}")
             self.session.season.happened("PrestigeLevelChange", now, destId=int(place))
             self.session.handbook.check()

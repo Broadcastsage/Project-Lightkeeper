@@ -21,7 +21,7 @@ class Points(unittest.TestCase):
         self.session.avatar["teamLevel"] = 60
         self.mine = self.session.reputation
         self.seen = self.mine.props()[reputation.DATA]  # what the client has
-        self.session.set_attr = self.set_attr
+        self.order, self.session.set_attr = [], self.set_attr
         self.limits("0")
 
     def limits(self, on):
@@ -36,6 +36,7 @@ class Points(unittest.TestCase):
             for part in path[1:-1]:
                 where = where[part]
             where[path[-1]] = value
+            self.order.append(path[2])
 
     def same(self):
         """The client has what it would get at the next login."""
@@ -54,6 +55,11 @@ class Points(unittest.TestCase):
         self.assertEqual((self.mine.level(JIANGSHI), self.mine.level(RED_SEA)), (2, 1))
         self.assertEqual(self.seen[JIANGSHI]["levelRewardData"], {"1002_2": reputation.READY})
         self.same()
+
+    def test_the_points_come_last(self):
+        """With them the client draws an open panel again. Seen in the game: "Rank 4, 7900/250" when they came first."""
+        self.mine.learn(ITEM, 235)
+        self.assertEqual(self.order, ["level", "levelRewardData", "levelRewardData", "value"])
 
     def test_the_reward_of_a_level_comes_once(self):
         self.mine.learn(ITEM, 235)  # level 3
