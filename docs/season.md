@@ -145,6 +145,7 @@ and stage unlock. A catch of several fish counts each fish and only accepted rep
 The daily dismantling goal counts each exotic or set artifact removed from inventory,
 including multiple pieces in one batch. Set pieces use the configured suit item reward.
 Ordinary dust, locked pieces and repeated identifiers do not count.
+The three [earlier Expanse](nine.md) goals require the exact tower and room named by FinishDCLevel.
 New Light 30726 counts an Iron Commander deployment once a valid team of three has paid the key
 and left. Rejected requests and collecting the team do not count.
 New Light 30752 and 30776 use the Legendary Campaign medal checks already used by Triumphs.

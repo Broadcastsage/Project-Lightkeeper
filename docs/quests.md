@@ -43,8 +43,8 @@ when their runs are playable. The client marks both as unreleased (`Formal` is 0
 reward, so finishing the quest gives nothing extra beyond what the activity itself pays.
 
 Following the mission step starts the matching tower. 20211 names 2000201, outside the current Expanse rotation.
-We use the first playable tower in that rotation (2000501 in the tested tables). Otherwise the server would skip
-the mission as missing. `tools/test_realm_quests.py` simulates the three quests, including client step completions.
+We keep the first playable tower in that rotation (2000501 in the tested tables) for the quest.
+The older tower is also available as a direct start. `tools/test_realm_quests.py` simulates the three quests, including client step completions.
 
 20820, the first of Efrideet's eight quests, has no `autoGet`: what gave it to the player is not known. Here it comes to who has her after step 35 of
 10191, the one that the quests of Jaren and Maru wait for (`quests.GIVEN`, ours). The seven after it follow by themselves.

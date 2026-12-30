@@ -8,6 +8,7 @@ import rewards
 
 PROGRESS, RAPID, STAGES = 26122400002, 12243602, 31401601
 COUNTERS = {"JoinGamePlay": {"gamePlayType"}, "LMTargetAchived": {"index"}, "DeployStart": set(),
+            "FinishDCLevel": {"gamePlayId", "level"},
             "GamePlaySucceed": {"gamePlayId", "gamePlayType", "gamePlayGroup", "gamePlayDifficulty"},
             "ReceiveReward": {"rewardNo", "source"}, "FishFishingFinish": set(), "ReceiveItem": {"itemType"}}
 GROWTH = {"ScoreRoleNum": {"score"}, "UnlockSpecialRoleNum": {"specialNum"},
@@ -41,6 +42,8 @@ def targets(event):
         if want.get("judgeType") != ">=" or want.get("isSub"):
             continue
         if kind in COUNTERS:
+            if kind == "FinishDCLevel" and (want.get("handleType") != "addOne" or not condition or condition.keys() != COUNTERS[kind]):
+                continue
             if kind == "LMTargetAchived" and (want.get("handleType") != "addOne" or (condition or {}).get("index") not in (0, 1)):
                 continue
             if kind == "JoinGamePlay" and (want.get("handleType") != "addOne" or (condition or {}).get("gamePlayType") not in (4, 6, 27, 37, 42)):
