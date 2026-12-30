@@ -51,8 +51,10 @@ BULLETS = ("NonPlayerCreateBullet", "NonPlayerSnipe")
 WAIT = (LEAPS, GOES, BEAM, THERE, TRANSITION, *BULLETS)
 AREA = "Attack"  # a frame that hurts all around the enemy. The client reports nobody for it: that is the server's
 MAIN = "mainTrackList"  # the first phase
-# Prepared stampSkillID timelines with one radial attack. Use its radius for selection too.
-STAMPS = {"MS_Minotaur_01", "MS_Hydra_Torchhammer_00", "MS_Primeservitor_04"}
+COLLIDER = "NonPlayerGraphColliderFrame"  # one that the client watches itself: it reports whom it has hit
+# MonsterPrefab says with what a boss stamps (stampSkillID) and what it throws (grenadeSkillID), but not when: that is ours. A stamp reaches as far as
+# its own data says. What flies is for a player who is so far away, in metres, and comes as rarely as the skills of SECRET
+THROWN = 8.0, 35.0
 MORE = {"Strike2_Fallen_PrimeServitor_Default_MiniBoss": ["MS_Primeservitor_Default_30"],  # skills that only the recording shows
         "Strike2_Fallen_Servitor_Bigmom": ["MS_Primeservitor_Default_0" + n for n in "01346789"],
         "M1_Fallen_Walker_Multi_Parent_Base": ["MS_Walker_Default_" + n for n in ("07", "08", "11", "12", "13", "14", "15")]}
@@ -253,14 +255,11 @@ def skills(prefab_id, scene, level, names):
     """These skills of an enemy, by name."""
     prefab = table("BasePrefab/MonsterPrefab").get(prefab_id, {})
     found = {name: Blow(prefab, scene, level, table("SunshineData/MonsterSkillData/" + name)) for name in names}
-    stamp = prefab.get("Skill", {}).get("stampSkillID")
-    if "Boss" in prefab_id and stamp in STAMPS and stamp in found:
-        blow = found[stamp]
-        if len(blow.areas) == 1:
-            frame = blow.areas[0][1]
-            blow.reach = frame.get("radius", 0) if frame.get("frameId") in blow.damage else 0
+    for name in found.keys() & {*extras(prefab_id)}:
+        if radius := stamps(name):
+            found[name].reach = radius
         else:
-            blow.reach = 0
+            found[name].least, found[name].reach = THROWN
     for name in found.keys() & secret(prefab_id)[1].keys():
         found[name].reach = secret(prefab_id)[1][name]
     for name in found.keys() & STORMS.keys():
@@ -287,16 +286,49 @@ def named(prefab_id):
     gun, more = secret(prefab_id)
     shoots = skill.get("shootSkillID") or [gun] * bool(gun) if prefab_id != SILENT else ()
     attacks = (*(skill.get("meleeSkills") or []), *burst, *MORE.get(prefab_id, []), *more)
-    stamp = skill.get("stampSkillID")
-    if "Boss" in prefab_id and stamp in STAMPS and stamp not in attacks and stamp not in shoots:
-        attacks += (stamp,)
-    return attacks, tuple(shoots)
+    return (*attacks, *(name for name in extras(prefab_id) if name not in attacks and name not in shoots)), tuple(shoots)
+
+
+@functools.lru_cache(maxsize=None)
+def stamps(skill):
+    """How far around itself an enemy hurts with this skill, in metres; 0 if it does not."""
+    return max((frame.get("radius") or frame.get("radius_collider") or 0.0 for frame in frames(table("SunshineData/MonsterSkillData/" + skill).get("skillList"))
+                if frame.get("Type") in (AREA, COLLIDER) and hurts(frame)), default=0.0)
+
+
+def hurts(frame):
+    return bullet_damage(frame) > 0 or any(event.get("event") == 1 and event["damageData"]["avatarRatio"] > 0 for event in frame.get("trigger_event", []))
+
+
+@functools.lru_cache(maxsize=None)
+def extras(prefab_id):
+    """With what a boss stamps and what it throws. Not what costs nothing: some call others or make smoke, by scripts that only the live server had.
+    One whose data we lack is among them, so that DRGATE_LEVELS loads it; it is never used (Blow.known)."""
+    skill = table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("Skill", {})
+    names = dict.fromkeys(filter(None, (skill.get("stampSkillID"), skill.get("grenadeSkillID")))) if "Boss" in prefab_id and prefab_id != SILENT else ()
+    found = {name: table("SunshineData/MonsterSkillData/" + name) for name in names}
+    return tuple(name for name, data in found.items() if not data or any(map(hurts, frames(data.get("skillList")))))
+
+
+@functools.lru_cache(maxsize=None)
+def rare(prefab_id):
+    """The blows that come more rarely than the others."""
+    return {*secret(prefab_id)[1], *(name for name in extras(prefab_id) if not stamps(name))}
 
 
 def secrets():
     """One enemy for each kind that has such skills, for DRGATE_LEVELS (enemies.py)."""
     kinds = {secret(prefab_id)[0:1] + tuple(secret(prefab_id)[1]): prefab_id for prefab_id in table("BasePrefab/MonsterPrefab")}
     return [prefab_id for names, prefab_id in kinds.items() if names != (None,)]
+
+
+def bosses():
+    """Bosses that have all of these stamps and grenades between them, for DRGATE_LEVELS (enemies.py)."""
+    found = {}
+    for prefab_id in sorted(table("BasePrefab/MonsterPrefab")):
+        for name in extras(prefab_id):
+            found.setdefault(name, prefab_id)
+    return sorted({*found.values()})
 
 
 def blows(prefab_id, scene, level):
@@ -498,9 +530,9 @@ class Combat:
 
     def blow(self, enemy, away, now):
         """The skill of a blow with which an enemy can hit the player now, or None."""
-        rare = secret(enemy.prefab_id)[1] if now < enemy.rests else ()
+        later = rare(enemy.prefab_id) if now < enemy.rests else ()
         skills = [skill for skill, blow in enemy.blows.items()
-                  if blow.known and blow.least <= away < blow.reach and now > enemy.again.get(skill, 0.0) and skill not in rare]
+                  if blow.known and blow.least <= away < blow.reach and now > enemy.again.get(skill, 0.0) and skill not in later]
         return random.choice(skills) if skills and now > enemy.shoots else None
 
     def strike(self, enemy, skill, now, to=None, up=0.0):
@@ -510,8 +542,8 @@ class Combat:
             away = max(math.dist(enemy.pos, self.session.position), REACH)  # beside the player: from there he can strike
             to = [b + (a - b) * REACH / away for a, b in zip(enemy.pos, self.session.position)]
         enemy.shoots = now + blow.seconds + PAUSE
-        if skill in secret(enemy.prefab_id)[1]:
-            other = enemy.gun or enemy.parts or len(enemy.blows) > len(secret(enemy.prefab_id)[1])
+        if skill in rare(enemy.prefab_id):
+            other = enemy.gun or enemy.parts or len(enemy.blows) > len(rare(enemy.prefab_id))
             enemy.again[skill], enemy.rests = now + blow.seconds + (RARELY if other else SOON), now + blow.seconds + SELDOM * bool(other)
         goal = {"targetPos": list(to)} if to else {}
         above = {"targetPos": [to[0], to[1] + up, to[2]]} if to else {}
@@ -524,12 +556,15 @@ class Combat:
                 "skillID": skill, "harmID": number, "rseed": random.randrange(1 << 30), "meleeCid": next(self.numbers),
                 "targetID": player, "timeStamp": stamp, "enterTimeStamp": stamp, **goal}),
             (now + blow.seconds, "State.HandleFromRPC", STATE_STRUCK, {"skillID": skill})]
+        volleys = set()  # grenades that are thrown at the same moment fly apart: only one of them counts, which is ours
         for begin, frame in blow.parts:
             what, start, call = frame["Type"], now + begin, {"frameID": frame["frameId"], "skillID": skill, "harmID": number}
             more = ({"targetID": player} if what == LEAPS else above if what == GOES else goal if what == THERE else
                     {"entityIDList": [player], "cid": next(self.numbers)} if what == BEAM else {})
             if what in BULLETS:
-                enemy.strike.append((start, self.fire, enemy, skill, call, blow.damage.get(frame["frameId"], 0.0)))
+                thrown = skill in extras(enemy.prefab_id) and not stamps(skill) and begin not in volleys and frame.get("bulletID")
+                volleys.add(begin)
+                enemy.strike.append((start, self.fire, enemy, skill, call, blow.damage.get(frame["frameId"], 0.0), *[thrown] * bool(thrown)))
                 continue
             enemy.strike.append((start, "Skill.RpcSkillTimelineAction", {**call, **more}))
             if what == TRANSITION:
@@ -545,13 +580,31 @@ class Combat:
             enemy.strike.append((now + blow.seconds, self.burst, enemy))
         enemy.strike.sort(key=lambda call: call[0])
 
-    def fire(self, enemy, skill, call, damage):
-        """A bullet of a skill."""
+    def fire(self, enemy, skill, call, damage, thrown=None):
+        """A bullet of a skill. thrown: the number of a grenade (BulletData). The client shows how it goes off, but reports nothing: that was the
+        live server's. How fast it flies and how far it reaches is from the table; that it lands where the player is now is ours."""
         number, player = next(self.numbers), self.session.avatar_id.decode()
         self.bullets[number] = enemy, damage, skill
         self.session.entity_call("Skill.RpcSkillTimelineAction", {
             **call, "cidList": [{KEY_ID: number}], "maxCount": 1, "curCount": 1, "isWarnFire": False, "entityIDList": [player],
             "entitiesInfo": {player: {"visible": True}}}, eid=enemy.eid)
+        if thrown and self.session.position:
+            spot, data = list(self.session.position), table("BulletData").get(str(thrown), {})
+            enemy.strike.append((time.monotonic() + math.dist(enemy.pos, spot) / (data.get("bulletSpeed") or 20.0), self.land, number, spot, data))
+            enemy.strike.sort(key=lambda later: later[0])
+
+    def land(self, number, spot, data):
+        """A grenade goes off: whoever is farther from it than a part of its range gets less, down to a share of it."""
+        far, away = data.get("boomRange") or 0.0, math.dist(spot, self.session.position or spot)
+        if self.dead or not far or away > far:
+            self.bullets.pop(number, None)
+            return
+        begin, end = data.get("EXPLODE_BEGIN_DECAY_DIS", 0.4), data.get("EXPLODE_END_DECAY_DIS", 1.0)
+        lost = min(1.0, max(0.0, (away / far - begin) / max(end - begin, 0.01)))
+        if number in self.bullets:  # it may have hit him in the air
+            enemy, damage, skill = self.bullets[number]
+            self.bullets[number] = enemy, damage * (1 - lost * (1 - data.get("EXPLODE_MIN_DECAY_DAMAGE_RATIO", 0.5))), skill
+            self.hit(number, self.session.sparrow if self.session.sparrow.ridden else None)
 
     def interrupt(self, enemy):
         """An enemy breaks off its blow."""

@@ -647,7 +647,7 @@ class Prologue:
         shift = self.nearer(group[0][1]) if self.hole else (0.0, 0.0, 0.0)
         come = []
         for prefab, place, yaw, *hp in group:
-            prefab = self.shields.kind(prefab)
+            prefab = self.shields.comes(prefab)
             at = tuple(a + b for a, b in zip(place, shift))
             way = (above, above, SKIFF_DROPS) if above else LEAPS.get(place) if self.beginner else None
             arrival, looks = way and leap(at, *way), {}
@@ -875,7 +875,7 @@ class Prologue:
         enemies = self.story[self.step]["enemies"]
         self.end_node()
         self.start_node(NODE_KILL_MONSTER, self.quest, text, killType=2, num=len(enemies),
-                        prefabIDs=sorted({self.shields.kind(prefab) for prefab, *_ in enemies}))
+                        prefabIDs=self.shields.kinds({prefab for prefab, *_ in enemies}))
 
     def play_music(self, number):
         """The client starts the music when it hears of the first piece, and goes over to each one that comes after it."""

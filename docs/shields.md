@@ -48,6 +48,10 @@ Within 4 metres of an Impact Shinka its shield costs the player a twentieth of h
 In some activities the level script has Shinkas of one kind and the table wants others (`dynShinkaType1` and `2`): then another Shinka of the
 same race comes in its place.
 
+**Where they are.** `DungeonMonstersData` says how many Shinkas of which kind a place has. In 21 places no level script has any, because the live
+server placed them: the gauntlets Onslaught, 210701, 210801 and 210901, three of the four parts of Crota's End, Strike 5 and legendary missions. There
+one comes instead of some elites of its race (`Shields.comes`), evenly spread, and never more than the table says. `tools/test_shinkas.py` checks it.
+
 A broken one does nothing for 5 seconds and stands there dazed (state 269, and 270 when it is over). Its shield is back 10 seconds after it broke
 (`SHINKA_SHIELD_CD_TM`).
 
@@ -56,10 +60,12 @@ A broken one does nothing for 5 seconds and stands there dazed (state 269, and 2
 - Everything in the last column of the table of the Shinkas, how long they are dazed and what that looks like. What the numbers 80 and 1.5 count is a guess, too.
 - Which groups have the first element and which the second one: the level scripts do not say so. Enemies that come at the same time have the same one,
   as in the recording, and the rest is chance.
+- In places without Shinkas in the level script: instead of which elites they come. Where fewer elites come than the table has, there are fewer Shinkas.
 - Rams of the Sparrow do not touch the shield.
 
 ## Not there yet
 
 - Shields of bosses, if they had any.
-- Of the Shinkas: the missiles that a Piercing one shoots back at who hits its spot, its shield as something that stops
-  shots from the front, the lessons in the Training Ground, and Shinkas where the level script does not place any.
+- The missiles that a Piercing Shinka shoots back at who hits its spot. They must be in its passive skill (`passiveskill_s20000` to `s20004`), and the
+  tables of the client have nothing about these: no missile, no damage, no speed. A recording would show it.
+- Its shield does not stop shots at others behind it. Its own body is safe: until the shield is broken, only the spot above its head counts.
