@@ -49,14 +49,16 @@ class Pvp:
         self.session = session
         self.camp = None  # his side in a match, or None: he fights no players
         self.killed = None  # what a match wants to hear: killed(victim, killer, weapon, weak, skill)
+        self.birth = None  # and where it has him come back: birth(victim)
+        self.over = False  # the result is on the screen: nobody is hurt any more
 
-    def enter(self, camp, killed=None):
-        self.camp, self.killed = camp, killed
+    def enter(self, camp, killed=None, birth=None):
+        self.camp, self.killed, self.birth, self.over = camp, killed, birth, False
         self.tell(camp)
 
     def leave(self):
         if self.camp is not None:
-            self.camp, self.killed = None, None
+            self.camp, self.killed, self.birth, self.over = None, None, None, False
             self.tell(NORMAL)
 
     def tell(self, camp):
@@ -102,7 +104,7 @@ class Pvp:
     def hurt(self, by, amount, weapon, weak, skill=None):
         """Another player has hit him. The shield catches it first, as with enemies. Returns whether it did anything."""
         me, fight, now = self.session, self.session.combat, time.monotonic()
-        if fight.dead or not fight.life or now < max(fight.hurt, me.reads):
+        if self.over or fight.dead or not fight.life or now < max(fight.hurt, me.reads):
             return False
         fight.hurt = now
         amount = me.overshield.catch(amount * me.abilities.guard * combat.SHIELD_RATE) / combat.SHIELD_RATE
@@ -114,7 +116,7 @@ class Pvp:
             fight.feel(killer, caught + lost or 1.0)
         fight.show(shield=fight.life["shield"] - caught, hp=rest)
         if not rest:
-            fight.die((killer, None), me.back or (me.position, me.yaw))
+            fight.die((killer, None), self.birth(me) if self.birth else me.back or (me.position, me.yaw))
             if self.killed:
                 self.killed(me, by, weapon, weak, skill)
         return True

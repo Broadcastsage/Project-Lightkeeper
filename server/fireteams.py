@@ -5,6 +5,7 @@ activity, all look for it together (Strikes.search, matches.join), and afterward
 
 A player on his own has none here (Fireteam.team is None); his client sees a fireteam of one (strikes.team). Nothing is saved: when the server ends,
 so do the fireteams."""
+import secrets
 import time
 
 import copies
@@ -23,6 +24,7 @@ J_FULL, J_IN_TEAM, J_WAITING, J_ASKED, J_REJECTED, J_NO_ANSWER, J_ACCEPTED, J_OF
 L_TOO_LATE, L_FULL, L_OTHER, L_OFFLINE = 2, 4, 5, 13  # ACCEPT_JOIN_RESULT_, for the leader
 JOINING, LEADING = 180.0, 10.0  # MaxApplyJoinTeamTime, MaxRequestLeaderTime: seconds that the leader has for an answer
 VOTE = 30.0  # seconds in which the others can say that they play once more. The number of the live game (ConstData.VOTE_TIME) is not known here
+LEAVE, BYE = 12.0, 3.0  # seconds: the window with the question whether all leave (UpdateTeamExitPopData), and the countdown after it (AllPlayerConfirmExit)
 PREPARE, YES, NO = 0, 1, 2  # UConst.ConfirmState
 HIMSELF, LOGGED_OUT, KICKED, ALONE = 0, 1, 4, 19  # QUIT_TEAM_REASON_
 OWN = 1  # UConst.ExitDungeonType.EXIT_DUNGEON_OWN: out of the activity and the fireteam. 5: only out of the activity
@@ -44,6 +46,7 @@ class Team:
     def __init__(self, leader):
         self.members, self.leader, self.next = [leader], leader, 0.0
         self.numbers = {leader: 1}  # the number beside the name
+        self.channel = "T" + secrets.token_hex(8)  # where they write to each other (chat.py). It stays the same with another leader
 
     @property
     def id(self):
@@ -54,6 +57,7 @@ class Team:
         old, new = self.leader.strikes.fireteam, session.strikes.fireteam
         if old is not new:
             old.end_vote()
+            old.end_leave()
             new.asks, old.asks = old.asks, {}
             for eid in list(old.wishes):
                 old.drop_wish(eid)
@@ -62,6 +66,7 @@ class Team:
             one.tell_asks()
         for one in self.members:
             one.strikes.fireteam.tell_leader()
+            one.set_attr(one.avatar_id, [*MEMBERS, one.avatar_id.decode(), "quitTeamTag"], session.avatar_id.decode())
 
     def add(self, session, instead=None):
         """instead: the old session of the same player, who is back."""
@@ -92,6 +97,7 @@ class Team:
     def remove(self, session, reason):
         session.strikes.stop_looking(True)  # and with him, all who look together with him
         self.leader.strikes.fireteam.answer_vote(session, NO)
+        self.leader.strikes.fireteam.answer_leave(session, NO)
         self.leader.strikes.fireteam.drop_wish(session.avatar_id.decode())
         self.members.remove(session)
         del self.numbers[session]
@@ -138,9 +144,12 @@ class Fireteam:
         self.session = session
         self.team, self.since = None, 0.0
         self.invites = {}  # of others to him: {entity id: (session, until when)}
+        self.room = ""  # the channel that the client knows of
         self.asks = {}  # of the leader, who wants to join: {entity id: (session, until when, entry)}
         self.wishes = {}  # of the leader, who wants to be it: {entity id: until when}
         self.vote = None  # of the leader, whether they play once more: ({session: state}, until when)
+        self.leave = None  # of the leader, whether all leave the mission: ({session: state}, until when)
+        self.bye = None  # after that: (who leaves, when)
         self.fields = {}  # what has changed in his entry since the login
         self.shown = {"online": True, "dead": False, "canRevive": False}
 
@@ -165,11 +174,16 @@ class Fireteam:
         session, me = self.session, self.session.avatar_id.decode()
         mine = strikes.team(me, session.avatar, session.characters.role)[MEMBERS[0]][MEMBERS[1]][me]
         return {**mine, "spaceno": session.spaceno, **self.fields, **self.shown, "roleID": session.characters.role,
-                "teamNo": self.team.numbers.get(session, 1) if self.team else 1, **({"joinTime": self.since} if self.since else {})}
+                "teamNo": self.team.numbers.get(session, 1) if self.team else 1,
+                "quitTeamTag": self.team.leader.avatar_id.decode() if self.team else "", **({"joinTime": self.since} if self.since else {})}
 
     def put(self, session):
         """An entry in the list: a new one, or all of it again."""
         self.session.set_attr(self.session.avatar_id, [*MEMBERS, session.avatar_id.decode()], session.strikes.fireteam.entry())
+        room = self.team.channel if self.team else ""
+        if session is self.session and room != self.room:  # the client asks for what is there, and shows the tab of the fireteam
+            self.room = room
+            session.set_props(session.avatar_id, {"Chat_teamChannelId": room})
 
     def drop(self, session):
         self.session.set_attr(self.session.avatar_id, [*MEMBERS, session.avatar_id.decode()], None)
@@ -212,6 +226,7 @@ class Fireteam:
                 self.drop_wish(eid)
         if self.vote and (now > self.vote[1] or PREPARE not in self.vote[0].values()):
             self.voted()
+        self.tick_leave(now)
 
     # ---- an invitation ----
     def invite(self, uid):
@@ -336,7 +351,7 @@ class Fireteam:
     # ---- once more ----
     def ask_again(self, match):
         """CHALLENGE AGAIN: the others of the fireteam who are here are asked first."""
-        if self.vote:
+        if self.vote or self.leave or self.bye:
             return
         here = [self.session, *self.together()]
         self.vote = {one: YES if one is self.session else PREPARE for one in here}, time.monotonic() + VOTE
@@ -366,6 +381,51 @@ class Fireteam:
         for one in (self.session, *ready):
             one.entity_call("Gameplay.AllPlayerConfirm", match, eid=one.avatar_id)
         self.session.strikes.once_more(ready)
+
+    # ---- all leave the mission ----
+    def ask_leave(self):
+        """The leader has chosen to leave with all. The others are asked. Alone he goes at once."""
+        here = [self.session, *(one for one in self.together() if not gone(one))]
+        if self.vote or self.leave or self.bye:
+            return
+        if not self.leads or len(here) < 2:
+            return self.session.walk_out()
+        self.leave = {one: YES if one is self.session else PREPARE for one in here}, time.monotonic() + LEAVE
+        answers, me = {one.avatar_id.decode(): state for one, state in self.leave[0].items()}, self.session.avatar_id.decode()
+        for one in here:  # exitTime last: at that the client opens the window
+            one.set_map(one.avatar_id, "Gameplay_againConfirm", answers)
+            one.set_props(one.avatar_id, {"Gameplay_voteStarter": me, "Gameplay_exitPlayAgain": 0})
+            one.set_props(one.avatar_id, {"Gameplay_exitTime": time.time()})
+
+    def answer_leave(self, who, state):
+        if self.leave and self.leave[0].get(who) == PREPARE:
+            self.leave[0][who] = state
+            for one in self.leave[0]:
+                one.set_attr(one.avatar_id, ["Gameplay_againConfirm", who.avatar_id.decode()], state)
+
+    def end_leave(self):
+        (answers, _), self.leave = self.leave or ({}, 0), None
+        for one in answers:
+            one.set_props(one.avatar_id, {"Gameplay_exitTime": 0.0, "Gameplay_againConfirm": {}})
+        return answers
+
+    def tick_leave(self, now):
+        """All leave together, or nobody does. Who has gone meanwhile is not waited for."""
+        if self.leave:
+            here = [self.session, *self.together()]
+            answers = [state for one, state in self.leave[0].items() if one in here and not gone(one, now)]
+            if NO in answers or now > self.leave[1]:
+                self.end_leave()
+            elif PREPARE not in answers:
+                self.bye = [one for one in self.end_leave() if one in here], now + BYE
+                for one in self.bye[0]:
+                    one.entity_call("Gameplay.AllPlayerConfirmExit", eid=one.avatar_id)
+        elif self.bye and now > self.bye[1]:
+            who, self.bye = self.bye[0], None
+            here = self.session.crew.members()
+            for one in who[::-1]:  # the leader is the last one
+                if (one in here or one is self.session) and not gone(one, now):
+                    one.walk_out()
 
     def result(self, code, about):
         """Whoever has invited hears what came of it."""
@@ -473,6 +533,10 @@ class Handlers:
 
     def cs_Team__RejectRequestLeader(self, eid, who, *rest):
         self.strikes.fireteam.answer_wish(who, False)
+
+    def cs_Gameplay__ExitDungeonConfirm(self, eid, yes, *rest):
+        if team := self.strikes.fireteam.team:
+            team.leader.strikes.fireteam.answer_leave(self, YES if yes else NO)
 
     def cs_Gameplay__PlayAgainConfirm(self, eid, yes, *rest):
         if team := self.strikes.fireteam.team:

@@ -117,6 +117,23 @@ def escort(quest, idx, nodes):
 FOOTSTEPS = {27: 3, 62: 4, 64: 5}
 
 
+class Rumours(steps.Step):
+    """In the search circle, approach one of the three groups of residents."""
+    def begin(self):
+        self.marks = [missions.place(t) for t in steps.level("AttalPreQuest").values()
+                      if t["Type"] == "SpaceRadar" and re.fullmatch("1-4_流言[123]", t["Edit"].get("editName", ""))]
+        if len(self.marks) != 3 or not all(self.marks):
+            self.marks = []
+            return super().begin()
+        self.later(0.1, self.wait)
+
+    def ready(self):
+        return any(math.dist(self.session.position, pos) <= 5.0 for pos in self.marks) if self.marks else super().ready()
+
+
+steps.OWN[20411, 104] = Rumours
+
+
 class Footsteps(steps.Step):
     """On the trail in Jiangshi. The next signal is a radar at the next set of prints."""
     def begin(self):
@@ -136,6 +153,23 @@ class Footsteps(steps.Step):
 steps.OWN.update(dict.fromkeys(((20108, idx) for idx in FOOTSTEPS), Footsteps))
 
 
+def guide(session, name, key, thing, model, points):
+    me = session.avatar_id.decode()
+    return session.create_in_space("DynamicGuideEntity", {
+        **({"belongEtsName": name, "entityKey": key, "instanceID": key} if key else {}),
+        "charid": model, "createTime": time.time(),
+        "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0], "Status_state": ACTIVE | WAITS, "maxhp": 1.0, "hp": 1.0, "camp": 3,
+        **{field: thing["Property"][field] for field in KEPT if thing["Property"].get(field) not in (None, "")},
+        "Hosting_hostingAvtID": me, "Hosting_candidate": [me], "Hosting_hostingData": {
+            "defaultSpeed": -1.0, "minSpeed": -1.0, "maxSpeed": -1.0, "isPause": 0, "pathID": "", "route": [], "storylineName": name,
+            "isServerCtrlDir": 0, "enablePitch": 0, "mode": STEADY}}, points[0])
+
+
+def fly(session, eid, points):
+    session.set_props(eid, {"Status_state": ACTIVE | FLIES})
+    session.set_attr(eid, ["Hosting_hostingData", "route"], points)
+
+
 class Follow(steps.Step):
     def begin(self):
         import quests
@@ -150,21 +184,9 @@ class Follow(steps.Step):
         self.send(name, key, things[key], model, points)
 
     def send(self, name, key, thing, model, points):
-        me = self.session.avatar_id.decode()
-        self.guide = self.session.create_in_space("DynamicGuideEntity", {
-            **({"belongEtsName": name, "entityKey": key, "instanceID": key} if key else {}),
-            "charid": model, "createTime": time.time(),
-            "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0], "Status_state": ACTIVE | WAITS, "maxhp": 1.0, "hp": 1.0, "camp": 3,
-            **{field: thing["Property"][field] for field in KEPT if thing["Property"].get(field) not in (None, "")},
-            "Hosting_hostingAvtID": me, "Hosting_candidate": [me], "Hosting_hostingData": {
-                "defaultSpeed": -1.0, "minSpeed": -1.0, "maxSpeed": -1.0, "isPause": 0, "pathID": "", "route": [], "storylineName": name,
-                "isServerCtrlDir": 0, "enablePitch": 0, "mode": STEADY}}, points[0])
+        self.guide = guide(self.session, name, key, thing, model, points)
         self.quests.made.setdefault(self.quest, []).append(self.guide)
-        self.later(READY, lambda: self.fly(points))
-
-    def fly(self, points):
-        self.session.set_props(self.guide, {"Status_state": ACTIVE | FLIES})
-        self.session.set_attr(self.guide, ["Hosting_hostingData", "route"], points)
+        self.later(READY, lambda: fly(self.session, self.guide, points))
 
     def arrived(self, eid):
         """The client says that it is at the end, and the player with it."""

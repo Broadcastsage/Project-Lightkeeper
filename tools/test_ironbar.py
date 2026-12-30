@@ -30,7 +30,7 @@ class IronBar(unittest.TestCase):
             change.start()
             self.addCleanup(change.stop)
         self.players = [self.player(aid) for aid in "1234"]
-        self.a = self.players[0]
+        self.a, self.silent = self.players[0], []
         for one in self.players[1:]:
             one.crew.host = self.a
             self.a.crew.guests.append(one)
@@ -60,6 +60,9 @@ class IronBar(unittest.TestCase):
     def go(self, seconds):
         for _ in range(round(seconds * 10)):
             self.now += 0.1
+            for one in self.players:
+                if one not in self.silent:
+                    one.last_seen = self.now
             self.bar.tick(self.now)
 
     def other(self, gameplay, place):
@@ -202,6 +205,18 @@ class IronBar(unittest.TestCase):
         self.assertEqual(self.a.props[b"data"]["camp2Score"], {101: 100, 102: 0})
         self.assertEqual([[call[0] for call in one.calls].count("Dungeon.Succeed") for one in (*self.red, *self.blue)], [1, 1, 0, 0])
 
+    def test_no_word_from_a_team(self):
+        self.begin()
+        key, (_, spot) = next(iter(ironbar.zones(400201).items()))
+        self.silent = list(self.blue)
+        self.go(ironbar.others.SILENT + 1)
+        self.blue[0].position = tuple(spot)
+        self.go(ironbar.GONE - 2)
+        self.assertEqual((self.match.over, self.match.game.points[102]), (False, 0))  # he takes no zone
+        self.go(3)
+        self.assertEqual((self.match.over, self.match.game.points), (True, {101: 100, 102: 0}))
+        self.assertIn("Dungeon.Succeed", [call[0] for call in self.blue[0].calls])  # he may come back
+
     def test_the_end(self):
         self.begin()
         self.now += 5
@@ -215,8 +230,21 @@ class IronBar(unittest.TestCase):
             self.assertIn(self.blue[0].avatar_id.decode(), result["mvp"])
             self.assertEqual(len(result["avatarInfo"]), 4)
             self.assertEqual({info["weapons"]["gun"]["weaponID"] for info in result["avatarInfo"].values()}, {"aw16t01"})
+        self.assertFalse(self.blue[0].others.pvp.hurt(self.red[1], 5000.0, "aw16t01", False))  # nobody dies any more
         self.go(400)
         self.assertEqual([call[0] for call in self.a.calls].count("Dungeon.Succeed"), 1)
+
+    def test_the_client_hears_only_once_that_it_is_over(self):
+        self.begin()
+        self.now += 5
+        with patch.object(self.a.strikes, "state") as state:
+            self.match.game.points[102] = 99
+            self.red[1].others.pvp.hurt(self.blue[0], 5000.0, "aw16t01", False)
+            self.a.strikes.over_and_out()
+            state.assert_called_once_with(0, strikes.IDLE)
+            self.a.strikes.over, self.a.strikes.gameplay = False, IRON_BAR  # somebody who leaves before the end
+            self.a.strikes.over_and_out()
+            self.assertEqual(state.call_count, 2)
 
 
 if __name__ == "__main__":

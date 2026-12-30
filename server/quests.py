@@ -265,6 +265,10 @@ def clean(switches, quest):
 
 def people_in(param):
     """The characters that a step names: keys in NpcEtsExportData."""
+    if param.get("idx") == 104 and any(r.get("name") == "AttalPreQuest" for r in param.get("wait_ets") or []):
+        return [f"AttalPreQuest_{key}" for key, t in steps.level("AttalPreQuest").items()
+                if t["Type"] == "Npc" and t["Edit"].get("editName") in ("1-4_流言1居民", "1-4_流言2居民")
+                and f"AttalPreQuest_{key}" in characters()]
     named = [param.get(name) or {} for name in ("npc", "target", "moveNpc")]
     return [key for each in named for key in (f"{each['name']}_{entity}" for entity in each.get("entity") or []) if key in characters()]
 
@@ -1137,6 +1141,7 @@ class Handlers:
 
     def cs_FinishCurveMotionPath(self, eid, *rest):
         """What the player follows is at the end of its way."""
+        exploration.arrived(self, eid)
         for work in list(self.quests.work.values()):
             if isinstance(work, trackers.Follow):
                 work.arrived(eid)

@@ -1,4 +1,5 @@
 """Area quests, for python -I tools/test_exploration.py [TABLES]. Needs the corresponding levels next to tables."""
+import itertools
 import json
 import os
 import sys
@@ -10,6 +11,7 @@ import combat  # noqa: E402
 import enemies  # noqa: E402
 import exploration  # noqa: E402
 import gate  # noqa: E402
+import prologue  # noqa: E402
 import quests  # noqa: E402
 
 enemies.LEVELS = os.path.join(os.path.dirname(gate.TABLES), "levels")
@@ -23,7 +25,9 @@ def check(label, actual, expected):
 
 
 session = simfight.session()
-session.create_in_space = lambda *args: str(len(session.area_tasks) + len(session.photo_spots)).encode()
+session.later = Mock()
+entities = itertools.count()
+session.create_in_space = lambda *args: str(next(entities)).encode()
 session.remove_entity = Mock()
 session.quests.accept = Mock()
 seen, photos = set(), set()
@@ -56,9 +60,10 @@ check("no progress on a fresh save", exploration.records(session.avatar), {})
 # Use each quest's real start node, suppressing only travel and client-side presentation.
 for task in sorted(offers):
     player = simfight.session()
+    player.later = Mock()
     player.spaceno = quests.script(task)["TaskData"]["task_spacenos"][0]
     player.scripts = combat.table("SpaceData")[str(player.spaceno)]["serverSpaceTaskOppositePhaseEvents"]
-    player.create_in_space = lambda *args: str(len(player.area_tasks) + len(player.photo_spots)).encode()
+    player.create_in_space = lambda *args: str(next(entities)).encode()
     player.remove_entity = Mock()
     player.quests.loading = lambda: True
     player.quests.show_people = player.handbook.check = lambda: None
@@ -99,6 +104,7 @@ for area, record in records.items():
 check("rewards reached the inventory", bool(session.avatar.get("items")), True)
 check("at least one photo marker", bool(photos), True)
 session = simfight.session()
+session.later = Mock()
 session.photo_spots = {number: str(number).encode() for number in photos}
 session.taking_photo = None
 session.remove_entity = Mock()
@@ -139,4 +145,186 @@ traveller.cs_Destination__OnViewPointPhotoSuccess(traveller.avatar_id, one)
 traveller.quests.accept.assert_not_called()
 check("no photo credit after travel", exploration.records(traveller.avatar), {})
 check("no pending photo after travel", traveller.taking_photo, None)
+# A chest counts once across visits and reloads. No puzzle rewards or unconfirmed item drops.
+boxes = exploration.chests()
+prizes = {row.get("boxOnlyKey") for row in combat.table("Ets2Data/DestGamePlayData").values()}
+check("no puzzle boxes", any(row["onlyKey"] in prizes for row in boxes.values()), False)
+session.create_in_space = lambda *args: str(next(entities)).encode()
+give = session.rewards.give
+session.rewards.give = Mock()
+for area in combined:
+    session.spaceno = area
+    session.scripts = combat.table("SpaceData")[str(area)]["serverSpaceTaskOppositePhaseEvents"]
+    exploration.arrive(session)
+    check("eight standalone chests", len(session.area_chests), 8)
+    session.dungeon = 1
+    exploration.arrive(session)
+    check("no boxes in dungeons", session.area_chests, {})
+    session.dungeon = None
+    exploration.arrive(session)
+    old = next(iter(session.area_chests))
+    exploration.leave(session)
+    exploration.use(session, old, exploration.OPEN)
+    check("old marker gives no points", exploration.records(session.avatar)[area], combined[area])
+    exploration.arrive(session)
+    for eid, number in list(session.area_chests.items()):
+        check("in the correct area", boxes[number]["bubbleID"], area)
+        session.cs_Interact__OnInteractEnd(eid, exploration.INTERACT)
+        check("wrong choice leaves the box", eid in session.area_chests, True)
+        session.cs_Interact__OnInteractEnd(eid, exploration.OPEN)
+        session.cs_Interact__OnInteractEnd(eid, exploration.OPEN)
+        check("one record per box", session.avatar["areaChests"].count(number), 1)
+    session.avatar = json.loads(json.dumps(session.avatar))
+    exploration.arrive(session)
+    check("opened boxes stay gone", session.area_chests, {})
+    check("ten points per box after reload", exploration.records(session.avatar)[area]["value"], combined[area]["value"] + 80)
+session.rewards.give.assert_not_called()
+session.rewards.props({"Backpack_weaponData": {}, "Role_roleData": {}})
+session.rewards.give = Mock(wraps=give)
+for area in combined:
+    exploration.claim(session, area, 180)
+    exploration.claim(session, area, 180)
+    check("second threshold", exploration.records(session.avatar)[area]["rewardRecord"], [180])
+check("one payment per area", session.rewards.give.call_count, len(combined))
+# Each shooting sequence reveals its own chest only after the last distinct hit.
+ranges = exploration.ranges()
+check("thirty complete shooting puzzles", len(ranges), 30)
+check("all targets including the one with only translation", sum(len(balls) for _, balls in ranges.values()), 178)
+for area in (100201, 100202, 100203):
+    session.spaceno = area
+    session.scripts = combat.table("SpaceData")[str(area)]["serverSpaceTaskOppositePhaseEvents"]
+    exploration.arrive(session)
+    check("ten first targets", len(session.area_targets), 10)
+    check("no puzzle box before solving", session.area_chests, {})
+    old = next(iter(session.area_targets))
+    exploration.leave(session)
+    check("old shots ignored after travel", exploration.hit(session, old), False)
+    exploration.arrive(session)
+    before = exploration.records(session.avatar)[area]["value"]
+    for number, (row, balls) in ranges.items():
+        if row["bubbleID"] != area:
+            continue
+        for index, (key, pos) in enumerate(balls):
+            eid, = [eid for eid, state in session.area_targets.items() if state == (number, index)]
+            check("no early chest", session.area_chests, {})
+            hit = {prologue.KEY_TARGET_ID: eid.decode(), prologue.KEY_HIT_POS: pos}
+            session.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(session.avatar_id, [
+                (session.avatar_id.decode(), prologue.CMD_HIT, {prologue.KEY_ID: 1, 16: [hit]})])
+            check("no second credit for a stale hit", exploration.hit(session, eid), False)
+        chest, = session.area_chests
+        check("the linked treasure", session.area_chests[chest], number)
+        check("credit waits for opening", exploration.records(session.avatar)[area]["value"], before)
+        session.cs_Interact__OnInteractEnd(chest, exploration.OPEN)
+        before += 10
+        check("one puzzle credit", exploration.records(session.avatar)[area]["value"], before)
+    session.avatar = json.loads(json.dumps(session.avatar))
+    exploration.arrive(session)
+    check("no solved puzzles on return", session.area_targets, {})
+    check("no opened puzzle chests on return", session.area_chests, {})
+    check("shooting progress survives reload", exploration.records(session.avatar)[area]["value"], before)
+# Each anglerfish starts on this visit and reveals just its own chest at the end.
+chases = exploration.chases()
+check("eighteen anglerfish", len(chases), 18)
+session.set_attr = Mock()
+for area, count in ((100301, 7), (100302, 7), (100303, 4)):
+    session.spaceno = area
+    session.scripts = combat.table("SpaceData")[str(area)]["serverSpaceTaskOppositePhaseEvents"]
+    session.later.reset_mock()
+    exploration.arrive(session)
+    old = next(iter(session.area_guides))
+    exploration.leave(session)
+    session.set_attr.reset_mock()
+    for call in session.later.call_args_list:
+        call.args[2]()
+    session.set_attr.assert_not_called()
+    session.later.reset_mock()
+    exploration.arrive(session)
+    session.cs_FinishCurveMotionPath(old)
+    check("old guide ignored", session.area_chests, {})
+    check("guides in area", len(session.area_guides), count)
+    for call in session.later.call_args_list:
+        call.args[2]()
+    before = exploration.records(session.avatar)[area]["value"]
+    for eid, number in list(session.area_guides.items()):
+        row, model, path = chases[number]
+        check("chase area", row["bubbleID"], area)
+        session.set_attr.assert_any_call(eid, ["Hosting_hostingData", "route"], path)
+        session.cs_FinishCurveMotionPath(eid)
+        session.cs_FinishCurveMotionPath(eid)
+        chest, = session.area_chests
+        check("chase treasure", session.area_chests[chest], number)
+        check("no points before opening", exploration.records(session.avatar)[area]["value"], before)
+        session.cs_Interact__OnInteractEnd(chest, exploration.OPEN)
+        before += 10
+    session.avatar = json.loads(json.dumps(session.avatar))
+    exploration.arrive(session)
+    check("no finished chases on return", session.area_guides, {})
+    check("chase progress survives reload", exploration.records(session.avatar)[area]["value"], before)
+# The vision device reveals the real targets together. A different order or a stale shot cannot skip one.
+mists = exploration.mists()
+check("twelve mist puzzles", len(mists), 12)
+for area in (100301, 100302, 100303):
+    session.spaceno = area
+    session.scripts = combat.table("SpaceData")[str(area)]["serverSpaceTaskOppositePhaseEvents"]
+    exploration.arrive(session)
+    check("four devices", len(session.area_targets), 4)
+    before = exploration.records(session.avatar)[area]["value"]
+    for device, (number, index) in list(session.area_targets.items()):
+        check("vision device", index, None)
+        check("device hit", exploration.hit(session, device), True)
+        check("device cannot reveal twice", exploration.hit(session, device), False)
+        markers = [eid for eid, (n, _) in session.area_targets.items() if n == number]
+        check("four real targets", len(markers), 4)
+        for eid in reversed(markers):
+            check("no early reveal", session.area_chests, {})
+            check("one hit", exploration.hit(session, eid), True)
+            check("no repeat", exploration.hit(session, eid), False)
+        chest, = session.area_chests
+        check("matching chest", session.area_chests[chest], number)
+        session.cs_Interact__OnInteractEnd(chest, exploration.OPEN)
+    session.avatar = json.loads(json.dumps(session.avatar))
+    exploration.arrive(session)
+    check("no repeat devices", session.area_targets, {})
+    check("mist points after reload", exploration.records(session.avatar)[area]["value"], before + 40)
+session.rewards.give.reset_mock()
+for area in combined:
+    exploration.claim(session, area, 300)
+    exploration.claim(session, area, 300)
+    expected = [180] if area == 100303 else [180, 300]
+    check("final threshold where reachable", exploration.records(session.avatar)[area]["rewardRecord"], expected)
+check("one payout per eligible area", session.rewards.give.call_count, 5)
+# A solution reveals only that puzzle's chest. On the last map this unlocks the final reward.
+check("twelve alignment puzzles", len(exploration.alignments()), 12)
+for area in (100301, 100302, 100303):
+    session.spaceno = area
+    session.scripts = combat.table("SpaceData")[str(area)]["serverSpaceTaskOppositePhaseEvents"]
+    exploration.arrive(session)
+    old = next(iter(session.area_alignments))
+    exploration.leave(session)
+    exploration.arrive(session)
+    check("old alignment ignored", exploration.hit(session, old), False)
+    check("no solution from a prior visit", session.area_chests, {})
+    check("four puzzles", len(session.area_alignments), 4)
+    before = exploration.records(session.avatar)[area]["value"]
+    for eid, (number, symbols) in list(session.area_alignments.items()):
+        check("four parts", len(symbols), 4)
+        _, _, _, (a, b) = exploration.alignments()[number]
+        session.position = [(x + y) / 2 for x, y in zip(a, b)]
+        exploration.hit(session, eid)
+        check("no solution from inside the row", session.area_chests, {})
+        session.position = [x + (x - y) / 2 for x, y in zip(a, b)]
+        check("hit from the end", exploration.hit(session, eid), True)
+        check("no repeat", exploration.hit(session, eid), False)
+        chest, = session.area_chests
+        check("matching reward", session.area_chests[chest], number)
+        check("no reward before opening", exploration.records(session.avatar)[area]["value"], before)
+        session.cs_Interact__OnInteractEnd(chest, exploration.OPEN)
+        before += 10
+    session.avatar = json.loads(json.dumps(session.avatar))
+    exploration.arrive(session)
+    check("completed alignments stay complete", session.area_alignments, {})
+    check("points survive a reload", exploration.records(session.avatar)[area]["value"], before)
+exploration.claim(session, 100303, 300)
+exploration.claim(session, 100303, 300)
+check("final area payout", session.rewards.give.call_count, 6)
 simfight.done()
