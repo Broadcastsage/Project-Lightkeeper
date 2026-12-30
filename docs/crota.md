@@ -84,6 +84,11 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
 - **Not as in the live game, yet:** nobody can help in a clash, and the Oversoul does not kill.
 
 ## What the client knows of it (Client/Addons/RaidHive)
+- **Countdowns and counters** at the top of the screen (`RaidHiveCrotaTopUI`), from properties of `RaidHiveCrotaDataEntity`. We do not set them yet:
+  - the Abyss: until the darkness kills (`darknessWipeOutStartTime`, `darknessWipeOutConfCountDown`), and five points for `afterActiveAltarNum`
+  - the Bridge: `UpdateDungeon2CountDown`; the Deathsingers: `UpdateDungeon3LogicInfo`
+  - Crota: the runes of the doors in the ping menu (`dungeon4AllRuneIndexList`). We have found nothing there for the Oversoul, which has a class of its own
+    (`HiveCrotaOverSoul`) with two effects.
 - `HiveLamp`: `CHARGING` (8192) is dark, `CHARGE_END` (12288) is lit, `CHARGE_WARNING` (16384) is about to go out, with an effect and a sound.
 - `HiveChaliceOfLight`: `carryOwnerID` says who has it. The buff "Light" adds up until it is "Engulfed in Light"; who is "Enlightened" can use a lantern.
   - **Who may take it** (`_InteractCondition`): not who carries it, is "Enlightened" (2790), is "Exhausted" (2901) or holds the sword. From somebody else
