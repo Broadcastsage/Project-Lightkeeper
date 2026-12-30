@@ -3,7 +3,7 @@
 Mu Ying (Jiangshi) and Shira (Red Sea Rift) > Your Reputation. `server/reputation.py`, tested by `tools/test_reputation.py`. Read from the scripts of the
 client (`PrestigeComponent`, `RenownTools`, `RenownManager`) and its tables. The game calls it reputation, its scripts prestige or renown.
 **In the game** (29 December 2026): "Your Reputation" at Mu Ying, the reward of rank 2 claimed with a real press, rank 20, "Honor Chest acquired. Claim it
-from Mu Ying", and the Triumph for rank 10. A script gave the points and opened the panel.
+from Mu Ying", two Honor Chests claimed with one real press, and the Triumphs for ranks 10 and 20. A script gave the points and opened the panel.
 
 ## Where it comes from
 
@@ -49,4 +49,5 @@ The level has to come before the points: with the points the client draws an ope
 - Points count from now on. What somebody has done before is not made up for: the server did not write down which rewards had some.
 - The 800 points a day are a limit only with `DRGATE_LIMITS=1`, like the others (docs/strikes.md). Whether they are counted for each destination or
   for both is not known: here for each.
-- That points only go towards boxes after the last level, and that one tap brings all the boxes that wait.
+- That points only go towards boxes after the last level. One press brings all the boxes that wait: the client sends no number.
+- The panel says "Chests Claimed: 0" for good: the name of that field is not known yet.
