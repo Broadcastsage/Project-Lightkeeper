@@ -37,8 +37,9 @@ halls = {}  # id of the world or a place: its channel, as in the table
 
 
 def place(session):
-    """The channel of where a player is: a place of the open world is the same one for all in the same copy of it (copies.py), a mission is his own."""
-    if getattr(session, "dungeon", None):
+    """The channel of where a player is: a place of the open world is the same one for all in the same copy of it (copies.py), a mission is his own,
+    and so is every place for somebody who plays offline."""
+    if getattr(session, "dungeon", None) or getattr(session, "offline", False):
         return f"S{getattr(session, 'spaceno', 0)}_{session.space_id}"
     copy = getattr(session, "copy", 1)
     return f"S{getattr(session, 'spaceno', 0)}" + (f"_{copy}" if copy > 1 else "")
@@ -61,6 +62,10 @@ def seen(channel, aid):
     """The messages that a player may see: in a group, those since he came."""
     return [one for one in channel["messages"] if channel["type"] == WHISPER or one["ts"] >= channel["members"][aid]["joined"]]
 
+def key(session, name):
+    """Where a channel is in halls: somebody who plays offline has a world chat of his own."""
+    return f"{name}/{session.avatar['roleid']}" if name in OFFICIAL and getattr(session, "offline", False) else name
+
 
 class Chat:
     """That of one player. `social` is the module: it knows who is connected."""
@@ -75,11 +80,12 @@ class Chat:
         sessions = self.social.sessions
         if self.aid not in sessions or name not in (*OFFICIAL, place(sessions[self.aid])):
             return None
-        channel = halls.setdefault(name, {"type": OFFICIAL.get(name, PLACE), "name": "", "owner": "", "extra": {}, "made": now(),
+        mine = key(sessions[self.aid], name)
+        channel = halls.setdefault(mine, {"type": OFFICIAL.get(name, PLACE), "name": "", "owner": "", "extra": {}, "made": now(),
                                           "members": {}, "messages": []})
-        here = [aid for aid, one in sessions.items() if aid in self.social.connections and name in (*OFFICIAL, place(one))]
+        here = [aid for aid, one in sessions.items() if aid in self.social.connections and mine in [key(one, there) for there in (*OFFICIAL, place(one))]]
         channel["members"] = {aid: channel["members"].get(aid) or {"joined": now(channel), "read": last(channel)} for aid in {self.aid: 0, **dict.fromkeys(here)}}
-        for other in [one for one in halls if one != name and one not in {*OFFICIAL, *map(place, sessions.values())}]:
+        for other in [one for one in halls if one != mine and one not in {*OFFICIAL, *(key(who, there) for who in sessions.values() for there in (*OFFICIAL, place(who)))}]:
             del halls[other]  # nobody is there any more
         return channel
 
@@ -312,5 +318,5 @@ class Handlers:
 
     def cs_Chat__ReqOfficialChannelMemberUIds(self, eid, channel=0, *rest):
         import social  # it has this module
-        self.entity_call("Chat.RespOfficialChannelMemberUIds", channel, [int(aid) for aid in social.sessions if aid in social.connections]
+        self.entity_call("Chat.RespOfficialChannelMemberUIds", channel, [int(aid) for aid in social.sessions if social.online(aid) or aid == str(self.avatar["roleid"])]
                          if channel in OFFICIAL.values() else [], eid=eid)

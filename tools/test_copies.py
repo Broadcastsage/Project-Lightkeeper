@@ -9,8 +9,11 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.p
 import simfight  # noqa: E402
 import chat  # noqa: E402
 import copies  # noqa: E402
+import drserver  # noqa: E402
 import friends  # noqa: E402
+import gate  # noqa: E402
 import others  # noqa: E402
+import social  # noqa: E402
 
 HAVEN, JIANGSHI, RED_SEA, SPOT = 100101, 100201, 100301, (1.0, 2.0, 3.0)
 
@@ -152,8 +155,8 @@ class Copies(unittest.TestCase):
         """Local messages and what was said before stay in the copy, the world and whispers do not."""
         self.full(1)
         a, b = self.player("1"), self.player("2")
-        social = types.SimpleNamespace(sessions={"1": a, "2": b}, connections={"1": 1, "2": 1}, exists=lambda aid: aid in ("1", "2"))
-        first, second = chat.Chat(social, "1"), chat.Chat(social, "2")
+        service = types.SimpleNamespace(sessions={"1": a, "2": b}, connections={"1": 1, "2": 1}, exists=lambda aid: aid in ("1", "2"))
+        first, second = chat.Chat(service, "1"), chat.Chat(service, "2")
         self.assertEqual((chat.place(a), chat.place(b)), (f"S{HAVEN}", f"S{HAVEN}_2"))
         first.hall(chat.place(a))["messages"].append({"poster": "1", "ts": 1})
         self.assertEqual(len(second.hall(chat.place(b))["messages"]), 0)
@@ -163,6 +166,37 @@ class Copies(unittest.TestCase):
         with patch.object(friends, "has_blocked", return_value=False):
             self.go(b, HAVEN, copy=1)
             self.assertEqual(len(second.seen(second.hall(chat.place(b)))), 1)
+
+    def test_offline(self):
+        """Who has chosen Offline meets nobody, takes nobody's seat, and is not online for his friends."""
+        a, b, c = (self.player(aid) for aid in "123")
+        for one in (b, c):
+            one.offline = True
+            self.go(one, HAVEN)
+        self.look()
+        self.assertEqual([self.seen(one) for one in (a, b, c)], [set(), set(), set()])
+        self.assertEqual(([one.copy for one in (a, b, c)], copies.players(a, HAVEN), copies.players(b, HAVEN)), ([1, 1, 1], {}, {}))
+        self.assertFalse(copies.join(a, b) or copies.join(b, a))
+        everybody = {"1": a, "2": b, "3": c}
+        with patch.dict(social.sessions, everybody, clear=True), patch.dict(social.connections, dict.fromkeys(everybody, 1), clear=True):
+            self.assertEqual([social.user(aid)["is_online"] for aid in "123"], [True, False, False])
+            chats = [chat.Chat(social, aid) for aid in "123"]
+            for one in chats:
+                one.hall(chat.EVERYWHERE)["messages"].append({"poster": one.aid, "ts": 1})
+            for one in chats:
+                hall = one.hall(chat.EVERYWHERE)
+                self.assertEqual((set(hall["members"]), [said["poster"] for said in hall["messages"]]), ({one.aid}, [one.aid]))
+                self.assertEqual(set(one.hall(chat.place(everybody[one.aid]))["members"]), {one.aid})
+
+    def test_the_list_of_servers(self):
+        """The two choices, with the address by which a session knows that it is offline."""
+        lines = [line.split(" ") for line in drserver.SERVER_LIST.decode().split("\n")]
+        self.assertEqual([(len(line), line[3], line[4]) for line in lines], [(9, "Online", "6005"), (9, "Offline", "6006")])
+        found = []
+        for line in lines:
+            ip, port = line[6].split(":")[:2]
+            found.append(gate.GateSession(self.proto, None, bytes(map(int, ip.split("."))) + int(port).to_bytes(2, "big")).offline)
+        self.assertEqual(found, [False, True])
 
 
 if __name__ == "__main__":

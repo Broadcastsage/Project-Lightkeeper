@@ -315,6 +315,9 @@ def now_ms():
     return int(time.monotonic() * 1000) & 0xFFFFFFFF
 
 
+OFFLINE = "192.0.2.1"  # the address of "Offline" in the list of servers (drserver.py). It is one for documentation, which nobody has
+
+
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, fishing.Handlers, rankings.Handlers,
                   training.Handlers, chase.Handlers, coliseum.Handlers,
@@ -326,6 +329,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.proto, self.addr, self.prefix = proto, addr, prefix
         ip = ".".join(str(x) for x in prefix[:4])
         self.name = f"{ip}:{prefix[4] << 8 | prefix[5]}"
+        self.offline = ip == OFFLINE  # he has chosen to play alone
         self.conv = None          # raw 4 conv bytes the client last used
         self.sid = SESSION_FLAGS
         self.cookie = os.urandom(20)
