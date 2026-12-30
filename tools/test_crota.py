@@ -4,6 +4,7 @@ import collections
 import os
 import sys
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
@@ -36,6 +37,45 @@ for dungeon in crota.CROSSING:
         check("only enemies on this bank", bool(enemies) and all(crota.math.dist(pos, bank) < crota.math.dist(pos, other) for pos in enemies), True)
     check("both banks have the whole roster", collections.Counter(e[0] for step in plan for e in step.get("enemies", ())) == missions.listed(dungeon), True)
 
+
+    fetch = next(step for step in plan if "crossing" in step)
+    knight = next(step for step in plan if any(kind == crota.BEARER + "_WithShield" for kind, *_ in step.get("enemies", ())))
+    check("sword needed through the shielded Knight", all(step.get("blade") for step in plan[plan.index(fetch) + 1:plan.index(knight) + 1]), True)
+    hero, friend = simfight.session(), simfight.session()
+    hero.dungeon, hero.strikes.data = dungeon, b"data"
+    made, timers, held, damage = [], [], [], []
+    hero.create_in_space = lambda kind, props, spot, *args: made.append((kind, spot)) or str(len(made)).encode()
+    hero.later = lambda seconds, step, call: timers.append(call)
+    hero.held = lambda: held.append(True)
+    hero.damage = lambda eid, hit, amount, **how: damage.append(amount)
+    hero.acts.begin(fetch)
+    duel = hero.acts.duel
+    shield = SimpleNamespace(prefab_id=crota.BEARER + "_WithShield")
+    hero.enemies.find = lambda eid: shield if eid == b"guard" else None
+    hero.full[b"guard"] = 100
+    with patch.object(crota.strikes, "arm", return_value=1), patch.object(crota.strikes, "disarm"):
+        for bank in (fetch["at"], far):
+            check("the Chalice is on the right bank", made[-2] == (crota.CUP, bank), True)
+            hero.acts.use(duel.sword)
+            check("he needs light", not duel.own, True)
+            hero.acts.use(duel.cup.eid)
+            for _ in range(crota.FULL):
+                timers.pop(0)()
+            hero.acts.use(duel.sword)
+            check("the player holds the sword", bool(duel.own), True)
+            if bank != far:
+                hero.acts.begin(after)
+                hero.acts.dead()
+        check("one pickup to start, no skipped fight", held == [True], True)
+        check("ordinary bullets cannot hurt the Knight", hero.acts.struck(b"guard", shield, {"hit": True}, 100), 0)
+        duel.strike(b"guard", {}, 2101, friend)
+        duel.strike(b"guard", {}, 2100, hero)
+        duel.strike(b"guard", {}, 2101, hero)
+        check("only the carrier deals light and heavy blows", damage == [25, 50], True)
+        hero.acts.gone(b"guard")
+        check("the sword goes with the Knight", not duel.own and not duel.cup.eid, True)
+        hero.acts.begin({})
+        check("no duel after the crossing", hero.acts.duel is None, True)
 
 for dungeon in crota.ABYSS:
     plan = missions.plan(dungeon)

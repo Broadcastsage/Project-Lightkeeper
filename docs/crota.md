@@ -25,8 +25,14 @@ Both versions start by the near bank's plate. The default SpaceData location lie
 The harder course previously put the far bank first. Each bank keeps its enemy groups, ordered here by distance
 from the crossing. After the near bank is clear, occupy the plate for 20 seconds as in the Abyss.
 The bridge grows and stays up for solo play. The far checkpoint becomes active after the crossing.
-The order, timing and persistent bridge are local choices. Totems, the chalice, sword deliveries and crossing
-restrictions remain unimplemented.
+After the near waves, take the Chalice of Light and wait for Enlightened, then pick up the sword beside it.
+Stand on the plate, cross, and use the sword on the shielded Knight. Two heavy or four light blows defeat him.
+If the wielder dies or leaves, charge again at the current bank. Both pickups move to the far checkpoint
+when the team reaches it. The sword goes away with the Knight.
+
+The single shared sword, pickup beside the Chalice, four-minute fallback for the pickup step, order, timing,
+damage and persistent bridge are local choices. Totems, multiple sword deliveries, symbols and restrictions
+on who can cross remain unimplemented.
 
 ## Ir Yut (200603 and 200607)
 - Both level scripts place two phantoms to her left and right. Only the harder roster (200607) includes

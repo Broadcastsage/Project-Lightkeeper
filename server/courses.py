@@ -347,9 +347,13 @@ class Acts:
             if step["altar"][1] == 1:
                 self.lamps = 0
             self.altar = crota.Altar(session, *step["altar"], step["at"])
-        if self.duel and not step.keys() & {"swords", "song"}:
+        if self.duel and not step.keys() & {"swords", "song", "blade"}:
             self.duel.leave()
             self.duel = None
+        if "crossing" in step:
+            self.duel = deathsingers.Crossing(session, *step["crossing"])
+        if isinstance(self.duel, deathsingers.Crossing) and step.get("back", (None,))[0] == self.duel.far:
+            self.duel.across()
         if "song" in step and not self.duel:
             self.duel = deathsingers.Song(session, step["song"])
         if "swords" in step:
