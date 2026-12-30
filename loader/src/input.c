@@ -470,11 +470,11 @@ static DWORD WINAPI poll_pads(void *arg) {
 
 // ---- scripted input for tests: --tap SECONDS,X,Y (repeatable) ----
 typedef struct { double t; float x, y; bool done; } tap_step;
-static tap_step g_taps[32];
+static tap_step g_taps[512];
 static int g_ntaps;
 void input_script_add(const char *spec) {
-    if (g_ntaps < 32 && sscanf(spec, "%lf,%f,%f", &g_taps[g_ntaps].t, &g_taps[g_ntaps].x, &g_taps[g_ntaps].y) == 3) g_ntaps++;
-    else LOGE("--tap: expected SECONDS,X,Y, got %s", spec);
+    if (g_ntaps < (int)(sizeof g_taps / sizeof *g_taps) && sscanf(spec, "%lf,%f,%f", &g_taps[g_ntaps].t, &g_taps[g_ntaps].x, &g_taps[g_ntaps].y) == 3) g_ntaps++;
+    else LOGE("--tap: expected SECONDS,X,Y, or there are too many: %s", spec);
 }
 void input_script_tick(double elapsed) {
     if (SCRIPTED) InterlockedExchange(&script_ms, (LONG)(elapsed * 1000));
