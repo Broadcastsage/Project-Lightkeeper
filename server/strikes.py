@@ -312,12 +312,15 @@ def legends():
     return sorted(rule["entranceID"] for gameplay, rule in combat.table("ActivityRuleData").items() if on_page(gameplay) and course(gameplay))
 
 
+SEEN = 2941  # the week of 2026-05-18, when Surrounded was open
+
+
 def of_the_week(week=None):
     """The four missions of the Legendary Campaign of that week, the others are closed then. A player of the live game knows two of the four weeks:
     Surrounded, Revelations, Forgotten Bounty and Trespassers, then Mine Rescue, Labyrinth, Desperado and Armageddon. Each mission has two
-    pages, with other shields and Shinkas, and comes with the other one the next time: 1503 is Surrounded, with 15031 and 15032. Which of the
-    two begins, and which week of the four a date is, are ours."""
-    half, form = divmod((bounties.week() if week is None else week) % 4, 2)[::-1]
+    pages, with other shields and Shinkas, and comes with the other one the next time: 1503 is Surrounded, with 15031 and 15032. SEEN is a week
+    with the first four (docs/strikes.md). Which of the two pages they had then is ours."""
+    half, form = divmod(((bounties.week() if week is None else week) - SEEN) % 4, 2)[::-1]
     return [mission * 10 + form + 1 for mission in (range(1503, 1507), range(1507, 1511))[half]]
 
 

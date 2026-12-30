@@ -59,5 +59,13 @@ class Revives(unittest.TestCase):
         self.assertEqual(self.strikes.revives, strikes.REVIVES)
 
 
+class Weeks(unittest.TestCase):
+    def test_the_last_ones_seen(self):
+        """Dates of videos: Labyrinth on 2026-05-14, Surrounded on 2026-05-18, the day after the reset."""
+        for week, mission in ((2940, 1508), (2941, 1503), (2942, 1508), (2943, 1503)):
+            self.assertIn(mission, {page // 10 for page in strikes.of_the_week(week)})
+        self.assertNotEqual(strikes.of_the_week(2941), strikes.of_the_week(2943))
+
+
 if __name__ == "__main__":
     unittest.main()
