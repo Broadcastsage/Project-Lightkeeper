@@ -59,6 +59,12 @@ class Chest(unittest.TestCase):
         self.assertEqual(self.chest(3), ["usual"])
         self.assertEqual(self.owned(), [1, 1])
 
+    def test_the_call_of_the_client(self):
+        """As it was in the log of a run: the number comes with the call, just before the chest is used."""
+        for args, times in (((2,), 2), ((3,), 3), ((), 1)):
+            rewards.Handlers.cs_NeedUseSPB(Mock(rewards=self.rewards), b"chest", *args)
+            self.assertEqual(self.rewards.times.pop(b"chest"), times)
+
     def test_the_cores_of_a_week(self):
         """The Legendary Campaign: each weekly reward counts, and after the last core there are usual ones."""
         ways = {"1": {"Normal": {"weekly": {"rewardID": "weekly", "double": 1, "third": 1}}}}
