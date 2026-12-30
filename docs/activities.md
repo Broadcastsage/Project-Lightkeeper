@@ -30,6 +30,13 @@ table and checks the parent activity lock. These use mission objectives, normal 
 and the ordinary mission exit. Snowball pickups, team scoring, tournament rounds and event
 payouts remain open. The launcher omits maps without a start or enemy encounters.
 
+Arena practice uses the dungeon number from a local queue, for example `400201`.
+Run Prepare to collect the level scripts. Approach each marker, clear the Fallen
+patrol and step into the zone to set a checkpoint. The three patrols are local
+practice encounters on two maps with several layouts. The course uses capture
+points and weapon stations where present, then respawn points. It has no matchmaking,
+opposing players, rank or event payout.
+
 For an entry missing from the menu, set `DRGATE_ACTIVITY` in the environment of the
 local server. For example, in PowerShell, for a private solo session only,
 
