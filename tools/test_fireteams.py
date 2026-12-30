@@ -491,8 +491,6 @@ class Fireteams(unittest.TestCase):
     def test_once_more(self):
         self.join(self.a, self.b)
         self.mission(self.b, self.a, self.c)  # the leader is not the host, and there is a stranger
-        self.b.cs_Gameplay__TryPlayAgain(None)
-        self.assertNotIn("Gameplay_againTime", self.a.has)  # only the leader can
         self.a.cs_Gameplay__TryPlayAgain(None, False)
         ids = [one.avatar_id.decode() for one in (self.a, self.b)]
         self.assertEqual(self.b.has["Gameplay_againConfirm"], {ids[0]: fireteams.YES, ids[1]: fireteams.PREPARE})
@@ -505,20 +503,39 @@ class Fireteams(unittest.TestCase):
         self.assertEqual(self.gone, {"1": (PIT, ["2"])})
         self.assertEqual(self.a.has["Gameplay_againConfirm"], {})
 
-    def test_once_more_without_him(self):
+    def test_a_member_wants_to_once_more(self):
+        self.join(self.a, self.b)
+        self.mission(self.b, self.a)
+        self.b.cs_Gameplay__TryPlayAgain(None)
+        self.assertEqual(self.a.has["Gameplay_againConfirm"], {self.a.avatar_id.decode(): fireteams.PREPARE, self.b.avatar_id.decode(): fireteams.YES})
+        self.run_for(1)
+        self.assertEqual(self.gone, {})
+        self.a.cs_Gameplay__PlayAgainConfirm(None, True)
+        self.run_for(2)
+        self.assertEqual(self.gone, {"1": (PIT, ["2"])})  # it is the leader who starts it
+
+    def test_a_member_wants_to_and_the_leader_is_not_here(self):
+        for one in (self.b, self.c):
+            self.join(self.a, one)
+        self.mission(self.b, self.c)
+        self.b.cs_Gameplay__TryPlayAgain(None)
+        self.run_for(2)
+        self.assertEqual((self.gone, self.a.strikes.fireteam.vote), ({}, None))
+
+    def test_not_all_want_to_once_more(self):
         for says in (lambda: self.b.cs_Gameplay__PlayAgainConfirm(None, False), lambda: self.run_for(fireteams.VOTE + 1)):
             self.gone.clear()
             if not self.a.strikes.fireteam.team:
                 self.join(self.a, self.b)
-            self.mission(self.a, self.b, self.c)  # the stranger comes along with the host, as before
+            self.mission(self.a, self.b, self.c)
             self.a.cs_Gameplay__TryPlayAgain(None)
             self.a.cs_Gameplay__TryPlayAgain(None)  # twice: the same question
             says()
             self.run_for(2)
-            self.assertEqual(self.gone, {"1": (PIT, ["3"])})
+            self.assertEqual((self.gone, self.a.strikes.fireteam.vote, self.b.has["Gameplay_againTime"]), ({}, None, 0.0))
 
-    def test_two_and_one_says_no(self):
-        """The real way into the mission: the leader goes alone, and the other one is sent home."""
+    def test_two_and_one_leaves_the_fireteam(self):
+        """The real way into the mission: he is a stranger now, and those come along with the host."""
         self.join(self.a, self.b)
         self.mission(self.a, self.b)
         home = []
@@ -526,9 +543,9 @@ class Fireteams(unittest.TestCase):
         del self.a.strikes.enter  # the real one
         with enter, patch.object(crew.Crew, "home", lambda guest: home.append(guest.session)):
             self.a.cs_Gameplay__TryPlayAgain(None)
-            self.b.cs_Gameplay__PlayAgainConfirm(None, False)
+            self.b.cs_Team__RequestQuitTeamFromRPC(None)
             self.run_for(2)
-        self.assertEqual((home, self.a.crew.guests, self.a.dungeon), ([self.b], [], strikes.course(PIT)))
+        self.assertEqual((home, self.a.crew.guests, self.a.dungeon), ([], [self.b], strikes.course(PIT)))
 
     def test_he_leaves_while_they_are_asked(self):
         for who in (self.b, self.a):

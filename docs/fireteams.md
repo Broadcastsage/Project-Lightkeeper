@@ -14,7 +14,7 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
   is not for so many players is left out of a playlist (`Strikes.mates`). If one of them stops looking or presses REJECT, it is over for the whole
   fireteam; if a stranger does, they look again together. Nobody else online: it does not wait for the time of the bots. If one of them is in another mission, still loading,
   or may not play it, the leader hears who. Who has lost the connection stays behind.
-- **Afterwards** they are still a fireteam. Only the leader can start the activity once more, and the others are asked first: `Gameplay_againConfirm` (`{entity id: 0 not yet, 1 yes, 2 no}`),
+- **Afterwards** they are still a fireteam. Any of them can want to start the activity once more, the others are asked first, and all have to agree (the client's text: "once all members agree in the vote"): `Gameplay_againConfirm` (`{entity id: 0 not yet, 1 yes, 2 no}`),
   then `Gameplay_againTime`, at which the client opens the window. They answer with `Gameplay.PlayAgainConfirm`; at the end comes `Gameplay.AllPlayerConfirm`.
 - **Asking to join, and asking for the lead.** The leader decides, whoever of them was asked. `teamJoinList` has no listener of its own: the client looks at it when an entry in
   `teamMemberDict` changes, so his own entry is sent again after it.
@@ -31,9 +31,8 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
 |---|---|
 | Who can invite | any member. The client does not look; there is a code for "not the leader" and one for "a member has accepted" |
 | An activity that is for one player here but was for more | the leader goes alone (`matches.size`) |
-| How long the others can say that they play once more | 30 seconds. Who says no or nothing is sent home when the leader is the host, else he stays; strangers come along with the host as before |
+| How long the others can say that they play once more | 30 seconds. Who says nothing counts as a no. Strangers come along with the host, and the leader of the fireteam has to be in the mission |
 | Not all want to leave together, or somebody does not answer | all stay. The client only says that all leave together |
-| Who can ask for "Challenge again", and who has to agree | only the leader, and who says no does not come along. The client's text is that the fireteam starts again "once all members agree in the vote", and it shows the button to everybody |
 | Codes, the fireteam finder, "no invitations" in the settings, the chat of the fireteam | not there yet |
 | Joining an activity that has begun (`joinAfterStart`) | not there yet: he joins the fireteam, and comes along the next time |
 | How long a place is kept | two minutes; ours |

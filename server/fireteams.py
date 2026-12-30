@@ -217,8 +217,7 @@ class Fireteam:
         for eid, until in list(self.wishes.items()):
             if now > until:
                 self.drop_wish(eid)
-        if self.vote and (now > self.vote[1] or PREPARE not in self.vote[0].values()):
-            self.voted()
+        self.tick_vote(now)
         self.tick_leave(now)
 
     # ---- an invitation ----
@@ -342,12 +341,12 @@ class Fireteam:
                 one.entity_call("Team.RejectRequestLeaderReply", {"name": name(self.session)}, eid=one.avatar_id)
 
     # ---- once more ----
-    def ask_again(self, match):
-        """CHALLENGE AGAIN: the others of the fireteam who are here are asked first."""
+    def ask_again(self, match, who):
+        """CHALLENGE AGAIN: somebody of the fireteam wants to, and the others who are here are asked first."""
         if self.vote or self.leave or self.bye:
             return
         here = [self.session, *self.together()]
-        self.vote = {one: YES if one is self.session else PREPARE for one in here}, time.monotonic() + VOTE
+        self.vote = {one: YES if one is who else PREPARE for one in here}, time.monotonic() + VOTE
         answers = {one.avatar_id.decode(): state for one, state in self.vote[0].items()}
         for one in here:  # againTime last: at that the client opens the window
             one.set_map(one.avatar_id, "Gameplay_againConfirm", answers)
@@ -361,19 +360,23 @@ class Fireteam:
                 one.set_attr(one.avatar_id, ["Gameplay_againConfirm", who.avatar_id.decode()], state)
 
     def end_vote(self):
-        """Returns who has said yes."""
         (answers, _), self.vote = self.vote or ({}, 0), None
         for one in answers:
             one.set_props(one.avatar_id, {"Gameplay_againTime": 0.0, "Gameplay_againConfirm": {}})
-        return [one for one, state in answers.items() if state == YES]
 
-    def voted(self):
-        """Who has said yes comes along. Who has not stays where he is, as long as the mission is there."""
-        match, here = False, self.together()
-        ready = [one for one in self.end_vote() if one in here and not gone(one)]
-        for one in (self.session, *ready):
-            one.entity_call("Gameplay.AllPlayerConfirm", match, eid=one.avatar_id)
-        self.session.strikes.once_more(ready)
+    def tick_vote(self, now):
+        """"Once all members agree in the vote": else all stay where they are. Who has gone meanwhile is not waited for."""
+        if not self.vote:
+            return
+        here = [one for one in (self.session, *self.together()) if one in self.vote[0] and not gone(one, now)]
+        answers = [self.vote[0][one] for one in here]
+        if NO in answers or now > self.vote[1]:
+            self.end_vote()
+        elif PREPARE not in answers:
+            self.end_vote()
+            for one in here:
+                one.entity_call("Gameplay.AllPlayerConfirm", False, eid=one.avatar_id)
+            self.session.strikes.once_more([one for one in here if one is not self.session])
 
     # ---- all leave the mission ----
     def ask_leave(self):
