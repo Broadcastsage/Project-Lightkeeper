@@ -8,6 +8,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402, F401
 import feats  # noqa: E402
 import hardprey  # noqa: E402
+import locks  # noqa: E402
 import prey  # noqa: E402
 import strikes  # noqa: E402
 
@@ -166,27 +167,20 @@ class Offered(unittest.TestCase):
 
 class Level(unittest.TestCase):
     """Who may play it: ActivityRuleData.minRoleLevel, as in the live game."""
-    def test_below_and_from_71(self):
-        table = {"3001101": {"minRoleLevel": 71}, "3000202": {"minRoleLevel": 46}}
-        with patch.object(hardprey.combat, "table", lambda name: table), \
-                patch.object(hardprey, "rules", lambda gameplay: RULES if gameplay == 3001101 else {}):
-            for avatar, low in (({}, True), ({"teamLevel": 70}, True), ({"teamLevel": 71}, False), ({"teamLevel": 93}, False)):
-                self.assertEqual(hardprey.too_low(Mock(avatar=avatar), 3001101), low)
-            self.assertFalse(hardprey.too_low(Mock(avatar={}), 3000202))  # the other forms are as they were
-
     def test_refused(self):
         for level, refused in ((70, True), (71, False)):
             session = Mock(avatar={"teamLevel": level, "name": "Me"}, avatar_id=b"me")
-            session.race.known.return_value = session.nine.known.return_value = False
+            session.race.known.return_value = session.nine.known.return_value = session.quests.asks_for.return_value = False
             game = strikes.Strikes(session)
-            with patch.object(hardprey, "too_low", lambda session, gameplay: session.avatar["teamLevel"] < 71), \
+            session.conditions.locks = locks.Locks(session)
+            with patch.object(locks, "condition", lambda gameplay: {}), patch.object(locks, "rules", lambda gameplay: {"minRoleLevel": 71}), \
                     patch.object(strikes, "rules", lambda gameplay: {}), patch.object(game, "known", lambda gameplay: True), \
                     patch.object(game, "search", lambda gameplay, strike: "search"), patch.object(game, "state", Mock()):
                 game.match(3001101)
             self.assertEqual(game.plan, None if refused else "search")
             told = [call.args for call in session.entity_call.call_args_list if call.args[0] == "Gameplay.ServerStartGameplayFail"]
-            self.assertEqual(told, [("Gameplay.ServerStartGameplayFail", 3001101, strikes.MEMBER_LOCK, {
-                "avatarData": {"me": strikes.LOW_LEVEL}, "avatarName": {"me": "Me"}, "gameplayID": 3001101})] if refused else [])
+            self.assertEqual(told, [("Gameplay.ServerStartGameplayFail", 3001101, locks.LEVEL_LESS, {
+                "avatarList": ["me"], "avatarName": {"me": "Me"}})] if refused else [])
 
 
 if __name__ == "__main__":
