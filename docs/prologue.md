@@ -377,7 +377,9 @@ Two traps:
 ### Objectives
 
 `Task.StartEtsTaskNode(node, kind, data, {})` shows an objective with its mark; `Task.EndEtsTaskNode(node, True)` ends it. The
-same node must not start twice without an end: that is a script error. There are two kinds here:
+same node must not start twice without an end: that is a script error, and the client shows nothing for the second one
+(`TaskFlowManager.StartETSTaskNode`). The nodes are numbered by step, so the open one also has to end when somebody leaves a mission in the
+middle (`begin_mission`, `tools/test_objectives.py`). There are two kinds here:
 
 - 1: go there (`position`, `range`). The client says when the player has arrived with `Task.TryFinishEtsTaskNode(node)`; the
   server also looks at the position (`update_pos_info`, ten times a second while the player moves).
