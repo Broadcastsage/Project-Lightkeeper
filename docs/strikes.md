@@ -200,6 +200,11 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
 - **Power cells** (`Script.fetch`, the keys `cell` and `brings`): the `InteractBuffTransportEntity` of the level script with the prefab
   `Raid1BarrierBattery`, in Lift Chase and in The Menace Above. He takes one like the orb of The Pit and holds it instead of his weapon
   (`SkillLiteTransformData` 10008). When he dies he has to get it once more.
+  The Menace Above has three rounds of two rooms each (#360). Solve a new passcode on each visit.
+  For solo play, breakers stay broken after the first visit. The cell is put down at the end of the electrified
+  corridor so the player can fight there. At the central end of the portal, pick it back up for the delivery.
+  Dying on this leg returns the player to that pickup. A waypoint counts each delivery. The final lift still
+  uses a teleport. The sequence, checkpoints and reuse of second-round spawns for round three are ours.
 - **Issakis** (the keys `weak` and `core`): eleven weak spots of `MonsterWeakSpotData`, of which one opens, by chance. Nothing else hurts him until it is
   broken. Then his energy core is open. In the raid two players see in other rooms which one it is; here he has to look for the one that glows.
   After the reveal, hitting another one of the eleven targets drops the standing team at the arena checkpoint (#360).
