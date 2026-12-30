@@ -134,12 +134,11 @@ TARGETS = {
 
 # What these look like. The client's level scripts leave the model of a Destructible out, and without one it reports an error and shows nothing.
 # (level script, name) -> model: the one of BaseModel whose name says that it is this. The others are an effect, or have a model that nothing names:
-# they are there and can be hit, and only a marker shows where
+# they are there and can be hit, and only a marker shows where. A few have an effect for certain states instead (states)
 NOTHING = "s3127"  # a model without anything to see
 LOOKS = {
     ("XuanweiQuest01", "^破坏目标"): "s5179",  # their prefab is the overload stabilizer of the Cabal, and so is the model
     ("JarenQuest0[23]_2", "升降台装置|开门机关"): "s5328",  # "JarenQuest - steam valve of the Cabal (destructible)"
-    ("TricksterSubQuest03F", "^可破坏物3-"): "e30885",  # "Trickster - ball of light of the Ghost"; the counter of the step is called "balls hit"
     ("Estela_Prequest_RSR", "蛇脊骨"): "s4893",  # "Ahamkara - spine of a snake"
     ("MaruQuest02", "^外部罐子"): "s5266",  # "Maru, canister of ether"
 }
@@ -157,10 +156,23 @@ def fits(script, thing, pattern):
     return bool(pattern) and thing["Type"] in BREAKS and bool(re.search(pattern, f"{group}/{name(thing)}" if "/" in pattern else name(thing)))
 
 
+WHOLE, BROKEN = 2, 3  # Status_state of something that can be destroyed (UConst.SceneEntityStatus)
+
+
+def states(thing):
+    """The effects that the level script gives to something for certain states, and the state in which it is whole. The client plays them only
+    if the thing brings the list along, and its state is that number exactly (StatusComponent.DoStateChangeLogic)."""
+    shows = [state["Property"] for state in (thing.get("Status") or {}).get("stateToLogicList") or () if state["Property"].get("effectID")]
+    if not shows:
+        return {"Status_state": WHOLE}
+    known = {show["logicStateID"] for show in shows}
+    return {"Status_stateToLogicList": shows, "Status_state": WHOLE if WHOLE in known else min(known)}
+
+
 def looks(script, thing):
     """What the client has to know to show something that can be destroyed."""
     model = next((model for (where, what), model in LOOKS.items() if re.fullmatch(where, script) and re.search(what, name(thing))), NOTHING)
-    return {"charid": model, **(CRYSTAL if thing["Type"] == BREAKS[1] else {}), **{key: thing["Property"][key] for key in SHOWS if thing["Property"].get(key) not in (None, "")}}
+    return {"charid": model, **states(thing), **(CRYSTAL if thing["Type"] == BREAKS[1] else {}), **{key: thing["Property"][key] for key in SHOWS if thing["Property"].get(key) not in (None, "")}}
 
 
 def targets(quest, node):

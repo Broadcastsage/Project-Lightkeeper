@@ -28,7 +28,7 @@ LONGEST = 240.0  # seconds: a film that the client says nothing about is over th
 FILM, VIDEO = 0, 1  # Movie_curMovie.movieType
 ALL = 1  # UConst.TaskMonsterKillNumType: all the enemies of these spots
 PEOPLE = "Npc", "AvatarNpc"
-WHOLE, BROKEN = 2, 3  # Status_state of something that can be destroyed (UConst.SceneEntityStatus)
+WHOLE, BROKEN = fights.WHOLE, fights.BROKEN
 INTERACT = 99  # InteractData: "Interact"
 TASK_INTERACT, TASK_INTERACT_EX = 2, 6  # UConst.InteractUIChoiceEnum: with the text of the step, or that of an InteractData entry
 TOLD = {"ChangeEquip", "Gachaed", "ShopBuy"}  # events that the server tells the quests (Quests.event)
@@ -294,7 +294,7 @@ class Waves(Fight):
     def put(self, script, key, thing):
         eid = self.session.create_in_space("Destructible", {
             "belongEtsName": script, "entityKey": key, "instanceID": key, "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0],
-            **fights.looks(script, thing), "createTime": time.time(), "Status_state": WHOLE, "maxhp": 1.0, "hp": 1.0, "camp": 3}, fights.place(thing))
+            **fights.looks(script, thing), "createTime": time.time(), "maxhp": 1.0, "hp": 1.0, "camp": 3}, fights.place(thing))
         self.quests.made.setdefault(self.quest, []).append(eid)
         self.laid.append(eid)
         return eid

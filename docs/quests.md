@@ -158,8 +158,11 @@ all five lenses have to go, any weapon does it (the live game wants the laser pr
 to which step: from their places.
 The client's scripts leave out what a `Destructible` looks like, and without a `charid` it reports an error and shows nothing. `fights.LOOKS` has
 the models that `BaseModel` names after the thing ("JarenQuest - steam valve of the Cabal", "Maru, canister of ether", the overload
-stabilizer, the spine of the Ahamkara). The runes and lenses are effects. For 10201, 10232, 20106 and 20801 no model has a fitting name:
-there the thing can be hit, but is not to be seen.
+stabilizer, the spine of the Ahamkara). The runes and lenses are effects. For 10201 and 20801 no model has a fitting name: there the thing can be
+hit, but is not to be seen.
+Three have their look in the level script after all, in `Status.stateToLogicList`: an effect for each state (`fights.states`). 10232 has the hint
+that the Eye of Malice can be shot, 20106 a current while the core is whole and an explosion when it breaks, 20405 a rift. The client plays them only
+if the thing brings that list along and its state is that number exactly (`StatusComponent.DoStateChangeLogic`): 0 in 10232 and 20405, 2 in 20106.
 In 10213 Zaul and eleven tentacles fight at the same time, six of them at once at most. The tentacles stand and are only there to be shot:
 what they do in the live game is not known here. The thing to destroy in the fight of 20710 (`D组件-可破坏物`) is not made.
 Folders that did not fit any step for sure were left out (10192, 20822 and others).
