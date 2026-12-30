@@ -70,6 +70,16 @@ def stages(gameplay):
     return [level for level in range(1, STAGES + 2) if stage(tower, level).get("gameplayID") == gameplay]
 
 
+def opening(state, tower, cycle):
+    """The last clear can open a stage in the next cycle. An unlock alone does not count."""
+    passed = state.get("towers", {}).get(str(tower), {}).get("passed", 0)
+    if not passed or not cycle or state.get("period") != cycle - 1:
+        return 1
+    field = "periodSettleLevel" if state.get("season", gate.SEASON) == gate.SEASON else "seasonSettleLevel"
+    level = stage(tower, passed).get(field)
+    return level if isinstance(level, int) and 1 <= level <= STAGES else 1
+
+
 def penalty(tower, seconds):
     """What he has lost after so long."""
     steps = sorted((int(start), rate) for start, rate in conf(tower).get("TimePenalty", {}).items())
@@ -109,10 +119,12 @@ class Cordon:
 
     def state(self):
         state = self.session.avatar.setdefault("cordon", {})
-        if state.get("period") != period():
+        cycle = period()
+        if state.get("period") != cycle:
+            towers = {str(tower): {"open": opening(state, tower, cycle), "passed": 0, "first": [], "roles": {}, "stars": {}}
+                      for tower in (DIFFUSION, CONTAINMENT)}
             state.clear()
-            state.update(period=period(), seen=False, paid=[], towers={str(tower): {"open": 1, "passed": 0, "first": [], "roles": {}, "stars": {}}
-                                                                       for tower in (DIFFUSION, CONTAINMENT)},
+            state.update(period=cycle, season=gate.SEASON, seen=False, paid=[], towers=towers,
                          modifiers={str(tower): {name: [0] * number for name, number in SLOTS.items()} for tower in (DIFFUSION, CONTAINMENT)})
         return state
 
