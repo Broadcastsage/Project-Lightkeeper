@@ -112,6 +112,18 @@ def team_levels():
     return {int(level): data for level, data in gate.game_table("RoleTeamLevelData").items()}
 
 
+@functools.lru_cache(None)
+def free_milestones():
+    """Free team-level rewards with a one-time lifetime control, in level order."""
+    found = {}
+    details = gate.game_table("RewardDetail")
+    for level in sorted(team_levels()):
+        name = f"Teamlevel_Normal_{level}"
+        if name in details and (control := limit(name)) and control[1:] == (1, 0):
+            found[level] = name, str(control[0])
+    return found
+
+
 def reward_level(level, stage=1):
     """That of a team level: 1 to 8, and from team level 81 on those of the season's stages, 101 to 110 (RewardLevelCfg)."""
     found = [int(rank) for rank, data in gate.game_table("RewardLevelCfg").items()
@@ -396,6 +408,7 @@ class Rewards:
         bags["bagCrystal"] = dict(avatar.get("engrams", {}))
         props = {"Currency_currencyData": wallet, "Backpack_latestItems": avatar.get("latestItems", []),
                  "TeamLevel_level": avatar.get("teamLevel", 1), "TeamLevel_exp": avatar.get("teamExp", 0),
+                 "TeamLevel_freeReward": list(self.pending_levels()),
                  "TeamLevel_openLevel": max(team_levels(), default=1), "Reward_rewardLevel": self.rank}
         for saved, name, bag, _ in RECORDS.values():
             records = {**(weapons if saved == "weapons" else {}), **avatar.get(saved, {})}
@@ -879,20 +892,30 @@ class Rewards:
         old = [i for i in self.session.avatar.get("latestItems", []) if i != thing]
         self.session.avatar["latestItems"] = old[1 - LATEST:] + [thing]
 
+    def pending_levels(self):
+        """The login list and GiveAllReward use the same saved lifetime counts."""
+        level = self.session.avatar.get("teamLevel", 1)
+        counts = self.session.avatar.get("rewardCounts", {}).get("lifeCounts", {})
+        return {n: reward for n, (reward, control) in free_milestones().items()
+                if n <= level and not counts.get(control, (0,))[0] and drops_at(reward, self.rank)}
+
     def team_xp(self, number):
         avatar = self.session.avatar
-        level, xp = avatar.get("teamLevel", 1), avatar.get("teamExp", 0) + number
+        before = avatar.get("teamLevel", 1)
+        level, xp = before, avatar.get("teamExp", 0) + number
         while level + 1 in team_levels() and xp >= team_levels()[level]["exp"]:
             level, xp = level + 1, xp - team_levels()[level]["exp"]
         if level + 1 not in team_levels():
             xp, more = 0, xp
             self.session.season.learn(more)
-        more = level > avatar.get("teamLevel", 1)
         avatar.update(teamLevel=level, teamExp=xp)
         avatar.setdefault("pub_info", {})["teamLevel"] = level  # for the character list
         self.session.set_props(self.session.avatar_id, {"TeamLevel_level": level, "TeamLevel_exp": xp,
                                                         "Reward_rewardLevel": self.rank})
-        if more:
+        if level > before:
+            for milestone in self.pending_levels():
+                if milestone > before:
+                    self.session.list_append(self.session.avatar_id, "TeamLevel_freeReward", milestone)
             self.session.set_props(self.session.avatar_id, self.session.combat.props())
             self.session.highs.tell()
             self.session.relics.measure()
@@ -902,6 +925,14 @@ class Rewards:
 
 
 class Handlers:
-    """The client's calls at a chest, for GateSession. The chest itself opens a moment later."""
+    """Reward claims and calls at a chest, for GateSession."""
+    def cs_TeamLevel__GiveAllReward(self, eid, *rest):
+        pending = self.rewards.pending_levels()
+        if pending:
+            with gate.DB.whole():
+                for index in reversed(range(len(pending))):
+                    self.list_pop(self.avatar_id, "TeamLevel_freeReward", index)
+                self.rewards.give(*pending.values())
+
     def cs_NeedUseSPB(self, eid, times=1, *rest):
         self.rewards.times[eid] = times
