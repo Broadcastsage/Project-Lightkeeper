@@ -16,7 +16,7 @@ only leaves out its own things, and the server's log says so.
 | the archives | `InteractEntity` (`NewHaven_npcLayout`) | the choice 7 opens the films of the seasons (`DataTimelineUI`) |
 | a cat | `InteractDressPairEntity` (`Haven_collection`) | see below |
 | chickens | `HarmlessAnimal` (`FootBall`) | the client does it all |
-| the gate to the Realm of the IX | `SceneModelEffect` (`NewHaven_npcLayout`) | hidden until the story comes to it, in 10164 ([quests.md](quests.md), "Who is away"). In front of it is a `SpaceRadar`: the live server noticed there that somebody walks in. What it did then we do not know |
+| the gate to the Realm of the IX | `SceneModelEffect` (`NewHaven_npcLayout`) | hidden until the story comes to it, in 10164 ([quests.md](quests.md), "Who is away"). In it is a `SpaceRadar` (爬塔传送触发器, "teleport trigger of the tower"): the live server noticed there that somebody walks in. Here he comes out in the hall of the Realm (`5002`, at its `rebornPos`): 10164 wants him to go there, and points at the gate. That it is 2.5 metres around the trigger is ours |
 | flags, birds, the globe | `SceneModelEffect` (`Haven_Flag`), `SceneEffect` (`NewHaven_npcLayout`) | birds come by now and then: `createTime` and `nextPlayTime`, after `randomMin` to `randomMax` seconds |
 | the names of places | `POILandmineMgr` (`Haven_LvCtrl`) | the client shows the name when the player comes in |
 

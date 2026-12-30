@@ -163,7 +163,8 @@ def start(place):
 
 
 class Leviathan:
-    """The run of a session's player."""
+    """The run of a session's player. If there are several (crew.py), the raid is that of the host: his fires, crystals, enemies and tasks. What he
+    carries (held, motes) and Leviathan's Gaze is each player's own."""
     def __init__(self, session):
         self.session, self.orb = session, None
         self.leave()
@@ -177,18 +178,37 @@ class Leviathan:
         self.held = None  # the element of the crystal or the energy that he carries
         self.gaze, self.stares = 0, math.inf  # how often he has been looked at, and when that happens again
         self.wards = {}  # enemies with a shield: id -> (enemy, element)
+        self.least = None, 0.0  # the boss, and the share of his health that he keeps in this part of the fight
         self.motes, self.filled = {}, {}  # those that he carries; those in a brazier of the Narrow Encounter
         self.orb = None  # the orb of the Narrow Encounter
         self.to_come, self.quiet = [], 0.0  # enemies that wait until he is near; since when nobody has been there
         self.tasks, self.device, self.health, self.wears = [], None, 100, math.inf
         self.drops = []  # the elements of the crystals that the Shinkas of the Endgame leave (grand)
         self.shield = None  # the element of the boss's shield there, while it is up
-        self.key, self.keyed = None, False  # the key that lies there; he has it
+        self.key, self.keyed = None, False  # the key that lies there; somebody has it
+        self.keeper = self  # who that is
+
+    @property
+    def lead(self):
+        """That of the host."""
+        return self.session.crew.lead.leviathan
+
+    def team(self):
+        """Those of all players."""
+        return [one.leviathan for one in self.session.crew.members()]
+
+    def up(self):
+        """Those who are there and alive."""
+        return [one.leviathan for one in self.session.crew.standing() if one.position is not None]
+
+    def nearest(self, spot):
+        """How far the player who is nearest is from there."""
+        return min((math.dist(one.session.position, spot) for one in self.up()), default=math.inf)
 
     @property
     def harder(self):
         """What a hit of an enemy counts."""
-        return solo.between(self.session, ALONE, TEAM) if self.data else 1.0
+        return solo.between(self.session, ALONE, TEAM) if self.lead.data else 1.0
 
     @property
     def box(self):
@@ -197,12 +217,13 @@ class Leviathan:
 
     def run(self):
         """The properties of its data entity, for the beginning."""
-        return {"avatarFragmentData": {self.session.avatar_id.decode(): {"fragmentNumMap": dict.fromkeys(ELEMENTS, 0)}}}
+        return {"avatarFragmentData": {one.avatar_id.decode(): {"fragmentNumMap": dict.fromkeys(ELEMENTS, 0)} for one in self.session.crew.members()}}
 
     def begin(self, data):
         self.leave()
         self.data, self.place = data, self.session.dungeon
-        self.session.back = start(self.place)
+        for one in self.session.crew.members():
+            one.back = start(self.place)
         spots = [spot for _, _, spot, _ in people(self.place, "")]
         for a, b in ground.lanes([start(self.place)[0], *spots]):
             self.session.enemies.ground.learn(a, b, 1)
@@ -215,7 +236,7 @@ class Leviathan:
             self.orb.tick(now)
         if self.plan and now >= self.until:
             self.until = now + next(self.plan, math.inf)
-        if self.data and self.session.position is not None and not self.session.combat.dead:
+        if self.data and self.up():
             self.take()
             self.stare(now)
             if now > self.wears and any(math.dist(enemy.pos, CENTRE) < AROUND_DEVICE for enemy in self.session.enemies.alive()):
@@ -230,13 +251,16 @@ class Leviathan:
         return self.session.create_in_space(thing["Type"], {**missions.ids(things, key), **props}, spot or missions.place(thing))
 
     def near(self, spot, metres):
+        """Whether this player is there."""
         return math.dist(self.session.position, spot) < metres
+
+    def anybody(self, spot, metres):
+        return self.nearest(spot) < metres
 
     def tell(self, *texts, at=None):
         """What he has to do now. at: with a mark in the world."""
-        for number in range(max(len(self.tasks), len(texts))):
-            if number < len(self.tasks):
-                self.session.entity_call("Task.EndEtsTaskNode", self.tasks[number], True, eid=self.session.avatar_id)
+        for node in self.tasks:  # what the host is told about these the others are told, too (crew.CALLS)
+            self.session.entity_call("Task.EndEtsTaskNode", node, True, eid=self.session.avatar_id)
         self.tasks = [f"leviathan{next(self.session.combat.numbers)}" for _ in texts]
         for node, text in zip(self.tasks, texts):
             title = TITLES[part(self.place)]
@@ -245,7 +269,8 @@ class Leviathan:
                 "targetType": 1, "position": list(at or self.session.position), "shapeType": 1, "range": 0.1}, {}, eid=self.session.avatar_id)
 
     def say(self, message):
-        self.session.entity_call("ShowTipsByMessageID", message, eid=self.session.avatar_id)
+        for one in self.session.crew.members():
+            one.entity_call("ShowTipsByMessageID", message, eid=one.avatar_id)
 
     def buff(self, eid, number, stacks=1):
         """The client shows it. 0 stacks: not any more."""
@@ -286,10 +311,16 @@ class Leviathan:
         if now < self.stares or self.session.strikes.done:
             return
         self.stares = now + GAZES * (solo.between(self.session, RARER, TEAM) if self.place == GRAND else 1.0)
-        if any(self.near(spot, WARM) for spot in self.glows()):
+        glows = self.glows()
+        for one in self.up():
+            one.seen(any(one.near(spot, WARM) for spot in glows), self.place)
+
+    def seen(self, warm, place):
+        """One player, whom it has looked at. warm: he is near a fire."""
+        if warm:
             self.calm()
             return
-        if self.gaze == MOST_GAZE and self.place == GRAND:  # there it kills
+        if self.gaze == MOST_GAZE and place == GRAND:  # there it kills
             self.calm()
             self.session.combat.fall(*self.session.back)
             return
@@ -309,13 +340,14 @@ class Leviathan:
         self.crystals[self.make(name, spot)] = element, spot
 
     def take(self):
-        """He walks over a crystal. He can only have one."""
+        """They walk over crystals. Each can only have one."""
         for eid, (element, spot) in [*self.crystals.items()]:
             # the last one hangs almost six metres above the floor: who stands below it has it too; ours
-            if not self.held and (self.near(spot, TOUCH) or spot == LAST and self.near(CENTRE, TOUCH)):
+            one = next((one for one in self.up() if not one.held and (one.near(spot, TOUCH) or spot == LAST and one.near(CENTRE, TOUCH))), None)
+            if one:
                 del self.crystals[eid]
                 self.session.remove_entity(eid)
-                self.carry(element)
+                one.carry(element)
 
     def carry(self, element):
         me, had, self.held = self.session.avatar_id, self.held, element
@@ -339,13 +371,14 @@ class Leviathan:
         return elements
 
     def light(self, elements, name="大火"):
-        """He stands at a brazier with the right crystal."""
+        """Somebody stands at a brazier with the right crystal."""
         for brazier, spot in enumerate(BRAZIERS[part(self.place)]):
-            if self.held == elements[brazier] and brazier not in self.lit and self.near(spot, REACH):
-                self.lit[brazier] = self.held
-                self.burn(brazier, spot, self.held, name)
-                self.carry(None)
-                self.calm()
+            one = next((one for one in self.up() if one.held == elements[brazier] and one.near(spot, REACH)), None)
+            if one and brazier not in self.lit:
+                self.lit[brazier] = one.held
+                self.burn(brazier, spot, one.held, name)
+                one.carry(None)
+                one.calm()
                 self.session.log(f"leviathan: {len(self.lit)} braziers burn")
 
     # ---- enemies ----
@@ -361,9 +394,10 @@ class Leviathan:
         """Whether all of them are dead. Twice a second."""
         session, now = self.session, time.monotonic()
         room = CROWD - len(session.enemies.alive(["leviathan"]))
-        for one in sorted(self.to_come, key=lambda one: math.dist(one[2], session.position))[:max(0, room)]:
+        places = [one.session.position for one in self.up()]
+        for one in sorted(self.to_come, key=lambda one: self.nearest(one[2]))[:max(0, room)]:
             name, prefab, spot, yaw = one
-            if math.dist(spot, session.position) < SEES and abs(spot[1] - session.position[1]) < HIGH:
+            if any(math.dist(spot, place) < SEES and abs(spot[1] - place[1]) < HIGH for place in places):
                 self.to_come.remove(one)
                 self.come("leviathan", prefab, spot, yaw)
         alive = session.enemies.alive(["leviathan"])
@@ -372,11 +406,14 @@ class Leviathan:
             session.enemies.hunt()
         elif self.to_come and now > self.quiet + LATE:  # he does not find them
             name, prefab, _, yaw = self.to_come.pop(0)
-            self.come("leviathan", prefab, session.position, yaw)
+            self.come("leviathan", prefab, places[0] if places else session.position, yaw)
         return not alive and not self.to_come
 
     def killed(self, enemy):
         """The player has killed an enemy."""
+        self.lead.dies(enemy, self.session)
+
+    def dies(self, enemy, killer):
         if self.data and self.drops and "Shinka" in enemy.prefab_id:
             # over an edge or in the air nobody would reach it, and without it the braziers cannot all burn: then it lies at one of their places; ours
             away = lambda spot: math.dist(spot, enemy.pos)
@@ -387,7 +424,7 @@ class Leviathan:
             item = next(item for item, element in MOTES.items() if element == stand)
             for number in range(EACH):
                 turn = math.tau * (number + random.random()) / EACH
-                self.session.rewards.lay(item, (enemy.pos[0] + 1.5 * math.sin(turn), enemy.pos[1], enemy.pos[2] + 1.5 * math.cos(turn)))
+                killer.rewards.lay(item, (enemy.pos[0] + 1.5 * math.sin(turn), enemy.pos[1], enemy.pos[2] + 1.5 * math.cos(turn)))
 
     # ---- the four parts ----
     def prow(self):
@@ -414,11 +451,13 @@ class Leviathan:
         self.tell(ORBS)
         extra = random.choice(ELEMENTS)
         elements = {number: element or extra for number, element in enumerate(STANDS)}
-        spots, me = [*STANDS.values()], self.session.avatar_id.decode()
+        spots = [*STANDS.values()]
         for number, element in elements.items():
             self.burn(number, spots[number], element, "初火")
             self.lit[number], self.filled[number] = element, 0
-        self.motes, self.stares = dict.fromkeys(ELEMENTS, 0), time.monotonic() + GAZES
+        self.stares = time.monotonic() + GAZES
+        for one in self.team():
+            one.motes = dict.fromkeys(ELEMENTS, 0)
         crowd = people(self.place, "MonsterT0")
         guarded, shields = [one for one in crowd if one[0].startswith("Head")], random.sample([*elements.values()], 4)
         self.to_come, self.wards = [one for one in crowd if one not in guarded], {}
@@ -432,13 +471,14 @@ class Leviathan:
                 self.crowd("MonsterT0/左边" if random.random() < 0.5 else "MonsterT0/右边")
                 self.to_come = [one for one in self.to_come if not one[0].startswith("Head")]
             for number, element in elements.items():
-                if self.near(spots[number], REACH):
-                    if self.motes[element]:
-                        self.filled[number] += self.motes[element]
-                        self.motes[element] = 0
-                        self.session.set_attr(self.data, ["avatarFragmentData", me, "fragmentNumMap", element], 0, gate.PROP_INT)
+                for one in self.up():
+                    if one.near(spots[number], REACH) and one.motes.get(element):
+                        self.filled[number] += one.motes[element]
+                        one.motes[element] = 0
+                        one.motes_shown(element)
                         self.burn(number, spots[number], element, "小火" if self.filled[number] < FULL / 2 else "中火")
-                        self.calm()
+                        one.calm()
+                if self.anybody(spots[number], REACH):
                     if self.filled[number] >= FULL and not self.orb and any(shield == element for _, shield in self.wards.values()):
                         self.filled[number] -= FULL
                         self.burn(number, spots[number], element, "大火")
@@ -451,31 +491,56 @@ class Leviathan:
 
     def pick(self, item):
         """He has walked over a mote."""
-        if self.data and self.motes:
-            element = MOTES[item]
-            self.motes[element] += 1
-            self.session.set_attr(self.data, ["avatarFragmentData", self.session.avatar_id.decode(), "fragmentNumMap", element],
-                                  self.motes[element], gate.PROP_INT)
+        if self.lead.data and self.motes:
+            self.motes[MOTES[item]] += 1
+            self.motes_shown(MOTES[item])
+
+    def motes_shown(self, element):
+        self.lead.session.set_attr(self.lead.data, ["avatarFragmentData", self.session.avatar_id.decode(), "fragmentNumMap", element],
+                                   self.motes[element], gate.PROP_INT)
+
+    def hold(self, boss, until):
+        """This boss has no less health than such a share, until the next part of the fight: one strong blow would else pass over a part, and the raid
+        could not go on. Ours."""
+        self.least = boss.eid, until
+
+    def spare(self, monster, hp, amount):
+        """What a hit may take of an enemy who has so much health."""
+        eid, until = self.least
+        return min(amount, max(0.0, hp - until * self.session.full[monster])) if monster == eid else amount
 
     def share(self, enemy):
         return self.session.monsters.get(enemy.eid, 0.0) / self.session.full.get(enemy.eid, 1.0)
 
     def use(self, eid):
         """He has used something."""
-        if self.orb and eid == self.orb.eid:
-            self.orb.take()
-        if self.key and eid == self.key:
-            self.session.remove_entity(self.key)
-            self.key, self.keyed = None, True
+        lead = self.lead
+        if lead.orb and eid == lead.orb.eid:
+            lead.orb.take(self.session)
+        if lead.key and eid == lead.key:
+            lead.session.remove_entity(lead.key)
+            lead.key, lead.keyed, lead.keeper = None, True, self
             self.buff(self.session.avatar_id, ACCESS)
 
     def fallen(self):
         """He has died: the orb that he carried is back at its brazier. The key is gone, and trial brings another one."""
-        self.lose()
-        if self.place == GRAND:  # else ten stacks would kill him again at once; ours
+        lead = self.lead
+        if lead.keeper is self:
+            lead.lose()
+        if lead.place == GRAND:  # else ten stacks would kill him again at once; ours
             self.calm()
-        if self.orb and self.orb.own:
-            self.orb.lie(self.orb.home)
+        if lead.orb and lead.orb.own and lead.orb.holder is self.session:
+            lead.orb.lie(lead.orb.home)
+
+    def goes(self):
+        """A guest leaves the others: what he carried stays there. A crystal lies beside the host, else the braziers could not all burn; ours."""
+        lead = self.lead
+        self.fallen()
+        if self.held and lead.data:
+            lead.lay(self.held, tuple(lead.session.position or start(lead.place)[0]))
+        if lead.data:
+            self.carry(None)
+            self.calm()
 
     def strike(self, eid):
         """The orb has hit an enemy. Says whether that has broken his shield."""
@@ -497,6 +562,7 @@ class Leviathan:
         self.stares = time.monotonic() + GAZES
         self.crowd("MonsterT0/第1波")
         boss = self.come("boss", *chief)
+        self.hold(boss, 0.5)
         while self.share(boss) > 0.5:
             self.beaten()
             yield 0.4
@@ -509,6 +575,7 @@ class Leviathan:
             yield 0.4
         self.session.strikes.protect(boss, False)
         self.tell(BOSS, at=boss.pos)
+        self.hold(boss, 0)
         waves = ["第3波", "第4波", "第5波"]
         while self.share(boss) > 0:
             if self.beaten() and waves:
@@ -528,6 +595,7 @@ class Leviathan:
 
         def fight(until):
             nonlocal waves
+            self.hold(boss, until)
             while self.share(boss) > until:
                 if self.beaten():
                     waves = waves[1:] + waves[:1]
@@ -546,11 +614,11 @@ class Leviathan:
         while not self.beaten():
             yield 0.4
         self.lay(SOLAR, SEWER)
-        while not (self.held and self.near(CENTRE, REACH)):
+        while not (one := next((one for one in self.up() if one.held and one.near(CENTRE, REACH)), None)):
             self.beaten()
             yield 0.4
-        self.carry(None)
-        self.calm()
+        one.carry(None)
+        one.calm()
         elements = yield from self.remember()
         self.session.strikes.protect(boss, False)
         self.tell(DEVICE, BOSS, at=boss.pos)
@@ -590,6 +658,7 @@ class Leviathan:
             """Until he has so much left. shields: the elements that his shield goes through, or none if he has no shield."""
             nonlocal waves, shown
             turn, inside = time.monotonic() + CHANGES, False
+            self.hold(boss, until)
             while self.share(boss) > until:
                 now = time.monotonic()
                 if now > shown:
@@ -613,18 +682,19 @@ class Leviathan:
         def bring(element):
             """He has to take the crystal of this element to its pillar. Then the bubble is there."""
             number = sides.index(element)
-            while not (self.held == element and self.within(PLATFORMS[number])):
+            while not (one := next((one for one in self.up() if one.held == element and one.inside(PLATFORMS[number])), None)):
                 self.beaten()
                 yield 0.4
-            self.carry(None)
-            self.calm()
+            one.carry(None)
+            one.calm()
             self.pillar(number, element, "大火")
 
         yield from fight(2 / 3)
         for number in range(2):  # also if that was faster than they go out
             self.pillar(number)
         shown = math.inf
-        self.calm()
+        for one in self.team():
+            one.calm()
         self.guard(boss, SOLAR)
         self.device = self.make("机制/0506爬塔保护装置", Status_state=2, maxhp=100.0, hp=99.9,
                                 finalValue={"maxHP": 100.0}, **SHAPE)
@@ -680,28 +750,29 @@ class Leviathan:
             end, done = time.monotonic() + TRIAL * solo.between(self.session, SLOWER, TEAM), set()
             while self.keyed and len(done) < 6 and time.monotonic() < end:
                 for brazier, spot in enumerate(spots):
-                    if brazier not in done and self.near(spot, REACH):
+                    if brazier not in done and self.keeper.near(spot, REACH):
                         done.add(brazier)
                         self.burn(brazier, spot, elements[brazier])
                 yield 0.2
             if len(done) == 6:
                 self.lose()
-                self.calm()
+                for one in self.team():
+                    one.calm()
                 return
             if self.keyed:
                 self.session.log(f"leviathan: too late, {len(done)} of 6 braziers")
                 self.lose()
-                self.session.combat.fall(*self.session.back)
+                self.keeper.session.combat.fall(*self.session.back)
             for brazier in done:
                 self.burn(brazier, spots[brazier], elements[brazier], "小火")
-            while self.session.combat.dead:
+            while self.keeper.session.combat.dead:
                 yield 0.4
 
     def lose(self):
-        """He does not have the key any more."""
+        """Nobody has the key any more."""
         if self.keyed:
             self.keyed = False
-            self.buff(self.session.avatar_id, ACCESS, 0)
+            self.keeper.buff(self.keeper.session.avatar_id, ACCESS, 0)
 
     def pillar(self, number, element=None, name="初火"):
         """The fire on one of the two pillars: a small one that shows the element, or the bubble. Without an element it goes out. They do not help
@@ -713,7 +784,10 @@ class Leviathan:
             self.fires["pillar", number] = self.make(f"机制/输出站台{NAMES[element]}{name}", PLATFORMS[number])
 
     def within(self, spot):
-        """Whether he is on top of this pillar."""
+        """Whether one of them is on top of this pillar. Then all can hurt the boss; ours."""
+        return any(one.inside(spot) for one in self.up())
+
+    def inside(self, spot):
         x, y, z = self.session.position
         return math.hypot(x - spot[0], z - spot[2]) < WIDE and abs(y - spot[1]) < TALL
 
@@ -738,11 +812,12 @@ class Leviathan:
     def finish(self):
         self.stares, self.wears, self.to_come = math.inf, math.inf, []
         self.tell()
-        self.carry(None)
         self.lose()
         if self.orb:
             self.orb = self.orb.remove()
-        self.calm()
+        for one in self.team():
+            one.carry(None)
+            one.calm()
 
     def won(self):
         self.finish()

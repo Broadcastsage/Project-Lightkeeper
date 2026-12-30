@@ -85,27 +85,45 @@ def empty(known):
 
 class Point:
     """A point that the player has to hold for a while (OccupyPointPVE). What he has does not get less when he leaves."""
-    def __init__(self, trove, eid, spot, seconds):
+    def __init__(self, trove, eid, spot, seconds, crew=None):
+        """crew: that of a mission. Then it is enough if one of them is there (crew.Crew)."""
+        self.crew, self.listed = crew, []  # listed: who the client knows as those that hold it
         self.trove, self.session, self.eid, self.spot, self.seconds = trove, trove.session, eid, spot, seconds
         self.held, self.since = 0.0, None  # seconds before; when he has come
 
     def tick(self, now):
         """Whether he has it now."""
-        inside = not self.session.combat.dead and self.trove.near(self.spot, RADIUS)
+        if self.crew:
+            those = [one for one in self.crew.standing() if one.position and math.dist(one.position, self.spot) < RADIUS]
+        else:
+            those = [self.session] if not self.session.combat.dead and self.trove.near(self.spot, RADIUS) else []
+        inside = bool(those)
         full = self.since is not None and self.held + now - self.since >= self.seconds
         if self.since is not None and (full or not inside):
             self.held, self.since = self.held + now - self.since, None
-            self.session.list_pop(self.eid, "entityIDList", 0)
+            self.among([])
             self.session.set_props(self.eid, {"statusCode": FINISHED if full else NOBODY, "CProgress_rate": 0.0,
                                               "CProgress_point": min(100.0, 100.0 * self.held / self.seconds)})
         elif inside and self.since is None:
             self.since = now
             # In this order: the client shows how far he is when the status says that he is among those
-            self.session.list_append(self.eid, "entityIDList", self.session.avatar_id.decode())
+            self.among(those)
             for props in ({"CProgress_refreshTime": time.time(), "CProgress_point": 100.0 * self.held / self.seconds},
                           {"CProgress_rate": 100.0 / self.seconds}, {"statusCode": OCCUPYING}):
                 self.session.set_props(self.eid, props)
+        elif inside and those != self.listed:
+            self.among(those)
         return full
+
+    def among(self, those):
+        for one in self.listed:
+            if one not in those:
+                self.session.list_pop(self.eid, "entityIDList", self.listed.index(one))
+                self.listed = [other for other in self.listed if other is not one]
+        for one in those:
+            if one not in self.listed:
+                self.session.list_append(self.eid, "entityIDList", one.avatar_id.decode())
+                self.listed = [*self.listed, one]
 
 
 class Quests:

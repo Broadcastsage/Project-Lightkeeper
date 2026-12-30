@@ -67,11 +67,16 @@ def exists(aid):
     return aid in sessions or aid in gate.DB.avatars()
 
 
+def online(aid):
+    """Whether the others see that he is there. Not if he plays offline (gate.OFFLINE)."""
+    return aid in connections and not getattr(sessions.get(aid), "offline", False)
+
+
 def user(aid):
     aid = str(aid)
     session = sessions.get(aid)
     avatar = session.avatar if session else gate.DB.avatars().get(aid, {})
-    return {"aid": aid, "name": avatar.get("name", ""), "is_online": aid in connections}
+    return {"aid": aid, "name": avatar.get("name", ""), "is_online": online(aid)}
 
 
 def search(wish):
@@ -110,7 +115,7 @@ def card(aid, fields):
     data = session.playercard.fields() if session else kept
     if not data:
         return {}
-    data = {**data, "onlineState": ONLINE if aid in connections else kept.get("onlineState", 0)}
+    data = {**data, "onlineState": ONLINE if online(aid) else kept.get("onlineState", 0)}
     return {name: data[name] for name in fields.split(",") if name in data} if fields else data
 
 
@@ -146,7 +151,7 @@ class Connection:
             if before:
                 before.over = True
             else:
-                moved(self.aid, True)
+                moved(self.aid, online(self.aid))
         return True
 
     def close(self):

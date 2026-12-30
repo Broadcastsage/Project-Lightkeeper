@@ -28,6 +28,7 @@ class Hard(unittest.TestCase):
             what.start()
             self.addCleanup(what.stop)
         self.session = session = Mock(monsters={}, full={}, places={}, avatar={}, avatar_id=b"me", landed=True)
+        session.crew = Mock(members=lambda: [session], standing=lambda: [session], here=lambda: [], go=lambda *to: session.teleport(*to))
         session.combat.dead, session.feats.ailing, session.feats.state = False, {}, feats.MOVING
         session.strikes.gameplay = 3001101
         self.foes = {}
@@ -141,6 +142,55 @@ class Hard(unittest.TestCase):
         self.session.monsters[BIG] = 40.0
         self.after(6)
         self.assertAlmostEqual(self.session.monsters[BIG], 40)
+
+    def test_with_a_second_player(self):
+        other = Mock(avatar={"hardest": {"3001101": 99999}})
+        other.combat.dead, other.feats.state, other.feats.ailing = False, feats.STANDING, {}
+        both = [self.session, other]
+        self.session.crew = Mock(members=lambda: both, standing=lambda: [one for one in both if not one.combat.dead], here=lambda: [],
+                                 go=lambda *to: [one.teleport(*to) for one in both])
+        # a duel: who hits it first is the one it has chosen, until he falls
+        self.prey.running, self.prey.chosen = True, [hardprey.DUEL]
+        numbers = prey.params(hardprey.DUEL)
+        more, less = 10 * (1 + numbers["incDamageRatio"]), 10 * (1 + numbers["decDamageRatio"])
+        self.prey.by = other
+        self.assertAlmostEqual(self.hit(BIG), more)
+        self.prey.by = self.session
+        self.assertAlmostEqual(self.hit(BIG), less)
+        other.combat.dead = True
+        self.assertAlmostEqual(self.hit(BIG), more)
+        other.combat.dead = False
+        # who stands still is hurt more, not the one who moves
+        self.prey.chosen = [3274]
+        self.assertAlmostEqual(self.prey.harder(self.foes[SMALL], other), 0.8)
+        self.assertAlmostEqual(self.prey.harder(self.foes[SMALL], self.session), 1.3)
+        # each has a record of his own, and all go to the chest
+        self.prey.running = False
+        self.course([20000, 0, 0, 0])
+        self.assertEqual((self.session.avatar["hardest"]["3001101"], other.avatar["hardest"]["3001101"]), (20000, 99999))
+
+    def test_three_players(self):
+        a, b, c = self.session, Mock(avatar={}), Mock(avatar={})
+        team = [a, b, c]
+        for one in team:
+            one.combat.dead = False
+        a.crew = Mock(members=lambda: team, standing=lambda: [one for one in team if not one.combat.dead],
+                      here=lambda: [], go=lambda *to: [one.teleport(*to) for one in team])
+        game = self.prey
+        game.running, game.chosen = True, [hardprey.DUEL]
+        game.by = c
+        more = self.hit(BIG)
+        game.by = b
+        self.assertLess(self.hit(BIG), more)
+        team.remove(c)  # whom it has chosen has left
+        self.assertEqual(self.hit(BIG), more)
+        team.append(c)
+        game.chosen = [prey.SICK]
+        game.harder(self.foes[SMALL], b)
+        self.assertEqual([game.ill(one) for one in team], [0, self.now + 5, 0])
+        game.running = False
+        self.course([20000, 0, 0, 0])
+        self.assertEqual([one.avatar["hardest"]["3001101"] for one in team], [20000] * 3)
 
     def test_standing_or_moving(self):
         self.prey.running, self.prey.chosen = True, [3274]

@@ -10,6 +10,36 @@ with patch.dict(sys.modules, {name: Mock() for name in ("combat", "gate", "seaso
     import cordon
 
 
+class Modifiers(unittest.TestCase):
+    def setUp(self):
+        self.game = cordon.Cordon(Mock(full={1: 1000}, monsters={1: 499}))
+        self.game.session.strikes.cordon = True
+        self.stage = {"challengeAffixNum": 3}
+        self.enterContext(patch.object(cordon, "stage", return_value=self.stage))
+
+    def test_movement(self):
+        self.game.with_ = {"challengeAffixs": [1101]}
+        for hp, factor in ((500, 1), (499, 1.3), (1, 1.3), (0, 1), (800, 1)):
+            self.game.session.monsters[1] = hp
+            self.assertEqual(self.game.pace(1), factor)
+        self.game.session.monsters[1] = 100
+        self.game.session.strikes.cordon = False
+        self.assertEqual(self.game.pace(1), 1)
+
+    def test_coating_and_resistance(self):
+        self.game.with_ = {"challengeAffixs": [1111, 1104]}
+        self.assertEqual(self.game.taken(1, 60, True), 42)
+        self.assertEqual(self.game.taken(1, 60, False), 50)
+        self.assertEqual(self.game.taken(1, 10, False), 10)
+        self.stage["challengeAffixNum"] = 1
+        self.assertEqual(self.game.taken(1, 100, True), 70)
+        self.assertEqual(self.game.taken(1, 100, False), 100)
+        self.game.with_ = {"challengeAffixs": [1112]}
+        self.assertEqual(self.game.taken(1, 100, True), 40)
+        self.stage["challengeAffixNum"] = 0
+        self.assertEqual(self.game.taken(1, 100, True), 100)
+
+
 class PersonalBests(unittest.TestCase):
     def setUp(self):
         self.session = Mock(avatar={})

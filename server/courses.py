@@ -197,10 +197,11 @@ class Acts:
         self.zone = None  # what he captures (contracts.Point)
         self.gathers, self.aligns = {}, None  # what he is to use: entity -> key of the script; the picture that he is to put together
         self.slag = []  # what lies there or flies (orbs.Slag)
+        self.carrier = self.gunner = session  # who has the power cell, and who has such a weapon (crew.py)
         self.keyed = False  # he has the Access Key
         self.gun = None  # that of the train
         self.hot, self.breaks = [], {}  # places that are hot; what is to be shot -> its key
-        self.shock = 0.0  # when high voltage hurts him again
+        self.shock = {}  # player -> when high voltage hurts him again
         self.arena = None  # the fight in the Coliseum
         self.duel = None  # that with Crota
         self.data = None  # the entity that says which parts of the map are there
@@ -393,16 +394,25 @@ class Acts:
         self.session.set_attr(monster, ["WeakSpot_weakSpotData", self.open, "state"], walker.BROKEN)
         return self.session.monsters[monster] - self.step["until"] * self.session.full[monster]
 
-    def use(self, eid):
-        """He has used something. The power cell is a weapon that he holds instead of his own, and it protects those around him."""
-        session = self.session
+    def busy(self, who):
+        """Whether one of the players has something in his hands."""
+        return bool(self.own and self.carrier is who or self.cannon and self.gunner is who or any(one.own and one.holder is who for one in (*self.slag, *filter(None, [self.gun]))))
+
+    def brings(self, step, who):
+        """Whether it counts that this player reaches the goal: a power cell has to be with him, if one of them carries it."""
+        return "brings" not in step or not self.fell and (not self.own or self.carrier is who)
+
+    def use(self, eid, who=None):
+        """One of the players has used something. The power cell is a weapon that he holds instead of his own, and it protects those around him."""
+        session, who = self.session, who or self.session
         for one in self.slag:
-            if eid == one.eid and not any(other.own for other in self.slag) and not self.own and not self.cannon:
-                one.take()
+            if eid == one.eid and not self.busy(who):
+                one.take(who)
         if self.code and self.code.use(eid):
             session.later(1.5, session.step, session.held)
         if self.gun:
-            self.gun.use(eid)
+            if not self.busy(who):
+                self.gun.use(eid, who)
         if self.duel:
             self.duel.use(eid)
         if self.key and eid == self.key:
@@ -412,21 +422,23 @@ class Acts:
             self.set(self.gathers.pop(eid), GONE)
             if not self.gathers:
                 session.held()
-        if eid in self.cannons and not self.cannon and not self.own:
+        if eid in self.cannons and not self.cannon and not self.busy(who):  # one of them at a time; ours
             key, arm = self.cannons[eid]
-            self.mine = strikes.arm(session, ARMS[arm][0], eid, {"belongEtsName": missions.script(session.dungeon)[key]["script"],
+            self.gunner = who
+            self.mine = strikes.arm(who, ARMS[arm][0], eid, {"belongEtsName": missions.script(session.dungeon)[key]["script"],
                                                            "entityType": WEAPON, "entityKey": key}, loaded=True)
             if self.mine:
                 self.cannon = eid
-                session.ammo[strikes.HAND][3] = 0  # there is nothing in reserve
-                session.show_ammo(strikes.HAND)
+                who.ammo[strikes.HAND][3] = 0  # there is nothing in reserve
+                who.show_ammo(strikes.HAND)
                 session.set_props(eid, {"visible": False, "GuideUI_visible": 0})
                 if self.lasts(eid) > 0:
                     asyncio.get_running_loop().call_later(self.lasts(eid), self.expire, eid)
-        if eid == self.cell and not self.own:
-            self.drop()
+        if eid == self.cell and not self.own and not any(one.own and one.holder is who for one in self.slag):
+            self.drop(who)
+            self.carrier = who
             key = self.step["cell"][0]
-            self.own = strikes.arm(session, CARRY, eid, {"belongEtsName": missions.script(session.dungeon)[key]["script"],
+            self.own = strikes.arm(who, CARRY, eid, {"belongEtsName": missions.script(session.dungeon)[key]["script"],
                                                          "entityType": self.step["cell"][1], "entityKey": key})
             session.held()
 
@@ -453,13 +465,14 @@ class Acts:
     def claim(self, key, seconds):
         """The place that he is to capture, with its mark. The client shows the bar when he is in it."""
         eid = self.set(key, READY, unitType=3, Interact_num=1, Interact_cfgs=[], prefabShaderDataList=[], CProgress_refreshTime=time.time(),
-                       GuideUI_template="Occupation", GuideUI_avatars=[self.session.avatar_id.decode()], GuideUI_offset=[0, 1.0, 0],
+                       GuideUI_template="Occupation", GuideUI_avatars=[one.avatar_id.decode() for one in self.session.crew.members()], GuideUI_offset=[0, 1.0, 0],
                        GuideUI_style=-1, GuideUI_visible=1, GuideUI_stamp=time.time())
-        self.zone = contracts.Point(self, eid, missions.place(missions.script(self.session.dungeon)[key]), seconds)
+        self.zone = contracts.Point(self, eid, missions.place(missions.script(self.session.dungeon)[key]), seconds, self.session.crew)
         self.session.later(0.2, self.session.step, self.hold)
 
     def near(self, spot, far):
-        return bool(self.session.position) and math.dist(self.session.position, spot) < far
+        """Whether one of them is there."""
+        return any(one.position and math.dist(one.position, spot) < far for one in self.session.crew.standing())
 
     def back(self):
         """Slag that has lain somewhere for a while is back where it came from."""
@@ -507,24 +520,25 @@ class Acts:
         self.key = None
         if eid in session.guids:
             session.remove_entity(eid)
-        session.leviathan.buff(session.avatar_id, ACCESS)
+        for one in session.crew.members():  # the doors let all of them through; ours
+            one.leviathan.buff(one.avatar_id, ACCESS)
         self.keyed = True
 
     def put_down(self):
         """It is where it belongs, or lost."""
         session = self.session
         if self.own:
-            strikes.disarm(session, CARRY, self.own)
+            strikes.disarm(self.carrier, CARRY, self.own)
         if self.cell in session.guids:
             session.remove_entity(self.cell)
         self.cell = self.own = None
 
-    def touched(self):
+    def touched(self, who=None):
         """High voltage. The client says it all the time while he is in it without a power cell."""
-        now = time.monotonic()
-        if self.scene and now > self.shock:
-            self.shock = now + EVERY
-            self.session.combat.wound(None, VOLTAGE, None)
+        now, who = time.monotonic(), who or self.session
+        if self.scene and now > self.shock.get(who, 0.0):
+            self.shock[who] = now + EVERY
+            who.combat.wound(None, VOLTAGE, None)
 
     def heat(self, warning, shows):
         """The ground gets hot there."""
@@ -539,9 +553,10 @@ class Acts:
         """It hurts him as long as he stands on it."""
         session = self.session
         if session.acts is self and time.monotonic() - session.last_seen < 60:
-            x, y, z = session.position
-            if any(math.hypot(x - at[0], z - at[2]) < WIDE and abs(y - at[1]) < DEEP / 5 for at in self.hot):
-                session.combat.wound(None, HOT, None)
+            for one in session.crew.standing():
+                x, y, z = one.position
+                if any(math.hypot(x - at[0], z - at[2]) < WIDE and abs(y - at[1]) < DEEP / 5 for at in self.hot):
+                    one.combat.wound(None, HOT, None)
             asyncio.get_running_loop().call_later(EVERY, self.scorch)
 
     def leave(self, monster, arm):
@@ -566,16 +581,17 @@ class Acts:
         if eid == self.cannon:
             self.drop()
 
-    def fired(self):
+    def fired(self, who=None):
         """An empty one is gone, as its bullet settings (noneBulletDestroy) say."""
-        if self.cannon and self.session.slot == strikes.HAND and self.session.ammo[strikes.HAND][2] <= 0:
+        who = who or self.session
+        if self.cannon and self.gunner is who and who.slot == strikes.HAND and who.ammo[strikes.HAND][2] <= 0:
             asyncio.get_running_loop().call_later(1, self.expire, self.cannon)
 
-    def drop(self):
-        """He has his own weapon in his hands again."""
-        if self.cannon:
+    def drop(self, who=None):
+        """He has his own weapon in his hands again. who: only if it is this player who has it."""
+        if self.cannon and who in (None, self.gunner):
             eid, self.cannon = self.cannon, None
-            strikes.disarm(self.session, ARMS[self.cannons.pop(eid)[1]][0], self.mine)
+            strikes.disarm(self.gunner, ARMS[self.cannons.pop(eid)[1]][0], self.mine)
             if eid in self.session.guids:
                 self.session.remove_entity(eid)
 
@@ -612,26 +628,29 @@ class Acts:
         """The Access Key is gone."""
         if self.keyed:
             self.keyed = False
-            self.session.leviathan.buff(self.session.avatar_id, ACCESS, 0)
+            for one in self.session.crew.members():
+                one.leviathan.buff(one.avatar_id, ACCESS, 0)
 
-    def dead(self):
-        """He has died: the power cell is back at its place, and he has to get it once more."""
-        self.drop()
-        if self.duel:
+    def dead(self, who=None):
+        """He has died: the power cell is back at its place, and he has to get it once more. Or one of them has left."""
+        who = who or self.session
+        self.drop(who)
+        if self.duel and who is self.session:
             self.duel.dead()
-        if self.gun:
+        if self.gun and self.gun.holder is who:
             self.gun.rise()
         for one in self.slag:
-            if one.own:
+            if one.own and one.holder is who:
                 one.lie(one.home)
-        if self.own:
+        if self.own and self.carrier is who:
             self.put_down()
             self.fell = True
 
-    def revived(self):
-        if self.ride:
+    def revived(self, who=None):
+        who = who or self.session
+        if self.ride and who is self.session:
             self.ride.revived()
-        if self.fell:
+        if self.fell and self.carrier is who:
             self.fell = False
             story, step = self.session.story, self.session.step
             self.session.next_step(max(number for number in range(step) if "cell" in story[number]))
@@ -656,14 +675,14 @@ class Acts:
             if cls == PILLAR:
                 session.later(3.0, session.step, lambda eid=eid: eid in self.things and session.set_props(eid, {"Status_state": THERE}))
 
-    def hit(self, thing, damage):
+    def hit(self, thing, damage, who=None):
         """Whether the player has hit such a thing. damage: a function, or None for an ability: that is enough."""
         if self.mines and self.mines.explode(thing):
             return True
         if thing not in self.things:
             return False
         session = self.session
-        if damage and self.cannon:
+        if damage and self.cannon and self.gunner is (who or session):
             cost = combat.health(self.step["kind"], session.combat.scene, session.combat.level) / ARMS[self.cannons[self.cannon][1]][4] + 1.0
         else:
             cost = damage(self.step["kind"]) if damage else self.things[thing]
