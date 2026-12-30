@@ -266,7 +266,8 @@ class Acts:
         for key in self.gathers.values():  # it took him too long
             self.set(key, GONE)
         button, keys = step.get("gathers", (0, ()))
-        self.gathers = {self.set(key, None, **strikes.usable(button, 0, None)): key for key in keys}
+        script = missions.script(session.dungeon)
+        self.gathers = {self.set(key, None, **strikes.usable(button, 0, None), **(missions.shown(script[key]) if step.get("glows") else {})): key for key in keys}
         if self.aligns:
             self.unite(False)
         if "aligns" in step:
