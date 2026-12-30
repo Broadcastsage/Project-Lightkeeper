@@ -210,7 +210,7 @@ class Crew(unittest.TestCase):
         game.running, game.gameplay = True, 3000102
         eid = self.a.enemies.add(FOE, SPOT, 0.0, 100.0)
         before = game.score
-        with patch.object(prologue, "asyncio"):
+        with patch("asyncio.get_running_loop"):
             self.b.damage(eid, {}, 1e9)
         self.assertGreater(game.score, before)
         self.assertEqual(told, [(self.b, self.b.avatar_id)])  # only his own client knows his points
