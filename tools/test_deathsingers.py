@@ -108,6 +108,8 @@ def rune():
 eid = rune()
 check("he carries the rune, and the lock shows three with his among them", props_of[eid]["carryOwnerID"] == session.avatar_id.decode() and
       len(song.shots) == 3 and list(song.shots.values()).count(song.index) == 1, True)
+check("each rune at the lock has a model: else the client does not show it", all(
+    props["charid"] == deathsingers.EMPTY for kind, _, props, _ in made if kind == deathsingers.SHOT), True)
 wrong = next(thing for thing, index in song.shots.items() if index != song.index)
 check("a wrong one does nothing but a sound", acts.hit(wrong, None) and calls[-1] == ("RuneHitFailure", wrong) and len(song.rooms) == 4, True)
 session.combat.dead = False

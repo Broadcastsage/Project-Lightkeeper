@@ -22,6 +22,7 @@ BIG = re.compile(r"过滤门大\d$")  # and their doors
 GUARD = "守卫圣杯合唱巫师"  # the Wizard beside the Chalice
 ROOMS = 3  # how many of the seven rooms he has to open
 AT, WIDE = 5.0, 16.0  # metres from a chain to its runes, and to its doors
+EMPTY = "s3127"  # BaseModel: a model that one does not see. The level script names none, but without one the client does not show the rune
 PICK = 84  # InteractData: the button of things that one picks up. The client has no number for the runes
 CUT = 0.25  # of a Wizard's health: what a light blow of the sword costs it
 LONGEST = 1800.0  # seconds, then it goes on without the choir: nobody is stuck
@@ -114,7 +115,7 @@ class Song:
         places = random.sample(lock["shots"], min(3, len(lock["shots"])))
         others = random.sample([rune for rune in crota.RUNES if rune != self.index], len(places) - 1)
         for key, rune in zip(places, [self.index, *others]):
-            eid = self.session.acts.set(key, {"runeIndex": rune, "Status_state": 2, "maxhp": 1.0, "hp": 1.0, "camp": 3,
+            eid = self.session.acts.set(key, {"charid": EMPTY, "runeIndex": rune, "Status_state": 2, "maxhp": 1.0, "hp": 1.0, "camp": 3,
                                               "GuideUI_visible": int(rune == self.index)})
             self.shots[eid] = rune
 
