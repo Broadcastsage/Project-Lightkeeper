@@ -950,6 +950,8 @@ class Prologue:
                 self.teleport(*back)
         elif self.hole and not self.combat.dead:
             self.go_around(step)
+        elif "go" in step and not self.acts.brings(step, self):
+            pass  # another one has what is to be brought
         elif "go" in step and math.dist(self.position, step["at"]) < step.get("range", 4):
             if not self.taking:
                 self.there()
@@ -1423,7 +1425,7 @@ class Prologue:
                 self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
                 self.abilities.osiris.fired()
                 self.show_ammo(self.slot)
-                self.acts.fired()
+                self.crew.lead.acts.fired(self)
                 if self.beginner and not self.guides and self.slot == "kinetic" and self.ammo[self.slot][2] <= BULLETS[RIFLE][0] // 4:
                     self.explain(RELOAD)
             if command == CMD_HIT:
@@ -1438,7 +1440,7 @@ class Prologue:
                     if self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
                     elif self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
-                            monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
+                            monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None, self):
                         pass
                     elif self.training.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None,
                                            hit.get(KEY_HIT_POS)):

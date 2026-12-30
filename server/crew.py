@@ -74,6 +74,11 @@ class Crew:
         """This player goes somewhere else. Without the host the mission is over for all. To be called before anything of the place is thrown away:
         a guest must not do that to what belongs to the host."""
         host, guests = self.host, self.guests
+        for one in [self.session] if host else [guest for guest in guests if guest.crew.host is self.session]:  # what he carries stays there
+            acts = (host or self.session).acts
+            acts.dead(one)
+            if host:
+                acts.revived(one)
         for one, node in ([(self, host.strikes.node)] if host else [(guest.crew, self.session.strikes.node) for guest in guests]):
             if node and one.waiting is None:  # the objective goes from the screen
                 one.session.set_attr(one.session.avatar_id, ["Task_taskUIControlNodes", node], None)
@@ -136,7 +141,7 @@ class Crew:
         elif "go" in step and host.arrived:
             if math.dist(guest.position, step["at"]) >= step.get("range", 4):
                 guest.search_way(step)
-            elif not host.taking:
+            elif not host.taking and host.acts.brings(step, guest):
                 host.there()
 
     # ---- what all see ----

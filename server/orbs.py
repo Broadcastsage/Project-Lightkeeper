@@ -22,6 +22,7 @@ class Orb:
     def __init__(self, session, element, home, hit):
         self.session, self.element, self.home, self.hit = session, element, home, hit
         self.until = math.inf
+        self.holder = session  # who carries it, or has thrown it: with several players (crew.py) it need not be the host
         self.eid, self.own, self.flies = None, None, False  # own: the slot of the weapon he had, while he carries it
         self.lie(home)
 
@@ -48,13 +49,13 @@ class Orb:
     def put_away(self):
         """His hands are empty again."""
         if self.own:
-            strikes.disarm(self.session, self.form, self.own)
+            strikes.disarm(self.holder, self.form, self.own)
             self.own = None
 
-    def take(self):
+    def take(self, who=None):
         if not self.own and not self.flies:
-            self.until = math.inf
-            self.own = strikes.arm(self.session, self.form, self.eid, {"belongEtsName": "", "entityType": self.kind, "entityKey": ""})
+            self.until, self.holder = math.inf, who or self.session
+            self.own = strikes.arm(self.holder, self.form, self.eid, {"belongEtsName": "", "entityType": self.kind, "entityKey": ""})
 
     def fly(self, spot):
         """The client says where it is, several times a second: the first time he has just thrown it."""

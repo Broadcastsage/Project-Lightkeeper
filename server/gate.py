@@ -1039,7 +1039,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_SuperAbility__OnExitTransform(self, eid, *rest):
         self.trove.surprises.put_down()
-        self.acts.drop()
+        self.crew.lead.acts.drop(self)
         self.abilities.leave()
 
     def cs_Role__SwitchRole(self, eid, role, *rest):
@@ -1174,7 +1174,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """The player has chosen something (an InteractData key). The answer lets the client open its panel."""
         self.entity_call("InteractAvatar.OnInteractAct", choice, eid.decode(), eid=self.avatar_id)
         self.strikes.use(eid)
-        self.crew.lead.acts.use(eid)
+        self.crew.lead.acts.use(eid, self)
         self.leviathan.use(eid)
         self.trove.use(eid)
         self.training.use(eid, choice)
@@ -1195,13 +1195,13 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def cs_TriggerInTrap(self, eid, *rest):
         """An electric ray (GroupingRayTrap) has touched the player."""
         self.trove.hunt.touched(eid)
-        self.acts.touched()
+        self.crew.lead.acts.touched(self)
 
     # An orb that the player has thrown (orbs.py). The client says where it is, and what it has hit
     def thrown(self, eid):
         """The orb, the slag of a mission or the ball of a quest, with this entity id."""
         balls = [getattr(work, "ball", None) for work in self.quests.work.values()]
-        return next((one for one in (self.leviathan.orb, *self.acts.slag, *balls) if one and eid == one.eid), None)
+        return next((one for one in (self.leviathan.orb, *self.crew.lead.acts.slag, *balls) if one and eid == one.eid and one.holder is self), None)
 
     def cs_MissileEntity__CalibrationEntityPosition(self, eid, spot, *rest):
         if orb := self.thrown(eid):

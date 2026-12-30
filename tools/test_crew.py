@@ -1,4 +1,5 @@
 """Several players in one mission (server/crew.py) without the game: python -I tools/test_crew.py. Needs your own runtime/tables, see simfight.py."""
+import collections
 import os
 import sys
 import types
@@ -9,6 +10,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.p
 import simfight  # noqa: E402
 import chat  # noqa: E402
 import contracts  # noqa: E402
+import courses  # noqa: E402
 import enemies  # noqa: E402
 import gate  # noqa: E402
 import prologue  # noqa: E402
@@ -177,6 +179,86 @@ class Crew(unittest.TestCase):
             self.b.position = (0.0, -30.0, 0.0)  # he falls: that is his alone
             self.b.gets_somewhere()
             self.assertEqual((self.b.position, self.a.position), (SPOT, SPOT))
+
+    def carry(self, *steps):
+        """A mission in which one of them carries something: (its Acts, the calls of next_step)."""
+        self.arrive()
+        for one in (self.a, self.b):
+            one.position, one.landed, one.combat.dead = SPOT, True, False
+            one.arm_calls = []
+        self.a.mission, self.a.step, self.a.back, self.a.floor = PIT, 0, (SPOT, 1.0), -20.0
+        story = patch.object(prologue, "story_of", lambda mission: list(steps) if mission else ())
+        story.start()
+        self.addCleanup(story.stop)
+        for name in ("arm", "disarm"):
+            double = patch.object(courses.strikes, name, side_effect=lambda who, form, *rest, name=name, **more: who.arm_calls.append((name, form)) or "kinetic")
+            double.start()
+            self.addCleanup(double.stop)
+        script = patch.object(courses.missions, "script", lambda dungeon: collections.defaultdict(lambda: {"script": "x"}))
+        script.start()
+        self.addCleanup(script.stop)
+        went = patch.object(self.a, "next_step")
+        self.addCleanup(went.stop)
+        return self.a.acts, went.start()
+
+    def test_the_guest_carries_the_cell(self):
+        goal = {"go": "there", "at": (50.0, 2.0, 3.0), "brings": True}
+        acts, went = self.carry({"cell": ("key", "Kind", SPOT)}, goal)
+        acts.cell, acts.step = self.thing(self.a)[0], self.a.story[0]
+        self.b.crew.lead.acts.use(acts.cell, self.b)
+        self.assertEqual((acts.carrier, self.a.arm_calls, self.b.arm_calls), (self.b, [], [("arm", courses.CARRY)]))
+        went.reset_mock()
+        self.a.step = 1
+        self.a.position = goal["at"]
+        self.a.gets_somewhere()  # without it
+        self.assertEqual(went.call_count, 0)
+        self.a.acts.dead(self.a)  # that does not take it from the other one
+        self.assertTrue(acts.own)
+        with patch.object(self.a, "there") as there:
+            self.b.position = goal["at"]
+            self.b.gets_somewhere()
+        self.assertEqual(there.call_count, 1)
+        acts.dead(self.b)
+        self.assertEqual((acts.own, self.b.arm_calls[-1]), (None, ("disarm", courses.CARRY)))
+        with patch.object(self.a, "there") as there:  # it is lost: nobody gets on without it
+            self.a.gets_somewhere()
+        self.assertEqual(there.call_count, 0)
+        acts.revived(self.b)
+        went.assert_called_with(0)
+
+    def test_who_leaves_leaves_the_cell(self):
+        acts, went = self.carry({"cell": ("key", "Kind", SPOT)}, {"go": "there", "at": (50.0, 2.0, 3.0), "brings": True})
+        acts.cell, acts.step = self.thing(self.a)[0], self.a.story[0]
+        self.b.crew.lead.acts.use(acts.cell, self.b)
+        self.a.step = 1
+        self.b.crew.leave()
+        self.assertEqual((acts.own, acts.fell), (None, False))
+        went.assert_called_with(0)
+
+    def test_each_with_slag(self):
+        acts, _ = self.carry({"fight": "them"})
+        broken = []
+        acts.slag = [courses.orbs.Slag(self.a, 0, SPOT, lambda thing: broken.append(thing) or True) for _ in range(3)]
+        first, second, third = (one.eid for one in acts.slag)
+        for who, eid in ((self.b, first), (self.b, second), (self.a, first), (self.a, third)):
+            acts.use(eid, who)
+        self.assertEqual([one.holder if one.own else None for one in acts.slag], [self.b, None, self.a])
+        self.assertIsNone(self.a.thrown(first))  # only who has thrown it says where it is
+        for one in acts.slag:
+            one.spots = {}
+        self.b.cs_MissileEntity__CalibrationEntityPosition(first, (4.0, 5.0, 6.0))
+        self.b.cs_MissileEntity__OnHitEnemy(first, "shield", (4.0, 5.0, 6.0))
+        self.assertEqual((broken, acts.slag[0].eid, bool(acts.slag[2].own)), ([b"shield"], None, True))
+
+    def test_the_key_is_for_all(self):
+        acts, _ = self.carry({"fight": "them"})
+        acts.key = self.thing(self.a)[0]
+        for one in (self.a, self.b):
+            one.leviathan.buff = lambda eid, number, stacks=1, one=one: one.arm_calls.append((eid == one.avatar_id, number, stacks))
+        acts.use(acts.key, self.b)
+        acts.lose()
+        for one in (self.a, self.b):
+            self.assertEqual(one.arm_calls, [(True, courses.ACCESS, 1), (True, courses.ACCESS, 0)])
 
     def test_the_chest_is_far_from_one_of_them(self):
         self.arrive()
