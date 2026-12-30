@@ -61,6 +61,26 @@ class Routes(unittest.TestCase):
         session.settled = True
         run.tick(0)
         self.assertIsNone(run.requested)
+        kind = strikes.rules(number).get("gameplayType")
+        if kind in missions.KINDS or kind in missions.EVENTS or not strikes.rules(number):
+            if kind in missions.KINDS:
+                self.assertEqual(session.mission, strikes.solo_mission(number))
+            else:
+                self.assertEqual(session.mission, next(strikes.event_maps(number)) if kind else number)
+                self.assertTrue(any(step.get("enemies") for step in session.story))
+                self.assertNotIn("matchData", session.entry)
+                self.assertNotIn("isMatchEnter", session.entry)
+            self.assertTrue(session.story)
+            self.assertIsNone(run.gameplay)
+            self.assertIsNone(run.plan)
+            session.later = Mock()
+            session.finish()
+            self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
+            session.enter_space = Mock()
+            session.leave_mission()
+            session.enter_space.assert_called_once()
+            session.rewards.won.assert_not_called()
+            return
         self.assertIsNotNone(run.plan)
         list(run.plan)
         self.assertEqual(run.gameplay, number)
@@ -71,7 +91,17 @@ class Routes(unittest.TestCase):
             run.arrive()
             self.assertTrue(run.data)
             if run.game is session.bulwark:
+                if number in strikes.bulwark.PRACTICE:
+                    session.archive.learn, session.season.won = Mock(), Mock()
+                    session.avatar.setdefault("finished", {}).pop(str(number), None)
+                    session.avatar.setdefault("records", {}).pop(str(number), None)
                 self.waves(session.bulwark, run.data)
+                if number in strikes.bulwark.PRACTICE:
+                    session.archive.learn.assert_not_called()
+                    session.season.won.assert_not_called()
+                    session.rewards.won.assert_not_called()
+                    self.assertNotIn(str(number), session.avatar["finished"])
+                    self.assertNotIn(str(number), session.avatar["records"])
             else:
                 self.assertNotIn("matchData", session.entry)
                 self.assertNotIn("isMatchEnter", session.entry)
@@ -114,6 +144,49 @@ class Routes(unittest.TestCase):
             defense.attack(wave)
             self.assertTrue(defense.coming, wave)
         defense.end(len(defense.waves), True)
+
+    def test_five_round_prey_on_shared_map(self):
+        for number in (3000401, 3000402):
+            if not strikes.prey.dungeon(number):
+                self.skipTest("Prepare the five-round Prey maps first")
+            with self.subTest(number=number):
+                session = player()
+                run, prey = session.strikes, session.prey
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                self.assertEqual(session.in_space[run.data][0], strikes.prey.HARD)
+                prey.begin(run.data)
+                self.assertIsNone(prey.hardest)
+                self.assertGreater(prey.goal, 0)
+                self.assertGreater(next(prey.plan), 0)
+                self.assertTrue(prey.offer)
+                # Skip the vote timers, combat and movement. Use the map's real spawn points.
+                prey.choose = Mock(return_value=())
+                prey.play = Mock(return_value=())
+                prey.together = Mock()
+                run.won = Mock()
+                list(prey.game())
+                self.assertEqual(prey.play.call_count, 5)
+                self.assertEqual([call.args[1] for call in prey.play.call_args_list], [False] * 4 + [True])
+                run.won.assert_called_once()
+
+    def test_tournament_stages_use_parent_lock(self):
+        session = player()
+        row = {"gameplayType": missions.IRON_FINAL, "interrelatedDungeon": [[123], [456]]}
+        self.assertEqual(missions.maps(row), [123, 456])
+        session.strikes.requested = 456
+        with patch.object(strikes.combat, "table", return_value={"789": row}), \
+                patch.object(session.conditions.locks, "why", return_value=True) as why:
+            session.strikes.launch()
+        why.assert_called_once_with(789)
+        self.assertIsNone(session.dungeon)
+
+    def test_onboarding_and_chains_stay_with_quests(self):
+        for places in ([strikes.prologue.M1], [123, 456], []):
+            with patch.object(strikes, "rules", return_value={"gameplayType": 17, "dungeonList": places}):
+                self.assertIsNone(strikes.solo_mission(123))
 
     def test_missing_route_stays_in_haven(self):
         session = player()

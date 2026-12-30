@@ -64,6 +64,7 @@ class Platforms:
         self.session, self.all, self.on, self.timer = session, {}, None, None  # on: the one that he stands on
         self.spot = 0.0, 0.0, 0.0  # his place on it
         self.blows = []  # the updrafts of a quest that are there (lifts.py)
+        self.floor = None  # the entity that hides the floor under a lift of a quest (lifts.py)
         self.told = None  # the one that the client was told about, and when
 
     def furnish(self, things, dungeon):
@@ -94,7 +95,7 @@ class Platforms:
         self.get_off()
         if self.timer:
             self.timer.cancel()
-        self.all, self.on, self.told, self.timer, self.blows = {}, None, None, None, []
+        self.all, self.on, self.told, self.timer, self.blows, self.floor = {}, None, None, None, [], None
 
     def feel(self):
         """Tells the client when the player steps on a platform, or off it."""

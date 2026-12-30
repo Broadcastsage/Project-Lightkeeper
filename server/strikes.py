@@ -301,6 +301,32 @@ def game(gameplay):
     return next((name for name, kind in GAMES.items() if kind.dungeon(gameplay)), None)
 
 
+def event_maps(gameplay):
+    """Local combat practice only. No event match, score or prize."""
+    rule = rules(gameplay)
+    if rule.get("gameplayType") in missions.EVENTS:
+        for place in missions.maps(rule):
+            if rule["gameplayType"] == missions.STRIKE_VARIANT:
+                if combat.table("DungeonData").get(str(place), {}).get("dataEntity") != "DungeonStrikeDataEntity":
+                    continue
+            if (place in missions.dungeons(missions.EVENTS) and missions.begin(place)
+                    and any(step.get("enemies") for step in missions.plan(place))):
+                yield place
+
+
+def solo_mission(gameplay):
+    """A standalone quest mission, entered like the quest panel. Leave chains and onboarding to the quest."""
+    rule = rules(gameplay)
+    places = rule.get("dungeonList") or []
+    if rule.get("gameplayType") not in missions.KINDS or len(places) != 1:
+        return None
+    dungeon = places[0]
+    if dungeon == prologue.M1 or dungeon not in missions.dungeons(missions.KINDS):
+        return None
+    if (dungeon in prologue.MISSIONS or prologue.begin(dungeon)) and prologue.story_of(dungeon):
+        return dungeon
+
+
 def course(gameplay):
     """The dungeon of an activity, when we know what happens there: it is written down (COURSES), or missions.py works it out."""
     if kind := game(gameplay):
@@ -936,7 +962,7 @@ class Strikes:
         if self.course:
             self.play(self.course["music"], "play_strike2_section_12")
         session.set_props(self.data, {"isFinish": 1})
-        solo_route = rules(self.gameplay).get("gameplayType") in missions.SOLO_ROUTES
+        solo_route = self.gameplay in bulwark.PRACTICE or rules(self.gameplay).get("gameplayType") in missions.SOLO_ROUTES
         for one in team:
             if not solo_route:
                 one.found = one.reward()
@@ -954,6 +980,9 @@ class Strikes:
         session, team = self.session, self.lead.team
         self.done = True
         session.entity_call("Dungeon.Succeed", self.result(seconds), eid=session.avatar_id)
+        if self.gameplay in bulwark.PRACTICE:
+            self.ended()
+            return
         session.bounties.won(rules(self.gameplay))
         if self.found:
             session.handbook.receive(self.found)
@@ -984,8 +1013,11 @@ class Strikes:
     def result(self, seconds, won=True):
         """What the screen after a strike shows: the numbers of the player, and the best that he has ever had here."""
         session, avatar, gameplay = self.session, self.session.avatar, str(self.gameplay)
+        practice = self.gameplay in bulwark.PRACTICE
+        if practice:
+            avatar = {}  # show this run's numbers without changing the player's records
         done, best = avatar.setdefault("finished", {}), avatar.setdefault("records", {}).setdefault(gameplay, {})
-        if won:
+        if won and not practice:
             done[gameplay] = done.get(gameplay, 0) + 1
             session.set_attr(session.avatar_id, ["Gameplay_finishGameplays", self.gameplay], done[gameplay], gate.PROP_INT)
         counts = {kind: float(n) for kind, n in self.counts.items()}
@@ -995,7 +1027,8 @@ class Strikes:
             best["totalTime"] = seconds
             # Keep the character out of recordResultData, which holds only numbers.
             avatar.setdefault("recordRoles", {})[gameplay] = session.characters.role
-        gate.DB.save()
+        if not practice:
+            gate.DB.save()
         wait = 5.0 if self.game and not self.game.box else LEAVE - 120.0  # until the page with the result comes by itself: time for the chest
         return {"isSucceed": won, "mvp": self.best().session.avatar_id.decode(), "gameplayID": self.gameplay, "logicEndTime": time.time(),
                 "totalTime": seconds, "leaveTime": LEAVE, "delayResultUI": wait, "hightRewrad": self.better, "taskFlag": False,
@@ -1337,8 +1370,30 @@ class Strikes:
     def launch(self):
         """Consume a local request once, after arriving in Haven. Keep normal activity locks."""
         gameplay, self.requested = self.requested, None
+        # The Iron final has one activity number for several maps. Accept a stage number
+        # only when its parent activity names that map, and check the parent's locks.
+        stage = None
+        if not rules(gameplay):
+            for key, rule in combat.table("ActivityRuleData").items():
+                if rule.get("gameplayType") == missions.IRON_FINAL and gameplay in missions.maps(rule):
+                    stage, gameplay = gameplay, int(key)
+                    break
         if self.plan or self.gameplay or self.session.crew.host or self.session.conditions.locks.why(gameplay):
             self.session.log(f"activity {gameplay}: busy or locked")
+            return
+        if rules(gameplay).get("gameplayType") in missions.EVENTS:
+            dungeon = next((d for d in event_maps(gameplay) if stage is None or d == stage), None)
+            if dungeon:
+                self.session.enter_dungeon(dungeon)
+            else:
+                self.session.log(f"activity {gameplay}: no practice course")
+            return
+        if rules(gameplay).get("gameplayType") in missions.KINDS:
+            dungeon = solo_mission(gameplay)
+            if dungeon:
+                self.session.enter_dungeon(dungeon)
+            else:
+                self.session.log(f"activity {gameplay}: no standalone mission")
             return
         if self.session.race.known(gameplay):
             self.plan = self.session.race.search(gameplay)

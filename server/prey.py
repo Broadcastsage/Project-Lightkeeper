@@ -93,8 +93,14 @@ def dungeon(gameplay):
     place = next(iter(rule.get("dungeonList") or []), None) if rule.get("gameplayType") == TYPE and conf(gameplay) else None
     if entity(place) not in (ENTITY, HARD):
         return None
-    if entity(place) == HARD and not (hardprey.rules(gameplay) and hardprey.rows("MutatorChallengeConfData")):
-        return None
+    if entity(place) == HARD:
+        # The same map can serve ordinary five-round activities and the hardest form.
+        data = conf(gameplay)
+        if data.get("hardcoreConfID"):
+            if not (hardprey.rules(gameplay) and hardprey.rows("MutatorChallengeConfData")):
+                return None
+        elif not (data.get("maxScore") and data.get("maxRound")):
+            return None
     return place if missions.script(place) and all(script(WAVES + area) and script(f"{WAVES}{area}_boss") for area in AREAS) else None
 
 
@@ -228,7 +234,7 @@ class Prey:
     def run(self):
         """The properties of its data entity, for the beginning."""
         more = {"roundChallenge": 0, "challengeStartTime": MISSED, "challengeEndTime": MISSED, "challengeState": 0, "challengeCurValue": 0,
-                "challengeTargetValue": 0, "roundSettlementTime": 0.0, "roundSettlementDuration": 0.0} if self.hard else {}
+                "challengeTargetValue": 0, "roundSettlementTime": 0.0, "roundSettlementDuration": 0.0} if self.entity == HARD else {}
         return {**more, "curRound": 0, "maxRound": conf(self.session.strikes.gameplay)["maxRound"], "roundDuration": self.seconds, "curScore": 0,
                 "maxScore": self.goal, "lastRoundMaxScore": 0, "curKillStreakLevel": 0, "killStreakTime": 0.0,
                 "roundStartTime": 0.0, "roundEndTime": 0.0, "curMutator1": 0, "curMutator2": 0,
@@ -238,11 +244,11 @@ class Prey:
 
     @property
     def hard(self):
-        return entity(dungeon(self.session.strikes.gameplay)) == HARD
+        return self.entity == HARD and bool(conf(self.session.strikes.gameplay).get("hardcoreConfID"))
 
     @property
     def entity(self):
-        return HARD if self.hard else ENTITY
+        return entity(dungeon(self.session.strikes.gameplay)) or ENTITY
 
     @property
     def seconds(self):
