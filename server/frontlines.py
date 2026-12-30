@@ -245,7 +245,7 @@ class FrontLines:
     def use(self, eid):
         if eid not in self.boxes:
             return
-        number, _ = self.boxes.pop(eid)
+        (number, _), times = self.boxes.pop(eid), 1
         prize = event(number)["rewardID"]
         if event(number).get("eventType") == BOSS:
             kind = self.chosen.pop(eid, FREE)
@@ -256,9 +256,10 @@ class FrontLines:
                     kind = FREE  # he has no key
             self.session.rewards.tell()
             prize = prizes(number)[kind]["rewardID"]
+            times = self.session.rewards.multiplied(eid, prizes(number)[kind])
             self.session.set_props(self.session.avatar_id, {"Gameplay_gameplayID": 0})
         self.session.set_props(eid, {"Status_state": strikes.OPENED})
-        self.session.rewards.give(prize)
+        self.session.rewards.give(*[prize] * times)
         self.session.later(5.0, self.session.step, functools.partial(self.gone, eid, self.session.space_id))
 
     def gone(self, eid, space):

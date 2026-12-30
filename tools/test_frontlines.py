@@ -9,6 +9,7 @@ import simfight  # noqa: E402
 import combat  # noqa: E402
 import fights  # noqa: E402
 import frontlines  # noqa: E402
+import rewards  # noqa: E402
 import steps  # noqa: E402
 import strikes  # noqa: E402
 
@@ -125,6 +126,8 @@ class Round(unittest.TestCase):
         self.assertIsNone(self.mine.number)
         self.assertEqual(self.mine.alive(), [])
 
+    multiple = None
+
     def boss_chest(self, keys, kind, level=60):
         self.session.avatar["items"] = {str(KEY): keys}
         self.session.conditions.unlocked = lambda number: level >= 46
@@ -135,11 +138,15 @@ class Round(unittest.TestCase):
         eid, = [eid for eid, (one, _) in self.mine.boxes.items() if one == number]
         self.assertEqual(self.made[eid]["gameplayRewardType"], "FlashEvent")
         self.given.clear()
+        if self.multiple:
+            number, item, owned = self.multiple
+            self.session.avatar["items"][str(item)] = owned
+            (self.session.cs_SetUseDoubleEnergy if number == 2 else self.session.cs_SetUseTripleEnergy)(eid)
         if kind:
             self.session.cs_SetFEReward(eid, kind)
         self.mine.use(eid)
         self.mine.use(eid)  # it is empty
-        return self.given, self.session.avatar["items"][str(KEY)]
+        return self.given, self.session.avatar["items"].get(str(KEY), 0)
 
     def test_a_chest_with_a_key(self):
         self.assertEqual(self.boss_chest(2, "aoe"), (["shandian_JS_key_baozha"], 1))
@@ -150,6 +157,19 @@ class Round(unittest.TestCase):
     def test_a_chest_for_nothing(self):
         """The key stays with him when he does not ask for more."""
         self.assertEqual(self.boss_chest(2, None), (["shandian_JS_normal"], 2))
+
+    def test_twice_and_three_times(self):
+        """The basic reward, for something that the player has saved up."""
+        for number, (_, item) in rewards.TIMES.items():
+            for owned in (1, 0):
+                with self.subTest(times=number, owned=owned):
+                    self.setUp()
+                    self.multiple = number, item, owned
+                    self.assertEqual(self.boss_chest(1, None), (["shandian_JS_normal"] * (number if owned else 1), 1))
+                    self.assertFalse(self.session.avatar["items"].get(str(item)))
+        self.setUp()
+        self.multiple = 2, rewards.TIMES[2][1], 1
+        self.assertEqual(self.boss_chest(1, "rof")[0], ["shandian_JS_key_gaosu"])  # only the basic one
 
     def test_a_key_before_level_46(self):
         self.assertEqual(self.boss_chest(2, "aoe", 45), (["shandian_JS_normal"], 2))

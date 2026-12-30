@@ -501,6 +501,7 @@ class Strikes:
         self.boss, self.data = None, None  # data: the entity with the state of the strike
         self.found, self.box = None, None  # what is in the chest, and its name in the level script
         self.better = False  # whether it is one of the better rewards of a week (highs.py)
+        self.way = {}  # its row in GameplayRewardData
         self.film = None  # the one at the start, until it is over
         self.carried, self.own = None, ""  # the orb that the player carries, and the slot of the weapon he had in his hands
 
@@ -709,16 +710,22 @@ class Strikes:
     def reward(self):
         """What is in the chest (RewardDetail): something special at the first time, and something better a few times a week."""
         ways = combat.table("GameplayRewardData").get(str(self.gameplay), {}).get("Normal", {})
+        self.way = ways.get("weekly", {})
         if self.legendary and "weekly" in ways and self.cores() < CORES_A_WEEK:
             return ways["weekly"]["rewardID"]
         way, self.better = self.session.highs.way(self.gameplay)
+        self.way = way
         return way.get("rewardID", "Strike_Normal")
 
     def hand_out(self, box=None):
-        self.session.rewards.won(self.gameplay, self.found, box, self.game.extra() if self.game is self.session.trove else ())
-        if self.better:
-            self.better = False
-            self.session.highs.take(self.gameplay)
+        more = [*self.game.extra()] if self.game is self.session.trove else []
+        for turn in range(self.session.rewards.multiplied(box, self.way)):  # each time a better one, as long as he has some left
+            if turn:
+                more.append(self.reward())
+            if self.better:
+                self.better = False
+                self.session.highs.take(self.gameplay)
+        self.session.rewards.won(self.gameplay, self.found, box, more)
 
     def arrive(self):
         """The player stands in a new place."""
