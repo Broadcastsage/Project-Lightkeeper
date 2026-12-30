@@ -349,12 +349,14 @@ strikes that nobody has recorded.
   Revelations, Forgotten Bounty, Trespassers", then "Mine Rescue, Labyrinth, Desperado, Armageddon", and each mission "switches between" two shields
   and Shinkas each time it comes. The data fits: the sixteen pages are eight missions with two forms each (`ActivityRuleData.challengeInfoNew`), which
   makes four weeks. With `DRGATE_LIMITS=1` ([upgrades.md](upgrades.md), "Which activities are open") only those of the week are open.
-- A fall out of the place costs a revive too, as he says.
+- A fall out of the place costs a revive too, as he says: where the game has an area for it (`OnLeaveVolumeAfterTime`). Where it has none, our server
+  brings the player back from below the floor, and that is free.
 - Which four a week has is from the dates of videos: [Labyrinth on 14 May 2026](https://www.youtube.com/watch?v=uqND-VD7wvc), then
   [Surrounded on 18 May](https://www.youtube.com/watch?v=jFI6wde3iis). In 2025 the two groups took turns as well, but on the other weeks:
   [Revelations on 4 September](https://www.youtube.com/watch?v=-NMqNbUFxRw), [Labyrinth](https://www.youtube.com/watch?v=VwkAjYBzVyA) and
   [Desperado](https://www.youtube.com/watch?v=WAg1OLty2fs) on 23 September, [Forgotten Bounty on 1 October](https://www.youtube.com/watch?v=zwbNTnTfahM).
-  So the live game skipped or repeated a week in between. We count from the latest one (`strikes.SEEN`).
+  These are the dates of the uploads, not of the runs. If they fit, the live game skipped or repeated a week in between; that is our conclusion, no
+  source says so. We count from the latest one (`strikes.SEEN`).
 - **What is ours**: without the switch all sixteen are open from the beginning. Which of its two forms a mission has in which week is a guess. Who is online on Monday at 4:00 gets the new four at once. Falls where the server finds that there is no ground cost
   nothing: we do not know every platform. The rewards for the times come by themselves with the result, no recording shows how
   the live server gave them. The special enemies ("Shinkas") are missing.
