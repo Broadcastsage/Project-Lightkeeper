@@ -191,6 +191,16 @@ class Crew(unittest.TestCase):
             lead.won()
         self.assertEqual(his.call_count + mine.call_count, 1)
 
+    def test_faster_than_the_strike(self):
+        self.arrive()
+        game = self.a.strikes
+        game.things["here"] = self.thing(self.a)[0]
+        with patch.object(self.a, "set_props") as told, patch.object(self.a, "remove_entity") as removed:
+            game.status(1, "not yet", "here")
+            game.gone("not yet", "here")
+        self.assertEqual((told.call_count, removed.call_count), (1, 1))
+        self.assertNotIn("here", game.things)
+
     @unittest.skipUnless(FOE, "no tables")
     def test_prey_together(self):
         self.arrive()

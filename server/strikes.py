@@ -1124,12 +1124,19 @@ class Strikes:
             self.later(1.0, "come", f"_B5常规第二波远程_{i}", SHANK, 1, edge, seconds)
 
     def status(self, state, *names):
-        for name in names:
+        """Those that are there: a quick team can be ahead of what is still to come."""
+        for name in self.there(names):
             self.session.set_props(self.things[name], {"Status_state": state})
 
     def gone(self, *names):
-        for name in names:
+        for name in self.there(names):
             self.session.remove_entity(self.things.pop(name))
+
+    def there(self, names):
+        lacks = [name for name in names if name not in self.things]
+        if lacks:
+            self.session.log(f"strike: not there (yet): {lacks}")
+        return [name for name in names if name in self.things]
 
     def comes_back(self, name):
         """Where the player comes back from now on."""
