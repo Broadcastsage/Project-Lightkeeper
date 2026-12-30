@@ -38,6 +38,12 @@ One player is the **host**: the mission runs in his session, as it does for a si
   braziers; a crystal of somebody who leaves lies beside the host.
 - **Legacy** (`legacy.py`, up to three): what is stored counts for all. Detritus on the ground is only there for the player who has broken the cluster or
   killed the enemy, each carries his own, and each goes through the portal for himself (ours; how much is needed is as for one).
+- **Operation Cordon** (`cordon.py`, up to three): only those meet who look for the same tower and stage. They vote for the modifiers, and the most votes count (if it is
+  even, the first one's: ours). The kills of all make the score, and each gets his own progress, stars and rewards. Who launches with modifiers of his own does not
+  look for others: that they are his is on the button, that nobody can join is ours. In his own window with READY each is the leader (`is_leader`), and nobody else: else the client
+  asks `TeamComponent.GetTeamMemberName` for the leader's name, which fails without a fireteam, and the window stays open through the whole mission.
+- **New enemies** choose among all players who are about as near (`Enemies.choose`). Before, almost all went for the host: in a run of the hardest Prey with two games
+  9, 2, 0, 0 and 0 of about 20 went for the guest. How the live game shares them out is not known.
 - **Moving platforms** go when anybody stands on them.
 - **At the end** everybody gets his own result (with the numbers of all), quests, rewards and proficiency, and opens the one chest for himself.
   The chest is where the level script has it, or beside the player who is nearest to that. Who is more than 100 m away gets what is in it at once: his
@@ -54,7 +60,7 @@ One player is the **host**: the mission runs in his session, as it does for a si
 ## Not done yet
 
 - Fireteams: friends who go in together, and stay together.
-- Operation Cordon, Realm of the Nine, the treasure hunt (`trove.py`). The campaign is not missing here: its activities (`ActivityRuleData`, `gameplayType` 17) are
+- Realm of the Nine, the treasure hunt (`trove.py`). The campaign is not missing here: its activities (`ActivityRuleData`, `gameplayType` 17) are
   for one player in the live game (`maxTeamAvatarNum` 1).
 - Missions with something that one player has to hold (`matches.HANDS`: the swords of Crota, a duel, a ride). There the search
   still takes one player only.

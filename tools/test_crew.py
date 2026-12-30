@@ -3,6 +3,7 @@ import collections
 import math
 import os
 import sys
+import time
 import types
 import unittest
 from unittest.mock import patch
@@ -11,6 +12,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.p
 import simfight  # noqa: E402
 import chat  # noqa: E402
 import contracts  # noqa: E402
+import cordon  # noqa: E402
 import courses  # noqa: E402
 import crew  # noqa: E402
 import enemies  # noqa: E402
@@ -122,6 +124,40 @@ class Crew(unittest.TestCase):
         self.assertEqual([method for method, _ in self.b.heard if method == "update_aoi_props"], ["update_aoi_props"] * 2)
 
     @unittest.skipUnless(FOE, "no tables")
+    def test_new_enemies_spread_over_the_team(self):
+        """Side by side, both get some of them. Somebody far away does not."""
+        self.arrive()
+        foes = self.a.enemies
+        def chosen():
+            found = collections.Counter()
+            for _ in range(60):
+                foe = foes.find(foes.add(FOE, SPOT, 0.0, 100.0))
+                foes.choose(foe, next(g for g in foes.groups if foe in g.members))
+                found[foes.target(foe) is self.b] += 1
+            return found
+        self.a.position, self.b.position = (21.0, 2.0, 3.0), (22.0, 2.0, 3.0)
+        found = chosen()
+        self.assertTrue(found[True] and found[False], found)
+        self.b.position = (300.0, 2.0, 3.0)
+        self.assertEqual(chosen()[True], 0)
+
+    def test_turrets_and_a_guest_who_leaves(self):
+        """A turret goes for whom its body goes for, also before the alarm. When the guest leaves, both go for the host."""
+        foes = self.a.enemies
+        foe = foes.find(foes.add(FOE, SPOT, 0.0, 100.0))
+        turret = types.SimpleNamespace(eid=foe.eid, whom=None, eyes={self.b: 1})
+        foe.parts = [turret]
+        group = next(g for g in foes.groups if foe in g.members)
+        self.a.position, self.b.position = (60.0, 2.0, 3.0), (11.0, 2.0, 3.0)
+        foes.choose(foe, group)
+        self.assertEqual((foes.target(foe), foe.fresh), (self.a, True))  # the guest is loading
+        self.arrive()
+        self.b.position = (11.0, 2.0, 3.0)
+        foes.choose(foe, group)
+        self.assertEqual((foe.whom, turret.whom), (self.b, self.b))
+        self.b.crew.leave()
+        self.assertEqual((foe.whom, turret.whom, turret.eyes), (None, None, {}))
+
     def test_whom_an_enemy_goes_for(self):
         self.arrive()
         foes, sight = self.a.enemies, enemies.IN_SIGHT
@@ -377,6 +413,39 @@ class Crew(unittest.TestCase):
         self.assertAlmostEqual(math.dist(second.call_args[0][0], SPOT), crew.APART)
         spots = [crew.beside(SPOT, 0.5, number) for number in range(6)]
         self.assertGreater(min(math.dist(a, b) for i, a in enumerate(spots) for b in spots[:i]), 1.0)
+
+    def test_cordon_together(self):
+        """One stage, one set of modifiers and one score; the progress is each player's own."""
+        self.arrive()
+        mine, other = self.a.cordon, self.b.cordon
+        gameplay = next(int(g) for g, rule in strikes.combat.table("ActivityRuleData").items() if rule.get("gameplayType") == cordon.TYPE)
+        for one in (self.a, self.b):
+            one.strikes.gameplay, one.avatar["cordon"] = gameplay, {}
+        self.a.strikes.data, self.a.strikes.started = self.thing(self.a)[0], time.time() - 5
+        for one in (mine, other):
+            one.wish = cordon.DIFFUSION, 11
+        mine.gear, other.gear = 1, 2
+        with patch.object(other, "preset") as given:
+            mine.agree([other])
+        given.assert_called_once_with(1)  # it is even: the host's
+        mine.with_ = {"challengeAffixs": [3001, 1112], "decAffixs": [], "incAffixs": []}
+        self.assertEqual((other.modifiers("challengeAffixs"), other.harder()), (mine.modifiers("challengeAffixs"), mine.harder()))
+        self.assertAlmostEqual(other.taken(b"foe", 100.0, True), 40.0)
+        self.assertEqual(mine.run()["realmLevel"], {one.avatar_id.decode(): 11 for one in (self.a, self.b)})
+        self.a.strikes.kills = self.b.strikes.kills = 1
+        with patch.object(type(self.a), "story", [{"enemies": range(4)}]):
+            self.assertAlmostEqual(mine.count() / mine.count(over=True), 0.5, delta=0.02)
+            for one in (self.a, self.b):
+                one.strikes.started = time.time() - 5
+            with patch.object(self.b, "set_props") as told:
+                other.tick(time.time())
+            told.assert_not_called()  # a guest does not know all enemies: the score is the host's
+            mine.tick(time.time())
+            self.assertGreater(mine.score, 0)
+        with patch("gate.DB.save"), patch.object(cordon, "grades", lambda tower, level: [1, 1e9, 1e9]):
+            self.assertTrue(mine.won())
+        self.assertEqual([one.state()["towers"]["1"]["passed"] for one in (mine, other)], [11, 11])
+        self.assertEqual(other.facts["realmStrikeLevel"], 11)
 
     def test_the_key_is_for_all(self):
         acts, _ = self.carry({"fight": "them"})
