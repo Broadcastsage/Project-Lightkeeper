@@ -163,6 +163,60 @@ class Claims(unittest.TestCase):
         self.claim(STAGES, 30706)
         s.rewards.give.assert_called_once_with("Ops_NewLightChallenge2_1")
 
+    def test_character_growth(self):
+        import relics
+        s = self.s
+        self.assertNotIn(30754, gameevents.targets(STAGES))  # score of the relic alone
+        roles = ("r1", "r2", "r3")
+        for role in roles:
+            levels = s.relics.levels[role] = dict.fromkeys(relics.FIELDS, 0)
+            levels.update(dict.fromkeys([*relics.TRAITS, *relics.MASTERY], 1))
+            levels[relics.FIRST] = 16
+            s.relics.saved(role)["maxScore"] = 45000
+        s.artifacts.worn = Mock(side_effect=lambda role: [{"level": 70}] * (4 if role == roles[0] else 3))
+        s.season.events.update()
+        self.assertNotIn("eventPeaks", s.avatar)
+        self.notify(STAGES)
+        data = s.season.events.sent[STAGES]
+        for target in (30748, 30767, 30772, 30747, 30742, 30766, 30756, 30760, 30755, 30750, 30749):
+            self.assertEqual(data["targetRewards"][target], 1, target)
+        self.assertEqual(data["listenTargets"][30774], 0)
+        self.assertEqual(data["listenTargets"][30771], 1)
+        s.artifacts.worn = Mock(return_value=[])
+        s.avatar = json.loads(json.dumps(s.avatar))
+        s.season = season.Season(s)
+        s.season.props()
+        data = s.season.events.sent[STAGES]
+        self.assertEqual(data["listenTargets"][30771], 1)
+        self.assertEqual(data["targetRewards"][30760], 1)
+        s.rewards.give = Mock()
+        self.claim(STAGES, 30771)
+        s.rewards.give.assert_not_called()
+        s.artifacts.worn = Mock(return_value=[{"level": 70}] * 4)
+        s.season.events.update()
+        s.artifacts.worn = Mock(return_value=[])
+        self.claim(STAGES, 30771)
+        self.claim(STAGES, 30771)
+        s.rewards.give.assert_called_once()
+
+    def test_front_lines_chest(self):
+        import frontlines
+        s = self.s
+        self.notify(STAGES)
+        s.space_id = b"test"
+        s.later = Mock()
+        s.rewards.give = Mock()
+        for area in (100201, 100301):
+            s.frontlines.area = frontlines.bubbles()[area]
+            number = s.frontlines.area["advancedEventIDs"][0]
+            s.frontlines.boxes[b"chest"] = number, 100.0
+            s.frontlines.use(b"chest")
+            s.frontlines.use(b"chest")
+            ready = s.season.events.sent[STAGES]["targetRewards"]
+            self.assertEqual(30731 in ready, area == 100301)
+        self.assertEqual(s.rewards.give.call_count, 2)
+        self.assertEqual(s.season.events.sent[STAGES]["targetRewards"][30731], 1)
+
     def test_seven_gold_chests(self):
         self.notify(STAGES)
         s = self.s
