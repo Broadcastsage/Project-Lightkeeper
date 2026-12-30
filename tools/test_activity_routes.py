@@ -816,7 +816,7 @@ class Routes(unittest.TestCase):
                 if "oversoul" in step:
                     soul = session.acts.soul
                     self.assertIsNone(session.acts.duel)
-                    self.assertIn(soul.eid, session.guids)
+                    self.assertIn(soul.eid, session.in_space)
                     session.acts.use(soul.eid)
                     grow = session.later.call_args.args[-1]
                     session.acts.dead()
@@ -861,6 +861,11 @@ class Routes(unittest.TestCase):
                         session.damage(monster, {}, 1e9)
                 self.assertEqual(session.later.call_args.args[-1], session.held)
                 session.held()
+                if "oversoul" in step:
+                    self.assertIsNone(soul.eid)
+                    with patch.object(session.crew, "wipe") as wipe:
+                        soul.expire()
+                        wipe.assert_not_called()
         self.assertEqual(session.step, len(session.story))
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
