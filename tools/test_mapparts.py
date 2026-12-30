@@ -63,12 +63,6 @@ class PartTests(unittest.TestCase):
         self.assertEqual(self.said, [])
         self.assertEqual(self.look([1], 2), [("wall", HIDE)])  # he takes it again
 
-    def test_the_lift(self):
-        """The floor over the lift of 210304 goes for both rides, also if he comes back right there."""
-        nodes = {str(idx): step(idx) for idx in (6, 8, 21)} | {"4": step(4, "ElevatorCube", HIDE, 603603), "5": step(5, "ElevatorCube", SHOW, 603603)}
-        for done, idx, state in (([4, 5], 6, SHOW), ([4, 5, 6], 8, HIDE), ([4, 5, 6, 8], 21, HIDE), ([], 21, HIDE)):
-            self.assertEqual(mapparts.wanted(210304, nodes, done, idx), {(603603, "ElevatorCube"): state}, idx)
-
     def test_the_levels_of_the_client(self):
         """HIDE and SHOW are the numbers of the client."""
         self.assertEqual((mapparts.courses.HIDE, mapparts.courses.SHOW), (1, 2))

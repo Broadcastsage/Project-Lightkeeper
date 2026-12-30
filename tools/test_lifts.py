@@ -34,7 +34,7 @@ class LiftTests(unittest.TestCase):
             trove=SimpleNamespace(goal=None), guids={b"lift": 7}, create_in_space=self.create, set_props=lambda *args: None, set_attr=lambda *args: None,
             entity_call=lambda *args, **more: None, call=lambda *args, **more: None, log=lambda *args: None, gets_somewhere=lambda: None)
         self.session.platforms = self.all = platforms.Platforms(self.session)
-        self.quests = SimpleNamespace(session=self.session, work={}, here=lambda: SPACE, finish=lambda quest, node: self.over.append(node))
+        self.quests = SimpleNamespace(session=self.session, work={}, parts=SimpleNamespace(put=lambda *args: None), here=lambda: SPACE, finish=lambda quest, node: self.over.append(node))
 
     def create(self, kind, props, place):
         self.made = kind, props["entityKey"], place
@@ -75,6 +75,21 @@ class LiftTests(unittest.TestCase):
         step = self.ride(21)
         self.go(25, step)
         self.assertEqual((self.over, lift.pos), ([8, 21], tuple(STOPS[2])))
+
+    def test_the_floor_goes_when_he_is_on_the_lift(self):
+        """Not before: after a login right there the client does not have the lift yet, and he would fall."""
+        said = []
+        self.quests.parts = SimpleNamespace(put=lambda *args: said.append(args))
+        for done, idx in (([7], 8), ([7, 8, 20], 21)):
+            lifts.place(self.quests, QUEST, done, idx)
+            step = self.ride(idx)
+            step.tick(None, platforms.STEP)
+            self.assertEqual(said, [], idx)
+            self.all.get_on(b"lift", 0.0, 0.0, 0.0)
+            step.tick(None, platforms.STEP)
+            self.assertEqual(said, [(QUEST, "ElevatorCube", 1)], idx)
+            said.clear()
+            self.all.get_off()
 
     def test_after_a_login(self):
         lifts.place(self.quests, QUEST, [7, 8], 9)
