@@ -93,4 +93,5 @@ OnTeleportIn and 4.7 to 5.9 seconds before MatchLoaded. These were not Cordon ru
 
 For a solo Cordon launch, send the entity when enter_dungeon has put the player in the new space.
 Reuse it on arrival. The start time, movie, countdown and MatchLoaded still wait for arrival.
-This ordering needs a client check on tower 1, stage 6.
+A local client run with tower 1 open through stage 6 and `1700103/6` reached map 3003,
+reported MatchLoaded and received game time. Stage completion was tested in simulation only.
