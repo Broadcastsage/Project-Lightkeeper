@@ -49,7 +49,35 @@ class Routes(unittest.TestCase):
             self.skipTest("No matching activity tables and levels. Run Prepare.")
         for number, name, place in entries:
             with self.subTest(number=number, name=name, place=place):
-                self.run_activity(number)
+                rule = strikes.rules(number)
+                if rule.get("gamePlayList") or rule.get("gamePlayListRotate"):
+                    self.playlist(number)
+                else:
+                    self.run_activity(number)
+
+    def playlist(self, number):
+        session = player()
+        run = session.strikes
+        choices = run.solo_choices(number)
+        self.assertTrue(choices)
+        if strikes.rules(number).get("gamePlayListRotate"):
+            self.assertEqual(choices, [strikes.rotation(strikes.rewards.today())[number]])
+        run.requested = number
+        with patch.object(session.conditions.locks, "why", side_effect=lambda n: n != number):
+            run.tick(0)
+        self.assertIsNone(run.plan)
+        self.assertIsNone(session.dungeon)
+        run.requested = number
+        with patch.object(session.conditions.locks, "why", return_value=None):
+            run.tick(0)
+        list(run.plan)
+        self.assertIn(run.gameplay, choices)
+        self.assertEqual(session.dungeon, strikes.course(run.gameplay))
+        run.arrive()
+        self.assertTrue(run.data)
+        session.enter_space = Mock()
+        run.exit()
+        self.assertEqual(session.enter_space.call_args.args[0], strikes.HAVEN)
 
     def run_activity(self, number):
         with patch.dict(os.environ, {"DRGATE_ACTIVITY": str(number)}):
