@@ -1,0 +1,210 @@
+"""Iron Bar: two teams, three zones (docs/pvp.md). The rules are in control.py, what a shot costs is in pvp.py; here is what the clients see of it.
+
+The match runs in the session of the host, as a strike with several players does (crew.py), and the things that all have are the same for all: the data
+entity with the score, and the zones. Which side somebody is on is only his own `camp`.
+
+From the client's scripts: DungeonPvpDataEntity (readyTime, startTime, endTime, extraTime, camp2Score, avatarInfo; its Succeed wants allScore, mvp and
+avatarInfo), OccupyPointPVP (occupyCamp, changingCamp, statusCode, CProgress, entityIDList) and Dungeon.SyncKillInfo."""
+import functools
+import math
+import random
+import time
+
+import combat
+import contracts
+import control
+import missions
+
+TYPE = 11  # ActivityRuleData.gameplayType
+ENTITY = "DungeonPvpDataEntity"
+ZONE, BIRTH = "OccupyPointPVP", ("RebornPoint", missions.BORN)
+RADIUS, HIGH = 5.0, 4.0  # metres: of a zone. Ours, until the level script says more
+READY = 5.0  # seconds before it begins. Ours
+SAFE = 25.0  # metres: nobody comes back with an enemy so near, if there is another place. Ours
+LEAVE = 30.0  # seconds that the result stays
+
+
+def rule(gameplay):
+    return combat.table("ActivityRuleData").get(str(gameplay), {})
+
+
+def dungeon(gameplay):
+    """The map of the activity, or None if it is not one of these. With more than one it is drawn when the match begins."""
+    return next(iter(maps(gameplay)), None)
+
+
+def maps(gameplay):
+    """Those of which we have the zones."""
+    if rule(gameplay).get("gameplayType") != TYPE or rule(gameplay).get("teamNum") != 2:
+        return []
+    return [place for place in missions.maps(rule(gameplay)) if len(zones(place)) == 3]
+
+
+@functools.lru_cache(None)
+def zones(place):
+    """{key: (level script thing, position)} of a map."""
+    return {key: (thing, missions.place(thing)) for key, thing in missions.script(place).items() if thing["Type"] == ZONE and missions.place(thing)}
+
+
+@functools.lru_cache(None)
+def births(place):
+    """[(position, yaw)] where players appear: of the level script, or of SpaceData."""
+    things = missions.script(place)
+    found = [(tuple(missions.place(thing)), math.radians(missions.turn(things, thing))) for thing in things.values()
+             if thing["Type"] in BIRTH and missions.place(thing)]
+    space = combat.table("SpaceData").get(str(combat.table("DungeonData").get(str(place), {}).get("spaceno")), {})
+    return found or [(tuple(spot[:3]), spot[3]) for spot in space.get("rebornPos") or space.get("location") or []]
+
+
+def ends(place):
+    """Where the two teams begin: the two places that are farthest apart."""
+    spots = births(place)
+    return max(((one, other) for one in spots for other in spots), key=lambda pair: math.dist(pair[0][0], pair[1][0]))
+
+
+def start(place):
+    return births(place)[0]
+
+
+def birth(place, friends, enemies):
+    """Where somebody comes back: near his own people, and far enough from the others."""
+    spots = births(place)
+    calm = [spot for spot in spots if all(math.dist(spot[0], enemy) > SAFE for enemy in enemies)]
+    if not calm:
+        return max(spots, key=lambda spot: min(math.dist(spot[0], enemy) for enemy in enemies))
+    if not friends:
+        return random.choice(calm)
+    return min(calm, key=lambda spot: min(math.dist(spot[0], friend) for friend in friends))
+
+
+class Match:
+    """That of the host. team: {camp: [sessions]}."""
+    def __init__(self, session, data, gameplay):
+        self.session, self.data, self.gameplay, self.place = session, data, gameplay, session.dungeon
+        numbers = combat.table("DungeonData").get(str(self.place), {})
+        self.numbers = numbers.get("defaultParam", {})
+        self.seconds = float(numbers.get("stdFinishTime", 300))
+        self.camps = rule(gameplay).get("teamCamp") or [101, 102]
+        self.team, self.count, self.game, self.points = {camp: [] for camp in self.camps}, {}, None, {}
+        self.over = False
+        for number, one in enumerate(session.crew.members()):  # in turn, so that the teams are as big as each other
+            self.team[self.camps[number % 2]].append(one)
+        for camp, spot in zip(self.camps, ends(self.place)):
+            for number, one in enumerate(self.team[camp]):
+                self.count[one] = {"kill": 0, "dead": 0}
+                one.others.pvp.enter(camp, self.killed)
+                one.back = spot
+                one.teleport(spot[0], spot[1])
+        self.begins = time.monotonic() + READY
+        self.tell(readyTime=time.time() + READY, camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
+
+    def tell(self, **props):
+        self.session.set_props(self.data, props)
+
+    def side(self, one):
+        return one.others.pvp.camp
+
+    def here(self):
+        """Those who still play."""
+        return [one for one in self.session.crew.members() if one in self.count and self.side(one) is not None]
+
+    def people(self):
+        return {one.avatar_id.decode(): self.person(one) for one in self.here()}
+
+    def person(self, one, **more):
+        count = self.count[one]
+        return one.strikes.player(camp=self.side(one), killNum=count["kill"], deadNum=count["dead"], score=float(count["kill"]), **more)
+
+    def begin(self):
+        now = time.monotonic()
+        self.game = control.Control(self.camps, zones(self.place), now, self.numbers.get("winScore", 100), self.seconds,
+                                    self.numbers.get("extraTimeLimit", 30))
+        for key, (thing, spot) in zones(self.place).items():
+            self.points[key] = self.session.create_in_space(ZONE, {
+                "belongEtsName": thing.get("script", ""), "entityKey": key, "instanceID": key, "createTime": time.time(), "Status_state": 0,
+                **contracts.empty(thing["Property"]), "occupyCamp": 0, "changingCamp": 0, "statusCode": control.NONE, "entityIDList": [],
+                "CProgress_point": 0.0, "CProgress_rate": 0.0, "CProgress_refreshTime": time.time()}, spot)
+        self.shown = {key: {} for key in self.points}
+        self.inside = {key: [] for key in self.points}
+        self.tell(startTime=time.time(), endTime=time.time() + self.seconds, isDungeonStart=1)
+
+    def tick(self, now):
+        if self.over:
+            return
+        if self.game is None:
+            if now >= self.begins:
+                self.begin()
+            return
+        there, before, longer = {}, dict(self.game.points), self.game.longer
+        for key, (_, spot) in zones(self.place).items():
+            those = [one for one in self.here() if one.arrived and one.position and not one.combat.dead
+                     and math.dist(one.position[::2], spot[::2]) < RADIUS and abs(one.position[1] - spot[1]) < HIGH]
+            self.among(key, those)
+            there[key] = {camp: sum(self.side(one) == camp for one in those) for camp in self.camps}
+        self.game.tick(now, there)
+        for key in self.points:
+            self.show(key)
+        if longer != self.game.longer:
+            self.tell(extraTime=int(self.game.extra), endTime=time.time() + self.game.extra)
+        self.scored(before)
+
+    def scored(self, before):
+        if before != self.game.points:
+            self.tell(camp2Score=dict(self.game.points))
+        if self.game.over and not self.over:
+            self.finish()
+
+    def among(self, key, those):
+        listed = self.inside[key]
+        for one in [one for one in listed if one not in those]:
+            self.session.list_pop(self.points[key], "entityIDList", listed.index(one))
+            listed.remove(one)
+        for one in those:
+            if one not in listed:
+                self.session.list_append(self.points[key], "entityIDList", one.avatar_id.decode())
+                listed.append(one)
+
+    def show(self, key):
+        """What has changed about a zone. How full it is goes out twice a second at most."""
+        zone, known, now = self.game.zones[key], self.shown[key], time.monotonic()
+        props = {"occupyCamp": zone.owner, "changingCamp": zone.taker, "statusCode": zone.status}
+        news = {name: value for name, value in props.items() if known.get(name) != value}
+        point = round(100.0 * zone.done, 1)
+        if point != known.get("CProgress_point") and (news or now > known.get("at", 0.0) + 0.5):
+            news.update(CProgress_point=point, CProgress_refreshTime=time.time())
+            known["at"] = now
+        if news:
+            known.update(news)
+            self.session.set_props(self.points[key], news)
+
+    def killed(self, who, by, weapon, weak):
+        """pvp.py: one of them has shot another one."""
+        self.count[who]["dead"] += 1
+        self.count[by]["kill"] += 1
+        enemies = [one.position for one in self.here() if self.side(one) != self.side(who) and one.position]
+        friends = [one.position for one in self.here() if self.side(one) == self.side(who) and one is not who and not one.combat.dead]
+        who.combat.back = birth(self.place, friends, enemies)
+        news = {"killerInfo": self.card(by), "killedInfo": self.card(who), "weaponID": weapon, "weakPart": weak, "killNum": 1}
+        for one in self.here():
+            one.entity_call("Dungeon.SyncKillInfo", news, eid=one.avatar_id)
+        if self.game and not self.over:
+            before = dict(self.game.points)
+            self.game.killed(self.side(by))
+            self.scored(before)
+
+    def card(self, one):
+        return {"id": one.avatar_id.decode(), "name": one.avatar.get("name", ""), "camp": self.side(one), "level": one.avatar.get("teamLevel", 1)}
+
+    def finish(self):
+        self.over = True
+        winner, people = self.game.winner, self.here()
+        best = max(people, key=lambda one: (self.side(one) == winner, self.count[one]["kill"], -self.count[one]["dead"]))
+        self.session.log(f"iron bar: {self.game.points}, won by {winner}")
+        info = {one.avatar_id.decode(): self.person(one, isRobot=False, weapons={}, bondData={}, curRankTitle={}, entryTypeDict={},
+                                                    roleSettleEmoteSlots=one.wardrobe.result_emotes(one.characters.role)) for one in people}
+        for one in people:
+            one.entity_call("Dungeon.Succeed", {
+                "mvp": best.avatar_id.decode(), "isSucceed": True, "gameplayID": self.gameplay, "logicEndTime": time.time(), "totalTime": self.seconds,
+                "leaveTime": LEAVE, "delayResultUI": 0, "hightRewrad": False, "taskFlag": False, "recordResultData": {},
+                "allScore": dict(self.game.points), "avatarInfo": info}, eid=one.avatar_id)
+        self.tell(isFinish=1)
