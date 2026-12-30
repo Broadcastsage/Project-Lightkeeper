@@ -305,13 +305,13 @@ its skill: 116 on 2026-12-28. The server does those where name, notes and text a
 | 1540, 1575, 1584 | after a signature ability or the Super: more weapon damage; more damage; 1584 only after the Super |
 | 1563 | more weapon damage after a signature ability that he has used while standing |
 | 1541 | more damage of Primary weapons after one was reloaded |
-| 1601, 1608 | more damage without a shield (that he is faster is not there); more weapon damage with one |
+| 1601, 1608 | more damage without a shield, and he goes faster; more weapon damage with one |
 | 1665 | more weapon damage when both weapons have the same element |
 | 1526, 1529 | hits hurt less without a shield |
 | 1622 | hits from up to 15 m away hurt less |
 | 1604 | each hit that he takes makes the next ones hurt less, up to 20 times; one is lost every second |
 | 1682 | hits hurt less for 3 seconds after a reload that has brought bullets |
-| 1943 | more damage of explosions of weapons; that he also moves faster is not there |
+| 1943 | more damage of explosions of weapons, and he goes faster for 3 seconds after one that has hurt an enemy. Explosions of abilities do not count yet |
 | 1556, 1597, 1593 | less health for more shield; the other way round; less health, but hits hurt less |
 | 1573 | a kill with an ability heals, one of an elite more |
 | 1390, 1537 | below 50 % health he is healed at once, by a hit from more than 15 m away; below 30 % for 6 seconds; again after 30 and 40 seconds |
