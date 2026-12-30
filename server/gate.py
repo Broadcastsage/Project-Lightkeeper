@@ -46,6 +46,7 @@ import catalysts
 import chase
 import characters
 import chat
+import clan
 import combat
 import coliseum
 import commander
@@ -73,6 +74,7 @@ import hardprey
 import haven
 import highs
 import hotfix
+import hunt
 import keys
 import legacy
 import leviathan
@@ -113,6 +115,7 @@ import triumphs
 import trove
 import wardrobe
 import weaponry
+import wish
 
 LOGF = print  # replaced by drserver.log
 
@@ -326,7 +329,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   training.Handlers, chase.Handlers, coliseum.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
-                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers, mentor.Handlers,
+                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers, mentor.Handlers, clan.Handlers, hunt.Handlers, wish.Handlers,
                   mail.Handlers, commissions.Handlers, wardrobe.Handlers, triumphs.Handlers, chat.Handlers, others.Handlers, friends.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
@@ -381,6 +384,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.catalysts, self.synthesis = catalysts.Catalysts(self), synthesis.Synthesis(self)
         self.playercard = playercard.PlayerCard(self)
         self.mentor = mentor.Mentor(self)
+        self.clan, self.hunt, self.wish = clan.Clan(self), hunt.Hunt(self), wish.Wish(self)
         self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
         self.shields, self.mutated = shields.Shields(self), mutated.Mutated(self)
@@ -736,7 +740,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                               **self.playercard.props(), **self.mentor.props(), **self.commissions.props(), **self.triumphs.props(),
                               "Gameplay_highRewardDict": self.highs.all(),
                               "Gameplay_mutatorWish": {int(k): wish for k, wish in avatar.get("wishes", {}).items()}})
-            props.update(self.chat_props())
+            props.update({**self.chat_props(), **(self.clan.props(eid.decode()) if not mission else {})})
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),
@@ -752,6 +756,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.entity_call("ServerOpenTimestamp", OPENED, SERVER_ZONE, "", eid=eid)  # first: the client remembers what is open
             self.shops.open()
             self.draws.open()
+            if not mission:
+                self.clan.open()
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
             if mission:
                 reached = avatar.get("prologue_step")
@@ -1964,6 +1970,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.training.tick(time.monotonic())
                     s.nine.tick(time.monotonic())
                     s.season.tick(time.monotonic())
+                    s.clan.tick(time.monotonic())
                     s.race.tick(time.monotonic())
                     s.combat.tick(time.monotonic())
                     s.abilities.tick(time.monotonic())

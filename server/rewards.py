@@ -455,6 +455,7 @@ class Rewards:
         """He has got the reward of an activity, from this chest: that, what its cost is worth, and proficiency of his character. The screen at
         the end lists it all. more: other rewards from the same chest."""
         session, price = self.session, cost(gameplay)
+        session.hunt.chest()
         if price:
             session.characters.practise(price)
             session.entity_call("Dungeon.GameplayAddProficiency", price, 0, eid=session.avatar_id)
