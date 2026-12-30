@@ -24,12 +24,28 @@ WEST = -1880.0  # beyond that x is the arena, and behind it the dreams
 NEAR, DEEP = 6.0, 25.0  # metres
 STRONG, EMPTY = "Common_Cabal_Gladiator_Cleaver_Elite", "s3127"  # as much health as this one has; the model that the level script gives to the circle
 BUTTON = 84  # InteractData: to pick something up
-LONGEST = 600.0  # seconds, then it goes on by itself
+STATUES = [f"移动平台-旋转雕像{number}" for number in (1, 2, 3)]
+LONGEST = 180.0  # seconds, then it goes on by itself
+
+
+def named(things):
+    return {(thing.get("Edit") or {}).get("editName"): key for key, thing in things.items() if missions.place(thing)}
+
+
+def platforms(found, things):
+    """The statues between the parts of the first dream: they are there from the start (missions.platforms)."""
+    keys = named(things)
+    return {**found, **{keys[name]: (missions.STAY, [tuple(missions.place(things[keys[name]]))]) for name in STATUES if name in keys}}
 
 
 def story(plan, things):
-    """The course of the mission (missions.plan): its way to the arena as it is, then this."""
-    keys = {(thing.get("Edit") or {}).get("editName"): key for key, thing in things.items()}
+    """The course of the mission (missions.plan): its way to the arena as it is, then this. If the level script lacks something, it stays the general one:
+    it is the last mission of the story, and one has to be able to finish it."""
+    keys = named(things)
+    puppets = [f"尼奥伦的傀儡{number}" for _, numbers in ROWS for number in numbers]
+    goals = [name for name, _ in (*DREAM, *ROWS)]
+    if not {ARENA, HARROW, EGG, PORTAL, OUT, FIRST, SECOND, HAND, "尼奥伦的傀儡", *TAKES, *SOLDIERS, *EXITS, *puppets, *goals} <= keys.keys():
+        return plan
 
     def spot(name):
         return tuple(missions.place(things[keys[name]]))
@@ -67,10 +83,10 @@ def story(plan, things):
     thing = things[keys[HARROW]]
     harrow = {"prefabID": thing["PrefabID"], "etsName": thing["script"], "entityKey": keys[HARROW], "mapDataID": "", "position": spot(HARROW),
               "yaw": missions.turn(things, thing)}
-    puppets, phantom = [], (PHANTOM, (spot(TAKES[1])[0], spot(TAKES[1])[1], spot(TAKES[1])[2] - 40.0), 0.0)
+    row, phantom = [], (PHANTOM, (spot(TAKES[1])[0], spot(TAKES[1])[1], spot(TAKES[1])[2] - 40.0), 0.0)
     for at, (name, numbers) in enumerate(ROWS):
-        puppets += [one(f"尼奥伦的傀儡{number}") for number in numbers]
-        steps.append(go(name, SECOND, **({"take": back(SECOND), "people": [harrow]} if at == 0 else {"stands": [phantom, *puppets]})))
+        row += [one(f"尼奥伦的傀儡{number}") for number in numbers]
+        steps.append(go(name, SECOND, **({"take": back(SECOND), "people": [harrow]} if at == 0 else {"stands": [phantom, *row]})))
     steps += [take(TAKES[1], SECOND), {"movie": FILMS[1]}]
     first, out = spot(EXITS[0]), spot(OUT)
     home = first, math.atan2(out[0] - first[0], out[2] - first[2])
@@ -80,6 +96,6 @@ def story(plan, things):
         if crowd[name]:
             steps.append({**fight, **way_out, "enemies": crowd[name]})
     steps += [{"go": missions.GO, "at": out, "range": NEAR, "back": home, "floor": first[1] - DEEP},
-              {"hold": LONGEST, "text": missions.GO, "at": spot(EGG), "waves": [], "lines": (), "unmarked": True, "breaks": [(keys[EGG], things[keys[EGG]]["Type"], spot(EGG))], "kind": STRONG, "look": EMPTY,
-               "take": back(ARENA), **arena}]
+              {"hold": LONGEST, "text": missions.GO, "at": spot(EGG), "waves": [], "lines": (), "unmarked": True,
+               "breaks": [(keys[EGG], things[keys[EGG]]["Type"], spot(EGG))], "kind": STRONG, "look": EMPTY, "take": back(ARENA), **arena}]
     return [*steps, {"movie": OUTRO}]

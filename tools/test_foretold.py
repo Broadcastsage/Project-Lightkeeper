@@ -32,4 +32,32 @@ check("eight puppets in the end", max(sum(enemy[0] != foretold.PHANTOM for enemy
 check("nobody has to kill the phantom", not any(enemy[0] == foretold.PHANTOM for step in plan for enemy in step.get("enemies", ())), True)
 check("the circle is shot at the very end", "breaks" in plan[-2], True)
 check("he falls only below where he comes back to life", all(step["floor"] < step["back"][0][1] for step in last if "back" in step), True)
+
+# It can always be finished
+general = [{"movie": "gc_iec_m13_intro"}, {"go": "", "at": (0.0, 0.0, 0.0)}, {"movie": foretold.OUTRO}]
+names = foretold.named(things)
+for name in (foretold.HARROW, foretold.EGG, foretold.TAKES[0], foretold.SOLDIERS[0]):
+    less = {key: thing for key, thing in things.items() if key != names[name]}
+    check(f"without {name} it stays the general course", foretold.story(general, less) == general, True)
+check("without a level script, too", foretold.story(general, {}) == general, True)
+check("the three statues are there from the start", sum(names[name] in missions.platforms(604701) for name in foretold.STATUES), 3)
+check("what one takes or shoots does not hold him up for ever", all(step["hold"] <= 180.0 for step in last if "hold" in step), True)
+session = simfight.session()
+session.dungeon = session.mission = 604701
+session.position = (0.0, 0.0, 0.0)
+moved = []
+session.teleport = lambda spot, yaw: moved.append(tuple(spot))
+for name in ("set_props", "entity_call", "pick", "say", "end_node", "start_node"):
+    setattr(session, name, lambda *what, **more: None)
+stuck = []
+for number, step in enumerate(plan):
+    if number > plan.index(arena) and "back" in step:
+        session.step, session.back = number, step["back"]
+        session.combat.dead = False
+        session.combat.die(None, session.back)
+        session.combat.revive()
+        where = step.get("at") or step["enemies"][0][1]
+        if session.combat.dead or abs(moved[-1][1] - where[1]) > 25.0 or session.step != number:
+            stuck.append(number)
+check(f"whoever dies gets up in the same part, and goes on {stuck}", len(stuck), 0)
 simfight.done()

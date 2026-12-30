@@ -80,6 +80,12 @@ Nobody has walked through all of this, and some of it cannot be reached: in the 
 are not there, since nothing in the level script makes them. So that nobody gets stuck (`Prologue`; the log says each time what
 happened and where):
 
+- **The end of M13** (604701, `server/foretold.py`), the last mission of the main story. The names in the level script tell the order: in the arena
+  Nioron's puppet with six groups of soldiers, left and right in turn; a portal into the Chalice; a first dream with something to take at its end; a second
+  one with Harrow, eight more puppets and something to take; a way out with four groups; and in the arena the circle that is to bring Nioron
+  back, which can be shot. **Ours:** at what health of the puppet the soldiers come, which film belongs where (two of them leave the player looking south,
+  as the dreams do), and that Nioron's phantom and the eight puppets only stand there. **Missing:** Harrow's shield, the blow it helps against, and the phantom's
+  attacks. If a part of the level script is missing, the mission keeps its general course, so that it can always be finished.
 - He walks for 90 s and does not get any closer to the next point: he is taken there (`search_way`).
 - He walks for 90 s in a fight and does not hurt anybody: the enemies that are left come to him (`search_enemies`).
 - He falls: he comes back at the last return point. If he falls from there as well, or three times, there is no ground. Then he comes
