@@ -8,6 +8,7 @@ from unittest.mock import patch
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import simfight  # noqa: E402
 import chat  # noqa: E402
+import contracts  # noqa: E402
 import enemies  # noqa: E402
 import gate  # noqa: E402
 import prologue  # noqa: E402
@@ -175,6 +176,24 @@ class Crew(unittest.TestCase):
             self.b.position = (0.0, -30.0, 0.0)  # he falls: that is his alone
             self.b.gets_somewhere()
             self.assertEqual((self.b.position, self.a.position), (SPOT, SPOT))
+
+    def test_one_of_them_holds_the_place(self):
+        self.arrive()
+        self.a.position, self.b.position, listed = (50.0, 2.0, 3.0), (50.0, 2.0, 3.0), []
+        self.a.list_append = lambda eid, name, value: listed.append(value)
+        self.a.list_pop = lambda eid, name, at: listed.pop(at)
+        eid, _ = self.thing(self.a)
+        point = contracts.Point(self.a.acts, eid, SPOT, 10.0, self.a.crew)
+        self.assertFalse(point.tick(100.0))
+        self.assertEqual(listed, [])
+        self.b.position = SPOT
+        self.assertFalse(point.tick(101.0))
+        self.assertEqual(listed, [self.b.avatar_id.decode()])
+        self.a.position, self.b.position = SPOT, (50.0, 2.0, 3.0)
+        self.assertFalse(point.tick(105.0))
+        self.assertEqual(listed, [self.a.avatar_id.decode()])
+        self.assertTrue(point.tick(111.0))
+        self.assertEqual(listed, [])
 
     def test_the_guest_leaves(self):
         self.arrive()
