@@ -105,6 +105,10 @@ int main(int argc, char **argv) {
             if (i + 1 >= argc || !input_walk_add(argv[++i])) { fprintf(stderr, "--walk: expected FROM,TO in seconds\n"); return 2; }
         }
         else if (!strcmp(argv[i], "--tap") && i + 1 < argc) { void input_script_add(const char *); input_script_add(argv[++i]); }
+        else if (!strcmp(argv[i], "--drag")) {
+            bool input_drag_add(const char *);
+            if (i + 1 >= argc || !input_drag_add(argv[++i])) { fprintf(stderr, "--drag: expected SECONDS,X1,Y1,X2,Y2 (64 at most)\n"); return 2; }
+        }
         else if (!strcmp(argv[i], "--run-seconds") && i + 1 < argc) run_seconds = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--break-sym") && i + 1 < argc) break_sym = argv[++i];
         else if (!strcmp(argv[i], "--probe-list") && i + 1 < argc) probe_at = argv[++i];

@@ -476,6 +476,19 @@ void input_script_add(const char *spec) {
     if (g_ntaps < (int)(sizeof g_taps / sizeof *g_taps) && sscanf(spec, "%lf,%f,%f", &g_taps[g_ntaps].t, &g_taps[g_ntaps].x, &g_taps[g_ntaps].y) == 3) g_ntaps++;
     else LOGE("--tap: expected SECONDS,X,Y, or there are too many: %s", spec);
 }
+
+// --drag SECONDS,X1,Y1,X2,Y2: a finger that slides from one place to the other, to turn the view for example
+static struct { double t; float x1, y1, x2, y2; bool done; } g_drags[64];
+static int g_ndrags;
+bool input_drag_add(const char *spec) {
+    char rest;
+    if (g_ndrags >= (int)(sizeof g_drags / sizeof *g_drags)) return false;
+    if (sscanf(spec, "%lf,%f,%f,%f,%f%c", &g_drags[g_ndrags].t, &g_drags[g_ndrags].x1, &g_drags[g_ndrags].y1,
+               &g_drags[g_ndrags].x2, &g_drags[g_ndrags].y2, &rest) != 5) return false;
+    g_ndrags++;
+    return true;
+}
+
 void input_script_tick(double elapsed) {
     if (SCRIPTED) InterlockedExchange(&script_ms, (LONG)(elapsed * 1000));
     for (int i = 0; i < g_ntaps; i++)
@@ -485,6 +498,18 @@ void input_script_tick(double elapsed) {
             input_touch(0, g_taps[i].x, g_taps[i].y);
             Sleep(80);
             input_touch(1, g_taps[i].x, g_taps[i].y);
+        }
+    for (int i = 0; i < g_ndrags; i++)
+        if (!g_drags[i].done && elapsed >= g_drags[i].t) {
+            float x = g_drags[i].x1, y = g_drags[i].y1;
+            g_drags[i].done = true;
+            LOGI("input: scripted drag from (%.0f,%.0f) to (%.0f,%.0f)", x, y, g_drags[i].x2, g_drags[i].y2);
+            input_touch(0, x, y);
+            for (int k = 1; k <= 20; k++) {  // about 0.4 seconds
+                Sleep(20);
+                input_touch(2, x + (g_drags[i].x2 - x) * k / 20, y + (g_drags[i].y2 - y) * k / 20);
+            }
+            input_touch(1, g_drags[i].x2, g_drags[i].y2);
         }
 }
 
