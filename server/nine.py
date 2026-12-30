@@ -191,7 +191,7 @@ def plan(room):
         return []
     floor = min(y for _, y, _ in placed.values()) - SOLID
     if row["levelType"] in CAPTURES and zones.points(room):
-        return [{"go": missions.GO, "at": start[0], "range": 30, "back": start, "floor": floor}, {"zone": room}]
+        return [{"go": missions.GO, "at": start[0], "range": 30, "back": start, "floor": floor}, {"capture": room}]
     story = [{"go": missions.GO, "at": start[0], "range": 30, "back": start, "floor": floor}]
     fights = [people for number in sorted(waves) for people in parted(waves[number])]
     if not fights:
@@ -368,7 +368,7 @@ class Nine:
             "chaosLevel": self.level, "chaosDifficulty": degree(self.tower) + 1 if chaos(self.tower) else 0,
             "stage": FIGHTING, "startTime": 0.0, "endTime": time.time() + 1e6, "isDungeonStart": True, "playerAvatarCnt": 1,
             "avatarInfo": {self.session.avatar_id.decode(): self.session.strikes.player()}}, self.session.position)
-        if any("zone" in step for step in plan(self.room)):
+        if any("capture" in step for step in plan(self.room)):
             self.zone = zones.Zone(self, self.room, zones.phases(self.room, lambda: crew(self.room), wave))
         last = self.halt and self.level == end and chaos(self.tower)
         self.furnish(last, inside)
