@@ -17,7 +17,7 @@ import pvp  # noqa: E402
 import social  # noqa: E402
 import strikes  # noqa: E402
 
-IRON_BAR = 1100101
+IRON_BAR, CLASH, RUMBLE = 1100101, 1100201, 1100401
 
 
 @unittest.skipUnless(missions.script(400201), "needs the level scripts of the PvP maps")
@@ -62,6 +62,40 @@ class IronBar(unittest.TestCase):
             self.now += 0.1
             self.bar.tick(self.now)
 
+    def other(self, gameplay, place):
+        """The same players in another activity."""
+        for one in self.players:
+            one.strikes.gameplay, one.dungeon = gameplay, place
+        self.bar.begin(b"data")
+        self.go(ironbar.READY + 0.2)
+        self.match = self.bar.match
+
+    def test_clash(self):
+        self.other(CLASH, 400102)
+        (red, _), (blue, *_) = self.match.team.values()
+        self.assertEqual((self.match.points, self.match.game.wins), ({}, 80))
+        self.now += 5
+        blue.others.pvp.hurt(red, 5000.0, "aw16t01", False)
+        self.assertEqual(self.a.props[b"data"]["camp2Score"], {101: 1, 102: 0})  # nobody holds a zone: one point
+        self.assertIn(blue.combat.back[0], [spot for spot, _ in ironbar.births(400102)])
+
+    def test_rumble(self):
+        self.assertTrue(ironbar.opponents(RUMBLE, self.players[:2]))
+        with patch.object(ironbar, "together", lambda members: [members]):  # a fireteam: here each is on his own
+            self.assertFalse(ironbar.opponents(CLASH, self.players))
+            self.assertTrue(ironbar.opponents(RUMBLE, self.players))
+            self.other(RUMBLE, 400104)
+        self.assertEqual([len(team) for team in self.match.team.values()], [1, 1, 1, 1, 0, 0])
+        spots = [one.position for one in self.players]
+        self.assertGreater(min(math.dist(one, other) for one in spots for other in spots if one is not other), 15.0)
+        self.now += 5
+        first, second = self.players[:2]
+        self.match.game.points[first.others.pvp.camp] = 14
+        self.assertIs(first.others.pvp.rival(second.avatar_id), second)
+        second.others.pvp.hurt(first, 5000.0, "aw16t01", False)
+        self.assertTrue(self.match.over)
+        self.assertEqual(next(call[1] for call in second.calls if call[0] == "Dungeon.Succeed")["winnerCamp"], first.others.pvp.camp)
+
     def begin(self):
         self.bar.begin(b"data")
         self.go(ironbar.READY + 0.2)
@@ -75,8 +109,9 @@ class IronBar(unittest.TestCase):
             self.assertGreater(math.dist(one, other), 60.0)
         self.assertEqual({ironbar.draw(IRON_BAR) for _ in range(100)}, {400101, 400201})
         self.assertEqual(strikes.game(IRON_BAR), "ironbar")
-        self.assertEqual((strikes.game(1100201), strikes.game(1100602)), (None, None))  # Clash; everybody against everybody
-        self.assertEqual(matches.size(IRON_BAR), 12)
+        self.assertEqual((ironbar.maps(CLASH), ironbar.maps(RUMBLE)), ([400102], [400104]))
+        self.assertEqual([strikes.game(play) for play in (CLASH, RUMBLE, 1100301, 1100602)], ["ironbar", "ironbar", None, None])  # Elimination; a variant
+        self.assertEqual([matches.size(play) for play in (IRON_BAR, CLASH, RUMBLE)], [12, 12, 6])
 
     def test_teams(self):
         self.assertEqual({camp: len(team) for camp, team in ironbar.sides([[1], [2, 3, 4], [5], [6]], (101, 102)).items()}, {101: 3, 102: 3})

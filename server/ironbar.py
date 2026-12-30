@@ -1,4 +1,5 @@
-"""Iron Bar: two teams, three zones (docs/pvp.md). The rules are in control.py, what a shot costs is in pvp.py; here is what the clients see of it.
+"""The PvP matches (docs/pvp.md): Iron Bar with two teams and three zones, Clash without zones, and Rumble, everybody against everybody. The rules
+are in control.py, what a shot costs is in pvp.py; here is what the clients see of it.
 
 The match runs in the session of the host, as a strike with several players does (crew.py), and the things that all have are the same for all: the data
 entity with the score, and the zones. Which side somebody is on is only his own `camp`.
@@ -17,7 +18,8 @@ import control
 import crew
 import missions
 
-TYPE = 11  # ActivityRuleData.gameplayType
+IRON_BAR, CLASH, RUMBLE = 11, 12, 14  # ActivityRuleData.gameplayType
+ZONES = {IRON_BAR: 3, CLASH: 0, RUMBLE: 0}  # so many a map of it has
 ENTITY = "DungeonPvpDataEntity"
 ZONE, BIRTH = "OccupyPointPVP", "RebornPoint"
 RADIUS, HIGH = 5.0, 4.0  # metres: of a zone. Ours, until the level script says more
@@ -37,10 +39,10 @@ def dungeon(gameplay):
 
 
 def maps(gameplay):
-    """Those of which we have the zones."""
-    if rule(gameplay).get("gameplayType") != TYPE or rule(gameplay).get("teamNum") != 2:
-        return []
-    return [place for place in missions.maps(rule(gameplay)) if len(zones(place)) == 3 and len(ends(place)) == 2]
+    """Those of which we have what it needs. The variants for a week or two have a data entity of their own, and are not here yet."""
+    kind = rule(gameplay).get("gameplayType")
+    return [place for place in missions.maps(rule(gameplay)) if combat.table("DungeonData").get(str(place), {}).get("dataEntity") == ENTITY
+            and len(zones(place)) == ZONES[kind] and len(ends(place)) == 2] if kind in ZONES else []
 
 
 def draw(gameplay):
@@ -67,10 +69,11 @@ def births(place):
 
 @functools.lru_cache(None)
 def ends(place):
-    """Where the two teams begin: the level script has one place for each (BornPoint). They look at the middle of the zones, which is ours: the
-    places have no direction of their own."""
-    middle = [sum(spot[axis] for _, spot in zones(place).values()) / 3 for axis in range(3)]
+    """Where the two teams begin: the level script has one place for each (BornPoint). They look at the middle of the zones, or of the map, which is
+    ours: the places have no direction of their own."""
     spots = [missions.place(thing) for thing in missions.script(place).values() if thing["Type"] == missions.BORN][:2]
+    goals = [spot for _, spot in zones(place).values()] or spots
+    middle = [sum(spot[axis] for spot in goals) / max(1, len(goals)) for axis in range(3)]
     return [(tuple(spot), math.atan2(middle[0] - spot[0], middle[2] - spot[2])) for spot in spots]
 
 
@@ -90,7 +93,10 @@ def birth(place, friends, enemies):
 
 
 def sides(groups, camps):
-    """{camp: [...]}: those who came together stay together, and the teams are as big as each other as far as that goes."""
+    """{camp: [...]}: those who came together stay together, and the teams are as big as each other as far as that goes. In a Rumble everybody is on
+    his own, also those of a fireteam."""
+    if len(camps) != 2:
+        return dict(itertools.zip_longest(camps, ([one] for group in groups for one in group), fillvalue=[]))
     everybody = sum(map(len, groups))
     first = min((some for number in range(len(groups) + 1) for some in itertools.combinations(range(len(groups)), number)),
                 key=lambda some: abs(everybody - 2 * sum(len(groups[index]) for index in some)))
@@ -100,7 +106,14 @@ def sides(groups, camps):
 
 def fits(gameplay, members):
     """Whether they can be two teams, none of them too big, without taking a fireteam apart. Not so with three groups of four, for instance."""
+    if rule(gameplay)["teamNum"] != 2:
+        return len(members) <= rule(gameplay)["teamNum"] * rule(gameplay)["maxTeamAvatarNum"]
     return max(map(len, sides(together(members), (1, 2)).values())) <= rule(gameplay)["maxTeamAvatarNum"]
+
+
+def opponents(gameplay, members):
+    """Whether there is somebody to play against."""
+    return len(members if rule(gameplay).get("teamNum") != 2 else together(members)) > 1
 
 
 def together(members):
@@ -149,7 +162,7 @@ class Match:
         self.team, self.count, self.game, self.points = {camp: [] for camp in self.camps}, {}, None, {}
         self.over, self.alone = False, None  # alone: since when only one of the teams is there
         self.team.update(sides(together(session.crew.members()), self.camps))
-        for camp, spot in zip(self.camps, ends(self.place)):
+        for camp, spot in zip(self.camps, self.beginnings()):
             for number, one in enumerate(self.team[camp]):
                 self.count[one] = {"kill": 0, "dead": 0}
                 one.others.pvp.enter(camp, self.killed)
@@ -157,6 +170,15 @@ class Match:
                 one.teleport(crew.beside(*spot, number), spot[1])
         self.begins = time.monotonic() + READY
         self.tell(readyTime=time.time() + READY, camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
+
+    def beginnings(self):
+        """For two teams the level script says it. In a Rumble the places to come back are for the beginning, too (ours), far from each other."""
+        if len(self.camps) == 2:
+            return ends(self.place)
+        spots, found = births(self.place), []
+        while len(found) < min(len(self.camps), len(spots)):
+            found.append(max((spot for spot in spots if spot not in found), key=lambda spot: min((math.dist(spot[0], one[0]) for one in found), default=0)))
+        return found
 
     def tell(self, **props):
         self.session.set_props(self.data, props)
@@ -178,7 +200,7 @@ class Match:
     def begin(self):
         now = time.monotonic()
         self.game = control.Control(self.camps, zones(self.place), now, self.numbers.get("winScore", 100), self.seconds,
-                                    self.numbers.get("extraTimeLimit", 30))
+                                    self.numbers.get("extraTimeLimit", 0))
         for name, (key, (thing, spot)) in zip("ABC", zones(self.place).items()):  # the letters are for the line under the score
             self.points[key] = self.session.create_in_space(ZONE, {
                 "name": name,

@@ -49,7 +49,7 @@ class Party:
     def wait(self):
         """Seconds until it goes without the empty places."""
         lead = self.members[0].session
-        if strikes.game(self.wanted[0]) == "ironbar" and len(ironbar.together([one.session for one in self.members])) < 2:
+        if strikes.game(self.wanted[0]) == "ironbar" and not ironbar.opponents(self.wanted[0], [one.session for one in self.members]):
             return math.inf  # nobody to play against, until there are bots
         team = [lead, *lead.strikes.fireteam.mates()]
         others = [one for one in social.sessions.values() if one not in team and social.online(str(one.avatar["roleid"]))]
