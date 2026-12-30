@@ -65,7 +65,8 @@ LANDS = 0.5  # seconds before an enemy has arrived from which on we say that it 
 FORGET = 6.0  # seconds without seeing the player until a group goes on
 CLOAKED, CLOAKS = re.compile("Fallen_Marauder_Blade"), 1.0  # who is see-through, and how many seconds after the client has him
 CLOAK = tuple("CommonCombatant.combatant_state_fallen_marauder_blade_stealth" + part for part in ("attack", "state"))  # WorkFlowData
-RETURN, UNSEEN = 180.0, 60.0  # seconds until a group that was killed is back, and how far away the player must be; ours
+RETURN = 60.0  # seconds until a group that was killed is back, however near the player is; as a player of the live game remembers it (docs/port.md)
+UNSEEN = 60.0  # metres; ours
 
 # What an enemy does in a fight was known to the live server alone ("AI" in MonsterPrefab only has a name for it). So this
 # is ours, after a recording of a strike: a soldier walks two to six metres, now and then, and comes closer until he is
@@ -525,7 +526,7 @@ class Enemies:
                 pass
             elif here and away > FAR:
                 self.remove(group)
-            elif not here and away < NEAR and now > group.back and (away > UNSEEN or not group.back):
+            elif not here and away < NEAR and now > group.back:
                 self.create(group)
             alive = [e for e in group.members if self.session.monsters[e.eid] > 0]
             for e in alive:
