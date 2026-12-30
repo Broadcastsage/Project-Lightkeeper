@@ -33,6 +33,7 @@ import legacy
 import leviathan
 import osiris
 import playercard
+import reputation
 import trove
 
 BAGS = {20: "bagCurrency", 40: "bagGrowMaterial", 50: "bagConsumeItem", 80: "bagPropTask", 110: "bagSticker", 120: "bagRoleFragment"}  # UConst.BackpackStruct
@@ -481,6 +482,8 @@ class Rewards:
                 elif cls == REPUTATION:
                     session.bounties.learn(number)
                     shown[BAG_OTHER][item] += number
+                elif cls == reputation.CLASS:
+                    shown[BAG_OTHER][item] += session.reputation.learn(item, number)
                 elif cls == DUEL_XP:
                     session.duels.learn(number)
                     shown[BAG_OTHER][item] += number

@@ -90,6 +90,7 @@ import quests
 import races
 import rankings
 import relics
+import reputation
 import research
 import resonance
 import rewards
@@ -313,7 +314,7 @@ def now_ms():
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
-                  commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers, rankings.Handlers,
+                  commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, fishing.Handlers, rankings.Handlers,
                   training.Handlers, chase.Handlers, coliseum.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
@@ -380,6 +381,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.others = others.Others(self)
         self.over = False
         self.bounties = bounties.Bounties(self)
+        self.reputation = reputation.Reputation(self)
         self.fishing = fishing.Fishing(self)
         self.duels = duels.Duels(self)
         self.sparrow = sparrow.Sparrow(self)
@@ -705,7 +707,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.weapons = props["Backpack_weaponData"]
             if not mission:
                 self.characters.ready(props)
-                props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
+                props.update(**self.bounties.props(), **self.reputation.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
                              **self.duels.props(), **self.mutated.login(),
                              **self.artifacts.login(), **self.wardrobe.props(props), **self.sparrow.props(props), **self.research.props(), **self.emanare.props(),
                              **self.enchant.props(), **self.resonance.props(), **self.catalysts.props(), **self.synthesis.props())

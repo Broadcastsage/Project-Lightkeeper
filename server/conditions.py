@@ -16,6 +16,7 @@ KINDS = {"teamLevel": lambda session, level: session.avatar.get("teamLevel", 1) 
          "taskInfo": lambda session, quests: all(handbook.step_done(session, quest, step) for quest, step in
                                                  (quests.items() if isinstance(quests, dict) else [(quests, None)])),
          "gameplayID": lambda session, plays: all(str(play) in session.avatar.get("finished", {}) or session.quests.played(play) for play in plays),
+         "prestigeInfo": lambda session, wanted: session.reputation.level(wanted[0]) >= wanted[1],
          "seasonPhase": lambda session, stage: session.season.state()["stage"] >= stage,
          "getRole": lambda session, role: role in session.relics.levels,
          "maxRoleScore": lambda session, power: any(session.relics.saved(role).get("maxScore", 0) >= power for role in session.relics.levels),
