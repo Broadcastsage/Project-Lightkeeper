@@ -567,6 +567,10 @@ class Strikes:
             state["tasks"].append(task)
             session.set_attr(session.avatar_id, ["Gameplay_LMTaskDict", task], REWARDED, gate.PROP_INT)
         session.rewards.give(*beaten.values())
+        for index, limit in enumerate(sorted(FAST)):  # gold counts for silver as well
+            if seconds < limit:
+                session.triumphs.happened("LMTargetAchived", index=index, gamePlayID=self.gameplay,
+                                          gamePlayDifficulty=rules(self.gameplay).get("difficulty"))
 
     # ---- the way into a strike and back ----
     def state(self, gameplay, state, **match):

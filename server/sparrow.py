@@ -39,6 +39,7 @@ class Sparrow:
         self.again = 0.0  # when he gets another one, in a mission that he rides through
         self.seen, self.spot = None, None  # seen: its properties, for the other players (others.py); spot: where it stands without him, and its direction
         self.fast, self.at, self.hits = False, None, {}  # at: where he was, and when; hits: enemy -> when he was run over
+        self.runs = False  # it is running over somebody right now
 
     # ---- which one it is ----
     def props(self, props):
@@ -160,7 +161,9 @@ class Sparrow:
             for enemy in self.session.enemies.alive():
                 if now > self.hits.get(enemy.eid, 0.0) + AGAIN and aside(enemy.pos, before, here) < self.numbers["harmRange"]:
                     self.hits[enemy.eid] = now
+                    self.runs = True
                     self.session.damage(enemy.eid, {}, self.numbers["damage"] * self.numbers["harmMulti"])
+                    self.runs = False
 
     def tick(self, now):
         """Ten times a second."""

@@ -796,10 +796,11 @@ class Combat:
         """The player has fallen into an abyss, or drowned. He comes back there. During a film the ground can be gone: that does not count."""
         if not self.dead and self.session.arrived and not self.session.watching:
             self.show(hp=0.0, shield=0.0)
-            self.die(None, (position, yaw))
+            self.die(None, (position, yaw), fallen=True)
 
-    def die(self, killer, back):
+    def die(self, killer, back, fallen=False):
         self.dead, self.killer, self.back = True, killer, back
+        self.session.triumphs.died(killer and killer[1], fallen)
         self.session.perks.died()
         self.session.feats.died()
         self.session.overshield.clear()
