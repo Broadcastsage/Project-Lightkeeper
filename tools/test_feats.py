@@ -821,6 +821,17 @@ for _ in range(200):  # one in five
 check('1538: after a hit', s.feats.hands(clock[0])['incBaseSpeed@add@Artifact@entity'], n(1538, 'ratio_2'), 1e-3)
 clock[0] += n(1538, 'duration') + 0.1
 check('1538: for a while', len(s.feats.hands(clock[0])), 0)
+s = wear(1601)
+check('1601: not with a shield', len(s.feats.hands(clock[0])), 0)
+s.combat.life['shield'] = 0.0
+check('1601: faster without one', s.feats.hands(clock[0])['incBaseSpeed@add@Artifact@entity'], n(1601, 'ratio_2'), 1e-3)
+s = wear(1943)
+s.feats.dealt(b'm', 10.0, False, 'w', 10.0)
+check('1943: not after a bullet', len(s.feats.hands(clock[0])), 0)
+s.feats.dealt(b'm', 10.0, False, 'w', 10.0, True)
+check('1943: faster after an explosion', s.feats.hands(clock[0])['incBaseSpeed@add@Artifact@entity'], n(1943, 'ratio_2'), 1e-3)
+clock[0] += n(1943, 'duration') + 0.1
+check('1943: for a while', len(s.feats.hands(clock[0])), 0)
 s = wear(1661)
 s.ammo, s.slot = {'kinetic': ['U', 'w', 9, 9], 'energy': ['V', 'w', 9, 9]}, 'kinetic'
 for number in range(5):

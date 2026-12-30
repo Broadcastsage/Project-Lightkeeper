@@ -299,6 +299,8 @@ class Feats:
             self.resisting()
         if blast and 1964 in self.levels and self.session.overshield.now:
             self.session.overshield.add(amount * self.number(1964, "ratio"), self.number(1964, "duration"))
+        if blast and 1943 in self.levels:
+            self.until[1943] = time.monotonic() + self.number(1943, "duration")
         if away <= CLOSE:
             self.stack(1673, self.number(1673, "duration"))
         if weak and 1965 in self.levels:
@@ -399,6 +401,10 @@ class Feats:
         faster = quarters * self.number(1594, "ratio_3")
         if self.until.get(1538, NEVER) > now:
             faster += self.number(1538, "ratio_2")
+        if self.bare:
+            faster += self.number(1601, "ratio_2")
+        if self.until.get(1943, NEVER) > now:
+            faster += self.number(1943, "ratio_2")
         if faster:
             found["incBaseSpeed@add@Artifact@entity"] = round(faster, 4)  # handling.py makes of it what the client reads
         for slot in list(self.session.ammo):
