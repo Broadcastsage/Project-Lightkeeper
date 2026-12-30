@@ -282,7 +282,7 @@ class Acts:
             self.lose()
         if self.code:
             self.code.remove()
-        self.code = codes.Code(session, *step["code"]) if "code" in step else None
+        self.code = codes.Code(session, *step["code"], lethal=step.get("lethal", False)) if "code" in step else None
         if self.cell and "brings" not in step:
             self.put_down()
         if "breaks" not in step:  # they are there for that. What the script gives him for some time he keeps
