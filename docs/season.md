@@ -145,6 +145,11 @@ and stage unlock. A catch of several fish counts each fish and only accepted rep
 The daily dismantling goal counts each exotic or set artifact removed from inventory,
 including multiple pieces in one batch. Set pieces use the configured suit item reward.
 Ordinary dust, locked pieces and repeated identifiers do not count.
+New Light 30726 counts an Iron Commander deployment once a valid team of three has paid the key
+and left. Rejected requests and collecting the team do not count.
+New Light 30752 and 30776 use the Legendary Campaign medal checks already used by Triumphs.
+We assume index 1 is silver (under 601 seconds) and index 0 is gold (under 421 seconds).
+Gold counts for both. Only notified, unlocked stages count, even on a repeat clear.
 Six join goals count arrivals in the Expanse, raids, Legendary Campaign, Bulwark and Cordon.
 Waiting guests count when they load. A resumed tower, later room or practice run earns no entry.
 The Iron qualifier is local practice and does not count for the qualifier event.
