@@ -221,25 +221,26 @@ class PublicEvents(frontlines.Fights):
 
     def over(self, won):
         """Each of those who take part has chests of his own. When it is lost, also who was there and has gone."""
+        elapsed, players = time.time() - self.opens, len(self.fighters())
         self.remove()
         for one in self.front.people:
             if one.status == JOINED or one.took and not won:
-                one.earn(won)
+                one.earn(won, elapsed, players)
         self.become(BROKEN)
         for one in self.front.people:
             one.join(NONE)
             one.session.remove_entity(one.eid)
         self.announce(AGAIN)
 
-    def earn(self, won):
+    def earn(self, won, elapsed, players):
         row, ways = self.row, combat.table("GameplayRewardData").get(str(self.row["gameplayID"]), {})
         for kind in ["PE_HERO", "PE_HERO_EXTRA"] if won and self.hero else ["PE"]:
             way = ways.get(kind, {})
             prize = (way.get("default") or way.get("suc" if won else "fail") or {}).get("rewardID", row["rewardID"])
             self.treasure(kind if won else "fail", prize)
         if won:
-            self.session.season.happened("PublicEventEnd", 1, destID=row["destID"], eventID=row["eventID"], isHero=int(self.hero), teamMemMinNum=1,
-                                         useTime=time.time() - self.opens, roleID=self.session.avatar.get("role"))
+            self.session.season.happened("PublicEventEnd", 1, destID=row["destID"], eventID=row["eventID"], isHero=int(self.hero), teamMemMinNum=players,
+                                         useTime=elapsed, roleID=self.session.characters.role)
 
     def treasure(self, kind, prize):
         if not (found := chest(self.row["eventID"], kind)):
