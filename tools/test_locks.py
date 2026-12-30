@@ -162,7 +162,7 @@ class Locks(unittest.TestCase):
         asked = []
         with patch.object(self.locks, "why", lambda gameplay, asked=False: locks.NOT_MET if gameplay == second else None), \
                 patch.object(self.session.strikes, "known", lambda gameplay: True), \
-                patch.object(self.session.strikes, "search", lambda gameplay, wanted: asked.extend(wanted)):
+                patch.object(self.session.strikes, "search", lambda gameplay, wanted, *rest: asked.extend(wanted)):
             for _ in range(20):
                 self.session.strikes.match(STRIKES)
         self.assertEqual(set(asked), {first})

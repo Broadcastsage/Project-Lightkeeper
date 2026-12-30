@@ -235,6 +235,7 @@ class Crew:
                 guest.crew.later(functools.partial(guest.entity_call, name, *args, eid=guest.avatar_id))
 
     def set(self, path, value, oper):
+        self.session.strikes.fireteam.changed(path, value, oper)
         if self.guests and path[0] in PROPS:
             for guest in self.guests:
                 if path == ["Movie_curMovie", "movieID"] and value:
@@ -248,6 +249,12 @@ class Crew:
     def standing(self):
         """Of all: who can be attacked."""
         return [one for one in (self.session, *self.here()) if not one.combat.dead]
+
+    def wipe(self):
+        """A raid mistake sends the standing team back to the current checkpoint."""
+        if self.session.back:
+            for player in self.standing():
+                player.combat.fall(*self.session.back)
 
     # ---- without the player of the host ----
     def silent(self, now):

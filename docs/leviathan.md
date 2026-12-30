@@ -27,8 +27,11 @@ its type (`ActivityRuleData.gameplayType`) is 999.
 | the four enemies with a shield (`Head…` of `Part3`), and the braziers | an enemy leaves three motes | how many a brazier needs (9) |
 | | that the crystals come when the enemies are dead | the end of the last part: the video stops before the boss is dead |
 
-There is no recording of it. **The live raid is for six players, and here one has to do it alone.** So the crystals of the Prow come in three pairs,
-one for each group of enemies, he can take another one as soon as he has put one down, and there are never more than 14 enemies at the same time.
+The crystals of the Prow come in three pairs, one for each group of enemies. There are at most 14 enemies at once.
+In Grandmaster and Challenge (200901), the elements show for five seconds and a full team needs one delivery per player
+([#362](https://github.com/KIexster/Project-Lightkeeper/issues/362)). The warning still comes four seconds before the fires go out,
+a local choice. A delivery counts when the brazier lights so a disconnect before delivery leaves a usable crystal.
+With fewer than six players, or on other difficulties, each player can take another crystal after putting one down.
 
 The six braziers of the Prow are where the script has a fire at the beginning (`初火`). Those of the Endgame are the places of the six Scorpius of the
 first wave: each stands on one, and the only fire of that part that is not where it was in the Prow is there as well.
@@ -55,7 +58,7 @@ from the official notes: both are said to have the full mechanics. The form in b
 5. Then there is an Arc crystal in the middle, for the other pillar. Now his shield changes between Arc and Solar, and one has to change the bubble with it.
 
 A hit does not take more from a boss than what is left of his phase (`Leviathan.hold`, ours): one blow over two phases would leave the raid without an end.
-Ten stacks of Leviathan's Gaze kill there, and a death takes them away (ours).
+When an exposed player reaches ten stacks of Leviathan's Gaze, the entire standing team falls (#362). A death clears the stacks (ours).
 A Shinka leaves its crystal where it dies, or at one of the four places if that is over an edge or in the air (ours). The bubbles do not help against it: in the video it grows inside of them.
 
 | From the level script | From the video | Ours |
@@ -121,7 +124,7 @@ without a model that some clusters of Legacy have (`s3127`), so one sees nothing
 - Others in the fireteam.
 - The stands on which the live game puts the orbs (`RaidSeductionCandlelabrum`).
 - The key (`RaidHopeKey`) and the bubbles of the Endgame in Normal and in the form in between.
-- The first three parts of Grandmaster have the rules of Normal (issue #362).
+- The second and third parts of Grandmaster have the rules of Normal (issue #362).
 - The scene has small blue flames on the braziers, which the live game hides. Here they are always there.
 - "Fair Play" makes everybody equally strong in the live game. Here the player keeps what he wears.
 - What the bosses do besides shooting and striking, the leaderboard, and the display of the first fireteam.
