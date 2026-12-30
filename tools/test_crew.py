@@ -102,6 +102,31 @@ class Crew(Players):
         self.assertEqual(self.about(self.a, thing), self.about(self.b, thing))
         self.assertEqual(self.b.guids[thing[0]], thing[1])
 
+    def test_the_objective_goes_once(self):
+        """When the host leaves, each guest is sent home, and that takes it from his screen. Twice is an error in the client."""
+        self.arrive()
+        self.a.strikes.node = "n"
+        gone = []
+        with patch.object(self.b, "set_attr", lambda eid, path, value, oper=None: gone.append(path) if path[-1] == "n" else None):
+            self.a.enter_space(100101, [1.0, 2.0, 3.0], 0.0, {})
+        self.assertEqual(gone, [["Task_taskUIControlNodes", "n"]])
+        self.assertEqual(self.b.spaceno, 100101)
+
+    def test_once_more_together(self):
+        """The host starts it once more: the guest comes along, and still belongs to it."""
+        self.arrive()
+        self.a.strikes.node = "n"
+        gone, real = [], self.b.set_attr
+        note = patch.object(self.b, "set_attr", lambda eid, path, value, oper=None: gone.append(path) if path[-1] == "n" else real(eid, path, value, oper))
+        enter = patch.object(self.a, "enter_dungeon", lambda dungeon, *args, **more: self.a.enter_space(dungeon, [1.0, 2.0, 3.0], 0.0, {"dungeon": dungeon}))
+        with enter, note, patch.object(crew.Crew, "home", lambda guest: self.fail("sent home")):
+            self.a.strikes.enter(1300201)
+        self.assertEqual((self.a.crew.guests, self.b.crew.host, self.b.space_id), ([self.b], self.a, self.a.space_id))
+        self.assertEqual(gone, [["Task_taskUIControlNodes", "n"]])
+        self.arrive()
+        thing = self.thing(self.a)
+        self.assertEqual(self.about(self.b, thing), ["area_create_entity"])
+
     def test_things_are_for_all_and_the_rest_is_not(self):
         self.arrive()
         thing = self.thing(self.a)
