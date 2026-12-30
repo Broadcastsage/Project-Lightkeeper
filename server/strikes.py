@@ -13,6 +13,7 @@ import os
 import random
 import time
 
+import bootcamp
 import bounties
 import bulwark
 import combat
@@ -26,6 +27,7 @@ import missions
 import prey
 import prologue
 import rewards
+import training
 import trove
 
 JUMPS, WALKS = 3, 4  # UConst.BornInfo: an enemy goes to an edge and jumps down, or walks through a door
@@ -1392,6 +1394,19 @@ class Strikes:
         if self.plan or self.gameplay or self.session.crew.host or self.session.conditions.locks.why(gameplay):
             self.session.log(f"activity {gameplay}: busy or locked")
             return
+        if stage is None and not rules(gameplay):
+            if gameplay == training.SPACE:
+                if missions.read(training.scripts()):
+                    self.session.training.enter()
+                return
+            if gameplay in bootcamp.dungeons():
+                lesson = bootcamp.lessons().get(gameplay)
+                conditions = self.session.conditions
+                if lesson and (not conditions.locks.on or not lesson.get("unlockCond") or conditions.unlocked(lesson["unlockCond"])):
+                    bootcamp.begin(self.session, gameplay)
+                else:
+                    self.session.log(f"lesson {gameplay}: unavailable or locked")
+                return
         if rules(gameplay).get("gamePlayList") or rules(gameplay).get("gamePlayListRotate"):
             choices = [one for one in self.solo_choices(gameplay) if not self.session.conditions.locks.why(one)]
             if not choices:
