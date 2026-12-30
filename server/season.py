@@ -14,6 +14,7 @@ import operator
 import time
 
 import bounties
+import characters
 import combat
 import gate
 import handbook
@@ -132,6 +133,10 @@ class Season:
         state = self.state()
         casual = {"Season_casualDailyValue": {int(kind): points for kind, points in state["casual"].items()}, "Season_casualValue": state["fun"],
                   "Season_casualReward": list(state["had"])}
+        if state.get("notified"):
+            casual["GameEvent_notifyEvents"] = list(state["notified"])
+        if state.get("blessingHero"):
+            casual["HeroBlessing_heroID"] = state["blessingHero"]
         if not quests():
             return casual
         self.told = {quest: self.count(quest) for quest in self.open()}
@@ -311,6 +316,26 @@ class Season:
 
 class Handlers:
     """The client's calls about the season, for GateSession."""
+    def cs_GameEvent__NotifyGameEvent(self, eid, event=None, *rest):
+        """Append the event ID once, including IDs larger than 32 bits (docs/season.md)."""
+        if type(event) is not int or not 0 < event < 1 << 63:
+            return
+        seen = self.season.state().setdefault("notified", [])
+        if event not in seen:
+            seen.append(event)
+            gate.DB.save()
+            self.list_append(self.avatar_id, "GameEvent_notifyEvents", event)
+
+    def cs_HeroBlessing__ChooseHero(self, eid, role=None, *rest):
+        """The choice on the event page does not change the active character."""
+        if not isinstance(role, str) or role not in characters.everybody():
+            return
+        state = self.season.state()
+        if state.get("blessingHero") != role:
+            state["blessingHero"] = role
+            gate.DB.save()
+            self.set_attr(self.avatar_id, ["HeroBlessing_heroID"], role)
+
     def cs_Season__GiveAllCasualReward(self, eid, *rest):
         self.season.claim_casual()
 
