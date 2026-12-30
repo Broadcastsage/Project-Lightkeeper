@@ -58,7 +58,8 @@ Nothing of this is built. What is a guess is marked.
   and then begins anew: how far he is in his steps. So a stretch of that length is kept and repeated. The seam is not quite exact.
 - When he stands, it comes a few times and then no more: the last one is enough.
 - `PositionInfo` never says how fast he is (field 6 is not there). The speed comes from his places.
-- Bodies of h102 and h308 both bend with the movement of the player's character, whose number was another one.
+- The player was h308, as one of the bots; the other bot was h102. In the picture both stand close together and at least one of them runs. Whether the
+  movement of h308 fits h102 is for the next run.
 - They stayed about 3 and 4 metres behind him for 14 seconds.
 
 **2. Whom he shoots at.** The server decides, as there is no client: the enemy that the player has hit last, else the nearest one that sees somebody of
