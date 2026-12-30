@@ -39,8 +39,8 @@ give none, so they were most likely never open on the live servers.
 
 The same match without zones (`ironbar.ZONES`). `DungeonData` has the numbers: Clash (1100201, map 400102) is two teams of six, 80 points, 300 seconds
 and 30 more if it is even; Rumble (1100401, map 400104) is six players, each a team of his own, 15 points, 300 seconds and no extra time. Both use
-`DungeonPvpDataEntity`, as Iron Bar does. In a Rumble the members of a fireteam are opponents, too. Clash was played with two games; Rumble was
-tested with test_ironbar.py only.
+`DungeonPvpDataEntity`, as Iron Bar does. In a Rumble the members of a fireteam are opponents, too. Both were played with two
+games. The client shows only the best player of the own team (`DungeonPvpDataEntity.ShowMVPResult`), so in a Rumble everybody sees himself.
 
 Elimination (1100301) has rounds and `DungeonEliminationDataEntity`; the variants 1100601 to 1100603 have data entities of their own. Not here yet.
 

@@ -50,15 +50,16 @@ class Pvp:
         self.camp = None  # his side in a match, or None: he fights no players
         self.killed = None  # what a match wants to hear: killed(victim, killer, weapon, weak, skill)
         self.birth = None  # and where it has him come back: birth(victim)
+        self.hurts = None  # what a match counts for the assists: hurts(victim, who has hit him)
         self.over = False  # the result is on the screen: nobody is hurt any more
 
-    def enter(self, camp, killed=None, birth=None):
-        self.camp, self.killed, self.birth, self.over = camp, killed, birth, False
+    def enter(self, camp, killed=None, birth=None, hurts=None):
+        self.camp, self.killed, self.birth, self.hurts, self.over = camp, killed, birth, hurts, False
         self.tell(camp)
 
     def leave(self):
         if self.camp is not None:
-            self.camp, self.killed, self.birth, self.over = None, None, None, False
+            self.camp, self.killed, self.birth, self.hurts, self.over = None, None, None, None, False
             self.tell(NORMAL)
 
     def tell(self, camp):
@@ -107,6 +108,8 @@ class Pvp:
         if self.over or fight.dead or not fight.life or now < max(fight.hurt, me.reads):
             return False
         fight.hurt = now
+        if self.hurts:
+            self.hurts(me, by)
         amount = me.overshield.catch(amount * me.abilities.guard * combat.SHIELD_RATE) / combat.SHIELD_RATE
         caught = min(fight.life["shield"], amount * combat.SHIELD_RATE)
         lost = (amount - caught / combat.SHIELD_RATE) * combat.HEALTH_RATE

@@ -235,6 +235,24 @@ class IronBar(unittest.TestCase):
         self.go(400)
         self.assertEqual([call[0] for call in self.a.calls].count("Dungeon.Succeed"), 1)
 
+    def test_medals_assists_and_streaks(self):
+        self.begin()
+        (a, c), (b, d) = self.red, self.blue
+        b.others.pvp.hurt(c, 10.0, "aw16t01", False)
+        b.others.pvp.hurt(a, 5000.0, "aw16t01", True)
+        mine = [call[1] for call in a.calls if call[0] == "Dungeon.SyncMyKillInfo"]
+        helped = [call[1] for call in c.calls if call[0] == "Dungeon.SyncMyKillInfo"]
+        self.assertEqual([(len(mine), mine[0]["point"], mine[0]["firstKill"], mine[0]["killerID"])], [(1, 1, True, a.avatar_id.decode())])
+        self.assertEqual([(info["point"], info["killerID"]) for info in helped], [(0, a.avatar_id.decode())])
+        self.assertEqual([self.match.person(one)["assistNum"] for one in (a, c)], [0, 1])
+        for _ in range(2):
+            self.match.killed(d, a, "aw16t01", False)
+        for one in self.players:
+            self.assertEqual([call[1]["killNum"] for call in one.calls if call[0] == "Dungeon.SyncKeepKillInfo"], [3])
+        self.match.killed(a, b, "aw16t01", False)
+        self.assertEqual([call[0] for call in b.calls if "Kill" in call[0] or "Revenge" in call[0]][-3:],
+                         ["Dungeon.SyncKillInfo", "Dungeon.SyncMyKillInfo", "Dungeon.SyncRevengeInfo"])
+
     def prizes(self, one):
         return [call[1:] for call in one.calls if call[0] == "prize"]
 

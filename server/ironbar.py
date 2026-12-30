@@ -16,6 +16,7 @@ import combat
 import contracts
 import control
 import crew
+import killfeed
 import missions
 import others
 
@@ -161,12 +162,13 @@ class Match:
         self.seconds = float(numbers.get("stdFinishTime", 300))
         self.camps = rule(gameplay).get("teamCamp") or [101, 102]
         self.team, self.count, self.game, self.points = {camp: [] for camp in self.camps}, {}, None, {}
+        self.feed = killfeed.Feed()
         self.over, self.alone = False, None  # alone: since when only one of the teams is there
         self.team.update(sides(together(session.crew.members()), self.camps))
         for camp, spot in zip(self.camps, self.beginnings()):
             for number, one in enumerate(self.team[camp]):
-                self.count[one] = {"kill": 0, "dead": 0}
-                one.others.pvp.enter(camp, self.killed, self.birth)
+                self.count[one] = {"kill": 0, "dead": 0, "assist": 0}
+                one.others.pvp.enter(camp, self.killed, self.birth, self.feed.hurt)
                 one.back = spot
                 one.teleport(crew.beside(*spot, number), spot[1])
         self.begins = time.monotonic() + READY
@@ -201,7 +203,7 @@ class Match:
 
     def person(self, one, **more):
         count = self.count[one]
-        return one.strikes.player(camp=self.side(one), killNum=count["kill"], deadNum=count["dead"], score=float(count["kill"]), **more)
+        return one.strikes.player(camp=self.side(one), killNum=count["kill"], deadNum=count["dead"], assistNum=count["assist"], score=float(count["kill"]), **more)
 
     def begin(self):
         now = time.monotonic()
@@ -282,6 +284,7 @@ class Match:
         """pvp.py: one of them has shot another one."""
         self.count[who]["dead"] += 1
         self.count[by]["kill"] += 1
+        special, helpers, revenge, row = self.feed.killed(who, by)
         news = {"killerInfo": self.card(by), "killedInfo": self.card(who), "weaponID": weapon, "weakPart": weak, "killNum": 1,
                 **({"skillID": skill} if skill else {})}
         for one in self.everybody():
@@ -289,6 +292,17 @@ class Match:
         if self.game and not self.over:
             before = dict(self.game.points)
             self.game.killed(self.side(by))
+            mine = {**news, **special, "killerID": by.avatar_id.decode(), "point": self.game.points[self.side(by)] - before[self.side(by)]}
+            by.entity_call("Dungeon.SyncMyKillInfo", mine, eid=by.avatar_id)
+            if revenge:
+                by.entity_call("Dungeon.SyncRevengeInfo", {"beRevengeInfo": self.card(who), "killerID": mine["killerID"]}, eid=by.avatar_id)
+            for one in helpers:
+                if one in self.count:
+                    self.count[one]["assist"] += 1
+                    one.entity_call("Dungeon.SyncMyKillInfo", {**news, "killerID": mine["killerID"], "point": 0}, eid=one.avatar_id)
+            if row >= killfeed.STREAK:
+                for one in self.everybody():
+                    one.entity_call("Dungeon.SyncKeepKillInfo", {"killedInfo": self.card(by), "killNum": row}, eid=one.avatar_id)  # the client's name for him
             self.scored(before)
 
     def arms(self, one):
