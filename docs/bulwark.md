@@ -8,13 +8,28 @@ is `TowerDefense` (`Client/Addons/TowerDefense`), its type (`ActivityRuleData.ga
 The nine stages for one player are there (3500101 to 3500109, "Normal"), and the endless one (3500110). Those for a fireteam (3500201 to
 3500206) and the "Evolution" one (3500114) are not.
 
+## Observed in the live game
+
+That1Guy reported these behaviors on 2026-12-29. Towers appear immediately when bought. The preparation
+clock is a pause before a wave. Marching enemies do not shoot, including those with turrets.
+
+- A red bar gave 44 gold and an elite 348. Their `TowerDefMonsterConfigData.goldWeight` values are 1 and 8.
+  We multiply by 43.5 and round halves up. The reported decrease of one or two gold during a round remains
+  unexplained. The available tower, wave and enemy tables gave no rule for it, so payouts stay constant.
+- Flyers use a separate route. In stages 6–10 the spawn's `flyPath` names a `MonsterAIPath` in the same
+  script. We connect its `nodeList` to the spawn and base. Stages 1–5 have no flight nodes, so we keep the
+  direct line. The round timer uses the route taken by each enemy type.
+- Displaced enemies return to the furthest point reached before continuing. Ground units use normal pathfinding
+  back to that point. Our fallback when the terrain is unknown is a straight return, also used for flyers.
+  A second push during the return keeps the original destination. Blink advances along the route.
+
 ## Where what comes from
 
 | From the files of the game | Worked out from the client's code | Ours |
 |---|---|---|
-| gold at the beginning, health of the base, how many towers (`TowerDefDungeonConfData`) | what a shot does: the client shows the same numbers on the page of a tower | the gold for an enemy: 50 times its `goldWeight` |
-| the rounds: who, how many, and when (`TowerDefWaveConfigData`, `TowerDefMonsterWaveData`), and the race of a stage (`TowerDefensePerkGroupData`) | the pace of the shots | the time to build: 45 seconds before the first round, 30 before the others |
-| speed, damage to the base (`TowerDefMonsterConfigData`) and health of the enemies (`MonsterDifficultyConfigData`: `TD_…`, level 1 as the scene `default` has it) | the properties and calls below | that they do not shoot |
+| gold at the beginning, health of the base, how many towers (`TowerDefDungeonConfData`) | what a shot does: the client shows the same numbers on the page of a tower | constant payout per weight, as above |
+| the rounds: who, how many, and when (`TowerDefWaveConfigData`, `TowerDefMonsterWaveData`), and the race of a stage (`TowerDefensePerkGroupData`) | the pace of the shots | preparation pauses of 45 seconds before round one and 30 before later rounds |
+| speed, damage to the base (`TowerDefMonsterConfigData`) and health of the enemies (`MonsterDifficultyConfigData`: `TD_…`, level 1 as the scene `default` has it) | the properties and calls below | |
 | damage, range, targets and prices of the towers and what an upgrade adds (`TowerInternalData`, `TowerExternalData`, `TowerBulletData`) | | |
 | the places for the towers and the paths (level scripts `TowerDefense_solo_map…`) | | that all weapons count as new ones, without upgrades |
 | which races and which special enemies the endless stage has now (`ScheduleMultipleData` 201005, `TowerDefensePerkGroupData`) | | what the special enemies do in numbers (`OURS` in `towers.py`); the texts only say what it is |
