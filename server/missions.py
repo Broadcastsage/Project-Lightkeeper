@@ -23,6 +23,8 @@ import seen
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
 FIGHT, GO = "TID_ReusableTerms_a4", "TID_ReusableTerms_wn"  # "Defeat the combatants.", "Go to the indicated location.", in every language
 KINDS = 17, 29, 30  # ActivityRuleData.gameplayType: of the story; of the characters
+# Solo courses made from the player's levels, without the event-specific objectives (docs/activities.md).
+SOLO_ROUTES = 32, 45, 49, 50  # Guild Treasure, Weekly Ordeal, Daily Ordeal, Rifts
 TEAMS = 1, 5, 6, 8, 18, 27, 34, 35, 38, 42, 46  # the same: strikes, operations, raids, their hard forms, and hard missions
 CORDON = 42  # Operation Cordon. Its map changes with the weeks (RealmStrikePeriodData)
 CELL = 5.0  # metres: of the things that stand closer together only one counts for the way
@@ -150,7 +152,7 @@ def read(scripts):
 
 
 @functools.lru_cache(None)
-def dungeons(kinds=KINDS + TEAMS):
+def dungeons(kinds=KINDS + TEAMS + SOLO_ROUTES):
     """Those of the missions of the story and of the characters, and of the strikes and what is like them. The client's tables have
     a few more, but their map was never published."""
     places, spaces = combat.table("DungeonData"), combat.table("SpaceData")
@@ -160,7 +162,7 @@ def dungeons(kinds=KINDS + TEAMS):
             if not spaces.get(str(places.get(str(dungeon), {}).get("spaceno")), {}).get("notPublished")}
 
 
-def scripts(kinds=KINDS + TEAMS):
+def scripts(kinds=KINDS + TEAMS + SOLO_ROUTES):
     """The level scripts of all of them."""
     return [name for dungeon in sorted(dungeons(kinds)) for name in names(dungeon)]
 
