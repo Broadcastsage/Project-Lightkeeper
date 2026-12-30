@@ -191,6 +191,7 @@ class Leviathan:
     carries (held, motes) and Leviathan's Gaze is each player's own."""
     def __init__(self, session):
         self.session, self.orb = session, None
+        self.buffs = set()  # those that his client shows on him. They are not of a place, so `leave` keeps them
         self.leave()
 
     def leave(self):
@@ -299,6 +300,10 @@ class Leviathan:
     def buff(self, eid, number, stacks=1):
         """The client shows it. 0 stacks: not any more."""
         me = self.session.avatar_id.decode()
+        if eid == self.session.avatar_id:
+            if not stacks and number not in self.buffs:  # the client reports an error when it has to take away what is not there
+                return
+            (self.buffs.add if stacks else self.buffs.discard)(number)
         if stacks > 1:  # it has the buff already
             self.session.set_attr(eid, ["BuffLite_syncBuffData", number, "stackNum"], stacks, gate.PROP_INT)
             return

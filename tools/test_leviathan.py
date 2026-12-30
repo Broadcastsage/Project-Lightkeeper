@@ -13,6 +13,24 @@ from leviathan import ARC, BRAZIERS, ENDGAME, FLANKS, KEY, LAST, LURKS, PLATFORM
 AWAY = 884.0, -79.0, -1850.0  # on the ground, near nothing
 
 
+class Buff(unittest.TestCase):
+    def test_only_what_is_there_goes(self):
+        """The client reports an error when it has to take away a buff that the player does not have."""
+        session = simfight.session()
+        session.set_attr = Mock()
+        me, buff = session.avatar_id, session.leviathan.buff
+        buff(me, 7, 0)
+        session.set_attr.assert_not_called()
+        buff(me, 7)
+        session.leviathan.leave()  # another place: he still has it
+        buff(me, 7, 0)
+        self.assertEqual([call.args[2] for call in session.set_attr.call_args_list][2:], [None, None])
+        buff(me, 7, 0)
+        self.assertEqual(session.set_attr.call_count, 4)
+        buff(b"enemy", 7, 0)  # whom somebody else of the team may have given it
+        self.assertEqual(session.set_attr.call_count, 6)
+
+
 class Pass(unittest.TestCase):
     def setUp(self):
         self.host, self.guest = simfight.session(), simfight.session()
