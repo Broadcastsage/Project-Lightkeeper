@@ -106,6 +106,23 @@ accepts choices from the playable character list. The recordings do not establis
 reset dates or the full eligibility rules. Choosing a hero does not grant that hero.
 The separate claim is `GameEvent.ReceiveTargetReward(event, target)`.
 
+### Hero Blessing progress
+
+In the recordings the choice initializes four counters. Ten normal or high-value
+bounty receipts complete 181102. The next login with one completion shows level 1,
+125 progress and two further receipts. The installed tasks also count successful type 46
+operations with the chosen hero and received type 2000 enchantment materials.
+The Iron Tournament counter stays at zero until actual tournament participation exists.
+Reselecting a hero keeps the counters. Run Prepare for HeroBlessingTaskData and
+HeroBlessingRewardData.
+
+The recorded first week limit is 500 and an earlier season shows 2000 late in the season.
+The local estimate is 100 points per level, with the cumulative cap increasing by 500
+every seven days from the start of Afterglow up to 20 levels. Progress at the cap pauses.
+The recordings do not confirm those intermediate thresholds or pending tasks.
+The server does not grant fragments, process purchases or claim a reward here.
+Run `python -I tools/test_blessing.py` after Prepare to check progress.
+
 ## Event target claims
 
 Run Prepare for `EventActivityData`, `GameEventTargetData` and `GameEventTargetStageData`.
@@ -118,11 +135,17 @@ In the loot recording the client notified all three events before claiming these
 | 31401601 | eventTemplateStageTarget | 30728 | team level 57, removal from listenTargets, targetRewards changes to 1 and then 0 on claim |
 
 `server/gameevents.py` handles unconditional login and team level targets of these three events.
-The local tables have 25 such targets and 17 more that count matching activity wins and reward receipts.
+The local tables have 25 such targets and 17 more that count matching activity wins and named rewards.
 These use the existing GamePlaySucceed signal, including completed Sparrow race sessions regardless
 of podium position. A win can match an activity, group, type or difficulty. A receipt must have the requested reward name.
-Only server events after notification and stage unlock count. Each matching event adds one, even
-when several targets share it. A target can stay open if the activity or reward is unavailable locally.
+Another 24 targets use destination levels, lifetime chest records, bounty and cat reward sources,
+fishing and destination points. Current reputation and previously claimed chests count when the event
+opens. The seven gold chests use distinct lifetime reward controls. Other counters start on notification
+and stage unlock. A catch of several fish counts each fish and only accepted reputation points count.
+Thirteen New Light goals count characters meeting skill, trait, mastery, artifact or overall score
+requirements, using the Handbook rules. Once notified and unlocked, each goal keeps its highest
+observed count across equipment changes and logins. A separate relic-only score is still unsupported.
+A target can stay open if the activity or reward is unavailable locally.
 Claiming uses the matching reward from the installed tables.
 Daily claims use the reward day. Other claims survive a change of season. Neither the list of ready
 targets nor the reward comes from the request.

@@ -79,6 +79,18 @@ def event(number):
     return {**row, "position": places()[int(number)]} if row and int(number) in places() else row
 
 
+def openings(number=None):
+    """First fights only. The destination must have the full route through the boss."""
+    for space, area in bubbles().items():
+        for turn, group in enumerate(area["normalEventGroups"]):
+            bosses = area["advancedEventIDs"]
+            if not group or not bosses or number is not None and group[0] != number:
+                continue
+            rows = [combat.table("FlashEventData").get(str(n), {}) for n in (*group, bosses[0])]
+            if rows[0].get("position") and all(row.get("etsName") and steps.level(row["etsName"]) for row in rows):
+                yield group[0], (space, turn)
+
+
 def scripts():
     """The level scripts of all fights, for DRGATE_LEVELS (enemies.py)."""
     table = combat.table("FlashEventData")
@@ -257,6 +269,7 @@ class FrontLines(Fights):
 
     def __init__(self, session):
         self.session = session
+        self.opening = None  # optional local choice for the next arrival only
         self.turn = {}  # space -> how many bosses he has defeated there: the groups of three come in turns
         self.shown = 0  # the fight that the client has as Gameplay_gameplayID
         self.corrected = False  # whether the client knows the real places (places)
@@ -271,6 +284,7 @@ class FrontLines(Fights):
         self.chosen = {}  # chest -> what the player wants from it
 
     def arrive(self):
+        opening, self.opening = self.opening, None
         for eid in list(self.boxes):
             self.forget(eid)
         self.clear()
@@ -286,7 +300,8 @@ class FrontLines(Fights):
         if there := self.meet():
             self.come(there)
             return
-        self.front = Lines(self.turn.get(self.session.spaceno, 0))
+        turn = opening[1] if opening and opening[0] == self.session.spaceno else self.turn.get(self.session.spaceno, 0)
+        self.front = Lines(turn)
         self.front.people.append(self)
         self.open(self.three()[0])
 
@@ -411,7 +426,7 @@ class FrontLines(Fights):
         if eid not in self.boxes:
             return
         (number, _), times = self.boxes.pop(eid), 1
-        prize = event(number)["rewardID"]
+        prize, receipt = event(number)["rewardID"], None
         if event(number).get("eventType") == BOSS:
             kind = self.chosen.pop(eid, FREE)
             for item, price in (prizes(number)[kind].get("cost") or {}).items():
@@ -422,9 +437,13 @@ class FrontLines(Fights):
             self.session.rewards.tell()
             prize = prizes(number)[kind]["rewardID"]
             times = self.session.rewards.multiplied(eid, prizes(number)[kind])
+            if names := RECEIPTS.get(self.area["destId"]):
+                receipt = names[kind != FREE]
         self.show()
         self.session.set_props(eid, {"Status_state": strikes.OPENED})
         self.session.rewards.give(*[prize] * times)
+        if receipt and times:
+            self.session.handbook.receive(receipt)  # one chest, even with the reward multiplier
         self.session.later(5.0, self.session.step, functools.partial(self.gone, eid, self.session.space_id))
 
     def forget(self, eid):
@@ -469,6 +488,11 @@ class FrontLines(Fights):
     def look(self):
         row = event(self.number) if self.number else {}
         self.see(row.get("position"), row.get("tipsRange", 0.0) + AWAY)
+
+
+# TargetListenData 120097 and 30731 use the older names for the two kinds of boss chest.
+RECEIPTS = {1002: ("Destination_flash_no_cost", "shandian_key"),
+            1003: ("Destination2_flash_no_cost", "Destination2_shandian_key")}
 
 
 def prizes(number):

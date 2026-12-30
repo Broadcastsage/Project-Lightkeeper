@@ -24,6 +24,7 @@ import time
 import anomaly
 import archive
 import artifacts
+import blessing
 import bulwark
 import combat
 import emanare
@@ -492,7 +493,9 @@ class Rewards:
                     picks = [self.add_record(WEAPON, weapon, gear or 1, entry("ItemData", item).get("perk")) for _ in range(number)]
                     shown[RECORDS[WEAPON][3]] += filter(None, picks)
                 elif bag == STONE:
-                    shown[BAG_OTHER][item] += len([*filter(None, [self.add_record(bag, item, gear) for _ in range(number)])])
+                    added = sum(bool(self.add_record(bag, item, gear)) for _ in range(number))
+                    shown[BAG_OTHER][item] += added
+                    blessing.count(session, "ReceiveItem", added, itemType=entry("ItemData", item).get("itemType"))
                 elif bag in RECORDS:
                     shown[RECORDS[bag][3]] += filter(None, [self.add_record(bag, item, gear) for _ in range(number)])
                 elif cls == TEAM_XP:
@@ -511,7 +514,9 @@ class Rewards:
                     session.bounties.learn(number)
                     shown[BAG_OTHER][item] += number
                 elif cls == reputation.CLASS:
-                    shown[BAG_OTHER][item] += session.reputation.learn(item, number)
+                    earned = session.reputation.learn(item, number)
+                    shown[BAG_OTHER][item] += earned
+                    session.season.events.happened("ReceiveItem", {"itemType": entry("ItemData", item).get("itemType")}, earned)
                 elif cls == DUEL_XP:
                     session.duels.learn(number)
                     shown[BAG_OTHER][item] += number
@@ -568,6 +573,8 @@ class Rewards:
                 return False
             self.counts(kind)[str(control)] = [times, today()]
             self.session.set_attr(self.session.avatar_id, ["Reward_" + kind, control], times)
+            if kind == "lifeCounts":
+                self.session.season.events.happened("LimitRewardCount", {})
         return True
 
     def place(self, item, since):

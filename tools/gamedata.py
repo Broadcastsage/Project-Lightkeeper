@@ -36,6 +36,7 @@ TABLES = {  # what the emulator has them for
                'ArtifactAttrLaunchData WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData',
     'guild treasure': 'GuildTreasurePointData',
     'event targets': 'EventActivityData GameEventTargetData GameEventTargetStageData',
+    'hero blessing': 'HeroBlessingRewardData HeroBlessingTaskData',
     'weekly gift': 'ShopProductData',
     'mentor': 'MentorTargetData',
     'quests': 'TaskData TaskPassData TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData CommunicationData DialogData TrainingLevelData TrainingRewardData',

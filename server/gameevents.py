@@ -8,13 +8,24 @@ import rewards
 
 PROGRESS, RAPID, STAGES = 26122400002, 12243602, 31401601
 COUNTERS = {"GamePlaySucceed": {"gamePlayId", "gamePlayType", "gamePlayGroup", "gamePlayDifficulty"},
-            "ReceiveReward": {"rewardNo"}}
+            "ReceiveReward": {"rewardNo", "source"}, "FishFishingFinish": set(), "ReceiveItem": {"itemType"}}
+GROWTH = {"ScoreRoleNum": {"score"}, "UnlockSpecialRoleNum": {"specialNum"},
+          "SkillLevelRoleNum": {"skillLevel"}, "UnlockPassiveSkill2RoleNum": {"skillLevel"},
+          "EquipCondArtifactRoleNum": {"equipLv", "needModuleNum"}}
 FIELDS = {PROGRESS: "GameEvent_eventTemplateProgress", RAPID: "GameEvent_templateTargetData", STAGES: "GameEvent_eventTemplateStageTarget"}
 
 
 @functools.lru_cache(None)
+def controls(rewardNo=None, source=None):
+    """Distinct lifetime reward controls for one chest or all chests of the requested source."""
+    names = [rewardNo] if rewardNo else [key for key, details in combat.table("RewardDetail").items()
+                                        if any(isinstance(row, dict) and row.get("source") == source for row in details.values())]
+    return {str(limit[0]) for name in names if (limit := rewards.limit(name)) and rewards.COUNTS.get(limit[2]) == "lifeCounts"}
+
+
+@functools.lru_cache(None)
 def targets(event):
-    """Simple thresholds and one count per matching win or reward on the three known templates."""
+    """The thresholds, saved records and counters supported on the three known templates."""
     found = {}
     for key, row in combat.table("GameEventTargetData").items():
         if row.get("eventID") != event or row.get("targetType") != 1 or row.get("refreshType") not in (0, 1):
@@ -24,7 +35,20 @@ def targets(event):
         if want.get("judgeType") != ">=" or want.get("isSub"):
             continue
         if kind in COUNTERS:
-            if want.get("handleType") != "addOne" or not condition or not condition.keys() <= COUNTERS[kind]:
+            if want.get("handleType") not in ("addOne", "addVar") or not (condition or {}).keys() <= COUNTERS[kind]:
+                continue
+            if want.get("handleType") == "addVar" and kind == "ReceiveReward" and "source" not in (condition or {}):
+                continue
+            if not condition and kind != "FishFishingFinish":
+                continue
+        elif kind in GROWTH:
+            if want.get("handleType") != "maxCover" or row["refreshType"] or (condition or {}).keys() != GROWTH[kind]:
+                continue
+        elif kind == "PrestigeLevelChange" and want.get("handleType") == "cover":
+            if not condition or condition.keys() != {"destId"} or row["refreshType"]:
+                continue
+        elif kind == "LimitRewardCount" and want.get("handleType") == "maxCover":
+            if not condition or row["refreshType"] or condition.keys() not in ({"rewardNo"}, {"source"}) or not controls(**condition):
                 continue
         elif condition or kind not in ("LoginPassDay", "TeamLevelChange"):
             continue
@@ -53,24 +77,31 @@ class Targets:
             return self.session.conditions.unlocked(row["openCond"]) and time.time() >= moment(row["startTime"])
         return event == STAGES
 
-    def happened(self, kind, facts):
+    def happened(self, kind, facts, number=1):
         """Only count open, unfinished targets. Each target keeps one period and its count."""
         from season import fits
-        if kind not in COUNTERS or not self.session.avatar.get("season", {}).get("notified"):
+        if not self.session.avatar.get("season", {}).get("notified"):
+            return
+        if kind in ("PrestigeLevelChange", "LimitRewardCount"):
+            return self.update()
+        if kind not in COUNTERS or number <= 0:
             return
         changed = False
         for event, data in self.current().items():
             for target, count in data["listenTargets"].items():
                 row, want, _ = targets(event)[target]
-                if want["listenEvent"] == kind and fits(facts, want["condition"]):
+                if want["listenEvent"] == kind and fits(facts, want.get("condition") or {}):
                     period = rewards.today() if row["refreshType"] else -1
-                    self.session.avatar.setdefault("eventCounts", {})[str(target)] = [period, count + 1]
+                    value = count + (number if want["handleType"] == "addVar" else 1)
+                    self.session.avatar.setdefault("eventCounts", {})[str(target)] = [period, min(want["targetValue"], value)]
                     changed = True
         if changed:
             self.update()
             gate.DB.save()
 
-    def current(self):
+    def current(self, record=False):
+        from handbook import COUNTED
+        peaks = {}
         avatar = self.session.avatar
         level = avatar.get("teamLevel", 1)
         claims = avatar.get("eventClaims", {})
@@ -92,7 +123,19 @@ class Targets:
                         continue
                 value = level if want["listenEvent"] == "TeamLevelChange" else 1
                 period = day if row["refreshType"] else -1
-                if want["listenEvent"] in COUNTERS:
+                if want["listenEvent"] == "PrestigeLevelChange":
+                    value = self.session.reputation.level(want["condition"]["destId"])
+                elif want["listenEvent"] == "LimitRewardCount":
+                    counts = avatar.get("rewardCounts", {}).get("lifeCounts", {})
+                    value = sum(counts.get(key, (0,))[0] for key in controls(**want["condition"]))
+                elif want["listenEvent"] in GROWTH:
+                    best = avatar.get("eventPeaks", {}).get(str(target), 0)
+                    value = best
+                    if best < want["targetValue"] and claims.get(str(target)) != period:
+                        count = COUNTED[want["listenEvent"]](self.session, want["condition"])
+                        if count > best:
+                            value = peaks[str(target)] = min(count, want["targetValue"])
+                elif want["listenEvent"] in COUNTERS:
                     saved, count = avatar.get("eventCounts", {}).get(str(target), (None, 0))
                     value = count if saved == period else 0
                 if claims.get(str(target)) == period:
@@ -103,15 +146,18 @@ class Targets:
                     listen[target] = value
             if listen or ready:
                 result[event] = {"listenTargets": listen, "targetRewards": ready}
+        if record and peaks:
+            avatar.setdefault("eventPeaks", {}).update(peaks)
+            gate.DB.save()
         return result
 
     def props(self):
-        self.sent = self.current()
+        self.sent = self.current(record=True)
         return {FIELDS[event]: {event: data} for event, data in self.sent.items()}
 
     def update(self):
         """At the threshold the client sees the final value, removal, then the claim flag."""
-        current, s = self.current(), self.session
+        current, s = self.current(record=True), self.session
         for event in self.sent.keys() - current.keys():
             s.set_attr(s.avatar_id, [FIELDS[event], event], None)
         for event, data in current.items():

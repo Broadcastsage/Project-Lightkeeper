@@ -14,6 +14,8 @@ import activities
 import matches
 import missions
 import nine
+import publicevents
+import frontlines
 import strikes
 
 
@@ -51,10 +53,14 @@ class Routes(unittest.TestCase):
         for number, name, place in entries:
             with self.subTest(number=number, name=name, place=place):
                 rule = strikes.rules(number)
-                if rule.get("gameplayType") == strikes.cordon.TYPE:
+                if name == "Front Lines":
+                    self.front(number)
+                elif rule.get("gameplayType") == strikes.cordon.TYPE:
                     for level in strikes.cordon.stages(number):
                         with self.subTest(level=level):
                             self.cordon(number, level)
+                elif rule.get("gameplayType") == publicevents.TYPE:
+                    self.flag(number)
                 elif rule.get("gameplayType") == 22:
                     for track in player().race.tracks(number):
                         with self.subTest(track=track):
@@ -67,6 +73,49 @@ class Routes(unittest.TestCase):
                     self.playlist(number)
                 else:
                     self.run_activity(number)
+
+    def front(self, number):
+        with patch.dict(os.environ, {"DRGATE_ACTIVITY": str(number)}):
+            session = player()
+        session.enter_space, session.set_props = Mock(), Mock()
+        session.conditions.waiting = {frontlines.UNLOCKED: {}}
+        session.strikes.tick(0)
+        session.enter_space.assert_not_called()
+        self.assertIsNone(session.frontlines.opening)
+        session.conditions.waiting.clear()
+        session.strikes.requested = number
+        session.strikes.tick(1)
+        session.spaceno, session.position, _ = session.enter_space.call_args.args
+        session.filled = session.space_id
+        session.frontlines.arrive()
+        self.assertIsNone(session.frontlines.opening)
+        self.assertEqual(session.frontlines.number, number)
+        self.assertEqual(session.frontlines.progress, 0)
+        self.assertFalse(session.frontlines.boss)
+        session.frontlines.tick(1)
+        self.assertTrue(session.frontlines.joined)
+
+    def flag(self, number):
+        with patch.dict(os.environ, {"DRGATE_ACTIVITY": str(number)}):
+            session = player()
+        row = publicevents.destination(number)
+        session.enter_space = Mock()
+        session.conditions.waiting = {publicevents.UNLOCKED: {}}
+        session.strikes.tick(0)
+        session.enter_space.assert_not_called()
+        self.assertIsNone(session.strikes.requested)
+        session.conditions.waiting.clear()
+        session.strikes.requested = number
+        session.strikes.tick(1)
+        session.strikes.tick(2)
+        session.enter_space.assert_called_once_with(row["bubbleID"], row["pos"], 0.0)
+        session.spaceno, session.position, _ = session.enter_space.call_args.args
+        session.set_props = Mock()
+        session.publicevents.arrive()
+        self.assertEqual(session.publicevents.row["gameplayID"], number)
+        self.assertIn(session.publicevents.eid, session.in_space)
+        self.assertEqual(session.publicevents.state, publicevents.NOT_ACTIVE)
+        session.publicevents.leave()
 
     def cordon(self, number, level):
         with patch.dict(os.environ, {"DRGATE_ACTIVITY": f"{number}/{level}"}):

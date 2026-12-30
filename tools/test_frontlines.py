@@ -219,6 +219,22 @@ class Round(unittest.TestCase):
         self.mine.use(eid)  # it is empty
         return self.given, self.session.avatar["items"].get(str(KEY), 0)
 
+    def test_chest_receipts(self):
+        for area, keys, choice, receipt in (
+                (100202, 1, "aoe", "shandian_key"),
+                (100202, 1, None, "Destination_flash_no_cost"),
+                (100301, 1, "aoe", "Destination2_shandian_key"),
+                (100301, 0, "aoe", "Destination2_flash_no_cost")):
+            with self.subTest(area=area, keys=keys, choice=choice):
+                self.mine.leave()
+                self.session.spaceno = area
+                self.session.conditions.unlocked = lambda number: True
+                self.mine.arrive()
+                self.session.avatar["received"] = {}
+                self.boss_chest(keys, choice)
+                self.assertEqual(self.session.avatar["received"], {receipt: 1})
+                self.assertEqual(self.session.handbook.count(120097), 1)
+
     def test_a_chest_with_a_key(self):
         self.assertEqual(self.boss_chest(2, "aoe"), (["shandian_JS_key_baozha"], 1))
 
@@ -238,6 +254,7 @@ class Round(unittest.TestCase):
                     self.multiple = number, item, owned
                     self.assertEqual(self.boss_chest(1, None), (["shandian_JS_normal"] * (number if owned else 1), 1))
                     self.assertFalse(self.session.avatar["items"].get(str(item)))
+                    self.assertEqual(self.session.avatar["received"], {"Destination_flash_no_cost": 1})
         self.setUp()
         self.multiple = 2, rewards.TIMES[2][1], 1
         self.assertEqual(self.boss_chest(1, "rof")[0], ["shandian_JS_key_gaosu"])  # only the basic one
@@ -346,7 +363,7 @@ class Players(unittest.TestCase):
         patch.object(enemies, "level_groups", lambda spaceno: []).start()
         patch.object(asyncio, "get_running_loop", lambda: types.SimpleNamespace(call_later=lambda *args: None)).start()
 
-    def player(self, aid, offline=False, copy=1):
+    def player(self, aid, offline=False, copy=1, opening=None):
         one = simfight.session()
         for name in ("entity_call", "set_props", "set_attr"):  # the real ones
             delattr(one, name)
@@ -375,6 +392,7 @@ class Players(unittest.TestCase):
         one.combat.wound = lambda *args, **more: None
         self.proto.sessions[aid] = one
         one.enemies.arrive()
+        one.frontlines.opening = opening
         getattr(one, self.FIELD).arrive()
         return one
 
@@ -447,6 +465,15 @@ class Together(Players):
             self.tick(frontlines.PAUSE + 1)
         self.assertEqual((a.frontlines.turn, b.frontlines.turn), ({STATION: 1}, {STATION: 1}))
         self.assertEqual(a.told[("stage",)], b.told[("stage",)])
+
+    def test_local_shortcut_keeps_shared_route(self):
+        a = self.player("1", opening=(self.PLACE, 1))
+        expected = frontlines.bubbles()[self.PLACE]["normalEventGroups"][1][0]
+        self.assertEqual(a.frontlines.number, expected)
+        b = self.player("2", opening=(self.PLACE, 0))
+        self.assertIs(b.frontlines.front, a.frontlines.front)
+        self.assertEqual(b.frontlines.number, expected)
+        self.assertIsNone(b.frontlines.opening)
 
     def test_who_comes_during_the_fight(self):
         a = self.player("1")
