@@ -83,9 +83,8 @@ class Code:
             if self.halves:
                 session.entity_call("ShowTipsByMessageID", MISMATCH, eid=session.avatar_id)
             session.later(AGAIN, session.step, lambda: self.clear(eid, screen))
-            if self.lethal and session.back:
-                for player in session.crew.standing():
-                    player.combat.fall(*session.back)
+            if self.lethal:
+                session.crew.wipe()
         return self.done
 
     def clear(self, eid, screen):
