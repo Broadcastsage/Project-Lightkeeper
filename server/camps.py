@@ -133,16 +133,16 @@ class Camps:
         self.session.enemies.report()
 
     # ---- the enemies of a fight that several players have together (frontlines.py) ----
-    def share(self, group):
-        """A group that has just come (enemies.come) can be there for others, too. Who has it is decided by follow."""
-        group.key, group.owner = f"fight{next(FIGHTS)}", self.session
+    def share(self, group, kind):
+        """A group that has just come (enemies.come) can be there for others, too. Who has it is decided by follow. kind: what it belongs to."""
+        group.key, group.owner = f"{kind} {next(FIGHTS)}", self.session
         for enemy in group.members:
             for one in (enemy, *enemy.parts):
                 one.group = group
 
-    def follow(self, groups):
-        """The player has these groups, and no others that belong to a fight."""
-        for key in [key for key, group in self.visits.items() if isinstance(key, str) and group not in groups]:
+    def follow(self, groups, kind):
+        """The player has these groups, and no others of this kind. The other kinds, which can be in the same area, look after their own."""
+        for key in [key for key, group in self.visits.items() if isinstance(key, str) and key.startswith(f"{kind} ") and group not in groups]:
             self.quit(key)
         for group in groups:
             if group.owner is not self.session and group.key not in self.visits and any(group.owner.monsters.get(e.eid, 0) > 0 for e in group.members):

@@ -146,7 +146,7 @@ class Fights:
 
     def see(self, place, far):
         """He sees the enemies if he is near, whether he takes part or not."""
-        self.session.camps.follow(self.crowds if place and math.dist(self.session.position, place) <= far else [])
+        self.session.camps.follow(self.crowds if place and math.dist(self.session.position, place) <= far else [], self.field)
 
     def leave(self):
         """He goes to another place, or out of the game. To be called before his enemies are thrown away. The others go on."""
@@ -183,7 +183,7 @@ class Fights:
         while wave and (not alive or len(alive) + len(wave[0][0]) <= MOST):
             prefabs, place = wave.pop(0)
             group = self.session.enemies.come(None, prefabs, place, random.uniform(-math.pi, math.pi), None, {})
-            self.session.camps.share(group)
+            self.session.camps.share(group, self.field)
             self.crowds.append(group)
             alive += group.members
         self.coming = bool(wave)  # the rest of a wave follows as soon as there is room

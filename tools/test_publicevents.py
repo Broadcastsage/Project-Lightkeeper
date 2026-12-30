@@ -7,6 +7,7 @@ from unittest.mock import patch
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import combat  # noqa: E402
+import frontlines  # noqa: E402
 import publicevents  # noqa: E402
 import test_frontlines  # noqa: E402
 import steps  # noqa: E402
@@ -274,6 +275,22 @@ class Together(test_frontlines.Players):
         self.go_away(a)
         self.tick()
         self.assertEqual((b.publicevents.state, self.foes(b), self.prizes(b)), (publicevents.NOT_ACTIVE, [], 0))
+
+    def test_beside_a_front_line(self):
+        """Both are in the same area, and each leaves the enemies of the other alone."""
+        a, b = self.player("1"), self.player("2")
+        for one in (a, b):
+            one.frontlines.arrive()
+            one.position = tuple(frontlines.event(one.frontlines.number)["position"])
+        joined, join = [], b.camps.join
+        b.camps.join = lambda group: (joined.append(group.key), join(group))
+        for _ in range(5):
+            for one in (a, b):
+                one.frontlines.tick(simfight.clock[0])
+            self.tick()
+        self.assertTrue(self.foes(a))
+        self.assertEqual(self.foes(a), self.foes(b))
+        self.assertEqual(len(joined), len(set(joined)))  # each group comes once and stays
 
     def test_not_with_everybody(self):
         a, b, c = self.player("1"), self.player("2", offline=True), self.player("3", copy=2)
