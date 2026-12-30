@@ -40,7 +40,8 @@ One player is the **host**: the mission runs in his session, as it does for a si
   killed the enemy, each carries his own, and each goes through the portal for himself (ours; how much is needed is as for one).
 - **Operation Cordon** (`cordon.py`, up to three): only those meet who look for the same tower and stage. They vote for the modifiers, and the most votes count (if it is
   even, the first one's: ours). The kills of all make the score, and each gets his own progress, stars and rewards. Who launches with modifiers of his own does not
-  look for others: that they are his is on the button, that nobody can join is ours.
+  look for others: that they are his is on the button, that nobody can join is ours. In the window with READY each is the leader (`is_leader`): with False the client
+  asks `TeamComponent.GetTeamMemberName` for the leader's name, which fails without a fireteam, and the window stays open through the whole mission.
 - **New enemies** choose among all players who are about as near (`Enemies.choose`). Before, almost all went for the host: in a run of the hardest Prey with two games
   9, 2, 0, 0 and 0 of about 20 went for the guest. How the live game shares them out is not known.
 - **Moving platforms** go when anybody stands on them.

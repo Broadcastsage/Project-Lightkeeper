@@ -97,6 +97,7 @@ class Matches(unittest.TestCase):
                     self.look(self.b, CORDON)
                     self.run_for(1)
                     self.assertEqual(self.a.strikes.party is self.b.strikes.party, together)
+                    self.assertTrue(all(one.cordon.wishes()["is_leader"] for one in (self.a, self.b)))  # strangers have no fireteam
 
     def test_another_strike(self):
         self.look(self.a, PIT)

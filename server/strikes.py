@@ -688,7 +688,7 @@ class Strikes:
         avatar = self.session.avatar
         return {"uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "teamLevel": avatar.get("teamLevel", 1), "camp": 2, "confirmState": 0,
                 "chapterLevel": 1, "season_level": 1, "plaqueID": 0, "curTitle": 0, "curRankTitle": {}, "guildBrief": "", "psRank": 0, "troveRank": 0,
-                **(self.session.cordon.wishes(not self.party or self.party.members[0] is self) if rules(strike).get("gameplayType") == cordon.TYPE else {})}
+                **(self.session.cordon.wishes() if rules(strike).get("gameplayType") == cordon.TYPE else {})}
 
     def stop_looking(self):
         if party := self.party:
