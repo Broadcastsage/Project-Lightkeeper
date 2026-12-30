@@ -125,10 +125,29 @@ def arrived(session, eid):
         show_chest(session, chases()[number][0])
 
 
+@functools.lru_cache(None)
+def mists():
+    """Shoot the vision device to reveal the real targets, ignoring decoys."""
+    import missions
+    found = {}
+    for box, things, control, _ in puzzles((20,)):
+        if control["Type"] != "DestinationUniversalGameplay":
+            continue
+        devices, targets = [], []
+        for key, thing in things.items():
+            if thing["Type"] == "GiveBuffDestructible":
+                devices.append((key, missions.place(thing)))
+            elif thing["Type"] == "Destructible" and "real" in thing["Edit"].get("editName", "").lower():
+                targets.append((key, missions.place(thing)))
+        if len(devices) == 1 and len(targets) == 4 and all(pos for _, pos in devices + targets):
+            found[box["treasureID"]] = box, devices[0], targets
+    return found
+
+
 def treasure(number):
     if number in chests():
         return chests()[number]
-    puzzle = ranges().get(number) or chases().get(number)
+    puzzle = ranges().get(number) or chases().get(number) or mists().get(number)
     return puzzle and puzzle[0]
 
 
@@ -143,20 +162,23 @@ def show_chest(session, row):
 
 def target(session, number, index):
     """One visible target at a time. Use the stationary model from the Training Ground."""
-    import missions
-    import steps
-    import training
     box, balls = ranges()[number]
     if index == len(balls):
         show_chest(session, box)
         return
-    key, pos = balls[index]
+    session.area_targets[ball(session, box, balls[index])] = number, index
+
+
+def ball(session, box, marker):
+    import missions
+    import steps
+    import training
+    key, pos = marker
     script = box["etsName"]
     things = steps.level(script)
     ids = missions.ids({**things, key: {**things[key], "script": script}}, key)
-    eid = session.create_in_space("TrackBall", {**training.TARGET, **ids, "createTime": time.time(),
-                                               "MovingEnt_curRot": ids["rotation"]}, pos)
-    session.area_targets[eid] = number, index
+    return session.create_in_space("TrackBall", {**training.TARGET, **ids, "createTime": time.time(),
+                                                 "MovingEnt_curRot": ids["rotation"]}, pos)
 
 
 def hit(session, eid):
@@ -165,7 +187,15 @@ def hit(session, eid):
         return False
     number, index = found
     session.remove_entity(eid)
-    target(session, number, index + 1)
+    if number in mists():
+        box, _, targets = mists()[number]
+        if index is None:
+            for i, marker in enumerate(targets):
+                session.area_targets[ball(session, box, marker)] = number, i
+        elif not any(n == number for n, _ in session.area_targets.values()):
+            show_chest(session, box)
+    else:
+        target(session, number, index + 1)
     return True
 
 
@@ -262,6 +292,9 @@ def arrive(session):
     for number, (row, _) in ranges().items():
         if available(row):
             target(session, number, 0)
+    for number, (row, device, _) in mists().items():
+        if available(row):
+            session.area_targets[ball(session, row, device)] = number, None
     for number, (row, model, path) in chases().items():
         if available(row):
             pursue(session, number, model, path)

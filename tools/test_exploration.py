@@ -260,4 +260,37 @@ for area, count in ((100301, 7), (100302, 7), (100303, 4)):
     exploration.arrive(session)
     check("no finished chases on return", session.area_guides, {})
     check("chase progress survives reload", exploration.records(session.avatar)[area]["value"], before)
+# The vision device reveals the real targets together. A different order or a stale shot cannot skip one.
+mists = exploration.mists()
+check("twelve mist puzzles", len(mists), 12)
+for area in (100301, 100302, 100303):
+    session.spaceno = area
+    session.scripts = combat.table("SpaceData")[str(area)]["serverSpaceTaskOppositePhaseEvents"]
+    exploration.arrive(session)
+    check("four devices", len(session.area_targets), 4)
+    before = exploration.records(session.avatar)[area]["value"]
+    for device, (number, index) in list(session.area_targets.items()):
+        check("vision device", index, None)
+        check("device hit", exploration.hit(session, device), True)
+        check("device cannot reveal twice", exploration.hit(session, device), False)
+        markers = [eid for eid, (n, _) in session.area_targets.items() if n == number]
+        check("four real targets", len(markers), 4)
+        for eid in reversed(markers):
+            check("no early reveal", session.area_chests, {})
+            check("one hit", exploration.hit(session, eid), True)
+            check("no repeat", exploration.hit(session, eid), False)
+        chest, = session.area_chests
+        check("matching chest", session.area_chests[chest], number)
+        session.cs_Interact__OnInteractEnd(chest, exploration.OPEN)
+    session.avatar = json.loads(json.dumps(session.avatar))
+    exploration.arrive(session)
+    check("no repeat devices", session.area_targets, {})
+    check("mist points after reload", exploration.records(session.avatar)[area]["value"], before + 40)
+session.rewards.give.reset_mock()
+for area in combined:
+    exploration.claim(session, area, 300)
+    exploration.claim(session, area, 300)
+    expected = [180] if area == 100303 else [180, 300]
+    check("final threshold where reachable", exploration.records(session.avatar)[area]["rewardRecord"], expected)
+check("one payout per eligible area", session.rewards.give.call_count, 5)
 simfight.done()

@@ -1,6 +1,6 @@
 # The exploration of the destinations
 
-The map shows how much of an area has been explored, with a reward at 80, 180 and 300 points. The emulator counts area quests, photographed sights and standalone exploration chests. The client methods in `DestinationComponent` and `ExplorationModel` describe the display and claims.
+The map shows how much of an area has been explored, with a reward at 80, 180 and 300 points. The emulator counts area quests, photographed sights and opened chests, including those revealed by supported puzzles. The client methods in `DestinationComponent` and `ExplorationModel` describe the display and claims.
 The counts below come from the local tables used for testing.
 
 ## The points
@@ -65,7 +65,7 @@ interaction, picture callbacks, progress and reward claims. Marker appearance, c
 ## What is missing
 
 The other puzzle types and their reward chests still need their own credit. The separate offline chests in `OfflineTreasureBoxData`
-do not count. The 300-point threshold still needs more sources. Missing level scripts omit their markers.
+do not count. With the quests marked complete and all sights photographed, the simulated finds reach 300 points in the three Jiangshi areas and the first two Red Sea areas. Missing level scripts omit their markers.
 
 ## Separating treasure boxes from puzzle rewards
 
@@ -103,6 +103,14 @@ MonsterAIPath. Approach the fish and follow it to the end. The server uses the q
 for both types with an eight metre activation distance and speed of five metres per second, both guesses.
 The client's `FinishCurveMotionPath` reveals that route's chest. Open it to record ten points. Leaving
 before opening resets the chase. The puzzle determines the area for credit where the box says otherwise.
+
+## Dispel Mist
+
+The twelve Red Sea Rift levels of type 20 each have one vision device and four genuine targets,
+labelled either `1-real` and so on or `Real1` and so on. Shoot the device to reveal those four.
+Shoot all four in any order for the chest. Opening it records ten points. The device and targets
+use stationary Training Ground models. This version omits the decoys and keeps the targets visible
+until hit or departure. The original vision buff and its timing remain unverified.
 
 ## New Region Unlocked
 
