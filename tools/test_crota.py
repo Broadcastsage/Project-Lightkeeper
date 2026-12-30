@@ -140,6 +140,13 @@ for _ in range(crota.FULL):
 check("full: he is Enlightened, and it is back", lit[-1] == (me, crota.LIGHT, 1) and cup.light == 0 and (me, crota.ENGULFED, 1) in lit, True)
 check("that takes a while", crota.FULL * crota.BEAT, 15.0)
 check("he has the light", cup.lit, True)
+other = crota.Chalice(session, cup.key)
+other.lit = True
+other.leave()
+check("who leaves without having used the light loses it", not other.lit and lit[-1] == (me, crota.LIGHT, 0), True)
+told = len(lit)
+other.leave()
+check("that is said once", len(lit), told)
 
 
 def look():

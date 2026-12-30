@@ -288,6 +288,8 @@ class Chalice:
 
     def leave(self):
         self.back()
+        if self.lit:  # he has the light, and never took a sword with it
+            self.dim()
         if self.eid in self.session.guids:
             self.session.remove_entity(self.eid)
         self.eid = None
