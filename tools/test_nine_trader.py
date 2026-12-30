@@ -151,7 +151,7 @@ class Trader(unittest.TestCase):
                 run["traded"] = 3
         with patch.object(nine, "draw", Mock(return_value=[])), patch.object(self.game, "today", Mock(return_value=[])):
             self.game.begin(1, True)
-        self.assertEqual((self.game.level, self.game.free(nine.TRADER), self.game.free(nine.UPGRADE)), (3, False, True))
+        self.assertEqual((self.game.level, self.game.free(nine.TRADER), self.game.free(str(nine.UPGRADE))), (3, False, True))
         self.game.level = 6
         self.assertTrue(self.game.free(nine.TRADER))
 
