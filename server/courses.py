@@ -301,8 +301,12 @@ class Acts:
         if self.open and session.fight:
             boss = session.fight[0]
             self.bears = combat.weak_spots(session.enemies.find(boss).prefab_id)[self.open]["healthRate"] * session.full[boss]
-            session.later(2.0, session.step, lambda: boss in session.guids and session.set_attr(
-                boss, ["WeakSpot_weakSpotData", self.open, "state"], walker.OPEN))
+
+            def reveal():
+                if boss in session.guids and self.step is step and ("core" in step or self.bears > 0):
+                    session.set_attr(boss, ["WeakSpot_weakSpotData", self.open, "state"], walker.OPEN)
+
+            session.later(2.0, session.step, reveal)
 
     def bar(self, boss):
         """His health is at the top of the screen. The client must know him first."""
