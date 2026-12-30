@@ -2,7 +2,8 @@
 
 Mu Ying (Jiangshi) and Shira (Red Sea Rift) > Your Reputation. `server/reputation.py`, tested by `tools/test_reputation.py`. Read from the scripts of the
 client (`PrestigeComponent`, `RenownTools`, `RenownManager`) and its tables. The game calls it reputation, its scripts prestige or renown.
-**Not tried in the game yet.**
+**In the game** (29 December 2026): "Your Reputation" at Mu Ying, the reward of rank 2 claimed with a real press, rank 20, "Honor Chest acquired. Claim it
+from Mu Ying", and the Triumph for rank 10. A script gave the points and opened the panel.
 
 ## Where it comes from
 
@@ -28,14 +29,22 @@ and 35 for a Front Line, which is none of these; it may have been changed since:
 | `destId`, `level`, `value` | the destination, the level (from 1) and all the points |
 | `levelRewardData` | {"1002_3": 0 the reward waits, 1 claimed}, only for the levels that he has reached |
 | `honorBoxSchedule` | the points after the last level; there is a box for every 500 |
-| `unlockTime` | since when, for limits of the level by day (`PrestigeDayLimitData`), which our version does not have |
+| `unlockTime` | since when the destination is open for him |
 
 Calls: `Prestige.ReceiveLevelReward(destination, level)`, `Prestige.ReceiveHonorBoxReward(destination)`.
 
 Quests, goals of the Handbook and Triumphs wait for a level (`PrestigeLevelChange`), and so do some things that open (`prestigeInfo` in
 `UnlockConditionData`).
 
+In the first days after `unlockTime` there is a highest level for each day (`PrestigeDayLimitData`, `RenownTools.GetPrestigeLvlDayLimit`): at that level
+the panel says "Daily Rank Cap Reached". The client only loads the table with the panel, so we do not have it, and which levels those are is not
+known. Without a cap there must be no such message, so everybody gets the day when the game came out.
+
+The level has to come before the points: with the points the client draws an open panel again.
+
 ## What is ours
+
+- No highest level for the first days (above).
 
 - Points count from now on. What somebody has done before is not made up for: the server did not write down which rewards had some.
 - The 800 points a day are a limit only with `DRGATE_LIMITS=1`, like the others (docs/strikes.md). Whether they are counted for each destination or

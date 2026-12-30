@@ -3,7 +3,6 @@ of commissions, events, chests and enemies there. Each level has its reward, and
 
 Tables of the client: PrestigeData (the items, the points a day, the box) and PrestigeLevelData (the points for each level, and its reward).
 Saved in avatar["reputation"]: {destination: {points, paid: the levels whose reward he has got, over: points towards boxes, day, today}}."""
-import time
 
 import combat
 import gate
@@ -11,6 +10,7 @@ import rewards
 
 CLASS = "prestige"  # of the items (ItemClassData)
 DATA = "Prestige_prestigeData"
+OPENED = 1756339200  # 28 August 2025. In the first days after a destination opens the client has a highest level for each day (PrestigeDayLimitData)
 READY, CLAIMED = 0, 1  # the client's levelRewardData; a level that he does not have is not in there
 
 
@@ -35,7 +35,7 @@ class Reputation:
 
     def state(self, place):
         return self.session.avatar.setdefault("reputation", {}).setdefault(
-            str(place), {"points": 0, "paid": [], "over": 0, "day": 0, "today": 0, "since": int(time.time())})
+            str(place), {"points": 0, "paid": [], "over": 0, "day": 0, "today": 0})
 
     def level(self, place):
         """1 is where one begins."""
@@ -45,7 +45,7 @@ class Reputation:
     def record(self, place):
         """As the client has it."""
         state, level = self.state(place), self.level(place)
-        return {"destId": int(place), "level": level, "value": state["points"], "honorBoxSchedule": state["over"], "unlockTime": state["since"],
+        return {"destId": int(place), "level": level, "value": state["points"], "honorBoxSchedule": state["over"], "unlockTime": OPENED,
                 "levelRewardData": {self.key(place, one): CLAIMED if one in state["paid"] else READY
                                     for one, (_, reward) in sorted(levels(place).items()) if reward and one <= level}}
 
