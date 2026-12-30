@@ -279,10 +279,16 @@ def records(avatar):
     return result
 
 
+def progress(session, area):
+    if record := records(session.avatar).get(area):
+        session.set_attr(session.avatar_id, [RECORD, area], record)
+        if session.handbook.level():
+            session.handbook.check()
+
+
 def finished(session, quest):
-    row = offers().get(quest)
-    if row and (record := records(session.avatar).get(row["bubbleID"])):
-        session.set_attr(session.avatar_id, [RECORD, row["bubbleID"]], record)
+    if row := offers().get(quest):
+        progress(session, row["bubbleID"])
 
 
 def claim(session, area, points):
@@ -422,9 +428,7 @@ def photo(session, number, action):
     session.avatar.setdefault("sights", []).append(number)
     gate.DB.save()
     sync_photo(session, number)
-    area = sights()[number]["bubbleID"]
-    if record := records(session.avatar).get(area):
-        session.set_attr(session.avatar_id, [RECORD, area], record)
+    progress(session, sights()[number]["bubbleID"])
 
 
 def use(session, eid, choice):
@@ -436,9 +440,7 @@ def use(session, eid, choice):
         session.avatar.setdefault("areaChests", []).append(number)
         gate.DB.save()
         session.set_props(eid, {"Status_state": strikes.OPENED, "Interact_enable": 0})
-        area = treasure(number)["bubbleID"]
-        if record := records(session.avatar).get(area):
-            session.set_attr(session.avatar_id, [RECORD, area], record)
+        progress(session, treasure(number)["bubbleID"])
         return
     if choice != INTERACT:
         return

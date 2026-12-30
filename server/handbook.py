@@ -14,6 +14,7 @@ import functools
 
 import bootcamp
 import combat
+import exploration
 import gate
 import relics
 import rewards
@@ -153,7 +154,9 @@ def trained(session, condition):
     return sum(bootcamp.category(row) == "2" for dungeon, row in bootcamp.lessons().items() if dungeon in done)
 
 
-COUNTED = {"CompleteDungeon": lambda session, c: int(c.get("dungeonId") in session.avatar.get("lessons", [])),
+COUNTED = {"ExplorationChanged": lambda s, c: exploration.records(s.avatar).get(c["bubbleID"], {}).get("value", 0),
+           "DailyTaskComplete": lambda s, c: s.avatar.get("commissionTotals", {}).get(str(c["destID"]), 0),
+           "CompleteDungeon": lambda session, c: int(c.get("dungeonId") in session.avatar.get("lessons", [])),
            "FinishTrainingLevel": trained, "CardGamePlayFinished": duels_played,
            "FishFishingFinish": lambda session, c: sum(fish["historyCount"] for fish in session.avatar.get("fishing", {}).get("fish", {}).values()),
            "PublicEventEnd": lambda session, c: int(session.avatar.get("publicEventWon", False)),
