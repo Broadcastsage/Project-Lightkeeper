@@ -9,7 +9,11 @@ TABLES = ("Ets2Data/DestTreasureBoxData", "Ets2Data/DestViewPointData", "Ets2Dat
 PLACES = {1001: "Haven", 1002: "Jiangshi", 1003: "Red Sea Rift", 1004: "Ceres"}
 
 
-MARKERS = {"Ets2Data/DestViewPointData": ("photos", "DestinationViewPoint"),
+PUZZLES = {5: "ShootingAreaEntity", 11: "ShootingAreaEntity", 16: "PuzzleSwitchGroup",
+           **dict.fromkeys((12, 13, 19, 20), "DestinationUniversalGameplay")}
+MARKERS = {"Ets2Data/DestTreasureBoxData": ("chests", "SceneTreasureBox"),
+           "Ets2Data/DestGamePlayData": ("puzzles", None),
+           "Ets2Data/DestViewPointData": ("photos", "DestinationViewPoint"),
            "Ets2Data/DestInteractExplorationData": ("quests", "InteractExplorationEntity")}
 
 
@@ -54,7 +58,10 @@ def report(runtime):
             areas[place].add(name)
             if table in MARKERS:
                 label, kind = MARKERS[table]
-                raw = row.get("onlyKey")
+                if label == "puzzles":
+                    # Unknown types still need a controller with the right key.
+                    kind = PUZZLES.get(row.get("typeID"))
+                raw = row.get("gamePlayKey" if label == "puzzles" else "onlyKey")
                 key = raw.removeprefix(name + "_") if isinstance(raw, str) else None
                 markers[place].append((label, name, key, kind))
 
@@ -69,7 +76,7 @@ def report(runtime):
             total[label] += 1
             entities = levels[name]
             if isinstance(entities, dict):
-                if entities.get(key) == kind:
+                if entities.get(key) and kind in (None, entities[key]):
                     found[label] += 1
                 else:
                     mismatch.add(name)
