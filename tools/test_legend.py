@@ -73,6 +73,30 @@ class Revives(unittest.TestCase):
         session.combat.fall.assert_called_once()
         session.teleport.assert_called_once_with(*spot)
 
+    def falls(self, both):
+        """Three falls in one step, and the revives after each. both: the game's own area for it reports each of them too."""
+        session, found = self.session, []
+        session.back, session.floor, session.step, session.fell = ((1.0, 50.0, 3.0), 0.5), 0.0, -1, -1e9
+        session.mission, session.brought, session.falls, session.stood, session.apart = strikes.course(SURROUNDED), None, 0, [], False
+        session.teleport, session.feel_ground, session.arrived = Mock(), Mock(), True
+        for fall in range(3):
+            session.position = 1.0, -5.0, 3.0
+            session.gets_somewhere()
+            self.assertTrue(session.combat.dead)
+            if both:
+                session.cs_ClientOfflineLogic__OnLeaveVolumeAfterTime(session.avatar_id, "", "")
+            self.assertEqual(session.falls, fall + 1)
+            found.append(self.strikes.revives)
+            session.combat.dead, session.fell = False, -1e9
+        return found
+
+    def test_three_falls(self):
+        """The third one shows that the ground is missing there: then all of them were free."""
+        self.assertEqual(self.falls(both=False), [1, 0, 2])
+
+    def test_one_fall_reported_twice(self):
+        self.assertEqual(self.falls(both=True), [1, 0, 2])
+
 
 class Weeks(unittest.TestCase):
     def test_the_last_ones_seen(self):

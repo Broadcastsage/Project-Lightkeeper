@@ -972,12 +972,15 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         return [x, y, z], yaw
 
     def cs_ClientOfflineLogic__OnLeaveVolumeAfterTime(self, eid, script, key, *rest):
-        """The player has been in deep water, in an abyss or out of bounds for too long: this is a death."""
-        self.combat.fall(*self.way_back(script, key))
+        """The player has been in deep water, in an abyss or out of bounds for too long: this is a death. If the server has seen the same
+        fall already (gets_somewhere) he is dead, and it does not count again (comeback)."""
+        if not self.combat.dead and self.arrived:
+            self.combat.fall(*self.way_back(script, key))
 
     def cs_ClientOfflineLogic__OnLeaveVolumeAfterTimeTeleport(self, eid, script, key, *rest):
         """The same, but an area of this kind only brings the player back."""
-        self.teleport(*self.way_back(script, key))
+        if not self.combat.dead:
+            self.teleport(*self.way_back(script, key))
 
     def cs_AvatarLogin__OnM1VideoEnd(self, eid, *rest):
         """The narrated intro of the first mission is over."""
