@@ -13,6 +13,7 @@ import functools
 import operator
 import time
 
+import afterglow
 import bounties
 import combat
 import gate
@@ -113,6 +114,7 @@ class Season:
     this week (fun), and the rewards for those that he has had."""
     def __init__(self, session):
         self.session, self.since = session, 0.0
+        self.afterglow = afterglow.Afterglow(session)
         self.told = {}  # SeasonS4_questListenTargets, as the client has it
 
     def state(self):
@@ -131,7 +133,7 @@ class Season:
         """For the login."""
         state = self.state()
         casual = {"Season_casualDailyValue": {int(kind): points for kind, points in state["casual"].items()}, "Season_casualValue": state["fun"],
-                  "Season_casualReward": list(state["had"])}
+                  "Season_casualReward": list(state["had"]), **self.afterglow.props()}
         if not quests():
             return casual
         self.told = {quest: self.count(quest) for quest in self.open()}
@@ -292,7 +294,7 @@ class Season:
             self.tell(**{KINDS[row["questTypeID"]] + "Scale": state["points"][kind]})
         if wishes:
             gate.DB.save()
-            self.session.rewards.give(*(quests()[quest]["rewardID"] for quest in wishes))
+            self.session.rewards.give(*(quests()[quest]["rewardID"] for quest in wishes), **self.afterglow.earned(len(wishes)))
         return wishes
 
     def claim_steps(self, *wishes):
@@ -311,6 +313,9 @@ class Season:
 
 class Handlers:
     """The client's calls about the season, for GateSession."""
+    def cs_ItemConsumeRank__ClaimDailyReward(self, eid, *rest):
+        self.season.afterglow.claim()
+
     def cs_Season__GiveAllCasualReward(self, eid, *rest):
         self.season.claim_casual()
 

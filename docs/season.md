@@ -86,6 +86,22 @@ same save, take those counts out too: otherwise he pays and gets nothing.
 Ours are the prices, and that a pass that is bought late also gives the premium rewards of the levels that he had already reached.
 The premium row gives 300 leaves back at level 1.
 
+## Star of Afterglow
+
+`server/afterglow.py`; in the client `ItemConsumeRank`. Who gets points on a day is put into a room of players, and the next day there is a reward for
+the place in it. `ScheduleData` (class `ItemConsumeRank`) says when it is open: December 24, 2026 to January 7, 2027.
+
+| | |
+|---|---|
+| `ItemConsumeRank_icrData` | `currentEpochID` (the day, 1 for the first), `epochScore` (the points of this day), `worldScore` (all), `currentRoomID`, `lastEpochID`, `lastRoomID`, `lastRoomRank`, `lastRewardClaimed` (0 none, 2 claimed), `worldRank`, `worldRankPos`, `worldRankPercent` |
+| `ItemConsumeRank.ClaimDailyReward()` | the answer is `ItemConsumeRank.ClaimDailyRewardResult({success, reason, rank, score, rewardID})`, then `Item.OnReceiveItems` |
+| `ItemRank_Branch_1` to `16` (`RewardDetail`) | the reward for each place in the room. Its points (item 1440101) count for `worldScore`, but not for the day |
+| `ICRScoreReward` | comes together with the reward of a quest of the season: 50 points (1440101) and 50 of what one can spend (2700032) |
+
+From recordings of December 27 and 30, 2026. Ours: nobody else is there, so the player is always first; that every quest of the season is worth
+50 points (two of them were); and 1 in `lastRewardClaimed` for a reward that waits. Not there: the list of the players in the room and in the world, the
+rewards for the place in the world at the end (`S7_ItemRank1_Total_...`), the shop for 2700032, and the ten points for a match of the Iron Championship.
+
 ## What is ours, and not there yet
 
 - What has to happen so many times is counted from the beginning of the season on, for the quests of later phases too.
