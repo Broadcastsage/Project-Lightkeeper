@@ -252,7 +252,7 @@ class Bots:
         me.half_dead(eid, hp)
         if hp <= 0:
             self.session.log(f"bots: {bot.avatar['name']} has killed {enemy.prefab_id}")
-            me.falls(eid, enemy, bot.avatar_id)
+            me.enemy_dies(eid, enemy, bot.avatar_id)
 
     def gather(self):
         """All of them next to the player: at the beginning, and when he has been taken somewhere."""

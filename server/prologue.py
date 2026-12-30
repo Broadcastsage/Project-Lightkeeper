@@ -1630,7 +1630,7 @@ class Prologue:
                 self.drop_ammo(monster, enemy)
             if camps.of(enemy):
                 self.camps.killed(enemy)
-            self.falls(monster, enemy, self.avatar_id)
+            self.enemy_dies(monster, enemy, self.avatar_id)
         if enemy:
             self.nine.gifts.struck(monster, amount, weak, how)
             self.prey.struck(monster, amount, how)
@@ -1645,7 +1645,7 @@ class Prologue:
                 boss.post = list(place[0])
                 self.enemies.walk(boss, [boss.post], enemies.RUN)
 
-    def falls(self, monster, enemy, by):
+    def enemy_dies(self, monster, enemy, by):
         """An enemy dies. by: the entity id of who has done it."""
         lead = self.crew.lead
         if enemy and enemy.bursts:

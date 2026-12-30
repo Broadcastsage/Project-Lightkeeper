@@ -208,7 +208,7 @@ class Shooting(Walkers):
             change = patch.object(self.a.enemies, name, value)
             change.start()
             self.addCleanup(change.stop)
-        self.a.falls = lambda monster, enemy, by: self.felled.append((enemy, by))
+        self.a.enemy_dies = lambda monster, enemy, by: self.felled.append((enemy, by))
 
     def enemy(self, eid, away):
         x, y, z = self.bot.position
