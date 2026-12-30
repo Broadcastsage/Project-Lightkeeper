@@ -35,7 +35,13 @@ Races, fishing and the like give 10 points each, a few times a day (`SeasonCasua
 
 `SeasonS4_seasonPhase`. The next one needs a level of the season (`phaseUpPhaseLevel`) and a day: `phaseUpTimeMin` for who has reached a floor
 of The Expanse, else `phaseUpTimeMax`. In the client the player does that step himself, on a page of its own. Nobody has seen the call of
-that page, so our server goes on by itself, on the later day.
+that page, so the server advances automatically when both the date and level requirements are met.
+
+The twenty `EndlessTowerLevelUp` challenges use the best cleared floor across the four character rows.
+The earlier date uses the same record and the phase's `phaseUpTowerLayer`. These checks use the saved
+room number plus ten floors per preceding tower, as for Triumphs. Rows do not add together. Direct starts
+outside those rows have no height. The event targets 34121 through 34124 link this signal to
+`ActivityPanel_PVE_DC_Abyss` in the local tables.
 
 ## The Battle Pass
 
