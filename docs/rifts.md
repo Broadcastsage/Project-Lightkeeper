@@ -19,7 +19,20 @@ The data entity has `section`, `collect`, `runScore`, `exploreScore`, `bossScore
 `gameEndTime`. The stages are in `RiftSectionData`, which our dumps do not have. The conversations `game_Rift_VexStars_D1_intro` and others are in
 `DialogData`.
 
-Open: how one gets in, who is in a group (the names say "sniper", "elite", "head"), and what the points are for.
+### Solo routes
+
+Use 4500101 through 4500104 for Vex Stars and 4500201 through 4500204 for Station Explore.
+When the dungeon has no roster, `server/rifts.py` uses each map's own enemy family for empty spawn groups.
+Recorded groups take priority. Named sniper, elite and leader points get specialists. Most other groups get a pair.
+These choices and the order within each section are approximations. The local Prepare run did not find RiftSectionData.
+
+Station runs from the entrance through the hall, warehouse, hangar and space section. Out-of-combat replacements
+and repeated refreshes are omitted. Vex Stars visits the five main rooms and two isolated rooms before the arena.
+The two clones come before the Core Mind. Return points carry the player across gates and platform gaps.
+The combat route ends on the last fight. It does not award a Rift score or simulate extraction.
+
+`tools/test_activity_routes.py` checks the groups, transfers, final boss and simulated clears. The simulation
+moves directly to markers and uses lethal hits. Actual travel and enemy balance still need a playthrough.
 
 ## Sieges
 

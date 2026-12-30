@@ -93,8 +93,7 @@ def highest(session, condition):
     """The highest level of The Expanse that he has cleared. Whether that was fast, or without a death, is not saved."""
     if {*condition} != {"abyssLevel"}:
         return handbook.won(session, condition)
-    towers = session.avatar.get("nine", {}).get("expanse", {})
-    return int(max((nine.height(int(tower), level) for tower, (level, _) in towers.items() if level), default=0) >= condition["abyssLevel"])
+    return int(nine.highest(session.avatar) >= condition["abyssLevel"])
 
 
 def full(session, condition):
