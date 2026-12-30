@@ -1561,6 +1561,7 @@ class Prologue:
                 if self.characters.role == cn_tarik.ROLE:
                     cn_tarik.killed(self.feats, monster)
                 self.emanare.killed()
+                self.prey.by = self  # what else went off with it may have been the host's
                 self.prey.killed(enemy, weak, how)
                 self.legacy.killed(enemy)
                 self.mutated.killed(enemy, how)

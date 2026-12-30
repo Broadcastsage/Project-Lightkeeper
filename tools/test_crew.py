@@ -191,11 +191,12 @@ class Crew(unittest.TestCase):
             lead.won()
         self.assertEqual(his.call_count + mine.call_count, 1)
 
+    @unittest.skipUnless(FOE, "no tables")
     def test_prey_together(self):
         self.arrive()
         game, me = self.a.prey, [one.avatar_id.decode() for one in (self.a, self.b)]
         self.assertIs(self.b.prey, game)
-        game.data, game.shown, lists = b"data", {}, {}
+        game.data, game.shown, lists = self.thing(self.a)[0], {}, {}
         game.lists = lambda name, values: lists.__setitem__(name, values)
         self.b.cs_Mutator__SelectMutator(b"", 1)
         self.b.cs_Mutator__ConfirmSelect(b"")
@@ -203,6 +204,16 @@ class Crew(unittest.TestCase):
         self.a.cs_Mutator__SelectMutator(b"", 1)
         self.a.cs_Mutator__ConfirmSelect(b"")
         self.assertEqual((game.vote, game.sure, lists["mutator2List"]), (1, True, [me[1], me[0]]))
+        told = []
+        for one in (self.a, self.b):
+            one.entity_call = lambda name, *args, eid=None, one=one: told.append((one, eid)) if name.startswith("Mutator.") else None
+        game.running, game.gameplay = True, 3000102
+        eid = self.a.enemies.add(FOE, SPOT, 0.0, 100.0)
+        before = game.score
+        with patch.object(prologue, "asyncio"):
+            self.b.damage(eid, {}, 1e9)
+        self.assertGreater(game.score, before)
+        self.assertEqual(told, [(self.b, self.b.avatar_id)])  # only his own client knows his points
         self.b.enter_space(HAVEN, SPOT, 0.0)
         self.assertIs(self.b.prey.session, self.b)
         self.assertIs(self.a.prey, game)

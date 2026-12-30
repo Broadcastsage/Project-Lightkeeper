@@ -658,7 +658,7 @@ class Prey:
             more = {"SkillScoreID": self.special}
         self.score += int(points * (1 + sum(combat.table("MutatorsData")[str(one)].get("mutatorScore", 0.0) for one in self.chosen)))
         self.tell(curScore=self.score)
-        self.session.entity_call("Mutator.SyncMutatorScoreInfo", {"InfoType": 0, "RankTier": number, **more}, eid=self.by.avatar_id)
+        self.by.entity_call("Mutator.SyncMutatorScoreInfo", {"InfoType": 0, "RankTier": number, **more}, eid=self.by.avatar_id)
         self.ends(enemy)
 
 
