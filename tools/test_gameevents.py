@@ -131,6 +131,138 @@ class Claims(unittest.TestCase):
         self.clock += 86400
         self.assertEqual(s.season.events.current()[PROGRESS]["listenTargets"][35452], 0)
 
+    def test_season_expanse_height(self):
+        self.enterContext(patch.object(season.time, 'time', side_effect=lambda: self.clock))
+        import nine
+        s = self.s
+        tower = s.nine
+        s.set_props = Mock()
+        tower.portal, tower.data, tower.rooms = b"portal", b"room", [None] * 10
+        state = s.season.state()
+        state.update(level=5, stage=1)
+        row = season.stage(1)
+        self.clock = season.moment(row["phaseUpTimeMin"]) - 1
+        for number, room in ((2000291, 10), (2000501, 6), (2000513, 4)):
+            tower.tower, tower.level, tower.done = number, room, False
+            tower.cleared()
+        self.assertEqual(nine.highest(s.avatar), 6)
+        self.assertEqual(s.season.count(720101), 5)
+        self.assertIn(720101, state["ready"])
+        self.assertEqual(s.season.count(720102), 6)
+        tower.tower, tower.level, tower.done = 2000501, 10, False
+        tower.cleared()
+        self.assertIn(720102, state["ready"])
+        self.assertEqual(state["stage"], 1)
+        self.clock += 1
+        state["level"] = 4
+        s.season.check()
+        self.assertEqual(state["stage"], 1)
+        state["level"] = 5
+        s.season.check()
+        self.assertEqual(state["stage"], 2)
+        tower.tower, tower.level, tower.done = 2000509, 10, False
+        tower.cleared()
+        s.avatar = json.loads(json.dumps(s.avatar))
+        self.assertEqual(nine.highest(s.avatar), 90)
+        for phase in range(1, 11):
+            for target in (720001 + phase * 100, 720002 + phase * 100):
+                self.assertEqual(s.season.count(target), gate.game_table("TargetListenData")[str(target)]["targetValue"])
+
+    def test_season_late_phase_date(self):
+        self.enterContext(patch.object(season.time, 'time', side_effect=lambda: self.clock))
+        s = self.s
+        s.set_props = Mock()
+        state = s.season.state()
+        state.update(level=5, stage=1)
+        self.clock = season.moment(season.stage(1)["phaseUpTimeMax"]) - 1
+        s.season.check()
+        self.assertEqual(state["stage"], 1)
+        self.clock += 1
+        s.season.check()
+        self.assertEqual(state["stage"], 2)
+
+    def test_expanse_room_clears(self):
+        import nine
+        s = self.s
+        self.notify(STAGES)
+        tower = s.nine
+        current = lambda: s.season.events.current()[STAGES]
+        s.set_props, s.triumphs.climbed = Mock(), Mock()
+        tower.portal, tower.data = b"portal", b"room"
+        tower.rooms = [None] * 10
+        for number, level, ready in ((2000291, 5, set()), (2000292, 4, set()), (2000292, 5, {30773}),
+                                     (2000291, 10, {30773, 30764}), (2000292, 10, {30773, 30764, 30777})):
+            self.assertEqual(nine.mode(number), nine.EXPANSE)
+            tower.tower, tower.level, tower.done, tower.halt = number, level, False, False
+            tower.cleared()
+            tower.cleared()
+            self.assertEqual({30773, 30764, 30777}.intersection(current()["targetRewards"]), ready)
+        s.triumphs.climbed.assert_not_called()
+        s.avatar = json.loads(json.dumps(s.avatar))
+        for target in (30764, 30773, 30777):
+            self.claim(STAGES, target)
+            self.assertEqual(current()["targetRewards"][target], 0)
+
+    def test_deploy_start(self):
+        s = self.s
+        self.notify(STAGES)
+        import relics
+        roles = ["r1", "r2", "r3"]
+        for role in roles:
+            s.relics.levels[role] = dict.fromkeys(relics.FIELDS, 0)
+        s.relics.power = Mock(return_value=1000)
+        s.avatar.setdefault("finished", {})["1400501"] = 1
+        s.rewards.pay = Mock(return_value=False)
+        s.rewards.tell, s.set_props = Mock(), Mock()
+        s.commander.start(1400501, roles + roles[:1])
+        s.rewards.pay.assert_not_called()
+        s.commander.start(1400501, roles)
+        s.rewards.pay.assert_called_once_with(5000020, 1)
+        self.assertEqual(s.season.events.current()[STAGES]["listenTargets"][30726], 0)
+        s.rewards.pay.return_value = True
+        s.commander.start(1400501, roles)
+        self.assertEqual(len(s.commander.teams()), 1)
+        self.assertEqual(s.season.events.current()[STAGES]["targetRewards"][30726], 1)
+
+    def test_gold_counts_for_open_medals_only(self):
+        s = self.s
+        run = s.strikes
+        run.gameplay = 1504101
+        run.count_cores, s.rewards.give, s.set_props = Mock(), Mock(), Mock()
+        run.legend_won(400)
+        self.notify(STAGES)
+        current = lambda: s.season.events.current()[STAGES]
+        for target in (30752, 30776):
+            self.assertEqual(current()["listenTargets"][target], 0)
+        with patch.object(gate, "OPENED", self.clock - 3 * 86400):
+            run.legend_won(400)
+            self.assertEqual(current()["targetRewards"][30752], 1)
+            self.assertNotIn(30776, current()["targetRewards"])
+        self.assertEqual(current()["listenTargets"][30776], 0)
+        run.legend_won(400)
+        self.assertEqual(current()["targetRewards"][30776], 1)
+
+    def test_legendary_medals(self):
+        s = self.s
+        run = s.strikes
+        run.gameplay = 1504101
+        run.count_cores, s.rewards.give, s.set_props = Mock(), Mock(), Mock()
+        self.notify(STAGES)
+        current = lambda: s.season.events.current()[STAGES]
+        run.legend_won(601)
+        self.assertEqual(current()["listenTargets"][30752], 0)
+        run.legend_won(421)
+        self.assertEqual(current()["targetRewards"][30752], 1)
+        self.assertEqual(current()["listenTargets"][30776], 0)
+        self.claim(STAGES, 30752)
+        run.legend_won(420)
+        self.assertEqual(current()["targetRewards"][30752], 0)
+        self.assertEqual(current()["targetRewards"][30776], 1)
+        s.avatar = json.loads(json.dumps(s.avatar))
+        self.claim(STAGES, 30776)
+        run.legend_won(200)
+        self.assertEqual(current()["targetRewards"][30776], 0)
+
     def test_cordon_clear_across_periods(self):
         import cordon
         s = self.s

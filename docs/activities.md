@@ -92,6 +92,7 @@ the fishing quest unlock and travels to the pond marker. Use Fish there to cast.
 | Guild Treasure | 14 | Use the treasure or boss map for a solo fight |
 | Daily Ordeal | 6 | Use the mission layout of each variant |
 | Weekly Ordeal | 4 | Use the encounter layout for each difficulty |
+| [Earlier Expanse towers](nine.md) | 8 | Ten rooms each, three rest halls and the final chest |
 | Halloween towers | 16 | Use the event room pools and the Order progression rules |
 | Bulwark squad maps | 4 | Give one player the building sites and send the configured waves |
 | [Bulwark practice](bulwark.md) | 5 | Evolution, PvP practice, early endless and two squad variants without stage rewards |
