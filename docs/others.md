@@ -16,6 +16,21 @@ first window asks which one, the second gets the one that is left. A character i
 - What he does (`EntityState`) the client says with `State.Handle`, `EnterState`, `LeaveState`, `SuspendState`, `ResumeState` and `HandleByList`; for
   the others there is `State.HandleFromRPC`, `EnterStateFromRPC` and so on.
 
+## Copies of a place
+
+`server/copies.py`, tested by `tools/test_copies.py`. The live game had several copies of each place of the open world. The client calls them lines
+(`IsInitiativeSwitchLine`), and `SpaceData.maxAvtCnt` says how many players fit into one: 60 in Haven, 16 in the open areas.
+
+- A copy is a number from 1, and only there while somebody is in it. Whoever plays alone is always in number 1.
+- Players see each other only in the same copy. Its chat is a channel of its own: `S100101` for the first Haven, as before, `S100101_2` for the
+  second. The world chat, whispers and friends do not care about copies.
+- `copies.join(session, friend)` takes a player to where another one is, into the same copy, if there is room. Fireteams will need it (#183).
+- **What is ours**: a new player comes to where the most others are and there is still room. Whoever travels inside of a place stays in his copy, if
+  others are there. The client does not show the number of the copy, and there is no way yet to choose one.
+- `DRGATE_PLACE_SIZE` is for tests: with 1, everybody has his own Haven.
+
+What is not shared yet: enemies, public events and all that belongs to a mission are still each player's own.
+
 ## The Sparrow of another player
 
 - It is the same entity `SparrowVehicle` for all, with the same entity id. For others, `isFirstBorn` is false: with it, the owner gets on by himself.

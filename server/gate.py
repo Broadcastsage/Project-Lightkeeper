@@ -50,6 +50,7 @@ import coliseum
 import commander
 import commissions
 import conditions
+import copies
 import cordon
 import draws
 import duels
@@ -750,10 +751,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         position, yaw = start or prologue.begin(dungeon) or ([x, y, z], yaw)
         self.enter_space(spaceno, list(position), yaw, {"dungeon": dungeon, **more})
 
-    def enter_space(self, spaceno, position, direction, ex_data=None, out=False):
+    def enter_space(self, spaceno, position, direction, ex_data=None, out=False, copy=None):
         """Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction, pitchAngle,
         exData, checkSpace) loads a map on the client. It also works while the player is in another
-        space, or elsewhere in the same one."""
+        space, or elsewhere in the same one. copy: which one of the place, if not any (copies.py)."""
+        self.copy = 1 if ex_data and ex_data.get("dungeon") else copy or copies.choose(self, spaceno)
         out = out or bool(self.race.data) or bool(ex_data and ex_data.get("isMatchEnter"))
         self.characters.lend(self.quests.lead(ex_data["dungeon"]) if ex_data and ex_data.get("dungeon") else None)
         self.spaceno, self.space_id, self.arrived, self.settled = spaceno, base64.b64encode(object_id()).decode(), False, False
