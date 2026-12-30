@@ -71,7 +71,7 @@ the things. Mostly it begins when the boss has 60 % of his health left. Then not
 | Servitor | four places called "split" | four small ones come out of it, beat them |
 | Walker | five Shanks and then seven, three rocket launchers high up, a fan that carries one there, warning lights | the first ones at 66 %, with the launchers and the fan, the others at 33 % |
 | Captain | electric rays, two groups at two heights | they come in turn, all the time, two seconds after one sees where. The client says when the player touches one |
-| Ogre | a shield and four balls to throw, but far away from his arena | nothing |
+| Ogre | a shield and four balls to throw, but far away from his arena | one four-second shield at 60% health, then damage resumes automatically. The 60% trigger and four-second duration are ours. The balls are unused |
 
 ## Events
 
@@ -204,7 +204,7 @@ all the same.
 - The other fireteams, and so the ranking: he is always first.
 - On the big map only the gates are to be seen, although the list on the left knows the detector.
 - The shield that a golden quest gives, and the walls around a detector.
-- What is special about the Ogre.
+- Whether the four distant balls belong to the Ogre fight and how they were used.
 - Three of the events for a whole match: Proliferating Echoes and Close Range Support are about other players, and for Lockdown nothing says which
   half of the map is closed. That there is less heavy ammunition elsewhere during the Ammo Emissary.
 - The server now sends the selected deck's passive `TroveCardData.addSkills` records during ordinary matches.
