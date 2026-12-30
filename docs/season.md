@@ -142,6 +142,9 @@ Another 24 targets use destination levels, lifetime chest records, bounty and ca
 fishing and destination points. Current reputation and previously claimed chests count when the event
 opens. The seven gold chests use distinct lifetime reward controls. Other counters start on notification
 and stage unlock. A catch of several fish counts each fish and only accepted reputation points count.
+The daily dismantling goal counts each exotic or set artifact removed from inventory,
+including multiple pieces in one batch. Set pieces use the configured suit item reward.
+Ordinary dust, locked pieces and repeated identifiers do not count.
 Six join goals count arrivals in the Expanse, raids, Legendary Campaign, Bulwark and Cordon.
 Waiting guests count when they load. A resumed tower, later room or practice run earns no entry.
 The Iron qualifier is local practice and does not count for the qualifier event.
