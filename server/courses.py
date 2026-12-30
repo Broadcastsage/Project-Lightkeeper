@@ -372,6 +372,9 @@ class Acts:
                     session.set_attr(boss, ["WeakSpot_weakSpotData", self.open, "state"], walker.OPEN)
 
             session.later(2.0, session.step, reveal)
+            if "wave" in step:
+                import tabernacle
+                tabernacle.waves(self, boss)
 
     def bar(self, boss):
         """His health is at the top of the screen. The client must know him first."""
