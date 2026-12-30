@@ -54,7 +54,8 @@ One player is the **host**: the mission runs in his session, as it does for a si
 ## Not done yet
 
 - Fireteams: friends who go in together, and stay together.
-- Missions of the campaign, and the activities with rules of their own (`strikes.GAMES`, Operation Cordon, Realm of the Nine).
+- Operation Cordon, Realm of the Nine, the treasure hunt (`trove.py`). The campaign is not missing here: its activities (`ActivityRuleData`, `gameplayType` 17) are
+  for one player in the live game (`maxTeamAvatarNum` 1).
 - Missions with something that one player has to hold (`matches.HANDS`: the swords of Crota, a duel, a ride). There the search
   still takes one player only.
 - Bots in the place of missing players.
