@@ -60,5 +60,30 @@ class Places(unittest.TestCase):
         self.assertEqual(self.go(HAVEN), 0)
 
 
+@unittest.skipUnless(quests.script(20434), "the tables of the quests are missing: run Prepare")
+class Steps(unittest.TestCase):
+    """Where a step happens. The client only counts it in the places of its space_type; a mark on the map can name another one."""
+    def test_an_old_mark(self):
+        for quest, idx, place in ((20434, 102, 1003), (20434, 104, 1003), (20704, 18, 604101), (20704, 6, 604101), (20431, 304, 602605), (10201, 7, 100300)):
+            nodes = quests.script(quest)["NodeData"]
+            self.assertEqual([at for key, at in quests.places(quest).items() if nodes[key]["Param"].get("idx") == idx], [place], (quest, idx))
+
+    def test_the_gate_in_haven(self):
+        """He walks through it: nobody takes him to the hall behind it."""
+        nodes = quests.script(10164)["NodeData"]
+        self.assertIn(1001, [at for key, at in quests.places(10164).items() if nodes[key]["Param"].get("idx") == 3])
+
+    def test_no_step_where_it_does_not_count(self):
+        wrong = []
+        for quest in (int(quest) for quest, data in quests.combat.table("TaskData").items() if isinstance(data, dict) and data.get("Formal") == 1):
+            for key, at in quests.places(quest).items() if quests.script(quest) else ():
+                node = quests.script(quest)["NodeData"][key]
+                active = [each["spaceno"] for each in node["Param"].get("ets_spacenos") or [] if each["spaceno"] > 0]
+                if node["Type"] == "TaskTargetPos" and node["Param"].get("space_type") == quests.NODE_SPACE and active and at and (
+                        quests.region(at) not in map(quests.region, active)):
+                    wrong.append((quest, node["Param"].get("idx")))
+        self.assertEqual(wrong, [(10164, 3)])
+
+
 if __name__ == "__main__":
     unittest.main()

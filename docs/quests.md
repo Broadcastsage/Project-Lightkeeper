@@ -106,6 +106,11 @@ on the way waits until the player has arrived (`Quests.loading`).
 the one that the player follows, also when he changes it there; before, it was the first one that he had, and he stood at his goal in vain
 (`tools/test_quest_places.py`).
 
+**Where a step counts** (`TaskNodeBase.GetTaskActiveSpaceNos`): `space_type` 1: in the places of its `ets_spacenos`, 0: in those of the quest
+(`task_spacenos`), 2: anywhere. `guideTargetSpaceNo` is only the mark, and in some steps an old one: 20434 has 6051 in three steps that happen in 1003,
+20704 has 602704 in two in the middle of 604101. `place_of` goes by the list then. Not for the hall behind the gate in Haven (5002, 10164): there the
+player walks in.
+
 **Films of the client** (`State.Handle` 56 when one begins, 57 when it is over): for a conversation with cameras it can hide a part of the map
 (`DialogManager._StartFilmDialog`, `CueHelper.SceneLevelModify`). In the metro of Jiangshi the floor goes with it: in 20106 the player fell from
 -17.6 to -47.3 while the film ran, into the zone `JSM_fall_death`, and the client reports that 2 s later as a death. The server lets no such fall count,

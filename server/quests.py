@@ -41,6 +41,8 @@ ACCEPTED = 2  # UConst.TaskAcceptStatus
 TASK_DIALOG, FROM_TASK = 1, 2  # UConst.InteractUIChoiceEnum, DialogFromEnum
 MISSIONS = {"M2": 601901}  # the screen of a mission (jumpToPanelID) -> DungeonData key: open without a quest too
 STRIKE = 8  # ActivityRuleData.gameplayType
+NODE_SPACE = 1  # UConst.TaskNodeSpaceType: the step has its own list of places (0: that of the quest, 2: anywhere)
+HALL = 5002  # behind the gate in Haven: the player walks in by himself (10164)
 PHASE_OVER = 2  # UConst.TaskPhaseExitType: with the end of the step
 MAPS = 1001, 1002, 1003, 1004  # the open world: Haven, Jiangshi, the Red Sea Rift, Ceres; their maps are 100101, 100201 ...
 NEAR = 4.0  # metres; ours
@@ -121,6 +123,10 @@ def place_of(node):
     space = param.get("dungeonID") or param.get("guideTargetSpaceNo") or 0
     if space <= 0:
         space = next((e["spaceno"] for e in param.get("ets_spacenos", [])), 0)
+    elif param.get("space_type") == NODE_SPACE:  # the client counts the step nowhere else (TaskNodeBase.GetTaskActiveSpaceNos). Some marks are old
+        active = [e["spaceno"] for e in param.get("ets_spacenos") or [] if e["spaceno"] > 0]
+        if active and HALL not in active and region(space) not in map(region, active):
+            space = active[0]
     return space or next((homes()[each["name"]] for each in (param.get("npc") or {}, param.get("target") or {}) if each.get("name") in homes()), 0)
 
 
