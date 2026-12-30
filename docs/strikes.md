@@ -5,26 +5,24 @@ How a strike runs in the client, and how `server/strikes.py` runs it. The first 
 
 ## Boss attacks from the prefab tables
 
-Run `python -I tools/boss_skills.py` against prepared tables. It checks prefabs whose names contain
-`Boss`, including mini-bosses. It compares direct stomp and grenade assignments with the server's
-attack lists and local timelines. A matching name alone does not establish that a skill can run.
+`MonsterPrefab` says with what a boss stamps (`stampSkillID`) and what it throws (`grenadeSkillID`). `combat.extras` takes both for every prefab with
+`Boss` in its name, mini-bosses included. `python -I tools/boss_skills.py` lists them, `tools/test_boss_stamps.py` checks each one.
 
-On the Season 7 copy, 19 previously unused `stampSkillID` assignments have a prepared timeline
-with a single area hit. The three groups below list the variants by their shared name parts.
+The client only loads the data of a skill when an enemy uses it, so most of them were missing. With `DRGATE_LEVELS=1` one boss for each of these
+skills (`combat.bosses`) shows it below the player, and `tools/gamedata.py` saves it. **Whoever made the tables before has to make them again.** Without
+the data of a skill the boss just does not use it.
 
-| Attack | Radius | Variants |
-| --- | ---: | --- |
-| `MS_Primeservitor_04` | 10 m | Fallen Prime Servitor in Common (mini), Destination FlashPoint (boss and mini), Morgran (boss and mini), TD (boss), and Trove Fallen BigMom (7) |
-| `MS_Hydra_Torchhammer_00` | 5 m | Vex Hydra TorchHammer in Common, DC, Morgran and PublicEvent Confluence (mini), Destination FlashPoint (boss and mini) (6) |
-| `MS_Minotaur_01` | 2 m | Vex Minotaur LaserRifle in Antonio (boss), Common, Halloween and Morgran (mini), and SlapRifle in Common and PublicEvent Confluence (mini) (6) |
+- **Stamps** reach as far as their data says (2 to 10 m). For some the server finds out who is hit (`Attack`), for others the client reports it
+  (`NonPlayerGraphColliderFrame`).
+- **Grenades** are bullets with a script of their own (`BulletData.workflow`). The client shows them, but does not report the explosion. So the server
+  counts: flight time from `bulletSpeed`, range from `boomRange`, and from 40 % of it on less damage, down to half (`EXPLODE_…_DECAY_…`).
+- **Left out**, because they do no damage in the client's data: `MS_Sphinx_Spear_Beacon`, `MS_Wizard_Default_03` and `MS_Psion_Sniperrifle_02`. Scripts of
+  the live server did the rest.
+- `MS_M0_Knight_Cleaver_01` has not been loaded yet.
 
-Assignment, hit timing, radius and damage come from the player's tables. Using the radius as the
-distance to choose the attack and sharing ordinary melee selection and cooldown are ours.
-`tools/test_boss_stamps.py` checks each variant in isolation. Scripted fights can override attack selection.
-
-The remaining 84 unused stomp and 28 unused grenade assignments lack timelines in this copy.
-These counts are per prefab, not unique skills. One already assigned stomp also lacks a timeline.
-We cannot infer hit frames or damage from the assignment alone. Recheck after preparing another copy.
+Ours: when they do it. A stamp counts like any other blow. A grenade is for a player 8 to 35 m away, as rare as the skills of `SECRET`, and lands
+where he stood when it was thrown. Of several at the same moment only one counts, because they fly apart. The others still get visual IDs,
+but the server ignores hit reports for them so a late report cannot deal extra damage.
 
 ## Who has what
 
