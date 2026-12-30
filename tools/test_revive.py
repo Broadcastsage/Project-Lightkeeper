@@ -33,6 +33,12 @@ class Revive(unittest.TestCase):
         one.proto, one.calls = self.proto, []
         one.call = lambda *args, **more: None
         one.entity_call = lambda name, *args, eid=None: one.calls.append((name, *args[:1]))
+
+        def set_props(eid, props):
+            """As gate.send_message: it stays there until the client has acknowledged it."""
+            one.snd_buf[one.snd_nxt] = [b"", None, 0]
+            one.snd_nxt += 1
+        one.set_props = set_props
         one.avatar.update(roleid=aid, name="P" + aid)
         one.avatar_id, one.position, one.last_seen = aid.encode() * 16, at, self.now
         one.guids[one.avatar_id] = int(aid)
@@ -45,10 +51,17 @@ class Revive(unittest.TestCase):
             self.a.crew.guests.append(one)
         return one
 
+    def wait(self, seconds):
+        """As the server does it: ten times a second."""
+        for _ in range(round(seconds * 10)):
+            self.tick(0.1)
+
     def tick(self, seconds):
         self.now += seconds
         for one in list(self.proto.sessions.values()):
-            one.last_seen = self.now if not getattr(one, "quiet", False) else one.last_seen
+            if not getattr(one, "quiet", False):
+                one.last_seen = self.now
+                one.snd_buf.clear()
             if not one.over:
                 one.others.tick(self.now)
 
@@ -70,17 +83,17 @@ class Revive(unittest.TestCase):
     def stopped(self):
         """The clocks are gone, and he does not come back later."""
         self.assertEqual((self.a.others.revive.who, self.b.others.revive.by), (None, None))
-        self.tick(5.0)
+        self.wait(5.0)
         self.assertTrue(self.b.combat.dead)
 
     def test_he_is_back_after_two_seconds(self):
         self.begun()
         self.helps(self.a, self.b)  # the client says it ten times a second
         self.assertEqual((self.states(self.a), self.states(self.b)), ([BEGUN], [SAVED]))
-        self.tick(1.9)
+        self.wait(1.9)
         self.assertTrue(self.b.combat.dead)
         with patch.object(self.a.triumphs, "happened") as happened:
-            self.tick(0.2)
+            self.wait(0.2)
         self.assertFalse(self.b.combat.dead)
         self.assertEqual((self.states(self.a), self.states(self.b)[:2]), ([BEGUN, ENDED], [SAVED, UNSAVED]))
         self.assertIn(("State.Handle", 53), self.b.calls)
@@ -129,22 +142,22 @@ class Revive(unittest.TestCase):
 
     def test_he_comes_back_by_himself_and_dies_again(self):
         self.begun()
-        self.tick(1.0)
+        self.wait(1.0)
         self.b.combat.stand_up(0.0)
         self.falls(self.b)  # before the next tick: this is another death
-        self.tick(1.5)
+        self.wait(1.5)
         self.assertTrue(self.b.combat.dead)
         self.assertIsNone(self.a.others.revive.who)
 
     def test_two_for_one(self):
         self.begun()
         self.helps(self.c, self.b)
-        self.assertEqual(self.states(self.c), [])  # he waits
+        self.assertEqual(self.states(self.c), [])  # he waits, and his client does not ask again
+        self.wait(1.0)
         self.a.position = (50.0, 0.0, 0.0)
-        self.tick(0.1)
-        self.helps(self.c, self.b)
+        self.wait(0.2)
         self.assertIs(self.b.others.revive.by, self.c)
-        self.tick(2.0)
+        self.wait(2.1)
         self.assertFalse(self.b.combat.dead)
 
     def test_one_for_two(self):
@@ -152,10 +165,77 @@ class Revive(unittest.TestCase):
         self.begun()
         self.helps(self.a, self.c)
         self.assertIsNone(self.c.others.revive.by)
-        self.tick(2.0)
-        self.helps(self.a, self.c)
-        self.tick(2.0)
-        self.assertEqual((self.b.combat.dead, self.c.combat.dead), (False, False))
+        self.wait(2.1)
+        self.assertEqual((self.b.combat.dead, self.c.combat.dead), (False, True))
+        self.wait(2.1)
+        self.assertFalse(self.c.combat.dead)
+
+    def test_he_is_not_quite_there_yet(self):
+        self.falls(self.b)
+        self.a.settled = self.a.arrived = False
+        self.helps(self.a, self.b)
+        self.wait(0.3)
+        self.assertEqual(self.states(self.a), [])
+        self.a.settled = self.a.arrived = True
+        self.wait(2.2)
+        self.assertFalse(self.b.combat.dead)
+
+    def test_a_wish_does_not_last(self):
+        def away(): self.c.position = (50.0, 0.0, 0.0)
+        def dies(): self.falls(self.c)
+        def leaves(): self.c.space_id = "another"
+        def cancels(): self.c.cs_Revive__CancelReviveOther(self.c.avatar_id, self.b.avatar_id.decode())
+        def another_death():
+            self.b.combat.stand_up(0.0)
+            self.falls(self.b)
+        def late(): self.now += revive.WAITS + 1
+        for what in away, dies, leaves, cancels, another_death, late:
+            with self.subTest(what=what.__name__):
+                self.setUp()
+                self.begun()
+                self.helps(self.c, self.b)
+                what()
+                self.wait(0.1)
+                self.assertIsNone(self.c.others.revive.wish)
+                self.assertIsNone(self.c.others.revive.who)
+
+    def test_fresh_silence(self):
+        """The connection is lost while he helps: that must not count, however long it takes."""
+        for seconds in 2.0, 5.0:
+            for who in "ab":
+                for since in 0.0, seconds - 0.5:
+                    with self.subTest(seconds=seconds, who=who, since=since), patch.object(revive, "takes", lambda dungeon: seconds):
+                        self.setUp()
+                        self.begun()
+                        self.wait(since)
+                        getattr(self, who).quiet = True
+                        self.wait(seconds + revive.LATE + 0.2 - since)
+                        self.stopped()
+
+    def test_a_late_answer(self):
+        self.begun()
+        self.wait(1.5)
+        self.a.quiet = True
+        self.wait(1.0)
+        self.assertTrue(self.b.combat.dead)
+        self.a.quiet = False
+        self.wait(0.1)
+        self.assertFalse(self.b.combat.dead)
+
+    def test_an_old_answer_does_not_count(self):
+        """What he acknowledges late belongs to an attempt that is over."""
+        self.begun()
+        self.a.quiet = True
+        self.wait(1.8)
+        old = [number for one, first, end in self.a.others.revive.probes if one is self.a for number in range(first, end)]
+        self.a.cs_Revive__CancelReviveOther(self.a.avatar_id, self.b.avatar_id.decode())
+        self.helps(self.a, self.b)
+        self.wait(1.8)
+        for number in old:
+            del self.a.snd_buf[number]
+        self.a.last_seen = self.now
+        self.wait(0.5)
+        self.assertTrue(old and self.b.combat.dead)
 
     def test_not_an_opponent_or_after_it_is_lost(self):
         self.a.crew.guests.remove(self.b)
