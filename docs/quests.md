@@ -227,7 +227,10 @@ a guess: puzzle 7 has three parts and no other place, so each terminal has one o
 20434 (one, and five platforms that come when the console is destroyed). The level script has them, their stops and how long the whole way takes
 (`MovingEnt.destPositions`, `moveTotalTime`). They move like those of the missions (`server/platforms.py`). Ours: from which step on one has to be at
 which stop, by the places of the steps; that it goes when the player stands on it and comes back to a stop where he waits; and that the button of 210304
-goes along (the level script only says where it is at the beginning). The platforms under the bosses of 20434 and the walls that go up and
+goes along (the level script only says where it is at the beginning). The map has a floor of its own where the lift of 210304 begins, the part
+`ElevatorCube`: with it, the lift went down and the player stayed where he was (3 of 3 times, 2 of 2 rode along without it). So it is hidden while
+he waits for the lift, as the parts of missions are ([missions.md](missions.md), "Parts of a map that come later"). The quest itself hides it in step 4
+and shows it again in step 5 (`ex_sceneLevel_showType` 1 and 2); when the live game hid it for the ride is not in the data, so that is ours. The platforms under the bosses of 20434 and the walls that go up and
 down in 20436 and 20712 (`跳跳乐移动平台`) do not move yet.
 
 In 20436 two updrafts ("上升气流", four `ParabolaLauncherPad`) throw the player up by 12 m and by 67 m. The step after them is that much higher, and there

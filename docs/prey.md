@@ -4,8 +4,9 @@
 the player gets one of two mutators; they all stay until the end, make the enemies harder, and their kills worth more. In the client it is `Mutator`
 (`Addons/Mutator`), its type (`ActivityRuleData.gameplayType`) is 7.
 
-The common form is there (dungeons 310101 to 310103, activities 3000101 to 3000402). The hardest one (310105) has another data entity,
-`MutatorHighDifficultyDataEntity`, and other rules: see "The hardest form" below.
+The common form uses dungeons 310101 to 310103 and two entries on 310106 (3000401 and 3000402).
+These two share `MutatorHighDifficultyDataEntity` with the hardest form but use their own five-round
+score and time settings. Only entries with a `hardcoreConfID` use the hardest form below.
 
 ## Where what comes from
 
@@ -123,7 +124,7 @@ These of its mutators do something, with the numbers of the table: 3007, 3106, 3
 
 **Not there yet:** the great tasks of the rounds 3, 5, 7 and 9 (`challengesSet`): nine bombs to defuse, a storm to survive, a prison to escape from, a
 barrier to guard, fleeing enemies, and others. The level script `Mutator_HardCore_Total` has their places, but not their rules; those rounds are played
-like the others. `challengeMutatorsSet`, and what "significantly higher Power" is. Dungeon 310106 (activity 3002101) is not offered.
+like the others. `challengeMutatorsSet`, and what "significantly higher Power" is. Activity 3002101 uses the hardest rules on 310106 when its tables are available.
 
 ## Not there yet
 
