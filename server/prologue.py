@@ -1503,6 +1503,7 @@ class Prologue:
         if hp <= 0 or enemy and enemy.immune or lead.guarded(monster):
             return
         lead.way = math.inf, 0.0, lead.way[2]
+        self.prey.by = self
         shown, whole = {}, amount
         if tariq is not None:
             amount *= cn_tarik.factor(self.feats, tariq)

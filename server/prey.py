@@ -198,7 +198,7 @@ def offers(chosen):
 
 
 class Prey:
-    """The run of a session's player."""
+    """The run of a session's player. If there are several (crew.py), it is that of the host, and the others have the same one."""
     box = BOX
 
     def __init__(self, session):
@@ -210,6 +210,8 @@ class Prey:
         self.round, self.score, self.most, self.chosen, self.offer = 0, 0, 0, [], []
         self.special, self.streak, self.last, self.running = AIRBORNE, 0, 0.0, False
         self.hardest = None  # hardprey.Hard, in the hardest form
+        self.by = self.session  # who has hit or killed an enemy just now
+        self.votes, self.agreed = {}, []  # session -> what he has tapped in the window; those who have confirmed it
         self.vote, self.sure, self.taught = None, False, set()  # taught: the areas where the enemies know their way
         self.waves, self.stock = [], []  # the groups that are still to come in this round, and all of them
         self.calm()
@@ -279,7 +281,8 @@ class Prey:
         self.special = random.choice(SPECIAL)
         if self.hard:
             self.hardest = hardprey.Hard(self)
-        self.session.set_props(self.session.avatar_id, {"Mutator_playSkillScoreID": self.special})
+        for one in self.session.crew.members():
+            one.set_props(one.avatar_id, {"Mutator_playSkillScoreID": self.special})
         self.plan, self.until = (self.hardest or self).game(), time.monotonic() + 3.0
 
     def tick(self, now):
@@ -309,7 +312,7 @@ class Prey:
                 yield from self.play(area, self.round == rounds, spot)
         while self.session.combat.dead:
             yield 0.5
-        self.session.teleport(*start(place))  # where the chest is
+        self.together(*start(place))  # where the chest is
         yield 3.0
         self.session.strikes.won()
 
@@ -319,7 +322,7 @@ class Prey:
             self.offer = offers(self.chosen)
         if not self.offer:
             return
-        self.vote, self.sure = None, False
+        self.vote, self.sure, self.votes, self.agreed = None, False, {}, []
         for name in ("mutator1List", "mutator2List", "confirmList"):
             self.lists(name, [])
         self.tell(curMutator1=self.offer[0], curMutator2=self.offer[1], curRound=self.round, curScore=self.before, maxScore=self.goal)
@@ -338,7 +341,7 @@ class Prey:
 
     def ask(self):
         """The round is lost: he tries it again with the same mutators, or gets another one, by chance, for the last of them."""
-        self.vote, self.sure = None, False
+        self.vote, self.sure, self.votes, self.agreed = None, False, {}, []
         for name in ("againList", "changeAgainList", "confirmList"):
             self.lists(name, [])
         self.tell(retryChoseTime=time.time())
@@ -355,22 +358,30 @@ class Prey:
             self.session.list_put(self.data, "selectedMutators", len(self.chosen) - 1, self.chosen[-1])
         yield SHOWN
 
-    def select(self, number):
-        """What he has tapped in the window."""
-        self.vote, me = number, self.session.avatar_id.decode()
-        for place, name in enumerate(("mutator1List", "mutator2List")):
-            self.lists(name, [me] if place == number else [])
+    def select(self, number, who=None, lists=((0, "mutator1List"), (1, "mutator2List"))):
+        """What one of them has tapped in the window. What most have goes; that the first one decides if it is even is ours."""
+        self.votes[who or self.session] = number
+        given = list(self.votes.values())
+        self.vote = max(given, key=given.count)
+        for place, name in lists:
+            self.lists(name, [one.avatar_id.decode() for one, vote in self.votes.items() if vote == place])
 
-    def select_again(self, number):
+    def select_again(self, number, who=None):
         """The same after a lost round."""
-        self.vote, me = number, self.session.avatar_id.decode()
-        for place, name in ((AGAIN, "againList"), (OTHER, "changeAgainList")):
-            self.lists(name, [me] if place == number else [])
+        self.select(number, who, ((AGAIN, "againList"), (OTHER, "changeAgainList")))
 
-    def confirm(self):
-        self.sure = True
+    def confirm(self, who=None):
+        who = who or self.session
+        self.agreed = [*(one for one in self.agreed if one is not who), who]
+        self.sure = all(one in self.agreed for one in self.session.crew.members())
         if self.vote != OTHER:
-            self.lists("confirmList", [self.session.avatar_id.decode()])
+            self.lists("confirmList", [one.avatar_id.decode() for one in self.agreed])
+
+    def together(self, position, yaw):
+        """All of them go there, on their feet."""
+        for one in self.session.crew.here():
+            one.combat.wake()
+        self.session.crew.go(position, yaw)
 
     def play(self, area, boss, spot):
         """One round. In the live game he flies to the area; here he is brought there."""
@@ -379,11 +390,12 @@ class Prey:
         self.tell(roundEndTime=time.time())  # the client says which round comes, and opens the page with the points
         while self.session.combat.dead:
             yield 0.5
-        self.session.back = spot
-        self.session.teleport(*spot)
+        for one in self.session.crew.members():
+            one.back = spot
+        self.together(*spot)
         self.prepare(area, boss)
         # Stand-in for the ammunition box until its placement and interaction are known.
-        supply = self.session.rewards.supply(spot[0])
+        supplies = [(one, one.rewards.supply(spot[0])) for one in self.session.crew.members()]
         yield READY
         self.tell(roundStartTime=time.time())
         end, self.running = time.monotonic() + self.seconds, True
@@ -395,7 +407,8 @@ class Prey:
         if self.hardest:
             self.hardest.stop()
         self.running, self.waves = False, []
-        self.session.rewards.remove(supply)
+        for one, supply in supplies:
+            one.rewards.remove(supply)
         self.calm()
         for enemy in self.session.enemies.alive():
             self.session.enemies.vanish(enemy)
@@ -517,11 +530,11 @@ class Prey:
             if self.has(INJECTION) and self.near(monster, 8.0):
                 amount *= 0.5
             if self.has(DIZZY):
-                if not gun and self.session.abilities.place(how) == "activeSkill_3":
+                if not gun and self.by.abilities.place(how) == "activeSkill_3":
                     self.dizzy.add(monster)
                 amount *= 1.0 if monster in self.dizzy else 0.25
             if self.has(CHAMELEON):
-                role = combat.table("RoleData").get(self.session.characters.role, {})
+                role = combat.table("RoleData").get(self.by.characters.role, {})
                 element = (combat.table("WeaponData").get(how, {}) if gun else role).get("elementType")
                 kind, since = self.colours.get(monster, (None, -math.inf))
                 if element and kind == element:
@@ -577,7 +590,7 @@ class Prey:
                 self.soon.append((time.monotonic() + 1.0, self.mend, other, 0.25))
         if self.has(SICK):  # in the live game they leave something that heals him
             self.sick = 0.0
-            session.combat.heal(0.1 * session.combat.full["hp"])
+            self.by.combat.heal(0.1 * self.by.combat.full["hp"])
         other = self.pairs.pop(monster, None)
         if self.has(BUDDIES) and session.monsters.get(other, 0) > 0:
             self.soon.append((time.monotonic() + APART, self.rise, enemy.prefab_id, list(session.places[monster]), math.degrees(enemy.yaw), other))
@@ -604,23 +617,24 @@ class Prey:
         self.hurt(enemy, radius, damage)
 
     def hurt(self, enemy, radius, damage):
-        """The player is hurt if he is near an enemy."""
-        session, away = self.session, math.dist(self.session.position, enemy.pos)
-        if away < radius:
-            prefab = combat.table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {})
-            session.combat.wound(enemy, damage * (1 - away / radius / 2) * combat.strength(prefab, session.combat.scene, session.combat.level), None)
+        """Whoever is near an enemy is hurt."""
+        prefab = combat.table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {})
+        for session in self.session.crew.standing():
+            away = math.dist(session.position, enemy.pos)
+            if away < radius:
+                session.combat.wound(enemy, damage * (1 - away / radius / 2) * combat.strength(prefab, session.combat.scene, session.combat.level), None)
 
     # ---- the points ----
     def specially(self, weak, how, special=None):
         """Whether a kill was of the kind that brings more points in this run, or of another one."""
         special = special or self.special
         if special == AIRBORNE:
-            return not self.session.landed
+            return not self.by.landed
         if special == PRECISE:
             return weak
         if special == UNSCATHED:
-            return time.monotonic() - self.session.combat.hurt > UNHURT
-        place = None if how is None or isinstance(how, str) else self.session.abilities.place(how)
+            return time.monotonic() - self.by.combat.hurt > UNHURT
+        place = None if how is None or isinstance(how, str) else self.by.abilities.place(how)
         return place == "superAbility" if special == SUPER else place in ("activeSkill_1", "activeSkill_2")
 
     def killed(self, enemy, weak, how):
@@ -644,20 +658,20 @@ class Prey:
             more = {"SkillScoreID": self.special}
         self.score += int(points * (1 + sum(combat.table("MutatorsData")[str(one)].get("mutatorScore", 0.0) for one in self.chosen)))
         self.tell(curScore=self.score)
-        self.session.entity_call("Mutator.SyncMutatorScoreInfo", {"InfoType": 0, "RankTier": number, **more}, eid=self.session.avatar_id)
+        self.session.entity_call("Mutator.SyncMutatorScoreInfo", {"InfoType": 0, "RankTier": number, **more}, eid=self.by.avatar_id)
         self.ends(enemy)
 
 
 class Handlers:
     """The client's calls about Morgran's Prey, for GateSession."""
     def cs_Mutator__SelectMutator(self, eid, number, *rest):
-        self.prey.select(number)
+        self.prey.select(number, self)
 
     def cs_Mutator__SelectRetry(self, eid, number, *rest):
-        self.prey.select_again(number)
+        self.prey.select_again(number, self)
 
     def cs_Gameplay__SetMutatorWish(self, eid, gameplay, wish, *rest):
         self.highs.wish(gameplay, wish)
 
     def cs_Mutator__ConfirmSelect(self, eid, *rest):
-        self.prey.confirm()
+        self.prey.confirm(self)

@@ -66,7 +66,7 @@ class Crew:
             setattr(guest, name, getattr(host, name))
         for name in OF_SHIELDS:
             setattr(guest.shields, name, getattr(host.shields, name))
-        guest.enemies, guest.combat.bullets = host.enemies, host.combat.bullets
+        guest.enemies, guest.combat.bullets, guest.prey = host.enemies, host.combat.bullets, host.prey
         guest.mission = None  # the story is the host's
         guest.log(f"crew: with {host.avatar.get('name')} in {host.dungeon}")
 
@@ -87,7 +87,7 @@ class Crew:
                 setattr(guest, name, {})
             for name in OF_SHIELDS:
                 setattr(guest.shields, name, type(getattr(guest.shields, name))())
-            guest.enemies, guest.combat.bullets = fresh, {}
+            guest.enemies, guest.combat.bullets, guest.prey = fresh, {}, type(guest.prey)(guest)
             for eid in host.crew.things.values():
                 guest.guids.pop(eid, None)
         self.things = {}

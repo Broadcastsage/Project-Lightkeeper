@@ -13,7 +13,8 @@ with patch.dict(sys.modules, {name: Mock() for name in deps.split()}):
 
 class Supply(unittest.IsolatedAsyncioTestCase):
     async def test_pickup_and_retry(self):
-        session = Mock(avatar_id=b"player", **{"crew.members": lambda: [1]})
+        session = Mock(avatar_id=b"player")
+        session.crew = Mock(members=lambda: [session], standing=lambda: [session], here=lambda: [], go=lambda *to: session.teleport(*to))
         session.combat.dead = False
         session.enemies.alive.return_value = []
         drops = session.rewards = rewards.Rewards.__new__(rewards.Rewards)

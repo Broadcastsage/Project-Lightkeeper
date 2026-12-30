@@ -7,6 +7,7 @@ import time
 
 import cordon
 import missions
+import prey
 import social
 import strikes
 
@@ -19,6 +20,8 @@ def size(strike):
     """How many can play an activity together here. Those with rules of their own (strikes.GAMES, Operation Cordon) and those in which somebody has to
     carry something that crew.py does not know are for one player still."""
     rules, dungeon = strikes.rules(strike), strikes.course(strike)
+    if strikes.game(strike) == "prey" and prey.entity(prey.dungeon(strike)) != prey.HARD:
+        return rules.get("maxTeamAvatarNum") or 1
     if strikes.game(strike) or rules.get("gameplayType") == cordon.TYPE or dungeon not in strikes.COURSES and any(
             HANDS & step.keys() for step in missions.plan(dungeon) or ({"cell": None},)):
         return 1

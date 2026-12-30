@@ -714,9 +714,10 @@ class Enemies:
     def hunt(self):
         """In some activities they do not stay where they were put, and those that do not see him look for him. Twice a second."""
         for enemy in self.alive():
-            enemy.home = list(self.session.position)
+            player = self.target(enemy).position or self.session.position
+            enemy.home = list(player)
             if not enemy.way and not enemy.in_sight and not enemy.strike and not enemy.led and random.random() < 0.1:
-                if way := self.ground.way(enemy.pos, self.session.position):
+                if way := self.ground.way(enemy.pos, player):
                     self.walk(enemy, way)
 
     def crowded(self, enemy, group, to):

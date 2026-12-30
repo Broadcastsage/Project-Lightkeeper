@@ -28,6 +28,8 @@ One player is the **host**: the mission runs in his session, as it does for a si
   What an enemy sees is reported by each client for its own player.
 - **Areas** count as reached when one of them is there, also in a mission that is made from its level script (`Crew.moved`). The checkpoint is the
   same for all. Who falls, or finds no way, is brought back alone.
+- **Morgran's Prey** (not its hardest form): the run is the host's, and the guests have the same one (`session.prey`). Everybody taps a mutator in the
+  window; what most have goes, and it closes when all have confirmed. The points of all are added up.
 - **Moving platforms** go when anybody stands on them.
 - **At the end** everybody gets his own result (with the numbers of all), quests, rewards and proficiency, and opens the one chest for himself.
   The chest is where the level script has it, or beside the player who is nearest to that. Who is more than 100 m away gets what is in it at once: his
