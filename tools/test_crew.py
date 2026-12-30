@@ -705,6 +705,53 @@ class Gone(Players):
         self.gone()
         self.assertTrue(self.b.crew.speaks)
 
+    def test_somebody_who_is_alive_speaks(self):
+        """The mission does not wait where somebody lies while another one goes on."""
+        self.b.crew.leave()
+        self.a.crew.take([self.b, self.c], SPOT, 0.0, {"dungeon": PIT})
+        self.arrive()
+        self.c.arrived = self.b.settled = self.c.settled = True
+        self.c.crew.arrived()
+        self.gone()
+        speaker = self.a.crew.speaker
+        self.assertIs(speaker(), self.b)
+        self.b.combat.dead, self.c.position = True, [SPOT[0] + 9.0, *SPOT[1:]]
+        self.assertIs(speaker(), self.c)
+        self.assertEqual((self.b.crew.speaks, self.c.crew.speaks), (False, True))
+        self.tick()
+        self.assertEqual(self.a.position, self.c.position)
+        self.c.settled = False
+        self.assertIs(speaker(), self.c)  # alive, and still loading
+        self.c.combat.dead = True
+        self.assertIs(speaker(), self.b)  # all lie there
+        self.b.last_seen = self.c.last_seen = -math.inf
+        self.assertIsNone(speaker())
+
+    def test_silent_since(self):
+        """Everybody takes him for gone at once, but how long he is gone stays true: a fireteam keeps his place for two minutes."""
+        self.arrive()
+        now = crew.time.monotonic()
+        self.a.last_seen = now
+        self.a.crew.abandon()
+        self.assertEqual(now - self.a.last_seen, others.SILENT)
+        self.a.crew.empty, self.a.last_seen = False, now - 50
+        self.a.crew.abandon()
+        self.assertEqual(now - self.a.last_seen, 50)
+
+    def test_the_floor_goes_on_burning(self):
+        self.arrive()
+        self.gone(500)
+        self.b.combat.dead, self.a.acts.hot = False, [self.b.position]
+        loop = types.SimpleNamespace(call_later=lambda *args: later.append(args))
+        later = []
+        with patch.object(courses.asyncio, "get_running_loop", lambda: loop), patch.object(self.b.combat, "wound") as wound:
+            self.a.acts.scorch()
+            wound.assert_called_once()
+            self.assertEqual(len(later), 1)
+            self.a.crew.guests.clear()
+            self.a.acts.scorch()  # nobody is left: it ends
+            self.assertEqual(len(later), 1)
+
     def test_the_save(self):
         """He keeps what he had. What the mission still earns is not his, and it cannot change what he does in the meantime."""
         mine = self.a.avatar
@@ -729,7 +776,8 @@ class Gone(Players):
         self.b.position = SPOT
         self.assertIn("1", self.tick())
         self.a.datagram(b"anything at all")
-        self.assertEqual((self.a.last_seen, self.b.crew.host), (-math.inf, self.a))
+        self.assertEqual(self.b.crew.host, self.a)
+        self.assertGreaterEqual(crew.time.monotonic() - self.a.last_seen, others.SILENT)
 
     def test_a_guest_logs_in_again(self):
         self.arrive()

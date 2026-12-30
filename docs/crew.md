@@ -75,9 +75,9 @@ One player is the **host**: the mission runs in his session, as it does for a si
   mission was the server's and went on.
 - **The host loses the connection**, closes the game or logs in again: the mission goes on (`Crew.abandon`). It stays in his session, with everything
   that belongs to it, and nobody is in it (`Crew.empty`): his client is sent nothing and not listened to, he counts as dead, and not as one of them. What he
-  carried is back at its place. Ten times a second (`Crew.carry_on`) he is put where the first guest is, and does what his client would have done: arrive,
+  carried is back at its place. Ten times a second (`Crew.carry_on`) he is put where the first guest is who is alive and has loaded (`Crew.speaker`), and does what his client would have done: arrive,
   finish loading, reach a place, and end a film when a guest has seen it, or a line after six seconds (the guests do not hear those). About the enemies the mission
-  listens to the first guest then (`Crew.speaks`). It is over when the last guest leaves. His save is set aside at that moment (`gate.set_aside`): he keeps what he had,
+  listens to that guest then (`Crew.speaks`). It is over when the last guest leaves. His save is set aside at that moment (`gate.set_aside`): he keeps what he had,
   and what the mission still earns is only for those who are there. Ours: he counts as gone after 15 seconds without a word, or 60 while he is loading.
   Live, somebody without a connection stays in the mission, marked as `isAFK`, and can come back (`UpdateReconnectkey`); here he begins in Haven. And with
   `joinAfterStart`, which 547 of 676 activities have, others can come into a mission that is running. Whether an empty place is filled that way by itself is not known.

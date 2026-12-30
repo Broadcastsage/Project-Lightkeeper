@@ -261,7 +261,8 @@ class Crew:
         me.acts.dead(me)
         me.leviathan.goes()
         me.platforms.get_off()
-        self.empty, me.last_seen = True, -math.inf
+        # Silent from now on, also if he has logged in again. Not longer than that: a fireteam keeps his place for a while
+        self.empty, me.last_seen = True, min(me.last_seen, time.monotonic() - others.SILENT)
         me.snd_buf.clear()
         me.combat.dead = True
         gate.set_aside(str(me.avatar.get("roleid")), me.avatar)
@@ -276,17 +277,19 @@ class Crew:
         return self.empty and not self.guests
 
     def speaker(self):
-        """The guest whose client says what else that of the host does: where the enemies are, and that somebody is where the mission wants him."""
+        """The guest whose client says what else that of the host does: where the enemies are, and that somebody is where the mission wants him.
+        The first who is alive and has loaded; if there is none, the first who is there at all."""
         now = time.monotonic()
-        return next((one for one in self.here() if now - one.last_seen < others.SILENT), None)
+        there = [one for one in self.here() if now - one.last_seen < others.SILENT]
+        return min(there, key=lambda one: (one.combat.dead, not one.settled), default=None)
 
     @property
     def speaks(self):
-        """Whether the mission listens to this client about the enemies: that of the host, or of the first guest if he is gone."""
+        """Whether the mission listens to this client about the enemies: that of the host, or of one guest if he is gone (`speaker`)."""
         return not self.host or self.host.crew.empty and self.host.crew.speaker() is self.session
 
     def carry_on(self):
-        """An empty host, ten times a second: he follows the first guest, and does what his client would have done."""
+        """An empty host, ten times a second: he follows a guest (`speaker`), and does what his client would have done."""
         me, guest = self.session, self.speaker()
         me.combat.dead = True
         if guest is None:
