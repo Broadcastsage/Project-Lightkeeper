@@ -270,6 +270,10 @@ class Kit:
         """The same with a number of a skill, which grows with him. place: the ability with which it grows."""
         self.deal(monster, amount * self.power(monster, place), skill)
 
+    def minion(self, monster, amount, skill, place=None):
+        """The same for a hit of one of his Summons."""
+        self.strike(monster, amount * self.session.feats.minion(monster), skill, place)
+
     def blast(self, center, radius, amount, skill, place=None, skip=(), most=None):
         """All enemies around a point. Returns them."""
         found = self.near(center, radius, skip, most)
@@ -405,6 +409,8 @@ class Kit:
                 size = prologue.magazine(weapon)[0]
                 more = max(0, min(math.ceil(size * share), int(size * over) - loaded, reserve))
                 self.session.ammo[slot][2:] = loaded + more, reserve - more
+                if more:
+                    self.session.feats.refilled()
                 self.session.show_ammo(slot)
 
     # ---- what a character does with it: nothing here ----

@@ -168,6 +168,10 @@ class Resonance:
             found += TALENT * row.get("TalentStartCof", {}).get(str(slots[str(PACT)]["starLevel"]), 0.0)
         return int(round(found, 4))
 
+    def talent(self, weapon):
+        """The tier of its third slot, 0 while that is locked."""
+        return (self.slot(weapon, PACT) or {}).get("starLevel", 0)
+
     def tiers(self, slot, level):
         """How many weapons have this slot at that tier, for the quests of the season."""
         return sum(slots.get(str(slot), {}).get("starLevel", 0) >= level for slots in self.state["slots"].values())

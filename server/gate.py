@@ -56,6 +56,7 @@ import duels
 import emanare
 import enchant
 import enemies
+import exotics
 import exploration
 import feats
 import fishing
@@ -64,6 +65,7 @@ import football
 import friends
 import handbook
 import handling
+import hardprey
 import haven
 import highs
 import hotfix
@@ -362,6 +364,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.prey, self.legacy, self.bulwark = prey.Prey(self), legacy.Legacy(self), bulwark.Bulwark(self)
         self.leviathan, self.trove, self.research = leviathan.Leviathan(self), trove.Trove(self), research.Research(self)
         self.training = training.Training(self)
+        self.exotics = exotics.Exotics(self)  # before the perks, which reset it
         self.perks, self.emanare = perks.Perks(self), emanare.Emanare(self)
         self.fittings, self.handling = fittings.Fittings(self), handling.Handling(self)
         self.enchant, self.resonance = enchant.Enchant(self), resonance.Resonance(self)
@@ -1147,7 +1150,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.leviathan.use(eid)
         self.trove.use(eid)
         self.training.use(eid, choice)
-        self.nine.use(eid)
+        self.nine.use(eid, choice)
         self.football.use(eid)
         self.haven.use(eid)
         self.picks_up(eid)
@@ -1411,6 +1414,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.entity_call("OnLogin", "local", "local", 1)
         if osiris.on():
             hotfix.send(self, hotfix.rows(osiris.for_client(game_table)), self.entity_id)  # before there is a player: he can be Osiris
+        if event := hardprey.opened(bounties.week()):
+            hotfix.send(self, hotfix.rows(event), self.entity_id)
+        if os.environ.get("DRGATE_LEVELS") == "1":
+            hotfix.send(self, hotfix.load(hardprey.RULES), self.entity_id)  # so that tools/gamedata.py can save it
         # and these before he has a FishComponent
         hotfix.send(self, [*hotfix.fishing_last(), *hotfix.mouse_in_films(), *hotfix.peaceful_places(), *hotfix.no_aim_in_supers(),
                            *hotfix.lumia(rewards.leaves())], self.entity_id)

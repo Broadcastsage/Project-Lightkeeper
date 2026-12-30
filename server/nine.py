@@ -40,6 +40,11 @@ READY, SHUT, EMPTY = "可打开", "不能开", "已打开"
 DEGREES = "普通宝箱", "英雄宝箱1", "大师宝箱1"
 TO_BOSS, TO_ROOM = "BOSS", "普通关"  # the two portals in it
 DOORS = {"ExitDungeonEntity": 137, "DCChaosAgainEntity": 108}  # what they are used with (InteractData: "Leave", "tower, reset")
+# He stands in each hall of Chaos. What he does is what his buttons say (InteractData): "Discard 1 Gift and acquire 1 random Gift"
+TRADER = "perk交易"
+SWAP, MERGE = 74, 75  # and "Discard 2 random Gifts and acquire 1 random Gift at max level"
+PRICES = {SWAP: 1, MERGE: 2}  # gifts
+HAS_GIFTS = 9  # UConst.InteractCondType.CHAOS_PERKNUMTEST: the client counts his gifts before it shows a button
 LIT = 2 << 16  # Status_state: the effect in the second one is on
 BOSS_ODDS = 0.5, 0.25, 0.5  # ConstData.DC_CHAOS_BOSS_*: at first, so much more each time that he is not there, so much less when he was
 CHOICES, BETTER = 3, 2  # perks to choose from: new ones, or after the rooms without a pool (-1) better forms of his own; both recorded
@@ -226,6 +231,7 @@ class Nine:
         # Chaos: he is in the hall after a room; the portal to the boss is there; he has begun again
         self.halt, self.boss, self.again = False, True, False
         self.chests, self.doors = {}, {}  # entity -> what is in it; entity -> its class
+        self.trader, self.traded = None, 0  # the entity, as long as he still trades in this hall; the last hall where he has
         self.gifts.reset()
 
     def saved(self, name):
@@ -298,7 +304,7 @@ class Nine:
         if before:
             self.rooms, self.perks = [tuple(one) for one in before["rooms"]], dict(before["perks"])
             self.total, self.deaths, self.revives = before["total"], before["deaths"], before["revives"]
-            self.again = before.get("again", False)
+            self.again, self.traded = before.get("again", False), before.get("traded", 0)
         self.forget(gameplay)
         self.tell(hasPerks=self.perks, chosePerks={}, perkChoseTime=0.0)
         self.go(before["level"] if before else 1, bool(before and before.get("halt")))
@@ -307,7 +313,8 @@ class Nine:
         """He leaves, and wants to go on later, from the beginning of this room."""
         if self.tower and self.level <= len(self.rooms):
             self.saved("progress")[str(self.tower)] = {"level": self.level, "rooms": self.rooms, "perks": self.perks, "total": self.total,
-                                                       "deaths": self.deaths, "revives": self.revives, "halt": self.halt, "again": self.again}
+                                                       "deaths": self.deaths, "revives": self.revives, "halt": self.halt, "again": self.again,
+                                                       "traded": self.traded}
             gate.DB.save()
             self.tell(syncProgress=self.progress())
 
@@ -319,7 +326,7 @@ class Nine:
     def go(self, level, halt=False):
         session, me = self.session, self.session.avatar_id.decode()
         self.level, self.data, self.portal, self.started, self.wait, self.done = level, None, None, 0.0, None, False
-        self.late, self.halt, self.chests, self.doors, self.zone = False, halt, {}, {}, None
+        self.late, self.halt, self.chests, self.doors, self.zone, self.trader = False, halt, {}, {}, None, None
         self.gifts.reset()
         session.set_props(session.avatar_id, {"Dungeon_dgNo": self.room})
         session.enter_dungeon(self.room, entrance(self.room), gameplayID=self.tower, isMatchEnter=level == 1,
@@ -364,6 +371,9 @@ class Nine:
             if thing["Type"] in DOORS and (last or not inside):
                 eid = self.session.create_in_space(thing["Type"], {**ids, "Status_state": LIT, **strikes.usable(DOORS[thing["Type"]], 0, None)}, spot)
                 self.doors[eid] = thing["Type"]
+            elif name == TRADER and self.halt and chaos(self.tower) and self.traded != self.level:
+                self.trader = self.session.create_person(thing["PrefabID"], spot, missions.turn(things, thing), Interact_num=1, Interact_cfgs=[
+                    one for trade, price in PRICES.items() for one in strikes.usable(trade, 0, (HAS_GIFTS, str(price)))["Interact_cfgs"]])
             elif thing["Type"] == PORTAL and (inside or on) and sign in name and (self.boss or not last):
                 self.portal = self.session.create_in_space(PORTAL, {
                     **ids, "isEnable": OPEN if self.halt or not inside else 0, "nextLevelPoolNo": after[0], "nextDungeonNo": after[1]}, spot)
@@ -454,6 +464,24 @@ class Nine:
             return root not in previous, random.random() ** (1 / max(1, found[root][1]))
         roots = sorted(found, key=priority)[-CHOICES:]
         return {root: found[root][0] for root in roots}
+
+    def trade(self, kind):
+        """With the trader in a hall of Chaos, once in each: he gives some of his gifts, drawn at random, and gets one that he did not have."""
+        price, most = PRICES[kind], kind == MERGE
+        pool = {root: row["weight"] for one in tower(self.tower)["perkpool"][0]
+                for root, row in combat.table("DungeonCrawlPerkData").get(str(one), {}).items() if root not in self.perks}
+        if len(self.perks) < price or not pool:
+            return
+        for root in random.sample(sorted(self.perks), price):
+            del self.perks[root]
+            self.session.set_attr(self.session.avatar_id, ["DungeonCrawl_hasPerks", root], None)
+        root = random.choices(list(pool), [max(1, weight) for weight in pool.values()])[0]
+        forms = combat.table("DungeonCrawlPerkUpData").get(root, {}).get("perkList") or [root]
+        self.perks[root] = forms[-1 if most else 0]
+        self.session.set_attr(self.session.avatar_id, ["DungeonCrawl_hasPerks", root], self.perks[root])
+        self.session.set_props(self.trader, {"Interact_cfgs": []})
+        self.trader, self.traded = None, self.level
+        self.session.log(f"realm of the nine: traded {price} for {self.perks[root]}")
 
     def choose(self):
         """He flies through the portal. The window with the perks opens, if there are any after this room."""
@@ -576,7 +604,7 @@ class Nine:
         """He begins again, with other rooms. The game says: with the abilities that he has, there are no more gifts of the Nine, and the enemies
         do not become stronger."""
         if self.tower and chaos(self.tower) and (self.halt or self.level > len(self.rooms)):
-            self.rooms, self.again, self.total = draw(self.tower), True, 0.0
+            self.rooms, self.again, self.total, self.traded = draw(self.tower), True, 0.0, 0
             self.go(1)
 
     def reset(self):
@@ -607,8 +635,11 @@ class Nine:
             self.chests[eid] = reward, f"{things[key]['script']}_{key}"
             session.set_attr(session.avatar_id, ["Dungeon_canPickReward", self.chests[eid][1]], [eid.decode()])
 
-    def use(self, eid):
-        """He opens a chest, or uses a way out of a hall of Chaos."""
+    def use(self, eid, choice=None):
+        """He opens a chest, trades, or uses a way out of a hall of Chaos."""
+        if eid == self.trader and choice in PRICES:
+            self.trade(choice)
+            return
         if eid in self.doors:
             self.session.log("realm of the nine: " + self.doors[eid])
             if self.doors[eid] == "DCChaosAgainEntity":

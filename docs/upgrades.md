@@ -305,13 +305,13 @@ its skill: 116 on 2026-12-28. The server does those where name, notes and text a
 | 1540, 1575, 1584 | after a signature ability or the Super: more weapon damage; more damage; 1584 only after the Super |
 | 1563 | more weapon damage after a signature ability that he has used while standing |
 | 1541 | more damage of Primary weapons after one was reloaded |
-| 1601, 1608 | more damage without a shield (that he is faster is not there); more weapon damage with one |
+| 1601, 1608 | more damage without a shield, and he goes faster; more weapon damage with one |
 | 1665 | more weapon damage when both weapons have the same element |
 | 1526, 1529 | hits hurt less without a shield |
 | 1622 | hits from up to 15 m away hurt less |
 | 1604 | each hit that he takes makes the next ones hurt less, up to 20 times; one is lost every second |
 | 1682 | hits hurt less for 3 seconds after a reload that has brought bullets |
-| 1943 | more damage of explosions of weapons; that he also moves faster is not there |
+| 1943 | more damage of explosions of weapons, and he goes faster for 3 seconds after one that has hurt an enemy. Explosions of abilities do not count yet |
 | 1556, 1597, 1593 | less health for more shield; the other way round; less health, but hits hurt less |
 | 1573 | a kill with an ability heals, one of an elite more |
 | 1390, 1537 | below 50 % health he is healed at once, by a hit from more than 15 m away; below 30 % for 6 seconds; again after 30 and 40 seconds |
@@ -327,6 +327,13 @@ its skill: 116 on 2026-12-28. The server does those where name, notes and text a
 | 1965 | after a precise shot, hits from up to 15 m away hurt less |
 | 1520, 1595 | above half of his health hits hurt less, but healing gives less; healing gives more |
 | 1959 | while he is healed over time, healing gives more: a stack every 2 seconds, up to 5. OURS: a new one makes the others last as long |
+| 1687, 1676, 1679 | something of his own takes the field: more damage for a while; hits hurt less for each one that is there, up to three; health. Ours: that all with a body of their own are Summons (Clones, drones, Illusions, Void Spirits, prisms and the like) |
+| 1690, 1691, 1692 | his Summons hit harder: always; for a while after a signature ability; the enemy that his weapon has hit last |
+| 1684, 1685 | more damage of an explosion: with a spread weapon after a shot that has hit several enemies; for the enemy that the shot itself has hit. The larger radius is not there |
+| 1934 | more damage while abilities make him faster and protect him at the same time |
+| 1936, 1962 | after an ability that blinds an enemy within 20 m (also one that is too strong for it): more damage. An enemy in Rossi's cage: more weapon damage from 20 m on, and again from 30 m on. Ours: that this counts with any weapon |
+| 1957 | hits from more than 15 m away hurt less while he is healed over time and an ability gives him more damage |
+| 2419 | more damage after an ability has brought bullets into a magazine |
 | 1621, 1663 | he is healed every second while standing; for a while after a hit from up to 15 m away, again after 15 seconds |
 
 Of 1562 the text says that he does *less damage while moving*, the note of the number says "less damage taken", and we go by the note. We have not seen which is right.
@@ -340,10 +347,18 @@ Tested with simulated fights and the tables of client 1.0.55905540 (Season 7), n
 `Artifact_launchWishDict` says. An artifact that he finds in that activity is, half of the time (ours, no text gives a number), the one that he has wished
 for its place, of the same quality.
 
-**Not there yet:** the other skills: those with Overshields, summoned things, Movement abilities, status effects, and those for allies. Their texts are clear, but the server does not know what they need. What the client shows while one is active. Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), and the items that choose an attribute. What they need:
-the player's own summons (1676, 1679, 1680, 1686, 1690, 1691, 1692, 2263; the server has none), effects on the player (1625, 1628), Blind and Confined
-(1936, 1962), effects for other players (1585, 1606, 1957, 1960), how many a shot of a spread weapon has hit, and its radius (1684, 1685), and what
-an ability has just given him (1687, 1934, 2419).
+**Not there:** 7 of the 100 skills that the artifacts can have, with the reason:
+
+| | |
+|---|---|
+| 1625, 1628 | their texts have not been read. |
+| 1669 | while aiming: the server does not know when he aims |
+| 1680, 2263 | more health for his Summons, or healing them: nothing hurts them here |
+| 1686 | a Summon helps with a final blow: who has helped with a kill is not kept |
+| 1960 | makes his own "Ally Damage Bonus" stronger: which effects of an ability are one is only known for some characters |
+
+What the client shows while one is active, Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), and the items that choose an attribute are not
+there either.
 
 ## Weapons
 
@@ -413,7 +428,7 @@ element, and the three `...Attachment` ones) it counts itself; that these are ad
 Not there yet: `capacityAdv`, the size of the magazine. No script of the client names it, so how many bullets a point is worth is not known;
 what more range means for the damage from afar; and `weaponStateIncDamage`.
 
-**Not there yet:** perks for hip fire and aiming (the server does not know when he aims), those that need allies, and most of those of exotic weapons.
+**Not there yet:** perks for hip fire and aiming (the server does not know when he aims), those that need allies, and what exotic weapons do besides (see below).
 What the client shows while a perk is active. What mods do besides ("reload faster after a kill"), and what comes at team level 80 (Perk Echo).
 Forging and inheriting are switched off in this client.
 
@@ -434,8 +449,8 @@ and one to four that are rolled. The numbers are in `WeaponExoticResonanceData`,
 taken yet. The pages only look again when a slot, its `starLevel` or that list changes on its own.
 
 Ours: which attributes a kind of weapon can have (swords have some of their own, blast radius and the like only launchers). The server counts those that
-change the damage of a hit; the rest is up to the client. No recording has this page. The talents of the third slot count for the Power, but do nothing in
-a fight yet.
+change the damage of a hit; the rest is up to the client. No recording has this page. The talents of the third slot count for the Power; what they do in a
+fight is in the next part (07s01, 07s02 and 08s02 only).
 
 ### Exotic Refinement
 
@@ -457,11 +472,28 @@ locked, so it does not count from there.
 that 05s03 fills the whole magazine; and that the time without a shot counts from half a second on (03s02). Not there: the three bullets that 03s02 gives each
 second, the shorter charge time of 04s02 and 11s02. Tested with simulated fights, not in the game yet.
 
-**Ascend** has a number for each of its five levels (`SkillLiteParamData`, `308_prime_1`: more damage, `211_prime_2`: less damage taken). When they count is only in
-texts that we have not read, and those of three characters (103, 305, 308) are larger than the others, so the server does not use them yet.
+**What exotic weapons do by themselves** (`server/exotics.py`, tested by `tools/test_exotics.py`). `WeaponData.fixPerkPropID` names the perk that is the
+weapon itself, `perkList` may have a second one. With them the nodes of the catalyst that change them, and the talent of the third resonance slot
+(`WeaponExoticResonanceData.TalentId`; tiers 1 and 2 have the share `TalentStartCof` of it, or their own numbers).
 
-**Not there yet:** what the other catalysts do in a fight. How one gets a catalyst (the wish list, the kills that
-its task counts) is missing, too: they come from Synthesis and from rewards that have them.
+| | |
+|---|---|
+| Concerto (07s01) | each kill 20 % more damage, up to 4 times, until he dies; with it a kill fills the magazine. Nodes: 25 and 30 %. Talent: bullets count, too, and each stack is worth more |
+| 07s02 | who is hit burns for 5 seconds: half of a shot every quarter of a second. Node: when the enemy dies the fire goes over to those within 5 m. Talent: shoots faster after a reload, the emptier the magazine was |
+| 08s05 | each precise hit makes the enemy take 20 % more from it, up to 5 times, for 8 seconds. Node: when the enemy dies, up to 3 of them go over to those within 6 m |
+| SUROS Regime (01s02) | 50 % more with the second half of the magazine, and such a kill may bring his health back. Node: after such a kill the first half of the next magazine is as strong |
+| 01s01, 08s02, 10s04 | nodes: more after 2 and 4 seconds of firing; more with the last shot of three (talent: and with the others after three precise ones); more precise damage after a lightning bolt |
+| e218, e219, e180 | a precise kill brings a bullet, and the rest of the magazine does twice the precise damage; a reload after kills makes it stronger, up to 45 %, and loads the other weapons; two kills in a row load all of them |
+
+Ours: that a second fire does not come on top of the first; that e219 is at its most after three kills; that two kills in three seconds are "several"; that
+half a second without a shot stops a barrel; and that the numbers are added to those of the other perks.
+
+**Not there, because the texts have no number for it:** the lightning of 08s05, 10s04 and 16s06, the void projectiles of 02s01, the poison of 11s02, the chains of
+05s01, 06s01 and 11s01, the explosions of 03s01 and 08s03, and what the reload of 07s02 sets off. **Because the server does not know it:** hip fire or aiming
+(08s04, 20s01, e209), and the second mode of a weapon (09s01, 09s03, 10s02, 13s02, 03s04, 06s03). The nodes that change one of these do nothing either.
+
+**Not there yet:** how one gets a catalyst (the wish list, the kills that
+its task counts): they come from Synthesis and from rewards that have them.
 
 ## Synthesis
 

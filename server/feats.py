@@ -46,6 +46,7 @@ CAST_ALL, CAST_GUNS = (1575, 1584), (1540, 1563, 1672)  # stronger is everything
 KILLS = {1548: AIRBORNE, 1620: MOVING}  # a kill in that state heals
 ELEMENTS = {1582: 1, 1578: 2, 1580: 3}  # one with this element (Arc, Solar, Void) heals, too
 AT_ONCE = 0.1  # OURS: seconds between two kills of one shot (1683)
+WARDS, FAR = 3, 15.0  # from the texts: stacks of 1676; metres of 1957
 CLOSE, AGAIN = 15.0, 15.0  # metres, and seconds until 1663 heals again; both from the texts
 CHAIN, WARDED = 6.0, 3.0  # seconds, from the texts of 1576 and 1634
 STACKS, ARMORED, FADES = 3, 20, 1.0  # from the texts: of 1572; of 1604, and how many seconds until one is lost
@@ -88,6 +89,7 @@ class Feats:
         self.raging, self.rages = NEVER, NEVER  # until when 1631 costs him health, and when it does so next
         self.covered = False  # whether an Overshield was there when he was hit last
         self.last = NEVER, False  # when a spread weapon of his has killed last, and whether 1683 has healed for that shot
+        self.confined = {}  # enemy -> until when 1962 counts for it
         self.precise = None  # the enemy that his weapon has hit last, if it was a precision hit
         self.session.overshield.clear()
 
@@ -251,15 +253,24 @@ class Feats:
         more += self.many(1610) * self.number(1610, "ratio") + self.timed((1605,))
         if self.session.traits.holds("barrier"):
             more += self.number(2266, "ratio")
+        more += self.timed((1936, 2419))
+        if 1934 in self.levels and self.session.traits.quick and self.session.traits.tough:
+            more += self.number(1934, "ratio")
         if 1600 in self.levels:
             more += self.resists * self.number(1600, "ratio_1")
         if step := self.number(1618, "ratio_1"):  # for each part of his health that he has lost
             more += self.number(1618, "ratio_2") * int((1 - self.life()) / step + 1e-6)
         return more
 
-    def gun(self, weak, blast, away):
+    def gun(self, weak, blast, away, monster=None):
         """How much harder a hit with a weapon is. away: how far from him, in metres."""
-        more = self.always() + self.total(GUNS) + self.timed(CAST_GUNS)
+        more, magazine = self.always() + self.timed((1687,)) + self.total(GUNS) + self.timed(CAST_GUNS), self.session.perks
+        if blast and magazine.before > 1 and self.spread():  # the shot before has hit several at once
+            more += self.number(1684, "ratio_1")
+        if blast and magazine.shot and magazine.same[0] == monster:  # this shot has hit the enemy itself, too
+            more += self.number(1685, "ratio_1")
+        if away >= SNIPER and self.confined.get(monster, NEVER) > time.monotonic():  # OURS: the distance alone counts, with any weapon
+            more += self.number(1962, "ratio_2" if away >= FARTHER else "ratio")
         if self.session.slot != "energy":
             more += self.timed((1541,))
         if 1608 in self.levels and not self.bare:
@@ -280,10 +291,15 @@ class Feats:
 
     def skill(self, place=None):
         """The same for an ability. place: Abilities.place."""
-        more = self.always() + self.total(SKILLS) + (self.number(1942, "ratio_2") if self.session.overshield.now else 0.0)
+        more = self.always() + self.timed((1687,)) + self.total(SKILLS) + (self.number(1942, "ratio_2") if self.session.overshield.now else 0.0)
         if place in SIGNATURE:
             more += self.boost + self.many(1673) * self.number(1673, "ratio")
         return 1 + more
+
+    def minion(self, monster):
+        """How much harder a hit of one of his Summons is than one of his own."""
+        more = self.number(1690, "ratio") + self.timed((1691,)) + (self.number(1692, "ratio") if self.row[0] == monster else 0.0)
+        return (1 + more) * (1 - self.timed((1687,)) / self.skill())  # 1687 leaves them out
 
     def cushion(self, share):
         """How much of a hit gets through that would cost him this share of his health."""
@@ -299,6 +315,8 @@ class Feats:
             self.resisting()
         if blast and 1964 in self.levels and self.session.overshield.now:
             self.session.overshield.add(amount * self.number(1964, "ratio"), self.number(1964, "duration"))
+        if blast and 1943 in self.levels:
+            self.until[1943] = time.monotonic() + self.number(1943, "duration")
         if away <= CLOSE:
             self.stack(1673, self.number(1673, "duration"))
         if weak and 1965 in self.levels:
@@ -329,6 +347,10 @@ class Feats:
             less += sum(self.number(skill, name) for skill, name in BROKEN.items())
         if away <= CLOSE:
             less += self.number(1622, "triggerCount") + self.timed((1965,))  # that is its name in the table
+        if 1676 in self.levels:
+            less += min(WARDS, self.session.traits.kit.scenery.summons) * self.number(1676, "ratio")
+        if away > FAR and self.lasting and self.session.traits.favored("harm") > 0:
+            less += self.number(1957, "ratio")
         less += self.timed((1554, 1963, 2408)) + (self.number(1547, "ratio_1") if self.session.overshield.now else 0.0)
         less += self.many(1634) * self.number(1634, "ratio") + (self.number(2264, "ratio") if self.wards else 0.0)
         if self.session.traits.holds("barrier") and math.dist(self.session.traits.walled, self.session.position) <= BARRIER:
@@ -356,6 +378,34 @@ class Feats:
         self.ailing[enemy] = max(self.ailing.get(enemy, NEVER), now + seconds)
         if 2265 in self.levels:  # once more makes it last longer
             self.until[2265] = min(now + self.number(2265, "duration_2"), max(now, self.until.get(2265, NEVER)) + self.number(2265, "duration_1"))
+
+    def summoned(self):
+        """Something of his own takes the field: a Clone, a drone, an Illusion."""
+        self.heal(self.number(1679, "ratio"))
+        self.hold(1687)
+
+    def refilled(self):
+        """An ability has brought bullets into a magazine."""
+        self.hold(2419)
+
+    def blinded(self, enemy):
+        """An ability of his would blind an enemy, even if that is too strong for it."""
+        if math.dist(self.session.places.get(enemy, (math.inf,) * 3), self.session.position) <= SNIPER:
+            self.hold(1936)
+
+    def confine(self, enemy):
+        if 1962 in self.levels:
+            self.confined[enemy] = time.monotonic() + self.number(1962, "duration")
+
+    def hold(self, skill):
+        """It counts from now on, for as long as its number says."""
+        if skill in self.levels:
+            self.until[skill] = time.monotonic() + self.number(skill, "duration")
+
+    def spread(self):
+        """Whether he has a spread weapon in his hands."""
+        ammo = self.session.ammo.get(self.session.slot)
+        return bool(ammo) and weaponry.role({"weaponID": ammo[1]}) == shields.ROLE[shields.SPREAD]
 
     def heal(self, share):
         self.session.combat.heal(share * self.session.combat.full["hp"])
@@ -385,6 +435,8 @@ class Feats:
                 self.until[1583] = now + self.number(1583, "duration")
             if 1576 in self.levels:
                 self.until[1576] = NEVER if self.chained else now + CHAIN
+        if place in SIGNATURE:
+            self.hold(1691)
         if place in SIGNATURE and 1572 in self.levels:
             mine = [one for one in self.healing if one[3] == 1572]
             if len(mine) >= STACKS:  # a new one takes the place of the oldest
@@ -399,6 +451,10 @@ class Feats:
         faster = quarters * self.number(1594, "ratio_3")
         if self.until.get(1538, NEVER) > now:
             faster += self.number(1538, "ratio_2")
+        if self.bare:
+            faster += self.number(1601, "ratio_2")
+        if self.until.get(1943, NEVER) > now:
+            faster += self.number(1943, "ratio_2")
         if faster:
             found["incBaseSpeed@add@Artifact@entity"] = round(faster, 4)  # handling.py makes of it what the client reads
         for slot in list(self.session.ammo):

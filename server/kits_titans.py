@@ -72,6 +72,7 @@ class Kabr(Walls):
 
     def blind(self, monster, seconds):
         self.stack("blind", seconds, who=monster)
+        self.session.feats.blinded(monster)
         self.hold(monster, seconds)
         self.recover()
 
@@ -699,6 +700,7 @@ class Resolute(Walls):
 
     def blind(self, monster, seconds, abilities=True):
         self.stack("blind", max(seconds, self.left("blind", monster)), who=monster)
+        self.session.feats.blinded(monster)
         self.hold(monster, seconds)
         if abilities:
             self.recover()

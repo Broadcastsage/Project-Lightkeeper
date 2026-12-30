@@ -67,6 +67,14 @@ is a last hall (`endHall`, `500291`) with a chest, a way out and a portal that o
 own question says how: with the abilities that he has, without more gifts, and the enemies do not become stronger. The client then ends the
 interaction with the entity, or calls `DungeonCrawl.ChaosAgain` from the portal.
 
+In each hall stands a trader (`perk交易`, the character `n2136`, with the sign of Xûr). `InteractData` has two choices for him, and their texts are the
+rules:
+
+| | | From how many gifts on the client shows it (`CHAOS_PERKNUMTEST`, condition 9) |
+|---|---|---|
+| 74 | "Discard 1 Gift and acquire 1 random Gift." | 1 |
+| 75 | "Discard 2 random Gifts and acquire 1 random Gift at max level." | 2 |
+
 He has two perks from the start, `DungeonCrawl_chaosDailyPerk`; the page shows them too. How hard a room is comes from `chaosCombatSceneID` for Normal
 and Heroic (three rooms each), and from `ActivityRuleData.combatSceneId` for Adept.
 
@@ -115,7 +123,11 @@ The others can be chosen but do nothing: `tp065` `tp206` `tp456` `tp465` (abilit
   same, but not these. That a character can be used in one tower only, and the ranks, are not there.
 - Chaos: that the chest is in the last hall before the boss, and one more behind him; which rooms and which daily perks are drawn. The portal to
   the boss is there with a chance of 50 percent, 25 more each time that it was not and 50 less when it was (`DC_CHAOS_BOSS_*` in the
-  client's constants; how they were used is a guess). The trader, the pact and the perk upgrades in the Chaotic Space are not there.
+  client's constants; how they were used is a guess). With the trader: that he trades once in
+  each hall and each round (also if he leaves and goes on later), that the gift for 74 is drawn at random too, and that the new one is always one that the player did not have.
+- The hall also has places for perk upgrades (`升级perk`), for a pact and for its reward (`契约挑战`, `契约奖励`). They are not there: `InteractData` has no
+  choice for them, and nothing found says what they cost or give. 86 to 92 are for blessings ("Acquire an Ability Gift"), without a place in the
+  level script.
 - The perks of Order are as recorded: after a room three new ones of its pool, by weight, and one with a `frontPerk` only to him who has that. After a
   room without a pool (-1: the third, the sixth and the ninth) two of his own, one step better. That the two are drawn at random is ours. In the
   recording the first perk is chosen too, from a window with only one, and the journey goes on behind the window; here he has it from the start, and

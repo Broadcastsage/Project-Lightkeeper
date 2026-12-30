@@ -72,13 +72,15 @@ SUFFIX = re.compile(r"(et1|resonance\d*)$")
 RENAMED = {"132et1": {"num_2": "num_0"}, "136et1": {"num_2": "num_0"}, "163et1": {"num_2": "num_0"}, "609et1": {"num_3": "num_1", "num_4": "num_2"}}
 
 
+def read(texts):
+    """{num_0: 0.25} for {num_0: "25%"}."""
+    return {name: float(match[1]) / (100 if match[2] else 1) for name, text in texts.items() if (match := re.fullmatch(r"([\d.]+)(%?)", str(text)))}
+
+
 def numbers(perk):
-    """{num_0: 0.25} for "25%"."""
-    found = {}
-    for name, text in (combat.table("PerkItemData").get(perk, {}).get("descParam") or {}).items():
-        if match := re.fullmatch(r"([\d.]+)(%?)", str(text)):
-            found[RENAMED.get(perk, {}).get(name, name)] = float(match[1]) / (100 if match[2] else 1)
-    return found
+    """Those of its text."""
+    return {RENAMED.get(perk, {}).get(name, name): value
+            for name, value in read(combat.table("PerkItemData").get(perk, {}).get("descParam") or {}).items()}
 
 
 def names(weapon):
@@ -124,6 +126,7 @@ class Perks:
         self.heavy, self.charged, self.landed = False, False, False  # the hit is a heavy blow; the last of those was charged; and has hit
         self.stored, self.power, self.blows = collections.Counter(), 0, collections.Counter()  # uid -> light hits; those in this blow; charged ones
         self.open = {}  # enemy -> (until when everything hurts it more, by how much)
+        self.session.exotics.reset()
 
     # ---- which there are ----
     def of(self, uid):
@@ -131,9 +134,11 @@ class Perks:
         if not weapon:
             return {}
         nodes = self.session.catalysts.perks(weapon["weaponID"])
-        made = repr((weapon.get("perkList"), weapon.get("perkLevel"), weapon.get("masterWorkPerk"), weapon.get("fixPerk"), nodes))
+        made = repr((weapon.get("perkList"), weapon.get("perkLevel"), weapon.get("masterWorkPerk"), weapon.get("fixPerk"), nodes,
+                     self.session.resonance.talent(weapon["weaponID"])))
         if self.known.get(uid, ("",))[0] != made:
-            self.known[uid] = made, {**perks(weapon), **{node: numbers(node) for node in nodes}}
+            self.known[uid] = made, {**perks(weapon), **{node: numbers(node) for node in nodes},
+                                     **self.session.exotics.known(weapon["weaponID"])}
         return self.known[uid][1]
 
     @property
@@ -270,6 +275,7 @@ class Perks:
             more += p["num_4"] * load["shot unstable"]
         if (p := n("ctaw03s02_02") or n("ctaw03s02")) and not blast:
             more += p.get("num_1", p["num_0"]) * load["rest"]
+        more += session.exotics.stronger(uid, known, load, monster, weak, bool(load["shot lower"]))
         # swords
         blow = self.heavy and self.charged
         if (p := n("287")) and self.heavy:
@@ -382,9 +388,11 @@ class Perks:
         load["shot kills"] = 0
         self.eager = max(0.0, min(1.0, self.eager + max(0.0, now - self.fired - 0.5) / EAGER) - 0.1)
         pause = max(0.0, now - max(self.fired, self.loaded.get(uid, NEVER)) - 0.5)  # without a shot
-        self.shot, self.fired, self.shots = False, now, self.shots + 1
+        before, self.shot, self.fired, self.shots = self.fired, False, now, self.shots + 1
         self.before, self.many = self.many, 1
         load["shots"] += 1
+        load["shot lower"] = int(left <= self.size(uid) / 2)
+        self.session.exotics.fire(uid, known, load, now, before)
         load["shot follows"], load["follows"] = load["follows"], 0
         load["shot unstable"] = int(left - 1 < self.size(uid) / 2 and load["energy"] > 0)
         load["energy"] -= load["shot unstable"]
@@ -452,6 +460,7 @@ class Perks:
             if "344" in known:  # Target Lock
                 self.gifts[uid, "344"] = known["344"]["num_0"] * min(LOCK, self.same[1]) / LOCK
             self.precise = [when for when in self.precise if now - when < known.get("130", {}).get("num_0", RAPID)] + [now] * weak
+            self.session.exotics.struck(uid, known, load, monster, weak)
             if (p := known.get("130")) and len(self.precise) >= 3:  # Triple Tap
                 self.precise = []
                 self.load(slot, int(p["num_1"]), free=True)
@@ -554,6 +563,7 @@ class Perks:
             load["precise kills"] += weak
             self.kills[uid] = [when for when in self.kills[uid] if now - when < 8.0] + [now]
             quick = sum(now - when < 3.0 for when in self.kills[uid])
+            session.exotics.killed(slot, uid, known, load, weak, bool(load["shot lower"]))
             if (p := known.get("212")) and now - self.loaded.get(uid, NEVER) < 3.0:  # Quick Reflexes
                 self.gifts[uid, "212"] = p["num_0"]
             if (p := known.get("306")) and weak:
@@ -602,6 +612,7 @@ class Perks:
             if (p := known.get("193")) and load["shots"] <= 3:
                 shot = combat.weapon(how)[1].get("maxHitDamageMonster", 25.0) * combat.better(session.weapons[uid])
                 session.nine.gifts.blast(tuple(enemy.pos), 4.0, shot * p["num_1"], monster)
+        session.exotics.gone(monster, tuple(enemy.pos))
         self.marks.pop(monster, None)
         self.targets.pop(monster, None)
         self.open.pop(monster, None)
@@ -647,7 +658,8 @@ class Perks:
             more += p["num_0"] * min(p["num_1"], recent)
         if p := known.get("199"):  # Clown Cartridge
             more += random.uniform(p["num_0"], p["num_1"])
-        self.loads[uid] = collections.Counter({"reloaded kills": recent})
+        kept = self.session.exotics.reloaded(slot, uid, known, load, 1 - min(1.0, self.left(uid) / size))
+        self.loads[uid] = collections.Counter({"reloaded kills": recent, **kept})
         self.loaded[uid] = now
         return round(size * more)
 
@@ -701,5 +713,6 @@ class Perks:
             self.session.show_ammo(slot, reloaded=True)
 
     def died(self):
+        self.session.exotics.died()
         for key in [key for key, _ in self.grown.items() if GROWS[key[1]][3] == LIFE]:
             del self.grown[key]

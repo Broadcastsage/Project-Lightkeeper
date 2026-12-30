@@ -2,7 +2,7 @@
 
 Role_roleData has it for each character: dresses {slot: item}, four saved outfits (dressSuit1 to 4) and which of them he wears
 (dressSuitIndex), and his emotes {place: item}. Dress_dressData is what one sees: that of the character who the player is now. The Sparrow
-is one of the slots, but it has rules of its own (sparrow.py). Saved in avatar["looks"]: {role: {"dresses", "outfits", "outfit", "emotes"}}."""
+is one of the slots, but it has rules of its own (sparrow.py). Saved in avatar["looks"]: {role: {"dresses", "outfits", "outfit", "emotes", "greeting"}}."""
 import combat
 import gate
 import rewards
@@ -10,7 +10,7 @@ import sparrow
 
 DRESS, GHOST, VEHICLE, RELIC, TELEPORT, HELMET = "roleDress", "ghost", "vehicle", "reliquary", "teleportEffect", "helmet"  # UConst.DressSlot
 CLASSES = {DRESS: "dressRole", GHOST: "dressGhost", VEHICLE: "dressVehicle", RELIC: "dressRelic", TELEPORT: "teleportEffect", HELMET: "dressHelmet"}
-OUTFITS, NONE = (1, 2, 3, 4), -1  # Role.GetDressSuit; dressSuitIndex when he wears none of them (CheckSchemeEquiped)
+OUTFITS, NONE = (0, 1, 2, 3), -1  # Role.GetDressSuit: 0 is dressSuit1; dressSuitIndex when he wears none of them (CheckSchemeEquiped)
 # The kinds of emotes: the property, the class of the items, and what the client's methods call them (EmoteComponent)
 EMOTES = {"Emote": ("roleEmoteSlots", "facialExpression"), "SettleEmote": ("roleSettleEmoteSlots", "facialExpression"),
           "BadgeEmote": ("roleBadgeEmoteSlots", "emoteBadge"), "BubbleEmote": ("roleBubbleEmoteSlots", "emoteBubble")}
@@ -19,18 +19,19 @@ PLACES = range(1, 21)  # more than any page has; the numbers are constants of th
 ANSWERS = {VEHICLE: "Vehicle.OnRoleVehicleChanged", GHOST: "Ghost.OnRoleGhostChanged",
            DRESS: "Dress.OnChangeRoleDressResult", RELIC: "Dress.OnReliquarySkinChange",
            TELEPORT: "Dress.OnRoleTeleportEffectChanged", HELMET: "Dress.OnChangeHelmetResult"}
-# The calls for one thing at a time are not in the scripts that we could read. These names are worked out: from that of the Sparrow
-# (Vehicle.PutOnRoleVehicle, which fits the number that the client sent) and from the answers. A wrong one is never called
-GUESSED = {GHOST: ["Ghost.PutOnRoleGhost"], DRESS: ["Dress.PutOnRoleDress", "Dress.ChangeRoleDress"],
-           RELIC: ["Dress.PutOnReliquarySkin", "Dress.PutOnRoleReliquarySkin", "Dress.ChangeReliquarySkin"],
-           TELEPORT: ["Dress.PutOnRoleTeleportEffect", "Dress.PutOnTeleportEffect", "Dress.ChangeRoleTeleportEffect"],
-           HELMET: ["Dress.PutOnHelmet", "Dress.PutOnRoleHelmet", "Dress.ChangeHelmet"]}
+GREETING = "defaultSayHiEmote"  # EmoteComponent.GetSayHiEmoteID; 0: the client has one of its own
 
 
 def plain(role):
     """What a character has on when nothing is chosen (GetRoleDefaultGhostItemID)."""
     ghost = combat.table("RoleData").get(role, {}).get("ghostID") or sparrow.DRESSES[GHOST]
     return {DRESS: 0, GHOST: ghost, VEHICLE: sparrow.MINE, RELIC: 0, TELEPORT: 0, HELMET: 0}
+
+
+def meant_for(item, role):
+    """Some things are of certain characters only."""
+    roles = combat.table("DressData").get(str(item), {}).get("roleId")
+    return not roles or role in roles
 
 
 def told(args):
@@ -64,9 +65,11 @@ class Wardrobe:
             if not data["dresses"].get(GHOST):  # the page of his looks shows that of Wolf for everybody who has none
                 data["dresses"][GHOST] = plain(role)[GHOST]
             self.dresses[role] = data["dresses"]
+            if saved.get("greeting"):
+                data[GREETING] = saved["greeting"]
             data["dressSuitIndex"] = saved.get("outfit", data.get("dressSuitIndex", NONE))
             for number, outfit in saved.get("outfits", {}).items():
-                data[f"dressSuit{number}"] = dict(outfit)
+                data[f"dressSuit{int(number) + 1}"] = dict(outfit)
             self.emotes[role] = {kind: rewards.numbers(saved.get("emotes", {}).get(kind, data.get(name, {}))) for kind, (name, _) in EMOTES.items()}
             data.update({EMOTES[kind][0]: dict(places) for kind, places in self.emotes[role].items() if places})
         role = self.session.characters.role
@@ -98,9 +101,8 @@ class Wardrobe:
         """Whether he has it, and this character can wear it there. 0: nothing."""
         if not item or item == plain(role)[slot]:
             return True
-        roles = combat.table("DressData").get(str(item), {}).get("roleId")
         return (rewards.items().get(item, [None])[0] == CLASSES[slot] and str(item) in self.session.avatar.get("wardrobe", {})
-                and (not roles or role in roles))
+                and meant_for(item, role))
 
     def wear(self, role, dresses, outfit=NONE):
         """He puts these on: {slot: item}, and what does not fit stays off. outfit: the saved one that this is. It is only that if all of it
@@ -145,7 +147,7 @@ class Wardrobe:
         outfit = {**self.look(role), VEHICLE: self.session.sparrow.items.get(role, sparrow.MINE)}
         self.saved(role).setdefault("outfits", {})[str(number)] = outfit
         for slot, item in outfit.items():
-            self.tell(role, f"dressSuit{number}", slot, value=item)
+            self.tell(role, f"dressSuit{number + 1}", slot, value=item)
         self.wear(role, {}, number)
         self.session.entity_call("Dress.OnSaveSchemeSuccess", role, number, eid=self.session.avatar_id)
 
@@ -179,10 +181,19 @@ class Wardrobe:
         self.saved(role).setdefault("emotes", {})[kind] = {str(number): one for number, one in places.items()}
         self.tell(role, EMOTES[kind][0], place, value=item)
 
+    def greet(self, role, item):
+        """The emote with which he says hello."""
+        if role in self.dresses and rewards.items().get(item, [None])[0] == EMOTES["Emote"][1]:
+            self.saved(role)["greeting"] = item
+            self.tell(role, GREETING, value=item)
+            gate.DB.save()
+
     def spread(self, kind, role):
-        """Everybody gets the emotes of this one, place by place. Where he has chosen none, the client's own come back."""
-        places = self.emotes.get(role, {}).get(kind, {})
+        """Everybody gets the emotes of this one, place by place. Where he has chosen none, the client's own come back. The page says that
+        those of one character only cannot be given to others: there they keep what they have."""
+        mine = self.emotes.get(role, {}).get(kind, {})
         for other in self.emotes if role in self.emotes else ():
+            places = {place: item if meant_for(item, other) else self.emotes[other][kind].get(place) for place, item in mine.items()}
             for place in {*places, *self.emotes[other][kind]}:
                 if self.emotes[other][kind].get(place) != places.get(place):
                     self.place(kind, other, place, places.get(place))
@@ -222,23 +233,41 @@ class Handlers:
     def cs_Dress__ChangeDressSuitRedDotState(self, eid, suit, *rest):
         self.wardrobe.seen("seenSuits", suit if str(suit).isdigit() else None)
 
-    # ---- worked out, see GUESSED ----
-    def cs_DressSuit__SaveSuit(self, eid, *args):
-        role, numbers = told(args)
-        if role and numbers:
-            self.wardrobe.keep(role, numbers[0])
+    # One thing at a time (CharacterExteriorMainNewUI.RequestChange…). The screen is locked until the answer comes
+    def cs_Dress__PutOnRoleDress(self, eid, item, role, *rest):
+        self.wardrobe.put_on(DRESS, item, role)
+
+    def cs_Dress__PutOffRoleDress(self, eid, role, *rest):
+        self.wardrobe.put_on(DRESS, 0, role)
+
+    def cs_Dress__PutOnHelmet(self, eid, item, role, everybody=False, *rest):
+        self.wardrobe.put_on(HELMET, item, role, everybody)
+
+    def cs_Dress__PutOffHelmet(self, eid, role, everybody=False, *rest):
+        self.wardrobe.put_on(HELMET, 0, role, everybody)
+
+    def cs_Ghost__SetRoleGhost(self, eid, item, role, everybody=False, *rest):
+        self.wardrobe.put_on(GHOST, item, role, everybody)
+
+    def cs_Dress__BindTeleportEffect(self, eid, role, item, everybody=False, *rest):
+        self.wardrobe.put_on(TELEPORT, item, role, everybody)
+
+    def cs_Dress__UnbindTeleportEffect(self, eid, role, everybody=False, *rest):
+        self.wardrobe.put_on(TELEPORT, 0, role, everybody)
+
+    def cs_Reliquary__ChangeSkin(self, eid, role, item, *rest):
+        self.wardrobe.put_on(RELIC, item, role)
+
+    def cs_Emote__ReqSetDefaultSayHiEmote(self, eid, role, item, *rest):
+        self.wardrobe.greet(role, item)
+
+    def cs_DressSuit__ChangeSuit(self, eid, role, number, *rest):
+        """SAVE LOADOUT: what he wears becomes this one."""
+        self.wardrobe.keep(role, number)
 
 
 def guess(name, act):
     setattr(Handlers, "cs_" + name.replace(".", "__"), act)
-
-
-def one_thing(slot):
-    def call(self, eid, *args):
-        role, numbers = told(args)
-        if role and numbers:
-            self.wardrobe.put_on(slot, numbers[0], role, any(one is True for one in args))
-    return call
 
 
 def one_emote(kind):
@@ -255,9 +284,7 @@ def all_emotes(kind):
     return call
 
 
-for _slot, _names in GUESSED.items():
-    for _name in _names:
-        guess(_name, one_thing(_slot))
+# Those of "Emote" have been seen in the game; the other kinds are named after them and after the answers
 for _kind in EMOTES:
     guess(f"Emote.Change{_kind}Slot", one_emote(_kind))
     guess(f"Emote.Apply{_kind}ToAllRole", all_emotes(_kind))

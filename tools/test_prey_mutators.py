@@ -14,7 +14,8 @@ BIG, OTHER, SMALL = b"big", b"other", b"small"
 class Mutators(unittest.TestCase):
     def setUp(self):
         self.now = 100.0
-        for what in (patch.object(prey.time, "monotonic", lambda: self.now), patch.object(prey, "tier", lambda prefab: (1, prefab))):
+        for what in (patch.object(prey.time, "monotonic", lambda: self.now), patch.object(prey, "tier", lambda prefab: (1, prefab)),
+                     patch.object(prey, "params", lambda mutator: {})):
             what.start()
             self.addCleanup(what.stop)
         self.session = session = Mock(monsters={}, full={}, places={})

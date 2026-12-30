@@ -41,6 +41,8 @@ FEW, ENOUGH = 1, 3  # UConst.MatchStatus: how many others want to play. With few
 CONFIRM = 15.0  # seconds that the player has to say that he is ready
 SEARCH = {"confirmTime": 0.0, "matchCount": 0, "isMatchStart": 0, "avatarState": {}, "confirmDict": {}}  # there is none (Match_...)
 NOT_OPEN = 15  # MatchStatusCode.GAMEPLAY_TIME_LOCK
+MEMBER_LOCK = 16  # MatchStatusCode.GAMEPLAY_MEMBER_LOCK: somebody may not play it yet
+LOW_LEVEL = 1  # UConst.ActivityLockState: why not
 # Metres around the middle of an area: so near is a player who has come there. The client does not have the sizes. These are
 # from the recording, by where the player was when it happened, the usual one and that of radar_b1_show are ours
 RANGE, HEIGHT = 10.0, 12.0
@@ -563,7 +565,12 @@ class Strikes:
             return
         gameplay = self.today.get(gameplay, gameplay)
         self.plan, found = None, [g for g in rules(gameplay).get("gamePlayList") or [gameplay] if self.known(g)]
-        if found:
+        if found and prey.hardprey.too_low(self.session, gameplay):
+            me = self.session.avatar_id.decode()
+            self.state(0, IDLE, **SEARCH)
+            self.session.entity_call("Gameplay.ServerStartGameplayFail", gameplay, MEMBER_LOCK, {
+                "avatarData": {me: LOW_LEVEL}, "avatarName": {me: self.session.avatar.get("name", "")}, "gameplayID": gameplay}, eid=self.session.avatar_id)
+        elif found:
             self.plan, self.until = self.search(gameplay, random.choice(found)), 0.0
         else:
             self.state(0, IDLE, **SEARCH)
@@ -684,7 +691,7 @@ class Strikes:
         self.course, now = COURSES.get(self.session.dungeon), time.time()
         self.level = level(self.course["script"] if self.course else missions.names(self.session.dungeon)[0])
         self.revives = REVIVES
-        kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else GAMES[game(self.gameplay)].ENTITY if self.game else
+        kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else self.game.entity if self.game is self.session.prey else GAMES[game(self.gameplay)].ENTITY if self.game else
                 "DungeonStrikeDataEntity")
         self.data = self.session.create_in_space(kind, {
             "createTime": now, "gameplayID": self.gameplay, "dungeonNo": self.session.dungeon, "gameTime": -1.0,
