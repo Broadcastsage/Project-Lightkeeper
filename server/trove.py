@@ -134,7 +134,7 @@ def start(place):
 
 class Trove:
     """The match of a session's player."""
-    PLAY, camp, SECTORS, SCORE, PIECE = PLAY, CAMP, SECTORS, SCORE, PIECE
+    PLAY, FINAL, camp, SECTORS, SCORE, PIECE = PLAY, FINAL, CAMP, SECTORS, SCORE, PIECE
 
     def __init__(self, session):
         self.session, self.data = session, None
@@ -240,6 +240,7 @@ class Trove:
         session.research.begin()
         session.research.sync_cards()
         self.hunt.begin()
+        self.detector.begin(self.ends - PLAY)
         self.surprises.begin(self.ends - PLAY)
         ways = {tuple(missions.place(names(self.place)[f"Trove传送门{number}"][1])): way  # six gates; which leads where is ours
                 for number, way in enumerate(("A1", "A2", "B1", "B2", "C1", "C2"), 1)}
@@ -263,7 +264,7 @@ class Trove:
                 self.people(time.monotonic())
                 self.throw()
                 self.quests.tick(time.monotonic())
-                self.detector.tick(time.monotonic())
+                self.detector.tick()
                 self.home()
                 there = 0.0
             elif self.hunt.inside:
@@ -354,7 +355,6 @@ class Trove:
         self.quests.clear()
         self.detector.clear()
         self.sector = way[0]
-        self.detector.arrive(time.monotonic())
         session.log(f"shifting gates: sector {way}")
         session.set_props(session.avatar_id, {"Trove_areaFlag": SECTORS[self.sector]})
         session.back = born(self.place, "出生点" + way)
@@ -389,7 +389,7 @@ class Trove:
         """The time is over: nobody stays, and what he still carries does not count."""
         self.clear()
         self.quests.clear()
-        self.detector.clear()
+        self.detector.stop()
         self.hunt.finish()
         self.surprises.finish()
         self.session.research.tick_cards(over=True)
