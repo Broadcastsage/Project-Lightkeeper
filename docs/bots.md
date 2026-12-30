@@ -1,6 +1,26 @@
 # Bots for empty places
 
-Notes, nothing is built yet. The aim: where the live game filled a team with bots, ours does it too.
+The aim: where the live game filled a team with bots, ours does it too. `server/bots.py`, tested by `tools/test_bots.py`.
+
+## What there is: step 1
+
+They come, follow and leave. They do not shoot yet, enemies do not see them, and nobody gets one while playing: the search does not use them.
+`DRGATE_BOTS=2` fills a strike up with so many, for tests.
+
+- A bot is no session, only something that belongs to the mission (`Crew.bots` of the host). So he can never be the host, and if only the player of
+  the host goes, he stays with the others.
+- He follows the first one of the team who is on his feet, along the very way that player has walked. So the server needs no map of the place. Places in
+  the air are left out, which makes a jump a straight line for him.
+- More than 40 m of way behind, or when the player is taken somewhere, he is put next to him.
+- When there are more players and bots than places, a bot goes.
+- He has the parts of a player that others ask for (`avatar_id`, `avatar`, `position`, `arrived`, `combat.dead`, `combat.life`). What PvP needs is
+  still to come.
+
+| | Live | Here | Why |
+|---|---|---|---|
+| How he moves | by the behavior tree of a live server | along the way of the player | the tree is not in the client |
+| Names, looks, weapons | not known for strikes | those of the bots in our races, under our names | they are complete, and known to work there |
+| Distances and speeds in catching up | not known | ours; only the 6.8 m/s are from `RobotPrefab` | |
 
 ## In the client
 
