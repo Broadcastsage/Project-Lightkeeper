@@ -454,7 +454,8 @@ class Acts:
         self.session.later(0.2, self.session.step, self.hold)
 
     def near(self, spot, far):
-        return bool(self.session.position) and math.dist(self.session.position, spot) < far
+        """Whether one of them is there."""
+        return any(one.position and math.dist(one.position, spot) < far for one in self.session.crew.standing())
 
     def back(self):
         """Slag that has lain somewhere for a while is back where it came from."""
@@ -534,9 +535,10 @@ class Acts:
         """It hurts him as long as he stands on it."""
         session = self.session
         if session.acts is self and time.monotonic() - session.last_seen < 60:
-            x, y, z = session.position
-            if any(math.hypot(x - at[0], z - at[2]) < WIDE and abs(y - at[1]) < DEEP / 5 for at in self.hot):
-                session.combat.wound(None, HOT, None)
+            for one in session.crew.standing():
+                x, y, z = one.position
+                if any(math.hypot(x - at[0], z - at[2]) < WIDE and abs(y - at[1]) < DEEP / 5 for at in self.hot):
+                    one.combat.wound(None, HOT, None)
             asyncio.get_running_loop().call_later(EVERY, self.scorch)
 
     def leave(self, monster, arm):

@@ -1174,20 +1174,20 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """The player has chosen something (an InteractData key). The answer lets the client open its panel."""
         self.entity_call("InteractAvatar.OnInteractAct", choice, eid.decode(), eid=self.avatar_id)
         self.strikes.use(eid)
-        self.acts.use(eid)
+        self.crew.lead.acts.use(eid)
         self.leviathan.use(eid)
         self.trove.use(eid)
         self.training.use(eid, choice)
         self.nine.use(eid, choice)
         self.football.use(eid)
         self.haven.use(eid)
-        self.picks_up(eid)
+        self.crew.lead.picks_up(eid)
         self.quests.use(eid, choice)
         exploration.use(self, eid, choice)
 
     def cs_Finish(self, eid, *rest):
         """The two halves of a picture (SceneEffectJigsawPuzzleEntity) are one on his screen."""
-        self.acts.solve(eid)
+        self.crew.lead.acts.solve(eid)
         for work in list(self.quests.work.values()):
             if hasattr(work, "solve"):
                 work.solve(eid)
@@ -1904,6 +1904,7 @@ class GateUdp(asyncio.DatagramProtocol):
             for key, s in list(self.sessions.items()):
                 if t - s.last_seen > 120:
                     s.log("session idle for 120 s: dropped")
+                    s.strikes.stop_looking()
                     s.crew.leave()
                     del self.sessions[key]
                     continue

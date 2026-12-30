@@ -10,6 +10,7 @@ import simfight  # noqa: E402
 import chat  # noqa: E402
 import enemies  # noqa: E402
 import gate  # noqa: E402
+import prologue  # noqa: E402
 
 PLAY = 1300201  # a strike of PIT
 HAVEN, PIT, SPOT = 100101, 300301, (1.0, 2.0, 3.0)
@@ -156,6 +157,24 @@ class Crew(unittest.TestCase):
                 chest = one.things[one.box]
                 self.assertTrue(one.use(chest))
                 self.assertEqual(got.call_count, 1)
+
+    def test_the_guest_goes_ahead_in_a_mission(self):
+        self.arrive()
+        steps = [{"go": "there", "at": (50.0, 2.0, 3.0)}, {"fight": "them", "enemies": []}]
+        for one in (self.a, self.b):
+            one.position, one.landed = SPOT, True
+        self.a.mission, self.a.step, self.a.back, self.a.floor = PIT, 0, (SPOT, 1.0), -20.0
+        self.b.combat.dead = False
+        with patch.object(prologue, "story_of", lambda mission: steps if mission else ()), patch.object(self.a, "next_step") as went:
+            self.b.gets_somewhere()
+            self.assertEqual(went.call_count, 0)
+            self.b.position = (49.0, 2.0, 3.0)
+            self.b.gets_somewhere()
+            self.assertEqual(went.call_count, 1)
+            self.assertEqual(self.b.back, self.a.back)
+            self.b.position = (0.0, -30.0, 0.0)  # he falls: that is his alone
+            self.b.gets_somewhere()
+            self.assertEqual((self.b.position, self.a.position), (SPOT, SPOT))
 
     def test_the_guest_leaves(self):
         self.arrive()

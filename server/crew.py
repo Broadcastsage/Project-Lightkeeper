@@ -7,22 +7,20 @@ other as in the open world (others.py), and they have the same things and enemie
 - The state of the enemies (health, place, shields) is not copied: a guest has the very objects of the host (SHARED). So a hit is worked out in the
   session of who shoots, with his weapons and perks, and what is left of the enemy is the same for all.
 
-Who forms a fireteam is not decided here. DRGATE_CREW=1 is for tests: whoever starts a strike takes everybody along who is in the same copy of the
-place."""
+Who plays together is not decided here (matches.py)."""
 import contextlib
 import functools
-import os
+import math
 import time
 
-import copies
 import gate
 
 HAVEN = 100101
 SHARED = "monsters", "full", "places", "parts", "in_space"
 OF_SHIELDS = "on", "shinkas", "elites"
 OWN = b"Avatar", b"PlayerAvatar", b"SparrowVehicle"  # classes that others.py shows to everybody by itself
-CALLS = "Audio.PlayAudioByBank",  # what the mission tells the player of the host, and is for all
-PROPS = "Task_taskUIControlNodes",
+CALLS = "Audio.PlayAudioByBank", "Task.StartEtsTaskNode", "Task.EndEtsTaskNode", "SetMonsterHpUI", "ScreenNotify"  # what the mission tells the player of the host, and is for all
+PROPS = "Task_taskUIControlNodes", "Movie_curMovie"
 WAIT = 60.0  # seconds that a mission waits for somebody who is still loading. Ours
 
 
@@ -34,6 +32,7 @@ class Crew:
         self.things = {}  # of the host: {guid: entity id} of what all have
         self.waiting = []  # of a guest who is still on his way: what he has missed
         self.alone, self.since = False, 0.0
+        self.step = None  # of a guest: the step of the mission that he has heard of
 
     # ---- who is in it ----
     @property
@@ -48,15 +47,10 @@ class Crew:
     def others(self):
         return [one for one in self.members() if one is not self.session]
 
-    def gather(self):
-        """Those who come along when this player starts a mission."""
-        me = self.session
-        if me.dungeon:  # once more
-            guests, self.guests = self.guests, []
-            return guests
-        if os.environ.get("DRGATE_CREW") != "1" or getattr(me, "spaceno", None) is None:
-            return []
-        return [one for one in copies.players(me, me.spaceno).get(copies.number(me), []) if one.arrived and not one.crew.guests]
+    def again(self):
+        """Those who come along when the host starts the same once more."""
+        guests, self.guests = self.guests, []
+        return guests
 
     def take(self, guests, position, yaw, ex_data):
         """The host is on his way into a mission: the guests follow him, into the same copy of it."""
@@ -83,6 +77,8 @@ class Crew:
         for one, node in ([(self, host.strikes.node)] if host else [(guest.crew, self.session.strikes.node) for guest in guests]):
             if node and one.waiting is None:  # the objective goes from the screen
                 one.session.set_attr(one.session.avatar_id, ["Task_taskUIControlNodes", node], None)
+            if (host or self.session).node and one.waiting is None:
+                one.session.entity_call("Task.EndEtsTaskNode", (host or self.session).node, True, eid=one.session.avatar_id)
         self.host, self.guests, self.waiting = None, [], []
         if host:
             guest, fresh = self.session, type(self.session.enemies)(self.session)
@@ -120,6 +116,28 @@ class Crew:
         for what, *args in missed or ():
             what(*args)
         guest.entity_call("Match.MatchLoaded", eid=guest.avatar_id)
+
+    def moved(self):
+        """A guest is in another place now. For the mission it is as good as if the host were there; when he falls, or finds no way, that is his own."""
+        guest, host = self.session, self.host
+        step = host.story[host.step] if 0 <= host.step < len(host.story) else {}
+        guest.back, guest.platforms.all = host.back, host.platforms.all
+        if self.step != host.step:
+            self.step, guest.way = host.step, (math.inf, 0.0, 0.0)
+        if guest.combat.dead or host.watching or not step:
+            return
+        if guest.position[1] < host.floor and host.back and time.monotonic() > guest.fell + 2:
+            guest.fell = time.monotonic()
+            guest.log("crew: fell, back to the last checkpoint")
+            if guest.strikes.legendary:
+                guest.combat.fall(*host.back)
+            else:
+                guest.teleport(*host.back)
+        elif "go" in step and host.arrived:
+            if math.dist(guest.position, step["at"]) >= step.get("range", 4):
+                guest.search_way(step)
+            elif not host.taking:
+                host.there()
 
     # ---- what all see ----
     @contextlib.contextmanager

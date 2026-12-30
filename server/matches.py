@@ -1,0 +1,85 @@
+"""Players who look for the same strike find each other (docs/crew.md).
+
+Whoever taps START MATCHING is a party of one. While it is open, it takes in others who look for something that it could play, too. It closes when it is
+full, or when the time is over after which the live server took bots (enableBotTime). Then everybody sees the same window with READY, and they travel
+together: the first one is the host (crew.py). If nobody else is online, or somebody plays Offline, there is nothing to wait for."""
+import time
+
+import cordon
+import missions
+import social
+import strikes
+
+ALONE = 3.0  # seconds that the search takes if there is nobody else. Ours
+HANDS = {"cell", "cannon", "slag", "swords", "key", "gun", "duel", "ride"}  # steps of a mission with something that one player holds (courses.py)
+FAILED = 2  # Match_avatarState of somebody who has said no
+
+
+def size(strike):
+    """How many can play an activity together here. Those with rules of their own (strikes.GAMES, Operation Cordon) and those in which somebody has to
+    carry something that crew.py does not know are for one player still."""
+    rules, dungeon = strikes.rules(strike), strikes.course(strike)
+    if strikes.game(strike) or rules.get("gameplayType") == cordon.TYPE or dungeon not in strikes.COURSES and any(
+            HANDS & step.keys() for step in missions.plan(dungeon) or ({"cell": None},)):
+        return 1
+    return rules.get("maxTeamAvatarNum") or 1
+
+
+class Party:
+    """The first of `members` (Strikes) leads it: his plan decides, and the others follow what is written here."""
+    def __init__(self, one, wanted):
+        self.members, self.wanted = [one], list(wanted)  # wanted: the strikes that all of them would play
+        self.since = time.monotonic()
+        self.strike, self.gone, self.off = None, False, False  # what they play, from when they are found; somebody has said no; they travel
+
+    @property
+    def open(self):
+        return self.strike is None and len(self.members) < min(map(size, self.wanted))
+
+    def wait(self):
+        """Seconds until it goes without the empty places."""
+        lead = self.members[0].session
+        others = [one for one in social.sessions.values() if one is not lead and social.online(str(one.avatar["roleid"]))]
+        if lead.offline or size(self.wanted[0]) < 2 or len(self.members) < 2 and not others:
+            return ALONE
+        return max(ALONE, strikes.rules(self.wanted[0]).get("enableBotTime", 14))
+
+    def everybody(self, what):
+        for one in self.members:
+            what(one)
+
+    def tell_number(self):
+        for one in self.members:
+            one.session.set_props(one.session.avatar_id, {"Match_matchCount": len(self.members)})
+
+    def said(self, who, state):
+        """One of them is ready, or not. All see it."""
+        for one in self.members:
+            one.session.set_attr(one.session.avatar_id, ["Match_avatarState", who.session.avatar_id.decode()], state)
+
+    def leave(self, who):
+        """One of them does not want to any more, or is not there any more. Those who are still looking go on; at the window with READY the party
+        is over, and the others look again."""
+        if self.off or who not in self.members:
+            return
+        if self.strike is not None:
+            self.gone = True
+        self.members = [one for one in self.members if one is not who]
+        if self.strike is None:
+            self.tell_number()
+
+
+def join(one, wanted):
+    """The party for somebody who begins to look: one that fits, or his own."""
+    if not one.session.offline:
+        for other in social.sessions.values():
+            party = other.strikes.party
+            if not party or not party.open or one in party.members or other.offline or not social.online(str(other.avatar["roleid"])):
+                continue
+            both = [strike for strike in party.wanted if strike in wanted]
+            if both and len(party.members) < min(map(size, both)):
+                party.wanted = both
+                party.members.append(one)
+                party.tell_number()
+                return party
+    return Party(one, wanted)
