@@ -1,11 +1,11 @@
 """The end of the last mission of the main story (M13, dungeon 604701): the arena, two dreams and the way out. Nobody has recorded it. docs/missions.md
 
-From the level script, whose names tell the order: in the arena Nioron's puppet fights, with six groups of soldiers, left and right. A portal leads into the
+From the level script, whose names tell the order: in the arena Njorun's puppet fights, with six groups of soldiers, left and right. A portal leads into the
 Chalice. The first dream has four triggers and something to take at its end, the second one Harrow, eight more puppets and something to take. Behind that are
-the last four groups, a way out, and in the arena the circle that is to bring Nioron back, which can be shot.
+the last four groups, a way out, and in the arena the circle that is to bring Njorun back, which can be shot.
 From the client: both films in which he draws a sword leave him looking south, as each dream does at its end; in a third one a hand grabs him.
 The sword of M13 is in the client, too, and the circle names its blows as what hurts it.
-Ours: that he has it only there, that shots hurt the circle as well, which film belongs where, at what health of the puppet the soldiers come, and that the puppets of the second dream and Nioron's phantom only stand there.
+Ours: that he has it only there, that shots hurt the circle as well, which film belongs where, at what health of the puppet the soldiers come, and that the puppets of the second dream and Njorun's phantom only stand there.
 Harrow's shield, the blow against which it helps, and the attacks of the phantom are missing."""
 import math
 
@@ -27,7 +27,8 @@ STRONG, EMPTY = "Common_Cabal_Gladiator_Cleaver_Elite", "s3127"  # as much healt
 SWORD = "10031"  # SkillLiteTransformData: that of M13. The circle names its two skills (effectSkillList) as those that hurt it
 BUTTON = 41  # InteractData: "Take"
 STATUES = [f"移动平台-旋转雕像{number}" for number in (1, 2, 3)]
-HELD = 12.0  # seconds: the film of the hand takes 9, and then waits in a loop until he has shaken it off (which we do not have)
+HELD, PULLS = 30.0, 60.0  # seconds: the film of the hand takes 25. In the others he pulls the sword out by pressing a button again and again, which the client
+# sees to; it says so when he is done
 LONGEST = 180.0  # seconds, then it goes on by itself
 
 
@@ -82,7 +83,7 @@ def story(plan, things):
              {**fight, **arena, "enemies": [one("尼奥伦的傀儡")], "wards": [(share, crowd[name], None) for share, name in zip(SHARES, SOLDIERS) if crowd[name]]},
              {"go": missions.GO, "at": spot(PORTAL), "range": NEAR, **arena, "sets": [(keys[PORTAL], None)]}]
     steps += [go(name, home, **({"take": back(FIRST)} if at == 0 else {})) for at, (name, home) in enumerate(DREAM)]
-    steps += [take(TAKES[0], HAND), {"movie": FILMS[0]}, {"movie": GRAB, "timeout": HELD}]
+    steps += [take(TAKES[0], HAND), {"movie": FILMS[0], "timeout": PULLS}, {"movie": GRAB, "timeout": HELD}]
     thing = things[keys[HARROW]]
     harrow = {"prefabID": thing["PrefabID"], "etsName": thing["script"], "entityKey": keys[HARROW], "mapDataID": "", "position": spot(HARROW),
               "yaw": missions.turn(things, thing)}
@@ -90,7 +91,7 @@ def story(plan, things):
     for at, (name, numbers) in enumerate(ROWS):
         row += [one(f"尼奥伦的傀儡{number}") for number in numbers]
         steps.append(go(name, SECOND, **({"take": back(SECOND), "people": [harrow]} if at == 0 else {"stands": [phantom, *row]})))
-    steps += [take(TAKES[1], SECOND), {"movie": FILMS[1]}]
+    steps += [take(TAKES[1], SECOND), {"movie": FILMS[1], "timeout": PULLS}]
     first, out = spot(EXITS[0]), spot(OUT)
     home = first, math.atan2(out[0] - first[0], out[2] - first[2])
     for at, name in enumerate(EXITS):

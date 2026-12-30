@@ -73,7 +73,7 @@ for name in (foretold.HARROW, foretold.EGG, foretold.TAKES[0], foretold.SOLDIERS
     check(f"without {name} it stays the general course", foretold.story(general, less) == general, True)
 check("without a level script, too", foretold.story(general, {}) == general, True)
 check("the three statues are there from the start", sum(names[name] in missions.platforms(604701) for name in foretold.STATUES), 3)
-check("the hand does not hold him for ever", next(step for step in plan if step.get("movie") == foretold.GRAB)["timeout"] <= 20.0, True)
+check("no film holds him for ever", all(step["timeout"] <= 60.0 for step in plan if step.get("movie") in (*foretold.FILMS, foretold.GRAB)), True)
 check("what one takes or shoots does not hold him up for ever", all(step["hold"] <= 180.0 for step in last if "hold" in step), True)
 session = simfight.session()
 session.dungeon = session.mission = 604701
