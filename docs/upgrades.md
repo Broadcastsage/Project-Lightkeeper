@@ -537,7 +537,11 @@ the clan or the battle pass is never met.
 
 ### Which activities are open
 
-`server/locks.py`. The rule is in code that the client shares with the live server (`GameplayUtil.UValidSetGameplay`). It refuses an activity
+`server/locks.py`, with `DRGATE_LIMITS=1`. **It is off by default**, and then everything is open but Morgran's Hunt below team level 71: one mission
+that gets stuck would close the raids, and many missions of the story are still guesses. The limits are only for a character who begins with the
+switch on (`limits` in his save, decided at his first login with it): whoever has a team level, a finished quest or a finished activity never gets them.
+
+The rule is in code that the client shares with the live server (`GameplayUtil.UValidSetGameplay`). It refuses an activity
 
 - that is in `Gameplay_lockGameplay` of a player: its `conditionID` (`ActivityRuleData`) is not met yet;
 - whose `minRoleLevel` is above the team level.

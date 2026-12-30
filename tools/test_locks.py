@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import combat  # noqa: E402
+import gate  # noqa: E402
 import locks  # noqa: E402
 import strikes  # noqa: E402
 
@@ -19,7 +20,9 @@ class Locks(unittest.TestCase):
     def setUp(self):
         self.session = simfight.session()
         self.avatar = self.session.avatar
-        self.avatar.update(teamLevel=1, quests={}, questsDone={}, finished={})
+        self.avatar.update(teamLevel=1, quests={}, questsDone={}, finished={}, limits=True)
+        self.addCleanup(patch.stopall)
+        patch.dict(os.environ, DRGATE_LIMITS="1").start()
         self.locks, self.told = self.session.conditions.locks, []
         self.session.entity_call = lambda method, *args, **more: self.told.append((method, *args))
 
@@ -29,6 +32,31 @@ class Locks(unittest.TestCase):
         self.session.strikes.plan = None
         self.session.strikes.match(gameplay, **more)
         return self.session.strikes.plan is not None, [call for call in self.told if call[0] == FAIL]
+
+    def test_off_by_default(self):
+        with patch.dict(os.environ):
+            del os.environ["DRGATE_LIMITS"]
+            self.assertEqual(self.locks.all(), [])
+            self.assertEqual(self.start(SECOND), (True, []))
+            self.assertEqual(self.start(CLOSED), (True, []))
+            self.assertFalse(self.start(HUNT)[0])  # its level is not part of the switch
+            self.avatar["teamLevel"] = 71
+            self.assertEqual(self.start(HUNT), (True, []))
+
+    def test_only_for_who_begins_with_it(self):
+        with patch.object(gate.DB, "save", Mock()) as save:
+            for played in ({"teamLevel": 2}, {"finished": {"2000107": 1}}, {"questsDone": {"10001": 1}}):
+                self.avatar.update({"teamLevel": 1, "finished": {}, "questsDone": {}, **played})
+                self.avatar.pop("limits")
+                self.assertFalse(self.locks.on)
+                self.assertEqual((self.locks.all(), self.locks.why(SECOND)), ([], None))
+            self.avatar.update(teamLevel=1, finished={}, questsDone={})
+            self.assertFalse(self.locks.on)  # decided once
+            self.avatar.pop("limits")
+            self.assertTrue(self.locks.on)
+            self.avatar["teamLevel"] = 50
+            self.assertTrue(self.locks.on)
+            self.assertEqual(save.call_count, 4)
 
     def test_team_level(self):
         with patch.object(locks, "condition", lambda gameplay: {}):

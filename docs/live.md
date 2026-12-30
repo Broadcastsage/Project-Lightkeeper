@@ -31,7 +31,8 @@ needs a form for a team.
 | | Live | Here | Where |
 |---|---|---|---|
 | Characters | one by one, from the draws | all from the start | `server/characters.py` |
-| Activities whose condition nobody could meet here | closed, or open after something that we do not have | open | [upgrades.md](upgrades.md) |
+| When an activity opens | with its condition and its team level | all are open. `DRGATE_LIMITS=1` gives a character who begins with it the limits of the live game, but never one who has played before. It is off because one stuck mission of the story would close the raids | [upgrades.md](upgrades.md) |
+| Activities whose condition nobody could meet here | closed, or open after something that we do not have | open, with `DRGATE_LIMITS=1` too | [upgrades.md](upgrades.md) |
 | Morgran's Hunt | an event, nine times until June 2026 | one of the nine is open each week. Team level 71, as in live | [prey.md](prey.md) |
 
 ## Added by us
