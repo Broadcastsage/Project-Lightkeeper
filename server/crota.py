@@ -120,7 +120,8 @@ def crota(plan, things):
         steps += [{"go": missions.GO, "at": spot, "range": NEAR, "back": back, "floor": spot[1] - 60}, step]
     steps += [{"go": missions.GO, "at": stand, "range": NEAR, "back": back, "floor": stand[1] - 60},
               {**boss, "until": HALF, "swords": next(key for key, thing in things.items() if name(thing) == INSIDE)},
-              soul]
+              {**soul, "oversoul": next(key for key, thing in things.items() if thing["Type"] == CUP),
+               "fight": f"Charge the Chalice and destroy the Oversoul ({DEADLINE}s)"}]
     points = {name(thing): tuple(missions.place(thing)) for thing in things.values() if re.match(r"内场复活点\d", name(thing))}
     spot, arena = points[max(points)], spot_of(things, "负剑者")  # the last one: on the way there, three of them have no ground
     back = spot, math.atan2(arena[0] - spot[0], arena[2] - spot[2])
@@ -375,6 +376,36 @@ class Chalice:
             self.session.remove_entity(self.eid)
         self.eid = None
 
+    def dead(self, who):
+        if self.who is who:
+            self.back()
+        if who in self.lit:
+            self.dim(who)
+
+
+DEADLINE = 60  # local estimate, includes time to charge the Chalice
+
+
+class Oversoul(Chalice):
+    """After the first duel. Anyone can take the Chalice, but only the Enlightened can damage the Oversoul."""
+    def __init__(self, session, key):
+        super().__init__(session, key)
+        self.boss = session.fight[0]
+        self.lay()
+        self.arm()
+
+    def arm(self):
+        self.session.later(DEADLINE, self.session.step, self.expire)
+
+    def expire(self):
+        session = self.session
+        if session.acts.soul is self and session.monsters.get(self.boss, 0) > 0:
+            self.back()
+            for player in self.lit:
+                self.dim(player)
+            session.crew.wipe()
+            self.arm()
+
 
 class Altar(Chalice):
     """Abyss. One player fills the Chalice for the team, then the lantern can be lit."""
@@ -388,12 +419,6 @@ class Altar(Chalice):
             super().bless(turn)
             self.ready = True
             self.session.held()
-
-    def dead(self, who):
-        if self.who is who:
-            self.back()
-        if who in self.lit:
-            self.dim(who)
 
 
 class Duel:

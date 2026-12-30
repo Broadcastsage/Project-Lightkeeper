@@ -69,7 +69,9 @@ played in the game on 2026-12-30: the Chalice, the swords and the blows with rea
 - **Ours**: that he goes at half of his health and comes back with it, and that the player is put into the inner arena.
 - **The way inside is not done.** Of the eight points at least three have no ground ((-87,203,249), (-77,207,324) and (-84,206,340), measured in the
   game): what one walks on there, or what carries one across, is not there yet. So the player is put at the last one, beside the arena.
-- Not done: what the Oversoul does (the client has no skill for it).
+- The Oversoul gets its own phase after the first duel. Take the Chalice again and charge it.
+  Only Enlightened players can hurt the Oversoul. If it survives for 60 seconds (our estimate),
+  the standing team falls and can try again from the checkpoint. Dying costs the player their light.
 
 ### His shield and the swords (`crota.Duel`)
 What we have are two videos of the live game, read by their automatic subtitles (2026-12-29), and a fan
@@ -140,7 +142,7 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
   Ours: no clock, no pillars to light, no jumps on the way (one arrives in the arena), and the marker, which replaces those outside who see the rune.
 - **The end** (`crota.meal`). Four Thralls float around him. Every 10 seconds, from 30 seconds on, he eats one that is still alive, which gives him 5 % of his
   health. The Thralls and their places are from the level script, that he heals himself from them is from the videos, and the numbers are ours. He has no shield there.
-- **Not as in the live game, yet:** nobody can help in a clash, and the Oversoul does not kill.
+- **Not as in the live game, yet:** nobody can help in a clash, and the Oversoul follows the duel instead of overlapping it.
 
 ## What the client knows of it (Client/Addons/RaidHive)
 - **Countdowns and counters** at the top of the screen (`RaidHiveCrotaTopUI`), from properties of `RaidHiveCrotaDataEntity`. Only the Abyss altar counter is set here.
