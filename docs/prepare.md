@@ -4,6 +4,11 @@ The server reads people, enemies, shops, missions and more from files that are m
 launcher (`launcher.md`) runs `tools/prepare.py`, which makes them: it starts the game twice, out of sight, with a server and a save of its own, and
 `tools/gamedata.py` reads the running game. This page says what is kept, what makes it useless and what happens when it is stopped.
 
+For a game copy outside the checkout, use `python -I tools/prepare.py --dump "D:\Game Copy"`.
+Both the local patch server and the loader use that folder. Relative paths for `--dump` and
+`--loader` start at the directory from which you run the command. The checkout keeps its own
+server overrides, temporary save and generated data.
+
 ## A generation and its record
 
 A generation is `tables/`, `levels/`, `rpc_names.json` and `opmap.json` in `runtime/`. Beside them, `runtime/prepared.json` says:
