@@ -17,12 +17,12 @@ FAILED = 2  # Match_avatarState of somebody who has said no
 
 
 def size(strike):
-    """How many can play an activity together here. Those with rules of their own (strikes.GAMES, Operation Cordon) and those in which somebody has to
+    """How many can play an activity together here. Those with rules of their own (strikes.GAMES) and those in which somebody has to
     carry something that crew.py does not know are for one player still."""
     rules, dungeon = strikes.rules(strike), strikes.course(strike)
     if strikes.game(strike) in ("prey", "leviathan", "legacy"):
         return rules.get("maxTeamAvatarNum") or 1
-    if strikes.game(strike) or rules.get("gameplayType") == cordon.TYPE or dungeon not in strikes.COURSES and any(
+    if strikes.game(strike) or dungeon not in strikes.COURSES and any(
             HANDS & step.keys() for step in missions.plan(dungeon) or ({"swords": None},)):
         return 1
     return rules.get("maxTeamAvatarNum") or 1
@@ -43,7 +43,7 @@ class Party:
         """Seconds until it goes without the empty places."""
         lead = self.members[0].session
         others = [one for one in social.sessions.values() if one is not lead and social.online(str(one.avatar["roleid"]))]
-        if lead.offline or size(self.wanted[0]) < 2 or len(self.members) < 2 and not others:
+        if lead.offline or not lead.strikes.voting or size(self.wanted[0]) < 2 or len(self.members) < 2 and not others:
             return ALONE
         return max(ALONE, strikes.rules(self.wanted[0]).get("enableBotTime", 14))
 
@@ -72,12 +72,18 @@ class Party:
             self.tell_number()
 
 
+def same(one, other):
+    """Whether two who want to play the same could go together. In Operation Cordon the tower and the stage are not in the activity."""
+    return one.voting and other.voting and (one.session.cordon.wish == other.session.cordon.wish or not any(
+        strikes.rules(strike).get("gameplayType") == cordon.TYPE for strike in other.party.wanted))
+
+
 def join(one, wanted):
     """The party for somebody who begins to look: one that fits, or his own."""
     if not one.session.offline:
         for other in social.sessions.values():
             party = other.strikes.party
-            if not party or not party.open or one in party.members or other.offline or not social.online(str(other.avatar["roleid"])):
+            if not party or not party.open or one in party.members or other.offline or not same(one, other.strikes) or not social.online(str(other.avatar["roleid"])):
                 continue
             both = [strike for strike in party.wanted if strike in wanted]
             if both and len(party.members) < min(map(size, both)):

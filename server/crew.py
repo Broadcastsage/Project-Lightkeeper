@@ -101,6 +101,7 @@ class Crew:
         if host:
             guest, fresh = self.session, type(self.session.enemies)(self.session)
             host.crew.guests = [one for one in host.crew.guests if one is not guest]
+            host.enemies.forget(guest)
             for name in SHARED:
                 setattr(guest, name, {})
             for name in OF_SHIELDS:
