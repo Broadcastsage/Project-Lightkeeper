@@ -52,6 +52,14 @@ def things(reference):
     return {key: known[key] for key in (reference or {}).get("entity") or [] if key in known}
 
 
+def shown(script, key):
+    """The state in which the client shows something that is there to be used: the first one for which the level script has a look (Status.stateToLogicList),
+    mostly 1 << 20, "it can be used". Without a look, or with one for 0, it needs none."""
+    looks = (level(script).get(key, {}).get("Status") or {}).get("stateToLogicList") or ()
+    first = min((look["Property"]["logicStateID"] for look in looks), default=0)
+    return {"Status_state": first} if first else {}
+
+
 def spot(param):
     """Where a step happens, as far as the script of the quest says it, or None."""
     position = param.get("position") if param.get("position") not in (None, *NOWHERE) else None

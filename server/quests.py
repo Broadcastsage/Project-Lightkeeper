@@ -853,7 +853,7 @@ class Quests:
     def make(self, quest, script_name, key, thing, *choices):
         """Something that is there until the end of the step. choices: what the player can do with it, and the screen that this opens."""
         eid = self.session.create_in_space(thing["entityType"], {
-            "belongEtsName": script_name, "entityKey": key, "Interact_cfgs": [gate.interact_cfg(*choice) for choice in choices]}, thing["position"])
+            "belongEtsName": script_name, "entityKey": key, **steps.shown(script_name, key), "Interact_cfgs": [gate.interact_cfg(*choice) for choice in choices]}, thing["position"])
         self.made.setdefault(quest, []).append(eid)
         return eid
 

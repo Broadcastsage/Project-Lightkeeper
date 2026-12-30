@@ -164,6 +164,10 @@ Three have their look in the level script after all, in `Status.stateToLogicList
 that the Eye of Malice can be shot, 20106 a current while the core is whole and an explosion when it breaks, 20405 a rift. The client plays them only
 if the state of the thing is that number exactly (`StatusComponent.DoStateChangeLogic`): 0 in 10232 and 20405, 2 in 20106. It knows the list from its
 own level script: in the game all three look the same if the server leaves the list out.
+
+It is the same with what one uses (`TaskInteract`): 17 things have a look only for another state than 0, mostly `1 << 20`, "it can be used"
+(`steps.shown`). Without it the start of the sparrow races and the floating box of 10182 were not to be seen, because their model is the empty
+`s3127`, and the disguised communicator of 10232 was a plain rock. `tools/test_quest_things.py` checks all of them.
 In 10213 Zaul and eleven tentacles fight at the same time, six of them at once at most. The tentacles stand and are only there to be shot:
 what they do in the live game is not known here. The thing to destroy in the fight of 20710 (`D组件-可破坏物`) is not made.
 Folders that did not fit any step for sure were left out (10192, 20822 and others).
