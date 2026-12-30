@@ -27,7 +27,7 @@ RUN, HURRY = 6.8, 9.0  # metres per second: speed of a live bot (RobotPrefab); f
 FAR = 8.0  # metres too many from which on he hurries
 RUNS, STANDS = "runs", "stands"
 SLOW, STILL = 4.0, 0.2  # metres per second: slower than the first is no run, and faster than the second no standing
-STRETCH, SETTLED = 2.0, 0.5  # seconds of moving that are kept, and how long he has to have done it before that, so that the change is not in it
+STRETCH, SETTLED = 2.1, 0.5  # seconds of running that are kept: in a recording the steps begin anew after so many. How long he has to have done it before that
 PAUSE = 0.5  # seconds without news from his client, after which a stretch begins anew
 HEALTH = {"hp": 250.0, "shield": 500.0}  # as the bots of the races
 CAMP = 2  # that of the players
@@ -36,32 +36,43 @@ FACE = {"dataVersion": [1], "face": ["fh01"], "hairColor": [105], "faceColor": [
 
 
 class Moves:
-    """How the body of a bot moves: he has no client to say it (PositionInfo.sextra, docs/others.md), so he does what a player of the team has done. A
-    single moment would freeze him, so whole stretches are kept, one of running and one of standing, and he does them again and again at their pace."""
+    """How the body of a bot moves: he has no client to say it (PositionInfo.sextra, docs/others.md), so he does what a player of the team has done. While
+    somebody runs, his client says ten times a second how far he is in his steps: a single moment would freeze the bot, so a whole stretch is kept, and
+    he does it again and again at its pace. Who stands still says it a few times and then nothing more: of that the last one is enough."""
     def __init__(self):
         self.known = {}  # {RUNS or STANDS: [(seconds from its beginning, body)]}
-        self.doing, self.since, self.last, self.now = None, 0.0, 0.0, []
+        self.spot, self.last = None, 0.0  # where that player was, and when
+        self.doing, self.since, self.now = None, 0.0, []
 
-    def learn(self, speed, body, now):
-        """The client of a player has said how his body moves."""
-        doing = RUNS if speed >= SLOW else STANDS if speed <= STILL else None
-        if doing != self.doing or now - self.last > PAUSE:
-            self.doing, self.since, self.now = doing, now, []
-        self.last = now
-        begins = self.since + SETTLED
-        if doing is None or doing in self.known or now < begins:
+    def learn(self, spot, body, now):
+        """The client of a player has said how his body moves. spot: where he is, or None if it is nothing for a bot, a jump for instance. The client
+        does not say how fast he is."""
+        known, seconds = self.spot, now - self.last
+        self.spot, self.last = spot and tuple(spot), now
+        if spot is None or known is None or seconds <= 0:
+            self.doing = None
             return
-        self.now.append((now - begins, body))
-        if now >= begins + STRETCH:
-            first = self.now[0][0]
-            self.known[doing] = [(at - first, one) for at, one in self.now]
+        speed = math.dist(known, spot) / seconds
+        doing = RUNS if speed >= SLOW else STANDS if speed <= STILL else None
+        if doing != self.doing or doing == RUNS and seconds > PAUSE:
+            self.doing, self.since, self.now = doing, now, []
+        begins = self.since + SETTLED
+        if doing is None or now < begins:
+            return
+        if doing == STANDS:
+            self.known[doing] = [(0.0, body)]
+        elif doing not in self.known:
+            self.now.append((now - begins, body))
+            if now >= begins + STRETCH:
+                first = self.now[0][0]
+                self.known[doing] = [(at - first, one) for at, one in self.now]
 
     def body(self, doing, seconds):
         """What it is after so many seconds, or nothing as long as nobody has shown it."""
         those = self.known.get(doing)
         if not those:
             return b""
-        at = seconds % those[-1][0]
+        at = seconds % (those[-1][0] or 1.0)
         return next(one for when, one in reversed(those) if when <= at)
 
 

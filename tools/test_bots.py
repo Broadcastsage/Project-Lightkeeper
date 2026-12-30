@@ -71,7 +71,8 @@ class Following(test_crew.Players):
             for speed, name in (0.0, b"stand"), (6.5, b"run"):
                 for step in range(40):
                     self.now += TICK
-                    self.b.others.moved(speed, name + b"%d" % step)  # the guest shows it, too
+                    self.b.position = (self.b.position[0] + speed * TICK, *self.b.position[1:])
+                    self.b.others.moved(0.0, name + b"%d" % step)  # the guest shows it, too
         self.a.position = self.b.position = (test_crew.SPOT[0] + 3, *test_crew.SPOT[1:])
         self.tick(3)
         self.goes(*[(test_crew.SPOT[0] + 3 + step * 0.6, *test_crew.SPOT[1:]) for step in range(1, 12)])
@@ -192,31 +193,42 @@ del test_crew.Players  # its own tests are those of test_crew.py
 class Moving(unittest.TestCase):
     """How a bot moves his body: as a player has done before."""
     def setUp(self):
-        self.moves = bots.Moves()
+        self.moves, self.x, self.now = bots.Moves(), 0.0, 100.0
 
-    def shows(self, speed, begin, seconds, name):
+    def shows(self, speed, seconds, name):
         for step in range(round(seconds / TICK)):
-            self.moves.learn(speed, b"%s%d" % (name, step), begin + step * TICK)
+            self.now += TICK
+            self.x += speed * TICK
+            self.moves.learn((self.x, 0.0, 0.0), b"%s%d" % (name, step), self.now)
 
     def test_nobody_has_shown_it(self):
         self.assertEqual(self.moves.body(bots.RUNS, 5.0), b"")
 
-    def test_a_stretch_again_and_again(self):
-        self.shows(6.5, 100.0, 4, b"run")
-        self.shows(0.0, 104.0, 4, b"stand")
-        for doing, name in (bots.RUNS, b"run"), (bots.STANDS, b"stand"):
-            length = self.moves.known[doing][-1][0]
-            self.assertAlmostEqual(length, bots.STRETCH, delta=2 * TICK)
-            seen = [self.moves.body(doing, 0.05 + step * TICK) for step in range(round(length / TICK))]
-            self.assertEqual(len({*seen}), len(seen))  # one after the other, no moment twice
-            self.assertTrue(all(one.startswith(name) for one in seen))
-            self.assertEqual(self.moves.body(doing, 0.05), self.moves.body(doing, 0.05 + 3 * length))
+    def test_a_stretch_of_running_again_and_again(self):
+        self.shows(6.5, 4, b"run")
+        length = self.moves.known[bots.RUNS][-1][0]
+        self.assertAlmostEqual(length, bots.STRETCH, delta=2 * TICK)
+        seen = [self.moves.body(bots.RUNS, 0.05 + step * TICK) for step in range(round(length / TICK))]
+        self.assertEqual(len({*seen}), len(seen))  # one after the other, no moment twice
+        self.assertEqual(seen[0], self.moves.body(bots.RUNS, 0.05 + 3 * length))
 
-    def test_too_short_or_with_a_pause(self):
-        self.shows(6.5, 100.0, 2, b"run")
-        self.shows(2.0, 102.0, 1, b"slow")
-        self.shows(6.5, 103.0, 2, b"run")
-        self.shows(6.5, 109.0, 2, b"run")
+    def test_standing_is_how_it_ends(self):
+        self.shows(6.5, 1, b"run")
+        self.shows(0.0, 2, b"stand")
+        self.now += 5  # his client says nothing more
+        self.shows(0.0, TICK, b"still")
+        self.assertEqual({self.moves.body(bots.STANDS, at) for at in (0.0, 0.7, 33.3)}, {b"still0"})
+        self.shows(6.5, 0.3, b"off")
+        self.assertEqual(self.moves.body(bots.STANDS, 0.0), b"still0")
+
+    def test_too_short_or_not_on_his_feet(self):
+        self.shows(6.5, 2, b"run")
+        self.shows(2.0, 1, b"slow")
+        self.shows(6.5, 2, b"run")
+        self.moves.learn(None, b"jump", self.now + TICK)
+        self.shows(6.5, 2, b"run")
+        self.now += 5
+        self.shows(6.5, 2, b"run")
         self.assertEqual(self.moves.known, {})
 
 
