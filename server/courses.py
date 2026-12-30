@@ -216,6 +216,7 @@ class Acts:
         self.hot, self.breaks = [], {}  # places that are hot; what is to be shot -> its key
         self.shock = {}  # player -> when high voltage hurts him again
         self.arena = None  # the fight in the Coliseum
+        self.altar, self.lamps = None, 0  # the Chalice in the Abyss and its completed stops
         self.duel = None  # that with Crota
         self.swords = {}  # who has a sword of the step (wields): session -> its form, its entity, the slot of his own weapon
         self.data = None  # the entity that says which parts of the map are there
@@ -334,6 +335,18 @@ class Acts:
             wait, names = step["opens"]
             session.later(wait, session.step, lambda boss=session.fight[0]: self.unlock(boss, names))
         self.arena = coliseum.Arena(session, self) if "arena" in step and session.fight else None
+        if self.altar and "lantern" in step:
+            self.altar.back()  # also stops a late fill if he ran out of time
+        elif self.altar:
+            if session.strikes.data and before.get("lantern") == self.altar.count and self.altar.ready:
+                self.lamps += 1
+                session.set_props(session.strikes.data, {"afterActiveAltarNum": self.lamps})
+            self.altar.leave()
+            self.altar = None
+        if "altar" in step:
+            if step["altar"][1] == 1:
+                self.lamps = 0
+            self.altar = crota.Altar(session, *step["altar"], step["at"])
         if self.duel and not step.keys() & {"swords", "song"}:
             self.duel.leave()
             self.duel = None
@@ -448,6 +461,8 @@ class Acts:
         if self.gun:
             if not self.busy(who):
                 self.gun.use(eid, who)
+        if self.altar and not self.altar.ready and "altar" in self.step:
+            self.altar.use(eid, who)
         if self.duel:
             self.duel.use(eid, who)
         if self.key and eid == self.key:
@@ -656,6 +671,9 @@ class Acts:
             self.sheathe(who)
         if self.cell:
             self.put_down()
+        if self.altar:
+            self.altar.leave()
+            self.altar = None
         if self.duel:
             self.duel.leave()
             self.duel = None
@@ -673,6 +691,8 @@ class Acts:
         who = who or self.session
         self.drop(who)
         self.sheathe(who)
+        if self.altar:
+            self.altar.dead(who)
         if self.duel:
             self.duel.dead(who)
         if self.gun and self.gun.holder is who:
