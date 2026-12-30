@@ -42,6 +42,7 @@ TABLES = {  # what the emulator has them for
                   'SeasonCasualRewardData BattlePassSeasonData BattlePassRewardData BattlePassTaskData',
     'exploration': 'ExplorationEntryData ExplorationEntryTypeData BubbleExplorationData ' + ' '.join(exploration_status.TABLES),
     'the daily commissions': 'BasicDailyTaskData DailyTaskLibData',
+    'the Front Lines': 'FlashEventData FlashEventBubbleData',
     'the reputation': 'PrestigeData PrestigeLevelData',
     'the Triumphs': 'AchievementData BadgeTypeData CareerAchiNumReward',
     'Iron Commander': 'DeployActionData',

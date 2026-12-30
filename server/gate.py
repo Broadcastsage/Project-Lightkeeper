@@ -65,6 +65,7 @@ import fishing
 import fittings
 import football
 import friends
+import frontlines
 import handbook
 import handling
 import hardprey
@@ -319,7 +320,7 @@ OFFLINE = "192.0.2.1"  # the address of "Offline" in the list of servers (drserv
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
-                  commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, rewards.Handlers, fishing.Handlers, rankings.Handlers,
+                  commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, frontlines.Handlers, rewards.Handlers, fishing.Handlers, rankings.Handlers,
                   training.Handlers, chase.Handlers, coliseum.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
@@ -389,6 +390,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.over = False
         self.bounties = bounties.Bounties(self)
         self.reputation = reputation.Reputation(self)
+        self.frontlines = frontlines.FrontLines(self)
         self.fishing = fishing.Fishing(self)
         self.duels = duels.Duels(self)
         self.sparrow = sparrow.Sparrow(self)
@@ -945,6 +947,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.commissions.arrive()
         self.triumphs.arrive()
         self.quests.arrive()
+        self.frontlines.arrive()
         exploration.arrive(self)
 
     def cs_Destination__OnViewPointPhotoStart(self, eid, number, *rest):
@@ -1181,6 +1184,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.nine.use(eid, choice)
         self.football.use(eid)
         self.haven.use(eid)
+        self.frontlines.use(eid)
         self.crew.lead.picks_up(eid)
         self.quests.use(eid, choice)
         exploration.use(self, eid, choice)
@@ -1934,6 +1938,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.combat.tick(time.monotonic())
                     s.abilities.tick(time.monotonic())
                     s.bounties.tick(time.monotonic())
+                    s.frontlines.tick(time.monotonic())
                     s.fishing.tick(time.monotonic())
                     s.duels.tick(time.monotonic())
                     s.sparrow.tick(time.monotonic())
