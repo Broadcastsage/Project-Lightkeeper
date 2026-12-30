@@ -786,14 +786,17 @@ class Routes(unittest.TestCase):
                 session.held()
             elif "hold" in step and step.get("text") in (breakin.PREPARE, menace.INSERT):
                 session.held()
+            elif "song" in step:
+                self.choir(session)
+            elif "altar" in step:
+                session.position = step["at"]
+                altar = session.acts.altar
+                self.charge(session, altar)
+                self.assertTrue(altar.ready)
             elif "crossing" in step:
-                import crota
                 duel = session.acts.duel
                 session.position = step["at"]
-                session.acts.use(duel.cup.eid)
-                for _ in range(crota.FULL):
-                    session.later.call_args.args[-1]()
-                self.assertIn(session, duel.cup.lit)
+                self.charge(session, duel.cup)
                 session.acts.use(duel.sword)
                 self.assertTrue(duel.own)
             elif "zone" in step:
@@ -818,6 +821,16 @@ class Routes(unittest.TestCase):
                         enemy = session.enemies.find(monster)
                         spot = combat.weak_spots(enemy.prefab_id)[session.acts.open]
                         session.damage(monster, {combat.KEY_HIT_PART: spot["activeBoneList"][0]}, 1e9)
+                    elif session.acts.wards and monster == session.fight[0]:
+                        session.damage(monster, {}, 1e9)
+                        self.assertTrue(session.acts.guards)
+                        for guard in list(session.acts.guards):
+                            session.damage(guard, {}, 1e9)
+                        self.assertFalse(session.acts.guards)
+                        session.damage(monster, {}, 1e9)
+                    elif "swords" in step and duel.holds(monster):
+                        self.clashes(session, duel, monster)
+                        session.damage(monster, {}, 1e9)
                     elif duel and duel.holds(monster):
                         duel.strike(monster, {}, 2101, session)
                         duel.strike(monster, {}, 2101, session)
@@ -914,6 +927,102 @@ class Routes(unittest.TestCase):
                 self.assertEqual(len(set(cores)), 3)
                 asyncio.run(self.clear_course(session))
                 self.assertFalse(session.acts.cannon)
+
+    def charge(self, session, cup):
+        import crota
+        session.acts.use(cup.eid)
+        for _ in range(crota.FULL):
+            session.later.call_args.args[-1]()
+        self.assertIn(session, cup.lit)
+
+    def clashes(self, session, duel, boss):
+        import crota
+        portal = duel.portal
+        for remaining in (1, 0):
+            self.charge(session, duel.cup)
+            session.position = portal.spots[crota.OUTER]
+            portal.tick(session.step)
+            self.assertIn(session, portal.inside)
+            knight = next(eid for eid in portal.there if session.enemies.find(eid).prefab_id == crota.BEARER)
+            session.damage(knight, {}, 1e9)
+            session.acts.use(duel.sword)
+            self.assertTrue(duel.own)
+            session.position = portal.spots[portal.right]
+            portal.tick(session.step)
+            self.assertNotIn(session, portal.inside)
+            session.position = session.enemies.find(boss).pos
+            duel.meet(duel.sword)
+            self.assertTrue(duel.clash)
+            duel.win(session)
+            duel.spend(duel.sword)
+            simfight.clock[0] += crota.FREE + 1
+            duel.wake(duel.clashes)
+            self.assertEqual(duel.left, remaining)
+
+    def test_crota(self):
+        self.addCleanup(simfight.clock.__setitem__, 0, simfight.clock[0])
+        for number in (1050204, 1050104, 1050108):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                self.assertEqual(sum("swords" in step for step in session.story), 1)
+                asyncio.run(self.clear_course(session))
+
+    def choir(self, session):
+        import crota
+        import deathsingers
+        song = session.acts.duel
+
+        def kill(kind):
+            eid = next(eid for eid in session.helpers if session.monsters.get(eid, 0) > 0 and session.enemies.find(eid).prefab_id == kind)
+            session.damage(eid, {}, 1e9)
+
+        for door in range(4):
+            kill(deathsingers.KNIGHT)
+            session.acts.use(song.rune)
+            shot = next(eid for eid, rune in song.shots.items() if rune == song.index)
+            self.assertTrue(session.acts.hit(shot, None))
+            if door:
+                kill(crota.BEARER)
+                self.charge(session, song.cup)
+                session.acts.use(song.sword)
+                self.assertTrue(song.own)
+                for _ in range(2):
+                    song.strike(song.singer, {}, 2101, session)
+                self.assertIsNone(song.singer)
+        self.assertEqual(session.later.call_args.args[-1], session.held)
+        session.held()
+
+    def test_deathsingers(self):
+        for number in (1050203, 1050103, 1050107):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                self.assertEqual(sum("song" in step for step in session.story), int(number != 1050203))
+                asyncio.run(self.clear_course(session))
+
+    def test_abyss(self):
+        for number in (1050201, 1050101, 1050105):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                self.assertEqual(sum("altar" in step for step in session.story), 5)
+                self.assertEqual(sum("take" in step for step in session.story), 1)
+                asyncio.run(self.clear_course(session))
+                self.assertEqual(session.acts.lamps, 5)
+                self.assertIsNone(session.acts.altar)
 
     def test_bridge(self):
         for number in (1050202, 1050102, 1050106):
