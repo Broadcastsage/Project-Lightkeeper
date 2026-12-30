@@ -4,6 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 import gate
+import fishing
 import publicevents
 import frontlines
 import strikes
@@ -33,6 +34,10 @@ def routes(session, all_modes=False):
             if choices:
                 detail = f"today {choices[0]}" if row.get("gamePlayListRotate") else f"{len(choices)} courses"
                 yield number, NAMES[kind] + " playlist", detail
+            continue
+        if number == fishing.ACTIVITY and kind == 33:
+            if ponds := fishing.landings():
+                yield number, "Fishing", " ".join(f"{number}/{pond}" for pond in sorted(ponds))
             continue
         if kind == publicevents.TYPE:
             if event := publicevents.destination(number):
