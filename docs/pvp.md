@@ -54,6 +54,9 @@ announcer of it:
 start (`firstChangeSpeed`), again after 120 (`changeSpeed`), and for 10 seconds after the first player has had some (`availableInterval`) the others can have
 some, too, everybody once (`pickedAvatarID`). The client calls `AchieveHeavyBullet` on it. In the script of Rumble `availableInterval` is 0: only one gets it.
 
+In the recording (4 to 300 s, the numbers of the weapons every five seconds) the reserve of the primary weapon is endless, and a heavy one has one magazine
+and nothing in reserve ("3 / 0"), again after each death. `Pvp.filled` does the same. The client writes ∞ for a reserve of more than 999.
+
 ## Another character while dead
 
 `ActivityRuleData.enableSwitchRole`: the screen of the dead has a button for it, and the client sends the same `Role.SwitchRole` as elsewhere.
@@ -71,7 +74,7 @@ Elimination (1100301) has rounds and `DungeonEliminationDataEntity`; the variant
 
 https://www.youtube.com/watch?v=xR5QS8zaN78, Meltdown, 87 to 65 when the time was up. Seen there: 300 seconds, 100 points on both sides of the score, back about 5 seconds after a death, and
 another character can be chosen meanwhile. The ammunition of the first weapon does not run out, that of the second one does. There are medals for kills
-and assists, a line when somebody kills several in a row, and the lines of an announcer. All of that is here (`Prologue.spent` for the ammunition).
+and assists, a line when somebody kills several in a row, and the lines of an announcer. All of that is here.
 
 ## Different from live
 

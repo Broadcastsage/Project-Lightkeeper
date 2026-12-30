@@ -19,12 +19,13 @@ import crew
 import killfeed
 import missions
 import others
+import pvp
 
 IRON_BAR, CLASH, RUMBLE = 11, 12, 14  # ActivityRuleData.gameplayType
 ZONES = {IRON_BAR: 3, CLASH: 0, RUMBLE: 0}  # so many a map of it has
 ENTITY = "DungeonPvpDataEntity"
 ZONE, BIRTH, DEPOT = "OccupyPointPVP", "RebornPoint", "HeavyBulletDepot"
-HEAVY, NEAR = 3, 6.0  # WeaponData.ammoType; metres to the box of ammunition, with something for the way of the news. Ours
+NEAR = 6.0  # metres to the box of ammunition, with something for the way of the news. Ours
 RADIUS, HIGH = 5.0, 4.0  # metres: of a zone. Ours, until the level script says more
 READY = 5.0  # seconds before it begins. Ours
 SAFE = 25.0  # metres: nobody comes back with an enemy so near, if there is another place. Ours
@@ -178,7 +179,7 @@ class Depot:
         if now < self.since or one in self.had or one.combat.dead or not one.position or math.dist(one.position, self.spot) > NEAR:
             return
         self.had.append(one)
-        one.more_ammo(HEAVY)
+        one.more_ammo(pvp.HEAVY)
         self.session.list_append(self.eid, "pickedAvatarID", one.avatar_id.decode())
         if self.until is None:
             self.until = now + self.shared
@@ -218,6 +219,9 @@ class Match:
             for number, one in enumerate(self.team[camp]):
                 self.count[one] = {"kill": 0, "dead": 0, "assist": 0}
                 one.others.pvp.enter(camp, self.killed, self.birth, self.feed.hurt)
+                one.others.pvp.over = True  # until it begins
+                if one.ammo:
+                    one.arm()  # he has other ammunition now
                 one.back = spot
                 one.teleport(crew.beside(*spot, number), spot[1])
         self.begins = time.monotonic() + READY
@@ -266,6 +270,8 @@ class Match:
                 "CProgress_point": 0.0, "CProgress_rate": 0.0, "CProgress_refreshTime": time.time()}, spot)
         if box := depot(self.place):
             self.depot = Depot(self.session, *box)
+        for one in self.everybody():
+            one.others.pvp.over = False
         self.shown = {key: {} for key in self.points}
         self.inside = {key: [] for key in self.points}
         self.tell(startTime=time.time(), endTime=time.time() + self.seconds, isDungeonStart=1)
@@ -279,6 +285,9 @@ class Match:
             return
         if self.depot:
             self.depot.tick()
+        for one in self.here():
+            if one.combat.dead:
+                self.feed.died(one)  # by a fall, too
         there, before, longer = {}, dict(self.game.points), self.game.longer
         for key, (_, spot) in zones(self.place).items():
             those = [one for one in self.here() if one.arrived and one.position and not one.combat.dead

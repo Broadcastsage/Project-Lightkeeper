@@ -22,6 +22,12 @@ class Feed:
     def hurt(self, who, by):
         self.hurts[who][by] = time.monotonic()
 
+    def died(self, who):
+        """However it was: he has a new life."""
+        self.row[who] = 0
+        self.combo.pop(who, None)
+        self.hurts.pop(who, None)
+
     def killed(self, who, by):
         """Returns what is special about it, those who have helped, whether it is revenge, and how many he has now in a row."""
         now = time.monotonic()
@@ -29,8 +35,8 @@ class Feed:
         number, last = self.combo.get(by, (0, 0.0))
         self.combo[by] = (number + 1 if now - last < COMBO else 1, now)
         special = {"killNum": self.combo[by][0], "shutDown": self.row[who] >= STREAK, "firstKill": self.first}
-        self.first, self.row[who] = False, 0
-        self.combo.pop(who, None)
+        self.first = False
+        self.died(who)
         self.row[by] += 1
         revenge = self.nemesis.get(by) is who
         if revenge:

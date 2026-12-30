@@ -1174,14 +1174,15 @@ class Prologue:
     def arm(self):
         """Full magazines for the weapons the player has, when he comes to a place or back to life."""
         for slot, (uid, weapon) in self.equipped.items():
-            self.ammo[slot] = [uid, weapon, *magazine(weapon)]
+            self.ammo[slot] = [uid, weapon, *self.others.pvp.filled(weapon, *magazine(weapon))]
             self.show_ammo(slot)
 
     def take(self, slot, uid):
         """Another weapon in this slot."""
         self.equipped[slot] = uid, self.weapons[uid]["weaponID"]
         if self.ammo:  # they are loaded, so this is not Haven
-            self.ammo[slot] = [*self.equipped[slot], *magazine(self.equipped[slot][1])]
+            weapon = self.equipped[slot][1]
+            self.ammo[slot] = [*self.equipped[slot], *self.others.pvp.filled(weapon, *magazine(weapon))]
             self.show_ammo(slot)
             if slot == self.slot:
                 self.draw(slot)
@@ -1208,6 +1209,8 @@ class Prologue:
         """The bullets of a weapon, as the live server tells the client. Those in the magazine (bulletNumMask) come with the
         number of the last shot (<< 10): the client counts by itself and is ahead, so it leaves out older news. After a
         reload they are negative. ammoNum: those in reserve."""
+        if self.others.pvp.endless(self.ammo[slot][1]):
+            self.ammo[slot][3] = self.others.pvp.filled(self.ammo[slot][1], 0, 0)[1]  # whatever took some of it
         uid, _, loaded, reserve = self.ammo[slot]
         self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "bulletNumMask"], -loaded if reloaded else self.shot << 10 | loaded)
         self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "ammoNum"], reserve)
@@ -1237,7 +1240,7 @@ class Prologue:
         before, room = self.shells.setdefault(slot, loaded), magazine(weapon)[0] - loaded
         taken = max(0, min(int(combat.weapon(weapon)[0].get("singleReloadNum") or 1), room, reserve))
         if taken < min(room, reserve):
-            self.ammo[slot][2:] = loaded + taken, reserve - self.spent(slot, taken)
+            self.ammo[slot][2:] = loaded + taken, reserve - taken
         else:
             del self.shells[slot]
             self.reload(slot, taken, before)
@@ -1250,12 +1253,8 @@ class Prologue:
         more = min(self.perks.reloaded(slot), reserve - taken)
         if taken + more > 0:
             self.feats.reloaded(slot)
-        self.ammo[slot][2:] = loaded + taken + more, reserve - self.spent(slot, taken + more)
+        self.ammo[slot][2:] = loaded + taken + more, reserve - taken - more
         self.traits.reloaded(slot)
-
-    def spent(self, slot, number):
-        """How many of these bullets the reserve loses: in a match against players that of the primary weapons lasts forever (docs/pvp.md)."""
-        return 0 if self.others.pvp.camp is not None and table("WeaponData").get(self.ammo[slot][1], {}).get("ammoType", 1) == 1 else number
 
     def create_person(self, prefab_id, position, yaw=0.0, free=False, **props):
         """A character. free: it moves or shoots (gate.cs_State__GetStateDataFromClient)."""

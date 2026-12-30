@@ -236,14 +236,19 @@ class IronBar(unittest.TestCase):
         self.go(400)
         self.assertEqual([call[0] for call in self.a.calls].count("Dungeon.Succeed"), 1)
 
-    def test_the_primary_weapon_never_runs_dry(self):
+    def test_ammunition(self):
+        self.a.equipped = {"kinetic": ("one", "aw01c02"), "energy": ("two", "aw13c02")}
         self.begin()
-        gun = self.a.ammo["kinetic"][1]
-        for kind, spent in (1, 0), (3, 7):
-            with patch.object(prologue, "table", lambda name: {gun: {"ammoType": kind}}):
-                self.assertEqual(self.a.spent("kinetic", 7), spent)
+        (small, _), (big, usual) = (prologue.magazine(weapon) for _, weapon in self.a.equipped.values())
+        self.assertEqual([gun[2:] for gun in self.a.ammo.values()], [[small, pvp.ENDLESS], [big, 0]])
+        self.a.ammo["kinetic"][2:] = 1, 980
+        type(self.a).show_ammo(self.a, "kinetic")
+        self.assertEqual(self.a.ammo["kinetic"][3], pvp.ENDLESS)
+        self.a.more_ammo(pvp.HEAVY)
+        self.assertEqual(self.a.ammo["energy"][2:], [big, big])
         self.a.others.pvp.leave()
-        self.assertEqual(self.a.spent("kinetic", 7), 7)
+        self.a.arm()
+        self.assertEqual(self.a.ammo["energy"][2:], [big, usual])
 
     def test_heavy_ammunition_is_shared(self):
         self.begin()
@@ -267,6 +272,24 @@ class IronBar(unittest.TestCase):
             now[0] += 121
             self.blue[1].cs_AchieveHeavyBullet(box.eid)
         self.assertEqual(got[2:], [(self.blue[1], 3)])
+
+    def test_nobody_is_hurt_before_it_begins(self):
+        self.bar.begin(b"data")
+        self.match = self.bar.match
+        victim, by = self.match.team[102][0], self.match.team[101][0]
+        victim.combat.life = {"hp": 250.0, "shield": 500.0}
+        self.assertFalse(victim.others.pvp.hurt(by, 5000.0, "aw16t01", False))
+        self.assertTrue(self.match.feed.first)
+        self.go(ironbar.READY + 0.2)
+        self.assertTrue(victim.others.pvp.hurt(by, 5000.0, "aw16t01", False))
+
+    def test_a_fall_ends_a_streak(self):
+        self.begin()
+        feed = self.match.feed
+        feed.row[self.a], feed.hurts[self.a] = 5, {self.blue[0]: self.now}
+        self.a.combat.dead = True
+        self.go(0.2)
+        self.assertEqual((feed.row[self.a], self.a in feed.hurts), (0, False))
 
     def test_medals_assists_and_streaks(self):
         self.begin()
