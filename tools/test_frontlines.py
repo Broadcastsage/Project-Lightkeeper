@@ -142,7 +142,7 @@ class Round(unittest.TestCase):
         if self.multiple:
             number, item, owned = self.multiple
             self.session.avatar["items"][str(item)] = owned
-            (self.session.cs_SetUseDoubleEnergy if number == 2 else self.session.cs_SetUseTripleEnergy)(eid)
+            self.session.cs_NeedUseSPB(eid, number)
         if kind:
             self.session.cs_SetFEReward(eid, kind)
         self.mine.use(eid)
