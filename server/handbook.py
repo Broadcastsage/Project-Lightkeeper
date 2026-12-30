@@ -86,10 +86,21 @@ def meant(play, condition):
         for name, value in condition.items() if name != "ignoreGamepaly")
 
 
+def parts(want):
+    """The Handbook's grouped goals give one point per distinct completed target."""
+    if want.get("handleType") == "addSubTargetValue":
+        return [int(t) for t, value in want.get("subTargets", {}).items() if value == 1]
+    return []
+
+
 @functools.lru_cache(None)
 def possible(target):
     """Whether the server has what a target waits for."""
     want = wanted(target)
+    if want.get("handleType") == "addSubTargetValue":
+        goals = parts(want)
+        return len(goals) >= want.get("targetValue", 1) and all(
+            wanted(t).get("listenEvent") in COUNTED and possible(t) for t in goals)
     if want.get("listenEvent") == "CompleteDungeon":
         return want.get("condition", {}).get("dungeonId") in bootcamp.lessons()
     if want.get("listenEvent") == "CardGamePlayFinished" and want.get("condition"):
@@ -190,6 +201,9 @@ class Handbook:
     def count(self, target):
         """At most as often as the target wants it."""
         want = wanted(target)
+        if want.get("handleType") == "addSubTargetValue" and possible(target):
+            done = sum(self.count(t) >= wanted(t).get("targetValue", 1) for t in parts(want))
+            return min(done, want.get("targetValue", 1))
         if want.get("listenEvent") not in COUNTED:
             return 0
         return min(COUNTED[want["listenEvent"]](self.session, want.get("condition", {})), want.get("targetValue", 1))
