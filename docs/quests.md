@@ -228,9 +228,9 @@ a guess: puzzle 7 has three parts and no other place, so each terminal has one o
 (`MovingEnt.destPositions`, `moveTotalTime`). They move like those of the missions (`server/platforms.py`). Ours: from which step on one has to be at
 which stop, by the places of the steps; that it goes when the player stands on it and comes back to a stop where he waits; and that the button of 210304
 goes along (the level script only says where it is at the beginning). The map has a floor of its own where the lift of 210304 begins, the part
-`ElevatorCube`: with it, the lift went down and the player stayed where he was (3 of 3 times, 2 of 2 rode along without it). So it is hidden while
-he waits for the lift, as the parts of missions are ([missions.md](missions.md), "Parts of a map that come later"). The quest itself hides it in step 4
-and shows it again in step 5 (`ex_sceneLevel_showType` 1 and 2); when the live game hid it for the ride is not in the data, so that is ours. The platforms under the bosses of 20434 and the walls that go up and
+`ElevatorCube`: with it, the lift went down and the player stayed where he was. So it is hidden while he waits for the lift (`OURS` in
+`server/mapparts.py`). The quest hides it in step 4 and shows it again in step 5; when the live game hid it for the ride is not in the data, so that is ours.
+The platforms under the bosses of 20434 and the walls that go up and
 down in 20436 and 20712 (`跳跳乐移动平台`) do not move yet.
 
 In 20436 two updrafts ("上升气流", four `ParabolaLauncherPad`) throw the player up by 12 m and by 67 m. The step after them is that much higher, and there
@@ -261,11 +261,13 @@ name it; it is the only one in all level scripts, at the place of the step.
 the gate (`e30716`) and its end (`e32482`) are in the level script `PQ-D9-01-bb3`. In the live game only some abilities could light them
 (`effectSkillList`); here every hit does. That the step ends four seconds after the second one is ours.
 
-**Tried without success: the parts of a map.** Some steps show or hide a part of the map (`TaskSceneLevelChangeComponent`, `ex_sceneLevel_*`), for example
-the light in 20403 or `pq_gwynn` in 210301. The client has a property for that, `Weather_sceneLevels`: `{space: {part: {"levelName", "load",
-"onlyPhysic"}}}`, read in `PlayerWeatherComponent._CheckSceneLevel`. Three ways to set it (an entry, the whole property, both with `load` on and off)
-changed nothing that could be seen: the pictures before and after differ no more than two pictures without a change, in 20403, 210304 and 210301. There
-are no errors either. Open: whether the client had the part loaded at all, and whether it wants another call besides the property.
+**Parts of the map** (`server/mapparts.py`). 19 quests have steps that show or hide a part of the map (`TaskSceneLevelChangeComponent`, `ex_sceneLevel_*`:
+the place, the name of the part, and 1 to hide or 2 to show it). The client does nothing with that by itself. It wants an entry in
+`SceneLevelVisibleData` of a `DungeonDataEntity`, as in the missions ([missions.md](missions.md), "Parts of a map that come later"). The property
+`Weather_sceneLevels`, which we tried first, changed nothing that could be seen. Each player has an entity of his own, so others in the same place see no
+difference. A part stays as the last step has left it. After a login, or when he comes back, the client is told how it is after all of the steps that are over.
+For the client a part is there as long as nobody says otherwise (`ModifyLevelDefaultData`). Ours: what a quest has hidden comes back when the player
+gives the quest up; after the last step it stays as it is until he goes somewhere else. No part belongs to two quests.
 
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
