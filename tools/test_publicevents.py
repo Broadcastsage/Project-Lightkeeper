@@ -166,12 +166,27 @@ class Event(unittest.TestCase):
         self.begin()
         self.wait()
         x, y, z = self.session.position
-        self.session.position = x + 200, y, z
+        self.session.position = x + 1000, y, z
         self.wait(publicevents.LEAVE - 2)
         self.assertEqual(self.mine.state, publicevents.ACTIVE)
         self.wait(5)
         self.assertEqual(self.mine.state, publicevents.NOT_ACTIVE)
         self.assertFalse(self.mine.alive() or self.ended)
+
+    def test_he_goes_where_the_enemies_are(self):
+        """In some they come far from the flag: he still takes part there, and wins."""
+        for space, row in publicevents.events().items():
+            for _, place in [group for form in publicevents.waves(row["eventID"]) for wave in form for group in wave]:
+                with self.subTest(event=row["eventID"], place=place):
+                    self.begin(space)
+                    self.wait()
+                    self.session.position = tuple(place)
+                    for _ in range(3):
+                        self.wait(publicevents.LEAVE)
+                    self.assertEqual((self.mine.state, self.mine.status), (publicevents.ACTIVE, publicevents.JOINED))
+                    self.assertTrue(self.mine.alive())
+                    self.session.enemies.groups.clear()
+                    self.session.monsters.clear()
 
     def test_before_chapter_4(self):
         self.session.conditions.unlocked = lambda number: number != publicevents.UNLOCKED

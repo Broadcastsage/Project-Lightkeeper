@@ -1,5 +1,6 @@
 """The Front Lines (server/frontlines.py) without the game: python -I tools/test_frontlines.py. Needs your own runtime/tables and runtime/levels."""
 import asyncio
+import math
 import os
 import re
 import sys
@@ -13,6 +14,7 @@ import combat  # noqa: E402
 import enemies  # noqa: E402
 import fights  # noqa: E402
 import frontlines  # noqa: E402
+import hotfix  # noqa: E402
 import rewards  # noqa: E402
 import steps  # noqa: E402
 import strikes  # noqa: E402
@@ -292,6 +294,31 @@ class Round(unittest.TestCase):
                     self.assertEqual(len(waves[-1]), 1)
                     self.assertTrue(any(re.search(r"_Boss(_\d)?$", prefab) for prefabs, _ in waves[-1] for prefab in prefabs), waves[-1])
                     self.assertTrue(frontlines.chest(script))
+
+    def test_he_can_go_to_the_enemies(self):
+        """The enemies and the chest of each fight are where he still takes part."""
+        for space, area in frontlines.bubbles().items():
+            for number in (*area["advancedEventIDs"], *(one for group in area["normalEventGroups"] for one in group)):
+                row = frontlines.event(number)
+                there = [place for wave in frontlines.waves(row["etsName"], enemies.RACES.get(space // 100, "Fallen")) for _, place in wave]
+                if found := frontlines.chest(row["etsName"]):
+                    there.append(frontlines.spot(row["etsName"], found[1]))
+                with self.subTest(fight=row["etsName"]):
+                    self.assertLess(max(math.dist(row["position"], place) for place in there), row["tipsRange"] + frontlines.AWAY)
+
+    def test_the_client_knows_the_real_places(self):
+        """Once, and before it shows the first fight."""
+        wrong = [number for number, row in combat.table("FlashEventData").items() if tuple(row["position"]) != tuple(frontlines.event(number)["position"])]
+        self.assertEqual({int(number) for number in wrong}, set(frontlines.places()))
+        self.assertLess(len(wrong), 5)
+        told, session = [], simfight.session()
+        session.spaceno, session.space_id = STATION, "space"
+        session.conditions.unlocked = lambda number: True
+        session.create_in_space = lambda *args, **more: told.append("world") or b"world"
+        with patch.object(hotfix, "rows", lambda new: new), patch.object(hotfix, "send", lambda who, new: told.append(new)):
+            session.frontlines.arrive()
+            session.frontlines.arrive()
+        self.assertEqual(told, [{"FlashEventData": [(number, number, {"position": place}) for number, place in frontlines.places().items()]}, "world", "world"])
 
     def test_the_rewards_exist(self):
         known = combat.table("RewardDetail")

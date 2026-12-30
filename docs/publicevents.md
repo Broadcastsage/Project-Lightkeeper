@@ -43,5 +43,5 @@ enemies have that as well. So the server puts the effect of the flag there (`e19
 | heroic for whoever wins with half of the time left | each event had its own secret task. We found no description of them for Destiny: Rising, only for Destiny 2 |
 | the flag is only its effect | it had a model as well |
 | the first flag comes 30 seconds after the player, the next one 4 minutes after an event | `readyTime` 300 |
-| who takes part: within 80 metres (the ring in the level scripts of the Red Sea Rift); whoever is away for 10 seconds has lost it | not known |
-| each player has his own | everybody in the area shared it, up to six |
+| who takes part: within 80 metres of the flag (the ring in the level scripts of the Red Sea Rift) or of a place where enemies of the event come, which can be 200 metres from the flag; whoever is away for 10 seconds has lost it | not known |
+| everybody in the area shares it, however many | everybody in the area shared it, up to six |
