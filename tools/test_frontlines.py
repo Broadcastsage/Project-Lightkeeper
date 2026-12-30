@@ -101,6 +101,37 @@ class Round(unittest.TestCase):
             self.wait(frontlines.PAUSE + 1)
 
     # ---- the tests ----
+    def test_festival_routes(self):
+        played = 0
+        for space, route in frontlines.BLOOMING.items():
+            with self.subTest(space=space):
+                area = frontlines.bubbles()[space]
+                self.assertTrue(all(frontlines.event(n)["etsName"] in frontlines.scripts(prepare=True) for n in route))
+                if not frontlines.blooming(space):
+                    self.assertFalse(list(frontlines.openings(route[0])))
+                    continue
+                played += 1
+                self.session.spaceno = space
+                self.mine.opening = dict(frontlines.openings())[route[0]]
+                self.mine.arrive()
+                for number in route:
+                    self.assertEqual(self.mine.number, number)
+                    self.go()
+                    self.assertGreater(self.win(), 0)
+                    if number != route[-1]:
+                        self.wait(frontlines.PAUSE + 1)
+                self.assertEqual(self.info["stage"], frontlines.BOSS_END)
+                self.assertTrue(any(number == route[-1] for number, _ in self.mine.boxes.values()))
+                self.wait(area["advancedEventCD"] + 1)
+                self.assertEqual(self.mine.number, area["normalEventGroups"][0][0])
+        if not played:
+            self.skipTest("Prepare the festival levels first")
+
+    def test_incomplete_festival(self):
+        with patch.object(frontlines, "waves", return_value=[]):
+            self.assertFalse(list(frontlines.openings(frontlines.BLOOMING[STATION][0])))
+            self.assertTrue(list(frontlines.openings(frontlines.bubbles()[STATION]["normalEventGroups"][0][0])))
+
     def test_three_fights_and_a_boss(self):
         area = frontlines.bubbles()[STATION]
         order = []

@@ -24,6 +24,9 @@ import strikes
 NONE, PLAYING, OLD, BOSS_START, BOSS_END = range(5)  # UConst.FlashEventStage
 APART, NEAR, JOINED = range(3)  # UConst.FlashEventJoinType: NONE, PreJoin, Join
 BOSS = 2  # FlashEventData.eventType
+FESTIVAL = -1  # a single round before the normal rotation
+BLOOMING = {100201: (10020107, 10020108, 10020162), 100202: (10020208, 10020209, 10020210),
+            100203: (10020308, 10020309, 10020310)}
 FREE = "no_cost"  # what the chest of a boss gives without a key; the others are "rof", "aoe", "pen", "imp" or "default"
 UNLOCKED = 80117  # Const.DestinationGameplayConditionID.FLASH_EVENT: chapter 4 of the story. Before it the client shows nothing of them
 OPEN = 61  # InteractData: that of a chest
@@ -89,13 +92,29 @@ def openings(number=None):
             rows = [combat.table("FlashEventData").get(str(n), {}) for n in (*group, bosses[0])]
             if rows[0].get("position") and all(row.get("etsName") and steps.level(row["etsName"]) for row in rows):
                 yield group[0], (space, turn)
+        route = BLOOMING.get(space)
+        if route and number in (None, route[0]) and blooming(space):
+            yield route[0], (space, FESTIVAL)
 
 
-def scripts():
+def blooming(space):
+    """The two spring fights and their boss. Offer only complete rounds on installations with those scripts."""
+    table = combat.table("FlashEventData")
+    for number in BLOOMING[space]:
+        row = table.get(str(number), {})
+        script = row.get("etsName", "")
+        if not script.endswith("_Blooming") or not row.get("position") or not waves(script, "Fallen"):
+            return False
+    return True
+
+
+def scripts(prepare=False):
     """The level scripts of all fights, for DRGATE_LEVELS (enemies.py)."""
     table = combat.table("FlashEventData")
-    return sorted({table[str(number)]["etsName"] for row in bubbles().values() for number in
-                   [*(one for group in row["normalEventGroups"] for one in group), *row["advancedEventIDs"]] if str(number) in table})
+    regular = {table[str(number)]["etsName"] for row in bubbles().values() for number in
+               [*(one for group in row["normalEventGroups"] for one in group), *row["advancedEventIDs"]] if str(number) in table}
+    spring = {row["etsName"] for row in table.values() if row.get("etsName", "").endswith("_Blooming")}
+    return sorted(regular | {script for script in spring if prepare or steps.level(script)})
 
 
 def stage(name, prefab):
@@ -303,7 +322,7 @@ class FrontLines(Fights):
         turn = opening[1] if opening and opening[0] == self.session.spaceno else self.turn.get(self.session.spaceno, 0)
         self.front = Lines(turn)
         self.front.people.append(self)
-        self.open(self.three()[0])
+        self.open(self.group()[0])
 
     def come(self, front):
         """Somebody else is there already: he finds it as it is."""
@@ -314,7 +333,9 @@ class FrontLines(Fights):
             self.session.set_attr(self.data, ["flashEventInfo", *path], value)
         self.session.log(f"front lines: with {len(front.people) - 1} others, {self.number}")
 
-    def three(self):
+    def group(self):
+        if self.front.turn == FESTIVAL:
+            return BLOOMING[self.session.spaceno][:-1]
         groups = self.area["normalEventGroups"]
         return groups[self.front.turn % len(groups)]
 
@@ -393,12 +414,16 @@ class FrontLines(Fights):
                 one.turn[one.session.spaceno] = self.front.turn
             self.progress = 0
             self.info("stage", value=BOSS_END)
-            self.next = now + self.area["advancedEventCD"], self.three()[0]
+            self.next = now + self.area["advancedEventCD"], self.group()[0]
             return
         self.progress += event(number).get("flashVal", 1)
         self.info("progress", value=self.progress)
-        full = self.progress >= self.area["advancedFlashVal"]
-        self.next = now + PAUSE, self.area["advancedEventIDs"][0] if full else self.three()[self.progress % len(self.three())]
+        group = self.group()
+        if self.front.turn == FESTIVAL:
+            full, boss = self.progress >= len(group), BLOOMING[self.session.spaceno][-1]
+        else:
+            full, boss = self.progress >= self.area["advancedFlashVal"], self.area["advancedEventIDs"][0]
+        self.next = now + PAUSE, boss if full else group[self.progress % len(group)]
 
     # ---- the chest ----
     def treasure(self, number, boss):
