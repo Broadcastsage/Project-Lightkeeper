@@ -88,7 +88,7 @@ def crota(plan, things):
     for step in outside:
         spot = step["enemies"][0][1]
         steps += [{"go": missions.GO, "at": spot, "range": NEAR, "back": back, "floor": spot[1] - 60}, step]
-    steps += [{"go": missions.GO, "at": stand, "range": NEAR, "back": back, "floor": stand[1] - 60}, 
+    steps += [{"go": missions.GO, "at": stand, "range": NEAR, "back": back, "floor": stand[1] - 60},
               {**boss, "until": HALF, "swords": outer},
               soul]
     points = {name(thing): tuple(missions.place(thing)) for thing in things.values() if re.match(r"内场复活点\d", name(thing))}
