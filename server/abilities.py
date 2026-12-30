@@ -226,8 +226,8 @@ class Abilities:
             self.session.mutated.strike(enemy, self.skills[effect])
             return 0.0
         if self.skills.get(effect) in crota.BLOWS:
-            if self.session.acts.duel:
-                self.session.acts.duel.strike(enemy, hit, self.skills[effect])
+            if duel := self.session.crew.lead.acts.duel:
+                duel.strike(enemy, hit, self.skills[effect], self.session)
             return 0.0
         if self.skills.get(effect) in surprises.BLOWS:
             self.session.damage(enemy, hit, surprises.BLOW * surprises.BLOWS[self.skills[effect]], how=self.skills[effect])
@@ -350,7 +350,7 @@ class Abilities:
     def mark(self):
         """Whom Jaren has marked, as far as we can tell: the client shoots at them, but does not say how many they are."""
         session, found = self.session, []
-        for group in session.enemies.groups:
+        for group in session.enemies.near():
             for enemy in group.members:
                 away = math.dist(enemy.pos, session.position)
                 turn = math.atan2(enemy.pos[0] - session.position[0], enemy.pos[2] - session.position[2]) - session.yaw

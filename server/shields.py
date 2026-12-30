@@ -327,8 +327,11 @@ class Shields:
             return
         self.next = now + STEP
         for eid, shield in list(self.shinkas.items()):
-            self.mend(eid, shield, now)
+            if not self.session.camps.guest(eid):
+                self.mend(eid, shield, now)
         for eid, shield in self.on.items():
+            if self.session.camps.guest(eid):  # its owner does that
+                continue
             quiet = now - shield.hit - QUIET
             if shield.now < shield.full and quiet > (0.0 if shield.now else EMPTY):
                 shield.now = min(shield.full, shield.now + shield.full * STEP / FILLS) if shield.now else shield.full

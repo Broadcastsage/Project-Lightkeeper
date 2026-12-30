@@ -90,6 +90,7 @@ def there(kind):
 
 
 session.reinforce, session.damage = reinforce, damage
+friend = SimpleNamespace(avatar_id=b"friend", leviathan=session.leviathan, combat=session.combat, damage=damage)  # a second player of the team
 acts = session.acts
 acts.duel = song = deathsingers.Song(session, crew)
 shut = [key for lock in (gate, *rooms) for key in lock["doors"]]
@@ -100,7 +101,7 @@ def rune():
     """The Knight dies, he takes the rune and shoots the right one."""
     die(there(deathsingers.KNIGHT))
     eid = song.rune
-    song.use(eid)
+    song.use(eid, session)
     return eid
 
 
@@ -110,9 +111,11 @@ check("he carries the rune, and the lock shows three with his among them", props
 wrong = next(thing for thing, index in song.shots.items() if index != song.index)
 check("a wrong one does nothing but a sound", acts.hit(wrong, None) and calls[-1] == ("RuneHitFailure", wrong) and len(song.rooms) == 4, True)
 session.combat.dead = False
-song.dead()
+song.dead(friend)
+check("another one dies: he keeps the rune", song.holding and len(song.shots) == 3, True)
+song.dead(session)
 check("he dies: the rune lies there again, and the lock is dark", song.rune is not None and not song.holding and not song.shots, True)
-song.use(song.rune)
+song.use(song.rune, session)
 acts.hit(next(thing for thing, index in song.shots.items() if index == song.index), None)
 check("the gate is open, and the Chalice there", not any(key in acts.scene for key in (*gate["doors"], *gate["chains"])) and song.cup.eid is not None, True)
 check("the rooms are still shut", all(key in acts.scene for room in rooms for key in room["doors"]), True)
@@ -123,20 +126,27 @@ for turn in range(deathsingers.ROOMS):
     check("the room is open: a Wizard, whom a shot does not hurt", foes[singer].prefab_id == deathsingers.SINGER and
           acts.struck(singer, foes[singer], {"hit": True}, 50.0) == 0.0, True)
     die(there(crota.BEARER))
-    song.use(song.sword)
+    song.use(song.sword, session)
     check("without the light he cannot take the sword", song.own is None, True)
-    song.cup.lit = True
-    song.use(song.sword)
+    song.cup.lit = [session]
+    song.use(song.sword, session)
     if turn == 1:
-        song.dead()
+        song.dead(session)
         check("he dies with the sword: another bearer comes, the Wizard is still there", song.sword is None and song.singer == singer, True)
         die(there(crota.BEARER))
-        song.cup.lit = True
-        song.use(song.sword)
-    song.strike(singer, {"hit": True}, 2101)
+        song.cup.lit = [session]
+        song.use(song.sword, session)
+    if turn == 2:
+        song.cup.lit.append(friend)
+        song.use(song.sword, friend)
+        song.strike(singer, {"hit": True}, 2101, friend)
+        check("only one of them has the sword, and only his blows count", song.holder is session and session.monsters[singer] == 100.0, True)
+        song.dead(friend)
+        check("another one dies: the sword stays where it is", song.own is not None and song.cup.lit == [session], True)
+    song.strike(singer, {"hit": True}, 2101, session)
     check("a heavy blow takes half of its health", session.monsters[singer], 50.0)
-    song.strike(singer, {"hit": True}, 2100)
-    song.strike(singer, {"hit": True}, 2100)
+    song.strike(singer, {"hit": True}, 2100, session)
+    song.strike(singer, {"hit": True}, 2100, session)
     check("it is dead, and the sword used up", song.singer is None and song.own is None and song.sword is None and not song.cup.lit, True)
 check("not over before the third", len(ended), 0)
 waits[-1][1]()

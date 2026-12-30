@@ -25,6 +25,16 @@ found = missions.spread({"Acolyte": 9, "Vandal": 18}, {1: "rif", 2: "侍僧", 3:
 check("who can stand elsewhere makes room", [len(found[group]) for group in (1, 2, 3)] == [9, 9, 9], True)
 check("and nobody stands where he does not fit", "Vandal" not in found[2], True)
 
+forms = {key: [f"Sword_Boss_{key}"] for key in "BDCA"} | {"x": ["Thrall"] * 3, "y": ["Centurion_Boss"]}
+spots = dict.fromkeys(forms, (0.0, 0.0, 0.0))
+line = [(turn, 1, 10.0 * turn, 0, key) for turn, key in enumerate("yBDxCA")]
+order = missions.staged(line, forms, spots)
+check("one boss in four stages: they come as A, B, C, D", "".join(key for *_, key in order) == "yABxCD", True)
+check("each at the turn of one of them", [one[:-1] for one in order] == [one[:-1] for one in line], True)
+check("two far away from each other are two bosses", missions.staged(line, forms, {**spots, "A": (99.0, 0.0, 0.0)}) == line, True)
+last = [step["enemies"][0][0] for step in missions.plan(604601) if "enemies" in step][-4:]
+check("so it is with the great sword at the end of M11", [kind[-6:] for kind in last] == ["Boss_A", "Boss_B", "Boss_C", "Boss_D"], True)
+
 missing = {}
 for dungeon in missions.dungeons(missions.KINDS + missions.TEAMS):
     plan = missions.plan(dungeon) if dungeon not in missions.WRITTEN and dungeon not in missions.STRIKES else []

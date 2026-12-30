@@ -7,6 +7,7 @@ on the way that a player has walked over.
 """
 import asyncio
 import base64
+import camps
 import collections
 import functools
 import json
@@ -1505,6 +1506,8 @@ class Prologue:
         hp, enemy, lead = self.monsters.get(monster, 0), self.enemies.find(monster), self.crew.lead  # lead: whose mission it is
         if hp <= 0 or enemy and enemy.immune or lead.guarded(monster):
             return
+        if enemy:
+            amount *= self.camps.stronger(enemy)
         lead.way = math.inf, 0.0, lead.way[2]
         self.prey.by = self
         shown, whole, left = {}, amount, None
@@ -1525,6 +1528,8 @@ class Prologue:
                     amount = self.cordon.taken(monster, amount, blast)
                 amount, shown = self.shields.catch(monster, amount, how, hit)
             whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
+            if whole > 0 and camps.of(enemy):
+                enemy.by.add(self)
             amount = self.prey.fatal(monster, enemy, hp, amount + shown.get(shields.KEY_BURST, 0.0))
             left = lead.acts.hurt(monster, max(0.0, hp - lead.leviathan.spare(monster, hp, amount)))
             amount = max(0.0, hp - left)  # some bosses stop at a certain health: that is no kill
@@ -1579,8 +1584,10 @@ class Prologue:
                 self.rewards.leave(enemy.prefab_id, self.places[monster])
             if self.beginner and enemy:
                 self.drop_ammo(monster, enemy)
+            if camps.of(enemy):
+                self.camps.killed(enemy)
             if enemy and enemy.bursts:
-                self.combat.burst(enemy)
+                (enemy.group.owner if camps.of(enemy) else self).combat.burst(enemy)
             else:
                 if enemy and enemy.walker:
                     enemy.walker.dies()
@@ -1588,7 +1595,8 @@ class Prologue:
                 for one in (*self.parts_of(monster), monster):
                     self.entity_call("State.Handle", STATE_DIE, {"fromEntityID": self.avatar_id.decode(), "type": 0, "dir": 0,
                                                                  "zone": "", "elementType": 0}, eid=one)
-                asyncio.get_running_loop().call_later(walker.LIES if enemy and enemy.walker else 6, self.remove_entity, monster)
+                asyncio.get_running_loop().call_later(walker.LIES if enemy and enemy.walker else 6, *(
+                    (self.camps.bury, enemy, enemy.group) if camps.of(enemy) else (self.remove_entity, monster)))
                 lead.beaten(monster)
         if enemy:
             self.nine.gifts.struck(monster, amount, weak, how)
@@ -1636,6 +1644,7 @@ class Prologue:
         self.free.discard(eid)
         if guid:
             self.call("update_aoi_guid", gate.pb_field(1, self.guids[self.avatar_id]) + gate.pb_field(5, guid))
+            self.camps.gone(eid, guid)
 
     # ---- experiments ----
     def console(self, kind, args):

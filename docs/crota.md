@@ -2,7 +2,7 @@
 
 One dungeon for each part, 200605 to 200608 are the harder form ("Another Calamity"). We have no recording of the traffic, but videos exist: the list is in
 [issue 358](https://github.com/KIexster/Project-Lightkeeper/issues/358). The server runs each as a list of fights
-(`missions.plan`); the Abyss and Crota have a course of their own (`server/crota.py`). Raids are for a team; here one player does it alone.
+(`missions.plan`); the Abyss and Crota have a course of their own (`server/crota.py`). Raids are for a team, and one player can do it alone (docs/crew.md has the team).
 
 ## The Abyss (200601)
 - **The way**: the hall above with its first fights, then down (he would fall for a kilometre), 16 lanterns (`HiveLamp`, `Hive光能灯笼1` to `16`), the
