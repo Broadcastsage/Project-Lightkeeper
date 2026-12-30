@@ -704,6 +704,28 @@ class Gone(Players):
             self.tick()
             there.assert_called_once()
 
+    def test_the_host_never_arrived_in_a_strike(self):
+        """The same with the real beginning: the guest is in it, sees the film, and it begins when that is over."""
+        self.a.arrived = self.a.settled = False
+        self.a.last_seen = time.monotonic() - crew.LOADS - 1
+        lead, guest, real = self.a.strikes, self.b.strikes, strikes.combat.table
+        lead.gameplay = guest.gameplay = 1300201
+        self.arrive()
+        self.b.position = SPOT
+        film = {"startMovieData": {"id": "film", "difficulty": [strikes.rules(1300201).get("difficulty")]}}
+        with patch.object(strikes.combat, "table", lambda name: {str(PIT): film} if name == "DungeonData" else real(name)), \
+                patch.object(strikes.Strikes, "create_run"), patch.object(lead, "begin") as begin, \
+                patch.object(self.a, "cs_Space__OnTeleportDone", lambda eid: (setattr(self.a, "arrived", True), lead.arrive())), \
+                patch.object(self.a, "set_props"):
+            self.tick()
+            self.assertIs(guest.lead, lead)
+            self.assertEqual((lead.film, guest.film), ("film", "film"))
+            begin.assert_not_called()
+            self.b.cs_Movie__PlayMontageOver(self.b.avatar_id, "film")
+            self.tick()
+            begin.assert_called()
+        self.assertIsNone(guest.film)
+
     def test_it_ends_with_the_last_guest(self):
         self.arrive()
         self.gone()

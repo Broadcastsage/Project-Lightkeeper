@@ -799,6 +799,11 @@ class Strikes:
         """The strikes of all who are in it, the host's first."""
         return [one.strikes for one in self.session.crew.members()]
 
+    @property
+    def guests(self):
+        """The strikes of those who are with this host. He is not always the first of the team: if his player is gone, he is not in it."""
+        return [one.strikes for one in self.session.crew.guests]
+
     def card(self, gameplay):
         """What the loading screen shows of a player."""
         avatar = self.session.avatar
@@ -878,7 +883,7 @@ class Strikes:
                 one.session.crew.later(one.session.season.events.joined, self.gameplay)
         self.started = now
         self.since = time.monotonic()
-        for guest in self.team[1:]:
+        for guest in self.guests:
             guest.join(self)
         film = combat.table("DungeonData").get(str(self.session.dungeon), {}).get("startMovieData", {})
         shown = rules(self.gameplay).get("difficulty") in film.get("difficulty", [])
@@ -886,7 +891,7 @@ class Strikes:
             # The client plays it when the loading screen closes. It is named as a whole: a field would start it at once
             for one in self.team:
                 one.session.crew.later(one.session.set_props, one.session.avatar_id, {"Movie_curMovie": {"movieType": 0, "movieID": film["id"]}})
-        for one in self.team:
+        for one in (self, *self.guests):  # himself, too, if he is an empty host: Crew.carry_on ends it for him
             one.film = film["id"] if shown else None
         self.later(FILM if shown else 1.5, "begin")
         self.session.entity_call("Match.MatchLoaded", eid=self.session.avatar_id)  # the loading screen closes
@@ -901,7 +906,7 @@ class Strikes:
     def begin(self):
         """The strike begins. After OnTeleportOut the client shows the player only when he comes a second time."""
         self.events = [event for event in self.events if event[1] != "begin"]  # it waits for a film that never ends (FILM), and is not needed any more
-        if not self.session.crew.ready() or any(one.film for one in self.team[1:]) and time.monotonic() < self.since + FILM:
+        if not self.session.crew.ready() or any(one.film for one in self.guests) and time.monotonic() < self.since + FILM:
             return self.later(0.5, "begin")
         self.film = None
         self.session.mutated.begin()
