@@ -686,12 +686,16 @@ class Enemies:
     def moved(self, eid, pos):
         """An animation has moved an enemy, such as the leap of a blow: the client says where it is now."""
         if enemy := self.find(eid):
+            if self.session.bulwark.data:
+                self.session.bulwark.displaced(enemy, pos)
             enemy.pos = self.session.places[eid] = pos
             enemy.away = True
             self.ground.learn(pos, pos)
 
-    def put(self, enemy, pos):
+    def put(self, enemy, pos, *, advancing=False):
         """A skill has taken an enemy to another place."""
+        if self.session.bulwark.data and not advancing:
+            self.session.bulwark.displaced(enemy, pos)
         enemy.home = enemy.pos = self.session.places[enemy.eid] = list(pos)
         info = position_info(self.session.guids[enemy.eid], enemy.pos, enemy.yaw, 0.0)
         self.session.call("update_aoi_info", gate.pb_field(1, info), quiet=True)
