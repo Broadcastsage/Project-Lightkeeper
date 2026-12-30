@@ -627,8 +627,9 @@ class Enemies:
                 continue
             here = [e for e in group.members if e.eid in self.session.monsters]
             if group.members and not here:  # the player has killed them all
-                group.back = now + group.rest
-                self.session.camps.died(group)
+                if group.back <= now:  # else that counts since the last one fell (camps.py)
+                    group.back = now + group.rest
+                    self.session.camps.died(group)
                 if group.once:
                     self.groups.remove(group)
             group.members = here

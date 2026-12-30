@@ -251,6 +251,16 @@ class Camps(unittest.TestCase):
         self.tick()
         self.assertEqual(self.ids(b), [])
 
+    def test_the_time_counts_from_the_last_one(self):
+        a = self.player("1")
+        for eid in self.ids(a):
+            self.kill(a, eid)
+        self.tick(6)
+        self.loop.run()
+        self.tick()
+        group = a.enemies.groups[0]
+        self.assertEqual((group.members, group.back, a.camps.due(group)), ([], 1000.0 + enemies.RETURN, 1000.0 + enemies.RETURN))
+
     def test_no_loot_for_nothing(self):
         a, b = self.player("1"), self.player("2")
         eid, got = self.ids(a)[0], []
