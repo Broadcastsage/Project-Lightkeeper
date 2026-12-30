@@ -39,11 +39,39 @@ The client knows what a whole run is worth: `PreTotalScore` x the share of the d
 least 1). With the preset S that is exactly the score for an S. When the time is over (`TimePenalty`: from so many seconds on, so much), the
 score falls.
 
+## Personal bests
+
+Each tower saves its best passing score and the character who earned it under `best`, keyed by stage number as text.
+A tie keeps the earlier clear. Records follow the existing two-week cycle reset. Older saves start recording on the
+next clear because past scores cannot be inferred from grades. These are server records only. The ranking request
+and display still need verification.
+
+The normal `tools/gamedata.py` collection requests `RankData`, `RankTypeData` and `RankTitleData` for checking
+ranking categories and titles against the installed version. Saving a score works even when these tables are absent.
+
+## Combat modifiers
+
+The percentages below come from the client descriptions linked by `PrestigeModifierData.desc`. The generic
+`GameplayModifierData.params` values disagree for 1101, 1102 and 1113. We follow what the player sees in Cordon.
+Only the challenge slots available at the current stage count.
+
+| Modifier | Effect |
+|---|---|
+| 1101 Hyperfunction | A living enemy moves 30% faster below half HP. Its normal walk or run speed stays unchanged for posture checks. |
+| 1104 Hardened Coating | A hit is capped at 5% of the target's maximum HP. |
+| 1111 and 1112 AoE Resistance | Weapon explosions lose 30% or 60% of their damage. |
+
+Our choices are to take the stronger resistance if both are selected, then cap the hit after weapon bonuses
+and before shields. A shield burst is a separate effect. Scripted kills without hit data still work.
+Only weapon explosions carry the blast flag. Area abilities still need classification.
+`python -I tools/test_cordon_bests.py` checks the thresholds and stage limits.
+`python -I tools/test_rampage.py` checks movement and the speed sent to the client.
+
 ## What is ours, and not there yet
 
 - How the score grows: with each enemy, all worth the same. The penalty is taken each second.
 - A stage with a B or better opens the next one, and `normal` more. What `cross` and `crossNeedLevel` do is not known yet.
 - At the beginning of a cycle everything begins anew. On the live server the last cycle counted for where one begins (`periodSettleLevel`).
-- What the modifiers do: only more health and harder hits of the enemies (Synaptic Stimulation, Mutated Metabolism, Continuous Activation).
+- Besides the modifiers above, enemies can have more health and hit harder (Synaptic Stimulation, Mutated Metabolism, Continuous Activation).
   All others only count for the score.
 - The leaderboard, the history, the emblems, and saved presets.

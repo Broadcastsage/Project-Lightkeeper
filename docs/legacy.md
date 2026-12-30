@@ -9,13 +9,36 @@ Absorption (1400001: the first or the second), all in dungeon 320101. Which race
 
 ## Where what comes from
 
-| From the files of the game | Read off the client's screen or worked out from its code | Ours |
+| From the files of the game | From a recording | Ours |
 |---|---|---|
-| the clusters, the places of the enemies, the three rooms and their bosses, the portals, the thieves and where they steal, the chests (level script `Legacy_Sewer_mix`) | how much is needed: 180, or 230 in the Heroic form, and that the portal opens at a fifth of it (a door on the bar) | how much an enemy, a boss or a cluster leaves |
-| which enemies there are, for each of three races (folder `怪物范例`) | the properties and calls below | which room: at random |
-| how much he can carry (`ItemData.pickupCap`), the rewards (`GameplayRewardData`) | how a cluster looks and breaks (`BaseModel`: "Legacy晶簇"), and its size; the client's own table for that, by the name of its prefab, is not in our files | how many clusters and enemies are there at the same time, how often a thief comes and how fast he steals |
+| the clusters, the places of the enemies, the three rooms and their bosses, the portals, the thieves and where they steal, the chests (level script `Legacy_Sewer_mix`) | how much an enemy, a boss or a cluster leaves | which side of the square and which room: at random, the side never twice in a row |
+| which enemies there are, for each of three races (folder `怪物范例`) | when enemies and clusters come, and how many | how fast the thieves steal, and that they come with every second wave |
+| how much is needed: 180, or 230 in the Heroic form, and the portal at 35 or 50 (the client's `ConstData.LEGACY_SCORE_THRES`) | that the portal is open for 75 seconds, and that the way back is there from the beginning | that he may stay in the room as long as he wants, and that the run goes on without the boss if he does not go there |
+| how much he can carry (`ItemData.pickupCap`), the rewards (`GameplayRewardData`) | the messages, the lines that say what to do, where he stands after the portal in the right room | that the Heroic form has clusters with an element; the recorded run had none |
 
-There is no recording of it yet. The live game is for a fireteam of three. Here one player has to do it alone, so things leave plenty.
+The recording is one run of the Arc form in its first difficulty, one player with two bots. The other forms work in the same way here; nobody has
+recorded them.
+
+## A run
+
+1. Four soldiers and two clusters stand near the entrance. With the first detritus that he brings it begins (`ts01055`).
+2. A wave comes on one side of the square: eight soldiers, one of them a sniper if that side has a place for one, a captain, and two clusters. With no
+   more than five enemies left, 3.2 seconds later the next one comes on another side.
+3. With 35 the portal opens (`ts01083`, `roomAvailable`, `stageTimeout`). In the room are a boss, three elites, seven soldiers and a cluster at each
+   of its places. The enemies in the square are gone.
+4. After that a wave has four elites and four clusters, and the next one comes when all are dead.
+5. Two thieves go to the Sentinel's Piece (`ts01077`, `LegacyThiefArea`), and take from it until they are killed (`ts01078`). While they are there two
+   more clusters come.
+6. With 180 it is over. The chest comes, and he is taken there if he is far away.
+
+| It leaves | |
+|---|---|
+| a soldier | 1 |
+| an elite | 6 |
+| a cluster without an element | 3 |
+| a cluster with an element | 5, whatever breaks it |
+| the boss | 10 at half of his health, 10 at the end |
+| a thief | 5, and what he has stolen |
 
 ## The data entity
 
@@ -25,7 +48,8 @@ There is no recording of it yet. The live game is for a fireteam of three. Here 
 |---|---|
 | `stage` | 0 before, 1 collecting, 2 and 3 over: the bar shows "MAX" |
 | `collect`, `totalCollect` | what he has brought (the bright part of the bar), and that with what he still carries (the grey part) |
-| `maxCollect` | how much is needed |
+| `maxCollect` | the most that he has had |
+| `roomAvailable`, `stageTimeout` | the portal is open, and until when |
 | `collectorID` | the entity of the Sentinel's Piece (`DropItemCollectEntity`) |
 | `stealing`, `stolenNumber` | a thief is at it, and what he has |
 
@@ -35,15 +59,29 @@ There is no recording of it yet. The live game is for a fireteam of three. Here 
 ## The clusters
 
 `LegacyDestructibleCrystal`. At each spot the level script has one for each element and one without; only the name says which it is. The
-client's page with the rules says: a Light Cluster explodes upon any damage, one with an element only when it is hit with the same. That is how it is
-here. A run has the light ones and those of its element, half and half; that is a guess.
+client's page with the rules says: a Light Cluster explodes upon any damage, one with an element only when it is hit with the same. It has a tenth
+of the health of a soldier, so a weapon may need more than one shot; an ability breaks it at once, which is ours.
 
-It needs `charid` (an invisible model, `s3127`), its shape, `canReportIdleEffectID` for what one sees, and `customDestroyEffect`. Without `charid` the
+A cluster with an element breaks by any damage and leaves 5 pieces, whether the element fits or not. That is from a player of the live game (That1Guy,
+2026-12-29). We take it that the page only means the explosion, which is not there yet. The same player says that an elite leaves 5; in the recording
+of the live game it was 6, and that is what we have.
+
+The one without an element looks as `charid` `s4140` and `sunshinePrefabID` `Legacywuxianzhishuijing` say (from the recording). Those with one
+need `charid` (an invisible model, `s3127`), the shape, `canReportIdleEffectID` for what one sees, and `customDestroyEffect`. Without `charid` the
 client can't load it.
 
 ## Not there yet
 
-- The high difficulty with a clock (the client shows one when the player has buff 1853), and perks from the Chaotic Space.
-- The special rooms (`SRMA`, `SRMB`), and the clusters and enemies that the reward room has.
-- What the clusters and the Sentinel's Piece look like as it fills up (effects e30929 to e30937).
-- The shields of the enemies ("Elemental Modifiers" in the menu), and what the bosses do.
+- A third difficulty. It was begun (dungeons 320102 and 320103, `CombatSceneData` "legacy-3级", a clock with buff 1853), but no activity leads to it:
+  all six in `ActivityRuleData` have `difficulty` 1 or 2, and all are in dungeon 320101. So the menu cannot offer it. Perks from the Chaotic Space.
+- The special rooms. The level script has `SRMA` with a portal, eight places for enemies (`特殊房-1-1` to `-8`, some with a second form `-b`), a pool of
+  poison and a place for what one gets (`特殊掉落点`), and `SRMB` with only a portal and a radar. Unlike the other rooms they name no race. Nothing
+  found says when they open, who is there or what they give.
+- The clusters and enemies that the reward room has.
+- What the bosses do. The shields of the enemies ("Elemental Modifiers" in the menu) are in `docs/shields.md`.
+
+## What the client does by itself
+
+The Sentinel's Piece shows by itself that something was stored: `DropItemCollectEntity._OnLegacyCollectChanged` plays e30936 for 15 or more at once and
+e30937 for less, from `collect`. The looks for its levels (e30929 to e30935) are switched off: `DungeonUtil.GetLegacyRewardLevel` always gives 0. That is
+from the scripts of an older client (seasons 0 to 6). `effectLvl` of the data entity does not appear in them.

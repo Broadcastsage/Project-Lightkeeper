@@ -12,6 +12,7 @@
 #include <string.h>
 
 #define MAX_PTRS 4
+#define TOUCH 0x1002            // AINPUT_SOURCE_TOUCHSCREEN
 #define MOUSE 0x2002            // AINPUT_SOURCE_MOUSE
 #define MOUSE_RELATIVE 0x20004  // AINPUT_SOURCE_MOUSE_RELATIVE
 typedef struct in_event {
@@ -61,17 +62,23 @@ static void push(in_event *e) {
     // that it cannot fill the queue and push out a button release.
     in_event *t = g_queue.tail;
     if (t && e->type == 2 && t->type == 2 && e->source == t->source && e->action == t->action &&
-        e->button_state == t->button_state &&
-        (e->source == MOUSE_RELATIVE || (e->source == MOUSE && (e->action == 2 || e->action == 7)))) {
+        e->button_state == t->button_state && e->npointers == t->npointers && !memcmp(e->ids, t->ids, sizeof e->ids) &&
+        (e->source == MOUSE_RELATIVE || (e->source == MOUSE && (e->action == 2 || e->action == 7)) ||
+         (e->source == TOUCH && e->action == 2))) {
         bool add = e->source == MOUSE_RELATIVE;
-        t->x[0] = add ? t->x[0] + e->x[0] : e->x[0];
-        t->y[0] = add ? t->y[0] + e->y[0] : e->y[0];
+        for (int k = 0; k < e->npointers; k++) {
+            t->x[k] = add ? t->x[k] + e->x[k] : e->x[k];
+            t->y[k] = add ? t->y[k] + e->y[k] : e->y[k];
+        }
         t->time_ns = e->time_ns;
         ReleaseSRWLockExclusive(&g_queue.lock);
         free(e);
         return;
     }
-    if (g_queue.pending > 512) {  // the engine stopped reading: drop instead of growing forever
+    // The engine stopped reading: drop what comes again and again instead of growing forever. A press and its release
+    // always go in, both or the engine would hold, or let go of, something that is not so.
+    bool again = e->type == 1 ? e->action == 0 && e->repeat > 0 : e->action == 2 || e->action == 7 || e->action == 8;
+    if (g_queue.pending > 512 && again) {
         ReleaseSRWLockExclusive(&g_queue.lock);
         free(e);
         return;
@@ -102,7 +109,7 @@ static void finger(int id, int action, float x, float y) {  // action: 0 down, 1
     in_event *e = calloc(1, sizeof *e);
     if (!e) return;
     e->type = 2;
-    e->source = 0x1002;  // AINPUT_SOURCE_TOUCHSCREEN
+    e->source = TOUCH;
     e->device = 1;
     // a further finger: AMOTION_EVENT_ACTION_POINTER_DOWN 5 or _UP 6, its index in the second byte
     e->action = action != 2 && g_nfingers > 1 ? (action + 5) | i << 8 : action;
@@ -226,13 +233,16 @@ void input_key(int keycode, bool down, int repeat) {
 }
 
 // Windows virtual key -> Android AKEYCODE_*
+extern bool g_window_mouse;  // window.c
 int input_keycode_from_vk(unsigned vk) {
     if (vk >= 'A' && vk <= 'Z') return 29 + (int)(vk - 'A');
     if (vk >= '0' && vk <= '9') return 7 + (int)(vk - '0');
     if (vk >= VK_F1 && vk <= VK_F12) return 131 + (int)(vk - VK_F1);
     if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) return 144 + (int)(vk - VK_NUMPAD0);
     switch (vk) {
-    case VK_ESCAPE: return 4;  // AKEYCODE_BACK: what the phone's back gesture sends
+    // With the game's PC controls its key "ESC", which goes back and opens the settings (AKEYCODE_ESCAPE); with the touch controls the
+    // phone's back gesture (AKEYCODE_BACK), which the engine takes for a side button of a mouse.
+    case VK_ESCAPE: return g_window_mouse ? 111 : 4;
     case VK_RETURN: return 66;
     case VK_SPACE: return 62;
     case VK_BACK: return 67;  // AKEYCODE_DEL
@@ -460,11 +470,11 @@ static DWORD WINAPI poll_pads(void *arg) {
 
 // ---- scripted input for tests: --tap SECONDS,X,Y (repeatable) ----
 typedef struct { double t; float x, y; bool done; } tap_step;
-static tap_step g_taps[32];
+static tap_step g_taps[512];
 static int g_ntaps;
 void input_script_add(const char *spec) {
-    if (g_ntaps < 32 && sscanf(spec, "%lf,%f,%f", &g_taps[g_ntaps].t, &g_taps[g_ntaps].x, &g_taps[g_ntaps].y) == 3) g_ntaps++;
-    else LOGE("--tap: expected SECONDS,X,Y, got %s", spec);
+    if (g_ntaps < (int)(sizeof g_taps / sizeof *g_taps) && sscanf(spec, "%lf,%f,%f", &g_taps[g_ntaps].t, &g_taps[g_ntaps].x, &g_taps[g_ntaps].y) == 3) g_ntaps++;
+    else LOGE("--tap: expected SECONDS,X,Y, or there are too many: %s", spec);
 }
 void input_script_tick(double elapsed) {
     if (SCRIPTED) InterlockedExchange(&script_ms, (LONG)(elapsed * 1000));

@@ -31,10 +31,11 @@ static void set_fullscreen(HWND h, bool fullscreen) {
     if (fullscreen == g_fullscreen) return;
     if (fullscreen) {
         MONITORINFO mi = { sizeof mi };
-        g_windowed_style = (DWORD)GetWindowLongPtrW(h, GWL_STYLE);
+        g_windowed_style = (DWORD)GetWindowLongPtrW(h, GWL_STYLE) | WS_VISIBLE;  // --fullscreen comes before the window is shown
         GetWindowPlacement(h, &g_windowed_placement);
+        if (!IsWindowVisible(h)) g_windowed_placement.showCmd = SW_SHOWNORMAL;  // for the way back
         GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi);
-        SetWindowLongPtrW(h, GWL_STYLE, g_windowed_style & ~WS_OVERLAPPEDWINDOW);
+        SetWindowLongPtrW(h, GWL_STYLE, GetWindowLongPtrW(h, GWL_STYLE) & ~WS_OVERLAPPEDWINDOW);
         SetWindowPos(h, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
                      mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top,
                      SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
@@ -82,6 +83,7 @@ static void game_key(unsigned vk, bool down, bool repeat) {
 
 // ---- --mouse: a real mouse for the game's own PC controls, instead of a finger ----
 bool g_window_mouse;
+bool g_window_hidden;  // --hidden: the game runs as usual, but nobody sees its window
 void input_mouse(int action, float x, float y, int buttons);
 void input_mouse_relative(float dx, float dy, int buttons);
 #define WM_LOCK_CURSOR (WM_APP + 1)
@@ -126,6 +128,15 @@ static bool mouse_message(HWND h, UINT msg, WPARAM wp, LPARAM lp, LRESULT *res) 
         mouse_button(h, msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP ? 1 : msg == WM_RBUTTONDOWN || msg == WM_RBUTTONUP ? 2 : 4,
                      msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN || msg == WM_MBUTTONDOWN);
         return true;
+    case WM_XBUTTONDOWN: case WM_XBUTTONUP: {
+        // the side buttons: Android has them as the keys BACK and FORWARD, and the engine makes mouse buttons of these again
+        static bool held[2];
+        int side = GET_XBUTTON_WPARAM(wp) == XBUTTON2;
+        bool down = msg == WM_XBUTTONDOWN;
+        if (held[side] != down) input_key(side ? 125 : 4, held[side] = down, 0);
+        *res = TRUE;
+        return true;
+    }
     case WM_MOUSEMOVE:
         if (g_locked) return true;  // WM_INPUT has the movement
         if (g_mouse_at.x == GET_X_LPARAM(lp) && g_mouse_at.y == GET_Y_LPARAM(lp)) return true;
@@ -233,8 +244,11 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         InterlockedExchange(&g_vk_capture_now, 1);
         return 0;
     }
-    case WM_ERASEBKGND:
+    case WM_ERASEBKGND: {
+        extern volatile LONG g_presents;
+        if (!g_presents) break;  // black until the game's first picture, which takes some seconds
         return 1;  // Vulkan presents the whole client area
+    }
     // ---- input (M4): the mouse is one finger on the touchscreen ----
     case WM_LBUTTONDOWN:
         SetCapture(h);
@@ -315,9 +329,11 @@ static DWORD WINAPI window_thread(void *p) {
         RECT c;
         GetClientRect(g_hwnd, &c);
         g_cw = c.right; g_ch = c.bottom;
-        ShowWindow(g_hwnd, SW_SHOWNORMAL);  // the first call may follow STARTUPINFO (e.g. minimized)
-        ShowWindow(g_hwnd, SW_SHOWNORMAL);
-        if (a->fullscreen) set_fullscreen(g_hwnd, true);
+        if (a->fullscreen && !g_window_hidden) set_fullscreen(g_hwnd, true);  // before it is seen, else it is small for a moment
+        if (!g_window_hidden) {
+            ShowWindow(g_hwnd, SW_SHOWNORMAL);  // the first call may follow STARTUPINFO (e.g. minimized)
+            ShowWindow(g_hwnd, SW_SHOWNORMAL);
+        }
         GetClientRect(g_hwnd, &c);
         g_cw = c.right; g_ch = c.bottom;
     }

@@ -140,6 +140,7 @@ static bool sized(const frame_gen_scene *s, uint32_t family) {
     vk_FreeMemory(g.dev, g_size.rows_memory, NULL);
     memset(&g_size, 0, sizeof g_size);
     for (int i = 0; i < SLOTS; i++) g_slots[i].looked = false;
+    fg_forget(&g_policy);
     g_history = false; g_same = 1; g_pause = true;  // g_same: not known yet, the first rows come four frames later
     VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = (VkDeviceSize)s->ow * 4 * ROWS * 2 * SLOTS, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT };
     VkMemoryRequirements q;

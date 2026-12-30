@@ -37,9 +37,21 @@ This permission is only about the code of this project. It gives no right to cop
   text is at the top of each file and in `loader/fsr3/amd/LICENSE.txt`. It also covers the parts compiled into
   `loader/fsr3/fsr3_spv.h` and `loader/fsr3/framegen_spv.h`. None of AMD's binaries are used.
 - This project is not affiliated with, or endorsed by, AMD.
+- **CN Character Lab** by criersjs7030-ux, <https://github.com/criersjs7030-ux/Lightkeeper-CN-Character-Lab>, AGPL-3.0: which draws are the body
+  of a character, the order of its bones in each of them and how to put another body there, in `loader/src/own_body.c`, after its
+  `profiles/h113/lightkeeper`; his idle in the overview, with its crystal, feathers and light, in `tools/osiris_preview.py` and
+  `loader/shaders/own_body.*`, after its `profiles/h113/preview`, `presentation` and `render`; and the rules of how Osiris fights in `server/osiris_fight.py`, after its `integrations/osiris/v12` and `integrations/osiris/v40`. None of its
+  models or pictures are used.
+- **CPython**: `tools/cpython311.json.gz` is what CPython 3.11 makes (bytecode) of parts of its own standard library, to compare with.
+  Copyright (c) 2001 Python Software Foundation. All rights reserved. Python Software Foundation License Version 2. The `.zip` of a release also has a
+  part of CPython 3.14 in `python/`, with its license in `python/LICENSE.txt`; it is not in this repository.
+- **Jost**: the word "PROJECT" in `loader/assets/title_logo.png` is set in this font, <https://github.com/indestructible-type/Jost>.
+  Copyright 2020 The Jost Project Authors. SIL Open Font License 1.1; the font itself is not in this repository.
 
 ## What this license does not cover
 
 - **The game.** Destiny Rising, its files, characters, story, names and trademarks belong to their respective owners.
   They are not part of this repository and nothing here licenses them.
 - **Affiliation.** This is an unofficial preservation project. It is not affiliated with, or endorsed by, NetEase or Bungie.
+
+- **KinemIQ Free Animation Pack**, CC0 1.0. The optional Osiris overview retargets `Idle_relaxed` and `Idle_talking`, sourced from the Quaternius Universal Animation Library and exported by KinemIQ. The animation data is supplied locally.

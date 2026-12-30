@@ -17,7 +17,17 @@ down by hand, from recordings ([prologue.md](prologue.md), [unsheathed.md](unshe
 | what the enemies can do | `MonsterSkillData`. The client only loads what it meets, so `gamedata.py` shows it 67 of them that have all skills of the others between them (`kinds()`) |
 | **what comes when**, who belongs to which group, what lifts, gates and machines do, the phases of the bosses | nobody any more: that ran on the live server |
 
+### Whom the player is
+
+The missions of the campaign are played as Wolf, whoever the player has chosen: the films and the scenes in which one presses a button
+are made for Wolf alone, and another character keeps his weapon in his hands there. `Quests.lead(dungeon)` says it: a few
+missions name a character themselves (`DungeonData` `useRole`, or `switch_roleID` of the entrance), for the others of the campaign (`gameplayType` 17) it is Wolf. The server changes him on the way in (`Characters.lend`), remembers who he was (`lent`) and gives him
+back outside, also after the game was closed inside. Nobody can change the character in there.
+
 ## How the course is worked out
+
+The planner uses `names(dungeon)` to find level scripts for launch pads. Keep the dictionary of entity labels
+separate from that function. Shadowing it stopped all 84 generated courses in the tested levels before the route was built.
 
 `plan(dungeon)` returns a list of steps, as `prologue.Prologue` runs them (`movie`, `go`, `fight`).
 
@@ -29,11 +39,21 @@ down by hand, from recordings ([prologue.md](prologue.md), [unsheathed.md](unshe
    second wave, fists. In some missions words do it: "approach", "encounter", "void", "crossing" (`STAGES`). If enough of them do,
    that is the order; otherwise the groups come along the way (`order()`).
 3. **Who stands where.** The names also say who a group is: sniper, captain, Dreg, exploding. The enemies of
-   `DungeonMonstersData` are spread over the groups that fit. Bosses that have no place of their own wait in the last groups, one in
+   `DungeonMonstersData` are spread over the groups that fit; when those are full, over those whose names say nothing. A group that is in a recording of the live game has those that were seen there
+   (`server/seen.py`), and they are not given to another one. Bosses that have no place of their own wait in the last groups, one in
    each (`cast()`).
 4. **Fights.** Groups of the same part and wave that stand close together are one fight, with at most 9 enemies and one boss. A
    mission ends with the last of its great bosses (`MonsterPrefab.numericTier` 6; 5 is a small one): who would come after him within
    110 m helps him, one group after the other as his health goes down (`last_boss()`). That is ours.
+   **One boss in stages** is several monsters in the same spot, `..._Boss_A` to `..._Boss_D` (`staged()`). Only M11 has one, a giant
+   sword in the air. Its prefabs are called `M11_Cabal_Gladiator_Cleaver_Boss_A` to `_D`, but the model (`m21006`) is made of pieces of a greatsword.
+   `MonsterPrefab` describes them as "assembled 1" to "assembled 4" (AI `BT_Cabal_Machete_M11_S1` to `S4`). Its 17 pieces are weak spots in
+   three groups (`MonsterWeakSpotData`, `M11_Machete_S1` to `S3`). There are also four small "shards" (`M11_Cabal_Gladiator_Cleaver_P1` to
+   `P4`), and three platforms in the arena that can fall (`DestructibleFallingPlatform`). We do not have those yet.
+   The sword needs two things from the server (`server/lethe.py`). It is invisible until it gets a combat state
+   (`CombatState_curState`; `MonsterCombatStateData`, "other", "M11_machete"): "visible" shows the pieces apart, "mergeFinish" one blade.
+   And shots go through it until pieces are open (`WeakSpot_weakSpotData`, state 1): it has no other shape that can be hit. That a stage
+   opens the group of its number, and the last one all of them, is ours.
 5. **Films** (`films()`, `show()`). A place has also the films of other missions that lead there. The names tell whose a film is:
    `iec_m7_outro_new`, `iec_tan2_intro_new`, `iec_jaren_quest003`. The first one comes at the start, those with "outro" at the end,
    one with "boss" when the player gets to the boss. Some leave him at a certain place (`endPos`), where the next part begins, and a
@@ -49,8 +69,9 @@ down by hand, from recordings ([prologue.md](prologue.md), [unsheathed.md](unshe
 
 So the places, the enemies, their numbers and the films are those of the game. The order is, as far as the names tell it.
 Who stands in which group is ours, and so are the texts of the objectives, which are only general ones. **We have no recording of
-any of these missions.** They have been run from start to end by a script that jumps from goal to goal and kills the enemies by
-command: that shows that a mission does not get stuck, not that it feels like the original, or that one can walk everywhere.
+these missions**, except of those with a course of their own (below). They have been run from start to end by a script
+that jumps from goal to goal and kills the enemies by command: that shows that a mission does not get stuck, not that it feels like the original,
+or that one can walk everywhere.
 A recording is worth more than all of this.
 
 ## When the player cannot get on
@@ -66,6 +87,15 @@ happened and where):
   (`go_around`). The client says when he takes off and lands (`Behavior.OnLandedChanged`).
 - How deep a fall may be is worked out for each stretch of the way, from what is around it (`floor`).
 
+## Parts of a map that come later
+
+A map is made of levels, and the client leaves some of them out until the server says so: the dream of the Sentinel in Armageddon, for
+example. Who goes there before falls through nothing. To show one, the server makes a `DungeonDataEntity` (one for the visit) and puts
+an entry under the name of the level in its `SceneLevelVisibleData`, with `state` 2 (`UConst.SceneLevelShowType`: 1 hides, 2 shows;
+`Acts.show` in `server/courses.py`, the key `levels` of a step). Loading takes the client some seconds, so say it well before the player
+gets there. In a course the names are ours to know: the level scripts do not have them. They are in the memory of the client while it is
+in the map (`M10_10_Giant1`, ...; upper and lower case count).
+
 ## Lifts and moving platforms
 
 `server/platforms.py`, from `missions.platforms()`. The level scripts have 179 `MovingPlatformEntity` and 42 `DynamicPlatformEntity`:
@@ -76,9 +106,14 @@ where each one begins, and for the map of the game where it ends (`positionNavEn
   `GetOnPlatform(x, y, z, yaw, ...)`, his place on the platform, and waits for his property `platformId`. From then on his positions are
   those on the platform. `LeaveTriggerRadar` and `GetOffPlatform` end that. While he stands still, the client says nothing.
 - `platformIdx` has to be another number for each of them.
+- A `DynamicPlatformEntity` also needs `Status_state` 256 (`UConst.SceneEntityStatus.SHOW`). Without it `DynamicBlockComponent` hides it and takes its
+  body away: the client still says that one gets on, and then one falls through it.
 - Whoever leaves the place while he is on one has to lose his `platformId` first, or his positions stay those on the platform.
 - `mapExportOffset` leads from its place to the middle of what one stands on, `mapExportOffsetEnd` the same at the end, and
   `directionNavEnd` is how it is turned there (0 also means that nobody has set it).
+
+An upright lift whose own two stops (`MovingEnt.destPositions`) begin beyond its start waits at the first of them. In the seven dungeons of
+Fulminator it stood at a height that nobody could reach.
 
 What each one does is ours (`RIDE`, `SWING`, `STAY`):
 
@@ -89,6 +124,20 @@ What each one does is ours (`RIDE`, `SWING`, `STAY`):
 - It does not leave while there is something to do where it is, a fight for example.
 - A floor that rises or sinks somewhere in between is where the others around it are.
 - 5 m/s, or faster if the way would take more than 25 s.
+
+### Rocks that sink
+
+The Red Sea has another kind, `FloatingPlatformEntity` ("M11浮力平台"): four in mission M11, and the first two of them also in the open world,
+at the broken bridge of area 100303 (`LvCtrl_RSR_BB3`). Nobody created them, so there was a gap. The client does all of the work: it feels
+the player on the rock, tilts it, sinks it after `fallTime` (3 s) and brings it back. The server only has to put it there
+(`missions.sinking`, `Prologue.furnish`). The level script leaves out the model; the model table (`BaseModel`) has two with the same names,
+A is `s5176` and B is `s5177`.
+
+### Launch pads of the open world
+
+The missions had theirs already (`missions.ways`). Area 100302 of the Red Sea has five as well (`CabalMachine`), around the Cabal machine, and the
+quests 10191 and 20822 lead past them. `Prologue.furnish` now also looks into the level scripts of the place. In the scripts none of them is there
+from the start (`isStartEntity`), so in the live game something must have switched them on. What that was is not known; here they always work.
 
 ## What the client needs
 
@@ -108,5 +157,85 @@ What each one does is ours (`RIDE`, `SWING`, `STAY`):
 
 ## A course of its own for a mission
 
-A mission that somebody has recorded can get one at any time: a list like `unsheathed.STORY`, and a line in
-`prologue.MISSIONS`. It is then used instead of the one that is worked out.
+A mission that somebody has recorded or filmed gets one: a module with a `story()` that makes the list of steps, and a line in
+`missions.WRITTEN`. It is then used instead of the one that is worked out. `server/courses.py` has what they share: `Script` makes the steps from
+the names in the level script, and the top of the file says what a step can have (lines, conversations, enemies on the way, a boss who flees or
+is protected). `prologue.MISSIONS` has the two that are older.
+
+**Final Choice** (603702, Estela's quest 20816) has no source: nobody has recorded it, and Destinypedia ends with the mission before. Its level script
+has the places, the things and the people, and the client has 23 lines for it. The order is inferred from their names, the folders of the script
+(Heart, Dream, Wish) and what is said: the skull in the cave, Elathi's house with the firewood, the bow and four targets, four pictures, the rune,
+the birthday, and the choice. The words of the objectives are ours.
+
+**Its dream house is missing**: the things and the people are at their places, but the building around them is not. It is probably a part of
+the map `Mission_Estela` that the server has to switch on (`Weather_sceneLevels`, as quests do with theirs), but we do not know a name for it. There
+is none in the tables or the level script, and a search of the running game's memory only found the name of the map itself. Not worth another search without a recording.
+
+It brought two kinds of steps:
+
+- `gathers`: things of the level script that he is to use (`InteractEntity`). With the last one the step is over.
+- `aligns`: a `SceneEffectJigsawPuzzleEntity` with its two halves (`leftEff`, `rightEff`, found by their entity keys). The client compares where their
+  ends are on the screen, ten times a second, from no more than 10 m away. When they meet it calls `Finish` on the entity. The server answers with
+  `isFinish`. `EffectAlignPuzzle` is another kind (`OnPuzzleSolved`); the script has four of them, too, and what they are for is not known.
+
+| Mission | Module | From |
+|---|---|---|
+| Conspiracy (604201) | `ikora.py` | a recording of the traffic ([quests.md](quests.md)) |
+| Surrounded (601301) | `rescue.py` | a video |
+| Revelations (602001) | `revelations.py` | a video |
+| Forgotten Bounty (601401) | `bounty.py` | a video |
+| Trespassers, inside (601801) | `trespassers.py` | a video |
+| Trespassers, the ride (601601) | `chase.py` | a video |
+| Mine Rescue (602601) | `minerescue.py` | a video |
+| Labyrinth (602401) | `labyrinth.py` | a video |
+| Desperado (602701) | `desperado.py` | a video |
+| Armageddon (602901) | `armageddon.py` | a video |
+| Final Choice (603702) | `finalchoice.py` | nothing: the order is inferred from the level script and the lines, see below |
+| Strike Fulminator (300205, 300206, 300208) | `fulminator.py` | a video, and a recording for what is in [strikes.md](strikes.md) |
+| Strike Nexus Interface (300501) | `nexus.py` | a video |
+| Strike The Foundry (300601, 300602) | `foundry.py` | a video |
+| Gauntlet: Blitz, Power Cut (210101) | `powercut.py` | a video |
+| Gauntlet: Blitz, Hack (210201) | `hack.py` | a video |
+| Gauntlet: Blitz, Lift Chase (210301) | `lift.py` | a video |
+| Gauntlet: Onslaught, Break In, The Menace Above, Issakis's Tabernacle (200101, 200201, 200301) | `breakin.py`, `menace.py`, `tabernacle.py` | a video |
+
+**The ride of Trespassers** (`chase.py`). The player sits behind Radegast, looks back and shoots. The client does nearly all of it:
+
+- The Sparrow is a `DoubleVehicle` (`charid` `v2002`, `npcDriverCharID` is who drives). When `passengerID` becomes the player's id, the client lets
+  him get on by itself, with the camera and the buttons of this mission (`DungeonComponent.InChasingBattle` is dungeon 601601). Then
+  `Vehicle.StartAutoPilot(way, level script)` drives them along the `MonsterAIPath` "路径-玩家", and `Vehicle.ChangeDoubleVehicleSpeed` says how fast.
+- Each Pike has a way of its own ("路径-段2派克左1") and a `SpaceRadar` that says where the Sparrow is when it comes. Rider and Pike are a `Monster` and a
+  `MonsterVehicle`, driven like the bots of the Sparrow races.
+- The Shank follows the ways "路径-boss段1" and "路径-boss段3" (`Hosting_hostingData`: `pathID`, `storylineName`, `mode`, speeds). `Hosting_hostingAvtID`
+  is the player: his client moves these enemies and says where they are (`Hosted.UpdatePosDir`, `Hosting.UploadCurveMotionData`).
+- The film `iec_m6_chaseBattle` lets him shoot at the Shank of the level script ("原型-boss蒙太奇段"), which has to be there before.
+
+From the video are the speed, the lines and the moments when the Shank is lost. Ours are how far it stays behind, which of the soldiers beside the way
+come, and that he goes on from the start of that part of the way when he has died.
+
+**What a video tells, and what it does not.** On the picture are the goals with their words, the moment when one follows the other, what somebody
+says and when, the films, who comes, and the bar of a boss with what happens at which share of it. With the words one finds the real ids, so none
+of the lines and goals is made up:
+
+- *Goals and titles.* A text has a number, the murmur3 (32 bit, seed 0) of its name. The page takes the number as text (`"31334766"`) as well as the
+  name, like the client's own tables do. So one looks for the words among the texts of the client.
+- *Lines.* `Data.DialogFlowData.DialogData` has the names of all lines; those of the campaign are `camp_ch01_M3_01` and so on, by mission. The
+  client loads a line (`Data.DialogFlowData.<name>`) when it is said. It has the speakers, the seconds and the names of the texts.
+- *Places.* The level script has them. `guidePos` of an area (`LandmineByVolume`) is where the mark of the goal was while the player stood in it.
+
+Not on the picture: how many enemies a group has (counted, as far as one sees them, so that the sum fits `DungeonMonstersData`), which group of the
+level script it was (told by its name and place), at which spot exactly a goal was reached, and what the player did not see. The levels and the
+damage are those of our rules. Those who fight at the player's side stand there, but do not fight.
+
+The video is from September 2025, and a few texts have changed since. Then the client's text of today stands there: "Check up on the guerrilla."
+instead of "Check on the wounded guerrilla.".
+
+Still missing in these missions:
+
+- The weapon that Wolf finds on the Ketch, and the electric fences and energy barriers there.
+- The 90 seconds to get out of the factory.
+- In the ride of Trespassers: the Skiffs, the mines in the tunnel and the hint to interrupt the Shank.
+- The tank that shoots at the player before the last fight of Mine Rescue.
+- The part of Desperado in which one flies past the guards as Wolf's Ghost.
+- The armor of a Sentinel that Wolf has in the last fight of Armageddon.
+- Those who walk ahead of him, and the small films within the game (`cj_...`).

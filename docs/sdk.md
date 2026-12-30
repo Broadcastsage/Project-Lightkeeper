@@ -19,6 +19,7 @@ Evidence levels used below:
 | SDK initialised, device id | `sdk.c` | Works (Code) |
 | Server time | `drserver.py`, `route()` | Works (Code) |
 | Patch check | `drserver.py`, from the user's `dump/` | Works (Code) |
+| Server list | `drserver.py`, `route()` | Answered; not seen in the game yet (Code) |
 | Account login | `sdk.c`, a local account | Works (Code) |
 | Login server and queue | `drserver.py`, `route()` | Works (Code) |
 | Word filter | `sdk.c`, everything passes | Works (Code) |
@@ -57,12 +58,42 @@ launcher skips patching ("patchmd5 version equal, skip patch"). The full patch l
 requested from the CDN in this flow. `Global_patch_forbidden.txt` gets a 404. The official file holds
 lists of blocked GPUs, CPUs and devices (Saved reply), and the client starts without it (Code).
 
+## Server list
+
+The title screen requests `https://g108na.update.easebar.com/viper.txt`, and tapping it requests the
+list again (`GetRemoteServerList`). Any answer but 200 is `HTTP_ERROR`: the client shows "Failed to
+acquire server info. Please check the network environment and try again. Error Code: 10050" and goes on
+with the list in its own save (`LocalData/Save/Config`), so the login still works.
+
+In the live game the lines were regions (NA, EMEA, APAC, LATAM). Ours are two ways to play: **Online**, where one meets the others on this server, and
+**Offline**, where one is alone: nobody else in any place, a world chat of his own, and not online for his friends. Private messages and the friends
+themselves stay. The save is the same for both, and both are played on the server that the loader is connected to. The server tells them apart by the
+address in the line (`gate.OFFLINE`, one that is reserved for documentation). The client shows the names as they are in the list.
+
+Two of the regions were only names: `UConst.ASSIST_SERVER_HOSTNUM` in the client says that LATAM (6004) belongs to NA (6001) and APAC (6003) to EMEA (6002).
+It adds them to the list when their main server is in it (`LoginManager.MergeServerListProcess`), and logs in at the main server when one of them is
+chosen (`GetRealSelectedServer`). So our two choices have numbers of their own, 6005 and 6006. Seen in the game on 2026-12-30: the list has just these two, Online
+is chosen at first, and Offline asks to CONFIRM. The note there, "Data will not be shared across servers", is the client's own text: with us the character
+is the same in both.
+
+The list has one server per line and nine fields with a space between them:
+
+| Field | Example | Use |
+|---|---|---|
+| 1 | `US` | Region (assumed from the value) |
+| 2, 3 | `1`, `0` | The client's log text calls them the status |
+| 4 | `Online` | Name on the title screen and in the list there |
+| 5 | `6005` | Host number, `ns` in the login below |
+| 6 | `local` | Branch, only for the client's reports |
+| 7 | `34.86.93.193:4500:8:1:11` | First port, number of ports, step, zone; several with commas |
+| 8, 9 | `America`, `6005` | Meaning not verified |
+
 ## Login
 
 1. The game calls `Channel.login()`. `sdk.c` answers from another thread with `NativeOnLogin` and
    then `NativeOnLoginDoneWithDetail(0)`. This is a local account. No password, NetEase account or
    official token is involved.
-2. The game requests `/xyq_service/login-server/auth?ns=6001&sauth_json=` (`ns` 6001 is NA).
+2. The game requests `/xyq_service/login-server/auth?ns=6005&sauth_json=` (`ns`: the host number; 6001 was NA).
    `sauth_json` is empty with our SDK stand-in.
 3. `LoginManager.OnXyqServerLogined` reads three fields of the reply:
 

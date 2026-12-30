@@ -27,6 +27,8 @@ void window_size(int *w, int *h);         // that of the picture of the game
 void window_client_size(int *w, int *h);  // that of the window: another one with --draw-size
 void window_picture(int cw, int ch, int *x, int *y, int *w, int *h);
 #include "vk_draw_size.h"
+#include "own_body.h"
+#include "driver_guard.h"
 
 static HMODULE g_vk;
 static VkInstance g_vk_last_instance;  // for instance-level lookups made from device creation
@@ -96,6 +98,7 @@ static bool float_args(const char *name) {
     return !strcmp(name, "vkCmdSetLineWidth") || !strcmp(name, "vkCmdSetDepthBias") || !strcmp(name, "vkCmdSetDepthBounds");
 }
 static void *wrap(const char *name, PFN_vkVoidFunction f) {
+    f = (PFN_vkVoidFunction)guard_inner(name, (void *)f);
     void *hook = f ? vk_astc_hook(name, (void *)f) : NULL;
     if (!hook) hook = fsr1_hook(name, (void *)f);  // --upscale fsr1-*
     void *next = hook ? hook : (void *)f, *watch = vk_watch_hook(name, next);  // --perf
@@ -224,8 +227,10 @@ static SYSV VkResult vk_CreateDevice(VkPhysicalDevice pd, const VkDeviceCreateIn
     c.enabledLayerCount = 0; c.ppEnabledLayerNames = NULL;
     if (g_frame_generation && !g_fsr3) { LOGW("frame generation: it needs a mode --upscale fsr3-*; it is not used"); g_frame_generation = false; }
     if (g_frame_generation) { fsr3_game_made = frame_gen_record; follow_submit = frame_gen_submit; }
+    guard_device(pd, inst, p_gipa);
+    own_body_features(pd, inst, p_gipa, &c);
     VkResult r = real(pd, fsr3_game_features(pd, inst, p_gipa, &c), NULL, out);
-    if (r == VK_SUCCESS) { g_pd = pd; g_dev = *out; vk_astc_device(pd, *out, inst, p_gipa, p_gdpa); draw_size_device(pd, *out, inst, p_gipa, p_gdpa); frame_dump_device(pd, *out, inst, p_gipa, p_gdpa); fsr3_game_device(pd, *out, inst, p_gipa, p_gdpa); frame_gen_device(pd, *out, inst, p_gipa, p_gdpa); }
+    if (r == VK_SUCCESS) { g_pd = pd; g_dev = *out; vk_astc_device(pd, *out, inst, p_gipa, p_gdpa); draw_size_device(pd, *out, inst, p_gipa, p_gdpa); frame_dump_device(pd, *out, inst, p_gipa, p_gdpa); PFN_vkGetDeviceProcAddr gdpa = guard_gdpa(p_gdpa); fsr3_game_device(pd, *out, inst, p_gipa, gdpa); frame_gen_device(pd, *out, inst, p_gipa, gdpa); own_body_device(pd, *out, inst, p_gipa, gdpa); }
     // Drivers and implicit layers may install their own first-chance exception handlers; put ours
     // back in front so crashes in game code are still reported.
     void crash_install(void);
@@ -279,7 +284,7 @@ volatile LONG g_vk_capture_now;  // set by the window message WM_APP+64 (tests):
 static struct { VkQueue q; uint32_t family; } g_queues[16];
 static int g_nqueues;
 static struct { VkSwapchainKHR sc; VkFormat fmt; VkExtent2D ext, window; uint32_t n; VkImage img[16]; } g_sc;  // ext, img: those of the game
-static volatile long g_presents;
+volatile LONG g_presents;
 
 static bool swapchain_size_changed(VkSwapchainKHR sc) {
     if (!sc || sc != g_sc.sc) return false;
@@ -295,6 +300,23 @@ static SYSV void vk_GetDeviceQueue(VkDevice dev, uint32_t family, uint32_t index
     real(dev, family, index, q);
     if (g_nqueues < 16) { g_queues[g_nqueues].q = *q; g_queues[g_nqueues].family = family; g_nqueues++; }
 }
+// --no-vsync: the game always asks for FIFO, which waits for the screen. IMMEDIATE does not wait at all; where there is none, MAILBOX does
+// not hold the game back either, but shows whole pictures only. Frame generation needs FIFO to keep its two pictures apart.
+bool g_no_vsync;
+static VkPresentModeKHR present_mode(VkSurfaceKHR s, VkPresentModeKHR asked) {
+    if (!g_no_vsync) return asked;
+    if (g_frame_generation) { LOGW("vulkan: --no-vsync is not used: frame generation needs vsync"); return asked; }
+    PFN_vkGetPhysicalDeviceSurfacePresentModesKHR list = (void *)p_gipa(g_vk_last_instance, "vkGetPhysicalDeviceSurfacePresentModesKHR");
+    VkPresentModeKHR have[16];
+    uint32_t n = 16;
+    VkResult r = list ? list(g_pd, s, &n, have) : VK_ERROR_EXTENSION_NOT_PRESENT;
+    if (r >= 0) {
+        for (uint32_t i = 0; i < n; i++) if (have[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) return have[i];
+        for (uint32_t i = 0; i < n; i++) if (have[i] == VK_PRESENT_MODE_MAILBOX_KHR) return have[i];
+    }
+    LOGW("vulkan: no present mode without vsync (%d)", r);
+    return asked;
+}
 static SYSV VkResult vk_CreateSwapchainKHR(VkDevice dev, const VkSwapchainCreateInfoKHR *ci, const VkAllocationCallbacks *a, VkSwapchainKHR *out) {
     PFN_vkCreateSwapchainKHR real = (PFN_vkCreateSwapchainKHR)p_gdpa(dev, "vkCreateSwapchainKHR");
     VkSwapchainCreateInfoKHR c = *ci;
@@ -305,6 +327,7 @@ static SYSV VkResult vk_CreateSwapchainKHR(VkDevice dev, const VkSwapchainCreate
         c.imageExtent.height = (uint32_t)wh;
     }
     c.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;  // for frame capture
+    c.presentMode = present_mode(c.surface, c.presentMode);
     int gw, gh;
     window_size(&gw, &gh);
     VkExtent2D draw = { (uint32_t)gw, (uint32_t)gh };
@@ -514,6 +537,7 @@ static SYSV VkResult vk_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR *pi) {
     // the present has to run so that its wait semaphores are consumed (the engine reuses them).
     bool stale = false, captured = false;
     for (uint32_t i = 0; i < pi->swapchainCount; i++) stale |= swapchain_size_changed(pi->pSwapchains[i]);
+    if (own_body_on()) own_body_frame();
     long n = InterlockedIncrement(&g_presents);
     if (n == 1) LOGI("vulkan: first frame presented");
     if (n == 60 || n == 600 || n % 1800 == 0) LOGI("vulkan: %ld frames presented", n);
@@ -564,7 +588,7 @@ static SYSV VkResult vk_CreateGraphicsPipelines(VkDevice d, VkPipelineCache cach
     static PFN_vkCreateGraphicsPipelines real;
     if (!real) real = (PFN_vkCreateGraphicsPipelines)p_gdpa(d, "vkCreateGraphicsPipelines");
     int64_t t = perf_start();
-    VkResult r = real(d, cache, n, ci, a, out);
+    VkResult r = guard_graphics(real, d, cache, n, ci, a, out);
     perf_end(PERF_PIPELINE, t, 0);
     return r;
 }
@@ -573,9 +597,36 @@ static SYSV VkResult vk_CreateComputePipelines(VkDevice d, VkPipelineCache cache
     static PFN_vkCreateComputePipelines real;
     if (!real) real = (PFN_vkCreateComputePipelines)p_gdpa(d, "vkCreateComputePipelines");
     int64_t t = perf_start();
-    VkResult r = real(d, cache, n, ci, a, out);
+    VkResult r = guard_compute(real, d, cache, n, ci, a, out);
     perf_end(PERF_PIPELINE, t, 0);
     return r;
+}
+
+// The engine leaves out barriers between passes that a desktop GPU needs: passes overlap, and a pass can
+// read what an earlier one is still writing. On an RTX 5070 that showed as dark 64x64 squares blinking for
+// one frame at a time (about 30 % of the frames in Jiangshi). So everything before a render pass is
+// finished and visible before the pass starts.
+static void pass_barrier(VkCommandBuffer cb) {
+    static PFN_vkCmdPipelineBarrier real;
+    if (!real) real = (PFN_vkCmdPipelineBarrier)p_gdpa(g_dev, "vkCmdPipelineBarrier");
+    VkMemoryBarrier b = { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+    b.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+    b.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+    real(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &b, 0, NULL, 0, NULL);
+}
+static SYSV void vk_CmdBeginRenderPass(VkCommandBuffer cb, const VkRenderPassBeginInfo *bi, VkSubpassContents c) {
+    static PFN_vkCmdBeginRenderPass real;
+    if (!real) real = (PFN_vkCmdBeginRenderPass)p_gdpa(g_dev, "vkCmdBeginRenderPass");
+    pass_barrier(cb);
+    real(cb, bi, c);
+}
+// Under both names: a device may have only that of the extension, or only that of Vulkan 1.2.
+static SYSV void vk_CmdBeginRenderPass2(VkCommandBuffer cb, const VkRenderPassBeginInfo *bi, const VkSubpassBeginInfo *c) {
+    static PFN_vkCmdBeginRenderPass2 real;
+    if (!real) real = (PFN_vkCmdBeginRenderPass2)p_gdpa(g_dev, "vkCmdBeginRenderPass2KHR");
+    if (!real) real = (PFN_vkCmdBeginRenderPass2)p_gdpa(g_dev, "vkCmdBeginRenderPass2");
+    pass_barrier(cb);
+    real(cb, bi, c);
 }
 
 static SYSV PFN_vkVoidFunction vk_GetInstanceProcAddr(VkInstance inst, const char *name);
@@ -600,6 +651,9 @@ static const struct { const char *name; void *fn; } g_custom[] = {
     { "vkQueuePresentKHR", (void *)vk_QueuePresentKHR },
     { "vkCreateGraphicsPipelines", (void *)vk_CreateGraphicsPipelines },
     { "vkCreateComputePipelines", (void *)vk_CreateComputePipelines },
+    { "vkCmdBeginRenderPass", (void *)vk_CmdBeginRenderPass },
+    { "vkCmdBeginRenderPass2", (void *)vk_CmdBeginRenderPass2 },
+    { "vkCmdBeginRenderPass2KHR", (void *)vk_CmdBeginRenderPass2 },
 };
 static void *custom(const char *name) {
     for (size_t i = 0; i < sizeof g_custom / sizeof *g_custom; i++) if (!strcmp(g_custom[i].name, name)) return vk_follow_hook(name, vk_watch_hook(name, g_custom[i].fn), true);
@@ -634,6 +688,7 @@ bool vulkan_available(void) {
         SetEnvironmentVariableW(L"VK_LOADER_LAYERS_DISABLE", L"~implicit~");
         LOGI("vulkan: implicit layers disabled for this process (use --vk-layers to keep them)");
     }
+    guard_before_driver();
     g_vk = LoadLibraryW(L"vulkan-1.dll");
     if (!g_vk) { LOGW("vulkan: vulkan-1.dll not found"); return false; }
     p_gipa = (PFN_vkGetInstanceProcAddr)GetProcAddress(g_vk, "vkGetInstanceProcAddr");

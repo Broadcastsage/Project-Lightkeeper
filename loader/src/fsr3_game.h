@@ -13,4 +13,4 @@ void fsr3_game_device(VkPhysicalDevice pd, VkDevice dev, VkInstance inst, PFN_vk
 void fsr3_game_vectors(VkCommandBuffer cb, const view_info *v, const image_info *i, VkImageLayout layout);  // after the pass of the vectors
 bool fsr3_game_draw(const recording *t);                      // the engine draws its scaler; true: leave that draw out
 extern void (*fsr3_game_made)(VkCommandBuffer cb, const frame_gen_scene *s);  // --frame-generation: told of each frame that FSR 3.1 has drawn
-bool fsr3_game_pass(VkCommandBuffer cb, const recording *t);  // after the scaler's pass, if its draw was left out; true: compute state was changed
+bool fsr3_game_pass(VkCommandBuffer cb, const recording *t);  // outside of a pass, if the scaler's draw was left out: t as it was at that draw; true: compute state was changed

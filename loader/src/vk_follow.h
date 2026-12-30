@@ -1,5 +1,5 @@
 // Follows what the game makes and records in Vulkan, to find the engine's pass of vectors and its temporal scaler.
-// Only with --upscale fsr3-* (fsr3_game.c) or --dump-frame (frame_dump.c); else the game gets the driver's functions.
+// Only with --upscale fsr3-* (fsr3_game.c), --dump-frame (frame_dump.c) or a body of the player's own (own_body.c); else the game gets the driver's functions.
 #pragma once
 #include "common.h"
 #define VK_NO_PROTOTYPES
@@ -8,9 +8,9 @@
 enum { SLOTS = 5, ATTACHMENTS = 9 };
 typedef struct { VkFormat format; uint32_t w, h, mips, layers; VkImageUsageFlags usage; } image_info;
 typedef struct { VkImage image; VkFormat format; uint32_t mip, layer; } view_info;
-typedef struct { uint32_t n; VkFormat format[ATTACHMENTS]; VkImageLayout last[ATTACHMENTS]; VkAttachmentStoreOp store[ATTACHMENTS]; } pass_info;
+typedef struct { uint32_t n; VkFormat format[ATTACHMENTS]; VkImageLayout last[ATTACHMENTS]; VkAttachmentStoreOp store[ATTACHMENTS]; VkRenderPass again; } pass_info;  // again: the same, but it keeps what the attachment has
 typedef struct { uint32_t n; VkImageView view[ATTACHMENTS]; } target_info;
-typedef struct { VkDescriptorType type; VkImageView view; VkImageLayout layout; VkBuffer buffer; VkDeviceSize offset; } slot_info;
+typedef struct { VkDescriptorType type; VkImageView view; VkImageLayout layout; VkBuffer buffer; VkDeviceSize offset, range; } slot_info;
 typedef struct { slot_info s[SLOTS]; uint64_t dynamic; } set_info;
 // What one thread is recording. The engine records a command buffer on one thread.
 typedef struct {

@@ -1,0 +1,239 @@
+"""The hardest form of Morgran's Prey (docs/prey.md): up to twelve rounds. The points of all rounds are added up, and each round has a number that
+they must have reached at its end. From the second to the sixth round the player chooses one of two mutators, and there are extra tasks.
+
+Tables of the client: MutatorHardcoreConfData (the number and the seconds of each round, its two mutators, its tasks, and after which rounds there
+is a chest) and MutatorChallengeConfData (the tasks). What ends the run, and what is in the chest, is ours."""
+import math
+import random
+import time
+
+import combat
+import prey
+import solo
+
+NOTHING, DOING, FAILED, DONE = 0, 1, 2, 3  # UConst.MuHardcoreChallengeState
+TOLD = 5.0  # seconds after which the client takes the task from the screen
+SPECIAL = {3: prey.SIGNATURE, 24: prey.SIGNATURE, 29: prey.AIRBORNE, 34: prey.PRECISE, 39: prey.PRECISE}  # the kills that a task asks for.
+# 24 (ENFORCE_ORDERS): its text was not found, this is the kind of kill that goes with it in the table (playSkillIDSet)
+
+# Those of its mutators that are one of the normal form, with numbers of their own
+ALIKE = {3007: prey.HELMET, 3106: prey.NUKE, 3213: prey.NUKE, 3272: prey.NUKE, 3206: prey.GROWTH, 3215: prey.REBUILT, 3291: prey.REBUILT,
+         3217: prey.IMPACT, 3219: prey.GENES, 3220: prey.SAFEGUARD, 3223: prey.ENTANGLED, 3285: prey.ENTANGLED, 3224: prey.ARMOR,
+         3259: prey.SWEET, 3280: prey.LYSIS}
+DUEL, PHASE, OFFERING, HEAL, COATING, COMBUSTION, SHOCK, WOODEN, TINY, JOINT, PROTECTED, SHELL, TORRENT, AFFINITY, WARRIOR = (
+    3210, 3211, 3225, 3226, 3239, 3247, 3249, 3274, 3276, 3278, 3283, 3287, 3297, 3299, 3305)
+RULES = "Data.MutatorHardcoreConfData"  # the client only loads it in this form: Prepare has to ask for it
+ENTRANCE, HEROIC = 30011, 3000202  # ActivityRuleData.entranceID of the hardest form; the activity whose row lies below it for the client
+HEALS = 0.5  # seconds between two parts of the healing of 3226: 2 % each time (table), and how often is ours
+GREAT = "Head", "Boss", "MiniBoss"  # MonsterRank: overlords and stronger ones
+
+
+def rows(name):
+    """The rows of one of the two tables: tools/livetable.py saves the variables of a module, and Data is the one with the table."""
+    return combat.table(name).get("Data", {})
+
+
+def rules(gameplay):
+    """The row of an activity in MutatorHardcoreConfData."""
+    return rows("MutatorHardcoreConfData").get(str(prey.conf(gameplay).get("hardcoreConfID")), {})
+
+
+def opened(week):
+    """For hotfix.rows: the hardest form was an event, nine times until June 2026. OURS: one of the nine is open each week, all year. Its row
+    without the dates (schIDList, eventID), and with those things of the Heroic form that the client asks a single player for."""
+    table = combat.table("ActivityRuleData")
+    ours = sorted(int(one) for one, rule in table.items() if rule.get("entranceID") == ENTRANCE and rules(one) and prey.dungeon(one))
+    if not ours:
+        return {}
+    one = ours[week % len(ours)]
+    row = {name: value for name, value in table[str(one)].items() if name not in ("schIDList", "eventID") and "TOKEN" not in name}
+    return {"ActivityRuleData": [(HEROIC, one, row)]}
+
+
+def great(enemy):
+    return prey.tier(enemy.prefab_id)[1] in GREAT
+
+
+class Hard:
+    """What is different in this run. prey: the Prey of the session."""
+    def __init__(self, game):
+        self.prey, self.session, self.rules = game, game.session, rules(game.gameplay)
+        self.total, self.passed = 0, 0
+        self.task, self.count, self.ends = None, 0, math.inf
+        self.calm()
+
+    def calm(self):
+        self.hits, self.whole = {}, {}  # enemy -> hits (3239, 3247, 3287), when its shields are whole again (3239)
+        self.phases, self.healed = {}, {}  # enemy -> since when nothing hurts it (3211), when it has healed itself (3226)
+        self.grown = {}  # enemy -> how often it has grown (3206), and its health before
+        self.duels = {}  # enemy -> the session of the player whom it has chosen (3210)
+
+    def seconds(self, number):
+        return float(self.rules["roundDurationSet"].get(str(number), 60.0))
+
+    def goal(self, number):
+        """The points at the end of a round, of all rounds together."""
+        return solo.points(self.session, self.rules["highDifficultyMaxScore"][number - 1])
+
+    # ---- the course ----
+    def game(self):
+        game, session = self.prey, self.session
+        place, area, rounds = session.dungeon, None, len(self.rules["highDifficultyMaxScore"])
+        # each has a record of his own; the window can only show one, that of the host
+        game.tell(lastRoundMaxScore=session.avatar.get("hardest", {}).get(str(game.gameplay), 0))
+        for game.round in range(1, rounds + 1):
+            before, area = area, random.choice([one for one in prey.AREAS if one != area])
+            game.offer = list(self.rules["roundMutatorsSet"].get(str(game.round), ()))
+            if game.offer:
+                yield from game.choose()
+            self.calm()
+            yield from game.play(area, False, prey.way_in(place, area, before))
+            self.total = game.score
+            for one in session.crew.members():
+                best = one.avatar.setdefault("hardest", {})
+                best[str(game.gameplay)] = max(self.total, best.get(str(game.gameplay), 0))
+            if self.total < game.most:
+                break
+            self.passed = game.round
+        session.log(f"prey: the hardest form: {self.passed} rounds, {self.total} points")
+        while session.combat.dead:
+            yield 0.5
+        if self.passed < min(self.rules["rewardRound"]):
+            session.strikes.lost()
+            return
+        game.together(*prey.start(place))
+        yield 3.0
+        session.strikes.won()
+
+    # ---- the extra task ----
+    def begin(self, now):
+        """The round has begun. The tasks of rounds 3, 5, 7 and 9 (bombs, a storm, a prison ...) are not there yet: those have the common one."""
+        self.task = next((one for one in self.rules["highDifficultyChallenges"] if one in SPECIAL), None)
+        self.count, self.ends = 0, math.inf
+        if self.task:
+            data = rows("MutatorChallengeConfData").get(str(self.task), {})
+            self.need, self.worth, self.limit = data["challengeArgs"]["value"], data["challengeScore"], data["challengeLimitTime"]
+            self.prey.soon.append((now + data["challengeStartTime"], self.show, now + data["challengeStartTime"]))
+
+    def show(self, now):
+        self.ends = now + self.limit
+        self.prey.tell(roundChallenge=self.task, challengeTargetValue=self.need, challengeCurValue=0, challengeState=DOING, challengeEndTime=prey.MISSED)
+        self.prey.tell(challengeStartTime=time.time())
+
+    def over(self, state):
+        """The task is done, or its time is up."""
+        self.ends = math.inf
+        self.prey.tell(challengeState=state)
+        self.prey.tell(challengeEndTime=time.time())  # the client takes it away after 5 seconds
+        self.prey.tell(challengeStartTime=prey.MISSED)
+
+    def stop(self):
+        """The round is over."""
+        if self.ends < math.inf:
+            self.over(FAILED)
+
+    def killed(self, weak, how):
+        if self.ends < math.inf and self.prey.specially(weak, how, SPECIAL[self.task]):
+            self.count += 1
+            self.prey.tell(challengeCurValue=self.count)
+            if self.count >= self.need:
+                self.over(DONE)
+                return self.worth
+        return 0
+
+    # ---- the mutators ----
+    def has(self, mutator):
+        return self.prey.running and mutator in self.prey.chosen
+
+    def tick(self, now):
+        if now >= self.ends:
+            self.over(FAILED)
+        growth = self.prey.numbers(prey.GROWTH) if self.prey.has(prey.GROWTH) else None
+        for enemy in self.session.enemies.alive() if growth or self.has(HEAL) else ():
+            hp, most = self.session.monsters[enemy.eid], self.session.full[enemy.eid]
+            if growth:
+                times = min(3, int((now - self.prey.born.get(enemy.eid, now)) / growth["interval"]))
+                had, first = self.grown.get(enemy.eid, (0, most))
+                if times > had:  # so much more health than at first
+                    ratio = f"{'boss' if great(enemy) else 'other'}hpRatio{times}"
+                    self.grown[enemy.eid], new = (times, first), first * (1 + growth[ratio])
+                    self.session.full[enemy.eid], self.session.monsters[enemy.eid] = new, hp + new - most
+                    self.session.set_props(enemy.eid, {"maxhp": new, "finalValue": {"maxHP": new}, "hp": hp + new - most})
+            if self.has(HEAL) and not self.prey.base(enemy) and hp < most / 2:
+                numbers = prey.params(HEAL)
+                if now >= self.healed.get(enemy.eid, -math.inf) + numbers["cd"]:
+                    self.healed[enemy.eid] = now
+                    for part in range(int(numbers["duration"] / HEALS)):
+                        self.prey.soon.append((now + HEALS * part, self.prey.mend, enemy.eid, numbers["ratio"]))
+
+    def taken(self, monster, enemy, amount, weak, gun):
+        """What is left of a hit of the player's."""
+        now, kind = time.monotonic(), prey.tier(enemy.prefab_id)[1]
+        hits, big, base = self.hits.get(monster, 0), kind in GREAT, kind == "Normal"
+        if not base and self.has(PHASE):  # after a hit nothing hurts it for 2 seconds, and then everything hurts it much more for one
+            numbers = prey.params(PHASE)
+            since = now - self.phases.get(monster, -math.inf)
+            if since < numbers["duration"]:
+                return 0.0
+            if since < numbers["duration"] + 1:
+                amount *= 1 + numbers["ratio"]
+            else:
+                self.phases[monster] = now
+        if not base and self.has(DUEL):  # whom it has chosen hurts it more, the others less
+            if self.duels.get(monster) not in self.session.crew.standing():  # OURS: it chooses who hits it first, and another one if he is gone
+                self.duels[monster] = self.prey.by
+            amount *= 1 + prey.params(DUEL)["incDamageRatio" if self.duels[monster] is self.prey.by else "decDamageRatio"]
+        if not base and self.has(COATING):
+            numbers = prey.params(COATING)
+            if hits >= numbers["level"] and now >= self.whole.get(monster, math.inf):
+                hits = self.hits[monster] = 0
+            amount *= 1 - numbers["ratio"] * max(0, numbers["level"] - hits)
+            if hits + 1 == numbers["level"]:
+                self.whole[monster] = now + numbers["cd"]
+        if self.has(SHOCK):
+            amount *= 1 + prey.params(SHOCK)["ratioWeapon" if gun else "ratioSkill"]
+        if big and self.has(JOINT):
+            numbers = prey.params(JOINT)
+            alone = gun and not weak and not self.prey.near(monster, numbers["range"])
+            amount *= 1.4 if alone else 1 - numbers["ratio0"]  # 40 %: the text. The table has 0.6, less the 20 % that it takes less
+        if not big and self.has(SHELL):
+            numbers = prey.params(SHELL)
+            amount *= 1 - numbers["ratio"] * min(hits, numbers["maxLevel"])
+        if big and self.has(COMBUSTION):
+            amount *= 1 - prey.params(COMBUSTION)["ratio"]
+        if not big and self.has(TORRENT):
+            amount *= 1 - prey.params(TORRENT)["ratio"]
+        if big and self.has(AFFINITY):
+            numbers = prey.params(AFFINITY)
+            amount *= 1 + numbers["incRatio"] if any(
+                one.feats.ailing.get(monster, -math.inf) > now for one in self.session.crew.members()) else 1 - numbers["ratio"]
+        if self.has(PROTECTED):
+            numbers = prey.params(PROTECTED)
+            if any(other and great(other) for other in map(self.session.enemies.find, self.prey.near(monster, numbers["effectRange"]))):
+                amount *= 1 + numbers["damageRatio"]
+        self.hits[monster] = hits + 1
+        return amount
+
+    def struck(self, monster, enemy):
+        numbers = prey.params(COMBUSTION) if self.has(COMBUSTION) and enemy and great(enemy) else None
+        if numbers and self.hits.get(monster, 0) % numbers["cntTimes"] == 0:  # it hurts everybody there
+            harm = numbers["damageRatio"] * self.session.full[monster]
+            self.session.nine.gifts.blast(self.session.places[monster], numbers["range"], harm, monster)
+            self.prey.boom(enemy, numbers["range"], prey.BOOMS[prey.NUKE][2])
+
+    def harder(self, who):
+        """How much more the enemies hurt this player."""
+        more, still = 1.0, who.feats.state == "standing"
+        for mutator in WOODEN, WARRIOR:
+            if self.has(mutator):
+                more *= 1 + prey.params(mutator)["stillRatio" if still else "moveRatio"]
+        return more
+
+    def died(self, enemy):
+        if self.has(OFFERING) and self.prey.base(enemy):
+            numbers = prey.params(OFFERING)
+            for other in self.prey.near(enemy.eid, numbers["range"]):
+                found = self.session.enemies.find(other)
+                if found and prey.tier(found.prefab_id)[1] in numbers["healRank"]:
+                    for second in range(1, int(numbers["duration"]) + 1):
+                        self.prey.soon.append((time.monotonic() + second, self.prey.mend, other, numbers["ratio"]))

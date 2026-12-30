@@ -25,6 +25,7 @@ BURNT, BITE, EARTH_WIDE, EARTH_SLOW = 75.0, 2.0, 6.0, 0.2
 SHOCK, SHOCKED, SHOCK_WIDE = 200.0, 4, 10.0
 SLOWER, PULL = 0.35, 7.0  # by a stack of Slowdown; metres of a Gravitational Field
 USUAL = 6.0  # seconds of most effects
+MINT, MINTS = 0.12, 30.0  # how often a Muqam M25 fires a golden bullet, and a Coyote G01 makes Polymer
 AROUND = 30.0  # metres: an aura
 # TowerCommonData. A Gladiator grows every 10 seconds, three times, by a fifth. A Minotaur jumps 8 metres, once in 10 seconds
 GROW, GROWS, GROWN, JUMP, JUMPS = 10.0, 3, 0.2, 8.0, 10.0
@@ -37,6 +38,8 @@ BUFFS = {SCORCH: 2911, PARALYSIS: 2910, SLOW: 2905, LACERATE: 3059, MARK: 3024,
 FOG, SHIELDED, SAFE, UNSAFE, KEEPS = 8.0, 0.5, 1.0, 3.0, 10.0
 HEALS, HEALING, ARMOR, TIRED = 0.05, 5.0, 0.5, 0.5
 PULLS, PULLED, OUT, BOMBED, BOUNCED, FAR = 4.0, 3.0, 2.0, 8.0, 4.0, 0.5
+# How long after a golden bullet a death still counts for it ("soon after"), and how much Polymer comes with a Gravitational Field
+GOLDEN, WITH_FIELD = 3.0, 1
 
 
 def table(name):
@@ -46,6 +49,21 @@ def table(name):
 def chip(perk):
     """The numbers of a chip (GameplayModifierData)."""
     return table("GameplayModifierData").get(perk, {}).get("params") or {}
+
+
+def put_on(session, eid, buff, seconds, stacks=1):
+    """An effect that the client shows on an enemy (BuffInfo)."""
+    now = time.time()
+    session.set_attr(eid, ["BuffLite_syncBuffData", buff], {
+        "cid": buff, "buffID": buff, "buffLevel": 1, "stackNum": stacks, "casterID": session.avatar_id.decode()})
+    session.set_attr(eid, ["BuffLite_detailBuffData", buff], {
+        "cid": buff, "maxStackNum": 30, "startTime": now, "endTime": now + seconds, "duration": seconds, "effectInterval": 1.0,
+        "targetID": eid.decode()})
+
+
+def take_off(session, eid, buff):
+    for data in "BuffLite_syncBuffData", "BuffLite_detailBuffData":
+        session.set_attr(eid, [data, buff], None)
 
 
 class Tower:
@@ -101,6 +119,8 @@ class Foe:
         self.enemy, self.data, self.affix, self.can = enemy, data, affix, data.get("monsterAbility") or ()
         self.effects = {}
         self.hurt, self.safe, self.jumped = -math.inf, 0.0, 0.0  # when it was hit last; until when nothing hurts it; when it has jumped last
+        self.rejoin, self.remaining = None, 0  # last point reached on the route and how many nodes were left
+        self.golden = 0.0  # until when its death drops Polymer
         self.first, self.grown, self.next = 0.0, 0, None  # its health at the beginning; how often it has grown; when it grows or heals next
 
     def has(self, name, now):
@@ -131,6 +151,11 @@ class Fight:
         return chip(perk).get(name, 0.0) if perk in self.chips else 0.0
 
     # ---- the towers around ----
+    @property
+    def minted(self):
+        """How many times as much Polymer comes from golden bullets."""
+        return 1 + int(self.has("tdn069", "goldMoneyPercent"))
+
     def aura(self, group, place):
         """The stars of the best tower of a group that a place is near to, or 0."""
         return max((one.star for one in self.bulwark.towers.values() if one.group == group and
@@ -204,7 +229,8 @@ class Fight:
         """Damage from a tower, which counts for it."""
         before, foe = self.session.monsters.get(enemy.eid, 0), self.bulwark.walking.get(enemy)
         if damage and before > 0 and foe:
-            self.session.damage(enemy.eid, {}, damage * self.force(one, kind, element) * self.weakness(enemy, foe, kind, element))
+            amount = damage * self.force(one, kind, element) * self.weakness(enemy, foe, kind, element)
+            self.session.damage(enemy.eid, {}, amount, tower_element=element or 0)
             one.dealt += before - max(0.0, self.session.monsters.get(enemy.eid, 0))
             if self.dead(enemy):
                 self.fallen(one, enemy, foe)
@@ -218,9 +244,10 @@ class Fight:
         return [enemy for away, _, enemy in sorted(found) if away < wide]
 
     def inflict(self, one, enemy, name, seconds=USUAL, stacks=1):
+        """Gives whether the enemy feels it."""
         foe, now = self.bulwark.walking.get(enemy), self.now
         if not foe or enemy.immune or self.dead(enemy) or (name in CONTROL and self.firm(foe, name, one)):
-            return
+            return False
         if name == PARALYSIS:
             seconds = seconds * (1.0 + self.has("tdn051")) + (2.0 if self.aura(403, one.place) >= 4 else 0.0)
         if name == SCORCH and self.aura(208, enemy.pos) >= 4:
@@ -231,6 +258,7 @@ class Fight:
         most = int(self.has("tdn053", "addLevel")) if name == SCORCH else 0
         effect.stacks, effect.until, effect.by = min(effect.stacks + stacks, most or STACKS.get(name, 1)), max(effect.until, now + seconds), one
         self.show(enemy, name, effect.until - now, effect.stacks)
+        return True
 
     def firm(self, foe, name, one):
         """Whether an enemy does not feel such a thing."""
@@ -242,16 +270,10 @@ class Fight:
         """How that looks. The client takes it away by itself."""
         if not (buff := BUFFS.get(name)):
             return
-        now, me = time.time(), self.session.avatar_id.decode()
-        self.session.set_attr(enemy.eid, ["BuffLite_syncBuffData", buff], {
-            "cid": buff, "buffID": buff, "buffLevel": 1, "stackNum": stacks, "casterID": me})
-        self.session.set_attr(enemy.eid, ["BuffLite_detailBuffData", buff], {
-            "cid": buff, "maxStackNum": 30, "startTime": now, "endTime": now + seconds, "duration": seconds, "effectInterval": 1.0,
-            "targetID": enemy.eid.decode()})
+        put_on(self.session, enemy.eid, buff, seconds, stacks)
 
     def hide(self, enemy, name):
-        for data in "BuffLite_syncBuffData", "BuffLite_detailBuffData":
-            self.session.set_attr(enemy.eid, [data, BUFFS[name]], None)
+        take_off(self.session, enemy.eid, BUFFS[name])
 
     def jolt(self, one, enemy):
         """Lightning that jumps from an enemy to those around it."""
@@ -288,6 +310,7 @@ class Fight:
         first = targets[0]
         one.on, one.same = first, one.same + 1 if one.on is first else 1
         big = one.group == 105 and one.fired % 3 == 0  # a larger grenade
+        golden = one.group == 202 and one.star >= 2 and random.random() < MINT
         near, wide = list(first.pos), bullet.get("expBulletExplosionRadius", 0.0) + (2.0 if big else 0.0)
         if bullet.get("targetType") == "Scene":  # the client does not know where such a shot goes
             for enemy in targets:
@@ -335,6 +358,10 @@ class Fight:
             foe = self.bulwark.walking.get(enemy)
             if foe and not self.dead(enemy):
                 times = self.better(one, enemy, foe) * (1.3 if big else 1.0)
+                if golden and one.star >= 4:
+                    foe.golden = now + GOLDEN
+                if golden and enemy in targets:
+                    self.bulwark.drop(enemy.pos, 4 * self.minted)
                 self.hurt(one, enemy, hit * share * times, HIT, one.element)
                 self.hurt(one, enemy, blast * times if blown else 0.0, BLAST, one.element)
                 self.touch(one, enemy, foe, enemy in targets, now, big)
@@ -388,8 +415,11 @@ class Fight:
             foe.affix = None
         if group == 101 and star >= 2 and one.fired % ((4 if star >= 4 else 10) - int(self.has("tdn060", "decCount"))) == 0:
             self.jolt(one, enemy)
-        elif group == 102 and aimed and one.fired % 3 == 0:
-            self.inflict(one, enemy, SLOW)
+        elif group == 102 and aimed:
+            if one.fired % 3 == 0 and self.inflict(one, enemy, SLOW) and star >= 2:
+                self.bulwark.drop(enemy.pos, 2 * (1 + int(self.has("tdn061"))))
+            if star >= 4 and share < 0.5:
+                self.bulwark.drop(enemy.pos, 2)
         elif group == 104 and (star >= 2 and share < (0.5 if "tdn063" in self.chips else 0.35) or star >= 4 and foe.has(PARALYSIS, now)):
             self.jolt(one, enemy)
         elif group == 105 and big:
@@ -469,6 +499,8 @@ class Fight:
             self.lay(one, EARTH, place)
         elif group == 302 and one.every(GRAVITY, 15.0 - self.has("tdn077", "decTimerTrigger"), now):
             self.lay(one, GRAVITY, place)
+            if star >= 4:
+                self.bulwark.drop(place, WITH_FIELD)
         elif group == 308:
             self.lay(one, GRAVITY, place)
         elif group in (304, 307):
@@ -488,6 +520,11 @@ class Fight:
 
     def tick(self, now):
         walking = self.bulwark.walking
+        for one in self.bulwark.towers.values():
+            if one.group == 302 and one.star >= 2:
+                one.again.setdefault("polymer", now + MINTS)  # not at once
+                if one.every("polymer", MINTS, now):
+                    self.bulwark.drop(self.bulwark.spot(one), 1)
         for field in [field for field in self.fields if now >= field.until]:
             self.fields.remove(field)
             grenade = next((one for one in self.bulwark.towers.values() if one.group == 306 and one.star >= 4 and
@@ -583,7 +620,7 @@ class Fight:
                 place = [a + (b - a) * share for a, b in zip(place, enemy.way[0])]
                 break
             left, place = left - away, list(enemy.way.pop(0))
-        self.session.enemies.put(enemy, place)
+        self.session.enemies.put(enemy, place, advancing=True)  # blink follows the route
 
     def taken(self, enemy, amount):
         """An enemy is hit, by a tower or by the player: what is left of it, or becomes of it."""

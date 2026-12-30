@@ -13,7 +13,8 @@
 #define FG_WAIT 4              // windows in a row before it starts
 #define FG_WAIT_MOST 120
 #define FG_FAILED 5000.0       // ms: off again before that, and the start was a mistake
-#define FG_FORGET 180000.0     // ms after which the frames asked for are FG_ON_FROM again
+#define FG_FORGET 180000.0     // ms after which the frames asked for are FG_ON_FROM again; twice as long after each start in a row that did not hold
+#define FG_FORGET_MOST 5       // the most is 16 times: 48 minutes
 
 typedef enum { FG_KEEP, FG_START, FG_STOP_SLOW, FG_STOP_FULL, FG_STOP_DATA, FG_STOP_SCREEN } fg_change;
 typedef struct {
@@ -23,6 +24,7 @@ typedef struct {
     int wait;                  // windows in a row to start: twice as many after a start that did not hold
     double from, waited, since, stopped, before;
     int frames, bad, good, low, full;
+    int failed;                // starts in a row that did not hold
 } fg_policy;
 
 static inline fg_change fg_stop(fg_policy *p, double now, fg_change why) {
@@ -32,10 +34,15 @@ static inline fg_change fg_stop(fg_policy *p, double now, fg_change why) {
         if (now - p->since < FG_FAILED) {
             p->wait = p->wait * 2 < FG_WAIT_MOST ? p->wait * 2 : FG_WAIT_MOST;
             if (why == FG_STOP_SLOW && p->before * 1.05 > p->need) p->need = p->before * 1.05;
-        } else p->wait = FG_WAIT, p->need = FG_ON_FROM;  // it did hold: the game has changed
+            if (why == FG_STOP_SLOW && p->failed < FG_FORGET_MOST) p->failed++;
+        } else p->wait = FG_WAIT, p->need = FG_ON_FROM, p->failed = 0;  // it did hold: the game has changed
         p->stopped = now;
     }
     return why;
+}
+// Another size of the world or of the picture: what it costs is no longer known
+static inline void fg_forget(fg_policy *p) {
+    if (p->wait) p->wait = FG_WAIT, p->need = FG_ON_FROM, p->failed = 0;
 }
 // After a pause that says nothing about the game, such as a new swapchain: what was counted so far is left out
 static inline void fg_again(fg_policy *p, double now) {
@@ -63,7 +70,7 @@ static inline fg_change fg_step(fg_policy *p, double now, double waited, double 
         if (!always && p->full >= 4) return fg_stop(p, now, FG_STOP_FULL);
         return FG_KEEP;
     }
-    if (now - p->stopped > FG_FORGET) p->need = FG_ON_FROM;
+    if (now - p->stopped > FG_FORGET * (1 << (p->failed ? p->failed - 1 : 0))) p->need = FG_ON_FROM;
     bool fits = screen >= 119 && !bad && p->fps >= p->need && (always || p->fps < FG_FULL * screen);
     p->good = fits ? p->good + 1 : 0;
     if (p->good < p->wait) return FG_KEEP;

@@ -12,6 +12,7 @@ server knows. The story waits for the chapters (quests.py), so a target that a c
 nothing for yet, such as a mode that is missing, is done when its chapter begins (the log says which)."""
 import functools
 
+import bootcamp
 import combat
 import gate
 import relics
@@ -76,8 +77,9 @@ def meant(play, condition):
     """Whether an activity is one that a target or a quest waits for."""
     rules = combat.table("ActivityRuleData").get(str(play), {})
     facts = {"gamePlayId": play, "gamePlayType": rules.get("gameplayType"), "gamePlayDifficulty": rules.get("difficulty")}
-    return bool(condition) and all(name in facts and (facts[name] in value if isinstance(value, list) else facts[name] == value)
-                                   for name, value in condition.items())
+    return bool(condition) and play != condition.get("ignoreGamepaly") and all(
+        name in facts and (facts[name] in value if isinstance(value, list) else facts[name] == value)
+        for name, value in condition.items() if name != "ignoreGamepaly")
 
 
 @functools.lru_cache(None)
@@ -98,6 +100,7 @@ COUNTED = {"TaskStepSuccess": lambda session, c: step_done(session, c["taskID"],
            "EquipCondWeaponNum": lambda session, c: weapons_worn(session, c.get("equipLv", 0), c.get("equipQuality", 0), c.get("roleID")),
            "TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1),
            "SkillLevelUp": grown,
+           "PrestigeLevelChange": lambda session, c: session.reputation.level(c["destId"]),
            "EquipCondArtifactRoleNum": dressed,
            "SkillLevelRoleNum": lambda session, c: roles(session, lambda role, levels: max(levels[place] for place in relics.GROWING) >= c["skillLevel"]),
            "UnlockSpecialRoleNum": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.TRAITS) >= c["specialNum"]),
@@ -226,6 +229,7 @@ class Handbook:
         self.session.list_pop(self.session.avatar_id, "HandBook_chapterRewardData", 0)
         self.session.rewards.give(chapters()[chapter]["chapterReward"])
         self.session.quests.grown()
+        self.session.mentor.chapter()
 
     def receive(self, reward):
         """The player has got a reward (RewardDetail) that targets wait for."""
@@ -243,6 +247,10 @@ class Handbook:
 
 class Handlers:
     """The client's calls about the Handbook, for GateSession."""
+    def cs_HandBook__StartTraining(self, eid, dungeon, *rest):
+        """BEGIN of a lesson or of a trial."""
+        bootcamp.begin(self, dungeon)
+
     def cs_HandBook__ReceiveTargetReward(self, eid, target, *rest):
         self.handbook.claim(target)
 

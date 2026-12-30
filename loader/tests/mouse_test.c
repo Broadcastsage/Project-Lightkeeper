@@ -4,7 +4,7 @@
 #include "../src/input.c"
 
 int g_log_level;
-volatile LONG g_vk_capture_now;
+volatile LONG g_vk_capture_now, g_frame_generation_pause, g_presents;
 void render_upscale_change(void) {}
 void log_msg(int level, const char *tag, const char *fmt, ...) {}
 bool text_input_active(void) { return false; }
@@ -25,6 +25,14 @@ static bool next(int source, int action, int buttons, float x, float y) {
     bool ok = e->type == 2 && e->source == source && e->action == action && e->button_state == buttons &&
               e->x[0] == x && e->y[0] == y;
     if (!ok) printf("got source %x action %d buttons %d (%g,%g)\n", e->source, e->action, e->button_state, e->x[0], e->y[0]);
+    free(e);
+    return ok;
+}
+static bool key(int code, int action) {
+    in_event *e;
+    if (sh_AInputQueue_getEvent(&g_queue, &e)) { printf("no event\n"); return false; }
+    bool ok = e->type == 1 && e->keycode == code && e->action == action;
+    if (!ok) printf("got type %d key %d action %d\n", e->type, e->keycode, e->action);
     free(e);
     return ok;
 }
@@ -51,7 +59,17 @@ int main(void) {
     SEND(WM_LBUTTONUP, 10, 20);
     CHECK(next(0x1002, 1, 0, 10, 20) && empty());
 
+    // Esc is the phone's back gesture for the touch controls, and the key of the PC controls that goes back.
+    CHECK(input_keycode_from_vk(VK_ESCAPE) == 4);
     g_window_mouse = true;
+    CHECK(input_keycode_from_vk(VK_ESCAPE) == 111);
+    // The side buttons of the mouse are keys on Android.
+    SendMessageW(h, WM_XBUTTONDOWN, MAKEWPARAM(0, XBUTTON1), 0);
+    SendMessageW(h, WM_XBUTTONUP, MAKEWPARAM(0, XBUTTON1), 0);
+    SendMessageW(h, WM_XBUTTONUP, MAKEWPARAM(0, XBUTTON1), 0);  // not held any more
+    SendMessageW(h, WM_XBUTTONDOWN, MAKEWPARAM(0, XBUTTON2), 0);
+    SendMessageW(h, WM_XBUTTONUP, MAKEWPARAM(0, XBUTTON2), 0);
+    CHECK(key(4, 0) && key(4, 1) && key(125, 0) && key(125, 1) && empty());
     SEND(WM_MOUSEMOVE, 30, 40);
     CHECK(next(MOUSE, 7, 0, 30, 40));
     SEND(WM_MOUSEMOVE, 30, 40);  // Windows repeats it without movement

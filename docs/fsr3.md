@@ -6,6 +6,10 @@ Why FSR 3.1 and what the engine offers: `docs/upscaling.md`.
 
 ## What is here
 
+On Windows, if the toolchain sets `CXX=clang++` but that executable is missing,
+CMake uses the Clang C driver for C++ sources. Configure in a fresh build directory
+if a previous configure cached a missing C++ compiler.
+
 - `loader/fsr3/amd/`: AMD's code from the FidelityFX SDK 1.1.4 (MIT, `NOTICE.md`), only the files that are used.
 - `loader/fsr3/fsr3_vk.cpp`, `fsr3_vk.h` and `ffx_vk.cpp`: the upscaler on a small Vulkan backend of our own under AMD's `ffx_fsr3upscaler.cpp`. AMD's backend serves
   all its effects and wants its own shader compiler; ours has the few things this effect uses. It works on a device that
@@ -116,6 +120,14 @@ The jitter must be known when the commands are recorded, so the constants are re
 already complete then is checked: for the first 300 frames the GPU copies the jitter that it really gets, and it is compared 16 frames
 later. In the run with the game all of them were right.
 
+**The scaler's pass may go on.** With a sight at the eye in first person (seen with an auto rifle and with a heavy weapon) the engine draws the
+sight on top of the scaled picture, in the same pass and with textures of its own. What was bound was looked at when the pass ended, so FSR 3.1
+took the picture and the constants of the sight for those of the world: everything but the HUD was black while the player aimed, or, in the first
+300 frames, it went over to FSR 1. And our copy would have covered the sight. Now what the scaler had bound is kept from its draw. If another draw
+follows, the pass ends there, FSR 3.1 runs, and the pass goes on (`others_wait` in `vk_follow.c`) with a render pass that differs only in keeping
+what the image has. Without such a draw nothing changes. The engine's own scaler, FSR 1 and SGSR never had this fault. Not covered: draws that
+come from a buffer (`vkCmdDraw*Indirect`), which were not seen there.
+
 ### When something does not fit
 
 - One frame (sizes, an image or constants that are not as expected): the engine's own scaler draws it.
@@ -183,7 +195,8 @@ Still, it is as good as 4 samples per pixel; while the camera moves it is softer
 ### Tested without the game
 
 - `frame_dump_test` with `FSR3=1`: our scene through all of it, at the four sizes, and with the size changing while it runs, no complaint of the validation layer. With `FSR3=late`
-  the constants change after the draw, and it goes over to FSR 1. `render_options_test` checks the options of both ways.
+  the constants change after the draw, and it goes over to FSR 1. With `FSR3=sight` something else is drawn in the corner in the
+  scaler's pass: the world is as bright as without it (883.4) and the corner is there. The code before that change fails this. `render_options_test` checks the options of both ways.
 - `REPLAY=FILE`: the frames saved from the game, back and forth, 40 frames, so that the history fills. Edges and fine detail are cleaner than
   with the engine's scaler, and less jagged than with FSR 1 on the same frames. Those frames have no SMAA, so this is worse for FSR 1
   than the game is. In the frames in their real order the player is clean; backwards the vectors of objects are only approximate.

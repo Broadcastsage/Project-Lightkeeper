@@ -16,7 +16,9 @@ loader sent the mouse as a finger on a touch screen, so the game stayed with its
 | the mouse moves | source `0x2002` (mouse), `HOVER_MOVE` 7, or `MOVE` 2 while a button is held |
 | left, right, middle button | `BUTTON_PRESS` 11 and `BUTTON_RELEASE` 12; the button state (1, 2, 4) is the one after the event |
 | the mouse moves while the game holds the cursor | source `0x20004` (relative mouse), `MOVE`; the movement is x, y and axes 27, 28 |
-| wheel, keyboard | as before |
+| the side buttons | the keys `BACK` 4 and `FORWARD` 125, as Android has them; the engine makes mouse buttons 4 and 5 of these |
+| Esc | the key `ESCAPE` 111. Without `--mouse` it is `BACK`, the back gesture of a phone |
+| wheel, other keys | as before |
 
 - The engine ignores the plain `DOWN` and `UP` of a mouse; only the button events count.
 - The game asks for the cursor with `com/netease/messiah/Platform.lockCursor(Z)`. The loader then hides it, keeps it
@@ -24,9 +26,28 @@ loader sent the mouse as a finger on a touch screen, so the game stayed with its
 - Losing the focus frees the cursor and releases the held buttons. The cursor is caught again with the focus.
   Only a clip that this window made is taken away, and without raw input the cursor is never captured.
 - A mouse can report up to 8000 times a second. Movement that the engine has not read yet is added up in one event, so
-  movement alone cannot fill the queue (512 events) and lose a button release. Other events can still fill it if the
-  engine stops reading.
+  movement alone cannot fill the queue (512 events). The same goes for the movement of the fingers (the mouse without
+  `--mouse`, `--touch-keys`). Other events, such as a key that repeats, can still fill it if the engine stops reading;
+  then repeats and movement are dropped, but never the press or the release of a finger, a button or a key.
 - `--tap` stays a finger.
+
+## Keys of the client that are easy to miss
+
+The list is in the game: Settings, Mouse & Keyboard, Keybinding. Each function has room for two keys.
+
+- **Esc** closes what is open, and opens the settings if nothing is (`CommonFunction.ReturnUI`). The engine takes `BACK` for a side button of the
+  mouse, so with that one Esc did nothing in the menus.
+- **P** leaves a strike or a mission, after a question, and elsewhere opens the activities (`ExitDungeonOrOpenActivityPanel`). The PC controls
+  show no button for it on the screen.
+- **Summon Sparrow has no key** until the player chooses one.
+- In a film the client does nothing with the buttons of the mouse: `MouseBase.DoKeyCodeFunc` first asks
+  `MovieComponent.CanRotateCamInPCorGamepad`, the keyboard does not. With Interact on a mouse button nobody could draw the sword in the
+  prologue. The server changes that function when the player logs in (`hotfix.mouse_in_films`), only for Interact.
+
+- Where nobody fights, the fire key still pressed the hidden button for throwing what the player carries (`CombatInNoCombatUI`), and he shot a
+  blue ray with his bare hands in Haven. Now the button only works while it is seen (`hotfix.peaceful_places`).
+- A Super has no button to aim (`disableActionList` in its data: 7 is the aim button), but the aim key did not look there: the two guns of
+  Jaren's Super were gone from his hands while it was held. Now the key does nothing in a Super whose data says so (`hotfix.no_aim_in_supers`).
 
 ## Tests
 
@@ -47,4 +68,6 @@ loader sent the mouse as a finger on a touch screen, so the game stayed with its
 ```powershell
 clang loader/tests/mouse_test.c -luser32 -lgdi32 -o build/mouse_test.exe
 .\build\mouse_test.exe
+clang loader/tests/input_queue_test.c -luser32 -lgdi32 -o build/input_queue_test.exe
+.\build\input_queue_test.exe
 ```

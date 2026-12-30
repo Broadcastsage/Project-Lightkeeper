@@ -25,6 +25,7 @@ ADVENTURES, CASUAL = 1, 5  # gamePlayGroup: strikes and what is like them; the r
 FISHING = 33  # the gameplayType that the casual points know it under
 COMPARE = {"==": operator.eq, "!=": operator.ne, ">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt}
 MINUTE = 60.0
+MOST, BUT = ("ghTime", "totalTime", "troveRanking"), "ignoreGamepaly"  # conditions: at most so much; not this activity (the client writes it like that)
 
 
 @functools.lru_cache(None)
@@ -56,11 +57,12 @@ def group(gameplay):
 
 
 def fits(facts, condition):
-    """Whether something that has happened is what a quest waits for. ghTime: in so many seconds. customEnum: name -> what to compare it by, and
-    with what."""
+    """Whether something that has happened is what a quest waits for. ghTime, totalTime: in so many seconds. troveRanking: at least this place.
+    customEnum: name -> what to compare it by, and with what."""
     return all(name in facts and COMPARE[how](facts[name], value) for name, (how, value) in condition.get("customEnum", {}).items()) and all(
-        name in facts and (facts[name] <= value if name == "ghTime" else facts[name] in (value if isinstance(value, list) else [value]))
-        for name, value in condition.items() if name != "customEnum")
+        name in facts and (facts[name] <= value if name in MOST else facts[name] in (value if isinstance(value, list) else [value]))
+        for name, value in condition.items() if name not in ("customEnum", BUT)) and (
+        BUT not in condition or facts.get("gamePlayId") != condition[BUT])
 
 
 def strong(session, condition):
@@ -90,6 +92,9 @@ READ = {"SeasonLoginPassDay": lambda season, c: season.state()["days"],
         "BPLevelUp": lambda season, c: season.session.battlepass.level(),
         "FinishSeasonTask": lambda season, c: len(season.state()["ready"]) + len(season.state()["claimed"]),
         "RoleScoreChange": lambda season, c: strongest(season.session, c), "ScoreRoleNum": lambda season, c: strong(season.session, c),
+        "EmanarePointActivation": lambda season, c: season.session.emanare.points(),
+        "SpecificScoreEmanareRoleCount": lambda season, c: season.session.emanare.stationed(c.get("score", 0)),
+        "ExoticResonanceStarUp": lambda season, c: season.session.resonance.tiers(c.get("slotType"), c.get("starLevel", 1)),
         "GotRoleNum": lambda season, c: len(season.session.relics.levels), "OwnItem": lambda season, c: different(season.session, c)}
 
 
@@ -163,8 +168,10 @@ class Season:
         return found if want.get("isSubRepeat") or not want.get("isSub") else min(found, want.get("targetValue", 1))
 
     def happened(self, event, number=1, **facts):
-        """Something that quests may wait for, those of the battle pass too."""
+        """Something that quests may wait for, those of the battle pass too, and Triumphs."""
         self.session.battlepass.happened(event, number, **facts)
+        if event not in ("KillMonster", "ReceiveReward"):  # those the Triumphs hear of with more to say about them (killed, rewarded)
+            self.session.triumphs.happened(event, number, **facts)
         counts, new = self.state()["counts"], False
         for target, want in counted().items():
             if want["listenEvent"] == event and fits(facts, want.get("condition") or {}):
@@ -174,15 +181,19 @@ class Season:
 
     def won(self, gameplay, seconds, **facts):
         """He has finished an activity. facts: what there is to say about it besides."""
-        kind = combat.table("ActivityRuleData").get(str(gameplay), {}).get("gameplayType")
+        row = combat.table("ActivityRuleData").get(str(gameplay), {})
+        kind = row.get("gameplayType")
         role = combat.table("RoleData").get(self.session.characters.role, {})
         self.happened("GamePlaySucceed", gamePlayId=gameplay, gamePlayType=kind, gamePlayGroup=group(gameplay), ghTime=seconds,
+                      totalTime=seconds, gamePlayDifficulty=row.get("difficulty"), roleID=self.session.characters.role, teamNum=1,
                       roleType=role.get("roleType"), roleElementType=role.get("elementType"), **facts)
         self.happened("CompleteDungeon", gameplayId=gameplay)
         self.play(kind)
 
     def check(self):
         """Something has changed that quests may wait for."""
+        if self.session.triumphs.told is not None:
+            self.session.triumphs.check()
         if not quests():
             return
         self.go_on()
@@ -211,14 +222,15 @@ class Season:
                     self.session.set_attr(self.session.avatar_id, ["SeasonS4_questListenTargets", quest], self.told[quest], gate.PROP_INT)
             self.tell(seasonPhase=state["stage"])
             self.session.set_props(self.session.avatar_id, {"Reward_rewardLevel": self.session.rewards.rank})
+            self.session.conditions.check()
             self.go_on()
 
     def finish(self, quest):
         self.session.log(f"season: quest {quest} is finished")
         self.state()["ready"].append(quest)
         gate.DB.save()
-        self.told.pop(quest, None)
-        self.session.set_attr(self.session.avatar_id, ["SeasonS4_questListenTargets", quest], None)
+        if self.told.pop(quest, None) is not None:  # the client may never have heard of it
+            self.session.set_attr(self.session.avatar_id, ["SeasonS4_questListenTargets", quest], None)
         self.session.list_append(self.session.avatar_id, "SeasonS4_questFinishs", quest)
 
     def tick(self, now):
@@ -227,6 +239,7 @@ class Season:
             self.state()["minutes"] += bool(self.since)
             self.since = now
             self.session.battlepass.tick()
+            self.session.research.tick()
             self.check()
 
     # ---- the casual points: the page of the activities shows them ----

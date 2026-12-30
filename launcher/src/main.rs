@@ -6,7 +6,9 @@ mod backdrop;
 mod canvas;
 mod game;
 mod json;
+mod mods;
 mod pick;
+mod prepare;
 mod saves;
 mod settings;
 mod ui;
@@ -14,6 +16,7 @@ mod win;
 mod window;
 
 use game::Game;
+use prepare::Preparer;
 use saves::Saves;
 use settings::{upscale_modes, Settings};
 use std::env;
@@ -113,13 +116,13 @@ impl Paths {
         Game::new(&self.dump, &self.runtime)
     }
 
-    /// What the loader that was built knows: the modes of upscaling, and whether it has `--draw-size` and
-    /// `--frame-generation`. The names are texts in the program.
-    fn known(&self) -> (Vec<String>, bool, bool) {
+    /// What the loader that was built knows: the modes of upscaling, and whether it has `--draw-size`,
+    /// `--frame-generation`, `--no-vsync` and all that mods bring (the big pictures came last). The names are texts in the program.
+    fn known(&self) -> (Vec<String>, bool, bool, bool, bool) {
         let program = fs::read(&self.loader).unwrap_or_default();
         let known = |mode: &str| program.windows(mode.len()).any(|part| part == mode.as_bytes());
         let modes = upscale_modes().into_iter().filter(|mode| known("--upscale") && known(mode)).collect();
-        (modes, known("--draw-size"), known("--frame-generation"))
+        (modes, known("--draw-size"), known("--frame-generation"), known("--no-vsync"), known("has not the pictures of OPT6"))
     }
 
     /// What is missing, in words for the player.
@@ -152,7 +155,9 @@ impl Paths {
 /// environment only start another process, so ask for the real one: that is the process to stop later.
 fn find_python(root: &Path) -> Option<PathBuf> {
     let venv = root.join(r"tools\venv\Scripts\python.exe").to_string_lossy().into_owned();
-    let candidates: [&[&str]; 3] = [&[&venv], &["py", "-3.14"], &["python"]];
+    // That of a release, which brings its own
+    let own = root.join(r"python\python.exe").to_string_lossy().into_owned();
+    let candidates: [&[&str]; 4] = [&[&own], &[&venv], &["py", "-3.14"], &["python"]];
     candidates.iter().find_map(|python| {
         let out = Command::new(python[0])
             .args(&python[1..])
@@ -182,8 +187,8 @@ fn choose_port(wanted: Option<u16>) -> Result<u16, String> {
     if port_is_free(DEFAULT_PORT) {
         return Ok(DEFAULT_PORT);
     }
-    (0..50)
-        .filter_map(|_| Some(TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).ok()?.local_addr().ok()?.port()))
+    // Not one that Windows picks: it counts up from 49152, and there it can have hundreds in a row that are free for TCP and reserved for UDP
+    (DEFAULT_PORT + 1..49152)
         .find(|port| port_is_free(*port))
         .ok_or_else(|| tr("There is no free port for the server.", "No hay ningún puerto libre para el servidor.").into())
 }
@@ -308,7 +313,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
         }
         settings.save.clear();
     }
-    let (upscalers, draw_size, frame_generation) = paths.known();
+    let (upscalers, draw_size, frame_generation, no_vsync, bodies) = paths.known();
     if !options.play {
         // The server keeps the save in its memory and writes it again: no changes to the files while it runs
         let port = options.port.unwrap_or(DEFAULT_PORT);
@@ -318,7 +323,10 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
             upscalers: upscalers.clone(),
             draw_size,
             frame_generation,
+            no_vsync,
+            bodies,
             refresh: window::refresh(),
+            preparer: python.as_ref().map(|p| Preparer::new(p, &paths.root, &paths.runtime, &paths.loader, &paths.dump)),
         };
         let in_use = || window::game_is_open() || !port_is_free(port);
         let play = window::show(&mut settings, &saves, &paths.game(), checks, &in_use)?;
@@ -341,7 +349,16 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
     let out = File::create(&output).map_err(|e| format!("{}: {e}", output.display()))?;
     let err = out.try_clone().map_err(|e| e.to_string())?;
     let job = win::Job::new().map_err(|e| format!("No job object: {e}"))?;
-    let mut server = Command::new(&python)
+    let mut command = Command::new(&python);
+    // Osiris is in the game only while his mod is there and on, whatever the environment says
+    let model = paths.game().mods().model();
+    if settings.osiris && model != mods::Model::None {
+        command.env("DRGATE_OSIRIS", "1");
+        log.line(&format!("mod: Osiris, model: {model:?}"));
+    } else {
+        command.env_remove("DRGATE_OSIRIS");
+    }
+    let mut server = command
         .arg("-I")
         .arg(paths.root.join(r"server\drserver.py"))
         .args(["--port", &port.to_string(), "--log"])
@@ -362,7 +379,7 @@ fn run(options: &Options, log: &mut Log) -> Result<(), String> {
 
     let game = {
         let monitor = draw_size.then(window::monitor);
-        settings.game_options(&options.game, options.touch, &upscalers, monitor, frame_generation)
+        settings.game_options(&options.game, options.touch, &upscalers, monitor, frame_generation, no_vsync)
     };
     let result = play(&paths, port, &game, &job, &mut server, log);
     // Its save is written to a second file that then replaces the first, so it can be stopped at any time.

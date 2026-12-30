@@ -51,19 +51,45 @@ component `Seasonpass`:
 | `weekTaskRecived` `{quest: n}` | how often a weekly quest was claimed this week: they begin anew each time |
 | `weekExp`, `weekExpLimit` | the XP from weekly quests, and its limit. The XP of the act's quests is another item, without one (`weekLimit` 0) |
 | `freeReward`, `advReward` | the levels whose reward waits for him, in the free and in the premium row (`BattlePassRewardData`) |
-| `fullLvRewardCounts` | the chests for levels above 50 (`seasonChestRewards`) |
-| `advState` | 0: no premium pass |
+| `fullLvRewardCounts`, `fullLvAdvRewardCounts` | the chests for levels above 50, free (`seasonChestRewards`) and premium (`advSeasonChestRewards`) |
+| `advState` | `UConst.BattlePassState`: 0 no premium pass, 1 premium, 2 premium Plus |
+| `advUnlockShow` | whether the premium row has been shown opening (`Seasonpass.SetAdvUnlockShow()`) |
+| `shopUnlockState` | the last pass whose "unlocked" screen he has seen (`Seasonpass.SetShopUnlockState(state)`); as long as it is behind `advState` the screen comes back each time that the page opens, and he cannot leave it |
 
 `Seasonpass.ReceiveAllTaskReward(type)` claims all quests of a type (0: of the act, 1: weekly), `ReceiveRewardAll()` the levels,
-`ReceiveFullReward()` the chests. `BuyLevel` and the premium pass are not there: they were sold for money.
+`ReceiveFullReward()` the chests. `BuyLevel(n)` (BUY RANK) gives n levels, up to level 50. It was never sold for money: a level
+costs 100 Lumia Leaves in the client's own table (`CostData`, `bp_level_up`). That its XP does not count for the weekly limit is ours.
 
 The limit is ours: 1200 for each week of the act so far. The only one that we know, 10800, is from a recording in the ninth week of an act.
 That the free row has chests above level 50 is from the tables; the rules in the game speak of them only for the premium pass.
+
+### The premium pass
+
+It was sold for money; here it costs Lumia Leaves (item 2200001). `BattlePassSeasonData` names the three goods:
+
+| Column | | Leaves |
+|---|---|---|
+| `premiumSell` (1013) | premium | 500 |
+| `collectionSell` (1014) | premium Plus: also `sAdvRewards`, with 1000 XP (ten levels) | 1000 |
+| `diffSell` (1016) | from premium to Plus; the page asks for it in the place of `collectionSell` when he has the first | 500 |
+
+The page calls `Recharge.CheckRechargeValid(rechargeID, productID, 0)` before it opens a payment, and only opens it when the server answers with
+`RechargeValidBack`. The server never does: it takes the leaves and gives the pass there and then, or refuses with `ShopCenter.BuyResult`
+(4: not enough, 7: he has it, 8: not for sale). The game does not ask "are you sure?" before that call, because the payment did.
+
+The prices on the buttons are those of the store, in money. `hotfix.prices()` puts ours in the place of `UIRechargeUtils.GetRechargeData`
+for these three goods. They come some five seconds after the window opens: the page first waits for the store, which the loader does not answer.
+
+`RewardControlData` allows `sAdvRewards` and the reward of each level once for a pass (`rewardCounts` in the save). To try a purchase again with the
+same save, take those counts out too: otherwise he pays and gets nothing.
+
+Ours are the prices, and that a pass that is bought late also gives the premium rewards of the levels that he had already reached.
+The premium row gives 300 leaves back at level 1.
 
 ## What is ours, and not there yet
 
 - What has to happen so many times is counted from the beginning of the season on, for the quests of later phases too.
 - A day of the season is one on which the player logs in.
-- Quests that need something the server does not have stay open: Emanare, Harmonic Resonance,
-  the card game. The same goes for the quests of the Battle Pass (Iron Bar, Shifting Gates, daily commissions, Adept difficulty).
+- Quests that need something the server does not have stay open.
+  The same goes for the quests of the Battle Pass (Iron Bar, Adept difficulty).
 - The weekly cap of the team XP.

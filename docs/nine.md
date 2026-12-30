@@ -9,7 +9,7 @@ Expanse" and 39, an event for Halloween. The first three work: Order with its tw
 |---|---|
 | `DungeonCrawlData[tower]` | the groups of pools (`groupList`), the pool of the boss (`boosLpool`), how hard each level is (`combatSceneId_N`, `bossCombatSceneId`), the pools of perks by level (`perkpool`, -1: none) and that of the first ones, `endHall`, `scoreTime`, `reviveTime`, `dieAddTime` |
 | `DungeonCrawlGroupConfData[group].lpool` | the pool of rooms of each level |
-| `DungeonCrawlLevelData[pool][room]` | `weight`, `isUse`, `levelType` (`UConst.DCLevelType`: 1 a fight, 9 the boss, 99 the hall), `taskArgs` and `rageArgs` (seconds) |
+| `DungeonCrawlLevelData[pool][room]` | `weight`, `isUse`, `levelType` (`UConst.DCLevelType`: 1 a fight, 4 and 44 something to capture, 9 the boss, 99 the hall), `taskArgs` and `rageArgs` (seconds) |
 | `DungeonCrawlPerkData[pool]`, `DungeonCrawlPerkUpData[perk].perkList` | the perks of a pool, and what one becomes when he takes it again |
 | `GameplayModifierData[perk]` | its texts and its numbers (`params`) |
 | `GameplayRewardData[tower]` | `Normal` (`first_replace` at the first time, then `default`), `DC_BasicTower_Silver`, `DC_BasicTower_Gold` |
@@ -27,7 +27,8 @@ room from `curLevel`, `groupList` and `dungeonNo`.
 
 1. The player is in the room. When he first touches the screen the client calls `TimeStart` on the entity, and the server sets `startTime`.
 2. All are dead: `endTime`, then `stage` 2. The portal gets `isEnable` 2 (`nextLevelPoolNo` and `nextDungeonNo` say what it looks like).
-3. He flies into it. The client calls `DungeonCrawl.StartPerkChose()`. The server sets `DungeonCrawl_teleportState` 4, `chosePerks`
+3. A portal request only counts after the room is cleared or in a rest hall. A late request cannot skip the next fight.
+   He flies into it. The client calls `DungeonCrawl.StartPerkChose()`. The server sets `DungeonCrawl_teleportState` 4, `chosePerks`
    `{perk: the form that he would get}` and then `perkChoseTime`, which opens the window.
 4. `DungeonCrawl.SelectPerk(perk)`: `hasPerks[perk]`, `perkChoseTime` 0, `teleportState` 5, and the journey to the next room. There
    `teleportState` is 0 again.
@@ -38,6 +39,24 @@ The door asks whether he wants to go on later: `DungeonCrawl.OnPlayerExitDungeon
 `DungeonCrawl_syncProgress` `{tower: {curLevel}}`, and calls `RestoreProgress(tower)` or `ClearProgress(tower)`. `DungeonCrawl_record`
 `{tower: {levelRecord, finishScore}}` says what he has done.
 
+## Rooms with something to capture
+
+`server/zones.py`. The third, the sixth and the ninth room of the third tower are such rooms, and a recording shows how they go. The level script has
+an `OccupyPointPVE`, or several.
+
+- One place (`levelType` 44): 1.5 or 1.7 percent in a second while he stands in it. At 50 percent it stops (`statusCode` 2, the message `dc01016`)
+  until the elites who come then are dead (`dc01015`).
+- Three places (`levelType` 4): 4 percent in a second, one after the other (`dc01004`).
+- The enemies come with the percents. The names of their groups begin with the number of the phase or the place.
+
+The client counts on by itself from `CProgress_point`, `_rate` and `_refreshTime`. It shows its bar only if the player has been added to
+`entityIDList` with a list change, and `statusCode` comes after that. When all is captured the room is over.
+
+The rooms `500405`, `500438` and `500508` are as recorded: who comes, where and when. For others with such a place (`500430`, `500436`,
+`500556`) that is worked out from the names. Rooms of these types without an `OccupyPointPVE` in our files stay fights.
+Of the ordinary rooms `500319`, `500323`, `500432`, `500513`, `500535` and `500543` those stand in each group that were seen there
+(`server/seen.py`); only groups that nobody met in the recording are still worked out from the names.
+
 ## Chaos
 
 Nine rooms, drawn anew for each run from the pools `9991` and `9992`, the third, the sixth and the ninth with an elite. After these three he comes to
@@ -47,6 +66,32 @@ the Chaotic Space (`509902`, `levelRewardConf`), which has the same `curLevel` a
 is a last hall (`endHall`, `500291`) with a chest, a way out and a portal that offers to begin again, as the `DCChaosAgainEntity` does. The game's
 own question says how: with the abilities that he has, without more gifts, and the enemies do not become stronger. The client then ends the
 interaction with the entity, or calls `DungeonCrawl.ChaosAgain` from the portal.
+
+How the live server gave the gifts is from a report of That1Guy, who played it (December 2026): "room choice is random. perk choice is mostly random
+(stage 1 gives new perk, stage 2 gives new perk, stage 3 gives perk upgrade, repeat through stage 9). xur appears after stages 3, 6, and 9. interactive
+circle to left of xur grants a new perk based on the category selected by the user. xur grants a perk upgrade, with one choice refresh with each
+appearance". So:
+
+- After the rooms 1, 2, 4, 5, 7 and 8 he chooses one of three gifts that he does not have, after 3, 6 and 9 one of his own that gets a step better.
+- In the hall Xûr makes one more of his gifts a step better.
+- The circle is `升级perk` in the level script, with the model `s3200`, and the client has the class `DCChaosPerkSelector` for it. Then:
+
+| | |
+|---|---|
+| `DungeonCrawl.StartPerkTypeChose(kinds)`, to the client | opens the window "GIFTS OF THE NINE" (`DCChaosPerkSelectUI`) |
+| `DungeonCrawl.SelectPerkType(kind)`, from the client | what he has picked there |
+| `DungeonCrawl_chosePerks`, then `perkChoseTime` | the usual window with three gifts. `teleportState` stays 0, or the picture of the journey comes |
+
+The kinds are those with a picture for that window (`DCPerkTypeData.DCChaosPerkSelectICON`): 5 Ability, 6 Balanced, 7 Spread, 8 Rapid-Fire, 10 Impact,
+11 Piercing. `DungeonCrawlPerkData` has a pool with the number of each, and all gifts in it are of that kind (`GameplayModifierData.type`).
+
+In each hall stands a trader (`perk交易`, the character `n2136`, with the sign of Xûr). `InteractData` has two trades for him, and their texts are the
+rules:
+
+| | | From how many gifts on the client shows it (`CHAOS_PERKNUMTEST`, condition 9) |
+|---|---|---|
+| 74 | "Discard 1 Gift and acquire 1 random Gift." | 1 |
+| 75 | "Discard 2 random Gifts and acquire 1 random Gift at max level." | 2 |
 
 He has two perks from the start, `DungeonCrawl_chaosDailyPerk`; the page shows them too. How hard a room is comes from `chaosCombatSceneID` for Normal
 and Heroic (three rooms each), and from `ActivityRuleData.combatSceneId` for Adept.
@@ -96,8 +141,26 @@ The others can be chosen but do nothing: `tp065` `tp206` `tp456` `tp465` (abilit
   same, but not these. That a character can be used in one tower only, and the ranks, are not there.
 - Chaos: that the chest is in the last hall before the boss, and one more behind him; which rooms and which daily perks are drawn. The portal to
   the boss is there with a chance of 50 percent, 25 more each time that it was not and 50 less when it was (`DC_CHAOS_BOSS_*` in the
-  client's constants; how they were used is a guess). The trader, the pact and the perk upgrades in the Chaotic Space are not there.
-- Three perks are offered, as the weights of the pool say, and none that cannot get any better. REFRESH is not there: we do not know how often.
+  client's constants; how they were used is a guess). With the trader: that he trades once in
+  each hall and each round (also if he leaves and goes on later), that the gift for 74 is drawn at random too, and that the new one is always one that the player did not have.
+  The report does not mention his trades, so the live server may not have had them any more.
+- The words on the buttons of the upgrade ("UPGRADE", 183) and of the circle ("Interact", 7). That both work once in each hall, that the kinds
+  without a new gift are missing in the window, and that there is neither in another round, because the game says that there are no more gifts then.
+- The hall also has places for a pact and for its reward (`契约挑战`, `契约奖励`). They are not there: `InteractData` has no choice for them, and nothing
+  found says what they cost or give.
+- The perks of Order are as recorded: after a room three new ones of its pool, by weight, and one with a `frontPerk` only to him who has that. After a
+  room without a pool (-1: the third, the sixth and the ninth) two of his own, one step better. That the two are drawn at random is ours. In the
+  recording the first perk is chosen too, from a window with only one, and the journey goes on behind the window; here he has it from the start, and
+  leaves when he has chosen.
+- Chaos and the Expanse: three perks are offered, as the weights of the pool say, in Chaos only new ones, in the Expanse none that cannot get any better.
+- REFRESH calls the client method `DungeonCrawlComponent.RollPerk`, which sends `DungeonCrawl.ChosePerksRoll` to the server.
+  It draws again from the same perks, those that were not offered before first. The time to choose goes on, and
+  `curPerkRollCnt` is how often it still works: the button says "REFRESH (0 LEFT)" for 0. In Chaos it is 1 for the upgrade by Xûr and 0 elsewhere, as the
+  report says. In Order and in the Expanse it is 1 for each window, which is ours: the live server gave it for an upgrade in the Paraverse, "Turnover"
+  ([Dot Esports](https://dotesports.com/destiny/news/how-to-unlock-all-gifts-of-the-nine-in-destiny-rising)). If nothing else can be offered, it costs nothing.
+- What he has captured does not get less when he leaves the place.
 - Of a wave with more than 14 enemies the others come when the first ones are dead. The waves in the room of a boss are his help.
 - When the time is up he dies, and the countdowns begin again when he is back; the room stays as it is.
-- RESET STAGE in the window of the door does nothing. The event and the shop are not there.
+- RESET STAGE in the window of the door is `ResetLevel` of the tower's entity. The room begins again; that the time goes on is ours. When the room is
+  won it does nothing.
+- The event and the shop are not there.

@@ -8,13 +8,28 @@ is `TowerDefense` (`Client/Addons/TowerDefense`), its type (`ActivityRuleData.ga
 The nine stages for one player are there (3500101 to 3500109, "Normal"), and the endless one (3500110). Those for a fireteam (3500201 to
 3500206) and the "Evolution" one (3500114) are not.
 
+## Observed in the live game
+
+That1Guy reported these behaviors on 2026-12-29. Towers appear immediately when bought. The preparation
+clock is a pause before a wave. Marching enemies do not shoot, including those with turrets.
+
+- A red bar gave 44 gold and an elite 348. Their `TowerDefMonsterConfigData.goldWeight` values are 1 and 8.
+  We multiply by 43.5 and round halves up. The reported decrease of one or two gold during a round remains
+  unexplained. The available tower, wave and enemy tables gave no rule for it, so payouts stay constant.
+- Flyers use a separate route. In stages 6–10 the spawn's `flyPath` names a `MonsterAIPath` in the same
+  script. We connect its `nodeList` to the spawn and base. Stages 1–5 have no flight nodes, so we keep the
+  direct line. The round timer uses the route taken by each enemy type.
+- Displaced enemies return to the furthest point reached before continuing. Ground units use normal pathfinding
+  back to that point. Our fallback when the terrain is unknown is a straight return, also used for flyers.
+  A second push during the return keeps the original destination. Blink advances along the route.
+
 ## Where what comes from
 
 | From the files of the game | Worked out from the client's code | Ours |
 |---|---|---|
-| gold at the beginning, health of the base, how many towers (`TowerDefDungeonConfData`) | what a shot does: the client shows the same numbers on the page of a tower | the gold for an enemy: 50 times its `goldWeight` |
-| the rounds: who, how many, and when (`TowerDefWaveConfigData`, `TowerDefMonsterWaveData`), and the race of a stage (`TowerDefensePerkGroupData`) | the pace of the shots | the time to build: 45 seconds before the first round, 30 before the others |
-| speed, damage to the base (`TowerDefMonsterConfigData`) and health of the enemies (`MonsterDifficultyConfigData`: `TD_…`, level 1 as the scene `default` has it) | the properties and calls below | that they do not shoot |
+| gold at the beginning, health of the base, how many towers (`TowerDefDungeonConfData`) | what a shot does: the client shows the same numbers on the page of a tower | constant payout per weight, as above |
+| the rounds: who, how many, and when (`TowerDefWaveConfigData`, `TowerDefMonsterWaveData`), and the race of a stage (`TowerDefensePerkGroupData`) | the pace of the shots | preparation pauses of 45 seconds before round one and 30 before later rounds |
+| speed, damage to the base (`TowerDefMonsterConfigData`) and health of the enemies (`MonsterDifficultyConfigData`: `TD_…`, level 1 as the scene `default` has it) | the properties and calls below | |
 | damage, range, targets and prices of the towers and what an upgrade adds (`TowerInternalData`, `TowerExternalData`, `TowerBulletData`) | | |
 | the places for the towers and the paths (level scripts `TowerDefense_solo_map…`) | | that all weapons count as new ones, without upgrades |
 | which races and which special enemies the endless stage has now (`ScheduleMultipleData` 201005, `TowerDefensePerkGroupData`) | | what the special enemies do in numbers (`OURS` in `towers.py`); the texts only say what it is |
@@ -80,8 +95,35 @@ The range and the pace of a tower are the only things of a tower that the client
 fireSpeedPct: 0.3}`. The signs over the places where the enemies come from show what is in the next round (`affixList`, `abilityList`, names of
 `TowerDefMonsterHintData`), and the client explains each one by itself when it comes for the first time.
 
-Not there: what a tower drops (Polymer, the runes of a Foxtrot M1, the slag of a Slag Launcher M33, the explosives of a Double-Clap Dance XF-14, the
+Not there: what else a tower drops (the runes of a Foxtrot M1, the slag of a Slag Launcher M33, the explosives of a Double-Clap Dance XF-14, the
 charms of a Nocturne XG-4), and what the last star of a Gungnir XR-0 adds.
+
+## Polymer
+
+Gold to pick up: item 9200023 of `ItemData` (`TDCoinDrop`, `itemArgs.cnt` 20 gold, `pickRange` 7 metres). It lies there like all things that enemies leave
+(`SpaceDrop_dropData`), and the client says when the player has walked over it (`SpaceDrop.PickSceneDrops`). From the texts of the towers in the Tower Archive:
+
+| Tower | Stars | |
+|---|---|---|
+| Magnetized Clay A20 (102) | 2 | 2 Polymer whenever it inflicts Slow |
+| | 4 | 2 Polymer for each hit on its main target below 50 % health |
+| Muqam M25 (202) | 2 | 12 % chance of a golden bullet, which drops 4 when it hits |
+| | 4 | 3 when an enemy dies from a golden bullet or soon after |
+| Coyote G01 (302) | 2 | 1 within its reach every 30 seconds |
+| | 4 | some with each Gravitational Field |
+
+Up to 40 can lie there at a time. Two chips double it: 79 (`tdn061`, `ratio` 1) what a Magnetized Clay drops when it slows, and 87 (`tdn069`,
+`goldMoneyPercent` 1) what comes from golden bullets. That is what their parameters say; we have not read their texts.
+
+Ours: "soon after" is 3 seconds, 1 Polymer with a Gravitational Field, that Polymer lies there for 90 seconds, and that the one of a Coyote falls on the way of
+the enemies.
+
+In the game (2026-12-27, stage 1, the three towers with four stars): Polymer lies on the way, Fena picks up 24 of them, and each one gives its 20 gold once.
+The client marks these three towers with "Bounty".
+
+An enemy whose way is empty has reached the base. Whoever saw the player stopped, and so its way was empty: the base lost a life every second when the
+player stood near the portal, and the towers had nobody to aim at. Now the enemies go on whoever they see (`Enemy.marches`). With the player at the same spot, the first wave ends with all 20 lives, and with the gold
+of 13 enemies and 2 Polymer (690).
 
 ## The shop ("Chip Decryption")
 
@@ -123,9 +165,31 @@ All of it is in properties of the player, `TowerDefenseOG_…`. The page only lo
 Ours: that the new card with more stars stays in the bag, so that it counts for the next star, and that cards of a tower with all stars become
 fragments (`overflowCnt`), but not before.
 
+## Elemental shields
+
+A wave's `elementShieldIndex` selects a type 1 stage perk's `elementTag`, counting from one.
+The shield uses scaled health and the ordinary elite or leader share. Bosses use the leader share as an estimate.
+Tower hits use the spell rates for their own element. The separate Shielded affix still reduces damage.
+The indexing, boss share and display after spawning need client verification.
+
+All 188 parts of waves with a shield have index 1. So a stage with two elements only ever shows the first one. The element of a stage changes with the
+schedule (`TowerDefensePerkGroupData`, 1 to 12): in schedule 6, stages 3500110 and 3500114 have Solar, 3500203 Void and 3500204 Arc.
+
+## Proficiency and seasons
+
+Add `TowerDefProficiencyRewardData` to Prepare when the server first uses it. A local extraction yielded six rows with
+`id`, `proficiency` and `rewardID`. In `PlayerTowerDefenseOGComponent.UpdateTowerProficiencyRedDot`
+the client compares proficiency by tower group with each threshold (default 100) and checks
+whether the reward index is already in that group's claimed list. The claim sends a tower ID
+and an index. This tells us when to show a reward, but leaves how towers earn proficiency open.
+
+In the same component, `OnSeasonRewardClaimedChanged` observes a reward flag. I found no
+card reset signal in the TowerDefense scripts examined. The schedule used for stage perks
+and the weekly task reset do not establish a season boundary. Keep the archive intact until
+there is evidence for when a reset happens and which fields it affects.
+
 ## Not there yet
 
 - The proficiency of a tower, and the end of a season, which takes all cards away.
-- Elemental shields of the enemies (`elementShieldIndex`), and Polymer to pick up.
 - That one sees all effects: those on the ground, and those whose buff has no picture.
 - The stages for a fireteam, and "Evolution".

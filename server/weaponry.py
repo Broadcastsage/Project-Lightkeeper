@@ -8,12 +8,14 @@ WeaponLevelData (how much a gear level takes, and what a weapon of it is worth),
 import collections
 import math
 
+import catalysts
 import combat
 import gate
 import relics
 import rewards
 
 GLIMMER = 2000001
+EXOTIC, STARS, REFINED, SLOTS = "6", 5, 10, (1, 2, 3)  # what a weapon needs that is finished; SLOTS: UConst.WeaponModuleSlot
 NORMAL = 80  # NORMAL_WEAPON_LEVEL: above it, stars cost and bring something else, and the gear level needs all five of them
 PEELED = {"5": {GLIMMER: 0.9}, "6": {GLIMMER: 0.9}}  # ENHANCE_PEELOFF_REFUND_RATIO: by quality, how much of the Glimmer comes back
 CORE, ABOVE = "weaponInfusionExp", 4502102  # what else than weapons raises the gear level; and the one that is for levels above 80
@@ -23,6 +25,7 @@ PRICE = 0.8  # WEAPON_INFUSION_GLIMMER_RATIO: Glimmer for each point
 # from farther away. (The last three as the texts have it: the client's names for the first and the last are the other way round)
 EVERY, BODY, PRECISE, EXPLOSION, LOW, HIGH, CLOSE, HALFWAY, FAR = 1410, 1428, 1427, 1409, 1439, 1440, 1433, 1443, 1434
 ELITE = 2  # MonsterPrefab.numericTier
+RACES = {"Fallen": 1113, "Cabal": 1111}  # and against these
 
 
 def quality(weapon):
@@ -115,7 +118,24 @@ class Weaponry:
             session.set_attr(session.avatar_id, ["Backpack_weaponData", uid, name], value)
         gate.DB.save()
         session.relics.measure(*(who for who, equips in session.characters.equips.items() if uid in equips.values()))
+        self.look(weapon)
         session.handbook.check()
+
+    def finished(self, weapon):
+        """Whether nothing of it can be made better any more (EquipUtils.IsMasterWeapon): the highest gear level of the season, all stars, and
+        the whole catalyst of an exotic one, or three exotic mods, refined to the end. Triumphs wait for that."""
+        most = combat.table("SeasonData").get(str(gate.SEASON), {}).get("equipLevelMax", NORMAL)
+        if weapon["enhanceLevel"] < STARS or weapon["level"] < most:
+            return False
+        if quality(weapon) == EXOTIC:
+            return self.session.catalysts.whole(weapon["weaponID"])
+        mods = self.fitted(weapon)
+        return all(slot in mods and mods[slot]["refining"] >= REFINED and str(kind(mods[slot]).get("quality")) == EXOTIC for slot in SLOTS)
+
+    def look(self, weapon):
+        """Something about it is better now."""
+        if self.finished(weapon):
+            self.session.triumphs.happened("WeaponMasterWork", equipQuality=int(quality(weapon)), weaponID=weapon["weaponID"])
 
     def lock(self, uid, on):
         """The player does not want to lose it by accident, or he does not mind any more."""
@@ -178,14 +198,20 @@ class Weaponry:
         return {int(slot): self.mods[mod] for slot, mod in weapon.get("moduleDict", {}).items() if mod in self.mods}
 
     def power(self, weapon):
-        """What a weapon counts, with its mods."""
-        return relics.weapon_power(weapon) + sum(map(mod_power, self.fitted(weapon).values()))
+        """What a weapon counts, with its mods, its resonance and its catalyst."""
+        return (relics.weapon_power(weapon) + sum(map(mod_power, self.fitted(weapon).values()))
+                + self.session.resonance.power(weapon) + self.session.catalysts.power(weapon["weaponID"]))
 
     def extra(self, weapon, prefab_id, away, precise, explosion):
-        """How much more a hit of this weapon hurts, thanks to its mods. That the bonuses are added up is ours."""
-        more, rank = changes(self.fitted(weapon).values()), combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {}).get("numericTier", 1)
-        return sum(more[one] for one in (EVERY, EXPLOSION if explosion else PRECISE if precise else BODY, LOW if rank <= ELITE else HIGH,
-                                         CLOSE if away <= combat.NEAR else HALFWAY if away <= combat.FAR else FAR))
+        """How much more a hit of this weapon hurts, thanks to its mods, its resonance and its catalyst. That the bonuses are added up is ours."""
+        prefab = combat.table("BasePrefab/MonsterPrefab").get(prefab_id, {})
+        more, rank = changes(self.fitted(weapon).values()), prefab.get("numericTier", 1)
+        more.update(self.session.resonance.changes(weapon["weaponID"]))
+        facts = [name for name, true in ((catalysts.PRECISE, precise), (catalysts.BLAST, explosion), (catalysts.HIGH, rank > ELITE),
+                                         (catalysts.CLOSE, away <= combat.NEAR)) if true]
+        attributes = (EVERY, EXPLOSION if explosion else PRECISE if precise else BODY, LOW if rank <= ELITE else HIGH,
+                      CLOSE if away <= combat.NEAR else HALFWAY if away <= combat.FAR else FAR, RACES.get(prefab.get("Property", {}).get("race")))
+        return sum(more[one] for one in attributes) + self.session.catalysts.extra(weapon["weaponID"], *facts)
 
     def fits(self, weapon, slot, mod):
         """Whether the mod belongs into this slot of this kind of weapon."""
@@ -235,6 +261,9 @@ class Weaponry:
             session.rewards.tell()
             gate.DB.save()
             session.relics.measure()
+            for weapon in session.weapons.values():
+                if mods.keys() & {*weapon.get("moduleDict", {}).values()}:
+                    self.look(weapon)
             session.handbook.check()
 
     def empty(self, uid):

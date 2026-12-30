@@ -1,6 +1,7 @@
-# opmap.py DUMP.json LIBGAME.so OUT.json --py311 PATH: rebuilds the game's opcode numbering.
-# Read-only; run with the tools venv (pyelftools). PATH is any CPython 3.11 interpreter (the game
-# embeds 3.11.2; every 3.11.x compiles the same bytecode for the same source).
+# opmap.py DUMP.json LIBGAME.so OUT.json [--py311 PATH [--save]]: rebuilds the game's opcode numbering.
+# Read-only. What CPython 3.11 makes of its own library is in cpython311.json.gz. PATH is any CPython 3.11 to
+# ask instead (the game embeds 3.11.2; every 3.11.x compiles the same bytecode for the same source), and --save
+# writes that file from it, with the functions that DUMP.json has.
 #
 # NetEase's interpreter uses its own opcode numbers. How the table is rebuilt:
 #  1. Alignment. The game's frozen standard library (importlib, os, codecs, encodings, ...) and the
@@ -18,13 +19,12 @@
 #     frame/code fields they touch). HANDLERS below lists them by their distance from the label for
 #     unknown opcodes; the numbers themselves are always read from the user's binary.
 # The result is derived from the user's copy of the game: it stays in runtime/, like the dump.
-import collections, json, os, subprocess, sys
-from elftools.elf.elffile import ELFFile
-from elftools.elf.relocation import RelocationSection
+import collections, gzip, json, os, struct, subprocess, sys
 
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 dump, lib, out = args[:3]
-py311 = sys.argv[sys.argv.index('--py311') + 1]
+py311 = sys.argv[sys.argv.index('--py311') + 1] if '--py311' in sys.argv else None
+SAVED = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cpython311.json.gz')
 
 # Distance of the handler from the label for unknown opcodes, which follows all of them -> opcode, with the evidence.
 # Clients 1.3.61482375 and 1.4.64158322 have the same interpreter at different addresses.
@@ -45,6 +45,9 @@ HANDLERS = {
     0x9b91: 'DELETE_GLOBAL',      # PyDict_DelItem(globals, name)
     0x8c3e: 'SET_UPDATE',         # _PySet_Update (setobject.c)
     0x5252: 'MATCH_CLASS',        # "called match pattern must be a type"
+    # these two are known by step 1 when the client has loaded the right functions of the library
+    0x5954: 'POP_JUMP_BACKWARD_IF_NOT_NONE',
+    0xd026: 'UNARY_POSITIVE',
 }
 
 # --- 1. alignment (the compiling runs in CPython 3.11) ---
@@ -61,23 +64,31 @@ for path in json.load(sys.stdin):
     out[path] = [[co.co_qualname, co.co_firstlineno, co.co_code.hex()] for co in walk(ref)]
 json.dump({'opmap': opcode.opmap, 'caches': opcode._inline_cache_entries, 'version': sys.version, 'files': out}, sys.stdout)
 '''
-LIBDIR = subprocess.run([py311, '-I', '-c', 'import os;print(os.path.dirname(os.__file__))'], capture_output=True, text=True, check=True).stdout.strip()
+if py311: LIBDIR = subprocess.run([py311, '-I', '-c', 'import os;print(os.path.dirname(os.__file__))'], capture_output=True, text=True, check=True).stdout.strip()
+else:
+    with gzip.open(SAVED, 'rt', encoding='utf-8') as f: R = json.load(f)
+def has(path): return os.path.exists(os.path.join(LIBDIR, path)) if py311 else path in R['files']
 def source_path(fn):
     if not fn: return None
     if fn.startswith('<frozen ') and fn.endswith('>'):
         mod = fn[8:-1].replace('.', '/')
         for p in (mod + '.py', mod + '/__init__.py'):
-            if os.path.exists(os.path.join(LIBDIR, p)): return p
+            if has(p): return p
         return None
     if fn.startswith('Lib/'): fn = fn[4:]
-    return fn if fn.endswith('.py') and os.path.exists(os.path.join(LIBDIR, fn)) else None
+    return fn if fn.endswith('.py') and has(fn) else None
 
 C = json.load(open(dump, encoding='utf-8'))
 by_file = collections.defaultdict(list)
 for c in C:
     p = source_path(c['filename'])
     if p and c['code'] and c['warmup'] < 0: by_file[p].append(c)
-R = json.loads(subprocess.run([py311, '-I', '-c', REF], input=json.dumps(sorted(by_file)), capture_output=True, text=True, check=True).stdout)
+if py311: R = json.loads(subprocess.run([py311, '-I', '-c', REF], input=json.dumps(sorted(by_file)), capture_output=True, text=True, check=True).stdout)
+if '--save' in sys.argv:
+    known = collections.defaultdict(set)
+    for path, games in by_file.items(): known[path] |= {(g['qualname'], len(g['code'])) for g in games}
+    R['files'] = {path: [one for one in ones if (one[0], len(one[2])) in known[path]] for path, ones in R['files'].items()}
+    with open(SAVED, 'wb') as f, gzip.GzipFile('', 'wb', 9, f, 0) as z: z.write(json.dumps(R, sort_keys=True, separators=(',', ':')).encode())
 OPMAP, CACHES = R['opmap'], R['caches']
 OPNAME = {v: k for k, v in OPMAP.items()}
 
@@ -122,13 +133,13 @@ gcaches, deopt = d[caches_at:caches_at + 256], d[caches_at + 256:caches_at + 512
 print(f'_PyOpcode_Caches at file offset {caches_at:#x}, _PyOpcode_Deopt at {caches_at + 256:#x}', file=sys.stderr)
 
 # --- 3. opcode_targets: 256 relocated pointers; the most common one is the unknown-opcode label ---
-with open(lib, 'rb') as f:
-    elf = ELFFile(f)
-    rel = {}
-    for sec in elf.iter_sections():
-        if isinstance(sec, RelocationSection):
-            for r in sec.iter_relocations():
-                if r['r_info_type'] == 8: rel[r['r_offset']] = r['r_addend']  # R_X86_64_RELATIVE
+rel = {}
+sections, size, count = struct.unpack_from('<Q', d, 40)[0], *struct.unpack_from('<HH', d, 58)
+for k in range(count):
+    kind, _, _, at, length = struct.unpack_from('<IQQQQ', d, sections + k * size + 4)
+    if kind == 4:  # SHT_RELA
+        for place, info, addend in struct.iter_unpack('<QQq', d[at:at + length]):
+            if info & 0xffffffff == 8: rel[place] = addend  # R_X86_64_RELATIVE
 targets = None
 for off in sorted(rel):
     if all(off + 8 * k in rel for k in (1, 64, 128, 255)):

@@ -13,6 +13,7 @@ import collections
 import characters
 import combat
 import gate
+import osiris
 import rewards
 
 PAGES = 1001, 1009, 2009, 2011, 2014, 2042  # FunOpenData, for the Characters screen (CharacterUtil.FUNC_OPEN_DICT): Overview,
@@ -124,6 +125,7 @@ class Relics:
         self.measure(tell=False)
         for role, data in props["Role_roleData"].items():
             data["maxScore"] = self.saved(role).get("maxScore", 0)  # 0 without the tables
+            data["dynamicIcon"] = self.number(role, TALENTS) == len(TALENTS)  # the portrait moves
         return {"Role_starRoleList": list(self.session.avatar.get("stars", [])),
                 "Reliquary_nowReliquaryDataDict": {"skillActiveLevelData": self.active(self.session.characters.role)},
                 "Reliquary_specialityItemDict": {role: self.crystals(role) for role in characters.everybody() if self.crystals(role)}}
@@ -198,10 +200,13 @@ class Relics:
         """A talent, for Light Crystals of this character: again one after the other."""
         if role not in self.levels or number not in range(len(TALENTS)) or number != self.number(role, TALENTS):
             return
-        if self.session.rewards.spend({crystal(role): talent_price(role, number)}):
+        if self.osiris_pays() if role == osiris.ROLE else self.session.rewards.spend({crystal(role): talent_price(role, number)}):
             self.set(role, {[*TALENTS][number]: 1})
+            if role == osiris.ROLE:
+                self.count()
             if number == len(TALENTS) - 1:
                 self.halo(role, 0)
+                self.session.set_attr(self.session.avatar_id, ["Role_roleData", role, "dynamicIcon"], True)
             self.answer("RoleTalentUnlock", role, number)
 
     def halo(self, role, number):
@@ -246,7 +251,28 @@ class Relics:
 
     # ---- Light Crystals ----
     def crystals(self, role):
-        return self.session.avatar.get("items", {}).get(str(crystal(role)), 0)
+        drawn = self.session.avatar.get("items", {}).get(str(crystal(role)), 0)
+        return drawn + self.earned() if role == osiris.ROLE and role in self.levels else drawn
+
+    def earned(self):
+        """Those that Osiris has from the team level (osiris.CRYSTALS). They are not things in a bag: what is left of them is what his talents
+        have not taken, without those talents that a crystal from the draws has paid for."""
+        used = self.number(osiris.ROLE, TALENTS) - self.session.avatar.get("osirisDrawnCrystals", 0)
+        return sum(level <= self.team_level for level in osiris.CRYSTALS) - used
+
+    def osiris_pays(self):
+        """One crystal for a talent: first those of the team level."""
+        if self.earned() > 0:
+            return True
+        if not self.session.rewards.spend({crystal(osiris.ROLE): 1}):
+            return False
+        self.session.avatar["osirisDrawnCrystals"] = self.session.avatar.get("osirisDrawnCrystals", 0) + 1
+        return True
+
+    def count(self):
+        """Tells the client how many crystals Osiris has now: one more team level, or one talent."""
+        if osiris.ROLE in self.levels:
+            self.session.set_attr(self.session.avatar_id, ["Reliquary_specialityItemDict", osiris.ROLE], self.crystals(osiris.ROLE))
 
     def wanted(self, role):
         """How many more of his crystals are of use."""
@@ -255,8 +281,9 @@ class Relics:
         return left + sum(not levels[place] for place in [*HALO][1:] if abilities(role, place)) - self.crystals(role)
 
     # ---- Power ----
-    def power(self, role):
-        """The number over a character (CharacterUtil.GetRoleScore): his team level, weapons, abilities, talents and artifacts."""
+    def power(self, role, board=True):
+        """The number over a character (CharacterUtil.GetRoleScore): his team level, weapons, abilities, talents and artifacts. board: and
+        Emanare."""
         session, levels, table = self.session, self.levels[role], combat.table("RelicScoreData")
         weapons = [session.weapons[uid] for uid in session.characters.equips.get(role, {}).values() if uid in session.weapons]
         column = "legendTalentRating" if mythic(role) else "mysticTalentRating"
@@ -266,7 +293,9 @@ class Relics:
                 + table.get(str(levels[PASSIVE]), {}).get("passiveScore", 0)
                 + sum(table.get("1", {}).get("specialityScore", 0) for place in TRAITS if levels[place])
                 + table.get(str(self.number(role, MASTERY)), {}).get("weaponMateryScore", 0)
-                + sum(combat.table("TalentScoreData").get(str(n), {}).get(column, 0) for n in talents) + session.artifacts.power(role))
+                + sum(combat.table("TalentScoreData").get(str(n), {}).get(column, 0) for n in talents) + session.artifacts.power(role)
+                + session.enchant.power(role)
+                + (session.emanare.power() if board else 0))
 
     def measure(self, *roles, tell=True):
         """The highest Power that these characters have had: it opens Weapon Mastery, and the Handbook asks for it."""

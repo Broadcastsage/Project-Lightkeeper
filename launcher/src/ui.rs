@@ -4,6 +4,8 @@
 use crate::backdrop::{opening, Backdrop, OPENING};
 use crate::canvas::{alpha, rect, Canvas, Colour, Font, Image, Rect};
 use crate::game::{Game, Problem, Task};
+use crate::mods::{self, Model, Mods};
+use crate::prepare::{Kind, Preparer, Progress, Work};
 use crate::saves::{valid_name, Backup, Save, Saves, State};
 use crate::settings::{has_quality, Settings, FSR3_LIMIT, LANGUAGES, QUALITIES, UPSCALERS};
 use std::io;
@@ -11,6 +13,8 @@ use std::path::PathBuf;
 
 pub const WIDTH: f32 = 1120.0;
 pub const HEIGHT: f32 = 680.0;
+const MARK_LARGE: f32 = 232.0;
+const MARK_SMALL: f32 = 26.0;
 
 const TEXT: Colour = 0xFFF0_F3F8;
 const MUTED: Colour = 0xFFA3_B0C6;
@@ -79,6 +83,8 @@ pub struct Actions {
 pub enum Part {
     Apk,
     Data,
+    /// A zip with a mod, which one can play without
+    Mod,
 }
 
 /// What else is needed to play, and whether it is there
@@ -91,8 +97,14 @@ pub struct Checks {
     pub draw_size: bool,
     /// The loader has `--frame-generation`
     pub frame_generation: bool,
+    /// The loader has `--no-vsync`
+    pub no_vsync: bool,
+    /// The loader can draw the body of a mod
+    pub bodies: bool,
     /// Of the monitor, in Hz; 0 if not known
     pub refresh: u32,
+    /// Makes the files that the server needs from the game; None without Python
+    pub preparer: Option<Preparer>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -100,10 +112,12 @@ pub enum Page {
     Play,
     Saves,
     Graphics,
+    Mods,
     Settings,
 }
 
 enum Dialog {
+    RemoveMod,
     Delete(String),
     Restore(usize),
     Note(String),
@@ -114,6 +128,7 @@ enum Icon {
     Play,
     Saves,
     Graphics,
+    Mods,
     Settings,
     Chevron,
 }
@@ -130,6 +145,13 @@ pub struct Ui<'a> {
     parts: (bool, bool),
     /// The APK is being copied
     task: Option<Task>,
+    mods: Mods,
+    model: Model,
+    /// A mod is being added
+    mod_task: Option<mods::Task>,
+    /// The server has what it reads from the game
+    prepared: bool,
+    work: Option<Work>,
     saves: &'a Saves,
     in_use: &'a dyn Fn() -> bool,
     list: Vec<Save>,
@@ -143,6 +165,8 @@ pub struct Ui<'a> {
     scroll: f32,
     backdrop: Backdrop,
     wordmark: Option<Image>,
+    /// The tree in the ring, large for the opening and small for the title bar
+    marks: Option<[Image; 2]>,
     time: f32,
     skip_opening: bool,
     // The events of this picture
@@ -180,6 +204,11 @@ impl<'a> Ui<'a> {
             game,
             parts: (game.has_apk(), game.has_data()),
             task: None,
+            mods: game.mods(),
+            model: game.mods().model(),
+            mod_task: None,
+            prepared: true,
+            work: None,
             saves,
             in_use,
             list: Vec::new(),
@@ -191,6 +220,7 @@ impl<'a> Ui<'a> {
             scroll: 0.0,
             backdrop: Backdrop::default(),
             wordmark: None,
+            marks: None,
             time: 0.0,
             skip_opening: false,
             mouse: None,
@@ -203,6 +233,7 @@ impl<'a> Ui<'a> {
             clip: None,
             covered: false,
         };
+        ui.look_at_data();
         ui.refresh();
         ui
     }
@@ -286,6 +317,62 @@ impl<'a> Ui<'a> {
         }
     }
 
+    fn look_at_data(&mut self) {
+        self.prepared = self.checks.preparer.as_ref().is_none_or(Preparer::is_done);
+    }
+
+    /// Takes people, enemies and shops out of the game
+    fn prepare(&mut self) {
+        if !self.closed_game() {
+            return;
+        }
+        match self.checks.preparer.as_ref().map(Preparer::start) {
+            Some(Ok(work)) => self.work = Some(work),
+            Some(Err(e)) => {
+                self.report(Err(e));
+            }
+            None => {}
+        }
+    }
+
+    fn work_ended(&mut self, progress: Progress) {
+        self.work = None; // which closes its game
+        self.look_at_data();
+        let text = match progress.end {
+            Some(Err(e)) => format!(
+                "{} {} {} {e}",
+                self.tr("The preparation stopped at this step:", "La preparación se detuvo en este paso:"),
+                self.step_name(progress.step),
+                self.tr(
+                    "The data that you had was not changed. Try again: what was finished is not done again. Details, also in \
+                     runtime\\prepare.log:",
+                    "Los datos que tenías no han cambiado. Vuelve a intentarlo: lo que ya se terminó no se repite. Detalles, también en \
+                     runtime\\prepare.log:",
+                ),
+            ),
+            _ if progress.kind == Kind::Reused => self
+                .tr(
+                    "Everything is there already, whole and from this version of the game. The game did not have to start.",
+                    "Ya está todo: completo y de esta versión del juego. No ha hecho falta iniciar el juego.",
+                )
+                .into(),
+            _ => return,
+        };
+        self.dialog = Some(Dialog::Note(text));
+    }
+
+    fn step_name(&self, step: usize) -> &'static str {
+        match step {
+            0 => self.tr("Looking at what is there already.", "Mirando lo que ya está hecho."),
+            1 => self.tr("Starting the game.", "Iniciando el juego."),
+            2 => self.tr("Reading people, shops and weapons.", "Leyendo personajes, tiendas y armas."),
+            3 => self.tr("Starting the game once more.", "Iniciando el juego otra vez."),
+            4 => self.tr("Loading places and enemies.", "Cargando lugares y enemigos."),
+            5 => self.tr("Reading places and enemies.", "Leyendo lugares y enemigos."),
+            _ => self.tr("Checking.", "Comprobando."),
+        }
+    }
+
     fn has_game(&self) -> bool {
         self.parts == (true, true)
     }
@@ -294,6 +381,7 @@ impl<'a> Ui<'a> {
         match part {
             Part::Apk => self.tr("The APK of the game", "El APK del juego"),
             Part::Data => self.tr("The data folder of the game", "La carpeta data del juego"),
+            Part::Mod => self.tr("The .zip of the mod", "El .zip del mod"),
         }
     }
 
@@ -305,7 +393,32 @@ impl<'a> Ui<'a> {
                 let result = self.game.add_data(&path);
                 self.added(result);
             }
+            Part::Mod => self.mod_task = Some(self.mods.start(path)),
         }
+    }
+
+    fn mod_added(&mut self, result: Result<(), mods::Problem>) {
+        self.model = self.mods.model();
+        let text = match result {
+            Ok(()) => {
+                self.settings.osiris = true;
+                return;
+            }
+            Err(mods::Problem::NotAMod) => {
+                self.tr("That file is not a mod for Lightkeeper.", "Ese archivo no es un mod para Lightkeeper.").into()
+            }
+            Err(mods::Problem::Unknown) => self
+                .tr("This version of the launcher does not know that mod.", "Esta versión del launcher no conoce ese mod.")
+                .into(),
+            Err(mods::Problem::Damaged) => self
+                .tr(
+                    "The model in that mod is missing or damaged. Nothing was changed.",
+                    "El modelo de ese mod falta o está dañado. No se ha cambiado nada.",
+                )
+                .into(),
+            Err(mods::Problem::Failed(e)) => format!("{} {e}", self.tr("It could not be done.", "No se ha podido hacer.")),
+        };
+        self.dialog = Some(Dialog::Note(text));
     }
 
     fn added(&mut self, result: Result<(), Problem>) {
@@ -374,10 +487,20 @@ impl<'a> Ui<'a> {
         }
         if self.wordmark.is_none() {
             self.wordmark = Some(Image::png(include_bytes!("../assets/wordmark.png"), 820.0, 110.0, c.scale));
+            self.marks =
+                Some([MARK_LARGE, MARK_SMALL].map(|size| Image::png(include_bytes!("../assets/mark.png"), size, size, c.scale)));
         }
         if self.task.as_ref().is_some_and(Task::is_finished) {
             let result = self.task.take().unwrap().result();
             self.added(result);
+        }
+        if self.mod_task.as_ref().is_some_and(mods::Task::is_finished) {
+            let stopped = |_| Err(io::Error::other("the work stopped").into());
+            let result = self.mod_task.take().unwrap().join().unwrap_or_else(stopped);
+            self.mod_added(result);
+        }
+        if let Some(progress) = self.work.as_ref().map(Work::progress).filter(|p| p.end.is_some()) {
+            self.work_ended(progress);
         }
         self.buttons.clear();
         self.covered = false;
@@ -398,6 +521,7 @@ impl<'a> Ui<'a> {
             Page::Play => self.setup_page(c, &mut actions),
             Page::Saves => self.saves_page(c),
             Page::Graphics => self.graphics_page(c),
+            Page::Mods => self.mods_page(c, &mut actions),
             Page::Settings => self.settings_page(c, &mut actions),
         }
         if let Some(field) = list {
@@ -411,7 +535,11 @@ impl<'a> Ui<'a> {
             self.dialog(c);
         }
         if opening_now {
-            opening(c, time, |c, size| mark(c, (WIDTH / 2.0, HEIGHT / 2.0), size, TEXT));
+            if let Some([mark, _]) = &self.marks {
+                opening(c, time, |c, size| {
+                    c.image_in(mark, rect(WIDTH / 2.0 - size, HEIGHT / 2.0 - size, size * 2.0, size * 2.0))
+                });
+            }
             self.skip_opening = self.down || self.enter;
         }
         if self.up {
@@ -549,7 +677,9 @@ impl<'a> Ui<'a> {
     }
 
     fn title_bar(&mut self, c: &mut Canvas, actions: &mut Actions) {
-        mark(c, (28.0, 22.0), 11.0, TEXT);
+        if let Some([_, mark]) = &self.marks {
+            c.image(mark, 28.0 - MARK_SMALL / 2.0, 22.0 - MARK_SMALL / 2.0);
+        }
         c.text(Font::Strong, 17.0, 46.0, 10.0, TEXT, "Lightkeeper");
         c.text(Font::Body, 14.0, 146.0, 12.5, MUTED, concat!("v", env!("CARGO_PKG_VERSION")));
         for (id, x) in [("close", WIDTH - 44.0), ("minimise", WIDTH - 88.0)] {
@@ -580,6 +710,7 @@ impl<'a> Ui<'a> {
             (Page::Play, Icon::Play, self.tr("Play", "Jugar")),
             (Page::Saves, Icon::Saves, self.tr("Saves", "Partidas")),
             (Page::Graphics, Icon::Graphics, self.tr("Graphics", "Gráficos")),
+            (Page::Mods, Icon::Mods, self.tr("Mods", "Mods")),
             (Page::Settings, Icon::Settings, self.tr("Settings", "Ajustes")),
         ];
         let widths = links.map(|l| c.width(Font::Strong, 17.0, l.2) + 52.0);
@@ -657,6 +788,13 @@ impl<'a> Ui<'a> {
         c.fill(bar, 0xE003_060D);
         c.frame(bar, 0.0, BORDER);
         let blocked = self.blocked();
+        if let Some(work) = &self.work {
+            let progress = work.progress();
+            return self.preparing(c, bar, &progress);
+        }
+        if blocked.is_none() && !self.prepared {
+            return self.to_prepare(c, bar, actions);
+        }
         let heading =
             if blocked.is_none() { self.tr("Ready to play", "Listo para jugar") } else { self.tr("Not yet", "Todavía no") };
         c.text(Font::Strong, 18.0, bar.x + 20.0, bar.y + 17.0, TEXT, heading);
@@ -681,12 +819,16 @@ impl<'a> Ui<'a> {
         let detail = blocked.unwrap_or(&how);
         c.text_in(Font::Body, 15.0, rect(bar.x + 20.0, bar.y + 46.0, 780.0, 24.0), MUTED, detail);
 
-        let r = rect(bar.right() - 214.0, bar.y + 17.0, 194.0, 56.0);
         let enabled = blocked.is_none();
-        let (pressed, hot) = self.press("play", r, enabled);
-        // Enter plays from here, if no other button has it
+        actions.play |= self.big_button(c, bar, "play", self.tr("PLAY", "JUGAR"), enabled);
+        self.foot(c);
+    }
+
+    /// The button of the first page. Enter presses it, if no other button has it.
+    fn big_button(&mut self, c: &mut Canvas, bar: Rect, id: &str, label: &str, enabled: bool) -> bool {
+        let r = rect(bar.right() - 214.0, bar.y + 17.0, 194.0, 56.0);
+        let (pressed, hot) = self.press(id, r, enabled);
         let enter = enabled && self.enter && !self.covered && self.focus.is_none();
-        actions.play |= pressed || enter;
         c.fill(
             r,
             if !enabled {
@@ -697,12 +839,56 @@ impl<'a> Ui<'a> {
                 BLUE
             },
         );
-        let (label, ink) = (self.tr("PLAY", "JUGAR"), if enabled { INK } else { MUTED });
+        let ink = if enabled { INK } else { MUTED };
         let w = c.spaced(Font::Bold, 20.0, None, 1.4, 0, label);
         let x = r.x + (r.w - w - 24.0) / 2.0;
         draw_icon(c, Icon::Play, (x + 6.0, r.y + 28.0), ink);
         c.spaced(Font::Bold, 20.0, Some((x + 24.0, r.y + 14.5)), 1.4, ink, label);
+        pressed || enter
+    }
 
+    /// Before the first game: the server lacks what it reads from the player's copy
+    fn to_prepare(&mut self, c: &mut Canvas, bar: Rect, actions: &mut Actions) {
+        let heading = self.tr("One more step, only once", "Un paso más, solo una vez");
+        c.text(Font::Strong, 18.0, bar.x + 20.0, bar.y + 17.0, TEXT, heading);
+        let detail = self.tr(
+            "People, enemies and shops are taken from your copy of the game. It takes some 20 minutes.",
+            "Los personajes, enemigos y tiendas se sacan de tu copia del juego. Tarda unos 20 minutos.",
+        );
+        c.text_in(Font::Body, 15.0, rect(bar.x + 20.0, bar.y + 46.0, 640.0, 24.0), MUTED, detail);
+        let without = self.tr("NOT NOW", "AHORA NO");
+        // One can play without it, in an empty Haven
+        actions.play |= self.corner_button(c, "play empty", bar.right() - 232.0, bar.y + 28.0, without, true).0;
+        if self.big_button(c, bar, "prepare", self.tr("PREPARE", "PREPARAR"), true) {
+            self.prepare();
+        }
+        self.foot(c);
+    }
+
+    fn preparing(&mut self, c: &mut Canvas, bar: Rect, progress: &Progress) {
+        let what = match progress.kind {
+            Kind::Resumed => self.tr("Going on with the preparation", "Continuando la preparación"),
+            Kind::Repaired => self.tr("Preparing what is missing", "Preparando lo que falta"),
+            _ => self.tr("Preparing the game", "Preparando el juego"),
+        };
+        let heading = format!("{what} {} %", progress.percent());
+        c.text(Font::Strong, 18.0, bar.x + 20.0, bar.y + 17.0, TEXT, &heading);
+        let step = self.step_name(progress.step);
+        let hint = self.tr(
+            "It works out of sight, so you can use the computer meanwhile.",
+            "Trabaja sin mostrarse: puedes usar el PC mientras tanto.",
+        );
+        let detail = format!("{step} {hint}");
+        c.text_in(Font::Body, 15.0, rect(bar.x + 20.0, bar.y + 46.0, 780.0, 24.0), MUTED, &detail);
+        c.fill(rect(bar.x, bar.bottom() - 3.0, bar.w * progress.percent() as f32 / 100.0, 3.0), BLUE);
+        let cancel = self.tr("CANCEL", "CANCELAR");
+        if self.corner_button(c, "stop preparing", bar.right() - 20.0, bar.y + 28.0, cancel, true).0 {
+            self.work = None;
+        }
+        self.foot(c);
+    }
+
+    fn foot(&self, c: &mut Canvas) {
         let foot = self.tr("Not affiliated with NetEase or Bungie", "Sin afiliación con NetEase ni Bungie");
         let w = c.width(Font::Body, 13.0, foot);
         c.text(Font::Body, 13.0, (WIDTH - w) / 2.0, HEIGHT - 26.0, alpha(MUTED, 0.65), foot);
@@ -973,6 +1159,7 @@ impl<'a> Ui<'a> {
         if self.switch(c, "fullscreen:", right, top + 6.0, full, true) {
             self.settings.fullscreen = !full;
         }
+        self.vsync(c, &mut y);
 
         let chosen = self.upscaler();
         let detail = match chosen {
@@ -1002,6 +1189,34 @@ impl<'a> Ui<'a> {
         }
         self.frame_generation(c, &mut y, chosen.is_some_and(|u| u.0 == "fsr3"));
         self.end(c, y);
+    }
+
+    fn vsync(&mut self, c: &mut Canvas, y: &mut f32) {
+        let there = self.checks.no_vsync;
+        let fsr3 = self.upscaler().is_some_and(|u| u.0 == "fsr3");
+        let needed = self.settings.frame_generation && self.checks.frame_generation && fsr3;
+        let on = self.settings.vsync || needed || !there;
+        let detail = if !there {
+            self.tr("The loader that was built cannot turn it off yet.", "El loader compilado aún no puede desactivarla.")
+        } else if needed {
+            self.tr("Frame generation needs it.", "La generación de fotogramas la necesita.")
+        } else if on {
+            self.tr(
+                "No torn pictures. The frame rate is at most that of the monitor.",
+                "Sin cortes en la imagen. Los FPS no pasan de los hercios del monitor.",
+            )
+        } else {
+            self.tr(
+                "The controls respond sooner, but the picture can look torn.",
+                "Los controles responden antes, pero la imagen puede verse cortada.",
+            )
+        };
+        let heading = self.tr("VSync", "VSync (sincronización vertical)");
+        let can = there && !needed;
+        let top = self.row(c, y, true, false, heading, detail, 80.0);
+        if self.switch(c, "vsync:", LIST.right() - 12.0, top + 6.0, on, can) {
+            self.settings.vsync = !on;
+        }
     }
 
     /// `fsr3`: FSR 3.1 is the upscaler. The rates are those of `loader/src/frame_gen_policy.h`.
@@ -1159,6 +1374,71 @@ impl<'a> Ui<'a> {
         UPSCALERS.into_iter().find(|u| u.0 == way && self.knows(way, quality))
     }
 
+    fn mods_page(&mut self, c: &mut Canvas, actions: &mut Actions) {
+        let mut y = self.begin(c, self.tr("Mods", "Mods"));
+        let right = LIST.right() - 12.0;
+        self.section(c, &mut y, self.tr("ADD", "AÑADIR"));
+        let busy = self.mod_task.is_some();
+        let detail = if busy {
+            self.tr("Checking and copying...", "Comprobando y copiando...")
+        } else {
+            self.tr("A .zip made for Lightkeeper. Nothing is downloaded.", "Un .zip hecho para Lightkeeper. No se descarga nada.")
+        };
+        let top = self.row(c, &mut y, true, false, self.tr("Import a mod", "Importar un mod"), detail, 180.0);
+        let pressed = self.corner_button(c, "import", right, top, self.tr("IMPORT", "IMPORTAR"), !busy).0;
+        if pressed && self.closed_game() {
+            actions.choose = Some(Part::Mod);
+        }
+        y += 10.0;
+        self.section(c, &mut y, self.tr("CHARACTERS", "PERSONAJES"));
+        if self.model == Model::None {
+            let text = self.tr("None yet. What you import appears here.", "Ninguno todavía. Lo que importes aparece aquí.");
+            c.text(Font::Body, 15.0, LIST.x, y - 4.0, MUTED, text);
+            self.end(c, y + 26.0);
+            return;
+        }
+        let on = self.settings.osiris;
+        let opcodes = self.mods.has_opcodes();
+        let detail = if !opcodes {
+            self.tr(
+                "The server needs runtime\\opmap.json for him (tools\\opmap.py makes it).",
+                "El servidor necesita runtime\\opmap.json para él (lo hace tools\\opmap.py).",
+            )
+        } else if !self.checks.bodies {
+            self.tr(
+                "The loader that was built is older and cannot show his model: run loader\\run.ps1 once.",
+                "El port compilado es antiguo y no puede mostrar su modelo: ejecuta loader\\run.ps1 una vez.",
+            )
+        } else if on {
+            self.tr("On: he is one of the characters in the game.", "Activado: es uno de los personajes del juego.")
+        } else {
+            self.tr("Off: he is not in the game.", "Desactivado: no aparece en el juego.")
+        };
+        let top = self.row(c, &mut y, opcodes && self.checks.bodies, on, "Osiris", detail, 320.0);
+        if self.switch(c, "osiris", right, top + 6.0, on, true) {
+            self.settings.osiris = !on;
+        }
+        let label = self.tr("REMOVE", "QUITAR");
+        if self.corner_button(c, "remove mod", right - 56.0, top, label, !busy).0 && self.closed_game() {
+            self.dialog = Some(Dialog::RemoveMod);
+        }
+        y += 8.0;
+        for line in [
+            self.tr(
+                "Choose him in the game, under Characters. It counts from the next time that you play.",
+                "Elígelo dentro del juego, en Personajes. Cuenta a partir de la próxima vez que juegues.",
+            ),
+            self.tr(
+                "Without the mod, a save where he was the chosen one starts with Wolf.",
+                "Sin el mod, una partida que lo tenga elegido empieza con Wolf.",
+            ),
+        ] {
+            c.text(Font::Body, 14.5, LIST.x, y, MUTED, line);
+            y += 26.0;
+        }
+        self.end(c, y);
+    }
+
     fn settings_page(&mut self, c: &mut Canvas, actions: &mut Actions) {
         let mut y = self.begin(c, self.tr("Settings", "Ajustes"));
         let right = LIST.right() - 12.0;
@@ -1192,9 +1472,26 @@ impl<'a> Ui<'a> {
         }
 
         // Only a link is changed here, never a real folder in dump
-        if let Some(folder) = self.game.linked_data() {
+        let link = self.game.linked_data();
+        let can_prepare = self.checks.preparer.is_some() && self.checks.loader && self.has_game();
+        if link.is_some() || can_prepare {
             y += 10.0;
             self.section(c, &mut y, self.tr("YOUR COPY OF THE GAME", "TU COPIA DEL JUEGO"));
+        }
+        if can_prepare {
+            let detail = self.tr(
+                "What the server takes from the game. Press it after an update of the game: what is still good stays.",
+                "Lo que el servidor saca del juego. Púlsalo cuando el juego se actualice: lo que aún sirve se conserva.",
+            );
+            let heading = self.tr("People, enemies and shops", "Personajes, enemigos y tiendas");
+            let top = self.row(c, &mut y, self.prepared, false, heading, detail, 180.0);
+            let label = if self.prepared { self.tr("CHECK", "REVISAR") } else { self.tr("PREPARE", "PREPARAR") };
+            if self.corner_button(c, "prepare again", right, top, label, self.work.is_none()).0 {
+                self.prepare();
+                self.page = Page::Play;
+            }
+        }
+        if let Some(folder) = link {
             let detail = folder.display().to_string();
             let top = self.row(c, &mut y, self.parts.1, false, self.title(Part::Data), &detail, 160.0);
             let pressed = self.corner_button(c, "change:data", right, top, self.tr("CHANGE", "CAMBIAR"), true).0;
@@ -1228,6 +1525,23 @@ impl<'a> Ui<'a> {
                 )
                 .to_string(),
                 self.tr("RESTORE", "RESTAURAR"),
+            ),
+            Dialog::RemoveMod => (
+                self.tr("Remove this mod?", "¿Quitar este mod?"),
+                "Osiris".into(),
+                if self.model == Model::FromZip {
+                    self.tr(
+                        "It is deleted from this folder. To have it again you need its .zip.",
+                        "Se borra de esta carpeta. Para volver a tenerlo necesitas su .zip.",
+                    )
+                } else {
+                    self.tr(
+                        "It was not added from a .zip, so its files are kept with a name that ends in .old.",
+                        "No se añadió desde un .zip, así que sus archivos se conservan con un nombre acabado en .old.",
+                    )
+                }
+                .to_string(),
+                self.tr("REMOVE", "QUITAR"),
             ),
             Dialog::Note(text) => (self.tr("Note", "Aviso"), String::new(), text.clone(), ""),
         };
@@ -1265,6 +1579,12 @@ impl<'a> Ui<'a> {
             match dialog {
                 Dialog::Delete(name) => self.report(self.saves.delete(&name)),
                 Dialog::Restore(n) => self.report(self.saves.restore(&self.backups[n])),
+                Dialog::RemoveMod => {
+                    let result = self.mods.remove();
+                    self.model = self.mods.model();
+                    self.settings.osiris &= self.model != Model::None;
+                    self.report(result)
+                }
                 Dialog::Note(_) => true,
             };
         }
@@ -1294,32 +1614,6 @@ fn status(c: &mut Canvas, at: (f32, f32), fine: bool) {
     }
 }
 
-/// The mark of the program: a light in the circles of the banner
-pub fn mark(c: &mut Canvas, (x, y): (f32, f32), size: f32, ink: Colour) {
-    if size < 1.0 {
-        return;
-    }
-    let line = (size * 0.055).max(1.0);
-    c.arc((x, y), size * 0.72, -62.0, 124.0, line, ink);
-    c.arc((x, y), size * 0.72, 118.0, 124.0, line, ink);
-    let star = |long: f32, wide: f32, turn: usize| -> Vec<(f32, f32)> {
-        (0..8)
-            .map(|n| {
-                let r = if n % 2 == 1 {
-                    wide
-                } else if n % 4 == turn {
-                    long
-                } else {
-                    long * 0.55
-                };
-                let a = n as f32 * std::f32::consts::FRAC_PI_4;
-                (x + size * r * a.sin(), y - size * r * a.cos())
-            })
-            .collect()
-    };
-    c.polygon(&star(1.0, 0.13, 0), ink);
-}
-
 fn draw_icon(c: &mut Canvas, icon: Icon, (x, y): (f32, f32), ink: Colour) {
     match icon {
         Icon::Play => c.polygon(&[(x - 4.0, y - 5.5), (x + 6.0, y), (x - 4.0, y + 5.5)], ink),
@@ -1330,6 +1624,21 @@ fn draw_icon(c: &mut Canvas, icon: Icon, (x, y): (f32, f32), ink: Colour) {
         Icon::Graphics => {
             c.frame(rect(x - 7.0, y - 6.0, 14.0, 9.5), 1.5, ink);
             c.line(&[(x - 3.5, y + 6.0), (x + 3.5, y + 6.0)], 1.3, ink);
+        }
+        Icon::Mods => {
+            // A box, seen from a corner
+            let box_ = [
+                (x, y - 7.0),
+                (x + 6.0, y - 3.5),
+                (x + 6.0, y + 3.5),
+                (x, y + 7.0),
+                (x - 6.0, y + 3.5),
+                (x - 6.0, y - 3.5),
+                (x, y - 7.0),
+            ];
+            c.line(&box_, 1.3, ink);
+            c.line(&[(x - 6.0, y - 3.5), (x, y), (x + 6.0, y - 3.5)], 1.3, ink);
+            c.line(&[(x, y), (x, y + 7.0)], 1.3, ink);
         }
         Icon::Settings => {
             for (dy, dx) in [(-4.5, -2.0), (0.0, 2.5), (4.5, -2.0)] {
@@ -1369,7 +1678,10 @@ mod tests {
                 upscalers: ["sgsr-quality", "fsr1-quality"].map(String::from).to_vec(),
                 draw_size: false,
                 frame_generation: false,
+                no_vsync: true,
+                bodies: true,
                 refresh: 120,
+                preparer: None,
             };
             let mut ui = Ui::new(Settings::default(), saves, game, checks, (1920, 1080), true, in_use);
             ui.parts = parts;
@@ -1478,6 +1790,49 @@ mod tests {
     }
 
     #[test]
+    fn a_mod_is_imported_turned_off_and_removed() {
+        let (_, saves) = folder("mods");
+        let dir = crate::mods::tests::runtime("page");
+        fs::write(dir.join("opmap.json"), "{}").unwrap();
+        let game = Game::new(&PathBuf::new(), &dir);
+        let running = Cell::new(false);
+        let in_use = || running.get();
+        let mut p = Player::with(&saves, &game, (true, true), &in_use);
+        p.click("page Mods");
+        p.picture("mods.bmp");
+        assert!(!p.can("remove mod") && !p.can("osiris") && !p.ui.settings.osiris);
+        assert_eq!(p.click("import").choose, Some(Part::Mod));
+        let import = |p: &mut Player, file: PathBuf| {
+            p.ui.chosen(Part::Mod, file);
+            while p.ui.mod_task.is_some() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                p.draw(&[]);
+            }
+            p.draw(&[]);
+        };
+        import(&mut p, crate::mods::tests::osiris(&dir));
+        assert!(p.ui.settings.osiris && p.ui.dialog.is_none());
+        p.picture("mods-osiris.bmp");
+        fs::write(dir.join("other.zip"), "hello").unwrap();
+        import(&mut p, dir.join("other.zip"));
+        assert!(matches!(p.ui.dialog, Some(Dialog::Note(_))) && p.ui.model == Model::FromZip);
+        p.click("no");
+        p.click("osiris");
+        assert!(!p.ui.settings.osiris);
+        running.set(true);
+        p.click("import");
+        assert!(matches!(p.ui.dialog, Some(Dialog::Note(_))));
+        running.set(false);
+        p.click("no");
+        p.click("osiris");
+        p.click("remove mod");
+        p.picture("mods-remove.bmp");
+        p.click("yes");
+        assert!(p.ui.model == Model::None && !dir.join("osiris/body.osm").exists());
+        assert!(!p.ui.settings.osiris && !p.can("osiris"));
+    }
+
+    #[test]
     fn settings_change() {
         let (_, saves) = folder("settings");
         let mut p = Player::new(&saves, &|| false);
@@ -1563,6 +1918,32 @@ mod tests {
         p.click("size:-1");
         assert_eq!((p.ui.settings.width, p.ui.settings.height), (3840, 2160));
         p.picture("window-4k.bmp");
+    }
+
+    #[test]
+    fn vsync_is_a_switch_without_frame_generation() {
+        let (_, saves) = folder("vsync");
+        let mut p = Player::new(&saves, &|| false);
+        p.ui.checks.upscalers = crate::settings::upscale_modes();
+        p.ui.checks.frame_generation = true;
+        p.click("page Graphics");
+        p.picture("vsync.bmp");
+        p.click("vsync:");
+        assert!(!p.ui.settings.vsync);
+        p.picture("vsync-off.bmp");
+        // Frame generation turns it on, but the choice stays
+        p.ui.settings.upscale = "fsr3-quality".into();
+        p.ui.settings.frame_generation = true;
+        p.draw(&[]);
+        assert!(!p.can("vsync:") && !p.ui.settings.vsync);
+        p.picture("vsync-frames.bmp");
+        p.ui.settings.frame_generation = false;
+        p.draw(&[]);
+        p.click("vsync:");
+        assert!(p.ui.settings.vsync);
+        p.ui.checks.no_vsync = false; // an older loader
+        p.draw(&[]);
+        assert!(!p.can("vsync:"));
     }
 
     #[test]
@@ -1693,6 +2074,75 @@ mod tests {
     }
 
     #[test]
+    fn the_first_game_is_prepared() {
+        let (dir, saves) = folder("prepare");
+        let busy = Cell::new(false);
+        let in_use = || busy.get();
+        let mut p = Player::new(&saves, &in_use);
+        let with = |p: &mut Player, text: &str| {
+            p.ui.checks.preparer = Some(Preparer::with(&dir, &["cmd", "/c", text]));
+            p.ui.look_at_data();
+            p.draw(&[]);
+        };
+        let heard = |p: &mut Player, end: &dyn Fn(&Player) -> bool| {
+            for _ in 0..500 {
+                p.draw(&[]);
+                if end(p) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            panic!("it goes on");
+        };
+        with(&mut p, "echo resumed& echo step 4 6 load& ping -n 30 127.0.0.1");
+        p.picture("prepare.bmp");
+        assert!(!p.can("play") && p.click("play empty").play);
+        busy.set(true); // a game is open
+        p.click("prepare");
+        assert!(p.ui.work.is_none() && p.ui.dialog.is_some());
+        p.click("no");
+        busy.set(false);
+        p.click("prepare");
+        heard(&mut p, &|p| p.ui.work.as_ref().unwrap().progress().step == 4);
+        p.picture("preparing.bmp");
+        assert!(!p.can("play") && !p.can("prepare") && !p.draw(&[Event::Key(13, false)]).play);
+        p.click("stop preparing");
+        assert!(p.ui.work.is_none() && p.can("prepare"));
+
+        with(&mut p, "echo step 4 6 load& echo failed no Haven");
+        p.click("prepare");
+        heard(&mut p, &|p| p.ui.work.is_none());
+        let Some(Dialog::Note(text)) = &p.ui.dialog else { panic!() };
+        assert!(text.contains(p.ui.step_name(4)) && text.ends_with("no Haven"));
+        p.picture("not prepared.bmp");
+        p.click("no");
+
+        with(&mut p, "echo done");
+        fs::create_dir_all(dir.join("levels")).unwrap();
+        fs::create_dir_all(dir.join(r"tables\BasePrefab")).unwrap();
+        for name in ["SpaceData", r"BasePrefab\NpcPrefab", r"BasePrefab\MonsterPrefab"] {
+            fs::write(dir.join("tables").join(name).with_extension("json"), "{}").unwrap();
+        }
+        (0..100).for_each(|n| fs::write(dir.join("levels").join(format!("{n}.json")), "{}").unwrap());
+        p.click("prepare");
+        heard(&mut p, &|p| p.ui.work.is_none());
+        assert!(p.ui.dialog.is_none() && p.click("play").play);
+        p.click("page Settings");
+        p.draw(&[Event::Wheel(-100.0)]);
+        p.draw(&[]);
+        p.picture("again.bmp");
+        p.click("prepare again");
+        assert_eq!(p.ui.page, Page::Play);
+        heard(&mut p, &|p| p.ui.work.is_none());
+
+        with(&mut p, "echo reused");
+        p.ui.prepare();
+        heard(&mut p, &|p| p.ui.work.is_none());
+        assert!(p.ui.dialog.is_some() && p.ui.prepared);
+        p.picture("reused.bmp");
+    }
+
+    #[test]
     fn it_plays_only_if_it_can() {
         let (dir, saves) = folder("play");
         let mut p = Player::new(&saves, &|| false);
@@ -1704,8 +2154,17 @@ mod tests {
         p.ui.refresh();
         p.draw(&[]);
         assert!(!p.can("play") && !p.draw(&[Event::Key(13, false)]).play);
-        p.ui.checks =
-            Checks { loader: false, python: false, upscalers: vec![], draw_size: false, frame_generation: false, refresh: 0 };
+        p.ui.checks = Checks {
+            loader: false,
+            python: false,
+            upscalers: vec![],
+            draw_size: false,
+            frame_generation: false,
+            no_vsync: false,
+            bodies: false,
+            refresh: 0,
+            preparer: None,
+        };
         p.picture("missing.bmp");
         assert!(!p.can("play"));
     }

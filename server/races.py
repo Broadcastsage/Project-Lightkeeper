@@ -56,10 +56,6 @@ VEX = {"spawner1": ["Goblin_SlapRifle_Normal"] * 5, "spawner2": ["Harpy_SlapRifl
        "spawner11": ["Goblin_SlapRifle_Normal"] * 5, **dict.fromkeys(("牛头魔1", "牛头魔3", "牛头魔5", "牛头魔8"), ["Minotaur_LaserRifle_Elite"])}
 GUARDS, BESIDE = ["Goblin_SlapRifle_Normal"] * 4, 45.0  # metres from the track: farther away it is a group of another one
 AGAIN = 30.0  # seconds until a group is back
-# What a new player has for the Great Expedition, as recorded: without it, the screen where one chooses the Sparrow fails (MatchTroveTalent)
-EXPEDITION = {"Trove_cardBag": {card: {"cardID": card} for card in (1001, 2001, 3001)},
-              "Trove_cardPages": {page: {"index": page, "cards": [0 if page else 1001, 0, 0, 0]} for page in range(4)},
-              "Trove_talentCases": {case: {"index": case} for case in range(4)}}
 
 
 def nearest(point, start, end):
@@ -456,6 +452,9 @@ class Race:
         done[str(gameplay)] = done.get(str(gameplay), 0) + 1
         if me.seconds:
             best["totalTime"] = min(me.seconds, best.get("totalTime", math.inf))
+            tracks, track = avatar.setdefault("tracks", {}), str(session.dungeon)  # for the rankings, which have a board for each
+            if track not in tracks or me.seconds < tracks[track]["seconds"]:
+                tracks[track] = {"seconds": me.seconds, "vehicle": me.item}
         lost = order.index(me) >= self.rule("winLimit")
         prizes = combat.table("GameplayRewardData").get(str(gameplay), {}).get("Normal", {})
         session.rewards.give(prizes.get(("win", "lose")[lost], {}).get("rewardID", PRIZES[lost]))
@@ -464,7 +463,7 @@ class Race:
             "totalTime": me.seconds or self.rule("totalTime"), "leaveTime": LEAVE, "delayResultUI": 0, "hightRewrad": False, "taskFlag": False,
             "recordResultData": dict(best), "avatarInfo": {racer.eid.decode(): self.result(racer) for racer in self.racers.values()}}, eid=player)
         session.set_attr(player, ["Gameplay_finishGameplays", gameplay], done[str(gameplay)], gate.PROP_INT)
-        session.season.won(gameplay, me.seconds or math.inf)
+        session.season.won(gameplay, me.seconds or math.inf, sparrowRacingRank=order.index(me) + 1)
         session.strikes.state(0, strikes.IDLE)
         session.set_props(self.data, {"isFinish": 1})
         self.go_to(OVER)
@@ -473,7 +472,8 @@ class Race:
         info = self.info(racer)
         return {117: racer.seconds, 218: 0, **{name: info[name] for name in (
             "uid", "name", "roleID", "camp", "vehicleID", "plaqueID", "roleDressID", "guildBriefName", "itemHitCnt1", "itemHitCnt2", "skinColor",
-            "stickersData", "vehicleStickersData")}, "isRobot": racer.level is not None, "curRankTitle": {}, "roleSettleEmoteSlots": {},
+            "stickersData", "vehicleStickersData")}, "isRobot": racer.level is not None, "curRankTitle": {},
+            "roleSettleEmoteSlots": self.session.wardrobe.result_emotes(racer.role) if racer.level is None else {},
             "entryTypeDict": {}, "weapons": {}}
 
     def tick(self, now):

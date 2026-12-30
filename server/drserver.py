@@ -17,12 +17,14 @@ import os
 import shutil
 import ssl
 import struct
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script folder out
 import gate  # noqa: E402
+import keys  # noqa: E402
 import newcomers  # noqa: E402
+import osiris  # noqa: E402
+import social  # noqa: E402
 
 LOG = None
 PKI = None  # set in main()
@@ -37,35 +39,39 @@ def log(msg):
 
 
 # ---- local PKI: our own CA, and one leaf certificate per host name the game asks for ----
+CA = "drloader local server emulator CA"
+
+
 class Pki:
     def __init__(self, folder):
         self.dir = folder
         os.makedirs(folder, exist_ok=True)
-        self.openssl = shutil.which("openssl") or r"C:\Program Files\Git\usr\bin\openssl.exe"
         self.ca_key = os.path.join(folder, "ca.key")
         self.ca_crt = os.path.join(folder, "ca.crt")
         if not os.path.exists(self.ca_crt):
-            self.run("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", self.ca_key, "-out", self.ca_crt,
-                     "-days", "3650", "-subj", "/CN=drloader local server emulator CA",
-                     "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+            key = keys.Key.new()
+            key.save(self.ca_key)
+            self.write(self.ca_crt, keys.certificate(CA, key, 3650, CA, key))
             log(f"PKI: created CA {self.ca_crt}")
         self.contexts = {}
 
-    def run(self, *args):
-        subprocess.run([self.openssl, *args], check=True, capture_output=True)
+    @staticmethod
+    def write(path, text):
+        """All of it or nothing: whether it is there decides if it is made"""
+        with open(path + ".tmp", "w", encoding="ascii", newline="\n") as f:
+            f.write(text)
+        os.replace(path + ".tmp", path)
 
     def context_for(self, host):
         host = (host or "localhost").lower()
         if host in self.contexts:
             return self.contexts[host]
         safe = "".join(c if c.isalnum() or c in ".-" else "_" for c in host)
-        key, csr, crt, ext = (os.path.join(self.dir, safe + x) for x in (".key", ".csr", ".crt", ".ext"))
+        crt, key = (os.path.join(self.dir, safe + x) for x in (".crt", ".key"))
         if not os.path.exists(crt):
-            with open(ext, "w") as f:
-                f.write(f"subjectAltName=DNS:{host}\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n")
-            self.run("req", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", csr, "-subj", f"/CN={host}")
-            self.run("x509", "-req", "-in", csr, "-CA", self.ca_crt, "-CAkey", self.ca_key, "-CAcreateserial",
-                     "-out", crt, "-days", "825", "-extfile", ext)
+            mine = keys.Key.new()
+            mine.save(key)
+            self.write(crt, keys.certificate(host, mine, 825, CA, keys.Key.load(self.ca_key), host))
             log(f"PKI: issued certificate for {host}")
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -210,6 +216,21 @@ def cdn_file(host, path):
     return None
 
 
+# The list of game servers (/viper.txt, asked for on the title screen and again when it is tapped). One
+# server per line, nine fields with a space between them: region, two status numbers, name, host number,
+# branch, addresses (ip:first port:ports:step:zone), area, main host number. Without it the client says
+# "Failed to acquire server info", 10050, and goes on with the list it saved the last time.
+# drloader takes every address to this emulator.
+#
+# The live game had a region in each line. Here one chooses how to play instead: Online, where one meets the others on this
+# server, or Offline, alone (gate.OFFLINE). The names are ours, and so are the numbers: to 6001 and 6002 the client adds LATAM and
+# APAC by itself, and who chooses those is sent to NA and EMEA (UConst.ASSIST_SERVER_HOSTNUM).
+SERVER_LIST = "\n".join((
+    "US 1 0 Online 6005 local 34.86.93.193:4500:8:1:11 America 6005",
+    f"US 1 0 Offline 6006 local {gate.OFFLINE}:4500:8:1:11 America 6006",
+)).encode()
+
+
 def route(host, method, path, headers, body):
     """(status, content_type, body) for a request, or None for 404. Grows as we learn the protocol."""
     p = path.split("?", 1)[0]
@@ -221,10 +242,15 @@ def route(host, method, path, headers, body):
         now = int(time.time())
         return 200, "application/json", json.dumps({"code": 0, "time": now, "server_time": now, "timestamp": now,
                                                     "data": {"time": now}}).encode()
+    if p == "/viper.txt":
+        return 200, "text/plain", SERVER_LIST
     if host == "drloader.local" and p == "/gate-login-key":
         # drloader's own request (loader/src/gate_key.c): the public half of the emulator's gate
         # login key, which the client then uses instead of the official one.
         return 200, "application/x-pem-file", gate.LOGIN_KEY.pem
+    if "/xyq_service/xyq-" in p:
+        _, service, uri = p.rsplit("/", 2)
+        return 200, "application/json", social.web(service, "/" + uri, json.loads(body or b"{}"))
     if "/login-server/auth" in p:
         # Login server ("xyq_service"). LoginManager.OnXyqServerLogined reads "sauth", "token" and
         # "pos" (position in the entry queue: 0 = go straight to the game server). The token is our
@@ -244,6 +270,9 @@ async def handle(reader, writer):
             log(f"{peer}: connection without the drloader preamble: {pre[:60]!r}")
             return
         host, port = parts[1], int(parts[2])
+        if host == social.HOST:
+            await social.serve(reader, writer)
+            return
         if is_gate(host, port):
             await gate_session(host, port, reader, writer)
             return
@@ -277,17 +306,20 @@ async def handle(reader, writer):
             stream, scheme = writer, "http"
         rd = stream if scheme == "https" else reader
         req, headers, body = await read_http(rd, first)
-        log(f"[{host}:{port}] {scheme.upper()} {req}")
-        for k, v in headers.items():
+        # drloader's own request (loader/src/own_body.c), again and again: which character the player is
+        quiet = host == "drloader.local" and req.startswith("GET /player-role")
+        if not quiet:
+            log(f"[{host}:{port}] {scheme.upper()} {req}")
+        for k, v in ({} if quiet else headers).items():
             log(f"    {k}: {v}")
         if body:
             log(f"    body ({len(body)} bytes): {body[:2000]!r}")
         method, path = (req.split(" ") + ["", ""])[:2]
-        r = route(host, method, path, headers, body)
+        r = (200, "text/plain", (await osiris.who_plays(path.rpartition("was=")[2])).encode()) if quiet else route(host, method, path, headers, body)
         if r is None:
             r = (404, "text/plain", b"not implemented by the drloader server emulator\n")
             log(f"    -> 404 (unknown endpoint)")
-        else:
+        elif not quiet:
             log(f"    -> {r[0]} {r[2][:300]!r}")
         status, ctype, payload = r
         reason = {200: "OK", 404: "Not Found"}.get(status, "OK")
@@ -329,8 +361,11 @@ async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=47000)
     ap.add_argument("--log", default="runtime/server.log")
+    ap.add_argument("--root", help="the project's folder, for a copy of server/ that is elsewhere (tools/prepare.py)")
     a = ap.parse_args()
-    global PKI
+    global PKI, CONTENT_DIR, DUMP_PATCH_DIR
+    if a.root:
+        CONTENT_DIR, DUMP_PATCH_DIR = (os.path.join(a.root, os.path.relpath(folder, ROOT)) for folder in (CONTENT_DIR, DUMP_PATCH_DIR))
     LOG = open(a.log, "a", encoding="utf-8")
     PKI = Pki(os.path.join(os.path.dirname(os.path.abspath(a.log)), "server_pki"))
     # The game's OpenSSL reads the default CA file /usr/local/ssl/cert.pem, which drloader maps to
@@ -342,7 +377,7 @@ async def main():
     srv = await asyncio.start_server(handle, "127.0.0.1", a.port)
     loop = asyncio.get_running_loop()
     gate.LOGF = log
-    gate.LOGIN_KEY = gate.LoginKey(PKI.dir, PKI.openssl)
+    gate.LOGIN_KEY = gate.LoginKey(PKI.dir)
     await loop.create_datagram_endpoint(gate.GateUdp, sock=gate.udp_socket("127.0.0.1", a.port))
     arrivals = loop.create_task(newcomers.bring(log))  # kept, or it could be gone before it has ended
     async with srv:

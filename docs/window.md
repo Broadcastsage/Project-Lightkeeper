@@ -40,7 +40,11 @@ fails, the present of that frame only waits for its own semaphores, and an image
 
 `loader/tests/draw_size_test.c` runs this code on the real driver with a hidden window, without the game: it draws a pattern
 and reads what is shown, with larger, smaller and other shapes, and counts what Vulkan's validation layer says (it needs the
-SDK's layer):
+SDK's layer). The test tracks which images it has presented on each swapchain and copies a previously presented
+image when the driver returns it again. Waiting specifically for image zero in the last 19 frames sometimes left
+the readback buffer untouched (77 in all channels), even when earlier frames had displayed the pattern.
+
+To run the test:
 
 ```powershell
 cmake --build build/loader --target draw_size_test
@@ -53,6 +57,29 @@ cmake --build build/loader --target draw_size_test
 3840x2160 and 2560x1440 with `--upscale fsr3-quality` ran at 120 fps, the limit of the screen (median 8.3 ms, 99 % under 9.2 ms),
 with the HUD at its usual size and no game reports. At 2560x1440 six Alt+Enter each took about 0.09 s. Not tried: 4K in fights and
 other zones, the mouse in a menu, and other graphics cards.
+
+## VSync
+
+The game always asks Vulkan for FIFO: each picture waits for the screen, so none is torn, and there are never more of them than the screen has refreshes.
+`--no-vsync` (`present_mode` in `vulkan.c`) gives it IMMEDIATE instead, which does not wait, or MAILBOX where there is no IMMEDIATE: that one does not hold
+the game back either, but shows whole pictures only. With neither, or with `--frame-generation`, which needs FIFO, it stays as it was, and the log says so.
+
+2026-12-29, RX 5700 XT, screen of 120 Hz, 960x540, hidden: in Haven 120 fps with VSync and 144 without. 144 is steady (median 6.9 ms), so it seems to be a limit of the
+game itself, like the 60 fps of the title screen, which are the same both ways. Not tried: whether the picture is torn on the screen, screens of
+more than 120 Hz, and other graphics cards.
+
+## Before the first picture
+
+The game needs some seconds for its first picture. Until then the window paints itself black (`WM_ERASEBKGND`; after it the
+window paints nothing, since Vulkan fills all of it). Before 2026-12-28 it painted nothing at all, so Windows showed it white, and with `--fullscreen` a white
+rectangle stood on black: the window was shown small first. Now it gets the size of the screen before it is shown.
+
+## Without a window
+
+With `--hidden` the window is made but never shown, and the sound is played as silence: the game does not notice either. The volume that Windows
+keeps for the program is not touched. `tools/prepare.py` uses it. Nobody can close such a game, so give it `--run-seconds`.
+
+2026-12-28, RX 5700 XT: the whole of Prepare without a window took 15.5 minutes at 120 fps and some 6 % of the graphics card, and what it read is the same as with the window.
 
 ## Playing the touch controls with a keyboard
 

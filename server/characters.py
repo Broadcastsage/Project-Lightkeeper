@@ -50,7 +50,7 @@ class Characters:
         """The properties that say who the player is."""
         avatar, data = self.session.avatar, everybody().get(self.role, {})
         prefab = avatar.get("prefabID") if self.role == WOLF else data.get("charid")
-        return {"Role_roleID": self.role, "Reliquary_nowReliquaryID": int(self.role[1:]),
+        return {"Role_roleID": self.role, "Role_lastFormalRoleId": self.role, "Reliquary_nowReliquaryID": int(self.role[1:]),
                 "charid": prefab or gate.DEFAULT_PREFAB,  # without one (no role screen yet) the player's Audio component fails
                 "bodyType": avatar.get("bodyType", 0) if self.role == WOLF else data.get("bodyType", 0)}
 
@@ -122,13 +122,27 @@ class Characters:
         session.relics.become(role)
         session.artifacts.become()
         session.sparrow.show()
+        session.wardrobe.show()
         session.set_props(me, self.looks())
+        # The portrait on the main screen is that of the player's place in his fireteam (TeamBtnInCombatMainUIProxy)
+        session.set_attr(me, ["Team_teamData", "teamMemberDict", me.decode(), "roleID"], role)
         session.entity_call("Reliquary.ReliquarySwitchFinish", int(role[1:]), eid=me)
         session.set_props(me, {"Role_preSwitchRoleID": ""})
         if session.ammo:  # not in Haven
             session.ammo.clear()
             session.arm()
             session.draw(next(iter(session.equipped)))
+
+    def lend(self, role):
+        """A mission is played as this character (quests.lead), or everybody may go on as who he likes (None): then he is again who he was
+        before the mission. That is saved, for a player who leaves the game in it."""
+        avatar = self.session.avatar
+        if role is None:
+            if before := avatar.pop("lent", None):
+                self.take(before)
+        elif role in self.equips and role != self.role:
+            avatar.setdefault("lent", self.role)
+            self.take(role)
 
     def equip(self, role, slot, uid):
         """A weapon for one of them. If another one carries it, he gets the old one for it."""

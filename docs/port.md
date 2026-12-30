@@ -137,6 +137,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
   - `VK_KHR_android_surface` becomes `vkCreateWin32SurfaceKHR` on our HWND. Extensions and layers that do not exist on Windows are filtered out.
   - The system's implicit layers are disabled inside the process; `--vk-layers` keeps them.
   - Swapchain: identity transform, opaque alpha, and `TRANSFER_SRC` added so frames can be captured.
+  - Every render pass is preceded by a full memory barrier (`pass_barrier`). The engine leaves out barriers between passes, and on an RTX 5070 a pass read what an earlier one was still writing: dark 64x64 squares blinked for one frame at a time, in about 30 % of the frames in Jiangshi. With the barrier: none in 1357 frames. Waiting for the queue after every submit does not help, so the missing order is inside a submit.
 - **The silent crash (0xC0000005 with no VEH)**: the engine reserves stack frames larger than 256 KB without stack probes. On Linux the whole stack is mapped; on Windows it only grows page by page through the guard page. The write landed beyond the guard and the kernel could not deliver the exception.
   - Fix: thread stacks (4 MB minimum) and the main thread's stack (16 MB) are **fully committed** when created.
   - Diagnosed with `--debug`, a small built-in debugger (`debugger.c`) that relaunches the loader as a debuggee and logs first-chance exceptions with registers and stack (`runtime/debugger.log`).
@@ -152,7 +153,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
   - The engine uses the classic NativeActivity API. It gets an `AInputQueue` through `onInputQueueCreated`, attaches it to its `ALooper` and reads with `AInputQueue_getEvent`/`finishEvent`. The queue wakes the looper with a semaphore-mode eventfd: one count per pending event.
   - The **mouse acts as a finger** on a touch screen (`AINPUT_SOURCE_TOUCHSCREEN`): press = DOWN, drag = MOVE, release = UP. If mouse capture is lost, the finger is lifted.
   - The **wheel** is a mouse scroll event (`ACTION_SCROLL`, `AXIS_VSCROLL`).
-  - The **keyboard** is translated to `AKEYCODE_*` (Esc = BACK, Enter, arrows = DPAD, letters, digits, F1-F12...). Alt+F4 still closes the window.
+  - The **keyboard** is translated to `AKEYCODE_*` (Esc = BACK, or ESCAPE with `--mouse`, Enter, arrows = DPAD, letters, digits, F1-F12...). Alt+F4 still closes the window.
   - Verified with real and simulated clicks: the launcher responds. "Repair Game" opens its dialog, and CANCEL/CONFIRM work.
   - **Careful:** confirming "Repair Game" would make the game delete its resources (in `runtime`, with whiteouts).
 - **Audio** (`audio_sl.c`): the sound engine is **Wwise** (`g_pAKPluginList`, Opus `_AK`).
@@ -509,7 +510,10 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       - Shops: `ShopVendor_openShopData` ({shop: 1}, `VendorType`) and
         `ShopVendor.ReceiveGoodsInfo({good: {}})` (`VendorItem`; the client fills in the rest from its
         table). A shop with a `scheduleID` (109, Wu Ming's cards) has its goods in
-        `ShopVendor_shopRefreshData` ({shop: [goods]}).
+        `ShopVendor_shopRefreshData` ({shop: [goods]}). `ScheduleData` has its rule: six cards (`refreshNum`), at most one
+        of them of quality 6 (`cardLimit`), others each Monday at 4:00. Which ones was random, says
+        [NamuWiki](https://en.namu.wiki/w/%EB%8D%B0%EC%8A%A4%ED%8B%B0%EB%8B%88%20%EB%9D%BC%EC%9D%B4%EC%A7%95). That they are the same for
+        everybody is ours, and so is that a card one has bought can come again (it is sold out then).
       - Activities: `FunctionOpen_funStateDict` {2015: 0}, or `ActivityMainUIProxy` does not open, and
         `Reward_rewardLevel` from 1, or the previews report `the configuration is incorrect! ...
         rewardLevel:0`.
@@ -517,7 +521,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
         (`Guide.ClientTriggerGuidance(guide)`), and until it is done one cannot talk to anybody. The
         client then calls `Guide.RecordGuidanceProgress(guide)`. It shows the guide again until it is
         in `Guide_triggeredTutor` ({guide: True}); the emulator keeps that with the character.
-      Duels and matchmaking are not answered yet.
+      Duels: `docs/duels.md`.
     - **Buying** (issue #55, `server/shops.py`) as in recordings of the live game (docs/recordings.md). The client calls
       `ShopVendor.OnBuy(shop, goods, times)`. `VendorItem` has the price (`currencyNum` of `currency`), what one gets for it
       (`count` of `itemId`; `weaponLevel` is the gear level of a weapon) and the limit: `purchaseLimit` times (-1: as often
@@ -534,7 +538,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       gives him what was inside.
       The shop of the battle pass needs `Seasonpass_seasonID` (12 at the end of season 6; 13 and 14 belong to
       season 7, and the emulator sends 13). Without it, it fails and leaves the other shops empty.
-      Not there yet: the live server's choice of Wu Ming's cards (six at a time; here he sells all of them); a place for
+      Not there yet: a place for
       engrams (bag 90), titles, plaques and chat frames, so nobody can buy these; and wearing the cosmetics.
     - **Draws** (DRAW in the menu, issue #55, `server/draws.py`) as in a recording of the live game (docs/recordings.md).
       `GachaPoolData` has the pools and `GachaRewardData[pool]` the cards that can be in them. The server deals a deck of ten
@@ -557,8 +561,28 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       buying the rest of an illustration (`Gacha.UnlockTreasureCard`).
     - **Every part of the game can have its own clock**: `System_systemTimeOffsets` {part: seconds} on the player. A
       recording has 58 parts, all with 0 (`gacha`, `live_ops_event`, `season`, `shop_vendor`, `flash_event`, `rank` and so on).
-      So the server can open what `ScheduleData` has closed. The draws use this: the last banner ends on December 24, 2026,
-      and after that they come back, another one each week. `DRGATE_DRAWS=1005` opens this pool, a week before its end.
+      So the server can open what `ScheduleData` has closed. The draws use this for the banner where the player chooses the
+      mythic character himself (pool 1012 of Season 7, in the game's own schedule from January 28 to February 22, 2027): the
+      clock of the draws stays in its first week, so it is open now and never closes. All pools share that one clock, and no
+      other banner with a limited time is open in these weeks. `DRGATE_DRAWS=1005` opens this pool instead, a week before its end;
+      `DRGATE_DRAWS=weekly` opens the pools on their dates, and after the last one they come back, another one each week. So does
+      a copy of the game whose tables have no pool to choose in.
+    - **The banner with a choice** has `isOptional` and `optionalRoleList` in `GachaPoolData`. The client sends
+      `Gacha.SetOptionalRole(pool, role)` and reads the choice from `Gacha_optionalSelections` {pool: role}; without one it does not
+      let the player draw. The card with `isDynamicRole` is then this character, and the thing with `isDynamicFragment` in a random
+      pack his fragment. Read from the client's code, not from a recording.
+    - **"Long term" on that banner** (`server/hotfix.py`). The client counts down to the end in its own `ScheduleData`
+      (`GachaUtil.GetPoolRemindTimeStr`), and texts can only be replaced for all countdowns at once. So the server sends a correction of this
+      one function, only for this pool, through the client's own call for them: `PlayerAvatar.Hotfix([[data]])`, base64 of 16
+      bytes and a marshalled code object. Text to compile is refused (`[BanCompile] Please compile the script in advance`;
+      `PlayerAvatar.DoHotfix` hides the error, `Account.DoHotfix` logs it), so `hotfix.py` puts the instructions together with the
+      numbers in the user's `runtime/opmap.json` (`tools/opmap.py`, step 12). Without that file the banner counts down. The text
+      is the client's own, `TID_GameEvent_PY_All_LongTimeOpen`, seen in the game in English ("Long term"), Spanish ("Largo plazo"), Japanese
+      and both kinds of Chinese.
+      The same call takes the dates out of DETAILS (`DetailTitleItemUI.SetData`: the first line of the text, which only says when the
+      draws start and end; `CUIRichText.getString` gives it with `{end_year}` and so on not filled in, and that is how the line is known)
+      and puts "Long term" above the draw history (`GachaRuleUI.SwitchPool`), only for this pool. In a language where the dates are not in
+      the first line the text stays whole.
     - **Rewards** (`server/rewards.py`). The client has the tables of all rewards, because it shows
       previews of them. For a chest or butterfly: `entityRewardIndex` -> `DestBoxRewardData.rewardID` -> the
       drops in `RewardDetail[rewardID]`. `dropID` is an item or the name of a list in `RewardDrop`, from which
@@ -617,6 +641,8 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       names say (巡逻 patrol, 狙击 sniper, 2-4 the fourth group of wave 2). A video of a place can correct it.
     - **Fights** (`server/combat.py`). The client does most of it; the server says when an enemy shoots and
       what a hit costs.
+      That the player was hit, and from where (the red arc, the shake, the sound), the client only shows when it is told so with
+      `Behavior.OnHitServer({157: enemy, 27: where, 33: from where, "maxHitDamage": n})`, before the health goes down.
       A shot of an enemy is two calls to it, one right after the other: `State.HandleFromRPC(220, {"skillID",
       "rseed", "targetID"})` and `Skill.RpcSkillTimelineAction({"frameID", "skillID", "harmID", "cidList",
       "maxCount", "curCount", "isWarnFire", "entitiesInfo"})`. The skill is `Skill.shootSkillID` of the prefab, and
@@ -631,7 +657,9 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `Skill.RpcSkillTimelineAction({"frameID", "skillID", "harmID", "targetID"})`, and after its `duration` the same with
       "isEnd". Without that the enemy strikes where it stands, and half of the blows never hit. The client says whom
       a blow has hit with `Skill.ReportSkillTimelineActionData({"skillID", "frameID", "data": {"hitInfoList":
-      [{"targetID", ...}]}})`, and where a leap has taken the enemy with `MoveAnimation.SyncMoveAnimationPos(position, ...)`.
+      [{"targetID", ...}]}})`, but not for a frame of the type `Attack`, which hurts all around an enemy (a Goblin, a Minotaur, a Walker):
+      there the server has to look who is near enough. And it says where a leap has taken the enemy with
+      `MoveAnimation.SyncMoveAnimationPos(position, ...)`.
       Bursts and pauses are in `MonsterDifficultyConfigData[DifficultyTemplate][level]` (`emitNum`,
       `emitInterval`, `GlobalCd`, `warnFireRound`). `CombatSceneData` has the level for each place; an enemy
       needs its `combatSceneId`, or the client reports an error.
@@ -656,7 +684,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `State.Handle(53)`. A fall, or too long in deep water, is a death too.
       Our own: the enemies of a place have the team level of the player and the health of that level (the
       places have a factor for it, for players with better weapons), three shoot at the same time, a group is
-      back after 3 minutes when the player is 60 m away. What an enemy does next is ours as well, after a recording
+      back after about a minute, also when the player stands there (That1Guy, a player of the live game, 2026-12-29, who is not sure of the minute). What an enemy does next is ours as well, after a recording
       of a strike, because the prefab only names it (`AI`): a soldier walks two to six metres now and then and comes
       closer until he is 10 to 25 metres away, a sniper only steps aside, who has just a blade runs to the player,
       everybody strikes when the player is near enough. When they do not see him any more, they go to where he was,
@@ -664,10 +692,20 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       he is less than three metres (or a tenth of the distance) higher or lower. Otherwise they need a way that we
       know, or they would walk down from a balcony through the air. Those that fly may do that. Not there yet:
       cover, grenades.
+      Many enemies have no skills in `MonsterPrefab`: the Hive Wizards, the Colossi with the heavy slug thrower, the Goliath Tanks, the
+      Walkers, and many bosses. The live server chose them (`AI.strategy`). The client has them all the same: nearly 900 skills in
+      `MonsterSkillData`, whose names are in the memory of the client (`tools/memre.py PID "MS_[A-Za-z0-9_]+"`), and
+      `CombatantGraphAnimation` has the ones that a model has animations for, in the names of the animations. `SECRET` in `server/combat.py` gives
+      each of these enemies a gun and blows, and some of the bosses of strikes and missions more than their prefab has. Which ones, from how
+      far and how often is ours. The skills that need more from the server (`skillData.workflow`, moving walls, magic fields) are left out.
       The client loads the data of a shot with the first enemy that has it, and that of a blow when an enemy strikes.
       `DRGATE_LEVELS=1` gets it to load all of them, after the level scripts. `tools/livetable.py PID
       "Data.SunshineData.MonsterSkillData.*" --out FOLDER` saves them. A dump lacks some, as the client frees the code of
       a module that it has loaded.
+      A tank and a Walker are more than one enemy: `MonsterMultiEntityData` names the turrets of a prefab (`Children_PrefabID`). The big one is a
+      `CompositeMonster` with the property `children` [ids], and each turret, made after it, has `parent`. The client puts the turrets on the bones
+      by itself. A turret turns to who is in its own `targetID`, so it needs that and `faceType` as well as the big one, or it shoots straight
+      ahead. Each has its own guns and skills. What hits a turret counts for the big one: that this is so is ours, and so are the pauses.
     - **What the enemies leave behind** (`Rewards.leave`) is in `CombatSceneData[place].rewardDrop`, with a
       chance for each thing. For normal enemies, in both places: 3,000 Glimmer (5 %), a rare engram (0.8 %) and
       a legendary one (0.2 %). For elites (we take those with a `numericTier` above 1): a legendary engram
@@ -722,7 +760,8 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
     - **The other characters** (issue #49, `server/characters.py`). The CHARACTERS screen shows the entries of
       `Role_roleData` {role: {"roleId", "level", "equips" {slot: uid}, ...}}. We give everybody the 22 that are `isFormal`
       in `RoleData`; on the live server a player gets them one by one, and the way to them (DRAW) is not there yet.
-      SELECT calls `Role.SwitchRole(role)`. The answer, in this order: `Role_preSwitchRoleID`; the entries of
+      SELECT calls `Role.SwitchRole(role)`. (The picture beside the minimap is that of `teamMemberDict[me].roleID` in
+      `Team_teamData`, so that has to change as well.) The answer, in this order: `Role_preSwitchRoleID`; the entries of
       `Equip_weaponUid`; the old skills and buttons out and the new ones in, entry by entry; `Role_roleID`,
       `Reliquary_nowReliquaryID`, `charid` (the model) and `bodyType`; `Reliquary.ReliquarySwitchFinish(number)`; and
       `Role_preSwitchRoleID` empty again. Then the player draws his weapon.
@@ -733,7 +772,8 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `weaponDefenseSkillLiteID` (14). The heavy one costs an enemy `maxNonChargedDamageRatioPVE` times as much
       (`FixPerkData`), and `maxChargedDamageRatioPVE` times with all the energy of the sword. That it uses this energy up
       is ours.
-      Not there yet: Jaren marks nobody with Vows, and his Super does not aim by itself; whatever the server has to put into
+      The marks of Jaren's abilities are the client's work: see [jaren.md](jaren.md).
+      Not there yet: whatever the server has to put into
       the place (Estela's illusions, Helhest's drones, Ning Fei's clones, Rossi-11's gate, all barriers); what the abilities
       do besides damage (pull, blind, protect; only Attal's and Cassian's healing is there); and the second uses of an
       ability that the server offers for a moment (`FireType` 53 to 55).

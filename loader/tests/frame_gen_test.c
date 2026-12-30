@@ -37,7 +37,14 @@ static void rules(void) {
     n = 0;
     for (double end = g_t + 600000; g_t < end;) { int k = 0; play(&p, .1, p.on ? 18.2 : 12.5, -1, true, &k); n += k; }
     printf("the rules: %d changes in 10 minutes where it cannot hold\n", n);
-    CHECK(n <= 10);
+    CHECK(n <= 6);
+    n = 0;
+    for (double end = g_t + 3600000; g_t < end;) { int k = 0; play(&p, .1, p.on ? 18.2 : 12.5, -1, true, &k); n += k; }
+    printf("the rules: %d in the hour after them\n", n);
+    CHECK(n <= 8 && !p.on);
+    n = 0; play(&p, 60, 12.5, -1, true, &n); CHECK(!n);
+    fg_forget(&p);  // a lighter quality: it may try at once
+    CHECK(play(&p, 4, 12.5, -1, true, &n) == FG_START && p.on);
     p = (fg_policy){ 0 }; n = 0;
     play(&p, 12, 11, -1, true, &n); play(&p, 5, 20, -1, true, &n); CHECK(!p.on && n == 2);  // a heavy place, and out of it
     CHECK(play(&p, 4, 11, -1, true, &n) == FG_START);
@@ -58,6 +65,7 @@ typedef struct { VkImage im; VkImageView view; } image_t;
 static image_t wide, scene, depth, motion;
 static uint8_t *wide_px;
 static int pw, ph;
+static bool native_;  // the world is as large as the picture (fsr3-native)
 static image_t image(int w, int h, VkFormat f) {
     VkImageCreateInfo ci = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = f, .extent = { (uint32_t)w, (uint32_t)h, 1 }, .mipLevels = 1, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT,
         .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT };
@@ -83,7 +91,7 @@ static void flush(VkCommandBuffer cb) {
 }
 static void pictures(int w, int h) {
     pw = w; ph = h;
-    int ww = w + MOVE * TURNS, sw = w * 2 / 3, sh = h * 2 / 3;
+    int ww = w + MOVE * TURNS, sw = native_ ? w : w * 2 / 3, sh = native_ ? h : h * 2 / 3;
     wide = image(ww, h, VK_FORMAT_R8G8B8A8_UNORM); scene = image(w, h, VK_FORMAT_B10G11R11_UFLOAT_PACK32); depth = image(sw, sh, VK_FORMAT_R32_SFLOAT); motion = image(sw, sh, VK_FORMAT_R16G16_SFLOAT);
     free(wide_px);
     wide_px = malloc((size_t)ww * h * 4);
@@ -184,7 +192,7 @@ static result run(const char *name, double seconds, double work, int what) {
         VK(vkCmdCopyBufferToImage)(cb, up, images[i], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1u, &c);
         change(cb, images[i], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
         OK(VK(vkEndCommandBuffer)(cb));
-        frame_gen_scene s = { scene.im, depth.view, motion.view, (uint32_t)pw * 2 / 3, (uint32_t)ph * 2 / 3, (uint32_t)pw, (uint32_t)ph, 0, 0, .04f, 1000, 1, 16.7f, cut };
+        frame_gen_scene s = { scene.im, depth.view, motion.view, (uint32_t)(native_ ? pw : pw * 2 / 3), (uint32_t)(native_ ? ph : ph * 2 / 3), (uint32_t)pw, (uint32_t)ph, 0, 0, .04f, 1000, 1, 16.7f, cut };
         if (what & WORLD) frame_gen_record(cb, &s);
         VkPipelineStageFlags at_ = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
         VkSubmitInfo sub = { VK_STRUCTURE_TYPE_SUBMIT_INFO, NULL, 1, &got[f], &at_, 1, &cb, 1, &drawn[f] };
@@ -302,6 +310,14 @@ int main(int argc, char **argv) {
     CHECK(run("the world again", 9, 11, WORLD).made > 60);
     CHECK(run("20 ms a frame", 4, 20, WORLD).made < 90);
     CHECK(!run("20 ms goes on", 2, 20, WORLD).made);
+    for (int k = 0; k < 2; k++) {  // another --upscale while it is on: the world changes its size, the swapchain does not
+        native_ = !native_;
+        OK(VK(vkDeviceWaitIdle)(dev));
+        pictures(pw, ph);
+        turn_ = 0;
+        r = run(native_ ? "the world as large as the picture" : "and smaller again", 7, 11, WORLD | CHECKED);
+        CHECK(r.made > 100);
+    }
     CHECK(!run("no data from the upscaler", 3, 11, 0).made);
     window_of(960, 540, "960x540");
     r = run("another size, the images of the driver", 8, 11, WORLD | CHECKED);

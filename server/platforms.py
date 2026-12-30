@@ -23,6 +23,7 @@ AGAIN = 2.0  # seconds after which the client is told again
 SMALLEST = 3.0  # metres: some have no size in the level script
 NEAR = 14.0  # metres: a lift comes to the end where the player waits
 STAND, MOVE = 0, 1  # UConst.MovingPlatformState
+SHOW = 256  # Status_state (UConst.SceneEntityStatus): without it the client hides a DynamicPlatformEntity, and one falls through it
 # What the client wants to know about them, from the level script
 KNOWS = ("charid", "scaleVec3", "shapeType", "shapeArgs", "shapeOffset", "shapeLayer", "shapeList", "editModelRBOffset", "isDoor", "moveAudio",
          "startAudio", "stopAudio", "reverseMoveAudio", "reverseStartAudio", "reverseStopAudio", "openEditDynamicShadow")
@@ -36,6 +37,8 @@ class Platform:
         self.pos, self.at, self.to, self.wait = stops[0], 0, None, 0.0  # its place; the number of the stop it is at, or goes to; when it goes
         self.way = []  # the points on its way there
         self.came = 0  # which way it has brought the player (1 or -1), as long as he stands on it
+        self.key = self.goal = self.speed = None  # its key in the level script; for a lift of a quest (lifts.py): the stop to go to, metres a second
+        self.alone = False  # it goes there without him as well
 
     def world(self, x, y, z):
         """A place on the platform, as one in the world."""
@@ -60,31 +63,38 @@ class Platforms:
     def __init__(self, session):
         self.session, self.all, self.on, self.timer = session, {}, None, None  # on: the one that he stands on
         self.spot = 0.0, 0.0, 0.0  # his place on it
+        self.blows = []  # the updrafts of a quest that are there (lifts.py)
         self.told = None  # the one that the client was told about, and when
 
     def furnish(self, things, dungeon):
         """Puts them into the place."""
         self.leave()
         for index, (key, (how, stops)) in enumerate(missions.platforms(dungeon).items(), 1):
-            thing = things[key]
-            own, yaw, middles = thing["Property"], math.radians(missions.turn(things, thing)), missions.middles(thing, stops)
-            eid = self.session.create_in_space(thing["Type"], {
-                **missions.ids(things, key), "platformIdx": index, "state": STAND,
-                **{name: own[name] for name in KNOWS if own.get(name) not in (None, "", [])}}, stops[0])
-            size = [max(side, SMALLEST) for side in own.get("mapExportSize") or (0.0, 0.0, 0.0)]
-            # directionNavEnd is 0 as well when nobody has set it. If its middle is somewhere else at the end, it does turn
-            turns = own.get("directionNavEnd") or math.dist(middles[0], middles[-1]) > 0.5
-            yaws = [yaw] * (len(stops) - 1) + [math.radians(own.get("directionNavEnd") or 0.0) if turns and len(stops) > 1 else yaw]
-            self.all[eid] = Platform(eid, index, how, stops, size, middles, yaws)
-        if self.all:
-            self.timer = asyncio.get_running_loop().call_later(STEP, self.tick)
+            self.put(things, key, how, stops, index)
+
+    def put(self, things, key, how, stops, index, at=0):
+        """One more: it stands at the stop `at`."""
+        thing = things[key]
+        own, yaw, middles = thing["Property"], math.radians(missions.turn(things, thing)), missions.middles(thing, stops)
+        eid = self.session.create_in_space(thing["Type"], {
+            **missions.ids(things, key), "platformIdx": index, "state": STAND,
+            **({"Status_state": SHOW} if thing["Type"] == "DynamicPlatformEntity" else {}),
+            **{name: own[name] for name in KNOWS if own.get(name) not in (None, "", [])}}, stops[at])
+        size = [max(side, SMALLEST) for side in own.get("mapExportSize") or (0.0, 0.0, 0.0)]
+        # directionNavEnd is 0 as well when nobody has set it. If its middle is somewhere else at the end, it does turn
+        turns = own.get("directionNavEnd") or math.dist(middles[0], middles[-1]) > 0.5
+        yaws = [yaw] * (len(stops) - 1) + [math.radians(own.get("directionNavEnd") or 0.0) if turns and len(stops) > 1 else yaw]
+        platform = self.all[eid] = Platform(eid, index, how, stops, size, middles, yaws)
+        platform.key, platform.pos, platform.at, platform.middle, platform.yaw = key, stops[at], at, middles[at], yaws[at]
+        self.timer = self.timer or asyncio.get_running_loop().call_later(STEP, self.tick)
+        return platform
 
     def leave(self):
         """The player goes to another place. If the client still thought him on a platform, his positions there would be nonsense."""
         self.get_off()
         if self.timer:
             self.timer.cancel()
-        self.all, self.on, self.told, self.timer = {}, None, None, None
+        self.all, self.on, self.told, self.timer, self.blows = {}, None, None, None, []
 
     def feel(self):
         """Tells the client when the player steps on a platform, or off it."""
@@ -130,9 +140,10 @@ class Platforms:
                 moved.append(self.advance(platform))
         if moved:
             self.session.call("update_aoi_info", b"".join(gate.pb_field(1, info) for info in moved), quiet=True)
-            if self.on:
-                self.session.position = self.on.world(*self.spot)
-                self.session.gets_somewhere()
+            for one in (self.session, *self.session.crew.here()):
+                if one.platforms.on:
+                    one.position = one.platforms.on.world(*one.platforms.spot)
+                    one.gets_somewhere()
 
     def decide(self, platform, now):
         """Whether it has to go to another stop."""
@@ -141,16 +152,19 @@ class Platforms:
             return self.send(platform, 1 - at, now + PAUSE)
         if platform.how != missions.RIDE or session.combat.dead or not session.arrived or session.position is None:
             return None
-        if self.on is platform:
+        riders = [one for one in (session, *session.crew.here()) if one.platforms.on]  # everybody who is on one
+        if platform.alone or any(one.platforms.on is platform for one in riders):
             step = session.story[session.step] if 0 <= session.step < len(session.story) else {}
-            far = [math.dist(stop, step["at"]) for stop in stops] if "go" in step else []
-            to = min(range(len(stops)), key=far.__getitem__) if far else at
+            goal = step["at"] if "go" in step else session.trove.goal
+            far = [math.dist(stop, goal) for stop in stops] if goal else []
+            to = platform.goal if platform.goal is not None else min(range(len(stops)), key=far.__getitem__) if far else at
             to = at + (to > at) - (to < at)
-            if to - at == -platform.came:  # not back at once with him, he has just come from there
+            if platform.goal is None and to - at == -platform.came:  # not back at once with him, he has just come from there
                 to = at
         else:
-            near = min(range(len(stops)), key=lambda number: math.dist(stops[number], session.position))
-            to = near if math.dist(stops[near], session.position) < NEAR and self.on is None else at
+            waits = [one.position for one in (session, *session.crew.here()) if not one.platforms.on]
+            near = min(range(len(stops)), key=lambda number: min((math.dist(stops[number], spot) for spot in waits), default=math.inf))
+            to = near if any(math.dist(stops[near], spot) < NEAR for spot in waits) and not riders else at
         return self.send(platform, to, now + DELAY) if to != at else None
 
     def send(self, platform, to, when):
@@ -160,7 +174,7 @@ class Platforms:
     def advance(self, platform):
         """One step on its way: the PositionInfo."""
         goal, start = platform.stops[platform.to], platform.stops[platform.at]
-        speed = max(SPEED, math.dist(start, goal) / LONGEST)
+        speed = platform.speed or max(SPEED, math.dist(start, goal) / LONGEST)
         left, rest = speed * STEP, sum(map(math.dist, [platform.pos, *platform.way], platform.way))
         platform.turn(min(1.0, left / max(rest, 0.01)))
         while platform.way and left > 0:
@@ -171,7 +185,7 @@ class Platforms:
                 platform.pos = platform.way.pop(0)
             left -= away
         if not platform.way:
-            platform.came = platform.to - platform.at if self.on is platform else 0
+            platform.came = platform.to - platform.at if any(one.platforms.on is platform for one in (self.session, *self.session.crew.here())) else 0
             platform.at, platform.to, speed = platform.to, None, 0.0
             self.session.set_props(platform.eid, {"state": STAND})
         return enemies.position_info(self.session.guids[platform.eid], platform.pos, platform.yaw, speed)

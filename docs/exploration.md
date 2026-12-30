@@ -1,0 +1,81 @@
+# The exploration of the destinations
+
+The map shows how much of an area has been explored, with a reward at 80, 180 and 300 points. The emulator counts area quests and photographed sights. The client methods in `DestinationComponent` and `ExplorationModel` describe the display and claims.
+The counts below come from the local tables used for testing.
+
+## The points
+
+- `ExplorationEntryData`: what there is to find in an area (`bubbleID`), and how many of it (`totalNum`). `ExplorationEntryTypeData`: what each one is
+  worth (`exploreValue`). In all nine areas the sum is exactly `BubbleExplorationData.maxValue`: 300, or 380 in two areas of the Red Sea Rift.
+- `BubbleExplorationData.levelCfg`: the three rewards. All 27 are in the `RewardDetail` of season 7.
+- `explorationID` of a row says which entry it counts for:
+
+| `Ets2Data/` | What |
+|---|---|
+| `DestTreasureBoxData` | chests, also the ones that a puzzle leaves |
+| `DestViewPointData` | sights, of which one takes a photo |
+| `DestGamePlayData` | the puzzles |
+| `DestInteractExplorationData` | who gives the 46 quests of the areas (races, camps and so on), in Jiangshi and the Red Sea Rift |
+
+## What the client expects
+
+- Property `Destination_exploreRecord`: {area: {`finishedEntries`: {entry: how many}, `rewardRecord`: the rewards that he has}}. The client works out
+  the points itself. The client tests membership of the point threshold in `rewardRecord`
+  (`ExplorationModel.GetBubbleProgressRewardState`). We send a list of those thresholds and `value` for the total points. `Destination.viewPointRecord` is a bit set of the sights.
+- `Destination.ReceiveExplorationStageReward(area, points)`: he takes one of the three rewards.
+- `Destination.OnViewPointPhotoStart`, `…Success`, `…Cancel`, `…Close` (sight).
+
+## Area quests
+
+On arrival, only markers in the current space's scripts are eligible. The table key `onlyKey` joins the script name and
+the entity key with an underscore. All 46 markers matched an `InteractExplorationEntity` in the tested files.
+The generic Interact button (99) is our choice. The client calls the end of the interaction after confirmation.
+Active and completed tasks do not get a marker. Leaving a space clears its markers and pending photo immediately,
+so delayed callbacks cannot accept a task or finish a photo while the next map loads.
+
+On login and completion, `server/exploration.py` counts completed task IDs in `questsDone`, capped by each entry's
+`totalNum`. Old saves get the same credit. The six areas with tasks yield 60, 70, 80, 80, 80 and 90 points.
+A player can therefore claim the first reward in four areas from quests alone. The server looks up the reward
+in `levelCfg` and saves the claimed thresholds in `areaRewards` with the inventory change. An empty payout leaves the threshold available for retry.
+
+## Sights
+
+`DestinationViewPoint.OnEventSendServerInteractEnd` starts the camera. The client sends
+`Destination.OnViewPointPhotoStart` and reports success, cancellation or closure by viewPointID. Count only
+a success for a picture started in the current space. Persist the distinct IDs in `sights`, sync the bits of
+`viewPointRecord` on login and success, and leave the marker until the camera UI closes.
+
+The local levels supplied 24 of 38 exploration sights, four in each of the six areas above. Those four
+pictures add 40 points per area, enough to reach the first reward with the area quests in all six.
+The other 14 are in Ceres, whose corresponding scripts were missing in the test setup.
+
+Run `python -I tools/test_exploration.py` with tables and levels from `tools/gamedata.py`. The checks simulate
+interaction, picture callbacks, progress and reward claims. Marker appearance, camera controls, confirmation and reward display still need in-game checks.
+
+## What is missing
+
+Puzzles and exploration chests still need their own credit. The offline chests in `OfflineTreasureBoxData`
+do not count. The remaining thresholds need sources besides quests. Missing level scripts omit their markers.
+
+## Separating treasure boxes from puzzle rewards
+
+Of 163 boxes with an exploration entry in the tested tables, 89 have `recordType` 2 and their `onlyKey` occurs
+as a puzzle's `boxOnlyKey`. Spawning all 163 on arrival would let the player bypass those puzzles.
+The remaining 74 have `recordType` 5. The available level scripts account for 48 of those, eight per area in
+Jiangshi and the Red Sea Rift. Their `treasureKey` selects a `SceneTreasureBox` and `bindPatternKey` points to
+a `SceneModelEffect`. Each is worth ten points. With the quests and sights, this would reach 180 in all six areas.
+
+The 48 boxes have empty `rewardList` in the destination table. In the levels, 40 have a numeric `rewardID`
+that does not directly match `RewardDetail`, and eight have none. The entry itself has a reward list, but
+when it is paid still needs confirmation. Do not infer a per-box payout from the area threshold rewards.
+
+## New Region Unlocked
+
+The map shows it for a destination whose fog can go, until the client has said `Destination.DestFogUnlock(destination)` and finds the number in the list
+`Destination_destFogFlag`. The server keeps it (`exploration.lift_fog`). Without it, the message came each time that one opened the map.
+
+## The enemies of the Red Sea Rift
+
+In Jiangshi the numbers in the names of the groups are the waves of a fight, and only the first one stands there. In the Red Sea Rift they are places, up to
+110 m from each other ("钻井1-1", "钻井4-1"): a group more than 20 m (`enemies.APART`) from the others of its fight stands there, too. That makes 76 groups
+in the three maps, not 53.

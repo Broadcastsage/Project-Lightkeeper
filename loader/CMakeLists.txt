@@ -33,15 +33,21 @@ add_executable(drloader
   src/window.c
   src/text_input.c
   src/vulkan.c
+  src/driver_guard.c
+  src/driver_guard_asm.S
   src/vk_draw_size.c
   src/vk_astc.c
   src/vk_watch.c
   src/frame_dump.c
   src/vk_follow.c
+  src/own_body.c
+  src/portrait.c
   src/fsr3_game.c
   src/frame_gen.c
   src/fsr1.c
   src/astc.c
+  src/title_logo.c
+  src/title_logo.S
   src/debugger.c
   src/perf.c
   src/render_options.c
@@ -60,6 +66,8 @@ add_executable(drloader
   src/asm_sysv.S
 )
 
+set_source_files_properties(src/title_logo.S PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+  OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/title_logo.bin")
 target_compile_definitions(drloader PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
 target_compile_options(drloader PRIVATE
   $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-sign-compare -Wno-missing-field-initializers -fno-strict-aliasing -mcx16 -g -gcodeview>)
@@ -86,6 +94,13 @@ foreach(PROPERTY COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LI
   set_target_properties(libc_test PROPERTIES ${PROPERTY} "${VALUE}")
 endforeach()
 
+# The guard around AMD's driver, with a stand-in for the driver: cmake --build build/loader --target driver_guard_test. See docs/driver_guard.md.
+add_executable(driver_guard_test EXCLUDE_FROM_ALL tests/driver_guard_test.c ${TEST_SOURCES})
+foreach(PROPERTY COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LIBRARIES)
+  get_target_property(VALUE drloader ${PROPERTY})
+  set_target_properties(driver_guard_test PROPERTIES ${PROPERTY} "${VALUE}")
+endforeach()
+
 # --draw-size on the real driver, without the game: cmake --build build/loader --target draw_size_test. See docs/window.md.
 list(REMOVE_ITEM TEST_SOURCES src/window.c)
 add_executable(draw_size_test EXCLUDE_FROM_ALL tests/draw_size_test.c ${TEST_SOURCES})
@@ -94,8 +109,27 @@ foreach(PROPERTY COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LI
   set_target_properties(draw_size_test PROPERTIES ${PROPERTY} "${VALUE}")
 endforeach()
 
+# Some Windows LLVM packages ship only clang.exe. It selects C++ for .cpp files.
+# Keep explicit compiler paths and working CXX settings intact.
+if(WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "Clang" AND NOT DEFINED CMAKE_CXX_COMPILER
+   AND "$ENV{CXX}" STREQUAL "clang++")
+  find_program(CLANGXX_ON_PATH NAMES clang++ NO_CACHE)
+  if(NOT CLANGXX_ON_PATH)
+    set(CMAKE_CXX_COMPILER "${CMAKE_C_COMPILER}" CACHE FILEPATH "C++ compiler")
+  endif()
+endif()
+
 # FSR 3.1 is C++ (AMD's): without a C++ compiler the modes fsr3-* go over to FSR 1. Its tests without the game, on request:
 # cmake --build build/loader --target fsr3_test frame_dump_test. See docs/fsr3.md.
+# It has to be the C++ compiler of the C compiler: check_language() alone takes the first c++ on PATH (a MinGW g++, say),
+# whose objects do not link with ours.
+if(NOT DEFINED CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX})
+  cmake_path(GET CMAKE_C_COMPILER PARENT_PATH CC_DIR)
+  find_program(CC_DIR_CLANGXX NAMES clang++ PATHS "${CC_DIR}" NO_DEFAULT_PATH)
+  if(CC_DIR_CLANGXX)
+    set(CMAKE_CXX_COMPILER "${CC_DIR_CLANGXX}" CACHE FILEPATH "C++ compiler")
+  endif()
+endif()
 include(CheckLanguage)
 check_language(CXX)
 if(CMAKE_CXX_COMPILER)
@@ -127,7 +161,7 @@ if(CMAKE_CXX_COMPILER)
   add_executable(fsr3_test EXCLUDE_FROM_ALL tests/fsr3_test.cpp)
   target_compile_options(fsr3_test PRIVATE -O2 -Wno-missing-braces)
   target_link_libraries(fsr3_test PRIVATE fsr3 "${VK_INCLUDE}/../Lib/vulkan-1.lib" user32)
-  add_executable(frame_dump_test EXCLUDE_FROM_ALL tests/frame_dump_test.cpp src/frame_dump.c src/vk_follow.c src/fsr3_game.c)
+  add_executable(frame_dump_test EXCLUDE_FROM_ALL tests/frame_dump_test.cpp src/frame_dump.c src/vk_follow.c src/fsr3_game.c src/own_body.c)
   target_compile_features(frame_dump_test PRIVATE cxx_std_17)
   target_compile_definitions(frame_dump_test PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX DR_FSR3)
   target_include_directories(frame_dump_test PRIVATE "${VK_INCLUDE}")

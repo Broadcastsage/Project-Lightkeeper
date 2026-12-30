@@ -17,7 +17,8 @@ the first mission. Here the player has the weapons and the abilities he has in t
 ## Course
 
 1. `iec_m2_intro_new`; down to the entrance of the sewers, which is blocked; around, over the cliff and through a pipe.
-2. Three rooms. In the last one **the Servitor makes the others immune** until it is dead (`guard`).
+2. Three rooms. In the last one **the Servitor makes the others immune** until it is dead (`guard`). They have the
+   violet shimmer of buff 2763 and a pink bar meanwhile, or it looks as if they took no damage.
 3. The Sentinel's Piece: `iec_m2_mid01`.
 4. The plant: three fights in the hall, then two Captains with their men; a vent and a cave to the hammer.
 5. `cj_m2_wanjiachajian_001`; the defence of Zev; `iec_m2_mid02_new`.
@@ -30,6 +31,9 @@ This scene has the lesson of Wolf's Strike in it: the client stops at a panel, t
 all by itself. At its end it reports `Movie.PlayMontageOver` and stops the time (`State.Handle(236, {speed: 0.01})`).
 Without an answer everything stands still, actors of the scene included, while the objectives go on. After
 `Movie.FreezeTime(False)` the scene ends, and stops the time, **once more**; the second answer sets the player free.
+
+It shows six Wretches of the level script `Sword` (`MontageData`), and waits up to 10 s for each that is not there. They are the enemies of
+the fight after it, created one step earlier: see "Films" in [prologue.md](prologue.md).
 
 ## Weapons of the enemies
 

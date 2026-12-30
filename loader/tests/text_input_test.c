@@ -26,7 +26,7 @@ bool input_touch_key(unsigned vk, bool down) {
     held = down;
     return true;
 }
-volatile LONG g_vk_capture_now;
+volatile LONG g_presents, g_vk_capture_now, g_frame_generation_pause;
 void render_upscale_change(void) {}
 int input_keycode_from_vk(unsigned vk) { return vk; }
 void *elf_sym(struct elf_lib *lib, const char *name) { return NULL; }

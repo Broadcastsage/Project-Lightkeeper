@@ -27,6 +27,7 @@ PRIMARY, POWER, ABILITIES, SIGNATURE, SUPERS = 1264, 1266, 1461, 1421, 1422
 ELEMENTS = {1: 1406, 2: 1408, 3: 1407}  # Arc, Solar, Void
 HEALING, TOUGH, FAR, CLOSE = 1285, 1281, 1337, 1339
 LOCKED = 1  # ArtifactTools.ArtifactTagEnum
+WISHED = 0.5  # how often an artifact becomes the one that he has wished for its place; ours, the client does not say it
 SUIT_LEVELS = {2: 1, 4: 5}  # so many artifacts of a suit: the level of its skill (UConst.ArtifactSuitSkillLevel)
 # Refining: Glimmer for each point; and above this gear level only a part of the points comes back
 # (ARTIFACT_ENHANCE_GLIMMER_RATIO, ARTIFACT_ENHANCE_REVERT_LEVEL, ARTIFACT_ENHANCE_REVERT_BACK_RATE)
@@ -139,6 +140,27 @@ class Artifacts:
             gate.DB.save()
             self.session.set_attr(self.session.avatar_id, ["Backpack_artifactTag", uid], tag or None)
 
+    # ---- the Challenger's Wish: which artifacts he would like to find in an activity ----
+    @property
+    def wishes(self):
+        """{activity: {place: templateID}}, as the client says it (Artifact.SetArtifactWish): one artifact for each of the four places."""
+        return self.session.avatar.setdefault("artifactWishes", {})
+
+    def wish(self, gameplay, wanted):
+        self.wishes[str(gameplay)] = {str(place): thing for place, thing in wanted.items()}
+        gate.DB.save()
+        self.session.set_attr(self.session.avatar_id, ["Artifact_launchWishDict", gameplay], wanted)
+
+    def granted(self, item):
+        """An artifact that he finds: this one, or as often as WISHED says the one that he has wished for its place here, as good as this one."""
+        here = self.session.nine.tower or self.session.strikes.gameplay
+        wanted, table = {*self.wishes.get(str(here), {}).values()}, combat.table("ArtifactModuleLaunchData")
+        found = next((data for data in table.values() if data["itemID"] == item), None) if wanted else None
+        if not found or random.random() >= WISHED:
+            return item
+        return next((data["itemID"] for data in table.values() if data["slotID"] == found["slotID"] and data["quality"] == found["quality"] and
+                     wanted & {data["templateID"], data["id"], data["itemID"]}), item)
+
     # ---- what the client knows ----
     def props(self, role=None):
         """At the login, and when something about the character that the player is has changed."""
@@ -147,7 +169,8 @@ class Artifacts:
 
     def login(self):
         """What the client needs to know besides."""
-        return {**self.props(), "Backpack_artifactTag": dict(self.tags), "Artifact_attrRandResult": dict(self.offers)}
+        wishes = {int(gameplay): {int(place): thing for place, thing in wanted.items()} for gameplay, wanted in self.wishes.items()}
+        return {**self.props(), "Artifact_launchWishDict": wishes, "Backpack_artifactTag": dict(self.tags), "Artifact_attrRandResult": dict(self.offers)}
 
     def become(self):
         """The player is another character now, or this one wears something else."""
@@ -327,6 +350,9 @@ class Artifacts:
 
 class Handlers:
     """The client's calls on the Artifacts page, for GateSession."""
+    def cs_Artifact__SetArtifactWish(self, eid, gameplay, wanted, *rest):
+        self.artifacts.wish(gameplay, wanted if isinstance(wanted, dict) else dict(enumerate(wanted or (), 1)))
+
     def cs_Artifact__PutOnArtifactFragment(self, eid, role, place, uid, *rest):
         if before := self.artifacts.put_on(role, {place: uid}):
             self.artifacts.answer(role, "PutOnRefresh", place, uid, before[place])

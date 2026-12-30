@@ -4,8 +4,8 @@
 the player gets one of two mutators; they all stay until the end, make the enemies harder, and their kills worth more. In the client it is `Mutator`
 (`Addons/Mutator`), its type (`ActivityRuleData.gameplayType`) is 7.
 
-The common form is there (dungeons 310101 to 310103, activities 3000101 to 3000402). The hardest one (310105, 310106) has another data entity,
-`MutatorHighDifficultyDataEntity`, and other rules: it is not there yet.
+The common form is there (dungeons 310101 to 310103, activities 3000101 to 3000402). The hardest one (310105) has another data entity,
+`MutatorHighDifficultyDataEntity`, and other rules: see "The hardest form" below.
 
 ## Where what comes from
 
@@ -52,20 +52,24 @@ A kill brings `(rankScores[rank] + playKillScore * scoreRatios[level of the stre
 
 The player says before what he wants (`Gameplay.SetMutatorWish(playlist, "choose1")`, property `Gameplay_mutatorWish` `{playlist: wish}`): without a
 wish the client does not let him in. `GameplayRewardData` has a reward for each wish, and in the Heroic form a better one for one time a week
-(`week_choose1`).
+(`week_choose1`). On top come 30 Lumia Leaves for each run, which is ours ([strikes.md](strikes.md)).
 
 ## The mutators
 
-These do something here. "Powerful" are all but the common enemies.
+These do something here. "Powerful" are all but the common enemies. Some of their numbers are in the tables: `MutatorsData.perk` names a row of
+`GameplayModifierData`, and that has `params`. Where such a number is used here, the list says "table".
 
 | | |
 |---|---|
-| 1001 Rampage | common enemies hurt 30 % more at half of their health (that they run faster is not there yet) |
+| 1001 Rampage | common enemies at half health or below deal 30 % more damage and move faster. We estimate the speed increase at 30 %. Each movement step checks health again so healing can end the boost mid-route. |
 | 1002 Deadly Blast, 1007 Self-Detonation Mania | common enemies explode when they die, at once or 1.5 seconds later |
 | 1006 Reflective Pulse | common enemies that are hit hurt all within 8 metres |
 | 1014 Vertigo Susceptibility | powerful enemies take 75 % less damage until a melee hit |
+| 1010 Buddy System | powerful enemies are linked in pairs. If the second one still lives 8 seconds after the first one fell, the first one comes back with half its health (table). It brings no points a second time, which is ours |
+| 1011 Reconstruction | the first hit that would kill a powerful enemy leaves it with 1 health. For 7 seconds nothing hurts it, and it gets half its health back (table). That it does so only once is ours |
 | 1021 Glass Cannon | all take twice the damage and deal 80 % more |
-| 1024 Hardened Helmet, 1122 Sweet Crit | weak spots take less damage and the rest more, or the other way round |
+| 1023 Safeguard | common enemies within 5 metres of a powerful one cannot be hurt |
+| 1024 Hardened Helmet, 1122 Sweet Crit | weak spots take 53 % less damage and the rest 30 % more; or, with a weapon, 50 % more and 50 % less (table) |
 | 1101 Mega Impact | powerful enemies deal less damage (that they push him farther is not there yet) |
 | 1105 Detonating Nuke | powerful enemies leave a great explosion |
 | 1106 Resistance Injection | powerful enemies take less damage near others |
@@ -75,15 +79,64 @@ These do something here. "Powerful" are all but the common enemies.
 | 1117 Quantum Entanglement | all take 2.5 times less damage, but the others within 8 metres take it, too |
 | 1118 Sound the Alarm | dying enemies heal the others within 10 metres a second later (in the live game that is a shield on top) |
 | 1119 Chameleon | a hit makes powerful enemies immune to its element, until 5 seconds later another element hits them |
-| 1120 Lysis | powerful enemies split into common ones |
-| 1121 Broken Armor | all take more damage, but a single hit has a limit |
+| 1120 Lysis | powerful enemies split into three common ones: a Legionary, Dreg or Thrall (table) |
+| 1121 Broken Armor | all take 40 % more damage (table), but a single hit takes at most a quarter of the health, which is ours: the table has 18,000 for weapons and 50,000 for skills |
+
+## The hardest form
+
+`server/hardprey.py`. In the live game it was an event for fireteams from team level 71 on, nine times from September 2025 to June 2026 (activities
+3001101 to 3001901, dungeon 310105; `ActivityRuleData.schIDList`). Its rules are in `MutatorHardcoreConfData`, six sets of them:
+
+- **Up to 12 rounds** (`highDifficultyMaxScore`). The points of all rounds are added up, and at the end of a round they must have reached its number.
+  A round takes 60 or 120 seconds (`roundDurationSet`). A kill brings more than in the normal form (`MutatorMonsterScoreData` 2), but special kills and
+  mutators bring nothing on top (`banPlaySkill`).
+- **Two mutators** to choose from before the rounds 2 to 6 (`roundMutatorsSet`). They are always the same two.
+- **An extra task** (`highDifficultyChallenges`, `MutatorChallengeConfData`) for 3000 points: 6 precise kills, for example, in 40 seconds.
+- **Chests** after the rounds 2, 3, 5, 6 and 8 (`rewardRound`). The client shows how many rounds are missing until the next one.
+
+| Property | |
+|---|---|
+| `roundChallenge`, `challengeStartTime` | the number of the task, and since when: the client shows its text and its clock |
+| `challengeCurValue`, `challengeTargetValue` | how far he is |
+| `challengeState`, `challengeEndTime` | 1 running, 2 failed, 3 done; five seconds after the end the client takes it away |
+| `lastRoundMaxScore` | his best run so far |
+
+**Team level 71**, as in the live game (`ActivityRuleData.minRoleLevel`, and its condition 43006; `minLevel` is the level that the client shows, and no limit). Below that the server refuses to look for others:
+`Gameplay.ServerStartGameplayFail(activity, GAMEPLAY_MEMBER_LOCK, {"avatarData": {player: LOW_LEVEL}, "avatarName": {player: name}, "gameplayID": activity})`,
+and the client says whose level is too low. (`GameplayComponent.ServerStartGameplayFail` reads it, `UValidSetGameplay` makes the same dict.)
+
+**Ours:**
+- One of the nine is open each week, all year. The client only shows it without its dates, so the server corrects its row in `ActivityRuleData`
+  (`hotfix.rows`), with those things of the Heroic form that let a single player in.
+- One player needs a third of the points, as in the normal form, and a full fireteam all of them (`server/solo.py`, [live.md](live.md)). A task
+  counts in full.
+- The run ends with the first round that is lost. From two rounds on there is the chest, one and not one for each step, with the
+  reward of the Heroic form and the player's wish: what was in the real ones is not in our files.
+- The task is there in every round. Task 24 has no text in our files; it counts kills with signature abilities, the kind that goes with it in the table.
+- For a mutator without a number of its own, that of the normal form counts.
+
+These of its mutators do something, with the numbers of the table: 3007, 3106, 3206, 3210, 3211, 3213, 3215, 3217, 3219, 3220, 3223, 3224, 3225, 3226,
+3239, 3247, 3249, 3259, 3272, 3274, 3276 (more enemies, but not smaller), 3278, 3280, 3283, 3285, 3287, 3291, 3297 (only that they take less damage),
+3299 (weakened is who burns, is weak or slow because of him) and 3305. The others can be chosen, and do nothing yet: mines (3103, 3212), missiles
+(3202, 3301), two that become one (3203), medics (3208), less health after a hit (3214), barriers (3218, 3289, 3251), fields that slow or pull (3221,
+3222), 3245, 3264, crystals (3266), thieves (3268), the fruit (3270), the duel that charges abilities (3293), and the quake (3295).
+
+**Not there yet:** the great tasks of the rounds 3, 5, 7 and 9 (`challengesSet`): nine bombs to defuse, a storm to survive, a prison to escape from, a
+barrier to guard, fleeing enemies, and others. The level script `Mutator_HardCore_Total` has their places, but not their rules; those rounds are played
+like the others. `challengeMutatorsSet`, and what "significantly higher Power" is. Dungeon 310106 (activity 3002101) is not offered.
 
 ## Not there yet
 
 - The window looks for a film for each mutator. That of 1014 (`311`) is not in our files: the client reports an error, and goes on without it.
+- What the shield of 1011, the link of 1010 and the protection of 1023 look like.
+- 1110 Medic heals 25 % each second (15 % an elite, 10 % a greater one; table), but who the medics are is only a label, `sp3`, that nothing
+  explains. The same goes for 1111 (`sp4`), 1125 (`sp5`) and 1026 (`sp1`).
+- 1003, 1008 and 1013 bring no points, and have no picture and no film: so they were most likely not offered.
+- Other numbers of the table that are not used, because it is not clear what they are a share of, or how they go with the text: 1006 (damage 50,
+  range 4, but the text says 8 metres), 1105 (0.1, 0.13 and 0.2 by rank), 1107 (three steps, 10 seconds apart), 1108 (0.2 for 3 seconds, again after 20).
 - The other mutators, among them all that need shields, things on the ground or special enemies, and what the mutators above look like on an enemy
   (the client has buffs for them).
 - Walls: the enemies walk from place to place as the level script has them (`lanes`), and the client lets them through what is in between.
 - Flying from one area to the next (`ParabolaLauncherPad` "喷气机 1-2"): the player is brought there.
-- The boxes with ammunition.
+- The exact ammunition box locations and interaction are unknown. For now each attempt, including retries, gets one heavy ammo pickup at the arrival point before the countdown. It uses the usual reserve cap and drop lifetime. Round cleanup removes any leftover pickup.
 - The hardest form.

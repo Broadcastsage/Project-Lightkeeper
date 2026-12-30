@@ -23,8 +23,8 @@ static void usage(void) {
     fprintf(stderr,
             "drloader --lib-dir <dir> --data-root <dir> [--dump-root <dir>] [--apk base.apk] [--strict] [--trace-fs]\n"
             "         [--log-level 0-4] [--no-init] [--no-run] [--run-seconds N (0 = until closed)]\n"
-            "         [--width W] [--height H] [--draw-size WxH] [--fullscreen] [--touch-keys | --mouse] [--perf] [--walk FROM,TO] [--no-prefetch]\n"
-            "         [--upscale MODE] [--upscale-next MODE (repeatable)] [--sharpen] [--render-option NAME=VALUE (repeatable)] [--frame-generation] [--dump-frame SEC] [lib.so ...]\n"
+            "         [--width W] [--height H] [--draw-size WxH] [--fullscreen | --hidden] [--touch-keys | --mouse] [--perf] [--walk FROM,TO] [--no-prefetch]\n"
+            "         [--upscale MODE] [--upscale-next MODE (repeatable)] [--sharpen] [--render-option NAME=VALUE (repeatable)] [--frame-generation] [--no-vsync] [--dump-frame SEC] [lib.so ...]\n"
             "  default libraries: libNgSocialNet.so libGame.so (dependencies first)\n");
 }
 
@@ -87,6 +87,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--crash-dump-alloc")) { extern int g_crash_dump_alloc; g_crash_dump_alloc = 1; }
         else if (!strcmp(argv[i], "--capture-frame") && i + 1 < argc) { extern int g_vk_capture_frame; g_vk_capture_frame = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--vk-layers")) { extern bool g_vk_keep_layers; g_vk_keep_layers = true; }
+        else if (!strcmp(argv[i], "--no-driver-guard")) { extern bool g_guard_off; g_guard_off = true; }  // driver_guard.c
+        else if (!strcmp(argv[i], "--driver-guard")) { extern bool g_guard_any; g_guard_any = true; }
+        else if (!strcmp(argv[i], "--amd-llpc")) { extern bool g_guard_llpc; g_guard_llpc = true; }
         else if (!strcmp(argv[i], "--trace-vk")) { extern unsigned char g_vk_trace; g_vk_trace = 1; }
         else if (!strcmp(argv[i], "--server") && i + 1 < argc) { extern int g_net_server_port; g_net_server_port = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--test-audio")) { int audio_selftest(void); return audio_selftest(); }
@@ -120,7 +123,12 @@ int main(int argc, char **argv) {
             g_frame_generation = true;
             if (argv[i][18]) g_frame_generation_always = true;
         }
+        else if (!strcmp(argv[i], "--no-vsync")) { extern bool g_no_vsync; g_no_vsync = true; }
         else if (!strcmp(argv[i], "--fullscreen")) fullscreen = true;
+        else if (!strcmp(argv[i], "--hidden")) {  // neither seen nor heard, for tools/prepare.py
+            extern bool g_window_hidden, g_silent;
+            g_window_hidden = g_silent = true;
+        }
         else if (!strcmp(argv[i], "--touch-keys")) {
             extern bool g_touch_keys;
             g_touch_keys = true;
