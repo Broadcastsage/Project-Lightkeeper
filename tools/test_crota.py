@@ -64,8 +64,19 @@ for dungeon in crota.CROTA:
 # The duel: his shield, the sword, and his shield again
 session = simfight.session()
 session.dungeon, calls, waits = 200604, [], []
-session.create_in_space = lambda kind, props, place: calls.append((props, tuple(place))) or session.guids.update({f"sword{len(calls)}".encode(): 0}) \
-    or f"sword{len(calls)}".encode()
+cups, props_of = [], []
+session.set_props = lambda eid, props: props_of.append((eid, props))
+
+
+def create(kind, props, place):
+    made = cups if kind == crota.CUP else calls
+    made.append((props, tuple(place)))
+    eid = f"{'cup' if made is cups else 'sword'}{len(made)}".encode()
+    session.guids[eid] = 0
+    return eid
+
+
+session.create_in_space = create
 session.remove_entity = lambda eid: session.guids.pop(eid, None)
 session.later = lambda seconds, step, what: waits.append((seconds, what))
 arms = []
@@ -90,7 +101,21 @@ acts.duel = duel = crota.Duel(session, keys[0])
 duel.face(boss)
 hit = {"hit": True}
 check("one sword lies at the first place", len(calls) == 1 and calls[0][1] == tuple(missions.place(missions.script(200604)[keys[0][0]])), True)
-check("he has the light, or there would be no button", lit == [(session.avatar_id, crota.LIGHT, 1)], True)
+check("and the chalice, but no light yet", len(cups) == 1 and lit == [], True)
+me, cup = session.avatar_id, duel.cup
+duel.use(cup.eid)
+duel.use(cup.eid)
+check("he carries it, and it begins to glow", props_of[-1] == (cup.eid, {"carryOwnerID": me.decode()}) and lit == [(me, crota.GROWS, 1)], True)
+old = waits[-1][1]
+duel.dead()
+old()
+check("he dies: it is back, and the light is gone", cup.light == 0 and props_of[-1] == (cup.eid, {"carryOwnerID": ""}) and lit[-1] == (me, crota.LIGHT, 0), True)
+duel.use(cup.eid)
+for _ in range(crota.FULL):
+    waits[-1][1]()
+check("full: he is Enlightened, and it is back", lit[-1] == (me, crota.LIGHT, 1) and cup.light == 0 and (me, crota.ENGULFED, 1) in lit, True)
+check("that takes a while", crota.FULL * crota.BEAT, 15.0)
+check("the chalice does not count as a sword", len(calls), 1)
 check("a shot does nothing", acts.struck(boss, foes[boss], hit, 100.0), 0.0)
 check("others can be shot", acts.struck(soldier, foes[soldier], hit, 100.0), 100.0)
 check("what kills him in any case still does", acts.struck(boss, foes[boss], {}, 100.0), 100.0)
@@ -144,6 +169,7 @@ duel.gone(foes[soldier])
 check("a soldier leaves no sword", duel.sword is None, True)
 duel.gone(foes[bearer])
 check("the bearer does, where he dies", calls[-1][1] == foes[bearer].pos, True)
+check("no chalice inside: the light comes with the sword", duel.cup is None and lit[-1] == (me, crota.LIGHT, 1), True)
 session.monsters[boss], before = 1e6, len(calls)
 duel.face(boss)
 check("that one is for Crota", len(calls), before)

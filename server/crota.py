@@ -29,7 +29,11 @@ CLASH = 20.0  # seconds after which a clash that nobody has ended is over: the c
 OPEN = 30.0  # seconds until it is back
 CUTS = 1.0  # of the health of a common soldier: what a blow costs everybody else, and him without his shield
 FORM, TAKE, RELIC = "10040", 204, "CrotaSwordRelic"  # TAKE: InteractData, Interact_Get_Sword of HiveCrotaMiscEnum (UConst.py), held for a second
-LIGHT = 2790  # Enlightened (CrotasEndBuff, UConst.py): without it the client shows no button at a sword. The chalice should give it
+LIGHT = 2790  # Enlightened (CrotasEndBuff, UConst.py): without it the client shows no button at a sword
+# The Chalice of Light. Its buffs and its button are from the client. Ours: how fast its light grows, and that one player alone needs nobody to
+# take it from him: when it is full he is Enlightened, and it is back at its place
+CUP, GROWS, ENGULFED = "HiveChaliceOfLight", 2772, 2795  # its Type; the light in his hands, by stacks; "Engulfed in Light", for a full one
+FULL, BEAT, LIFT = 10, 1.5, 200  # stacks (leviathan.buff tells the client that there are 10); seconds for each; InteractData, Interact_Get_Chalice
 SWORD, INSIDE, BEARER = re.compile(r"克洛塔邪魔族刀剑(\d)$"), "克洛塔邪魔族刀剑测试内场", "CE_Hive_Knight_Cleaver_Head"
 BRIDGE = {"Status_state": 2, "enterActiveTime": 1.0, "leaveActiveTime": 0.0, "beginChangeProgress": 0.0, "maxChangeTime": 3.0}  # it has long been there
 
@@ -132,11 +136,68 @@ def abyss(plan, things, dungeon):
     return [*steps, {**steps[-2], "at": (door[1][0] - NEAR, *door[1][1:]), "back": (points[20], math.pi / 2), "sets": [(bridge[0], BRIDGE)]}]
 
 
+class Chalice:
+    """The Chalice of Light of a level script, for a session's player."""
+    def __init__(self, session, key):
+        self.session, self.key, self.eid = session, key, None
+        self.light = 0  # how many stacks he has while he carries it
+        self.turn = 0  # how often it was taken or put back: an old timer does nothing
+
+    def lay(self):
+        """It is at its place."""
+        script = missions.script(self.session.dungeon)
+        self.eid = self.session.create_in_space(CUP, {
+            **missions.ids(script, self.key), "carryOwnerID": "", "chaliceBuffID": GROWS, "engulfedInLightBuffID": ENGULFED, "enlightenedBuffID": LIGHT,
+            "exhaustedLightBuffID": 2901, "mustLightArea": False, **strikes.usable(LIFT, 0, None)}, missions.place(script[self.key]))
+
+    def use(self, eid):
+        """He takes it, and its light begins to grow."""
+        if eid != self.eid or self.light:
+            return
+        self.session.set_props(eid, {"carryOwnerID": self.session.avatar_id.decode()})
+        self.turn += 1
+        self.grow(self.turn)
+
+    def grow(self, turn):
+        session = self.session
+        if turn != self.turn:
+            return
+        self.light += 1
+        session.leviathan.buff(session.avatar_id, GROWS, self.light)
+        if self.light < FULL:
+            session.later(BEAT, session.step, functools.partial(self.grow, turn))
+            return
+        session.leviathan.buff(session.avatar_id, ENGULFED)  # the client says that it is full
+        session.later(BEAT, session.step, functools.partial(self.bless, turn))
+
+    def bless(self, turn):
+        """He is Enlightened."""
+        if turn == self.turn:
+            self.back()
+            self.session.leviathan.buff(self.session.avatar_id, LIGHT)
+
+    def back(self):
+        """It is out of his hands, and at its place again."""
+        if self.light:
+            for buff in (GROWS, ENGULFED):
+                self.session.leviathan.buff(self.session.avatar_id, buff, 0)
+            self.session.set_props(self.eid, {"carryOwnerID": ""})
+        self.light, self.turn = 0, self.turn + 1
+
+    def leave(self):
+        self.back()
+        if self.eid in self.session.guids:
+            self.session.remove_entity(self.eid)
+        self.eid = None
+
+
 class Duel:
     """Crota's shield, which only a sword breaks, for a session's player. keys: the swords of the level script. Outside one lies there from the
     start; inside it is that of the bearer, where he dies."""
     def __init__(self, session, keys):
         self.session, self.keys, self.next = session, list(keys), 0
+        cup = next((key for key, thing in missions.script(session.dungeon).items() if thing["Type"] == CUP), None)
+        self.cup = Chalice(session, cup) if cup and len(self.keys) > 1 else None  # outside. Inside there is none: the light comes with the sword
         self.boss, self.left = None, 0.0  # Crota; how many clashes his shield still holds
         self.clash = 0  # the number of the clash that is on, else 0
         self.clashes = 0
@@ -162,6 +223,8 @@ class Duel:
         self.ward(True)
         if not self.sword:
             self.lay()
+        if self.cup and not self.cup.eid:
+            self.cup.lay()
 
     def ward(self, on):
         """The client shows that nothing else hurts him. He goes on fighting, so he is not `immune` (strikes.protect)."""
@@ -175,7 +238,8 @@ class Duel:
         self.sword = session.create_in_space("InteractWeaponEntity", {
             **missions.ids(script, self.key), "sunshinePrefabID": RELIC, "GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 2.0, 0],
             **strikes.usable(TAKE, 0, None, pickUpLiteTransformID=int(FORM))}, spot or missions.place(script[self.key]))
-        session.leviathan.buff(session.avatar_id, LIGHT)
+        if not self.cup:
+            session.leviathan.buff(session.avatar_id, LIGHT)
 
     def gone(self, enemy):
         """An enemy is dead."""
@@ -183,7 +247,9 @@ class Duel:
             self.lay(tuple(enemy.pos))
 
     def use(self, eid):
-        """He takes the sword."""
+        """He takes the chalice or the sword."""
+        if self.cup and not self.own:
+            self.cup.use(eid)
         if eid != self.sword or self.own:
             return
         self.own = strikes.arm(self.session, FORM, eid, {"belongEtsName": missions.script(self.session.dungeon)[self.key]["script"],
@@ -202,10 +268,18 @@ class Duel:
             self.session.leviathan.buff(self.session.avatar_id, LIGHT, 0)
 
     def dead(self):
-        """He has died with it: another one lies there."""
+        """He has died with it: another one lies there. The chalice is back, and the light is gone."""
+        if self.cup:
+            self.cup.back()
+            self.session.leviathan.buff(self.session.avatar_id, LIGHT, 0)
         if self.own:
             self.drop()
             self.lay()
+
+    def leave(self):
+        self.drop()
+        if self.cup:
+            self.cup.leave()
 
     def holds(self, monster):
         return monster == self.boss and self.left > 0

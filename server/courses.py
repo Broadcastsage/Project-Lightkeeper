@@ -301,7 +301,7 @@ class Acts:
             self.guard()
         self.arena = coliseum.Arena(session, self) if "arena" in step and session.fight else None
         if self.duel and "swords" not in step:
-            self.duel.drop()
+            self.duel.leave()
             self.duel = None
         if "swords" in step:
             self.duel = self.duel or crota.Duel(session, step["swords"])
@@ -599,7 +599,7 @@ class Acts:
         if self.cell:
             self.put_down()
         if self.duel:
-            self.duel.drop()
+            self.duel.leave()
             self.duel = None
         self.lose()
 
