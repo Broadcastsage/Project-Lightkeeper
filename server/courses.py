@@ -680,7 +680,7 @@ class Acts:
 
     def hit(self, thing, damage, who=None):
         """Whether the player has hit such a thing. damage: a function, or None for an ability: that is enough."""
-        if self.mines and self.mines.explode(thing) or self.duel and self.duel.shot(thing):
+        if self.mines and self.mines.explode(thing) or isinstance(self.duel, deathsingers.Song) and self.duel.shot(thing):
             return True
         if thing not in self.things:
             return False
