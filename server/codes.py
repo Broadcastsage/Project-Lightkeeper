@@ -22,7 +22,8 @@ AGAIN = 3.0  # seconds until a terminal that was wrong can be used again; ours
 class Code:
     """One that is still to be entered. screens: the names of the big one and of the sign on it, terminals: (its name, that of its own
     screen) of each. halves: every terminal shows only a part, and two of them make the sign."""
-    def __init__(self, session, screens, terminals, halves=False):
+    def __init__(self, session, screens, terminals, halves=False, *, lethal=False):
+        self.lethal = lethal  # the two control rooms of The Menace Above
         self.session, self.halves, self.things = session, halves, missions.script(session.dungeon)
         self.by = {thing["Edit"].get("editName"): key for key, thing in self.things.items()}
         if halves:
@@ -82,6 +83,9 @@ class Code:
             if self.halves:
                 session.entity_call("ShowTipsByMessageID", MISMATCH, eid=session.avatar_id)
             session.later(AGAIN, session.step, lambda: self.clear(eid, screen))
+            if self.lethal and session.back:
+                for player in session.crew.standing():
+                    player.combat.fall(*session.back)
         return self.done
 
     def clear(self, eid, screen):

@@ -231,6 +231,7 @@ class Crew:
                 guest.crew.later(functools.partial(guest.entity_call, name, *args, eid=guest.avatar_id))
 
     def set(self, path, value, oper):
+        self.session.strikes.fireteam.changed(path, value, oper)
         if self.guests and path[0] in PROPS:
             for guest in self.guests:
                 if path == ["Movie_curMovie", "movieID"] and value:
