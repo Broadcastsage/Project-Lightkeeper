@@ -159,8 +159,19 @@ def crossing(plan, things):
     other = list(fights(far))
     if other:
         other[0]["back"] = (far, yaw)
-    return [start, *fights(home), dict(start),
-            {"hold": 10 * STAND, "text": missions.GO, "at": home, "waves": [], "lines": (), "unmarked": True, "zone": (plate, STAND)},
+    cup = next(key for key, thing in things.items() if thing["Type"] == CUP and name(thing) == "圣杯")
+    relic = next(key for key, thing in things.items() if thing.get("PrefabID") == RELIC and name(thing) == "邪魔族刀剑1")
+    fetch = {"hold": 240, "text": "Charge the Chalice of Light, then pick up the sword.", "at": tuple(missions.place(things[cup])),
+             "waves": [], "crossing": (cup, relic, far), "floor": start["floor"], "back": start["back"]}
+    across.update(go="Cross the bridge with the sword.")
+    return_to_plate = dict(start)
+    for step in [return_to_plate, across, *other]:
+        step["blade"] = True
+        if any(kind == BEARER + "_WithShield" for kind, *_ in step.get("enemies", ())):
+            step["fight"] = "Defeat the shielded Knight with the sword."
+            break
+    return [start, *fights(home), fetch, return_to_plate,
+            {"hold": 10 * STAND, "text": missions.GO, "at": home, "waves": [], "lines": (), "unmarked": True, "zone": (plate, STAND), "blade": True},
             across, *other]
 
 
