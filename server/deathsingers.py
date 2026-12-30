@@ -1,4 +1,6 @@
-"""The Deathsingers in the harder form of Crota's End (200607), for a team or one player: the runes, the locks, the Chalice, the choir. docs/crota.md
+"""The sword of the Bridge and the Deathsingers in Crota's End. docs/crota.md
+
+The Deathsingers in the harder form (200607), for a team or one player: the runes, the locks, the Chalice, the choir.
 
 A Knight with a rune over his head leaves it when he dies. Who carries it sees the same rune at a lock, among others, and shoots it: the lock opens.
 The first lock is that of the Chalice. Behind three others, in rooms, there are Wizards of the choir, whom only a sword hurts. After them Ir Yut can be hurt.
@@ -24,7 +26,7 @@ ROOMS = 3  # how many of the seven rooms he has to open
 AT, WIDE = 5.0, 16.0  # metres from a chain to its runes, and to its doors
 EMPTY = "s3127"  # BaseModel: a model that one does not see. The level script names none, but without one the client does not show the rune
 PICK = 84  # InteractData: the button of things that one picks up. The client has no number for the runes
-CUT = 0.25  # of a Wizard's health: what a light blow of the sword costs it
+CUT = 0.25  # of a Wizard's or shielded Knight's health: what a light blow of the sword costs it
 LONGEST = 1800.0  # seconds, then it goes on without the choir: nobody is stuck
 MARK = {"GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 2.0, 0]}
 
@@ -69,7 +71,107 @@ def story(plan, things):
     return [*steps, way, *plan[boss:]]
 
 
-class Song:
+class Sword:
+    """The Bridge and the Deathsingers. One Enlightened player at a time carries the relic."""
+
+    def lay(self, spot):
+        self.sword = self.session.create_in_space("InteractWeaponEntity", {
+            **missions.ids(self.script, self.relic), "sunshinePrefabID": crota.RELIC, **MARK,
+            **strikes.usable(crota.TAKE, 0, None, pickUpLiteTransformID=int(crota.FORM))}, spot)
+
+    def take(self, who):
+        if self.own or who not in self.cup.lit or self.cup.light and self.cup.who is who:
+            return False
+        self.holder = who
+        self.own = strikes.arm(who, crota.FORM, self.sword, {"belongEtsName": self.script[self.relic]["script"],
+                                                            "entityType": "InteractWeaponEntity", "entityKey": self.relic}, loaded=True)
+        if self.own:
+            self.session.set_props(self.sword, {"visible": False, "GuideUI_visible": 0})
+        return bool(self.own)
+
+    def strike(self, monster, hit, skill, who):
+        """A blow with the sword."""
+        if not self.own or self.holder is not who:
+            return
+        if self.holds(monster):  # without a hit: `struck` lets it through
+            who.damage(monster, {}, CUT * crota.BLOWS[skill] * self.session.full[monster], how=skill)
+        else:
+            who.damage(monster, hit, crota.CUTS * crota.BLOWS[skill] * combat.growth(who.combat.level).get("baseHp", [100.0])[0], how=skill)
+
+    def drop(self):
+        """The sword and the light are gone."""
+        eid, own, self.sword, self.own = self.sword, self.own, None, None
+        if own:
+            strikes.disarm(self.holder, crota.FORM, own)
+        if eid in self.session.guids:
+            self.session.remove_entity(eid)
+        if own:
+            self.cup.dim(self.holder)
+
+    def win(self, who):
+        """There is no clash here."""
+
+    lose = win
+
+
+class Crossing(Sword):
+    """The Bridge. Bring the sword from the near bank to the Knight on the other side."""
+    def __init__(self, session, cup, relic, far):
+        self.session, self.script, self.relic, self.far = session, missions.script(session.dungeon), relic, far
+        self.cup = crota.Chalice(session, cup)
+        self.sword = self.own = None
+        self.holder = session
+        self.place(tuple(missions.place(self.script[cup])))
+
+    def place(self, spot):
+        self.spot = spot
+        self.cup.lay(spot)
+        x, y, z = spot
+        self.lay((x - 1, y, z))
+
+    def use(self, eid, who):
+        if self.own:
+            return
+        if eid == self.sword:
+            if self.take(who) and "crossing" in self.session.acts.step:
+                self.session.held()
+        else:
+            self.cup.use(eid, who)
+
+    def holds(self, monster):
+        enemy = self.session.enemies.find(monster)
+        return enemy and enemy.prefab_id == crota.BEARER + "_WithShield"
+
+    def gone(self, enemy):
+        if enemy.prefab_id == crota.BEARER + "_WithShield":
+            self.leave()
+
+    def dead(self, who):
+        if self.cup.who is who:
+            self.cup.back()
+        if self.own and self.holder is who:
+            self.drop()
+            self.lay(self.spot)
+        elif who in self.cup.lit:
+            self.cup.dim(who)
+
+    def across(self):
+        """An attempt after a death starts beside the new checkpoint."""
+        if self.spot != self.far:
+            self.cup.leave()
+            self.spot = self.far
+            if not self.own:
+                self.drop()
+                self.place(self.far)
+            else:
+                self.cup.lay(self.far)
+
+    def leave(self):
+        self.drop()
+        self.cup.leave()
+
+
+class Song(Sword):
     """For the team of a session. It is in the place of crota.Duel (courses.Acts.duel), and answers the same questions."""
     def __init__(self, session, crew):
         self.session, self.script = session, missions.script(session.dungeon)
@@ -164,9 +266,7 @@ class Song:
         if enemy.prefab_id == KNIGHT and not self.rune and not self.singer and self.rooms:
             self.lay_rune(tuple(enemy.pos))
         elif enemy.prefab_id == crota.BEARER and self.singer and not self.sword:
-            self.sword = self.session.create_in_space("InteractWeaponEntity", {
-                **missions.ids(self.script, self.relic), "sunshinePrefabID": crota.RELIC, **MARK,
-                **strikes.usable(crota.TAKE, 0, None, pickUpLiteTransformID=int(crota.FORM))}, tuple(enemy.pos))
+            self.lay(tuple(enemy.pos))
         elif enemy.eid == self.singer:
             self.singer = None
             self.drop()
@@ -185,40 +285,14 @@ class Song:
             session.set_props(eid, {"carryOwnerID": who.avatar_id.decode(), "GuideUI_visible": 0})
             self.reveal()
         elif eid == self.sword:
-            if self.own or who not in self.cup.lit or self.cup.light and self.cup.who is who:
-                return
-            self.holder = who
-            self.own = strikes.arm(who, crota.FORM, eid, {"belongEtsName": self.script[self.relic]["script"], "entityType": "InteractWeaponEntity",
-                                                              "entityKey": self.relic}, loaded=True)
-            if self.own:
-                session.set_props(eid, {"visible": False, "GuideUI_visible": 0})
-                if self.singer:
-                    session.set_props(self.singer, {"GuideUI_visible": 1})
+            if self.take(who) and self.singer:
+                session.set_props(self.singer, {"GuideUI_visible": 1})
         else:
             self.cup.use(eid, who)
 
     def holds(self, monster):
         """Whether only a sword hurts it."""
         return monster == self.singer
-
-    def strike(self, monster, hit, skill, who):
-        """A blow with the sword."""
-        if not self.own or self.holder is not who:
-            return
-        if self.holds(monster):  # without a hit: `struck` lets it through
-            who.damage(monster, {}, CUT * crota.BLOWS[skill] * self.session.full[monster], how=skill)
-        else:
-            who.damage(monster, hit, crota.CUTS * crota.BLOWS[skill] * combat.growth(who.combat.level).get("baseHp", [100.0])[0], how=skill)
-
-    def drop(self):
-        """The sword and the light are gone."""
-        eid, own, self.sword, self.own = self.sword, self.own, None, None
-        if own:
-            strikes.disarm(self.holder, crota.FORM, own)
-        if eid in self.session.guids:
-            self.session.remove_entity(eid)
-        if own:
-            self.cup.dim(self.holder)
 
     def dead(self, who):
         """One of them has died, or has left. What he had in his hands they have to get once more; what is open stays open."""
@@ -238,8 +312,3 @@ class Song:
         self.drop()
         self.spend()
         self.cup.leave()
-
-    def win(self, who):
-        """There is no clash here."""
-
-    lose = win

@@ -1569,7 +1569,7 @@ class Prologue:
             amount = self.bulwark.taken(enemy, amount) * self.research.stronger(enemy) * self.perks.exposed(monster)
             if enemy.walker:
                 amount = enemy.walker.hit(combat.spot(enemy.prefab_id, hit[combat.KEY_HIT_PART]) or "" if combat.KEY_HIT_PART in hit else None, amount)
-            amount = lead.acts.struck(monster, enemy, hit, amount)
+            amount = lead.acts.struck(monster, enemy, hit, amount, self)
             if tower_element is not None:
                 amount, shown = self.shields.catch(monster, amount, how, hit, tower_element)
             elif hit:  # without one it is something that kills him in any case
@@ -1628,7 +1628,7 @@ class Prologue:
                 self.legacy.killed(enemy)
                 self.mutated.killed(enemy, how)
                 self.bulwark.killed(enemy)
-                self.leviathan.killed(enemy)
+                self.leviathan.killed(enemy, how)
                 self.trove.killed(enemy)
                 self.race.killed()
                 self.rewards.leave(enemy.prefab_id, self.places[monster])

@@ -92,6 +92,94 @@ class Hard(unittest.TestCase):
             self.prey.round = number
             self.assertEqual(self.prey.seconds, seconds)
 
+    def bombs(self, task):
+        self.prey.running, self.prey.round = True, 3
+        self.hard.rules = {**RULES, "challengesSet": {"3": task}}
+        self.session.back = (0, 0, 0), 0
+        self.session.create_in_space.side_effect = [str(i).encode() for i in range(9)]
+        with patch.object(prey, "lanes", return_value=[((i * 6, 0, 0), (i * 6 + 1, 0, 0)) for i in range(9)]):
+            self.hard.begin(self.now, "lake")
+        self.assertEqual(self.told("roundChallenge"), task)
+        self.assertEqual(self.told("challengeTargetValue"), 9)
+        self.assertEqual(self.hard.killed(True, "gun"), 0)
+        return list(self.hard.bombs.items())
+
+    def test_bombs(self):
+        bombs = self.bombs(13)
+        other = Mock()
+        other.combat.dead = False
+        self.session.position = (100, 0, 0)
+        self.assertTrue(self.prey.use(bombs[0][0], self.session))
+        self.session.position, self.session.combat.dead = bombs[0][1], True
+        self.prey.use(bombs[0][0], self.session)
+        self.assertEqual(len(self.hard.bombs), 9)
+        self.session.combat.dead = False
+        for i, (eid, spot) in enumerate(bombs):
+            member = self.session if i % 2 else other
+            member.position = spot
+            self.assertEqual(self.prey.score, 0)
+            self.assertTrue(self.prey.use(eid, member))
+            self.assertFalse(self.prey.use(eid, member))
+            self.assertEqual(self.told("challengeCurValue"), i + 1)
+        self.assertEqual(self.told("challengeState"), hardprey.DONE)
+        self.assertEqual(self.told("curScore"), 3000)
+        self.assertEqual(self.session.remove_entity.call_count, 9)
+
+    def test_bombs_expire(self):
+        self.bombs(15)
+        self.after(91)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+        self.assertFalse(self.hard.bombs)
+        self.assertEqual(self.session.remove_entity.call_count, 9)
+        self.assertEqual(self.prey.score, 0)
+
+    def test_bombs_round_ends(self):
+        self.bombs(13)
+        self.hard.stop()
+        self.assertFalse(self.hard.bombs)
+        self.assertEqual(self.session.remove_entity.call_count, 9)
+
+    def storm(self, task):
+        self.prey.running, self.prey.round = True, 5
+        self.session.position = [0, 0, 0]
+        self.hard.rules = {**RULES, "challengesSet": {"5": task}}
+        self.hard.begin(self.now)
+        self.assertEqual(self.told("roundChallenge"), task)
+        self.assertEqual(self.told("challengeState"), hardprey.DOING)
+
+    def test_evade_storm(self):
+        self.storm(14)
+        for n in range(3):
+            self.after(6.2)
+            self.assertTrue(self.hard.storm)
+            self.assertEqual(self.hard.killed(True, "gun"), 0)
+            self.session.position[0] += 5
+            self.after(3.2)
+            self.assertEqual(self.told("challengeCurValue"), n + 1)
+        self.session.combat.wound.assert_not_called()
+        self.assertEqual(self.told("challengeState"), hardprey.DONE)
+        self.assertEqual(self.prey.score, 3000)
+        self.after(10)
+        self.assertEqual(self.prey.score, 3000)
+
+    def test_storm_wipe(self):
+        self.storm(16)
+        self.session.crew.standing = lambda: [] if self.session.combat.wound.called else [self.session]
+        self.after(10)
+        self.session.combat.wound.assert_called_once_with(None, hardprey.DAMAGE, None)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+        self.assertIsNone(self.hard.storm)
+        self.assertEqual(self.prey.score, 0)
+
+    def test_storm_round_ends(self):
+        self.storm(14)
+        self.after(7)
+        self.hard.stop()
+        self.assertIsNone(self.hard.storm)
+        self.assertIsNone(self.session.set_attr.call_args.args[2])
+        self.after(5)
+        self.session.combat.wound.assert_not_called()
+
     def test_task_done(self):
         self.prey.running = True
         self.hard.begin(self.now)

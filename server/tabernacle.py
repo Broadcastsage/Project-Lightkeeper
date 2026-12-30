@@ -17,6 +17,36 @@ CORE = "neck"  # his energy core
 CRYSTAL = "s4389"  # BaseModel: that of the crystals of the raid
 
 
+# Ground waves in the two core phases (#360). Timing, damage and height above the checkpoint are ours.
+EVERY, WARNING, DAMAGE = 12.0, 1.25, 150.0
+JUMP = "Arc wave! Jump now!"
+
+
+def waves(acts, boss):
+    """While the core is exposed, warn the team before each ground hit. A jump or high ground avoids it."""
+    session, step = acts.session, acts.step
+
+    def fighting():
+        return (session.acts is acts and acts.step is step and session.fight[:1] == [boss]
+                and session.monsters.get(boss, 0) > 0 and acts.left != boss)
+
+    def warn():
+        if fighting():
+            session.show_fight(JUMP)
+            session.later(WARNING, session.step, hit)
+
+    def hit():
+        if fighting():
+            high = step["back"][0][1] + step["wave"]
+            for player in session.crew.standing():
+                if player.landed and player.position and player.position[1] < high:
+                    player.combat.wound(None, DAMAGE, None)
+            session.show_fight(step["fight"])
+            session.later(EVERY - WARNING, session.step, warn)
+
+    session.later(EVERY - WARNING, session.step, warn)
+
+
 def story(dungeon):
     """For missions.plan."""
     c = courses.Script(dungeon, OPENING)
@@ -55,7 +85,7 @@ def story(dungeon):
         c.title = DISCERN
         steps += [c.fight(WEAK, issakis, take=arena, back=arena, starts=top, until=top - SPOT, weak=SPOTS)]
         c.title = TABERNACLE
-        return [*steps, c.fight(FOCUS, issakis, back=arena, starts=top - SPOT, core=CORE,
+        return [*steps, c.fight(FOCUS, issakis, back=arena, starts=top - SPOT, core=CORE, wave=2.0 if number == 1 else 5.0,
                                 message="gt01310", **({"until": HALF} if number == 1 else {}))]
     return [
         c.way(ALIVE, "开局之后的阶段复活点", 14, "初始复活点"),

@@ -3,6 +3,7 @@
 Teleport, client messages, inventory and combat are simulated. The test checks server transitions, not level traversal.
 """
 import asyncio
+import itertools
 import math
 import os
 import sys
@@ -12,7 +13,9 @@ from unittest.mock import Mock, patch
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight
 import activities
+import breakin
 import matches
+import menace
 import missions
 import nine
 import duels
@@ -41,8 +44,10 @@ def player():
         session.strikes.leave()
         session.position, session.yaw = place or missions.begin(dungeon) or ((0, 0, 0), 0)
 
+    ids = itertools.count()  # removing a helper must not reuse a live enemy's ID in the next round
+
     def create(kind, props, pos, *args, **kwargs):
-        eid = str(len(session.in_space)).encode()
+        eid = str(next(ids)).encode()
         session.in_space[eid] = kind, props
         return eid
 
@@ -642,6 +647,136 @@ class Routes(unittest.TestCase):
                 with patch.object(defense, "layout", return_value=None):
                     self.assertIsNone(defense.dungeon(number))
 
+    def test_legacy_clears(self):
+        import legacy
+        for number in range(1400001, 1400600, 100):
+            if not legacy.dungeon(number):
+                self.skipTest("Prepare the Legacy levels first.")
+            with self.subTest(number=number):
+                asyncio.run(self.legacy_clear(number))
+
+    async def legacy_clear(self, number):
+        """Launch, simulate pickups and movement, fight the boss and any Heroic guards, then settle."""
+        import legacy
+        session = player()
+        session.teleport = lambda spot, yaw: setattr(session, "position", spot)
+        run, game = session.strikes, session.legacy
+        run.requested = number
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        run.begin()
+        self.assertEqual(game.place, 320101)
+        heroic = game.rule["difficulty"] == 2
+        boss = guards = False
+        for _ in range(80):
+            if next(game.plan, None) is None:
+                break
+            if game.stage == legacy.OVER:
+                continue
+            if game.guards:
+                self.assertEqual(len(game.guards), legacy.SOLDIERS)
+                for eid in list(game.guards):
+                    session.damage(eid, {}, 1e9)
+                self.assertFalse(game.guards)
+                guards = True
+                session.position = game.spot("传送门范围SRMA")
+            elif game.inside:
+                if game.boss and not game.near("传送门范围M", legacy.INTO):
+                    room = next(room for room in legacy.ROOMS if f"传送门特效{room}1" in run.things)
+                    session.damage(game.boss.eid, {}, 1e9)
+                    self.assertIsNone(game.boss)
+                    boss = True
+                    session.position = game.spot("传送门范围" + room)
+            elif game.boss or "传送门特效M1" in run.things:
+                session.position = game.spot("传送门范围M")
+            elif not game.stored or (boss and (guards or not heroic)):
+                session.position = game.spot(legacy.STORE)
+                goal = game.points[-1] if boss else game.points[0]
+                for _ in range(min(legacy.MOST, goal - game.stored - game.carried)):
+                    game.pick()
+        self.assertTrue(boss)
+        self.assertEqual(guards, heroic)
+        self.assertEqual(game.stored, game.points[-1])
+        self.assertFalse(game.inside)
+        self.assertTrue(run.done)
+
+    def test_prey_supplies(self):
+        import prey
+        for place in range(310101, 310107):
+            if not missions.script(place):
+                self.skipTest("Prepare the Prey levels first.")
+            with self.subTest(place=place):
+                keys = set()
+                for area in prey.AREAS:
+                    for before in prey.AREAS:
+                        if before != area:
+                            at, _ = prey.way_in(place, area, before)
+                            key, box = prey.supply_at(place, at)
+                            self.assertEqual(box["Interact"]["radarRange"], 3)
+                            keys.add(key)
+                self.assertEqual(len(keys), 6)
+
+        host, guest = player(), player()
+        guest.avatar_id = b"G" * 16
+        host.strikes.gameplay, host.dungeon = 3000101, 310101
+        guest.strikes.lead = host.strikes
+        game = host.prey
+        host.more_ammo, guest.more_ammo = Mock(), Mock()
+        host.remove_entity, game.prepare, game.together, game.tell = Mock(), Mock(), Mock(), Mock()
+        game.gameplay = host.strikes.gameplay
+        game.round = 1
+        spot = prey.way_in(host.dungeon, "lake", "factory")
+        for attempt in (1, 2):
+            play = game.play("lake", False, spot)
+            self.assertEqual(next(play), prey.READY)
+            eid, pos, _ = game.supply
+            for member in (host, guest):
+                member.position = spot[0]
+                member.strikes.use(eid)
+                member.position, member.combat.dead = pos, True
+                member.strikes.use(eid)
+                self.assertEqual(member.more_ammo.call_count, attempt - 1)
+                member.combat.dead = False
+                for _ in range(2):
+                    self.assertTrue(member.strikes.use(eid))
+                self.assertEqual(member.more_ammo.call_count, attempt)
+                member.more_ammo.assert_called_with(3)
+            game.score = game.most
+            list(play)
+            host.remove_entity.assert_called_with(eid)
+            self.assertFalse(host.strikes.use(eid))
+
+    def test_prey_magazine(self):
+        import prey
+        if not missions.script(310101):
+            self.skipTest("Prepare the Prey levels first.")
+        member = player()
+        member.strikes.gameplay = member.prey.gameplay = 3000101
+        member.dungeon = 310101
+        member.ammo["heavy"] = ["test", "aw16t01", 0, 0]
+        member.perks.picked = Mock()
+        member.prey.ammunition(prey.way_in(member.dungeon, "lake", "factory")[0])
+        eid, member.position, _ = member.prey.supply
+        for _ in range(2):
+            self.assertTrue(member.strikes.use(eid))
+            self.assertEqual(member.ammo["heavy"][3], 85)
+        member.perks.picked.assert_called_once_with("heavy")
+
+    def test_prey_bomb_sites(self):
+        import prey
+        import hardprey
+        for place in (310105, 310106):
+            if not missions.script(place):
+                self.skipTest("Prepare the Hard Prey levels first.")
+            for area in prey.AREAS:
+                for before in set(prey.AREAS) - {area}:
+                    with self.subTest(place=place, area=area, before=before):
+                        at, _ = prey.way_in(place, area, before)
+                        sites = hardprey.bomb_sites(area, at)
+                        self.assertEqual(len(set(sites)), 9)
+                        self.assertTrue(all(math.dist(a, b) >= 6 for a, b in itertools.combinations(sites, 2)))
+
     def test_five_round_prey_on_shared_map(self):
         for number in (3000401, 3000402):
             if not strikes.prey.dungeon(number):
@@ -691,6 +826,63 @@ class Routes(unittest.TestCase):
             if "go" in step:
                 session.position = step["at"]
                 session.gets_somewhere()
+            elif "code" in step:
+                for terminal in list(session.acts.code.right):
+                    session.acts.use(terminal)
+                self.assertTrue(session.acts.code.done)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
+            elif "cell" in step:
+                session.position = step["at"]
+                session.acts.use(session.acts.cell)
+                self.assertTrue(session.acts.own)
+                if "take" in step:  # retry a delivery without replaying the control room
+                    session.acts.dead()
+                    self.assertTrue(session.acts.fell)
+                    session.acts.revived()
+                    self.assertEqual(session.step, index)
+                    session.acts.use(session.acts.cell)
+                    self.assertTrue(session.acts.own)
+            elif "breaks" in step and session.dungeon in (200201, 200301):
+                self.assertTrue(session.acts.cannons)
+                session.acts.use(next(iter(session.acts.cannons)))
+                self.assertTrue(session.acts.cannon)
+                for core in list(session.acts.things):
+                    self.assertTrue(session.acts.hit(core, lambda kind: 0))
+                self.assertFalse(session.acts.things)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
+            elif "key" in step:
+                self.assertFalse(session.acts.keyed)
+                session.acts.use(session.acts.key)
+                self.assertTrue(session.acts.keyed)
+            elif "breaks" in step:
+                self.assertFalse(session.acts.keyed)
+                self.assertFalse(session.acts.cannon)
+                target, = session.acts.things
+                gunner = next(eid for eid in session.helpers if "Vandal_Cannon" in session.enemies.find(eid).prefab_id)
+                session.damage(gunner, {}, 1e9)
+                session.acts.use(next(iter(session.acts.cannons)))
+                self.assertTrue(session.acts.cannon)
+                self.assertTrue(session.acts.hit(target, lambda kind: 0))
+                self.assertFalse(session.acts.things)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
+            elif "hold" in step and step.get("text") in (breakin.PREPARE, menace.INSERT):
+                session.held()
+            elif "song" in step:
+                self.choir(session)
+            elif "altar" in step:
+                session.position = step["at"]
+                altar = session.acts.altar
+                self.charge(session, altar)
+                self.assertTrue(altar.ready)
+            elif "crossing" in step:
+                duel = session.acts.duel
+                session.position = step["at"]
+                self.charge(session, duel.cup)
+                session.acts.use(duel.sword)
+                self.assertTrue(duel.own)
             elif "zone" in step:
                 zone = session.acts.zone
                 with patch("courses.time.monotonic", side_effect=[0, zone.seconds - 1, zone.seconds]):
@@ -705,14 +897,246 @@ class Routes(unittest.TestCase):
                 self.assertIn("fight", step)
                 self.assertTrue(session.fight)
                 self.assertEqual(len(session.fight), len(step["enemies"]))
+                if "oversoul" in step:
+                    soul = session.acts.soul
+                    self.assertIsNone(session.acts.duel)
+                    self.assertIn(soul.eid, session.in_space)
+                    session.acts.use(soul.eid)
+                    grow = session.later.call_args.args[-1]
+                    session.acts.dead()
+                    grow()
+                    self.assertEqual(soul.light, 0)
+                    hp = session.monsters[soul.boss]
+                    session.damage(soul.boss, {}, 1e9)
+                    self.assertEqual(session.monsters[soul.boss], hp)
+                    self.charge(session, soul)
+                    self.assertEqual(session.acts.struck(soul.boss, None, {}, 1, object()), 0)
+                    session.acts.dead()
+                    self.assertFalse(soul.lit)
+                    self.charge(session, soul)
+                    with patch.object(session.crew, "wipe") as wipe:
+                        soul.expire()
+                        wipe.assert_called_once()
+                        self.assertFalse(soul.lit)
+                        self.assertEqual(session.later.call_args.args[-1], soul.expire)
+                    self.charge(session, soul)
                 session.later.reset_mock()
                 for monster in session.fight:
-                    session.damage(monster, {}, 1e9)
+                    duel = session.acts.duel
+                    if "weak" in step or "core" in step:
+                        import combat
+                        enemy = session.enemies.find(monster)
+                        spot = combat.weak_spots(enemy.prefab_id)[session.acts.open]
+                        session.damage(monster, {combat.KEY_HIT_PART: spot["activeBoneList"][0]}, 1e9)
+                    elif session.acts.wards and monster == session.fight[0]:
+                        session.damage(monster, {}, 1e9)
+                        self.assertTrue(session.acts.guards)
+                        for guard in list(session.acts.guards):
+                            session.damage(guard, {}, 1e9)
+                        self.assertFalse(session.acts.guards)
+                        session.damage(monster, {}, 1e9)
+                    elif "swords" in step and duel.holds(monster):
+                        self.clashes(session, duel, monster)
+                        session.damage(monster, {}, 1e9)
+                    elif duel and duel.holds(monster):
+                        duel.strike(monster, {}, 2101, session)
+                        duel.strike(monster, {}, 2101, session)
+                    else:
+                        session.damage(monster, {}, 1e9)
                 self.assertEqual(session.later.call_args.args[-1], session.held)
                 session.held()
+                if "oversoul" in step:
+                    self.assertIsNone(soul.eid)
+                    with patch.object(session.crew, "wipe") as wipe:
+                        soul.expire()
+                        wipe.assert_not_called()
         self.assertEqual(session.step, len(session.story))
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
+
+    def test_shifting_gates_quests(self):
+        import contracts
+        for sector in contracts.LEVEL:
+            if not contracts.script(sector):
+                self.skipTest("Prepare all Shifting Gates sectors first.")
+            sides = contracts.quests(sector)
+            self.assertEqual(len(sides["金"]), 2)
+            for side, plans in sides.items():
+                for plan in plans:
+                    with self.subTest(sector=sector, side=side, kind=plan["kind"]):
+                        session = player()
+                        session.remove_entity = session.list_pop = session.list_append = Mock()
+                        session.combat.full, session.combat.life = {"shield": 100}, {"shield": 15}
+                        game = session.trove
+                        game.mark, game.drop, game.guard = Mock(), Mock(), Mock()
+                        game.double = False
+                        quest = contracts.Quest(game, sector, plan)
+                        quest.use(quest.beacon[0])
+                        self.assertTrue(quest.parts)
+                        for n, (eid, key) in enumerate(list(quest.parts.items())):
+                            self.assertEqual(session.combat.life["shield"], 15)
+                            session.position = quest.spot(key)
+                            if plan["kind"] == "point":
+                                quest.tick(10 * n)
+                                quest.tick(10 * n + 7)
+                            elif plan["kind"] == "spheres":
+                                self.assertTrue(quest.hit(eid))
+                            else:
+                                quest.use(eid)
+                        self.assertFalse(quest.parts)
+                        self.assertEqual(session.combat.life["shield"], 100 if side == "金" else 15)
+                        self.assertEqual(sum(call.args[0] for call in game.drop.call_args_list), sum(plan["drops"].values()))
+                        session.combat.life["shield"] = 0
+                        quest.tick(100)
+                        quest.use(eid)
+                        self.assertFalse(quest.hit(eid))
+                        self.assertEqual(session.combat.life["shield"], 0)
+
+    def test_issakis(self):
+        for number in (1010301, 1030301, 1070103):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                self.assertEqual(sum("weak" in step for step in session.story), 2)
+                self.assertEqual(sum("core" in step for step in session.story), 2)
+                asyncio.run(self.clear_course(session))
+
+    def test_menace(self):
+        for number in (1010201, 1030201, 1070102):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                deliveries = [step for step in session.story if step.get("go", "").startswith("Charge the elevator")]
+                self.assertEqual([step["go"] for step in deliveries], [f"Charge the elevator ({n}/6)." for n in range(1, 7)])
+                self.assertTrue(all(step["brings"] for step in deliveries))
+                self.assertEqual(sum("breaks" in step for step in session.story), 4)
+                asyncio.run(self.clear_course(session))
+                self.assertFalse(session.acts.own)
+
+    def test_break_in(self):
+        for number in (1010101, 1030101, 1070101):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                story = session.story
+                self.assertEqual(sum("key" in step for step in story), 3)
+                self.assertEqual(sum(step.get("go") == breakin.BRIDGE for step in story), 3)
+                self.assertEqual(sum(step.get("go") == breakin.CONSOLE for step in story), 8)
+                self.assertEqual(sum("take" in step for step in story), 2)
+                cores = [step["breaks"][0][0] for step in story if "breaks" in step]
+                self.assertEqual(len(set(cores)), 3)
+                asyncio.run(self.clear_course(session))
+                self.assertFalse(session.acts.cannon)
+
+    def charge(self, session, cup):
+        import crota
+        session.acts.use(cup.eid)
+        for _ in range(crota.FULL):
+            session.later.call_args.args[-1]()
+        self.assertIn(session, cup.lit)
+
+    def clashes(self, session, duel, boss):
+        import crota
+        portal = duel.portal
+        for remaining in (1, 0):
+            self.charge(session, duel.cup)
+            session.position = portal.spots[crota.OUTER]
+            portal.tick(session.step)
+            self.assertIn(session, portal.inside)
+            knight = next(eid for eid in portal.there if session.enemies.find(eid).prefab_id == crota.BEARER)
+            session.damage(knight, {}, 1e9)
+            session.acts.use(duel.sword)
+            self.assertTrue(duel.own)
+            session.position = portal.spots[portal.right]
+            portal.tick(session.step)
+            self.assertNotIn(session, portal.inside)
+            session.position = session.enemies.find(boss).pos
+            duel.meet(duel.sword)
+            self.assertTrue(duel.clash)
+            duel.win(session)
+            duel.spend(duel.sword)
+            simfight.clock[0] += crota.FREE + 1
+            duel.wake(duel.clashes)
+            self.assertEqual(duel.left, remaining)
+
+    def test_crota(self):
+        self.addCleanup(simfight.clock.__setitem__, 0, simfight.clock[0])
+        for number in (1050204, 1050104, 1050108):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                self.assertEqual(sum("swords" in step for step in session.story), 1)
+                self.assertEqual(sum("oversoul" in step for step in session.story), 1)
+                asyncio.run(self.clear_course(session))
+                self.assertIsNone(session.acts.soul)
+
+    def choir(self, session):
+        import crota
+        import deathsingers
+        song = session.acts.duel
+
+        def kill(kind):
+            eid = next(eid for eid in session.helpers if session.monsters.get(eid, 0) > 0 and session.enemies.find(eid).prefab_id == kind)
+            session.damage(eid, {}, 1e9)
+
+        for door in range(4):
+            kill(deathsingers.KNIGHT)
+            session.acts.use(song.rune)
+            shot = next(eid for eid, rune in song.shots.items() if rune == song.index)
+            self.assertTrue(session.acts.hit(shot, None))
+            if door:
+                kill(crota.BEARER)
+                self.charge(session, song.cup)
+                session.acts.use(song.sword)
+                self.assertTrue(song.own)
+                for _ in range(2):
+                    song.strike(song.singer, {}, 2101, session)
+                self.assertIsNone(song.singer)
+        self.assertEqual(session.later.call_args.args[-1], session.held)
+        session.held()
+
+    def test_deathsingers(self):
+        for number in (1050203, 1050103, 1050107):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                self.assertEqual(sum("song" in step for step in session.story), int(number != 1050203))
+                asyncio.run(self.clear_course(session))
+
+    def test_abyss(self):
+        for number in (1050201, 1050101, 1050105):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                self.assertEqual(sum("altar" in step for step in session.story), 5)
+                self.assertEqual(sum("take" in step for step in session.story), 1)
+                asyncio.run(self.clear_course(session))
+                self.assertEqual(session.acts.lamps, 5)
+                self.assertIsNone(session.acts.altar)
 
     def test_bridge(self):
         for number in (1050202, 1050102, 1050106):

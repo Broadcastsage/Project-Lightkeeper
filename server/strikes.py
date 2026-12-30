@@ -1339,6 +1339,8 @@ class Strikes:
     def use(self, eid):
         """The player has used something. Says whether it was a thing of the strike."""
         lead = self.lead
+        if lead.game is lead.session.prey and lead.game.use(eid, self.session):
+            return True
         name = next((name for name, thing in {**lead.things, **self.things}.items() if thing == eid), None)
         if name in lead.orbs and not self.carried:
             if not any(one.carried == name for one in lead.team):
