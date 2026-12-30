@@ -1174,14 +1174,15 @@ class Prologue:
     def arm(self):
         """Full magazines for the weapons the player has, when he comes to a place or back to life."""
         for slot, (uid, weapon) in self.equipped.items():
-            self.ammo[slot] = [uid, weapon, *magazine(weapon)]
+            self.ammo[slot] = [uid, weapon, *self.others.pvp.filled(weapon, *magazine(weapon))]
             self.show_ammo(slot)
 
     def take(self, slot, uid):
         """Another weapon in this slot."""
         self.equipped[slot] = uid, self.weapons[uid]["weaponID"]
         if self.ammo:  # they are loaded, so this is not Haven
-            self.ammo[slot] = [*self.equipped[slot], *magazine(self.equipped[slot][1])]
+            weapon = self.equipped[slot][1]
+            self.ammo[slot] = [*self.equipped[slot], *self.others.pvp.filled(weapon, *magazine(weapon))]
             self.show_ammo(slot)
             if slot == self.slot:
                 self.draw(slot)
@@ -1208,6 +1209,8 @@ class Prologue:
         """The bullets of a weapon, as the live server tells the client. Those in the magazine (bulletNumMask) come with the
         number of the last shot (<< 10): the client counts by itself and is ahead, so it leaves out older news. After a
         reload they are negative. ammoNum: those in reserve."""
+        if self.others.pvp.endless(self.ammo[slot][1]):
+            self.ammo[slot][3] = self.others.pvp.filled(self.ammo[slot][1], 0, 0)[1]  # whatever took some of it
         uid, _, loaded, reserve = self.ammo[slot]
         self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "bulletNumMask"], -loaded if reloaded else self.shot << 10 | loaded)
         self.set_attr(self.avatar_id, ["Backpack_weaponData", uid, "ammoNum"], reserve)
@@ -1486,7 +1489,7 @@ class Prologue:
                         pass
                     elif self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
-                    elif self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
+                    elif self.crew.lead.prey.hit(monster) or self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
                             monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None, self):
                         pass
                     elif exploration.hit(self, monster):

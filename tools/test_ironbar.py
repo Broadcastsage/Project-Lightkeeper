@@ -13,11 +13,12 @@ import combat  # noqa: E402
 import ironbar  # noqa: E402
 import matches  # noqa: E402
 import missions  # noqa: E402
+import prologue  # noqa: E402
 import pvp  # noqa: E402
 import social  # noqa: E402
 import strikes  # noqa: E402
 
-IRON_BAR = 1100101
+IRON_BAR, CLASH, RUMBLE = 1100101, 1100201, 1100401
 
 
 @unittest.skipUnless(missions.script(400201), "needs the level scripts of the PvP maps")
@@ -50,6 +51,7 @@ class IronBar(unittest.TestCase):
         one.create_in_space = lambda kind, props, spot: one.props.setdefault(b"%s %d" % (kind.encode(), len(one.props)), dict(props)) and [*one.props][-1]
         one.teleport = lambda position, yaw=0.0: setattr(one, "position", tuple(position))
         one.avatar.update(roleid=aid, name="P" + aid)
+        one.rewards.won = lambda gameplay, reward: one.calls.append(("prize", gameplay, reward))  # his bags are not there
         one.avatar_id, one.position, one.last_seen = aid.encode() * 16, (0.0, 0.0, 0.0), self.now
         one.arrived, one.space_id, one.dungeon, one.reads, one.back = True, "same", 400201, 0.0, None
         one.slot, one.ammo = "kinetic", {"kinetic": ["gun", "aw16t01", 30, 30]}
@@ -65,6 +67,40 @@ class IronBar(unittest.TestCase):
                     one.last_seen = self.now
             self.bar.tick(self.now)
 
+    def other(self, gameplay, place):
+        """The same players in another activity."""
+        for one in self.players:
+            one.strikes.gameplay, one.dungeon = gameplay, place
+        self.bar.begin(b"data")
+        self.go(ironbar.READY + 0.2)
+        self.match = self.bar.match
+
+    def test_clash(self):
+        self.other(CLASH, 400102)
+        (red, _), (blue, *_) = self.match.team.values()
+        self.assertEqual((self.match.points, self.match.game.wins), ({}, 80))
+        self.now += 5
+        blue.others.pvp.hurt(red, 5000.0, "aw16t01", False)
+        self.assertEqual(self.a.props[b"data"]["camp2Score"], {101: 1, 102: 0})  # nobody holds a zone: one point
+        self.assertIn(blue.combat.back[0], [spot for spot, _ in ironbar.births(400102)])
+
+    def test_rumble(self):
+        self.assertTrue(ironbar.opponents(RUMBLE, self.players[:2]))
+        with patch.object(ironbar, "together", lambda members: [members]):  # a fireteam: here each is on his own
+            self.assertFalse(ironbar.opponents(CLASH, self.players))
+            self.assertTrue(ironbar.opponents(RUMBLE, self.players))
+            self.other(RUMBLE, 400104)
+        self.assertEqual([len(team) for team in self.match.team.values()], [1, 1, 1, 1, 0, 0])
+        spots = [one.position for one in self.players]
+        self.assertGreater(min(math.dist(one, other) for one in spots for other in spots if one is not other), 15.0)
+        self.now += 5
+        first, second = self.players[:2]
+        self.match.game.points[first.others.pvp.camp] = 14
+        self.assertIs(first.others.pvp.rival(second.avatar_id), second)
+        second.others.pvp.hurt(first, 5000.0, "aw16t01", False)
+        self.assertTrue(self.match.over)
+        self.assertEqual(next(call[1] for call in second.calls if call[0] == "Dungeon.Succeed")["winnerCamp"], first.others.pvp.camp)
+
     def begin(self):
         self.bar.begin(b"data")
         self.go(ironbar.READY + 0.2)
@@ -78,8 +114,9 @@ class IronBar(unittest.TestCase):
             self.assertGreater(math.dist(one, other), 60.0)
         self.assertEqual({ironbar.draw(IRON_BAR) for _ in range(100)}, {400101, 400201})
         self.assertEqual(strikes.game(IRON_BAR), "ironbar")
-        self.assertEqual((strikes.game(1100201), strikes.game(1100602)), (None, None))  # Clash; everybody against everybody
-        self.assertEqual(matches.size(IRON_BAR), 12)
+        self.assertEqual((ironbar.maps(CLASH), ironbar.maps(RUMBLE)), ([400102], [400104]))
+        self.assertEqual([strikes.game(play) for play in (CLASH, RUMBLE, 1100301, 1100602)], ["ironbar", "ironbar", None, None])  # Elimination; a variant
+        self.assertEqual([matches.size(play) for play in (IRON_BAR, CLASH, RUMBLE)], [12, 12, 6])
 
     def test_teams(self):
         self.assertEqual({camp: len(team) for camp, team in ironbar.sides([[1], [2, 3, 4], [5], [6]], (101, 102)).items()}, {101: 3, 102: 3})
@@ -198,6 +235,99 @@ class IronBar(unittest.TestCase):
         self.assertFalse(self.blue[0].others.pvp.hurt(self.red[1], 5000.0, "aw16t01", False))  # nobody dies any more
         self.go(400)
         self.assertEqual([call[0] for call in self.a.calls].count("Dungeon.Succeed"), 1)
+
+    def test_ammunition(self):
+        self.a.equipped = {"kinetic": ("one", "aw01c02"), "energy": ("two", "aw13c02")}
+        self.begin()
+        (small, _), (big, usual) = (prologue.magazine(weapon) for _, weapon in self.a.equipped.values())
+        self.assertEqual([gun[2:] for gun in self.a.ammo.values()], [[small, pvp.ENDLESS], [big, 0]])
+        self.a.ammo["kinetic"][2:] = 1, 980
+        type(self.a).show_ammo(self.a, "kinetic")
+        self.assertEqual(self.a.ammo["kinetic"][3], pvp.ENDLESS)
+        self.a.more_ammo(pvp.HEAVY)
+        self.assertEqual(self.a.ammo["energy"][2:], [big, big])
+        self.a.others.pvp.leave()
+        self.a.arm()
+        self.assertEqual(self.a.ammo["energy"][2:], [big, usual])
+
+    def test_heavy_ammunition_is_shared(self):
+        self.begin()
+        box, now, got = self.match.depot, [time.time()], []
+        for one in self.players:
+            one.more_ammo = lambda kind, one=one: got.append((one, kind))
+            one.position = box.spot
+        a, c = self.red
+        with patch.object(ironbar.time, "time", lambda: now[0]):
+            a.cs_AchieveHeavyBullet(box.eid)
+            self.assertEqual(got, [])  # not there yet
+            now[0] += 61
+            for one in a, c, a:
+                one.cs_AchieveHeavyBullet(box.eid)
+            self.blue[0].position = (0.0, 0.0, 0.0)
+            self.blue[0].cs_AchieveHeavyBullet(box.eid)  # too far away
+            self.assertEqual(got, [(a, 3), (c, 3)])
+            now[0] += 11
+            box.tick()
+            self.blue[1].cs_AchieveHeavyBullet(box.eid)  # too late
+            now[0] += 121
+            self.blue[1].cs_AchieveHeavyBullet(box.eid)
+        self.assertEqual(got[2:], [(self.blue[1], 3)])
+
+    def test_nobody_is_hurt_before_it_begins(self):
+        self.bar.begin(b"data")
+        self.match = self.bar.match
+        victim, by = self.match.team[102][0], self.match.team[101][0]
+        victim.combat.life = {"hp": 250.0, "shield": 500.0}
+        self.assertFalse(victim.others.pvp.hurt(by, 5000.0, "aw16t01", False))
+        self.assertTrue(self.match.feed.first)
+        self.go(ironbar.READY + 0.2)
+        self.assertTrue(victim.others.pvp.hurt(by, 5000.0, "aw16t01", False))
+
+    def test_a_fall_ends_a_streak(self):
+        self.begin()
+        feed = self.match.feed
+        feed.row[self.a], feed.hurts[self.a] = 5, {self.blue[0]: self.now}
+        self.a.combat.dead = True
+        self.go(0.2)
+        self.assertEqual((feed.row[self.a], self.a in feed.hurts), (0, False))
+
+    def test_medals_assists_and_streaks(self):
+        self.begin()
+        (a, c), (b, d) = self.red, self.blue
+        b.others.pvp.hurt(c, 10.0, "aw16t01", False)
+        b.others.pvp.hurt(a, 5000.0, "aw16t01", True)
+        mine = [call[1] for call in a.calls if call[0] == "Dungeon.SyncMyKillInfo"]
+        helped = [call[1] for call in c.calls if call[0] == "Dungeon.SyncMyKillInfo"]
+        self.assertEqual([(len(mine), mine[0]["point"], mine[0]["firstKill"], mine[0]["killerID"])], [(1, 1, True, a.avatar_id.decode())])
+        self.assertEqual([(info["point"], info["killerID"]) for info in helped], [(0, a.avatar_id.decode())])
+        self.assertEqual([self.match.person(one)["assistNum"] for one in (a, c)], [0, 1])
+        for _ in range(2):
+            self.match.killed(d, a, "aw16t01", False)
+        for one in self.players:
+            self.assertEqual([call[1]["killNum"] for call in one.calls if call[0] == "Dungeon.SyncKeepKillInfo"], [3])
+        self.match.killed(a, b, "aw16t01", False)
+        self.assertEqual([call[0] for call in b.calls if "Kill" in call[0] or "Revenge" in call[0]][-3:],
+                         ["Dungeon.SyncKillInfo", "Dungeon.SyncMyKillInfo", "Dungeon.SyncRevengeInfo"])
+
+    def prizes(self, one):
+        return [call[1:] for call in one.calls if call[0] == "prize"]
+
+    def test_prizes(self):
+        for points, wanted in ({101: 5, 102: 3}, ["PvP_Win", "PvP_Lose"]), ({101: 4, 102: 4}, ["PvP_Tie", "PvP_Tie"]):
+            for one in self.players:
+                one.calls.clear()
+            self.begin()
+            self.match.game.points = points
+            self.go(340)
+            for team, reward in zip((self.red, self.blue), wanted):
+                self.assertEqual([self.prizes(one) for one in team], [[(IRON_BAR, reward)]] * 2)
+        names = [call[0] for call in self.a.calls]
+        self.assertLess(names.index("prize"), names.index("Dungeon.Succeed"))  # the board lists it
+
+    def test_no_prizes_where_the_tables_have_none(self):
+        self.other(CLASH, 400102)
+        self.go(340)
+        self.assertEqual((self.match.over, self.prizes(self.a)), (True, []))
 
     def test_the_client_hears_only_once_that_it_is_over(self):
         self.begin()

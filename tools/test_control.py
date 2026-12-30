@@ -85,5 +85,18 @@ class Rules(unittest.TestCase):
         self.assertEqual((self.game.over, self.game.winner), (True, None))
 
 
+class NoZones(unittest.TestCase):
+    def test_a_kill_is_one_point_and_without_extra_time_it_ends(self):
+        game = control.Control([1, 2, 3], [], 0.0, 15, 300.0, 0)
+        game.killed(1)
+        game.killed(2)
+        self.assertEqual(game.points, {1: 1, 2: 1, 3: 0})
+        game.tick(299.0, {})
+        self.assertFalse(game.over)
+        game.tick(300.0, {})
+        self.assertTrue(game.over)
+        self.assertIsNone(game.winner)
+
+
 if __name__ == "__main__":
     unittest.main()
