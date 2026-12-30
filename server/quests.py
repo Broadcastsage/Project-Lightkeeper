@@ -547,8 +547,8 @@ class Quests:
         if self.loading():
             return
         self.clear(quest)
-        if not self.away():
-            self.parts.look(quest, script(quest)["NodeData"], saved["done"], node["Param"].get("idx"), lambda place: region(place) == region(self.here()))
+        self.parts.look(quest, script(quest)["NodeData"], saved["done"], node["Param"].get("idx"),
+                        lambda place: not self.away() and region(place) == region(self.here()))
         if node["Param"].get("achievementType") == LEVEL:  # a player who was at this step before there was a Handbook
             session.handbook.open()
         if node["Type"] not in steps.OTHERS or (quest, node["Param"].get("idx")) in steps.OWN:
