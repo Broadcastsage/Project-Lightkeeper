@@ -326,6 +326,19 @@ class Camps(unittest.TestCase):
         self.assertEqual(len(self.ids(a)), 2)
         self.assertEqual(self.ids(self.player("3")), self.ids(a))
 
+    def test_back_by_teleport(self):
+        """He is not there yet, but his position is, and the server makes the enemies around it already."""
+        a, b = self.player("1"), self.player("2")
+        a.position = AWAY
+        self.tick()
+        ids = self.ids(b)
+        a.position, a.arrived = HERE, False
+        self.tick()
+        a.arrived = True
+        self.tick()
+        self.assertEqual((self.ids(a), self.ids(b)), (ids, ids))
+        self.check_owner(b, a)
+
     def test_a_guest_walks_away(self):
         a, b = self.player("1"), self.player("2")
         ids = self.ids(a)

@@ -111,10 +111,10 @@ class Camps:
         """The player is near a group that is not there for him. If somebody else in this copy has it, he joins. mine: his own one, which stays
         empty as long as that lasts."""
         session = self.session
-        if mine.key is None or session.dungeon or not session.arrived:
+        if mine.key is None or session.dungeon:
             return False
         for one in copies.players(session, session.spaceno).get(copies.number(session), ()):
-            if one.arrived and not one.dungeon:
+            if not one.dungeon:  # also somebody who is on his way to another spot of this place: his groups are there
                 for group in one.enemies.groups:
                     if group.key == mine.key and group.owner is one and any(one.monsters.get(e.eid, 0) > 0 for e in group.members):
                         self.join(group)
