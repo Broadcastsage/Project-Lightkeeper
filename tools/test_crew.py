@@ -17,6 +17,7 @@ import enemies  # noqa: E402
 import gate  # noqa: E402
 import legacy  # noqa: E402
 import leviathan  # noqa: E402
+import strikes  # noqa: E402
 import prologue  # noqa: E402
 
 PLAY = 1300201  # a strike of PIT
@@ -468,9 +469,25 @@ class Crew(unittest.TestCase):
         self.a.set_props(thing[0], {"hp": 2})
         self.assertEqual(self.about(self.b, thing), [])
 
+    def test_who_leaves_puts_the_orb_back(self):
+        """The glow is there again, for the others, and it is no death."""
+        for goes in ("guest", "host"):
+            with self.subTest(goes):
+                self.setUp()
+                self.arrive()
+                game, mine = self.a.strikes, self.b.strikes
+                orb = self.thing(self.a)[0]
+                game.things["orb"], game.orbs["orb"], mine.lead, mine.carried = orb, ("terminal", "glow", ""), game, "orb"
+                with patch.object(game, "create") as made, patch.object(strikes, "disarm") as empty:
+                    (self.b if goes == "guest" else self.a).enter_space(HAVEN, SPOT, 0.0)
+                made.assert_called_once_with("SceneEffect", "glow")
+                self.assertEqual((empty.call_args.args[0], mine.carried, mine.deaths, game.deaths), (self.b, None, 0, 0))
+
     def test_the_host_leaves(self):
         self.arrive()
+        self.b.strikes.gameplay = 1400001
         self.a.enter_space(HAVEN, SPOT, 0.0)
+        self.assertIsNone(self.b.strikes.gameplay)
         self.assertEqual((self.b.dungeon, self.b.spaceno, self.b.crew.host, self.a.crew.guests), (None, HAVEN, None, []))
 
 

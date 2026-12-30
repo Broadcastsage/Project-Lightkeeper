@@ -753,13 +753,18 @@ class Strikes:
 
     def exit(self):
         """The player goes back to Haven."""
-        legendary, self.gameplay = self.legendary, None
-        self.state(0, IDLE)
-        self.session.combat.wake()
+        legendary = self.over_and_out()
         self.session.entity_call("Dungeon.LeaveDungeon", self.session.dungeon, eid=self.session.avatar_id)
         self.session.set_props(self.session.avatar_id, {"Dungeon_dgNo": 0})
         self.session.rewards.left()
         self.session.enter_space(HAVEN, gate.SPAWN, 0.0, out=legendary)
+
+    def over_and_out(self):
+        """He plays nothing any more, and is on his feet. Returns whether it was the Legendary Campaign."""
+        legendary, self.gameplay = self.legendary, None
+        self.state(0, IDLE)
+        self.session.combat.wake()
+        return legendary
 
     @property
     def scene(self):
@@ -1201,7 +1206,12 @@ class Strikes:
             elif left != lead.revives:
                 lead.revives = left
                 session.set_props(self.data, {"reviveTime": left})
+        self.put_back()
+
+    def put_back(self):
+        """The orb that the player carries is at its place again."""
         if self.carried:
+            lead = self.lead
             orb, glow = lead.things[self.carried], lead.orbs[self.carried][1]
             self.empty_hands()
             lead.create("SceneEffect", glow)

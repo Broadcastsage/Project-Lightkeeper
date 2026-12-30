@@ -87,6 +87,7 @@ class Crew:
         host, guests = self.host, self.guests
         for one in [self.session] if host else [guest for guest in guests if guest.crew.host is self.session]:  # what he carries stays there
             acts = (host or self.session).acts
+            one.strikes.put_back()
             acts.dead(one)
             if host:
                 acts.revived(one)
@@ -113,10 +114,8 @@ class Crew:
             guest.crew.home()
 
     def home(self):
-        guest = self.session
-        guest.entity_call("Dungeon.LeaveDungeon", guest.dungeon, eid=guest.avatar_id)
-        guest.set_props(guest.avatar_id, {"Dungeon_dgNo": 0})
-        guest.enter_space(HAVEN, gate.SPAWN, 0.0)
+        """The host has left: this guest goes to Haven, as with Strikes.exit."""
+        self.session.strikes.exit()
 
     def go(self, position, yaw=0.0):
         """Everybody to one spot, at the beginning of the mission."""
