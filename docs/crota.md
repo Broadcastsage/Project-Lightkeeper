@@ -45,7 +45,7 @@ Nobody has recorded this fight, and we found no video of it (2026-12-29). What w
 
 The client agrees where we can compare: `RaidHiveCrotaDataEntity` has `ShowCrotaQTEUI` (it opens `CrotaQTEMainUIProxy` after 1.5 seconds and closes it
 15 seconds later), and tells the server `CrotaQTEStart`, `CrotaQTESuccess` and `CrotaQTEFail`. The fire button counts as the button to press
-(`CommonFunction.ComFire`). `HiveCrotaMiscEnum` has the buffs of the clash: 2994 at its start, 3151 when won, 3143 when lost.
+(`CommonFunction.ComFire`). Nothing in the client calls `ShowCrotaQTEUI`, so the server has to. `HiveCrotaMiscEnum` has the buffs of the clash: 2994 at its start, 3151 when won, 3143 when lost.
 
 In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-raid-guide-destiny-2)) the swords break the shield, too, but with blows.
 
