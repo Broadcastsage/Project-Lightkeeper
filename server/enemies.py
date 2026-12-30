@@ -462,22 +462,27 @@ class Enemies:
         there = [None if one is self.session else one for one in self.session.crew.standing()]
         seen = [one for one in there if enemy.eyes.get(one, 0) & IN_SIGHT]
         best = min(seen or there, key=far, default=None)
-        if enemy.fresh and there:
+        if enemy.fresh and there and len(self.session.crew.here()) == len(self.session.crew.guests):  # not while somebody is still loading
             enemy.fresh, near = False, far(best)
-            enemy.whom = best = random.choice([one for one in seen or there if far(one) <= near * NEARER])
-            for part in enemy.parts:
-                part.whom = best
+            best = random.choice([one for one in seen or there if far(one) <= near * NEARER])
+            if best is enemy.whom:
+                return
+        elif best is enemy.whom or enemy.whom in (seen or there) and far(best) * NEARER > far(enemy.whom):
+            return
+        enemy.seen = enemy.lost = time.monotonic()
+        for one in (enemy, *enemy.parts):
+            one.whom = best
             if group.alert:
-                for one in (enemy, *enemy.parts):
-                    self.session.set_props(one.eid, {"targetID": self.target(one).avatar_id.decode()})
-            return
-        if best is enemy.whom or enemy.whom in (seen or there) and far(best) * NEARER > far(enemy.whom):
-            return
-        enemy.whom, enemy.seen, enemy.lost = best, time.monotonic(), time.monotonic()
-        if group.alert:
-            for one in (enemy, *enemy.parts):
-                one.whom = best
                 self.session.set_props(one.eid, {"targetID": self.target(one).avatar_id.decode()})
+
+    def forget(self, guest):
+        """A guest is not there any more: those who went for him choose somebody else."""
+        for group in self.groups:
+            for enemy in group.members:
+                for one in (enemy, *enemy.parts):
+                    one.eyes.pop(guest, None)
+                if enemy.whom is guest:
+                    self.choose(enemy, group)
 
     def target(self, enemy):
         """The session of the player that it goes for."""

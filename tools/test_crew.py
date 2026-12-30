@@ -141,6 +141,23 @@ class Crew(unittest.TestCase):
         self.b.position = (300.0, 2.0, 3.0)
         self.assertEqual(chosen()[True], 0)
 
+    def test_turrets_and_a_guest_who_leaves(self):
+        """A turret goes for whom its body goes for, also before the alarm. When the guest leaves, both go for the host."""
+        foes = self.a.enemies
+        foe = foes.find(foes.add(FOE, SPOT, 0.0, 100.0))
+        turret = types.SimpleNamespace(eid=foe.eid, whom=None, eyes={self.b: 1})
+        foe.parts = [turret]
+        group = next(g for g in foes.groups if foe in g.members)
+        self.a.position, self.b.position = (60.0, 2.0, 3.0), (11.0, 2.0, 3.0)
+        foes.choose(foe, group)
+        self.assertEqual((foes.target(foe), foe.fresh), (self.a, True))  # the guest is loading
+        self.arrive()
+        self.b.position = (11.0, 2.0, 3.0)
+        foes.choose(foe, group)
+        self.assertEqual((foe.whom, turret.whom), (self.b, self.b))
+        self.b.crew.leave()
+        self.assertEqual((foe.whom, turret.whom, turret.eyes), (None, None, {}))
+
     def test_whom_an_enemy_goes_for(self):
         self.arrive()
         foes, sight = self.a.enemies, enemies.IN_SIGHT
