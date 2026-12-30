@@ -311,7 +311,8 @@ class Nine:
         if before:
             self.rooms, self.perks = [tuple(one) for one in before["rooms"]], dict(before["perks"])
             self.total, self.deaths, self.revives = before["total"], before["deaths"], before["revives"]
-            self.again, self.used = before.get("again", False), dict(before.get("used", {}))
+            self.again = before.get("again", False)
+            self.used = dict(before.get("used", {TRADER: before.get("traded", 0)}))  # traded: saves from before the other two
         self.forget(gameplay)
         self.tell(hasPerks=self.perks, chosePerks={}, perkChoseTime=0.0)
         self.go(before["level"] if before else 1, bool(before and before.get("halt")))

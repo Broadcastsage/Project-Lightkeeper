@@ -139,6 +139,22 @@ class Trader(unittest.TestCase):
         self.game.furnish(False, True)
         self.assertEqual((self.game.level, self.game.buttons()), (3, [(nine.UPGRADE, None)]))
 
+    def test_a_save_from_before(self):
+        """Older saves only have the hall of the last trade: he does not trade there again, but in the next one."""
+        kept = {}
+        self.game.saved, self.game.go = lambda name: kept, lambda level, halt=False: setattr(self.game, "level", level)
+        nine.tower.return_value = {"perkpool": [[1]], "reviveTime": 3}
+        self.game.rooms = [(1, 1)] * 9
+        self.game.keep()
+        for run in [kept, *(value for value in kept.values() if isinstance(value, dict))]:
+            if run.pop("used", None) is not None:
+                run["traded"] = 3
+        with patch.object(nine, "draw", Mock(return_value=[])), patch.object(self.game, "today", Mock(return_value=[])):
+            self.game.begin(1, True)
+        self.assertEqual((self.game.level, self.game.free(nine.TRADER), self.game.free(nine.UPGRADE)), (3, False, True))
+        self.game.level = 6
+        self.assertTrue(self.game.free(nine.TRADER))
+
     def test_chaos_again(self):
         """In the next round he trades in the same hall."""
         self.game.go = Mock()
