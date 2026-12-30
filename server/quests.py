@@ -174,6 +174,21 @@ def activity(param):
     return param.get("tempEntrance_ID") or param.get("gamePlayID")
 
 
+@functools.lru_cache(None)
+def missions_of():
+    """The steps that wait for a mission: {activity: [(quest, idx)]}."""
+    found = {}
+    for quest in combat.table("TaskData"):
+        for node in ((script(quest) or {}).get("NodeData") or {}).values():
+            if node["Type"] == "TaskGamePlaySuccess" and activity(node["Param"]):
+                found.setdefault(activity(node["Param"]), []).append((int(quest), node["Param"].get("idx")))
+    return found
+
+
+def steps_for(gameplay):
+    return missions_of().get(int(gameplay), [])
+
+
 def rules(param):
     """Its kind and its dungeons."""
     return combat.table("ActivityRuleData").get(str(activity(param)), {})
@@ -277,6 +292,7 @@ class Quests:
         """For DRGATE_LEVELS (enemies.py). again: there may be more scripts of quests than before."""
         if again:
             script.cache_clear()
+            missions_of.cache_clear()
         return scripts()
 
     def node(self, quest):
@@ -1000,6 +1016,14 @@ class Quests:
         if kind in (nine.ORDER, nine.CHAOS, nine.EXPANSE):
             towers = nine.expanse() if kind == nine.EXPANSE else combat.table("DungeonCrawlData")
             return next((tower for tower in sorted(map(int, towers)) if nine.mode(tower) == kind and self.session.nine.known(tower)), None)
+
+    def asks_for(self, gameplay):
+        """Whether a quest is at a step that waits for just this activity."""
+        return any(int(gameplay) in (activity(param), self.realm_run(param)) for _, param in self.missions())
+
+    def played(self, gameplay):
+        """Whether the player has won a mission of the story. Those are not in avatar["finished"], but the step that waited for it is done."""
+        return any(handbook.step_done(self.session, *step) for step in steps_for(gameplay))
 
     def playable(self, param):
         return (rules(param).get("gameplayType") == STRIKE or bool(self.realm_run(param)) or bool(prey.dungeon(activity(param)))
