@@ -431,7 +431,8 @@ for dungeon in (200603, 200607):
     fight = plan[-1]
     guards = fight.get("wards", [])
     who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *(
-        enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group)))
+        enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group), *(
+        enemy for group in step.get("song", {}).values() for enemy in group)))
     check("Ir Yut: original roster", who == collections.Counter(missions.listed(dungeon)), True)
     check("no empty fights", all(step["enemies"] for step in plan if "enemies" in step), True)
     check("four reinforcement waves", len(fight["help"]), 4)
