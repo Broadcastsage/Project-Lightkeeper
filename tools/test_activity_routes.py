@@ -569,6 +569,55 @@ class Routes(unittest.TestCase):
             self.assertTrue(defense.coming, wave)
         defense.end(len(defense.waves), True)
 
+    def test_bulwark_last_enemy_destroys_base(self):
+        session = player()
+        run, defense = session.strikes, session.bulwark
+        if not run.known(3500205):
+            self.skipTest("Prepare squad practice")
+        run.requested = 3500205
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        defense.begin(run.data)
+        next(defense.plan)
+        site = next(iter(defense.creators))
+        for tower in defense.offered():
+            defense.build(site, tower)
+            if defense.towers:
+                break
+        self.assertIsNotNone(defense.on(site))
+        next(defense.plan)
+        defense.ready = True
+        next(defense.plan)
+        defense.coming = defense.coming[-1:]
+        defense.spawn(float("inf"))
+        enemy, = defense.walking
+        self.assertTrue(enemy.way)
+        defense.health = 1
+        enemy.way = []
+        defense.arrive()
+        self.assertEqual(defense.health, 0)
+        run.lost, run.won = Mock(), Mock()
+        self.assertIsNone(next(defense.plan, None))
+        run.lost.assert_called_once()
+        run.won.assert_not_called()
+
+    def test_bulwark_variant_layouts(self):
+        defense = strikes.bulwark
+        for number, source in defense.WAVE_SOURCE.items():
+            with self.subTest(number=number):
+                if not defense.dungeon(source):
+                    self.skipTest("Prepare Bulwark")
+                place = defense.dungeon(number)
+                self.assertIsNotNone(place)
+                self.assertIn(place, strikes.rules(number)["dungeonList"])
+                self.assertEqual(len(defense.rounds(number)), 5 if number == 3500205 else 99)
+                self.assertIn(number, defense.PRACTICE)
+                with patch.object(defense, "layout", side_effect=[("paths", "sites"), ("other", "sites")]):
+                    self.assertIsNone(defense.dungeon(number))
+                with patch.object(defense, "layout", return_value=None):
+                    self.assertIsNone(defense.dungeon(number))
+
     def test_five_round_prey_on_shared_map(self):
         for number in (3000401, 3000402):
             if not strikes.prey.dungeon(number):
