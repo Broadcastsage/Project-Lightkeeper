@@ -10,12 +10,12 @@ import re
 import time
 
 import combat
+import solo
 import strikes
 
 TASK = "lightcard"  # the objective of a card
 # What is ours, because no table says it
 OWNERS = {"MiniBoss", "Boss"}  # MonsterPrefab.rank of who has such a shield. Where nobody has one of these it is the leaders (Head)
-ALONE = 3.0  # a hit of one player counts for a fireteam of three
 WRONG = 0.1  # what a Light ability of another kind takes: nobody else is there who could have the right one
 PATIENCE = 60.0  # seconds with the owner of a shield until the Light ability is there without the task: maybe nobody is left to defeat
 REACH, AGAIN = 8.0, 0.5  # metres and seconds: whom the ability reaches when it says nothing about a hit, and how often it hits the same enemy
@@ -205,7 +205,7 @@ class Mutated:
             return
         self.hits[eid] = now
         kind, shield = self.second.get(eid, self.here.get("shieldType")), self.on[eid]
-        shield[0] = max(0.0, shield[0] - card(self.item).get("value", 0) * ALONE * (1.0 if fits(skill, kind) else WRONG))
+        shield[0] = max(0.0, shield[0] - card(self.item).get("value", 0) / solo.share(self.session) * (1.0 if fits(skill, kind) else WRONG))
         if not shield[0] and self.next_shield(eid):
             return
         self.session.set_props(eid, {"shield": shield[0]})

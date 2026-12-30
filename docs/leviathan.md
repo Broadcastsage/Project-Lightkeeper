@@ -33,7 +33,7 @@ one for each group of enemies, he can take another one as soon as he has put one
 The six braziers of the Prow are where the script has a fire at the beginning (`初火`). Those of the Endgame are the places of the six Scorpius of the
 first wave: each stands on one, and the only fire of that part that is not where it was in the Prow is there as well.
 
-**One player's enemies do half the damage**, because they are made for a team of six (`ALONE`; ours).
+**One player's enemies do half the damage**, because they are made for a team of six (`ALONE`; ours). With more players it will be more ([live.md](live.md)).
 
 The map (space 6054) is also one of the open world. Its level scripts have areas where one dies in the middle of the raid; that of the raid has the same ones
 somewhere else. So in the raid the client only gets the areas of the raid's own script.

@@ -20,6 +20,7 @@ import combat
 import gate
 import ground
 import missions
+import solo
 
 TYPE = 7  # ActivityRuleData.gameplayType
 ENTITY = "MutatorDataEntity"
@@ -32,7 +33,6 @@ DRAWN = 2.0  # seconds until the window has drawn another mutator
 READY = 6.0  # seconds until a round begins; ours
 STREAK = 8.0  # seconds between two special kills of a streak (KILL_STREAK_TIME of the client)
 CROWD, LEFT = 18, 3  # so many enemies at the same time, and so few are left when the next group comes; ours
-ALONE = 3  # the points are for a fireteam of three: one player needs a third of them; ours
 BESIDE = 14.0  # metres: from where he comes to an area the enemies can walk to places that are so near; ours
 MISSED = -1.0
 SPECIAL = 1, 2, 3, 4, 5  # MutatorPlaySkillScoreData: in the air, precise, with a signature ability, unscathed, with the Super
@@ -253,7 +253,7 @@ class Prey:
         """The points that a round needs."""
         if self.hard:
             return self.hardest.goal(self.round) if self.hardest else 0
-        return conf(self.session.strikes.gameplay)["maxScore"][0] // ALONE
+        return solo.points(self.session, conf(self.session.strikes.gameplay)["maxScore"][0])
 
     @property
     def before(self):

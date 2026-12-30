@@ -510,7 +510,10 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       - Shops: `ShopVendor_openShopData` ({shop: 1}, `VendorType`) and
         `ShopVendor.ReceiveGoodsInfo({good: {}})` (`VendorItem`; the client fills in the rest from its
         table). A shop with a `scheduleID` (109, Wu Ming's cards) has its goods in
-        `ShopVendor_shopRefreshData` ({shop: [goods]}).
+        `ShopVendor_shopRefreshData` ({shop: [goods]}). `ScheduleData` has its rule: six cards (`refreshNum`), at most one
+        of them of quality 6 (`cardLimit`), others each Monday at 4:00. Which ones was random, says
+        [NamuWiki](https://en.namu.wiki/w/%EB%8D%B0%EC%8A%A4%ED%8B%B0%EB%8B%88%20%EB%9D%BC%EC%9D%B4%EC%A7%95). That they are the same for
+        everybody is ours, and so is that a card one has bought can come again (it is sold out then).
       - Activities: `FunctionOpen_funStateDict` {2015: 0}, or `ActivityMainUIProxy` does not open, and
         `Reward_rewardLevel` from 1, or the previews report `the configuration is incorrect! ...
         rewardLevel:0`.
@@ -535,7 +538,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       gives him what was inside.
       The shop of the battle pass needs `Seasonpass_seasonID` (12 at the end of season 6; 13 and 14 belong to
       season 7, and the emulator sends 13). Without it, it fails and leaves the other shops empty.
-      Not there yet: the live server's choice of Wu Ming's cards (six at a time; here he sells all of them); a place for
+      Not there yet: a place for
       engrams (bag 90), titles, plaques and chat frames, so nobody can buy these; and wearing the cosmetics.
     - **Draws** (DRAW in the menu, issue #55, `server/draws.py`) as in a recording of the live game (docs/recordings.md).
       `GachaPoolData` has the pools and `GachaRewardData[pool]` the cards that can be in them. The server deals a deck of ten

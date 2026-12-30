@@ -13,6 +13,7 @@ import gate
 import ground
 import missions
 import orbs
+import solo
 
 TYPE, ENTITY = 999, "RaidLeviathanDataEntity"  # ActivityRuleData.gameplayType
 SCRIPTS = "LeviathanFlagship", "LeviathanFlagship3"  # the second one is that of the Normal Fair Play Mode
@@ -38,7 +39,7 @@ SHOWN, WARNED = 9.0, 5.0  # seconds that the braziers show their element, and af
 GAZES, MOST_GAZE, PAIN = 4.5, 10, 90.0  # seconds from one stack to the next, from the video; the most (BuffInfo), and what more costs him (ours)
 WARM, REACH, TOUCH = 9.0, 4.5, 3.0  # metres: so near a fire helps against the gaze, one is at a brazier, and one picks up a crystal; ours
 SEES, HIGH, LATE = 55.0, 30.0, 45.0  # metres: so near enemies come; seconds without any after which the next ones come to him; ours
-CROWD, ALONE = 14, 0.5  # so many enemies at the same time, and so much of their damage for one player; ours
+CROWD, ALONE, TEAM = 14, 0.5, 6  # so many enemies at the same time, and so much of their damage for one player; ours. The raid is for six
 AROUND = 8.0  # metres: so near an area is no place where one has to be; ours
 FULL, EACH = 9, 3  # motes for a brazier, and what an enemy leaves: 3 in the video, the other one is ours
 AROUND_DEVICE = 14.0  # metres: enemies as near as that wear the device down; ours
@@ -166,7 +167,7 @@ class Leviathan:
     @property
     def harder(self):
         """What a hit of an enemy counts."""
-        return ALONE if self.data else 1.0
+        return solo.between(self.session, ALONE, TEAM) if self.data else 1.0
 
     @property
     def box(self):
