@@ -16,9 +16,13 @@ They come, follow and leave. They do not shoot yet, enemies do not see them, and
 - He has the parts of a player that others ask for (`avatar_id`, `avatar`, `position`, `arrived`, `combat.dead`, `combat.life`). What PvP needs is
   still to come.
 
-Seen in the game (strike 1300201, one player): two bots stood there, walked at 6.8 m/s, came along on a teleport, and one of them left. The way was
+Seen in the game (strike 1300201, one player): two bots stood there, moved on at 6.8 m/s, came along on a teleport, and one of them left. The way was
 given to them by a script, since nobody was at the controls; following a player who walks himself is only tested without the game. Not tried with two
 games.
+
+**They glide**: in the pictures a bot on its way stands as one that waits. The client takes the animation of another player from that player's client
+(`PositionInfo.sextra`, `AvatarBehavior.CanUseGraphSync`; docs/others.md), and a bot has none. An idea, not tried: what the client of the player
+has said last while he ran, and while he stood, is good for the bot, too.
 
 | | Live | Here | Why |
 |---|---|---|---|
