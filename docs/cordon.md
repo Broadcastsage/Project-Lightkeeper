@@ -74,7 +74,11 @@ Only weapon explosions carry the blast flag. Area abilities still need classific
 - Each tower opens through `periodSettleLevel` of the highest stage cleared in the preceding cycle.
   Diffusion uses the stage 11 row for higher clears. If the saved season changed, use `seasonSettleLevel`.
   We assume older saves belong to the same season. A missed cycle starts at one. Only the unlock carries
-  over. Scores, cleared stages, stars and reward claims start fresh.
+  over for stage access. Scores, cleared stages, stars and reward claims start fresh.
+- The highest stage actually passed in either tower also counts toward the ten Season 7
+  level goals and New Light target 30778. This separate best survives rotations within a
+  season. A C grade or a carried unlock does not count. Older saves can use their current
+  cleared stages, but earlier records already lost at reset cannot be reconstructed.
 - Besides the modifiers above, enemies can have more health and hit harder (Synaptic Stimulation, Mutated Metabolism, Continuous Activation).
   All others only count for the score.
 - The leaderboard, the history, the emblems, and saved presets.
@@ -97,4 +101,7 @@ OnTeleportIn and 4.7 to 5.9 seconds before MatchLoaded. These were not Cordon ru
 For a solo Cordon launch, send the entity when enter_dungeon has put the player in the new space.
 Reuse it on arrival. The start time, movie, countdown and MatchLoaded still wait for arrival.
 A local client run with tower 1 open through stage 6 and `1700103/6` reached map 3003,
-reported MatchLoaded and received game time. Stage completion was tested in simulation only.
+reported MatchLoaded and received game time. Containment 1700201 in period 19 also reached
+map 3602 and received the game clock. The local simulation ran the 21 listed stages in period
+19 through their movement and combat steps. It skips real traversal and deals lethal damage.
+Stage completion was tested in simulation only.

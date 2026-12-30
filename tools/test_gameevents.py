@@ -131,6 +131,33 @@ class Claims(unittest.TestCase):
         self.clock += 86400
         self.assertEqual(s.season.events.current()[PROGRESS]["listenTargets"][35452], 0)
 
+    def test_cordon_clear_across_periods(self):
+        import cordon
+        s = self.s
+        self.notify(STAGES)
+        with patch.object(cordon, "period", return_value=19) as period:
+            state = s.cordon.state()
+            state["towers"]["2"]["open"] = 8
+            s.cordon.passed(2, 4, 0, "C")
+            self.assertEqual(s.cordon.cleared(), 0)
+            self.assertEqual(s.season.count(720106), 0)
+            s.cordon.passed(2, 4, 10000, "B")
+            self.assertEqual(s.season.count(720106), 1)
+            self.assertEqual(s.season.count(720309), 0)
+            self.assertEqual(s.season.events.sent[STAGES]["targetRewards"][30778], 1)
+            period.return_value = 20
+            self.assertEqual(s.cordon.state()["towers"]["2"]["passed"], 0)
+            self.assertEqual(s.cordon.cleared(), 4)
+            s.cordon.passed(1, 20, 50000, "S")
+            s.avatar = json.loads(json.dumps(s.avatar))
+            self.assertEqual(s.cordon.cleared(), 20)
+            for quest in (720106, 720208, 720309, 720409, 720509, 720610, 720708, 720808, 720905, 721005):
+                self.assertEqual(s.season.count(quest), 1)
+            period.return_value = 21
+            with patch.object(gate, "SEASON", 8):
+                s.cordon.state()
+                self.assertEqual(s.cordon.cleared(), 0)
+
     def test_joins(self):
         s = self.s
         join = s.season.events.joined

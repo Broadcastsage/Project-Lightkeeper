@@ -82,7 +82,8 @@ def different(session, condition):
 
 
 # ---- what they wait for: read from what there is, or counted ----
-READ = {"SeasonLoginPassDay": lambda season, c: season.state()["days"],
+READ = {"RSLevelCheckMultiPeriod": lambda season, c: int(c.keys() == {"level"} and season.session.cordon.cleared() >= c["level"]),
+        "SeasonLoginPassDay": lambda season, c: season.state()["days"],
         "SeasonPlaytimeAdd": lambda season, c: int(season.state()["minutes"]),
         "SeasonLevelChange": lambda season, c: season.state()["level"],
         "SeasonStageUp": lambda season, c: season.state()["stage"],
