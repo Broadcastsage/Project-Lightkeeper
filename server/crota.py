@@ -161,7 +161,7 @@ def crossing(plan, things):
         other[0]["back"] = (far, yaw)
     cup = next(key for key, thing in things.items() if thing["Type"] == CUP and name(thing) == "圣杯")
     relic = next(key for key, thing in things.items() if thing.get("PrefabID") == RELIC and name(thing) == "邪魔族刀剑1")
-    fetch = {"hold": 240, "text": "Charge the Chalice of Light, then pick up the sword.", "at": tuple(missions.place(things[cup])),
+    fetch = {"hold": 240, "text": "Charge the Chalice, then take the sword.", "at": tuple(missions.place(things[cup])),
              "waves": [], "crossing": (cup, relic, far), "floor": start["floor"], "back": start["back"]}
     across.update(go="Cross the bridge with the sword.")
     return_to_plate = dict(start)

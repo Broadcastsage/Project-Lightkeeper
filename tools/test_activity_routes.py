@@ -691,6 +691,16 @@ class Routes(unittest.TestCase):
             if "go" in step:
                 session.position = step["at"]
                 session.gets_somewhere()
+            elif "crossing" in step:
+                import crota
+                duel = session.acts.duel
+                session.position = step["at"]
+                session.acts.use(duel.cup.eid)
+                for _ in range(crota.FULL):
+                    session.later.call_args.args[-1]()
+                self.assertIn(session, duel.cup.lit)
+                session.acts.use(duel.sword)
+                self.assertTrue(duel.own)
             elif "zone" in step:
                 zone = session.acts.zone
                 with patch("courses.time.monotonic", side_effect=[0, zone.seconds - 1, zone.seconds]):
@@ -707,7 +717,12 @@ class Routes(unittest.TestCase):
                 self.assertEqual(len(session.fight), len(step["enemies"]))
                 session.later.reset_mock()
                 for monster in session.fight:
-                    session.damage(monster, {}, 1e9)
+                    duel = session.acts.duel
+                    if duel and duel.holds(monster):
+                        duel.strike(monster, {}, 2101, session)
+                        duel.strike(monster, {}, 2101, session)
+                    else:
+                        session.damage(monster, {}, 1e9)
                 self.assertEqual(session.later.call_args.args[-1], session.held)
                 session.held()
         self.assertEqual(session.step, len(session.story))

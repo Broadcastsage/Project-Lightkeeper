@@ -127,7 +127,7 @@ class Crossing(Sword):
         self.spot = spot
         self.cup.lay(spot)
         x, y, z = spot
-        self.lay((x, y, z + 2))
+        self.lay((x - 1, y, z))
 
     def use(self, eid, who):
         if self.own:
