@@ -68,37 +68,46 @@ def result(avatar, board):
     return None
 
 
-def places(board):
-    """Everybody on a board, the best one first: [{"uid", "score", "info", "pos"}]. The better one has more points, so times are negative."""
-    found, team = [], combat.table("RankData").get(str(board), {}).get("isMulti")
-    for uid, avatar in gate.DB.avatars().items():
+def standings(board):
+    """Board rows and each player's own row. Players who set the same best together share a place."""
+    team = combat.table("RankData").get(str(board), {}).get("isMulti")
+    avatars, rows, personal = gate.DB.avatars(), {}, {}
+    for uid, avatar in avatars.items():
         if not avatar.get("name") or not (one := result(avatar, board)):
             continue
         score, facts = one
         # The rows of the page look up rankID and roleID without asking whether they are there; the name is for those who are not online
         info = {"rankID": board, "roleID": avatar.get("role"), "name": avatar["name"], **facts}
-        if team:  # whoever he was with, we only know him
-            info = {**info, "teamMembers": [uid], "teamData": {uid: {"roleID": info["roleID"], "name": avatar["name"], "roleInfo": {}}}}
-        found.append({"uid": uid, "score": score, "info": repr(info)})  # the client reads it with ast.literal_eval
-    found.sort(key=lambda one: -one["score"])
-    return [{**one, "pos": pos} for pos, one in enumerate(found)]
+        key = uid
+        if team:
+            saved = avatar.get("recordTeams", {}).get(str(facts["gameplayID"]), {}) if "gameplayID" in facts else {}
+            members = {who: {"roleID": role, "name": avatars[who]["name"], "roleInfo": {}}
+                       for who, role in sorted(saved.items()) if avatars.get(who, {}).get("name")}
+            members[uid] = {"roleID": info["roleID"], "name": avatar["name"], "roleInfo": {}}
+            info.update(teamMembers=list(members), teamData=members)
+            key = (score, frozenset(saved.items())) if uid in saved else uid
+        personal[uid] = rows.setdefault(key, {"uid": uid, "score": score, "info": repr(info)})
+    found = sorted(rows.values(), key=lambda one: -one["score"])
+    for pos, row in enumerate(found):
+        row["pos"] = pos
+    return found, personal
 
 
 def web(path, body):
     """The answer to a question about a board."""
     name = NOW.fullmatch(str(body.get("board", "")))
-    found = places(int(name[1])) if name else []
+    found, personal = standings(int(name[1])) if name else ([], {})
     if path == "/get_rank":
         uid, start = str(body.get("uid", "")), int(body.get("start_pos") or 0)
-        mine = next((one for one in found if one["uid"] == uid), {"score": 0, "info": "", "pos": -1})
+        mine = personal.get(uid, {"score": 0, "info": "", "pos": -1})
         return {"rank": found[start:start + int(body.get("limit") or 0)], **{key: mine[key] for key in ("score", "info", "pos")}}
     if path == "/get_board_info":
         return {"board_size": len(found)}
     uids = str(body.get("uids", "")).split(",")
     if path == "/query_rank_with_score":
-        return {one["uid"]: {key: one[key] for key in ("score", "info", "pos")} for one in found if one["uid"] in uids}
+        return {uid: {key: one[key] for key in ("score", "info", "pos")} for uid, one in personal.items() if uid in uids}
     if path == "/get_entity_detail":
-        return {one["uid"]: one["info"] for one in found if one["uid"] in uids}
+        return {uid: one["info"] for uid, one in personal.items() if uid in uids}
     return {}
 
 
@@ -111,7 +120,8 @@ def titles(uid):
             boards.setdefault(row["rankID"], []).append((int(title), row["rankPos"]))
     found = {}
     for board, rows in boards.items():
-        if place := next((one["pos"] + 1 for one in places(board) if one["uid"] == uid), 0):
+        if record := standings(board)[1].get(uid):
+            place = record["pos"] + 1
             found.update({title: place for title, (first, last) in rows if first <= place <= last})
     return found
 

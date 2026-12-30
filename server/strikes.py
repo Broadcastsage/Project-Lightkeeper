@@ -1032,6 +1032,11 @@ class Strikes:
             best["totalTime"] = seconds
             # Keep the character out of recordResultData, which holds only numbers.
             avatar.setdefault("recordRoles", {})[gameplay] = session.characters.role
+            if len(self.lead.team) > 1:
+                avatar.setdefault("recordTeams", {})[gameplay] = {
+                    str(one.session.avatar["roleid"]): one.session.characters.role for one in self.lead.team}
+            else:
+                avatar.get("recordTeams", {}).pop(gameplay, None)
         if not practice:
             gate.DB.save()
         wait = 5.0 if self.game and not self.game.box else LEAVE - 120.0  # until the page with the result comes by itself: time for the chest
