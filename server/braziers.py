@@ -55,4 +55,22 @@ class Braziers(steps.Waves):
         return super().enough() and self.open
 
 
+class Portal(steps.Step):
+    """The portal after the braziers, before the quest changes to a mission."""
+    def begin(self):
+        target = self.param.get("guideTargetEntity")
+        for key, thing in steps.things(target).items():
+            if thing["entityType"] == "InteractEntity":
+                eid = self.quests.make(self.quest, target["name"], key, thing, (steps.INTERACT, ""))
+                self.things[eid] = key
+                return
+        super().begin()
+
+    def used(self, eid):
+        if eid in self.things:
+            self.things.clear()
+            self.done()
+
+
 steps.OWN[STEP] = Braziers
+steps.OWN[10211, 302] = Portal
