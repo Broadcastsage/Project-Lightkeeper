@@ -152,7 +152,9 @@ Some activities have a better reward a few times a week (`server/highs.py`): `Ga
 - The reward levels 101 to 110 are those of the season (`RewardLevelCfg`): 101 from team level 81 on, and one more for each stage of the season at
   team level 110. A Normal strike has nothing for them, so there the server gives what level 8 has; that is ours.
 
-The Energy itself is not taken: we have none. A bounty gives proficiency too, 10 for a high-value one and 3 for a common one, as in the recordings.
+The Energy itself is not taken, as in the live game: Season 4 removed it on 26 March 2026
+([The Game Post](https://thegamepost.com/destiny-rising-season-4-removes-pinnacle-energy-gacha-character-unlocks/)), and the
+[official notes of 9 April](https://www.playdestinyrising.com/news/20260408/41118_1295217.html) speak of "the old Pinnacle Energy counter". A bounty gives proficiency too, 10 for a high-value one and 3 for a common one, as in the recordings.
 
 ## Not there yet
 
@@ -341,5 +343,18 @@ strikes that nobody has recorded.
 - The state of the mission is a `DungeonLegendaryCampaignDataEntity`. `gameStartTime` starts the clock on the screen, `gameEndTime` stops it.
 - `reviveTime` is how often the player can still come back: two times (`DungeonNumericalData` 35, `wipeOutLimit`). After that
   `Dungeon.Failed` with a result like that of `Dungeon.Succeed` ends the mission.
-- **What is ours**: all sixteen are open from the beginning. The rewards for the times come by themselves with the result, no recording shows how
-  the live server gave them. A fall does not cost a revive, because we do not know every platform. The special enemies ("Shinkas") are missing.
+- In the live game four of the missions were open each week, until the reset on Monday. That1Guy, who played it, knows two of the weeks: "Surrounded,
+  Revelations, Forgotten Bounty, Trespassers", then "Mine Rescue, Labyrinth, Desperado, Armageddon", and each mission "switches between" two shields
+  and Shinkas each time it comes. The data fits: the sixteen pages are eight missions with two forms each (`ActivityRuleData.challengeInfoNew`), which
+  makes four weeks. With `DRGATE_LIMITS=1` ([upgrades.md](upgrades.md), "Which activities are open") only those of the week are open.
+- A fall out of the place costs a revive too, as he says: in the areas that the game has for it (`OnLeaveVolumeAfterTime`), and below the floor, where
+  only our server sees it. "Surrounded" has no such area at all (`OfflineLandMineData`), the other seven do.
+- Which four a week has is from the dates of videos: [Labyrinth on 14 May 2026](https://www.youtube.com/watch?v=uqND-VD7wvc), then
+  [Surrounded on 18 May](https://www.youtube.com/watch?v=jFI6wde3iis). In 2025 the two groups took turns as well, but on the other weeks:
+  [Revelations on 4 September](https://www.youtube.com/watch?v=-NMqNbUFxRw), [Labyrinth](https://www.youtube.com/watch?v=VwkAjYBzVyA) and
+  [Desperado](https://www.youtube.com/watch?v=WAg1OLty2fs) on 23 September, [Forgotten Bounty on 1 October](https://www.youtube.com/watch?v=zwbNTnTfahM).
+  These are the dates of the uploads, not of the runs. If they fit, the live game skipped or repeated a week in between; that is our conclusion, no
+  source says so. We count from the latest one (`strikes.SEEN`).
+- **What is ours**: without the switch all sixteen are open from the beginning. Which of its two forms a mission has in which week is a guess. Who is online on Monday at 4:00 gets the new four at once. Falls where the server finds that there is no ground cost
+  nothing: we do not know every platform. The rewards for the times come by themselves with the result, no recording shows how
+  the live server gave them. The special enemies ("Shinkas") are missing.
