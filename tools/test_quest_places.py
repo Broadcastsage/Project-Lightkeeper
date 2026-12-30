@@ -6,10 +6,28 @@ import unittest
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import quests  # noqa: E402
+import steps  # noqa: E402
+import trackers  # noqa: E402
 
 LEVIATHAN, RIFT, HAVEN = 6054, 100301, 100101
 BEFORE, NOW = 10212, 10222  # both have steps in the Leviathan
 READY = all(quests.script(quest) and LEVIATHAN in quests.places(quest).values() for quest in (BEFORE, NOW))
+
+
+@unittest.skipUnless(READY, "the tables of the quests are missing: run Prepare")
+class CartRoutes(unittest.TestCase):
+    def test_escorts(self):
+        if not all(steps.level(script) for script in ("PQ-D5-02-Destination", "RossiQuest03", "MaruPreQuest",
+                                                      "Antonio_Quest3_RedSea", "Estela_Prequest_RSR")):
+            self.skipTest("Prepare the Red Sea quest levels first")
+        for quest, before, after in ((10182, 21, 23), (20713, 7, 26)):
+            nodes = quests.script(quest)["NodeData"]
+            outward = trackers.escort(quest, before, nodes)
+            home = trackers.escort(quest, after, nodes)
+            self.assertGreater(len(outward), 2)
+            self.assertGreater(len(home), 2)
+            self.assertEqual(outward[-1], home[0])
+            self.assertNotEqual(outward[0], home[-1])
 
 
 @unittest.skipUnless(READY, "the tables of the quests are missing: run Prepare")

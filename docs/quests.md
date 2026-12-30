@@ -228,8 +228,11 @@ The drone of 20712, the mine carts of 20713 and 210402, the lights of the strang
 in 20405 are such guides as well (`trackers.GUIDES`, eight steps). Which one belongs to which step is put together from the places, and the models of
 the lights and the Ghost are ours. A cart is a `MovingVehicleEntity` that goes along with its guide in the live game; here the guide looks like
 the cart. The way in 210402 begins at its other end and comes back; ours: that the cart sets off where it stands. The other guides of 20405 and those
-of M13 are not used yet. The carts of 10182 and 20713 (steps 7 and 26) still go on by themselves: they are only `MovingVehicleEntity`, with a
-beginning and an end (`positionNavEnd`). The live server found the way between them itself, and we do not know it.
+of M13 are not used yet. The other two carts (10182 steps 21 and 23, 20713 steps 7 and 26) have a beginning and an end
+(`positionNavEnd`). Their routes are local approximations using nearby roads in other Red Sea quest scripts.
+Each first leg ends at the intervening fight. The second starts there. As with the other cart, a guide
+uses the cart model. Reaching the destination within eight metres also ends the step if the guide stalls.
+Without the level paths the previous wait applies. Client movement through the terrain is unverified.
 
 **Lenses in the right order** (`server/sequences.py`): the Vex portal in 20820, three steps. Each has four lenses (`VEX透镜1-1` to `1-4`) and four hint
 effects at the same places, numbered differently: the hints give the order. Ours: a hint lights up every second, again and again, and a wrong
