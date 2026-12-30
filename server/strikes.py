@@ -640,7 +640,7 @@ class Strikes:
         if gameplay and not self.fireteam.leads:  # the button of the client is the leader's, too
             self.session.log(f"strike {gameplay}: only the leader of the fireteam can start it")
             return
-        self.voting = voting
+        self.voting = voting or game(gameplay) == "ironbar"  # a match needs somebody to play against, whichever button it was
         self.stop_looking()
         if not again and (why := self.session.conditions.locks.why(self.today.get(gameplay, gameplay))):
             self.refuse(gameplay, why)

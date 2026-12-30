@@ -113,6 +113,11 @@ class IronBar(unittest.TestCase):
             self.a.offline = offline
             self.assertEqual(bool(self.a.strikes.known(IRON_BAR)), not offline)
 
+    def test_both_buttons_look_for_opponents(self):
+        self.a.crew.guests, self.a.offline = [], False
+        self.a.strikes.match(IRON_BAR, False)
+        self.assertTrue(self.a.strikes.voting)
+
     def test_who_is_alone_goes_on_looking(self):
         party = matches.Party(self.a.strikes, [IRON_BAR])
         self.assertEqual(party.wait(), math.inf)
