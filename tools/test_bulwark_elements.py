@@ -40,6 +40,46 @@ class Elements(unittest.TestCase):
         self.shields.remove(1)
         self.assertNotIn(1, self.shields.on)
 
+    def test_gold(self):
+        for weight, payout in ((1, 44), (8, 348)):
+            self.game.gold = 0
+            self.game.walking[self.enemy] = bulwark.Foe(self.enemy, {"goldWeight": weight}, None)
+            self.game.killed(self.enemy)
+            self.game.killed(self.enemy)
+            self.assertEqual(self.game.gold, payout)
+            self.assertIsInstance(self.game.gold, int)
+
+    def test_flight(self):
+        start, end = self.game.paths[1][1]
+        self.game.paths[1][1].insert(1, [5, 0, 4])
+        self.row["monsterAbility"] = ["fly"]
+        self.assertEqual(self.game.route(1, self.row), [start, end])
+        self.game.flights[1] = [start, [4, 7, 1], end]
+        self.game.coming = [(0, self.row, None, None, 1)]
+        with patch.object(bulwark.random, "uniform", return_value=0):
+            self.game.spawn(1)
+        self.assertEqual(self.session.enemies.walk.call_args.args[1], [[4, 7, 1], end])
+        self.assertTrue(self.enemy.led and self.enemy.marches)
+        self.assertEqual(self.game.route(1, {}), self.game.paths[1][1])
+
+    def test_displaced_twice(self):
+        self.game.walking[self.enemy] = bulwark.Foe(self.enemy, self.row, None)
+        path = [[5, 0, 0], [10, 0, 0]]
+        self.enemy.pos, self.enemy.way = [3, 0, 0], path[:]
+        route = self.session.enemies.ground.way
+        route.return_value = [[2, 0, 1], [3, 0, 0]]
+        self.game.displaced(self.enemy, [2, 0, 2])
+        self.assertEqual(self.enemy.way, route.return_value + path)
+        self.enemy.pos = self.enemy.way.pop(0)
+        route.return_value = None
+        self.game.displaced(self.enemy, [1, 0, 2])
+        route.assert_called_with([1, 0, 2], [3, 0, 0])
+        self.assertEqual(self.enemy.way, [[3, 0, 0], *path])
+        self.enemy.way.pop(0)
+        self.enemy.pos = [4, 0, 0]
+        self.game.displaced(self.enemy, [4, 0, 2])
+        self.assertEqual(self.enemy.way, [[4, 0, 0], *path])
+
     def test_missing(self):
         with patch.object(bulwark, "perks", return_value=[]):
             self.assertIsNone(bulwark.shield_tag(1, {}))

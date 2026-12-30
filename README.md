@@ -30,7 +30,22 @@ engine, `drloader` is a native Windows program that:
 | M2 Engine init: fake JNI, APK assets, overlay file system, Python scripts run | done |
 | M3 Image: Vulkan on a Win32 window | done |
 | M4 Input (mouse as touch, keyboard) and audio (OpenSL ES) | done |
-| M5 Server emulator: launcher, patch check, SDK login, login server, game server | **in progress**: you can log in, play the quests (`docs/quests.md`) and the missions of the story (`docs/prologue.md`, `docs/unsheathed.md`; the later ones are worked out from their level scripts, `docs/missions.md`), walk through Haven, talk to its people, play football (`docs/football.md`), sit down, play the arcade machines and pet the cat (`docs/haven.md`), fish at the ponds (`docs/fishing.md`), race with a Sparrow against five bots (`docs/races.md`), and travel to other places with chests, enemies and loot, on foot or with a Sparrow (`docs/sparrow.md`), as any of 22 characters with most of their abilities, with weapons and artifacts, all of which you can upgrade (`docs/upgrades.md`). The shops, the draws and the bounties (`docs/bounties.md`) work, and so do the season with its quests (`docs/season.md`), the profile with its emblems and titles (`docs/social.md`), the rankings (`docs/rankings.md`), the board Emanare (`docs/emanare.md`) and Relic Enchantment (`docs/enchant.md`), the strikes, the operations, the raids and the Legendary Campaign (`docs/strikes.md`; the shields of the enemies: `docs/shields.md`), Operation Cordon (`docs/cordon.md`), Iron Commander (`docs/commander.md`), Morgran's Prey (`docs/prey.md`), Legacy (`docs/legacy.md`), Bulwark Ops for one player (`docs/bulwark.md`), Showdown on the Leviathan (`docs/leviathan.md`), Shifting Gates without other players (`docs/shifting_gates.md`), Mutated Shield (`docs/mutated.md`), card duels against the characters (`docs/duels.md`), the Training Ground (`docs/training.md`) and the Realm of the Nine (`docs/nine.md`), most of them worked out from their level scripts. Next: what the bosses do, other players |
+| M5 Server emulator: launcher, patch check, SDK login, login server, game server | **in progress**: most of the game can be played alone (list below). Next: what the bosses do, fireteams |
+
+What works in M5. Many missions and activities are worked out from their level scripts, so they are not exactly as in the live game.
+
+| Part | What you can do |
+|---|---|
+| Story | the quests ([notes](docs/quests.md)), the first missions ([1](docs/prologue.md), [2](docs/unsheathed.md)) and the later ones ([notes](docs/missions.md)) |
+| Haven | talk to its people, sit down, play the arcade machines, pet the cat ([notes](docs/haven.md)), play [football](docs/football.md), [fish](docs/fishing.md), see other players ([notes](docs/others.md)) |
+| Other places | enemies, chests and loot, on foot or with a [Sparrow](docs/sparrow.md); [bounties](docs/bounties.md), [daily commissions](docs/commissions.md), [exploration](docs/exploration.md) |
+| Characters | 22, with most of their abilities; weapons and artifacts; all can be [upgraded](docs/upgrades.md). [Emanare](docs/emanare.md), [Relic Enchantment](docs/enchant.md), the [wardrobe](docs/wardrobe.md) |
+| Strikes and raids | strikes, operations, raids and the Legendary Campaign ([notes](docs/strikes.md)), [Showdown on the Leviathan](docs/leviathan.md), the [shields](docs/shields.md) of the enemies |
+| Activities | [Morgran's Prey](docs/prey.md), [Legacy](docs/legacy.md), [Realm of the Nine](docs/nine.md), [Operation Cordon](docs/cordon.md), [Mutated Shield](docs/mutated.md), [Shifting Gates](docs/shifting_gates.md) and [Bulwark Ops](docs/bulwark.md) for one player, [Iron Commander](docs/commander.md), [Training Ground](docs/training.md) |
+| Side games | [Sparrow races](docs/races.md) against five bots, [card duels](docs/duels.md) against the characters |
+| Season and profile | the season and the Battle Pass ([notes](docs/season.md)), [Triumphs](docs/triumphs.md), the [reputation](docs/reputation.md) of the destinations, [rankings](docs/rankings.md); the profile, mail, friends and chat ([notes](docs/social.md)); shops and draws |
+
+**Not there yet:** fireteams, matches against other players, clans, and what is special about many bosses.
 
 Details, findings and decisions: [`docs/port.md`](docs/port.md) and [`docs/network.md`](docs/network.md).
 

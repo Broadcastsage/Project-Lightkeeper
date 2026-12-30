@@ -9,6 +9,7 @@ import time
 
 import combat
 import prey
+import solo
 
 NOTHING, DOING, FAILED, DONE = 0, 1, 2, 3  # UConst.MuHardcoreChallengeState
 TOLD = 5.0  # seconds after which the client takes the task from the screen
@@ -71,7 +72,7 @@ class Hard:
 
     def goal(self, number):
         """The points at the end of a round, of all rounds together."""
-        return self.rules["highDifficultyMaxScore"][number - 1] // prey.ALONE
+        return solo.points(self.session, self.rules["highDifficultyMaxScore"][number - 1])
 
     # ---- the course ----
     def game(self):

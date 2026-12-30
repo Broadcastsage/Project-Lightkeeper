@@ -8,7 +8,9 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402, F401
 import feats  # noqa: E402
 import hardprey  # noqa: E402
+import locks  # noqa: E402
 import prey  # noqa: E402
+import strikes  # noqa: E402
 
 BIG, OVERLORD, SMALL = b"big", b"overlord", b"small"
 RULES = {"roundDurationSet": {"1": 60.0, "3": 120.0}, "highDifficultyMaxScore": [3000, 9000, 30000, 60000], "highDifficultyChallenges": [34],
@@ -161,6 +163,24 @@ class Offered(unittest.TestCase):
         with patch.object(hardprey, "rows", lambda name: {}):
             self.assertEqual(hardprey.opened(0), {})
             self.assertIsNone(prey.dungeon(3001101))
+
+
+class Level(unittest.TestCase):
+    """Who may play it: ActivityRuleData.minRoleLevel, as in the live game."""
+    def test_refused(self):
+        for level, refused in ((70, True), (71, False)):
+            session = Mock(avatar={"teamLevel": level, "name": "Me"}, avatar_id=b"me")
+            session.race.known.return_value = session.nine.known.return_value = session.quests.asks_for.return_value = False
+            game = strikes.Strikes(session)
+            session.conditions.locks = locks.Locks(session)
+            with patch.object(locks, "condition", lambda gameplay: {}), patch.object(locks, "rules", lambda gameplay: {"minRoleLevel": 71}), \
+                    patch.object(strikes, "rules", lambda gameplay: {}), patch.object(game, "known", lambda gameplay: True), \
+                    patch.object(game, "search", lambda gameplay, strike: "search"), patch.object(game, "state", Mock()):
+                game.match(3001101)
+            self.assertEqual(game.plan, None if refused else "search")
+            told = [call.args for call in session.entity_call.call_args_list if call.args[0] == "Gameplay.ServerStartGameplayFail"]
+            self.assertEqual(told, [("Gameplay.ServerStartGameplayFail", 3001101, locks.LEVEL_LESS, {
+                "avatarList": ["me"], "avatarName": {"me": "Me"}})] if refused else [])
 
 
 if __name__ == "__main__":

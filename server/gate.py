@@ -50,6 +50,7 @@ import coliseum
 import commander
 import commissions
 import conditions
+import copies
 import cordon
 import draws
 import duels
@@ -90,6 +91,7 @@ import quests
 import races
 import rankings
 import relics
+import reputation
 import research
 import resonance
 import rewards
@@ -313,7 +315,7 @@ def now_ms():
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
-                  commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, fishing.Handlers, rankings.Handlers,
+                  commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, fishing.Handlers, rankings.Handlers,
                   training.Handlers, chase.Handlers, coliseum.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
@@ -380,6 +382,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.others = others.Others(self)
         self.over = False
         self.bounties = bounties.Bounties(self)
+        self.reputation = reputation.Reputation(self)
         self.fishing = fishing.Fishing(self)
         self.duels = duels.Duels(self)
         self.sparrow = sparrow.Sparrow(self)
@@ -705,7 +708,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.weapons = props["Backpack_weaponData"]
             if not mission:
                 self.characters.ready(props)
-                props.update(**self.bounties.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
+                props.update(**self.bounties.props(), **self.reputation.props(), **self.strikes.props(), **self.fishing.props(), **self.relics.props(props),
                              **self.duels.props(), **self.mutated.login(),
                              **self.artifacts.login(), **self.wardrobe.props(props), **self.sparrow.props(props), **self.research.props(), **self.emanare.props(),
                              **self.enchant.props(), **self.resonance.props(), **self.catalysts.props(), **self.synthesis.props())
@@ -750,10 +753,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         position, yaw = start or prologue.begin(dungeon) or ([x, y, z], yaw)
         self.enter_space(spaceno, list(position), yaw, {"dungeon": dungeon, **more})
 
-    def enter_space(self, spaceno, position, direction, ex_data=None, out=False):
+    def enter_space(self, spaceno, position, direction, ex_data=None, out=False, copy=None):
         """Experimental: PlayerAvatar.TeleportIn(spaceno, spaceid, position, direction, pitchAngle,
         exData, checkSpace) loads a map on the client. It also works while the player is in another
-        space, or elsewhere in the same one."""
+        space, or elsewhere in the same one. copy: which one of the place, if not any (copies.py)."""
+        self.copy = 1 if ex_data and ex_data.get("dungeon") else copy or copies.choose(self, spaceno)
         out = out or bool(self.race.data) or bool(ex_data and ex_data.get("isMatchEnter"))
         self.characters.lend(self.quests.lead(ex_data["dungeon"]) if ex_data and ex_data.get("dungeon") else None)
         self.spaceno, self.space_id, self.arrived, self.settled = spaceno, base64.b64encode(object_id()).decode(), False, False
@@ -972,12 +976,15 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         return [x, y, z], yaw
 
     def cs_ClientOfflineLogic__OnLeaveVolumeAfterTime(self, eid, script, key, *rest):
-        """The player has been in deep water, in an abyss or out of bounds for too long: this is a death."""
-        self.combat.fall(*self.way_back(script, key))
+        """The player has been in deep water, in an abyss or out of bounds for too long: this is a death. If the server has seen the same
+        fall already (gets_somewhere) he is dead, and it does not count again (comeback)."""
+        if not self.combat.dead and self.arrived:
+            self.combat.fall(*self.way_back(script, key))
 
     def cs_ClientOfflineLogic__OnLeaveVolumeAfterTimeTeleport(self, eid, script, key, *rest):
         """The same, but an area of this kind only brings the player back."""
-        self.teleport(*self.way_back(script, key))
+        if not self.combat.dead:
+            self.teleport(*self.way_back(script, key))
 
     def cs_AvatarLogin__OnM1VideoEnd(self, eid, *rest):
         """The narrated intro of the first mission is over."""

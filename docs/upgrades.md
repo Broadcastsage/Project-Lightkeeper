@@ -532,8 +532,36 @@ shops; and for many pages. The live server sends the bits at the login, in a for
 one, as we do from the start: `ConditionListen.BitsetAutoSyncFunc("unlockCondData", number, True)`. `EventConditionUnlock` then opens the page.
 
 `server/conditions.py` looks at them after the login and whenever something changes that the Handbook waits for as well. It knows the team level, the chapter
-of the Handbook, targets (`TargetListenData`), quests, missions, characters and their Power; `orLogic` says whether one of several is enough. What needs a
-season, the clan or the battle pass is never met.
+of the Handbook, targets (`TargetListenData`), quests, missions, characters and their Power, and the stage of the season; `orLogic` says whether one of several is enough. What needs
+the clan or the battle pass is never met.
+
+### Which activities are open
+
+`server/locks.py`, with `DRGATE_LIMITS=1`. **It is off by default**, and then everything is open but Morgran's Hunt below team level 71: one mission
+that gets stuck would close the raids, and many missions of the story are still guesses. The limits are only for a character who begins with the
+switch on (`limits` in his save, decided at his first login with it): whoever has a team level, a finished quest or a finished activity never gets them.
+
+The rule is in code that the client shares with the live server (`GameplayUtil.UValidSetGameplay`). It refuses an activity
+
+- that is in `Gameplay_lockGameplay` of a player: its `conditionID` (`ActivityRuleData`) is not met yet;
+- whose `minRoleLevel` is above the team level.
+
+**`minLevel` is not a limit.** That function does not read it; the client shows it (`ActivityUIHelper.GetMinAndMaxLevel`). The two differ a lot: the tower
+`2000115` has `minLevel` 65 and `minRoleLevel` 1, and opens with a win in the tower before it.
+
+A refusal is `Gameplay.ServerStartGameplayFail`, with what `UValidSetGameplay` returns: `GAMEPLAY_MEMBER_LOCK` (16) and `avatarData` with 9
+(`UConst.ActivityLockState.CONDITION_NOT_MEET`) for each player whose condition is not met, or `MAX_ROLE_LEVEL_LESS` (18) and `avatarList` with those whose
+team level is too low. The client then says which level it takes.
+
+A win in a mission of the story counts for a condition too. The server does not save those as finished activities, so it looks for the step of the quest
+that waited for the mission.
+
+**Ours**, so that nobody gets stuck:
+- What could never be opened here is open: conditions with team level 999 (the live game had closed those), with something that the server does not have
+  (`masterLevel`), or with an activity that cannot be won here (the old towers of The Expanse and those of the event for Halloween).
+- What a quest is waiting for is open for that player, except for the team level.
+- What a player has won before stays open for him.
+- A playlist only picks what is open for him, and is closed if nothing in it is. If a quest wants the playlist itself, only the team level of what is in it counts.
 
 ## Power
 

@@ -119,6 +119,7 @@ class Foe:
         self.enemy, self.data, self.affix, self.can = enemy, data, affix, data.get("monsterAbility") or ()
         self.effects = {}
         self.hurt, self.safe, self.jumped = -math.inf, 0.0, 0.0  # when it was hit last; until when nothing hurts it; when it has jumped last
+        self.rejoin, self.remaining = None, 0  # last point reached on the route and how many nodes were left
         self.golden = 0.0  # until when its death drops Polymer
         self.first, self.grown, self.next = 0.0, 0, None  # its health at the beginning; how often it has grown; when it grows or heals next
 
@@ -619,7 +620,7 @@ class Fight:
                 place = [a + (b - a) * share for a, b in zip(place, enemy.way[0])]
                 break
             left, place = left - away, list(enemy.way.pop(0))
-        self.session.enemies.put(enemy, place)
+        self.session.enemies.put(enemy, place, advancing=True)  # blink follows the route
 
     def taken(self, enemy, amount):
         """An enemy is hit, by a tower or by the player: what is left of it, or becomes of it."""

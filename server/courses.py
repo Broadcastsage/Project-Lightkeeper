@@ -26,6 +26,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   message what appears for some seconds at the top of the screen (MessageData key)
   zone    a place that he is to capture: (key of the script, seconds that he has to stand in it) (Script.capture)
   slag    words in the names of the enemies that leave slag, which he can throw at what is to be broken (orbs.Slag)
+  swords  Crota's shield, and the keys of the swords that break it (crota.Duel). From the step with the bearer of the sword on
   arena   the War Beast of the Coliseum and its tamer (coliseum.py)
   cannon  (key of a gun of the train, key of the ship, how many hits): he shoots it down (guns.Gun)
   gathers things that he is to use, all of them: (what the button says, their keys) (Script.gather). They are gone then
@@ -47,6 +48,7 @@ import codes
 import coliseum
 import combat
 import contracts
+import crota
 import enemies
 import gate
 import guns
@@ -199,6 +201,7 @@ class Acts:
         self.hot, self.breaks = [], {}  # places that are hot; what is to be shot -> its key
         self.shock = 0.0  # when high voltage hurts him again
         self.arena = None  # the fight in the Coliseum
+        self.duel = None  # that with Crota
         self.data = None  # the entity that says which parts of the map are there
         self.mines, self.storm = None, None  # those of the mission (mines.Mines), and its weather (storm.Storm)
 
@@ -297,6 +300,13 @@ class Acts:
         if session.fight and self.wards and self.wards[0][0] >= 1:
             self.guard()
         self.arena = coliseum.Arena(session, self) if "arena" in step and session.fight else None
+        if self.duel and "swords" not in step:
+            self.duel.drop()
+            self.duel = None
+        if "swords" in step:
+            self.duel = self.duel or crota.Duel(session, step["swords"])
+            if session.fight and session.enemies.find(session.fight[0]).prefab_id == crota.BOSS:
+                self.duel.face(session.fight[0])
         self.open = random.choice(step["weak"]) if "weak" in step else step.get("core")
         if self.open and session.fight:
             boss = session.fight[0]
@@ -360,6 +370,8 @@ class Acts:
 
     def struck(self, monster, enemy, hit, amount):
         """What a hit costs a boss with such a weak spot. Without a hit it is something that kills him in any case."""
+        if self.duel and hit and self.duel.holds(monster):
+            return 0.0
         if self.arena and monster == self.arena.beast and hit:
             return self.arena.struck(combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)), amount)
         if not self.open or monster not in self.session.fight[:1]:
@@ -386,6 +398,8 @@ class Acts:
             session.later(1.5, session.step, session.held)
         if self.gun:
             self.gun.use(eid)
+        if self.duel:
+            self.duel.use(eid)
         if self.key and eid == self.key:
             self.take()
             session.held()
@@ -584,6 +598,9 @@ class Acts:
             self.gun = None
         if self.cell:
             self.put_down()
+        if self.duel:
+            self.duel.drop()
+            self.duel = None
         self.lose()
 
     def lose(self):
@@ -595,6 +612,8 @@ class Acts:
     def dead(self):
         """He has died: the power cell is back at its place, and he has to get it once more."""
         self.drop()
+        if self.duel:
+            self.duel.dead()
         if self.gun:
             self.gun.rise()
         for one in self.slag:
@@ -704,6 +723,8 @@ class Acts:
         if self.arena:
             self.arena.gone(monster)
         enemy = self.session.enemies.find(monster)
+        if self.duel and enemy:
+            self.duel.gone(enemy)
         for arm in ARMS:
             if enemy and arm in enemy.prefab_id:
                 self.leave(monster, arm)

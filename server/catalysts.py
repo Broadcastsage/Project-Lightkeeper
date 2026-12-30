@@ -68,11 +68,19 @@ class Catalysts:
         session.set_attr(session.avatar_id, ["WeaponCatalyst_weaponCatalyst", weapon, number], place, gate.PROP_INT)
         session.entity_call("WeaponCatalyst.OnCatalystNodeUnlock", weapon, number, eid=session.avatar_id)
         session.log(f"catalyst: {weapon} group {number} node {place}")
+        for one in session.weapons.values():
+            if one["weaponID"] == weapon:
+                session.weaponry.look(one)
         session.relics.measure()
 
     def unlocked(self, weapon):
         """(group, number) of all the nodes that he has"""
         return [(int(number), place) for number, last in self.state.get(weapon, {}).items() for place in range(1, last + 1)]
+
+    def whole(self, weapon):
+        """Whether he has all the nodes of a catalyst."""
+        groups = combat.table("WeaponCatalystNodeData")
+        return weapon in self.state and all(self.node(weapon, number) >= len(nodes) for number, nodes in groups.items())
 
     def power(self, weapon):
         """What they add to the Power of a weapon (CharacterWeaponTools.GetCatalystPower)."""

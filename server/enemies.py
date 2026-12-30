@@ -65,7 +65,8 @@ LANDS = 0.5  # seconds before an enemy has arrived from which on we say that it 
 FORGET = 6.0  # seconds without seeing the player until a group goes on
 CLOAKED, CLOAKS = re.compile("Fallen_Marauder_Blade"), 1.0  # who is see-through, and how many seconds after the client has him
 CLOAK = tuple("CommonCombatant.combatant_state_fallen_marauder_blade_stealth" + part for part in ("attack", "state"))  # WorkFlowData
-RETURN, UNSEEN = 180.0, 60.0  # seconds until a group that was killed is back, and how far away the player must be; ours
+RETURN = 60.0  # seconds until a group that was killed is back, however near the player is; as a player of the live game remembers it (docs/port.md)
+UNSEEN = 60.0  # metres; ours
 
 # What an enemy does in a fight was known to the live server alone ("AI" in MonsterPrefab only has a name for it). So this
 # is ours, after a recording of a strike: a soldier walks two to six metres, now and then, and comes closer until he is
@@ -216,6 +217,7 @@ class Enemies:
         """The player travels. The client drops the enemies by itself."""
         self.groups, self.shown, self.ground, self.flights = [], {}, ground.Ground(), {}
         self.trail.clear()
+        self.session.shields.elites.clear()
 
     def arrive(self):
         self.since, self.safe = time.monotonic(), self.session.position
@@ -223,7 +225,7 @@ class Enemies:
         if os.environ.get("DRGATE_LEVELS") == "1":
             armed, scripts = self.session.strikes.needs()
             quests = [*map(int, combat.table("TaskData"))]
-            self.scripts = [*dict.fromkeys([*ARMED, *armed, *combat.secrets(), *missions.kinds(), *self.session.quests.bosses()]), *dict.fromkeys([
+            self.scripts = [*dict.fromkeys([*ARMED, *armed, *combat.secrets(), *combat.bosses(), *missions.kinds(), *self.session.quests.bosses()]), *dict.fromkeys([
                 *scripts, *haven.THINGS, "Haven_Fishing", *races.scripts(), *sorted(
                 {script for spaceno, place in combat.table("SpaceData").items()
                  if int(spaceno) // 100 in RACES for script in place.get("serverSpaceEvents", [])}),
@@ -525,7 +527,7 @@ class Enemies:
                 pass
             elif here and away > FAR:
                 self.remove(group)
-            elif not here and away < NEAR and now > group.back and (away > UNSEEN or not group.back):
+            elif not here and away < NEAR and now > group.back:
                 self.create(group)
             alive = [e for e in group.members if self.session.monsters[e.eid] > 0]
             for e in alive:
@@ -685,12 +687,16 @@ class Enemies:
     def moved(self, eid, pos):
         """An animation has moved an enemy, such as the leap of a blow: the client says where it is now."""
         if enemy := self.find(eid):
+            if self.session.bulwark.data:
+                self.session.bulwark.displaced(enemy, pos)
             enemy.pos = self.session.places[eid] = pos
             enemy.away = True
             self.ground.learn(pos, pos)
 
-    def put(self, enemy, pos):
+    def put(self, enemy, pos, *, advancing=False):
         """A skill has taken an enemy to another place."""
+        if self.session.bulwark.data and not advancing:
+            self.session.bulwark.displaced(enemy, pos)
         enemy.home = enemy.pos = self.session.places[enemy.eid] = list(pos)
         info = position_info(self.session.guids[enemy.eid], enemy.pos, enemy.yaw, 0.0)
         self.session.call("update_aoi_info", gate.pb_field(1, info), quiet=True)

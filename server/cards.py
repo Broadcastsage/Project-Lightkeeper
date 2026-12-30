@@ -626,14 +626,22 @@ class Table:
                 for x in (FRONT, BACK) if len(self.rows[player][x]) < COLUMNS for y in range(len(self.rows[player][x]) + 1)]
 
     def think(self, player, clever):
-        """One of the characters plays a card, or None if he can play no more. clever: 1 to 3, the difficulty. The first plays just anything, as
-        in a recording. The others try out what they could do; the second one does not always do the best. That is ours."""
+        """One of the characters plays a card, or None if he can play no more. It is a random one of the most expensive cards that he can pay, as
+        players saw it in the live game. clever: 1 to 3, the difficulty, for where he puts it and at whom it aims. The first does not care, as in
+        a recording. The others try it out, the second one not everything. That is ours."""
         moves = self.moves(player)
-        if not moves:
-            return None
         self.rng.shuffle(moves)
+        cost = {unit.uid: self.entry(unit)["cost"] for unit in self.hands[player]}
+        for card in sorted(dict.fromkeys(uid for uid, _, _ in moves), key=lambda uid: -cost[uid]):  # those that cost the same stay shuffled
+            places = [move for move in moves if move[0] == card]
+            if best := self.place(player, places[:1] if clever < 2 else places if clever > 2 else places[:6], clever):
+                return best
+        return None
+
+    def place(self, player, moves, clever):
+        """The best of these moves: (uid, x, y, aim), or None if none of them is possible."""
         best = None
-        for uid, x, y in moves[:1] if clever < 2 else moves[:40] if clever > 2 else moves[:6]:
+        for uid, x, y in moves:
             twin = copy.deepcopy(self)
             twin.rng, before = random.Random(0), self.score(player) - self.score(self.other(player))
             wants = twin.play(player, uid, x, y)

@@ -5,26 +5,24 @@ How a strike runs in the client, and how `server/strikes.py` runs it. The first 
 
 ## Boss attacks from the prefab tables
 
-Run `python -I tools/boss_skills.py` against prepared tables. It checks prefabs whose names contain
-`Boss`, including mini-bosses. It compares direct stomp and grenade assignments with the server's
-attack lists and local timelines. A matching name alone does not establish that a skill can run.
+`MonsterPrefab` says with what a boss stamps (`stampSkillID`) and what it throws (`grenadeSkillID`). `combat.extras` takes both for every prefab with
+`Boss` in its name, mini-bosses included. `python -I tools/boss_skills.py` lists them, `tools/test_boss_stamps.py` checks each one.
 
-On the Season 7 copy, 19 previously unused `stampSkillID` assignments have a prepared timeline
-with a single area hit. The three groups below list the variants by their shared name parts.
+The client only loads the data of a skill when an enemy uses it, so most of them were missing. With `DRGATE_LEVELS=1` one boss for each of these
+skills (`combat.bosses`) shows it below the player, and `tools/gamedata.py` saves it. **Whoever made the tables before has to make them again.** Without
+the data of a skill the boss just does not use it.
 
-| Attack | Radius | Variants |
-| --- | ---: | --- |
-| `MS_Primeservitor_04` | 10 m | Fallen Prime Servitor in Common (mini), Destination FlashPoint (boss and mini), Morgran (boss and mini), TD (boss), and Trove Fallen BigMom (7) |
-| `MS_Hydra_Torchhammer_00` | 5 m | Vex Hydra TorchHammer in Common, DC, Morgran and PublicEvent Confluence (mini), Destination FlashPoint (boss and mini) (6) |
-| `MS_Minotaur_01` | 2 m | Vex Minotaur LaserRifle in Antonio (boss), Common, Halloween and Morgran (mini), and SlapRifle in Common and PublicEvent Confluence (mini) (6) |
+- **Stamps** reach as far as their data says (2 to 10 m). For some the server finds out who is hit (`Attack`), for others the client reports it
+  (`NonPlayerGraphColliderFrame`).
+- **Grenades** are bullets with a script of their own (`BulletData.workflow`). The client shows them, but does not report the explosion. So the server
+  counts: flight time from `bulletSpeed`, range from `boomRange`, and from 40 % of it on less damage, down to half (`EXPLODE_…_DECAY_…`).
+- **Left out**, because they do no damage in the client's data: `MS_Sphinx_Spear_Beacon`, `MS_Wizard_Default_03` and `MS_Psion_Sniperrifle_02`. Scripts of
+  the live server did the rest.
+- `MS_M0_Knight_Cleaver_01` has not been loaded yet.
 
-Assignment, hit timing, radius and damage come from the player's tables. Using the radius as the
-distance to choose the attack and sharing ordinary melee selection and cooldown are ours.
-`tools/test_boss_stamps.py` checks each variant in isolation. Scripted fights can override attack selection.
-
-The remaining 84 unused stomp and 28 unused grenade assignments lack timelines in this copy.
-These counts are per prefab, not unique skills. One already assigned stomp also lacks a timeline.
-We cannot infer hit frames or damage from the assignment alone. Recheck after preparing another copy.
+Ours: when they do it. A stamp counts like any other blow. A grenade is for a player 8 to 35 m away, as rare as the skills of `SECRET`, and lands
+where he stood when it was thrown. Of several at the same moment only one counts, because they fly apart. The others still get visual IDs,
+but the server ignores hit reports for them so a late report cannot deal extra damage.
 
 ## Who has what
 
@@ -154,7 +152,9 @@ Some activities have a better reward a few times a week (`server/highs.py`): `Ga
 - The reward levels 101 to 110 are those of the season (`RewardLevelCfg`): 101 from team level 81 on, and one more for each stage of the season at
   team level 110. A Normal strike has nothing for them, so there the server gives what level 8 has; that is ours.
 
-The Energy itself is not taken: we have none. A bounty gives proficiency too, 10 for a high-value one and 3 for a common one, as in the recordings.
+The Energy itself is not taken, as in the live game: Season 4 removed it on 26 March 2026
+([The Game Post](https://thegamepost.com/destiny-rising-season-4-removes-pinnacle-energy-gacha-character-unlocks/)), and the
+[official notes of 9 April](https://www.playdestinyrising.com/news/20260408/41118_1295217.html) speak of "the old Pinnacle Energy counter". A bounty gives proficiency too, 10 for a high-value one and 3 for a common one, as in the recordings.
 
 ## Not there yet
 
@@ -343,5 +343,18 @@ strikes that nobody has recorded.
 - The state of the mission is a `DungeonLegendaryCampaignDataEntity`. `gameStartTime` starts the clock on the screen, `gameEndTime` stops it.
 - `reviveTime` is how often the player can still come back: two times (`DungeonNumericalData` 35, `wipeOutLimit`). After that
   `Dungeon.Failed` with a result like that of `Dungeon.Succeed` ends the mission.
-- **What is ours**: all sixteen are open from the beginning. The rewards for the times come by themselves with the result, no recording shows how
-  the live server gave them. A fall does not cost a revive, because we do not know every platform. The special enemies ("Shinkas") are missing.
+- In the live game four of the missions were open each week, until the reset on Monday. That1Guy, who played it, knows two of the weeks: "Surrounded,
+  Revelations, Forgotten Bounty, Trespassers", then "Mine Rescue, Labyrinth, Desperado, Armageddon", and each mission "switches between" two shields
+  and Shinkas each time it comes. The data fits: the sixteen pages are eight missions with two forms each (`ActivityRuleData.challengeInfoNew`), which
+  makes four weeks. With `DRGATE_LIMITS=1` ([upgrades.md](upgrades.md), "Which activities are open") only those of the week are open.
+- A fall out of the place costs a revive too, as he says: in the areas that the game has for it (`OnLeaveVolumeAfterTime`), and below the floor, where
+  only our server sees it. "Surrounded" has no such area at all (`OfflineLandMineData`), the other seven do.
+- Which four a week has is from the dates of videos: [Labyrinth on 14 May 2026](https://www.youtube.com/watch?v=uqND-VD7wvc), then
+  [Surrounded on 18 May](https://www.youtube.com/watch?v=jFI6wde3iis). In 2025 the two groups took turns as well, but on the other weeks:
+  [Revelations on 4 September](https://www.youtube.com/watch?v=-NMqNbUFxRw), [Labyrinth](https://www.youtube.com/watch?v=VwkAjYBzVyA) and
+  [Desperado](https://www.youtube.com/watch?v=WAg1OLty2fs) on 23 September, [Forgotten Bounty on 1 October](https://www.youtube.com/watch?v=zwbNTnTfahM).
+  These are the dates of the uploads, not of the runs. If they fit, the live game skipped or repeated a week in between; that is our conclusion, no
+  source says so. We count from the latest one (`strikes.SEEN`).
+- **What is ours**: without the switch all sixteen are open from the beginning. Which of its two forms a mission has in which week is a guess. Who is online on Monday at 4:00 gets the new four at once. Falls where the server finds that there is no ground cost
+  nothing: we do not know every platform. The rewards for the times come by themselves with the result, no recording shows how
+  the live server gave them. The special enemies ("Shinkas") are missing.

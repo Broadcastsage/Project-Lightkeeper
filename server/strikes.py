@@ -312,6 +312,18 @@ def legends():
     return sorted(rule["entranceID"] for gameplay, rule in combat.table("ActivityRuleData").items() if on_page(gameplay) and course(gameplay))
 
 
+SEEN = 2941  # the week of 2026-05-18, when Surrounded was open
+
+
+def of_the_week(week=None):
+    """The four missions of the Legendary Campaign of that week, the others are closed then. A player of the live game knows two of the four weeks:
+    Surrounded, Revelations, Forgotten Bounty and Trespassers, then Mine Rescue, Labyrinth, Desperado and Armageddon. Each mission has two
+    pages, with other shields and Shinkas, and comes with the other one the next time: 1503 is Surrounded, with 15031 and 15032. SEEN is a week
+    with the first four (docs/strikes.md). Which of the two pages they had then is ours."""
+    half, form = divmod(((bounties.week() if week is None else week) - SEEN) % 4, 2)[::-1]
+    return [mission * 10 + form + 1 for mission in (range(1503, 1507), range(1507, 1511))[half]]
+
+
 def rotation(day):
     """What some activities stand for today, among them the raids: {activity: activity}. In which order they come is ours."""
     found = {int(gameplay): [one for one in rule["gamePlayListRotate"] if course(one)]
@@ -463,6 +475,7 @@ class Strikes:
     def __init__(self, session):
         self.session = session
         self.gameplay = None  # what he plays or wants to play (ActivityRuleData)
+        self.week = of_the_week()  # what his page of the Legendary Campaign shows if he has the limits
         self.today = {}  # which of several activities some entries of the menu stand for
         self.plan, self.until, self.ready = None, 0.0, False  # the way into it, and until when it waits; what he has said
         self.voting = True
@@ -483,6 +496,7 @@ class Strikes:
         self.kills, self.deaths, self.started = 0, 0, 0.0
         self.counts = collections.Counter()  # damage and healing (combat.DEALT, HEALED, TAKEN)
         self.orbs, self.filled = {}, 0  # orb -> the terminal it belongs in; how many are there
+        self.slips = None, 0  # a step of the mission, and the revives that falls have cost there
         self.revives, self.over, self.done = 0, False, False  # how often he can still come back, in the Legendary Campaign; it is lost; it is won
         self.boss, self.data = None, None  # data: the entity with the state of the strike
         self.found, self.box = None, None  # what is in the chest, and its name in the level script
@@ -504,13 +518,24 @@ class Strikes:
         return state
 
     def props(self):
-        """For the login: what today's raids are, the missions of the Legendary Campaign that are open, all of them from the beginning
-        (that is ours), and what he has done there."""
+        """For the login: what today's raids are, the missions of the Legendary Campaign that are open, all of them if the player does not
+        have the limits (that is ours, locks.py), and what he has done there."""
         state = self.legend()
         self.today = rotation(rewards.today())
-        return {"Gameplay_legendMissionList": legends(), "Gameplay_rotateGameplay": self.today,
+        return {"Gameplay_legendMissionList": self.pages(),
+                "Gameplay_rotateGameplay": self.today,
                 "Gameplay_LMTaskDict": {task: REWARDED if task in state["tasks"] else UNDONE for task in challenges()},
                 "Gameplay_lmWeeklyItemLimit": {int(page): cores for page, cores in state["cores"].items()}}
+
+    def pages(self):
+        """The missions of the Legendary Campaign that he can play: what his page shows, until the next new_day."""
+        self.week = of_the_week()
+        return [page for page in legends() if page in self.week or not self.session.conditions.locks.on]
+
+    def new_day(self):
+        """It is 4:00 while he plays: on Mondays other missions of the Legendary Campaign are open."""
+        if of_the_week() != self.week:
+            self.session.set_props(self.session.avatar_id, {"Gameplay_legendMissionList": self.pages()})
 
     @property
     def legendary(self):
@@ -541,6 +566,10 @@ class Strikes:
             state["tasks"].append(task)
             session.set_attr(session.avatar_id, ["Gameplay_LMTaskDict", task], REWARDED, gate.PROP_INT)
         session.rewards.give(*beaten.values())
+        for index, limit in enumerate(sorted(FAST)):  # gold counts for silver as well
+            if seconds < limit:
+                session.triumphs.happened("LMTargetAchived", index=index, gamePlayID=self.gameplay,
+                                          gamePlayDifficulty=rules(self.gameplay).get("difficulty"))
 
     # ---- the way into a strike and back ----
     def state(self, gameplay, state, **match):
@@ -555,6 +584,9 @@ class Strikes:
         """The player wants to play a strike, or any one of a playlist, or to race. 0: he does not want to any more. voting: with others who
         look for a fireteam too. In Operation Cordon they vote for the modifiers then. again: he goes on in a tower of the Realm of the Nine."""
         self.voting = voting
+        if not again and (why := self.session.conditions.locks.why(self.today.get(gameplay, gameplay))):
+            self.refuse(gameplay, why)
+            return
         if self.session.race.known(gameplay):
             self.plan, self.until = self.session.race.search(gameplay), 0.0
             return
@@ -564,11 +596,24 @@ class Strikes:
         gameplay = self.today.get(gameplay, gameplay)
         self.plan, found = None, [g for g in rules(gameplay).get("gamePlayList") or [gameplay] if self.known(g)]
         if found:
+            asked = self.session.quests.asks_for(gameplay)
+            reasons = {one: self.session.conditions.locks.why(one, asked) for one in found}
+            found = [one for one in found if not reasons[one]]  # of a playlist only what he may play
+            if not found:
+                self.refuse(gameplay, next(iter(reasons.values())))
+                return
             self.plan, self.until = self.search(gameplay, random.choice(found)), 0.0
         else:
             self.state(0, IDLE, **SEARCH)
             if gameplay:
                 self.session.entity_call("Gameplay.ServerStartGameplayFail", gameplay, NOT_OPEN, {}, eid=self.session.avatar_id)
+
+    def refuse(self, gameplay, why):
+        """The player may not play it. The client says so (locks.py)."""
+        self.plan = None
+        self.state(0, IDLE, **SEARCH)
+        self.session.entity_call("Gameplay.ServerStartGameplayFail", gameplay, *self.session.conditions.locks.refusal(gameplay, why),
+                                 eid=self.session.avatar_id)
 
     def known(self, gameplay):
         """Whether an activity can be played: we know the course of its dungeon, and have the level script."""
@@ -683,7 +728,7 @@ class Strikes:
             return
         self.course, now = COURSES.get(self.session.dungeon), time.time()
         self.level = level(self.course["script"] if self.course else missions.names(self.session.dungeon)[0])
-        self.revives = REVIVES
+        self.revives, self.slips = REVIVES, (None, 0)
         kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else self.game.entity if self.game is self.session.prey else GAMES[game(self.gameplay)].ENTITY if self.game else
                 "DungeonStrikeDataEntity")
         self.data = self.session.create_in_space(kind, {
@@ -1032,14 +1077,24 @@ class Strikes:
             self.session.set_props(orb, {"visible": False})
 
     def drop(self):
-        """The player has died: an orb is back at its place. A fall does not cost a revive: we do not know all platforms."""
+        """The player has died: an orb is back at its place. A fall costs a revive too, as in the live game (from That1Guy, who played it). Where the
+        server finds that there is no ground (comeback in prologue.py) it is our mistake: then the falls of this step cost nothing."""
         self.deaths += 1
-        if self.legendary and self.data and not self.over and not self.done and self.session.combat.killer:
-            if self.revives:
-                self.revives -= 1
-                self.session.set_props(self.data, {"reviveTime": self.revives})
+        session = self.session
+        if self.legendary and self.data and not self.over and not self.done:
+            if self.slips[0] != session.step:
+                self.slips = session.step, 0
+            if not session.combat.killer and session.hole:
+                left, self.slips = self.revives + self.slips[1], (session.step, 0)
             else:
+                left = self.revives - 1
+                if not session.combat.killer:
+                    self.slips = session.step, self.slips[1] + 1
+            if left < 0:
                 self.lost()
+            elif left != self.revives:
+                self.revives = left
+                session.set_props(self.data, {"reviveTime": left})
         if self.carried:
             orb, glow = self.things[self.carried], self.orbs[self.carried][1]
             self.empty_hands()

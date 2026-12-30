@@ -45,10 +45,23 @@ Count an accepted send once for its author. A whisper echoed only to its author 
 so the progress display cannot reveal a block. Rejected sends and failed channel writes do not count.
 Older messages are not backfilled because history is limited and public channels are temporary.
 
+## What counts how
+
+| Event | When | Where it comes from |
+|---|---|---|
+| `DieEvent` | he dies: the place, the skill and its element, whether he rides, and whether he fell or drowned (`deadLandmine`) | the server's own deaths. "FallDown", a hard landing, is not known: here nobody dies of that |
+| `GamePlaySucceed` with `abyssLevel` | each level of The Expanse | ten for each tower below, as the client counts (`DCHelper.GetInfTowerLevel`). An older save counts for the level, not for its time or deaths |
+| `LMTargetAchived` | a mission of the Legendary Campaign in time | that `index` 0 is gold and 1 silver, and that a gold run counts for both, is **a guess** |
+| `WeaponMasterWork` | nothing of a weapon can be made better | `EquipUtils.IsMasterWeapon`: the highest gear level of the season, five stars, and three exotic mods at level 10 or, for an exotic weapon, its whole catalyst |
+| `KillMonster` with `gunSery` | 1,000 kills with one weapon of a series (`WeaponData.gunFactorySery`) | counted from now on |
+| `KillMonster` with `vehicleHit` | his Sparrow has run over an enemy | |
+| `FinishFootBall` | the last goal of a tour (`gameType` 1) or a match (2, if he plays on a side) | `UConst.FootBallGameType` |
+| `GetCard`, `BubbleFullExporation` | cards for the duels, without those that everybody has; areas explored completely | read from the save |
+
 ## Not there yet
 
-- By their conditions, the server can count something for 326 of 586 Triumphs (tables of season 6), and only one of the 38 Seals can be
-  completed. The others ask for something that it does not know yet and stay at 0: teams of three or six, friends and commendations, matches of the
-  Crucible, the floors of the Expanse, kills with one weapon, the special feats of an activity (`CustomEnumTrigger`), clans.
+- By their conditions, the server has a source for 369 of 587 Triumphs (tables of season 7), and for all of them in 8 of the 38 Seals. That does not
+  say that each can be finished in play. The others ask for something that it does not know yet and stay at 0: teams of three or six, friends and
+  commendations, matches of the Crucible, public events, the renown of a destination, the special feats of an activity (`CustomEnumTrigger`), clans.
 - The commendations at the end of an activity (`Dungeon.likeDict`).
 - The Triumphs on the name card, but for the number of Seals and the points.
