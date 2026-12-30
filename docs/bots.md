@@ -16,6 +16,10 @@ They come, follow and leave. They do not shoot yet, enemies do not see them, and
 - He has the parts of a player that others ask for (`avatar_id`, `avatar`, `position`, `arrived`, `combat.dead`, `combat.life`). What PvP needs is
   still to come.
 
+Seen in the game (strike 1300201, one player): two bots stood there, walked at 6.8 m/s, came along on a teleport, and one of them left. The way was
+given to them by a script, since nobody was at the controls; following a player who walks himself is only tested without the game. Not tried with two
+games.
+
 | | Live | Here | Why |
 |---|---|---|---|
 | How he moves | by the behavior tree of a live server | along the way of the player | the tree is not in the client |
@@ -31,8 +35,8 @@ They come, follow and leave. They do not shoot yet, enemies do not see them, and
   for the search, the page of a random strike only that for the search (#484).
 - **A window with a question of our own**: `PlayerSystem.SendSecondConfirm(title, text, seconds, id, yes, no, default)`; the answer is
   `System.SecondConfirmCallback(1 or 0, id)`. The component has to be `PlayerSystem`: with `System` nothing happens. The id has to be a number: with a
-  text the client says `ConvertError`. With both right the answer 0 came back after two seconds, when our test script tapped the screen. The
-  window itself is not in a picture yet, so that a tap next to it means "no" is a guess.
+  text the client says `ConvertError`. With both right the window opens with our text. If nobody answers, the answer is 0 when the
+  time is over (`default` False), although the seconds are counted down on the button for "yes". A tap on the screen also closed it once, with 0.
 
 ## The body of a `Robot`
 

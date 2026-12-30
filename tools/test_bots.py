@@ -41,6 +41,12 @@ class Following(test_crew.Players):
     def created(one):
         return [gate.pb_parse(body)[1][0] for method, body in one.heard if method == "area_create_entity"]
 
+    def test_before_the_first_place(self):
+        del self.c.dungeon
+        self.c.avatar_id, self.c.settled = None, False
+        self.c.others.tick(self.now)
+        self.assertEqual(self.c.crew.bots.here, [])
+
     def test_only_empty_places(self):
         self.bots.fill(5)
         self.assertEqual((len(self.bots.here), self.bots.empty()), (1, 0))

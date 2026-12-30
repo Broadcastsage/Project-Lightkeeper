@@ -105,7 +105,7 @@ class Bots:
 
     def tick(self, now):
         me = self.session
-        if me.crew.host or not me.dungeon:
+        if me.crew.host or not getattr(me, "dungeon", None):  # it has none at all until he is in his first place
             return
         if not self.asked and me.arrived and me.settled and me.strikes.gameplay:
             self.asked = True
