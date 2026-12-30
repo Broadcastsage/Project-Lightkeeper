@@ -20,6 +20,8 @@ def size(strike):
     """How many can play an activity together here. Those with rules of their own (strikes.GAMES) and those in which somebody has to
     carry something that crew.py does not know are for one player still."""
     rules, dungeon = strikes.rules(strike), strikes.course(strike)
+    if rules.get("gameplayType") in missions.SOLO_ROUTES:
+        return 1
     if strikes.game(strike) in ("prey", "leviathan", "legacy"):
         return rules.get("maxTeamAvatarNum") or 1
     if strikes.game(strike) or dungeon not in strikes.COURSES and any(

@@ -23,7 +23,7 @@ import zones
 
 # UConst.GameplayType: "Singularity: Order", twelve towers; "Singularity: Chaos", of which each run is another one; "The Expanse", four rows of
 # twelve towers (DCRoleTowerData), each harder than the one before it
-ORDER, CHAOS, EXPANSE = 2, 3, 4
+ORDER, CHAOS, EXPANSE, HALLOWEEN = 2, 3, 4, 39
 NOW = "101"  # AbyssTowerData, by the time from which on: the towers of The Expanse that the client shows (DCHelper.GetAbyssTowerData)
 ANY = 9991  # the pool of the rooms that are not fixed there (AbyssChallengeEnvData.customLevel)
 DATA = "LabyrinthDataEntity"  # what has the state of a run
@@ -75,8 +75,10 @@ def height(gameplay, room):
 
 
 def mode(gameplay):
-    """Which of the three it is. None: none, or we do not have it."""
+    """Which set of room rules to use. Halloween follows Order, without the seasonal extras."""
     found = combat.table("ActivityRuleData").get(str(gameplay), {}).get("gameplayType")
+    if found == HALLOWEEN:  # fixed groups and perk pools, like Order
+        return ORDER
     if found == EXPANSE:
         return EXPANSE if str(gameplay) in expanse() and combat.table("AbyssChallengeEnvData") else None
     return found if found in (ORDER, CHAOS) else None

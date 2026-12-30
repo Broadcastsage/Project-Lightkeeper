@@ -1,0 +1,127 @@
+"""Exercise solo launch and settlement with local tables and levels. Run python -I tools/test_activity_routes.py.
+
+Teleport, client messages, inventory and combat are simulated. The test checks server transitions, not level traversal.
+"""
+import os
+import sys
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import simfight
+import activities
+import matches
+import missions
+import nine
+import strikes
+
+
+def player():
+    session = simfight.session()
+    session.log, session.entity_call = Mock(), Mock()
+    session.rewards.won, session.rewards.give = Mock(), Mock()
+    session.characters.equips[session.characters.role] = {}
+    session.arrived = session.settled = True
+    session.space_id, session.in_space = "haven", {}
+
+    def enter(dungeon, place=None, **opts):
+        session.entry = opts
+        session.begin_mission(dungeon)
+        session.dungeon = dungeon
+        session.spaceno = strikes.combat.table("DungeonData")[str(dungeon)]["spaceno"]
+        session.space_id, session.in_space = "inside", {}
+        session.strikes.leave()
+        session.position, session.yaw = place or missions.begin(dungeon) or ((0, 0, 0), 0)
+
+    def create(kind, props, pos, *args, **kwargs):
+        eid = str(len(session.in_space)).encode()
+        session.in_space[eid] = kind, props
+        return eid
+
+    session.create_in_space, session.enter_dungeon = create, enter
+    return session
+
+
+class Routes(unittest.TestCase):
+    def test_solo_routes(self):
+        entries = list(activities.routes(player()))
+        if not entries:
+            self.skipTest("No matching activity tables and levels. Run Prepare.")
+        for number, name, place in entries:
+            with self.subTest(number=number, name=name, place=place):
+                self.run_activity(number)
+
+    def run_activity(self, number):
+        with patch.dict(os.environ, {"DRGATE_ACTIVITY": str(number)}):
+            session = player()
+        run = session.strikes
+        session.settled = False
+        run.tick(0)
+        self.assertEqual(run.requested, number)
+        session.settled = True
+        run.tick(0)
+        self.assertIsNone(run.requested)
+        self.assertIsNotNone(run.plan)
+        list(run.plan)
+        self.assertEqual(run.gameplay, number)
+        self.assertTrue(session.dungeon)
+        if session.nine.tower:
+            self.rooms(session.nine)
+        else:
+            run.arrive()
+            self.assertTrue(run.data)
+            if run.game is session.bulwark:
+                self.waves(session.bulwark, run.data)
+            else:
+                self.assertNotIn("matchData", session.entry)
+                self.assertNotIn("isMatchEnter", session.entry)
+                self.assertEqual(matches.size(number), 1)
+                self.assertTrue(missions.begin(session.dungeon))
+                entity = strikes.combat.table("DungeonData")[str(session.dungeon)]["dataEntity"]
+                self.assertEqual(session.in_space[run.data][0], entity)
+                self.assertTrue(any(step.get("enemies") for step in session.story))
+                session.finish()
+                session.rewards.won.assert_not_called()
+        self.assertEqual(sum(call.args[0] == "Dungeon.Succeed" for call in session.entity_call.call_args_list), 1)
+
+        session.enter_space = Mock()
+        session.rewards.left = Mock()
+        run.exit()
+        self.assertEqual(session.enter_space.call_args.args[0], strikes.HAVEN)
+        self.assertIsNone(run.gameplay)
+        self.assertIsNone(run.requested)
+
+    def rooms(self, tower):
+        for level in range(1, len(tower.rooms) + 1):
+            self.assertEqual(tower.level, level)
+            tower.arrive()
+            self.assertTrue(tower.data and nine.plan(tower.room))
+            tower.cleared()
+            if tower.portal:
+                tower.choose()
+            if tower.choice:
+                tower.select(next(iter(tower.choice)))
+            self.assertTrue(tower.wait)
+            tower.tick(tower.wait + 1)
+        tower.arrive()
+
+    def waves(self, defense, data):
+        defense.begin(data)
+        next(defense.plan)
+        self.assertTrue(defense.waves)
+        for wave in range(1, len(defense.waves) + 1):
+            defense.prepare(wave)
+            defense.attack(wave)
+            self.assertTrue(defense.coming, wave)
+        defense.end(len(defense.waves), True)
+
+    def test_missing_route_stays_in_haven(self):
+        session = player()
+        session.strikes.requested = 999999999
+        session.strikes.tick(0)
+        self.assertIsNone(session.strikes.plan)
+        self.assertIsNone(session.dungeon)
+
+
+if __name__ == "__main__":
+    unittest.main()
