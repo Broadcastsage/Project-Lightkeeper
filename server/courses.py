@@ -27,6 +27,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   zone    a place that he is to capture: (key of the script, seconds that he has to stand in it) (Script.capture)
   slag    words in the names of the enemies that leave slag, which he can throw at what is to be broken (orbs.Slag)
   swords  Crota's shield, and the keys of the swords that break it (crota.Duel). From the step with the bearer of the sword on
+  walls   the key of the small room of M11 whose walls come closer, until he is out (lethe.Room). It goes with `hold`
   arena   the War Beast of the Coliseum and its tamer (coliseum.py)
   cannon  (key of a gun of the train, key of the ship, how many hits): he shoots it down (guns.Gun)
   gathers things that he is to use, all of them: (what the button says, their keys) (Script.gather). They are gone then
@@ -52,6 +53,7 @@ import crota
 import enemies
 import gate
 import guns
+import lethe
 import mines
 import missions
 import orbs
@@ -202,6 +204,7 @@ class Acts:
         self.shock = 0.0  # when high voltage hurts him again
         self.arena = None  # the fight in the Coliseum
         self.duel = None  # that with Crota
+        self.room = None  # the one whose walls come closer
         self.data = None  # the entity that says which parts of the map are there
         self.mines, self.storm = None, None  # those of the mission (mines.Mines), and its weather (storm.Storm)
 
@@ -300,6 +303,9 @@ class Acts:
         if session.fight and self.wards and self.wards[0][0] >= 1:
             self.guard()
         self.arena = coliseum.Arena(session, self) if "arena" in step and session.fight else None
+        if self.room:
+            self.room.stop()
+        self.room = lethe.Room(session, step["walls"]) if "walls" in step else None
         if self.duel and "swords" not in step:
             self.duel.drop()
             self.duel = None
@@ -616,6 +622,8 @@ class Acts:
             self.duel.dead()
         if self.gun:
             self.gun.rise()
+        if self.room:
+            self.room.dead()
         for one in self.slag:
             if one.own:
                 one.lie(one.home)
@@ -626,6 +634,8 @@ class Acts:
     def revived(self):
         if self.ride:
             self.ride.revived()
+        if self.room:
+            self.room.revived()
         if self.fell:
             self.fell = False
             story, step = self.session.story, self.session.step

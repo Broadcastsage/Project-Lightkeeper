@@ -1208,6 +1208,11 @@ class Handlers:
 
     cs_Gameplay__SetGamePlayWithRecruitment = cs_Gameplay__SetGamePlay
 
+    def cs_MovingWallResult(self, eid, out, *rest):
+        """Whether he got out of the small room of M11 (lethe.Room)."""
+        if self.acts.room:
+            self.acts.room.result(out)
+
     def cs_Match__CancelMatch(self, eid, *rest):
         self.strikes.match(0)
 
