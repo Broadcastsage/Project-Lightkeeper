@@ -1,0 +1,171 @@
+"""Bots for the empty places of a team (server/bots.py) without the game: python -I tools/test_bots.py. Needs your own runtime/tables, see simfight.py."""
+import math
+import os
+import sys
+import time
+import unittest
+from unittest.mock import patch
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
+import test_crew  # noqa: E402
+import bots  # noqa: E402
+import gate  # noqa: E402
+
+TICK = 0.1
+
+
+class Following(test_crew.Players):
+    """a is the host, b his guest, c somebody else."""
+    def setUp(self):
+        super().setUp()
+        self.arrive()
+        self.now = time.monotonic()
+        for one in (self.a, self.b, self.c):
+            one.settled, one.others.public, one.last_seen, one.landed = True, {"name": "x"}, self.now + 1e6, True
+        self.a.position, self.b.position = test_crew.SPOT, test_crew.SPOT
+        self.bots = self.a.crew.bots
+        self.bots.asked = True
+
+    def tick(self, times=1):
+        for _ in range(times):
+            self.now += TICK
+            for one in (self.a, self.b, self.c):
+                one.others.tick(self.now)
+
+    def goes(self, *spots, times=1):
+        for spot in spots:
+            self.a.position = spot
+            self.tick(times)
+
+    @staticmethod
+    def created(one):
+        return [gate.pb_parse(body)[1][0] for method, body in one.heard if method == "area_create_entity"]
+
+    def test_only_empty_places(self):
+        self.bots.fill(5)
+        self.assertEqual((len(self.bots.here), self.bots.empty()), (1, 0))
+        self.bots.fill(5)
+        self.assertEqual(len(self.bots.here), 1)
+
+    def test_nobody_comes_by_itself(self):
+        self.bots.asked = False
+        self.a.strikes.gameplay = test_crew.PLAY
+        self.tick(20)
+        self.assertEqual(self.bots.here, [])
+        self.bots.asked = False
+        with patch.dict(os.environ, DRGATE_BOTS="2"):
+            self.tick(20)
+        self.assertEqual(len(self.bots.here), 1)
+
+    def test_all_see_the_same_one_once(self):
+        self.bots.fill(1)
+        self.tick(25)
+        bot, = self.bots.here
+        for one in (self.a, self.b):
+            self.assertIs(one.others.shown[bot.avatar_id], bot)
+            self.assertEqual(self.created(one).count(b"Avatar"), 1 + 1)  # the other player and the bot
+            self.assertNotIn(b"Robot", self.created(one))
+        self.assertNotIn(bot.avatar_id, self.c.others.shown)
+        self.assertTrue(self.a.others.again(bot.avatar_id))
+        self.assertIn(bot.avatar_id, self.a.others.shown)
+
+    def test_he_walks_where_the_player_has_walked(self):
+        self.bots.fill(1)
+        self.tick(12)
+        bot, = self.bots.here
+        x, y, z = test_crew.SPOT
+        path = [(x, y, z + i * 0.6) for i in range(1, 20)] + [(x + i * 0.6, y, z + 11.4) for i in range(1, 20)]
+        seen = []
+        for spot in path:
+            self.goes(spot)
+            seen.append(bot.position)
+        self.tick(30)
+        seen.append(bot.position)
+        on = [spot for spot in seen if spot[0] - x > 0.01 and z + 1.3 < spot[2] < z + 11.3 and abs(spot[0] - x) > crew_width]
+        self.assertEqual(on, [])  # round the corner, not across it
+        self.assertAlmostEqual(bot.behind(), bots.GAP, places=2)
+        self.assertEqual(bot.speed, 0.0)
+        self.assertAlmostEqual(bot.yaw, math.pi / 2, places=2)
+
+    def test_not_faster_than_he_can(self):
+        self.bots.fill(1)
+        self.tick(12)
+        bot, = self.bots.here
+        x, y, z = bot.position
+        for i in range(1, 30):
+            before = bot.position
+            self.goes((x, y, z + i * 0.9))
+            self.assertLessEqual(math.dist(before, bot.position), bots.HURRY * TICK + 1e-6)
+
+    def test_he_waits_for_a_jump_to_end(self):
+        self.bots.fill(1)
+        self.tick(12)
+        x, y, z = test_crew.SPOT
+        self.a.landed = False
+        self.goes((x, y + 3, z + 3))
+        self.assertEqual(len(self.bots.here[0].way), 0)
+        self.a.landed = True
+        self.goes((x, y, z + 6))
+        self.assertEqual([*self.bots.here[0].way], [(x, y, z + 6)])
+
+    def test_taken_somewhere_they_come_along(self):
+        self.bots.fill(1)
+        self.tick(12)
+        self.goes((500.0, 5.0, 500.0))
+        self.assertLess(math.dist(self.bots.here[0].position, (500.0, 5.0, 500.0)), 4)
+
+    def test_too_far_behind(self):
+        self.bots.fill(1)
+        self.tick(12)
+        bot, = self.bots.here
+        bot.way.append((bot.position[0], bot.position[1], bot.position[2] + bots.LOST + 5))
+        self.tick()
+        self.assertLess(math.dist(bot.position, self.a.position), 4)
+
+    def test_he_follows_who_is_on_his_feet(self):
+        self.bots.fill(1)
+        self.tick(12)
+        self.assertIs(self.bots.leader, self.a)
+        self.a.combat.dead = True
+        self.tick()
+        self.assertIs(self.bots.leader, self.b)
+
+    def test_he_makes_room_for_a_player(self):
+        self.bots.fill(1)
+        self.tick(12)
+        bot, = self.bots.here
+        self.a.crew.guests.append(self.c)
+        self.tick(12)
+        self.assertEqual(self.bots.here, [])
+        for one in (self.a, self.b):
+            self.assertNotIn(bot.avatar_id, one.others.shown)
+
+    def test_without_the_player_of_the_host_he_stays(self):
+        self.bots.fill(1)
+        self.tick(12)
+        self.a.crew.abandon()
+        self.tick(12)
+        bot, = self.bots.here
+        self.assertIs(self.b.others.shown[bot.avatar_id], bot)
+        self.assertIs(self.bots.leader, self.b)
+        self.assertNotIn(bot, self.b.crew.members())
+
+    def test_the_end_of_the_mission(self):
+        self.bots.fill(1)
+        self.tick(12)
+        self.a.enter_space(test_crew.HAVEN, test_crew.SPOT, 0.0)
+        self.assertEqual(self.bots.here, [])
+
+    def test_helping_somebody_who_stands(self):
+        self.bots.fill(1)
+        self.tick(12)
+        self.a.others.revive.begin(self.bots.here[0].avatar_id.decode())
+        self.tick(12)
+        self.assertIsNone(self.a.others.revive.who)
+
+
+crew_width = 1.3  # he begins next to the player, not behind him
+del test_crew.Players  # its own tests are those of test_crew.py
+
+if __name__ == "__main__":
+    unittest.main()

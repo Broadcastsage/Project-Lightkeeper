@@ -69,6 +69,7 @@ class Others:
         for one in list(getattr(me.proto, "sessions", {}).values()):
             if self.together(one, now):
                 found[one.avatar_id] = one
+        found.update({bot.avatar_id: bot for bot in me.crew.lead.crew.bots.here})
         if os.environ.get("DRGATE_GHOST"):
             self.ghost = self.ghost or ghost(me)
             found[self.ghost.avatar_id] = self.ghost
@@ -77,6 +78,7 @@ class Others:
     def tick(self, now):
         me = self.session
         self.revive.tick(now)
+        me.crew.bots.tick(now)
         if not (me.avatar_id and me.settled):
             return
         if self.ghost and self.ghost.avatar_id in self.shown:
@@ -112,7 +114,7 @@ class Others:
         one = self.shown.get(owner or eid)
         if not one:
             return False
-        here = one is self.ghost or self.together(one)
+        here = one is self.ghost or one in self.session.crew.lead.crew.bots.here or self.together(one)
         if owner and here:
             self.no_sparrow(owner)
             self.sparrow(one)
