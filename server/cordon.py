@@ -189,10 +189,11 @@ class Cordon:
             one.preset(max(gears, key=gears.count))
 
     # ---- a run ----
-    def wishes(self):
-        """What the window before a run shows of him as the leader of his fireteam. Those who have found each other by the search are in none
-        together, so each is his own leader: for anybody else the client looks up the name in the fireteam, fails, and the window never closes."""
-        return {"is_leader": True, "realmLevel": self.wish[1], "realmAffixGroup": self.with_}
+    def wishes(self, own=True):
+        """What the window before a run shows of him. own: it is his window. Those who have found each other by the search are in no fireteam
+        together, so in his window each is the leader: for anybody else the client looks up the name in the fireteam, fails, and the window
+        never closes."""
+        return {"is_leader": own, "realmLevel": self.wish[1], "realmAffixGroup": self.with_}
 
     def modifiers(self, kind):
         """Those that count at his stage."""

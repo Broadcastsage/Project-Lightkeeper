@@ -97,7 +97,20 @@ class Matches(unittest.TestCase):
                     self.look(self.b, CORDON)
                     self.run_for(1)
                     self.assertEqual(self.a.strikes.party is self.b.strikes.party, together)
-                    self.assertTrue(all(one.strikes.introduced(CORDON)["is_leader"] for one in (self.a, self.b)))  # strangers have no fireteam
+
+    def test_each_leads_in_his_own_window(self):
+        """Strangers have no fireteam: the client fails when anybody else is marked."""
+        told = {}
+        for one in (self.a, self.b):
+            one.set_map = lambda eid, name, value, one=one: told.setdefault((one.avatar["roleid"], name), value)
+            one.strikes.voting = True
+        with patch.dict(SIZE, {CORDON: 2}):
+            self.look(self.a, CORDON)
+            self.look(self.b, CORDON)
+            self.run_for(4)
+        for one in (self.a, self.b):
+            shown = told[one.avatar["roleid"], "Match_confirmDict"]
+            self.assertEqual({who: them["is_leader"] for who, them in shown.items()}, {two.avatar_id.decode(): two is one for two in (self.a, self.b)})
 
     def test_another_strike(self):
         self.look(self.a, PIT)
