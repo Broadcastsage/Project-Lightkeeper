@@ -107,7 +107,7 @@ class PublicEvents(frontlines.Fights):
         """There will be one soon."""
         self.state, self.status, self.hero, self.opens = NOT_ACTIVE, NONE, False, time.time() + wait
         self.eid = self.session.create_in_space("NewPublicEvent", {
-            **FLAG, **strikes.usable(frontlines.OPEN, 0, None), "eventId": self.row["eventID"], "name": self.row["name"], "Status_state": NOT_ACTIVE,
+            **FLAG, **strikes.usable(frontlines.OPEN, 0, None), "eventId": self.row["eventID"], "name": self.row["name"], "Status_state": NOT_ACTIVE, "Interact_enable": False,
             "readyTime": wait, "openTime": self.opens, "totalTime": float(self.row["totalTime"]), "isHero": False, "radarType": SPHERE,
             "tipsRadarRadius": NEAR, "tipsRadarWidth": NEAR, "tipsRadarHeight": NEAR, "exitTime": LEAVE, "showTipsCD": LEAVE,
             "RigidBody_infoList": [dict(RING)]}, self.row["pos"])
@@ -122,7 +122,7 @@ class PublicEvents(frontlines.Fights):
 
     def become(self, state):
         self.state = state
-        self.session.set_props(self.eid, {"Status_state": state})
+        self.session.set_props(self.eid, {"Status_state": state, "Interact_enable": state == PRE_ACTIVE})
 
     def join(self, status):
         if status != self.status:

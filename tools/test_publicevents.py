@@ -71,6 +71,17 @@ class Event(unittest.TestCase):
                 self.session.monsters[enemy.eid] = 0
         self.fail("it does not end")
 
+    def test_the_button_of_the_flag(self):
+        """It is there from the moment when the flag stands until somebody has used it."""
+        self.arrive()
+        flag = self.mine.eid
+        self.session.position = tuple(self.mine.row["pos"])
+        seen = [self.props[flag]["Interact_enable"]]
+        self.wait(publicevents.FIRST + 1)
+        seen.append(self.props[flag]["Interact_enable"])
+        self.mine.use(flag)
+        self.assertEqual([*seen, self.props[flag]["Interact_enable"]], [False, True, False])
+
     def test_each_area_has_one(self):
         """With its boss at the end, and the four chests."""
         self.assertEqual(sorted(publicevents.events()), [100201, 100202, 100203, 100301, 100302, 100303])

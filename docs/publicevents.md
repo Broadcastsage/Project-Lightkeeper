@@ -19,7 +19,9 @@ for the heroic form, and lost. 40 rows of `TargetListenData` count events that a
 ## What the client wants
 
 - `NewPublicEvent`, an entity at the place, with `eventId`, `name`, `openTime`, `totalTime`, `isHero`, `exitTime` and the size of the ring in which the
-  player hears of it (`tipsRadarRadius`). The flag is the model `s4032`.
+  player hears of it (`tipsRadarRadius`). The flag is the model `s4032`. The level scripts of the Red Sea Rift (`PE_control_Human` and two others) have it whole: its effects, its sound and
+  the ring of 80 m (`RigidBody_infoList`). It has no `InteractData` number of its own: the client writes "Talk" on the button and reports 99. Without
+  `Interact_enable` false the button would be there before and after the event as well.
 - `Status_state` (`UConst.SceneEntityStatus`): 1 announced, 4 the flag is there and can be used, 2 it runs, 3 over.
 - `PublicEvent_joinStatus` of the player: 0 no, 1 near, 2 takes part. The client calls `PublicEvent.PreJoinPE`, `JoinPE`, `PreQuitPE` and `QuitPE`; the
   server sees by itself how near he is.
