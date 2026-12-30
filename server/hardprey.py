@@ -8,6 +8,7 @@ import random
 import time
 
 import combat
+import missions
 import prey
 import solo
 
@@ -16,10 +17,12 @@ TOLD = 5.0  # seconds after which the client takes the task from the screen
 STORM = {14, 16}  # Survive the Storm
 PULSES, CALM, WARNING, MOVE, DAMAGE = 3, 6.0, 3.0, 4.0, 150.0  # local timing, metres and damage
 STORM_NODE = "preyStorm"
-BOMBS = {13, 15}  # Defuse nine Wish-wrought Bombs
+FLAWLESS = {36, 38}  # Complete the stage without any deaths
+SWARMS = {27, 28}  # Eliminate the Annihilator Swarms
+SIZE, WAVES = 3, 2  # local group sizes
+BOMBS = {13, 15, 30, 32}  # Defuse nine Wish-wrought Bombs
 DEFUSE, NEAR = 9, 3.0  # the number in the task text; the interaction distance is ours
-SPECIAL = {3: prey.SIGNATURE, 24: prey.SIGNATURE, 29: prey.AIRBORNE, 34: prey.PRECISE, 39: prey.PRECISE}  # the kills that a task asks for.
-# 24 (ENFORCE_ORDERS): its text was not found, this is the kind of kill that goes with it in the table (playSkillIDSet)
+SPECIAL = {3: prey.SIGNATURE, 24: "standing", 29: prey.AIRBORNE, 34: prey.PRECISE, 39: prey.PRECISE}  # the kills that a task asks for.
 
 # Those of its mutators that are one of the normal form, with numbers of their own
 ALIKE = {3007: prey.HELMET, 3106: prey.NUKE, 3213: prey.NUKE, 3272: prey.NUKE, 3206: prey.GROWTH, 3215: prey.REBUILT, 3291: prey.REBUILT,
@@ -59,6 +62,18 @@ def great(enemy):
     return prey.tier(enemy.prefab_id)[1] in GREAT
 
 
+def swarm_at(dungeon, area, race):
+    """Each arena has a Gladiator or Knight spawn for each of the three opposing factions."""
+    level = missions.script(dungeon)
+    for item in level.values():
+        if item["Type"] != "BatchSpawn":
+            continue
+        name = item["Edit"].get("editName", "")
+        for kind, prefab in (("角斗士", "Common_Cabal_Gladiator_Cleaver_Elite"), ("骑士", "Common_Hive_Knight_Cleaver_Elite")):
+            if name == f"毁灭者-{kind}-{race.lower()}阵营-{area.title()}" and prefab in combat.table("BasePrefab/MonsterPrefab"):
+                return prefab, missions.place(item), missions.turn(level, item)
+
+
 def bomb_sites(area, arrival):
     """Nine separate spots on the arena's walking paths, starting near the checkpoint. Local placements."""
     points = {tuple(p) for lane in prey.lanes(area) for p in lane}
@@ -76,6 +91,7 @@ class Hard:
     def __init__(self, game):
         self.prey, self.session, self.rules = game, game.session, rules(game.gameplay)
         self.total, self.passed = 0, 0
+        self.swarm, self.targets = None, set()
         self.storm = None
         self.bombs = {}  # live bomb -> position, shared by the team
         self.task, self.count, self.ends = None, 0, math.inf
@@ -129,15 +145,26 @@ class Hard:
         """Use the scheduled task when supported, otherwise the common kill task."""
         scheduled = self.rules.get("challengesSet", {}).get(str(self.prey.round))
         table = rows("MutatorChallengeConfData")
-        sites = bomb_sites(area, self.session.back[0]) if scheduled in BOMBS and str(scheduled) in table else []
-        self.task = scheduled if sites or (scheduled in STORM and str(scheduled) in table) else next(
+        if str(scheduled) not in table:
+            scheduled = None
+        sites = bomb_sites(area, self.session.back[0]) if scheduled in BOMBS else []
+        self.swarm = swarm_at(self.session.dungeon, area, self.prey.race) if scheduled in SWARMS else None
+        self.task = scheduled if sites or self.swarm or scheduled in STORM or scheduled in FLAWLESS else next(
             (one for one in self.rules["highDifficultyChallenges"] if one in SPECIAL), None)
         self.count, self.ends = 0, math.inf
         data = table.get(str(self.task))
         if not data:
             return
         self.worth, self.limit = data["challengeScore"], data["challengeLimitTime"]
-        if self.task in STORM:
+        if self.task in FLAWLESS:
+            self.need = 1
+            self.deaths = [(member, member.strikes.deaths) for member in self.session.crew.members()]
+            self.show(now)
+        elif self.swarm:
+            self.need = SIZE * WAVES
+            self.show(now)
+            self.reinforce()
+        elif self.task in STORM:
             self.storm, self.pulse, self.need = [], now + CALM, PULSES
             self.show(now)
         elif sites:
@@ -152,6 +179,14 @@ class Hard:
             self.need = data["challengeArgs"]["value"]
             start = now + data["challengeStartTime"]
             self.prey.soon.append((start, self.show, start))
+
+    def reinforce(self):
+        """Only these enemies count. Revivals and ordinary enemies with the same prefab do not."""
+        prefab, spot, yaw = self.swarm
+        for kind, place, angle in missions.stand([prefab] * SIZE, spot, yaw):
+            self.targets.update(enemy.eid for enemy in self.prey.come(kind, place, angle))
+        if len(self.targets) != SIZE:
+            self.over(FAILED)
 
     def defuse(self, eid, who):
         """One nearby player defuses a bomb for the team. Give the bonus only on the last one."""
@@ -213,7 +248,8 @@ class Hard:
         self.ends = math.inf
         if self.storm:
             self.clear_warning()
-        self.storm = None
+        self.storm = self.swarm = None
+        self.targets.clear()
         for eid in self.bombs:
             self.session.remove_entity(eid)
         self.bombs.clear()
@@ -224,10 +260,21 @@ class Hard:
     def stop(self):
         """The round is over."""
         if self.ends < math.inf:
-            self.over(FAILED)
+            if self.task in FLAWLESS and self.prey.score >= self.prey.most and self.unbroken():
+                self.prey.tell(challengeCurValue=1)
+                self.bonus()
+            else:
+                self.over(FAILED)
+
+    def unbroken(self):
+        return all(not one.combat.dead and one.strikes.deaths == before for one, before in self.deaths)
 
     def killed(self, weak, how):
-        if self.ends < math.inf and self.task in SPECIAL and self.prey.specially(weak, how, SPECIAL[self.task]):
+        if self.ends == math.inf or self.task not in SPECIAL:
+            return 0
+        kind = SPECIAL[self.task]
+        counts = self.prey.by.feats.state == "standing" if kind == "standing" else self.prey.specially(weak, how, kind)
+        if counts:
             self.count += 1
             self.prey.tell(challengeCurValue=self.count)
             if self.count >= self.need:
@@ -242,6 +289,10 @@ class Hard:
     def tick(self, now):
         if now >= self.ends:
             self.over(FAILED)
+        elif self.ends < math.inf and self.task in FLAWLESS and not self.unbroken():
+            self.over(FAILED)
+        elif self.swarm and not self.targets:
+            self.reinforce()
         elif self.storm is not None:
             self.weather(now)
         growth = self.prey.numbers(prey.GROWTH) if self.prey.has(prey.GROWTH) else None
@@ -326,6 +377,14 @@ class Hard:
         return more
 
     def died(self, enemy):
+        if enemy.eid in self.targets and time.monotonic() >= self.ends:
+            self.over(FAILED)
+        elif enemy.eid in self.targets:
+            self.targets.remove(enemy.eid)
+            self.count += 1
+            self.prey.tell(challengeCurValue=self.count)
+            if self.count == self.need:
+                self.bonus()
         if self.has(OFFERING) and self.prey.base(enemy):
             numbers = prey.params(OFFERING)
             for other in self.prey.near(enemy.eid, numbers["range"]):
