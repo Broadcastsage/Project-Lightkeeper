@@ -33,7 +33,7 @@ SWORD = "10031"  # SkillLiteTransformData: that of M13. The circle names its two
 BUTTON = 41  # InteractData: "Take"
 SPEECH, SPOKEN = "gc_iec_m13_intro", "触发器-扎乌尔演讲"  # the film of Zau'ul's wish, and where he "speaks"
 # Magic that bars the corridor: the trigger in front of it, the wall, and what one shoots so that it goes
-WALLED, WALL, CRYSTAL, WEAK = "触发器-幻影墙对话", "场景模型特效-幻影墙", "可破坏物-幻影墙1", "Common_Cabal_WarBeast_Default_Normal"
+WALLED, WALL, TARGET, WEAK = "触发器-幻影墙对话", "场景模型特效-幻影墙", "可破坏物-幻影墙1", "Common_Cabal_WarBeast_Default_Normal"
 # On the way to the arena: (the step of the general course before which he goes there, the trigger, the lines that he hears then)
 CALLS = [(3, "台词雷达-卡巴尔麻木", ("02",)), (3, "触发器-大门对话", ("03",)), (11, "触发器-狗廊音乐", ("05", "06")), (11, "台词雷达-狗廊台词", ("07",)), (15, WALLED, ("08",)),
          (15, "触发器-哈罗台词", ("09",)), (15, "台词雷达-浴室台词", ("10", "11")), (15, "触发器-浴池后对话", ("12",)), (15, "触发器-进入正厅1", ("13",)),
@@ -65,15 +65,15 @@ def platforms(found, things):
 
 def approach(way, plan, spot, keys, things):
     """The way to the arena, with the triggers at which somebody speaks. The film of Zau'ul's wish is where he speaks, in front of the arena."""
-    wall = {WALLED, WALL, CRYSTAL} <= keys.keys()
+    wall = {WALLED, WALL, TARGET} <= keys.keys()
     steps, early = [], len(plan) and plan[0].get("movie") == SPEECH  # the general course begins with it
     for number, step in enumerate(way, 1 if early else 0):
         for name, lines in ((name, lines) for at, name, lines in CALLS if at == number and name in keys):
             steps.append({"go": missions.GO, "at": spot(name), "range": WIDE, "lines": says(*lines), "floor": min(step["floor"], spot(name)[1] - DEEP)})
             if name == WALLED and wall:
                 steps[-1]["sets"] = [(keys[WALL], None)]
-                steps.append({"hold": LONGEST, "text": missions.GO, "at": spot(CRYSTAL), "waves": [], "lines": (), "unmarked": True, "floor": steps[-1]["floor"],
-                              "breaks": [(keys[CRYSTAL], things[keys[CRYSTAL]]["Type"], spot(CRYSTAL))], "kind": WEAK, "look": EMPTY})
+                steps.append({"hold": LONGEST, "text": missions.GO, "at": spot(TARGET), "waves": [], "lines": (), "unmarked": True, "floor": steps[-1]["floor"],
+                              "breaks": [(keys[TARGET], things[keys[TARGET]]["Type"], spot(TARGET))], "kind": WEAK, "look": EMPTY})
             elif steps[-2:-1] and "breaks" in steps[-2]:
                 steps[-1]["sets"] = [(keys[WALL], courses.GONE)]
         steps.append({**step, "lines": says(*HEARD[number])} if number in HEARD else step)

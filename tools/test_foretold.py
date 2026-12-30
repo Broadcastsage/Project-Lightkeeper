@@ -46,7 +46,7 @@ check("the directions in which he gets up are radians", all(abs(step["back"][1])
 
 barred = next(at for at, step in enumerate(plan) if "breaks" in step)
 wall = plan[barred - 1]["sets"][0][0]
-check("a wall of magic bars the corridor, and goes when the crystal is broken", plan[barred + 1]["sets"] == [(wall, courses.GONE)] and
+check("a wall of magic bars the corridor, and goes when it is broken", plan[barred + 1]["sets"] == [(wall, courses.GONE)] and
       math.dist(missions.place(things[wall]), plan[barred]["at"]) < 10.0, True)
 check("he does not wait for ever in front of it", plan[barred]["hold"] <= 180.0, True)
 
