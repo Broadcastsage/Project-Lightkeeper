@@ -705,7 +705,7 @@ class Enemies:
         self.trail.clear()
         for group in self.groups:
             for e in group.members:
-                if e.group and e.whom:  # that one stands where he was
+                if e.group and e.whom or e.eid not in self.session.monsters:  # that one stands where he was, or is gone
                     continue
                 e.sure = now + 2 * LAG
                 if group.alert and e.way and not e.post:
