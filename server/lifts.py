@@ -6,7 +6,6 @@ stop where he waits."""
 import math
 import re
 
-import courses
 import missions
 import platforms
 import prologue
@@ -24,8 +23,6 @@ LIFTS = {
 UPDRAFTS, WINDS = {20436: (300603, "JarenQuest03_2")}, "^上升气流"
 ALONE = "08平台"  # the platforms of 20434 come when the console is destroyed, whether he stands on them or not
 RIDES = {(210304, 8), (210304, 21)}  # steps that are over when the lift is there; the others say themselves where the player has to get
-# The map has a floor of its own where this lift is at the beginning. While it is there, the lift goes down without the player
-FLOORS = {210304: "ElevatorCube"}
 OFF = 3.0  # metres: he may have stepped off already when it stops
 PANELS = {(210304, 7), (210304, 20)}  # steps that use something that stands on the lift
 
@@ -71,9 +68,6 @@ def place(quests, quest, done, idx):
             platform = all_.put(things, key, missions.RIDE, points, len(all_.all) + 1, stop(goals, done, None))
             platform.speed, platform.alone = speed, name.startswith(ALONE)
         platform.goal = stop(goals, done, idx)
-        if (quest, idx) in RIDES and quest in FLOORS and not all_.floor:
-            all_.floor = quests.session.create_in_space("DungeonDataEntity", {"dungeonNo": 0}, stops(things[key])[0][0])
-            courses.part(quests.session, all_.floor, FLOORS[quest], courses.HIDE)
     space, script = UPDRAFTS.get(quest, (None, None))
     if space and quests.here() == space and not all_.blows:
         things = {key: {**thing, "script": script} for key, thing in steps.level(script).items()}

@@ -37,8 +37,6 @@ class LiftTests(unittest.TestCase):
         self.quests = SimpleNamespace(session=self.session, work={}, here=lambda: SPACE, finish=lambda quest, node: self.over.append(node))
 
     def create(self, kind, props, place):
-        if kind == "DungeonDataEntity":
-            return b"floor"
         self.made = kind, props["entityKey"], place
         return b"lift"
 
@@ -77,22 +75,6 @@ class LiftTests(unittest.TestCase):
         step = self.ride(21)
         self.go(25, step)
         self.assertEqual((self.over, lift.pos), ([8, 21], tuple(STOPS[2])))
-
-    def test_the_floor_goes(self):
-        """The map's own floor is hidden once, when the lift is to go. In another visit it is there again."""
-        said = []
-        self.session.set_attr = lambda *args: said.append(args)
-        lifts.place(self.quests, QUEST, [], 7)
-        self.assertEqual(said, [])
-        for _ in range(2):  # as after a login
-            lifts.place(self.quests, QUEST, [7], 8)
-        (_, path, value, _), = said
-        self.assertEqual((path, value["state"]), (["SceneLevelVisibleData", "ElevatorCube"], 1))
-        self.assertTrue(self.all.floor)
-        self.all.leave()
-        self.assertIsNone(self.all.floor)
-        lifts.place(self.quests, QUEST, [7, 8, 20], 21)  # he comes back right at the second ride
-        self.assertEqual([args[2]["state"] for args in said], [1, 1])
 
     def test_after_a_login(self):
         lifts.place(self.quests, QUEST, [7, 8], 9)
