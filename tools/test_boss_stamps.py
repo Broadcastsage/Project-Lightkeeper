@@ -49,6 +49,28 @@ for name, prefab in combat.table("BasePrefab/MonsterPrefab").items():
             shots = [call for call in enemy.strike if call[1] == player.combat.fire]
             check(f"{name}: one grenade of each volley counts", sum(len(call) > 6 for call in shots), len({call[0] for call in shots}))
             check(f"{name} throws something that hurts", bool(shots) and any(call[5] > 0 for call in shots), True)
+            if count["thrown"] == 1:
+                sim = session()
+                sim.position = player.position
+                ids, damage = [], []
+                sim.entity_call = lambda method, data, **kw: ids.append(data["cidList"][0][combat.KEY_ID])
+                sim.combat.wound = lambda enemy, amount, skill: damage.append(amount)
+                grenade = next(call[6] for call in shots if len(call) > 6)
+                enemy.strike = []
+                for _ in range(100):
+                    for thrown in (grenade, None, None):
+                        sim.combat.fire(enemy, skill, {}, 100.0, thrown)
+                    sim.combat.go_on(enemy, float("inf"))
+                check("all grenades visible", len(set(ids)), 300)
+                check("no stale grenades", len(sim.combat.bullets), 0)
+                for cid in ids:
+                    sim.combat.hit(cid)
+                check("one hit per volley even with late reports", len(damage), 100)
+                for _ in range(3):
+                    sim.combat.fire(enemy, "ordinary", {}, 10.0)
+                for cid in ids[-3:]:
+                    sim.combat.hit(cid)
+                check("all ordinary shots count", len(damage), 103)
             for moved, share in ((0, 1.0), (0.99, 0.5), (1.1, 0)):  # he stays, or gets away from where it lands: so many of its ranges
                 bullet = next(frame["bulletID"] for frame in combat.frames(combat.table("SunshineData/MonsterSkillData/" + skill)["skillList"])
                               if frame.get("Type") in combat.BULLETS)

@@ -21,7 +21,8 @@ the data of a skill the boss just does not use it.
 - `MS_M0_Knight_Cleaver_01` has not been loaded yet.
 
 Ours: when they do it. A stamp counts like any other blow. A grenade is for a player 8 to 35 m away, as rare as the skills of `SECRET`, and lands
-where he stood when it was thrown. Of several at the same moment only one counts, because they fly apart.
+where he stood when it was thrown. Of several at the same moment only one counts, because they fly apart. The others still get visual IDs,
+but the server ignores hit reports for them so a late report cannot deal extra damage.
 
 ## Who has what
 

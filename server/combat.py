@@ -584,7 +584,8 @@ class Combat:
         """A bullet of a skill. thrown: the number of a grenade (BulletData). The client shows how it goes off, but reports nothing: that was the
         live server's. How fast it flies and how far it reaches is from the table; that it lands where the player is now is ours."""
         number, player = next(self.numbers), self.session.avatar_id.decode()
-        self.bullets[number] = enemy, damage, skill
+        if thrown or skill not in extras(enemy.prefab_id) or stamps(skill):
+            self.bullets[number] = enemy, damage, skill
         self.session.entity_call("Skill.RpcSkillTimelineAction", {
             **call, "cidList": [{KEY_ID: number}], "maxCount": 1, "curCount": 1, "isWarnFire": False, "entityIDList": [player],
             "entitiesInfo": {player: {"visible": True}}}, eid=enemy.eid)
