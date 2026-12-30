@@ -896,8 +896,10 @@ class Strikes:
 
     def over_and_out(self):
         """He plays nothing any more, and is on his feet. Returns whether it was the Legendary Campaign."""
-        legendary, self.gameplay = self.legendary, None
-        self.state(0, IDLE)
+        legendary, told = self.legendary, self.over and game(self.gameplay) == "ironbar"
+        self.gameplay = None
+        if not told:  # at the end of a match the client was told; at a second time it shows the MVP once more (DungeonDataEntity._OnActivityStateChanged)
+            self.state(0, IDLE)
         self.session.combat.wake()
         return legendary
 

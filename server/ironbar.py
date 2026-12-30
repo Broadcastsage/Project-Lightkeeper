@@ -16,6 +16,7 @@ import contracts
 import control
 import crew
 import missions
+import others
 
 TYPE = 11  # ActivityRuleData.gameplayType
 ENTITY = "DungeonPvpDataEntity"
@@ -152,7 +153,7 @@ class Match:
         for camp, spot in zip(self.camps, ends(self.place)):
             for number, one in enumerate(self.team[camp]):
                 self.count[one] = {"kill": 0, "dead": 0}
-                one.others.pvp.enter(camp, self.killed)
+                one.others.pvp.enter(camp, self.killed, self.birth)
                 one.back = spot
                 one.teleport(crew.beside(*spot, number), spot[1])
         self.begins = time.monotonic() + READY
@@ -164,12 +165,17 @@ class Match:
     def side(self, one):
         return one.others.pvp.camp
 
-    def here(self):
-        """Those who still play."""
+    def everybody(self):
+        """Those who have not left, also who has lost the connection and may come back."""
         return [one for one in self.session.crew.members() if one in self.count and self.side(one) is not None]
 
+    def here(self):
+        """Those who play now."""
+        now = time.monotonic()
+        return [one for one in self.everybody() if now - one.last_seen < (others.SILENT if one.arrived else crew.LOADS)]
+
     def people(self):
-        return {one.avatar_id.decode(): self.person(one) for one in self.here()}
+        return {one.avatar_id.decode(): self.person(one) for one in self.everybody()}
 
     def person(self, one, **more):
         count = self.count[one]
@@ -244,16 +250,19 @@ class Match:
             known.update(news)
             self.session.set_props(self.points[key], news)
 
+    def birth(self, who):
+        """Where he comes back."""
+        enemies = [one.position for one in self.here() if self.side(one) != self.side(who) and one.position]
+        friends = [one.position for one in self.here() if self.side(one) == self.side(who) and one is not who and not one.combat.dead]
+        return birth(self.place, friends, enemies)
+
     def killed(self, who, by, weapon, weak, skill=None):
         """pvp.py: one of them has shot another one."""
         self.count[who]["dead"] += 1
         self.count[by]["kill"] += 1
-        enemies = [one.position for one in self.here() if self.side(one) != self.side(who) and one.position]
-        friends = [one.position for one in self.here() if self.side(one) == self.side(who) and one is not who and not one.combat.dead]
-        who.combat.back = birth(self.place, friends, enemies)
         news = {"killerInfo": self.card(by), "killedInfo": self.card(who), "weaponID": weapon, "weakPart": weak, "killNum": 1,
                 **({"skillID": skill} if skill else {})}
-        for one in self.here():
+        for one in self.everybody():
             one.entity_call("Dungeon.SyncKillInfo", news, eid=one.avatar_id)
         if self.game and not self.over:
             before = dict(self.game.points)
@@ -270,7 +279,7 @@ class Match:
 
     def finish(self):
         self.over = True
-        winner, people = self.game.winner, self.here()
+        winner, people = self.game.winner, self.everybody()
         best = {}  # one of each team, and each team sees its own (DungeonPvpDataEntity.ShowMVPResult)
         for one in sorted(people, key=lambda one: (self.count[one]["kill"], -self.count[one]["dead"])):
             best[self.side(one)] = one.avatar_id.decode()
@@ -283,5 +292,5 @@ class Match:
                 "leaveTime": LEAVE, "delayResultUI": 0, "hightRewrad": False, "taskFlag": False, "recordResultData": {},
                 "allScore": dict(self.game.points), "winnerCamp": winner or 0, "avatarInfo": info}, eid=one.avatar_id)
             one.strikes.ended()
-            one.strikes.over = True
+            one.strikes.over = one.others.pvp.over = True
         self.tell(isFinish=1)
