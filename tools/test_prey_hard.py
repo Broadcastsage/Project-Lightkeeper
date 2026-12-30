@@ -170,7 +170,7 @@ class Level(unittest.TestCase):
     def test_refused(self):
         for level, refused in ((70, True), (71, False)):
             session = Mock(avatar={"teamLevel": level, "name": "Me"}, avatar_id=b"me")
-            session.race.known.return_value = session.nine.known.return_value = False
+            session.race.known.return_value = session.nine.known.return_value = session.quests.asks_for.return_value = False
             game = strikes.Strikes(session)
             session.conditions.locks.why = locks.Locks(session).why
             with patch.object(locks, "condition", lambda gameplay: {}), patch.object(locks, "rules", lambda gameplay: {"minRoleLevel": 71}), \

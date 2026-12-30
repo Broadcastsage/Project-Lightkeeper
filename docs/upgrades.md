@@ -556,7 +556,7 @@ that waited for the mission.
   (`masterLevel`), or with an activity that cannot be won here (the old towers of The Expanse and those of the event for Halloween).
 - What a quest is waiting for is open for that player, except for the team level.
 - What a player has won before stays open for him.
-- A playlist only picks what is open for him.
+- A playlist only picks what is open for him, and is closed if nothing in it is. If a quest wants the playlist itself, it picks from all.
 
 ## Power
 

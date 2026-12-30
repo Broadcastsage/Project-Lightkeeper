@@ -2,7 +2,7 @@
 import os
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
@@ -109,6 +109,18 @@ class Locks(unittest.TestCase):
             for _ in range(20):
                 self.session.strikes.match(STRIKES)
         self.assertEqual(set(asked), {first})
+
+    def test_a_playlist_with_nothing_open(self):
+        children = combat.table("ActivityRuleData")[str(STRIKES)]["gamePlayList"]
+        with patch.object(self.locks, "why", lambda gameplay: locks.NOT_MET if gameplay in children else None), \
+                patch.object(self.session.strikes, "known", lambda gameplay: True), \
+                patch.object(self.session.strikes, "search", Mock()) as search:
+            entered, said = self.start(STRIKES)
+            self.assertFalse(entered)
+            self.assertEqual([call[1:3] for call in said], [(STRIKES, strikes.MEMBER_LOCK)])
+            search.assert_not_called()
+            with patch.object(self.session.quests, "missions", lambda: [(1, {"gamePlayID": STRIKES})]):  # a quest wants just this playlist
+                self.assertEqual(self.start(STRIKES), (True, []))
 
     def test_the_client_is_told_once(self):
         sent = []
