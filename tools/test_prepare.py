@@ -2,6 +2,7 @@
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 import zipfile
@@ -190,6 +191,15 @@ try:
     make_dump(version + 3), run(version + 3)
     kept = [os.path.join(at, name) for at, _, names in os.walk(WORK) for name in names if name == 'mine.txt']
     check('a file of the player in tables/ is set aside, not deleted', len(kept) == 1 and '.old1' in kept[0])
+
+    # Windows can reserve hundreds of ports in a row for UDP only
+    class Socket(socket.socket):
+        def bind(self, address):
+            if self.type == socket.SOCK_DGRAM and address[1] < prepare.PORTS[600]: raise PermissionError(10013, 'reserved')
+            super().bind(address)
+    prepare.socket = SimpleNamespace(socket=Socket, SOCK_DGRAM=socket.SOCK_DGRAM)
+    try: check('600 ports in a row that are free for TCP but not for UDP are passed over', prepare.free_port() >= prepare.PORTS[600])
+    finally: prepare.socket = socket
 
     # files from before there were records
     os.remove(os.path.join(RUNTIME, generation.RECORD))

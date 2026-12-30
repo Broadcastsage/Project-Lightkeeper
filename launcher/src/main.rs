@@ -187,8 +187,8 @@ fn choose_port(wanted: Option<u16>) -> Result<u16, String> {
     if port_is_free(DEFAULT_PORT) {
         return Ok(DEFAULT_PORT);
     }
-    (0..50)
-        .filter_map(|_| Some(TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).ok()?.local_addr().ok()?.port()))
+    // Not one that Windows picks: it counts up from 49152, and there it can have hundreds in a row that are free for TCP and reserved for UDP
+    (DEFAULT_PORT + 1..49152)
         .find(|port| port_is_free(*port))
         .ok_or_else(|| tr("There is no free port for the server.", "No hay ningún puerto libre para el servidor.").into())
 }

@@ -31,6 +31,7 @@ STEPS = 6
 IN_USE = 'the new files are ready, but the old ones are in use: close the game and its server, and try again'
 QUESTS = 'Universal.UData.TaskFlowData.*'  # as in gamedata.py
 QUIET = subprocess.CREATE_NO_WINDOW
+PORTS = range(47001, 49152)  # behind the one of the launcher, below those that Windows gives out
 TAPS = range(35, 180, 7)  # seconds: "Tap Anywhere to Start" comes sooner or later, as fast as the disk is
 IN_HAVEN = 'Space.OnTeleportDoneSec('
 LOADED = 'DRGATE_LEVELS: the client has loaded everything'
@@ -44,12 +45,13 @@ def step(number, text): print(f'step {number} {STEPS} {text}', flush=True)
 
 
 def free_port():
-    for _ in range(50):
+    """One that is free for TCP and UDP. Not one that Windows picks: it counts up from 49152, and there it can have hundreds in a row
+    that are free for TCP and reserved for UDP (netsh interface ipv4 show excludedportrange udp)."""
+    for port in PORTS:
         with socket.socket() as tcp, socket.socket(type=socket.SOCK_DGRAM) as udp:
-            tcp.bind(('127.0.0.1', 0))
-            try: udp.bind(tcp.getsockname())
+            try: tcp.bind(('127.0.0.1', port)), udp.bind(('127.0.0.1', port))
             except OSError: continue
-            return tcp.getsockname()[1]
+            return port
     raise Failed('no free port')
 
 
