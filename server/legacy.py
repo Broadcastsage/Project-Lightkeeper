@@ -120,7 +120,7 @@ def start(place):
 
 
 class Legacy:
-    """The run of a session's player."""
+    """The run of a session's player. If there are several (crew.py) it is that of the host; what one carries, and whether he is in the room, is his own."""
     def __init__(self, session):
         self.session = session
         self.leave()
@@ -134,6 +134,22 @@ class Legacy:
         self.boss, self.halved, self.inside = None, False, False
         self.thieves = {}  # who steals -> [the area where, when he takes more (None: he is not there yet)]
         self.stolen, self.loot, self.quiet = 0, [], None  # loot: when a cluster comes; quiet: since when there are few enemies
+
+    @property
+    def lead(self):
+        """That of the host."""
+        return self.session.crew.lead.legacy
+
+    def team(self):
+        return [one.legacy for one in self.session.crew.members()]
+
+    def up(self):
+        """Those who are there and alive."""
+        return [one.legacy for one in self.session.crew.standing() if one.position is not None]
+
+    def whole(self):
+        """All detritus that is stored or carried."""
+        return self.stored + sum(one.carried for one in self.team())
 
     @property
     def rule(self):
@@ -171,8 +187,10 @@ class Legacy:
     def spot(self, name):
         return tuple(things(self.place)[name][1])
 
-    def near(self, name, metres):
-        return self.session.position is not None and math.dist(self.session.position, self.spot(name)) < metres
+    def near(self, name, metres, one=None):
+        """Whether this player, or another one, is there."""
+        position = (one or self).session.position
+        return position is not None and math.dist(position, self.spot(name)) < metres
 
     # ---- the course ----
     def game(self):
@@ -181,21 +199,23 @@ class Legacy:
             session.enemies.ground.learn(a, b, 1)
         strikes.create("DropItemCollectEntity", STORE, Status_state=ACTIVE)
         self.tell(collectorID=strikes.things[STORE].decode())
-        session.back = start(self.place)
+        for one in self.team():
+            one.session.back = start(self.place)
         for spot, turn in self.first():
             self.come([who(self.place, self.race)["普通"][0]] * 2, spot, turn)
         self.grow(clusters(self.place, "O"), FIRST)
         strikes.tell(FIND)
         while not self.stored:  # it begins with the first detritus that he brings
             yield 0.3
-            if self.near(CAMP, 25.0):
-                session.back = self.spot(CAMP), math.radians(things(self.place)[CAMP][2])
+            for one in self.up():
+                if self.near(CAMP, 25.0, one):
+                    one.session.back = self.spot(CAMP), math.radians(things(self.place)[CAMP][2])
             self.bring()
         self.stage = COLLECTING
         self.tell(stage=COLLECTING)
         self.notify(STARTED)
         strikes.tell_done()
-        self.show()
+        self.show_all()
         yield 1.0
         strikes.tell(FILL)
         self.wave(LEADERS, NEW)
@@ -212,7 +232,7 @@ class Legacy:
                     self.raid()
         self.stage = OVER
         self.clear()
-        self.show()
+        self.show_all()
         strikes.tell_done()
         self.tell(stage=AFTER, stealing=0)
         self.tell(stage=OVER)
@@ -221,9 +241,9 @@ class Legacy:
             yield 0.5
         yield 1.5
         strikes.won()
-        if not self.near("结尾是否传送判定范围", AWAY):
+        if far := [one for one in self.team() if not self.near("结尾是否传送判定范围", AWAY, one)]:
             yield 2.7
-            yield from self.transmat(*END)
+            yield from self.transmat(far, *END)
 
     def first(self):
         """The two groups that stand there when he arrives."""
@@ -248,13 +268,13 @@ class Legacy:
                 self.wave(leaders, new)
             self.session.enemies.hunt()
             self.steal(time.monotonic())
-            if not self.inside:
-                self.bring()
+            self.bring()
             yield 0.3
 
     def bring(self):
-        if self.carried and self.near(STORE, NEAR) and not self.session.combat.dead:
-            self.store()
+        for one in self.up():
+            if one.carried and not one.inside and self.near(STORE, NEAR, one):
+                self.store(one)
 
     def come(self, prefabs, spot, turn):
         for prefab, place, turned in missions.stand(prefabs, spot, turn):
@@ -278,16 +298,18 @@ class Legacy:
             self.come([random.choice(kinds["精英"])], spot, turn)
         self.grow(clusters(self.place, area), new)
 
-    def transmat(self, spot, yaw):
-        session = self.session
-        session.entity_call("SFX.PlayScreenEffectByServer", "teleportScreenEffect", "e30248", -1, eid=session.avatar_id)
+    def transmat(self, who, spot, yaw):
+        for one in who:
+            one.session.entity_call("SFX.PlayScreenEffectByServer", "teleportScreenEffect", "e30248", -1, eid=one.session.avatar_id)
         yield 0.5
-        session.teleport(spot, yaw)
+        for one in who:
+            one.session.teleport(spot, yaw)
         yield 1.5
 
     def visit(self, room):
         """The portal opens for a time, to a room with a boss. The one in the room brings him back whenever he wants."""
-        session, before, until = self.session, self.session.back, time.monotonic() + OPEN
+        session, until = self.session, time.monotonic() + OPEN
+        before = self.spot(CAMP), math.radians(things(self.place)[CAMP][2])
         entry = ENTRIES[room]
         if isinstance(entry, str):
             entry = self.spot(entry), math.radians(things(self.place)[f"传送门范围{room}"][2])
@@ -303,25 +325,27 @@ class Legacy:
         _, spot, turn, prefab, _ = things(self.place)[name]
         self.boss, self.halved = session.enemies.come("legacy", [prefab], spot, math.radians(turn), None, {}).members[0], False
         self.wave(GUARDS, math.inf, room)
-        while self.stored < self.points[-1] and (self.inside or self.boss and time.monotonic() < until):
-            if self.near(f"传送门范围{room}" if self.inside else "传送门范围M", INTO):
-                self.inside = not self.inside
-                session.back = entry if self.inside else before
-                yield from self.transmat(*(entry if self.inside else WAY_BACK))
-                if not self.inside and not self.boss:
-                    break
+        while self.stored < self.points[-1] and (any(one.inside for one in self.team()) or self.boss and time.monotonic() < until):
+            for inside in (False, True):
+                if not inside and not self.boss:
+                    continue
+                if goes := [one for one in self.up() if one.inside == inside and self.near(f"传送门范围{room}" if inside else "传送门范围M", INTO, one)]:
+                    for one in goes:
+                        one.inside, one.session.back = not inside, before if inside else entry
+                    yield from self.transmat(goes, *(WAY_BACK if inside else entry))
             if self.boss is None:
                 self.tell(roomAvailable=0)
                 self.portal("M", False)
             self.steal(time.monotonic())
             self.session.enemies.hunt()
-            if not self.inside:
-                self.bring()
+            self.bring()
             yield 0.3
         self.tell(roomAvailable=0)
         self.portal("M", False)
         self.portal(room, False)
-        self.boss, self.inside, session.back = None, False, before
+        self.boss = None
+        for one in self.team():
+            one.inside, one.session.back = False, before
         self.clear()
 
     def portal(self, name, on):
@@ -356,6 +380,9 @@ class Legacy:
             self.clusters[strikes.things.pop(name)] = [spot, element, health]
 
     def hit(self, eid, damage):
+        return self.lead.struck(eid, damage, self)
+
+    def struck(self, eid, damage, who):
         """Whether the player has hit a cluster. Everything breaks one with an element, too, and it leaves the same (docs/legacy.md). damage: a
         function; None: it was an ability, and that is enough."""
         if eid not in self.clusters:
@@ -364,7 +391,7 @@ class Legacy:
         spot, element, health = cluster
         cluster[2] = health = health - damage(who(self.place, self.race)["普通"][0]) if damage else 0.0
         if health <= 0:
-            self.leave_there(WORTH["element" if element else "cluster"], spot)
+            self.leave_there(WORTH["element" if element else "cluster"], spot, who)
             self.shatter(eid)
         else:
             self.session.set_props(eid, {"hp": health})
@@ -410,7 +437,7 @@ class Legacy:
                     session.enemies.walk(thief, session.enemies.ground.way(thief.pos, at) or [list(at)], enemies.RUN)
             elif now >= again and self.stored:
                 state[1], self.stored, self.stolen = now + STEALS, self.stored - 1, self.stolen + 1
-                self.tell(collect=self.stored, totalCollect=self.stored + self.carried, stolenNumber=self.stolen)
+                self.tell(collect=self.stored, totalCollect=self.whole(), stolenNumber=self.stolen)
 
     def thief_gone(self, thief):
         area, again = self.thieves.pop(thief)
@@ -429,45 +456,54 @@ class Legacy:
             self.thief_gone(thief)
 
     # ---- detritus ----
-    def leave_there(self, number, spot):
+    def leave_there(self, number, spot, who=None):
+        """who: the player who has done it. Only he sees it; without him each piece is for one of them. Ours."""
         for _ in range(number):
             turn, away = random.uniform(0, math.tau), random.uniform(0.5, 2.5)
-            self.session.rewards.lay(ITEM, (spot[0] + away * math.sin(turn), spot[1], spot[2] + away * math.cos(turn)))
+            (who or random.choice(self.team())).session.rewards.lay(ITEM, (spot[0] + away * math.sin(turn), spot[1], spot[2] + away * math.cos(turn)))
 
     def killed(self, enemy):
         """The player has killed an enemy."""
+        self.lead.dies(enemy, self)
+
+    def dies(self, enemy, who):
         if self.data is None or self.stage not in (BEFORE, COLLECTING):
             return
         if enemy is self.boss:
-            self.leave_there(WORTH["boss"] * (1 if self.halved else 2), enemy.pos)
+            self.leave_there(WORTH["boss"] * (1 if self.halved else 2), enemy.pos, who)
             self.boss = None
         elif enemy in self.thieves:
-            self.leave_there(WORTH["thief"] + self.stolen, enemy.pos)
+            self.leave_there(WORTH["thief"] + self.stolen, enemy.pos, who)
             self.thief_gone(enemy)
             if not self.thieves:
                 self.notify(SAFE)
         else:
-            self.leave_there(WORTH.get(prey.tier(enemy.prefab_id)[1], WORTH["Elite"]), enemy.pos)
+            self.leave_there(WORTH.get(prey.tier(enemy.prefab_id)[1], WORTH["Elite"]), enemy.pos, who)
 
     def pick(self):
         """He has walked over some."""
-        if self.stage in (BEFORE, COLLECTING) and self.carried < MOST:
+        lead = self.lead
+        if lead.stage in (BEFORE, COLLECTING) and self.carried < MOST:
             self.carried += 1
-            self.most = max(self.most, self.stored + self.carried)
+            lead.most = max(lead.most, lead.whole())
             self.show()
-            self.tell(totalCollect=self.stored + self.carried, maxCollect=self.most)
+            lead.tell(totalCollect=lead.whole(), maxCollect=lead.most)
 
-    def store(self):
-        number, self.carried = self.carried, 0
+    def store(self, one):
+        number, one.carried = one.carried, 0
         self.stored += number
-        self.show()
-        self.tell(collect=self.stored, totalCollect=self.stored)
-        self.session.entity_call("OnPlayerStore", self.session.avatar_id.decode(), number, eid=self.data)
+        one.show()
+        self.tell(collect=self.stored, totalCollect=self.whole())
+        self.session.entity_call("OnPlayerStore", one.session.avatar_id.decode(), number, eid=self.data)
+
+    def show_all(self):
+        for one in self.team():
+            one.show()
 
     def show(self):
         """How much he carries, on the left of the screen."""
         me, name = self.session.avatar_id, "Task_etsResourceData"
-        if self.stage != COLLECTING:
+        if self.lead.stage != COLLECTING:
             self.session.set_attr(me, [name, "nodeID"], "", gate.PROP_STR)
             return
         for key, value, oper in (("name", "", gate.PROP_STR), ("icon", combat.table("ItemData")[str(ITEM)]["icon"], gate.PROP_STR),

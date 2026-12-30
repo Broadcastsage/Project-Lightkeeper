@@ -18,21 +18,23 @@ class Gun:
     def __init__(self, session, acts, gun, ship, hits):
         self.session, self.acts, self.key, self.ship, self.hits = session, acts, gun, ship, hits
         self.own, self.last = None, 0.0
+        self.holder = session  # who sits at it: any of the players (crew.py)
         self.eid = acts.set(gun, THERE, **strikes.usable(USE, 0, None), GuideUI_visible=1)
         acts.set(ship, 5 * PLACE + OPEN + THERE)
 
-    def use(self, eid):
+    def use(self, eid, who=None):
         if eid == self.eid and not self.own:
-            self.own = strikes.arm(self.session, FORM, eid, {"belongEtsName": missions.script(self.session.dungeon)[self.key]["script"],
+            self.holder = who = who or self.session
+            self.own = strikes.arm(who, FORM, eid, {"belongEtsName": missions.script(self.session.dungeon)[self.key]["script"],
                                                              "entityType": "GPChargeCannonEntity", "entityKey": self.key}, loaded=True)
             if self.own:
-                self.session.ammo[strikes.HAND][2:] = [1, 0]  # without a bullet the skill cannot be used; firing does not take it
-                self.session.show_ammo(strikes.HAND)
+                who.ammo[strikes.HAND][2:] = [1, 0]  # without a bullet the skill cannot be used; firing does not take it
+                who.show_ammo(strikes.HAND)
 
-    def hit(self, eid):
+    def hit(self, eid, who=None):
         """Says whether that was the last one."""
         now = time.monotonic()
-        if eid != self.eid or not self.own or self.hits <= 0 or now - self.last < AWAY:
+        if eid != self.eid or not self.own or self.holder is not (who or self.session) or self.hits <= 0 or now - self.last < AWAY:
             return False
         self.hits, self.last = self.hits - 1, now
         return self.hits == 0
@@ -40,7 +42,7 @@ class Gun:
     def rise(self):
         """His hands are empty again, and he can take the seat once more."""
         if self.own:
-            strikes.disarm(self.session, FORM, self.own)
+            strikes.disarm(self.holder, FORM, self.own)
             self.own = None
             if self.eid in self.session.guids:
                 self.session.set_props(self.eid, {"Interact_carryOwnerID": ""})
