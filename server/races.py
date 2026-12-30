@@ -119,12 +119,14 @@ class Race:
         return combat.table("SparrowRaceData").get(str(self.session.strikes.gameplay), {}).get(name, RULES[name])
 
     # ---- the way to the start ----
-    def search(self, gameplay):
+    def search(self, gameplay, track=None):
         """What the live server did until the player was on the track (run by Strikes.tick). It looked for others for 50 seconds, and then took
         bots. Here is nobody to wait for."""
         session, player = self.session, self.session.avatar_id
         me, tracks = player.decode(), self.tracks(gameplay)
-        dungeon = random.choices(tracks, [strikes.rules(gameplay)["dungeonQueue"][str(track)] for track in tracks])[0]
+        if track is not None and track not in tracks:
+            return
+        dungeon = track or random.choices(tracks, [strikes.rules(gameplay)["dungeonQueue"][str(one)] for one in tracks])[0]
         session.strikes.state(gameplay, strikes.MATCHING, confirmTime=time.time(), matchCount=1)
         yield 3.0
         session.set_props(player, {"Match_matchCount": len(BOTS) + 1})

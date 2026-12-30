@@ -509,8 +509,11 @@ class Strikes:
     def __init__(self, session):
         self.session = session
         # Optional solo launch for activities omitted from the current menu (docs/activities.md).
-        wanted = os.environ.get("DRGATE_ACTIVITY", "")
+        wanted, separator, track = os.environ.get("DRGATE_ACTIVITY", "").partition("/")
         self.requested = int(wanted) if wanted.isdecimal() and len(wanted) <= 10 else None
+        self.track = int(track) if track.isdecimal() and len(track) <= 10 else None
+        if separator and not self.track:
+            self.requested = None
         self.gameplay = None  # what he plays or wants to play (ActivityRuleData)
         self.week = of_the_week()  # what his page of the Legendary Campaign shows if he has the limits
         self.today = {}  # which of several activities some entries of the menu stand for
@@ -1383,6 +1386,10 @@ class Strikes:
     def launch(self):
         """Consume a local request once, after arriving in Haven. Keep normal activity locks."""
         gameplay, self.requested = self.requested, None
+        track, self.track = self.track, None
+        if track and not (self.session.race.known(gameplay) and track in self.session.race.tracks(gameplay)):
+            self.session.log(f"activity {gameplay}: unavailable race track")
+            return
         # The Iron final has one activity number for several maps. Accept a stage number
         # only when its parent activity names that map, and check the parent's locks.
         stage = None
@@ -1428,7 +1435,7 @@ class Strikes:
                 self.session.log(f"activity {gameplay}: no standalone mission")
             return
         if self.session.race.known(gameplay):
-            self.plan = self.session.race.search(gameplay)
+            self.plan = self.session.race.search(gameplay, track)
         elif self.session.nine.known(gameplay):
             self.plan = self.climb(gameplay, False)
         elif self.known(gameplay):

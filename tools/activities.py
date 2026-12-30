@@ -28,6 +28,9 @@ def routes(session, all_modes=False):
                 detail = f"today {choices[0]}" if row.get("gamePlayListRotate") else f"{len(choices)} courses"
                 yield number, NAMES[kind] + " playlist", detail
             continue
+        if kind == 22 and session.race.known(number):
+            yield number, NAMES[kind], " ".join(f"{number}/{track}" for track in session.race.tracks(number))
+            continue
         if kind in strikes.missions.EVENTS:
             for place in strikes.event_maps(number):
                 start = place if kind == strikes.missions.IRON_FINAL else number
@@ -40,7 +43,7 @@ def routes(session, all_modes=False):
         if kind in strikes.missions.KINDS:
             if dungeon := strikes.solo_mission(number):
                 yield number, NAMES[kind], str(dungeon)
-        elif session.race.known(number) or session.nine.known(number):
+        elif session.nine.known(number):
             yield number, NAMES[kind], ""
         elif session.strikes.known(number):
             dungeon = strikes.course(number)

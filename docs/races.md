@@ -15,6 +15,11 @@ start, counts the checkpoints, fills the nitro of the player, tells the bots whe
 | 2200101, 2200201 | 340201, 340202, 340301, 340302 | `race_02`, `race_02_charge`, `race_01rain`, `race_01rain_crush` |
 | 2200301 | 340501 | `race_snowball` |
 
+In the [solo launcher](activities.md), enter the activity alone for the ordinary weighted draw,
+or add a slash and a track number to race on that course, for example `2200101/340202`.
+An unavailable track or a track from another queue leaves the player in Haven. The choice
+is used once. The menu and repeat races keep the normal draw.
+
 All five are built alike:
 
 | In the level script | |
