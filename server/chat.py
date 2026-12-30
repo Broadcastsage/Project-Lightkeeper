@@ -122,6 +122,8 @@ class Chat:
         if command == CHANNELS:
             kind = wish.get("type")  # 0 is a whisper, none is all of them
             rows = [self.row(name, one) for name, one in table().items() if self.aid in one["members"] and (kind is None or kind == one["type"])]
+            if friends.number(wish.get("cursor")) < 0:
+                return {"channelInfo": [], "count": len(rows), "nextCursor": -1}
             some, end = friends.part(rows, wish), friends.number(wish.get("cursor")) + (friends.number(wish.get("limit")) or len(rows))
             return {"channelInfo": some, "count": len(rows), "nextCursor": end if end < len(rows) else -1}
         if command == UNREAD:

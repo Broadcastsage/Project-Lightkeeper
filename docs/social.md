@@ -181,7 +181,7 @@ each. Questions and answers are from the scripts (`InGameChatClient`, `ChatCompo
 | `cmd` | Question | Answer |
 |---|---|---|
 | 49 | A new channel: `targets`, `p2p`, `channelName`, `extra`. More players for a group: `channelId` or `channelInfo`, `targets` | `channelInfo` |
-| 53 | Channels: `cursor`, `limit`, `type` | `channelInfo` (a list), `count`, `nextCursor` (-1: no more) |
+| 53 | Channels: `cursor`, `limit`, `type` | `channelInfo` (a list), `count`, `nextCursor` (-1: no more, sending it back returns an empty page with the same count) |
 | 55 | Say: `channelId`, `message`, `messageType`, `extra`, `at_all`, `at_aids` | `done`, `messageId` |
 | 57 | Read up to: `channelId`, `ts` | `channelId` |
 | 61 | Messages: `channelId`, `beforeTime`, `afterTime`, `limitTime`, `limit` | `channelInfo`, `messages`, `summary` |

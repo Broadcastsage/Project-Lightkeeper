@@ -103,6 +103,10 @@ async def main():
     found = await a.ask(IGC, chat.CHANNELS, {"cursor": 0, "limit": 1, "aid": "1"})
     same("lists by kind", [len((await a.ask(IGC, chat.CHANNELS, wanted))["channelInfo"]) for wanted in ({"type": 0}, {"type": 3}, {}, {"type": 9})], [1, 1, 2, 0])
     same("lists in parts", (found["count"], len(found["channelInfo"]), found["nextCursor"]), (2, 1, 1))
+    second = await a.ask(IGC, chat.CHANNELS, {"cursor": found["nextCursor"], "limit": 1})
+    same("last page", ([row["channelId"] for row in second["channelInfo"]], second["nextCursor"]), ([name], -1))
+    end = await a.ask(IGC, chat.CHANNELS, {"cursor": second["nextCursor"], "limit": 1})
+    same("the end cursor stays at the end", end, {"channelInfo": [], "count": 2, "nextCursor": -1})
     await say(a, name, "before")
     joined = await c.ask(IGC, chat.ENSURE, {"channelId": name, "targets": ["3"]})  # with the id from an invitation
     same("he comes in", joined["channelInfo"]["uids"], ["1", "2", "3"])
