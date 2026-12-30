@@ -2,8 +2,14 @@
 
 Run `python -I tools/activities.py` in a prepared checkout for the new routes, or add
 `--all` to include other direct starts. The list depends on the local tables and levels.
-It counts start numbers, including difficulty variants and individual tournament maps. It omits playlists, test entries
+It counts start numbers, including difficulty variants and individual tournament maps. It omits test entries
 and activities that need a world interaction or a linked quest sequence.
+
+For a playlist the server starts one unlocked local course. Daily rotations use the same
+course as the menu and stay in Haven if it is unavailable or locked. Other playlists draw
+one of the available choices at random. The short list includes 18 playlists here, including
+the two Prey entries 3000001 and 3000002. Some playlist numbers used to start a fixed map.
+These are shortcuts to existing courses.
 
 The short list also includes standalone campaign, side and character missions (13, 3 and 19 here).
 These use the normal mission entrance and exit. They can advance matching active quests on your
