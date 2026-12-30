@@ -691,6 +691,16 @@ class Routes(unittest.TestCase):
             if "go" in step:
                 session.position = step["at"]
                 session.gets_somewhere()
+            elif "zone" in step:
+                zone = session.acts.zone
+                with patch("courses.time.monotonic", side_effect=[0, zone.seconds - 1, zone.seconds]):
+                    session.acts.hold()
+                    session.acts.hold()
+                    self.assertIs(session.acts.zone, zone)
+                    session.acts.hold()
+                self.assertIsNone(session.acts.zone)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
             else:
                 self.assertIn("fight", step)
                 self.assertTrue(session.fight)
@@ -703,6 +713,19 @@ class Routes(unittest.TestCase):
         self.assertEqual(session.step, len(session.story))
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
+
+    def test_bridge(self):
+        for number in (1050202, 1050102, 1050106):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                self.assertEqual(session.position, missions.begin(session.dungeon)[0])
+                asyncio.run(self.clear_course(session))
+                self.assertIn("HiveGroupBridge", [kind for kind, props in session.in_space.values()])
 
     def test_rift_sections(self):
         import rifts

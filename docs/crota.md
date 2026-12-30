@@ -2,7 +2,7 @@
 
 One dungeon for each part, 200605 to 200608 are the harder form ("Another Calamity"). We have no recording of the traffic, but videos exist: the list is in
 [issue 358](https://github.com/KIexster/Project-Lightkeeper/issues/358). The server runs each as a list of fights
-(`missions.plan`); the Abyss and Crota have a course of their own (`server/crota.py`). Raids are for a team, and one player can do it alone (docs/crew.md has the team).
+(`missions.plan`); the Abyss, the Bridge and Crota have a course of their own (`server/crota.py`). Raids are for a team, and one player can do it alone (docs/crew.md has the team).
 
 ## The Abyss (200601)
 - **The way**: the hall above with its first fights, then down (he would fall for a kilometre), 16 lanterns (`HiveLamp`, `Hive光能灯笼1` to `16`), the
@@ -13,6 +13,15 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
   there when everybody is dead.
 - **The first hall**: who stands on the plate for 20 seconds (ours) lets the bridge grow, and at its end a pad throws him into the shaft.
 - **Not done**: the Chalice of Light and what it does here, the darkness that slows a player down, the door.
+
+## The Bridge (200602 and 200606)
+
+Both versions start by the near bank's plate. The default SpaceData location lies over 1100 metres below it.
+The harder course previously put the far bank first. Each bank keeps its enemy groups, ordered here by distance
+from the crossing. After the near bank is clear, occupy the plate for 20 seconds as in the Abyss.
+The bridge grows and stays up for solo play. The far checkpoint becomes active after the crossing.
+The order, timing and persistent bridge are local choices. Totems, the chalice, sword deliveries and crossing
+restrictions remain unimplemented.
 
 ## Ir Yut (200603 and 200607)
 - Both level scripts place two phantoms to her left and right. Only the harder roster (200607) includes
