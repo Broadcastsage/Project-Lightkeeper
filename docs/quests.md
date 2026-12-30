@@ -156,6 +156,9 @@ The camps 630011 and 630012 have lenses (one at the entrance, five around the bo
 `CombatDestructible` in the script and are shown by an effect (`customShowEffect`), which the client only plays if `createTime` is new. Ours:
 all five lenses have to go, any weapon does it (the live game wants the laser prism and an overcharged battery), and which generator belongs
 to which step: from their places.
+In 630012, steps 6, 11 and 13 also have throwable slag. All three missiles use bullet 581 in the installed level,
+as in the Foundry. The pickup starts at the corresponding support soldier and comes back after a miss or death.
+The pairing is local. Shooting still works while the throw awaits a client check.
 The client's scripts leave out what a `Destructible` looks like, and without a `charid` it reports an error and shows nothing. `fights.LOOKS` has
 the models that `BaseModel` names after the thing ("JarenQuest - steam valve of the Cabal", "Maru, canister of ether", the overload
 stabilizer, the spine of the Ahamkara). The runes and lenses are effects. For 10201 and 20801 no model has a fitting name: there the thing can be
@@ -169,7 +172,9 @@ It is the same with what one uses (`TaskInteract`): 17 things have a look only f
 (`steps.shown`). Without it the start of the sparrow races and the floating box of 10182 were not to be seen, because their model is the empty
 `s3127`, and the disguised communicator of 10232 was a plain rock. `tools/test_quest_things.py` checks all of them.
 In 10213 Zaul and eleven tentacles fight at the same time, six of them at once at most. The tentacles stand and are only there to be shot:
-what they do in the live game is not known here. The thing to destroy in the fight of 20710 (`D组件-可破坏物`) is not made.
+what they do in the live game is not known here. In 20710, step 13 waits for the three Cabal waves and the destructible in the same folder
+(`D组件-可破坏物`). It uses the position and hit shape from the level and the generic destination destructible for visibility.
+The model and the one-hit rule are local choices. The nearby electric barrier is still absent.
 Folders that did not fit any step for sure were left out (10192, 20822 and others).
 
 **Enemies along the way** (`server/wayside.py`): 126 groups in 22 quests have names like `沿途` (on the way), `通道` (corridor), `过渡` (in between) or
