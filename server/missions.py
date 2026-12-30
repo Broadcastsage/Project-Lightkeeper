@@ -27,7 +27,9 @@ KINDS = 17, 29, 30  # ActivityRuleData.gameplayType: of the story; of the charac
 SOLO_ROUTES = 32, 45, 49, 50  # Guild Treasure, Weekly Ordeal, Daily Ordeal, Rifts
 TEAMS = 1, 5, 6, 8, 18, 27, 34, 35, 38, 42, 46  # the same: strikes, operations, raids, their hard forms, and hard missions
 STRIKE_VARIANT, SNOWBALL, IRON_FINAL = 18, 40, 48
-EVENTS = STRIKE_VARIANT, SNOWBALL, IRON_FINAL  # solo combat practice on event maps
+ARENAS = 11, 12, 13, 14
+STAGE_EVENTS = (*ARENAS, IRON_FINAL)
+EVENTS = STRIKE_VARIANT, SNOWBALL, *STAGE_EVENTS  # solo combat practice on event maps
 CORDON = 42  # Operation Cordon. Its map changes with the weeks (RealmStrikePeriodData)
 CELL = 5.0  # metres: of the things that stand closer together only one counts for the way
 HOP = 90.0  # metres: a level has something every few metres; where there is nothing for so long, there is no way
@@ -164,7 +166,9 @@ def dungeons(kinds=KINDS + TEAMS + SOLO_ROUTES + EVENTS):
 
 
 def maps(rules):
-    """The tournament groups its stages by round instead of using dungeonList."""
+    """The tournament groups stages by round. Arena queues give a weight for each map."""
+    if rules.get("gameplayType") in ARENAS:
+        return [int(key) for key in rules.get("dungeonQueue") or {}]
     if rules.get("gameplayType") == IRON_FINAL:
         return [d for group in rules.get("interrelatedDungeon") or [] for d in group]
     places = rules.get("dungeonList") or []
@@ -665,9 +669,43 @@ def ending(fights, who, placed, chests):
     return [fight for fight in fights if fight is not greatest[at]] + [{**greatest[at], "behind": max(fight["behind"] for fight in fights)}]
 
 
+def arena(things):
+    """Solo drill. Visit three sites and take each from a small Fallen patrol."""
+    def points(*types):
+        return [thing for thing in things.values() if thing["Type"] in types and place(thing)]
+
+    starts = points(BORN)
+    dreg, vandal = "Common_Fallen_Dreg_Pistol_Normal", "Common_Fallen_Vandal_Rifle_Normal"
+    models = combat.table("BasePrefab/MonsterPrefab")
+    if not starts or dreg not in models or vandal not in models:
+        return []
+    start = place(starts[0])
+    steps = [{"go": GO, "at": start, "range": 30, "back": (start, math.radians(turn(things, starts[0])))}]
+    visited = [start]
+    # Prefer the objectives. On maps with fewer than three, use player respawns too.
+    for group in (points("OccupyPointPVP", "PVPWeaponStation"), points("RebornPoint")):
+        while group:
+            site = min(group, key=lambda item: math.dist(place(item), visited[-1]))
+            group.remove(site)
+            at = place(site)
+            if any(math.dist(at, prev) < 18 for prev in visited):
+                continue
+            yaw = turn(things, site)
+            crew = [dreg, dreg] + [vandal] * (len(visited) - 1)
+            steps.extend([{"go": GO, "at": at, "range": 18},
+                          {"fight": FIGHT, "enemies": stand(crew, at, yaw)},
+                          {"go": GO, "at": at, "range": 6, "back": (at, math.radians(yaw))}])
+            visited.append(at)
+            if len(visited) == 4:
+                return steps
+    return []
+
+
 @functools.lru_cache(None)
 def plan(dungeon):
     """The story of a mission, as prologue.Prologue runs it, or [] if it is none or we have no level script of it."""
+    if dungeon in dungeons(ARENAS):
+        return arena(script(dungeon))
     if dungeon in WRITTEN:
         return importlib.import_module(WRITTEN[dungeon]).story()
     if dungeon in STRIKES:  # each form has its own level script: in a harder one some of the enemies are others

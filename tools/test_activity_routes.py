@@ -2,6 +2,7 @@
 
 Teleport, client messages, inventory and combat are simulated. The test checks server transitions, not level traversal.
 """
+import asyncio
 import os
 import sys
 import unittest
@@ -330,6 +331,62 @@ class Routes(unittest.TestCase):
             session.strikes.launch()
         why.assert_called_once_with(789)
         self.assertIsNone(session.dungeon)
+
+    def test_arena_patrols(self):
+        async def clear(number):
+            session = player()
+            session.strikes.requested = number
+            session.strikes.tick(0)
+            session.rewards.leave = Mock()
+            session.later = Mock()
+            session.next_step()
+            for index, step in enumerate(session.story):
+                self.assertEqual(session.step, index)
+                if "go" in step:
+                    session.position = step["at"]
+                    session.there()
+                else:
+                    self.assertEqual(len(session.fight), len(step["enemies"]))
+                    session.later.reset_mock()
+                    for monster in session.fight:
+                        session.damage(monster, {}, 1e9)
+                    self.assertEqual(session.later.call_args.args[-1], session.held)
+                    session.held()
+            self.assertEqual(session.step, 10)
+            self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
+
+        arenas = [n for n in missions.dungeons(missions.ARENAS) if missions.begin(n)]
+        if not arenas:
+            self.skipTest("Run Prepare for the arena layouts.")
+        for number in arenas:
+            with self.subTest(number=number):
+                asyncio.run(clear(number))
+
+    def test_arena_practice(self):
+        row = {"gameplayType": 11, "dungeonQueue": {"123": 1, "456": 3}}
+        self.assertEqual(missions.maps(row), [123, 456])
+        session = player()
+        session.strikes.requested = 456
+        with patch.object(strikes.combat, "table", return_value={"789": row}), patch.object(
+                session.conditions.locks, "why", return_value=True) as why:
+            session.strikes.launch()
+        why.assert_called_once_with(789)
+        self.assertIsNone(session.dungeon)
+
+        def point(kind, x):
+            return {"Type": kind, "Edit": {"localPosition": [x, 1, 2]}}
+
+        things = {1: point(missions.BORN, 0), 2: point("RebornPoint", 1), 3: point("OccupyPointPVP", 50),
+                  4: point("RebornPoint", 100), 5: point("PVPWeaponStation", 25)}
+        models = {"Common_Fallen_Dreg_Pistol_Normal": {}, "Common_Fallen_Vandal_Rifle_Normal": {}}
+        with patch.object(strikes.combat, "table", return_value=models):
+            steps = missions.arena(things)
+            self.assertEqual([s["at"][0] for s in steps if "back" in s], [0, 25, 50, 100])
+            self.assertEqual([len(s["enemies"]) for s in steps if "fight" in s], [2, 3, 4])
+            del things[4]
+            self.assertFalse(missions.arena(things))
+            del things[1]
+            self.assertFalse(missions.arena(things))
 
     def test_onboarding_and_chains_stay_with_quests(self):
         for places in ([strikes.prologue.M1], [123, 456], []):
