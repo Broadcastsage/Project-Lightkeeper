@@ -391,7 +391,7 @@ def team(me, avatar, role):
     """The fireteam of a player (me: his entity id) who is on his own. The client only takes it when he is created."""
     return {"Team_teamID": "0_" + me, "Team_teamData": {
         "leaderID": me, "teamSize": fireteams.SIZE, "teamRecruitment": {}, "leaderRequestDict": {}, "teamJoinList": [], "teamMemberDict": {me: {
-            "id": me, "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "teamNo": 1, "joinTime": time.time(),
+            "id": me, "uid": int(avatar["roleid"]), "aid": str(avatar["roleid"]), "name": avatar.get("name", ""), "teamNo": 1, "joinTime": time.time(),
             "teamLevel": avatar.get("teamLevel", 1), "chapterLevel": 1, "roleID": role, "gameplayID": 0, "activityState": IDLE,
             "spaceno": HAVEN, "position": list(gate.SPAWN)}}}}
 
