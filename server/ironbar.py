@@ -196,7 +196,9 @@ class Match:
 
     def scored(self, before):
         if before != self.game.points:
-            self.tell(camp2Score=dict(self.game.points))
+            for camp, points in self.game.points.items():  # the client shows the score when one entry changes, not when all are replaced
+                if points != before.get(camp):
+                    self.session.set_attr(self.data, ["camp2Score", camp], points)
         if self.game.over and not self.over:
             self.finish()
 

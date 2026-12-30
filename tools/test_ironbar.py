@@ -43,6 +43,7 @@ class IronBar(unittest.TestCase):
         one.call = lambda *args, **more: None
         one.entity_call = lambda name, *args, eid=None: one.calls.append((name, *args))
         one.set_props = lambda eid, props: one.props.setdefault(eid, {}).update(props)
+        one.set_attr = lambda eid, path, value, oper=None: len(path) == 2 and one.props.get(eid, {}).get(path[0], {}).update({path[1]: value})
         one.list_append = lambda eid, name, value: one.props[eid].setdefault("list", []).append(value)
         one.list_pop = lambda eid, name, index: one.props[eid]["list"].pop(index)
         one.create_in_space = lambda kind, props, spot: one.props.setdefault(b"%s %d" % (kind.encode(), len(one.props)), dict(props)) and [*one.props][-1]
