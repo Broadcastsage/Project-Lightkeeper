@@ -1,6 +1,7 @@
 """The exploration of the destinations (docs/exploration.md). Area quests and their progress rewards."""
 import collections
 import functools
+import math
 import re
 import time
 
@@ -42,22 +43,30 @@ def chests():
             and row.get("onlyKey") == f"{row.get('etsName')}_{row.get('treasureKey')}"}
 
 
-@functools.lru_cache(None)
-def ranges():
-    """Shooting puzzles by treasure ID. The controller, targets and chest have a common parent in the level."""
-    import missions
+def puzzles(kinds):
+    """A puzzle and its own chest, with a matching entry and level script."""
     import steps
     boxes = {row["onlyKey"]: row for row in combat.table("Ets2Data/DestTreasureBoxData").values() if row.get("recordType") == 2}
-    found = {}
     for row in combat.table("Ets2Data/DestGamePlayData").values():
         box = boxes.get(row.get("boxOnlyKey"))
-        if not box or row.get("typeID") not in (5, 11) or not row.get("explorationID") or row["explorationID"] != box.get("explorationID"):
+        if not box or row.get("typeID") not in kinds or not row.get("explorationID") or row["explorationID"] != box.get("explorationID"):
             continue
         script = row["etsName"]
         things = steps.level(script)
         control = things.get(row["gamePlayKey"].removeprefix(script + "_"), {})
         chest = things.get(box["treasureKey"], {})
-        if control.get("Type") != "ShootingAreaEntity" or chest.get("Type") != "SceneTreasureBox" or box["etsName"] != script:
+        if control and chest.get("Type") == "SceneTreasureBox" and box["etsName"] == script:
+            # Several boxes name a neighbouring area. The puzzle and exploration entry agree.
+            yield {**box, "bubbleID": row["bubbleID"]}, things, control, chest
+
+
+@functools.lru_cache(None)
+def ranges():
+    """Shooting puzzles by treasure ID. The controller, targets and chest have a common parent in the level."""
+    import missions
+    found = {}
+    for box, things, control, chest in puzzles((5, 11)):
+        if control.get("Type") != "ShootingAreaEntity":
             continue
         parent = control["Edit"].get("parent")
         if not parent or chest["Edit"].get("parent") != parent:
@@ -73,9 +82,54 @@ def ranges():
             balls[int(order[1])] = key, pos
         else:
             if balls:
-                # Three Icefield boxes name the neighbouring area. The puzzle and exploration entry agree.
-                found[box["treasureID"]] = ({**box, "bubbleID": row["bubbleID"]}, [balls[i] for i in sorted(balls)])
+                found[box["treasureID"]] = box, [balls[i] for i in sorted(balls)]
     return found
+
+
+@functools.lru_cache(None)
+def chases():
+    """Anglerfish in the Red Sea Rift. One fish and one route per level, ending by its chest."""
+    import trackers
+    found = {}
+    for box, things, control, _ in puzzles((12, 13)):
+        fish = [thing for thing in things.values() if thing["Type"] == "Npc"]
+        if control["Type"] != "DestinationUniversalGameplay" or len(fish) != 1:
+            continue
+        if sum(thing["Type"] == "MonsterAIPath" for thing in things.values()) != 1:
+            continue
+        model = combat.table("BasePrefab/NpcPrefab").get(fish[0].get("PrefabID"), {}).get("Property", {}).get("charid")
+        path = trackers.way(things)
+        if model and len(path) > 1 and math.dist(path[-1], box["position"]) < 10:
+            found[box["treasureID"]] = box, model, path
+    return found
+
+
+def pursue(session, number, model, path):
+    import trackers
+    guides = session.area_guides
+    fish = {"Edit": {}, "Property": {"activeDistance": 8.0, "curveMotionSpeed": 5.0}}
+    eid = trackers.guide(session, "", None, fish, model, path)
+    guides[eid] = number
+
+    def start():
+        if guides is session.area_guides and eid in guides:
+            trackers.fly(session, eid, path)
+    session.later(trackers.READY, session.step, start)
+
+
+def arrived(session, eid):
+    """Only the guide of this visit can uncover its chest."""
+    number = getattr(session, "area_guides", {}).pop(eid, None)
+    if number is not None:
+        session.remove_entity(eid)
+        show_chest(session, chases()[number][0])
+
+
+def treasure(number):
+    if number in chests():
+        return chests()[number]
+    puzzle = ranges().get(number) or chases().get(number)
+    return puzzle and puzzle[0]
 
 
 def show_chest(session, row):
@@ -120,10 +174,8 @@ def records(avatar):
     counts = collections.Counter(row["explorationID"] for quest, row in offers().items() if str(quest) in avatar.get("questsDone", {}))
     counts.update(sights()[number]["explorationID"] for number in set(avatar.get("sights", [])) if number in sights())
     for number in set(avatar.get("areaChests", [])):
-        if number in chests():
-            counts[chests()[number]["explorationID"]] += 1
-        elif number in ranges():
-            counts[ranges()[number][0]["explorationID"]] += 1
+        if row := treasure(number):
+            counts[row["explorationID"]] += 1
     if not counts:
         return {}
     entries = combat.table("ExplorationEntryData")
@@ -171,7 +223,7 @@ def claim(session, area, points):
 
 def leave(session):
     """Stop accepting callbacks from the previous space as soon as a transfer begins."""
-    session.area_targets = {}
+    session.area_targets, session.area_guides = {}, {}
     session.area_tasks, session.photo_spots, session.taking_photo, session.area_chests = {}, {}, None, {}
 
 
@@ -210,6 +262,9 @@ def arrive(session):
     for number, (row, _) in ranges().items():
         if available(row):
             target(session, number, 0)
+    for number, (row, model, path) in chases().items():
+        if available(row):
+            pursue(session, number, model, path)
     tasks = combat.table("TaskData")
     for number, row in sights().items():
         if row["destID"] != dest or row["etsName"] not in session.scripts or number in session.avatar.get("sights", []):
@@ -285,7 +340,7 @@ def use(session, eid, choice):
         session.avatar.setdefault("areaChests", []).append(number)
         gate.DB.save()
         session.set_props(eid, {"Status_state": strikes.OPENED, "Interact_enable": 0})
-        area = (chests().get(number) or ranges()[number][0])["bubbleID"]
+        area = treasure(number)["bubbleID"]
         if record := records(session.avatar).get(area):
             session.set_attr(session.avatar_id, [RECORD, area], record)
         return
