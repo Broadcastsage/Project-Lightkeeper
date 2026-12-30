@@ -21,10 +21,11 @@ DIFFUSION, CONTAINMENT = 1, 2  # the towers
 STAGES = 10  # of a tower; after them the first one goes on without an end, and each stage from 11 on is like stage 11
 STAR_ROLES = 2  # so many characters count for the stars of a tower (ConstData.REALMSTRIKE_LEVEL_STAR_ROLE), each in one of them
 GEARS = {1: ("sConf", "incAffixsConf1"), 2: ("aConf", "incAffixsConf2")}  # RealmStrikeAffixGear: the two presets that one can vote for
-# What some modifiers do to the enemies: how much more health they have, and how much harder they hit. The page tells it. The others only count
-# for the score so far
+# What some modifiers do to the enemies: how much more health they have, and how much harder they hit. Use the Cordon descriptions, see docs/cordon.md.
 HARDER = {3001: (1.1, 1.1), 3003: (1.3, 1.2), 1102: (1.2, 1.0)}
 LONGER = 1113  # they hit harder for every minute that the battle lasts, by a tenth, up to twice as hard
+HYPERFUNCTION, COATING = 1101, 1104
+RESISTANCE = {1111: 0.30, 1112: 0.60}
 SLOTS = {"incAffixs": 3, "decAffixs": 1, "challengeAffixs": 3}  # RealmStrikeTools.EnumAffixKey, and how many of each
 
 
@@ -210,6 +211,21 @@ class Cordon:
             if score != self.score:
                 self.score = score
                 self.session.set_props(self.session.strikes.data, {"nodeScore": score})
+
+    def pace(self, eid):
+        """Hyperfunction affects movement below half health, even for elites."""
+        if self.session.strikes.cordon and 0 < self.session.monsters.get(eid, 0) < self.session.full.get(eid, 0) / 2:
+            if HYPERFUNCTION in self.modifiers("challengeAffixs"):
+                return 1.3
+        return 1.0
+
+    def taken(self, eid, amount, blast):
+        """Resistance to weapon explosions, then the ceiling on a single hit."""
+        selected = self.modifiers("challengeAffixs")
+        if blast:
+            amount *= 1 - max((RESISTANCE.get(one, 0) for one in selected), default=0)
+        full = self.session.full.get(eid)
+        return min(amount, full * 0.05) if full and COATING in selected else amount
 
     def harder(self):
         """How much more health the enemies have, and how much harder they hit."""
