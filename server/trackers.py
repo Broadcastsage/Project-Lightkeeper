@@ -114,6 +114,28 @@ def escort(quest, idx, nodes):
     return route
 
 
+FOOTSTEPS = {27: 3, 62: 4, 64: 5}
+
+
+class Footsteps(steps.Step):
+    """On the trail in Jiangshi. The next signal is a radar at the next set of prints."""
+    def begin(self):
+        idx = self.param["idx"]
+        name = f"雷达-脚步1-{FOOTSTEPS[idx]}"
+        things = steps.level("Tan-2_Quest03_JSC")
+        self.mark = next((missions.place(thing) for thing in things.values()
+                          if thing["Type"] == "SpaceRadar" and thing["Edit"].get("editName") == name), None)
+        if not self.mark:
+            return super().begin()
+        self.later(0.1, self.wait)
+
+    def ready(self):
+        return math.dist(self.session.position, self.mark) <= 6.0 if self.mark else super().ready()
+
+
+steps.OWN.update(dict.fromkeys(((20108, idx) for idx in FOOTSTEPS), Footsteps))
+
+
 class Follow(steps.Step):
     def begin(self):
         import quests

@@ -99,6 +99,38 @@ class Claims(unittest.TestCase):
         self.assertEqual(current()[RAPID]["listenTargets"][33713], 0)
         self.assertEqual(current()[STAGES]["targetRewards"][30708], 1)
 
+    def test_dismantle_artifacts(self):
+        import artifacts
+        import rewards
+        s = self.s
+        rows = list(gameevents.combat.table("ArtifactModuleLaunchData").values())
+        exotic = next(row for row in rows if row.get("suitItemID") and row["quality"] == rewards.GOLDEN)
+        plain = next(row for row in rows if row["quality"] == 5)
+        self.notify(PROGRESS)
+        def add(item):
+            return s.rewards.add_record(rewards.ARTIFACT, item, 1)
+
+        suit, first, second, kept = (add(exotic[key]) for key in ("suitItemID", "itemID", "itemID", "itemID"))
+        s.artifacts.tag(kept, artifacts.LOCKED)
+        self.assertEqual(rewards.item_of("artifacts", s.artifacts.owned[suit]), exotic["suitItemID"])
+        batch = [suit, first, second, kept, suit, add(plain["itemID"])]
+        s.rewards.break_down(batch)
+        names = s.rewards.give.call_args.args
+        self.assertEqual(names.count("Decomposition_SuitArtifact"), 1)
+        self.assertEqual(names.count("Decomposition_ExoticArtifact"), 2)
+        s.rewards.break_down(batch)
+        self.assertIn(kept, s.artifacts.owned)
+        self.assertEqual(s.season.events.sent[PROGRESS]["listenTargets"][35452], 3)
+        s.artifacts.tag(kept)
+        s.rewards.break_down([kept])
+        self.assertEqual(s.season.events.sent[PROGRESS]["targetRewards"][35452], 1)
+        s.rewards.give = Mock()
+        self.claim(PROGRESS, 35452)
+        self.claim(PROGRESS, 35452)
+        s.rewards.give.assert_called_once_with("S7_Welfare_daily_2")
+        self.clock += 86400
+        self.assertEqual(s.season.events.current()[PROGRESS]["listenTargets"][35452], 0)
+
     def test_joins(self):
         s = self.s
         join = s.season.events.joined
