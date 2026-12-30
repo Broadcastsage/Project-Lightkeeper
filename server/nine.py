@@ -61,6 +61,14 @@ WAVE = re.compile(r"第?([一二三四五六])波|刷怪笼(\d)[-_]|(\d{1,3})(?=
 SIGNS = {sign: number for number, sign in enumerate("零一二三四五六")}
 
 
+def height(gameplay, room):
+    """Which level of The Expanse a room is: ten for each tower below it (DCHelper.GetInfTowerLevel). 0: it is not in there."""
+    for row in combat.table("DCRoleTowerData").values():
+        if gameplay in row["gameplayList"]:
+            return 10 * row["gameplayList"].index(gameplay) + room
+    return 0
+
+
 def mode(gameplay):
     """Which of the three it is. None: none, or we do not have it."""
     found = combat.table("ActivityRuleData").get(str(gameplay), {}).get("gameplayType")
@@ -420,6 +428,7 @@ class Nine:
         self.session.set_props(self.data, {"endTime": now})
         self.session.set_props(self.data, {"stage": CLEARED})
         if mode(self.tower) == EXPANSE:
+            self.session.triumphs.climbed(height(self.tower, self.level), self.deaths, self.total)
             level, seconds = self.saved("expanse").get(str(self.tower), (0, math.inf))
             if self.level > level or self.level == level and self.total < seconds:
                 self.saved("expanse")[str(self.tower)] = [self.level, self.total]

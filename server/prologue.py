@@ -1519,7 +1519,7 @@ class Prologue:
                 self.bounties.hit(enemy, min(hp, amount), weak, how, hp <= amount)
                 if hp <= amount:
                     self.season.happened("KillMonster")
-                    self.triumphs.killed(enemy, weak)
+                    self.triumphs.killed(enemy, weak, how)
         hp = self.monsters[monster] = self.acts.hurt(monster, max(0.0, hp - amount))
         if tariq is not None and enemy:
             cn_tarik.dealt(self.feats, monster, tariq, whole)

@@ -10,6 +10,7 @@ from simfight import check, done, gate, session
 
 import combat
 import triumphs
+import weaponry
 
 if not triumphs.table():
     sys.exit("AchievementData is missing: run tools/gamedata.py again.")
@@ -257,6 +258,96 @@ same("too slow", quick in moved(me, lambda: me.season.won(play, c["totalTime"] +
 same("fast enough", quick in moved(me, lambda: me.season.won(play, c["totalTime"])), True)
 calm = {n for n in ROW if "selfDeadNum" in (WANT(n).get("condition") or {}) or "allDeadNum" in (WANT(n).get("condition") or {})}
 same("nobody said whether he died", calm & moved(me, lambda: me.season.won(play, 1.0)), set())
+
+# ---- ways to die ----
+def dies(act, **more):
+    """The Triumphs that wait for a death and hear of this one."""
+    who = player()
+    who.arrived, who.spaceno, who.dungeon = True, more.pop("spaceno", 100101), None
+    for name, value in more.items():
+        setattr(who.sparrow, name, value)
+    who.sparrow.get_off = who.remove_entity = lambda *args: None
+    return {n for n in moved(who, lambda: act(who)) if WANT(n)["listenEvent"] == "DieEvent"}
+
+
+def by(**want):
+    return {n for n in ROW if WANT(n).get("listenEvent") == "DieEvent" and WANT(n)["condition"] == want}
+
+
+def drowns(who):
+    who.combat.fall((0.0, 0.0, 0.0), 0.0)
+    who.combat.fall((0.0, 0.0, 0.0), 0.0)  # he is dead already
+
+
+back = (0.0, 0.0, 0.0), 0.0
+foe = types.SimpleNamespace(eid=b"E" * 16, prefab_id=fallen)
+same("a fall in Haven", dies(drowns), by(spaceId=100101, deadLandmine=1))
+same("a fall somewhere else", dies(drowns, spaceno=100201), set())
+same("on a Sparrow", dies(drowns, spaceno=100201, eid=b"V" * 16, ridden=b"V" * 16), by(isRidingVehicle=1, deadLandmine=1))
+same("time is up in a tower: no fall", dies(lambda who: who.combat.die(None, back)), set())
+skills = {combat.element(name[:-5]): name[:-5] for name in os.listdir(os.path.join(gate.TABLES, "SunshineData", "MonsterSkillData"))}
+for number in 1, 2, 3:
+    same(f"element {number}", dies(lambda who: who.combat.die((foe, skills[number]), back)), by(elementType=number))
+same("a blast without a name", dies(lambda who: who.combat.die((foe, None), back)), set())
+
+# ---- The Expanse ----
+row = next(iter(combat.table("DCRoleTowerData").values()))["gameplayList"]
+same("levels", [triumphs.nine.height(row[0], 1), triumphs.nine.height(row[7], 10), triumphs.nine.height(1503101, 3)], [1, 80, 0])
+levels = lambda **more: {n for n in ROW if (WANT(n).get("condition") or {}) == more}
+me = player()
+same("level 40 without a death", levels(abyssLevel=40) | levels(abyssLevel=40, selfDeadNum=0) <= moved(me, lambda: me.triumphs.climbed(40, 0, 900.0)), True)
+me = player()
+same("level 40 with one", levels(abyssLevel=40, selfDeadNum=0) & moved(me, lambda: me.triumphs.climbed(40, 1, 900.0)), set())
+old = player(nine={"expanse": {str(row[4]): [3, 200.0]}})  # level 43, from before there were Triumphs for it
+same("from an old save", [old.triumphs.count(n) for want in (40, 50) for n in sorted(levels(abyssLevel=want))[:1]], [1, 0])
+same("but not that he did not die", {old.triumphs.count(n) for n in levels(abyssLevel=40, selfDeadNum=0)}, {0})
+
+# ---- the Legendary Campaign, football, a Sparrow, weapons ----
+event = lambda name, **more: {n for n in ROW if WANT(n).get("listenEvent") == name and all(
+    (WANT(n).get("condition") or {}).get(key) == value for key, value in more.items())}
+for seconds, reached in (400, True), (500, True), (700, False):
+    me = player()
+    me.strikes.gameplay, me.strikes.data, me.strikes.found = 1503101, b"D" * 16, "none"
+    hit = moved(me, lambda: me.strikes.legend_won(seconds)) & event("LMTargetAchived")
+    same(f"a mission in {seconds} s", bool(hit), reached)
+
+me = player()
+same("run over", event("KillMonster", vehicleHit=1) & moved(me, lambda: me.triumphs.killed(foe, False)), set())
+me.sparrow.runs = True
+same("run over by him", 18504 in moved(me, lambda: me.triumphs.killed(foe, False)), True)
+
+GUNS = combat.table("WeaponData")
+series = WANT(16032)["condition"]["gunSery"]
+one, two = [name for name, gun in GUNS.items() if gun.get("gunFactorySery") == series][:2]
+me = player()
+for _ in range(triumphs.MANY - 1):
+    me.triumphs.killed(foe, False, one)
+same("999 kills with a weapon", me.triumphs.count(16032), 0)
+me.triumphs.killed(foe, False, two)
+me.triumphs.killed(foe, False, 12)  # an ability
+same("not with this one", me.triumphs.count(16032), 0)
+me.triumphs.killed(foe, False, one)
+me.triumphs.killed(foe, False, one)
+same("1,000: one weapon, and only once", me.triumphs.count(16032), 1)
+
+for exotic in True, False:
+    gun = next(name for name in GUNS if triumphs.rewards.item_of("weapons", {"weaponID": name}) and weaponry.quality({"weaponID": name}) == "65"[not exotic])
+    mods = [next(int(n) for n, row in combat.table("WeaponModuleData").items() if (row.get("quality"), row.get("slot")) == (6, slot)) for slot in (1, 2, 3)]
+    me = player(mods={str(n): {"id": n, "refining": 10, "usingWeapon": []} for n in mods},
+                catalysts={gun: {number: len(nodes) for number, nodes in combat.table("WeaponCatalystNodeData").items()}} if exotic else {})
+    weapon = {"weaponID": gun, "enhanceLevel": 5, "level": combat.table("SeasonData")[str(gate.SEASON)]["equipLevelMax"],
+              "moduleDict": {} if exotic else {slot: str(n) for slot, n in zip((1, 2, 3), mods)}}
+    same(f"finished, exotic {exotic}", me.weaponry.finished(weapon), True)
+    same("not all stars", me.weaponry.finished({**weapon, "enhanceLevel": 4}), False)
+    same("a lower level", me.weaponry.finished({**weapon, "level": weapon["level"] - 1}), False)
+    me.weaponry.look(weapon)
+    me.weaponry.look(weapon)
+    same("a Triumph waits for it, once for each weapon", me.triumphs.count(16030), int(not exotic))
+    if exotic:
+        me.avatar["catalysts"][gun]["4"] -= 1
+    else:
+        me.avatar["mods"][str(mods[0])]["refining"] = 9
+    same("something is missing", me.weaponry.finished(weapon), False)
 
 # ---- what the server can count today: written down in docs/triumphs.md ----
 events = collections.Counter(WANT(n).get("listenEvent") for n in ROW)
