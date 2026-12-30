@@ -22,6 +22,7 @@ import bootcamp
 import combat
 import courses
 import enemies
+import exploration
 import gate  # the module that imports this one: used only when a session runs
 import militia
 import missions
@@ -1485,6 +1486,8 @@ class Prologue:
                         pass
                     elif self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
                             monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None, self):
+                        pass
+                    elif exploration.hit(self, monster):
                         pass
                     elif self.training.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None,
                                            hit.get(KEY_HIT_POS)):

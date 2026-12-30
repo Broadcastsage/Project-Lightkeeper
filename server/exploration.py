@@ -1,6 +1,8 @@
 """The exploration of the destinations (docs/exploration.md). Area quests and their progress rewards."""
 import collections
 import functools
+import re
+import time
 
 import combat
 import gate
@@ -40,11 +42,88 @@ def chests():
             and row.get("onlyKey") == f"{row.get('etsName')}_{row.get('treasureKey')}"}
 
 
+@functools.lru_cache(None)
+def ranges():
+    """Shooting puzzles by treasure ID. The controller, targets and chest have a common parent in the level."""
+    import missions
+    import steps
+    boxes = {row["onlyKey"]: row for row in combat.table("Ets2Data/DestTreasureBoxData").values() if row.get("recordType") == 2}
+    found = {}
+    for row in combat.table("Ets2Data/DestGamePlayData").values():
+        box = boxes.get(row.get("boxOnlyKey"))
+        if not box or row.get("typeID") not in (5, 11) or not row.get("explorationID") or row["explorationID"] != box.get("explorationID"):
+            continue
+        script = row["etsName"]
+        things = steps.level(script)
+        control = things.get(row["gamePlayKey"].removeprefix(script + "_"), {})
+        chest = things.get(box["treasureKey"], {})
+        if control.get("Type") != "ShootingAreaEntity" or chest.get("Type") != "SceneTreasureBox" or box["etsName"] != script:
+            continue
+        parent = control["Edit"].get("parent")
+        if not parent or chest["Edit"].get("parent") != parent:
+            continue
+        balls = {}
+        for key, thing in things.items():
+            if thing["Type"] != "TrackBall" or thing["Edit"].get("parent") != parent:
+                continue
+            pos = missions.place(thing) or thing["Property"].get("translation")
+            order = re.search(r"(\d+)$", thing["Edit"]["editName"])
+            if not pos or len(pos) != 3 or not order or int(order[1]) in balls:
+                break
+            balls[int(order[1])] = key, pos
+        else:
+            if balls:
+                # Three Icefield boxes name the neighbouring area. The puzzle and exploration entry agree.
+                found[box["treasureID"]] = ({**box, "bubbleID": row["bubbleID"]}, [balls[i] for i in sorted(balls)])
+    return found
+
+
+def show_chest(session, row):
+    import strikes
+    number = row["treasureID"]
+    eid = create(session, row, "SceneTreasureBox", treasureID=number, Status_state=strikes.CLOSED,
+                 BornStatus_bornState=2, **strikes.usable(OPEN, 0, None))
+    if eid:
+        session.area_chests[eid] = number
+
+
+def target(session, number, index):
+    """One visible target at a time. Use the stationary model from the Training Ground."""
+    import missions
+    import steps
+    import training
+    box, balls = ranges()[number]
+    if index == len(balls):
+        show_chest(session, box)
+        return
+    key, pos = balls[index]
+    script = box["etsName"]
+    things = steps.level(script)
+    ids = missions.ids({**things, key: {**things[key], "script": script}}, key)
+    eid = session.create_in_space("TrackBall", {**training.TARGET, **ids, "createTime": time.time(),
+                                               "MovingEnt_curRot": ids["rotation"]}, pos)
+    session.area_targets[eid] = number, index
+
+
+def hit(session, eid):
+    found = getattr(session, "area_targets", {}).pop(eid, None)
+    if not found:
+        return False
+    number, index = found
+    session.remove_entity(eid)
+    target(session, number, index + 1)
+    return True
+
+
 def records(avatar):
     """Count completed quests, distinct pictures and opened chests, including on older saves."""
     counts = collections.Counter(row["explorationID"] for quest, row in offers().items() if str(quest) in avatar.get("questsDone", {}))
     counts.update(sights()[number]["explorationID"] for number in set(avatar.get("sights", [])) if number in sights())
-    counts.update(chests()[number]["explorationID"] for number in set(avatar.get("areaChests", [])) if number in chests())
+    for number in set(avatar.get("areaChests", [])):
+        if number in chests():
+            counts[chests()[number]["explorationID"]] += 1
+        elif number in ranges():
+            counts[ranges()[number][0]["explorationID"]] += 1
     if not counts:
         return {}
     entries = combat.table("ExplorationEntryData")
@@ -92,6 +171,7 @@ def claim(session, area, points):
 
 def leave(session):
     """Stop accepting callbacks from the previous space as soon as a transfer begins."""
+    session.area_targets = {}
     session.area_tasks, session.photo_spots, session.taking_photo, session.area_chests = {}, {}, None, {}
 
 
@@ -120,14 +200,16 @@ def arrive(session):
     dest = space.get("destID")
     if not dest or not space.get("isDestination"):
         return
-    import strikes
-    for number, row in chests().items():
-        if row["destID"] != dest or row["etsName"] not in session.scripts or number in session.avatar.get("areaChests", []):
-            continue
-        eid = create(session, row, "SceneTreasureBox", treasureID=number, Status_state=strikes.CLOSED,
-                     BornStatus_bornState=2, **strikes.usable(OPEN, 0, None))
-        if eid:
-            session.area_chests[eid] = number
+
+    def available(row):
+        return row["destID"] == dest and row["etsName"] in session.scripts and row["treasureID"] not in session.avatar.get("areaChests", [])
+
+    for row in chests().values():
+        if available(row):
+            show_chest(session, row)
+    for number, (row, _) in ranges().items():
+        if available(row):
+            target(session, number, 0)
     tasks = combat.table("TaskData")
     for number, row in sights().items():
         if row["destID"] != dest or row["etsName"] not in session.scripts or number in session.avatar.get("sights", []):
@@ -203,7 +285,7 @@ def use(session, eid, choice):
         session.avatar.setdefault("areaChests", []).append(number)
         gate.DB.save()
         session.set_props(eid, {"Status_state": strikes.OPENED, "Interact_enable": 0})
-        area = chests()[number]["bubbleID"]
+        area = (chests().get(number) or ranges()[number][0])["bubbleID"]
         if record := records(session.avatar).get(area):
             session.set_attr(session.avatar_id, [RECORD, area], record)
         return
