@@ -1382,8 +1382,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if name == "Account" and os.environ.get("DRGATE_LOGIN", "1") == "1":
             self.account_login()
 
-    def area_create(self, cls, props=None, eid=None):
-        """Create a client entity of class cls with initial properties props; returns its id."""
+    def area_create(self, cls, props=None, eid=None, player=True):
+        """Create a client entity of class cls with initial properties props; returns its id. player: the account and the character.
+        The client takes the last one of these for whoever stands in a place, and drops what is there if that one is nowhere."""
         # Entity ids are text: a BSON ObjectId in base64 (16 characters), like the clientid the client
         # sends in connect_server; the client decodes ids as UTF-8.
         eid = eid or base64.b64encode(object_id())
@@ -1391,7 +1392,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         # type CT_GLOBAL (1): CT_ENTITY needs a loaded space (area manager lambda at
         # libGame.so+0x349c6f0); a global entity goes straight to the class lookup (+0x33d6660).
         body = (pb_field(1, cls.encode()) + pb_field(2, eid) + pb_field(3, guid) +
-                pb_field(4, 1) + pb_field(11, 1))  # nospace
+                pb_field(4, 1 if player else 0) + pb_field(11, 1))  # nospace
         if props and os.environ.get("DRGATE_PROPS_IN", "aoi") == "param":
             body += pb_field(5, prop_item(props))
         elif props:
