@@ -422,6 +422,7 @@ class Combat:
         self.hurt = 0.0  # when the player was hit last
         self.dead, self.killer = False, None  # killer: the enemy, and its skill
         self.back = None  # where the player comes back: position, yaw
+        self.ghost = None  # where his Ghost waits while he is dead, and a teammate can help him (revive.py)
         self.depth = -math.inf  # below it the player has fallen out of the place
 
     @property
@@ -846,6 +847,7 @@ class Combat:
 
     def die(self, killer, back, fallen=False):
         self.dead, self.killer, self.back = True, killer, back
+        self.ghost = tuple(back[0] if fallen else self.session.position if self.session.landed else self.session.took_off or self.session.position)
         self.session.triumphs.died(killer and killer[1], fallen)
         self.session.perks.died()
         self.session.feats.died()
@@ -862,9 +864,11 @@ class Combat:
         self.session.sparrow.send_away()
         self.session.pick(prologue.DYING)
         # DieActionInfoKey: without type, dir, zone and elementType DeadState fails. The client loads the surroundings
-        # of rebornPosition while it counts down
+        # of rebornPosition while it counts down. Without ghostUseServerPos each client has its own idea of where the Ghost is after a fall
+        # (GhostComponent.SetGhostDiePos): in Crota's hall they were 400 metres apart
         self.session.entity_call("State.Handle", STATE_DIE, {
             "fromEntityID": killer[0].eid.decode() if killer else "", "fallDead": killer is None, "rebornPosition": list(back[0]),
+            "ghostUseServerPos": list(self.ghost),
             "type": 0, "dir": 0, "zone": "", "elementType": 0}, eid=self.session.avatar_id)
 
     def report(self):

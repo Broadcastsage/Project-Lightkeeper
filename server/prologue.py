@@ -415,6 +415,7 @@ class Prologue:
         self.fell, self.falls = 0.0, 0  # when that was, and how often in this step
         self.stood = collections.deque(maxlen=5)  # where he had ground under his feet: (place, direction), the last one at the end
         self.air = 0.0  # when he was in the air last
+        self.took_off = None  # the last ground under his feet, as his client says it when he is in the air; None after a teleport
         self.filmed = None  # where he was when the client began a film of its own: (space, place, direction, until when a fall is its fault)
         self.brought = self.hole = None  # where he was taken, until he stands there; a place that has no ground
         self.apart = False  # the enemies of this fight are where he cannot get
@@ -1083,6 +1084,7 @@ class Prologue:
     def cs_UpdateSafePos(self, eid, place, *rest):
         """The client says where he had ground under his feet last, and wants to hear it from the server: if he dies in the air, his Ghost
         waits there, and only then can he come back."""
+        self.took_off = tuple(place)
         self.set_props(self.avatar_id, {"lastsafepos": place})
 
     def comeback(self):
@@ -1147,6 +1149,7 @@ class Prologue:
             self.sparrow.send_away()
         self.platforms.get_off()
         self.position, self.arrived, self.settled = tuple(position), False, False
+        self.took_off = None
         self.brought, self.air = self.position, time.monotonic()  # if there is no ground, the client says so at once
         self.entity_call("OnTeleportIn", self.spaceno, self.space_id, list(position), yaw, 0.0, {}, eid=self.avatar_id)
 

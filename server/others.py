@@ -13,6 +13,7 @@ import types
 
 import chat
 import gate
+import revive
 
 # What others may know. Role_roleData and Backpack_weaponData, with all that he owns, are not among it
 PUBLIC = ("name", "uid", "charid", "bodyType", "level", "pronoun", "voice", "hp", "maxhp", "shield", "maxshield", "camp", "Role_roleID", "Role_lastFormalRoleId",
@@ -36,6 +37,7 @@ class Others:
         self.session, self.public, self.shown, self.next = session, {}, {}, 0.0  # shown: entity id: session of the player
         self.ghost = None
         self.body = b""  # how his body moves now, from his client (PositionInfo.sextra)
+        self.revive = revive.Revive(session)
         self.rides = {}  # entity id of a player: (that of his Sparrow, what this client knows of it)
 
     def login(self, props):
@@ -74,6 +76,7 @@ class Others:
 
     def tick(self, now):
         me = self.session
+        self.revive.tick(now)
         if not (me.avatar_id and me.settled):
             return
         if self.ghost and self.ghost.avatar_id in self.shown:
@@ -209,6 +212,8 @@ class Others:
         """A jump, a sprint, a shot: the client says what its player does (EntityState), and has a call for each to say it of somebody else."""
         if not isinstance(what, (int, str)) or not all(isinstance(more, (dict, type(None))) for more in rest) or len(repr((what, rest))) > LONG:
             return
+        if what in (revive.HOLDS, revive.LETS_GO):
+            self.revive.hand(what)
         if what == REBORN:  # he is on his way to where he comes back, so he is not `together` with anybody. Who missed it would go on seeing a dead one
             to = self.shows()
         else:
@@ -243,7 +248,7 @@ class Others:
             one.set_attr(self.session.avatar_id, path, value, oper)
 
 
-class Handlers:
+class Handlers(revive.Handlers):
     """What the player does, for GateSession. State.Handle is in sparrow.py."""
     def cs_State__EnterState(self, eid, state, *rest):
         self.others.does("State.EnterStateFromRPC", state, *rest or ({},))

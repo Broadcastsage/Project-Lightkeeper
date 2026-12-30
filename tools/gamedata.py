@@ -40,7 +40,7 @@ TABLES = {  # what the emulator has them for
     'weekly gift': 'ShopProductData',
     'mentor': 'MentorTargetData',
     'quests': 'TaskData TaskPassData TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData CommunicationData DialogData TrainingLevelData TrainingRewardData',
-    'strikes and missions': 'ActivityRuleData ActivityTierData GameplayRewardData GameRewardControlData DungeonMonstersData TimelineMovieData',
+    'strikes and missions': 'DungeonNumericalData ActivityRuleData ActivityTierData GameplayRewardData GameRewardControlData DungeonMonstersData TimelineMovieData',
     'bounties': 'BountyTypeData BountyTaskData BountyCondStringData BountyWeekRewardData BountySeasonRewardData',
     'the season': 'SeasonData SeasonQuestDataS4 SeasonQuestRewardDataS4 SeasonPhaseDataS4 SeasonLevelDataS4 SeasonCasualGamepalyData '
                   'SeasonCasualRewardData BattlePassSeasonData BattlePassRewardData BattlePassTaskData',
