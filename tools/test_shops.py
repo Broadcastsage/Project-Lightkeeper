@@ -1,4 +1,4 @@
-"""Wu Ming's cards (server/shops.py). python -I tools/test_shops.py. Needs your own runtime/tables, see simfight.py."""
+"""Vendor purchases and Wu Ming's cards (server/shops.py). python -I tools/test_shops.py. Needs your own runtime/tables, see simfight.py."""
 import collections
 import os
 import sys
@@ -18,6 +18,33 @@ SCHEDULE = gate.game_table("VendorType")[str(CARDS)]["scheduleID"]
 
 def quality(goods):
     return rewards.entry("ItemData", rewards.entry("VendorItem", goods)["itemId"])["quality"]
+
+
+class Exchanges(unittest.TestCase):
+    def test_purchase_records(self):
+        """The four kinds of counter seen in the currency exchange and Pandora recordings."""
+        session = simfight.session()
+        session.entity_call, session.set_attr = Mock(), Mock()
+        session.rewards.pay, session.rewards.give = Mock(return_value=True), Mock()
+        session.quests.event = Mock()
+        for shop, goods, times, period in [(303, 11401, 5, "monthRecord"), (601, 60203, 3, "monthRecord"),
+                                          (110, 11011, 1, "weekRecord"), (801, 10059, 1, "seasonRecord"),
+                                          (103, 10301, 1, "lifeRecord")]:
+            with self.subTest(goods=goods):
+                row = rewards.entry("VendorItem", goods)
+                session.shops.buy(shop, goods, times)
+                session.rewards.pay.assert_called_with(row["currency"], row["currencyNum"] * times)
+                session.entity_call.assert_called_with("ShopVendor.BuyResult", shop, goods, times, True, 0, eid=session.avatar_id)
+                name = "ShopVendor_" + period
+                session.set_attr.assert_called_with(session.avatar_id, [name, goods], times)
+                self.assertEqual(shops.Shops(session).props()[name][goods], times)
+                source = gate.game_table("VendorType")[str(shop)].get("showType", "BuyInShop")
+                session.rewards.give.assert_called_with(**{source: {(row["itemId"], row.get("weaponLevel")): row["count"] * times}})
+
+        session.shops.buy(303, 11401, 1)
+        session.entity_call.assert_called_with("ShopVendor.BuyResult", 303, 11401, 1, False, 0, eid=session.avatar_id)
+        self.assertEqual(session.rewards.pay.call_count, 5)
+        self.assertEqual(session.rewards.give.call_count, 5)
 
 
 class Cards(unittest.TestCase):

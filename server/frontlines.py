@@ -10,7 +10,9 @@ import random
 import re
 import time
 
+import camps
 import combat
+import copies
 import enemies
 import fights
 import seen
@@ -69,6 +71,12 @@ def squad(race, key):
     return [f"Common_{race}_{kind}_Normal" for kind in random.Random(key).sample(SQUADS[race], 3)]
 
 
+def crew(key, thing, usual):
+    """The prefabs of a group. usual: its race if its name does not say it."""
+    race = next((race for word, race in RACES.items() if word in fights.name(thing).lower()), usual)
+    return [prefab for prefab in fights.prefabs(race, thing) or seen.crew(key) or squad(race, key) if fights.known(prefab)]
+
+
 @functools.lru_cache(None)
 def waves(script, usual):
     """[[(prefabs, place)]] of a fight: the waves in their order. usual: the race of the place."""
@@ -77,11 +85,9 @@ def waves(script, usual):
         name = fights.name(thing)
         if thing["Type"] not in ("Monster", "BatchSpawn") or "球" in name and thing["Type"] == "BatchSpawn":  # those bring orbs, not enemies
             continue
-        race = next((race for word, race in RACES.items() if word in name.lower()), usual)
         if fights.caged(things, thing):  # where somebody appears who is in the script himself
             continue
-        number, named = stage(name, thing.get("PrefabID")), thing["Type"] == "Monster"
-        prefabs = [prefab for prefab in fights.prefabs(race, thing) or seen.crew(key) or squad(race, key) if fights.known(prefab)]
+        number, named, prefabs = stage(name, thing.get("PrefabID")), thing["Type"] == "Monster", crew(key, thing, usual)
         if prefabs:
             found.setdefault(number, []).append((not named, key, prefabs, fights.place(thing)))
     if LAST in found and not all(group[0] for group in found[LAST]):  # the boss himself, and not the cage that he comes from
@@ -102,8 +108,122 @@ def chest(script):
     return next(((key, thing) for key, thing in steps.level(script).items() if thing["Type"] == CHEST), None)
 
 
-class FrontLines:
-    """Those of the area that a session's player is in."""
+class Front:
+    """What is going on in one area, the same for all players in the same copy of it (docs/others.md). Whoever is alone has one for himself."""
+    def __init__(self):
+        self.people = []  # the Fights of everybody who is there
+        self.crowds, self.waiting, self.coming = [], [], False  # the enemies that are there; the waves that have not come yet, or not all of one
+
+
+def shared(name):
+    """A field of the Fights of a player that is the same for all."""
+    return property(lambda self: getattr(self.front, name), lambda self, value: setattr(self.front, name, value))
+
+
+class Fights:
+    """Enemies that come in waves, for all who are there. boss: whether it is over with the first of them. done(): what happens then. field: under
+    which name a session has this. An own Front of each kind (FRONT) says what is the same for all; the rest each player has for himself."""
+    boss, field, FRONT = False, None, Front
+    crowds, waiting, coming = map(shared, ("crowds", "waiting", "coming"))
+
+    def meet(self):
+        """The Front of those who are there already, or None."""
+        others = copies.players(self.session, self.session.spaceno).get(copies.number(self.session), ())
+        return next((one.front for one in (getattr(session, self.field) for session in others) if one in one.front.people), None)
+
+    def takes_part(self):
+        return self.joined
+
+    def fighters(self):
+        return [one for one in self.front.people if one.takes_part()]
+
+    def there(self):
+        return self.session.filled == self.session.space_id
+
+    def leads(self):
+        """One of them does it for all."""
+        return next((one for one in self.fighters() if one.there()), None) is self
+
+    def see(self, place, far):
+        """He sees the enemies if he is near, whether he takes part or not."""
+        self.session.camps.follow(self.crowds if place and math.dist(self.session.position, place) <= far else [], self.field)
+
+    def leave(self):
+        """He goes to another place, or out of the game. To be called before his enemies are thrown away. The others go on."""
+        if self not in self.front.people:
+            return
+        self.give_up()
+        self.front.people.remove(self)
+        self.pass_on()
+        self.front = self.FRONT()
+
+    def pass_on(self):
+        """Enemies that have only just come are still his alone, and would go with him. Those who fight get them now (camps.hand_over). If all of
+        them are still loading, everything that is alive comes once more."""
+        def living(group):
+            return [enemy.prefab_id for enemy in group.members if group.owner.monsters.get(enemy.eid, 0) > 0]
+
+        if not any(group.owner is self.session and not group.guests and living(group) for group in self.crowds):
+            return
+        if here := [one for one in self.fighters() if one.there()]:
+            for one in here:
+                one.session.camps.follow(self.crowds, self.field)
+            return
+        again, waiting = [(living(group), tuple(group.points[0])) for group in self.crowds if living(group)], self.waiting
+        won = self.boss and not living(self.crowds[0])
+        self.remove()
+        if not won:
+            self.waiting = [again, *waiting]
+
+    def alive(self):
+        return [enemy for group in self.crowds for enemy in group.members if group.owner.monsters.get(enemy.eid, 0) > 0]
+
+    def remove(self):
+        """Nobody is there any more."""
+        for group in self.crowds:
+            theirs = group.owner.enemies
+            if group in theirs.groups:
+                theirs.remove(group)
+                theirs.groups.remove(group)
+            camps.Camps.over(group)
+        self.crowds, self.waiting = [], []
+
+    def fight(self):
+        alive = self.alive()
+        if self.boss and self.crowds and not any(self.crowds[0].owner.monsters.get(enemy.eid, 0) > 0
+                                                 for enemy in self.crowds[0].members):  # the others flee when he is dead
+            self.remove()
+            return self.done()
+        if not self.waiting:
+            return None if alive else self.done()
+        if self.crowds and len(alive) > LEFT and not self.coming:
+            return
+        wave = self.waiting[0]
+        while wave and (not alive or len(alive) + len(wave[0][0]) <= MOST):
+            prefabs, place = wave.pop(0)
+            group = self.session.enemies.come(None, prefabs, place, random.uniform(-math.pi, math.pi), None, {})
+            self.session.camps.share(group, self.field)
+            self.crowds.append(group)
+            alive += group.members
+        self.coming = bool(wave)  # the rest of a wave follows as soon as there is room
+        if not wave:
+            self.waiting.pop(0)
+
+
+class Lines(Front):
+    def __init__(self, turn=0):
+        super().__init__()
+        self.turn = turn  # how many bosses have been defeated: the groups of three come in turns
+        self.stage = PLAYING
+        self.number, self.progress = None, 0  # the fight that is there now; how many of the three are done
+        self.next = None  # when the next fight begins, and which
+
+
+class FrontLines(Fights):
+    """Those of the area that a session's player is in. What he has for himself: whether he takes part, his chests and what he chooses there."""
+    field, FRONT = "frontlines", Lines
+    number, progress, next = map(shared, ("number", "progress", "next"))
+
     def __init__(self, session):
         self.session = session
         self.turn = {}  # space -> how many bosses he has defeated there: the groups of three come in turns
@@ -113,10 +233,8 @@ class FrontLines:
     def clear(self):
         """Another place. The client drops what was there."""
         self.data, self.area = None, None  # the WorldDataEntity; the row of the area
-        self.number, self.progress = None, 0  # the fight that is there now; how many of the three are done
+        self.front = Lines()
         self.joined, self.told = False, APART
-        self.crowds, self.waiting = [], []  # the enemies that are there; the waves that have not come yet
-        self.next = None  # when the next fight begins, and which
         self.boxes = {}  # chest -> (its fight, when it goes)
         self.chosen = {}  # chest -> what the player wants from it
 
@@ -130,15 +248,33 @@ class FrontLines:
         self.area = area
         self.data = self.session.create_in_space("WorldDataEntity", {
             "spaceid": self.session.space_id, "flashEventInfo": {"stage": PLAYING, "progress": 0, "events": {}}}, self.session.position)
+        if there := self.meet():
+            self.come(there)
+            return
+        self.front = Lines(self.turn.get(self.session.spaceno, 0))
+        self.front.people.append(self)
         self.open(self.three()[0])
+
+    def come(self, front):
+        """Somebody else is there already: he finds it as it is."""
+        self.front = front
+        front.people.append(self)
+        for path, value in ((["stage"], front.stage), (["progress"], front.progress), *(
+                [(["events", self.number], {"eventID": self.number, "startTime": int(time.time())})] if self.number else [])):
+            self.session.set_attr(self.data, ["flashEventInfo", *path], value)
+        self.session.log(f"front lines: with {len(front.people) - 1} others, {self.number}")
 
     def three(self):
         groups = self.area["normalEventGroups"]
-        return groups[self.turn.get(self.session.spaceno, 0) % len(groups)]
+        return groups[self.front.turn % len(groups)]
 
     # ---- what the client knows ----
     def info(self, *path, value):
-        self.session.set_attr(self.data, ["flashEventInfo", *path], value)
+        """For everybody."""
+        if path == ("stage",):
+            self.front.stage = value
+        for one in self.front.people:
+            one.session.set_attr(one.data, ["flashEventInfo", *path], value)
 
     def tell(self, status):
         """Whether he takes part in the fight: the client lists it on the left of the screen then."""
@@ -149,7 +285,9 @@ class FrontLines:
 
     def open(self, number):
         """This fight is there from now on."""
-        self.number, self.joined, self.told, self.next = number, False, APART, None
+        self.number, self.next = number, None
+        for one in self.front.people:
+            one.joined, one.told = False, APART
         self.info("events", number, value={"eventID": number, "startTime": int(time.time())})
         if self.boss:
             self.info("stage", value=BOSS_START)
@@ -161,12 +299,14 @@ class FrontLines:
 
     # ---- the fight ----
     def begin(self):
-        self.joined = True
+        others, self.joined = self.fighters(), True
+        self.show()
+        if others:  # he helps them
+            return
         race = enemies.RACES.get(self.session.spaceno // 100, "Fallen")
         self.waiting = [list(wave) for wave in waves(event(self.number)["etsName"], race)]
         if self.boss and len(self.waiting) > 1:  # he is there from the beginning, and the others come to his help
             self.waiting[0] = self.waiting.pop() + self.waiting[0]
-        self.show()
 
     def show(self):
         """The chest of a boss looks up its rewards with Gameplay_gameplayID: that is the boss while he fights and while his chest is there. If the
@@ -179,53 +319,28 @@ class FrontLines:
             self.shown = number
             self.session.set_props(self.session.avatar_id, {"Gameplay_gameplayID": number})
 
-    def alive(self):
-        return [enemy for group in self.crowds for enemy in group.members if self.session.monsters.get(enemy.eid, 0) > 0]
-
-    def remove(self):
-        """Nobody is there any more."""
-        for group in self.crowds:
-            if group in self.session.enemies.groups:
-                self.session.enemies.remove(group)
-                self.session.enemies.groups.remove(group)
-        self.crowds, self.waiting = [], []
-
     def give_up(self):
-        self.remove()
+        """He goes away from the fight. It is over when nobody else is in it."""
         self.joined = False
-
-    def fight(self):
-        alive = self.alive()
-        if self.boss and self.crowds and not any(enemy.eid in self.session.monsters and self.session.monsters[enemy.eid] > 0
-                                                 for enemy in self.crowds[0].members):  # the others flee when he is dead
+        if not self.fighters():
             self.remove()
-            return self.done()
-        if not self.waiting:
-            return None if alive else self.done()
-        if self.crowds and len(alive) > LEFT and not self.coming:
-            return
-        wave = self.waiting[0]
-        while wave and (not alive or len(alive) + len(wave[0][0]) <= MOST):
-            prefabs, place = wave.pop(0)
-            group = self.session.enemies.come(None, prefabs, place, random.uniform(-math.pi, math.pi), None, {})
-            self.crowds.append(group)
-            alive += group.members
-        self.coming = bool(wave)  # the rest of a wave follows as soon as there is room
-        if not wave:
-            self.waiting.pop(0)
-
-    coming = False
 
     def done(self):
         """The fight is won."""
         number, boss = self.number, self.boss
         self.remove()
-        self.treasure(number, boss)
-        self.tell(APART)
+        for one in self.front.people:
+            if one.joined:  # each has a chest of his own
+                one.treasure(number, boss)
+            one.tell(APART)
         self.info("events", number, value=None)
-        self.joined, self.number, now = False, None, time.monotonic()
+        for one in self.front.people:
+            one.joined = False
+        self.number, now = None, time.monotonic()
         if boss:
-            self.turn[self.session.spaceno] = self.turn.get(self.session.spaceno, 0) + 1
+            self.front.turn += 1
+            for one in self.front.people:
+                one.turn[one.session.spaceno] = self.front.turn
             self.progress = 0
             self.info("stage", value=BOSS_END)
             self.next = now + self.area["advancedEventCD"], self.three()[0]
@@ -293,6 +408,7 @@ class FrontLines:
         for eid in [eid for eid, (_, until) in self.boxes.items() if now > until]:
             self.forget(eid)
             self.session.remove_entity(eid)
+        self.look()
         if self.next and now >= self.next[0]:
             if self.progress == 0:  # a new round
                 self.info("stage", value=PLAYING)
@@ -306,10 +422,18 @@ class FrontLines:
             self.begin()
         elif self.joined and away > row["tipsRange"] + AWAY:
             self.give_up()
+            self.look()
         self.tell(JOINED if self.joined else NEAR if away < row["tipsRange"] else APART)
-        if self.joined:
+        if self.joined and self.leads():
             self.fight()
         self.show()
+
+    def there(self):
+        return super().there() and not self.session.quests.inside
+
+    def look(self):
+        row = event(self.number) if self.number else {}
+        self.see(row.get("position"), row.get("tipsRange", 0.0) + AWAY)
 
 
 def prizes(number):
