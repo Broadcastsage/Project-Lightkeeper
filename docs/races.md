@@ -88,6 +88,8 @@ rides his own; the server keeps it in `runtime/gate_db.json` (`sparrows`), and i
 ## Ours
 
 The names of the bots, the row of bottles and the Goblins on the other tracks, and that nothing hurts the player or his Sparrow during a race. A checkpoint
-counts if he has not left out more than three.
+counts if he has not left out more than three and the race clock is still running.
+A timeout still counts as participation. A racer who misses the finish gets the losing payout
+and no season rank or new time record, even if nobody else finishes.
 
 Not there yet: the snowballs and items of the winter race, other players, and the ranked race with its seasons.
