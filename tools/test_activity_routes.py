@@ -68,6 +68,8 @@ class Routes(unittest.TestCase):
             else:
                 self.assertEqual(session.mission, next(strikes.event_maps(number)) if kind else number)
                 self.assertTrue(any(step.get("enemies") for step in session.story))
+                self.assertNotIn("matchData", session.entry)
+                self.assertNotIn("isMatchEnter", session.entry)
             self.assertTrue(session.story)
             self.assertIsNone(run.gameplay)
             self.assertIsNone(run.plan)
@@ -142,6 +144,33 @@ class Routes(unittest.TestCase):
             defense.attack(wave)
             self.assertTrue(defense.coming, wave)
         defense.end(len(defense.waves), True)
+
+    def test_five_round_prey_on_shared_map(self):
+        for number in (3000401, 3000402):
+            if not strikes.prey.dungeon(number):
+                self.skipTest("Prepare the five-round Prey maps first")
+            with self.subTest(number=number):
+                session = player()
+                run, prey = session.strikes, session.prey
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                self.assertEqual(session.in_space[run.data][0], strikes.prey.HARD)
+                prey.begin(run.data)
+                self.assertIsNone(prey.hardest)
+                self.assertGreater(prey.goal, 0)
+                self.assertGreater(next(prey.plan), 0)
+                self.assertTrue(prey.offer)
+                # Skip the vote timers, combat and movement. Use the map's real spawn points.
+                prey.choose = Mock(return_value=())
+                prey.play = Mock(return_value=())
+                prey.together = Mock()
+                run.won = Mock()
+                list(prey.game())
+                self.assertEqual(prey.play.call_count, 5)
+                self.assertEqual([call.args[1] for call in prey.play.call_args_list], [False] * 4 + [True])
+                run.won.assert_called_once()
 
     def test_tournament_stages_use_parent_lock(self):
         session = player()

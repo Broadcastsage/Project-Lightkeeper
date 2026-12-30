@@ -9,6 +9,10 @@ The short list also includes standalone campaign, side and character missions (1
 These use the normal mission entrance and exit. They can advance matching active quests on your
 save. The prologue stays on its own login path. Multi-part missions still start through quests.
 
+Strike practice includes the type 18 variants with a strike data entity, spawn and combat
+objectives. The 16 local entries reuse five maps. These start as missions because the client
+could not load a match card for 1500293. There is no strike settlement on this path.
+
 For solo combat practice, start Snowball with 1110101 or choose an Iron Tournament final
 map with 320501, 320502 or 320503. The tournament takes a dungeon number from the event
 table and checks the parent activity lock. These use mission objectives, normal weapons
