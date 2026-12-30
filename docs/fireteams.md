@@ -27,7 +27,7 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
 |---|---|
 | Who can invite | any member. The client does not look; there is a code for "not the leader" and one for "a member has accepted" |
 | An activity that is for one player here but was for more | the leader goes alone (`matches.size`) |
-| How long the others can say that they play once more | 30 seconds. Who says no or nothing stays behind; strangers come along with the host as before |
+| How long the others can say that they play once more | 30 seconds. Who says no or nothing is sent home when the leader is the host, else he stays; strangers come along with the host as before |
 | The others are asked when the leader leaves with all | they are not asked yet (`Gameplay.ExitDungeonConfirm`) |
 | Codes, the fireteam finder, "no invitations" in the settings, the chat of the fireteam | not there yet |
 | Joining an activity that has begun (`joinAfterStart`) | not there yet: he joins the fireteam, and comes along the next time |
