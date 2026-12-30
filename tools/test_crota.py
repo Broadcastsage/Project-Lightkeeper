@@ -102,8 +102,7 @@ session.damage = lambda monster, hit, amount, **more: hurts.append((monster, amo
 lit = []
 session.leviathan.buff = lambda eid, number, stacks=1: lit.append((eid, number, stacks))
 screens = []
-told = []  # what the client hears of the skill
-session.entity_call = lambda name, *args, eid=None: screens.append((name, eid)) or "SkillLite" in name and told.append(args[0][0])
+session.entity_call = lambda name, *args, eid=None: screens.append((name, eid))
 session.strikes.data = b"raid"
 acts, plan = session.acts, missions.plan(200604)
 fight = next(step for step in plan if "swords" in step)
@@ -234,10 +233,7 @@ session.cs_CrotaQTESuccess(b"raid")
 check("lost is lost", duel.kneels, 0.0)
 meet()
 check("and there is a pause", duel.clash, 0)
-check("the client hears that it is lost, and once", [more[crota.KEY_EVENTS] for _, command, more in told if command == crota.EVENT] == [[[crota.PLACE + 1, crota.LOST]]], True)
-told.clear()
-next(what for _, what in reversed(waits) if getattr(what, "func", None) == duel.release)()
-check("and then the skill is over", [command for _, command, _ in told] == [crota.EVENT, crota.OVER] and told[-1][2] == {1: crota.PLACE + 1}, True)
+check("the pause begins when the client has closed the screen", duel.calm == duel.free + crota.PAUSE, True)
 duel.calm = 0.0
 meet()
 over = next(what for seconds, what in reversed(waits) if seconds == crota.CLASH)
@@ -249,7 +245,7 @@ over()
 check("the end of an old clash does not touch a new one", duel.clash, 3)
 foes[boss].strike = [1]
 session.cs_CrotaQTESuccess(b"raid")
-check("the client hears that it is won", told[-1][2][crota.KEY_EVENTS] == [[crota.PLACE + 3, crota.WON]], True)
+check("he kneels until the player had the sword for long enough", duel.kneels == duel.free + crota.KNEELS, True)
 check("won: he kneels and does nothing", duel.kneels > 0 and foes[boss].dazed == duel.kneels and foes[boss].strike == [], True)
 duel.strike(boss, hit, 2101)
 check("now the sword cuts the shield", duel.left, crota.HOLDS - 0.5)

@@ -59,6 +59,17 @@ the client starts it, so the server does, with a `CMD_START` in `SkillLite.Handl
 answers "Cannot Find RPC Call Method". It tells the server `CrotaQTEStart`, `CrotaQTESuccess` and `CrotaQTEFail`. The fire button counts as the button to press
 (`CommonFunction.ComFire`). `HiveCrotaMiscEnum` names three buffs of the clash: 2994 at its start, 3151 when won, 3143 when lost. We do not give them.
 
+**Open: how the server ends the clash.** Seen in the game: the client reports the win at once, but keeps the screen open and the sword away until about 17 seconds
+after the start of the clash, when its own timer closes the screen. So Crota kneels until then and 12 seconds more. Three tries to close it earlier did nothing:
+1. a buff on the player (3035, which `SkillEvent5136` checks for), and `CMD_CLEAR` (15) for the skill
+2. `CMD_END` (11) for the skill
+3. `CmdFireEnd` (5) as an update of the skill, and `CMD_SKILL_EVENT` (23) with event 5136 (won) or 5137 (lost), then 5135, which closes the screen
+
+The last one is the most promising. For a skill that the server has started the client waits for its events from the server
+(`LogicEventComponent.TriggerSkillEventByServer`), but it never got as far as the event: it answered `KeyError 1`, because the data of the event was incomplete.
+The message was `{203: [[number of the skill, 5136]], 206: player, 205: {0: 17, 12: "", 13: {}}}`; class 17 (`EvArgLiteEventTimelineCMD`) also wants 1 (attacker) and
+2 (victim). That has not been tried.
+
 In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-raid-guide-destiny-2)) the swords break the shield, too, but with blows.
 
 | From the client | Ours |
@@ -67,7 +78,7 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
 | the sword bearer (`负剑者`, `CE_Hive_Knight_Cleaver_Head`) is only in the inner arena, once in the roster | that he leaves his sword where he dies, and comes again for each sword |
 | the form with the sword: `SkillLiteTransformData` 10040, weapon `o1040`, light blow 2100, heavy blow 2101 | four light blows or two heavy ones use up a sword. On somebody else, or on him without a shield, a blow costs what a common soldier has, a heavy one twice that |
 | how large the shield is: `initMaxShieldRatio` 1.4 of `CE_Crota`, times `baseShield` of a boss (`MonsterLevelGrowthData`) | that nothing but a sword takes anything from it, and that it is back after 30 seconds with another sword |
-| (videos) the clash when one is close to him, two swords, that he kneels, that a used up sword disappears | that being close is enough, that "close" is 6 metres, that he kneels for 12 seconds and then gets up, and that after a lost clash there is a pause of 5 seconds |
+| (videos) the clash when one is close to him, two swords, that he kneels, that a used up sword disappears | that being close is enough, that "close" is 6 metres, that he kneels for 12 seconds from when the screen of the clash is closed, and then gets up, and that after a lost clash there is a pause of 5 seconds |
 
 - **Only who is "Enlightened" (buff 2790) sees a button at a sword.** Things can ask for a buff (`conditionBuffList`, `InteractEntity.__IsPassBuffCondition`),
   and the raid asks for this one. Outside it comes from the chalice, inside with the sword. It goes with the sword.
