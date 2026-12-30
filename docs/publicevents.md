@@ -16,6 +16,10 @@ come as in the [Front Lines](frontlines.md).
 `PE` and `PE_HERO` with `suc` and `fail`, and `PE_HERO_EXTRA`. The level script of the same name has the enemies and four chests: usual, heroic, one more
 for the heroic form, and lost. 40 rows of `TargetListenData` count events that are over (`PublicEventEnd`: `eventID`, `destID`, `isHero` ...).
 
+For Triumphs 11503 and 11603 the local team is everyone still joined when the event is won.
+Three or more count. Players outside the fight do not count. Everyone gets the same elapsed time,
+so a win in Gold Robbery in 60 seconds or less counts toward 18513.
+
 ## What the client wants
 
 - `NewPublicEvent`, an entity at the place, with `eventId`, `name`, `openTime`, `totalTime`, `isHero`, `exitTime` and the size of the ring in which the
