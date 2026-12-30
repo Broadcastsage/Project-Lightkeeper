@@ -9,6 +9,7 @@ import time
 import combat
 import fights
 import frontlines
+import gate
 import steps
 import strikes
 
@@ -248,6 +249,10 @@ class PublicEvents(frontlines.Fights):
             prize = (way.get("default") or way.get("suc" if won else "fail") or {}).get("rewardID", row["rewardID"])
             self.treasure(kind if won else "fail", prize)
         if won:
+            if not self.session.avatar.get("publicEventWon"):
+                self.session.avatar["publicEventWon"] = True
+                gate.DB.save()
+                self.session.handbook.check()
             self.session.season.happened("PublicEventEnd", 1, destID=row["destID"], eventID=row["eventID"], isHero=int(self.hero), teamMemMinNum=players,
                                          useTime=elapsed, roleID=self.session.characters.role)
 

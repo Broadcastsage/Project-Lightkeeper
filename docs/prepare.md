@@ -22,6 +22,7 @@ A generation is `tables/`, `levels/`, `rpc_names.json` and `opmap.json` in `runt
 | `groups` | the groups of `gamedata.py`: `complete`, or `without` and the names that are missing. For level scripts, skills and scripts of quests only some names are known beforehand, so `complete` means: those, and enough of the others |
 | `absent` | the names that this copy did not bring, so that nobody looks for them each time |
 | `files` | size and SHA-256 of each file |
+| `unchanged` | the client had its own tables when they were read, see below |
 
 Not used: the times of the files, which change when one copies them (`half.txt` did, before 2026-12-29), and the `*.mpkinfo`, which the game itself writes
 again when it starts. A `Patch*.mpk` with other contents and exactly the same size would not be noticed; reading 20 GB each time would take too long.
@@ -49,6 +50,18 @@ Files that were made before there was a record have none, and nobody can tell wh
 one presses the button in **Settings**, all of it is made again, once.
 
 `--fresh` makes all of it again although it is whole.
+
+### The client's own tables
+
+At login the server changes rows of the client's tables (`hotfix.rows`: the hardest form of Morgran's Prey in `ActivityRuleData`; later the places of Front
+Lines in `FlashEventData`). The client keeps a changed row somewhere else. What `tables.py` then finds in the table is nonsense: on 2026-12-30, activity 3001401
+was gone and a row `78` with a list was there instead, and `missions.dungeons` ended with an error for every mission. A first Prepare is not affected, because its server has no
+such tables yet. One that only brought missing files was. So:
+
+- `prepare.py` starts its server with `DRGATE_PREPARE=1`, and `hotfix.rows` changes nothing.
+- `tables.py` does not write a table whose rows are not all of one kind (no table that it reads is like that), or that cannot be read. The others are written.
+- `prepare.py` looks at these two tables even if they are as the record says, and makes a changed one again. Tables that are `absent` in a record without
+  `unchanged` are looked for once more: a changed one could also end `tables.py` before it came to them.
 
 ### The tables that need the player
 

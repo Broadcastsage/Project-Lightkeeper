@@ -16,6 +16,43 @@ class Rewards(unittest.TestCase):
         s.avatar.pop("lessonRewards", None)
         s.avatar["lessons"] = []
 
+    def test_handbook_lessons(self):
+        import handbook
+        s = self.session
+        if not {998001, 998002, 998004} <= bootcamp.lessons().keys():
+            self.skipTest("Prepare the basic lessons")
+        s.rewards.give, s.list_append, s.set_attr = Mock(), Mock(), Mock()
+        s.handbook.state()["level"] = 4
+        s.handbook.props()
+        s.handbook.check()
+        self.assertIn(120053, s.handbook.told)
+        self.assertTrue(handbook.possible(120053))
+        with patch.object(bootcamp, "lessons", return_value={}):
+            self.assertFalse(handbook.possible.__wrapped__(120053))
+        for place, goal in ((998001, 120127), (998002, 120053), (998004, 120131)):
+            self.assertEqual(s.handbook.count(goal), 0)
+            bootcamp.finished(s, place)
+            s.handbook.check()
+            self.assertIn(goal, s.handbook.state()["ready"])
+        s.avatar["lessons"] += [d for d, row in bootcamp.lessons().items() if row.get("trial")]
+        self.assertEqual(s.handbook.count(120141), 0)
+        roles = [d for d, row in bootcamp.lessons().items() if bootcamp.category(row) == "2"]
+        s.avatar["lessons"].extend([roles[0], roles[0]])
+        self.assertEqual(s.handbook.count(120141), 1)
+        self.assertEqual(s.handbook.count(120156), 1)
+        s.avatar["lessons"].extend(roles[1:3])
+        self.assertEqual(s.handbook.count(120156), 3)
+
+    def test_other_activities(self):
+        import duels
+        s = self.session
+        s.avatar["finished"] = {str(duels.GAMEPLAY): 6}
+        self.assertEqual(s.handbook.count(120162), 5)
+        self.assertEqual(s.handbook.count(120157), 0)  # PvP only
+        self.assertEqual(s.handbook.count(120177), 0)
+        s.fishing.saved["fish"] = {"1": {"historyCount": 3}}
+        self.assertEqual(s.handbook.count(120177), 1)
+
     def test_installed_lessons(self):
         tables = bootcamp.combat.table("TrainingRewardData")
         if not tables or not bootcamp.lessons():

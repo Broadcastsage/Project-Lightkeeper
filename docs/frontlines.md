@@ -18,6 +18,14 @@ Sources for this: the tables below, and for the live game a [guide to the New Li
 [NamuWiki](https://en.namu.wiki/w/데스티니%20라이징) says that the chest needs a key for the proper reward, and that there are six keys a week; the
 page itself could not be opened.
 
+## Boss chest progress
+
+The Handbook (120097) and New Light challenge (30731) use a pair of generic reward
+names per destination. The chest grants the actual selected loot and records one
+matching receipt. Jiangshi counts for the Handbook. The Red Sea Rift counts for both.
+A key choice without a key records the free receipt, as that is the reward granted.
+Multipliers give extra loot and still count as one chest.
+
 ## What the tables say
 
 | Table | What |

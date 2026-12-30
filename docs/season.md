@@ -142,6 +142,9 @@ Another 24 targets use destination levels, lifetime chest records, bounty and ca
 fishing and destination points. Current reputation and previously claimed chests count when the event
 opens. The seven gold chests use distinct lifetime reward controls. Other counters start on notification
 and stage unlock. A catch of several fish counts each fish and only accepted reputation points count.
+Thirteen New Light goals count characters meeting skill, trait, mastery, artifact or overall score
+requirements, using the Handbook rules. Once notified and unlocked, each goal keeps its highest
+observed count across equipment changes and logins. A separate relic-only score is still unsupported.
 A target can stay open if the activity or reward is unavailable locally.
 Claiming uses the matching reward from the installed tables.
 Daily claims use the reward day. Other claims survive a change of season. Neither the list of ready
