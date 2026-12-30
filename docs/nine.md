@@ -18,6 +18,15 @@ A room is a dungeon of its own with a level script (`500427_08H_S`): a `BornPoin
 number of their wave, the boss (`Monster`), and a `DungeonCrawlPortal`. Who is there is in `DungeonMonstersData`; who stands in which group is
 worked out as in the missions (`docs/missions.md`).
 
+## Handbook progress
+
+An installed Order or Chaos tower can satisfy the corresponding Handbook requirement.
+Order uses the saved best finish score for the two medal targets. Gold also qualifies
+for silver locally. Normal Chaos counts one completion on reaching the last hall before
+the optional boss, where the quest and season already get their win. A saved hall keeps
+that completion flag. Choosing to run again starts a new attempt. Old saves have no
+count of previous Chaos clears, so earlier runs cannot be reconstructed.
+
 ## A run
 
 The entity is `LabyrinthDataEntity`: `towerID`, `gameplayID`, `dungeonNo`, `curLevel` (from 1 on), `groupList`, `stage` (1 it runs, 2 cleared,
