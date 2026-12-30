@@ -13,7 +13,10 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
   is not for so many players is left out of a playlist (`Strikes.mates`). If one of them stops looking or presses REJECT, it is over for the whole
   fireteam; if a stranger does, they look again together. Nobody else online: it does not wait for the time of the bots. If one of them is in another mission, still loading,
   or may not play it, the leader hears who. Who has lost the connection stays behind.
-- **Afterwards** they are still a fireteam. Only the leader can start the activity once more.
+- **Afterwards** they are still a fireteam. Only the leader can start the activity once more, and the others are asked first: `Gameplay_againConfirm` (`{entity id: 0 not yet, 1 yes, 2 no}`),
+  then `Gameplay_againTime`, at which the client opens the window. They answer with `Gameplay.PlayAgainConfirm`; at the end comes `Gameplay.AllPlayerConfirm`.
+- **Asking to join, and asking for the lead.** The leader decides, whoever of them was asked. `teamJoinList` has no listener of its own: the client looks at it when an entry in
+  `teamMemberDict` changes, so his own entry is sent again after it.
 - **The way out of an activity.** The client has two (`UConst.ExitDungeonType`): `EXIT_DUNGEON_OWN` (1) is out of the activity *and* the fireteam (its text is
   `..._Exit_Dunegon_And_Team`), `EXIT_DUNGEON_OWN_IN_TEAM` (5) only out of the activity.
 - **A lost connection.** After 15 seconds of silence the others see him as "reconnecting", and his place is kept for two minutes. If he logs in again within that time he has a new session
@@ -23,8 +26,9 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
 |---|---|
 | Who can invite | any member. The client does not look; there is a code for "not the leader" and one for "a member has accepted" |
 | An activity that is for one player here but was for more | the leader goes alone (`matches.size`) |
-| The others are asked when the leader starts it once more, or leaves with all | they are not asked yet (`Gameplay.PlayAgainConfirm`, `ExitDungeonConfirm`) |
-| Asking to join, asking for the lead, codes, the fireteam finder, "no invitations" in the settings, the chat of the fireteam | not there yet |
+| How long the others can say that they play once more | 30 seconds. Who says no or nothing stays behind; strangers come along with the host as before |
+| The others are asked when the leader leaves with all | they are not asked yet (`Gameplay.ExitDungeonConfirm`) |
+| Codes, the fireteam finder, "no invitations" in the settings, the chat of the fireteam | not there yet |
 | Joining an activity that has begun (`joinAfterStart`) | not there yet: he joins the fireteam, and comes along the next time |
 | How long a place is kept | two minutes; ours |
 

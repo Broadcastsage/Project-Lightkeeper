@@ -19,6 +19,11 @@ EVERY = 1.0  # seconds between two looks at who is there
 # UConst.TeamConst
 OFFLINE, WAITING, INVITED, FULL, NO_ANSWER, REJECTED, ACCEPTED, IN_IT, BLOCKED = 3, 4, 5, 8, 9, 10, 17, 21, 22  # INVITE_RESULT_
 HAS_ONE, TOO_LATE, NOT_INVITED, NO_ROOM, BEGUN, IS_BLOCKED = 1, 2, 3, 4, 7, 22  # ACCEPT_INVITE_RESULT_
+J_FULL, J_IN_TEAM, J_WAITING, J_ASKED, J_REJECTED, J_NO_ANSWER, J_ACCEPTED, J_OFFLINE, J_BLOCKED = 2, 4, 5, 6, 7, 8, 20, 23, 31  # JOIN_RESULT_
+L_TOO_LATE, L_FULL, L_OTHER, L_OFFLINE = 2, 4, 5, 13  # ACCEPT_JOIN_RESULT_, for the leader
+JOINING, LEADING = 180.0, 10.0  # MaxApplyJoinTeamTime, MaxRequestLeaderTime: seconds that the leader has for an answer
+VOTE = 30.0  # seconds in which the others can say that they play once more. The number of the live game (ConstData.VOTE_TIME) is not known here
+PREPARE, YES, NO = 0, 1, 2  # UConst.ConfirmState
 HIMSELF, LOGGED_OUT, KICKED, ALONE = 0, 1, 4, 19  # QUIT_TEAM_REASON_
 OWN = 1  # UConst.ExitDungeonType.EXIT_DUNGEON_OWN: out of the activity and the fireteam. 5: only out of the activity
 MEMBERS = "Team_teamData", "teamMemberDict"
@@ -45,8 +50,16 @@ class Team:
         return "0_" + self.leader.avatar_id.decode()
 
     def lead(self, session):
-        """Somebody else is the leader. Everybody has to have him in the list already."""
+        """Somebody else is the leader. Everybody has to have him in the list already. What the old one was asked, he is asked now."""
+        old, new = self.leader.strikes.fireteam, session.strikes.fireteam
+        if old is not new:
+            old.end_vote()
+            new.asks, old.asks = old.asks, {}
+            for eid in list(old.wishes):
+                old.drop_wish(eid)
         self.leader = session
+        for one in (old, new) if new.asks else ():
+            one.tell_asks()
         for one in self.members:
             one.strikes.fireteam.tell_leader()
 
@@ -78,6 +91,8 @@ class Team:
 
     def remove(self, session, reason):
         session.strikes.stop_looking(True)  # and with him, all who look together with him
+        self.leader.strikes.fireteam.answer_vote(session, NO)
+        self.leader.strikes.fireteam.drop_wish(session.avatar_id.decode())
         self.members.remove(session)
         del self.numbers[session]
         if self.leader is session:
@@ -105,8 +120,10 @@ class Team:
         for one in self.members[:]:
             if len(self.members) < 2:
                 return
-            back = next((new for new in getattr(one.proto, "sessions", {}).values() if new is not one and not new.over and new.avatar_id and new.arrived
+            back = next((new for new in getattr(one.proto, "sessions", {}).values() if new is not one and not new.over and new.avatar_id
                          and str(new.avatar.get("roleid")) == str(one.avatar["roleid"])), None) if gone(one, now) else None
+            if back and not back.arrived:
+                continue  # he is on his way: however long he loads, the place stays his
             if back and not back.offline and not back.strikes.fireteam.team:
                 self.add(back, instead=one)
             elif back or gone(one, now) and now - one.last_seen > KEPT:
@@ -121,6 +138,9 @@ class Fireteam:
         self.session = session
         self.team, self.since = None, 0.0
         self.invites = {}  # of others to him: {entity id: (session, until when)}
+        self.asks = {}  # of the leader, who wants to join: {entity id: (session, until when, entry)}
+        self.wishes = {}  # of the leader, who wants to be it: {entity id: until when}
+        self.vote = None  # of the leader, whether they play once more: ({session: state}, until when)
         self.fields = {}  # what has changed in his entry since the login
         self.shown = {"online": True, "dead": False, "canRevive": False}
 
@@ -145,7 +165,7 @@ class Fireteam:
         session, me = self.session, self.session.avatar_id.decode()
         mine = strikes.team(me, session.avatar, session.characters.role)[MEMBERS[0]][MEMBERS[1]][me]
         return {**mine, "spaceno": session.spaceno, **self.fields, **self.shown, "roleID": session.characters.role,
-                "teamNo": self.team.numbers[session] if self.team else 1, **({"joinTime": self.since} if self.since else {})}
+                "teamNo": self.team.numbers.get(session, 1) if self.team else 1, **({"joinTime": self.since} if self.since else {})}
 
     def put(self, session):
         """An entry in the list: a new one, or all of it again."""
@@ -184,6 +204,14 @@ class Fireteam:
         for eid, (who, until) in list(self.invites.items()):
             if now > until:
                 self.reject(eid, True)
+        for eid, (_, until, _) in list(self.asks.items()):
+            if now > until:
+                self.refuse_ask(eid, J_NO_ANSWER)
+        for eid, until in list(self.wishes.items()):
+            if now > until:
+                self.drop_wish(eid)
+        if self.vote and (now > self.vote[1] or PREPARE not in self.vote[0].values()):
+            self.voted()
 
     # ---- an invitation ----
     def invite(self, uid):
@@ -221,6 +249,124 @@ class Fireteam:
             self.session.set_attr(self.session.avatar_id, ["Team_teamInviteData", eid], None)
         return who
 
+    # ---- somebody asks to join ----
+    def ask(self, uid):
+        """He would like to join the fireteam of another player. Its leader decides."""
+        me, other = self.session, social.sessions.get(str(uid))
+
+        def reply(code):
+            me.entity_call("Team.RequestJoinTeamReply", code, {}, eid=me.avatar_id)
+        if other is me:
+            return
+        if other and other.avatar_id and other.strikes.fireteam.team:
+            other = other.strikes.fireteam.team.leader
+        if not other or not other.avatar_id or me.offline or other.offline or gone(other):
+            return reply(J_OFFLINE)
+        mine, theirs = str(me.avatar["roleid"]), str(other.avatar["roleid"])
+        if friends.has_blocked(theirs, mine) or friends.has_blocked(mine, theirs):
+            return reply(J_BLOCKED)
+        if self.team:
+            return reply(J_IN_TEAM)
+        his, eid = other.strikes.fireteam, me.avatar_id.decode()
+        if his.team and len(his.team.members) >= SIZE:
+            return reply(J_FULL)
+        if eid in his.asks:
+            return reply(J_ASKED)
+        his.asks[eid] = me, time.monotonic() + JOINING, {
+            "id": eid, "uid": int(mine), "aid": mine, "name": name(me), "roleID": me.characters.role, "teamLevel": me.avatar.get("teamLevel", 1),
+            "requestTime": time.time(), "read": False}
+        his.tell_asks()
+        reply(J_WAITING)
+
+    def tell_asks(self):
+        """The list has no listener of its own. The client looks at it when an entry of the members changes (_OnTeamMemberDataDictModify)."""
+        me = self.session.avatar_id
+        self.session.set_attr(me, [MEMBERS[0], "teamJoinList"], [entry for _, _, entry in self.asks.values()])
+        self.put(self.session)
+
+    def refuse_ask(self, eid, code=J_REJECTED):
+        if eid in self.asks and self.leads:
+            who, *_ = self.asks.pop(eid)
+            self.tell_asks()
+            who.entity_call("Team.JoinTeamApplicationRespToApplicant", code, "0_" + self.session.avatar_id.decode(), eid=who.avatar_id)
+
+    def take(self, eid):
+        """The leader lets him in."""
+        me, (who, *_) = self.session, self.asks.pop(eid, (None,))
+        if not self.leads:
+            return
+        self.tell_asks()
+        code = (L_TOO_LATE if not who else L_OFFLINE if gone(who) or who.offline else L_OTHER if who.strikes.fireteam.team
+                else L_FULL if self.team and len(self.team.members) >= SIZE else None)
+        if code:
+            me.entity_call("Team.ApplyJoinTeamRespToLeader", code, {"name": name(who) if who else ""}, eid=me.avatar_id)
+            return
+        me.strikes.stop_looking(True)  # those who look now are one more
+        self.grow(who)
+        who.entity_call("Team.JoinTeamApplicationRespToApplicant", J_ACCEPTED, self.team.id, eid=who.avatar_id)
+
+    def read_asks(self, eids):
+        for eid in eids if isinstance(eids, (list, tuple)) else ():
+            if eid in self.asks:
+                self.asks[eid][2]["read"] = True
+        self.session.set_attr(self.session.avatar_id, [MEMBERS[0], "teamJoinList"], [entry for _, _, entry in self.asks.values()])
+
+    # ---- somebody would like to be the leader ----
+    def wish(self):
+        if self.team and not self.leads:
+            leader, eid = self.team.leader, self.session.avatar_id.decode()
+            if eid not in leader.strikes.fireteam.wishes:
+                leader.strikes.fireteam.wishes[eid] = time.monotonic() + LEADING
+                leader.set_attr(leader.avatar_id, [MEMBERS[0], "leaderRequestDict", eid], {
+                    "id": eid, "uid": int(self.session.avatar["roleid"]), "name": name(self.session), "roleID": self.session.characters.role,
+                    "requestTime": time.time()})
+
+    def drop_wish(self, eid):
+        if self.wishes.pop(eid, None) is not None:
+            self.session.set_attr(self.session.avatar_id, [MEMBERS[0], "leaderRequestDict", eid], None)
+            return True
+
+    def answer_wish(self, eid, yes):
+        if self.drop_wish(eid) and (one := self.member(eid)):
+            if yes:
+                self.team.lead(one)
+            else:
+                one.entity_call("Team.RejectRequestLeaderReply", {"name": name(self.session)}, eid=one.avatar_id)
+
+    # ---- once more ----
+    def ask_again(self, match):
+        """CHALLENGE AGAIN: the others of the fireteam who are here are asked first."""
+        if self.vote:
+            return
+        here = [self.session, *self.together()]
+        self.vote = {one: YES if one is self.session else PREPARE for one in here}, time.monotonic() + VOTE
+        answers = {one.avatar_id.decode(): state for one, state in self.vote[0].items()}
+        for one in here:  # againTime last: at that the client opens the window
+            one.set_map(one.avatar_id, "Gameplay_againConfirm", answers)
+            one.set_props(one.avatar_id, {"Gameplay_againGameplayID": self.session.strikes.gameplay, "Gameplay_againIsMatch": bool(match)})
+            one.set_props(one.avatar_id, {"Gameplay_againTime": time.time()})
+
+    def answer_vote(self, who, state):
+        if self.vote and self.vote[0].get(who) == PREPARE:
+            self.vote[0][who] = state
+            for one in self.vote[0]:
+                one.set_attr(one.avatar_id, ["Gameplay_againConfirm", who.avatar_id.decode()], state)
+
+    def end_vote(self):
+        """Returns who has said yes."""
+        (answers, _), self.vote = self.vote or ({}, 0), None
+        for one in answers:
+            one.set_props(one.avatar_id, {"Gameplay_againTime": 0.0, "Gameplay_againConfirm": {}})
+        return [one for one, state in answers.items() if state == YES]
+
+    def voted(self):
+        """Who has said yes comes along. Who has not stays where he is, as long as the mission is there."""
+        match, here = False, self.together()
+        ready = [one for one in self.end_vote() if one in here and not gone(one)]
+        for one in (self.session, *ready):
+            one.entity_call("Gameplay.AllPlayerConfirm", match, eid=one.avatar_id)
+        self.session.strikes.once_more(ready)
+
     def result(self, code, about):
         """Whoever has invited hears what came of it."""
         self.session.entity_call("Team.InviteRequestResult", code, about.avatar_id.decode(), name(about), eid=self.session.avatar_id)
@@ -250,17 +396,23 @@ class Fireteam:
         if code := why():
             me.entity_call("Team.BeInviteReply", code, {}, eid=me.avatar_id)
             return
-        me.strikes.stop_looking(True)
+        who.strikes.fireteam.grow(me)
+        who.strikes.fireteam.result(ACCEPTED, me)
+
+    def grow(self, who):
+        """One more in the fireteam of this player, who may have been alone."""
         his = who.strikes.fireteam
-        if not his.team:
-            his.team, his.since = Team(who), time.time()
-            his.put(who)
-        his.team.add(me)
-        for one in list(self.invites):  # the others are for nothing now
-            self.reject(one, False)
-        his.result(ACCEPTED, me)
-        me.log(f"fireteam: {[name(one) for one in his.team.members]}")
-        self.come()
+        who.strikes.stop_looking(True)
+        for eid in list(his.asks):  # he is not a leader any more
+            his.refuse_ask(eid)
+        if not self.team:
+            self.team, self.since = Team(self.session), time.time()
+            self.put(self.session)
+        self.team.add(who)
+        for eid in list(his.invites):  # the others are for nothing now
+            his.reject(eid, False)
+        who.log(f"fireteam: {[name(one) for one in self.team.members]}")
+        his.come()
 
     def come(self):
         """Who has joined comes to the leader, if both are in the open world."""
@@ -300,3 +452,28 @@ class Handlers:
     def cs_Team__RequestChangeLeader(self, eid, who, *rest):
         if one := self.strikes.fireteam.member(who):
             one.strikes.fireteam.team.lead(one)
+
+    def cs_Team__RequestJoinTeam(self, eid, uid, *rest):
+        self.strikes.fireteam.ask(uid)
+
+    def cs_Team__AcceptJoinTeam(self, eid, who, *rest):
+        self.strikes.fireteam.take(who)
+
+    def cs_Team__RejectJoinTeam(self, eid, who, *rest):
+        self.strikes.fireteam.refuse_ask(who)
+
+    def cs_Team__ReadJoinRequest(self, eid, who=(), *rest):
+        self.strikes.fireteam.read_asks(who)
+
+    def cs_Team__RequestLeader(self, eid, *rest):
+        self.strikes.fireteam.wish()
+
+    def cs_Team__AcceptRequestLeader(self, eid, who, *rest):
+        self.strikes.fireteam.answer_wish(who, True)
+
+    def cs_Team__RejectRequestLeader(self, eid, who, *rest):
+        self.strikes.fireteam.answer_wish(who, False)
+
+    def cs_Gameplay__PlayAgainConfirm(self, eid, yes, *rest):
+        if team := self.strikes.fireteam.team:
+            team.leader.strikes.fireteam.answer_vote(self, YES if yes else NO)

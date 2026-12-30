@@ -243,6 +243,18 @@ class Fireteams(unittest.TestCase):
         self.assertIsNone(old.strikes.fireteam.team)
         self.assertEqual(self.heard(self.b, "Team.OnMemberExitTeam"), [])
 
+    def test_back_after_a_long_loading(self):
+        """The new connection is there in time, but it loads longer than the place would be kept."""
+        self.join(self.a, self.b)
+        self.run_for(fireteams.KEPT - 5, gone=[self.a])
+        new = self.player("1", eid="9")
+        new.arrived, self.a.over = False, True
+        self.run_for(60, gone=[self.a])
+        self.check(self.a, self.b)
+        new.arrived = True
+        self.run_for(2, gone=[self.a])
+        self.check(new, self.b)
+
     def test_everybody_is_gone(self):
         self.join(self.a, self.b)
         self.run_for(fireteams.KEPT + 3, gone=[self.a, self.b])
@@ -456,11 +468,104 @@ class Fireteams(unittest.TestCase):
         self.join(self.a, self.b)
         self.mission(self.b, self.a, self.c)  # the leader is not the host, and there is a stranger
         self.b.cs_Gameplay__TryPlayAgain(None)
-        self.run_for(2)
+        self.assertNotIn("Gameplay_againTime", self.a.has)  # only the leader can
+        self.a.cs_Gameplay__TryPlayAgain(None, False)
+        ids = [one.avatar_id.decode() for one in (self.a, self.b)]
+        self.assertEqual(self.b.has["Gameplay_againConfirm"], {ids[0]: fireteams.YES, ids[1]: fireteams.PREPARE})
+        self.assertNotIn("Gameplay_againTime", self.c.has)
+        self.run_for(3)
         self.assertEqual(self.gone, {})
-        self.a.cs_Gameplay__TryPlayAgain(None)
+        self.b.cs_Gameplay__PlayAgainConfirm(None, True)
+        self.assertEqual(self.a.has["Gameplay_againConfirm"][ids[1]], fireteams.YES)
         self.run_for(2)
         self.assertEqual(self.gone, {"1": (PIT, ["2"])})
+        self.assertEqual(self.a.has["Gameplay_againConfirm"], {})
+
+    def test_once_more_without_him(self):
+        for says in (lambda: self.b.cs_Gameplay__PlayAgainConfirm(None, False), lambda: self.run_for(fireteams.VOTE + 1)):
+            self.gone.clear()
+            if not self.a.strikes.fireteam.team:
+                self.join(self.a, self.b)
+            self.mission(self.a, self.b, self.c)  # the stranger comes along with the host, as before
+            self.a.cs_Gameplay__TryPlayAgain(None)
+            self.a.cs_Gameplay__TryPlayAgain(None)  # twice: the same question
+            says()
+            self.run_for(2)
+            self.assertEqual(self.gone, {"1": (PIT, ["3"])})
+
+    def test_he_leaves_while_they_are_asked(self):
+        for who in (self.b, self.a):
+            self.join(self.a, self.b)
+            self.mission(self.a, self.b)
+            self.a.cs_Gameplay__TryPlayAgain(None)
+            who.cs_Team__RequestQuitTeamFromRPC(None)
+            self.run_for(2)
+            self.assertIsNone(self.a.strikes.fireteam.vote)
+            self.gone.clear()
+
+    # ---- asking ----
+    def test_asking_to_join(self):
+        self.join(self.a, self.b)
+        self.c.cs_Team__RequestJoinTeam(None, 2)  # the leader is asked, whoever of them is meant
+        entry, = self.a.has["Team_teamData"]["teamJoinList"]
+        self.assertEqual((entry["name"], entry["read"]), ("P3", False))
+        self.assertEqual(self.b.has["Team_teamData"]["teamJoinList"], [])
+        self.c.cs_Team__RequestJoinTeam(None, 1)
+        self.assertEqual([code for code, _ in self.heard(self.c, "Team.RequestJoinTeamReply")], [fireteams.J_WAITING, fireteams.J_ASKED])
+        self.a.cs_Team__ReadJoinRequest(None, [entry["id"]])
+        self.assertTrue(self.a.has["Team_teamData"]["teamJoinList"][0]["read"])
+        self.b.cs_Team__AcceptJoinTeam(None, entry["id"])  # he does not decide that
+        self.assertIsNone(self.c.strikes.fireteam.team)
+        self.a.cs_Team__AcceptJoinTeam(None, entry["id"])
+        self.check(self.a, self.b, self.c)
+        self.assertEqual(self.heard(self.c, "Team.JoinTeamApplicationRespToApplicant"), [[fireteams.J_ACCEPTED, "0_" + self.a.avatar_id.decode()]])
+
+    def test_asking_somebody_who_is_alone(self):
+        self.b.cs_Team__RequestJoinTeam(None, 1)
+        self.a.cs_Team__AcceptJoinTeam(None, self.b.avatar_id.decode())
+        self.check(self.a, self.b)
+
+    def test_asked_and_no(self):
+        me = self.c.avatar_id.decode()
+        for says, code in ((lambda: self.a.cs_Team__RejectJoinTeam(None, me), fireteams.J_REJECTED), (lambda: self.run_for(fireteams.JOINING + 1), fireteams.J_NO_ANSWER)):
+            self.c.cs_Team__RequestJoinTeam(None, 1)
+            says()
+            self.assertEqual(self.heard(self.c, "Team.JoinTeamApplicationRespToApplicant")[-1][0], code)
+            self.assertEqual(self.a.has["Team_teamData"]["teamJoinList"], [])
+        self.a.cs_Team__AcceptJoinTeam(None, me)
+        self.assertEqual(self.heard(self.a, "Team.ApplyJoinTeamRespToLeader")[-1][0], fireteams.L_TOO_LATE)
+        self.check(self.c)
+
+    def test_asked_and_he_is_in_another_one(self):
+        self.c.cs_Team__RequestJoinTeam(None, 1)
+        self.join(self.d, self.c)
+        self.a.cs_Team__AcceptJoinTeam(None, self.c.avatar_id.decode())
+        self.assertEqual(self.heard(self.a, "Team.ApplyJoinTeamRespToLeader")[-1][0], fireteams.L_OTHER)
+        self.check(self.d, self.c)
+
+    def test_the_new_leader_is_asked(self):
+        self.join(self.a, self.b)
+        self.c.cs_Team__RequestJoinTeam(None, 1)
+        self.a.cs_Team__RequestChangeLeader(None, self.b.avatar_id.decode())
+        self.assertEqual(self.a.has["Team_teamData"]["teamJoinList"], [])
+        self.b.cs_Team__AcceptJoinTeam(None, self.c.avatar_id.decode())
+        self.check(self.a, self.b, self.c, leader=self.b)
+
+    def test_asking_for_the_lead(self):
+        self.join(self.a, self.b)
+        me = self.b.avatar_id.decode()
+        self.a.cs_Team__RequestLeader(None, "")  # he is it
+        self.assertEqual(self.a.has["Team_teamData"]["leaderRequestDict"], {})
+        for says in (lambda: self.a.cs_Team__RejectRequestLeader(None, me), lambda: self.run_for(fireteams.LEADING + 1)):
+            self.b.cs_Team__RequestLeader(None, "")
+            self.assertEqual(self.a.has["Team_teamData"]["leaderRequestDict"][me]["name"], "P2")
+            says()
+            self.assertEqual(self.a.has["Team_teamData"]["leaderRequestDict"], {})
+        self.a.cs_Team__AcceptRequestLeader(None, me)  # too late
+        self.check(self.a, self.b)
+        self.b.cs_Team__RequestLeader(None, "")
+        self.a.cs_Team__AcceptRequestLeader(None, me)
+        self.check(self.a, self.b, leader=self.b)
 
 
 if __name__ == "__main__":
