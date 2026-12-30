@@ -63,7 +63,7 @@ class Revives(unittest.TestCase):
         session, spot = self.session, ((1.0, 50.0, 3.0), 0.5)
         session.back, session.floor, session.step, session.fell = spot, 0.0, -1, -1e9
         session.combat.fall, session.teleport, session.feel_ground = Mock(), Mock(), Mock()
-        session.comeback, session.arrived, session.watching = Mock(return_value=spot), True, False
+        session.comeback, session.arrived = Mock(return_value=spot), True
         session.position = 1.0, -5.0, 3.0
         session.gets_somewhere()
         session.combat.fall.assert_called_once_with(*spot)
