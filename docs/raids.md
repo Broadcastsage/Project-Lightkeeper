@@ -8,9 +8,9 @@ way for one player, which should help less the more players there are. How the p
 
 | Part | Live | Missing here |
 |---|---|---|
-| Break In | three rounds: two consoles lower the bridge, two players cross with the key, take a Scorch Cannon and break one circuit breaker. In the third the other side has a console, too | the first two rounds: one player crosses once, and all three circuit breakers come at the end. The time limits |
-| The Menace Above | six power cells in three rounds. In each, two players go to control rooms through portals, and a passcode brings the others after them. A wrong passcode kills | the elevator that one charges, the portals, the time limits. A wrong answer drops the standing team in either control room. The teaching gate is safe here |
-| Issakis's Tabernacle | break the circuit breakers left and right, then two players see in other rooms which weak spot it is, and the others shoot it. Hitting a wrong limb kills the team. After two failed tries the team dies | the rooms behind the portals (here the right spot glows), the limit of two tries, the wave on the ground that one has to jump over |
+| Break In | three rounds: two consoles lower the bridge, two players cross with the key, take a Scorch Cannon and break one circuit breaker. In the third the other side has a console, too | one player can carry the key for everybody. The team returns automatically after the first two breakers. The original time limits and simultaneous console holds are missing |
+| The Menace Above | six power cells in three rounds. In each, two players go to control rooms through portals, and a passcode brings the others after them. A wrong passcode kills | the moving elevator, portal interactions and time limits. Here six cells charge the elevator in three A/B rounds. A wrong answer drops the standing team in either control room. The teaching gate is safe here |
+| Issakis's Tabernacle | break the circuit breakers left and right, then two players see in other rooms which weak spot it is, and the others shoot it. Hitting a wrong limb kills the team. After two failed tries the team dies | the monitors for teammates and the limit of two tries. Here the right spot glows. The Arc wave uses a warning and a height check |
 
 ## Crota's End (from videos and the wiki, no recording of the traffic)
 
@@ -18,8 +18,8 @@ The videos, by the minute, are in [issue 358](https://github.com/KIexster/Projec
 
 | Part | Live | Missing here |
 |---|---|---|
-| The Abyss | a plate makes the first bridge. In the maze the chalice goes to a pedestal at each lantern, five times, and who is "Enlightened" renews a clock of one minute. When it is over the team dies. At each pedestal a Knight whom nothing hurts, until the right symbols around him are shot | the chalice, the pedestals, the symbols, the clock |
-| The Bridge | only who is "Enlightened", or has the sword or the chalice, gets over it alive. Somebody stands on the plate, somebody crosses with the sword and kills those over there whom only a sword hurts. Somebody has to stand under both totems. Six swords go across, each to the pedestal with its symbol, then six Knights whom only swords hurt | the chalice, crossing restrictions, totems and sword rules. Here the plate raises the bridge between the two banks |
+| The Abyss | a plate makes the first bridge. In the maze the chalice goes to a pedestal at each lantern, five times, and who is "Enlightened" renews a clock of one minute. When it is over the team dies. At each pedestal a Knight whom nothing hurts, until the right symbols around him are shot | Chalice handoffs, manual deposits, symbols and clock. Here one player charges the Chalice at each of five marked positions |
+| The Bridge | only who is "Enlightened", or has the sword or the chalice, gets over it alive. Somebody stands on the plate, somebody crosses with the sword and kills those over there whom only a sword hurts. Somebody has to stand under both totems. Six swords go across, each to the pedestal with its symbol, then six Knights whom only swords hurt | crossing restrictions, totems and six sword deliveries. Here one player charges the Chalice and carries a sword against the shielded Knight |
 | The Deathsingers | Knights leave runes. These open the lock at the chalice, and three rooms, each with a Wizard for somebody with the sword. From the first open door there are 10 seconds for all three Wizards. Then one can hurt Ir Yut, twice at most (wiki), then the team dies | the runes and their chains, the rooms, the limit of two tries |
 | Crota | [crota.md](crota.md#his-shield-and-the-swords-crotaduel) | the pillars, the clock and the jumps behind the portal, the Oversoul that kills |
 

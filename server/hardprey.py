@@ -13,6 +13,11 @@ import solo
 
 NOTHING, DOING, FAILED, DONE = 0, 1, 2, 3  # UConst.MuHardcoreChallengeState
 TOLD = 5.0  # seconds after which the client takes the task from the screen
+STORM = {14, 16}  # Survive the Storm
+PULSES, CALM, WARNING, MOVE, DAMAGE = 3, 6.0, 3.0, 4.0, 150.0  # local timing, metres and damage
+STORM_NODE = "preyStorm"
+BOMBS = {13, 15}  # Defuse nine Wish-wrought Bombs
+DEFUSE, NEAR = 9, 3.0  # the number in the task text; the interaction distance is ours
 SPECIAL = {3: prey.SIGNATURE, 24: prey.SIGNATURE, 29: prey.AIRBORNE, 34: prey.PRECISE, 39: prey.PRECISE}  # the kills that a task asks for.
 # 24 (ENFORCE_ORDERS): its text was not found, this is the kind of kill that goes with it in the table (playSkillIDSet)
 
@@ -54,11 +59,25 @@ def great(enemy):
     return prey.tier(enemy.prefab_id)[1] in GREAT
 
 
+def bomb_sites(area, arrival):
+    """Nine separate spots on the arena's walking paths, starting near the checkpoint. Local placements."""
+    points = {tuple(p) for lane in prey.lanes(area) for p in lane}
+    sites = []
+    for spot in sorted(points, key=lambda p: (math.dist(arrival, p), p)):
+        if all(math.dist(spot, other) >= 2 * NEAR for other in sites):
+            sites.append(spot)
+            if len(sites) == DEFUSE:
+                return sites
+    return []
+
+
 class Hard:
     """What is different in this run. prey: the Prey of the session."""
     def __init__(self, game):
         self.prey, self.session, self.rules = game, game.session, rules(game.gameplay)
         self.total, self.passed = 0, 0
+        self.storm = None
+        self.bombs = {}  # live bomb -> position, shared by the team
         self.task, self.count, self.ends = None, 0, math.inf
         self.calm()
 
@@ -106,14 +125,83 @@ class Hard:
         session.strikes.won()
 
     # ---- the extra task ----
-    def begin(self, now):
-        """The round has begun. The tasks of rounds 3, 5, 7 and 9 (bombs, a storm, a prison ...) are not there yet: those have the common one."""
-        self.task = next((one for one in self.rules["highDifficultyChallenges"] if one in SPECIAL), None)
+    def begin(self, now, area=None):
+        """Use the scheduled task when supported, otherwise the common kill task."""
+        scheduled = self.rules.get("challengesSet", {}).get(str(self.prey.round))
+        table = rows("MutatorChallengeConfData")
+        sites = bomb_sites(area, self.session.back[0]) if scheduled in BOMBS and str(scheduled) in table else []
+        self.task = scheduled if sites or (scheduled in STORM and str(scheduled) in table) else next(
+            (one for one in self.rules["highDifficultyChallenges"] if one in SPECIAL), None)
         self.count, self.ends = 0, math.inf
-        if self.task:
-            data = rows("MutatorChallengeConfData").get(str(self.task), {})
-            self.need, self.worth, self.limit = data["challengeArgs"]["value"], data["challengeScore"], data["challengeLimitTime"]
-            self.prey.soon.append((now + data["challengeStartTime"], self.show, now + data["challengeStartTime"]))
+        data = table.get(str(self.task))
+        if not data:
+            return
+        self.worth, self.limit = data["challengeScore"], data["challengeLimitTime"]
+        if self.task in STORM:
+            self.storm, self.pulse, self.need = [], now + CALM, PULSES
+            self.show(now)
+        elif sites:
+            import strikes
+            self.need = DEFUSE
+            for spot in sites:
+                props = {"charid": "s4850", "GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 1.5, 0],
+                         **strikes.usable(84, 0, None)}
+                self.bombs[self.session.create_in_space("InteractEntity", props, spot)] = spot
+            self.show(now)
+        else:
+            self.need = data["challengeArgs"]["value"]
+            start = now + data["challengeStartTime"]
+            self.prey.soon.append((start, self.show, start))
+
+    def defuse(self, eid, who):
+        """One nearby player defuses a bomb for the team. Give the bonus only on the last one."""
+        if eid not in self.bombs:
+            return False
+        if time.monotonic() >= self.ends:
+            self.over(FAILED)
+        elif not who.combat.dead and who.position and math.dist(who.position, self.bombs[eid]) <= NEAR:
+            del self.bombs[eid]
+            self.session.remove_entity(eid)
+            self.count += 1
+            self.prey.tell(challengeCurValue=self.count)
+            if not self.bombs:
+                self.bonus()
+        return True
+
+    def bonus(self):
+        self.over(DONE)
+        self.prey.score += self.worth
+        self.prey.tell(curScore=self.prey.score)
+
+    def clear_warning(self):
+        self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", STORM_NODE], None)
+        self.storm.clear()
+
+    def weather(self, now):
+        """A storm targets the team's positions. Move away before each impact. A wipe fails the bonus."""
+        import strikes
+        players = self.session.crew.standing()
+        if not players:
+            self.over(FAILED)
+        elif now >= self.pulse and not self.storm:
+            self.storm = [tuple(one.position) for one in players if one.position]
+            if self.storm:
+                self.pulse = now + WARNING
+                warning = f"Move {MOVE:g} m away within {WARNING:g} seconds"
+                strikes.objective(self.session, STORM_NODE, f"Storm {self.count + 1}/{PULSES}", warning, 0, 1, False)
+        elif now >= self.pulse:
+            for one in players:
+                if one.position and any(math.dist(spot, one.position) < MOVE for spot in self.storm):
+                    one.combat.wound(None, DAMAGE, None)
+            self.clear_warning()
+            if not self.session.crew.standing():
+                self.over(FAILED)
+                return
+            self.count += 1
+            self.prey.tell(challengeCurValue=self.count)
+            if self.count >= self.need:
+                self.bonus()
+            self.pulse = now + CALM
 
     def show(self, now):
         self.ends = now + self.limit
@@ -123,6 +211,12 @@ class Hard:
     def over(self, state):
         """The task is done, or its time is up."""
         self.ends = math.inf
+        if self.storm:
+            self.clear_warning()
+        self.storm = None
+        for eid in self.bombs:
+            self.session.remove_entity(eid)
+        self.bombs.clear()
         self.prey.tell(challengeState=state)
         self.prey.tell(challengeEndTime=time.time())  # the client takes it away after 5 seconds
         self.prey.tell(challengeStartTime=prey.MISSED)
@@ -133,7 +227,7 @@ class Hard:
             self.over(FAILED)
 
     def killed(self, weak, how):
-        if self.ends < math.inf and self.prey.specially(weak, how, SPECIAL[self.task]):
+        if self.ends < math.inf and self.task in SPECIAL and self.prey.specially(weak, how, SPECIAL[self.task]):
             self.count += 1
             self.prey.tell(challengeCurValue=self.count)
             if self.count >= self.need:
@@ -148,6 +242,8 @@ class Hard:
     def tick(self, now):
         if now >= self.ends:
             self.over(FAILED)
+        elif self.storm is not None:
+            self.weather(now)
         growth = self.prey.numbers(prey.GROWTH) if self.prey.has(prey.GROWTH) else None
         for enemy in self.session.enemies.alive() if growth or self.has(HEAL) else ():
             hp, most = self.session.monsters[enemy.eid], self.session.full[enemy.eid]

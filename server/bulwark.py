@@ -227,7 +227,7 @@ class Bulwark:
                 self.end(number - 1)
                 return
             if self.gameplay not in PRACTICE:
-                session.archive.round(self.gameplay, number)
+                session.archive.round(self.gameplay, number, {one.data["groupID"] for one in self.towers.values()})
         session.log(f"bulwark: won, {self.health} left")
         self.over()
         yield 1.0

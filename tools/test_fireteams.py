@@ -626,6 +626,31 @@ class Fireteams(unittest.TestCase):
         self.join(self.a, self.b)  # not in the mission
         self.assertEqual(self.leaving(), [self.a])
 
+    # ---- the chat ----
+    def test_the_channel(self):
+        """All have the same one, also with another leader, and none when it is over (chat.py)."""
+        self.join(self.a, self.b)
+        self.join(self.a, self.c)
+        room = self.a.has["Chat_teamChannelId"]
+        self.assertEqual((room[0], [one.has["Chat_teamChannelId"] for one in (self.b, self.c)]), ("T", [room] * 2))
+        self.a.cs_Team__RequestChangeLeader(None, self.b.avatar_id.decode())
+        self.assertEqual({one.has["Chat_teamChannelId"] for one in (self.a, self.b, self.c)}, {room})
+        self.a.cs_Team__RequestQuitTeamFromRPC(None)
+        self.assertEqual([one.has["Chat_teamChannelId"] for one in (self.a, self.b, self.c)], ["", room, room])
+        self.c.cs_Team__RequestQuitTeamFromRPC(None)
+        self.assertEqual([one.has["Chat_teamChannelId"] for one in (self.b, self.c)], ["", ""])
+        self.join(self.a, self.b)
+        self.assertNotIn(self.a.has["Chat_teamChannelId"], ("", room))
+
+    def test_the_channel_with_another_connection(self):
+        """He is in the same one, and still sees what was said since he came."""
+        self.join(self.a, self.b)
+        since, room = self.b.strikes.fireteam.since, self.b.has["Chat_teamChannelId"]
+        new = self.player("2", eid="9")
+        self.b.over = True
+        self.run_for(2)
+        self.assertEqual((new.strikes.fireteam.since, new.has["Chat_teamChannelId"]), (since, room))
+
     # ---- asking ----
     def test_asking_to_join(self):
         self.join(self.a, self.b)

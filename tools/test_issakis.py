@@ -74,4 +74,34 @@ for step in rounds:
     hit(right, 10000)
     hit(wrong, 10)
     check("late hit after the break is harmless", len(falls), 2)
+cores = [step for step in tabernacle.story(200301) if "core" in step]
+warnings, wounds = [], []
+s.show_fight = warnings.append
+s.combat.wound = lambda *args: wounds.append("host")
+guest.combat.wound = lambda *args: wounds.append("guest")
+for i, step in enumerate(cores):
+    pending.clear()
+    wounds.clear()
+    warnings.clear()
+    s.position = step["back"][0]
+    guest.position = (s.position[0], s.position[1] + 3, s.position[2])
+    s.landed, guest.landed = False, True
+    s.acts.begin(step)
+    # Run the wave timer independently of the boss bar and weak spot timers.
+    warn = pending.pop()
+    pending.clear()
+    warn()
+    check("warn first", warnings == [tabernacle.JUMP] and not wounds, True)
+    pending.pop(0)()
+    check("a jump is safe, a low platform only in round one", wounds == (["guest"] if i else []), True)
+    check("restore the core objective", warnings[-1] == step["fight"], True)
+    s.landed, guest.landed = True, False
+    pending.pop(0)()
+    pending.pop(0)()
+    check("the next wave hits the grounded player", wounds[-1] == "host", True)
+    pending.pop(0)()
+    s.acts.begin({})
+    before = list(wounds)
+    pending.pop(0)()
+    check("no wave after the phase ends", wounds == before and not pending, True)
 done()

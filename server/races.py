@@ -193,7 +193,8 @@ class Race:
     def arrive(self):
         """The player stands at the start."""
         session = self.session
-        if session.dungeon in self.tracks(session.strikes.gameplay) and (level := self.track(session.dungeon)):
+        gameplay = session.strikes.gameplay
+        if self.known(gameplay) and session.dungeon in self.tracks(gameplay) and (level := self.track(session.dungeon)):
             self.level, self.racers = level, self.racers or {bot.eid: bot for bot in self.bots()}
             me = Racer(session.avatar_id, session.avatar.get("name", ""), session.characters.role, PLAYER_CAMP, session.sparrow.item(),
                        session.sparrow.model())

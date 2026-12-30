@@ -210,7 +210,10 @@ open world, such as Haven, is one channel for all; a mission is the player's own
 kept until the server stops, and nobody sees what a player he has blocked writes. `Chat.ReqOfficialChannelMemberUIds` to the game
 server gets `Chat.RespOfficialChannelMemberUIds(channel, uids)`.
 
-The channels of the fireteam and the clan are not there, nor is the voice chat.
+**The fireteam** has a channel of its own, `T` and a number that nobody can guess (`Chat_teamChannelId`, empty without one). It stays the same when somebody else leads, everybody sees what
+was written since he came, and it is gone with the fireteam. It is not saved, and the texts are not in the log.
+
+The channel of the clan is not there, nor is the voice chat.
 
 ### Where the numbers are
 
@@ -234,7 +237,7 @@ error, and stood in Haven. Friend invitations and private messages were subseque
 ## Not there yet
 
 - Commendations, gold medals, matches of the Crucible.
-- Fireteam and clan channels, voice; the timeline (Updates). The Mentor Handbook has its own page (`docs/mentor.md`). That somebody has blocked the player (`CmdOnUserBlocked`, its number is not known).
+- The channel of the clan, voice; the timeline (Updates). The Mentor Handbook has its own page (`docs/mentor.md`). That somebody has blocked the player (`CmdOnUserBlocked`, its number is not known).
 - What `PersonalInterface.SetRoleExpression` chooses for the poses.
 - One or a few impressions that the client has not released make it report an error if somebody owns them. We only saw that by giving a test
   character every single one.

@@ -183,11 +183,18 @@ schedule (`TowerDefensePerkGroupData`, 1 to 12): in schedule 6, stages 3500110 a
 
 ## Proficiency and seasons
 
-Add `TowerDefProficiencyRewardData` to Prepare when the server first uses it. A local extraction yielded six rows with
-`id`, `proficiency` and `rewardID`. In `PlayerTowerDefenseOGComponent.UpdateTowerProficiencyRedDot`
-the client compares proficiency by tower group with each threshold (default 100) and checks
-whether the reward index is already in that group's claimed list. The claim sends a tower ID
-and an index. This tells us when to show a reward, but leaves how towers earn proficiency open.
+Prepare includes `TowerDefProficiencyRewardData`. Existing installations without that table need
+another Prepare for these rewards. The six thresholds are 100, 200, 500, 1,000, 1,500 and 2,000.
+The first two pay 100 Bulwark XP each and the rest pay 200 each. A claim waits if the full
+amount would exceed the weekly XP limit.
+
+`PlayerTowerDefenseOGComponent.UpdateTowerProficiencyRedDot` compares each tower group's proficiency
+with the thresholds and checks its list of claimed indices. `GiveTowerProficiencyReward` takes a
+tower and an index. The server accepts a group or one of its star variants and shares the claims.
+The two maps survive a weekly reset. The earning rule is ours. Each successful round gives ten
+points to each distinct group still deployed, up to the highest threshold. Practice stages give none.
+Run `python -I tools/test_tower_proficiency.py` after Prepare. The page and the claim button still
+need a client check.
 
 In the same component, `OnSeasonRewardClaimedChanged` observes a reward flag. I found no
 card reset signal in the TowerDefense scripts examined. The schedule used for stage perks
@@ -196,6 +203,6 @@ there is evidence for when a reset happens and which fields it affects.
 
 ## Not there yet
 
-- The proficiency of a tower, and the end of a season, which takes all cards away.
+- The original proficiency rate and the end of a season, which takes all cards away.
 - That one sees all effects: those on the ground, and those whose buff has no picture.
 - Shared fireteam stages, Evolution upgrades and opposing players on the PvP map.
