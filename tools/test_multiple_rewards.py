@@ -2,7 +2,7 @@
 import os
 import sys
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402, F401
@@ -58,6 +58,27 @@ class Chest(unittest.TestCase):
         self.open = False
         self.assertEqual(self.chest(3), ["usual"])
         self.assertEqual(self.owned(), [1, 1])
+
+    def test_the_cores_of_a_week(self):
+        """The Legendary Campaign: each weekly reward counts, and after the last core there are usual ones."""
+        ways = {"1": {"Normal": {"weekly": {"rewardID": "weekly", "double": 1, "third": 1}}}}
+        rolled = lambda reward, rank: {(strikes.CORE, None): 4 if reward == "weekly" else 0}  # noqa: E731
+        with patch.object(strikes.combat, "table", lambda name: ways if name == "GameplayRewardData" else {}), \
+                patch.object(strikes, "rules", lambda gameplay: {"gameplayType": strikes.LEGENDARY, "entranceID": 5}), \
+                patch.object(strikes.rewards, "roll", rolled), patch.object(rewards.Rewards, "rank", 1):
+            for times, before, got, cores in ((2, 4, ["weekly"] * 2, 12), (3, 4, ["weekly", "weekly", "usual"], 12), (1, 4, ["weekly"], 8)):
+                with self.subTest(times=times):
+                    self.setUp()
+                    state = {"cores": {"5": before}, "tasks": []}
+                    self.strikes.legend = lambda: state
+                    self.strikes.found = self.strikes.reward()
+                    self.strikes.count_cores(self.strikes.found)  # legend_won
+                    self.rewards.times[b"chest"] = times
+                    self.strikes.hand_out(b"chest")
+                    (_, first, _, more), _ = self.rewards.won.call_args
+                    self.assertEqual(([first, *more], self.strikes.cores()), (got, cores))
+                    path, value, _ = [call[0][1:] for call in self.session.set_attr.call_args_list if call[0][1][0] == "Gameplay_lmWeeklyItemLimit"][-1]
+                    self.assertEqual((path[1], value), (5, cores))
 
 
 if __name__ == "__main__":

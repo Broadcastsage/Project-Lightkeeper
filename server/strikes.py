@@ -554,14 +554,19 @@ class Strikes:
     def cores(self):
         return self.legend()["cores"].get(str(rules(self.gameplay).get("entranceID")), 0)
 
-    def legend_won(self, seconds):
-        """The page of the mission has less to give now."""
-        session, state, page = self.session, self.legend(), rules(self.gameplay)["entranceID"]
-        found = sum(number for (item, _), number in rewards.roll(self.found, session.rewards.rank).items() if item == CORE)
-        session.set_props(self.data, {"gameEndTime": time.time()})
+    def count_cores(self, reward):
+        """The page of the mission has less to give now, after this reward."""
+        page = rules(self.gameplay)["entranceID"]
+        found = sum(number for (item, _), number in rewards.roll(reward, self.session.rewards.rank).items() if item == CORE)
         if self.cores() < CORES_A_WEEK:
-            state["cores"][str(page)] = min(CORES_A_WEEK, self.cores() + found)
-            session.set_attr(session.avatar_id, ["Gameplay_lmWeeklyItemLimit", page], self.cores(), gate.PROP_INT)
+            self.legend()["cores"][str(page)] = min(CORES_A_WEEK, self.cores() + found)
+            self.session.set_attr(self.session.avatar_id, ["Gameplay_lmWeeklyItemLimit", page], self.cores(), gate.PROP_INT)
+
+    def legend_won(self, seconds):
+        """What he gets for the time that he needed, and the cores of the chest are counted."""
+        session, state = self.session, self.legend()
+        session.set_props(self.data, {"gameEndTime": time.time()})
+        self.count_cores(self.found)
         beaten = {task: reward for task, (limit, reward) in challenges(self.gameplay).items() if seconds < limit and task not in state["tasks"]}
         for task in beaten:
             state["tasks"].append(task)
@@ -722,6 +727,8 @@ class Strikes:
         for turn in range(self.session.rewards.multiplied(box, self.way)):  # each time a better one, as long as he has some left
             if turn:
                 more.append(self.reward())
+                if self.legendary:  # legend_won has counted the first one
+                    self.count_cores(more[-1])
             if self.better:
                 self.better = False
                 self.session.highs.take(self.gameplay)
