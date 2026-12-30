@@ -191,6 +191,23 @@ class Endgame(unittest.TestCase):
         self.run_for(1.0)
         self.assertEqual((self.raid.keyed, self.there("密钥"), self.fell), (False, [KEY], []))
 
+    def test_death_with_the_gaze(self):
+        """It would kill him again at once."""
+        self.start(leviathan.GRAND)
+        while self.raid.gaze < 9:
+            self.run_for(1.0, still=False)
+        self.raid.fallen()
+        self.assertEqual(self.raid.gaze, 0)
+
+    def test_a_shinka_that_falls(self):
+        """Its crystal lies where one can get it."""
+        self.start(leviathan.GRAND)
+        x, y, z = FLANKS[2]
+        for pos, spot in (([x + 3, y + 1, z], (x + 3, y + 1, z)), ([x + 3, y - 30, z], FLANKS[2]), ([x, y + 5, z], FLANKS[2])):
+            self.raid.drops = [SOLAR]
+            self.raid.killed(Mock(prefab_id="A_Shinka_B", pos=pos))
+            self.assertEqual([*self.raid.crystals.values()][-1], (SOLAR, spot))
+
     def gaze(self, place):
         self.start(place)
         self.fell.clear()

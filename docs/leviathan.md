@@ -54,7 +54,8 @@ from the official notes: both are said to have the full mechanics. The form in b
 4. When all six burn there is a **key** in the middle. Who takes it has to step on all six braziers in time, or he dies and begins the run again.
 5. Then there is an Arc crystal in the middle, for the other pillar. Now his shield changes between Arc and Solar, and one has to change the bubble with it.
 
-Ten stacks of Leviathan's Gaze kill there. The bubbles do not help against it: in the video it grows inside of them.
+Ten stacks of Leviathan's Gaze kill there, and a death takes them away (ours).
+A Shinka leaves its crystal where it dies, or at one of the four places if that is over an edge or in the air (ours). The bubbles do not help against it: in the video it grows inside of them.
 
 | From the level script | From the video | Ours |
 |---|---|---|

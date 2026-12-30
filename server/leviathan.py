@@ -75,6 +75,7 @@ GRAND = 200904
 PLATFORMS = (898.2, -67.7, -1784.3), (868.1, -67.7, -1784.3)  # on top of the two pillars: "输出站台". Their large fire is the bubble
 FLANKS = (969.6, -131.7, -1778.9), (800.4, -131.7, -1776.9), (1007.7, -86.9, -1874.7), (760.7, -86.7, -1873.2)  # the four Shinkas; ours, at others of the script
 LURKS = (889.3, -93.1, -1787.9), (940.2, -85.7, -1806.6), (828.8, -85.7, -1802.8), SEWER  # where the two hidden crystals can be; all but the first ours
+LEVEL = 2.0  # so far above or below the floor of the nearest place a Shinka still leaves the crystal where it dies; ours
 KEY, LAST = (884.4, -78.8, -1809.0), (884.4, -73.4, -1809.0)  # "右侧密钥", and the crystal that comes after the run
 ACCESS, GRAB = 1000028, 41  # as in Break In (courses.py): the player has the key, and what the button says
 WIDE, TALL = 6.0, 9.0  # metres: so near the middle of a bubble one is in it, and so far above or below; ours
@@ -377,7 +378,10 @@ class Leviathan:
     def killed(self, enemy):
         """The player has killed an enemy."""
         if self.data and self.drops and "Shinka" in enemy.prefab_id:
-            self.lay(self.drops.pop(), tuple(enemy.pos))
+            # over an edge or in the air nobody would reach it, and without it the braziers cannot all burn: then it lies at one of their places; ours
+            away = lambda spot: math.dist(spot, enemy.pos)
+            fine = abs(enemy.pos[1] - min((*FLANKS, CENTRE), key=away)[1]) < LEVEL
+            self.lay(self.drops.pop(), tuple(enemy.pos) if fine else min(FLANKS, key=away))
         if self.data and part(self.place) == NARROW and not self.session.strikes.done:
             stand = min((one for one in STANDS if one), key=lambda one: math.dist(STANDS[one], enemy.pos))
             item = next(item for item, element in MOTES.items() if element == stand)
@@ -468,6 +472,8 @@ class Leviathan:
     def fallen(self):
         """He has died: the orb that he carried is back at its brazier. The key is gone, and trial brings another one."""
         self.lose()
+        if self.place == GRAND:  # else ten stacks would kill him again at once; ours
+            self.calm()
         if self.orb and self.orb.own:
             self.orb.lie(self.orb.home)
 
