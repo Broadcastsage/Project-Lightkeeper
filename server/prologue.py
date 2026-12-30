@@ -1482,7 +1482,9 @@ class Prologue:
                 self.perks.many = max(self.perks.many, self.traits.many)
                 for hit in hits_in(data):
                     monster = hit[KEY_TARGET_ID].encode()
-                    if self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
+                    if self.others.pvp.hit(monster, hit, grenade, data.get(KEY_ID) if data.get(KEY_ID) in self.abilities.spells else None):
+                        pass
+                    elif self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
                     elif self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
                             monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None, self):

@@ -23,6 +23,7 @@ import mutated
 import osiris
 import osiris_fight
 import prologue
+import pvp
 import surprises
 
 KEY_ID, KEY_CASTER, KEY_PARENT, KEY_SPELL, KEY_OWNER = 1, 2, 3, 11, 50  # USkillLiteContextKey.LogicContextKeyCode
@@ -197,7 +198,9 @@ class Abilities:
         self.known = new
 
     def number(self, name):
-        """The same, at the level of the ability that it belongs to (relics.py)."""
+        """The same, at the level of the ability that it belongs to (relics.py). In a match all have the number that is meant against players."""
+        if self.session.others.pvp.camp is not None and isinstance(name, str):
+            return combat.table("SkillLiteParamData").get(name[1:], {}).get("PVPVal", 0.0)
         skill = isinstance(name, str) and combat.table("SkillLiteParamData").get(name[1:], {}).get("skillID")
         return number(name, self.session.relics.level(skill) if skill else 1)
 
@@ -262,6 +265,20 @@ class Abilities:
             cost, seconds = map(self.number, BURNS[spell])
             self.burn(enemy, cost * stronger, self.session.talents.burning(spell, seconds), self.skills.get(effect))
         return 0.0
+
+    def against(self, effect, who):
+        """A player was hit by something else than a shot. What it costs him, and the skill (pvp.py)."""
+        spell, sid, now = self.spells.get(effect), self.skills.get(effect), time.monotonic()
+        if info(sid).get("clsName") == "SkillSword":
+            return pvp.sword(self.session.ammo.get(self.session.slot, (None, None))[1]) * (self.blow if info(sid)["FireType"] == HEAVY else 1.0), None
+        cost = self.number(HURTS.get(spell))
+        if cost and spell in GROWS:
+            more, most, seconds = map(self.number, GROWS[spell])
+            row, last = self.blows.get(who, (0, 0.0))
+            row = row + 1 if now - last < seconds else 0
+            self.blows[who] = row, now
+            cost *= 1 + min(row * more, most)
+        return cost, sid
 
     def burn(self, enemy, cost, seconds, skill):
         now = time.time()
@@ -393,7 +410,8 @@ class Abilities:
         parry, now = info(self.known["Slot_slotData"][PARRY]["skillID"]), time.monotonic()
         full = now - self.swung > number(parry["cd"])
         arm, _ = combat.weapon(self.session.ammo[self.session.slot][1])
-        self.swung, self.blow = now, arm.get("maxChargedDamageRatioPVE" if full else "maxNonChargedDamageRatioPVE", 1.0)
+        name = "maxChargedDamageRatio" if full else "maxNonChargedDamageRatio"
+        self.swung, self.blow = now, arm.get(name + "PVE" if self.session.others.pvp.camp is None else name, 1.0)
         self.session.perks.swing(full)
         self.charge(parry, 0.0)
 
