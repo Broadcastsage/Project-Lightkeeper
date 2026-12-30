@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
-dependencies = "bulwark combat gate ground haven legacy leviathan missions nine races training trove walker"
+dependencies = "bulwark combat frontlines gate ground haven legacy leviathan missions nine races training trove walker"
 with patch.dict(sys.modules, {name: Mock() for name in dependencies.split()}):
     import prey
     import enemies

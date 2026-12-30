@@ -1,0 +1,305 @@
+"""The Front Lines of Jiangshi and the Red Sea Rift (docs/frontlines.md; in the client "flash events"). In each area three small fights come one
+after the other, and then a boss. The chest of the boss gives more to a player who pays with a Front Lines Keycode.
+
+Tables of the client: FlashEventBubbleData (which fights an area has), FlashEventData (where a fight is, its level script and its reward) and
+GameplayRewardData (what the chest of a boss gives). The enemies and the chest stand in the level scripts. The client shows the fight that the
+WorldDataEntity of the place names in flashEventInfo, and whether the player takes part (FlashEvent_joinStatusMap)."""
+import functools
+import math
+import random
+import re
+import time
+
+import combat
+import enemies
+import fights
+import seen
+import steps
+import strikes
+
+NONE, PLAYING, OLD, BOSS_START, BOSS_END = range(5)  # UConst.FlashEventStage
+APART, NEAR, JOINED = range(3)  # UConst.FlashEventJoinType: NONE, PreJoin, Join
+BOSS = 2  # FlashEventData.eventType
+FREE = "no_cost"  # what the chest of a boss gives without a key; the others are "rof", "aoe", "pen", "imp" or "default"
+OPEN = 61  # InteractData: that of a chest
+CHEST = "SceneTreasureBox"
+# The rest is ours: the live server's numbers are not known
+AWAY = 40.0  # metres beyond the range of a fight: whoever goes so far has given up, and it begins again when he comes back
+MOST = 9  # so many enemies at the same time
+CROWD = 12  # and in one wave
+LEFT = 2  # the next wave comes when so many are left
+PAUSE = 5.0  # seconds between two fights
+STAYS = 60.0  # seconds that a chest stays there
+SQUADS = {"Fallen": ("Dreg_Pistol", "Dreg_Pistol", "Vandal_Rifle"), "Hive": ("Thrall_Claw", "Acolyte_Shredder", "Acolyte_Shredder"),
+          "Cabal": ("Legionary_SlugRifle", "Legionary_SlugRifle", "Phalanx_SlugRifle"), "Vex": ("Goblin_SlapRifle",) * 3}
+RACES = {"hive": "Hive", "vex": "Vex", "cabal": "Cabal", "卡巴尔": "Cabal", "fallen": "Fallen"}  # in the name of a group
+LAST, HELP = 90, 50  # stages: the boss, and reinforcements that have no number
+NUMBERS = "零一二三四五六七八九"
+
+
+def bubbles():
+    """{space: the row of its area}"""
+    return {int(space): row for space, row in combat.table("FlashEventBubbleData").items() if row.get("isVaild")}
+
+
+def event(number):
+    return combat.table("FlashEventData").get(str(number), {})
+
+
+def scripts():
+    """The level scripts of all fights, for DRGATE_LEVELS (enemies.py)."""
+    return sorted({event(number)["etsName"] for row in bubbles().values() for number in
+                   [*(one for group in row["normalEventGroups"] for one in group), *row["advancedEventIDs"]] if event(number)})
+
+
+def stage(name, prefab):
+    """Which wave a group belongs to, as its name says: "2-1", "敌人第三波A", "初始" (at the beginning), "增援" (reinforcements)."""
+    if re.search(r"Boss(_\d)?$", prefab or "") or re.search("boss", name, re.I):
+        return LAST
+    if found := re.search(r"(\d)-\d", name):
+        return int(found[1])
+    if found := re.search(f"第([{NUMBERS}])波", name):
+        return NUMBERS.index(found[1])
+    return HELP if re.search("增援|补怪|支援|涌出|补充", name) else 0
+
+
+def squad(race, key):
+    """Who is in a group whose name does not say it. The same ones each time."""
+    return [f"Common_{race}_{kind}_Normal" for kind in random.Random(key).sample(SQUADS[race], 3)]
+
+
+@functools.lru_cache(None)
+def waves(script, usual):
+    """[[(prefabs, place)]] of a fight: the waves in their order. usual: the race of the place."""
+    found, things = {}, steps.level(script)
+    for key, thing in things.items():
+        name = fights.name(thing)
+        if thing["Type"] not in ("Monster", "BatchSpawn") or "球" in name and thing["Type"] == "BatchSpawn":  # those bring orbs, not enemies
+            continue
+        race = next((race for word, race in RACES.items() if word in name.lower()), usual)
+        if fights.caged(things, thing):  # where somebody appears who is in the script himself
+            continue
+        number, named = stage(name, thing.get("PrefabID")), thing["Type"] == "Monster"
+        prefabs = [prefab for prefab in fights.prefabs(race, thing) or seen.crew(key) or squad(race, key) if fights.known(prefab)]
+        if prefabs:
+            found.setdefault(number, []).append((not named, key, prefabs, fights.place(thing)))
+    if LAST in found and not all(group[0] for group in found[LAST]):  # the boss himself, and not the cage that he comes from
+        found[LAST] = [group for group in found[LAST] if not group[0]]
+    result = []
+    for number in sorted(found):
+        wave, total = [], 0
+        for _, _, prefabs, place in sorted(found[number], key=lambda group: group[:2]):  # those with a name come first
+            if not wave or total + len(prefabs) <= CROWD:
+                wave.append((prefabs, place))
+                total += len(prefabs)
+        result.append(wave)
+    return result
+
+
+def chest(script):
+    """(key, thing) of the chest in the level script of a fight. The small fights of the Red Sea Rift have none."""
+    return next(((key, thing) for key, thing in steps.level(script).items() if thing["Type"] == CHEST), None)
+
+
+class FrontLines:
+    """Those of the area that a session's player is in."""
+    def __init__(self, session):
+        self.session = session
+        self.turn = {}  # space -> how many bosses he has defeated there: the groups of three come in turns
+        self.clear()
+
+    def clear(self):
+        """Another place. The client drops what was there."""
+        self.data, self.area = None, None  # the WorldDataEntity; the row of the area
+        self.number, self.progress = None, 0  # the fight that is there now; how many of the three are done
+        self.joined, self.told = False, APART
+        self.crowds, self.waiting = [], []  # the enemies that are there; the waves that have not come yet
+        self.next = None  # when the next fight begins, and which
+        self.boxes = {}  # chest -> (its fight, when it goes)
+        self.chosen = {}  # chest -> what the player wants from it
+
+    def arrive(self):
+        self.clear()
+        if self.session.dungeon or not (area := bubbles().get(self.session.spaceno)) or not scripts():
+            return
+        self.area = area
+        self.data = self.session.create_in_space("WorldDataEntity", {
+            "spaceid": self.session.space_id, "flashEventInfo": {"stage": PLAYING, "progress": 0, "events": {}}}, self.session.position)
+        self.open(self.three()[0])
+
+    def three(self):
+        groups = self.area["normalEventGroups"]
+        return groups[self.turn.get(self.session.spaceno, 0) % len(groups)]
+
+    # ---- what the client knows ----
+    def info(self, *path, value):
+        self.session.set_attr(self.data, ["flashEventInfo", *path], value)
+
+    def tell(self, status):
+        """Whether he takes part in the fight: the client lists it on the left of the screen then."""
+        if status != self.told:
+            self.told, me = status, self.session.avatar_id
+            self.session.set_props(me, {"FlashEvent_curJoinEventID": self.number if status == JOINED else 0})
+            self.session.set_attr(me, ["FlashEvent_joinStatusMap", self.number], status)
+
+    def open(self, number):
+        """This fight is there from now on."""
+        self.number, self.joined, self.told, self.next = number, False, APART, None
+        self.info("events", number, value={"eventID": number, "startTime": int(time.time())})
+        if self.boss:
+            self.info("stage", value=BOSS_START)
+        self.session.log(f"front lines: {event(number)['etsName']}")
+
+    @property
+    def boss(self):
+        return event(self.number).get("eventType") == BOSS
+
+    # ---- the fight ----
+    def begin(self):
+        self.joined = True
+        race = enemies.RACES.get(self.session.spaceno // 100, "Fallen")
+        self.waiting = [list(wave) for wave in waves(event(self.number)["etsName"], race)]
+        if self.boss and len(self.waiting) > 1:  # he is there from the beginning, and the others come to his help
+            self.waiting[0] = self.waiting.pop() + self.waiting[0]
+        if self.boss:  # the chest looks up its rewards with this
+            self.session.set_props(self.session.avatar_id, {"Gameplay_gameplayID": self.number})
+
+    def alive(self):
+        return [enemy for group in self.crowds for enemy in group.members if self.session.monsters.get(enemy.eid, 0) > 0]
+
+    def remove(self):
+        """Nobody is there any more."""
+        for group in self.crowds:
+            if group in self.session.enemies.groups:
+                self.session.enemies.remove(group)
+                self.session.enemies.groups.remove(group)
+        self.crowds, self.waiting = [], []
+
+    def give_up(self):
+        self.remove()
+        self.joined = False
+
+    def fight(self):
+        alive = self.alive()
+        if self.boss and self.crowds and not any(enemy.eid in self.session.monsters and self.session.monsters[enemy.eid] > 0
+                                                 for enemy in self.crowds[0].members):  # the others flee when he is dead
+            self.remove()
+            return self.done()
+        if not self.waiting:
+            return None if alive else self.done()
+        if self.crowds and len(alive) > LEFT and not self.coming:
+            return
+        wave = self.waiting[0]
+        while wave and (not alive or len(alive) + len(wave[0][0]) <= MOST):
+            prefabs, place = wave.pop(0)
+            group = self.session.enemies.come(None, prefabs, place, random.uniform(-math.pi, math.pi), None, {})
+            self.crowds.append(group)
+            alive += group.members
+        self.coming = bool(wave)  # the rest of a wave follows as soon as there is room
+        if not wave:
+            self.waiting.pop(0)
+
+    coming = False
+
+    def done(self):
+        """The fight is won."""
+        number, boss = self.number, self.boss
+        self.remove()
+        self.treasure(number, boss)
+        self.tell(APART)
+        self.info("events", number, value=None)
+        self.joined, self.number, now = False, None, time.monotonic()
+        if boss:
+            self.turn[self.session.spaceno] = self.turn.get(self.session.spaceno, 0) + 1
+            self.progress = 0
+            self.info("stage", value=BOSS_END)
+            self.next = now + self.area["advancedEventCD"], self.three()[0]
+            return
+        self.progress += event(number).get("flashVal", 1)
+        self.info("progress", value=self.progress)
+        full = self.progress >= self.area["advancedFlashVal"]
+        self.next = now + PAUSE, self.area["advancedEventIDs"][0] if full else self.three()[self.progress % len(self.three())]
+
+    # ---- the chest ----
+    def treasure(self, number, boss):
+        """What he gets. Without a chest in the level script he gets it at once."""
+        found, me = chest(event(number)["etsName"]), self.session.avatar_id.decode()
+        if not found:
+            self.session.rewards.give(event(number)["rewardID"])
+            return
+        key, thing = found
+        props = dict(strikes.CHEST, GuideUI_avatars=[me]) if boss else {
+            "Status_state": strikes.CLOSED, "BornStatus_bornState": 2, **strikes.usable(OPEN, 0, None)}
+        if boss:
+            props.update(gameplayRewardType="FlashEvent", gameplayRewardEnumDict={me: list(prizes(number))})
+        eid = self.session.create_in_space(CHEST, {
+            "belongEtsName": event(number)["etsName"], "entityKey": key, "charid": thing["Property"].get("charid"), **props}, fights.place(thing))
+        self.boxes[eid] = number, time.monotonic() + STAYS * (3 if boss else 1)
+
+    def choose(self, eid, kind):
+        """The button that he has pressed at the chest of a boss; it opens a moment later (use)."""
+        prize = prizes(self.boxes[eid][0]).get(kind) if eid in self.boxes else None
+        if prize and (not prize.get("conditionID") or self.session.conditions.unlocked(prize["conditionID"])):  # from team level 46 on
+            self.chosen[eid] = kind
+
+    def use(self, eid):
+        if eid not in self.boxes:
+            return
+        number, _ = self.boxes.pop(eid)
+        prize = event(number)["rewardID"]
+        if event(number).get("eventType") == BOSS:
+            kind = self.chosen.pop(eid, FREE)
+            for item, price in (prizes(number)[kind].get("cost") or {}).items():
+                if self.session.rewards.pay(int(item), price):
+                    self.session.season.happened("DeleteItem", price, itemID=int(item), reason="RewardCost")  # TargetListenData 710207
+                else:
+                    kind = FREE  # he has no key
+            self.session.rewards.tell()
+            prize = prizes(number)[kind]["rewardID"]
+            self.session.set_props(self.session.avatar_id, {"Gameplay_gameplayID": 0})
+        self.session.set_props(eid, {"Status_state": strikes.OPENED})
+        self.session.rewards.give(prize)
+        self.session.later(5.0, self.session.step, functools.partial(self.gone, eid, self.session.space_id))
+
+    def gone(self, eid, space):
+        if self.session.space_id == space:
+            self.session.remove_entity(eid)
+
+    def tick(self, now):
+        if self.data is None or self.session.filled != self.session.space_id:
+            return
+        for eid in [eid for eid, (_, until) in self.boxes.items() if now > until]:
+            del self.boxes[eid]
+            self.session.remove_entity(eid)
+        if self.next and now >= self.next[0]:
+            if self.progress == 0:  # a new round
+                self.info("stage", value=PLAYING)
+                self.info("progress", value=0)
+            self.open(self.next[1])
+        if self.number is None or self.session.quests.inside:
+            return
+        away, row = math.dist(self.session.position, event(self.number)["position"]), event(self.number)
+        if not self.joined and away < row["eventRange"] and not self.session.combat.dead:
+            self.begin()
+        elif self.joined and away > row["tipsRange"] + AWAY:
+            self.give_up()
+        self.tell(JOINED if self.joined else NEAR if away < row["tipsRange"] else APART)
+        if self.joined:
+            self.fight()
+
+
+def prizes(number):
+    """{what the player can choose at the chest of a boss: {"rewardID", "cost"}}"""
+    return combat.table("GameplayRewardData").get(str(number), {}).get("FlashEvent") or {FREE: {"rewardID": event(number)["rewardID"]}}
+
+
+class Handlers:
+    """The client's calls about the Front Lines, for GateSession. The server sees by itself how near the player is."""
+    def cs_FlashEvent__OnEnterEventRange(self, eid, number, *rest):
+        pass
+
+    def cs_FlashEvent__OnEnterTipsRange(self, eid, number, inside, *rest):
+        pass
+
+    def cs_SetFEReward(self, eid, kind, *rest):
+        self.frontlines.choose(eid, kind)
