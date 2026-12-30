@@ -504,6 +504,7 @@ class Strikes:
         self.boss, self.data = None, None  # data: the entity with the state of the strike
         self.found, self.box = None, None  # what is in the chest, and its name in the level script
         self.better = False  # whether it is one of the better rewards of a week (highs.py)
+        self.way = {}  # its row in GameplayRewardData
         self.film = None  # the one at the start, until it is over
         self.carried, self.own = None, ""  # the orb that the player carries, and the slot of the weapon he had in his hands
         self.lead = self  # whose strike it is: that of the host if there are several (crew.py). The others have only what is their own here
@@ -557,14 +558,19 @@ class Strikes:
     def cores(self):
         return self.legend()["cores"].get(str(rules(self.gameplay).get("entranceID")), 0)
 
-    def legend_won(self, seconds):
-        """The page of the mission has less to give now."""
-        session, state, page = self.session, self.legend(), rules(self.gameplay)["entranceID"]
-        found = sum(number for (item, _), number in rewards.roll(self.found, session.rewards.rank).items() if item == CORE)
-        session.set_props(self.data, {"gameEndTime": time.time()})
+    def count_cores(self, reward):
+        """The page of the mission has less to give now, after this reward."""
+        page = rules(self.gameplay)["entranceID"]
+        found = sum(number for (item, _), number in rewards.roll(reward, self.session.rewards.rank).items() if item == CORE)
         if self.cores() < CORES_A_WEEK:
-            state["cores"][str(page)] = min(CORES_A_WEEK, self.cores() + found)
-            session.set_attr(session.avatar_id, ["Gameplay_lmWeeklyItemLimit", page], self.cores(), gate.PROP_INT)
+            self.legend()["cores"][str(page)] = min(CORES_A_WEEK, self.cores() + found)
+            self.session.set_attr(self.session.avatar_id, ["Gameplay_lmWeeklyItemLimit", page], self.cores(), gate.PROP_INT)
+
+    def legend_won(self, seconds):
+        """What he gets for the time that he needed, and the cores of the chest are counted."""
+        session, state = self.session, self.legend()
+        session.set_props(self.data, {"gameEndTime": time.time()})
+        self.count_cores(self.found)
         beaten = {task: reward for task, (limit, reward) in challenges(self.gameplay).items() if seconds < limit and task not in state["tasks"]}
         for task in beaten:
             state["tasks"].append(task)
@@ -776,16 +782,24 @@ class Strikes:
     def reward(self):
         """What is in the chest (RewardDetail): something special at the first time, and something better a few times a week."""
         ways = combat.table("GameplayRewardData").get(str(self.gameplay), {}).get("Normal", {})
+        self.way = ways.get("weekly", {})
         if self.legendary and "weekly" in ways and self.cores() < CORES_A_WEEK:
             return ways["weekly"]["rewardID"]
         way, self.better = self.session.highs.way(self.gameplay)
+        self.way = way
         return way.get("rewardID", "Strike_Normal")
 
     def hand_out(self, box=None):
-        self.session.rewards.won(self.gameplay, self.found, box, self.game.extra() if self.game is self.session.trove else ())
-        if self.better:
-            self.better = False
-            self.session.highs.take(self.gameplay)
+        more = [*self.game.extra()] if self.game is self.session.trove else []
+        for turn in range(self.session.rewards.multiplied(box, self.way)):  # each time a better one, as long as he has some left
+            if turn:
+                more.append(self.reward())
+                if self.legendary:  # legend_won has counted the first one
+                    self.count_cores(more[-1])
+            if self.better:
+                self.better = False
+                self.session.highs.take(self.gameplay)
+        self.session.rewards.won(self.gameplay, self.found, box, more)
 
     def arrive(self):
         """The player stands in a new place."""
