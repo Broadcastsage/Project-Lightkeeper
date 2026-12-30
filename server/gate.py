@@ -1944,24 +1944,26 @@ class GateUdp(asyncio.DatagramProtocol):
             await asyncio.sleep(0.1)
             t = time.monotonic()
             for key, s in list(self.sessions.items()):
-                if s.crew.silent(t):
-                    s.crew.abandon()
-                if s.crew.finished if s.crew.empty else t - s.last_seen > 120:
-                    s.log("the mission without its host is over" if s.crew.empty else "session idle for 120 s: dropped")
-                    s.strikes.stop_looking()
-                    s.crew.leave()
-                    s.frontlines.leave()
-                    s.publicevents.leave()
-                    s.camps.part()
-                    del self.sessions[key]
-                    continue
-                if s.over and not s.crew.empty:
-                    continue
-                if not s.crew.empty:
-                    if s.snd_buf:
-                        s.flush()
-                    s.keepalive()
                 try:
+                    if s.crew.silent(t):
+                        s.crew.abandon()
+                    if s.crew.finished if s.crew.empty else t - s.last_seen > 120:
+                        s.log("the mission without its host is over" if s.crew.empty else "session idle for 120 s: dropped")
+                        try:
+                            s.strikes.stop_looking()
+                            s.crew.leave()
+                            s.frontlines.leave()
+                            s.publicevents.leave()
+                            s.camps.part()
+                        finally:
+                            del self.sessions[key]
+                        continue
+                    if s.over and not s.crew.empty:
+                        continue
+                    if not s.crew.empty:
+                        if s.snd_buf:
+                            s.flush()
+                        s.keepalive()
                     if s.crew.empty:
                         s.crew.carry_on()
                     if not s.crew.host:  # for all who are in it with him

@@ -1,4 +1,5 @@
 """Several players in one mission (server/crew.py) without the game: python -I tools/test_crew.py. Needs your own runtime/tables, see simfight.py."""
+import asyncio
 import collections
 import math
 import os
@@ -726,6 +727,45 @@ class Gone(Players):
         self.assertIs(speaker(), self.b)  # all lie there
         self.b.last_seen = self.c.last_seen = -math.inf
         self.assertIsNone(speaker())
+
+    def real_ticker(self, turns=3):
+        """The ticker of the gate itself, for some turns."""
+        async def sleep(_):
+            nonlocal turns
+            turns -= 1
+            if turns < 0:
+                raise asyncio.CancelledError
+        self.proto.transport = types.SimpleNamespace(sendto=lambda *args: None)
+        for one in self.proto.sessions.values():
+            one.enemies.tick = one.quests.tick = lambda *args: None
+        with patch.object(gate.asyncio, "sleep", sleep), self.assertRaises(asyncio.CancelledError):
+            asyncio.run(gate.GateUdp.ticker(self.proto))
+
+    def test_an_error_stops_nobody_else(self):
+        """The session of the host comes first; whatever goes wrong with him, the others get their turn, and he is gone."""
+        self.arrive()
+        self.b.settled = self.a.settled = True
+        self.a.last_seen, self.b.position = crew.time.monotonic() - others.SILENT - 1, SPOT
+        with patch.object(self.a.acts, "dead", side_effect=RuntimeError("broken")), patch.object(self.c, "keepalive") as turn:
+            self.real_ticker()
+            self.assertEqual(turn.call_count, 3)
+        self.assertTrue(self.a.crew.empty)
+        self.assertEqual(self.a.crew.members(), [self.b])
+
+    def test_an_error_in_the_mission_or_at_the_end(self):
+        self.arrive()
+        self.a.last_seen = crew.time.monotonic() - 500
+        self.a.settled = True
+        with patch.object(self.a.crew, "abandon", side_effect=RuntimeError("broken")), patch.object(self.c, "keepalive") as turn:
+            self.real_ticker(2)
+            self.assertEqual(turn.call_count, 2)
+        self.a.crew.abandon()
+        self.a.crew.guests.clear()
+        with patch.object(self.a.camps, "part", side_effect=RuntimeError("broken")) as part, patch.object(self.c, "keepalive") as turn:
+            self.real_ticker(2)
+            part.assert_called_once()  # not once more every time
+            self.assertEqual(turn.call_count, 2)
+        self.assertNotIn("1", self.proto.sessions)
 
     def test_silent_since(self):
         """Everybody takes him for gone at once, but how long he is gone stays true: a fireteam keeps his place for two minutes."""

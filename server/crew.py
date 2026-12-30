@@ -14,6 +14,7 @@ import contextlib
 import functools
 import math
 import time
+import traceback
 
 import gate
 import others
@@ -257,10 +258,11 @@ class Crew:
         into a copy of his save that nobody keeps."""
         me = self.session
         me.log("crew: the player of the host is gone, the mission goes on without him")
-        me.strikes.put_back()
-        me.acts.dead(me)
-        me.leviathan.goes()
-        me.platforms.get_off()
+        for what in (me.strikes.put_back, lambda: me.acts.dead(me), me.leviathan.goes, me.platforms.get_off):
+            try:
+                what()
+            except Exception as e:  # what he leaves behind must not keep the others from going on
+                me.log(f"crew: error {type(e).__name__}: {e}\n{traceback.format_exc()}")
         # Silent from now on, also if he has logged in again. Not longer than that: a fireteam keeps his place for a while
         self.empty, me.last_seen = True, min(me.last_seen, time.monotonic() - others.SILENT)
         me.snd_buf.clear()
