@@ -1,4 +1,5 @@
 """Area quests, for python -I tools/test_exploration.py [TABLES]. Needs the corresponding levels next to tables."""
+import itertools
 import json
 import os
 import sys
@@ -23,7 +24,8 @@ def check(label, actual, expected):
 
 
 session = simfight.session()
-session.create_in_space = lambda *args: str(len(session.area_tasks) + len(session.photo_spots)).encode()
+entities = itertools.count()
+session.create_in_space = lambda *args: str(next(entities)).encode()
 session.remove_entity = Mock()
 session.quests.accept = Mock()
 seen, photos = set(), set()
@@ -58,7 +60,7 @@ for task in sorted(offers):
     player = simfight.session()
     player.spaceno = quests.script(task)["TaskData"]["task_spacenos"][0]
     player.scripts = combat.table("SpaceData")[str(player.spaceno)]["serverSpaceTaskOppositePhaseEvents"]
-    player.create_in_space = lambda *args: str(len(player.area_tasks) + len(player.photo_spots)).encode()
+    player.create_in_space = lambda *args: str(next(entities)).encode()
     player.remove_entity = Mock()
     player.quests.loading = lambda: True
     player.quests.show_people = player.handbook.check = lambda: None
@@ -139,4 +141,45 @@ traveller.cs_Destination__OnViewPointPhotoSuccess(traveller.avatar_id, one)
 traveller.quests.accept.assert_not_called()
 check("no photo credit after travel", exploration.records(traveller.avatar), {})
 check("no pending photo after travel", traveller.taking_photo, None)
+# A chest counts once across visits and reloads. No puzzle rewards or unconfirmed item drops.
+boxes = exploration.chests()
+prizes = {row.get("boxOnlyKey") for row in combat.table("Ets2Data/DestGamePlayData").values()}
+check("no puzzle boxes", any(row["onlyKey"] in prizes for row in boxes.values()), False)
+session.create_in_space = lambda *args: str(next(entities)).encode()
+give = session.rewards.give
+session.rewards.give = Mock()
+for area in combined:
+    session.spaceno = area
+    session.scripts = combat.table("SpaceData")[str(area)]["serverSpaceTaskOppositePhaseEvents"]
+    exploration.arrive(session)
+    check("eight standalone chests", len(session.area_chests), 8)
+    session.dungeon = 1
+    exploration.arrive(session)
+    check("no boxes in dungeons", session.area_chests, {})
+    session.dungeon = None
+    exploration.arrive(session)
+    old = next(iter(session.area_chests))
+    exploration.leave(session)
+    exploration.use(session, old, exploration.OPEN)
+    check("old marker gives no points", exploration.records(session.avatar)[area], combined[area])
+    exploration.arrive(session)
+    for eid, number in list(session.area_chests.items()):
+        check("in the correct area", boxes[number]["bubbleID"], area)
+        session.cs_Interact__OnInteractEnd(eid, exploration.INTERACT)
+        check("wrong choice leaves the box", eid in session.area_chests, True)
+        session.cs_Interact__OnInteractEnd(eid, exploration.OPEN)
+        session.cs_Interact__OnInteractEnd(eid, exploration.OPEN)
+        check("one record per box", session.avatar["areaChests"].count(number), 1)
+    session.avatar = json.loads(json.dumps(session.avatar))
+    exploration.arrive(session)
+    check("opened boxes stay gone", session.area_chests, {})
+    check("ten points per box after reload", exploration.records(session.avatar)[area]["value"], combined[area]["value"] + 80)
+session.rewards.give.assert_not_called()
+session.rewards.props({"Backpack_weaponData": {}, "Role_roleData": {}})
+session.rewards.give = Mock(wraps=give)
+for area in combined:
+    exploration.claim(session, area, 180)
+    exploration.claim(session, area, 180)
+    check("second threshold", exploration.records(session.avatar)[area]["rewardRecord"], [180])
+check("one payment per area", session.rewards.give.call_count, len(combined))
 simfight.done()

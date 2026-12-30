@@ -6,6 +6,7 @@ import combat
 import gate
 
 INTERACT = 99  # InteractData: generic Interact prompt, as in codes.py
+OPEN = 61  # InteractData, as for a small Front Lines chest
 RECORD, FOG = "Destination_exploreRecord", "Destination_destFogFlag"
 
 PLACES = "DestTreasureBoxData", "DestViewPointData", "DestGamePlayData", "DestInteractExplorationData"  # chests, sights, puzzles, who gives quests
@@ -29,10 +30,21 @@ def sights():
     return {row["viewPointID"]: row for row in combat.table("Ets2Data/DestViewPointData").values() if row.get("explorationID")}
 
 
+@functools.lru_cache(None)
+def chests():
+    """One-time finds. Never offer a puzzle's reward chest as a separate find."""
+    prizes = {row.get("boxOnlyKey") for row in combat.table("Ets2Data/DestGamePlayData").values()}
+    return {row["treasureID"]: row for row in combat.table("Ets2Data/DestTreasureBoxData").values()
+            if row.get("recordType") == 5 and row.get("recordFirst") and not row.get("randomRefresh")
+            and row.get("explorationID") and row.get("treasureID") and row.get("onlyKey") not in prizes
+            and row.get("onlyKey") == f"{row.get('etsName')}_{row.get('treasureKey')}"}
+
+
 def records(avatar):
-    """Count completed quests and distinct pictures, including on older saves."""
+    """Count completed quests, distinct pictures and opened chests, including on older saves."""
     counts = collections.Counter(row["explorationID"] for quest, row in offers().items() if str(quest) in avatar.get("questsDone", {}))
     counts.update(sights()[number]["explorationID"] for number in set(avatar.get("sights", [])) if number in sights())
+    counts.update(chests()[number]["explorationID"] for number in set(avatar.get("areaChests", [])) if number in chests())
     if not counts:
         return {}
     entries = combat.table("ExplorationEntryData")
@@ -80,7 +92,7 @@ def claim(session, area, points):
 
 def leave(session):
     """Stop accepting callbacks from the previous space as soon as a transfer begins."""
-    session.area_tasks, session.photo_spots, session.taking_photo = {}, {}, None
+    session.area_tasks, session.photo_spots, session.taking_photo, session.area_chests = {}, {}, None, {}
 
 
 def lift_fog(session, place):
@@ -108,6 +120,14 @@ def arrive(session):
     dest = space.get("destID")
     if not dest or not space.get("isDestination"):
         return
+    import strikes
+    for number, row in chests().items():
+        if row["destID"] != dest or row["etsName"] not in session.scripts or number in session.avatar.get("areaChests", []):
+            continue
+        eid = create(session, row, "SceneTreasureBox", treasureID=number, Status_state=strikes.CLOSED,
+                     BornStatus_bornState=2, **strikes.usable(OPEN, 0, None))
+        if eid:
+            session.area_chests[eid] = number
     tasks = combat.table("TaskData")
     for number, row in sights().items():
         if row["destID"] != dest or row["etsName"] not in session.scripts or number in session.avatar.get("sights", []):
@@ -143,9 +163,9 @@ def create(session, row, kind, **props):
     fields = ("targetPos", "targetSize", "viewEffectID", "targetFOV", "targetType") if kind == "DestinationViewPoint" else ("showEnterPhaseEffect",)
     return session.create_in_space(kind, {
         **missions.ids({**things, key: {**thing, "script": script}}, key),
-        "charid": own["charid"], "explorationID": row["explorationID"], **props,
+        "charid": own["charid"], "explorationID": row["explorationID"],
         **{name: own[name] for name in fields if name in own},
-        "Interact_cfgs": [gate.interact_cfg(INTERACT, "")]}, row["position"])
+        "Interact_cfgs": [gate.interact_cfg(INTERACT, "")], **props}, row["position"])
 
 
 def sync_photo(session, number):
@@ -175,6 +195,18 @@ def photo(session, number, action):
 
 
 def use(session, eid, choice):
+    if choice == OPEN:
+        import strikes
+        number = getattr(session, "area_chests", {}).pop(eid, None)
+        if number is None or number in session.avatar.get("areaChests", []):
+            return
+        session.avatar.setdefault("areaChests", []).append(number)
+        gate.DB.save()
+        session.set_props(eid, {"Status_state": strikes.OPENED, "Interact_enable": 0})
+        area = chests()[number]["bubbleID"]
+        if record := records(session.avatar).get(area):
+            session.set_attr(session.avatar_id, [RECORD, area], record)
+        return
     if choice != INTERACT:
         return
     quest = getattr(session, "area_tasks", {}).pop(eid, None)

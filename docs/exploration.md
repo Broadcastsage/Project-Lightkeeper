@@ -1,6 +1,6 @@
 # The exploration of the destinations
 
-The map shows how much of an area has been explored, with a reward at 80, 180 and 300 points. The emulator counts area quests and photographed sights. The client methods in `DestinationComponent` and `ExplorationModel` describe the display and claims.
+The map shows how much of an area has been explored, with a reward at 80, 180 and 300 points. The emulator counts area quests, photographed sights and standalone exploration chests. The client methods in `DestinationComponent` and `ExplorationModel` describe the display and claims.
 The counts below come from the local tables used for testing.
 
 ## The points
@@ -64,8 +64,8 @@ interaction, picture callbacks, progress and reward claims. Marker appearance, c
 
 ## What is missing
 
-Puzzles and exploration chests still need their own credit. The offline chests in `OfflineTreasureBoxData`
-do not count. The remaining thresholds need sources besides quests. Missing level scripts omit their markers.
+Puzzles and their reward chests still need their own credit. The separate offline chests in `OfflineTreasureBoxData`
+do not count. The 300-point threshold still needs more sources. Missing level scripts omit their markers.
 
 ## Separating treasure boxes from puzzle rewards
 
@@ -73,7 +73,12 @@ Of 163 boxes with an exploration entry in the tested tables, 89 have `recordType
 as a puzzle's `boxOnlyKey`. Spawning all 163 on arrival would let the player bypass those puzzles.
 The remaining 74 have `recordType` 5. The available level scripts account for 48 of those, eight per area in
 Jiangshi and the Red Sea Rift. Their `treasureKey` selects a `SceneTreasureBox` and `bindPatternKey` points to
-a `SceneModelEffect`. Each is worth ten points. With the quests and sights, this would reach 180 in all six areas.
+a `SceneModelEffect`. Each is worth ten points. With quests and sights these reach at least 180 in all six areas.
+
+The server offers a box only if its script is active, its entity is present and it has no puzzle link.
+The Open interaction (61, as in Front Lines) records the treasure ID in `areaChests`, disables the prompt and updates
+the area total. Opened boxes stay gone on the next visit, including after a save reload. Travel clears pending
+interactions. The associated pattern effects are not reproduced.
 
 The 48 boxes have empty `rewardList` in the destination table. In the levels, 40 have a numeric `rewardID`
 that does not directly match `RewardDetail`, and eight have none. The entry itself has a reward list, but
