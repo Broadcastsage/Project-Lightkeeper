@@ -147,7 +147,10 @@ Waiting guests count when they load. A resumed tower, later room or practice run
 The Iron qualifier is local practice and does not count for the qualifier event.
 Thirteen New Light goals count characters meeting skill, trait, mastery, artifact or overall score
 requirements, using the Handbook rules. Once notified and unlocked, each goal keeps its highest
-observed count across equipment changes and logins. A separate relic-only score is still unsupported.
+observed count across equipment changes and logins. Five more goals check equipped weapons,
+three mod slots on each qualifying weapon, refinement by mod type and relic Power.
+Locally, quality is a minimum. The relic score uses only RelicScoreData contributions.
+Handbook goals for weapon, artifact and relic Power use those separate scores as well.
 A target can stay open if the activity or reward is unavailable locally.
 Claiming uses the matching reward from the installed tables.
 Daily claims use the reward day. Weekly joins and claims use the bounty reset on Monday at 04:00.

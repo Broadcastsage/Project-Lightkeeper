@@ -114,6 +114,26 @@ def duels_played(session, condition):
     return 0 if condition else session.avatar.get("finished", {}).get(str(duels.GAMEPLAY), 0)
 
 
+def strong(session, condition):
+    """How many characters have, or once had, so much Power, or have it from their weapons, relic or artifacts."""
+    part = {"weaponScore": lambda role: sum(session.weaponry.power(session.weapons[uid]) for uid in session.characters.equips.get(role, {}).values()
+                                            if uid in session.weapons),
+            "reliquaryScore": session.relics.relic_power, "artifactScore": session.artifacts.power}
+    part = part.get(condition.get("scoreType"), lambda role: session.relics.saved(role).get("maxScore", 0))
+    return sum(part(role) >= condition["score"] for role in session.relics.levels)
+
+
+def built(session, condition):
+    if not condition:
+        return sum(len(weapon["moduleDict"]) for weapon in session.weapons.values())
+    # New Light asks for several weapons with enough different slots filled.
+    def slots(weapon):
+        return {slot for slot, mod in session.weaponry.fitted(weapon).items()
+                if weaponry.kind(mod).get("quality", 0) >= condition["moduleQuality"]}
+
+    return sum(len(slots(weapon)) >= condition["moduleNum"] for weapon in session.weapons.values())
+
+
 def trained(session, condition):
     """Distinct character lessons, excluding general courses and trials."""
     if condition != {"isRoleLevel": 1}:
@@ -137,10 +157,13 @@ COUNTED = {"CompleteDungeon": lambda session, c: int(c.get("dungeonId") in sessi
            "UnlockReliquaryPassiveSkill2": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.MASTERY) > 0),
            "UnlockPassiveSkill2RoleNum": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.MASTERY) >= c["skillLevel"]),
            "UnlockReliquaryTalent": lambda session, c: sum(session.relics.number(role, relics.TALENTS) for role in session.relics.levels),
-           "ScoreRoleNum": lambda session, c: roles(session, lambda role, _: session.relics.saved(role).get("maxScore", 0) >= c["score"]),
+           "ScoreRoleNum": strong,
+           "EquipCondRoleNum": lambda session, c: roles(session, lambda role, _: weapons_worn(
+               session, quality=c["equipQuality"], role=role) >= c["needEquipNum"]),
            "FishLevelUp": lambda session, c: session.fishing.saved["level"],
            "GetStarLevelWeapon": lambda session, c: sum(weapon["enhanceLevel"] >= c["level"] for weapon in session.weapons.values()),
-           "WeaponModuleBuild": lambda session, c: sum(len(weapon["moduleDict"]) for weapon in session.weapons.values()),
+           "WeaponModuleBuild": built,
+           "WeaponModuleStatusChange": lambda session, c: sum(level >= c["refineLevel"] for level in session.avatar.get("modLevels", {}).values()),
            "AcquireNewEquip": owned, "GamePlaySucceed": won,
            "ReceiveReward": lambda session, c: sum(session.avatar.get("received", {}).get(reward, 0) for reward in c["rewardNo"])}
 
