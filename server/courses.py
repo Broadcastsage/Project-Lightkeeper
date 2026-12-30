@@ -228,7 +228,7 @@ class Acts:
             session.say(step["chat"])
         if "unmarked" in step:  # the objective is only the words
             session.end_node()
-            session.start_node(prologue.NODE_KILL_MONSTER, step["quest"], step["text"], killType=2, num=1, prefabIDs=[])
+            session.start_node(prologue.NODE_KILL_MONSTER, step.get("quest", session.quest), step["text"], killType=2, num=1, prefabIDs=[])
         if "message" in step:
             session.entity_call("ShowTipsByMessageID", step["message"], eid=session.avatar_id)
         for key, state in step.get("sets", ()):

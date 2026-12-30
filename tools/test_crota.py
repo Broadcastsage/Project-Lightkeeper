@@ -345,6 +345,19 @@ check("the two original phantoms", len(pair) == 2 and {enemy[1] for enemy in pai
 session = simfight.session()
 boss = b"ir_yut"
 enemies = {boss: SimpleNamespace(eid=boss, prefab_id=crota.WIZARD, immune=False)}
+fresh, shown = simfight.session(), []  # the plate of the Abyss: its step begins, and standing there counts
+fresh.dungeon, fresh.position = crota.ABYSS[0], (0.0, 0.0, 0.0)
+fresh.later = lambda *what: None
+fresh.create_in_space = lambda cls, props, spot, *more: b"plate"
+fresh.start_node = lambda kind, quest, text, **more: shown.append((quest, text))
+stand = next(step for step in missions.plan(crota.ABYSS[0]) if "zone" in step)
+fresh.acts.begin(stand)
+check("the step with the plate begins, with its words", shown[-1:] == [(fresh.quest, missions.GO)], True)
+fresh.set_props = fresh.list_append = fresh.list_pop = lambda *what: None
+fresh.position = tuple(fresh.acts.zone.spot)
+check("he stands on the plate: not yet", fresh.acts.zone.tick(100.0), False)
+check("he has stood there long enough", fresh.acts.zone.tick(100.0 + crota.STAND), True)
+
 session.fight, session.full[boss], session.helpers = [boss], 100.0, [b"other"]
 session.enemies.find = enemies.get
 
