@@ -77,6 +77,50 @@ class Claims(unittest.TestCase):
         self.assertNotIn(PROGRESS, self.s.season.events.sent)
         self.s.rewards.give.assert_not_called()
 
+    def test_win_progress(self):
+        s = self.s
+        s.season.won(1300201, 120)
+        self.notify(RAPID)
+        self.notify(STAGES)
+        current = s.season.events.current
+        self.assertEqual(current()[RAPID]["listenTargets"][33713], 0)
+        s.season.won(2200101, 60)
+        self.assertEqual(current()[RAPID]["listenTargets"][33713], 0)
+        s.season.won(1300201, 120)
+        self.assertEqual(current()[RAPID]["targetRewards"][33712], 1)
+        self.assertEqual(current()[STAGES]["listenTargets"][30708], 1)
+        s.set_attr.reset_mock()
+        s.season.won(1300201, 120)
+        self.assertEqual(current()[STAGES]["listenTargets"][30720], 0)
+        fields = [(path[-2], value) for call in s.set_attr.call_args_list for path, value in [call.args[1:3]]
+                  if path[-1] == 30708]
+        self.assertEqual(fields, [("listenTargets", 2), ("listenTargets", None), ("targetRewards", 1)])
+        self.clock += 86400
+        self.assertEqual(current()[RAPID]["listenTargets"][33713], 0)
+        self.assertEqual(current()[STAGES]["targetRewards"][30708], 1)
+
+    def test_bounty_progress(self):
+        s = self.s
+        self.notify(PROGRESS)
+        self.notify(STAGES)
+        s.handbook.receive("Bounty_Reward_Common")
+        for _ in range(3):
+            s.handbook.receive("Bounty_Reward_High")
+        self.claim(PROGRESS, 35453)
+        s.rewards.give.assert_not_called()
+        s.avatar = json.loads(json.dumps(s.avatar))
+        s.season = season.Season(s)
+        s.season.props()
+        s.handbook.receive("Bounty_Reward_High")
+        self.claim(PROGRESS, 35453)
+        self.claim(PROGRESS, 35453)
+        s.rewards.give.assert_called_once_with("S7_Welfare_daily_3")
+        self.clock += 86400
+        s.handbook.receive("Bounty_Reward_High")
+        current = s.season.events.current()
+        self.assertEqual(current[PROGRESS]["listenTargets"][35453], 1)
+        self.assertEqual(current[STAGES]["targetRewards"][30709], 1)
+
     def test_max_level(self):
         self.s.avatar["teamLevel"] = 80
         self.notify(RAPID)
