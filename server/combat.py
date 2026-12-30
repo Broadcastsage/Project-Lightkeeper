@@ -13,13 +13,13 @@ The numbers are those of the game's tables, or of its ConstData where a comment 
 import asyncio
 import collections
 import functools
-import itertools
 import math
 import random
 import re
 import time
 
 import artifacts
+import camps
 import emanare
 import gate
 import prologue
@@ -396,11 +396,24 @@ def magazine(weapon_id):
     return size, math.ceil(size * (arm.get("maxBulletNum") or 11)) - size
 
 
+SHOTS = 100  # so many of them can be on their way to a player; the oldest are long gone
+
+
+def count():
+    """Numbers for shots and effects, of the whole server: players who fight the same enemies must not have two shots with the same one. They start
+    again long before those of one kind of effect reach the next kind."""
+    while True:
+        yield from range(1, 290000)
+
+
+NUMBERS = count()
+
+
 class Combat:
     """The fights of a session's player."""
     def __init__(self, session):
         self.session = session
-        self.numbers, self.bullets = itertools.count(1), {}  # number -> who has shot it
+        self.numbers, self.bullets = NUMBERS, {}  # number -> who has shot it
         self.enemies = []  # those that have seen the player
         self.aims = {}  # snipers that aim: eid -> (when they shoot, the call)
         self.life, self.full, self.recovery = {}, {}, {}  # hp and shield: now, at most, back in a second
@@ -512,8 +525,21 @@ class Combat:
         enemy.shot += 1
         enemy.shoots = now + (random.uniform(*gun.interval) if enemy.shot < enemy.shots else gun.interval[1] + gun.pause)
         number = self.show_shot(enemy, gun, (enemy.whom or self.session).avatar_id.decode(), enemy.warns)
-        self.bullets[number] = enemy, gun.damage, gun.skill
-        self.bullets.pop(number - 100, None)  # long gone
+        self.loose(number, enemy, gun.damage, gun.skill)
+
+    def loose(self, number, enemy, damage, skill):
+        """A shot is on its way. Everybody who has this enemy can be hit by it."""
+        for one in (self.session, *self.session.enemies.guests(enemy)):
+            one.combat.bullets[number] = enemy, damage, skill
+            while len(one.combat.bullets) > SHOTS:  # long gone
+                del one.combat.bullets[next(iter(one.combat.bullets))]
+
+    def caught(self, number):
+        """A shot has hit something: the shot, unless it was gone already."""
+        bullet = self.bullets.pop(number, None)
+        for one in camps.people(camps.of(bullet[0])) if bullet else ():
+            one.combat.bullets.pop(number, None)
+        return bullet
 
     def show_shot(self, who, gun, target, warns=False):
         """The client shows a shot: of an enemy, or of somebody who is on our side. Returns its number."""
@@ -596,19 +622,20 @@ class Combat:
         whom = enemy.whom or self.session
         number, player = next(self.numbers), whom.avatar_id.decode()
         if thrown or skill not in extras(enemy.prefab_id) or stamps(skill):
-            self.bullets[number] = enemy, damage, skill
+            self.loose(number, enemy, damage, skill)
         self.session.entity_call("Skill.RpcSkillTimelineAction", {
             **call, "cidList": [{KEY_ID: number}], "maxCount": 1, "curCount": 1, "isWarnFire": False, "entityIDList": [player],
             "entitiesInfo": {player: {"visible": True}}}, eid=enemy.eid)
         if thrown and whom.position:
             spot, data = list(whom.position), table("BulletData").get(str(thrown), {})
-            enemy.strike.append((time.monotonic() + math.dist(enemy.pos, spot) / (data.get("bulletSpeed") or 20.0), self.land, number, spot, data))
+            enemy.strike.append((time.monotonic() + math.dist(enemy.pos, spot) / (data.get("bulletSpeed") or 20.0), self.land, number, spot, data, enemy))
             enemy.strike.sort(key=lambda later: later[0])
 
-    def land(self, number, spot, data):
+    def land(self, number, spot, data, enemy):
         """A grenade goes off: whoever is farther from it than a part of its range gets less, down to a share of it."""
-        bullet = self.bullets.pop(number, None)  # none: it has hit somebody in the air
-        for one in self.session.crew.standing() if bullet else ():
+        found = [one.combat.bullets.pop(number, None) for one in (self.session, *self.session.enemies.guests(enemy))]  # who falls forgets his
+        bullet = next(filter(None, found), None)  # none: it has hit somebody in the air
+        for one in self.session.enemies.standing(camps.of(enemy)) if bullet else ():
             one.combat.shaken(bullet, spot, data)
 
     def shaken(self, bullet, spot, data):
@@ -658,19 +685,19 @@ class Combat:
             return
         self.session.entity_call("Behavior.HandleWFExplodeShake", BLAST_SHAKE, end["pos"], BLAST, 2.0, eid=enemy.eid)
         self.session.entity_call("State.Handle", STATE_DIE, {**end, "dir": 4}, eid=enemy.eid)
-        asyncio.get_running_loop().call_later(6, self.session.remove_entity, enemy.eid)
+        asyncio.get_running_loop().call_later(6, *((self.session.camps.bury, enemy, enemy.group) if camps.of(enemy) else (self.session.remove_entity, enemy.eid)))
         for other in self.session.enemies.alive():
             if other.bursts and math.dist(other.pos, enemy.pos) < BLAST:
                 self.session.damage(other.eid, {}, self.session.monsters[other.eid])
         prefab = table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {})
-        for one in self.session.crew.standing():
+        for one in self.session.enemies.standing(camps.of(enemy)):
             away = math.dist(one.position, enemy.pos)
             if away < BLAST and enemy.sees_him(one, self.session):
                 one.combat.wound(enemy, BLAST_DAMAGE * (1 - away / BLAST / 2) * strength(prefab, self.scene, self.level), enemy.bursts)
 
     def around(self, enemy, skill, frame):
         """A blow that hurts whoever stands around the enemy, or before it (shape 2). No recording shows one: that it has to see him is ours."""
-        for one in self.session.crew.standing():
+        for one in self.session.enemies.standing(camps.of(enemy)):
             if one.position and enemy.sees_him(one, self.session):
                 one.combat.beside(enemy, skill, frame)
 
@@ -711,12 +738,12 @@ class Combat:
 
     def hit(self, number, whom=None):
         """A bullet of an enemy has hit the player. whom: or his Sparrow, or a barrier (scenery.Shelter)."""
-        if bullet := self.bullets.pop(number, None):
+        if bullet := self.caught(number):
             (whom or self).wound(*bullet)
 
     def harder(self, enemy):
         """How much harder this enemy hits than its numbers say."""
-        return (self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy, self.session)
+        return (self.toughness(enemy) * self.session.camps.harder(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy, self.session)
                 * self.session.leviathan.harder * self.session.mutated.rage(enemy))
 
     def wound(self, enemy, damage, skill):

@@ -41,6 +41,7 @@ import artifacts
 import battlepass
 import bounties
 import bulwark
+import camps
 import catalysts
 import chase
 import characters
@@ -65,6 +66,7 @@ import fishing
 import fittings
 import football
 import friends
+import frontlines
 import handbook
 import handling
 import hardprey
@@ -319,7 +321,7 @@ OFFLINE = "192.0.2.1"  # the address of "Offline" in the list of servers (drserv
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
-                  commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, rewards.Handlers, fishing.Handlers, rankings.Handlers,
+                  commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, frontlines.Handlers, rewards.Handlers, fishing.Handlers, rankings.Handlers,
                   training.Handlers, chase.Handlers, coliseum.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
@@ -386,9 +388,11 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.haven = haven.Haven(self)
         self.others = others.Others(self)
         self.crew = crew.Crew(self)
+        self.camps = camps.Camps(self)
         self.over = False
         self.bounties = bounties.Bounties(self)
         self.reputation = reputation.Reputation(self)
+        self.frontlines = frontlines.FrontLines(self)
         self.fishing = fishing.Fishing(self)
         self.duels = duels.Duels(self)
         self.sparrow = sparrow.Sparrow(self)
@@ -547,6 +551,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def call(self, method, body=b"", quiet=False):
         self.send(method, body, quiet)
         self.crew.told(method, body, quiet)
+        self.camps.told(method, body, quiet)
 
     def send(self, method, body=b"", quiet=False):
         """To this client alone."""
@@ -771,6 +776,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         space, or elsewhere in the same one. copy: which one of the place, if not any (copies.py).
         space_id: that of a mission in which others are already (crew.py)."""
         self.crew.leave()
+        self.camps.part()
         self.copy = 1 if ex_data and ex_data.get("dungeon") else copy or copies.choose(self, spaceno)
         out = out or bool(self.race.data) or bool(ex_data and ex_data.get("isMatchEnter"))
         self.characters.lend(self.quests.lead(ex_data["dungeon"]) if ex_data and ex_data.get("dungeon") else None)
@@ -882,14 +888,19 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         do not."""
         eid = eid or base64.b64encode(object_id())
         guid = self.guids[eid] = random.randrange(1, 1 << 62)
+        self.camps.made(eid, cls, props)
+        self.in_space[eid] = self.space_entity(cls, props, position, eid, guid)
+        self.call("area_create_entity", self.in_space[eid])
+        return eid
+
+    def space_entity(self, cls, props, position, eid, guid):
+        """What area_create_entity says about it."""
         xyz = b"".join(struct.pack("<Bf", i << 3 | 5, v) for i, v in enumerate(position, 1))
         turn = struct.pack("<Bf", 1 << 3 | 5, math.remainder(math.radians((props.get("rotation") or (0, 0, 0))[1]), math.tau))
         place = pb_field(2, pb_field(1, guid) + pb_field(4, xyz) + pb_field(5, turn))  # AoiProp.pos: PositionInfo
         # type 0 = CT_ENTITY, an entity of the space spaceid (field 12)
-        self.in_space[eid] = (pb_field(1, cls.encode()) + pb_field(2, eid) + pb_field(3, guid) + pb_field(4, 0) +
-                              pb_field(6, aoi_prop(guid, props) + place) + pb_field(12, self.space_id.encode()))
-        self.call("area_create_entity", self.in_space[eid])
-        return eid
+        return (pb_field(1, cls.encode()) + pb_field(2, eid) + pb_field(3, guid) + pb_field(4, 0) +
+                pb_field(6, aoi_prop(guid, props) + place) + pb_field(12, self.space_id.encode()))
 
     def cs_Space__RefreshAoiEntityListToClient(self, eid, missing):
         """The client has lost entities (GGameController.CheckRequestEntity): when many come at once, soon after
@@ -899,7 +910,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             if self.others.again(who.encode()):
                 continue
             if who.encode() in self.in_space:
-                self.call("update_aoi_guid", pb_field(1, self.guids[self.avatar_id]) + pb_field(5, self.guids[who.encode()]))
+                with self.camps.only():  # the others have not lost it
+                    self.call("update_aoi_guid", pb_field(1, self.guids[self.avatar_id]) + pb_field(5, self.guids[who.encode()]))
+                    if self.camps.again(who.encode()):
+                        continue
                 self.call("area_create_entity", self.in_space[who.encode()])
 
     # ---- server-side PlayerAvatar ----
@@ -945,6 +959,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.commissions.arrive()
         self.triumphs.arrive()
         self.quests.arrive()
+        self.frontlines.arrive()
         exploration.arrive(self)
 
     def cs_Destination__OnViewPointPhotoStart(self, eid, number, *rest):
@@ -1062,9 +1077,10 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.entity_call("State.SyncStateData", self.avatar_id.decode(), others.IDLE, eid=who.encode())
         elif who.encode() in self.monsters or who.encode() in self.parts or who.encode() in self.ships:
             if not self.enemies.waits(who.encode()):
-                with self.crew.only():
+                with self.crew.only(), self.camps.only():
                     self.monster_state(eid, who.encode())
-                if not self.crew.host:
+                    self.enemies.catch_up(who.encode())
+                if not self.crew.host and not self.camps.guest(who.encode()):
                     self.enemies.ready(who.encode())
         elif who.encode() in self.people:
             state = "BattleState" if who.encode() in self.free else "Interact"
@@ -1077,20 +1093,20 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """The model of a character is there (Npc.OnSkeletonLoaded), or all of an enemy with turrets (CompositeMonster.LoadFinsh)."""
         if eid == self.zev.eid:
             self.zev.shine()
-        elif not self.crew.host:
+        elif not self.crew.host and not self.camps.guest(eid):
             self.enemies.heads(eid)
 
     def cs_Perception__UpdateCandidateDataPacked(self, eid, who, flags):
         """What an enemy sees, whenever it changes (NonPlayerPerceptionComponent)."""
         if enemy := self.enemies.find(eid):
-            self.enemies.look(enemy, flags, self if self.crew.host else None)
+            self.enemies.look(enemy, flags, self if self.crew.host or self.camps.guest(eid) else None)
 
     def cs_Skill__ReportSkillTimelineActionData(self, eid, report, *rest):
         """The blow of an enemy has hit somebody."""
         self.combat.struck(eid, report.get("skillID"), report.get("frameID"), report.get("data", {}).get("hitInfoList", []))
 
     def cs_MoveAnimation__SyncMoveAnimationPos(self, eid, position, *rest):
-        if not self.crew.host:
+        if not self.crew.host and not self.camps.guest(eid):
             self.enemies.moved(eid, position)
 
     def cs_Behavior__OnLandedChanged(self, eid, landed, *rest):
@@ -1181,6 +1197,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.nine.use(eid, choice)
         self.football.use(eid)
         self.haven.use(eid)
+        self.frontlines.use(eid)
         self.crew.lead.picks_up(eid)
         self.quests.use(eid, choice)
         exploration.use(self, eid, choice)
@@ -1374,6 +1391,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def set_props(self, eid, props):
         """Change properties of an entity the client already has; its listeners (AddPropertyNotify) run."""
         self.call("update_aoi_props", aoi_prop(self.guids[eid], props))
+        self.camps.props(eid, props)
         if eid == self.avatar_id:
             self.others.changed(props)
 
@@ -1384,6 +1402,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if eid == self.avatar_id:
             self.others.changed_at(path, value, oper)
             self.crew.set(path, value, oper)
+        self.camps.attr(eid, path, value, oper)
         *path, name = path
         item = prop_field(value, name, element=False) + b"".join(pb_field(6, prop_value(p)) for p in path)
         if value is None:
@@ -1459,6 +1478,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         for one in list(self.proto.sessions.values()):
             if one is not self and not one.over and str((getattr(one, "avatar", None) or {}).get("roleid")) == roleid:
                 one.log(f"character {roleid} is played on another connection now")
+                one.camps.part()
                 one.over = True
                 if roleid in DB.avatars():  # what the other one still does later (a reward, a timer) changes the old copy, which nobody saves
                     DB.data["avatars"][roleid] = copy.deepcopy(DB.avatars()[roleid])
@@ -1906,6 +1926,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.log("session idle for 120 s: dropped")
                     s.strikes.stop_looking()
                     s.crew.leave()
+                    s.camps.part()
                     del self.sessions[key]
                     continue
                 if s.over:
@@ -1934,6 +1955,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.combat.tick(time.monotonic())
                     s.abilities.tick(time.monotonic())
                     s.bounties.tick(time.monotonic())
+                    s.frontlines.tick(time.monotonic())
                     s.fishing.tick(time.monotonic())
                     s.duels.tick(time.monotonic())
                     s.sparrow.tick(time.monotonic())

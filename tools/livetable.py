@@ -10,6 +10,7 @@
 # MODULE can also be all modules of a package that are loaded (Data.SunshineData.MonsterSkillData.*, a table for each
 # blow of an enemy, or Universal.UData.TaskFlowData.*, the quests). --out is a folder then, and gets their tables, one
 # NAME.json each: the table Data of a module, or all its variables when it has none.
+# --classes: with the plain values in the classes of the module, which is how the game writes its enumerations (Universal.UPublic.UConst).
 import ctypes, ctypes.wintypes as w, json, os, re, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tables import Table, text_keys
@@ -31,7 +32,8 @@ def rd(a, n):
     return b.raw
 def q(a):
     b = rd(a, 8); return struct.unpack('<Q', b)[0] if b else 0
-types, TAGGED = {}, 'taggeddict.taggeddict'
+types, TAGGED, CLASSES = {}, 'taggeddict.taggeddict', '--classes' in sys.argv
+PLAIN = ('dict', TAGGED, 'bindict.bindict', 'list', 'tuple', 'str', 'int', 'bool', 'float') + ('type',) * CLASSES
 def tname(o):
     t = q(o + 8)
     if t not in types:
@@ -82,6 +84,8 @@ def value(o, depth=0):
         o = q(o + 16); blob, start, pairs = rd(q(o) + 32, q(q(o) + 16)), q(o + 16), q(o + 64)
         root = struct.unpack('<I', rd(start, 4) or bytes(4))[0]
         if blob and root < pairs - start < root + 16: return text_keys(Table(blob).root())
+    if t == 'type' and CLASSES:  # tp_dict
+        return {text(a): value(b, depth + 1) for a, b in entries(q(q(o + 264) + 32)) if a and b and tname(b) in PLAIN and not text(a).startswith('__')}
     return f'<{t}>'
 
 regions, addr, m = [], 0, MBI()
@@ -111,7 +115,6 @@ def modules(a, step):  # sys.modules is a dict: its entries (name, module) lie n
             if tname(q(a + 8)) == 'module': yield text(q(a)), q(a + 8)
         elif q(a) or q(a + 8): break
 
-PLAIN = 'dict', TAGGED, 'bindict.bindict', 'list', 'tuple', 'str', 'int', 'bool', 'float'
 def variables(pairs):  # those of a module that are data
     return {name: value(o) for name, o in pairs if o and not name.startswith('__') and tname(o) in PLAIN}
 
