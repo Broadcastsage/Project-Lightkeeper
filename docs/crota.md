@@ -25,7 +25,8 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 ### The runes, the locks and the choir (200607, `server/deathsingers.py`)
 
 Only the harder form lists the seven Knights with runes and the six bearers of swords (`DungeonMonstersData`), so only that one has this part. The level script
-of the normal form places the same things. Whether live used them there is not known. **Simulated only, not yet seen in the game.**
+of the normal form places the same things. Whether live used them there is not known. It was
+played in the game on 2026-12-30: the Chalice, the swords and the blows with real taps, the locks partly; a script moved the player and killed the Knights and bearers.
 
 - **The order** (videos and wiki): a Knight leaves a rune, the rune opens the lock of the Chalice, then runes open rooms with Wizards of the choir, whom
   somebody with a sword kills. After three Wizards Ir Yut can be hurt.
@@ -33,6 +34,8 @@ of the normal form places the same things. Whether live used them there is not k
   In the harder form there are three runes at each chain (`HiveRuneDestructible`), in the normal form one.
 - **From the client**: a rune cannot be taken by somebody who holds a sword or has another rune (`HiveCollectRune._InteractCondition`), a sword not by somebody
   with a rune (`Dungeon3InteractWeaponCondition`), and only who is Enlightened sees the button of a sword.
+- **The runes at the locks need a model** (`charid`) that the level script does not name. Without one `Destructible.InitLogic` fails, and the client does not show them. Ours
+  is `s3127`, an empty one: the rune itself is an effect.
 - **Ours**: one Wizard after the other, without the ten seconds that a team has for all three, and without the end after two tries. A mark shows the right
   rune at the lock. A wrong one costs nothing. Which rooms, which Knight and which rune are random. Four light blows or two heavy ones kill a Wizard. The button
   of the rune (84), as the client has no number for it. After half an hour it goes on without the choir.
