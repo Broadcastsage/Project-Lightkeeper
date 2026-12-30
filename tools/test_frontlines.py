@@ -127,6 +127,70 @@ class Round(unittest.TestCase):
         self.assertIsNone(self.mine.number)
         self.assertEqual(self.mine.alive(), [])
 
+    @property
+    def shown(self):
+        return self.world[self.session.avatar_id].get("Gameplay_gameplayID", 0)
+
+    def test_what_the_chest_looks_up(self):
+        """The number of the boss is there with him and with his chest, and gone when he is given up, when the chest is gone, and after a travel."""
+        self.to_the_boss()
+        self.assertEqual(self.shown, 0)
+        self.go()
+        boss = self.mine.number
+        self.assertEqual(self.shown, boss)
+        self.go(off=10000)
+        self.assertEqual((self.mine.joined, self.shown), (False, 0))
+        for leave in (lambda: self.wait(frontlines.STAYS * 3 + 1), lambda: self.mine.arrive()):
+            self.setUp()
+            self.to_the_boss()
+            self.go()
+            self.win()
+            self.assertEqual(self.shown, boss)
+            eid = next(eid for eid, (number, _) in self.mine.boxes.items() if number == boss)
+            self.mine.chosen[eid] = "aoe"
+            self.session.cs_NeedUseSPB(eid, 2)
+            leave()
+            self.assertEqual((self.shown, self.mine.chosen, self.session.rewards.times), (0, {}, {}))
+
+    def test_a_strike_has_its_own_number(self):
+        """He looks for a team while the boss is there: the number is that of the strike until he has stopped."""
+        self.to_the_boss()
+        self.go()
+        boss, self.session.strikes.gameplay = self.mine.number, 1503202
+        self.set_props(self.session.avatar_id, {"Gameplay_gameplayID": 1503202})
+        self.wait()
+        self.assertEqual(self.shown, 1503202)
+        self.session.strikes.gameplay = None
+        self.wait()
+        self.assertEqual(self.shown, boss)
+
+    def test_after_a_strike(self):
+        """He has played one before, and its plan is through."""
+        looks = self.session.strikes
+        looks.plan, looks.until = iter(()), 0.0
+        self.to_the_boss()
+        self.go()
+        self.assertEqual(self.shown, 0)
+        looks.until = frontlines.math.inf  # Strikes.tick
+        self.wait()
+        self.assertEqual(self.shown, self.mine.number)
+
+    def test_a_search_has_its_own_number(self):
+        """The same with a real search, which has no strike yet. He walks away from the boss meanwhile, or stays; then he stops looking."""
+        for off, after in ((10000, 0), (0, None)):
+            with self.subTest(off=off):
+                self.setUp()
+                self.to_the_boss()
+                self.go()
+                boss, looks = self.mine.number, self.session.strikes
+                looks.plan = looks.search(1503202, [1503202])
+                next(looks.plan)
+                self.go(off=off)
+                self.assertEqual((looks.gameplay, self.shown), (None, 1503202))
+                looks.match(0)
+                self.wait()
+                self.assertEqual((looks.party, self.shown), (None, boss if after is None else after))
+
     multiple = None
 
     def boss_chest(self, keys, kind, level=60):

@@ -147,6 +147,7 @@ class FrontLines(Fights):
     def __init__(self, session):
         self.session = session
         self.turn = {}  # space -> how many bosses he has defeated there: the groups of three come in turns
+        self.shown = 0  # the fight that the client has as Gameplay_gameplayID
         self.clear()
 
     def clear(self):
@@ -160,7 +161,10 @@ class FrontLines(Fights):
         self.chosen = {}  # chest -> what the player wants from it
 
     def arrive(self):
+        for eid in list(self.boxes):
+            self.forget(eid)
         self.clear()
+        self.show()
         if self.session.dungeon or not (area := bubbles().get(self.session.spaceno)) or not scripts() or not self.session.conditions.unlocked(UNLOCKED):
             return
         self.area = area
@@ -202,8 +206,18 @@ class FrontLines(Fights):
         self.waiting = [list(wave) for wave in waves(event(self.number)["etsName"], race)]
         if self.boss and len(self.waiting) > 1:  # he is there from the beginning, and the others come to his help
             self.waiting[0] = self.waiting.pop() + self.waiting[0]
-        if self.boss:  # the chest looks up its rewards with this
-            self.session.set_props(self.session.avatar_id, {"Gameplay_gameplayID": self.number})
+        self.show()
+
+    def show(self):
+        """The chest of a boss looks up its rewards with Gameplay_gameplayID: that is the boss while he fights and while his chest is there. If the
+        player plays something else or looks for a team, it is the number of that (strikes.py)."""
+        there = [self.number] if self.joined and self.boss else [number for number, _ in self.boxes.values() if event(number).get("eventType") == BOSS]
+        number, other = there[0] if there else 0, self.session.strikes
+        if other.gameplay or other.party or other.plan and other.until < math.inf:  # a plan that is through stays there
+            self.shown = None
+        elif number != self.shown:
+            self.shown = number
+            self.session.set_props(self.session.avatar_id, {"Gameplay_gameplayID": number})
 
     def give_up(self):
         self.remove()
@@ -265,10 +279,16 @@ class FrontLines(Fights):
             self.session.rewards.tell()
             prize = prizes(number)[kind]["rewardID"]
             times = self.session.rewards.multiplied(eid, prizes(number)[kind])
-            self.session.set_props(self.session.avatar_id, {"Gameplay_gameplayID": 0})
+        self.show()
         self.session.set_props(eid, {"Status_state": strikes.OPENED})
         self.session.rewards.give(*[prize] * times)
         self.session.later(5.0, self.session.step, functools.partial(self.gone, eid, self.session.space_id))
+
+    def forget(self, eid):
+        """A chest that nobody has opened, and what he had chosen there."""
+        del self.boxes[eid]
+        self.chosen.pop(eid, None)
+        self.session.rewards.times.pop(eid, None)
 
     def gone(self, eid, space):
         if self.session.space_id == space:
@@ -278,13 +298,14 @@ class FrontLines(Fights):
         if self.data is None or self.session.filled != self.session.space_id:
             return
         for eid in [eid for eid, (_, until) in self.boxes.items() if now > until]:
-            del self.boxes[eid]
+            self.forget(eid)
             self.session.remove_entity(eid)
         if self.next and now >= self.next[0]:
             if self.progress == 0:  # a new round
                 self.info("stage", value=PLAYING)
                 self.info("progress", value=0)
             self.open(self.next[1])
+        self.show()
         if self.number is None or self.session.quests.inside:
             return
         away, row = math.dist(self.session.position, event(self.number)["position"]), event(self.number)
@@ -295,6 +316,7 @@ class FrontLines(Fights):
         self.tell(JOINED if self.joined else NEAR if away < row["tipsRange"] else APART)
         if self.joined:
             self.fight()
+        self.show()
 
 
 def prizes(number):
