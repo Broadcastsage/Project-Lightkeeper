@@ -3,19 +3,21 @@ import math
 import os
 import sys
 import time
+import types
 import unittest
 from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import test_crew  # noqa: E402
 import bots  # noqa: E402
+import enemies  # noqa: E402
 import gate  # noqa: E402
 import others  # noqa: E402
 
 TICK = 0.1
 
 
-class Following(test_crew.Players):
+class Walkers(test_crew.Players):
     """a is the host, b his guest, c somebody else."""
     def setUp(self):
         super().setUp()
@@ -42,6 +44,8 @@ class Following(test_crew.Players):
     def created(one):
         return [gate.pb_parse(body)[1][0] for method, body in one.heard if method == "area_create_entity"]
 
+
+class Following(Walkers):
     def test_before_the_first_place(self):
         del self.c.dungeon
         self.c.avatar_id, self.c.settled = None, False
@@ -189,6 +193,78 @@ class Following(test_crew.Players):
 
 crew_width = 1.3  # he begins next to the player, not behind him
 del test_crew.Players  # its own tests are those of test_crew.py
+
+class Shooting(Walkers):
+    """The enemies stand still, and only what a bot asks of them is here."""
+    def setUp(self):
+        super().setUp()
+        self.bots.fill(1)
+        self.tick(2)
+        self.bot, = self.bots.here
+        self.group = types.SimpleNamespace(alert=True, members=[])
+        self.near, self.far = self.enemy(b"n" * 16, 10.0), self.enemy(b"f" * 16, 20.0)
+        self.felled = []
+        for name, value in {"near": lambda: [self.group]}.items():
+            change = patch.object(self.a.enemies, name, value)
+            change.start()
+            self.addCleanup(change.stop)
+        self.a.falls = lambda monster, enemy, by: self.felled.append((enemy, by))
+
+    def enemy(self, eid, away):
+        x, y, z = self.bot.position
+        one = types.SimpleNamespace(eid=eid, prefab_id="x", pos=[x + away, y, z], eyes={None: enemies.IN_SIGHT}, immune=False, arrival=None, walker=None)
+        self.group.members.append(one)
+        self.a.monsters[eid] = self.a.full[eid] = 1000.0
+        self.a.guids[eid] = 77
+        return one
+
+    def lost(self, one):
+        return 1000.0 - self.a.monsters[one.eid]
+
+    def shoots(self, seconds=6):
+        with patch.object(bots, "HITS", 1.0):
+            self.tick(round(seconds / TICK))
+
+    def test_the_nearest_one_first(self):
+        kills, ammo = self.a.strikes.kills, repr(self.a.ammo)
+        self.shoots(1)
+        self.assertGreater(self.lost(self.near), 0)
+        self.assertEqual(self.lost(self.far), 0)
+        self.assertAlmostEqual(self.bot.yaw, math.pi / 2, delta=0.2)  # he looks at him
+        self.shoots(40)
+        self.assertEqual([(one, by) for one, by in self.felled], [(self.near, self.bot.avatar_id), (self.far, self.bot.avatar_id)])
+        self.assertEqual((self.a.strikes.kills, repr(self.a.ammo)), (kills, ammo))  # nothing of it is the player's
+
+    def test_he_fires_in_bursts(self):
+        shots = []
+        with patch.object(self.bots, "hit", lambda *args: shots.append(self.now)), patch.object(bots, "HITS", 1.0):
+            self.tick(200)
+        rests = [b - a for a, b in zip(shots, shots[1:]) if b - a > bots.REST[0] - TICK]
+        self.assertGreater(len(rests), 4)
+        self.assertLess(len(shots), 20 / TICK / 2)
+
+    def test_whom_he_leaves_alone(self):
+        self.group.members.remove(self.far)
+        for one, name, value in ((self.group, "alert", False), (self.near, "eyes", {None: 0}), (self.near, "immune", True), (self.near, "arrival", "door"),
+                                 (self.near, "pos", [bots.RANGE + self.bot.position[0] + 1, *self.bot.position[1:]]), (self.bot.combat, "dead", True)):
+            with self.subTest(name), patch.object(one, name, value):
+                self.shoots()
+                self.assertEqual(self.lost(self.near), 0)
+        with patch.object(self.a, "guarded", lambda eid: True):
+            self.shoots()
+        self.assertEqual(self.lost(self.near), 0)
+
+    def test_a_shield_comes_first(self):
+        shield = types.SimpleNamespace(now=100.0, full=100.0, element=2, hit=0.0)
+        self.a.shields.on[self.near.eid] = shield
+        self.bots.hit(self.bot, self.near, 30.0)
+        self.assertLess(shield.now, 100.0)
+        self.assertEqual(self.lost(self.near), 0)
+        for _ in range(60):
+            self.bots.hit(self.bot, self.near, 5.0)
+        self.assertEqual(shield.now, 0)
+        self.assertGreater(self.lost(self.near), 0)
+
 
 class Moving(unittest.TestCase):
     """How a bot moves his body: as a player has done before."""

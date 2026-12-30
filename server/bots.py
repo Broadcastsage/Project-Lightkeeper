@@ -12,9 +12,12 @@ import collections
 import itertools
 import math
 import os
+import random
 import time
 import types
 
+import combat
+import enemies
 import gate
 import races
 
@@ -31,7 +34,10 @@ STRETCH, SETTLED = 2.1, 0.5  # seconds of running that are kept: in a recording 
 PAUSE = 0.5  # seconds without news from his client, after which a stretch begins anew
 HEALTH = {"hp": 250.0, "shield": 500.0}  # as the bots of the races
 CAMP = 2  # that of the players
-WEAPONS = {"emptyhand": "aw00000", "kinetic": "aw14c01", "energy": "aw15c01"}
+RANGE = 45.0  # metres: whom he shoots at is not farther away
+HITS = 0.4  # the share of his shots that hit
+SHOTS, REST = (5, 9), (0.8, 1.8)  # how many shots he fires one after the other, and the seconds until he fires again
+WEAPONS = {"emptyhand": "aw00000", "kinetic": "aw01c02", "energy": "aw15c01"}
 FACE = {"dataVersion": [1], "face": ["fh01"], "hairColor": [105], "faceColor": [10201], "hair": ["hch00"]}
 
 
@@ -88,6 +94,7 @@ class Bot:
         self.sparrow = types.SimpleNamespace(eid=None, ridden=None, seen=None, spot=None)
         self.strikes = types.SimpleNamespace(deaths=0)  # which death of his it is (revive.py)
         self.way, self.speed = collections.deque(), 0.0
+        self.whom, self.shots, self.again = None, 0, 0.0  # the enemy he shoots at, how many shots are left of these, and when he can fire again
         self.others = types.SimpleNamespace(body=b"", public={
             **HEALTH, "maxhp": HEALTH["hp"], "maxshield": HEALTH["shield"], "name": name, "uid": 0, "charid": body, "camp": CAMP, "level": 1,
             "Role_roleID": role, "Reliquary_nowReliquaryID": int(role[1:]), "Weapon_usingSlot": "kinetic",
@@ -160,6 +167,7 @@ class Bots:
             self.session.log(f"bots: {self.here.pop().avatar['name']} makes room")
         if self.here:
             self.follow(now)
+            self.fight(now)
 
     def follow(self, now):
         """They go after the first one of the team who is on his feet."""
@@ -188,6 +196,63 @@ class Bots:
             for bot in self.here:
                 if one.others.shown.get(bot.avatar_id) is bot:
                     one.others.place(bot, bot.speed)
+
+    # ---- shooting ----
+    def target(self, bot):
+        """The nearest enemy who fights and sees somebody of the team. Who is seen by a player next to the bot can most likely be seen by the bot, too:
+        whether there is a wall in between the server does not know."""
+        me = self.session
+        those = [one for group in me.enemies.near() if group.alert for one in group.members if self.open(one)]
+        return min((one for one in those if math.dist(one.pos, bot.position) < RANGE), key=lambda one: math.dist(one.pos, bot.position), default=None)
+
+    def open(self, enemy):
+        """Whether somebody else than a player can hurt it now."""
+        me, shinka = self.session, self.session.shields.shinkas.get(enemy.eid)
+        return (me.monsters.get(enemy.eid, 0) > 0 and any(flags & enemies.IN_SIGHT for flags in enemy.eyes.values()) and not enemy.immune and not enemy.arrival
+                and not (shinka and shinka.now > 0) and not me.guarded(enemy.eid) and not me.mutated.holds(enemy.eid))
+
+    def fight(self, now):
+        for bot in self.here:
+            if bot.combat.dead or now < bot.again:
+                continue
+            enemy = bot.whom = self.target(bot)
+            if not enemy:
+                bot.shots = 0
+                continue
+            if not bot.shots:
+                bot.shots = random.randint(*SHOTS)
+            if bot.speed < STILL:
+                bot.yaw = math.atan2(enemy.pos[0] - bot.position[0], enemy.pos[2] - bot.position[2])
+            bot.shots -= 1
+            bot.again = now + (combat.weapon(WEAPONS["kinetic"])[0]["intervalTime"] if bot.shots else random.uniform(*REST))
+            if random.random() < HITS:
+                self.hit(bot, enemy, self.strength(bot, enemy))
+
+    def strength(self, bot, enemy):
+        """What one shot of his costs: as much as with a rifle of the level that the weapon of the player has whom he follows."""
+        one = self.leader or self.session
+        uid, *_ = one.ammo.get(one.slot) or (None,)
+        gun, bullet = {**one.weapons.get(uid, {}), "weaponID": WEAPONS["kinetic"]}, combat.weapon(WEAPONS["kinetic"])[1]
+        near, far, away = bullet.get("hitRange", 0.0), bullet.get("maxDecayRange", 0.0), math.dist(bot.position, enemy.pos)
+        least = bullet.get("minDamageRatio", 1.0)
+        fades = max(least, 1 - (away - near) * (1 - least) / (far - near)) if near < far and away > near else 1.0
+        return bullet.get("maxHitDamageMonster", 25.0) * combat.better(gun) * fades
+
+    def hit(self, bot, enemy, amount):
+        """Of Prologue.damage only what is of the whole mission. What is of the one who shoots, his perks, bounties and ammunition, a bot does not have, and
+        the players get no more of it than of the kill of a real teammate."""
+        me, eid = self.session, enemy.eid
+        hp, spot = me.monsters[eid], {combat.KEY_HIT_POS: [enemy.pos[0], enemy.pos[1] + 1.0, enemy.pos[2]]}
+        if enemy.walker:
+            amount = enemy.walker.hit(None, amount)
+        amount = me.acts.struck(eid, enemy, spot, amount, bot)
+        amount = me.shields.wear(eid, amount)
+        hp = me.monsters[eid] = me.acts.hurt(eid, max(0.0, hp - me.leviathan.spare(eid, hp, amount)))
+        me.set_props(eid, {"hp": hp})
+        me.half_dead(eid, hp)
+        if hp <= 0:
+            self.session.log(f"bots: {bot.avatar['name']} has killed {enemy.prefab_id}")
+            me.falls(eid, enemy, bot.avatar_id)
 
     def gather(self):
         """All of them next to the player: at the beginning, and when he has been taken somewhere."""
