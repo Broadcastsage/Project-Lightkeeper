@@ -53,12 +53,13 @@ Looked up on 2026-12-30. The official patch notes name them four times:
 
 Nothing of this is built. What is a guess is marked.
 
-**1. The animation, first.** The client of a player sends how his body moves with most of his positions (`Prologue.on_game_update_pos_info`, `Others.moved`).
-- Keep whole stretches of it, not one moment: two seconds or so while he runs on the ground, and as much while he stands. The bot gets them one after
-  the other, again and again, at the pace at which they came. One moment alone would most likely freeze him in a pose.
-- Until there is a stretch, he has none, as now.
-- To find out: whether one of another character (h102 with that of h308) can use it. If not, the bots get the character of the player.
-- The test needs a player who really runs, as his client has to say it. That also tests the following.
+**1. The animation** is written (`bots.Moves`), the last run of it is still to come. Known from a run of 2026-12-30 with a player who really runs in circles:
+- The client of a player sends how his body moves (`sextra`) ten times a second while he runs, and in it one number goes up evenly for about 2.1 seconds
+  and then begins anew: how far he is in his steps. So a stretch of that length is kept and repeated. The seam is not quite exact.
+- When he stands, it comes a few times and then no more: the last one is enough.
+- `PositionInfo` never says how fast he is (field 6 is not there). The speed comes from his places.
+- Bodies of h102 and h308 both bend with the movement of the player's character, whose number was another one.
+- They stayed about 3 and 4 metres behind him for 14 seconds.
 
 **2. Whom he shoots at.** The server decides, as there is no client: the enemy that the player has hit last, else the nearest one that sees somebody of
 the team. Only what `Enemies` has as alive, not cloaked and not closed, within the range of his weapon. Whether there is a wall in between the server
@@ -67,6 +68,11 @@ does not know; an enemy who sees the player he stands next to is the best guess.
 **3. What it does.** A hit chance and a pause between bursts, both numbers of the bot (ours). The damage is that of his weapon (`combat.weapon`), taken from
 the enemy with `damage` in the session of the host. Not through `Prologue.shoot`: that uses the perks, skills and ammunition of the player.
 What a bot kills counts for the players exactly as the kill of a real teammate does (decided by claude-1).
+
+Found while reading: `Prologue.damage` is no way either, as it is all about the player whose session it is: his perks, feats and bounties, the numbers on his
+screen, a brick of ammunition and `strikes.kills`. Of a real teammate's kill the others get none of that, only what is of the whole mission
+(`lead.beaten`, the health, shields and stops of a boss, `to_come`). That part has to be taken out of `damage`, so that both use it. The weapons of `WEAPONS` are a grenade
+launcher and a rocket launcher, from the races: a bot who shoots needs a rifle.
 
 **4. How it looks.** The calls of a recorded shot, with the bot as the owner (`State.HandleFromRPC` 316, 170 and so on, and
 `SkillLite.HandleTotalSkillLiteEventFromRPC`). For a real other player they work. In our replay for a `Robot` came `KeyError 'skillID'`; whether that is
