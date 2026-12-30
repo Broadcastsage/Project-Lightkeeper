@@ -50,6 +50,10 @@ separate from that function. Shadowing it stopped all 84 generated courses in th
    `MonsterPrefab` describes them as "assembled 1" to "assembled 4" (AI `BT_Cabal_Machete_M11_S1` to `S4`). Its 17 pieces are weak spots in
    three groups (`MonsterWeakSpotData`, `M11_Machete_S1` to `S3`). There are also four small "shards" (`M11_Cabal_Gladiator_Cleaver_P1` to
    `P4`), and three platforms in the arena that can fall (`DestructibleFallingPlatform`). We do not have those yet.
+   The sword needs two things from the server (`server/lethe.py`). It is invisible until it gets a combat state
+   (`CombatState_curState`; `MonsterCombatStateData`, "other", "M11_machete"): "visible" shows the pieces apart, "mergeFinish" one blade.
+   And shots go through it until pieces are open (`WeakSpot_weakSpotData`, state 1): it has no other shape that can be hit. That a stage
+   opens the group of its number, and the last one all of them, is ours.
 5. **Films** (`films()`, `show()`). A place has also the films of other missions that lead there. The names tell whose a film is:
    `iec_m7_outro_new`, `iec_tan2_intro_new`, `iec_jaren_quest003`. The first one comes at the start, those with "outro" at the end,
    one with "boss" when the player gets to the boss. Some leave him at a certain place (`endPos`), where the next part begins, and a

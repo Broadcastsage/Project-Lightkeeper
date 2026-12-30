@@ -1,4 +1,12 @@
-"""The end of the mission M11 (dungeon 604601): deep below the arena, after the great sword. Nobody has recorded it.
+"""The great sword at the end of the mission M11 (dungeon 604601). Nobody has recorded it.
+From the client: it is one enemy in four stages (missions.staged), and its model has three combat states (MonsterCombatStateData, "other",
+"M11_machete"): "default", in which it is invisible, "visible", with its pieces apart, and "mergeFinish", when it is one blade. It has no body to
+hit, only 17 pieces (MonsterWeakSpotData), and a piece can only be hit while it is open: all of them begin shut. They are in the groups
+"M11_Machete_S1" to "S3", and the AI of the stages is called S1 to S4. Without all that there is nothing to see and nothing to hit, and the
+mission cannot be finished.
+Ours: when the states come, that a stage opens the group of its number, and that the last one, which has none, opens them all.
+
+The end of the mission M11 (dungeon 604601): deep below the arena, after the great sword. Nobody has recorded it.
 From the client: the rooms are the folder "10_Final" of the level script, and its respawn points 13 to 21 say in which order: a hall with statues, a
 second one with a door and a shaft behind it, a passage, a small room, and a big one with three bridges of crystal and a way out. The small room is
 an entity (M11MovingWall) that does nearly all of it: from its startTime on the walls come closer, a button appears for whoever stands in front of the
@@ -8,6 +16,7 @@ takes, that the third time the room lets him out in any case, and the words of t
 import math
 import time
 
+import combat
 import missions
 
 ACTIVE, NOT_ACTIVE = 2, 1  # Status_state (UConst.SceneEntityStatus)
@@ -17,6 +26,18 @@ TRIES = 3  # ours: nobody gets stuck here
 SILENT = 60.0  # the walls need 24 for all of it: if the client has said nothing by then, he goes on
 LONG = 240.0
 DEEP = 25.0
+
+
+SWORD = "M11_Cabal_Gladiator_Cleaver_Boss_"  # and the letter of its stage
+GROUPS = {"A": "M11_Machete_S1", "B": "M11_Machete_S2", "C": "M11_Machete_S3"}
+LOOKS = (0.1, "visible"), (2.5, "mergeFinish")  # seconds after it has come
+OPENS = 3.0
+
+
+def pieces(prefab_id):
+    """Those that can be hit in this stage."""
+    group = GROUPS.get(prefab_id[-1])
+    return [name for name, spot in combat.weak_spots(prefab_id).items() if group in (None, spot.get("group"))]
 
 
 class Room:
@@ -72,9 +93,15 @@ class Room:
         self.session.later(AGAIN, self.session.step, self.start)
 
 
+def swords(plan):
+    """The course with what the sword needs."""
+    return [{**step, "looks": LOOKS, "opens": (OPENS, pieces(step["enemies"][0][0]))}
+            if any(enemy[0].startswith(SWORD) for enemy in step.get("enemies", ())[:1]) else step for step in plan]
+
+
 def story(plan, things):
     """The course of the mission (missions.plan), with its end."""
-    named = {}
+    plan, named = swords(plan), {}
     for key, thing in things.items():
         named.setdefault((thing.get("Edit") or {}).get("editName"), []).append(key)
 

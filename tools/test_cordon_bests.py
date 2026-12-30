@@ -14,6 +14,7 @@ class Modifiers(unittest.TestCase):
     def setUp(self):
         self.game = cordon.Cordon(Mock(full={1: 1000}, monsters={1: 499}))
         self.game.session.strikes.cordon = True
+        self.game.session.crew.lead.cordon = self.game
         self.stage = {"challengeAffixNum": 3}
         self.enterContext(patch.object(cordon, "stage", return_value=self.stage))
 
@@ -44,7 +45,8 @@ class PersonalBests(unittest.TestCase):
     def setUp(self):
         self.session = Mock(avatar={})
         self.session.characters.role = "one"
-        self.game = cordon.Cordon(self.session)
+        self.game = self.session.cordon = cordon.Cordon(self.session)
+        self.session.crew = Mock(lead=self.session, members=lambda: [self.session])
         cordon.period = Mock(return_value=1)
         cordon.grades = Mock(return_value=[100, 200, 300])
         cordon.combat.table.return_value = {}

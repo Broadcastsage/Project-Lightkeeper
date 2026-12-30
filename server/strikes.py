@@ -655,7 +655,7 @@ class Strikes:
         self.state(strike, FOUND, confirmTime=0.0, matchCount=0)
         yield 1.0
         self.session.set_map(player, "Match_avatarState", {one.session.avatar_id.decode(): 0 for one in party.members})
-        self.session.set_map(player, "Match_confirmDict", {one.session.avatar_id.decode(): one.introduced(strike) for one in party.members})
+        self.session.set_map(player, "Match_confirmDict", {one.session.avatar_id.decode(): one.introduced(strike, one is self) for one in party.members})
         self.state(strike, CONFIRMING, confirmTime=time.time(), isMatchStart=int(self.voting))
         start = time.monotonic()
         while not self.ready and not party.gone and time.monotonic() < start + CONFIRM:
@@ -684,12 +684,12 @@ class Strikes:
         self.party = None
         self.state(strike, PLAYING, **SEARCH)
 
-    def introduced(self, strike):
-        """What the window with READY shows of the player."""
+    def introduced(self, strike, own=True):
+        """What the window with READY shows of the player. own: it is his."""
         avatar = self.session.avatar
         return {"uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "teamLevel": avatar.get("teamLevel", 1), "camp": 2, "confirmState": 0,
                 "chapterLevel": 1, "season_level": 1, "plaqueID": 0, "curTitle": 0, "curRankTitle": {}, "guildBrief": "", "psRank": 0, "troveRank": 0,
-                **(self.session.cordon.wishes() if rules(strike).get("gameplayType") == cordon.TYPE else {})}
+                **(self.session.cordon.wishes(own) if rules(strike).get("gameplayType") == cordon.TYPE else {})}
 
     def stop_looking(self):
         if party := self.party:
@@ -700,6 +700,8 @@ class Strikes:
         self.state(strike, STARTING, confirmTime=-1.0)
         yield 1.0
         party, self.party = self.party, None
+        if self.voting and rules(strike).get("gameplayType") == cordon.TYPE:
+            self.session.cordon.agree([one.cordon for one in others])
         self.enter(strike, [one for one in others if not party or one.strikes in party.members])
         if party:
             party.off = True
