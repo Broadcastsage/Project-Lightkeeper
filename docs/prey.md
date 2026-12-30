@@ -141,13 +141,24 @@ avoid damage. At least one player must stay up. The timing, distance, damage and
 
 3001301, 3001601 and 3001801 have Annihilator Swarms in rounds 5 and 9 (27 and 28).
 Each arena's spawn marker specifies the opponents for the round's faction. Only the challenge group counts,
-even when the ordinary wave includes the same kind of enemy. Two groups of three elites are a local choice.
+even when the ordinary wave includes the same kind of enemy. Use the two Morgran Destroyer prefabs. Two groups of three are a local choice.
 
 3001501 has deathless rounds 5 and 9 (36 and 38). Reach the score target before the bonus can be awarded.
 Deaths before this round do not count. A death by any teammate during the challenge loses the bonus.
 
-**Not there yet:** the prison, barrier, fleeing enemies and other scheduled challenges still use the common task.
-Also `challengeMutatorsSet`, and what "significantly higher Power" is. Activity 3002101 uses the hardest rules on 310106 when its tables are available.
+Defend the barrier (20, 22, 35, 37) and stop the escape (21, 23) use a patrol lane and the
+Defector for the current faction. Stop twelve runners, spaced two seconds apart, before they
+reach the marker. Four arrivals break the barrier. The escape challenge allows ten through,
+as in its task text. The route selection, count, timing and barrier strength are local choices.
+The barrier is represented by its marker and remaining strength.
+
+Wish Detritus (25) gives the team three marked crystals to shoot. For the prison (31 and 33), break
+three locks and have one player reach the exit. Players can move while breaking the locks. For the
+Wishing Ritual (26), defeat both Wishseekers. They only pay the challenge bonus together. The ordinary
+miniboss score would finish a solo round on the first kill. These mechanics are local interpretations
+of the task descriptions. All forty scheduled rounds across the ten activities have a task.
+
+**Not there yet:** `challengeMutatorsSet` and what "significantly higher Power" is. Activity 3002101 uses the hardest rules on 310106 when its tables are available.
 
 ## Not there yet
 

@@ -187,6 +187,19 @@ class Hard(unittest.TestCase):
         self.hard.begin(self.now, "lake")
         self.assertEqual(self.told("roundChallenge"), task)
 
+    def test_runner_cleanup(self):
+        self.session.back = (0, 0, 0), 0
+        self.prey.come = Mock(side_effect=[[self.foes[SMALL]], [self.foes[BIG]]])
+        with patch.object(hardprey, "route", return_value=[[0, 0, 0], [30, 0, 0]]):
+            self.scheduled(20)
+        self.hard.tick(self.now)
+        self.hard.tick(self.now + hardprey.INTERVAL)
+        self.assertEqual(len(self.hard.runners.live), 2)
+        self.hard.stop()
+        self.assertEqual(self.session.enemies.vanish.call_count, 2)
+        self.assertIsNone(self.hard.runners)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+
     def test_swarms(self):
         self.prey.come = Mock(side_effect=[[Mock(eid=str(i).encode())] for i in range(6)])
         with patch.object(hardprey, "swarm_at", return_value=("gladiator", (1, 2, 3), 0)):

@@ -17,6 +17,12 @@ TOLD = 5.0  # seconds after which the client takes the task from the screen
 STORM = {14, 16}  # Survive the Storm
 PULSES, CALM, WARNING, MOVE, DAMAGE = 3, 6.0, 3.0, 4.0, 150.0  # local timing, metres and damage
 STORM_NODE = "preyStorm"
+DETRITUS, RITUAL, PRISON = 25, 26, {31, 33}
+KEEPERS = ("Morgran_Wishseeker_Cabal_Gladiator_Cleaver_MiniBoss", "Morgran_Wishseeker_Cabal_Centurion_BFG_MiniBoss")
+DEFEND, ESCAPE = {20, 22, 35, 37}, {21, 23}
+DEFECTORS = {"Cabal": "Morgran_Cabal_Incendior_MagmaThrower_Defector", "Hive": "Morgran_Hive_Wizard_DarknessBlast_Defector",
+             "Fallen": "Morgran_Fallen_Captain_Rifle_Defector"}
+RUNNERS, INTERVAL, BREACH = 12, 2.0, 4  # local count, spacing in seconds and hits to break the barrier
 FLAWLESS = {36, 38}  # Complete the stage without any deaths
 SWARMS = {27, 28}  # Eliminate the Annihilator Swarms
 SIZE, WAVES = 3, 2  # local group sizes
@@ -69,12 +75,12 @@ def swarm_at(dungeon, area, race):
         if item["Type"] != "BatchSpawn":
             continue
         name = item["Edit"].get("editName", "")
-        for kind, prefab in (("角斗士", "Common_Cabal_Gladiator_Cleaver_Elite"), ("骑士", "Common_Hive_Knight_Cleaver_Elite")):
+        for kind, prefab in (("角斗士", "Morgran_Cabal_Gladiator_Cleaver_Destroyer"), ("骑士", "Morgran_Hive_Knight_Cleaver_Destroyer")):
             if name == f"毁灭者-{kind}-{race.lower()}阵营-{area.title()}" and prefab in combat.table("BasePrefab/MonsterPrefab"):
                 return prefab, missions.place(item), missions.turn(level, item)
 
 
-def bomb_sites(area, arrival):
+def sites_near(area, arrival):
     """Nine separate spots on the arena's walking paths, starting near the checkpoint. Local placements."""
     points = {tuple(p) for lane in prey.lanes(area) for p in lane}
     sites = []
@@ -86,11 +92,130 @@ def bomb_sites(area, arrival):
     return []
 
 
+def route(area, arrival):
+    """Use a long patrol lane from the area's wave script, ending close to the team's checkpoint."""
+    paths = []
+    for thing in prey.script(prey.WAVES + area).values():
+        if thing["Type"] == "MonsterAIPath":
+            points = [node["Property"]["node"] for node in thing["Property"].get("nodeList") or []]
+            if points and math.dist(points[0], points[-1]) >= 35:
+                paths.extend((points, points[::-1]))
+    return min(paths, key=lambda path: math.dist(path[-1], arrival), default=None)
+
+
+class Crystals:
+    """Shoot the marked crystals, then reach the exit for a prison challenge. Local rules."""
+    def __init__(self, task, sites):
+        import fights
+        self.task, self.session, self.live = task, task.session, set()
+        self.exit = sites[-1] if task.task in PRISON else None
+        for x, y, z in sites[:3]:
+            props = {**fights.CRYSTAL, "charid": "s4389", "camp": 3, "maxhp": 1.0, "hp": 1.0,
+                     "GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 1.5, 0], "createTime": time.time()}
+            self.live.add(self.session.create_in_space("Destructible", props, (x, y + 1, z)))
+        self.report()
+
+    def report(self):
+        import prologue
+        self.session.end_node()
+        if not self.live:
+            self.session.start_node(prologue.NODE_TARGET_POS, "Escape the Prison", "Reach the exit", **prologue.target(self.exit, NEAR))
+        else:
+            title = "Break the prison locks" if self.exit else "Destroy Wish Detritus"
+            self.session.start_node(prologue.NODE_KILL_MONSTER, title, f"Shoot the crystals ({self.task.count}/3)",
+                                    killType=2, num=len(self.live), prefabIDs=[])
+
+    def hit(self, eid):
+        if eid not in self.live:
+            return False
+        if time.monotonic() >= self.task.ends:
+            self.task.over(FAILED)
+            return True
+        self.live.remove(eid)
+        self.session.set_props(eid, {"hp": 0.0, "Status_state": 3})
+        self.session.remove_entity(eid)
+        self.task.count += 1
+        self.task.prey.tell(challengeCurValue=self.task.count)
+        if not self.live and not self.exit:
+            self.task.bonus()
+        else:
+            self.report()
+        return True
+
+    def tick(self):
+        if not self.live and self.exit and any(one.position and math.dist(one.position, self.exit) <= NEAR for one in self.session.crew.standing()):
+            self.task.prey.tell(challengeCurValue=self.task.need)
+            self.task.bonus()
+
+    def clear(self):
+        for eid in self.live:
+            self.session.remove_entity(eid)
+        self.session.end_node()
+
+
+class Runners:
+    """The team intercepts enemies on the way to a barrier or an escape point."""
+    def __init__(self, task, path, now, limit):
+        self.task, self.path, self.limit = task, path, limit
+        self.live, self.sent, self.next = {}, 0, now
+        self.title = "Protect the barrier" if task.task in DEFEND else "Stop the escape"
+        self.report()
+
+    def report(self):
+        import prologue
+        game, count = self.task, self.task.count
+        text = f"Barrier strength: {self.limit - count}/{self.limit}" if game.task in DEFEND else f"Escaped: {count}/{self.limit}"
+        game.session.end_node()
+        game.session.start_node(prologue.NODE_TARGET_POS, self.title, text, **prologue.target(self.path[-1], 2))
+
+    def tick(self, now):
+        import enemies
+        game, path = self.task, self.path
+        session = game.session
+        if self.sent < RUNNERS and now >= self.next:
+            prefab = DEFECTORS[game.prey.race]
+            yaw = math.degrees(enemies.direction(path[0], path[1]))
+            group = game.prey.come(prefab, tuple(path[0]), yaw)
+            if not group:
+                game.over(FAILED)
+                return
+            for enemy in group:
+                enemy.led = True
+                self.live[enemy.eid] = enemy
+                session.enemies.walk(enemy, path[1:], enemies.RUN)
+            self.sent += 1
+            self.next = now + INTERVAL
+        for eid, enemy in list(self.live.items()):
+            if session.monsters.get(eid, 0) <= 0:
+                del self.live[eid]
+            elif math.dist(enemy.pos, path[-1]) < 2:
+                del self.live[eid]
+                session.enemies.vanish(enemy)
+                game.count += 1
+                game.prey.tell(challengeCurValue=game.count)
+                if game.count > self.limit or (game.task in DEFEND and game.count == self.limit):
+                    game.over(FAILED)
+                    return
+                self.report()
+            elif not enemy.way:
+                session.enemies.walk(enemy, [path[-1]], enemies.RUN)
+        if self.sent == RUNNERS and not self.live:
+            game.bonus()
+
+    def clear(self):
+        session = self.task.session
+        for eid, enemy in self.live.items():
+            if session.monsters.get(eid, 0) > 0:
+                session.enemies.vanish(enemy)
+        session.end_node()
+
+
 class Hard:
     """What is different in this run. prey: the Prey of the session."""
     def __init__(self, game):
         self.prey, self.session, self.rules = game, game.session, rules(game.gameplay)
         self.total, self.passed = 0, 0
+        self.crystals = self.runners = None
         self.swarm, self.targets = None, set()
         self.storm = None
         self.bombs = {}  # live bomb -> position, shared by the team
@@ -147,16 +272,37 @@ class Hard:
         table = rows("MutatorChallengeConfData")
         if str(scheduled) not in table:
             scheduled = None
-        sites = bomb_sites(area, self.session.back[0]) if scheduled in BOMBS else []
+        if scheduled == RITUAL and not all(kind in combat.table("BasePrefab/MonsterPrefab") for kind in KEEPERS):
+            scheduled = None
+        sites = sites_near(area, self.session.back[0]) if scheduled in BOMBS | PRISON | {DETRITUS, RITUAL} else []
         self.swarm = swarm_at(self.session.dungeon, area, self.prey.race) if scheduled in SWARMS else None
-        self.task = scheduled if sites or self.swarm or scheduled in STORM or scheduled in FLAWLESS else next(
+        path = None
+        if scheduled in DEFEND or scheduled in ESCAPE:
+            if DEFECTORS.get(self.prey.race) in combat.table("BasePrefab/MonsterPrefab"):
+                path = route(area, self.session.back[0])
+        self.task = scheduled if path or sites or self.swarm or scheduled in STORM or scheduled in FLAWLESS else next(
             (one for one in self.rules["highDifficultyChallenges"] if one in SPECIAL), None)
         self.count, self.ends = 0, math.inf
         data = table.get(str(self.task))
         if not data:
             return
         self.worth, self.limit = data["challengeScore"], data["challengeLimitTime"]
-        if self.task in FLAWLESS:
+        if self.task in PRISON or self.task == DETRITUS:
+            self.need = 4 if self.task in PRISON else 3
+            self.crystals = Crystals(self, sites)
+            self.show(now)
+        elif self.task == RITUAL:
+            self.need = len(KEEPERS)
+            self.show(now)
+            for kind, spot in zip(KEEPERS, sites[-2:]):
+                self.targets.update(enemy.eid for enemy in self.prey.come(kind, spot, 0.0))
+            if len(self.targets) != self.need:
+                self.over(FAILED)
+        elif path:
+            self.need = BREACH if scheduled in DEFEND else data["challengeArgs"]["value"]
+            self.runners = Runners(self, path, now, self.need)
+            self.show(now)
+        elif self.task in FLAWLESS:
             self.need = 1
             self.deaths = [(member, member.strikes.deaths) for member in self.session.crew.members()]
             self.show(now)
@@ -248,6 +394,12 @@ class Hard:
         self.ends = math.inf
         if self.storm:
             self.clear_warning()
+        if self.crystals:
+            self.crystals.clear()
+            self.crystals = None
+        if self.runners:
+            self.runners.clear()
+            self.runners = None
         self.storm = self.swarm = None
         self.targets.clear()
         for eid in self.bombs:
@@ -291,6 +443,10 @@ class Hard:
             self.over(FAILED)
         elif self.ends < math.inf and self.task in FLAWLESS and not self.unbroken():
             self.over(FAILED)
+        elif self.crystals:
+            self.crystals.tick()
+        elif self.runners:
+            self.runners.tick(now)
         elif self.swarm and not self.targets:
             self.reinforce()
         elif self.storm is not None:
