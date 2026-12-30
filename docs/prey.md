@@ -101,10 +101,15 @@ These do something here. "Powerful" are all but the common enemies. Some of thei
 | `challengeState`, `challengeEndTime` | 1 running, 2 failed, 3 done; five seconds after the end the client takes it away |
 | `lastRoundMaxScore` | his best run so far |
 
+**Team level 71**, as in the live game (`ActivityRuleData.minLevel`, and its condition 43006). Below that the server refuses to look for others:
+`Gameplay.ServerStartGameplayFail(activity, GAMEPLAY_MEMBER_LOCK, {"avatarData": {player: LOW_LEVEL}, "avatarName": {player: name}, "gameplayID": activity})`,
+and the client says whose level is too low. (`GameplayComponent.ServerStartGameplayFail` reads it, `UValidSetGameplay` makes the same dict.)
+
 **Ours:**
 - One of the nine is open each week, all year. The client only shows it without its dates, so the server corrects its row in `ActivityRuleData`
   (`hotfix.rows`), with those things of the Heroic form that let a single player in.
-- One player needs a third of the points, as in the normal form. A task counts in full.
+- One player needs a third of the points, as in the normal form, and a full fireteam all of them (`server/solo.py`, [live.md](live.md)). A task
+  counts in full.
 - The run ends with the first round that is lost. From two rounds on there is the chest, one and not one for each step, with the
   reward of the Heroic form and the player's wish: what was in the real ones is not in our files.
 - The task is there in every round. Task 24 has no text in our files; it counts kills with signature abilities, the kind that goes with it in the table.

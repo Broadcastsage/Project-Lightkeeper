@@ -9,6 +9,7 @@ import simfight  # noqa: E402, F401
 import feats  # noqa: E402
 import hardprey  # noqa: E402
 import prey  # noqa: E402
+import strikes  # noqa: E402
 
 BIG, OVERLORD, SMALL = b"big", b"overlord", b"small"
 RULES = {"roundDurationSet": {"1": 60.0, "3": 120.0}, "highDifficultyMaxScore": [3000, 9000, 30000, 60000], "highDifficultyChallenges": [34],
@@ -161,6 +162,31 @@ class Offered(unittest.TestCase):
         with patch.object(hardprey, "rows", lambda name: {}):
             self.assertEqual(hardprey.opened(0), {})
             self.assertIsNone(prey.dungeon(3001101))
+
+
+class Level(unittest.TestCase):
+    """Who may play it: ActivityRuleData.minLevel, as in the live game."""
+    def test_below_and_from_71(self):
+        table = {"3001101": {"minLevel": 71}, "3000202": {"minLevel": 46}}
+        with patch.object(hardprey.combat, "table", lambda name: table), \
+                patch.object(hardprey, "rules", lambda gameplay: RULES if gameplay == 3001101 else {}):
+            for avatar, low in (({}, True), ({"teamLevel": 70}, True), ({"teamLevel": 71}, False), ({"teamLevel": 93}, False)):
+                self.assertEqual(hardprey.too_low(Mock(avatar=avatar), 3001101), low)
+            self.assertFalse(hardprey.too_low(Mock(avatar={}), 3000202))  # the other forms are as they were
+
+    def test_refused(self):
+        for level, refused in ((70, True), (71, False)):
+            session = Mock(avatar={"teamLevel": level, "name": "Me"}, avatar_id=b"me")
+            session.race.known.return_value = session.nine.known.return_value = False
+            game = strikes.Strikes(session)
+            with patch.object(hardprey, "too_low", lambda session, gameplay: session.avatar["teamLevel"] < 71), \
+                    patch.object(strikes, "rules", lambda gameplay: {}), patch.object(game, "known", lambda gameplay: True), \
+                    patch.object(game, "search", lambda gameplay, strike: "search"), patch.object(game, "state", Mock()):
+                game.match(3001101)
+            self.assertEqual(game.plan, None if refused else "search")
+            told = [call.args for call in session.entity_call.call_args_list if call.args[0] == "Gameplay.ServerStartGameplayFail"]
+            self.assertEqual(told, [("Gameplay.ServerStartGameplayFail", 3001101, strikes.MEMBER_LOCK, {
+                "avatarData": {"me": strikes.LOW_LEVEL}, "avatarName": {"me": "Me"}, "gameplayID": 3001101})] if refused else [])
 
 
 if __name__ == "__main__":

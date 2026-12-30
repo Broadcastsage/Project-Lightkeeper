@@ -14,6 +14,7 @@ import time
 import combat
 import cordon
 import gifts
+import solo
 import strikes
 import weaponry
 
@@ -37,7 +38,6 @@ SIZE = {RAPID: "ROFShield", SPREAD: "AOEShield", PIERCING: "PENShield", IMPACT: 
 ROLE = {RAPID: 1, SPREAD: 2, PIERCING: 3, IMPACT: 5}  # GunTypeData.weaponRole of these weapons
 ON, BROKEN = 1, 2  # UConst.MonsterWeakSpotState
 RESTS = 10.0  # SHINKA_SHIELD_CD_TM: seconds until a broken one is back
-ALONE = 3  # it is for a fireteam of three: a hit of one player counts three times; ours
 # The rest is ours
 BEST, WORSE = 3.0, 1.0  # so much counts the damage of the right weapon, and of any other one, for the shields that go by damage
 SHOTS = {True: 0.75, False: 0.25}  # piercing: what a hit on the spot takes, with the right weapon or another one
@@ -215,7 +215,7 @@ class Shields:
         spot = next((name for name in shield.spots if part == name or part in known[name].get("activeBoneList", ())), None)
         harm = amount * (BEST if best else WORSE)
         if shield.kind == RAPID:
-            harm = ALONE
+            harm = 1 / solo.share(self.session)  # it is for a fireteam of three: a hit of one player counts three times; ours
         elif shield.kind == PIERCING:
             harm = SHOTS[best] if spot else 0.0
         elif shield.kind == IMPACT:
