@@ -94,6 +94,11 @@ only the targets of the older raid in `filterEntityTypeList`; that enemies are i
 Ours: there is one orb at a time, one that has not hit lies there for 15 seconds and is back at its brazier then (the client counts down), and it is back there at
 once when its carrier dies.
 
+A standing fireteam member can catch the orb. Aim at their chest. The server checks the positions reported
+during flight and gives it to the closest teammate within a metre of the ball, at least two metres from the thrower.
+Those distances are local choices. The catch replaces the flying entity so late messages from the first throw
+cannot take it away. Covered in `tools/test_leviathan.py` with simulated players. Two-client play is still unverified.
+
 ## The data entity
 
 `RaidLeviathanDataEntity`. Of its own it has only `avatarFragmentData`, `{player: {fragmentNumMap: {1: Arc, 2: Solar, 3: Void}}}`. The client looks at it
@@ -114,7 +119,7 @@ without a model that some clusters of Legacy have (`s3127`), so one sees nothing
 ## Not there yet
 
 - Others in the fireteam.
-- The stands on which the live game puts the orbs (`RaidSeductionCandlelabrum`), and throwing one to another player.
+- The stands on which the live game puts the orbs (`RaidSeductionCandlelabrum`).
 - The key (`RaidHopeKey`) and the bubbles of the Endgame in Normal and in the form in between.
 - The first three parts of Grandmaster have the rules of Normal (issue #362).
 - The scene has small blue flames on the braziers, which the live game hides. Here they are always there.
