@@ -1625,7 +1625,7 @@ class Prologue:
                 self.legacy.killed(enemy)
                 self.mutated.killed(enemy, how)
                 self.bulwark.killed(enemy)
-                self.leviathan.killed(enemy)
+                self.leviathan.killed(enemy, how)
                 self.trove.killed(enemy)
                 self.race.killed()
                 self.rewards.leave(enemy.prefab_id, self.places[monster])

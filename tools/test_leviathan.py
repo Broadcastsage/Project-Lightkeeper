@@ -132,7 +132,7 @@ class Pass(unittest.TestCase):
         self.assertEqual(self.ball.eid, b"first")
 
 
-class Endgame(unittest.TestCase):
+class Encounters(unittest.TestCase):
     def start(self, place):
         self.session = session = simfight.session()
         session.dungeon, session.position, session.arrived = place, AWAY, True
@@ -179,6 +179,77 @@ class Endgame(unittest.TestCase):
 
     def there(self, name):
         return [spot for kind, spot in self.made.values() if name in kind]
+
+    def test_braziers(self):
+        for place, full in ((200902, 20), (200912, 9), (200922, 9)):
+            with self.subTest(place=place):
+                self.start(place)
+                self.raid.motes[ARC] = full - 1
+                self.go(leviathan.STANDS[ARC])
+                self.assertIsNone(self.raid.orb)
+                self.raid.motes[ARC] = 2
+                self.run_for(1)
+                self.assertEqual(self.raid.orb.element, ARC)
+                self.assertEqual(self.raid.filled[list(leviathan.STANDS).index(ARC)], 1)
+
+    def test_killing_element(self):
+        self.start(200902)
+        enemy = Mock(pos=leviathan.STANDS[SOLAR])
+        lay = self.session.rewards.lay = Mock()
+        with patch("gifts.element", return_value=ARC) as element:
+            self.raid.killed(enemy, "rifle")
+            element.assert_called_once_with(self.session, "rifle")
+            self.assertEqual([leviathan.MOTES[c.args[0]] for c in lay.call_args_list], [ARC] * 3)
+            self.raid.killed(enemy, 123)
+            element.assert_called_with(self.session, None)
+            self.raid.place = 200912
+            lay.reset_mock()
+            self.raid.killed(enemy, "rifle")
+            self.assertEqual([leviathan.MOTES[c.args[0]] for c in lay.call_args_list], [SOLAR] * 3)
+
+    def test_four_shields(self):
+        self.start(200902)
+        self.raid.beaten = lambda: True
+        self.raid.crowd = Mock()
+        with patch("solo.players", return_value=6):
+            for _, element in self.raid.wards.values():
+                self.raid.motes[element] += 20
+            for eid, (_, element) in list(self.raid.wards.items()):
+                self.go(leviathan.STANDS[element])
+                self.assertEqual(self.raid.orb.element, element)
+                self.assertTrue(self.raid.strike(eid))
+                self.session.monsters[eid] = 0
+            self.run_for(3)
+        self.session.strikes.won.assert_called_once()
+        self.session.strikes.lost.assert_not_called()
+        self.raid.crowd.assert_not_called()
+
+    def test_last_wave(self):
+        self.start(200902)
+        self.raid.beaten = lambda: True
+        self.raid.crowd = Mock()
+        # Count stock on the floor, carried by a player, and already in the brazier.
+        self.raid.motes[ARC] = 10
+        self.raid.filled[list(leviathan.STANDS).index(ARC)] = 9
+        self.session.rewards.ground["last"] = 9200030
+        with patch("solo.players", return_value=6):
+            self.run_for(1)
+            self.session.strikes.lost.assert_not_called()
+            self.session.rewards.ground.clear()
+            self.run_for(1)
+        self.session.strikes.lost.assert_called_once()
+        self.raid.crowd.assert_not_called()
+
+    def test_short_team_recovery(self):
+        self.start(200902)
+        self.raid.beaten = lambda: True
+        self.run_for(1)
+        self.assertIn(self.raid.resupply, leviathan.ELEMENTS)
+        self.assertTrue(self.raid.to_come)
+        self.session.strikes.lost.assert_not_called()
+        self.session.rewards.lay = Mock()
+        self.raid.killed(Mock(pos=AWAY))
+        self.assertEqual(leviathan.MOTES[self.session.rewards.lay.call_args.args[0]], self.raid.resupply)
 
     @property
     def boss(self):
