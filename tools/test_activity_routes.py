@@ -767,6 +767,55 @@ class Routes(unittest.TestCase):
             self.assertEqual(member.ammo["heavy"][3], 85)
         member.perks.picked.assert_called_once_with("heavy")
 
+    def test_prey_runners(self):
+        import hardprey
+        import prey
+        for number in (3001201, 3001501, 3001701, 3002101):
+            if not prey.dungeon(number) or not hardprey.rules(number):
+                self.skipTest("Prepare Hard Prey first.")
+            for index, area in enumerate(prey.AREAS):
+                race = ("Hive", "Fallen", "Cabal")[index]
+                for stage, task in hardprey.rules(number)["challengesSet"].items():
+                    if task in hardprey.DEFEND or task in hardprey.ESCAPE:
+                        with self.subTest(number=number, area=area, stage=stage):
+                            asyncio.run(self.runners(number, area, race, int(stage), task))
+
+    async def runners(self, number, area, race, stage, expected):
+        import hardprey
+        import prey
+        session = player()
+        session.avatar["teamLevel"] = 71
+        run, game = session.strikes, session.prey
+        run.requested = number
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        game.begin(run.data)
+        game.round, game.running, game.race = stage, True, race
+        session.back = prey.way_in(session.dungeon, area, next(one for one in prey.AREAS if one != area))
+        task = game.hardest
+        task.begin(0, area)
+        self.assertEqual(task.task, expected)
+        # In the factory let one too many through. Elsewhere stop just enough to save the bonus.
+        passes = task.need - int(expected in hardprey.DEFEND) + int(area == "factory")
+        for n in range(hardprey.RUNNERS):
+            task.tick(n * hardprey.INTERVAL)
+            enemy, = task.runners.live.values()
+            self.assertTrue(enemy.way)
+            self.assertTrue(enemy.led)
+            if n < passes:
+                enemy.pos = list(enemy.way[-1])
+            else:
+                session.damage(enemy.eid, {}, 1e9)
+            before = game.score
+            task.tick(n * hardprey.INTERVAL + 0.1)
+            if not task.runners:
+                break
+        self.assertIsNone(task.runners)
+        self.assertEqual(task.count, passes)
+        self.assertEqual(game.score - before, 0 if area == "factory" else task.worth)
+        self.assertIsNone(session.node)
+
     def test_annihilator_swarms(self):
         import prey
         import hardprey
