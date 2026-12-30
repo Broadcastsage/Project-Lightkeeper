@@ -14,10 +14,10 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
   is not for so many players is left out of a playlist (`Strikes.mates`). If one of them stops looking or presses REJECT, it is over for the whole
   fireteam; if a stranger does, they look again together. Nobody else online: it does not wait for the time of the bots. If one of them is in another mission, still loading,
   or may not play it, the leader hears who. Who has lost the connection stays behind.
-- **Once more.** Any of them can ask for it, and it begins when all have agreed (the client's text: "once all members agree in the vote"); the leader's session starts it, so he has to be there.
-  *On the result*: `Gameplay.TryPlayAgain`, then `Gameplay_againConfirm` (`{entity id: 0 not yet, 1 yes, 2 no}`) and `Gameplay_againTime`, at which the client opens the window (`PlayAgainSidePopUI`). They answer
-  with `Gameplay.PlayAgainConfirm`; at the end comes `Gameplay.AllPlayerConfirm`. *In the middle of it*, by the door: `Gameplay.TryExitDungeon(True)`, and all is as with "All leave together" below, with
-  `Gameplay_exitPlayAgain` 1 and `Gameplay_voteStarter`, whose name is in the title. The window of the result opens there, too, but its buttons did not react to a tap.
+- **Once more.** It begins when all have agreed (the client's text: "once all members agree in the vote"); the leader's session starts it, so he has to be there.
+  *On the result* only the leader can ask (`EnterPlayAgainProcess`; his own window counts him as confirmed): `Gameplay.TryPlayAgain`, then `Gameplay_againConfirm` (`{entity id: 0 not yet, 1 yes, 2 no}`) and `Gameplay_againTime`, at which the client opens the window (`PlayAgainSidePopUI`). They answer
+  with `Gameplay.PlayAgainConfirm`; at the end comes `Gameplay.AllPlayerConfirm`. *In the middle of it* anybody can, by the door: `Gameplay.TryExitDungeon(True)`, and all is as with "All leave together" below, with
+  `Gameplay_exitPlayAgain` 1 and `Gameplay_voteStarter`, whose name is in the title.
 - **How long a question is open:** 10 seconds (`ConstData.VOTE_TIME`, measured at the bar of the window), and it closes 2 seconds later.
 - **Asking to join, and asking for the lead.** The leader decides, whoever of them was asked. `teamJoinList` has no listener of its own: the client looks at it when an entry in
   `teamMemberDict` changes, so his own entry is sent again after it.

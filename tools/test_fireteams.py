@@ -503,24 +503,22 @@ class Fireteams(unittest.TestCase):
         self.assertEqual(self.gone, {"1": (PIT, ["2"])})
         self.assertEqual(self.a.has["Gameplay_againConfirm"], {})
 
-    def test_a_member_wants_to_once_more(self):
+    def test_on_the_result_only_the_leader_can_ask(self):
         self.join(self.a, self.b)
         self.mission(self.b, self.a)
         self.b.cs_Gameplay__TryPlayAgain(None)
-        self.assertEqual(self.a.has["Gameplay_againConfirm"], {self.a.avatar_id.decode(): fireteams.PREPARE, self.b.avatar_id.decode(): fireteams.YES})
-        self.run_for(1)
-        self.assertEqual(self.gone, {})
-        self.a.cs_Gameplay__PlayAgainConfirm(None, True)
         self.run_for(2)
-        self.assertEqual(self.gone, {"1": (PIT, ["2"])})  # it is the leader who starts it
+        self.assertEqual((self.gone, self.a.strikes.fireteam.vote), ({}, None))
+        self.assertNotIn("Gameplay_againTime", self.a.has)
 
     def test_a_member_wants_to_and_the_leader_is_not_here(self):
         for one in (self.b, self.c):
             self.join(self.a, one)
         self.mission(self.b, self.c)
         self.b.cs_Gameplay__TryPlayAgain(None)
+        self.b.cs_Gameplay__TryExitDungeon(None, True)
         self.run_for(2)
-        self.assertEqual((self.gone, self.a.strikes.fireteam.vote), ({}, None))
+        self.assertEqual((self.gone, self.a.strikes.fireteam.vote, self.a.strikes.fireteam.leave), ({}, None, None))
 
     def test_not_all_want_to_once_more(self):
         for says in (lambda: self.b.cs_Gameplay__PlayAgainConfirm(None, False), lambda: self.run_for(fireteams.VOTE + 1)):

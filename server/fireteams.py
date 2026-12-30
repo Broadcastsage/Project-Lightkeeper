@@ -348,12 +348,12 @@ class Fireteam:
                 one.entity_call("Team.RejectRequestLeaderReply", {"name": name(self.session)}, eid=one.avatar_id)
 
     # ---- once more, on the result ----
-    def ask_again(self, match, who):
-        """CHALLENGE AGAIN: somebody of the fireteam wants to, and the others who are here are asked first."""
+    def ask_again(self, match):
+        """CHALLENGE AGAIN: the leader wants to, and the others who are here are asked first."""
         if self.vote or self.leave or self.bye:
             return
         here = [self.session, *self.together()]
-        self.vote = {one: YES if one is who else PREPARE for one in here}, time.monotonic() + VOTE
+        self.vote = {one: YES if one is self.session else PREPARE for one in here}, time.monotonic() + VOTE
         answers = {one.avatar_id.decode(): state for one, state in self.vote[0].items()}
         for one in here:  # againTime last: at that the client opens the window
             one.set_map(one.avatar_id, "Gameplay_againConfirm", answers)

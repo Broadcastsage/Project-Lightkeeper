@@ -830,8 +830,8 @@ class Strikes:
                 self.session.log("strike: the leader of the fireteam is not here, and only he can start it again")
             elif door:
                 leader.strikes.fireteam.ask_leave(self.session)
-            else:
-                leader.strikes.fireteam.ask_again(match, self.session)
+            elif leader is self.session:  # on the result only the leader has the button, and his window takes no answer (PlayAgainSidePopUI)
+                self.fireteam.ask_again(match)
         elif self.gameplay:
             race = self.session.race
             self.plan, self.until = (race.search if race.known(self.gameplay) else self.start)(self.gameplay), 0.0
