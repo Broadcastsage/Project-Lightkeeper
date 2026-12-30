@@ -37,6 +37,7 @@ CLOSED, OPENED = 2 << 16, 3 << 16  # Status_state of a chest
 FILM = 60.0  # seconds after which the strike begins even if the client does not say that the film is over
 HAVEN, LEAVE = 100101, 220.0  # the space; seconds until the client leaves a strike by itself
 FAR = 40.0  # metres: the player would not see a chest that is farther away
+AWAY = 100.0  # metres from the chest: another player of the mission gets what is in it at once. Ours
 IDLE, MATCHING, CONFIRMING, STARTING, PLAYING, FOUND = 0, 1, 2, 4, 5, 12  # UConst.ActivityStateEnum
 FEW, ENOUGH = 1, 3  # UConst.MatchStatus: how many others want to play. With few, the client asks whether to post something
 CONFIRM = 15.0  # seconds that the player has to say that he is ready
@@ -973,11 +974,15 @@ class Strikes:
             for one in self.team:
                 one.hand_out()
             return
-        x, y, z = session.position
-        beside = None if math.dist(self.level.position(self.box), session.position) < FAR else (
-            x + 3 * math.sin(session.yaw), y, z + 3 * math.cos(session.yaw))
+        spot = self.level.position(self.box)
+        first = min((one.session for one in self.team if one.session.position), key=lambda one: math.dist(spot, one.position), default=session)
+        x, y, z = first.position
+        beside = None if math.dist(spot, first.position) < FAR else (x + 3 * math.sin(first.yaw), y, z + 3 * math.cos(first.yaw))
         self.create(missions.CHEST, self.box, beside, **CHEST, GuideUI_avatars=[one.session.avatar_id.decode() for one in self.team])
         for one in self.team:
+            if one is not self and one.session.position and math.dist(beside or spot, one.session.position) > AWAY:
+                one.hand_out()  # his client does not even show a chest that is so far away
+                continue
             one.box, one.things[self.box] = self.box, self.things[self.box]
             one.session.set_attr(one.session.avatar_id, ["Dungeon_canPickReward", self.chest], [self.things[self.box].decode()])
 

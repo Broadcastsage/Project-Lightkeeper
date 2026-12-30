@@ -144,6 +144,7 @@ class Crew(unittest.TestCase):
         lead.arrive()
         self.assertEqual((guest.lead, guest.data, guest.scene), (lead, lead.data, lead.scene))
         lead.kills, guest.kills = 2, 5
+        self.b.position = self.a.position
         heard = []
         for one in (self.a, self.b):
             one.entity_call = lambda name, *args, eid=None, one=one: heard.append((one, name, args))
@@ -176,6 +177,19 @@ class Crew(unittest.TestCase):
             self.b.position = (0.0, -30.0, 0.0)  # he falls: that is his alone
             self.b.gets_somewhere()
             self.assertEqual((self.b.position, self.a.position), (SPOT, SPOT))
+
+    def test_the_chest_is_far_from_one_of_them(self):
+        self.arrive()
+        for one in (self.a, self.b):
+            one.landed, one.damage = True, lambda *args: None
+            one.characters.equips.setdefault(one.characters.role, {})
+        lead, guest = self.a.strikes, self.b.strikes
+        lead.gameplay = PLAY
+        lead.arrive()
+        self.a.position, self.b.position = (5000.0, 0.0, 0.0), (9000.0, 0.0, 0.0)
+        with patch.object(guest, "hand_out") as his, patch.object(lead, "hand_out") as mine:
+            lead.won()
+        self.assertEqual(his.call_count + mine.call_count, 1)
 
     def test_one_of_them_holds_the_place(self):
         self.arrive()

@@ -30,6 +30,8 @@ One player is the **host**: the mission runs in his session, as it does for a si
   same for all. Who falls, or finds no way, is brought back alone.
 - **Moving platforms** go when anybody stands on them.
 - **At the end** everybody gets his own result (with the numbers of all), quests, rewards and proficiency, and opens the one chest for himself.
+  The chest is where the level script has it, or beside the player who is nearest to that. Who is more than 100 m away gets what is in it at once: his
+  client would not show it.
 - **Orbs:** anybody can carry one; it belongs to who has picked it up.
 - **Leaving.** When a guest leaves, the others go on. When the host leaves, or loses the connection, all go back to Haven: that is ours, live the
   mission was the server's and went on.
