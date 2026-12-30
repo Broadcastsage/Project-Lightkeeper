@@ -22,8 +22,8 @@ TYPE = 37  # ActivityRuleData.gameplayType
 ENTITY = "TowerDefenseDataEntity"
 STAGES = *range(3500101, 3500110), 3500110  # for one player: nine, one after the other, and the endless one
 PATH, PLACE = "TowerDefenseBatchSpawn", "TowerCreator"
-PREPARE = 45.0, 30.0  # seconds to build before the first round, and before the others; ours
-GOLD = 50  # for an enemy, times its goldWeight; ours
+PREPARE = 45.0, 30.0  # seconds of preparation before the first round, and before the others; ours
+GOLD = 43.5  # per goldWeight, from That1Guy: 348 for weight 8, 44 for weight 1
 AFTER = 15.0  # seconds that a round has longer than its last enemy needs to the base; ours
 SCHEDULE = "201005"  # UConst.ScheduleIDEnum.TOWERDEFENSE_CHALLENGE
 ELEMENT, AFFIX, RACE = 1, 2, 5  # TowerDefensePerkData.type
@@ -127,6 +127,7 @@ class Bulwark:
         self.gameplay, self.data, self.plan, self.until = None, None, None, 0.0
         self.gold, self.health, self.round, self.ready = 0, 0, 0, False
         self.creators, self.towers, self.paths = {}, {}, {}  # entity -> (name, place, yaw), entity -> Tower, number -> (entity, way)
+        self.flights = {}  # batchSpawnID -> route for flying enemies
         self.walking = {}  # enemy -> Foe
         self.coming = []  # (when, what (TowerDefMonsterConfigData), its affix, shield tag, number of its path) for the rest of the round
         self.fight, self.now = Fight(self), 0.0
@@ -225,6 +226,9 @@ class Bulwark:
                 strikes.create(PATH, name, zoneID=1)
                 way = [list(missions.place(thing)), *(point["Property"]["node"] for point in props["bornPosList"])]
                 self.paths[props["batchSpawnID"]] = strikes.things[name], way
+                flight = things.get(props.get("flyPath"), {}).get("Property", {}).get("nodeList", [])
+                if flight:
+                    self.flights[props["batchSpawnID"]] = [way[0], *(point["Property"]["node"] for point in flight), way[-1]]
                 infos[strikes.things[name].decode()] = {"zoneID": 1, "position": way[0], "secondPathZoneID": 0,
                                                         "effectPosOffset": props.get("effectPosOffset") or [0.0, 0.0, 0.0]}
         self.tell(batchSpawnInfos=infos)
@@ -248,16 +252,23 @@ class Bulwark:
         """Who comes on a path in a round (TowerDefMonsterWaveData)."""
         return table("TowerDefMonsterWaveData").get(self.waves[str(number)].get(f"batchSpawnID{path}"), [])
 
+    def route(self, path, one):
+        way = self.paths[path][1]
+        if "fly" in (one.get("monsterAbility") or ()):
+            return self.flights.get(path, [way[0], way[-1]])
+        return way
+
     def attack(self, number):
         now, last = time.monotonic(), 0.0
         self.coming = []
         for one in self.towers.values():
             one.before = one.dealt
-        for path, (_, way) in self.paths.items():
-            far = sum(map(math.dist, way, way[1:]))
+        for path in self.paths:
             for part in self.parts(number, path):
                 if not (one := kind(self.gameplay, part)):
                     continue
+                way = self.route(path, one)
+                far = sum(map(math.dist, way, way[1:]))
                 tag = shield_tag(self.gameplay, part)
                 for i in range(part["maxCount"]):
                     after = part["initInterval"] + i // part["spawnCount"] * part["interval"]
@@ -281,11 +292,9 @@ class Bulwark:
     def spawn(self, now):
         while self.coming and now >= self.coming[-1][0]:
             _, one, own, tag, path = self.coming.pop()
-            way = self.paths[path][1]
+            way = self.route(path, one)
             side = random.uniform(-1.0, 1.0)  # they do not walk all in one line; ours
             way = [[x + side, y, z + side] for x, y, z in way]
-            if "fly" in (one.get("monsterAbility") or ()):
-                way = [way[0], way[-1]]
             enemy = self.session.enemies.come("bulwark", [one["prefab"]], way[0], enemies.direction(way[0], way[1]), None, {}).members[0]
             enemy.led = enemy.marches = True  # one without a way has reached the base (arrive), so nothing may stop it
             self.walking[enemy] = Foe(enemy, one, own)
@@ -294,6 +303,17 @@ class Bulwark:
                 self.session.shields.tower_shield(enemy.eid, one["rank"], tag)
             self.session.enemies.walk(enemy, way[1:], enemies.RUN if one["moveSpeed"] > RUNS else enemies.WALK)
             enemy.speed = one["moveSpeed"]
+
+    def displaced(self, enemy, pos):
+        """Return to the furthest point reached, even if pushed again during the return."""
+        foe = self.walking.get(enemy)
+        if not foe or not enemy.way or not math.dist(pos, enemy.pos):
+            return
+        if foe.rejoin is None or len(enemy.way) <= foe.remaining:
+            foe.rejoin, foe.remaining = list(enemy.pos), len(enemy.way)
+        back = None if "fly" in foe.can else self.session.enemies.ground.way(pos, foe.rejoin)
+        enemy.way = [*(back or [foe.rejoin]), *enemy.way[-foe.remaining:]]
+        self.session.entity_call("SetMoveNavPath", [pos, *enemy.way], eid=enemy.eid)
 
     def arrive(self):
         for enemy in [enemy for enemy in self.walking if not enemy.way]:
@@ -310,7 +330,7 @@ class Bulwark:
     def killed(self, enemy):
         """An enemy is dead, by a tower or by the player."""
         if one := self.walking.pop(enemy, None):
-            self.pay(one.data["goldWeight"] * GOLD)
+            self.pay(math.floor(one.data["goldWeight"] * GOLD + 0.5))
             if self.now < one.golden:
                 self.drop(enemy.pos, 3 * self.fight.minted)
             if more := one.data.get("shopGoldCnt"):  # a boss
