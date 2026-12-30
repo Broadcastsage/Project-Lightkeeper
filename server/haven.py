@@ -3,6 +3,7 @@ and chairs, arcade machines, a cat, chickens, flags, birds, and the names of its
 scripts (runtime/levels, made by tools/gamedata.py from the user's own copy), but the client only shows what the server creates.
 What one can do with a thing is not in the scripts: that is from recordings of the live game, or from what the client calls."""
 import asyncio
+import math
 import random
 import time
 
@@ -24,6 +25,7 @@ THINGS = {
 SIT, SEATED, PET = 157, 6409902, 148  # InteractData; and how one sits then (dressID)
 READY = 1 << 20  # Status_state of something that can be used
 LIKES = "tagBodyType", "tagColorType", "tagPlaceType"  # ClanFishData: a fish can be of up to three types
+NINE, GATE, INSIDE = 5002, ("NewHaven_npcLayout", "Fg8H2md4UHBE9zJWuyao2n"), 2.5  # the hall of the Realm of the IX; the trigger in its gate; metres (ours)
 THANKS = "Treasure_cat_fish"  # RewardDetail: for the right fish
 # What the player can do with a thing: the choice (InteractData), the screen it opens (PanelJumpLogic), what the client checks
 # first (kind, number), and more of its properties
@@ -49,6 +51,7 @@ class Haven:
     def leave(self):
         """The player travels. The client drops everything by itself."""
         self.kinds = {}  # entity id of such a thing -> its class
+        self.gate = None  # where the gate to the Realm of the IX is
         self.used = {}  # entity id of something that one player at a time can use -> what the level script says about it
 
     def arrive(self):
@@ -68,6 +71,8 @@ class Haven:
                 self.session.set_props(self.session.avatar_id, {"Destination_catExtraItemObtained": self.session.avatar.get("catFed") == rewards.today()})
             for key, thing in things.items():
                 self.create(level, key, thing)
+            if script == GATE[0] and GATE[1] in level.things:
+                self.gate = level.place(level.things[GATE[1]])
 
     def create(self, level, key, thing):
         name, cls = thing["Edit"]["editName"], thing["Type"]
@@ -88,6 +93,18 @@ class Haven:
             self.used[eid], self.kinds[eid] = thing["Property"], cls
         if "random" in props:
             self.play(eid, thing["Property"], self.session.space_id)
+
+    def tick(self):
+        """Who walks into the gate to the Realm of the IX comes out in its hall. The gate is not there before the story comes to it."""
+        session = self.session
+        if self.gate and session.settled and math.dist(self.gate, session.position) < INSIDE and not self.hidden():
+            self.gate = None  # once: arrive sets it again
+            x, y, z, yaw = combat.table("SpaceData")[str(NINE)]["rebornPos"]
+            session.enter_space(NINE, (x, y, z), yaw)
+
+    def hidden(self):
+        things = strikes.level(GATE[0]).things
+        return any(name in self.session.quests.switches() for name in things[GATE[1]].get("TaskBehavior", {}).get("invisibleKeys", []))
 
     def play(self, eid, rules, space):
         """The effect once more, and again after a while."""
