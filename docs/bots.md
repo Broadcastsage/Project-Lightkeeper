@@ -30,6 +30,38 @@ has said last while he ran, and while he stood, is good for the bot, too.
 | Names, looks, weapons | not known for strikes | those of the bots in our races, under our names | they are complete, and known to work there |
 | Distances and speeds in catching up | not known | ours; only the 6.8 m/s are from `RobotPrefab` | |
 
+## Plan for step 2: moving their legs, and shooting
+
+Nothing of this is built. What is a guess is marked.
+
+**1. The animation, first.** The client of a player sends how his body moves with most of his positions (`Prologue.on_game_update_pos_info`, `Others.moved`).
+- Keep whole stretches of it, not one moment: two seconds or so while he runs on the ground, and as much while he stands. The bot gets them one after
+  the other, again and again, at the pace at which they came. One moment alone would most likely freeze him in a pose.
+- Until there is a stretch, he has none, as now.
+- To find out: whether one of another character (h102 with that of h308) can use it. If not, the bots get the character of the player.
+- The test needs a player who really runs, as his client has to say it. That also tests the following.
+
+**2. Whom he shoots at.** The server decides, as there is no client: the enemy that the player has hit last, else the nearest one that sees somebody of
+the team. Only what `Enemies` has as alive, not cloaked and not closed, within the range of his weapon. Whether there is a wall in between the server
+does not know; an enemy who sees the player he stands next to is the best guess.
+
+**3. What it does.** A hit chance and a pause between bursts, both numbers of the bot (ours). The damage is that of his weapon (`combat.weapon`), taken from
+the enemy with `damage` in the session of the host. Not through `Prologue.shoot`: that uses the perks, skills and ammunition of the player. To decide: whether what a
+bot kills counts for the quests and bounties of the players. Proposal: the kill counts for the mission, not for anybody's bounties.
+
+**4. How it looks.** The calls of a recorded shot, with the bot as the owner (`State.HandleFromRPC` 316, 170 and so on, and
+`SkillLite.HandleTotalSkillLiteEventFromRPC`). For a real other player they work. In our replay for a `Robot` came `KeyError 'skillID'`; whether that is
+so for an `Avatar` is not known.
+
+**5. Being hit, falling, being helped.** Later than the shooting, but these are known already:
+- `revive.connected()` asks for `proto`, which a bot does not have: helping him up would fail there.
+- `pvp.rival()` reads `others.pvp`, which a bot does not have either. He gets `camp` and `hurt(...)` once the PvP is in `main`.
+- `ironbar.Match.here()` asks for `last_seen`, for a bot always now.
+- Enemies choose among `Crew.standing()`, which is only for sessions.
+
+**6. The search.** Only when he can do all this. LAUNCH: no bots. START MATCHING: bots for the empty places if `enableAI` is set. If it is not, or the page has
+no LAUNCH, the question window, with the seconds in our own text, as the countdown is on the button for "yes" but the answer is "no".
+
 ## In the client
 
 - **A bot in a team has to be an `Avatar`**, made as `others.show` makes a real player: the `PUBLIC` properties, then its position ten times a second.
