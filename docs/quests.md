@@ -427,6 +427,8 @@ event a target waits for. `server/handbook.py` follows both, so a later chapter 
 (`COUNTED`: levels, weapons with their stars and mods, artifacts, upgrades of the characters, won missions, rewards of the bounties).
 Chapter 11 counts distinct wins in activities 1210101, 1210201 and 1210301. Chapter 12 counts lessons 998030 through 998033.
 Each completed subtarget contributes once, including clears before the chapter opened. Existing ready and claimed rewards stand.
+Area targets read the same points as the destination map. Daily commissions count by destination after payment, across daily
+resets. Earlier saves have no destination breakdown for past commissions, so these count from the next completion.
 The story waits for the chapters, so a target that a chapter cannot do without (`mustTargets`) and that nothing counts yet, such as a
 mode that is missing, is done when its chapter begins. That is ours; the log says "nothing counts yet for targets".
 

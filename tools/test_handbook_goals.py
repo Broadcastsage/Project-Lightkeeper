@@ -7,6 +7,8 @@ from unittest.mock import Mock, patch
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight
 import handbook
+import exploration
+import commissions
 
 
 class Goals(unittest.TestCase):
@@ -35,6 +37,37 @@ class Goals(unittest.TestCase):
         book.check()
         self.assertEqual(book.state()["ready"], [120087, 120084])
         self.assertEqual(s.list_append.call_count, 2)
+
+    def test_area_progress(self):
+        s, book = self.s, self.book
+        book.state()["level"] = 15
+        book.told = {120144: 0, 120179: 0}
+        s.avatar.update(sights=[], areaChests=[], questsDone={})
+        for area, target in [(100203, 120144), (100301, 120179)]:
+            finds = [n for n, row in exploration.chests().items() if row["bubbleID"] == area]
+            if not finds:
+                self.skipTest("Prepare area chests")
+            s.avatar["areaChests"].extend([finds[0]] * 10)
+            book.check()
+            self.assertEqual(book.told[target], 10)
+            s.avatar["areaChests"].extend(finds)
+            s.avatar["sights"].extend(n for n, row in exploration.sights().items() if row["bubbleID"] == area)
+            exploration.progress(s, area)
+            self.assertIn(target, book.state()["ready"])
+
+    def test_paid_commissions_by_destination(self):
+        s, book = self.s, self.book
+        s.rewards.give = Mock()
+        rows = commissions.table("DailyTaskLibData")
+        if not rows:
+            self.skipTest("Prepare commissions")
+        for area, expected in [(1002, 0), (1003, 1)]:
+            quest = next(int(q) for q, row in rows.items() if row["destID"] == area)
+            s.commissions.state()["quests"] = [quest]
+            self.assertTrue(s.commissions.pay(quest))
+            s.commissions.state()["day"] = -1
+            self.assertEqual(s.commissions.state()["done"], 0)
+            self.assertEqual(book.count(120178), expected)
 
     def test_existing_rewards(self):
         self.book.state().update(ready=[120087], claimed=[120084])
