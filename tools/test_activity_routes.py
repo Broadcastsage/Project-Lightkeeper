@@ -50,7 +50,11 @@ class Routes(unittest.TestCase):
         for number, name, place in entries:
             with self.subTest(number=number, name=name, place=place):
                 rule = strikes.rules(number)
-                if not rule and number == strikes.training.SPACE:
+                if rule.get("gameplayType") == 22:
+                    for track in player().race.tracks(number):
+                        with self.subTest(track=track):
+                            self.race(number, track)
+                elif not rule and number == strikes.training.SPACE:
                     self.range_visit(number)
                 elif not rule and number in strikes.bootcamp.dungeons():
                     self.lesson(number)
@@ -58,6 +62,42 @@ class Routes(unittest.TestCase):
                     self.playlist(number)
                 else:
                     self.run_activity(number)
+
+    def race(self, number, track):
+        with patch.dict(os.environ, {"DRGATE_ACTIVITY": f"{number}/{track}"}):
+            session = player()
+        run, race = session.strikes, session.race
+        run.tick(0)
+        self.assertIsNone(run.track)
+        for _ in range(10):
+            if next(run.plan, None) is None:
+                break
+            race.ready = True
+        self.assertEqual(session.dungeon, track)
+        race.arrive()
+        race.loaded = 100
+        for _ in range(20):
+            if next(race.plan, None) is None:
+                break
+            if race.since and not race.first:
+                race.since -= 100
+                self.assertEqual(len(race.racers), 6)
+                self.assertTrue(race.points)
+                for racer in race.racers.values():
+                    for i in range(race.rule("totalCircle") * len(race.points) + 1):
+                        race.passes(racer, i % len(race.points))
+                    self.assertGreater(racer.seconds, 0)
+        self.assertIn(str(track), session.avatar["tracks"])
+        session.rewards.give.assert_called_once()
+        self.assertTrue(any(c.args[0] == "Dungeon.Succeed" for c in session.entity_call.call_args_list))
+
+    def test_wrong_track_stays_in_haven(self):
+        for value in ("2200101/340501", "2200101/", "2200101/x", "4500101/340201"):
+            with self.subTest(value=value), patch.dict(os.environ, {"DRGATE_ACTIVITY": value}):
+                session = player()
+                session.strikes.tick(0)
+                self.assertIsNone(session.strikes.plan)
+                self.assertIsNone(session.dungeon)
 
     def test_locked_lesson_stays_in_haven(self):
         session = player()
