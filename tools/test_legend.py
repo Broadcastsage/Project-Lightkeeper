@@ -58,6 +58,21 @@ class Revives(unittest.TestCase):
         self.die()
         self.assertEqual(self.strikes.revives, strikes.REVIVES)
 
+    def test_below_the_floor(self):
+        """Surrounded has no area where one dies: there the server sees that he is below the floor. It is a death too, in these missions only."""
+        session, spot = self.session, ((1.0, 50.0, 3.0), 0.5)
+        session.back, session.floor, session.step, session.fell = spot, 0.0, -1, -1e9
+        session.combat.fall, session.teleport, session.feel_ground = Mock(), Mock(), Mock()
+        session.comeback, session.arrived, session.watching = Mock(return_value=spot), True, False
+        session.position = 1.0, -5.0, 3.0
+        session.gets_somewhere()
+        session.combat.fall.assert_called_once_with(*spot)
+        session.teleport.assert_not_called()
+        self.strikes.gameplay = 1300101
+        session.gets_somewhere()
+        session.combat.fall.assert_called_once()
+        session.teleport.assert_called_once_with(*spot)
+
 
 class Weeks(unittest.TestCase):
     def test_the_last_ones_seen(self):

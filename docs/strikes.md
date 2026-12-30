@@ -349,8 +349,8 @@ strikes that nobody has recorded.
   Revelations, Forgotten Bounty, Trespassers", then "Mine Rescue, Labyrinth, Desperado, Armageddon", and each mission "switches between" two shields
   and Shinkas each time it comes. The data fits: the sixteen pages are eight missions with two forms each (`ActivityRuleData.challengeInfoNew`), which
   makes four weeks. With `DRGATE_LIMITS=1` ([upgrades.md](upgrades.md), "Which activities are open") only those of the week are open.
-- A fall out of the place costs a revive too, as he says: where the game has an area for it (`OnLeaveVolumeAfterTime`). Where it has none, our server
-  brings the player back from below the floor, and that is free.
+- A fall out of the place costs a revive too, as he says: in the areas that the game has for it (`OnLeaveVolumeAfterTime`), and below the floor, where
+  only our server sees it. "Surrounded" has no such area at all (`OfflineLandMineData`), the other seven do.
 - Which four a week has is from the dates of videos: [Labyrinth on 14 May 2026](https://www.youtube.com/watch?v=uqND-VD7wvc), then
   [Surrounded on 18 May](https://www.youtube.com/watch?v=jFI6wde3iis). In 2025 the two groups took turns as well, but on the other weeks:
   [Revelations on 4 September](https://www.youtube.com/watch?v=-NMqNbUFxRw), [Labyrinth](https://www.youtube.com/watch?v=VwkAjYBzVyA) and
