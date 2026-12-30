@@ -164,6 +164,8 @@ def growth(level):
 
 # A boss that has 97 times the health of others in the tables: the second stage in M10. Live something else must have ended it. Ours: as others
 SOFTER = {"M10_Cabal_Centurion_BFG_Boss_Stage2": 1.0}
+# With the factor of the tables (5 and 1.2) one blow of these kills a player of their level who has all his health. Ours: they hit as others
+GENTLER = {"Strike5_Cabal_WarBeast_Default_Boss": 1.0, "Strike7_Hive_Knight_Cleaver_Boss": 1.0, "Strike7_Hive_Knight_Cleaver_BossGhost": 1.0}
 
 
 def health(prefab_id, scene, level):
@@ -177,7 +179,7 @@ def health(prefab_id, scene, level):
 def strength(prefab, scene, level):
     """How much more than its bullet or its blade an enemy costs."""
     return ((1 + by_rank(prefab, growth(level).get("baseSkillAttack", [0.0]))) *
-            rules(prefab, scene).get("Property", {}).get("initSkillAttackRatio", 1.0) *
+            (GENTLER.get(prefab.get("PrefabID")) or rules(prefab, scene).get("Property", {}).get("initSkillAttackRatio", 1.0)) *
             by_rank(prefab, table("CombatSceneData").get(scene, {}).get("attackMulti1", [1.0])))
 
 
