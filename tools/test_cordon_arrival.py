@@ -14,6 +14,7 @@ class Arrival(unittest.TestCase):
         session = self.session = Mock(avatar_id=b"player", avatar={"roleid": "1"}, in_space={}, dungeon=None)
         setattr(session, "", None)  # no activity-specific game object
         session.crew.again.return_value = []
+        session.crew.guests = []
         session.crew.members.return_value = [session]
         session.cordon.run.return_value = {"realmLevel": {"player": 6}}
         session.strikes = self.run_state = strikes.Strikes(session)
