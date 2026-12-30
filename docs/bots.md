@@ -31,6 +31,24 @@ has said last while he ran, and while he stood, is good for the bot, too.
 | What a bot's kill counts for (step 2) | not known | the same as that of a real teammate | **Ours**: with bots it is worth the same as with people |
 | Distances and speeds in catching up | not known | ours; only the 6.8 m/s are from `RobotPrefab` | |
 
+## What is known of the live bots
+
+Looked up on 2026-12-30. The official patch notes name them four times:
+
+| When | What | Source |
+|---|---|---|
+| March 2026 | The Iron Games: bots fill the match after 2 minutes if there are 4 fireteams, after 5 minutes if there are 2 | [0312](https://www.playdestinyrising.com/news/20260311/41118_1290660.html) |
+| April 2026 | Strikes: they no longer get stuck near the places where a Malevolent Dome or Shinkas come | [0423](https://www.playdestinyrising.com/news/20260422/41118_1297251.html) |
+| July 2026 | PvP: bots in Iron Bar, The Clone Warriors, Tag-Team Rumble "and other modes" | [0709](https://www.playdestinyrising.com/news/20260708/41118_1306950.html) |
+| August 2026 | Operation Cordon: its bots fight better | [0820](https://www.playdestinyrising.com/news/20260819/41118_1311693.html) |
+
+- They fill a team of three when the search takes too long ([TheGamer](https://www.thegamer.com/destiny-rising-multiplayer-modes-battle-pass-explained-guide/)).
+  Somebody who played the closed alpha calls them "somewhat decent"
+  ([The Nerd Stash](https://thenerdstash.com/bungie-should-take-a-page-out-of-netease-games-book-with-this-destiny-rising-feature)).
+- So they did fight, and walked by themselves: one that only follows would not get stuck at a place where enemies come. That is our conclusion.
+- **Not known**: whether they revived anybody, used abilities, how well they hit, how much they had of health, and whether one could do without them.
+  Nothing found in English, Korean and Chinese.
+
 ## Plan for step 2: moving their legs, and shooting
 
 Nothing of this is built. What is a guess is marked.
