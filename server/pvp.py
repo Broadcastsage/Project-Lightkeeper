@@ -77,11 +77,13 @@ class Pvp:
         if eid not in me.others.shown:
             return False
         who = self.rival(eid)
-        if who and spell is not None and not me.combat.dead and who.arrived:
+        if not who or me.combat.dead or not me.arrived or not who.arrived:
+            return True
+        if spell is not None:
             amount, skill = me.abilities.against(spell, eid)
             if amount > 0:
                 self.deal(who, amount, False, me.ammo.get(me.slot, (None, ""))[1] if skill is None else "", hit, skill)
-        elif who and me.slot in me.ammo and not me.combat.dead and who.arrived:
+        elif me.slot in me.ammo:
             weapon = me.ammo[me.slot][1]
             # From where the server has them, not from where the shooter says he has hit
             amount, weak = costs(weapon, hit, math.dist(me.position, who.position), explosion)

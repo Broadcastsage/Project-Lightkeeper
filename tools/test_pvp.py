@@ -104,6 +104,15 @@ class Pvp(unittest.TestCase):
         self.a.others.pvp.leave()
         self.assertEqual(self.a.abilities.number("@308_a1_04"), 420.0)
 
+    def test_nobody_hits_while_one_of_them_loads(self):
+        for one in self.a, self.b:
+            one.arrived = False
+            self.assertEqual(self.uses(self.a, self.b, 1194, 1), 0.0)
+            self.a.abilities.spells.clear()
+            self.shoots(self.a, self.b)
+            self.assertEqual(self.lost(self.b), 0.0)
+            one.arrived = True
+
     def test_a_sword(self):
         light = self.uses(self.a, self.b, 1, 110001, "aw12c01")
         self.assertGreater(light, 50.0)
