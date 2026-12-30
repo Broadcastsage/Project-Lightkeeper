@@ -4,7 +4,8 @@ From the level script, whose names tell the order: in the arena Nioron's puppet 
 Chalice. The first dream has four triggers and something to take at its end, the second one Harrow, eight more puppets and something to take. Behind that are
 the last four groups, a way out, and in the arena the circle that is to bring Nioron back, which can be shot.
 From the client: both films in which he draws a sword leave him looking south, as each dream does at its end; in a third one a hand grabs him.
-Ours: which film belongs where, at what health of the puppet the soldiers come, and that the puppets of the second dream and Nioron's phantom only stand there.
+The sword of M13 is in the client, too, and the circle names its blows as what hurts it.
+Ours: that he has it only there, that shots hurt the circle as well, which film belongs where, at what health of the puppet the soldiers come, and that the puppets of the second dream and Nioron's phantom only stand there.
 Harrow's shield, the blow against which it helps, and the attacks of the phantom are missing."""
 import math
 
@@ -23,6 +24,7 @@ SHARES = 0.9, 0.75, 0.6, 0.45, 0.3, 0.15  # of the puppet's health
 WEST = -1880.0  # beyond that x is the arena, and behind it the dreams
 NEAR, DEEP = 6.0, 25.0  # metres
 STRONG, EMPTY = "Common_Cabal_Gladiator_Cleaver_Elite", "s3127"  # as much health as this one has; the model that the level script gives to the circle
+SWORD = "10031"  # SkillLiteTransformData: that of M13. The circle names its two skills (effectSkillList) as those that hurt it
 BUTTON = 84  # InteractData: to pick something up
 STATUES = [f"移动平台-旋转雕像{number}" for number in (1, 2, 3)]
 LONGEST = 180.0  # seconds, then it goes on by itself
@@ -97,5 +99,6 @@ def story(plan, things):
             steps.append({**fight, **way_out, "enemies": crowd[name]})
     steps += [{"go": missions.GO, "at": out, "range": NEAR, "back": home, "floor": first[1] - DEEP},
               {"hold": LONGEST, "text": missions.GO, "at": spot(EGG), "waves": [], "lines": (), "unmarked": True,
-               "breaks": [(keys[EGG], things[keys[EGG]]["Type"], spot(EGG))], "kind": STRONG, "look": EMPTY, "take": back(ARENA), **arena}]
+               "breaks": [(keys[EGG], things[keys[EGG]]["Type"], spot(EGG))], "kind": STRONG, "look": EMPTY, "wields": (SWORD, keys[TAKES[1]]),
+               "take": back(ARENA), **arena}]
     return [*steps, {"movie": OUTRO}]

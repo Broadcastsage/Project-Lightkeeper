@@ -34,6 +34,37 @@ check("the circle is shot at the very end", "breaks" in plan[-2], True)
 check("he falls only below where he comes back to life", all(step["floor"] < step["back"][0][1] for step in last if "back" in step), True)
 check("the directions in which he gets up are radians", all(abs(step["back"][1]) <= 3.2 for step in plan if "back" in step), True)
 
+# The sword of the last step
+one = simfight.session()
+one.dungeon = one.mission = 604701
+one.position, armed, waits = (0.0, 0.0, 0.0), [], []
+one.create_in_space = lambda *what: one.guids.setdefault(f"orb{len(one.guids)}".encode(), 0) or list(one.guids)[-1]
+one.remove_entity = lambda eid: one.guids.pop(eid, None)
+one.later = lambda seconds, step, what: waits.append(what)
+for name in ("set_props", "entity_call", "say", "end_node", "start_node", "set_attr"):
+    setattr(one, name, lambda *what, **more: None)
+foretold.missions.importlib.import_module("strikes").arm = lambda who, form, *more, **loaded: armed.append(form) or "kinetic"
+foretold.missions.importlib.import_module("strikes").disarm = lambda who, form, own: armed.append(own)
+
+
+def pass_time():
+    while waits:
+        waits.pop(0)()
+
+
+one.acts.begin(plan[-2])
+pass_time()
+check("he has the sword of M13 in his hands at the circle", armed == [foretold.SWORD] and len(one.acts.swords) == 1, True)
+one.combat.dead = True
+one.acts.dead(one)
+check("whoever dies loses it", armed[-1] == "kinetic" and not one.acts.swords, True)
+one.combat.dead = False
+one.acts.revived(one)
+pass_time()
+check("and has it again when he gets up", armed[-1] == foretold.SWORD and len(one.acts.swords) == 1, True)
+one.acts.begin(plan[-1])
+check("afterwards he has his own weapon", armed[-1] == "kinetic" and not one.acts.swords, True)
+
 # It can always be finished
 general = [{"movie": "gc_iec_m13_intro"}, {"go": "", "at": (0.0, 0.0, 0.0)}, {"movie": foretold.OUTRO}]
 names = foretold.named(things)

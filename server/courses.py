@@ -29,6 +29,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   swords  Crota's shield, and the keys of the swords that break it (crota.Duel). From the step with the bearer of the sword on
   looks   the combat states of the first enemy (MonsterCombatStateData), as [(seconds, name)]: some are invisible in the first one
   opens   (seconds, names): weak spots of the first enemy that can be hit from then on, for one that has no body
+  wields  (SkillLiteTransformData, key of the script): each of them has this sword in his hands instead of his weapon (Script.wield)
   arena   the War Beast of the Coliseum and its tamer (coliseum.py)
   cannon  (key of a gun of the train, key of the ship, how many hits): he shoots it down (guns.Gun)
   gathers things that he is to use, all of them: (what the button says, their keys) (Script.gather). They are gone then
@@ -52,6 +53,7 @@ import coliseum
 import combat
 import contracts
 import crota
+import deathsingers
 import enemies
 import gate
 import guns
@@ -206,6 +208,7 @@ class Acts:
         self.shock = {}  # player -> when high voltage hurts him again
         self.arena = None  # the fight in the Coliseum
         self.duel = None  # that with Crota
+        self.swords = {}  # who has a sword of the step (wields): session -> its form, its entity, the slot of his own weapon
         self.data = None  # the entity that says which parts of the map are there
         self.mines, self.storm = None, None  # those of the mission (mines.Mines), and its weather (storm.Storm)
 
@@ -222,6 +225,11 @@ class Acts:
         if self.gun:
             self.gun.over()
         self.gun = guns.Gun(session, self, *step["cannon"]) if "cannon" in step else None
+        for who in list(self.swords):
+            self.sheathe(who)
+        if "wields" in step:
+            for who in session.crew.members():
+                session.later(1.0, session.step, functools.partial(self.wield, who))
         self.wards, self.cries = list(step.get("wards", ())), list(step.get("cries", ()))
         for wait, line in step.get("lines", ()):
             session.later(wait, session.step, lambda line=line: session.say(line))
@@ -313,9 +321,11 @@ class Acts:
             wait, names = step["opens"]
             session.later(wait, session.step, lambda boss=session.fight[0]: self.unlock(boss, names))
         self.arena = coliseum.Arena(session, self) if "arena" in step and session.fight else None
-        if self.duel and "swords" not in step:
+        if self.duel and not step.keys() & {"swords", "song"}:
             self.duel.leave()
             self.duel = None
+        if "song" in step and not self.duel:
+            self.duel = deathsingers.Song(session, step["song"])
         if "swords" in step:
             self.duel = self.duel or crota.Duel(session, step["swords"], step["beyond"])
             if session.fight and session.enemies.find(session.fight[0]).prefab_id == crota.BOSS:
@@ -624,6 +634,8 @@ class Acts:
         if self.gun:
             self.gun.rise()
             self.gun = None
+        for who in list(self.swords):
+            self.sheathe(who)
         if self.cell:
             self.put_down()
         if self.duel:
@@ -642,6 +654,7 @@ class Acts:
         """He has died: the power cell is back at its place, and he has to get it once more. Or one of them has left."""
         who = who or self.session
         self.drop(who)
+        self.sheathe(who)
         if self.duel:
             self.duel.dead(who)
         if self.gun and self.gun.holder is who:
@@ -657,10 +670,33 @@ class Acts:
         who = who or self.session
         if self.ride and who is self.session:
             self.ride.revived()
+        if "wields" in self.step:
+            self.session.later(1.0, self.session.step, functools.partial(self.wield, who))
         if self.fell and self.carrier is who:
             self.fell = False
             story, step = self.session.story, self.session.step
             self.session.next_step(max(number for number in range(step) if "cell" in story[number]))
+
+    def wield(self, who):
+        """He has the sword of the step in his hands."""
+        if who in self.swords or who.combat.dead or "wields" not in self.step:
+            return
+        session, (form, key) = self.session, self.step["wields"]
+        script = missions.script(session.dungeon)
+        orb = session.create_in_space(script[key]["Type"], {**missions.ids(script, key), "visible": False}, missions.place(script[key]))
+        own = strikes.arm(who, form, orb, {"belongEtsName": script[key]["script"], "entityType": script[key]["Type"], "entityKey": key}, loaded=True)
+        if own:
+            self.swords[who] = form, orb, own
+        else:
+            session.remove_entity(orb)
+
+    def sheathe(self, who):
+        """He has his own weapon again."""
+        if who in self.swords:
+            form, orb, own = self.swords.pop(who)
+            strikes.disarm(who, form, own)
+            if orb in self.session.guids:
+                self.session.remove_entity(orb)
 
     def look(self, monster, state):
         """An enemy gets a combat state (NonPlayerCombatStateComponent): it is in it at once, without a way there."""
@@ -695,7 +731,7 @@ class Acts:
 
     def hit(self, thing, damage, who=None):
         """Whether the player has hit such a thing. damage: a function, or None for an ability: that is enough."""
-        if self.mines and self.mines.explode(thing):
+        if self.mines and self.mines.explode(thing) or isinstance(self.duel, deathsingers.Song) and self.duel.shot(thing):
             return True
         if thing not in self.things:
             return False
