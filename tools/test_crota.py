@@ -310,6 +310,17 @@ session.monsters[b"two"] = 10.0
 crota.meal(session, serfs)
 check("not when he is dead", session.monsters[b"two"], 10.0)
 
+# The sword has the fire button. When it is gone, his own weapon has it again
+fresh, sent = simfight.session(), {}
+fresh.abilities.known = {"SkillLite_skillData": {}, "Slot_slotData": {0: {"skillID": 1003}}}
+fresh.abilities.set = lambda *path, value: sent.__setitem__(path, value)
+form = crota.combat.table("SkillLiteTransformData")["Data"][crota.FORM]
+crota.strikes.skills(fresh, form, True)
+check("with the sword the fire button is one of its blows", sent["Slot_slotData", 0]["skillID"] in form["ReplaceSkills"], True)
+crota.strikes.skills(fresh, form, False)
+check("without it, the fire button shoots", sent["Slot_slotData", 0] == {"skillID": 1003}, True)
+check("and the other buttons of the sword are gone", sent["Slot_slotData", 70] is None, True)
+
 # Ir Yut has both incarnations in the hard roster only.
 for dungeon in (200603, 200607):
     plan = missions.plan(dungeon)
