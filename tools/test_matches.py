@@ -57,6 +57,42 @@ class Matches(unittest.TestCase):
         self.run_for(8, [self.a])
         self.assertEqual(self.gone, {"1": (PIT, [])})
 
+    def filled(self, strike=PIT, **rules):
+        """How many bots come along with the first player, who looks alone."""
+        true = strikes.rules
+        self.a.offline = True
+        self.a.strikes.plan, self.a.strikes.party = None, None
+        with patch.object(strikes, "rules", lambda one: {**true(one), **rules}):
+            self.look(self.a, strike)
+            self.run_for(8, [self.a])
+        self.assertEqual(self.gone["1"], (strike, []))  # they are no players
+        return self.a.crew.bots.wanted
+
+    def test_bots_take_the_empty_places(self):
+        self.assertEqual(self.filled(enableAI=True), 2)
+        self.assertEqual(self.filled(enableAI=False), 0)
+        self.assertEqual(self.filled(PREY, enableAI=True), 0)  # a course of its own
+        self.assertEqual(self.filled(enableAI=True, gameplayType=cordon.TYPE), 0)
+        self.a.strikes.voting = False  # START, not MATCHING
+        self.assertEqual(self.filled(enableAI=True), 0)
+
+    def test_bots_are_in_the_window(self):
+        sent = {}
+        self.a.set_map = lambda eid, name, value: sent.__setitem__(name, value)
+        self.filled(enableAI=True)
+        me = self.a.avatar_id.decode()
+        self.assertEqual(len(sent["Match_confirmDict"]), 3)
+        self.assertEqual({who: state for who, state in sent["Match_avatarState"].items() if who != me}, {who: 1 for who in sent["Match_confirmDict"] if who != me})
+
+    def test_bots_leave_room_for_who_was_found(self):
+        true = strikes.rules
+        with patch.object(strikes, "rules", lambda one: {**true(one), "enableAI": True}):
+            self.look(self.a, PIT)
+            self.look(self.b, PIT)
+            self.run_for(22, [self.a, self.b])
+        self.assertEqual(self.gone, {"1": (PIT, ["2"])})
+        self.assertEqual((self.a.crew.bots.wanted, self.b.crew.bots.wanted), (1, 0))
+
     def test_offline_does_not_meet_anybody(self):
         self.a.offline = True
         self.look(self.a, PIT)

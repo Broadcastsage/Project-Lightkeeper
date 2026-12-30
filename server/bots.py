@@ -6,7 +6,7 @@ host goes. For the clients he is an entity of the class Avatar, as another playe
 He walks where the player he follows has walked, so he needs no knowledge of the place. How he follows, looks and is called is ours: what the live bots
 did was in their server.
 
-Not used by the search yet (matches.py). DRGATE_BOTS=2: a strike is filled up with so many, to look at them."""
+The search fills a team up with them (matches.Party.fill). DRGATE_BOTS=2: so many come into any strike, to look at them."""
 import base64
 import collections
 import itertools
@@ -42,6 +42,17 @@ WEAPONS = {"emptyhand": "aw00000", "kinetic": "aw01c02", "energy": "aw15c01"}
 TRIGGER = 100001  # the skill of every weapon (WeaponData.weaponSkillLiteID): without it the client shows no shot of his
 FIRE, FIRED = 316, 317  # states of who shoots
 FACE = {"dataVersion": [1], "face": ["fh01"], "hairColor": [105], "faceColor": [10201], "hair": ["hch00"]}
+
+
+def names(count, taken=()):
+    """Bots who are free: [(name, character, body)]."""
+    return [one[:3] for one in races.BOTS if one[0] not in taken][:count]
+
+
+def ready(name):
+    """What the window with READY shows of one. He is ready at once."""
+    return {"uid": 0, "name": name, "teamLevel": 1, "camp": CAMP, "confirmState": 1, "chapterLevel": 1, "season_level": 1, "plaqueID": 0, "curTitle": 0,
+            "curRankTitle": {}, "guildBrief": "", "psRank": 0, "troveRank": 0}
 
 
 class Moves:
@@ -147,14 +158,13 @@ class Bots:
     def __init__(self, session):
         self.session, self.here, self.size = session, [], SIZE
         self.leader, self.last, self.then = None, None, None  # whom they follow, his last place, and when that was
-        self.asked = False  # DRGATE_BOTS has had its turn
+        self.asked, self.wanted = False, 0  # whether those who were to come have come, and how many the search has found
         self.moves = Moves()  # kept from one mission to the next
 
     def fill(self, count, size=SIZE):
         """So many bots come, but not more than there are empty places."""
         self.size = size
-        names = [one for one in races.BOTS if one[0] not in {bot.avatar["name"] for bot in self.here}]
-        for name, role, body, *_ in names[:max(0, min(count, self.empty()))]:
+        for name, role, body in names(max(0, min(count, self.empty())), {bot.avatar["name"] for bot in self.here}):
             self.here.append(Bot(name, role, body, *self.beside(len(self.here) + 1)))
             self.session.log(f"bots: {name} comes along")
 
@@ -163,7 +173,7 @@ class Bots:
 
     def leave(self):
         """The mission is over, or the host is on his way to another one."""
-        self.here, self.leader, self.last, self.then, self.asked = [], None, None, None, False
+        self.here, self.leader, self.last, self.then, self.asked, self.wanted = [], None, None, None, False, 0
 
     def beside(self, number):
         import crew  # it needs this module
@@ -171,12 +181,13 @@ class Bots:
         return crew.beside(one.position, one.yaw, len(self.session.crew.members()) + number - 1), one.yaw
 
     def tick(self, now):
+        import matches  # it has this module
         me = self.session
         if me.crew.host or not getattr(me, "dungeon", None):  # it has none at all until he is in his first place
             return
         if not self.asked and me.arrived and me.settled and me.strikes.gameplay:
             self.asked = True
-            self.fill(int(os.environ.get("DRGATE_BOTS") or 0))
+            self.fill(int(os.environ.get("DRGATE_BOTS") or self.wanted), matches.size(me.strikes.gameplay))
         while self.here and self.empty() < 0:  # a player has come: a bot makes room for him
             self.session.log(f"bots: {self.here.pop().avatar['name']} makes room")
         if self.here:
