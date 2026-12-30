@@ -258,17 +258,14 @@ class Leviathan:
 
     def tell(self, *texts, at=None):
         """What he has to do now. at: with a mark in the world."""
-        team = self.session.crew.members()
-        for node in self.tasks:
-            for one in team:
-                one.entity_call("Task.EndEtsTaskNode", node, True, eid=one.avatar_id)
+        for node in self.tasks:  # what the host is told about these the others are told, too (crew.CALLS)
+            self.session.entity_call("Task.EndEtsTaskNode", node, True, eid=self.session.avatar_id)
         self.tasks = [f"leviathan{next(self.session.combat.numbers)}" for _ in texts]
         for node, text in zip(self.tasks, texts):
             title = TITLES[part(self.place)]
-            for one in team:
-                one.entity_call("Task.StartEtsTaskNode", node, 1, {
-                    "taskTitle": title, "nodeTitle": title, "nodeDesc": text, "style1_type": "Text", "guideModType": int(bool(at)),
-                    "targetType": 1, "position": list(at or self.session.position), "shapeType": 1, "range": 0.1}, {}, eid=one.avatar_id)
+            self.session.entity_call("Task.StartEtsTaskNode", node, 1, {
+                "taskTitle": title, "nodeTitle": title, "nodeDesc": text, "style1_type": "Text", "guideModType": int(bool(at)),
+                "targetType": 1, "position": list(at or self.session.position), "shapeType": 1, "range": 0.1}, {}, eid=self.session.avatar_id)
 
     def say(self, message):
         for one in self.session.crew.members():

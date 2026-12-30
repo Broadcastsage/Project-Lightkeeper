@@ -281,6 +281,9 @@ class Crew(unittest.TestCase):
     def test_crystals_in_the_raid(self):
         game, other = self.raid()
         spots = leviathan.BRAZIERS[leviathan.PROW]
+        self.b.heard.clear()
+        game.tell("words", "more")
+        self.assertEqual(len([1 for method, _ in self.b.heard if method == "entity_method"]), 2)  # each once
         game.lay(1, SPOT)
         game.lay(2, SPOT)
         game.take()  # one for each
