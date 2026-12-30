@@ -53,6 +53,9 @@ SCENES = {10002: [(1, ("PQ-C0-02_rio2KyCUv8iYTQxSca3UGM", "PQ-C0-02_YxqDibh7Q2B3
 MAIN = 4  # UConst.TaskTypeEnum: a quest of the story
 LEVEL = 1  # UConst.AchievementType: a TaskNewbie waits for a chapter of the Handbook; the other kind for a team level
 UNRELEASED = (20207, 20211)  # local follow-ups to 10164, see docs/quests.md
+# OURS: quests that the live game gave in a way that we do not know -> the step after which they come here. Efrideet's come after the one that
+# Jaren's and Maru's wait for, the newest of the others
+GIVEN = {20820: "10191:35"}
 SWITCHES = {"View_X _off": 1, "PQ_Gate_Off": 1}  # those of a new player, as recorded: Xûr and the gate to the Realm of the IX come with 10164
 SILENT = "TaskActivate", "TaskDelay"  # steps that are the server's own: nothing for the player to do
 BY_CLIENT = "TaskTargetPos", "TaskTargetListen", "TaskGuideComplete", "TaskItemNum"  # those that the client reports as done
@@ -418,11 +421,13 @@ class Quests:
             extra = quest in UNRELEASED
             if extra and "10164" not in self.finished():
                 continue
+            if quest in GIVEN:
+                extra = handbook.step_done(self.session, *map(int, GIVEN[quest].split(":")))
             if (extra or wants.get("Formal")) and self.ready(quest, wants):
                 if not script(quest):
                     self.missing(quest)
                 elif (extra or script(quest)["TaskData"].get("autoGet")) and self.ready(quest, script(quest)["TaskData"]):
-                    if extra and not any(self.realm_run(node["Param"]) for node in script(quest)["NodeData"].values()
+                    if quest in UNRELEASED and not any(self.realm_run(node["Param"]) for node in script(quest)["NodeData"].values()
                                          if node["Type"] == "TaskGamePlaySuccess"):
                         continue
                     found.append(quest)
