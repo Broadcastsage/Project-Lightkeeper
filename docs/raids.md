@@ -21,7 +21,7 @@ The videos, by the minute, are in [issue 358](https://github.com/KIexster/Projec
 | The Abyss | a plate makes the first bridge. In the maze the chalice goes to a pedestal at each lantern, five times, and who is "Enlightened" renews a clock of one minute. When it is over the team dies. At each pedestal a Knight whom nothing hurts, until the right symbols around him are shot | the chalice, the pedestals, the symbols, the clock |
 | The Bridge | only who is "Enlightened", or has the sword or the chalice, gets over it alive. Somebody stands on the plate, somebody crosses with the sword and kills those over there whom only a sword hurts. Somebody has to stand under both totems. Six swords go across, each to the pedestal with its symbol, then six Knights whom only swords hurt | all of it: here it is a list of fights |
 | The Deathsingers | Knights leave runes. These open the lock at the chalice, and three rooms, each with a Wizard for somebody with the sword. From the first open door there are 10 seconds for all three Wizards. Then one can hurt Ir Yut, twice at most (wiki), then the team dies | the runes and their chains, the rooms, the limit of two tries |
-| Crota | [crota.md](crota.md#his-shield-and-the-swords-crotaduel) | the portal and the way behind it, the pillars, the Oversoul that kills |
+| Crota | [crota.md](crota.md#his-shield-and-the-swords-crotaduel) | the pillars, the clock and the jumps behind the portal, the Oversoul that kills |
 
 **All four parts of Crota's End need the chalice**, so it comes first. The client already has its rules ([crota.md](crota.md#what-the-client-knows-of-it-clientaddonsraidhive)),
 and the level scripts have the places: chalices, altars, totems, the bridge, runes and their chains.

@@ -30,7 +30,7 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 - **Ours**: that he goes at half of his health and comes back with it, and that the player is put into the inner arena.
 - **The way inside is not done.** Of the eight points at least three have no ground ((-87,203,249), (-77,207,324) and (-84,206,340), measured in the
   game): what one walks on there, or what carries one across, is not there yet. So the player is put at the last one, beside the arena.
-- Not done: the portals, the bridges of the inner arena, and what the Oversoul does (the client has no skill for it).
+- Not done: what the Oversoul does (the client has no skill for it).
 
 ### His shield and the swords (`crota.Duel`)
 What we have are two videos of the live game, read by their automatic subtitles (2026-12-29), and a fan
@@ -63,8 +63,8 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
 
 | From the client | Ours |
 |---|---|
-| eight swords in the level script (`InteractWeaponEntity`, prefab `CrotaSwordRelic`): six side by side in the hall, two named "test", one of these in the inner arena | that one lies there at a time, in the order of their numbers, and that the "test" one outside is not used |
-| the sword bearer (`负剑者`, `CE_Hive_Knight_Cleaver_Head`) is only in the inner arena, once in the roster | that he leaves his sword where he dies, and is the last one before Crota |
+| eight swords in the level script (`InteractWeaponEntity`, prefab `CrotaSwordRelic`): six side by side in the hall, two named "test", one of these in the inner arena | that only the one in the inner arena is used, and that it lies where the bearer dies |
+| the sword bearer (`负剑者`, `CE_Hive_Knight_Cleaver_Head`) is only in the inner arena, once in the roster | that he leaves his sword where he dies, and comes again for each sword |
 | the form with the sword: `SkillLiteTransformData` 10040, weapon `o1040`, light blow 2100, heavy blow 2101 | four light blows or two heavy ones use up a sword. On somebody else, or on him without a shield, a blow costs what a common soldier has, a heavy one twice that |
 | how large the shield is: `initMaxShieldRatio` 1.4 of `CE_Crota`, times `baseShield` of a boss (`MonsterLevelGrowthData`) | that nothing but a sword takes anything from it, and that it is back after 30 seconds with another sword |
 | (videos) the clash when one is close to him, two swords, that he kneels, that a used up sword disappears | that being close is enough, that "close" is 6 metres, that he kneels for 12 seconds and then gets up, and that after a lost clash there is a pause of 5 seconds |
@@ -75,8 +75,13 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
   somebody else has to take it from him, in a pool of light, and it kills who holds it too long. How fast it charges is ours.
 - Who dies with the sword in his hands loses it, and the next one lies there. So one player alone cannot get stuck.
 - He fights on behind his shield. `strikes.protect` would stop him, so only `protectedParts` is set.
-- **Not as in the live game, yet:** the sword lies in the hall and not behind the portal, nobody can help in a clash, the Oversoul does not kill, and on the last
-  platform he still has a shield.
+- **The way behind the portal** (`crota.Portal`). The portal, its three doors, the bridges to them, the arrival point and the runes (`HiveRuneIndexMap`) are
+  from the level script and the client. Who is "Enlightened" goes in and meets four enemies with guns and the Knight. With his sword in hand the
+  bridges grow, and only the right door has a marker. A wrong door, or a fall, leads back to the arrival point.
+  Ours: no clock, no pillars to light, no jumps on the way (one arrives in the arena), and the marker, which replaces those outside who see the rune.
+- **The end** (`crota.meal`). Four Thralls float around him. Every 10 seconds, from 30 seconds on, he eats one that is still alive, which gives him 5 % of his
+  health. The Thralls and their places are from the level script, that he heals himself from them is from the videos, and the numbers are ours. He has no shield there.
+- **Not as in the live game, yet:** nobody can help in a clash, and the Oversoul does not kill.
 
 ## What the client knows of it (Client/Addons/RaidHive)
 - `HiveLamp`: `CHARGING` (8192) is dark, `CHARGE_END` (12288) is lit, `CHARGE_WARNING` (16384) is about to go out, with an effect and a sound.
