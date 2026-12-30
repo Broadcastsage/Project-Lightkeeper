@@ -34,6 +34,7 @@ async def main():
         session, failed = player(dungeon), []
         for number, step in enumerate(plan):
             session.step = number
+            session.fight = [b"boss"] if "oversoul" in step else []  # the session has it before the step begins (Prologue.next_step)
             try:
                 session.acts.begin(step)
             except Exception as error:
