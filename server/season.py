@@ -17,6 +17,7 @@ import bounties
 import characters
 import combat
 import gate
+import gameevents
 import handbook
 import missions
 import rewards
@@ -116,6 +117,7 @@ class Season:
     this week (fun), and the rewards for those that he has had."""
     def __init__(self, session):
         self.session, self.since = session, 0.0
+        self.events = gameevents.Targets(session)
         self.told = {}  # SeasonS4_questListenTargets, as the client has it
 
     def state(self):
@@ -135,6 +137,7 @@ class Season:
         state = self.state()
         casual = {"Season_casualDailyValue": {int(kind): points for kind, points in state["casual"].items()}, "Season_casualValue": state["fun"],
                   "Season_casualReward": list(state["had"])}
+        casual.update(self.events.props())
         if state.get("notified"):
             casual["GameEvent_notifyEvents"] = list(state["notified"])
         if state.get("blessingHero"):
@@ -204,6 +207,7 @@ class Season:
 
     def check(self):
         """Something has changed that quests may wait for."""
+        self.events.update()
         if self.session.triumphs.told is not None:
             self.session.triumphs.check()
         if not quests():
@@ -332,6 +336,11 @@ class Handlers:
             seen.append(event)
             gate.DB.save()
             self.list_append(self.avatar_id, "GameEvent_notifyEvents", event)
+        if event in gameevents.FIELDS:
+            self.season.events.update()
+
+    def cs_GameEvent__ReceiveTargetReward(self, eid, event=None, target=None, *rest):
+        self.season.events.claim(event, target)
 
     def cs_HeroBlessing__ChooseHero(self, eid, role=None, *rest):
         """The choice on the event page does not change the active character."""
