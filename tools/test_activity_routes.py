@@ -669,6 +669,10 @@ class Routes(unittest.TestCase):
         self.assertEqual(game.place, 320101)
         heroic = game.rule["difficulty"] == 2
         boss = guards = False
+        self.assertIsNotNone(next(game.plan))
+        crystal = next(iter(game.clusters))
+        self.assertTrue(game.hit(crystal, lambda prefab: 1e9))
+        self.assertNotIn(crystal, game.clusters)
         for _ in range(80):
             if next(game.plan, None) is None:
                 break
