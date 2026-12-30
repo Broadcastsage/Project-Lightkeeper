@@ -61,6 +61,46 @@ for dungeon in crota.ABYSS:
     check("the bridge is there at the end", plan[-1]["sets"][0][1] == crota.BRIDGE and "enemies" not in plan[-1], True)
     check("places that courses.py can use as keys", all(isinstance(enemy[1], tuple) for step in plan for enemy in step.get("enemies", ())), True)
 
+    stops = [i for i, step in enumerate(plan) if "altar" in step]
+    check("the five altars", [plan[i + 1].get("lantern") for i in stops] == list(range(1, 6)), True)
+    fresh, other = simfight.session(), simfight.session()
+    fresh.dungeon, fresh.strikes.data = dungeon, b"raid"
+    timers, advances, counts, placed = [], [], [], []
+    fresh.later = lambda seconds, step, call: timers.append(call)
+    fresh.held = lambda: advances.append(True)
+    fresh.set_props = lambda eid, props: counts.append(props["afterActiveAltarNum"]) if eid == b"raid" else None
+    fresh.create_in_space = lambda kind, props, spot, *more: placed.append((kind, spot)) or b"chalice"
+    for count, i in enumerate(stops, 1):
+        fresh.acts.begin(plan[i])
+        cup = fresh.acts.altar
+        check("Chalice at the altar", placed[-1] == (crota.CUP, plan[i]["at"]), True)
+        fresh.acts.use(cup.eid, other)
+        fresh.acts.use(cup.eid)
+        check("the team has one carrier", cup.who is other and cup.light == 1, True)
+        fresh.acts.dead(other)
+        fresh.acts.use(cup.eid)
+        timers.pop(0)()
+        check("no extra light from a dead carrier", cup.who is fresh and cup.light == 1, True)
+        for _ in range(crota.FULL):
+            timers.pop(0)()
+        check("he can bring the light to the lantern", cup.lit == [fresh] and len(advances) == count, True)
+        fresh.acts.begin(plan[i + 1])
+        fresh.acts.use(cup.eid, other)
+        check("the altar waits for arrival", not timers and len(counts) == count - 1, True)
+        fresh.acts.begin({})
+        check("one point and no light left", counts == list(range(1, count + 1)) and not cup.lit and cup.eid is None, True)
+    fresh.acts.begin(plan[stops[0]])
+    fresh.acts.use(fresh.acts.altar.eid)
+    fresh.acts.begin(plan[stops[0] + 1])
+    timers.pop()()
+    fresh.acts.begin({})
+    check("a timeout cannot light a later lamp", not timers and fresh.acts.lamps == 0 and len(counts) == 5, True)
+    fresh.acts.begin(plan[stops[0]])
+    fresh.acts.use(fresh.acts.altar.eid)
+    fresh.acts.over()
+    timers.pop()()
+    check("leaving cancels a pending fill", fresh.acts.altar is None and not timers and len(advances) == 5, True)
+
 for dungeon in crota.CROTA:
     final = missions.plan(dungeon)
     who = collections.Counter(enemy[0] for step in final for enemy in step.get("enemies", ()))
