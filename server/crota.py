@@ -347,6 +347,10 @@ class Duel:
         if enemy.prefab_id == BEARER and not self.sword:
             self.lay(tuple(enemy.pos))
 
+    def shot(self, thing):
+        """Whether that is something of this fight that one shoots: there is nothing here (deathsingers.Song)."""
+        return False
+
     def use(self, eid):
         """He takes the chalice or the sword."""
         if not self.own:

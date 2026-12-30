@@ -50,6 +50,7 @@ import coliseum
 import combat
 import contracts
 import crota
+import deathsingers
 import enemies
 import gate
 import guns
@@ -305,9 +306,11 @@ class Acts:
         if session.fight and self.wards and self.wards[0][0] >= 1:
             self.guard()
         self.arena = coliseum.Arena(session, self) if "arena" in step and session.fight else None
-        if self.duel and "swords" not in step:
+        if self.duel and not step.keys() & {"swords", "song"}:
             self.duel.leave()
             self.duel = None
+        if "song" in step and not self.duel:
+            self.duel = deathsingers.Song(session, step["song"])
         if "swords" in step:
             self.duel = self.duel or crota.Duel(session, step["swords"], step["beyond"])
             if session.fight and session.enemies.find(session.fight[0]).prefab_id == crota.BOSS:
@@ -658,7 +661,7 @@ class Acts:
 
     def hit(self, thing, damage):
         """Whether the player has hit such a thing. damage: a function, or None for an ability: that is enough."""
-        if self.mines and self.mines.explode(thing):
+        if self.mines and self.mines.explode(thing) or self.duel and self.duel.shot(thing):
             return True
         if thing not in self.things:
             return False

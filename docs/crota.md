@@ -20,8 +20,22 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 - On hard, the Knights stay there and the two phantoms appear at their original positions when Ir Yut reaches
   half health. A hit cannot take her below half until both are dead. The other four waves do not protect her.
   The health threshold and immunity are our solo rules. Normal mode keeps its original encounters.
-- The runes guarded by the Knights, their chains (`HiveCollectRune`, `HiveRuneChain`) and the choir are still missing.
-  The phantom phase has been simulated, but sight lines and movement still need a playthrough.
+- The phantom phase has been simulated, but sight lines and movement still need a playthrough.
+
+### The runes, the locks and the choir (200607, `server/deathsingers.py`)
+
+Only the harder form lists the seven Knights with runes and the six bearers of swords (`DungeonMonstersData`), so only that one has this part. The level script
+of the normal form places the same things. Whether live used them there is not known. **Simulated only, not yet seen in the game.**
+
+- **The order** (videos and wiki): a Knight leaves a rune, the rune opens the lock of the Chalice, then runes open rooms with Wizards of the choir, whom
+  somebody with a sword kills. After three Wizards Ir Yut can be hurt.
+- **From the level script**: the gate of the Chalice (four chains, seven doors) and seven rooms, each with a chain, a door and a Wizard (`NoAttack`, buff 3018).
+  In the harder form there are three runes at each chain (`HiveRuneDestructible`), in the normal form one.
+- **From the client**: a rune cannot be taken by somebody who holds a sword or has another rune (`HiveCollectRune._InteractCondition`), a sword not by somebody
+  with a rune (`Dungeon3InteractWeaponCondition`), and only who is Enlightened sees the button of a sword.
+- **Ours**: one Wizard after the other, without the ten seconds that a team has for all three, and without the end after two tries. A mark shows the right
+  rune at the lock. A wrong one costs nothing. Which rooms, which Knight and which rune are random. Four light blows or two heavy ones kill a Wizard. The button
+  of the rune (84), as the client has no number for it. After half an hour it goes on without the choir.
 
 ## Crota (200604)
 - **The order**: his guards in the hall, Crota, the Oversoul, then the inner arena, and Crota once more. The
