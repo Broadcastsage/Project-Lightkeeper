@@ -90,6 +90,7 @@ import mentor
 import playercard
 import prey
 import prologue
+import publicevents
 import quests
 import races
 import rankings
@@ -321,7 +322,7 @@ OFFLINE = "192.0.2.1"  # the address of "Offline" in the list of servers (drserv
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
-                  commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, frontlines.Handlers, rewards.Handlers, fishing.Handlers, rankings.Handlers,
+                  commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, frontlines.Handlers, publicevents.Handlers, rewards.Handlers, fishing.Handlers, rankings.Handlers,
                   training.Handlers, chase.Handlers, coliseum.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
@@ -393,6 +394,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.bounties = bounties.Bounties(self)
         self.reputation = reputation.Reputation(self)
         self.frontlines = frontlines.FrontLines(self)
+        self.publicevents = publicevents.PublicEvents(self)
         self.fishing = fishing.Fishing(self)
         self.duels = duels.Duels(self)
         self.sparrow = sparrow.Sparrow(self)
@@ -776,6 +778,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         space, or elsewhere in the same one. copy: which one of the place, if not any (copies.py).
         space_id: that of a mission in which others are already (crew.py)."""
         self.crew.leave()
+        self.frontlines.leave()
+        self.publicevents.leave()
         self.camps.part()
         self.copy = 1 if ex_data and ex_data.get("dungeon") else copy or copies.choose(self, spaceno)
         out = out or bool(self.race.data) or bool(ex_data and ex_data.get("isMatchEnter"))
@@ -960,6 +964,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.triumphs.arrive()
         self.quests.arrive()
         self.frontlines.arrive()
+        self.publicevents.arrive()
         exploration.arrive(self)
 
     def cs_Destination__OnViewPointPhotoStart(self, eid, number, *rest):
@@ -1198,6 +1203,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.football.use(eid)
         self.haven.use(eid)
         self.frontlines.use(eid)
+        self.publicevents.use(eid)
         self.crew.lead.picks_up(eid)
         self.quests.use(eid, choice)
         exploration.use(self, eid, choice)
@@ -1478,6 +1484,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         for one in list(self.proto.sessions.values()):
             if one is not self and not one.over and str((getattr(one, "avatar", None) or {}).get("roleid")) == roleid:
                 one.log(f"character {roleid} is played on another connection now")
+                one.frontlines.leave()
+                one.publicevents.leave()
                 one.camps.part()
                 one.over = True
                 if roleid in DB.avatars():  # what the other one still does later (a reward, a timer) changes the old copy, which nobody saves
@@ -1926,6 +1934,8 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.log("session idle for 120 s: dropped")
                     s.strikes.stop_looking()
                     s.crew.leave()
+                    s.frontlines.leave()
+                    s.publicevents.leave()
                     s.camps.part()
                     del self.sessions[key]
                     continue
@@ -1956,6 +1966,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.abilities.tick(time.monotonic())
                     s.bounties.tick(time.monotonic())
                     s.frontlines.tick(time.monotonic())
+                    s.publicevents.tick(time.monotonic())
                     s.fishing.tick(time.monotonic())
                     s.duels.tick(time.monotonic())
                     s.sparrow.tick(time.monotonic())
