@@ -3,6 +3,7 @@
 Teleport, client messages, inventory and combat are simulated. The test checks server transitions, not level traversal.
 """
 import asyncio
+import math
 import os
 import sys
 import unittest
@@ -14,6 +15,9 @@ import activities
 import matches
 import missions
 import nine
+import duels
+import fishing
+import handbook
 import publicevents
 import frontlines
 import strikes
@@ -53,7 +57,15 @@ class Routes(unittest.TestCase):
         for number, name, place in entries:
             with self.subTest(number=number, name=name, place=place):
                 rule = strikes.rules(number)
-                if name == "Front Lines":
+                if name == "Shadowshaper Duels":
+                    for key, (pin, level, _) in duels.opponents().items():
+                        with self.subTest(opponent=key):
+                            self.duel(number, key, pin, level)
+                elif name == "Fishing":
+                    for pond in fishing.landings():
+                        with self.subTest(pond=pond):
+                            self.pond(number, pond)
+                elif name == "Front Lines":
                     self.front(number)
                 elif rule.get("gameplayType") == strikes.cordon.TYPE:
                     for level in strikes.cordon.stages(number):
@@ -73,6 +85,65 @@ class Routes(unittest.TestCase):
                     self.playlist(number)
                 else:
                     self.run_activity(number)
+
+    def duel(self, number, key, pin, level):
+        with patch.dict(os.environ, {"DRGATE_ACTIVITY": f"{number}/{key}"}):
+            session = player()
+        session.enter_space = Mock()
+        session.conditions.waiting = {strikes.rules(number)["conditionID"]: {}}
+        session.strikes.tick(0)
+        session.enter_space.assert_not_called()
+        session.conditions.waiting.clear()
+        if level > 1:
+            session.strikes.requested, session.strikes.selection = number, key
+            session.strikes.tick(1)
+            session.enter_space.assert_not_called()
+        session.duels.saved["level"] = level
+        session.strikes.requested, session.strikes.selection = number, key
+        session.strikes.tick(2)
+        session.enter_space.assert_called_once()
+        session.spaceno, session.position, session.yaw = session.enter_space.call_args.args
+        session.people = set()
+        session.create_in_space = Mock(side_effect=session.create_in_space)
+        session.show_people()
+        eid = next(e for e, (_, place) in session.duels.people.items() if place == pin)
+        position = session.create_in_space.call_args_list[int(eid)].args[2]
+        self.assertAlmostEqual(math.dist(position, session.position), 1.5)
+        self.assertIsNone(session.duels.game)
+        session.duels.start(eid, 1)
+        self.assertEqual(session.duels.against, (pin, 1))
+
+    def test_duel_teacher_and_unknown_opponent(self):
+        if not duels.opponents():
+            self.skipTest("No standing opponents")
+        session = player()
+        session.enter_space = Mock()
+        session.conditions.waiting = {}
+        session.strikes.requested, session.strikes.selection = duels.GAMEPLAY, 999999
+        session.strikes.tick(0)
+        session.enter_space.assert_not_called()
+        session.strikes.requested = duels.GAMEPLAY
+        session.strikes.tick(1)
+        teacher = next(place for pin, _, place in duels.opponents().values() if f"{pin}_1" == duels.TEACHER)
+        session.enter_space.assert_called_once_with(*teacher)
+
+    def pond(self, number, pond):
+        with patch.dict(os.environ, {"DRGATE_ACTIVITY": f"{number}/{pond}"}):
+            session = player()
+        session.enter_space, session.set_props = Mock(), Mock()
+        session.conditions.waiting = {fishing.landings()[pond][1]["unlockCondition"]: {}}
+        session.strikes.tick(0)
+        session.enter_space.assert_not_called()
+        session.conditions.waiting.clear()
+        session.strikes.requested, session.strikes.selection = number, pond
+        session.strikes.tick(1)
+        session.strikes.tick(2)
+        session.enter_space.assert_called_once()
+        session.spaceno, session.position, _ = session.enter_space.call_args.args
+        session.fishing.told = True
+        session.fishing.arrive()
+        session.fishing.tick(2)
+        self.assertEqual(session.fishing.ponds[session.fishing.pond], pond)
 
     def front(self, number):
         with patch.dict(os.environ, {"DRGATE_ACTIVITY": str(number)}):
@@ -181,6 +252,20 @@ class Routes(unittest.TestCase):
         self.assertIn(str(track), session.avatar["tracks"])
         session.rewards.give.assert_called_once()
         self.assertTrue(any(c.args[0] == "Dungeon.Succeed" for c in session.entity_call.call_args_list))
+
+    def test_fishing_default_and_missing_pond(self):
+        if 1 not in fishing.landings():
+            self.skipTest("No Haven pond")
+        for suffix in ("", "/999", "/0", "/bad"):
+            with self.subTest(suffix=suffix), patch.dict(os.environ, {"DRGATE_ACTIVITY": str(fishing.ACTIVITY) + suffix}):
+                session = player()
+                session.enter_space = Mock()
+                session.conditions.waiting = {}
+                session.strikes.tick(0)
+                if suffix:
+                    session.enter_space.assert_not_called()
+                else:
+                    self.assertEqual(session.enter_space.call_args.args[0], strikes.HAVEN)
 
     def test_wrong_track_stays_in_haven(self):
         for value in ("2200101/340501", "2200101/", "2200101/x", "4500101/340201"):
@@ -324,6 +409,98 @@ class Routes(unittest.TestCase):
         self.assertEqual(session.enter_space.call_args.args[0], strikes.HAVEN)
         self.assertIsNone(run.gameplay)
         self.assertIsNone(run.requested)
+
+    def test_joins_on_arrival(self):
+        session, guest = player(), player()
+        run = session.strikes
+        if not run.known(1040101):
+            self.skipTest("Prepare raid")
+        session.season.events.joined, guest.season.events.joined = Mock(), Mock()
+        run.requested = 1040101
+        run.tick(0)
+        list(run.plan)
+        session.season.events.joined.assert_not_called()
+        guest.crew.host, guest.crew.waiting = session, []
+        session.crew.guests = [guest]
+        run.arrive()
+        run.arrive()
+        session.season.events.joined.assert_called_once_with(1040101)
+        guest.season.events.joined.assert_not_called()
+        guest.crew.arrived()
+        guest.season.events.joined.assert_called_once_with(1040101)
+
+    def test_expanse_entry(self):
+        session = player()
+        tower, number = session.nine, 2000501
+        if not tower.known(number):
+            self.skipTest("Prepare Expanse")
+        session.strikes.gameplay = number
+        session.season.events.joined = Mock()
+        tower.begin(number)
+        session.season.events.joined.assert_not_called()
+        tower.arrive()
+        tower.go(2)
+        tower.arrive()
+        tower.keep()
+        tower.begin(number, again=True)
+        tower.arrive()
+        session.season.events.joined.assert_called_once_with(number)
+
+    def test_chaos_hall_counts_once(self):
+        session = player()
+        tower, number = session.nine, 2000301
+        if not tower.known(number):
+            self.skipTest("Prepare Chaos")
+        session.strikes.gameplay = number
+        session.season.won, session.quests.won_strike = Mock(), Mock()
+        self.assertTrue(handbook.possible(120073))
+        self.assertTrue(handbook.possible(120142))
+        tower.begin(number)
+        for attempt in (1, 2):
+            if attempt == 2:
+                tower.once_more()
+            for _ in range(2 * len(tower.rooms)):
+                tower.arrive()
+                if tower.credited:
+                    break
+                if not tower.halt:
+                    tower.cleared()
+                if tower.portal:
+                    tower.choose()
+                if tower.choice:
+                    tower.select(next(iter(tower.choice)))
+                self.assertTrue(tower.wait)
+                tower.tick(tower.wait + 1)
+            self.assertTrue(tower.credited and tower.halt)
+            self.assertEqual(tower.level, len(tower.rooms) - 1)
+            self.assertEqual(session.handbook.count(120073), 1)
+            self.assertEqual(session.handbook.count(120142), attempt)
+            tower.keep()
+            tower.begin(number, again=True)
+            tower.arrive()
+            self.assertEqual(session.avatar["finished"][str(number)], attempt)
+            self.assertEqual(session.season.won.call_count, attempt)
+            self.assertEqual(session.quests.won_strike.call_count, attempt)
+
+    def test_order_chapter_and_medals(self):
+        session = player()
+        tower, number = session.nine, 2000108
+        if not tower.known(number):
+            self.skipTest("Prepare Order")
+        session.strikes.gameplay = number
+        session.season.won, session.quests.won_strike = Mock(), Mock()
+        self.assertTrue(handbook.possible(120072))
+        self.assertEqual(session.handbook.count(120072), 0)
+        self.assertEqual(session.handbook.count(120145), 0)
+        limits = sorted(nine.tower(number)["scoreTime"][:2])
+        for seconds, score in ((max(limits) + 1, 0), (max(limits), 1), (min(limits), 2), (max(limits) + 1, 2)):
+            tower.begin(number)
+            tower.total = seconds
+            tower.go(len(tower.rooms) + 1)
+            tower.arrive()
+            self.assertEqual(session.handbook.count(120072), 1)
+            self.assertEqual(session.handbook.count(120146), int(score >= 1))
+            self.assertEqual(session.handbook.count(120145), int(score >= 2))
 
     def rooms(self, tower):
         for level in range(1, len(tower.rooms) + 1):

@@ -157,6 +157,7 @@ class Event(unittest.TestCase):
     def test_speed_target(self):
         self.begin(100203)
         self.win(1.0)
+        self.assertEqual(self.session.handbook.count(120130), 1)
         (_, facts), = self.ended
         speed = combat.table("TargetListenData")["18513"]["condition"]
         self.assertTrue(season.fits(facts, speed))

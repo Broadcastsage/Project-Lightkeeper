@@ -4,6 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 import gate
+import duels
+import fishing
 import publicevents
 import frontlines
 import strikes
@@ -33,6 +35,15 @@ def routes(session, all_modes=False):
             if choices:
                 detail = f"today {choices[0]}" if row.get("gamePlayListRotate") else f"{len(choices)} courses"
                 yield number, NAMES[kind] + " playlist", detail
+            continue
+        if number == duels.GAMEPLAY and kind == 28:
+            if people := duels.opponents():
+                detail = " ".join(f"{number}/{key} (Lv {level})" for key, (_, level, _) in sorted(people.items(), key=lambda p: p[1][1]))
+                yield number, "Shadowshaper Duels", detail
+            continue
+        if number == fishing.ACTIVITY and kind == 33:
+            if ponds := fishing.landings():
+                yield number, "Fishing", " ".join(f"{number}/{pond}" for pond in sorted(ponds))
             continue
         if kind == publicevents.TYPE:
             if event := publicevents.destination(number):

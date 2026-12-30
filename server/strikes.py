@@ -873,6 +873,9 @@ class Strikes:
         if self.data not in self.session.in_space:
             self.create_run(now)
         self.session.set_props(self.data, {"startTime": now, "endTime": now + 1e6, "playerAvatarCnt": len(self.session.crew.members()), "isDungeonStart": 1})
+        if not self.started and self.gameplay not in bulwark.PRACTICE:
+            for one in self.team:
+                one.session.crew.later(one.session.season.events.joined, self.gameplay)
         self.started = now
         self.since = time.monotonic()
         for guest in self.team[1:]:
@@ -1390,12 +1393,15 @@ class Strikes:
 
     def launch(self):
         """Consume a local request once, after arriving in Haven. Keep normal activity locks."""
+        import duels
+        import fishing
         import frontlines
         import publicevents
         gameplay, self.requested = self.requested, None
         selection, self.selection = self.selection, None
         is_cordon = rules(gameplay).get("gameplayType") == cordon.TYPE
-        if selection and not is_cordon and not (self.session.race.known(gameplay) and selection in self.session.race.tracks(gameplay)):
+        if (selection and gameplay not in (fishing.ACTIVITY, duels.GAMEPLAY) and not is_cordon
+                and not (self.session.race.known(gameplay) and selection in self.session.race.tracks(gameplay))):
             self.session.log(f"activity {gameplay}: unavailable race track")
             return
         # Arena queues and the Iron final can have several maps. Accept a stage number
@@ -1408,6 +1414,25 @@ class Strikes:
                     break
         if self.plan or self.gameplay or self.session.crew.host or self.session.conditions.locks.why(gameplay):
             self.session.log(f"activity {gameplay}: busy or locked")
+            return
+        if gameplay == duels.GAMEPLAY and rules(gameplay).get("gameplayType") == 28:
+            players = duels.opponents()
+            if selection is None:
+                selection = next((key for key, (pin, _, _) in players.items() if f"{pin}_1" == duels.TEACHER), None)
+            player = players.get(selection)
+            if (player and self.session.conditions.unlocked(rules(gameplay)["conditionID"])
+                    and self.session.duels.saved["level"] >= player[1] and not self.session.duels.game):
+                self.session.enter_space(*player[2])
+            else:
+                self.session.log(f"activity {gameplay}: opponent unavailable or locked")
+            return
+        if gameplay == fishing.ACTIVITY and rules(gameplay).get("gameplayType") == 33:
+            landing = fishing.landings().get(selection or 1)
+            if landing and self.session.conditions.unlocked(landing[1]["unlockCondition"]):
+                space, marker = landing
+                self.session.enter_space(space, list(marker["Position"]), 0.0)
+            else:
+                self.session.log(f"activity {gameplay}: pond unavailable or locked")
             return
         # Some opening fights have no ActivityRuleData row. They still have an area and a chapter lock.
         opening = next(frontlines.openings(gameplay), None) if rules(gameplay).get("gameplayType") in (None, 36) else None

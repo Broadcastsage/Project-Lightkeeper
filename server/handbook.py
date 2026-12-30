@@ -70,6 +70,10 @@ def owned(session, condition):
 
 def won(session, condition):
     """How often he has won a mission of this number, or of one of these kinds. Some of these targets ask for more than that."""
+    if condition.keys() == {"gamePlayType", "scoreStage"} and condition["gamePlayType"] == 2:
+        records = session.avatar.get("nine", {}).get("records", {})
+        return sum(record.get("finishScore", 0) >= condition["scoreStage"] for play, record in records.items()
+                   if meant(int(play), {"gamePlayType": 2}))
     return sum(times for play, times in session.avatar.get("finished", {}).items() if meant(int(play), condition))
 
 
@@ -86,8 +90,17 @@ def meant(play, condition):
 def possible(target):
     """Whether the server has what a target waits for."""
     want = wanted(target)
+    if want.get("listenEvent") == "CompleteDungeon":
+        return want.get("condition", {}).get("dungeonId") in bootcamp.lessons()
+    if want.get("listenEvent") == "CardGamePlayFinished" and want.get("condition"):
+        return False  # the other target asks for PvP
     if want.get("listenEvent") == "GamePlaySucceed":
-        return any(strikes.course(int(play)) and meant(int(play), want.get("condition", {})) for play in combat.table("ActivityRuleData"))
+        import nine
+        condition = want.get("condition", {})
+        if condition.keys() == {"gamePlayType", "scoreStage"} and condition["gamePlayType"] == nine.ORDER:
+            condition = {"gamePlayType": nine.ORDER}
+        return any(meant(int(play), condition) and (strikes.course(int(play)) or nine.Nine.known(int(play)))
+                   for play in combat.table("ActivityRuleData"))
     return want.get("listenEvent") in COUNTED
 
 
@@ -96,7 +109,44 @@ def roles(session, enough):
     return sum(enough(role, levels) for role, levels in session.relics.levels.items())
 
 
-COUNTED = {"TaskStepSuccess": lambda session, c: step_done(session, c["taskID"], c["stepIdx"]),
+def duels_played(session, condition):
+    import duels
+    return 0 if condition else session.avatar.get("finished", {}).get(str(duels.GAMEPLAY), 0)
+
+
+def strong(session, condition):
+    """How many characters have, or once had, so much Power, or have it from their weapons, relic or artifacts."""
+    part = {"weaponScore": lambda role: sum(session.weaponry.power(session.weapons[uid]) for uid in session.characters.equips.get(role, {}).values()
+                                            if uid in session.weapons),
+            "reliquaryScore": session.relics.relic_power, "artifactScore": session.artifacts.power}
+    part = part.get(condition.get("scoreType"), lambda role: session.relics.saved(role).get("maxScore", 0))
+    return sum(part(role) >= condition["score"] for role in session.relics.levels)
+
+
+def built(session, condition):
+    if not condition:
+        return sum(len(weapon["moduleDict"]) for weapon in session.weapons.values())
+    # New Light asks for several weapons with enough different slots filled.
+    def slots(weapon):
+        return {slot for slot, mod in session.weaponry.fitted(weapon).items()
+                if weaponry.kind(mod).get("quality", 0) >= condition["moduleQuality"]}
+
+    return sum(len(slots(weapon)) >= condition["moduleNum"] for weapon in session.weapons.values())
+
+
+def trained(session, condition):
+    """Distinct character lessons, excluding general courses and trials."""
+    if condition != {"isRoleLevel": 1}:
+        return 0
+    done = set(session.avatar.get("lessons", []))
+    return sum(bootcamp.category(row) == "2" for dungeon, row in bootcamp.lessons().items() if dungeon in done)
+
+
+COUNTED = {"CompleteDungeon": lambda session, c: int(c.get("dungeonId") in session.avatar.get("lessons", [])),
+           "FinishTrainingLevel": trained, "CardGamePlayFinished": duels_played,
+           "FishFishingFinish": lambda session, c: sum(fish["historyCount"] for fish in session.avatar.get("fishing", {}).get("fish", {}).values()),
+           "PublicEventEnd": lambda session, c: int(session.avatar.get("publicEventWon", False)),
+           "TaskStepSuccess": lambda session, c: step_done(session, c["taskID"], c["stepIdx"]),
            "EquipCondWeaponNum": lambda session, c: weapons_worn(session, c.get("equipLv", 0), c.get("equipQuality", 0), c.get("roleID")),
            "TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1),
            "SkillLevelUp": grown,
@@ -107,10 +157,13 @@ COUNTED = {"TaskStepSuccess": lambda session, c: step_done(session, c["taskID"],
            "UnlockReliquaryPassiveSkill2": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.MASTERY) > 0),
            "UnlockPassiveSkill2RoleNum": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.MASTERY) >= c["skillLevel"]),
            "UnlockReliquaryTalent": lambda session, c: sum(session.relics.number(role, relics.TALENTS) for role in session.relics.levels),
-           "ScoreRoleNum": lambda session, c: roles(session, lambda role, _: session.relics.saved(role).get("maxScore", 0) >= c["score"]),
+           "ScoreRoleNum": strong,
+           "EquipCondRoleNum": lambda session, c: roles(session, lambda role, _: weapons_worn(
+               session, quality=c["equipQuality"], role=role) >= c["needEquipNum"]),
            "FishLevelUp": lambda session, c: session.fishing.saved["level"],
            "GetStarLevelWeapon": lambda session, c: sum(weapon["enhanceLevel"] >= c["level"] for weapon in session.weapons.values()),
-           "WeaponModuleBuild": lambda session, c: sum(len(weapon["moduleDict"]) for weapon in session.weapons.values()),
+           "WeaponModuleBuild": built,
+           "WeaponModuleStatusChange": lambda session, c: sum(level >= c["refineLevel"] for level in session.avatar.get("modLevels", {}).values()),
            "AcquireNewEquip": owned, "GamePlaySucceed": won,
            "ReceiveReward": lambda session, c: sum(session.avatar.get("received", {}).get(reward, 0) for reward in c["rewardNo"])}
 

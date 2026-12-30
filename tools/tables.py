@@ -92,6 +92,11 @@ class Table:
     def root(self): return self.at(struct.unpack_from('<I', self.d, 0)[0], True)
 
 
+def whole(table):
+    """The rows of a table are all of one kind. If the server has changed one in the running client (hotfix.rows), nonsense is found in its place."""
+    return not isinstance(table, dict) or len({type(row) for row in table.values()}) < 2
+
+
 def text_keys(v):
     """JSON allows only text and numbers as keys."""
     if isinstance(v, dict): return {str(k) if isinstance(k, tuple) else k: text_keys(x) for k, x in v.items()}
@@ -120,7 +125,11 @@ def main():
         why = 'too large for this dump, make a new one' if a in short else 'not in the dump (the game loads some tables late)'
         print(f'{a}: {why}', file=sys.stderr)
     for n in wanted:
-        t = Table(blobs[n]).root()
+        try: t = Table(blobs[n]).root()
+        except (ValueError, IndexError, struct.error): t = None
+        if t is None or not whole(t):
+            print(f'{n}: not whole, the client has it changed', file=sys.stderr)
+            continue
         if len(args) == 1 and not out: print(f'{len(t):7}  {n}'); continue
         text = json.dumps(text_keys(t), ensure_ascii=False, indent=1)
         if out:

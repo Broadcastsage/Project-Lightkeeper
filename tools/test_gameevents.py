@@ -99,6 +99,41 @@ class Claims(unittest.TestCase):
         self.assertEqual(current()[RAPID]["listenTargets"][33713], 0)
         self.assertEqual(current()[STAGES]["targetRewards"][30708], 1)
 
+    def test_joins(self):
+        s = self.s
+        join = s.season.events.joined
+        join(1700103)
+        self.notify(PROGRESS)
+        self.notify(STAGES)
+        self.assertNotIn(35456, gameevents.targets(PROGRESS))  # Iron practice
+        self.assertEqual(s.season.events.sent[STAGES]["listenTargets"][30746], 0)
+        for game in (1700103, 3500101, 1040101):
+            join(game)
+        for goal in (35454, 35455):
+            self.assertEqual(s.season.events.sent[PROGRESS]["listenTargets"][goal], 1)
+        self.assertEqual(s.season.events.sent[STAGES]["targetRewards"][30746], 1)
+        for game in (1700103, 3500101, 1040101, 1503202, 2000501):
+            join(game)
+        for event, goals in ((PROGRESS, (35454, 35455)), (STAGES, (30740, 30741, 30758))):
+            for goal in goals:
+                self.assertEqual(s.season.events.sent[event]["targetRewards"][goal], 1)
+        s.rewards.give.assert_not_called()
+        s.rewards.give = Mock()
+        self.claim(PROGRESS, 35454)
+        self.clock += 86400
+        self.claim(PROGRESS, 35454)
+        s.rewards.give.assert_called_once()
+        self.assertEqual(s.season.events.sent[PROGRESS]["targetRewards"][35455], 1)
+        self.clock += 6 * 86400
+        self.claim(PROGRESS, 35455)
+        s.rewards.give.assert_called_once()
+        for goal in (35454, 35455):
+            self.assertEqual(s.season.events.sent[PROGRESS]["listenTargets"][goal], 0)
+        join(1700103)
+        join(1700103)
+        self.claim(PROGRESS, 35454)
+        self.assertEqual(s.rewards.give.call_count, 2)
+
     def test_bounty_progress(self):
         s = self.s
         self.notify(PROGRESS)
@@ -163,10 +198,55 @@ class Claims(unittest.TestCase):
         self.claim(STAGES, 30706)
         s.rewards.give.assert_called_once_with("Ops_NewLightChallenge2_1")
 
+    def test_weapon_goals(self):
+        s = self.s
+        self.notify(STAGES)
+        mods = s.weaponry.mods
+        for key in (1101, 1106, 1111):
+            mods[str(key)] = {"id": key}
+        slots = {"1": "1101", "2": "1106", "3": "1111"}
+        for uid in ("a", "b", "c"):
+            s.weapons[uid] = {"weaponID": "aw11a03", "level": 1, "moduleDict": dict(slots)}
+        s.weapons["c"]["moduleDict"]["3"] = "missing"
+        s.characters.equips["r1"] = {1: "a", 2: "a"}
+        s.avatar["modLevels"] = {"1101": 10, "1106": 8, "1111": 7}
+        import relics
+        s.relics.levels["r1"] = dict.fromkeys(relics.FIELDS, 0)
+        s.season.events.update()
+        data = s.season.events.sent[STAGES]
+        self.assertEqual(data["listenTargets"][30737], 0)
+        self.assertEqual(data["listenTargets"][30753], 2)
+        self.assertEqual(data["targetRewards"][30761], 1)
+        self.assertEqual(data["listenTargets"][30765], 1)
+        s.characters.equips["r1"][2] = "b"
+        s.weapons["c"]["moduleDict"] = slots
+        s.avatar["modLevels"].update({"1106": 10, "1111": 10})
+        s.season.events.update()
+        for goal in (30737, 30753, 30765):
+            self.assertEqual(s.season.events.sent[STAGES]["targetRewards"][goal], 1)
+
+    def test_handbook_power_sources(self):
+        import relics
+        s = self.s
+        for role in ("r1", "r2"):
+            s.relics.levels[role] = dict.fromkeys(relics.FIELDS, 0)
+            s.relics.saved(role)["maxScore"] = 50000
+            s.characters.equips[role] = {1: role}
+            s.weapons[role] = {}
+        s.weaponry.power, s.artifacts.power = Mock(return_value=0), Mock(return_value=0)
+        self.assertEqual(s.handbook.count(120091), 2)
+        for goal in (120116, 120115, 120110, 120104, 120121, 120122):
+            self.assertEqual(s.handbook.count(goal), 0)
+        s.weaponry.power.return_value = 8000
+        s.artifacts.power.return_value = 6200
+        self.assertEqual(s.handbook.count(120116), 2)
+        self.assertEqual(s.handbook.count(120115), 2)
+        for goal in (120104, 120121, 120122):
+            self.assertEqual(s.handbook.count(goal), 0)
+
     def test_character_growth(self):
         import relics
         s = self.s
-        self.assertNotIn(30754, gameevents.targets(STAGES))  # score of the relic alone
         roles = ("r1", "r2", "r3")
         for role in roles:
             levels = s.relics.levels[role] = dict.fromkeys(relics.FIELDS, 0)
@@ -181,6 +261,11 @@ class Claims(unittest.TestCase):
         for target in (30748, 30767, 30772, 30747, 30742, 30766, 30756, 30760, 30755, 30750, 30749):
             self.assertEqual(data["targetRewards"][target], 1, target)
         self.assertEqual(data["listenTargets"][30774], 0)
+        self.assertEqual(data["listenTargets"][30754], 0)  # high overall Power alone is insufficient
+        for role in roles[:2]:
+            s.relics.levels[role].update(dict.fromkeys(relics.GROWING, 18))
+        s.season.events.update()
+        self.assertEqual(s.season.events.sent[STAGES]["targetRewards"][30754], 1)
         self.assertEqual(data["listenTargets"][30771], 1)
         s.artifacts.worn = Mock(return_value=[])
         s.avatar = json.loads(json.dumps(s.avatar))

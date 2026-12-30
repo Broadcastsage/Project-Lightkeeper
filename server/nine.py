@@ -245,6 +245,8 @@ class Nine:
         self.zone = None  # what he captures in this room (zones.Zone)
         # Chaos: he is in the hall after a room; the portal to the boss is there; he has begun again
         self.halt, self.boss, self.again = False, True, False
+        self.credited = False
+        self.fresh = False
         self.chests, self.doors = {}, {}  # entity -> what is in it; entity -> its class
         self.trader, self.circle = None, None  # the entities in a hall of Chaos, as long as there is something to do with them
         self.used = {}  # what he has done there: TRADER, UPGRADE or CIRCLE -> the last hall
@@ -281,7 +283,8 @@ class Nine:
     def tell(self, **props):
         self.session.set_props(self.session.avatar_id, {"DungeonCrawl_" + name: value for name, value in props.items()})
 
-    def known(self, gameplay):
+    @staticmethod
+    def known(gameplay):
         """Whether we have what is needed for a tower."""
         return bool(tower(gameplay)) and all(any(plan(int(room)) for room in rooms(pool)) for pool in pools(gameplay))
 
@@ -318,10 +321,12 @@ class Nine:
             for pool in data.get("startPerkpool", []):
                 self.perks.update({root: root for root in combat.table("DungeonCrawlPerkData").get(str(pool), {})})
         before = self.saved("progress").pop(str(gameplay), None) if again else None
+        self.fresh = not before
         if before:
             self.rooms, self.perks = [tuple(one) for one in before["rooms"]], dict(before["perks"])
             self.total, self.deaths, self.revives = before["total"], before["deaths"], before["revives"]
             self.again = before.get("again", False)
+            self.credited = before.get("credited", False)
             self.used = dict(before.get("used", {TRADER: before.get("traded", 0)}))  # traded: saves from before the other two
         self.forget(gameplay)
         self.tell(hasPerks=self.perks, chosePerks={}, perkChoseTime=0.0)
@@ -332,7 +337,7 @@ class Nine:
         if self.tower and self.level <= len(self.rooms):
             self.saved("progress")[str(self.tower)] = {"level": self.level, "rooms": self.rooms, "perks": self.perks, "total": self.total,
                                                        "deaths": self.deaths, "revives": self.revives, "halt": self.halt, "again": self.again,
-                                                       "used": self.used}
+                                                       "used": self.used, "credited": self.credited}
             gate.DB.save()
             self.tell(syncProgress=self.progress())
 
@@ -376,6 +381,10 @@ class Nine:
         self.furnish(last, inside)
         self.tell(teleportState=INSIDE, perkDamageRatio=self.gifts.ratio())
         self.session.entity_call("Match.MatchLoaded", eid=self.session.avatar_id)  # the loading screen closes
+        if self.fresh:
+            self.fresh = False
+            if mode(self.tower) == EXPANSE:
+                self.session.season.events.joined(self.tower)
         if not inside or last:
             self.won()
         elif self.halt and mode(self.tower) == EXPANSE:
@@ -672,7 +681,13 @@ class Nine:
         session = self.session
         session.set_props(self.data, {"stage": CLEARED, "isFinish": 1})
         self.chest(DEGREES[degree(self.tower)] if self.halt else "", "Normal", ways["Normal"]["default"]["rewardID"], READY)
-        if self.halt:
+        if self.halt and not self.credited:
+            # This hall settles Chaos. There is no strikes.result call, even if the boss portal opens.
+            self.credited = True
+            done = session.avatar.setdefault("finished", {})
+            done[str(self.tower)] = done.get(str(self.tower), 0) + 1
+            gate.DB.save()
+            session.set_attr(session.avatar_id, ["Gameplay_finishGameplays", self.tower], done[str(self.tower)], gate.PROP_INT)
             session.log(f"realm of the nine: tower {self.tower} won in {self.total:.0f} s")
             session.season.won(self.tower, self.total)
             session.quests.won_strike(self.tower)
@@ -681,6 +696,7 @@ class Nine:
         """He begins again, with other rooms. The game says: with the abilities that he has, there are no more gifts of the Nine, and the enemies
         do not become stronger."""
         if self.tower and chaos(self.tower) and (self.halt or self.level > len(self.rooms)):
+            self.credited = False
             self.rooms, self.again, self.total, self.used = draw(self.tower), True, 0.0, {}
             self.go(1)
 
