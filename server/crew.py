@@ -51,7 +51,10 @@ class Crew:
     def gather(self):
         """Those who come along when this player starts a mission."""
         me = self.session
-        if os.environ.get("DRGATE_CREW") != "1" or me.dungeon or getattr(me, "spaceno", None) is None:
+        if me.dungeon:  # once more
+            guests, self.guests = self.guests, []
+            return guests
+        if os.environ.get("DRGATE_CREW") != "1" or getattr(me, "spaceno", None) is None:
             return []
         return [one for one in copies.players(me, me.spaceno).get(copies.number(me), []) if one.arrived and not one.crew.guests]
 
@@ -77,6 +80,9 @@ class Crew:
         """This player goes somewhere else. Without the host the mission is over for all. To be called before anything of the place is thrown away:
         a guest must not do that to what belongs to the host."""
         host, guests = self.host, self.guests
+        for one, node in ([(self, host.strikes.node)] if host else [(guest.crew, self.session.strikes.node) for guest in guests]):
+            if node and one.waiting is None:  # the objective goes from the screen
+                one.session.set_attr(one.session.avatar_id, ["Task_taskUIControlNodes", node], None)
         self.host, self.guests, self.waiting = None, [], []
         if host:
             guest, fresh = self.session, type(self.session.enemies)(self.session)

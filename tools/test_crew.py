@@ -11,6 +11,7 @@ import chat  # noqa: E402
 import enemies  # noqa: E402
 import gate  # noqa: E402
 
+PLAY = 1300201  # a strike of PIT
 HAVEN, PIT, SPOT = 100101, 300301, (1.0, 2.0, 3.0)
 FOE = next(iter(sorted(name for name in simfight.gate.game_table("BasePrefab/MonsterPrefab") if name.startswith("Common_Fallen_Dreg"))), None)
 
@@ -130,6 +131,31 @@ class Crew(unittest.TestCase):
         self.b.combat.dead = True
         foes.choose(foe, group)
         self.assertIs(foes.target(foe), self.a)
+
+    def test_both_win(self):
+        self.arrive()
+        for one in (self.a, self.b):
+            one.landed, one.damage = True, lambda *args: None
+            one.characters.equips.setdefault(one.characters.role, {})
+        lead, guest = self.a.strikes, self.b.strikes
+        lead.gameplay = PLAY
+        lead.arrive()
+        self.assertEqual((guest.lead, guest.data, guest.scene), (lead, lead.data, lead.scene))
+        lead.kills, guest.kills = 2, 5
+        heard = []
+        for one in (self.a, self.b):
+            one.entity_call = lambda name, *args, eid=None, one=one: heard.append((one, name, args))
+        lead.won()
+        results = {one.avatar["name"]: args[0] for one, name, args in heard if name == "Dungeon.Succeed"}
+        self.assertEqual(sorted(results), ["P1", "P2"])
+        for result in results.values():
+            self.assertEqual({eid: one["killNum"] for eid, one in result["avatarInfo"].items()}, {"1" * 16: 2, "2" * 16: 5})
+            self.assertEqual(result["mvp"], "2" * 16)
+        for one in (guest, lead):  # everybody has a chest of his own in the one that is there
+            with patch.object(one, "hand_out") as got:
+                chest = one.things[one.box]
+                self.assertTrue(one.use(chest))
+                self.assertEqual(got.call_count, 1)
 
     def test_the_guest_leaves(self):
         self.arrive()
