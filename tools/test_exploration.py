@@ -11,6 +11,7 @@ import combat  # noqa: E402
 import enemies  # noqa: E402
 import exploration  # noqa: E402
 import gate  # noqa: E402
+import prologue  # noqa: E402
 import quests  # noqa: E402
 
 enemies.LEVELS = os.path.join(os.path.dirname(gate.TABLES), "levels")
@@ -182,4 +183,40 @@ for area in combined:
     exploration.claim(session, area, 180)
     check("second threshold", exploration.records(session.avatar)[area]["rewardRecord"], [180])
 check("one payment per area", session.rewards.give.call_count, len(combined))
+# Each shooting sequence reveals its own chest only after the last distinct hit.
+ranges = exploration.ranges()
+check("thirty complete shooting puzzles", len(ranges), 30)
+check("all targets including the one with only translation", sum(len(balls) for _, balls in ranges.values()), 178)
+for area in (100201, 100202, 100203):
+    session.spaceno = area
+    session.scripts = combat.table("SpaceData")[str(area)]["serverSpaceTaskOppositePhaseEvents"]
+    exploration.arrive(session)
+    check("ten first targets", len(session.area_targets), 10)
+    check("no puzzle box before solving", session.area_chests, {})
+    old = next(iter(session.area_targets))
+    exploration.leave(session)
+    check("old shots ignored after travel", exploration.hit(session, old), False)
+    exploration.arrive(session)
+    before = exploration.records(session.avatar)[area]["value"]
+    for number, (row, balls) in ranges.items():
+        if row["bubbleID"] != area:
+            continue
+        for index, (key, pos) in enumerate(balls):
+            eid, = [eid for eid, state in session.area_targets.items() if state == (number, index)]
+            check("no early chest", session.area_chests, {})
+            hit = {prologue.KEY_TARGET_ID: eid.decode(), prologue.KEY_HIT_POS: pos}
+            session.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(session.avatar_id, [
+                (session.avatar_id.decode(), prologue.CMD_HIT, {prologue.KEY_ID: 1, 16: [hit]})])
+            check("no second credit for a stale hit", exploration.hit(session, eid), False)
+        chest, = session.area_chests
+        check("the linked treasure", session.area_chests[chest], number)
+        check("credit waits for opening", exploration.records(session.avatar)[area]["value"], before)
+        session.cs_Interact__OnInteractEnd(chest, exploration.OPEN)
+        before += 10
+        check("one puzzle credit", exploration.records(session.avatar)[area]["value"], before)
+    session.avatar = json.loads(json.dumps(session.avatar))
+    exploration.arrive(session)
+    check("no solved puzzles on return", session.area_targets, {})
+    check("no opened puzzle chests on return", session.area_chests, {})
+    check("shooting progress survives reload", exploration.records(session.avatar)[area]["value"], before)
 simfight.done()
