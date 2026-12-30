@@ -265,6 +265,7 @@ class Bounties:
         if self.new_day():
             gate.DB.save()
             self.tell()
+            self.session.strikes.new_day()
         elif self.hurt and now > self.sent + 1:
             self.hurt, self.sent = False, now
             self.tell("listenTargets")
