@@ -118,6 +118,15 @@ class Revive(unittest.TestCase):
         self.a.cs_Revive__BeginReviveOther(self.a.avatar_id, None)
         self.assertEqual((self.states(self.a), self.states(self.b)), ([], []))
 
+    def test_not_an_opponent(self):
+        self.falls(self.b)
+        self.a.others.pvp.camp, self.b.others.pvp.camp = 101, 102
+        self.helps(self.a, self.b)
+        self.assertIsNone(self.a.others.revive.who)
+        self.b.others.pvp.camp = 101
+        self.helps(self.a, self.b)
+        self.assertIsNotNone(self.a.others.revive.who)
+
     def test_he_goes_away(self):
         self.begun()
         self.a.cs_Revive__CancelReviveOther(self.a.avatar_id, "somebody else")

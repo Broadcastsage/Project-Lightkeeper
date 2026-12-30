@@ -53,9 +53,36 @@ class Signals(unittest.TestCase):
                 step.wait()
                 step.quests.finish.assert_called_once_with(20108, step.node_id)
 
+    def test_icefield(self):
+        step = self.step(20804, 12)
+        kind, props, pos = step.session.create_in_space.call_args.args
+        self.assertEqual(kind, "SceneModelEffect")
+        self.assertEqual(props["belongEtsName"], "Ikora_Dialog02_JSC")
+        self.assertTrue(props["sceneEffectIDStr"])
+        x, y, z = step.mark
+        step.session.position = [x + 8, y, z]
+        step.wait()
+        step.quests.finish.assert_not_called()
+        step.session.position = pos
+        step.wait()
+        step.quests.finish.assert_called_once_with(20804, step.node_id)
+        step.quests.clear(20804)
+        step.session.remove_entity.assert_called_once_with(b"portal")
+
+    def test_rumours(self):
+        for i in range(3):
+            step = self.step(20411, 104)
+            self.assertEqual(len(quests.people_in(step.param)), 2)
+            step.session.position = steps.spot(step.param)
+            step.wait()
+            step.quests.finish.assert_not_called()
+            step.session.position = step.marks[i]
+            step.wait()
+            step.quests.finish.assert_called_once_with(20411, step.node_id)
+
     def test_missing_markers(self):
         with patch.object(steps, "things", return_value={}), patch.object(steps, "level", return_value={}):
-            for quest, idx in ((10211, 302), (20108, 27)):
+            for quest, idx in ((10211, 302), (20108, 27), (20804, 12), (20411, 104)):
                 step = self.step(quest, idx)
                 step.later.assert_called_once_with(steps.PAUSE, step.wait)
 

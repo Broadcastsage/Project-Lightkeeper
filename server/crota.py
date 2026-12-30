@@ -1,7 +1,7 @@
 """Crota's End, the raid (dungeons 200601 to 200604, 200605 to 200608 are the harder form): the Abyss, the Bridge, Ir Yut on hard and Crota.
 docs/crota.md has more. The Abyss, from the client: the way along the 16 lanterns, the respawn points, the groups (each has the number of its lantern in its name) and how many of
 each kind there are. The general plan left out most of the Thralls, because it did not know where they belong.
-Ours: how many Thralls come at which lantern, that a lantern lights up as soon as he is there, and that the bridge at the end is there when
+Ours: how many Thralls come at which lantern, which five lanterns require the Chalice, and that the bridge at the end is there when
 everybody is dead. In the game that takes the Chalice of Light, which players hand to each other, and the darkness slows them down."""
 import collections
 import functools
@@ -159,8 +159,19 @@ def crossing(plan, things):
     other = list(fights(far))
     if other:
         other[0]["back"] = (far, yaw)
-    return [start, *fights(home), dict(start),
-            {"hold": 10 * STAND, "text": missions.GO, "at": home, "waves": [], "lines": (), "unmarked": True, "zone": (plate, STAND)},
+    cup = next(key for key, thing in things.items() if thing["Type"] == CUP and name(thing) == "圣杯")
+    relic = next(key for key, thing in things.items() if thing.get("PrefabID") == RELIC and name(thing) == "邪魔族刀剑1")
+    fetch = {"hold": 240, "text": "Charge the Chalice, then take the sword.", "at": tuple(missions.place(things[cup])),
+             "waves": [], "crossing": (cup, relic, far), "floor": start["floor"], "back": start["back"]}
+    across.update(go="Cross the bridge with the sword.")
+    return_to_plate = dict(start)
+    for step in [return_to_plate, across, *other]:
+        step["blade"] = True
+        if any(kind == BEARER + "_WithShield" for kind, *_ in step.get("enemies", ())):
+            step["fight"] = "Defeat the shielded Knight with the sword."
+            break
+    return [start, *fights(home), fetch, return_to_plate,
+            {"hold": 10 * STAND, "text": missions.GO, "at": home, "waves": [], "lines": (), "unmarked": True, "zone": (plate, STAND), "blade": True},
             across, *other]
 
 
@@ -186,11 +197,19 @@ def abyss(plan, things, dungeon):
     steps, back = [*plan[:below], {"go": missions.GO, "at": plate[1], "range": NEAR, **top},
                    {"hold": 10 * STAND, "text": missions.GO, "at": plate[1], "waves": [], "lines": (), "unmarked": True, "zone": (plate[0], STAND)},
                    {"go": missions.GO, "at": launch[1], "range": 5.0, "sets": [(first[0], GROWING)], **top}], None
+    cup = next(key for key, thing in things.items() if thing["Type"] == CUP and missions.place(thing)[1] < DEEP)
+    altars = {name(thing): tuple(missions.place(thing)) for thing in things.values() if thing["Type"] == "HiveLightAltar"}
+    stops = (1, 4, 8, 12, 16)  # the client counts five altars. Our choice among the eleven
     for n, (key, spot) in sorted(lanterns.items()):
         back = points.get(n) or back
         way = {"go": missions.GO, "at": spot, "range": NEAR, "back": (back, math.atan2(spot[0] - back[0], spot[2] - back[2])), "floor": spot[1] - 40}
         if n == 1:  # he would fall for a kilometre
             steps.append({**way, "at": back, "take": way["back"], "sets": [(other, DARK) for other, _ in lanterns.values()]})
+        if n in stops:
+            count = stops.index(n) + 1
+            steps.append({"hold": 240, "text": f"Take the Chalice of Light and let it fill ({count}/5).",
+                          "at": altars[f"Hive光能领奖台{n}"], "waves": [], "altar": (cup, count), "back": way["back"], "floor": way["floor"]})
+            way.update(go="Bring the Light to the lantern.", range=5.0, lantern=count)
         steps += [way, {**fight, "enemies": who[n], "sets": [(key, LIT)]}]
     bridge, door = (next((key, tuple(missions.place(thing))) for key, thing in things.items() if name(thing) == label)
                     for label in ("Hive组合超灵桥-结尾", "Hive克洛塔第一关关底大门"))
@@ -300,12 +319,12 @@ class Chalice:
         self.lit = []  # the sessions of those who are Enlightened
         self.turn = 0  # how often it was taken or put back: an old timer does nothing
 
-    def lay(self):
-        """It is at its place."""
+    def lay(self, spot=None):
+        """It is at its place or on one of the altars in the Abyss."""
         script = missions.script(self.session.dungeon)
         self.eid = self.session.create_in_space(CUP, {
             **missions.ids(script, self.key), "carryOwnerID": "", "chaliceBuffID": GROWS, "engulfedInLightBuffID": ENGULFED, "enlightenedBuffID": LIGHT,
-            "exhaustedLightBuffID": 2901, "mustLightArea": False, **strikes.usable(LIFT, 0, None)}, missions.place(script[self.key]))
+            "exhaustedLightBuffID": 2901, "mustLightArea": False, **strikes.usable(LIFT, 0, None)}, spot or missions.place(script[self.key]))
 
     def use(self, eid, who):
         """He takes it, and its light begins to grow."""
@@ -355,6 +374,26 @@ class Chalice:
         if self.eid in self.session.guids:
             self.session.remove_entity(self.eid)
         self.eid = None
+
+
+class Altar(Chalice):
+    """Abyss. One player fills the Chalice for the team, then the lantern can be lit."""
+    def __init__(self, session, key, count, spot):
+        super().__init__(session, key)
+        self.count, self.ready = count, False
+        self.lay(spot)
+
+    def bless(self, turn):
+        if self.turn == turn:
+            super().bless(turn)
+            self.ready = True
+            self.session.held()
+
+    def dead(self, who):
+        if self.who is who:
+            self.back()
+        if who in self.lit:
+            self.dim(who)
 
 
 class Duel:

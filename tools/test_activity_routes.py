@@ -691,6 +691,16 @@ class Routes(unittest.TestCase):
             if "go" in step:
                 session.position = step["at"]
                 session.gets_somewhere()
+            elif "crossing" in step:
+                import crota
+                duel = session.acts.duel
+                session.position = step["at"]
+                session.acts.use(duel.cup.eid)
+                for _ in range(crota.FULL):
+                    session.later.call_args.args[-1]()
+                self.assertIn(session, duel.cup.lit)
+                session.acts.use(duel.sword)
+                self.assertTrue(duel.own)
             elif "zone" in step:
                 zone = session.acts.zone
                 with patch("courses.time.monotonic", side_effect=[0, zone.seconds - 1, zone.seconds]):
@@ -707,12 +717,55 @@ class Routes(unittest.TestCase):
                 self.assertEqual(len(session.fight), len(step["enemies"]))
                 session.later.reset_mock()
                 for monster in session.fight:
-                    session.damage(monster, {}, 1e9)
+                    duel = session.acts.duel
+                    if duel and duel.holds(monster):
+                        duel.strike(monster, {}, 2101, session)
+                        duel.strike(monster, {}, 2101, session)
+                    else:
+                        session.damage(monster, {}, 1e9)
                 self.assertEqual(session.later.call_args.args[-1], session.held)
                 session.held()
         self.assertEqual(session.step, len(session.story))
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
+
+    def test_shifting_gates_quests(self):
+        import contracts
+        for sector in contracts.LEVEL:
+            if not contracts.script(sector):
+                self.skipTest("Prepare all Shifting Gates sectors first.")
+            sides = contracts.quests(sector)
+            self.assertEqual(len(sides["金"]), 2)
+            for side, plans in sides.items():
+                for plan in plans:
+                    with self.subTest(sector=sector, side=side, kind=plan["kind"]):
+                        session = player()
+                        session.remove_entity = session.list_pop = session.list_append = Mock()
+                        session.combat.full, session.combat.life = {"shield": 100}, {"shield": 15}
+                        game = session.trove
+                        game.mark, game.drop, game.guard = Mock(), Mock(), Mock()
+                        game.double = False
+                        quest = contracts.Quest(game, sector, plan)
+                        quest.use(quest.beacon[0])
+                        self.assertTrue(quest.parts)
+                        for n, (eid, key) in enumerate(list(quest.parts.items())):
+                            self.assertEqual(session.combat.life["shield"], 15)
+                            session.position = quest.spot(key)
+                            if plan["kind"] == "point":
+                                quest.tick(10 * n)
+                                quest.tick(10 * n + 7)
+                            elif plan["kind"] == "spheres":
+                                self.assertTrue(quest.hit(eid))
+                            else:
+                                quest.use(eid)
+                        self.assertFalse(quest.parts)
+                        self.assertEqual(session.combat.life["shield"], 100 if side == "金" else 15)
+                        self.assertEqual(sum(call.args[0] for call in game.drop.call_args_list), sum(plan["drops"].values()))
+                        session.combat.life["shield"] = 0
+                        quest.tick(100)
+                        quest.use(eid)
+                        self.assertFalse(quest.hit(eid))
+                        self.assertEqual(session.combat.life["shield"], 0)
 
     def test_bridge(self):
         for number in (1050202, 1050102, 1050106):

@@ -223,6 +223,12 @@ also between two looks, because a Sparrow is fast), as the scripts give the rada
 that nobody checks that the player sits on the Sparrow. The client has no clock on the screen for this kind of step that we know of:
 `GenClientData` gives a duration of 0.
 
+**Two signals in the open world.** Attal's quest 20411 step 104 places two residents. Approach
+any of the three rumour radars within five metres, even the one without a named resident. The number
+required and range are guesses. No spoken rumours yet. In Ikora's 20804 step 12 the Icefield portal
+appears at the normal effect from the level. Come within four metres of the guide point to continue
+to the teleport. Without the level script both steps keep the old proximity check.
+
 **Following a tracking device** (`server/trackers.py`): the rumours 202351 to 202359 (`TaskWaitEtsSignal`, 11 steps). It is the
 `DynamicGuideEntity` of the level script (`JSM_Rumor_Mission_Arrow_1` to `_9`, needs `runtime/levels`), and the client flies it by itself: it waits
 until the player is within `activeDistance` (5 m), goes on, and calls `FinishCurveMotionPath` at the end, once the player is there too. The

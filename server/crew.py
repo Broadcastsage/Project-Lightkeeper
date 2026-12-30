@@ -16,6 +16,7 @@ import math
 import time
 import traceback
 
+import bots
 import gate
 import others
 
@@ -53,6 +54,7 @@ class Crew:
         self.step = None  # of a guest: the step of the mission that he has heard of
         self.empty = False  # of the host: his player is gone, and the mission goes on for the guests
         self.film = None  # of a guest: the film that his client has finished with
+        self.bots = bots.Bots(session)  # of the host: they take the empty places
         self.waits = None, 0.0  # of an empty host: the film or the line that is on, and since when
 
     # ---- who is in it ----
@@ -112,6 +114,7 @@ class Crew:
             if host.node:
                 me.entity_call("Task.EndEtsTaskNode", host.node, True, eid=me.avatar_id)
         self.host, self.guests, self.waiting = None, [], []
+        self.bots.leave()
         if host:
             guest, fresh = self.session, type(self.session.enemies)(self.session)
             host.crew.guests = [one for one in host.crew.guests if one is not guest]

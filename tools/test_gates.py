@@ -55,6 +55,24 @@ class Course(unittest.TestCase):
         self.assertEqual(one.clocks, ["keyA", "keyB", "keyC"])
         self.assertEqual({call.args[2]["endTime"] for call in trove.session.set_attr.call_args_list}, {START + 150.0})
 
+    def test_detector_icons_follow_the_clocks(self):
+        trove = match()
+        trove.icon_of.side_effect = lambda key: "icon" + key[-1]
+        one, _ = self.detector(trove, [74])
+        trove.mark.assert_not_called()
+        self.time.return_value = START + 75
+        one.tick()
+        marks = [("icon" + sector, True) for sector in "ABC"]
+        self.assertEqual([call.args for call in trove.mark.call_args_list], marks)
+        one.clear()
+        trove.sector = "B"
+        one.tick()
+        self.assertIn("矿机-B区域", one.there)
+        self.assertEqual(trove.mark.call_count, 3)
+        self.time.return_value = START + 150
+        one.tick()
+        self.assertEqual([call.args for call in trove.mark.call_args_list], marks + [(key, False) for key, _ in marks])
+
     def test_late_player_gets_no_old_data(self):
         trove = match()
         self.detector(trove, [120, 121, 125])

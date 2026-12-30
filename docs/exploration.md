@@ -1,6 +1,6 @@
 # The exploration of the destinations
 
-The map shows how much of an area has been explored, with a reward at 80, 180 and 300 points. The emulator counts area quests, photographed sights and standalone exploration chests. The client methods in `DestinationComponent` and `ExplorationModel` describe the display and claims.
+The map shows how much of an area has been explored, with a reward at 80, 180 and 300 points. The emulator counts area quests, photographed sights and opened chests, including those revealed by supported puzzles. The client methods in `DestinationComponent` and `ExplorationModel` describe the display and claims.
 The counts below come from the local tables used for testing.
 
 ## The points
@@ -64,8 +64,16 @@ interaction, picture callbacks, progress and reward claims. Marker appearance, c
 
 ## What is missing
 
-The other puzzle types and their reward chests still need their own credit. The separate offline chests in `OfflineTreasureBoxData`
-do not count. The 300-point threshold still needs more sources. Missing level scripts omit their markers.
+The tests take all 46 area quests from acceptance through completion, photograph 24 sights and open
+48 standalone and 78 puzzle chests. Each quest runs on a fresh simulated player. The tests supply
+movement, timer callbacks, enemy deaths and client reports, then combine the completion records.
+They omit travel, quest payouts and unrelated quest triggers.
+This reaches the table maximum in all six tested areas, 300 points in each Jiangshi area and 380, 380 and 300
+in the Red Sea Rift. A full client playthrough remains unverified. A Jiangshi Metro client test opened chest
+1598 and recorded the ID once in a temporary save.
+
+Missing level scripts omit their markers, including the remaining Ceres chests and sights in the tested files.
+The separate offline chests in `OfflineTreasureBoxData` do not count.
 
 ## Separating treasure boxes from puzzle rewards
 
@@ -95,6 +103,39 @@ each target's name. The positions come from the script, including one with only 
 use the Training Ground's stationary model. The original timing, movement and colour rules remain unknown.
 One hit advances one step. Only the last hit reveals the linked chest. Open it for ten exploration points.
 Leaving before opening resets that sequence. Once opened, the treasure stays recorded across visits and reloads.
+
+## Anglerfish
+
+The 18 Red Sea Rift chases (types 12 and 13) use the fish model from each level's NPC and its single
+MonsterAIPath. Approach the fish and follow it to the end. The server uses the quest tracker mechanism
+for both types with an eight metre activation distance and speed of five metres per second, both guesses.
+The client's `FinishCurveMotionPath` reveals that route's chest. Open it to record ten points. Leaving
+before opening resets the chase. The puzzle determines the area for credit where the box says otherwise.
+
+## Dispel Mist
+
+The twelve Red Sea Rift levels of type 20 each have one vision device and four genuine targets,
+labelled either `1-real` and so on or `Real1` and so on. Shoot the device to reveal those four.
+Shoot all four in any order for the chest. Opening it records ten points. The device and targets
+use stationary Training Ground models. This version omits the decoys and keeps the targets visible
+until hit or departure. The original vision buff and its timing remain unverified.
+
+## Alignment
+
+Stand beyond either end of the four symbols, line them up and shoot the stationary target.
+All twelve type 19 levels have a destructible at one of the four effects. The server places
+the symbols explicitly, as the native puzzle alone showed no visible effects on a test visit.
+It checks whether the player's estimated eye position is within four metres of the line through
+the outermost symbols. Both the tolerance and the 1.5 m eye height are local choices.
+The original introduction and movement sequence are missing.
+
+## Cabal container panels
+
+Six switch panels use the dimensions and starting states of their `PuzzleSwitchGroup`.
+Shoot a target to toggle it and its immediate horizontal and vertical neighbours. Each target turns a quarter
+turn when toggled. Make all of them face the same way for the chest. Either direction works. Shooting the same cell twice undoes the move.
+The rule, the spacing and the two orientations of the targets are local choices. The original
+button models, reset control and animation are missing. Test solutions require two or three shots.
 
 ## New Region Unlocked
 
