@@ -27,9 +27,14 @@ HEALS = 0.5  # seconds between two parts of the healing of 3226: 2 % each time (
 GREAT = "Head", "Boss", "MiniBoss"  # MonsterRank: overlords and stronger ones
 
 
+def rows(name):
+    """The rows of one of the two tables: tools/livetable.py saves the variables of a module, and Data is the one with the table."""
+    return combat.table(name).get("Data", {})
+
+
 def rules(gameplay):
     """The row of an activity in MutatorHardcoreConfData."""
-    return combat.table("MutatorHardcoreConfData").get(str(prey.conf(gameplay).get("hardcoreConfID")), {})
+    return rows("MutatorHardcoreConfData").get(str(prey.conf(gameplay).get("hardcoreConfID")), {})
 
 
 def opened(week):
@@ -103,7 +108,7 @@ class Hard:
         self.task = next((one for one in self.rules["highDifficultyChallenges"] if one in SPECIAL), None)
         self.count, self.ends = 0, math.inf
         if self.task:
-            data = combat.table("MutatorChallengeConfData").get(str(self.task), {})
+            data = rows("MutatorChallengeConfData").get(str(self.task), {})
             self.need, self.worth, self.limit = data["challengeArgs"]["value"], data["challengeScore"], data["challengeLimitTime"]
             self.prey.soon.append((now + data["challengeStartTime"], self.show, now + data["challengeStartTime"]))
 

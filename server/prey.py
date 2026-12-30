@@ -93,7 +93,7 @@ def dungeon(gameplay):
     place = next(iter(rule.get("dungeonList") or []), None) if rule.get("gameplayType") == TYPE and conf(gameplay) else None
     if entity(place) not in (ENTITY, HARD):
         return None
-    if entity(place) == HARD and not (hardprey.rules(gameplay) and combat.table("MutatorChallengeConfData")):
+    if entity(place) == HARD and not (hardprey.rules(gameplay) and hardprey.rows("MutatorChallengeConfData")):
         return None
     return place if missions.script(place) and all(script(WAVES + area) and script(f"{WAVES}{area}_boss") for area in AREAS) else None
 

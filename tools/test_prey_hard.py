@@ -147,5 +147,21 @@ class Hard(unittest.TestCase):
         self.assertAlmostEqual(self.prey.harder(self.foes[SMALL]), 0.8)
 
 
+class Offered(unittest.TestCase):
+    """With the tables as Prepare makes them, not with those of Hard."""
+    def test_one_each_week(self):
+        found = [hardprey.opened(week)["ActivityRuleData"][0] for week in range(9)]
+        self.assertEqual([one for _, one, _ in found], list(range(3001101, 3001902, 100)))
+        for _, one, row in found:
+            self.assertEqual(prey.dungeon(one), 310105)
+            self.assertNotIn("schIDList", row)
+            self.assertEqual(len(hardprey.rules(one)["highDifficultyMaxScore"]), 12)
+
+    def test_hidden_without_the_tables(self):
+        with patch.object(hardprey, "rows", lambda name: {}):
+            self.assertEqual(hardprey.opened(0), {})
+            self.assertIsNone(prey.dungeon(3001101))
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])
