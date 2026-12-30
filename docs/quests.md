@@ -194,7 +194,7 @@ The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskRadarMonitor`,
 something that happens in a level script, and so do the other `TaskEntityAttrCheck`s. The client has the names of these signals, but not what sets them off. They go on when the
 player has been near the place of the step for a moment; that is ours.
 
-**Somebody goes ahead** (`server/walkers.py`): 14 of the 16 `TaskRadarMonitor` steps, in 10181, 10192, 210301, 210302, 210304 and 210401.
+**Somebody goes ahead** (`server/walkers.py`): 16 `TaskRadarMonitor` steps, in 10181, 10192, 20906, 210301, 210302, 210304 and 210401.
 `monitorType` is 4 (`NPC_MOVE`), `moveNpc` says who it is, and `position` where the way ends. The step is over when they are there. The ways are
 in the level script (`MonsterAIPath`), without a word about whose they are: it is the one that ends nearest to `position`. They go like Zev in the
 first mission, a few metres ahead, and wait for the player. Attal and Gwynn are `AvatarNpc` in the script; the server makes the ordinary character
@@ -202,7 +202,11 @@ first mission, a few metres ahead, and wait for the player. Attal and Gwynn are 
 that Finnala runs where the way is meant for a vehicle. Eight steps that wait for a signal have somebody ahead as well, without saying who
 (`walkers.LEADS`): the boy Bubbak in 20432, Kris in 20702, Estela in 20810, Zev in 210401 and the Wolf in 210404. Bubbak also leads in two
 steps of 20432 that are over when the player is at a place (`walkers.GUIDES`); the client ends those, not he.
-The Ghost Ophiuchus does the same in six steps of 20801, and Saladin in seven of 20822. If the player is there first, they stand at the end of the way; ours. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
+The Ghost Ophiuchus does the same in six steps of 20801, and Saladin in seven of 20822. If the player is there first, they stand at the end of the way; ours.
+The tank in 10192 follows the six tank paths A0 through D. The fleeing boss in 20906 follows its cave escape path.
+The server connects the path segments with straight lines and uses the same speed and waiting rules as for a guide.
+Neither actor can be damaged during the pursuit. The step also ends if the player gets to the monitor first.
+The level paths and movement are checked on the server. Client animation and clearance along the route are unverified.
 
 **Rides against the clock** (`server/rides.py`): 202312, 202319, 202320, 202411, 202460, 202469 and 202479 (the script of 202319, `Vehicle_Icefield`,
 is one that we do not have; that quest was not released). The step counts `num` up to its

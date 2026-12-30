@@ -3,6 +3,7 @@ It needs runtime/levels, too. A level script that is missing is passed over."""
 import collections
 import os
 import sys
+from unittest.mock import Mock
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import combat  # noqa: E402
@@ -39,6 +40,29 @@ for quest, idx, boss in ((630001, 11, "Destination_Fallen_PrimeServitor_Default_
     script = steps.level(spawn["name"])
     if script:
         same(f"{quest}: the boss comes out of its cage", [fights.caged(script, script[key]) for key in spawn["entity"]], [[boss]])
+
+for quest in (10192, 20906):
+    key, node = next((k, n) for k, n in quests.script(quest)["NodeData"].items() if (n.get("Param") or {}).get("idx") == 10)
+    if not steps.level(node["Param"]["moveNpc"]["name"]):
+        continue
+    session = simfight.session()
+    session.space_id = "test"
+    session.guids[session.avatar_id] = 999
+    session.call, session.entity_call, session.log = Mock(), Mock(), Mock()
+    work = session.quests.work[quest] = steps.work(quest, node)(session.quests, quest, key, node)
+    work.later, session.quests.finish = Mock(), Mock()
+    work.begin()
+    same(f"{quest}: goes to the monitor", work.walker.points[-1], steps.spot(node["Param"]))
+    same(f"{quest}: visible without a fight", (work.walker.eid in session.ships, work.walker.eid in session.monsters), (True, False))
+    if quest == 10192:
+        same("the tank has its turrets", bool(session.parts_of(work.walker.eid)), True)
+    for _ in range(1000):
+        work.tick(work.walker.pos, 0.1)
+    work.later.assert_called_once()
+    work.later.call_args.args[1]()
+    session.quests.finish.assert_called_once_with(quest, key)
+    session.quests.clear(quest)
+    same(f"{quest}: the actor and any turrets leave", (bool(session.ships), bool(session.parts)), (False, False))
 
 seen = 0
 for (quest, idx), (script, race, stages) in fights.FIGHTS.items():
