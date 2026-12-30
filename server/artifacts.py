@@ -86,10 +86,19 @@ def suit_skill(artifact):
     return combat.table("ArtifactS5SuitData").get(str(module(artifact).get("slotID")), {}).get(str(artifact.get("suitID")), {}).get("skillID")
 
 
+def perk_level(worn, total=None):
+    """The shared perk level of one character's equipped artifacts."""
+    gear = max((artifact["level"] for artifact in worn), default=0)
+    if total is None:
+        total = points(worn)
+    return reached("ArtifactS4LevelUpData", gear, sum(total.values()))[0]
+
+
 def skills(worn):
     """The levels of what these artifacts can do: {skill: level}, with those of their attributes."""
     gear, total = max((artifact["level"] for artifact in worn), default=0), points(worn)
-    levels = {module(artifact).get("skillID"): reached("ArtifactS4LevelUpData", gear, sum(total.values()))[0] for artifact in worn}
+    level = perk_level(worn, total)
+    levels = {module(artifact).get("skillID"): level for artifact in worn}
     for attr, number in total.items():
         levels[combat.table("ArtifactAttrLaunchData").get(str(attr), {}).get("skillID")] = reached("ArtifactS4AttrLevelUpData", gear, number)[0]
     levels.pop(None, None)
