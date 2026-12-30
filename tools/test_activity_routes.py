@@ -50,7 +50,11 @@ class Routes(unittest.TestCase):
         for number, name, place in entries:
             with self.subTest(number=number, name=name, place=place):
                 rule = strikes.rules(number)
-                if rule.get("gameplayType") == 22:
+                if rule.get("gameplayType") == strikes.cordon.TYPE:
+                    for level in strikes.cordon.stages(number):
+                        with self.subTest(level=level):
+                            self.cordon(number, level)
+                elif rule.get("gameplayType") == 22:
                     for track in player().race.tracks(number):
                         with self.subTest(track=track):
                             self.race(number, track)
@@ -63,12 +67,49 @@ class Routes(unittest.TestCase):
                 else:
                     self.run_activity(number)
 
+    def cordon(self, number, level):
+        with patch.dict(os.environ, {"DRGATE_ACTIVITY": f"{number}/{level}"}):
+            session = player()
+        tower = strikes.cordon.tower_of(number)
+        run = session.strikes
+        state = session.cordon.state()
+        state["towers"][str(tower)]["open"] = level
+        run.tick(0)
+        self.assertIsNone(run.selection)
+        list(run.plan)
+        self.assertEqual(session.cordon.wish, (tower, level))
+        self.assertGreaterEqual(session.cordon.whole(), strikes.cordon.grades(tower, level)[0])
+        self.assertFalse(any(any(ids) for ids in state["modifiers"][str(tower)].values()))
+        self.assertEqual(session.in_space[run.data][1]["realmLevel"][session.avatar_id.decode()], level)
+        run.arrive()
+        self.assertEqual(session.dungeon, strikes.cordon.dungeon(number))
+        run.begin()
+        self.assertTrue(session.cordon.won())
+        self.assertEqual(state["towers"][str(tower)]["passed"], level)
+        self.assertGreater(session.cordon.score, 0)
+
+    def test_cordon_stage_limits(self):
+        cordon = strikes.cordon
+        if not cordon.stages(1700103):
+            self.skipTest("No Cordon stage data")
+        session = player()
+        state = session.cordon.state()["towers"]["1"]
+        state["open"] = 5
+        self.assertFalse(session.cordon.solo(1700103, 6))
+        self.assertFalse(session.cordon.solo(1700103, 4))
+        self.assertTrue(session.cordon.solo(1700103, None))
+        self.assertEqual(session.cordon.wish, (1, 5))
+        state["open"] = 14
+        self.assertTrue(session.cordon.solo(1700106, 14))
+        self.assertEqual(session.cordon.wish, (1, 14))
+        self.assertFalse(session.cordon.solo(1700205, 11))
+
     def race(self, number, track):
         with patch.dict(os.environ, {"DRGATE_ACTIVITY": f"{number}/{track}"}):
             session = player()
         run, race = session.strikes, session.race
         run.tick(0)
-        self.assertIsNone(run.track)
+        self.assertIsNone(run.selection)
         for _ in range(10):
             if next(run.plan, None) is None:
                 break

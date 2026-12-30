@@ -28,6 +28,12 @@ def routes(session, all_modes=False):
                 detail = f"today {choices[0]}" if row.get("gamePlayListRotate") else f"{len(choices)} courses"
                 yield number, NAMES[kind] + " playlist", detail
             continue
+        if kind == strikes.cordon.TYPE:
+            levels = strikes.cordon.stages(number)
+            if levels and session.strikes.known(number):
+                detail = " ".join(f"{number}/{level}" for level in levels)
+                yield number, NAMES[kind], detail + (" or higher" if levels[-1] > strikes.cordon.STAGES else "")
+            continue
         if kind == 22 and session.race.known(number):
             yield number, NAMES[kind], " ".join(f"{number}/{track}" for track in session.race.tracks(number))
             continue

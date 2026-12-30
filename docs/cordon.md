@@ -76,6 +76,14 @@ Only weapon explosions carry the blast flag. Area abilities still need classific
   All others only count for the score.
 - The leaderboard, the history, the emblems, and saved presets.
 
+## Starting one stage from Haven
+
+The [solo launcher](activities.md) accepts an activity and stage, for example `1700103/6`
+for Diffusion stage 6. The activity number alone starts the first stage of that difficulty.
+Stage locks apply. Diffusion repeats the difficulty of 11 for higher unlocked stages.
+The server uses the tower's saved modifiers. If their maximum score cannot reach B it uses
+the usual S preset for this run only. It leaves the saved choices unchanged.
+
 ## When the run appears (#363)
 
 The client reads the run's isFinish flag in RealmStrikeComponent._OnTeleportFinished.
@@ -85,4 +93,5 @@ OnTeleportIn and 4.7 to 5.9 seconds before MatchLoaded. These were not Cordon ru
 
 For a solo Cordon launch, send the entity when enter_dungeon has put the player in the new space.
 Reuse it on arrival. The start time, movie, countdown and MatchLoaded still wait for arrival.
-This ordering needs a client check on tower 1, stage 6.
+A local client run with tower 1 open through stage 6 and `1700103/6` reached map 3003,
+reported MatchLoaded and received game time. Stage completion was tested in simulation only.
