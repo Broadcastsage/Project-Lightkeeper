@@ -8,7 +8,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402  (it loads the server's modules in the right order)
 import combat  # noqa: E402
-import courses  # noqa: E402
 import foretold  # noqa: E402
 import missions  # noqa: E402
 import prologue  # noqa: E402
@@ -44,11 +43,6 @@ check("the circle is shot at the very end", "breaks" in plan[-2], True)
 check("he falls only below where he comes back to life", all(step["floor"] < step["back"][0][1] for step in last if "back" in step), True)
 check("the directions in which he gets up are radians", all(abs(step["back"][1]) <= 3.2 for step in plan if "back" in step), True)
 
-barred = next(at for at, step in enumerate(plan) if "breaks" in step)
-wall = plan[barred - 1]["sets"][0][0]
-check("a wall of magic bars the corridor, and goes when it is broken", plan[barred + 1]["sets"] == [(wall, courses.GONE)] and
-      math.dist(missions.place(things[wall]), plan[barred]["at"]) < 10.0, True)
-check("he does not wait for ever in front of it", plan[barred]["hold"] <= 180.0, True)
 
 # Harrow's explanation is longer than the way on which he gives it
 walker = simfight.session()

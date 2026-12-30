@@ -63,8 +63,8 @@ separate from that function. Shadowing it stopped all 84 generated courses in th
    circle, too. In the second of these films he pulls the sword out by pressing a button again and again, under a
    bar "Njorun's Revival Ritual": the client does that by itself (`MovieComponent.M13QTEAppearance`). What is said (`camp_ch03_M13_01` to `35`) goes by the numbers and by triggers whose names
    tell of a talk; where a line has none, its place is ours. The film of Zau'ul's wish comes at the trigger "Zau'ul's speech", in front of the arena.
-   A wall of magic bars the corridor behind the
-   music until it is shot (the script has a target of 7 × 10 m there, as large as the wall). **Missing:** a second such wall farther on (`可破坏物-幻影墙2`: it is not clear from which side one gets there), Harrow's shield (the client has a form for the player with a shield as well, 10032), the blow the shield helps against, and the phantom's
+   **Missing:** two walls of magic that one shoots down (`可破坏物-幻影墙1` in the corridor behind the music, `可破坏物-幻影墙2` farther on; the models of
+   the level script for them are invisible), Harrow's shield (the client has a form for the player with a shield as well, 10032), the blow the shield helps against, and the phantom's
    attacks. If a part of the level script is missing, the mission keeps its general course, so that it can always be finished.
 5. **Films** (`films()`, `show()`). A place has also the films of other missions that lead there. The names tell whose a film is:
    `iec_m7_outro_new`, `iec_tan2_intro_new`, `iec_jaren_quest003`. The first one comes at the start, those with "outro" at the end,

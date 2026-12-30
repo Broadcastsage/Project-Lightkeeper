@@ -12,7 +12,6 @@ come, and that the puppets of the second dream and Njorun's phantom only stand t
 Harrow's shield, the blow against which it helps, and the attacks of the phantom are missing."""
 import math
 
-import courses
 import missions
 
 PUPPET, PHANTOM = "M13_Cabal_Psion_SniperRifle_MiniBoss", "M13_Cabal_Ahamkara_Boss"
@@ -32,10 +31,8 @@ STRONG, EMPTY = "Common_Cabal_Gladiator_Cleaver_Elite", "s3127"  # as much healt
 SWORD = "10031"  # SkillLiteTransformData: that of M13. The circle names its two skills (effectSkillList) as those that hurt it
 BUTTON = 41  # InteractData: "Take"
 SPEECH, SPOKEN = "gc_iec_m13_intro", "触发器-扎乌尔演讲"  # the film of Zau'ul's wish, and where he "speaks"
-# Magic that bars the corridor: the trigger in front of it, the wall, and what one shoots so that it goes
-WALLED, WALL, TARGET, WEAK = "触发器-幻影墙对话", "场景模型特效-幻影墙", "可破坏物-幻影墙1", "Common_Cabal_WarBeast_Default_Normal"
 # On the way to the arena: (the step of the general course before which he goes there, the trigger, the lines that he hears then)
-CALLS = [(3, "台词雷达-卡巴尔麻木", ("02",)), (3, "触发器-大门对话", ("03",)), (11, "触发器-狗廊音乐", ("05", "06")), (11, "台词雷达-狗廊台词", ("07",)), (15, WALLED, ("08",)),
+CALLS = [(3, "台词雷达-卡巴尔麻木", ("02",)), (3, "触发器-大门对话", ("03",)), (11, "触发器-狗廊音乐", ("05", "06")), (11, "台词雷达-狗廊台词", ("07",)), (15, "触发器-幻影墙对话", ("08",)),
          (15, "触发器-哈罗台词", ("09",)), (15, "台词雷达-浴室台词", ("10", "11")), (15, "触发器-浴池后对话", ("12",)), (15, "触发器-进入正厅1", ("13",)),
          (15, "触发器-进入正厅2", ("14",)), (25, "触发器-进入boss前", ("20",)), (25, SPOKEN, ())]
 HEARD = {2: ("01",), 7: ("04",), 16: ("14_01", "15"), 19: ("16", "17", "18", "19")}  # step of the general course -> what he hears there
@@ -63,19 +60,12 @@ def platforms(found, things):
     return {**found, **{keys[name]: (missions.STAY, [tuple(missions.place(things[keys[name]]))]) for name in STATUES if name in keys}}
 
 
-def approach(way, plan, spot, keys, things):
+def approach(way, plan, spot, keys):
     """The way to the arena, with the triggers at which somebody speaks. The film of Zau'ul's wish is where he speaks, in front of the arena."""
-    wall = {WALLED, WALL, TARGET} <= keys.keys()
     steps, early = [], len(plan) and plan[0].get("movie") == SPEECH  # the general course begins with it
     for number, step in enumerate(way, 1 if early else 0):
         for name, lines in ((name, lines) for at, name, lines in CALLS if at == number and name in keys):
             steps.append({"go": missions.GO, "at": spot(name), "range": WIDE, "lines": says(*lines), "floor": min(step["floor"], spot(name)[1] - DEEP)})
-            if name == WALLED and wall:
-                steps[-1]["sets"] = [(keys[WALL], None)]
-                steps.append({"hold": LONGEST, "text": missions.GO, "at": spot(TARGET), "waves": [], "lines": (), "unmarked": True, "floor": steps[-1]["floor"],
-                              "breaks": [(keys[TARGET], things[keys[TARGET]]["Type"], spot(TARGET))], "kind": WEAK, "look": EMPTY})
-            elif steps[-2:-1] and "breaks" in steps[-2]:
-                steps[-1]["sets"] = [(keys[WALL], courses.GONE)]
         steps.append({**step, "lines": says(*HEARD[number])} if number in HEARD else step)
     # the calls in front of the arena come after the last step of the way
     for name, lines in ((name, lines) for at, name, lines in CALLS if at > len(way) and name in keys):
@@ -119,7 +109,7 @@ def story(plan, things):
                 same = [name for name in crowd if math.dist(spot(name), enemy[1]) < near + 2.0]
                 crowd[min(same, key=lambda name: len(crowd[name]))].append(enemy)
     fight = next(step for step in way[start:] if "enemies" in step)
-    walk = approach([step for step in way[:start] if step.get("movie") != SPEECH], plan, spot, keys, things)
+    walk = approach([step for step in way[:start] if step.get("movie") != SPEECH], plan, spot, keys)
     arena = {"back": back(ARENA), "floor": spot(ARENA)[1] - DEEP}
     steps = [*walk, {**go(ARENA, ARENA), "back": way[start].get("back", back(ARENA))},
              {**fight, **arena, "enemies": [one("尼奥伦的傀儡")], "wards": [(share, crowd[name], line and "camp_ch03_M13_" + line)
