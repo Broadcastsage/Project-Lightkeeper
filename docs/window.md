@@ -24,7 +24,8 @@ black bars. Without `--width` and `--height` the window gets the shape of the pi
   the size (4K to 1080p) every pixel is the average of four.
 - `ANativeWindow_getWidth` and `_getHeight` and the surface tell the game the size that it draws. Touches, the mouse and
   the wheel are changed from the window to the picture (`in_game` in `window.c`). `--tap` and `--drag` count in the picture, and
-  `--capture-frame` saves it, before it is made smaller.
+  `--capture-frame` saves it, before it is made smaller. A drag takes about 0.4 seconds: a tap that is to come after it
+  needs a time at least half a second later.
 - The modes of `--upscale` are a part of this size: `fsr3-quality` at 3840x2160 draws the world at 2560x1440.
 - With the same size as the window nothing is copied, as before.
 

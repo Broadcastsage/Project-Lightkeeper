@@ -477,7 +477,9 @@ void input_script_add(const char *spec) {
     else LOGE("--tap: expected SECONDS,X,Y, or there are too many: %s", spec);
 }
 
-// --drag SECONDS,X1,Y1,X2,Y2: a finger that slides from one place to the other, to turn the view for example
+// --drag SECONDS,X1,Y1,X2,Y2: a finger that slides from one place to the other, to turn the view for example.
+// It takes about 0.4 seconds, and nothing else of the script happens meanwhile. A tap that is due at the same time comes
+// first, so whoever wants to aim and then shoot lets the tap come half a second after the drag.
 static struct { double t; float x1, y1, x2, y2; bool done; } g_drags[64];
 static int g_ndrags;
 bool input_drag_add(const char *spec) {
