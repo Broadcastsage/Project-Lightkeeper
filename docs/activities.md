@@ -3,7 +3,12 @@
 Run `python -I tools/activities.py` in a prepared checkout for the new routes, or add
 `--all` to include other direct starts. The list depends on the local tables and levels.
 It counts start numbers, including difficulty variants and individual tournament maps. It omits test entries
-and activities that need a world interaction or a linked quest sequence.
+and activities that need a linked quest sequence.
+
+For a public event, 9000101 through 9000106 take you to the flag in the open world.
+Chapter four of the Handbook is required. Wait for the flag effect and use the Talk
+button to begin. An event already running in the area keeps its own clock.
+These shortcuts use the normal [public event](publicevents.md) rules and rewards.
 
 For a playlist the server starts one unlocked local course. Daily rotations use the same
 course as the menu and stay in Haven if it is unavailable or locked. Other playlists draw

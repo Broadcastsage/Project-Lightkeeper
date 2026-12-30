@@ -4,6 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 import gate
+import publicevents
 import strikes
 
 NAMES = {1: "Strikes", 2: "Order", 3: "Chaos", 4: "The Expanse", 5: "Operations", 6: "Raids",
@@ -28,6 +29,10 @@ def routes(session, all_modes=False):
             if choices:
                 detail = f"today {choices[0]}" if row.get("gamePlayListRotate") else f"{len(choices)} courses"
                 yield number, NAMES[kind] + " playlist", detail
+            continue
+        if kind == publicevents.TYPE:
+            if event := publicevents.destination(number):
+                yield number, "Public event", event["eventID"]
             continue
         if kind == strikes.cordon.TYPE:
             levels = strikes.cordon.stages(number)
