@@ -23,7 +23,7 @@ ACTIVE, NOT_ACTIVE = 2, 1  # Status_state (UConst.SceneEntityStatus)
 OUT = 11.0  # seconds: the last blow and what follows it (M11MovingWall._OnClickedStep3: 10.667)
 AGAIN = 1.0  # after he is back
 TRIES = 3  # ours: nobody gets stuck here
-SILENT = 60.0  # the walls need 24 for all of it: if the client has said nothing by then, he goes on
+SILENT = 30.0  # the walls need 24 for all of it: if the client has said nothing by then, he goes on
 LONG = 240.0
 DEEP = 25.0
 
