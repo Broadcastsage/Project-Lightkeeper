@@ -66,14 +66,16 @@ class Revive(unittest.TestCase):
                 one.others.tick(self.now)
 
     def falls(self, one):
-        one.combat.dead = True
-        one.strikes.deaths += 1
+        one.combat.die(None, ((500.0, 0.0, 0.0), 0.0))
 
     def helps(self, one, who):
         one.cs_Revive__BeginReviveOther(one.avatar_id, who.avatar_id.decode(), 0.0)
 
+    def hand(self, what):
+        self.a.cs_State__Handle(self.a.avatar_id, what)
+
     def states(self, one):
-        return [call for call in one.calls if call[0] == "State.Handle"]
+        return [call for call in one.calls if call[0] == "State.Handle" and call[1] != 50]  # without the death
 
     def begun(self):
         self.falls(self.b)
@@ -131,7 +133,7 @@ class Revive(unittest.TestCase):
         def silent(one): one.quiet, one.last_seen = True, self.now - 100
         def another(one): one.over = True
         def gone(one): del self.proto.sessions[one.avatar["roleid"]]
-        for who, how in [("a", dies), *((who, how) for who in "ab" for how in (away, travels, silent, another, gone))]:
+        for who, how in [("a", dies), ("a", away), *((who, how) for who in "ab" for how in (travels, silent, another, gone))]:
             with self.subTest(who=who, how=how.__name__):
                 self.setUp()
                 self.begun()
@@ -221,14 +223,64 @@ class Revive(unittest.TestCase):
 
     def test_he_lets_go(self):
         self.begun()
+        self.hand(revive.HOLDS)
         self.wait(1.0)
-        self.a.cs_State__Handle(self.a.avatar_id, revive.LETS_GO)
+        self.hand(revive.LETS_GO)
         self.stopped()
         self.helps(self.a, self.b)
+        self.hand(revive.HOLDS)
         self.wait(1.8)
-        self.a.cs_State__Handle(self.a.avatar_id, revive.LETS_GO)  # his clock has run out a bit before ours
+        self.hand(revive.LETS_GO)  # his clock has run out a bit before ours
         self.wait(0.3)
         self.assertFalse(self.b.combat.dead)
+
+    def test_where_his_ghost_is(self):
+        """Whether he fell, was in the air or on his feet: the clients hear it from us, it counts for the distance, and there he gets up."""
+        abyss, edge, start = (1.0, -80.0, 0.0), (20.0, 0.0, 0.0), (40.0, 0.0, 0.0)
+        for landed, took_off, fallen, ghost in ((True, edge, False, abyss), (False, edge, False, edge), (False, None, False, abyss), (False, edge, True, start)):
+            with self.subTest(landed=landed, took_off=took_off, fallen=fallen):
+                self.setUp()
+                self.falls(self.b)  # another death before, somewhere else
+                self.b.combat.stand_up(0.0)
+                said = []
+                self.b.entity_call = lambda name, *args, eid=None: said.append((name, *args))
+                self.b.position, self.b.landed, self.b.took_off = abyss, landed, took_off
+                self.b.combat.die(None, (start, 0.0), fallen=fallen)
+                self.assertEqual(next(more["ghostUseServerPos"] for name, number, more in said if number == 50), list(ghost))
+                self.a.position = (1.0, 0.0, 0.0) if ghost != abyss else edge
+                self.helps(self.a, self.b)
+                self.assertIsNone(self.a.others.revive.who)
+                self.a.position = (ghost[0] + 1, ghost[1], ghost[2])
+                self.wait(2.2)
+                self.assertFalse(self.b.combat.dead)
+                self.assertEqual(self.b.position, ghost)
+                self.assertEqual("OnTeleportIn" in [name for name, *_ in said], ghost != abyss)
+
+    def test_he_lets_go_before_it_begins(self):
+        self.falls(self.b)
+        self.a.position = (9.0, 0.0, 0.0)
+        self.helps(self.a, self.b)
+        self.hand(revive.HOLDS)
+        self.hand(revive.LETS_GO)
+        self.a.position = (0.0, 0.0, 0.0)
+        self.wait(2.4)
+        self.assertTrue(self.b.combat.dead)
+
+    def test_the_end_of_one_is_not_that_of_the_next(self):
+        """Two lie there. His client says that he has let go of the first one when he is at the second one already."""
+        self.falls(self.c)
+        self.begun()
+        self.hand(revive.HOLDS)
+        self.helps(self.a, self.c)
+        self.wait(2.0)
+        self.assertIs(self.a.others.revive.who, self.c)
+        self.hand(revive.LETS_GO)
+        self.hand(revive.HOLDS)
+        self.wait(1.0)
+        self.assertIs(self.a.others.revive.who, self.c)
+        self.hand(revive.LETS_GO)
+        self.wait(3.0)
+        self.assertEqual((self.b.combat.dead, self.c.combat.dead), (False, True))
 
     def test_the_server_hangs(self):
         """An answer from after the time is no answer, also when nobody looked in between."""

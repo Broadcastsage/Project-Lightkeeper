@@ -212,8 +212,8 @@ class Others:
         """A jump, a sprint, a shot: the client says what its player does (EntityState), and has a call for each to say it of somebody else."""
         if not isinstance(what, (int, str)) or not all(isinstance(more, (dict, type(None))) for more in rest) or len(repr((what, rest))) > LONG:
             return
-        if what == revive.LETS_GO:
-            self.revive.let_go()
+        if what in (revive.HOLDS, revive.LETS_GO):
+            self.revive.hand(what)
         if what == REBORN:  # he is on his way to where he comes back, so he is not `together` with anybody. Who missed it would go on seeing a dead one
             to = self.shows()
         else:

@@ -15,9 +15,10 @@ import others
 
 BEGINS, ENDS = 92, 156  # the state Revive: enterCmd and leaveCmd in StateData
 SAVED, UNSAVED = 147, 148  # the state BeSave
-LETS_GO = 199  # leaveCmd of the state Interact: he has let go, moved, or something has interrupted him
+HOLDS, LETS_GO = 198, 199  # the state Interact. Out of it: he has let go, moved, or something has interrupted him
 TAKES = 2.0  # seconds: ReviveComponent.reviveDuration. DungeonNumericalData has another number for a few missions
 FAR = 4.0  # metres. The client goes by 2 (ReviveComponent.CallbackFunc); the rest is for the delay, ours
+BESIDE = 1.0  # metres: so near to his Ghost he gets up where he is. Ours
 WAITS = 10.0  # seconds that a wish to help counts which cannot come true at once: the client does not ask again. Ours
 # A client that stands still says nothing for up to 0.75 s (measured with two games). So shortly before the end both get something that they have to
 # acknowledge, and he is back when both have. Who has lost the connection does not. Both numbers are ours
@@ -42,6 +43,7 @@ class Revive:
         self.who, self.by = None, None  # the session of the player whom he helps; of the one who helps him
         self.until, self.death = 0.0, 0  # when it is done; which death of his it is
         self.probes = []  # what both have to acknowledge: session, number of the first segment and of the one after the last
+        self.held = False  # his client has said that he holds on, since the last time that this was over
         self.wish = None  # whom he would like to help: the session, which death, until when that counts
 
     def begin(self, eid):
@@ -78,7 +80,7 @@ class Revive:
 
     def there(self, who):
         """Neither of them is on his way, and they are near enough."""
-        return all(one.arrived and one.settled for one in (self.session, who)) and math.dist(self.session.position, who.position) <= FAR
+        return all(one.arrived and one.settled for one in (self.session, who)) and math.dist(self.session.position, who.combat.ghost) <= FAR
 
     def cancel(self, eid):
         """He has gone away."""
@@ -87,10 +89,16 @@ class Revive:
         if self.who and self.who.avatar_id.decode() == eid:
             self.stop()
 
-    def let_go(self):
-        """He does not hold on any more. At the very end his client says that by itself, because its clock has run out."""
-        if self.who and time.monotonic() < self.until - PROBE:
-            self.stop()
+    def hand(self, what):
+        """He holds on, or not any more. At the very end his client says the latter by itself, because its clock has run out. And it says it just after
+        that, when he may be at the next one already: that is still about the one before (held)."""
+        if what == HOLDS:
+            self.held = True
+        elif self.held and not (self.who and time.monotonic() >= self.until - PROBE):
+            self.wish = None
+            if self.who:
+                self.stop()
+            self.held = False
 
     def tick(self, now):
         """Ten times a second, for both of them: one of the two may be gone."""
@@ -112,15 +120,17 @@ class Revive:
             self.done()
 
     def done(self):
-        """The other one is back, where he lay. What he had in his hands is gone."""
+        """The other one is back, where his Ghost is: beside his body, or on firm ground if he has fallen. What he had in his hands is gone."""
         me, who = self.session, self.who
         self.stop()
         who.log(f"revive: {me.avatar.get('name')} has helped him")
+        if math.dist(who.position, who.combat.ghost) > BESIDE:
+            who.teleport(who.combat.ghost, who.yaw)
         who.combat.stand_up(who.yaw)
         me.triumphs.happened("ReviveOther")
 
     def stop(self):
-        me, who, self.who = self.session, self.who, None
+        me, who, self.who, self.held = self.session, self.who, None, False
         who.others.revive.by = None
         if not me.over:
             me.entity_call("State.Handle", ENDS, eid=me.avatar_id)

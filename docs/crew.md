@@ -67,8 +67,9 @@ One player is the **host**: the mission runs in his session, as it does for a si
   the connection or is more than four metres away (ours: two, and some for the delay), when the helper dies or his client says that he has let go (command 199: he
   has moved, or a state such as `Frozen` has interrupted him; a hit does not, in the client's `StateData`), and when the fallen one comes back by himself. Then
   nothing happens later either. A client that stands still says nothing for up to 0.75 seconds, so shortly before the end both have to acknowledge a message, and he
-  is only back when both have. He is back where he lay, with full health, as after coming back by himself (ours: the live number is not known). Two cannot help the
-  same one at once: the second one waits up to ten seconds and takes over when the first one stops (ours; the client could show several). Not there: that a raid team can
+  is only back when both have. He is back where his Ghost is, with full health, as after coming back by himself (ours: the live number is not known). Two cannot help the
+  same one at once: the second one waits up to ten seconds and takes over when the first one stops (ours; the client could show several). The Ghost is where he lies, or on the last firm ground if he was in the air, or where he comes back if he fell into
+  an abyss (`Combat.ghost`). The server says that with the death (`ghostUseServerPos`), because otherwise each client has its own idea of it. Not there: that a raid team can
   only do it so often (`teamInitReviveOtherCnt`, six in most raids), and that some perks make it faster (`reviveOperRatio`).
 - **Leaving.** When a guest leaves, the others go on. When the host leaves, or loses the connection, all go back to Haven: that is ours, live the
   mission was the server's and went on.
