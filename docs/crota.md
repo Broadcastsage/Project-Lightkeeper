@@ -60,7 +60,7 @@ answers "Cannot Find RPC Call Method". It tells the server `CrotaQTEStart`, `Cro
 (`CommonFunction.ComFire`). `HiveCrotaMiscEnum` names three buffs of the clash: 2994 at its start, 3151 when won, 3143 when lost. We do not give them.
 
 **Open: how the server ends the clash.** Seen in the game: the client reports the win at once, but keeps the screen open and the sword away until about 17 seconds
-after the start of the clash, when its own timer closes the screen. So Crota kneels until then and 12 seconds more. Three tries to close it earlier did nothing:
+after the start of the clash, when its own timer closes the screen. So Crota kneels until then. Three tries to close it earlier did nothing:
 1. a buff on the player (3035, which `SkillEvent5136` checks for), and `CMD_CLEAR` (15) for the skill
 2. `CMD_END` (11) for the skill
 3. `CmdFireEnd` (5) as an update of the skill, and `CMD_SKILL_EVENT` (23) with event 5136 (won) or 5137 (lost), then 5135, which closes the screen
@@ -70,6 +70,15 @@ The last one is the most promising. For a skill that the server has started the 
 The message was `{203: [[number of the skill, 5136]], 206: player, 205: {0: 17, 12: "", 13: {}}}`; class 17 (`EvArgLiteEventTimelineCMD`) also wants 1 (attacker) and
 2 (victim). That has not been tried.
 
+**What follows from it.** The client never ends the skill of the clash, and that has two more effects, both seen in the game:
+- **No blow of the sword after a clash**, not even in the 12 seconds after its screen had closed. In the live game the player cuts the shield while Crota kneels.
+  Here the won clash itself takes what a sword takes, and the sword is used up 2.5 seconds after it.
+- **The player's own weapon does not come back**: his hands stay empty, and `SwitchForbidShoot`, which the client enters when it changes the weapon, is not left.
+  In one run he could not shoot for the 47 seconds until its end. A teleport ended it, so the server puts him where he is as soon as the screen is closed
+  (`Duel.wake`). Until then Crota kneels, and the time without his shield is counted from there.
+
+When the server takes the sword away while the button is held down, the client reports `AttributeError ... GetSkillPhaseByGesture` once, and goes on.
+
 In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-raid-guide-destiny-2)) the swords break the shield, too, but with blows.
 
 | From the client | Ours |
@@ -78,7 +87,7 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
 | the sword bearer (`负剑者`, `CE_Hive_Knight_Cleaver_Head`) is only in the inner arena, once in the roster | that he leaves his sword where he dies, and comes again for each sword |
 | the form with the sword: `SkillLiteTransformData` 10040, weapon `o1040`, light blow 2100, heavy blow 2101 | four light blows or two heavy ones use up a sword. On somebody else, or on him without a shield, a blow costs what a common soldier has, a heavy one twice that |
 | how large the shield is: `initMaxShieldRatio` 1.4 of `CE_Crota`, times `baseShield` of a boss (`MonsterLevelGrowthData`) | that nothing but a sword takes anything from it, and that it is back after 30 seconds with another sword |
-| (videos) the clash when one is close to him, two swords, that he kneels, that a used up sword disappears | that being close is enough, that "close" is 6 metres, that he kneels for 12 seconds from when the screen of the clash is closed, and then gets up, and that after a lost clash there is a pause of 5 seconds |
+| (videos) the clash when one is close to him, two swords, that he kneels, that a used up sword disappears | that being close is enough, that "close" is 6 metres, that he kneels until the client has closed the screen of the clash, and that after a lost clash there is a pause of 5 seconds |
 
 - **Only who is "Enlightened" (buff 2790) sees a button at a sword.** Things can ask for a buff (`conditionBuffList`, `InteractEntity.__IsPassBuffCondition`),
   and the raid asks for this one. Outside it comes from the chalice, inside with the sword. It goes with the sword.

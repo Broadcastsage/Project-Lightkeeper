@@ -37,7 +37,7 @@ FREE = 17.5  # seconds from the start of a clash until there can be another one:
 SPENT = 2.5  # seconds after he has won until the sword is used up, and its part of the shield is gone. In the live game he cuts it himself while Crota
 # kneels, but after a clash the client starts no blow of the sword any more (docs/crota.md)
 CLASH = 20.0  # seconds after which a clash that nobody has ended is over: the client opens its screen after 1.5 and closes it 15 later
-OPEN = 30.0  # seconds until it is back
+OPEN = 30.0  # seconds, from when the player can shoot again, until it is back
 CUTS = 1.0  # of the health of a common soldier: what a blow costs everybody else, and him without his shield
 FORM, TAKE, RELIC = "10040", 204, "CrotaSwordRelic"  # TAKE: InteractData, Interact_Get_Sword of HiveCrotaMiscEnum (UConst.py), held for a second
 LIGHT = 2790  # Enlightened (CrotasEndBuff, UConst.py): without it the client shows no button at a sword
@@ -373,7 +373,18 @@ class Duel:
             session.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), prologue.CMD_START, {
                 prologue.KEY_SKILL: PLACE, prologue.KEY_ID: PLACE + self.clash}]], eid=me)
             session.later(CLASH, session.step, functools.partial(self.end, self.clash))
+            session.later(FREE + 0.5, session.step, functools.partial(self.wake, self.clash))
         session.later(0.5, session.step, functools.partial(self.meet, sword))
+
+    def wake(self, clash):
+        """The client has closed the screen of the clash. Crota gets up, and the player is put where he is: before that the client does not finish
+        taking his own weapon into his hands, and he could not shoot (docs/crota.md)."""
+        session = self.session
+        if clash != self.clashes:
+            return
+        self.stand()
+        if not session.combat.dead and not (self.portal and self.portal.inside):
+            session.teleport(session.position, session.yaw)
 
     def stand(self):
         """He gets up again."""
@@ -387,7 +398,6 @@ class Duel:
 
     def drop(self):
         """The sword is gone, and he has his own weapon again."""
-        self.stand()
         if self.clash:
             self.lose()
         eid, own, self.sword, self.own = self.sword, self.own, None, None
@@ -402,6 +412,7 @@ class Duel:
         """He has died: the sword and the light are gone, the chalice is back, and he has to begin again with it, in the hall."""
         self.cup.back()
         self.cup.dim()
+        self.stand()
         self.drop()
         if self.portal and self.portal.inside:
             self.portal.shut()
@@ -434,7 +445,7 @@ class Duel:
             return
         session.entity_call("Behavior.RpcNotifyShieldExplode", True, 1.0, session.avatar_id.decode(), eid=self.boss)
         self.ward(False)
-        session.later(OPEN, session.step, self.rise)
+        session.later(OPEN + max(0.0, self.free - time.monotonic()), session.step, self.rise)
 
     def end(self, clash):
         """Nobody has said how it ended."""
@@ -453,7 +464,7 @@ class Duel:
             return
         self.clash, enemy.strike = 0, []  # a blow that comes after this is an error for the client (coliseum.py)
         self.kneels, self.calm = time.monotonic(), self.free
-        enemy.dazed = self.kneels + CLASH  # he gets up when the sword is gone (drop)
+        enemy.dazed = self.kneels + CLASH  # he gets up when the player can do something again (wake)
         self.session.later(SPENT, self.session.step, functools.partial(self.spend, self.sword))
         self.session.enemies.stop(enemy, True)
         self.session.entity_call("State.HandleFromRPC", shields.DAZED, {}, eid=self.boss)
