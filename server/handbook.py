@@ -86,6 +86,10 @@ def meant(play, condition):
 def possible(target):
     """Whether the server has what a target waits for."""
     want = wanted(target)
+    if want.get("listenEvent") == "CompleteDungeon":
+        return want.get("condition", {}).get("dungeonId") in bootcamp.lessons()
+    if want.get("listenEvent") == "CardGamePlayFinished" and want.get("condition"):
+        return False  # the other target asks for PvP
     if want.get("listenEvent") == "GamePlaySucceed":
         return any(strikes.course(int(play)) and meant(int(play), want.get("condition", {})) for play in combat.table("ActivityRuleData"))
     return want.get("listenEvent") in COUNTED
@@ -96,7 +100,24 @@ def roles(session, enough):
     return sum(enough(role, levels) for role, levels in session.relics.levels.items())
 
 
-COUNTED = {"TaskStepSuccess": lambda session, c: step_done(session, c["taskID"], c["stepIdx"]),
+def duels_played(session, condition):
+    import duels
+    return 0 if condition else session.avatar.get("finished", {}).get(str(duels.GAMEPLAY), 0)
+
+
+def trained(session, condition):
+    """Distinct character lessons, excluding general courses and trials."""
+    if condition != {"isRoleLevel": 1}:
+        return 0
+    done = set(session.avatar.get("lessons", []))
+    return sum(bootcamp.category(row) == "2" for dungeon, row in bootcamp.lessons().items() if dungeon in done)
+
+
+COUNTED = {"CompleteDungeon": lambda session, c: int(c.get("dungeonId") in session.avatar.get("lessons", [])),
+           "FinishTrainingLevel": trained, "CardGamePlayFinished": duels_played,
+           "FishFishingFinish": lambda session, c: sum(fish["historyCount"] for fish in session.avatar.get("fishing", {}).get("fish", {}).values()),
+           "PublicEventEnd": lambda session, c: int(session.avatar.get("publicEventWon", False)),
+           "TaskStepSuccess": lambda session, c: step_done(session, c["taskID"], c["stepIdx"]),
            "EquipCondWeaponNum": lambda session, c: weapons_worn(session, c.get("equipLv", 0), c.get("equipQuality", 0), c.get("roleID")),
            "TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1),
            "SkillLevelUp": grown,
