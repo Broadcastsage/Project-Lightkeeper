@@ -349,6 +349,29 @@ for exotic in True, False:
         me.avatar["mods"][str(mods[0])]["refining"] = 9
     same("something is missing", me.weaponry.finished(weapon), False)
 
+# ---- football ----
+import football  # noqa: E402
+
+GOALS = {b"R": {"teamId": football.RED}, b"B": {"teamId": football.BLUE}}
+
+
+def match(who, side, conceded):
+    """A match: he joins at this goal, or does not, and the last ball goes into that one."""
+    game = object.__new__(football.Match)
+    game.football, game.session, game.manager, game.goals, game.side = who.football, who, b"M", GOALS, None
+    game.score, game.rules = {}, {"winScore": 1, "sucBuffID": 0}
+    game.later = game.say = game.status = game.football.cheer = lambda *args, **more: None
+    if side:
+        game.join(side)
+    game.scored(conceded)
+
+
+me = player()
+for side, conceded, wins in (b"R", b"B", 1), (b"R", b"R", 1), (None, b"B", 1), (b"B", b"R", 2):
+    match(me, side, conceded)
+    same(f"at the goal {side}, the ball is in {conceded}", me.triumphs.count(18516), wins)
+same("a match is no tour", me.triumphs.count(18514), 0)
+
 # ---- what the server can count today: written down in docs/triumphs.md ----
 events = collections.Counter(WANT(n).get("listenEvent") for n in ROW)
 print(len(ROW), "Triumphs,", len(triumphs.seals()), "Seals,", len(events), "events")
