@@ -11,6 +11,7 @@ that moment, with the same entity ids. From then on it is as in a mission with s
 Everything else stays each player's own: the enemies of his quests, chests, characters and what the dead leave behind. Who plays offline, or in a
 mission, or in another copy, has no part in it (copies.players)."""
 import contextlib
+import itertools
 import math
 import time
 
@@ -36,6 +37,9 @@ def lands(what):
 def people(group):
     """The sessions of those who have a group, its owner first."""
     return [group.owner, *group.guests] if group is not None and group.owner else []
+
+
+FIGHTS = itertools.count(1)
 
 
 class Camps:
@@ -128,6 +132,31 @@ class Camps:
         self.session.log(f"camps: group {group.key} of {group.owner.avatar.get('name')}")
         self.session.enemies.report()
 
+    # ---- the enemies of a fight that several players have together (frontlines.py) ----
+    def share(self, group):
+        """A group that has just come (enemies.come) can be there for others, too. Who has it is decided by follow."""
+        group.key, group.owner = f"fight{next(FIGHTS)}", self.session
+        for enemy in group.members:
+            for one in (enemy, *enemy.parts):
+                one.group = group
+
+    def follow(self, groups):
+        """The player has these groups, and no others that belong to a fight."""
+        for key in [key for key, group in self.visits.items() if isinstance(key, str) and group not in groups]:
+            self.quit(key)
+        for group in groups:
+            if group.owner is not self.session and group.key not in self.visits and any(group.owner.monsters.get(e.eid, 0) > 0 for e in group.members):
+                self.join(group)
+
+    @staticmethod
+    def over(group):
+        """A group that does not come back is gone."""
+        for one in group.guests:
+            one.camps.visits.pop(group.key, None)
+        for one in people(group):
+            one.camps.shared = {guid: said for guid, said in one.camps.shared.items() if said[1] is not group}
+        group.guests.clear()
+
     def grown(self, group):
         """Everybody gets those of a group that he does not have yet."""
         owner = group.owner
@@ -191,6 +220,9 @@ class Camps:
         if away > far:
             self.quit(group.key)
             return
+        self.look(group)
+
+    def look(self, group):
         for enemy in group.members:
             if enemy.eid in self.session.places:
                 self.session.places[enemy.eid] = enemy.pos
@@ -271,9 +303,13 @@ class Camps:
         group.guests.remove(heir)
         del heir.camps.visits[group.key]
         theirs = heir.enemies.groups
-        theirs[next(i for i, one in enumerate(theirs) if one.key == group.key)] = group
-        enemies.groups[enemies.groups.index(group)] = mine = group.empty()
-        mine.owner = old
+        if group.once:
+            theirs.append(group)
+            enemies.groups.remove(group)
+        else:  # each of them has a place for it, which is empty while somebody else thinks for the group
+            theirs[next(i for i, one in enumerate(theirs) if one.key == group.key)] = group
+            enemies.groups[enemies.groups.index(group)] = mine = group.empty()
+            mine.owner = old
         group.owner = heir
         for enemy in group.members:
             if enemy.walker:
@@ -326,7 +362,7 @@ class Camps:
             self.board().clear()
 
     def died(self, group):
-        if group.key is not None and not self.session.offline:
+        if group.key is not None and not group.once and not self.session.offline:
             self.board()[group.key] = group.back
 
     def due(self, group):

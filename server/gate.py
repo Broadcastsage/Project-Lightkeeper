@@ -776,6 +776,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         space, or elsewhere in the same one. copy: which one of the place, if not any (copies.py).
         space_id: that of a mission in which others are already (crew.py)."""
         self.crew.leave()
+        self.frontlines.leave()
         self.camps.part()
         self.copy = 1 if ex_data and ex_data.get("dungeon") else copy or copies.choose(self, spaceno)
         out = out or bool(self.race.data) or bool(ex_data and ex_data.get("isMatchEnter"))
@@ -1478,6 +1479,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         for one in list(self.proto.sessions.values()):
             if one is not self and not one.over and str((getattr(one, "avatar", None) or {}).get("roleid")) == roleid:
                 one.log(f"character {roleid} is played on another connection now")
+                one.frontlines.leave()
                 one.camps.part()
                 one.over = True
                 if roleid in DB.avatars():  # what the other one still does later (a reward, a timer) changes the old copy, which nobody saves
@@ -1926,6 +1928,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.log("session idle for 120 s: dropped")
                     s.strikes.stop_looking()
                     s.crew.leave()
+                    s.frontlines.leave()
                     s.camps.part()
                     del self.sessions[key]
                     continue

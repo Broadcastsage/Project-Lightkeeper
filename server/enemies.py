@@ -633,6 +633,7 @@ class Enemies:
                     self.session.camps.died(group)
                 if group.once:
                     self.groups.remove(group)
+                    camps.Camps.over(group)
             group.members = here
             if group.once:
                 pass
@@ -685,6 +686,10 @@ class Enemies:
                 elif group.patrol:
                     x, y, z = random.choice(group.points)
                     self.walk(e, [[x + random.uniform(-2, 2), y, z + random.uniform(-2, 2)]])
+        for group in self.session.camps.visits.values():
+            if group.once:  # of a fight, which says who has it
+                self.session.camps.look(group)
+                hidden = hidden and not group.alert and math.dist(player, group.points[0]) > UNSEEN / 2
         if hidden and not self.session.combat.dead:
             self.safe = player
         if changed:
