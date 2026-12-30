@@ -32,6 +32,7 @@ check("eight puppets in the end", max(sum(enemy[0] != foretold.PHANTOM for enemy
 check("nobody has to kill the phantom", not any(enemy[0] == foretold.PHANTOM for step in plan for enemy in step.get("enemies", ())), True)
 check("the circle is shot at the very end", "breaks" in plan[-2], True)
 check("he falls only below where he comes back to life", all(step["floor"] < step["back"][0][1] for step in last if "back" in step), True)
+check("the directions in which he gets up are radians", all(abs(step["back"][1]) <= 3.2 for step in plan if "back" in step), True)
 
 # It can always be finished
 general = [{"movie": "gc_iec_m13_intro"}, {"go": "", "at": (0.0, 0.0, 0.0)}, {"movie": foretold.OUTRO}]

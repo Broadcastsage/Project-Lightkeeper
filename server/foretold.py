@@ -51,7 +51,7 @@ def story(plan, things):
         return tuple(missions.place(things[keys[name]]))
 
     def back(name):
-        return spot(name), missions.turn(things, things[keys[name]])
+        return spot(name), math.radians(missions.turn(things, things[keys[name]]))  # an enemy's direction is in degrees
 
     def go(name, home, **more):
         return {"go": missions.GO, "at": spot(name), "range": NEAR, "back": back(home), "floor": min(spot(name)[1], spot(home)[1]) - DEEP, **more}
