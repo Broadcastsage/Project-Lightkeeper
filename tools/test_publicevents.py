@@ -71,6 +71,18 @@ class Event(unittest.TestCase):
                 self.session.monsters[enemy.eid] = 0
         self.fail("it does not end")
 
+    def test_the_flag_can_be_seen(self):
+        looks = lambda: [props["charid"] for eid, props in self.props.items() if eid.startswith(b"SceneModelEffect") and eid not in self.gone]  # noqa: E731
+        self.arrive()
+        self.session.position = tuple(self.mine.row["pos"])
+        self.assertEqual(looks(), [])
+        self.wait(publicevents.FIRST + 1)
+        self.assertEqual(looks(), [publicevents.STANDS])
+        self.mine.use(self.mine.eid)
+        self.assertEqual(looks(), [publicevents.TAKEN])
+        self.mine.over(True)
+        self.assertEqual(looks(), [])
+
     def test_the_button_of_the_flag(self):
         """It is there from the moment when the flag stands until somebody has used it."""
         self.arrive()

@@ -17,6 +17,7 @@ NOT_ACTIVE, ACTIVE, BROKEN, PRE_ACTIVE = 1, 2, 3, 4  # Status_state (UConst.Scen
 NONE, PRE_JOIN, JOINED = range(3)  # UConst.PublicEventJoinStatus
 # The flag, as it is in the level scripts of the Red Sea Rift (PE_control_Human and others). BaseModel s4032: 公开事件旗帜
 FLAG = {"charid": "s4032", "flagShowMaterial": "sm70182", "flagHideMaterial": "sm70181", "fadeFlagEffect": "e31868", "flagAudioID": 200079}
+STANDS, TAKEN = "e19202", "e19203"  # its effects (BaseModel): we do not see the model in the game, it is marked "not_publish" there
 SPHERE = 1  # Const.RIGIDBODY_SHAPE_SPHERE
 PIN, PIN_TYPE = 2, "pinType"  # UConst.MapPinType.PIN_TYPE_PUBLIC_EVENT, MapPinParam
 CHAIN, SPACE, BRANCH, OPEN, POSITION, HERO = range(1, 7)  # UConst.PublicEventMapInfo: what the map knows about it
@@ -92,6 +93,7 @@ class PublicEvents(frontlines.Fights):
         self.row, self.eid, self.state = None, None, NOT_ACTIVE
         self.opens = self.ends = self.away = 0.0  # when the flag comes; when the time is over; since when he is away
         self.status, self.hero = NONE, False
+        self.sign = None  # the effect that shows where the flag is
         self.crowds, self.waiting, self.boxes = [], [], {}
 
     def arrive(self):
@@ -122,6 +124,10 @@ class PublicEvents(frontlines.Fights):
 
     def become(self, state):
         self.state = state
+        if self.sign:
+            self.session.remove_entity(self.sign)
+        look = {PRE_ACTIVE: STANDS, ACTIVE: TAKEN}.get(state)
+        self.sign = look and self.session.create_in_space("SceneModelEffect", {"charid": look, "createTime": time.time()}, self.row["pos"])
         self.session.set_props(self.eid, {"Status_state": state, "Interact_enable": state == PRE_ACTIVE})
 
     def join(self, status):
