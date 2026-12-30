@@ -162,7 +162,8 @@ stabilizer, the spine of the Ahamkara). The runes and lenses are effects. For 10
 hit, but is not to be seen.
 Three have their look in the level script after all, in `Status.stateToLogicList`: an effect for each state (`fights.states`). 10232 has the hint
 that the Eye of Malice can be shot, 20106 a current while the core is whole and an explosion when it breaks, 20405 a rift. The client plays them only
-if the thing brings that list along and its state is that number exactly (`StatusComponent.DoStateChangeLogic`): 0 in 10232 and 20405, 2 in 20106.
+if the state of the thing is that number exactly (`StatusComponent.DoStateChangeLogic`): 0 in 10232 and 20405, 2 in 20106. It knows the list from its
+own level script: in the game all three look the same if the server leaves the list out.
 In 10213 Zaul and eleven tentacles fight at the same time, six of them at once at most. The tentacles stand and are only there to be shot:
 what they do in the live game is not known here. The thing to destroy in the fight of 20710 (`D组件-可破坏物`) is not made.
 Folders that did not fit any step for sure were left out (10192, 20822 and others).

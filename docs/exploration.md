@@ -33,6 +33,16 @@ The generic Interact button (99) is our choice. The client calls the end of the 
 Active and completed tasks do not get a marker. Leaving a space clears its markers and pending photo immediately,
 so delayed callbacks cannot accept a task or finish a photo while the next map loads.
 
+The client takes the look of a marker from its own level script, by `belongEtsName` and `entityKey`
+(`ClientEntity.InitPureClientProperty`), so the server does not have to send it: the marker of a sparrow race, whose
+model is the empty `s3127`, glows without it.
+
+**A client error that only the fast test script has caused so far.** Seen: while the client clears the area for a transfer,
+the effect with which a marker disappears (`customDestroyEffect`, `e19186`) fails in `ClientEntity._PlayCustomEff`, because
+the marker has no `translation`. Each later `TaskSuccess` then reports that a marker has no `explorationID`. No step got stuck.
+Suspected, not shown: the marker had no body yet or any more, and stays behind half destroyed. Ten departures, 0.2 to 12 s
+after the markers were made, did not reproduce it: five with the original code, five with a change that left the effect out.
+
 On login and completion, `server/exploration.py` counts completed task IDs in `questsDone`, capped by each entry's
 `totalNum`. Old saves get the same credit. The six areas with tasks yield 60, 70, 80, 80, 80 and 90 points.
 A player can therefore claim the first reward in four areas from quests alone. The server looks up the reward
