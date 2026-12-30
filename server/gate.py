@@ -430,7 +430,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     # ---- datagrams from the client ----
     def datagram(self, b):
-        if self.over:  # somebody else plays this character now
+        if self.over or self.crew.empty:  # somebody else plays this character now, or the mission has gone on without him
             return None
         self.last_seen = time.monotonic()
         if len(b) == 30 and b[4:6] in HS_STEPS:
@@ -557,6 +557,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def send(self, method, body=b"", quiet=False):
         """To this client alone."""
+        if self.crew.empty:  # nobody is there
+            return
         idx = CLIENT[method]
         frame = struct.pack("<IH", 2 + len(body), idx) + body
         if not quiet:
@@ -1087,7 +1089,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 with self.crew.only(), self.camps.only():
                     self.monster_state(eid, who.encode())
                     self.enemies.catch_up(who.encode())
-                if not self.crew.host and not self.camps.guest(who.encode()):
+                if self.crew.speaks and not self.camps.guest(who.encode()):
                     self.enemies.ready(who.encode())
         elif who.encode() in self.people:
             state = "BattleState" if who.encode() in self.free else "Interact"
@@ -1100,7 +1102,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         """The model of a character is there (Npc.OnSkeletonLoaded), or all of an enemy with turrets (CompositeMonster.LoadFinsh)."""
         if eid == self.zev.eid:
             self.zev.shine()
-        elif not self.crew.host and not self.camps.guest(eid):
+        elif self.crew.speaks and not self.camps.guest(eid):
             self.enemies.heads(eid)
 
     def cs_Perception__UpdateCandidateDataPacked(self, eid, who, flags):
@@ -1113,7 +1115,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.combat.struck(eid, report.get("skillID"), report.get("frameID"), report.get("data", {}).get("hitInfoList", []))
 
     def cs_MoveAnimation__SyncMoveAnimationPos(self, eid, position, *rest):
-        if not self.crew.host and not self.camps.guest(eid):
+        if self.crew.speaks and not self.camps.guest(eid):
             self.enemies.moved(eid, position)
 
     def cs_Behavior__OnLandedChanged(self, eid, landed, *rest):
@@ -1490,9 +1492,12 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 one.frontlines.leave()
                 one.publicevents.leave()
                 one.camps.part()
+                if one.crew.host:
+                    one.crew.leave()
+                elif one.crew.guests and one.dungeon and not one.crew.empty:
+                    one.crew.abandon()
                 one.over = True
-                if roleid in DB.avatars():  # what the other one still does later (a reward, a timer) changes the old copy, which nobody saves
-                    DB.data["avatars"][roleid] = copy.deepcopy(DB.avatars()[roleid])
+                set_aside(roleid, one.avatar)
 
     def free_characters(self):
         """The characters that nobody plays right now, so that a second game window gets another one. All of them if none is free: after a
@@ -1501,6 +1506,12 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         taken = {str(one.avatar.get("roleid")) for one in self.proto.sessions.values()
                  if one is not self and not one.over and getattr(one, "avatar", None) and now - one.last_seen < others.SILENT}
         return {roleid: one for roleid, one in DB.avatars().items() if roleid not in taken} or DB.avatars()
+
+
+def set_aside(roleid, avatar):
+    """What this session still does later (a reward, a timer) changes the old copy of the save, which nobody keeps."""
+    if DB.avatars().get(roleid) is avatar:
+        DB.data["avatars"][roleid] = copy.deepcopy(avatar)
 
 
 _oid_counter = random.randrange(1 << 24)
@@ -1933,8 +1944,10 @@ class GateUdp(asyncio.DatagramProtocol):
             await asyncio.sleep(0.1)
             t = time.monotonic()
             for key, s in list(self.sessions.items()):
-                if t - s.last_seen > 120:
-                    s.log("session idle for 120 s: dropped")
+                if s.crew.silent(t):
+                    s.crew.abandon()
+                if s.crew.finished if s.crew.empty else t - s.last_seen > 120:
+                    s.log("the mission without its host is over" if s.crew.empty else "session idle for 120 s: dropped")
                     s.strikes.stop_looking()
                     s.crew.leave()
                     s.frontlines.leave()
@@ -1942,12 +1955,15 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.camps.part()
                     del self.sessions[key]
                     continue
-                if s.over:
+                if s.over and not s.crew.empty:
                     continue
-                if s.snd_buf:
-                    s.flush()
-                s.keepalive()
+                if not s.crew.empty:
+                    if s.snd_buf:
+                        s.flush()
+                    s.keepalive()
                 try:
+                    if s.crew.empty:
+                        s.crew.carry_on()
                     if not s.crew.host:  # for all who are in it with him
                         s.enemies.tick()
                         s.shields.tick(time.monotonic())
