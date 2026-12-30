@@ -14,7 +14,6 @@ import time
 import combat
 import enemies
 import gate
-import gifts
 import ground
 import missions
 import prey
@@ -27,7 +26,7 @@ MOST = 60  # so much he can carry (ItemData.pickupCap)
 STORE = "巨像碎片"  # the Sentinel's Piece that he brings it to
 ENTRANCE, CAMP = "入口雷达", "复活点2"  # where the square begins, and where he comes back to life there
 POINTS = {1: (35, 180), 2: (50, 230)}  # with how much the portal opens, and how much he needs, by difficulty (ConstData.LEGACY_SCORE_THRES)
-WORTH = {"Normal": 1, "Elite": 6, "boss": 10, "thief": 5, "cluster": 3}  # what they leave. The boss does it twice: at half of his health, and dead
+WORTH = {"Normal": 1, "Elite": 6, "boss": 10, "thief": 5, "cluster": 3, "element": 5}  # what they leave (a cluster without and with an element). The boss does it twice: at half of his health, and dead
 WAIT, FEW = 3.2, 5  # so many seconds after no more than so many enemies are left, others come. Once the portal was open: after the last one
 SOLDIERS, LEADERS, LATER, GUARDS = 8, 1, 4, 3  # in a wave, with one of them a sniper; the elites in it, later on, and in a room
 FIRST, NEW, GROWN = 2, 2, 4  # clusters at first, with each wave, and with each once the portal was open; in a room all of its places have one
@@ -357,20 +356,18 @@ class Legacy:
             self.clusters[strikes.things.pop(name)] = [spot, element, health]
 
     def hit(self, eid, damage):
-        """Whether the player has hit a cluster. One with an element needs the same: the client says so. damage: a function; None: it was an
-        ability, and that is enough."""
+        """Whether the player has hit a cluster. Everything breaks one with an element, too, and it leaves the same (docs/legacy.md). damage: a
+        function; None: it was an ability, and that is enough."""
         if eid not in self.clusters:
             return False
         cluster = self.clusters[eid]
         spot, element, health = cluster
-        gear = damage and self.session.equipped.get(self.session.slot)
-        if element in (None, gifts.element(self.session, gear and gear[1])):
-            cluster[2] = health = health - damage(who(self.place, self.race)["普通"][0]) if damage else 0.0
-            if health <= 0:
-                self.leave_there(WORTH["cluster"], spot)
-                self.shatter(eid)
-            else:
-                self.session.set_props(eid, {"hp": health})
+        cluster[2] = health = health - damage(who(self.place, self.race)["普通"][0]) if damage else 0.0
+        if health <= 0:
+            self.leave_there(WORTH["element" if element else "cluster"], spot)
+            self.shatter(eid)
+        else:
+            self.session.set_props(eid, {"hp": health})
         return True
 
     def shatter(self, eid):

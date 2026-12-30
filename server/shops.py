@@ -4,6 +4,8 @@ The client has the shops (VendorType) and their goods with prices and limits (Ve
 are open, what is on sale, and how often the player has bought something with a limit. How it answers a purchase is read
 from recordings of the live game (docs/recordings.md)."""
 import datetime
+import random
+import time
 
 import gate
 import rewards
@@ -27,10 +29,33 @@ def period(refresh):
     return gate.SEASON if refresh in (PASS, SEASON) else 0
 
 
+def released(goods):
+    """Whether something has come into the game by now: openTime names its day in ScheduleData, "[ST]2025-12-08 04:00:00" (server time)."""
+    start = rewards.entry("ScheduleData", rewards.entry("VendorItem", goods).get("openTime")).get("startTime")
+    return not start or datetime.datetime.fromisoformat(start[4:] + "+00:00").timestamp() <= time.time()
+
+
+def chosen(goods, schedule, week):
+    """What a shop with changing goods, that of Wu Ming's cards, sells in a week. ScheduleData says how many (refreshNum: 6) and how many of
+    a quality at most (cardLimit: one of quality 6), and that they change on Monday at 4:00. Which ones was random (en.namu.wiki, Destiny:
+    Rising). That everybody has the same ones is ours."""
+    rule, found, counts = rewards.entry("ScheduleData", schedule).get("args", {}), [], {}
+    if "refreshNum" not in rule:
+        return goods
+    pool = sorted(filter(released, goods))
+    for one in random.Random(week).sample(pool, len(pool)):
+        quality = str(rewards.entry("ItemData", rewards.entry("VendorItem", one)["itemId"]).get("quality"))
+        if len(found) < rule["refreshNum"] and counts.get(quality, 0) < rule.get("cardLimit", {}).get(quality, len(pool)):
+            found.append(one)
+            counts[quality] = counts.get(quality, 0) + 1
+    return found
+
+
 class Shops:
     """The shops for a session's player."""
     def __init__(self, session):
         self.session = session
+        self.changing = {}  # what the shops with changing goods sell, as the client has it: {shop: [goods]}
 
     def open(self):
         """Every shop (VendorType) that is not part of an event is open, with all its goods (VendorItem).
@@ -41,8 +66,8 @@ class Shops:
         goods = {shop: [] for shop in shops}
         for key, item in gate.game_table("VendorItem").items():
             goods.get(item["shop"], []).append(int(key))
-        changing = {key: goods[key] for key, shop in shops.items() if "scheduleID" in shop}
-        session.set_props(session.avatar_id, {"ShopVendor_openShopData": dict.fromkeys(shops, 1), "ShopVendor_shopRefreshData": changing})
+        self.changing = {key: chosen(goods[key], shop["scheduleID"], period(WEEK)) for key, shop in shops.items() if "scheduleID" in shop}
+        session.set_props(session.avatar_id, {"ShopVendor_openShopData": dict.fromkeys(shops, 1), "ShopVendor_shopRefreshData": self.changing})
         session.entity_call("ShopVendor.ReceiveGoodsInfo", {g: {} for key in goods for g in goods[key]}, eid=session.avatar_id)
 
     def bought(self):
@@ -63,7 +88,7 @@ class Shops:
         session, data = self.session, rewards.entry("VendorItem", goods)
         name, most = RECORDS.get(data.get("refreshType")), data.get("purchaseLimit", 0)
         total = self.bought().get(name, {}).get(goods, 0) + times
-        fine = (data.get("shop") == shop and times > 0 and (most == -1 or total <= most) and rewards.fits(data["itemId"])
+        fine = (data.get("shop") == shop and goods in self.changing.get(shop, [goods]) and times > 0 and (most == -1 or total <= most) and rewards.fits(data["itemId"])
                 and session.rewards.pay(data["currency"], data["currencyNum"] * times))
         if fine and name:
             session.avatar.setdefault("bought", {})[str(goods)] = [total, period(data["refreshType"])]
