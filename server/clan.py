@@ -187,7 +187,7 @@ class Clan:
         """The player is there: now his clan."""
         if self.state():
             self.sent, self.own = self.entity(), self.mine(self.session.avatar_id.decode())
-            self.session.area_create("Guild", self.sent, self.state()["id"].encode())
+            self.session.area_create("Guild", self.sent, self.state()["id"].encode(), player=False)
             self.tell_all()
 
     def sync(self):
@@ -195,7 +195,7 @@ class Clan:
         session, clan = self.session, self.state()
         if clan and self.sent is None:
             self.sent = self.entity()
-            session.area_create("Guild", self.sent, clan["id"].encode())  # first: the client looks for it when the player's properties change
+            session.area_create("Guild", self.sent, clan["id"].encode(), player=False)  # first: the client looks for it when the player's properties change
         elif clan:
             new = self.entity()
             for path, value in changes(self.sent, new):
