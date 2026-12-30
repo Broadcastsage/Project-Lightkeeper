@@ -27,6 +27,10 @@ for dungeon in crota.ABYSS:
     check("each lights up once", len({key for step in lit for key, _ in step["sets"]}), 16)
     check("somebody waits at each", all(step["enemies"] for step in lit), True)
     first = next(step for step in plan if "take" in step)
+    held, over = plan[plan.index(first) - 2:plan.index(first)]
+    check("the plate, then the first bridge", held["zone"][1] == crota.STAND and over["sets"][0][1]["enterActiveTime"] == crota.NOW, True)
+    check("the bridge begins at the plate, and the pad is behind it",
+          crota.math.dist(held["at"], over["at"]) > 60 and crota.math.dist(held["at"], crota.missions.place(missions.script(dungeon)[over["sets"][0][0]])) < 30, True)
     check("all are dark when he comes down", len(first["sets"]), 16)
     check("he is brought down once", sum("take" in step for step in plan), 1)
     at, far = None, []
@@ -42,7 +46,9 @@ for dungeon in crota.CROTA:
     final = missions.plan(dungeon)
     who = collections.Counter(enemy[0] for step in final for enemy in step.get("enemies", ()))
     want = collections.Counter(missions.listed(dungeon))
-    check("Crota: everybody of the game's list, and he a second time", who - want == collections.Counter([crota.BOSS]) and not want - who, True)
+    who += collections.Counter(enemy[0] for step in final for enemy in step.get("beyond", {}).get("crew", ()))
+    check("Crota: everybody of the game's list but the four Thralls, which float at the end, and he a second time",
+          who - want == collections.Counter([crota.BOSS]) and list((want - who).values()) == [4], True)
     first, last = [at for at, step in enumerate(final) if any(enemy[0] == crota.BOSS for enemy in step.get("enemies", ()))]
     soul = next(at for at, step in enumerate(final) if any(enemy[0] == crota.SOUL for enemy in step.get("enemies", ())))
     chest = next(crota.missions.place(thing) for thing in missions.script(dungeon).values() if thing["Type"] == "UniversalTreasureBox")
@@ -54,80 +60,271 @@ for dungeon in crota.CROTA:
 
 for dungeon in crota.CROTA:
     final, things = missions.plan(dungeon), missions.script(dungeon)
-    with_swords = [step for step in final if "swords" in step]
-    bearer = next(step for step in final if any(enemy[0] == crota.BEARER for enemy in step.get("enemies", ())))
-    check("swords: Crota outside, the bearer, Crota inside", [final.index(step) for step in with_swords]
-          == [first_ for first_, step in enumerate(final) if "until" in step] + [len(final) - 2, len(final) - 1] and final[-2] is bearer, True)
-    check("six swords outside, one inside", [len(step["swords"]) for step in with_swords] == [6, 1, 1], True)
-    check("each is in the level script", all(things[key]["PrefabID"] == crota.RELIC for step in with_swords for key in step["swords"]), True)
+    fights = [step for step in final if "swords" in step]
+    check("one fight with the shield: Crota outside", len(fights) == 1 and "until" in fights[0] and fights[0]["enemies"][0][0] == crota.BOSS, True)
+    check("the sword is in the level script", things[fights[0]["swords"]]["PrefabID"] == crota.RELIC, True)
+    crew = [enemy[0] for enemy in fights[0]["beyond"]["crew"]]
+    check("behind the portal: four with guns, and the bearer", len(crew) == 5 and crew[-1] == crota.BEARER and crew.count(crota.BEARER) == 1, True)
+    check("no Thrall there", any(crota.THRALL.search(kind) for kind in crew), False)
+    check("four Thralls float around him at the end", len(final[-1]["eats"]) == 4 and all("Thrall" in serf[0] for serf in final[-1]["eats"]), True)
+    check("and he has no shield there", "swords" in final[-1], False)
 
 # The duel: his shield, the sword, and his shield again
 session = simfight.session()
 session.dungeon, calls, waits = 200604, [], []
-session.create_in_space = lambda kind, props, place: calls.append((props, tuple(place))) or session.guids.update({f"sword{len(calls)}".encode(): 0}) \
-    or f"sword{len(calls)}".encode()
+cups, props_of = [], []
+session.set_props = lambda eid, props: props_of.append((eid, props))
+
+
+def create(kind, props, place):
+    made = cups if kind == crota.CUP else calls
+    made.append((props, tuple(place)))
+    eid = f"{'cup' if made is cups else 'sword'}{len(made)}".encode()
+    session.guids[eid] = 0
+    return eid
+
+
+session.create_in_space = create
 session.remove_entity = lambda eid: session.guids.pop(eid, None)
 session.later = lambda seconds, step, what: waits.append((seconds, what))
 arms = []
 crota.strikes.arm = lambda *args, **more: arms.append(True) or "kinetic"
 crota.strikes.disarm = lambda *args: arms.append(False)
 boss, bearer, soldier = b"crota", b"bearer", b"soldier"
-foes = {eid: SimpleNamespace(eid=eid, prefab_id=kind, immune=False, walker=None, pos=(1.0, 2.0, 3.0), bursts=False)
+foes = {eid: SimpleNamespace(eid=eid, prefab_id=kind, immune=False, walker=None, pos=(1.0, 2.0, 3.0), bursts=False, dazed=0.0, strike=[])
         for eid, kind in ((boss, crota.BOSS), (bearer, crota.BEARER), (soldier, "Common_Hive_Thrall_Default_Normal"))}
 session.enemies.find = foes.get
+session.enemies.stop = lambda enemy, alert=False: None
 for eid in foes:
     session.full[eid] = session.monsters[eid] = 1e6
 hurts = []
 session.damage = lambda monster, hit, amount, **more: hurts.append((monster, amount))
 lit = []
 session.leviathan.buff = lambda eid, number, stacks=1: lit.append((eid, number, stacks))
+screens = []
+session.entity_call = lambda name, *args, eid=None: screens.append((name, eid))
+session.strikes.data = b"raid"
 acts, plan = session.acts, missions.plan(200604)
-keys = [step["swords"] for step in plan if "swords" in step]
-acts.duel = duel = crota.Duel(session, keys[0])
+fight = next(step for step in plan if "swords" in step)
+acts.duel = duel = crota.Duel(session, fight["swords"], fight["beyond"])
+moved, come = [], []
+session.teleport = lambda spot, yaw=0.0: moved.append(tuple(spot)) or setattr(session, "position", tuple(spot))
+
+
+def reinforce(group):
+    come.append(group)
+    for number, (kind, spot, *_) in enumerate(group):
+        eid = f"crew{len(come)}-{number}".encode()
+        session.guids[eid], foes[eid] = 0, SimpleNamespace(eid=eid, prefab_id=kind, pos=spot, dazed=0.0, strike=[])
+        session.full[eid] = session.monsters[eid] = 100.0
+        session.helpers.append(eid)
+
+
+session.reinforce = reinforce
+states = {}
+acts.set = lambda key, state, **more: states.__setitem__(key, state) or (acts.scene.pop(key, None) if state == crota.GONE else acts.scene.__setitem__(key, key))
 duel.face(boss)
 hit = {"hit": True}
-check("one sword lies at the first place", len(calls) == 1 and calls[0][1] == tuple(missions.place(missions.script(200604)[keys[0][0]])), True)
-check("he has the light, or there would be no button", lit == [(session.avatar_id, crota.LIGHT, 1)], True)
+check("no sword lies in the hall, but the chalice does", len(calls) == 0 and len(cups) == 1 and lit == [], True)
+me, cup = session.avatar_id, duel.cup
+duel.use(cup.eid)
+duel.use(cup.eid)
+check("he carries it, and it begins to glow", props_of[-1] == (cup.eid, {"carryOwnerID": me.decode()}) and lit == [(me, crota.GROWS, 1)], True)
+old = waits[-1][1]
+duel.dead()
+old()
+check("he dies: it is back, and the light is gone", cup.light == 0 and props_of[-1] == (cup.eid, {"carryOwnerID": ""}) and lit[-1] == (me, crota.LIGHT, 0), True)
+duel.use(cup.eid)
+for _ in range(crota.FULL):
+    waits[-1][1]()
+check("full: he is Enlightened, and it is back", lit[-1] == (me, crota.LIGHT, 1) and cup.light == 0 and (me, crota.ENGULFED, 1) in lit, True)
+check("that takes a while", crota.FULL * crota.BEAT, 15.0)
+check("he has the light", cup.lit, True)
+other = crota.Chalice(session, cup.key)
+other.lit = True
+other.leave()
+check("who leaves without having used the light loses it", not other.lit and lit[-1] == (me, crota.LIGHT, 0), True)
+told = len(lit)
+other.leave()
+check("that is said once", len(lit), told)
+
+
+def look():
+    """The next time that it is asked where he is."""
+    next(what for _, what in reversed(waits) if getattr(what, "func", None) == duel.portal.tick)()
+
+
+def fetch():
+    """In, the Knight, his sword, and out through the right door."""
+    cup.lit = True
+    session.position = (0.0, 0.0, 0.0)
+    look()
+    session.position = duel.portal.spots[crota.OUTER]
+    look()
+    knight = next(foes[eid] for eid in duel.portal.there if foes[eid].prefab_id == crota.BEARER)
+    duel.gone(knight)
+    duel.use(duel.sword)
+    session.position = duel.portal.spots[duel.portal.right]
+    look()
+
+
+portal, beyond = duel.portal, fight["beyond"]
+outer = portal.keys[crota.OUTER]
+cup.lit = False
+look()
+session.position = portal.spots[crota.OUTER]
+look()
+check("without the light the portal is shut", outer not in acts.scene and not portal.inside, True)
+session.position = (0.0, 0.0, 0.0)
+cup.lit = True
+look()
+check("with it, it is open", states[outer] == crota.OPENED and not portal.inside, True)
+session.position = portal.spots[crota.OUTER]
+look()
+check("he goes in, and the others are there", portal.inside and moved[-1] == beyond["to"][0] and come == [beyond["crew"]] and len(portal.there) == 5, True)
+check("no door yet", portal.right is None and not any(portal.keys[door] in acts.scene for door in portal.doors), True)
+session.position = (0.0, beyond["to"][0][1] - 30, 0.0)
+look()
+check("who falls is back at the start", session.position == beyond["to"][0], True)
 check("a shot does nothing", acts.struck(boss, foes[boss], hit, 100.0), 0.0)
 check("others can be shot", acts.struck(soldier, foes[soldier], hit, 100.0), 100.0)
 check("what kills him in any case still does", acts.struck(boss, foes[boss], {}, 100.0), 100.0)
 duel.strike(boss, hit, 2101)
 check("no blow without the sword", duel.left, crota.HOLDS)
+session.position = (100.0, 2.0, 3.0)
+knight = next(foes[eid] for eid in portal.there if foes[eid].prefab_id == crota.BEARER)
+duel.gone(foes[portal.there[0]])
+check("a soldier leaves no sword", duel.sword is None, True)
+duel.gone(knight)
+check("the bearer does, where he dies", len(calls) == 1 and calls[0][1] == tuple(knight.pos), True)
 duel.use(b"something else")
 check("he takes only the sword", arms == [], True)
 duel.use(duel.sword)
 duel.use(duel.sword)
 check("and only once", arms == [True], True)
+runes = [states[portal.keys[door]]["runeIndex"] for door in portal.doors]
+check("three doors, each with its own rune, and one of them is marked",
+      len(set(runes)) == 3 and set(runes) <= set(crota.RUNES) and sum(states[portal.keys[door]]["GuideUI_visible"] for door in portal.doors) == 1, True)
+check("and the three bridges", sum(bool(crota.SPAN.match(label)) and portal.keys[label] in acts.scene for label in portal.keys), 3)
+session.position = portal.spots[next(door for door in portal.doors if door != portal.right)]
+look()
+check("a wrong door leads back to the start", portal.inside and session.position == beyond["to"][0], True)
+session.position, there = portal.spots[portal.right], list(portal.there)
+look()
+check("the right one into the hall, and nobody is left behind", not portal.inside and crota.math.dist(session.position, portal.spots[crota.OUTER]) < 6
+      and not any(eid in session.guids or eid in session.helpers for eid in there), True)
+check("he still has the sword", duel.own is not None and arms == [True], True)
+session.position = (100.0, 2.0, 3.0)
 duel.strike(soldier, hit, 2100)
 check("it cuts a soldier", hurts[-1][0] == soldier and hurts[-1][1] > 0, True)
+session.cs_CrotaQTESuccess(b"raid")
+check("nothing is won without a clash", duel.kneels, 0.0)
+
+
+def meet():
+    """The next time that it is asked whether he is close."""
+    next(what for _, what in reversed(waits) if getattr(what, "func", None) == duel.meet)()
+
+
+meet()
 duel.strike(boss, hit, 2100)
-check("a light blow", duel.left, crota.HOLDS - 1)
+check("far away: no clash, and a blow does nothing", duel.clash == 0 and duel.left == crota.HOLDS and not any("SkillLite" in name for name, _ in screens), True)
+session.position = (2.0, 2.0, 3.0)
+meet()
+meet()
+check("close to him: one clash", [name for name, eid in screens if eid == me] == ["SkillLite.HandleTotalSkillLiteEventFromRPC"], True)
+duel.strike(boss, hit, 2100)
+check("a blow takes nothing before it is won", duel.left, crota.HOLDS)
+session.cs_CrotaQTEFail(b"raid")
+session.cs_CrotaQTESuccess(b"raid")
+check("lost is lost", duel.kneels, 0.0)
+meet()
+check("and there is a pause", duel.clash, 0)
+check("the pause begins when the client has closed the screen", duel.calm == duel.free + crota.PAUSE, True)
+duel.calm = 0.0
+meet()
+over = next(what for seconds, what in reversed(waits) if seconds == crota.CLASH)
+over()
+check("a clash ends by itself, and that is lost", duel.clash == 0 and duel.calm > 0, True)
+duel.calm = 0.0
+meet()
+over()
+check("the end of an old clash does not touch a new one", duel.clash, 3)
+foes[boss].strike = [1]
+session.cs_CrotaQTESuccess(b"raid")
+check("won: he kneels and does nothing", duel.kneels > 0 and foes[boss].dazed > duel.kneels and foes[boss].strike == [], True)
+duel.strike(boss, hit, 2101)
+check("a blow takes nothing from the shield, the won clash does", duel.left, crota.HOLDS)
+meet()
+check("no other clash while he kneels", duel.clash, 0)
+spend = next(what for _, what in reversed(waits) if getattr(what, "func", None) == duel.spend)
+spend()
+check("he still kneels: the client shows the screen of the clash", duel.kneels > 0 and foes[boss].dazed > 0, True)
+wake = next(what for _, what in reversed(waits) if getattr(what, "func", None) == duel.wake)
+wake()
+check("he gets up, and the next clash waits for the screen of this one", foes[boss].dazed == 0.0 and duel.kneels == 0.0 and duel.calm == duel.free, True)
+check("a used up sword is gone, and half of the shield", duel.left == crota.HOLDS - 1 and duel.own is None and arms == [True, False], True)
+check("for another one he needs the light again", duel.sword is None and not cup.lit and lit[-1] == (me, crota.LIGHT, 0), True)
+fetch()
+check("he has fetched another one", arms == [True, False, True] and len(calls) == 2, True)
+spend()
+check("the end of the first sword does not touch the second", duel.left == crota.HOLDS - 1 and duel.own is not None, True)
 duel.dead()
-check("he dies: his own weapon, and the next sword", arms == [True, False] and len(calls) == 2 and duel.own is None, True)
-duel.use(duel.sword)
-while duel.left:
-    duel.strike(boss, hit, 2101)
+check("he dies: his own weapon, and he has to begin again", arms == [True, False, True, False] and duel.own is None and duel.sword is None and not cup.lit, True)
+check("the shield stays as it was", duel.left, crota.HOLDS - 1)
+cup.lit = True
+look()
+session.position = portal.spots[crota.OUTER]
+look()
+duel.dead()
+check("he dies inside: nobody is there any more, and he is not stuck", not portal.inside and portal.there == [], True)
+fetch()
+session.position = (2.0, 2.0, 3.0)
+duel.calm = 0.0
+meet()
+session.cs_CrotaQTESuccess(b"raid")
+next(what for _, what in reversed(waits) if getattr(what, "func", None) == duel.spend)()
 check("the shield is broken, the sword gone", duel.sword is None and duel.own is None and arms[-1] is False, True)
 check("and the light with it", lit[-1] == (session.avatar_id, crota.LIGHT, 0), True)
 check("a shot counts now", acts.struck(boss, foes[boss], hit, 100.0), 100.0)
-check("it is back after a while", waits[-1][0], crota.OPEN)
+check("it is back after a while, counted from when he can shoot", crota.OPEN < waits[-1][0] <= crota.OPEN + crota.FREE, True)
 waits[-1][1]()
-check("with another sword", acts.struck(boss, foes[boss], hit, 100.0) == 0.0 and len(calls) == 3, True)
-session.monsters[boss] = 0.0
-duel.drop()
-duel.rise()
-check("not for a dead one", duel.sword is None, True)
-acts.duel = duel = crota.Duel(session, keys[1])
-duel.gone(foes[soldier])
-check("a soldier leaves no sword", duel.sword is None, True)
-duel.gone(foes[bearer])
-check("the bearer does, where he dies", calls[-1][1] == foes[bearer].pos, True)
-session.monsters[boss], before = 1e6, len(calls)
-duel.face(boss)
-check("that one is for Crota", len(calls), before)
+check("and nothing else hurts him again", acts.struck(boss, foes[boss], hit, 100.0), 0.0)
 acts.over()
 check("he leaves: nothing is left", acts.duel is None and duel.sword is None, True)
 check("not even the light", lit[-1][2], 0)
+check("and no portal", acts.scene == {}, True)
+
+# The end: he eats the Thralls that are left
+session = simfight.session()
+session.fight, serfs = [b"crota"], [b"one", b"two", b"three"]
+session.full[b"crota"], session.monsters[b"crota"] = 1000.0, 400.0
+session.monsters.update(dict.fromkeys(serfs, 10.0))
+session.set_props = lambda eid, props: None
+session.damage = lambda monster, hit, amount, **more: session.monsters.__setitem__(monster, 0)
+again = []
+session.later = lambda seconds, step, what: again.append(what)
+session.monsters[b"one"] = 0.0
+crota.meal(session, serfs)
+check("one that lives is eaten, and heals him", session.monsters[b"two"] == 0 and session.monsters[b"three"] > 0 and session.monsters[b"crota"] == 450.0, True)
+again.pop()()
+again.pop()()
+check("and then the next, until there is none", session.monsters[b"crota"] == 500.0 and again == [], True)
+session.monsters[b"crota"] = 0.0
+session.monsters[b"two"] = 10.0
+crota.meal(session, serfs)
+check("not when he is dead", session.monsters[b"two"], 10.0)
+
+# The sword has the fire button. When it is gone, his own weapon has it again
+fresh, sent = simfight.session(), {}
+fresh.abilities.known = {"SkillLite_skillData": {}, "Slot_slotData": {0: {"skillID": 1003}}}
+fresh.abilities.set = lambda *path, value: sent.__setitem__(path, value)
+form = crota.combat.table("SkillLiteTransformData")["Data"][crota.FORM]
+crota.strikes.skills(fresh, form, True)
+check("with the sword the fire button is one of its blows", sent["Slot_slotData", 0]["skillID"] in form["ReplaceSkills"], True)
+crota.strikes.skills(fresh, form, False)
+check("without it, the fire button shoots", sent["Slot_slotData", 0] == {"skillID": 1003}, True)
+check("and the other buttons of the sword are gone", sent["Slot_slotData", 70] is None, True)
 
 # Ir Yut has both incarnations in the hard roster only.
 for dungeon in (200603, 200607):
@@ -148,6 +345,19 @@ check("the two original phantoms", len(pair) == 2 and {enemy[1] for enemy in pai
 session = simfight.session()
 boss = b"ir_yut"
 enemies = {boss: SimpleNamespace(eid=boss, prefab_id=crota.WIZARD, immune=False)}
+fresh, shown = simfight.session(), []  # the plate of the Abyss: its step begins, and standing there counts
+fresh.dungeon, fresh.position = crota.ABYSS[0], (0.0, 0.0, 0.0)
+fresh.later = lambda *what: None
+fresh.create_in_space = lambda cls, props, spot, *more: b"plate"
+fresh.start_node = lambda kind, quest, text, **more: shown.append((quest, text))
+stand = next(step for step in missions.plan(crota.ABYSS[0]) if "zone" in step)
+fresh.acts.begin(stand)
+check("the step with the plate begins, with its words", shown[-1:] == [(fresh.quest, missions.GO)], True)
+fresh.set_props = fresh.list_append = fresh.list_pop = lambda *what: None
+fresh.position = tuple(fresh.acts.zone.spot)
+check("he stands on the plate: not yet", fresh.acts.zone.tick(100.0), False)
+check("he has stood there long enough", fresh.acts.zone.tick(100.0 + crota.STAND), True)
+
 session.fight, session.full[boss], session.helpers = [boss], 100.0, [b"other"]
 session.enemies.find = enemies.get
 
