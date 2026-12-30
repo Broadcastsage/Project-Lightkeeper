@@ -1,11 +1,15 @@
 """The exploration of the destinations (docs/exploration.md). Area quests and their progress rewards."""
 import collections
 import functools
+import math
+import re
+import time
 
 import combat
 import gate
 
 INTERACT = 99  # InteractData: generic Interact prompt, as in codes.py
+OPEN = 61  # InteractData, as for a small Front Lines chest
 RECORD, FOG = "Destination_exploreRecord", "Destination_destFogFlag"
 
 PLACES = "DestTreasureBoxData", "DestViewPointData", "DestGamePlayData", "DestInteractExplorationData"  # chests, sights, puzzles, who gives quests
@@ -29,10 +33,179 @@ def sights():
     return {row["viewPointID"]: row for row in combat.table("Ets2Data/DestViewPointData").values() if row.get("explorationID")}
 
 
+@functools.lru_cache(None)
+def chests():
+    """One-time finds. Never offer a puzzle's reward chest as a separate find."""
+    prizes = {row.get("boxOnlyKey") for row in combat.table("Ets2Data/DestGamePlayData").values()}
+    return {row["treasureID"]: row for row in combat.table("Ets2Data/DestTreasureBoxData").values()
+            if row.get("recordType") == 5 and row.get("recordFirst") and not row.get("randomRefresh")
+            and row.get("explorationID") and row.get("treasureID") and row.get("onlyKey") not in prizes
+            and row.get("onlyKey") == f"{row.get('etsName')}_{row.get('treasureKey')}"}
+
+
+def puzzles(kinds):
+    """A puzzle and its own chest, with a matching entry and level script."""
+    import steps
+    boxes = {row["onlyKey"]: row for row in combat.table("Ets2Data/DestTreasureBoxData").values() if row.get("recordType") == 2}
+    for row in combat.table("Ets2Data/DestGamePlayData").values():
+        box = boxes.get(row.get("boxOnlyKey"))
+        if not box or row.get("typeID") not in kinds or not row.get("explorationID") or row["explorationID"] != box.get("explorationID"):
+            continue
+        script = row["etsName"]
+        things = steps.level(script)
+        control = things.get(row["gamePlayKey"].removeprefix(script + "_"), {})
+        chest = things.get(box["treasureKey"], {})
+        if control and chest.get("Type") == "SceneTreasureBox" and box["etsName"] == script:
+            # Several boxes name a neighbouring area. The puzzle and exploration entry agree.
+            yield {**box, "bubbleID": row["bubbleID"]}, things, control, chest
+
+
+@functools.lru_cache(None)
+def ranges():
+    """Shooting puzzles by treasure ID. The controller, targets and chest have a common parent in the level."""
+    import missions
+    found = {}
+    for box, things, control, chest in puzzles((5, 11)):
+        if control.get("Type") != "ShootingAreaEntity":
+            continue
+        parent = control["Edit"].get("parent")
+        if not parent or chest["Edit"].get("parent") != parent:
+            continue
+        balls = {}
+        for key, thing in things.items():
+            if thing["Type"] != "TrackBall" or thing["Edit"].get("parent") != parent:
+                continue
+            pos = missions.place(thing) or thing["Property"].get("translation")
+            order = re.search(r"(\d+)$", thing["Edit"]["editName"])
+            if not pos or len(pos) != 3 or not order or int(order[1]) in balls:
+                break
+            balls[int(order[1])] = key, pos
+        else:
+            if balls:
+                found[box["treasureID"]] = box, [balls[i] for i in sorted(balls)]
+    return found
+
+
+@functools.lru_cache(None)
+def chases():
+    """Anglerfish in the Red Sea Rift. One fish and one route per level, ending by its chest."""
+    import trackers
+    found = {}
+    for box, things, control, _ in puzzles((12, 13)):
+        fish = [thing for thing in things.values() if thing["Type"] == "Npc"]
+        if control["Type"] != "DestinationUniversalGameplay" or len(fish) != 1:
+            continue
+        if sum(thing["Type"] == "MonsterAIPath" for thing in things.values()) != 1:
+            continue
+        model = combat.table("BasePrefab/NpcPrefab").get(fish[0].get("PrefabID"), {}).get("Property", {}).get("charid")
+        path = trackers.way(things)
+        if model and len(path) > 1 and math.dist(path[-1], box["position"]) < 10:
+            found[box["treasureID"]] = box, model, path
+    return found
+
+
+def pursue(session, number, model, path):
+    import trackers
+    guides = session.area_guides
+    fish = {"Edit": {}, "Property": {"activeDistance": 8.0, "curveMotionSpeed": 5.0}}
+    eid = trackers.guide(session, "", None, fish, model, path)
+    guides[eid] = number
+
+    def start():
+        if guides is session.area_guides and eid in guides:
+            trackers.fly(session, eid, path)
+    session.later(trackers.READY, session.step, start)
+
+
+def arrived(session, eid):
+    """Only the guide of this visit can uncover its chest."""
+    number = getattr(session, "area_guides", {}).pop(eid, None)
+    if number is not None:
+        session.remove_entity(eid)
+        show_chest(session, chases()[number][0])
+
+
+@functools.lru_cache(None)
+def mists():
+    """Shoot the vision device to reveal the real targets, ignoring decoys."""
+    import missions
+    found = {}
+    for box, things, control, _ in puzzles((20,)):
+        if control["Type"] != "DestinationUniversalGameplay":
+            continue
+        devices, targets = [], []
+        for key, thing in things.items():
+            if thing["Type"] == "GiveBuffDestructible":
+                devices.append((key, missions.place(thing)))
+            elif thing["Type"] == "Destructible" and "real" in thing["Edit"].get("editName", "").lower():
+                targets.append((key, missions.place(thing)))
+        if len(devices) == 1 and len(targets) == 4 and all(pos for _, pos in devices + targets):
+            found[box["treasureID"]] = box, devices[0], targets
+    return found
+
+
+def treasure(number):
+    if number in chests():
+        return chests()[number]
+    puzzle = ranges().get(number) or chases().get(number) or mists().get(number)
+    return puzzle and puzzle[0]
+
+
+def show_chest(session, row):
+    import strikes
+    number = row["treasureID"]
+    eid = create(session, row, "SceneTreasureBox", treasureID=number, Status_state=strikes.CLOSED,
+                 BornStatus_bornState=2, **strikes.usable(OPEN, 0, None))
+    if eid:
+        session.area_chests[eid] = number
+
+
+def target(session, number, index):
+    """One visible target at a time. Use the stationary model from the Training Ground."""
+    box, balls = ranges()[number]
+    if index == len(balls):
+        show_chest(session, box)
+        return
+    session.area_targets[ball(session, box, balls[index])] = number, index
+
+
+def ball(session, box, marker):
+    import missions
+    import steps
+    import training
+    key, pos = marker
+    script = box["etsName"]
+    things = steps.level(script)
+    ids = missions.ids({**things, key: {**things[key], "script": script}}, key)
+    return session.create_in_space("TrackBall", {**training.TARGET, **ids, "createTime": time.time(),
+                                                 "MovingEnt_curRot": ids["rotation"]}, pos)
+
+
+def hit(session, eid):
+    found = getattr(session, "area_targets", {}).pop(eid, None)
+    if not found:
+        return False
+    number, index = found
+    session.remove_entity(eid)
+    if number in mists():
+        box, _, targets = mists()[number]
+        if index is None:
+            for i, marker in enumerate(targets):
+                session.area_targets[ball(session, box, marker)] = number, i
+        elif not any(n == number for n, _ in session.area_targets.values()):
+            show_chest(session, box)
+    else:
+        target(session, number, index + 1)
+    return True
+
+
 def records(avatar):
-    """Count completed quests and distinct pictures, including on older saves."""
+    """Count completed quests, distinct pictures and opened chests, including on older saves."""
     counts = collections.Counter(row["explorationID"] for quest, row in offers().items() if str(quest) in avatar.get("questsDone", {}))
     counts.update(sights()[number]["explorationID"] for number in set(avatar.get("sights", [])) if number in sights())
+    for number in set(avatar.get("areaChests", [])):
+        if row := treasure(number):
+            counts[row["explorationID"]] += 1
     if not counts:
         return {}
     entries = combat.table("ExplorationEntryData")
@@ -80,7 +253,8 @@ def claim(session, area, points):
 
 def leave(session):
     """Stop accepting callbacks from the previous space as soon as a transfer begins."""
-    session.area_tasks, session.photo_spots, session.taking_photo = {}, {}, None
+    session.area_targets, session.area_guides = {}, {}
+    session.area_tasks, session.photo_spots, session.taking_photo, session.area_chests = {}, {}, None, {}
 
 
 def lift_fog(session, place):
@@ -108,6 +282,22 @@ def arrive(session):
     dest = space.get("destID")
     if not dest or not space.get("isDestination"):
         return
+
+    def available(row):
+        return row["destID"] == dest and row["etsName"] in session.scripts and row["treasureID"] not in session.avatar.get("areaChests", [])
+
+    for row in chests().values():
+        if available(row):
+            show_chest(session, row)
+    for number, (row, _) in ranges().items():
+        if available(row):
+            target(session, number, 0)
+    for number, (row, device, _) in mists().items():
+        if available(row):
+            session.area_targets[ball(session, row, device)] = number, None
+    for number, (row, model, path) in chases().items():
+        if available(row):
+            pursue(session, number, model, path)
     tasks = combat.table("TaskData")
     for number, row in sights().items():
         if row["destID"] != dest or row["etsName"] not in session.scripts or number in session.avatar.get("sights", []):
@@ -143,9 +333,9 @@ def create(session, row, kind, **props):
     fields = ("targetPos", "targetSize", "viewEffectID", "targetFOV", "targetType") if kind == "DestinationViewPoint" else ("showEnterPhaseEffect",)
     return session.create_in_space(kind, {
         **missions.ids({**things, key: {**thing, "script": script}}, key),
-        "charid": own["charid"], "explorationID": row["explorationID"], **props,
+        "charid": own["charid"], "explorationID": row["explorationID"],
         **{name: own[name] for name in fields if name in own},
-        "Interact_cfgs": [gate.interact_cfg(INTERACT, "")]}, row["position"])
+        "Interact_cfgs": [gate.interact_cfg(INTERACT, "")], **props}, row["position"])
 
 
 def sync_photo(session, number):
@@ -175,6 +365,18 @@ def photo(session, number, action):
 
 
 def use(session, eid, choice):
+    if choice == OPEN:
+        import strikes
+        number = getattr(session, "area_chests", {}).pop(eid, None)
+        if number is None or number in session.avatar.get("areaChests", []):
+            return
+        session.avatar.setdefault("areaChests", []).append(number)
+        gate.DB.save()
+        session.set_props(eid, {"Status_state": strikes.OPENED, "Interact_enable": 0})
+        area = treasure(number)["bubbleID"]
+        if record := records(session.avatar).get(area):
+            session.set_attr(session.avatar_id, [RECORD, area], record)
+        return
     if choice != INTERACT:
         return
     quest = getattr(session, "area_tasks", {}).pop(eid, None)
