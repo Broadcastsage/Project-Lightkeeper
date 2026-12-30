@@ -79,6 +79,18 @@ class IronBar(unittest.TestCase):
         self.assertEqual({camp: len(team) for camp, team in ironbar.sides([[1], [2, 3, 4], [5], [6]], (101, 102)).items()}, {101: 3, 102: 3})
         self.assertEqual(ironbar.sides([[1], [2, 3]], (101, 102)), {101: [2, 3], 102: [1]})
 
+    def test_offline_nobody_would_come(self):
+        for offline in True, False:
+            with patch.object(type(self.a), "offline", offline, create=True):
+                self.assertEqual(bool(self.a.strikes.known(IRON_BAR)), not offline)
+
+    def test_who_is_alone_goes_on_looking(self):
+        party = matches.Party(self.a.strikes, [IRON_BAR])
+        self.assertEqual(party.wait(), math.inf)
+        party.members.append(self.players[1].strikes)
+        with patch.object(type(self.a), "offline", False, create=True):
+            self.assertLess(party.wait(), 60)
+
     def test_the_beginning(self):
         self.begin()
         self.assertEqual((len(self.red), len(self.blue)), (2, 2))
