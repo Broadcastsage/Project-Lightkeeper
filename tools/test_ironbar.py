@@ -312,6 +312,17 @@ class IronBar(unittest.TestCase):
     def prizes(self, one):
         return [call[1:] for call in one.calls if call[0] == "prize"]
 
+    def test_a_match_is_not_started_again_while_it_runs(self):
+        """Whoever is losing could begin anew, and take the opponents along."""
+        self.other(IRON_BAR, 400201)
+        strikes = self.a.strikes
+        strikes.plan = None
+        self.a.cs_Gameplay__TryExitDungeon(None, True)
+        self.assertIsNone(strikes.plan)
+        self.match.finish()
+        self.a.cs_Gameplay__TryPlayAgain(None)
+        self.assertIsNotNone(strikes.plan)
+
     def test_prizes(self):
         for points, wanted in ({101: 5, 102: 3}, ["PvP_Win", "PvP_Lose"]), ({101: 4, 102: 4}, ["PvP_Tie", "PvP_Tie"]):
             for one in self.players:
