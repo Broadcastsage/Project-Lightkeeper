@@ -7,11 +7,13 @@ import datetime
 import random
 import time
 
+import battlepass
 import gate
 import rewards
 
 # UConst.VendorRefreshTypeCls (VendorItem.refreshType): the property that counts what the player buys in a day, a week and so
 # on. purchaseLimit is the most that is allowed, -1 as much as one likes
+GIFT = 3000  # the free weekly ShopCenter product in the loot recording
 DAY, WEEK, MONTH, LIFE, PASS, SEASON = range(1, 7)
 RECORDS = {DAY: "dailyRecord", WEEK: "weekRecord", MONTH: "monthRecord", LIFE: "lifeRecord", PASS: "battlePassRecord", SEASON: "seasonRecord"}
 
@@ -81,7 +83,32 @@ class Shops:
 
     def props(self):
         """The properties for the login."""
-        return {"ShopVendor_" + name: counts for name, counts in self.bought().items()}
+        props = {"ShopVendor_" + name: counts for name, counts in self.bought().items()}
+        if self.session.avatar.get("weeklyGift") == period(WEEK):
+            props["ShopCenter_weekRecord"] = {GIFT: 1}
+        return props
+
+    def gift(self, product, times):
+        """The free weekly gift only. Check the installed offer before giving anything."""
+        session, week = self.session, period(WEEK)
+        data = rewards.entry("ShopProductData", GIFT)
+        valid = (product == GIFT and times == 1 and not data.get("deprecated") and data.get("refreshType") == WEEK
+                 and data.get("purchaseLimit") == data.get("count") == 1 and data.get("price1") == {"2100001": 0}
+                 and not data.get("price2") and data.get("items") == {"2200001": 10})
+        held = session.avatar.get("items", {}).get("2200001", 0)
+        if not valid or not rewards.fits(2200001) or held + 10 > rewards.items()[2200001][2]:
+            error = battlepass.OFF_SALE
+        elif session.avatar.get("weeklyGift") == week:
+            error = battlepass.BUY_LIMIT
+        else:
+            with gate.DB.whole():
+                session.avatar["weeklyGift"] = week
+                session.set_attr(session.avatar_id, ["ShopCenter_weekRecord", GIFT], 1)
+                got = session.rewards.give(show=False, ShopCenter={(2200001, None): 10})
+                session.entity_call("ShopCenter.BuyResult", GIFT, 1, True, 0, eid=session.avatar_id)
+                session.entity_call("Item.OnReceiveItems", got, eid=session.avatar_id)
+            return
+        session.entity_call("ShopCenter.BuyResult", product, times, False, error, eid=session.avatar_id)
 
     def buy(self, shop, goods, times):
         """The player buys something, one or more times. The answer closes the dialog."""

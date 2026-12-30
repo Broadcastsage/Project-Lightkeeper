@@ -1,5 +1,6 @@
 """Vendor purchases and Wu Ming's cards (server/shops.py). python -I tools/test_shops.py. Needs your own runtime/tables, see simfight.py."""
 import collections
+import json
 import os
 import sys
 import unittest
@@ -18,6 +19,52 @@ SCHEDULE = gate.game_table("VendorType")[str(CARDS)]["scheduleID"]
 
 def quality(goods):
     return rewards.entry("ItemData", rewards.entry("VendorItem", goods)["itemId"])["quality"]
+
+
+class WeeklyGift(unittest.TestCase):
+    def setUp(self):
+        self.s = s = simfight.session()
+        s.set_attr, s.entity_call = Mock(), Mock()
+        s.rewards.props({"Backpack_weaponData": {}, "Role_roleData": {}})
+        self.week = self.enterContext(patch.object(shops, "period", return_value=42))
+
+    @unittest.skipUnless(rewards.entry("ShopProductData", 3000), "Prepare the shop products first")
+    def test_gift_and_reset(self):
+        s = self.s
+        s.cs_ShopCenter__OnBuy(None, 3000, 1)
+        s.set_attr.assert_any_call(s.avatar_id, ["ShopCenter_weekRecord", 3000], 1)
+        self.assertEqual(s.avatar["items"]["2200001"], 10)
+        calls = [c.args for c in s.entity_call.call_args_list if c.args[0] in ("ShopCenter.BuyResult", "Item.OnReceiveItems")]
+        self.assertEqual(calls[0], ("ShopCenter.BuyResult", 3000, 1, True, 0))
+        self.assertIn("ShopCenter", calls[1][1])
+        s.avatar = json.loads(json.dumps(s.avatar))
+        self.assertEqual(s.shops.props()["ShopCenter_weekRecord"], {3000: 1})
+        s.cs_ShopCenter__OnBuy(None, 3000, 1)
+        self.assertEqual(s.entity_call.call_args.args[3:], (False, shops.battlepass.BUY_LIMIT))
+        self.assertEqual(s.avatar["items"]["2200001"], 10)
+        self.week.return_value += 1
+        self.assertNotIn("ShopCenter_weekRecord", s.shops.props())
+        s.cs_ShopCenter__OnBuy(None, 3000, 1)
+        self.assertEqual(s.avatar["items"]["2200001"], 20)
+
+    @unittest.skipUnless(rewards.entry("ShopProductData", 3000), "Prepare the shop products first")
+    def test_partial_capacity(self):
+        s = self.s
+        held = rewards.items()[2200001][2] - 9
+        s.avatar.setdefault("items", {})["2200001"] = held
+        s.cs_ShopCenter__OnBuy(None, 3000, 1)
+        self.assertEqual(s.avatar["items"]["2200001"], held)
+        self.assertNotIn("weeklyGift", s.avatar)
+
+    def test_wrong_offer(self):
+        s = self.s
+        s.rewards.give = Mock()
+        for product, times in [(3001, 1), (3000, 2), (3000, True), (3000, -1), ("3000", 1)]:
+            s.cs_ShopCenter__OnBuy(None, product, times)
+        with patch.object(rewards, "entry", return_value={}):
+            s.cs_ShopCenter__OnBuy(None, 3000, 1)
+        s.rewards.give.assert_not_called()
+        self.assertNotIn("weeklyGift", s.avatar)
 
 
 class Exchanges(unittest.TestCase):
