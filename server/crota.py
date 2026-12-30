@@ -381,14 +381,9 @@ class Duel:
         session.later(0.5, session.step, functools.partial(self.meet, sword))
 
     def wake(self, clash):
-        """The client has closed the screen of the clash. Crota gets up, and the player is put where he is: before that the client does not finish
-        taking his own weapon into his hands, and he could not shoot (docs/crota.md)."""
-        session = self.session
-        if clash != self.clashes:
-            return
-        self.stand()
-        if not session.combat.dead and not (self.portal and self.portal.inside):
-            session.teleport(session.position, session.yaw)
+        """The client has closed the screen of the clash: Crota gets up."""
+        if clash == self.clashes:
+            self.stand()
 
     def stand(self):
         """He gets up again."""

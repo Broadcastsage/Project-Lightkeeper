@@ -254,9 +254,7 @@ spend = next(what for _, what in reversed(waits) if getattr(what, "func", None) 
 spend()
 check("he still kneels: the client shows the screen of the clash", duel.kneels > 0 and foes[boss].dazed > 0, True)
 wake = next(what for _, what in reversed(waits) if getattr(what, "func", None) == duel.wake)
-moved.clear()
 wake()
-check("then the player is put where he is, so that his weapon shoots", moved == [session.position], True)
 check("he gets up, and the next clash waits for the screen of this one", foes[boss].dazed == 0.0 and duel.kneels == 0.0 and duel.calm == duel.free, True)
 check("a used up sword is gone, and half of the shield", duel.left == crota.HOLDS - 1 and duel.own is None and arms == [True, False], True)
 check("for another one he needs the light again", duel.sword is None and not cup.lit and lit[-1] == (me, crota.LIGHT, 0), True)
@@ -309,6 +307,17 @@ session.monsters[b"crota"] = 0.0
 session.monsters[b"two"] = 10.0
 crota.meal(session, serfs)
 check("not when he is dead", session.monsters[b"two"], 10.0)
+
+# The sword has the fire button. When it is gone, his own weapon has it again
+fresh, sent = simfight.session(), {}
+fresh.abilities.known = {"SkillLite_skillData": {}, "Slot_slotData": {0: {"skillID": 1003}}}
+fresh.abilities.set = lambda *path, value: sent.__setitem__(path, value)
+form = crota.combat.table("SkillLiteTransformData")["Data"][crota.FORM]
+crota.strikes.skills(fresh, form, True)
+check("with the sword the fire button is one of its blows", sent["Slot_slotData", 0]["skillID"] in form["ReplaceSkills"], True)
+crota.strikes.skills(fresh, form, False)
+check("without it, the fire button shoots", sent["Slot_slotData", 0] == {"skillID": 1003}, True)
+check("and the other buttons of the sword are gone", sent["Slot_slotData", 70] is None, True)
 
 # Ir Yut has both incarnations in the hard roster only.
 for dungeon in (200603, 200607):

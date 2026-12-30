@@ -84,12 +84,12 @@ The last one is the most promising. For a skill that the server has started the 
 The message was `{203: [[number of the skill, 5136]], 206: player, 205: {0: 17, 12: "", 13: {}}}`; class 17 (`EvArgLiteEventTimelineCMD`) also wants 1 (attacker) and
 2 (victim). That has not been tried.
 
-**What follows from it.** The client never ends the skill of the clash, and that has two more effects, both seen in the game:
-- **No blow of the sword after a clash**, not even in the 12 seconds after its screen had closed. In the live game the player cuts the shield while Crota kneels.
-  Here the won clash itself takes what a sword takes, and the sword is used up 2.5 seconds after it.
-- **The player's own weapon does not come back**: his hands stay empty, and `SwitchForbidShoot`, which the client enters when it changes the weapon, is not left.
-  In one run he could not shoot for the 47 seconds until its end. A teleport ended it, so the server puts him where he is as soon as the screen is closed
-  (`Duel.wake`). Until then Crota kneels, and the time without his shield is counted from there.
+**What follows from it.** After a clash the client starts no blow of the sword, not even in the 12 seconds after its screen had closed (seen in the game). In the live
+game the player cuts the shield while Crota kneels. Here the won clash itself takes what a sword takes, and the sword is used up 2.5 seconds after it. Crota kneels until
+the client has closed the screen (`Duel.wake`), because the player cannot do anything before that, and the time without his shield is counted from there.
+
+**The fire button.** The sword puts one of its skills (2120) on slot 0, which is the player's own fire button. `strikes.skills` used to empty that slot when the sword
+was gone, so the player could never shoot again. Now the player gets back what was on the buttons before.
 
 When the server takes the sword away while the button is held down, the client reports `AttributeError ... GetSkillPhaseByGesture` once, and goes on.
 
