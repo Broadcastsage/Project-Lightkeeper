@@ -97,6 +97,8 @@ Each request reads the file once. Edits take effect on the next request, even in
   know the numbers of these, so the server goes by what a question holds.
 - A letter (`MailInfo`): `mailId`, `uniqueId`, `title`, `content`, `type` (0: normal), `states`, `extra` (JSON as text), and `send_at` and `valid_time` in
   milliseconds. The client hides it when `send_at + valid_time` is over.
+- In the loot recording a single reward result carries a list of ten string mail IDs. The test
+  in `tools/test_mail.py` uses synthetic letters and repeats the claim to check that it pays once.
 - What is in it is asked for on the game server: `Mail.GetSingleMailReward`, `Mail.GetAllMailReward` → `Mail.GetMailRewardResult` with the letters,
   and then `Item.OnReceiveItems` with the source `Mail`. After that the client marks the letter as read once more, and the answer has `rewarded` too.
 - **What is in a letter** is in `extra`: `itemDict` (number of the item as text → how many), and `equipList`, `artifactFragmentList` and `moduleList` for
