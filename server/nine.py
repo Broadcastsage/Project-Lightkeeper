@@ -246,6 +246,7 @@ class Nine:
         # Chaos: he is in the hall after a room; the portal to the boss is there; he has begun again
         self.halt, self.boss, self.again = False, True, False
         self.credited = False
+        self.fresh = False
         self.chests, self.doors = {}, {}  # entity -> what is in it; entity -> its class
         self.trader, self.circle = None, None  # the entities in a hall of Chaos, as long as there is something to do with them
         self.used = {}  # what he has done there: TRADER, UPGRADE or CIRCLE -> the last hall
@@ -320,6 +321,7 @@ class Nine:
             for pool in data.get("startPerkpool", []):
                 self.perks.update({root: root for root in combat.table("DungeonCrawlPerkData").get(str(pool), {})})
         before = self.saved("progress").pop(str(gameplay), None) if again else None
+        self.fresh = not before
         if before:
             self.rooms, self.perks = [tuple(one) for one in before["rooms"]], dict(before["perks"])
             self.total, self.deaths, self.revives = before["total"], before["deaths"], before["revives"]
@@ -379,6 +381,10 @@ class Nine:
         self.furnish(last, inside)
         self.tell(teleportState=INSIDE, perkDamageRatio=self.gifts.ratio())
         self.session.entity_call("Match.MatchLoaded", eid=self.session.avatar_id)  # the loading screen closes
+        if self.fresh:
+            self.fresh = False
+            if mode(self.tower) == EXPANSE:
+                self.session.season.events.joined(self.tower)
         if not inside or last:
             self.won()
         elif self.halt and mode(self.tower) == EXPANSE:

@@ -410,6 +410,42 @@ class Routes(unittest.TestCase):
         self.assertIsNone(run.gameplay)
         self.assertIsNone(run.requested)
 
+    def test_joins_on_arrival(self):
+        session, guest = player(), player()
+        run = session.strikes
+        if not run.known(1040101):
+            self.skipTest("Prepare raid")
+        session.season.events.joined, guest.season.events.joined = Mock(), Mock()
+        run.requested = 1040101
+        run.tick(0)
+        list(run.plan)
+        session.season.events.joined.assert_not_called()
+        guest.crew.host, guest.crew.waiting = session, []
+        session.crew.guests = [guest]
+        run.arrive()
+        run.arrive()
+        session.season.events.joined.assert_called_once_with(1040101)
+        guest.season.events.joined.assert_not_called()
+        guest.crew.arrived()
+        guest.season.events.joined.assert_called_once_with(1040101)
+
+    def test_expanse_entry(self):
+        session = player()
+        tower, number = session.nine, 2000501
+        if not tower.known(number):
+            self.skipTest("Prepare Expanse")
+        session.strikes.gameplay = number
+        session.season.events.joined = Mock()
+        tower.begin(number)
+        session.season.events.joined.assert_not_called()
+        tower.arrive()
+        tower.go(2)
+        tower.arrive()
+        tower.keep()
+        tower.begin(number, again=True)
+        tower.arrive()
+        session.season.events.joined.assert_called_once_with(number)
+
     def test_chaos_hall_counts_once(self):
         session = player()
         tower, number = session.nine, 2000301
