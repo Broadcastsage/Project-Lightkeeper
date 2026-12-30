@@ -1,5 +1,5 @@
-"""The Prime Anomalies of Shifting Gates (docs/shifting_gates.md; in the client "TroveBoss"). In the second part of a match two gates open in one of
-the sectors. They lead to a boss, high above. He leaves a Data Nucleus. Whoever picks it up has to stay alive for 60 seconds, and then it counts."""
+"""The Prime Anomalies of Shifting Gates (docs/shifting_gates.md; in the client "TroveBoss"). In the second part of a match two gates open in two of
+the sectors. They lead to a boss, high above. He leaves a Data Nucleus. Whoever picks it up has to stay alive for 30 seconds, and then it counts."""
 import math
 import random
 import re
@@ -19,14 +19,17 @@ BOSSES = {  # sector -> {name in the level script: (enemy, picture)}
           "女妖": ("Trove_Vex_Harpy_Boss", "icon_boss_harpy")},
     "C": {"魔眼": ("Trove_Fallen_BigMom_Boss", "icon_boss_servitor"), "女巫": ("Trove_Hive_Wizard_DarknessBlast_Boss", "icon_boss_wizard"),
           "米诺陶": ("Trove_S2_Vex_Minotaur_LineRifle_Boss", "icon_boss_minotaur")}}
-FIRST, NEXT, WARNING = 180.0, 105.0, 30.0  # seconds: the first part of a match (TROVE_STAGE_DISPLAY_TIME); from the first one to the second
-# (ours); how long before it comes the client says so (its message)
+BEGIN, WARNING = 210.0, 30.0  # seconds of the match when all of them come, and how long before the client says so (its message). The second part
+# of a match begins with that (TROVE_STAGE_DISPLAY_TIME)
+OPEN, STAYS = 165.0, 180.0  # seconds: the client's clock, and until one that nobody fights is gone (from a recording, as BEGIN)
 SOON = {"B": "ts01166"}  # MessageData: "A Prime Anomaly will appear in the Ice Field in 30s". There is none for the other sectors
 HERE = "ts01167"  # "A Prime Anomaly has appeared. Let the hunt begin!"
 UNKNOWN, COMES, ALIVE, FIGHT, DEAD = 0, 1, 2, 3, 5  # UConst.TroveBossState
+GONE = -1  # nobody has beaten him; the client is not told
 ACTIVE, INTO = 2, 3.0  # Status_state of a gate; metres
-NUCLEUS, CARRIES, TRANSLATION = 9200008, 2454, 60.0  # ItemData; BuffInfo "TrovePredator", with its seconds
-WORTH, ARENA = 50, 32  # Data for a nucleus, and metres around the boss; ours
+NUCLEUS, CARRIES, TRANSLATION = 9200008, 2454, 30.0  # ItemData; BuffInfo "TrovePredator"; seconds from picking it up on (from a recording)
+LEAVES, WORTH = 120, 50  # Data that a beaten boss leaves (from a recording), and that of a nucleus in the tutorial (ours)
+ARENA = 32  # metres around the boss; ours
 TEAMS = 6  # players that fight him in the live game, two fireteams of three (its message ts01217). He has a sixth of his health for one
 
 
@@ -81,7 +84,7 @@ class Anomaly:
         for name, (_, thing) in self.things.items():
             if thing["Type"] == "TroveBossArea" and math.dist(missions.place(thing), missions.place(self.thing)) < 40.0:
                 self.there.append(self.trove.make(name))
-        self.tell(ALIVE)
+        self.tell(ALIVE, self.begins + OPEN)
         self.say(HERE)
 
     def enter(self, spots):
@@ -94,7 +97,7 @@ class Anomaly:
         self.inside = True
         session.back = spot, math.atan2(at[0] - spot[0], at[2] - spot[2])
         session.teleport(*session.back)
-        self.tell(FIGHT)
+        self.tell(FIGHT, self.begins + OPEN)
 
     def killed(self, enemy):
         """Whether it was this one."""
@@ -106,6 +109,7 @@ class Anomaly:
         self.end()
         self.session.rewards.lay(NUCLEUS, enemy.pos)
         self.session.rewards.lay(rewards.HEAVY_AMMO, enemy.pos)
+        self.trove.drop(LEAVES * (2 if self.trove.double else 1), enemy.pos)
         self.exits = self.gates("传出-" + self.name + r"传送门\d")
         return True
 
@@ -123,7 +127,10 @@ class Anomaly:
             self.leave(self.exits)
         elif self.inside:  # he has come back to life in the sector
             self.inside = False
-            self.tell(self.state if self.state == DEAD else ALIVE)
+            self.tell(*(DEAD,) if self.state == DEAD else (ALIVE, self.begins + OPEN))
+        elif self.state in (ALIVE, FIGHT) and now >= self.begins + STAYS:
+            self.remove()
+            self.state = GONE
         elif self.state in (ALIVE, FIGHT) and trove.sector == self.sector:
             for spot, spots in self.doors.items():
                 if trove.near(spot, INTO):
@@ -147,10 +154,12 @@ class Anomaly:
 
     def remove(self):
         self.end()
+        for group in [group for group in self.session.enemies.groups if self.boss in group.members]:
+            self.trove.remove(group)
         for eid in self.there:
             self.session.remove_entity(eid)
         self.there = []
-        if self.state != UNKNOWN:
+        if self.state not in (UNKNOWN, GONE):
             self.session.set_attr(self.trove.data, ["bossStatus", self.key], None)
 
 
@@ -164,7 +173,7 @@ class Hunt:
         """The match has begun."""
         start = self.trove.ends - self.trove.PLAY
         sectors = ["B", *random.sample("AC", 2 if self.trove.event == surprises.HUNTING else 1)]
-        self.all = [Anomaly(self.trove, sector, start + FIRST + NEXT * number) for number, sector in enumerate(sectors)]
+        self.all = [Anomaly(self.trove, sector, start + BEGIN) for sector in sectors]
 
     def finish(self):
         for one in self.all:
@@ -187,7 +196,8 @@ class Hunt:
             self.count += 1
             me = self.session.avatar_id
             self.session.entity_call("Trove.OnBlueprintSuccess", me.decode(), self.trove.area, eid=me)
-            self.trove.drop(WORTH, self.session.position)
+            if self.trove.lesson:
+                self.trove.drop(WORTH, self.session.position)
             self.trove.tell_score()
 
     def killed(self, enemy):
