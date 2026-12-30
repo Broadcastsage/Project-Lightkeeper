@@ -713,7 +713,7 @@ class Routes(unittest.TestCase):
                     self.assertEqual(session.step, index)
                     session.acts.use(session.acts.cell)
                     self.assertTrue(session.acts.own)
-            elif "breaks" in step and session.dungeon == 200201:
+            elif "breaks" in step and session.dungeon in (200201, 200301):
                 self.assertTrue(session.acts.cannons)
                 session.acts.use(next(iter(session.acts.cannons)))
                 self.assertTrue(session.acts.cannon)
@@ -767,7 +767,12 @@ class Routes(unittest.TestCase):
                 session.later.reset_mock()
                 for monster in session.fight:
                     duel = session.acts.duel
-                    if duel and duel.holds(monster):
+                    if "weak" in step or "core" in step:
+                        import combat
+                        enemy = session.enemies.find(monster)
+                        spot = combat.weak_spots(enemy.prefab_id)[session.acts.open]
+                        session.damage(monster, {combat.KEY_HIT_PART: spot["activeBoneList"][0]}, 1e9)
+                    elif duel and duel.holds(monster):
                         duel.strike(monster, {}, 2101, session)
                         duel.strike(monster, {}, 2101, session)
                     else:
@@ -815,6 +820,19 @@ class Routes(unittest.TestCase):
                         quest.use(eid)
                         self.assertFalse(quest.hit(eid))
                         self.assertEqual(session.combat.life["shield"], 0)
+
+    def test_issakis(self):
+        for number in (1010301, 1030301, 1070103):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                self.assertEqual(sum("weak" in step for step in session.story), 2)
+                self.assertEqual(sum("core" in step for step in session.story), 2)
+                asyncio.run(self.clear_course(session))
 
     def test_menace(self):
         for number in (1010201, 1030201, 1070102):

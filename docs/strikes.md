@@ -209,6 +209,9 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
   broken. Then his energy core is open. In the raid two players see in other rooms which one it is; here he has to look for the one that glows.
   After the reveal, hitting another one of the eleven targets drops the standing team at the arena checkpoint (#360).
   The closed core, unidentified hits, and hits after the break are safe. The same target stays selected on retry here.
+  During each exposed core phase, jump when the Arc wave warning replaces the objective. Every 12 seconds it hits
+  grounded players below 2 metres above the arena checkpoint in round one and 5 metres in round two. The 1.25-second
+  warning, interval, heights and 150 ground damage are ours. This checks the team at once, without a moving effect.
   A hit can break the selected spot before its two-second reveal. The phase waits another 1.5 seconds after
   the break, so checking the step alone could still send OPEN after BROKEN. `tools/test_issakis.py` covers all eleven spots and the core.
 - **The bar of a boss** is at the top of the screen, as in the video (`SetMonsterHpUI`).
