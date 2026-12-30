@@ -20,7 +20,7 @@ from towers import Fight, Foe, Tower
 
 TYPE = 37  # ActivityRuleData.gameplayType
 ENTITY = "TowerDefenseDataEntity"
-STAGES = *range(3500101, 3500110), 3500110  # for one player: nine, one after the other, and the endless one
+STAGES = *range(3500101, 3500111), *range(3500201, 3500205)  # including the squad maps with waves, played solo
 PATH, PLACE = "TowerDefenseBatchSpawn", "TowerCreator"
 PREPARE = 45.0, 30.0  # seconds of preparation before the first round, and before the others; ours
 GOLD = 43.5  # per goldWeight, from That1Guy: 348 for weight 8, 44 for weight 1
@@ -50,7 +50,7 @@ def dungeon(gameplay):
     """That of an activity, if we have its level script."""
     data = table("ActivityRuleData").get(str(gameplay), {})
     place = next(iter(data.get("dungeonList") or []), None) if data.get("gameplayType") == TYPE and int(gameplay) in STAGES else None
-    return place if rule(gameplay) and missions.script(place) else None
+    return place if rule(gameplay) and table("TowerDefWaveConfigData").get(str(gameplay)) and missions.script(place) else None
 
 
 def scripts():

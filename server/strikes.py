@@ -306,6 +306,9 @@ def course(gameplay):
     if kind := game(gameplay):
         return GAMES[kind].dungeon(gameplay)
     places = [cordon.dungeon(gameplay)] if rules(gameplay).get("gameplayType") == cordon.TYPE else rules(gameplay).get("dungeonList") or []
+    if rules(gameplay).get("gameplayType") in missions.SOLO_ROUTES:
+        return next((d for d in places if d in missions.dungeons(missions.SOLO_ROUTES)
+                     and combat.table("DungeonData").get(str(d), {}).get("dataEntity")), None)
     return next((dungeon for dungeon in places if dungeon in COURSES or dungeon in missions.dungeons(missions.TEAMS)), None)
 
 
@@ -477,6 +480,9 @@ class Strikes:
     """The strike that a session's player is in, if he is in one."""
     def __init__(self, session):
         self.session = session
+        # Optional solo launch for activities omitted from the current menu (docs/activities.md).
+        wanted = os.environ.get("DRGATE_ACTIVITY", "")
+        self.requested = int(wanted) if wanted.isdecimal() and len(wanted) <= 10 else None
         self.gameplay = None  # what he plays or wants to play (ActivityRuleData)
         self.week = of_the_week()  # what his page of the Legendary Campaign shows if he has the limits
         self.today = {}  # which of several activities some entries of the menu stand for
@@ -633,6 +639,9 @@ class Strikes:
         try:
             if game(gameplay):
                 return True
+            if rules(gameplay).get("gameplayType") in missions.SOLO_ROUTES:
+                return bool(dungeon and missions.names(dungeon) and level(missions.names(dungeon)[0])
+                            and missions.begin(dungeon) and any(step.get("enemies") for step in missions.plan(dungeon)))
             return bool(dungeon and (level(COURSES[dungeon]["script"]) if dungeon in COURSES else missions.plan(dungeon)))
         except OSError:
             self.session.log(f"strike {dungeon}: its level script is missing in runtime/levels (tools/gamedata.py makes it)")
@@ -737,8 +746,11 @@ class Strikes:
         guests = others or self.session.crew.again()
         for one in (self.session, *guests):
             one.set_props(one.avatar_id, {"Dungeon_dgNo": dungeon})
-        more = {"gameplayID": gameplay, "isMatchEnter": True, "exitSpaceNo": HAVEN, "matchData": {"gameplayID": gameplay, "avatarData": {
-            one.avatar_id.decode(): one.strikes.card(gameplay) for one in (self.session, *guests)}}}
+        more = {"exitSpaceNo": HAVEN}
+        # Some clients have the level but no match loading card (ActivityUIHelper.GetComGamePlayData).
+        if rules(gameplay).get("gameplayType") not in missions.SOLO_ROUTES:
+            more.update(gameplayID=gameplay, isMatchEnter=True, matchData={"gameplayID": gameplay, "avatarData": {
+                one.avatar_id.decode(): one.strikes.card(gameplay) for one in (self.session, *guests)}})
         previous_space = self.session.space_id
         self.session.enter_dungeon(dungeon, place, **more)
         if guests:
@@ -810,6 +822,8 @@ class Strikes:
         """Send the state of the run. Its clock and the start movie still wait for arrival."""
         kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else self.game.entity if self.game is self.session.prey else GAMES[game(self.gameplay)].ENTITY if self.game else
                 "RaidHiveCrotaDataEntity" if self.session.dungeon in CROTAS_END else "DungeonStrikeDataEntity")
+        if rules(self.gameplay).get("gameplayType") in missions.SOLO_ROUTES:
+            kind = combat.table("DungeonData")[str(self.session.dungeon)]["dataEntity"]
         self.data = self.session.create_in_space(kind, {
             "createTime": now, "gameplayID": self.gameplay, "dungeonNo": self.session.dungeon, "gameTime": -1.0,
             "spaceid": self.session.space_id, "modelVisibleDict": {0: {}}, "avatarInfo": {one.avatar_id.decode(): one.strikes.player() for one in self.session.crew.members()},
@@ -922,11 +936,15 @@ class Strikes:
         if self.course:
             self.play(self.course["music"], "play_strike2_section_12")
         session.set_props(self.data, {"isFinish": 1})
+        solo_route = rules(self.gameplay).get("gameplayType") in missions.SOLO_ROUTES
         for one in team:
-            one.found = one.reward()
+            if not solo_route:
+                one.found = one.reward()
             if one.legendary:
                 one.legend_won(seconds)
-        self.treasure()
+        # The solo courses have no event-specific settlement. Do not invent a strike chest.
+        if not solo_route:
+            self.treasure()
         for one in team:
             one.succeed(seconds)
         self.course, self.events = None, []
@@ -937,7 +955,8 @@ class Strikes:
         self.done = True
         session.entity_call("Dungeon.Succeed", self.result(seconds), eid=session.avatar_id)
         session.bounties.won(rules(self.gameplay))
-        session.handbook.receive(self.found)
+        if self.found:
+            session.handbook.receive(self.found)
         facts = session.cordon.facts if self.cordon else {"troveRanking": 1} if self.game is session.trove else {}
         session.season.won(self.gameplay, seconds, selfDeadNum=self.deaths, allDeadNum=sum(one.deaths for one in team), mvp=int(self.best() is self), **facts)
         session.quests.won_strike(self.gameplay)
@@ -1315,8 +1334,27 @@ class Strikes:
             return self.near(when) or self.passed_by(now)
         return self.dead(when)
 
+    def launch(self):
+        """Consume a local request once, after arriving in Haven. Keep normal activity locks."""
+        gameplay, self.requested = self.requested, None
+        if self.plan or self.gameplay or self.session.crew.host or self.session.conditions.locks.why(gameplay):
+            self.session.log(f"activity {gameplay}: busy or locked")
+            return
+        if self.session.race.known(gameplay):
+            self.plan = self.session.race.search(gameplay)
+        elif self.session.nine.known(gameplay):
+            self.plan = self.climb(gameplay, False)
+        elif self.known(gameplay):
+            self.plan = self.start(gameplay)
+        else:
+            self.session.log(f"activity {gameplay}: no local course")
+            return
+        self.until = time.monotonic() + 2.0
+
     def tick(self, now):
         """Ten times a second."""
+        if self.requested and self.session.arrived and self.session.settled and self.session.spaceno == HAVEN and not self.session.dungeon:
+            self.launch()
         if self.plan and now >= self.until:
             self.until = now + next(self.plan, math.inf)
         if not self.level or not self.session.arrived or self.session.position is None:
