@@ -30,6 +30,15 @@ The client's `DungeonPvpDataEntity` wants `readyTime`, `startTime`, `endTime`, `
 The score on the screen moves when one entry of `camp2Score` changes, not when the whole map is replaced. A zone has `name` (A, B, C: `NodePoint{}` in `PVPMainUI`), `occupyCamp`, `changingCamp`, `statusCode`
 (`UConst.OccupyStatus`: 0 nobody, 1 being taken, 2 both are in it, 3 going back, 4 taken) and `CProgress`.
 
+## Clash and Rumble
+
+The same match without zones (`ironbar.ZONES`). `DungeonData` has the numbers: Clash (1100201, map 400102) is two teams of six, 80 points, 300 seconds
+and 30 more if it is even; Rumble (1100401, map 400104) is six players, each a team of his own, 15 points, 300 seconds and no extra time. Both use
+`DungeonPvpDataEntity`, as Iron Bar does. In a Rumble the members of a fireteam are opponents, too. Tested with test_ironbar.py only, not in the
+game yet.
+
+Elimination (1100301) has rounds and `DungeonEliminationDataEntity`; the variants 1100601 to 1100603 have data entities of their own. Not here yet.
+
 ## Different from live
 
 | Live | Here | Why |
@@ -38,6 +47,8 @@ The score on the screen moves when one entry of `camp2Score` changes, not when t
 | How long a zone takes: not known | 8 seconds, faster with two or three | **Ours** |
 | How big a zone is: not in the level script | 5 metres | **Ours** |
 | Where one comes back: not known | A place of the level script, near the own team and 25 metres from enemies | **Ours** |
+| A kill in Clash and Rumble: not known | 1 point | **Ours** |
+| Where one begins in a Rumble: the level script has two places only | Places to come back, far from each other | **Ours** |
 | Bots after 14 seconds | None yet: the search goes on until somebody comes. Offline it says that it is not open | Bots come later |
 | Wolf sets players on fire, too; other lasting effects | Only what hits at once hurts them | Later |
 | A team that has left altogether: not known | After 10 seconds the other one wins, with 100 points | **Ours** |
