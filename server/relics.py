@@ -281,18 +281,23 @@ class Relics:
         return left + sum(not levels[place] for place in [*HALO][1:] if abilities(role, place)) - self.crystals(role)
 
     # ---- Power ----
+    def relic_power(self, role):
+        """Only the contributions in RelicScoreData, before equipment, team level and talents."""
+        levels, table = self.levels[role], combat.table("RelicScoreData")
+        return (sum(table.get(str(levels[place]), {}).get("activeScore", 0) for place in GROWING)
+                + table.get(str(levels[PASSIVE]), {}).get("passiveScore", 0)
+                + sum(table.get("1", {}).get("specialityScore", 0) for place in TRAITS if levels[place])
+                + table.get(str(self.number(role, MASTERY)), {}).get("weaponMateryScore", 0))
+
     def power(self, role, board=True):
         """The number over a character (CharacterUtil.GetRoleScore): his team level, weapons, abilities, talents and artifacts. board: and
         Emanare."""
-        session, levels, table = self.session, self.levels[role], combat.table("RelicScoreData")
+        session, levels = self.session, self.levels[role]
         weapons = [session.weapons[uid] for uid in session.characters.equips.get(role, {}).values() if uid in session.weapons]
         column = "legendTalentRating" if mythic(role) else "mysticTalentRating"
         talents = [0, *(n + 1 for n, place in enumerate(TALENTS) if levels[place])]
         return (combat.table("RoleTeamLevelData").get(str(self.team_level), {}).get("score", 0) + sum(map(session.weaponry.power, weapons))
-                + sum(table.get(str(levels[place]), {}).get("activeScore", 0) for place in GROWING)
-                + table.get(str(levels[PASSIVE]), {}).get("passiveScore", 0)
-                + sum(table.get("1", {}).get("specialityScore", 0) for place in TRAITS if levels[place])
-                + table.get(str(self.number(role, MASTERY)), {}).get("weaponMateryScore", 0)
+                + self.relic_power(role)
                 + sum(combat.table("TalentScoreData").get(str(n), {}).get(column, 0) for n in talents) + session.artifacts.power(role)
                 + session.enchant.power(role)
                 + (session.emanare.power() if board else 0))

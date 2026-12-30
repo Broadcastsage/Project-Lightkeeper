@@ -12,6 +12,9 @@ COUNTERS = {"JoinGamePlay": {"gamePlayType"},
             "ReceiveReward": {"rewardNo", "source"}, "FishFishingFinish": set(), "ReceiveItem": {"itemType"}}
 GROWTH = {"ScoreRoleNum": {"score"}, "UnlockSpecialRoleNum": {"specialNum"},
           "SkillLevelRoleNum": {"skillLevel"}, "UnlockPassiveSkill2RoleNum": {"skillLevel"},
+          "EquipCondRoleNum": {"equipQuality", "needEquipNum"},
+          "WeaponModuleStatusChange": {"refineLevel"},
+          "WeaponModuleBuild": {"moduleNum", "moduleQuality", "notSameSlot"},
           "EquipCondArtifactRoleNum": {"equipLv", "needModuleNum"}}
 FIELDS = {PROGRESS: "GameEvent_eventTemplateProgress", RAPID: "GameEvent_templateTargetData", STAGES: "GameEvent_eventTemplateStageTarget"}
 
@@ -43,11 +46,18 @@ def targets(event):
             if want.get("handleType") not in ("addOne", "addVar") or not (condition or {}).keys() <= COUNTERS[kind]:
                 continue
             if want.get("handleType") == "addVar" and kind == "ReceiveReward" and "source" not in (condition or {}):
-                continue
+                names = (condition or {}).get("rewardNo")
+                if not isinstance(names, list) or not names or not set(names) <= {"Decomposition_SuitArtifact", "Decomposition_ExoticArtifact"}:
+                    continue
             if not condition and kind != "FishFishingFinish":
                 continue
         elif kind in GROWTH:
-            if want.get("handleType") != "maxCover" or row["refreshType"] or (condition or {}).keys() != GROWTH[kind]:
+            if want.get("handleType") != "maxCover" or row["refreshType"] or not condition:
+                continue
+            relic = kind == "ScoreRoleNum" and condition.get("scoreType") == "reliquaryScore"
+            if condition.keys() != ({"score", "scoreType"} if relic else GROWTH[kind]):
+                continue
+            if kind == "WeaponModuleBuild" and condition["notSameSlot"] != 1:
                 continue
         elif kind == "PrestigeLevelChange" and want.get("handleType") == "cover":
             if not condition or condition.keys() != {"destId"} or row["refreshType"]:
