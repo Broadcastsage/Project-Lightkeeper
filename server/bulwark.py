@@ -20,7 +20,8 @@ from towers import Fight, Foe, Tower
 
 TYPE = 37  # ActivityRuleData.gameplayType
 ENTITY = "TowerDefenseDataEntity"
-STAGES = *range(3500101, 3500111), *range(3500201, 3500205)  # including the squad maps with waves, played solo
+PRACTICE = {3500114: "Evolution practice", 3500301: "Bulwark PvP practice"}  # standard towers against the map's waves
+STAGES = *PRACTICE, *range(3500101, 3500111), *range(3500201, 3500205)  # including the squad maps with waves, played solo
 PATH, PLACE = "TowerDefenseBatchSpawn", "TowerCreator"
 PREPARE = 45.0, 30.0  # seconds of preparation before the first round, and before the others; ours
 GOLD = 43.5  # per goldWeight, from That1Guy: 348 for weight 8, 44 for weight 1
@@ -195,7 +196,8 @@ class Bulwark:
                     self.end(number - 1)
                     return
                 yield 0.2
-            session.archive.round(self.gameplay, number)
+            if self.gameplay not in PRACTICE:
+                session.archive.round(self.gameplay, number)
         session.log(f"bulwark: won, {self.health} left")
         self.over()
         yield 1.0
@@ -203,6 +205,8 @@ class Bulwark:
 
     def end(self, rounds, won=False):
         """The base is lost, or all rounds are over. The endless stage gives its reward again for every few rounds."""
+        if self.gameplay in PRACTICE:
+            return self.session.strikes.won() if won else self.session.strikes.lost()
         endless = rule(self.gameplay).get("endLess")
         times = rounds // GRANTS if endless else int(won)
         self.session.archive.learn(archive.FINISHED * times)

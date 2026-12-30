@@ -949,7 +949,7 @@ class Strikes:
         if self.course:
             self.play(self.course["music"], "play_strike2_section_12")
         session.set_props(self.data, {"isFinish": 1})
-        solo_route = rules(self.gameplay).get("gameplayType") in missions.SOLO_ROUTES
+        solo_route = self.gameplay in bulwark.PRACTICE or rules(self.gameplay).get("gameplayType") in missions.SOLO_ROUTES
         for one in team:
             if not solo_route:
                 one.found = one.reward()
@@ -967,6 +967,9 @@ class Strikes:
         session, team = self.session, self.lead.team
         self.done = True
         session.entity_call("Dungeon.Succeed", self.result(seconds), eid=session.avatar_id)
+        if self.gameplay in bulwark.PRACTICE:
+            self.ended()
+            return
         session.bounties.won(rules(self.gameplay))
         if self.found:
             session.handbook.receive(self.found)
@@ -997,8 +1000,11 @@ class Strikes:
     def result(self, seconds, won=True):
         """What the screen after a strike shows: the numbers of the player, and the best that he has ever had here."""
         session, avatar, gameplay = self.session, self.session.avatar, str(self.gameplay)
+        practice = self.gameplay in bulwark.PRACTICE
+        if practice:
+            avatar = {}  # show this run's numbers without changing the player's records
         done, best = avatar.setdefault("finished", {}), avatar.setdefault("records", {}).setdefault(gameplay, {})
-        if won:
+        if won and not practice:
             done[gameplay] = done.get(gameplay, 0) + 1
             session.set_attr(session.avatar_id, ["Gameplay_finishGameplays", self.gameplay], done[gameplay], gate.PROP_INT)
         counts = {kind: float(n) for kind, n in self.counts.items()}
@@ -1008,7 +1014,8 @@ class Strikes:
             best["totalTime"] = seconds
             # Keep the character out of recordResultData, which holds only numbers.
             avatar.setdefault("recordRoles", {})[gameplay] = session.characters.role
-        gate.DB.save()
+        if not practice:
+            gate.DB.save()
         wait = 5.0 if self.game and not self.game.box else LEAVE - 120.0  # until the page with the result comes by itself: time for the chest
         return {"isSucceed": won, "mvp": self.best().session.avatar_id.decode(), "gameplayID": self.gameplay, "logicEndTime": time.time(),
                 "totalTime": seconds, "leaveTime": LEAVE, "delayResultUI": wait, "hightRewrad": self.better, "taskFlag": False,

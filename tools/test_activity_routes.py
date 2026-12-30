@@ -84,7 +84,17 @@ class Routes(unittest.TestCase):
             run.arrive()
             self.assertTrue(run.data)
             if run.game is session.bulwark:
+                if number in strikes.bulwark.PRACTICE:
+                    session.archive.learn, session.season.won = Mock(), Mock()
+                    session.avatar.setdefault("finished", {}).pop(str(number), None)
+                    session.avatar.setdefault("records", {}).pop(str(number), None)
                 self.waves(session.bulwark, run.data)
+                if number in strikes.bulwark.PRACTICE:
+                    session.archive.learn.assert_not_called()
+                    session.season.won.assert_not_called()
+                    session.rewards.won.assert_not_called()
+                    self.assertNotIn(str(number), session.avatar["finished"])
+                    self.assertNotIn(str(number), session.avatar["records"])
             else:
                 self.assertNotIn("matchData", session.entry)
                 self.assertNotIn("isMatchEnter", session.entry)

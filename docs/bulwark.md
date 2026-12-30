@@ -7,7 +7,10 @@ is `TowerDefense` (`Client/Addons/TowerDefense`), its type (`ActivityRuleData.ga
 
 The nine stages for one player are there (3500101 to 3500109, "Normal"), and the endless one (3500110). Four squad stages (3500201 to 3500204) can be started
 [solo](activities.md). The player controls the tower sites in one zone. The local tables lack waves for 3500205 and
-3500206. Evolution (3500114) and PvP use other run entities and remain unavailable.
+3500206. Evolution (3500114) and the PvP map (3500301) have solo practice routes. Both use the regular
+tower defense rules and the waves from their own stage. One player controls all sites. The local
+tables give 99 waves for Evolution and five for the PvP map. There is no human opponent, evolution
+upgrade system, competitive win credit, stage reward or personal record in practice.
 
 ## Observed in the live game
 
@@ -193,4 +196,4 @@ there is evidence for when a reset happens and which fields it affects.
 
 - The proficiency of a tower, and the end of a season, which takes all cards away.
 - That one sees all effects: those on the ground, and those whose buff has no picture.
-- The stages for a fireteam, and "Evolution".
+- Shared fireteam stages, Evolution upgrades and opposing players on the PvP map.
