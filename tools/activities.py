@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 import gate
 import publicevents
+import frontlines
 import strikes
 
 NAMES = {1: "Strikes", 2: "Order", 3: "Chaos", 4: "The Expanse", 5: "Operations", 6: "Raids",
@@ -19,6 +20,9 @@ def routes(session, all_modes=False):
     """Include solo playlists. Omit internal test maps and activities with their own entry points."""
     if strikes.missions.read(strikes.training.scripts()) and not strikes.rules(strikes.training.SPACE):
         yield strikes.training.SPACE, "Training Ground", "Weapon range"
+    for number, (space, turn) in frontlines.openings():
+        if not strikes.rules(number) or strikes.rules(number).get("gameplayType") == 36:
+            yield number, "Front Lines", f"area {space}, route {turn + 1}"
     for dungeon, row in sorted(strikes.bootcamp.lessons().items()):
         if not strikes.rules(dungeon):
             yield dungeon, "Character trial" if row.get("trial") else "Handbook lesson", row.get("roleID") or ""
