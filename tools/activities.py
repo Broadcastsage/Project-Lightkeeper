@@ -1,0 +1,39 @@
+"""List solo starting points from this installation. Run python -I tools/activities.py [--all]."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
+import gate
+import strikes
+
+NAMES = {1: "Strikes", 2: "Order", 3: "Chaos", 4: "The Expanse", 5: "Operations", 6: "Raids",
+         7: "Morgran's Prey", 8: "Strikes", 9: "Legacy", 20: "Shifting Gates", 22: "Sparrow races",
+         27: "Legendary Campaign", 32: "Guild Treasure", 34: "Hard activities", 35: "Hard activities",
+         37: "Bulwark", 38: "Crota", 39: "Halloween towers", 42: "Operation Cordon", 45: "Weekly Ordeal",
+         46: "Operations", 49: "Daily Ordeal", 50: "Rifts", 999: "Leviathan"}
+
+
+def routes(session, all_modes=False):
+    """Direct entries only. Omit playlists, internal test maps and activities with their own entry points."""
+    for key, row in sorted(gate.game_table("ActivityRuleData").items()):
+        kind, number = row.get("gameplayType"), int(key)
+        if kind not in NAMES or not all_modes and kind not in (*strikes.missions.SOLO_ROUTES, 39) and not 3500201 <= number <= 3500204:
+            continue
+        if session.race.known(number) or session.nine.known(number):
+            yield number, NAMES[kind], ""
+        elif session.strikes.known(number):
+            dungeon = strikes.course(number)
+            names = strikes.missions.names(dungeon)
+            yield number, NAMES[kind], names[0] if names else str(dungeon)
+
+
+if __name__ == "__main__":
+    # Use the same throwaway session as the server tests, without touching the player's save.
+    sys.path.append(str(Path(__file__).resolve().parent))
+    all_modes = "--all" in sys.argv
+    sys.argv = sys.argv[:1]
+    import simfight
+    rows = sorted(routes(simfight.session(), all_modes), key=lambda row: (row[1], row[0]))
+    for number, name, place in rows:
+        print(f"{number:9}   {name:22} {place}")
+    print(f"\n{len(rows)} solo starting points with local data. Gameplay may still be incomplete.")

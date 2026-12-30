@@ -2,7 +2,7 @@
 
 `server/nine.py`. In the client it is `DungeonCrawl` (`Client/Addons/Labyrinth`), dungeon type 14. One player goes from room to room and chooses
 a perk after most of them. There are four kinds (`ActivityRuleData.gameplayType`): 2 "Singularity: Order", 3 "Singularity: Chaos", 4 "The
-Expanse" and 39, an event for Halloween. The first three work: Order with its twelve towers, `2000107` to `2000118`; Chaos, `2000301` (Normal),
+Expanse" and 39, an event for Halloween. Halloween uses the [solo route](activities.md) with the rooms of the event and the progression rules of Order. The first three work as follows: Order with its twelve towers, `2000107` to `2000118`; Chaos, `2000301` (Normal),
 `2000305` (Heroic) and `2000306` to `2000309` (Adept); and the Expanse, `2000501` to `2000548`, four rows of twelve towers.
 
 | Table | |

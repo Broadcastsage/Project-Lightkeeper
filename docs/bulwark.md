@@ -5,8 +5,9 @@ and `server/archive.py` which towers the player has.
 Activities > Season: a tower defense. Enemies walk along a path to the base, and the player builds towers beside it and shoots, too. In the client it
 is `TowerDefense` (`Client/Addons/TowerDefense`), its type (`ActivityRuleData.gameplayType`) is 37.
 
-The nine stages for one player are there (3500101 to 3500109, "Normal"), and the endless one (3500110). Those for a fireteam (3500201 to
-3500206) and the "Evolution" one (3500114) are not.
+The nine stages for one player are there (3500101 to 3500109, "Normal"), and the endless one (3500110). Four squad stages (3500201 to 3500204) can be started
+[solo](activities.md). The player controls the tower sites in one zone. The local tables lack waves for 3500205 and
+3500206. Evolution (3500114) and PvP use other run entities and remain unavailable.
 
 ## Observed in the live game
 

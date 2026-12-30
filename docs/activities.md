@@ -1,0 +1,44 @@
+# Starting a solo activity
+
+Run `python -I tools/activities.py` in a prepared checkout for the new routes, or add
+`--all` to include other direct starts. The list depends on the local tables and levels.
+It counts activity IDs, including difficulty variants. It omits playlists, test entries
+and activities launched through quests or world interactions.
+
+For an entry missing from the menu, set `DRGATE_ACTIVITY` in the environment of the
+local server. For example, in PowerShell, for a private solo session only,
+
+```powershell
+$env:DRGATE_ACTIVITY = "4500101"
+python -I server/drserver.py --port 47000
+```
+
+Launch the client as usual against that server. After the character reaches Haven the
+server starts the selected activity once per session. Choose an existing character past
+the prologue. The normal character locks still apply. To stop automatic starts, close
+the server, run `Remove-Item Env:DRGATE_ACTIVITY` and start the server again.
+
+## Scope of the local checks
+
+| Activity | Direct entries in the tested copy | What the server does |
+|---|---:|---|
+| Rifts | 8 | Generate a combat route from the two level scripts |
+| Guild Treasure | 14 | Use the treasure or boss map for a solo fight |
+| Daily Ordeal | 6 | Use the mission layout of each variant |
+| Weekly Ordeal | 4 | Use the encounter layout for each difficulty |
+| Halloween towers | 16 | Use the event room pools and the Order progression rules |
+| Bulwark squad maps | 4 | Give one player the building sites and send the configured waves |
+
+The first four use the data entity named by the dungeon, the mission planner for objectives,
+and the standard completion screen. No strike chest is substituted for missing event rewards.
+Special mechanics, guild accounting, leaderboards, seasonal rewards and team rules remain open.
+
+`python -I tools/test_activity_routes.py` runs the available entries through a simulated session.
+It tests server launch and settlement, each tower transition and the wave schedules. It simulates
+teleports and combat. It cannot establish that every path is traversable, every client UI opens,
+or that the player can finish every fight.
+
+In the client check, Rift 4500101 failed on the match loading screen with a missing
+entry in `ActivityUIHelper.GetComGamePlayData`. Using the ordinary mission transfer instead
+reached space 6006 and started the first two mission steps without a game report.
+This checks entry, not the full run.
