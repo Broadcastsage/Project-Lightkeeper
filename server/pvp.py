@@ -1,0 +1,109 @@
+"""Players who fight each other (docs/pvp.md).
+
+For the client, friend or enemy is only a number: `camp` (UConst.CampRelation.MAP). So the server gives those who fight each other different ones, and
+the client lets them aim at each other and reports a hit on a player like one on an enemy (prologue, CMD_HIT). What it costs is worked out here, in the
+session of the one who shoots, and taken from the other one in his own.
+
+A match is fair: DungeonNumericalData 5 (Iron Bar, Clash and the others) has weaponDamageRatio, hpRatio and shieldRatio 0, so the level of the
+player and of his weapons, his artifacts and his gems count for nothing."""
+import math
+import time
+import types
+
+import combat
+import prologue
+
+NORMAL = 2  # camp of a player everywhere else
+HEAD = "head"  # in the name of the bone that was hit
+
+
+def bare():
+    """Health and shield of everybody in a match: those of the first level."""
+    level = combat.table("RoleTeamLevelData").get("1", {})
+    return float(level.get("baseHp", 250)), float(level.get("baseShield", 500))
+
+
+def costs(weapon, hit, away, explosion=False):
+    """What a hit of this weapon costs a player, and whether it was a precise one. The numbers against players are others than those against
+    enemies (maxHitDamage, maxHitDamageMonster)."""
+    _, bullet = combat.weapon(weapon)
+    if explosion:
+        return bullet.get("maxExplosiveDamage") or 0.0, False
+    amount = (bullet.get("maxHitDamage") or 0.0) * hit.get(combat.PELLETS, 1)
+    near, far = bullet.get("hitRange") or 0.0, bullet.get("maxDecayRange") or 0.0
+    if near < far and away > near:  # CombatUtils._CalcWeaponHitDistanceRatio
+        least = bullet.get("minDamageRatio", 1.0)
+        amount *= max(least, 1 - (away - near) * (1 - least) / (far - near))
+    weak = HEAD in str(hit.get(combat.KEY_HIT_PART, "")).lower()
+    return amount * (bullet.get("hitRatio", 1.0) if weak else 1.0), weak
+
+
+class Pvp:
+    """The part of one player in it."""
+    def __init__(self, session):
+        self.session = session
+        self.camp = None  # his side in a match, or None: he fights no players
+        self.killed = None  # what a match wants to hear: killed(victim, killer, weapon, weak)
+
+    def enter(self, camp, killed=None):
+        self.camp, self.killed = camp, killed
+        self.tell(camp)
+
+    def leave(self):
+        if self.camp is not None:
+            self.camp, self.killed = None, None
+            self.tell(NORMAL)
+
+    def tell(self, camp):
+        me = self.session
+        me.combat.life = {}  # full again: he has other numbers now
+        me.set_props(me.avatar_id, {"camp": camp, **me.combat.grow()})
+
+    def rival(self, eid):
+        """The session of the player with this entity id, if the two fight each other."""
+        me, who = self.session, self.session.others.shown.get(eid)
+        if not who or who is me or who is me.others.ghost or self.camp is None or who.others.pvp.camp in (None, self.camp):
+            return None
+        return who if who.space_id == me.space_id else None
+
+    def hit(self, eid, hit, explosion, spell):
+        """A shot has hit something. Returns whether that was a player: then it is nobody else's business, whatever it did to him."""
+        me = self.session
+        if eid not in me.others.shown:
+            return False
+        who = self.rival(eid)
+        if who and not spell and me.slot in me.ammo and not me.combat.dead and who.arrived:
+            weapon = me.ammo[me.slot][1]
+            # From where the server has them, not from where the shooter says he has hit
+            amount, weak = costs(weapon, hit, math.dist(me.position, who.position), explosion)
+            if amount > 0:
+                self.deal(who, amount, weak, weapon, hit)
+        return True
+
+    def deal(self, who, amount, weak, weapon, hit):
+        me, before = self.session, sum(who.combat.life.values())
+        if not who.others.pvp.hurt(me, amount, weapon, weak):
+            return
+        me.entity_call("Behavior.ShowDamageHintList", [[who.avatar_id.decode(), {
+            combat.KEY_HIT_POS: hit.get(combat.KEY_HIT_POS), prologue.KEY_HIT_WEAK: weak, prologue.KEY_HIT_RATIO: 1.0, prologue.KEY_SOURCE_TYPE: 1, prologue.KEY_ELEMENT_TYPE: 0,
+            prologue.KEY_IS_KILLED: who.combat.dead}, before - sum(who.combat.life.values())]], eid=me.avatar_id)
+
+    def hurt(self, by, amount, weapon, weak):
+        """Another player has hit him. The shield catches it first, as with enemies. Returns whether it did anything."""
+        me, fight, now = self.session, self.session.combat, time.monotonic()
+        if fight.dead or not fight.life or now < max(fight.hurt, me.reads):
+            return False
+        fight.hurt = now
+        amount = me.overshield.catch(amount * me.abilities.guard * combat.SHIELD_RATE) / combat.SHIELD_RATE
+        caught = min(fight.life["shield"], amount * combat.SHIELD_RATE)
+        lost = (amount - caught / combat.SHIELD_RATE) * combat.HEALTH_RATE
+        rest = max(0.0, fight.life["hp"] - lost)
+        killer = types.SimpleNamespace(eid=by.avatar_id, pos=by.position, prefab_id=None)
+        if rest:  # first this: the client compares it with what he has left
+            fight.feel(killer, caught + lost or 1.0)
+        fight.show(shield=fight.life["shield"] - caught, hp=rest)
+        if not rest:
+            fight.die((killer, None), me.back or (me.position, me.yaw))
+            if self.killed:
+                self.killed(me, by, weapon, weak)
+        return True

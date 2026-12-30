@@ -13,6 +13,7 @@ import types
 
 import chat
 import gate
+import pvp
 import revive
 
 # What others may know. Role_roleData and Backpack_weaponData, with all that he owns, are not among it
@@ -37,7 +38,7 @@ class Others:
         self.session, self.public, self.shown, self.next = session, {}, {}, 0.0  # shown: entity id: session of the player
         self.ghost = None
         self.body = b""  # how his body moves now, from his client (PositionInfo.sextra)
-        self.revive = revive.Revive(session)
+        self.revive, self.pvp = revive.Revive(session), pvp.Pvp(session)
         self.rides = {}  # entity id of a player: (that of his Sparrow, what this client knows of it)
 
     def login(self, props):
@@ -62,6 +63,7 @@ class Others:
             self.session.guids.pop(sparrow, None)
         self.shown, self.rides = {}, {}
         self.body = b""
+        self.pvp.leave()  # a match ends with the place
 
     def there(self, now):
         """The players in the same place: {entity id: session}."""
