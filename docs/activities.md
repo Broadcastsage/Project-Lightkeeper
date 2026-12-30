@@ -11,6 +11,11 @@ one of the available choices at random. The short list includes 18 playlists her
 the two Prey entries 3000001 and 3000002. Some playlist numbers used to start a fixed map.
 These are shortcuts to existing courses.
 
+Use 9982 for the Training Ground. For a Handbook lesson or character trial, use its listed
+dungeon number. The launcher uses the usual training entrance and records completed lessons.
+With limits enabled it checks the lesson unlock condition. Only entries with a Handbook row
+and a local course are listed (49 lessons and 18 trials in the tested installation).
+
 The short list also includes standalone campaign, side and character missions (13, 3 and 19 here).
 These use the normal mission entrance and exit. They can advance matching active quests on your
 save. The prologue stays on its own login path. Multi-part missions still start through quests.
