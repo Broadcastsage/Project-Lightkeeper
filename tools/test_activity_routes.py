@@ -15,6 +15,7 @@ import matches
 import missions
 import nine
 import publicevents
+import frontlines
 import strikes
 
 
@@ -52,7 +53,9 @@ class Routes(unittest.TestCase):
         for number, name, place in entries:
             with self.subTest(number=number, name=name, place=place):
                 rule = strikes.rules(number)
-                if rule.get("gameplayType") == strikes.cordon.TYPE:
+                if name == "Front Lines":
+                    self.front(number)
+                elif rule.get("gameplayType") == strikes.cordon.TYPE:
                     for level in strikes.cordon.stages(number):
                         with self.subTest(level=level):
                             self.cordon(number, level)
@@ -70,6 +73,27 @@ class Routes(unittest.TestCase):
                     self.playlist(number)
                 else:
                     self.run_activity(number)
+
+    def front(self, number):
+        with patch.dict(os.environ, {"DRGATE_ACTIVITY": str(number)}):
+            session = player()
+        session.enter_space, session.set_props = Mock(), Mock()
+        session.conditions.waiting = {frontlines.UNLOCKED: {}}
+        session.strikes.tick(0)
+        session.enter_space.assert_not_called()
+        self.assertIsNone(session.frontlines.opening)
+        session.conditions.waiting.clear()
+        session.strikes.requested = number
+        session.strikes.tick(1)
+        session.spaceno, session.position, _ = session.enter_space.call_args.args
+        session.filled = session.space_id
+        session.frontlines.arrive()
+        self.assertIsNone(session.frontlines.opening)
+        self.assertEqual(session.frontlines.number, number)
+        self.assertEqual(session.frontlines.progress, 0)
+        self.assertFalse(session.frontlines.boss)
+        session.frontlines.tick(1)
+        self.assertTrue(session.frontlines.joined)
 
     def flag(self, number):
         with patch.dict(os.environ, {"DRGATE_ACTIVITY": str(number)}):

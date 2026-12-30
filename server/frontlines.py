@@ -79,6 +79,18 @@ def event(number):
     return {**row, "position": places()[int(number)]} if row and int(number) in places() else row
 
 
+def openings(number=None):
+    """First fights only. The destination must have the full route through the boss."""
+    for space, area in bubbles().items():
+        for turn, group in enumerate(area["normalEventGroups"]):
+            bosses = area["advancedEventIDs"]
+            if not group or not bosses or number is not None and group[0] != number:
+                continue
+            rows = [combat.table("FlashEventData").get(str(n), {}) for n in (*group, bosses[0])]
+            if rows[0].get("position") and all(row.get("etsName") and steps.level(row["etsName"]) for row in rows):
+                yield group[0], (space, turn)
+
+
 def scripts():
     """The level scripts of all fights, for DRGATE_LEVELS (enemies.py)."""
     table = combat.table("FlashEventData")
@@ -257,6 +269,7 @@ class FrontLines(Fights):
 
     def __init__(self, session):
         self.session = session
+        self.opening = None  # optional local choice for the next arrival only
         self.turn = {}  # space -> how many bosses he has defeated there: the groups of three come in turns
         self.shown = 0  # the fight that the client has as Gameplay_gameplayID
         self.corrected = False  # whether the client knows the real places (places)
@@ -271,6 +284,7 @@ class FrontLines(Fights):
         self.chosen = {}  # chest -> what the player wants from it
 
     def arrive(self):
+        opening, self.opening = self.opening, None
         for eid in list(self.boxes):
             self.forget(eid)
         self.clear()
@@ -286,7 +300,8 @@ class FrontLines(Fights):
         if there := self.meet():
             self.come(there)
             return
-        self.front = Lines(self.turn.get(self.session.spaceno, 0))
+        turn = opening[1] if opening and opening[0] == self.session.spaceno else self.turn.get(self.session.spaceno, 0)
+        self.front = Lines(turn)
         self.front.people.append(self)
         self.open(self.three()[0])
 

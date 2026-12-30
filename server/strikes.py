@@ -1390,6 +1390,7 @@ class Strikes:
 
     def launch(self):
         """Consume a local request once, after arriving in Haven. Keep normal activity locks."""
+        import frontlines
         import publicevents
         gameplay, self.requested = self.requested, None
         selection, self.selection = self.selection, None
@@ -1407,6 +1408,15 @@ class Strikes:
                     break
         if self.plan or self.gameplay or self.session.crew.host or self.session.conditions.locks.why(gameplay):
             self.session.log(f"activity {gameplay}: busy or locked")
+            return
+        # Some opening fights have no ActivityRuleData row. They still have an area and a chapter lock.
+        opening = next(frontlines.openings(gameplay), None) if rules(gameplay).get("gameplayType") in (None, 36) else None
+        if opening:
+            if self.session.conditions.unlocked(frontlines.UNLOCKED):
+                self.session.frontlines.opening = opening[1]
+                self.session.enter_space(opening[1][0], list(frontlines.event(gameplay)["position"]), 0.0)
+            else:
+                self.session.log(f"activity {gameplay}: Front Lines locked")
             return
         if rules(gameplay).get("gameplayType") == publicevents.TYPE:
             row = publicevents.destination(gameplay)
