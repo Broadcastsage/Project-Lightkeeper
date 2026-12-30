@@ -17,7 +17,7 @@ def routes(session, all_modes=False):
     """Direct entries only. Omit playlists, internal test maps and activities with their own entry points."""
     for key, row in sorted(gate.game_table("ActivityRuleData").items()):
         kind, number = row.get("gameplayType"), int(key)
-        featured = kind in (*strikes.missions.SOLO_ROUTES, *strikes.missions.KINDS, 39) or 3500201 <= number <= 3500204
+        featured = kind in (*strikes.missions.SOLO_ROUTES, *strikes.missions.KINDS, 39) or 3500201 <= number <= 3500204 or number in strikes.bulwark.PRACTICE
         if kind not in NAMES or not (all_modes or featured):
             continue
         if kind in strikes.missions.KINDS:
@@ -28,7 +28,7 @@ def routes(session, all_modes=False):
         elif session.strikes.known(number):
             dungeon = strikes.course(number)
             names = strikes.missions.names(dungeon)
-            yield number, NAMES[kind], names[0] if names else str(dungeon)
+            yield number, strikes.bulwark.PRACTICE.get(number, NAMES[kind]), names[0] if names else str(dungeon)
 
 
 if __name__ == "__main__":
