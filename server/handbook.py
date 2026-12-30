@@ -87,6 +87,14 @@ def meant(play, condition):
         for name, value in condition.items() if name != "ignoreGamepaly")
 
 
+def goal_condition(target):
+    """These Handbook descriptions ask for Heroic. In ActivityRuleData that is difficulty 2."""
+    condition = wanted(target).get("condition", {})
+    if target == 120094 and condition == {"gamePlayType": 8, "gamePlayDifficulty": 3}:
+        return dict(condition, gamePlayDifficulty=2)
+    return condition
+
+
 def parts(want):
     """The Handbook's grouped goals give one point per distinct completed target."""
     if want.get("handleType") == "addSubTargetValue":
@@ -108,7 +116,7 @@ def possible(target):
         return False  # the other target asks for PvP
     if want.get("listenEvent") == "GamePlaySucceed":
         import nine
-        condition = want.get("condition", {})
+        condition = goal_condition(target)
         if condition.keys() == {"gamePlayType", "scoreStage"} and condition["gamePlayType"] == nine.ORDER:
             condition = {"gamePlayType": nine.ORDER}
         return any(meant(int(play), condition) and (strikes.course(int(play)) or nine.Nine.known(int(play)))
@@ -209,7 +217,7 @@ class Handbook:
             return min(done, want.get("targetValue", 1))
         if want.get("listenEvent") not in COUNTED:
             return 0
-        return min(COUNTED[want["listenEvent"]](self.session, want.get("condition", {})), want.get("targetValue", 1))
+        return min(COUNTED[want["listenEvent"]](self.session, goal_condition(target)), want.get("targetValue", 1))
 
     def tell(self, **props):
         self.session.set_props(self.session.avatar_id, {"HandBook_" + name: value for name, value in props.items()})

@@ -69,6 +69,26 @@ class Goals(unittest.TestCase):
             self.assertEqual(s.commissions.state()["done"], 0)
             self.assertEqual(book.count(120178), expected)
 
+    def test_heroic_strike(self):
+        book = self.book
+        book.state()["level"] = 13
+        book.told = {120094: 0}
+        won = self.s.avatar["finished"]
+        won.update({"1300201": 1, "3000202": 1, "1400301": 1})
+        book.check()
+        self.assertEqual(book.state()["ready"], [])
+        won["1300202"] = 1
+        book.check()
+        self.assertEqual(book.state()["ready"], [120094])
+        self.assertEqual(handbook.wanted(120094)["condition"]["gamePlayDifficulty"], 3)
+
+    def test_sparrow_participation(self):
+        self.book.state()["level"] = 18
+        self.book.told = {120161: 0}
+        self.s.avatar["finished"]["2200101"] = 1
+        self.book.check()
+        self.assertEqual(self.book.state()["ready"], [120161])
+
     def test_existing_rewards(self):
         self.book.state().update(ready=[120087], claimed=[120084])
         props = self.book.props()
