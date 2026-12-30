@@ -172,8 +172,8 @@ class FrontLines:
         """The chest of a boss looks up its rewards with Gameplay_gameplayID: that is the boss while he fights and while his chest is there. If the
         player plays something else or looks for a team, it is the number of that (strikes.py)."""
         there = [self.number] if self.joined and self.boss else [number for number, _ in self.boxes.values() if event(number).get("eventType") == BOSS]
-        number = there[0] if there else 0
-        if self.session.strikes.gameplay:
+        number, other = there[0] if there else 0, self.session.strikes
+        if other.gameplay or other.party or other.plan and other.until < math.inf:  # a plan that is through stays there
             self.shown = None
         elif number != self.shown:
             self.shown = number

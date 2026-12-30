@@ -164,6 +164,33 @@ class Round(unittest.TestCase):
         self.wait()
         self.assertEqual(self.shown, boss)
 
+    def test_after_a_strike(self):
+        """He has played one before, and its plan is through."""
+        looks = self.session.strikes
+        looks.plan, looks.until = iter(()), 0.0
+        self.to_the_boss()
+        self.go()
+        self.assertEqual(self.shown, 0)
+        looks.until = frontlines.math.inf  # Strikes.tick
+        self.wait()
+        self.assertEqual(self.shown, self.mine.number)
+
+    def test_a_search_has_its_own_number(self):
+        """The same with a real search, which has no strike yet. He walks away from the boss meanwhile, or stays; then he stops looking."""
+        for off, after in ((10000, 0), (0, None)):
+            with self.subTest(off=off):
+                self.setUp()
+                self.to_the_boss()
+                self.go()
+                boss, looks = self.mine.number, self.session.strikes
+                looks.plan = looks.search(1503202, [1503202])
+                next(looks.plan)
+                self.go(off=off)
+                self.assertEqual((looks.gameplay, self.shown), (None, 1503202))
+                looks.match(0)
+                self.wait()
+                self.assertEqual((looks.party, self.shown), (None, boss if after is None else after))
+
     multiple = None
 
     def boss_chest(self, keys, kind, level=60):
