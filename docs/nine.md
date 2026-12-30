@@ -67,7 +67,25 @@ is a last hall (`endHall`, `500291`) with a chest, a way out and a portal that o
 own question says how: with the abilities that he has, without more gifts, and the enemies do not become stronger. The client then ends the
 interaction with the entity, or calls `DungeonCrawl.ChaosAgain` from the portal.
 
-In each hall stands a trader (`perk交易`, the character `n2136`, with the sign of Xûr). `InteractData` has two choices for him, and their texts are the
+How the live server gave the gifts is from a report of That1Guy, who played it (December 2026): "room choice is random. perk choice is mostly random
+(stage 1 gives new perk, stage 2 gives new perk, stage 3 gives perk upgrade, repeat through stage 9). xur appears after stages 3, 6, and 9. interactive
+circle to left of xur grants a new perk based on the category selected by the user. xur grants a perk upgrade, with one choice refresh with each
+appearance". So:
+
+- After the rooms 1, 2, 4, 5, 7 and 8 he chooses one of three gifts that he does not have, after 3, 6 and 9 one of his own that gets a step better.
+- In the hall Xûr makes one more of his gifts a step better.
+- The circle is `升级perk` in the level script, with the model `s3200`, and the client has the class `DCChaosPerkSelector` for it. Then:
+
+| | |
+|---|---|
+| `DungeonCrawl.StartPerkTypeChose(kinds)`, to the client | opens the window "GIFTS OF THE NINE" (`DCChaosPerkSelectUI`) |
+| `DungeonCrawl.SelectPerkType(kind)`, from the client | what he has picked there |
+| `DungeonCrawl_chosePerks`, then `perkChoseTime` | the usual window with three gifts. `teleportState` stays 0, or the picture of the journey comes |
+
+The kinds are those with a picture for that window (`DCPerkTypeData.DCChaosPerkSelectICON`): 5 Ability, 6 Balanced, 7 Spread, 8 Rapid-Fire, 10 Impact,
+11 Piercing. `DungeonCrawlPerkData` has a pool with the number of each, and all gifts in it are of that kind (`GameplayModifierData.type`).
+
+In each hall stands a trader (`perk交易`, the character `n2136`, with the sign of Xûr). `InteractData` has two trades for him, and their texts are the
 rules:
 
 | | | From how many gifts on the client shows it (`CHAOS_PERKNUMTEST`, condition 9) |
@@ -125,17 +143,21 @@ The others can be chosen but do nothing: `tp065` `tp206` `tp456` `tp465` (abilit
   the boss is there with a chance of 50 percent, 25 more each time that it was not and 50 less when it was (`DC_CHAOS_BOSS_*` in the
   client's constants; how they were used is a guess). With the trader: that he trades once in
   each hall and each round (also if he leaves and goes on later), that the gift for 74 is drawn at random too, and that the new one is always one that the player did not have.
-- The hall also has places for perk upgrades (`升级perk`), for a pact and for its reward (`契约挑战`, `契约奖励`). They are not there: `InteractData` has no
-  choice for them, and nothing found says what they cost or give. 86 to 92 are for blessings ("Acquire an Ability Gift"), without a place in the
-  level script.
+  The report does not mention his trades, so the live server may not have had them any more.
+- The words on the buttons of the upgrade ("UPGRADE", 183) and of the circle ("Interact", 7). That both work once in each hall, that the kinds
+  without a new gift are missing in the window, and that there is neither in another round, because the game says that there are no more gifts then.
+- The hall also has places for a pact and for its reward (`契约挑战`, `契约奖励`). They are not there: `InteractData` has no choice for them, and nothing
+  found says what they cost or give.
 - The perks of Order are as recorded: after a room three new ones of its pool, by weight, and one with a `frontPerk` only to him who has that. After a
   room without a pool (-1: the third, the sixth and the ninth) two of his own, one step better. That the two are drawn at random is ours. In the
   recording the first perk is chosen too, from a window with only one, and the journey goes on behind the window; here he has it from the start, and
   leaves when he has chosen.
-- Chaos and the Expanse: three perks are offered, as the weights of the pool say, and none that cannot get any better.
+- Chaos and the Expanse: three perks are offered, as the weights of the pool say, in Chaos only new ones, in the Expanse none that cannot get any better.
 - REFRESH calls the client method `DungeonCrawlComponent.RollPerk`, which sends `DungeonCrawl.ChosePerksRoll` to the server.
   It draws again from the same perks, those that were not offered before first. The time to choose goes on, and
-  `curPerkRollCnt` counts it. That it works once for each window is ours; if nothing else can be offered, it costs nothing.
+  `curPerkRollCnt` is how often it still works: the button says "REFRESH (0 LEFT)" for 0. In Chaos it is 1 for the upgrade by Xûr and 0 elsewhere, as the
+  report says. In Order and in the Expanse it is 1 for each window, which is ours: the live server gave it for an upgrade in the Paraverse, "Turnover"
+  ([Dot Esports](https://dotesports.com/destiny/news/how-to-unlock-all-gifts-of-the-nine-in-destiny-rising)). If nothing else can be offered, it costs nothing.
 - What he has captured does not get less when he leaves the place.
 - Of a wave with more than 14 enemies the others come when the first ones are dead. The waves in the room of a boss are his help.
 - When the time is up he dies, and the countdowns begin again when he is back; the room stays as it is.

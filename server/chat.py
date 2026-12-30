@@ -37,8 +37,11 @@ halls = {}  # id of the world or a place: its channel, as in the table
 
 
 def place(session):
-    """The channel of where a player is: a place of the open world is the same one for all, a mission is his own."""
-    return f"S{getattr(session, 'spaceno', 0)}" + (f"_{session.space_id}" if getattr(session, "dungeon", None) else "")
+    """The channel of where a player is: a place of the open world is the same one for all in the same copy of it (copies.py), a mission is his own."""
+    if getattr(session, "dungeon", None):
+        return f"S{getattr(session, 'spaceno', 0)}_{session.space_id}"
+    copy = getattr(session, "copy", 1)
+    return f"S{getattr(session, 'spaceno', 0)}" + (f"_{copy}" if copy > 1 else "")
 
 
 def table():
