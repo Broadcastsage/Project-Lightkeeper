@@ -92,6 +92,53 @@ class Hard(unittest.TestCase):
             self.prey.round = number
             self.assertEqual(self.prey.seconds, seconds)
 
+    def bombs(self, task):
+        self.prey.running, self.prey.round = True, 3
+        self.hard.rules = {**RULES, "challengesSet": {"3": task}}
+        self.session.back = (0, 0, 0), 0
+        self.session.create_in_space.side_effect = [str(i).encode() for i in range(9)]
+        with patch.object(prey, "lanes", return_value=[((i * 6, 0, 0), (i * 6 + 1, 0, 0)) for i in range(9)]):
+            self.hard.begin(self.now, "lake")
+        self.assertEqual(self.told("roundChallenge"), task)
+        self.assertEqual(self.told("challengeTargetValue"), 9)
+        self.assertEqual(self.hard.killed(True, "gun"), 0)
+        return list(self.hard.bombs.items())
+
+    def test_bombs(self):
+        bombs = self.bombs(13)
+        other = Mock()
+        other.combat.dead = False
+        self.session.position = (100, 0, 0)
+        self.assertTrue(self.prey.use(bombs[0][0], self.session))
+        self.session.position, self.session.combat.dead = bombs[0][1], True
+        self.prey.use(bombs[0][0], self.session)
+        self.assertEqual(len(self.hard.bombs), 9)
+        self.session.combat.dead = False
+        for i, (eid, spot) in enumerate(bombs):
+            member = self.session if i % 2 else other
+            member.position = spot
+            self.assertEqual(self.prey.score, 0)
+            self.assertTrue(self.prey.use(eid, member))
+            self.assertFalse(self.prey.use(eid, member))
+            self.assertEqual(self.told("challengeCurValue"), i + 1)
+        self.assertEqual(self.told("challengeState"), hardprey.DONE)
+        self.assertEqual(self.told("curScore"), 3000)
+        self.assertEqual(self.session.remove_entity.call_count, 9)
+
+    def test_bombs_expire(self):
+        self.bombs(15)
+        self.after(91)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+        self.assertFalse(self.hard.bombs)
+        self.assertEqual(self.session.remove_entity.call_count, 9)
+        self.assertEqual(self.prey.score, 0)
+
+    def test_bombs_round_ends(self):
+        self.bombs(13)
+        self.hard.stop()
+        self.assertFalse(self.hard.bombs)
+        self.assertEqual(self.session.remove_entity.call_count, 9)
+
     def test_task_done(self):
         self.prey.running = True
         self.hard.begin(self.now)
