@@ -793,6 +793,26 @@ class Routes(unittest.TestCase):
                 self.assertFalse(legacy.practice(place))
         self.assertFalse(legacy.practice(320101))
 
+    def test_guild_campaign_markers(self):
+        import quests
+        for dungeon, (quest, first, last) in missions.GUILD_TASKS.items():
+            with self.subTest(dungeon=dungeon):
+                number = dungeon - 420100 + 6010100
+                if not quests.script(quest):
+                    self.assertFalse(missions.guild_drill(dungeon))
+                    continue
+                self.assertEqual(list(strikes.event_maps(number)), [dungeon])
+                route = missions.guild_drill(dungeon)
+                self.assertEqual([len(step["enemies"]) for step in route if "fight" in step], [3, 4])
+                self.assertEqual(route[0]["back"][0], route[0]["at"])
+                self.assertEqual(route[2]["at"], route[-1]["at"])
+                self.assertGreater(math.dist(route[0]["at"], route[1]["enemies"][0][1]), 3)
+                self.assertEqual(route[3]["enemies"][0][0].endswith("_MiniBoss"), dungeon == 420110)
+                with patch.object(missions, "names", return_value=["another_script"]):
+                    self.assertFalse(missions.guild_drill(dungeon))
+                with patch.object(quests, "script", return_value={}):
+                    self.assertFalse(missions.guild_drill(dungeon))
+
     def test_guild_campaign_needs_a_route(self):
         models = {"Common_Fallen_Dreg_Pistol_Normal": {}, "Common_Fallen_Vandal_Rifle_Normal": {},
                   "Common_Fallen_Captain_Rifle_Elite": {}}
