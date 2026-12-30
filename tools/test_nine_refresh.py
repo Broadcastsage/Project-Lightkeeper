@@ -31,7 +31,7 @@ class Refresh(unittest.TestCase):
         self.session.set_props.reset_mock()
         nine.Handlers.cs_DungeonCrawl__RollPerk(self.session, 0)
         self.session.set_props.assert_not_called()
-        self.assertEqual(self.game.rolls, 1)
+        self.assertEqual(self.game.rolls, 0)
 
     def test_portal_before_clear_and_in_rest_hall(self):
         self.game.done = False
@@ -52,7 +52,7 @@ class Refresh(unittest.TestCase):
         self.assertEqual(len(self.game.choice), 3)
         self.assertTrue(before.keys().isdisjoint(self.game.choice))
         self.session.set_props.assert_called_once_with(self.session.avatar_id, {
-            "DungeonCrawl_chosePerks": self.game.choice, "DungeonCrawl_curPerkRollCnt": 1})
+            "DungeonCrawl_chosePerks": self.game.choice, "DungeonCrawl_curPerkRollCnt": 0})  # none left
         self.game.select(next(iter(before)))
         self.assertFalse(self.game.perks)
         self.game.select(next(iter(self.game.choice)))
@@ -72,9 +72,9 @@ class Refresh(unittest.TestCase):
         self.game.select(next(iter(after)))
         self.game.wait, self.game.level = None, 2
         self.game.choose()
-        self.assertEqual(self.game.rolls, 0)
+        self.assertEqual(self.game.rolls, 1)  # how many are left
         self.roll()
-        self.assertEqual(self.game.rolls, 1)
+        self.assertEqual(self.game.rolls, 0)
 
     def test_small_pool(self):
         self.game.perks = {str(i): str(i) for i in range(5, 8)}
@@ -89,7 +89,7 @@ class Refresh(unittest.TestCase):
         self.game.choose()
         self.roll()
         self.assertEqual(self.game.choice, {"1": "1", "2": "2"})
-        self.assertEqual(self.game.rolls, 0)
+        self.assertEqual(self.game.rolls, 1)
         self.pool.clear()
         self.roll()
         self.assertEqual(len(self.game.choice), 2)
