@@ -154,7 +154,26 @@ class Fights:
             return
         self.give_up()
         self.front.people.remove(self)
+        self.pass_on()
         self.front = self.FRONT()
+
+    def pass_on(self):
+        """Enemies that have only just come are still his alone, and would go with him. Those who fight get them now (camps.hand_over). If all of
+        them are still loading, everything that is alive comes once more."""
+        def living(group):
+            return [enemy.prefab_id for enemy in group.members if group.owner.monsters.get(enemy.eid, 0) > 0]
+
+        if not any(group.owner is self.session and not group.guests and living(group) for group in self.crowds):
+            return
+        if here := [one for one in self.fighters() if one.there()]:
+            for one in here:
+                one.session.camps.follow(self.crowds, self.field)
+            return
+        again, waiting = [(living(group), tuple(group.points[0])) for group in self.crowds if living(group)], self.waiting
+        won = self.boss and not living(self.crowds[0])
+        self.remove()
+        if not won:
+            self.waiting = [again, *waiting]
 
     def alive(self):
         return [enemy for group in self.crowds for enemy in group.members if group.owner.monsters.get(enemy.eid, 0) > 0]

@@ -276,6 +276,33 @@ class Together(test_frontlines.Players):
         self.tick()
         self.assertEqual((b.publicevents.state, self.foes(b), self.prizes(b)), (publicevents.NOT_ACTIVE, [], 0))
 
+    def test_somebody_comes_as_the_last_one_leaves(self):
+        """Their enemies go with him: that is not a victory of the one who comes."""
+        a, b = self.player("1"), self.player("2")
+        self.start(a)
+        self.go_away(a)
+        self.go(b)
+        for _ in range(3):
+            self.tick()
+        self.assertEqual((b.publicevents.state, b.publicevents.hero, self.foes(b), self.prizes(b)), (publicevents.NOT_ACTIVE, False, [], 0))
+        self.tick(publicevents.AGAIN)
+        self.start(b)  # and the next one is a whole one again
+        self.assertTrue(self.foes(b))
+        self.win(b)
+        self.assertGreater(self.prizes(b), 0)
+
+    def test_the_last_one_leaves_and_others_were_in_it(self):
+        """One of them had only walked away: he gets what is for a lost one, as when all walk away."""
+        a, b = self.player("1"), self.player("2")
+        self.go(b)
+        self.start(a)
+        b.position = (5000.0, 0.0, 0.0)
+        self.tick(publicevents.LEAVE)
+        self.tick(publicevents.LEAVE)
+        self.assertEqual((b.publicevents.status, b.publicevents.state), (publicevents.NONE, publicevents.ACTIVE))
+        self.go_away(a)
+        self.assertEqual((b.publicevents.state, self.prizes(b), self.prizes(a)), (publicevents.NOT_ACTIVE, 1, 0))
+
     def test_beside_a_front_line(self):
         """Both are in the same area, and each leaves the enemies of the other alone."""
         a, b = self.player("1"), self.player("2")

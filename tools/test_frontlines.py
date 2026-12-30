@@ -448,6 +448,42 @@ class Together(Players):
         self.win(a)
         self.assertFalse(b.boxes or b.got)
 
+    def next_wave(self, *who):
+        """The wave is dead, and the first of them gets the next one. The others have not looked since."""
+        self.go(*who)
+        self.tick()
+        self.tick()
+        for enemy in who[0].frontlines.alive():
+            who[-1].damage(enemy.eid, {combat.KEY_HIT_POS: [0, 0, 0]}, 1e9)
+        first = who[0].frontlines
+        self.assertTrue(first.leads() and first.waiting)
+        first.tick(simfight.clock[0])
+        self.assertTrue(first.alive())
+        self.assertFalse([group for group in first.crowds if group.guests and any(who[0].monsters.get(e.eid, 0) > 0 for e in group.members)])
+        return len(first.alive())
+
+    def test_who_has_just_got_a_wave_goes(self):
+        a, b = self.player("1"), self.player("2")
+        count = self.next_wave(a, b)
+        self.go_away(a)
+        self.assertEqual(len(self.foes(b)), count)
+        self.win(b)
+        self.assertEqual(len(b.boxes) or len(b.got), 1)
+
+    def test_and_the_other_is_still_loading(self):
+        """There is nobody to take it over: it comes once more."""
+        a, b = self.player("1"), self.player("2")
+        count = self.next_wave(a, b)
+        b.filled, filled = None, b.filled
+        self.go_away(a)
+        self.assertEqual((b.frontlines.alive(), len(b.frontlines.waiting[0][0][0]) > 0), ([], True))
+        b.filled = filled
+        self.tick()
+        self.tick()
+        self.assertGreaterEqual(len(self.foes(b)), count)
+        self.win(b)
+        self.assertEqual(len(b.boxes) or len(b.got), 1)
+
     def test_one_goes_the_other_goes_on(self):
         for goes in (0, 1):
             a, b = who = self.player("1"), self.player("2")

@@ -132,6 +132,13 @@ class PublicEvents(frontlines.Fights):
         if not self.fighters():
             self.remove()
 
+    def leave(self):
+        """The enemies go with the last one who fights. For the others it is lost at once: who comes now must not find it without enemies, and win."""
+        front = self.front
+        super().leave()
+        if front.state == ACTIVE and front.people and not front.people[0].fighters():
+            front.people[0].over(False)
+
     # ---- what the client knows ----
     def announce(self, wait):
         """There will be one soon."""
