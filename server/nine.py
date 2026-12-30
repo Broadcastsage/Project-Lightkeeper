@@ -734,7 +734,10 @@ class Nine:
             reward, name = self.chests.pop(eid)
             self.session.set_props(eid, {"Status_state": strikes.OPENED, "GuideUI_visible": 0})
             self.session.set_attr(self.session.avatar_id, ["Dungeon_canPickReward", name], None)
-            self.session.rewards.won(self.tower, reward, eid)
+            ways = combat.table("GameplayRewardData").get(str(self.tower), {}).values()
+            way = next((way for kind in ways for way in kind.values() if way.get("rewardID") == reward), {})
+            times = self.session.rewards.multiplied(eid, way)
+            self.session.rewards.won(self.tower, reward, eid, [reward] * (times - 1))
 
 
 class Handlers:
