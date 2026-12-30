@@ -238,10 +238,10 @@ class IronBar(unittest.TestCase):
 
     def test_the_primary_weapon_never_runs_dry(self):
         self.begin()
-        gun = self.a.ammo["kinetic"]
-        self.assertEqual(self.a.spent("kinetic", 7), 0)
-        with patch.object(prologue, "table", lambda name: {gun[1]: {"ammoType": 3}}):
-            self.assertEqual(self.a.spent("kinetic", 7), 7)
+        gun = self.a.ammo["kinetic"][1]
+        for kind, spent in (1, 0), (3, 7):
+            with patch.object(prologue, "table", lambda name: {gun: {"ammoType": kind}}):
+                self.assertEqual(self.a.spent("kinetic", 7), spent)
         self.a.others.pvp.leave()
         self.assertEqual(self.a.spent("kinetic", 7), 7)
 
