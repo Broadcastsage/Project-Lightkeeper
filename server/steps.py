@@ -326,6 +326,12 @@ class Waves(Fight):
         return {}
 
 
+class Bridge(Waves):
+    """After the last patrol the player must still reach the broken bridge."""
+    def enough(self):
+        return super().enough() and self.near()
+
+
 def boss(param):
     """Who is meant by a TaskMonitorHp: (its prefab, where it stands), or (None, None)."""
     target = param.get("target") or {}
@@ -483,7 +489,7 @@ KINDS = {"TaskGroup": Group, "TaskInteract": Use, "TaskDeliverItems": Deliver, "
          "TaskCommunication": Call, "TaskOccupy": Hold, "TaskTargetListen": Listen, "TaskGuideComplete": Guide,
          "TaskGamePlaySuccess": Mission}
 
-OWN = {}  # (quest, idx) -> the class for this one step
+OWN = {(630015, 4): Bridge}  # (quest, idx) -> the class for this one step
 
 
 def work(quest, node):

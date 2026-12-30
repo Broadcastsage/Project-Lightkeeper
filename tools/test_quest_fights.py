@@ -58,6 +58,9 @@ for (quest, idx), (script, race, stages) in fights.FIGHTS.items():
     work.later = lambda wait, what: timers.append(what)
     same(f"{quest}, {idx}: every wave has somebody", {stage for stage, _, _ in fights.groups(steps.level(script), stages)}, set(range(len(stages))))
     work.begin()
+    if (quest, idx) == (630015, 4):
+        same("three Cabal patrols by the bridge", work.total, 9)
+        same("the patrols alone do not finish the step", work.enough(), False)
     waves, most, fought = [work.stage], 0, 0
     for _ in range(300):
         if over:
@@ -67,6 +70,9 @@ for (quest, idx), (script, race, stages) in fights.FIGHTS.items():
         for eid in list(getattr(work, "cores", ())):  # or somebody had a key (batteries.py)
             work.used(eid)
             work.used(work.machine)
+        if (quest, idx) == (630015, 4) and not work.to_come and not work.here and not work.near():
+            same("the cleared patrols still wait for the bridge", len(over), 0)
+            session.position = steps.spot(work.param)
         most = max(most, len(work.here))
         for eid in work.here:  # all that are there are dead
             session.monsters[eid] = 0.0
