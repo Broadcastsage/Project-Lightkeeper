@@ -5,6 +5,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402  (it loads the server's modules in the right order)
+import combat  # noqa: E402
 import foretold  # noqa: E402
 import missions  # noqa: E402
 
@@ -19,7 +20,12 @@ if not things:
     sys.exit(0)
 plan = missions.plan(604701)
 films = [step["movie"] for step in plan if "movie" in step]
-check("each film is there once, in order", films == ["gc_iec_m13_intro", foretold.FILMS[0], foretold.GRAB, foretold.FILMS[1], foretold.OUTRO], True)
+check("each film is there once, in order", films == [foretold.SPEECH, foretold.FILMS[0], foretold.GRAB, foretold.FILMS[1], foretold.OUTRO], True)
+said = [line for step in plan for line in [*(name for _, name in step.get("lines", ())), *(ward[2] for ward in step.get("wards", ()) if ward[2])]]
+every = sorted(row["id"] for row in combat.table("DialogData")["Data"].values() if row["id"].startswith("camp_ch03_M13_") and "IEC" not in row["id"])
+check("he hears each line once, in the order of their numbers", said == every, True)
+ahead = [step.get("at", (0.0,))[0] for step in plan[:[step.get("movie") for step in plan].index(foretold.SPEECH)] if "at" in step]
+check("Zau'ul speaks right in front of the arena", foretold.WEST < ahead[-1] < -1800.0, True)
 arena = next(step for step in plan if step.get("enemies") and step["enemies"][0][0] == foretold.PUPPET)
 check("the puppet has the six groups of soldiers", [bool(group) for _, group, _ in arena["wards"]] == [True] * 6, True)
 check("they come left and right in turn", all((group[0][1][2] > -46) == (at % 2 == 0) for at, (_, group, _) in enumerate(arena["wards"])), True)

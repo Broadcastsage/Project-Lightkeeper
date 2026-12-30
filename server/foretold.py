@@ -5,7 +5,10 @@ Chalice. The first dream has four triggers and something to take at its end, the
 the last four groups, a way out, and in the arena the circle that is to bring Njorun back, which can be shot.
 From the client: both films in which he draws a sword leave him looking south, as each dream does at its end; in a third one a hand grabs him.
 The sword of M13 is in the client, too, and the circle names its blows as what hurts it.
-Ours: that he has it only there, that shots hurt the circle as well, which film belongs where, at what health of the puppet the soldiers come, and that the puppets of the second dream and Njorun's phantom only stand there.
+What is said (DialogData, camp_ch03_M13_01 to 35, in this order) fits the triggers: "music" at the one with the music, the bath behind the bath. None of
+the lines is Zau'ul's, so the trigger "Zau'ul's speech" in front of the arena is his film. Where a line has no trigger of its own, its place is ours.
+Ours: that he has it only there, that shots hurt the circle as well, which film belongs where in the dreams, at what health of the puppet the soldiers
+come, and that the puppets of the second dream and Njorun's phantom only stand there.
 Harrow's shield, the blow against which it helps, and the attacks of the phantom are missing."""
 import math
 
@@ -26,6 +29,15 @@ NEAR, DEEP = 6.0, 25.0  # metres
 STRONG, EMPTY = "Common_Cabal_Gladiator_Cleaver_Elite", "s3127"  # as much health as this one has; the model that the level script gives to the circle
 SWORD = "10031"  # SkillLiteTransformData: that of M13. The circle names its two skills (effectSkillList) as those that hurt it
 BUTTON = 41  # InteractData: "Take"
+SPEECH, SPOKEN = "gc_iec_m13_intro", "触发器-扎乌尔演讲"  # the film of Zau'ul's wish, and where he "speaks"
+# On the way to the arena: (the step of the general course before which he goes there, the trigger, the lines that he hears then)
+CALLS = [(3, "触发器-大门对话", ("02",)), (11, "触发器-狗廊音乐", ("05", "06")), (11, "触发器-进入狗廊", ("07",)), (15, "触发器-哈罗台词", ("08",)),
+         (15, "触发器-幻影墙对话", ("09",)), (15, "触发器-浴池开仇恨", ("10", "11")), (15, "触发器-浴池后对话", ("12",)), (15, "触发器-进入正厅1", ("13",)),
+         (15, "触发器-进入正厅2", ("14",)), (25, "触发器-进入boss前", ("20",)), (25, SPOKEN, ())]
+HEARD = {2: ("01",), 5: ("03",), 7: ("04",), 16: ("14_01", "15"), 19: ("16", "17", "18", "19")}  # step of the general course -> what he hears there
+WISHES = ("28_01", "28_02"), ("29", "29_01"), ("30", "31"), ("32", "34")  # in the second dream
+TAUNTS = "21", "22", "22_01", None, "22_02", None  # what Njorun says when the soldiers come
+WIDE = 12.0  # metres: a trigger hangs up to ten metres above the ground
 STATUES = [f"移动平台-旋转雕像{number}" for number in (1, 2, 3)]
 HELD, PULLS = 30.0, 60.0  # seconds: the film of the hand takes 25. In the others he pulls the sword out by pressing a button again and again, which the client
 # sees to; it says so when he is done
@@ -36,10 +48,28 @@ def named(things):
     return {(thing.get("Edit") or {}).get("editName"): key for key, thing in things.items() if missions.place(thing)}
 
 
+def says(*names):
+    """The lines one after the other: the session waits until the last one is over (say)."""
+    return [(0.3, "camp_ch03_M13_" + name) for name in names]
+
+
 def platforms(found, things):
     """The statues between the parts of the first dream: they are there from the start (missions.platforms)."""
     keys = named(things)
     return {**found, **{keys[name]: (missions.STAY, [tuple(missions.place(things[keys[name]]))]) for name in STATUES if name in keys}}
+
+
+def approach(way, plan, spot, keys):
+    """The way to the arena, with the triggers at which somebody speaks. The film of Zau'ul's wish is where he speaks, in front of the arena."""
+    steps, early = [], len(plan) and plan[0].get("movie") == SPEECH  # the general course begins with it
+    for number, step in enumerate(way, 1 if early else 0):
+        for name, lines in ((name, lines) for at, name, lines in CALLS if at == number and name in keys):
+            steps.append({"go": missions.GO, "at": spot(name), "range": WIDE, "lines": says(*lines), "floor": min(step["floor"], spot(name)[1] - DEEP)})
+        steps.append({**step, "lines": says(*HEARD[number])} if number in HEARD else step)
+    # the calls in front of the arena come after the last step of the way
+    for name, lines in ((name, lines) for at, name, lines in CALLS if at > len(way) and name in keys):
+        steps.append({"go": missions.GO, "at": spot(name), "range": WIDE, "lines": says(*lines), "floor": spot(name)[1] - DEEP})
+    return [*steps, {"movie": SPEECH}] if early else steps
 
 
 def story(plan, things):
@@ -64,8 +94,8 @@ def story(plan, things):
         thing = things[keys[name]]
         return thing["PrefabID"], spot(name), missions.turn(things, thing)
 
-    def take(name, home):
-        return {"hold": LONGEST, "text": missions.GO, "at": spot(name), "waves": [], "lines": (), "unmarked": True, "gathers": (BUTTON, [keys[name]]),
+    def take(name, home, lines):
+        return {"hold": LONGEST, "text": missions.GO, "at": spot(name), "waves": [], "lines": lines, "unmarked": True, "gathers": (BUTTON, [keys[name]]),
                 "back": back(home), "floor": spot(name)[1] - DEEP}
 
     way = [step for step in plan if step.get("movie") not in (*FILMS, OUTRO)]
@@ -78,20 +108,23 @@ def story(plan, things):
                 same = [name for name in crowd if math.dist(spot(name), enemy[1]) < near + 2.0]
                 crowd[min(same, key=lambda name: len(crowd[name]))].append(enemy)
     fight = next(step for step in way[start:] if "enemies" in step)
+    walk = approach([step for step in way[:start] if step.get("movie") != SPEECH], plan, spot, keys)
     arena = {"back": back(ARENA), "floor": spot(ARENA)[1] - DEEP}
-    steps = [*way[:start], {**go(ARENA, ARENA), "back": way[start].get("back", back(ARENA))},
-             {**fight, **arena, "enemies": [one("尼奥伦的傀儡")], "wards": [(share, crowd[name], None) for share, name in zip(SHARES, SOLDIERS) if crowd[name]]},
-             {"go": missions.GO, "at": spot(PORTAL), "range": NEAR, **arena, "sets": [(keys[PORTAL], None)]}]
-    steps += [go(name, home, **({"take": back(FIRST)} if at == 0 else {})) for at, (name, home) in enumerate(DREAM)]
-    steps += [take(TAKES[0], HAND), {"movie": FILMS[0], "timeout": PULLS}, {"movie": GRAB, "timeout": HELD}]
+    steps = [*walk, {**go(ARENA, ARENA), "back": way[start].get("back", back(ARENA))},
+             {**fight, **arena, "enemies": [one("尼奥伦的傀儡")], "wards": [(share, crowd[name], line and "camp_ch03_M13_" + line)
+                                                                             for share, name, line in zip(SHARES, SOLDIERS, TAUNTS) if crowd[name]]},
+             {"go": missions.GO, "at": spot(PORTAL), "range": NEAR, **arena, "sets": [(keys[PORTAL], None)], "lines": says("23", "24")}]
+    steps += [go(name, home, lines=says(*lines), **({"take": back(FIRST)} if at == 0 else {}))
+              for at, ((name, home), lines) in enumerate(zip(DREAM, (("25",), (), ("27",))))]
+    steps += [take(TAKES[0], HAND, says("28")), {"movie": FILMS[0], "timeout": PULLS}, {"movie": GRAB, "timeout": HELD}]
     thing = things[keys[HARROW]]
     harrow = {"prefabID": thing["PrefabID"], "etsName": thing["script"], "entityKey": keys[HARROW], "mapDataID": "", "position": spot(HARROW),
               "yaw": missions.turn(things, thing)}
     row, phantom = [], (PHANTOM, (spot(TAKES[1])[0], spot(TAKES[1])[1], spot(TAKES[1])[2] - 40.0), 0.0)
     for at, (name, numbers) in enumerate(ROWS):
         row += [one(f"尼奥伦的傀儡{number}") for number in numbers]
-        steps.append(go(name, SECOND, **({"take": back(SECOND), "people": [harrow]} if at == 0 else {"stands": [phantom, *row]})))
-    steps += [take(TAKES[1], SECOND), {"movie": FILMS[1], "timeout": PULLS}]
+        steps.append(go(name, SECOND, lines=says(*WISHES[at]), **({"take": back(SECOND), "people": [harrow]} if at == 0 else {"stands": [phantom, *row]})))
+    steps += [take(TAKES[1], SECOND, says("34_01", "35")), {"movie": FILMS[1], "timeout": PULLS}]
     first, out = spot(EXITS[0]), spot(OUT)
     home = first, math.atan2(out[0] - first[0], out[2] - first[2])
     for at, name in enumerate(EXITS):
