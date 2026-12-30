@@ -276,6 +276,9 @@ def item_of(saved, record):
         return record["id"]
     if saved == "weapons":
         return combat.table("WeaponData").get(record["weaponID"], {}).get("itemID")
+    if saved == "artifacts" and record.get("suitID"):
+        if suit := artifacts.module(record).get("suitItemID"):
+            return suit
     table = "ArtifactModuleLaunchData" if saved == "artifacts" else "WeaponModuleData"
     return next((data["itemID"] for data in gate.game_table(table).values() if data["id"] == record["id"]), None)
 
@@ -790,6 +793,8 @@ class Rewards:
     def break_down(self, uids):
         """The player dismantles weapons and mods for what ItemData says (rewardID), and artifacts for dust."""
         session, rewards, exp = self.session, [], 0
+        uids = dict.fromkeys(uids)
+        receipts = collections.Counter()
         for bag, (saved, _, grids, _) in RECORDS.items():
             free = {WEAPON: session.weaponry.free, ARTIFACT: lambda uid: not session.artifacts.kept(uid), MOD: session.weaponry.unused,
                     GEM: session.emanare.unused, STONE: lambda uid: True}[bag]
@@ -798,8 +803,14 @@ class Rewards:
                 more, quality = worth(record) if bag == ARTIFACT else (0, GOLDEN)
                 exp += more
                 if quality == GOLDEN:
-                    rewards.append(entry("ItemData", item_of(saved, record)).get("rewardID"))
-        self.give(*filter(None, rewards), **({DUST_REWARD: dust(exp)} if exp else {}))
+                    reward = entry("ItemData", item_of(saved, record)).get("rewardID")
+                    rewards.append(reward)
+                    if bag == ARTIFACT and reward:
+                        receipts[reward] += 1
+        got = self.give(*filter(None, rewards), **({DUST_REWARD: dust(exp)} if exp else {}))
+        for reward, number in receipts.items():
+            if reward in got:
+                session.season.events.happened("ReceiveReward", {"rewardNo": reward}, number)
 
     def random_weapon(self, bundle):
         """Which weapon it is, and its gear level."""

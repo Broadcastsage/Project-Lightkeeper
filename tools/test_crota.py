@@ -1,4 +1,4 @@
-"""Three parts of the raid Crota's End (server/crota.py): python -I tools/test_crota.py [TABLES]
+"""All four parts of the raid Crota's End (server/crota.py): python -I tools/test_crota.py [TABLES]
 It needs runtime/levels, too."""
 import collections
 import os
@@ -10,12 +10,31 @@ import simfight  # noqa: E402
 import crota  # noqa: E402
 import missions  # noqa: E402
 
-if not all(missions.script(one) for one in (*crota.ABYSS, *crota.CROTA, 200603, 200607)):
-    sys.exit("A level script of the Abyss, Ir Yut or Crota is not in runtime/levels: tools/gamedata.py makes it.")
+if not all(missions.script(one) for one in (*crota.ABYSS, *crota.CROSSING, *crota.CROTA, 200603, 200607)):
+    sys.exit("A level script of Crota’s End is not in runtime/levels: tools/gamedata.py makes it.")
 
 
 def check(name, got, want):
     simfight.check(name, float(got), float(want))
+
+
+for dungeon in crota.CROSSING:
+    plan, level = missions.plan(dungeon), missions.script(dungeon)
+    home, yaw = missions.begin(dungeon)
+    at = next(n for n, step in enumerate(plan) if "zone" in step)
+    held, over, after = plan[at:at + 3]
+    plate, seconds = held["zone"]
+    bridge, state = over["sets"][0]
+    far = over["at"]
+    check("start on the plate", home == tuple(missions.place(level[plate])) == held["at"], True)
+    check("the plate must be held", level[plate]["Type"] == "HiveSlateOccupyPoint" and seconds == crota.STAND, True)
+    check("bridge grows after the hold", level[bridge]["Type"] == "HiveGroupBridge" and state == crota.GROWING, True)
+    check("checkpoint changes after crossing", over["back"][0] == home and after["back"][0] == far, True)
+    check("the old spawn floor is gone", all(abs(step["floor"] - step["at"][1]) < 90 for step in plan if "go" in step), True)
+    for bank, other, part in ((home, far, plan[:at]), (far, home, plan[at + 2:])):
+        enemies = [enemy[1] for step in part for enemy in step.get("enemies", ())]
+        check("only enemies on this bank", bool(enemies) and all(crota.math.dist(pos, bank) < crota.math.dist(pos, other) for pos in enemies), True)
+    check("both banks have the whole roster", collections.Counter(e[0] for step in plan for e in step.get("enemies", ())) == missions.listed(dungeon), True)
 
 
 for dungeon in crota.ABYSS:

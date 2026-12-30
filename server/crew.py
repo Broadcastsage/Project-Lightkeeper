@@ -7,13 +7,17 @@ other as in the open world (others.py), and they have the same things and enemie
 - The state of the enemies (health, place, shields) is not copied: a guest has the very objects of the host (SHARED). So a hit is worked out in the
   session of who shoots, with his weapons and perks, and what is left of the enemy is the same for all.
 
-Who plays together is not decided here (matches.py)."""
+Who plays together is not decided here (matches.py).
+
+If the player of the host is gone, the mission goes on: his session stays without him, as an empty host (abandon)."""
 import contextlib
 import functools
 import math
 import time
+import traceback
 
 import gate
+import others
 
 HAVEN = 100101
 SHARED = "monsters", "full", "places", "parts", "in_space"
@@ -23,6 +27,9 @@ APART = 1.2  # metres between two players when all are taken somewhere
 CALLS = "Audio.PlayAudioByBank", "Task.StartEtsTaskNode", "Task.EndEtsTaskNode", "SetMonsterHpUI", "ScreenNotify"  # what the mission tells the player of the host, and is for all
 PROPS = "Task_taskUIControlNodes", "Movie_curMovie"
 WAIT = 60.0  # seconds that a mission waits for somebody who is still loading. Ours
+LOADS = 60.0  # seconds without a word from a host who is still loading until he counts as gone; else others.SILENT. Ours
+LINE = 6.0  # seconds for a line that only the player of the host would have heard. Ours
+FILM = 240.0  # seconds until a film is over that nobody says anything about, as in steps.py
 
 
 def beside(position, yaw, number):
@@ -44,6 +51,9 @@ class Crew:
         self.waiting = []  # of a guest who is still on his way: what he has missed
         self.alone, self.since = False, 0.0
         self.step = None  # of a guest: the step of the mission that he has heard of
+        self.empty = False  # of the host: his player is gone, and the mission goes on for the guests
+        self.film = None  # of a guest: the film that his client has finished with
+        self.waits = None, 0.0  # of an empty host: the film or the line that is on, and since when
 
     # ---- who is in it ----
     @property
@@ -53,14 +63,17 @@ class Crew:
     def members(self):
         """Everybody, the host first."""
         host = self.lead
-        return [host, *host.crew.guests]
+        return [*([] if host.crew.empty else [host]), *host.crew.guests]
 
     def others(self):
         return [one for one in self.members() if one is not self.session]
 
     def again(self):
         """Those who come along when the host starts the same once more."""
-        guests, self.guests = self.guests, []
+        guests = self.guests
+        for one in guests:  # out of the old one before the new one begins. Else enter_space would take them out of the new one, as it is the same host
+            one.crew.leave()
+        self.guests = []
         return guests
 
     def take(self, guests, position, yaw, ex_data):
@@ -92,11 +105,12 @@ class Crew:
             if host:
                 acts.revived(one)
                 one.leviathan.goes()
-        for one, node in ([(self, host.strikes.node)] if host else [(guest.crew, self.session.strikes.node) for guest in guests]):
-            if node and one.waiting is None:  # the objective goes from the screen
-                one.session.set_attr(one.session.avatar_id, ["Task_taskUIControlNodes", node], None)
-            if (host or self.session).node and one.waiting is None:
-                one.session.entity_call("Task.EndEtsTaskNode", (host or self.session).node, True, eid=one.session.avatar_id)
+        if host and self.waiting is None:  # the objective goes from the screen. If the host leaves, each guest does this on his way home
+            me = self.session
+            if host.strikes.node:
+                me.set_attr(me.avatar_id, ["Task_taskUIControlNodes", host.strikes.node], None)
+            if host.node:
+                me.entity_call("Task.EndEtsTaskNode", host.node, True, eid=me.avatar_id)
         self.host, self.guests, self.waiting = None, [], []
         if host:
             guest, fresh = self.session, type(self.session.enemies)(self.session)
@@ -128,11 +142,13 @@ class Crew:
         return all(one.arrived for one in self.guests) or time.monotonic() > self.since + WAIT
 
     def arrived(self):
-        """A guest stands in the mission: he gets what he has missed, and the loading screen closes."""
+        """A guest stands in the mission: he gets what he has missed, and the loading screen closes. Not before the host is there (called): what
+        comes at that moment, the film at the start, the client shows only when the screen closes after it."""
         guest, missed, self.waiting = self.session, self.waiting, None
         for what, *args in missed or ():
             what(*args)
-        guest.entity_call("Match.MatchLoaded", eid=guest.avatar_id)
+        if self.host.arrived:
+            guest.entity_call("Match.MatchLoaded", eid=guest.avatar_id)
 
     def moved(self):
         """A guest is in another place now. For the mission it is as good as if the host were there; when he falls, or finds no way, that is his own."""
@@ -219,10 +235,17 @@ class Crew:
         if self.guests and name in CALLS and eid == self.session.avatar_id:
             for guest in self.guests:
                 guest.crew.later(functools.partial(guest.entity_call, name, *args, eid=guest.avatar_id))
+        elif name == "Match.MatchLoaded" and eid == self.session.avatar_id:  # those who were there before him have waited for this (arrived)
+            for guest in self.guests:
+                if guest.arrived and guest.crew.waiting is None:
+                    guest.entity_call(name, eid=guest.avatar_id)
 
     def set(self, path, value, oper):
+        self.session.strikes.fireteam.changed(path, value, oper)
         if self.guests and path[0] in PROPS:
             for guest in self.guests:
+                if path == ["Movie_curMovie", "movieID"] and value:
+                    guest.crew.film = None
                 guest.crew.later(guest.set_attr, guest.avatar_id, path, value, oper)
 
     def here(self):
@@ -232,4 +255,77 @@ class Crew:
     def standing(self):
         """Of all: who can be attacked."""
         return [one for one in (self.session, *self.here()) if not one.combat.dead]
+
+    def wipe(self):
+        """A raid mistake sends the standing team back to the current checkpoint."""
+        if self.session.back:
+            for player in self.standing():
+                player.combat.fall(*self.session.back)
+
+    # ---- without the player of the host ----
+    def silent(self, now):
+        """The player of the host has lost the connection, or closed the game. Who is loading says nothing for longer."""
+        me = self.session
+        return bool(self.guests and me.dungeon and not self.empty
+                    and now - me.last_seen > (others.SILENT if me.arrived and me.settled else LOADS))
+
+    def abandon(self):
+        """The player of the host is gone. The mission is in his session, with everything that belongs to it, so that stays, with nobody in it:
+        nothing is sent to him, and he counts as dead and not as one of them. Where the guests are, he is (carry_on). What it still earns goes
+        into a copy of his save that nobody keeps."""
+        me = self.session
+        me.log("crew: the player of the host is gone, the mission goes on without him")
+        for what in (me.strikes.put_back, lambda: me.acts.dead(me), me.leviathan.goes, me.platforms.get_off):
+            try:
+                what()
+            except Exception as e:  # what he leaves behind must not keep the others from going on
+                me.log(f"crew: error {type(e).__name__}: {e}\n{traceback.format_exc()}")
+        # Silent from now on, also if he has logged in again. Not longer than that: a fireteam keeps his place for a while
+        self.empty, me.last_seen = True, min(me.last_seen, time.monotonic() - others.SILENT)
+        me.snd_buf.clear()
+        me.combat.dead = True
+        gate.set_aside(str(me.avatar.get("roleid")), me.avatar)
+        for group in me.enemies.groups:
+            for enemy in group.members:
+                if enemy.wait == math.inf and not enemy.waits:  # it waited for a word of his client
+                    me.enemies.ready(enemy.eid)
+
+    @property
+    def finished(self):
+        """Of an empty host: nobody is left, or the mission is over."""
+        return self.empty and not self.guests
+
+    def speaker(self):
+        """The guest whose client says what else that of the host does: where the enemies are, and that somebody is where the mission wants him.
+        The first who is alive and has loaded; if there is none, the first who is there at all."""
+        now = time.monotonic()
+        there = [one for one in self.here() if now - one.last_seen < others.SILENT]
+        return min(there, key=lambda one: (one.combat.dead, not one.settled), default=None)
+
+    @property
+    def speaks(self):
+        """Whether the mission listens to this client about the enemies: that of the host, or of one guest if he is gone (`speaker`)."""
+        return not self.host or self.host.crew.empty and self.host.crew.speaker() is self.session
+
+    def carry_on(self):
+        """An empty host, ten times a second: he follows a guest (`speaker`), and does what his client would have done."""
+        me, guest = self.session, self.speaker()
+        me.combat.dead = True
+        if guest is None:
+            return
+        if not me.arrived:
+            me.cs_Space__OnTeleportDone(me.avatar_id)
+        if not me.settled:
+            me.cs_Space__OnTeleportDoneSec(me.avatar_id)
+        if me.position != guest.position:
+            me.position, me.yaw, me.landed = guest.position, guest.yaw, guest.landed
+            me.gets_somewhere()
+        step = me.story[me.step] if 0 <= me.step < len(me.story) else {}
+        film, now = step.get("movie") or me.strikes.film, time.monotonic()
+        if (film or me.spoken) != self.waits[0]:
+            self.waits = film or me.spoken, now
+        elif film and (any(one.crew.film == film for one in self.guests) or now > self.waits[1] + FILM):
+            me.cs_Movie__PlayMontageOver(me.avatar_id, film)
+        elif not film and me.spoken and now > self.waits[1] + LINE:
+            me.said(me.spoken)
 

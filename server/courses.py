@@ -266,7 +266,8 @@ class Acts:
         for key in self.gathers.values():  # it took him too long
             self.set(key, GONE)
         button, keys = step.get("gathers", (0, ()))
-        self.gathers = {self.set(key, None, **strikes.usable(button, 0, None)): key for key in keys}
+        script = missions.script(session.dungeon)
+        self.gathers = {self.set(key, None, **strikes.usable(button, 0, None), **(missions.shown(script[key]) if step.get("glows") else {})): key for key in keys}
         if self.aligns:
             self.unite(False)
         if "aligns" in step:
@@ -281,7 +282,7 @@ class Acts:
             self.lose()
         if self.code:
             self.code.remove()
-        self.code = codes.Code(session, *step["code"]) if "code" in step else None
+        self.code = codes.Code(session, *step["code"], lethal=step.get("lethal", False)) if "code" in step else None
         if self.cell and "brings" not in step:
             self.put_down()
         if "breaks" not in step:  # they are there for that. What the script gives him for some time he keeps
@@ -342,6 +343,7 @@ class Acts:
             self.duel = self.duel or crota.Duel(session, step["swords"], step["beyond"])
             if session.fight and session.enemies.find(session.fight[0]).prefab_id == crota.BOSS:
                 self.duel.face(session.fight[0])
+        self.revealed = False
         self.open = random.choice(step["weak"]) if "weak" in step else step.get("core")
         if self.open and session.fight:
             boss = session.fight[0]
@@ -349,6 +351,7 @@ class Acts:
 
             def reveal():
                 if boss in session.guids and self.step is step and ("core" in step or self.bears > 0):
+                    self.revealed = True
                     session.set_attr(boss, ["WeakSpot_weakSpotData", self.open, "state"], walker.OPEN)
 
             session.later(2.0, session.step, reveal)
@@ -414,9 +417,12 @@ class Acts:
             if eye and combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)) == eye:
                 return amount * (1 + combat.weak_spots(enemy.prefab_id)[eye]["hitRatio"])
             return amount
-        here = not hit or combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)) == self.open
+        spot = combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)) if hit else None
+        here = not hit or spot == self.open
         if "core" in self.step:
             return amount * (1 + combat.weak_spots(enemy.prefab_id)[self.open]["hitRatio"]) if here and hit else amount
+        if self.revealed and self.bears > 0 and amount > 0 and not here and spot in self.step["weak"]:
+            self.session.crew.wipe()
         self.bears -= amount if here else 0.0
         if self.bears > 0 or not here:
             return 0.0
@@ -581,7 +587,7 @@ class Acts:
     def scorch(self):
         """It hurts him as long as he stands on it."""
         session = self.session
-        if session.acts is self and time.monotonic() - session.last_seen < 60:
+        if session.acts is self and (session.crew.guests if session.crew.empty else time.monotonic() - session.last_seen < 60):
             for one in session.crew.standing():
                 x, y, z = one.position
                 if any(math.hypot(x - at[0], z - at[2]) < WIDE and abs(y - at[1]) < DEEP / 5 for at in self.hot):

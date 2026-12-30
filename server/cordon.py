@@ -117,14 +117,22 @@ class Cordon:
     def team(self):
         return [one.cordon for one in self.session.crew.members()]
 
+    def cleared(self):
+        """Highest actual clear in this season, including records made before the first reset."""
+        state = self.session.avatar.get("cordon", {})
+        if state.get("season", gate.SEASON) != gate.SEASON:
+            return 0
+        return max([state.get("seasonBest", 0), *(tower.get("passed", 0) for tower in state.get("towers", {}).values())])
+
     def state(self):
         state = self.session.avatar.setdefault("cordon", {})
         cycle = period()
-        if state.get("period") != cycle:
+        if state.get("period") != cycle or state.get("season", gate.SEASON) != gate.SEASON:
             towers = {str(tower): {"open": opening(state, tower, cycle), "passed": 0, "first": [], "roles": {}, "stars": {}}
                       for tower in (DIFFUSION, CONTAINMENT)}
+            best = self.cleared()
             state.clear()
-            state.update(period=cycle, season=gate.SEASON, seen=False, paid=[], towers=towers,
+            state.update(period=cycle, season=gate.SEASON, seasonBest=best, seen=False, paid=[], towers=towers,
                          modifiers={str(tower): {name: [0] * number for name, number in SLOTS.items()} for tower in (DIFFUSION, CONTAINMENT)})
         return state
 
@@ -317,6 +325,8 @@ class Cordon:
             if far.get("starRecord"):
                 it["stars"][role] = max(it["stars"].get(role, 0), level)
             gate.DB.save()
+            if first:
+                self.session.season.check()
         self.tell(isFirstPass=first and grade != "C", addLevel=it["open"] - before, maxStarNum=self.stars())
         self.session.set_attr(self.session.avatar_id, ["RealmStrike_realmLevelData", tower], self.levels()[tower], gate.PROP_AMAP)
 

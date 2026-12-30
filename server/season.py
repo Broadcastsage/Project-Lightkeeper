@@ -21,6 +21,7 @@ import gate
 import gameevents
 import handbook
 import missions
+import nine
 import rewards
 
 KINDS = {1: "active", 2: "challenge", 3: "experience", 4: "cultivate"}  # UConst.SeasonQuestType, and what their properties are called
@@ -70,14 +71,6 @@ def fits(facts, condition):
         BUT not in condition or facts.get("gamePlayId") != condition[BUT])
 
 
-def strong(session, condition):
-    """How many characters have, or once had, so much Power, or have it from their weapons or artifacts."""
-    part = {"weaponScore": lambda role: sum(session.weaponry.power(session.weapons[uid]) for uid in session.characters.equips.get(role, {}).values()
-                                            if uid in session.weapons),
-            "artifactScore": session.artifacts.power}.get(condition.get("scoreType"), lambda role: session.relics.saved(role).get("maxScore", 0))
-    return sum(part(role) >= condition["score"] for role in session.relics.levels)
-
-
 def strongest(session, condition):
     roles = [condition["roleId"]] if "roleId" in condition else session.relics.levels
     return max((session.relics.saved(role).get("maxScore", 0) for role in roles if role in session.relics.levels), default=0)
@@ -90,13 +83,15 @@ def different(session, condition):
 
 
 # ---- what they wait for: read from what there is, or counted ----
-READ = {"SeasonLoginPassDay": lambda season, c: season.state()["days"],
+READ = {"EndlessTowerLevelUp": lambda season, c: nine.highest(season.session.avatar) if not c else 0,
+        "RSLevelCheckMultiPeriod": lambda season, c: int(c.keys() == {"level"} and season.session.cordon.cleared() >= c["level"]),
+        "SeasonLoginPassDay": lambda season, c: season.state()["days"],
         "SeasonPlaytimeAdd": lambda season, c: int(season.state()["minutes"]),
         "SeasonLevelChange": lambda season, c: season.state()["level"],
         "SeasonStageUp": lambda season, c: season.state()["stage"],
         "BPLevelUp": lambda season, c: season.session.battlepass.level(),
         "FinishSeasonTask": lambda season, c: len(season.state()["ready"]) + len(season.state()["claimed"]),
-        "RoleScoreChange": lambda season, c: strongest(season.session, c), "ScoreRoleNum": lambda season, c: strong(season.session, c),
+        "RoleScoreChange": lambda season, c: strongest(season.session, c), "ScoreRoleNum": lambda season, c: handbook.strong(season.session, c),
         "EmanarePointActivation": lambda season, c: season.session.emanare.points(),
         "SpecificScoreEmanareRoleCount": lambda season, c: season.session.emanare.stationed(c.get("score", 0)),
         "ExoticResonanceStarUp": lambda season, c: season.session.resonance.tiers(c.get("slotType"), c.get("starLevel", 1)),
@@ -230,10 +225,12 @@ class Season:
                     self.session.set_attr(me, ["SeasonS4_questListenTargets", quest], count, gate.PROP_INT)
 
     def go_on(self):
-        """The next stage. It needs a level, and a day: the later one of two, because the earlier one asks for a place that we do not have. The
-        client has a page for it where the player does that himself; nobody has seen its call yet, so here it comes by itself."""
+        """Advance automatically at the season level and date. Clearing the required Expanse floor unlocks the earlier date."""
         state, row = self.state(), stage(self.state()["stage"])
-        if "phaseUpTimeMax" in row and state["level"] >= row["phaseUpPhaseLevel"] and time.time() >= moment(row["phaseUpTimeMax"]):
+        when = row.get("phaseUpTimeMax")
+        if when and row.get("phaseUpTowerLayer") and nine.highest(self.session.avatar) >= row["phaseUpTowerLayer"]:
+            when = row.get("phaseUpTimeMin") or when
+        if when and state["level"] >= row["phaseUpPhaseLevel"] and time.time() >= moment(when):
             state["stage"] += 1
             gate.DB.save()
             self.session.log(f"season: stage {state['stage']}")

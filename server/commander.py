@@ -80,7 +80,8 @@ class Commander:
         """He sends a team."""
         session, state, data = self.session, self.state(), operation(gameplay)
         away = {role for team in state["teams"] for role in team["members"].split("_")}
-        if (not data or session.avatar.get("teamLevel", 1) < data["unlockTeamLevel"] or not done(session, gameplay) or len(set(roles)) != TEAM
+        if (not data or session.avatar.get("teamLevel", 1) < data["unlockTeamLevel"] or not done(session, gameplay)
+                or len(roles) != TEAM or len(set(roles)) != TEAM
                 or any(role not in session.relics.levels or role in away or state["gone"].get(role, 0) >= TIMES for role in roles)
                 or not session.rewards.pay(data["deployKeyItem"], 1)):
             session.log(f"iron commander: {gameplay} with {roles} is not possible")
@@ -93,6 +94,7 @@ class Commander:
         state["teams"].append(team)
         session.log(f"iron commander: {roles} go to {gameplay}")
         session.rewards.tell()
+        session.season.happened("DeployStart")
         self.tell(team)
 
     def finish(self, *numbers):

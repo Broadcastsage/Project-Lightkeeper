@@ -9,6 +9,7 @@ import fishing
 import publicevents
 import frontlines
 import strikes
+import nine
 
 NAMES = {1: "Strikes", 2: "Order", 3: "Chaos", 4: "The Expanse", 5: "Operations", 6: "Raids",
          7: "Morgran's Prey", 8: "Strikes", 9: "Legacy", **dict.fromkeys(strikes.missions.ARENAS, "Arena practice"),
@@ -24,7 +25,8 @@ def routes(session, all_modes=False):
         yield strikes.training.SPACE, "Training Ground", "Weapon range"
     for number, (space, turn) in frontlines.openings():
         if not strikes.rules(number) or strikes.rules(number).get("gameplayType") == 36:
-            yield number, "Front Lines", f"area {space}, route {turn + 1}"
+            route = "Blooming" if turn == frontlines.FESTIVAL else f"route {turn + 1}"
+            yield number, "Front Lines", f"area {space}, {route}"
     for dungeon, row in sorted(strikes.bootcamp.lessons().items()):
         if not strikes.rules(dungeon):
             yield dungeon, "Character trial" if row.get("trial") else "Handbook lesson", row.get("roleID") or ""
@@ -63,6 +65,9 @@ def routes(session, all_modes=False):
                 start = place if kind in strikes.missions.STAGE_EVENTS else number
                 if start == number or not strikes.rules(start):
                     yield start, NAMES[kind], str(place)
+            continue
+        if kind == nine.EXPANSE and key not in nine.expanse() and session.nine.known(number):
+            yield number, NAMES[kind], "Earlier tower"
             continue
         featured = kind in (*strikes.missions.SOLO_ROUTES, *strikes.missions.KINDS, 39) or 3500201 <= number <= 3500204 or number in strikes.bulwark.PRACTICE
         if kind not in NAMES or not (all_modes or featured):

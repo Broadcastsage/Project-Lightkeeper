@@ -10,6 +10,8 @@ Both routes in each of six areas are listed when all three fights and the boss
 have local levels. They require chapter four. The shortcut takes you to the first
 fight and selects that route in a fresh area. If others are already there, the
 shared route takes priority. Follow the current map marker in that case.
+When the festival scripts are available, 10020107, 10020208 and 10020308 start
+a Blooming round of two fights and a boss in Jiangshi. After the boss the regular rotation resumes.
 Earn the boss and chest through the usual [Front Lines](frontlines.md) rules.
 
 For a public event, 9000101 through 9000106 take you to the flag in the open world.
@@ -50,9 +52,16 @@ enemy types. These routes do not award tournament points or advance rounds.
 
 Guild Campaign practice uses three layouts from the local placement table.
 In 6010102 and 6010108, defeat the Captain and advance to the second zone. In 6010103,
-clear three groups and reach the cart. The enemies and order are local approximations.
-The cart stays still. There is no guild score, reward or other player. Layouts without
-a starting marker, enemy positions and a destination stay off the list.
+clear three groups and reach the cart.
+
+Seven more Guild Campaign drills use local quest markers. Defeat the first patrol,
+follow the marker to the Captain and clear the destination. The collection layouts
+are 6010101, 6010104 and 6010107. The defense layout is 6010105. The two escort
+layouts, 6010106 and 6010109, start at the first fight. In 6010110 the last Captain
+is a miniboss. Missing or mismatched quest markers keep the route off the list.
+
+The opponents and wave order are local approximations. These drills omit collection,
+cart movement, guild scoring, event rewards and other players.
 
 Arena practice uses the dungeon number from a local queue, for example `400201`.
 Run Prepare to collect the level scripts. Approach each marker, clear the Fallen
@@ -92,8 +101,10 @@ the fishing quest unlock and travels to the pond marker. Use Fish there to cast.
 | Guild Treasure | 14 | Use the treasure or boss map for a solo fight |
 | Daily Ordeal | 6 | Use the mission layout of each variant |
 | Weekly Ordeal | 4 | Use the encounter layout for each difficulty |
+| [Earlier Expanse towers](nine.md) | 8 | Ten rooms each, three rest halls and the final chest |
 | Halloween towers | 16 | Use the event room pools and the Order progression rules |
 | Bulwark squad maps | 4 | Give one player the building sites and send the configured waves |
+| [Bulwark practice](bulwark.md) | 5 | Evolution, PvP practice, early endless and two squad variants without stage rewards |
 
 Guild Treasure uses `GuildTreasurePointData` to keep the boss when both the point
 and a monster in the level identify it. In 6020119 the borrowed enemy list leaves out
