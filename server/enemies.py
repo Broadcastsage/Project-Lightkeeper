@@ -129,6 +129,7 @@ class Enemy:
         self.waits, self.asked = False, math.inf  # hidden until its time comes, and when the client asked for its states
         self.arrival, self.arrives = None, math.inf  # how it comes (BornInfo) and how many seconds that takes; when it is there
         self.wait = math.inf  # when it goes on; it cannot walk before the client has asked for its states
+        self.fresh = True  # it has not chosen anybody yet
         self.whom, self.eyes = None, {}  # whom it goes for: a guest of the mission (crew.py), or None for its host; what it sees of each of them
         self.turning = False
         self.seen = self.lost = 0.0  # since when it sees the player, or does not see him any more
@@ -454,13 +455,22 @@ class Enemies:
 
     def choose(self, enemy, group):
         """Whom an enemy goes for, if there are several: somebody whom it sees, and the nearest of them. It stays with him until another one is
-        much nearer. That is ours."""
+        much nearer. A new one takes any of those who are about as near, else all of them would go for the host. That is ours."""
         def far(whom):
             return math.dist(enemy.pos, (whom or self.session).position)
 
         there = [None if one is self.session else one for one in self.session.crew.standing()]
         seen = [one for one in there if enemy.eyes.get(one, 0) & IN_SIGHT]
         best = min(seen or there, key=far, default=None)
+        if enemy.fresh and there:
+            enemy.fresh, near = False, far(best)
+            enemy.whom = best = random.choice([one for one in seen or there if far(one) <= near * NEARER])
+            for part in enemy.parts:
+                part.whom = best
+            if group.alert:
+                for one in (enemy, *enemy.parts):
+                    self.session.set_props(one.eid, {"targetID": self.target(one).avatar_id.decode()})
+            return
         if best is enemy.whom or enemy.whom in (seen or there) and far(best) * NEARER > far(enemy.whom):
             return
         enemy.whom, enemy.seen, enemy.lost = best, time.monotonic(), time.monotonic()

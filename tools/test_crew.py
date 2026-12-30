@@ -124,6 +124,23 @@ class Crew(unittest.TestCase):
         self.assertEqual([method for method, _ in self.b.heard if method == "update_aoi_props"], ["update_aoi_props"] * 2)
 
     @unittest.skipUnless(FOE, "no tables")
+    def test_new_enemies_spread_over_the_team(self):
+        """Side by side, both get some of them. Somebody far away does not."""
+        self.arrive()
+        foes = self.a.enemies
+        def chosen():
+            found = collections.Counter()
+            for _ in range(60):
+                foe = foes.find(foes.add(FOE, SPOT, 0.0, 100.0))
+                foes.choose(foe, next(g for g in foes.groups if foe in g.members))
+                found[foes.target(foe) is self.b] += 1
+            return found
+        self.a.position, self.b.position = (21.0, 2.0, 3.0), (22.0, 2.0, 3.0)
+        found = chosen()
+        self.assertTrue(found[True] and found[False], found)
+        self.b.position = (300.0, 2.0, 3.0)
+        self.assertEqual(chosen()[True], 0)
+
     def test_whom_an_enemy_goes_for(self):
         self.arrive()
         foes, sight = self.a.enemies, enemies.IN_SIGHT
