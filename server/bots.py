@@ -103,6 +103,7 @@ class Bot:
         self.sparrow = types.SimpleNamespace(eid=None, ridden=None, seen=None, spot=None)
         self.strikes = types.SimpleNamespace(deaths=0)  # which death of his it is (revive.py)
         self.way, self.speed = collections.deque(), 0.0
+        self.waits = True  # he has not walked since he was put somewhere
         self.whom, self.shots, self.again = None, 0, 0.0  # the enemy he shoots at, how many shots are left of these, and when he can fire again
         self.stepped, self.fired, self.bullet, self.flies = -9.0, -9.0, 1, False  # when he took his last step and fired; the number of his last shot, and whether it is still to end
         self.others = types.SimpleNamespace(body=b"", public={
@@ -124,6 +125,7 @@ class Bot:
         room = max(0.0, min(left, min(HURRY, max(SLOWEST, left * EAGER)) * seconds))
         self.speed = room / seconds if seconds > 0 else 0.0
         while room > 0 and self.way:
+            self.waits = False
             to = self.way[0]
             away = math.dist(self.position, to)
             if math.dist(self.position[::2], to[::2]) > 0.01:
@@ -137,6 +139,7 @@ class Bot:
     def put(self, position, yaw):
         self.position, self.yaw, self.speed = tuple(position), yaw, 0.0
         self.way.clear()
+        self.waits = True
 
 
 class Bots:
@@ -201,6 +204,8 @@ class Bots:
                 if bot.behind() > LOST:
                     bot.put(*self.beside(number + 1))
                 bot.walk(GAP + APART * number, seconds)
+                if bot.waits and leader.landed:  # the player was still in the air when the bot was put beside him, and the client leaves a bot there
+                    bot.position = bot.position[0], leader.position[1], bot.position[2]
         for number, bot in enumerate(self.here):  # not in step with each other
             if bot.speed > STILL:
                 bot.stepped = now

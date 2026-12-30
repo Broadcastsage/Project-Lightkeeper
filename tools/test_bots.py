@@ -68,6 +68,15 @@ class Following(Walkers):
             self.tick(20)
         self.assertEqual(len(self.bots.here), 1)
 
+    def test_he_does_not_stay_in_the_air(self):
+        """After a teleport the player falls the last metre or two."""
+        self.bots.fill(1)
+        self.goes((500.0, 9.0, 500.0), (500.0, 7.0, 500.0))
+        bot, = self.bots.here
+        self.assertEqual(bot.position[1], 7.0)
+        self.goes(*[(500.0, 7.0 + step * 0.1, 500.0 + step) for step in range(8)])
+        self.assertLess(bot.position[1], self.a.position[1])  # from now on he has the heights of the way
+
     def test_he_moves_as_a_player_did(self):
         self.bots.fill(1)
         bot, = self.bots.here
