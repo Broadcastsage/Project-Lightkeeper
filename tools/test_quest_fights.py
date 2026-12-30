@@ -93,8 +93,10 @@ for quest, idx in fights.FIGHTS:  # nobody is in the fights of two steps
                 if (quest, other) in fights.FIGHTS else set()
             same(f"{quest}: nobody is in {idx} and in {other}", [fights.name(steps.level(fights.FIGHTS[quest, idx][0])[key]) for key in mine & (
                 theirs | set((node["Param"].get("entSpawn") or {}).get("entity") or []))], [])
-LOOK = {(20405, 6): "e30885", (20434, 305): "s5328", (20434, 402): "s5328", (20436, 404): "s5328", (20436, 503): "s5328", (20810, 43): "s4893", (210404, 24): "s5266",
+LOOK = {(20434, 305): "s5328", (20434, 402): "s5328", (20436, 404): "s5328", (20436, 503): "s5328", (20810, 43): "s4893", (210404, 24): "s5266",
         (20902, 11): "s5179", (20902, 14): "s5179", (20902, 17): "s5179"}
+# (while it is whole, when it is broken): the state and the effect that belongs to it, for those that have one in the level script
+EFFECTS = {(10232, 30): ((0, "e32159"), None), (20106, 33): ((2, "e30435"), (3, "e30412")), (20405, 6): ((0, "e30911"), (3, "e30912"))}
 for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
     key, node = next((key, node) for key, node in quests.script(quest)["NodeData"].items() if (node.get("Param") or {}).get("idx") == idx)
     same(f"{quest}, {idx}: waits for them", node["Type"] in ("TaskWaitEtsSignal", "TaskEtsVarCheck", "TaskEntityAttrCheck"), True)
@@ -115,6 +117,12 @@ for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
     shown = [args[1] for args in made if args[0] == "Destructible"]
     same(f"{quest}, {idx}: each has a model that the client knows", all(one.get("charid") in combat.table("BaseModel") for one in shown), True)
     same(f"{quest}, {idx}: the right one", {one["charid"] for one in shown}, {LOOK.get((quest, idx), fights.NOTHING)})
+    whole, broken = EFFECTS.get((quest, idx), ((2, None), None))
+    for one in shown:
+        plays = {show["logicStateID"]: show["effectID"] for show in one.get("Status_stateToLogicList", ())}
+        same(f"{quest}, {idx}: its effect belongs to its state", (one["Status_state"], plays.get(one["Status_state"])), whole)
+        if broken:
+            same(f"{quest}, {idx}: and another one to when it is broken", plays.get(fights.BROKEN), broken[1])
     same(f"{quest}, {idx}: other shots do nothing", session.quests.hit(b"somebody else"), False)
     if wrong:
         broken, before = next(iter(work.targets)), {*work.targets, *work.wrong}
