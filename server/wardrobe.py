@@ -45,6 +45,10 @@ class Wardrobe:
         self.dresses, self.emotes = {}, {}  # role -> {slot: item}, role -> {kind: {place: item}}
         self.shown, self.arrived = {}, False  # what one sees now
 
+    def result_emotes(self, role):
+        """The chosen slots for the end of an activity. Empty means the client defaults."""
+        return dict(self.emotes.get(role, {}).get("SettleEmote", {}))
+
     def saved(self, role):
         return self.session.avatar.setdefault("looks", {}).setdefault(role, {})
 

@@ -472,7 +472,8 @@ class Race:
         info = self.info(racer)
         return {117: racer.seconds, 218: 0, **{name: info[name] for name in (
             "uid", "name", "roleID", "camp", "vehicleID", "plaqueID", "roleDressID", "guildBriefName", "itemHitCnt1", "itemHitCnt2", "skinColor",
-            "stickersData", "vehicleStickersData")}, "isRobot": racer.level is not None, "curRankTitle": {}, "roleSettleEmoteSlots": {},
+            "stickersData", "vehicleStickersData")}, "isRobot": racer.level is not None, "curRankTitle": {},
+            "roleSettleEmoteSlots": self.session.wardrobe.result_emotes(racer.role) if racer.level is None else {},
             "entryTypeDict": {}, "weapons": {}}
 
     def tick(self, now):

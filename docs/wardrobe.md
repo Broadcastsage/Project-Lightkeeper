@@ -40,6 +40,10 @@ looks for names that fit such numbers. One in 300 fits by accident, so it has to
 - When he changes something by himself, or a saved outfit does not fit as a whole, he wears none of his outfits any more.
 - Emotes for all characters: they get the same ones in the same places, and lose their own in the others.
 
+Strike and Sparrow race results send the finishing character’s `roleSettleEmoteSlots`.
+Bots and characters without a selection get an empty map for client defaults. Tested in the
+result payloads after reloading a save. The end screen still needs a visual check.
+
 ## Not there yet
 
 - Colours (`Dress.SaveChromatic` and others), stickers, plumes of the Sparrow, looks of weapons, and the emotes that one makes oneself (`AIEmote`).
