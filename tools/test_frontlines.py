@@ -107,7 +107,7 @@ class Round(unittest.TestCase):
             with self.subTest(space=space):
                 area = frontlines.bubbles()[space]
                 self.assertTrue(all(frontlines.event(n)["etsName"] in frontlines.scripts(prepare=True) for n in route))
-                if not all(frontlines.steps.level(frontlines.event(n)["etsName"]) for n in route):
+                if not all(steps.level(frontlines.event(n)["etsName"]) for n in route):
                     self.assertFalse(list(frontlines.openings(route[0])))
                     continue
                 self.assertTrue(frontlines.blooming(space))
@@ -122,7 +122,15 @@ class Round(unittest.TestCase):
                     if number != route[-1]:
                         self.wait(frontlines.PAUSE + 1)
                 self.assertEqual(self.info["stage"], frontlines.BOSS_END)
-                self.assertTrue(any(number == route[-1] for number, _ in self.mine.boxes.values()))
+                eid, = [eid for eid, (number, _) in self.mine.boxes.items() if number == route[-1]]
+                self.session.avatar["items"] = {str(KEY): 1}
+                choice = "default" if space == STATION else frontlines.FREE
+                self.session.cs_SetFEReward(eid, choice)
+                self.given.clear()
+                self.mine.use(eid)
+                self.mine.use(eid)
+                self.assertEqual(self.given, [frontlines.prizes(route[-1])[choice]["rewardID"]])
+                self.assertEqual(self.session.avatar["items"].get(str(KEY), 0), int(choice == frontlines.FREE))
                 self.wait(area["advancedEventCD"] + 1)
                 self.assertEqual(self.mine.number, area["normalEventGroups"][0][0])
         if not played:

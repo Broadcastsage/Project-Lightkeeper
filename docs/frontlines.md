@@ -46,7 +46,11 @@ The rewards bring 5 points of [reputation](reputation.md) for a small fight and 
 them in its regular rotation. Prepare requests their scripts too. The [activity shortcuts](activities.md)
 offer each complete set of two small fights and a boss as a separate round. The order follows the event
 numbers within each area, a local choice since we have no festival schedule. The boss needs two wins here.
-After its cooldown the first regular group opens. A player joining an occupied area follows its current round.
+The festival boss is an Ogre with a MiniBoss prefab. Its chest has a free option and one paid option
+for a single key. After the cooldown the first regular group opens. A player joining an occupied area follows its current round.
+
+All three rounds reached the chest and resumed regular play in simulation. A local client starting 10020208
+entered area 100202 and reported entering event range. The complete rounds still need a client playthrough.
 
 ## The level scripts
 

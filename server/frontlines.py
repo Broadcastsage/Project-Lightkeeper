@@ -286,7 +286,7 @@ class Lines(Front):
         super().__init__()
         self.turn = turn  # how many bosses have been defeated: the groups of three come in turns
         self.stage = PLAYING
-        self.number, self.progress = None, 0  # the fight that is there now; how many of the three are done
+        self.number, self.progress = None, 0  # the fight that is there now; how many small fights are done
         self.next = None  # when the next fight begins, and which
 
 
