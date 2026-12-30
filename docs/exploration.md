@@ -37,11 +37,11 @@ The client takes the look of a marker from its own level script, by `belongEtsNa
 (`ClientEntity.InitPureClientProperty`), so the server does not have to send it: the marker of a sparrow race, whose
 model is the empty `s3127`, glows without it.
 
-**A client error that only the fast test script has caused so far:** when the player leaves the area, the client clears
-everything away. If a marker has no body at that moment, the effect with which it disappears (`customDestroyEffect`,
-`e19186`) fails in `ClientEntity._PlayCustomEff` (`translation`). The marker stays behind half destroyed, and each later
-`TaskSuccess` reports that it has no `explorationID`. No step got stuck. It did not come up in five departures 0.2 to
-12 s after the markers were made. Why the marker had no body is not known.
+**A client error that only the fast test script has caused so far.** Seen: while the client clears the area for a transfer,
+the effect with which a marker disappears (`customDestroyEffect`, `e19186`) fails in `ClientEntity._PlayCustomEff`, because
+the marker has no `translation`. Each later `TaskSuccess` then reports that a marker has no `explorationID`. No step got stuck.
+Suspected, not shown: the marker had no body yet or any more, and stays behind half destroyed. Ten departures, 0.2 to 12 s
+after the markers were made, did not reproduce it: five with the original code, five with a change that left the effect out.
 
 On login and completion, `server/exploration.py` counts completed task IDs in `questsDone`, capped by each entry's
 `totalNum`. Old saves get the same credit. The six areas with tasks yield 60, 70, 80, 80, 80 and 90 points.
