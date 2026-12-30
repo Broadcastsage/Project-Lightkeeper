@@ -76,7 +76,8 @@ class Revive:
         """Whether this player needs his help, and he can give it."""
         me = self.session
         return bool(who.combat.dead and not me.combat.dead and connected(me) and connected(who) and chat.place(me) == chat.place(who)
-                    and (me.crew.lead is who.crew.lead or not (me.dungeon or who.dungeon)) and not who.crew.lead.strikes.over)
+                    and (me.crew.lead is who.crew.lead or not (me.dungeon or who.dungeon)) and not who.crew.lead.strikes.over
+                    and me.others.pvp.camp == who.others.pvp.camp)  # not an opponent in a match
 
     def there(self, who):
         """Neither of them is on his way, and they are near enough."""

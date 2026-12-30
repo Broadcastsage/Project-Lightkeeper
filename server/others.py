@@ -13,6 +13,7 @@ import types
 
 import chat
 import gate
+import pvp
 import revive
 
 # What others may know. Role_roleData and Backpack_weaponData, with all that he owns, are not among it
@@ -37,7 +38,7 @@ class Others:
         self.session, self.public, self.shown, self.next = session, {}, {}, 0.0  # shown: entity id: session of the player
         self.ghost = None
         self.body = b""  # how his body moves now, from his client (PositionInfo.sextra)
-        self.revive = revive.Revive(session)
+        self.revive, self.pvp = revive.Revive(session), pvp.Pvp(session)
         self.rides = {}  # entity id of a player: (that of his Sparrow, what this client knows of it)
 
     def login(self, props):
@@ -62,6 +63,7 @@ class Others:
             self.session.guids.pop(sparrow, None)
         self.shown, self.rides = {}, {}
         self.body = b""
+        self.pvp.leave()  # a match ends with the place
 
     def there(self, now):
         """The players in the same place: {entity id: session}."""
@@ -69,6 +71,7 @@ class Others:
         for one in list(getattr(me.proto, "sessions", {}).values()):
             if self.together(one, now):
                 found[one.avatar_id] = one
+        found.update({bot.avatar_id: bot for bot in me.crew.lead.crew.bots.here})
         if os.environ.get("DRGATE_GHOST"):
             self.ghost = self.ghost or ghost(me)
             found[self.ghost.avatar_id] = self.ghost
@@ -77,6 +80,7 @@ class Others:
     def tick(self, now):
         me = self.session
         self.revive.tick(now)
+        me.crew.bots.tick(now)
         if not (me.avatar_id and me.settled):
             return
         if self.ghost and self.ghost.avatar_id in self.shown:
@@ -112,7 +116,7 @@ class Others:
         one = self.shown.get(owner or eid)
         if not one:
             return False
-        here = one is self.ghost or self.together(one)
+        here = one is self.ghost or one in self.session.crew.lead.crew.bots.here or self.together(one)
         if owner and here:
             self.no_sparrow(owner)
             self.sparrow(one)

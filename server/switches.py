@@ -34,17 +34,12 @@ def panels():
 class Panel:
     def __init__(self, session, box, places, on):
         self.session, self.box, self.places, self.on = session, box, places, set(on)
-        self.balls, self.lights = {}, {}
+        self.balls = {}
         for cell in places:
             self.show(cell)
 
     def show(self, cell):
         import training
-        import exploration
-        if cell in self.on:
-            # The same luminous symbol as in the Rift alignment puzzles.
-            self.lights[cell] = exploration.symbol(self.session, {
-                "effectID": "e32166", "effectScale": [2.0] * 3, "effectRotation": [0.0] * 3, "effectPos": self.places[cell]})
         turn = [0.0, 0.0 if cell in self.on else 90.0, 0.0]
         eid = self.session.create_in_space("TrackBall", {
             **training.TARGET, "createTime": time.time(), "rotation": turn, "MovingEnt_curRot": turn,
@@ -57,13 +52,11 @@ class Panel:
         r, c = cell
         changed = {(a, b) for a, b in self.places if abs(r - a) + abs(c - b) <= 1}
         self.on ^= changed
-        solved = self.on == self.places.keys()
+        solved = not self.on or self.on == self.places.keys()
         for pos in self.places if solved else changed:
             eid = self.balls.pop(pos)
             del self.session.area_switches[eid]
             self.session.remove_entity(eid)
-            if pos in self.lights:
-                self.session.remove_entity(self.lights.pop(pos))
             if not solved:
                 self.show(pos)
         if solved:
