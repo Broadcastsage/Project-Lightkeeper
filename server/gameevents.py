@@ -7,7 +7,7 @@ import gate
 import rewards
 
 PROGRESS, RAPID, STAGES = 26122400002, 12243602, 31401601
-COUNTERS = {"JoinGamePlay": {"gamePlayType"},
+COUNTERS = {"JoinGamePlay": {"gamePlayType"}, "LMTargetAchived": {"index"}, "DeployStart": set(),
             "GamePlaySucceed": {"gamePlayId", "gamePlayType", "gamePlayGroup", "gamePlayDifficulty"},
             "ReceiveReward": {"rewardNo", "source"}, "FishFishingFinish": set(), "ReceiveItem": {"itemType"}}
 GROWTH = {"ScoreRoleNum": {"score"}, "UnlockSpecialRoleNum": {"specialNum"},
@@ -41,6 +41,8 @@ def targets(event):
         if want.get("judgeType") != ">=" or want.get("isSub"):
             continue
         if kind in COUNTERS:
+            if kind == "LMTargetAchived" and (want.get("handleType") != "addOne" or (condition or {}).get("index") not in (0, 1)):
+                continue
             if kind == "JoinGamePlay" and (want.get("handleType") != "addOne" or (condition or {}).get("gamePlayType") not in (4, 6, 27, 37, 42)):
                 continue
             if want.get("handleType") not in ("addOne", "addVar") or not (condition or {}).keys() <= COUNTERS[kind]:
@@ -49,7 +51,7 @@ def targets(event):
                 names = (condition or {}).get("rewardNo")
                 if not isinstance(names, list) or not names or not set(names) <= {"Decomposition_SuitArtifact", "Decomposition_ExoticArtifact"}:
                     continue
-            if not condition and kind != "FishFishingFinish":
+            if not condition and kind not in ("FishFishingFinish", "DeployStart"):
                 continue
         elif kind in GROWTH:
             if want.get("handleType") != "maxCover" or row["refreshType"] or not condition:
