@@ -35,7 +35,8 @@ recorded them.
 |---|---|
 | a soldier | 1 |
 | an elite | 6 |
-| a cluster | 3 |
+| a cluster without an element | 3 |
+| a cluster with an element | 5, whatever breaks it |
 | the boss | 10 at half of his health, 10 at the end |
 | a thief | 5, and what he has stolen |
 
@@ -60,6 +61,10 @@ recorded them.
 `LegacyDestructibleCrystal`. At each spot the level script has one for each element and one without; only the name says which it is. The
 client's page with the rules says: a Light Cluster explodes upon any damage, one with an element only when it is hit with the same. It has a tenth
 of the health of a soldier, so a weapon may need more than one shot; an ability breaks it at once, which is ours.
+
+A cluster with an element breaks by any damage and leaves 5 pieces, whether the element fits or not. That is from a player of the live game (That1Guy,
+2026-12-29). We take it that the page only means the explosion, which is not there yet. The same player says that an elite leaves 5; in the recording
+of the live game it was 6, and that is what we have.
 
 The one without an element looks as `charid` `s4140` and `sunshinePrefabID` `Legacywuxianzhishuijing` say (from the recording). Those with one
 need `charid` (an invisible model, `s3127`), the shape, `canReportIdleEffectID` for what one sees, and `customDestroyEffect`. Without `charid` the
