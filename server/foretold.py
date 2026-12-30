@@ -20,7 +20,8 @@ FIRST, SECOND, HAND = "阶段复活点-Boss内场一2", "阶段复活点-Boss内
 DREAM = [("触发器-梦境1触发1", FIRST), ("触发器-梦境1触发2", FIRST), ("触发器-梦境1触发3", HAND)]  # where he goes, and where he comes back
 TAKES = "交互物-内场1交互", "交互物-内场2交互"
 FILMS, GRAB, OUTRO = ("iec_m13_bajian_001", "iec_m13_bajian_002"), "cj_m13_zhuazhuwanjia", "gc_iec_m13_outro"
-ROWS = [("触发器-梦境2尼奥伦出场", ()), ("触发器-生成傀儡1", (1, 2)), ("触发器-生成傀儡2", (3, 4)), ("触发器-生成傀儡3", (5, 6, 7, 8))]  # and who appears there
+ROWS = [("触发器-梦境2尼奥伦出场", ()), ("触发器-生成傀儡1", (1, 2)), ("触发器-生成傀儡2", (3, 4)), ("触发器-生成傀儡3", (5, 6, 7, 8)),
+        ("触发器-哈罗护盾破碎", ())]  # and who appears there
 SOLDIERS = [f"刷怪笼-{side}场士兵{number}" for number in (1, 2, 3) for side in "左右"]
 EXITS = [f"刷怪笼-内场出口怪{number}" for number in (1, 2, 3, 4)]
 SHARES = 0.9, 0.75, 0.6, 0.45, 0.3, 0.15  # of the puppet's health
@@ -35,7 +36,7 @@ CALLS = [(3, "触发器-大门对话", ("02",)), (11, "触发器-狗廊音乐", 
          (15, "触发器-幻影墙对话", ("09",)), (15, "触发器-浴池开仇恨", ("10", "11")), (15, "触发器-浴池后对话", ("12",)), (15, "触发器-进入正厅1", ("13",)),
          (15, "触发器-进入正厅2", ("14",)), (25, "触发器-进入boss前", ("20",)), (25, SPOKEN, ())]
 HEARD = {2: ("01",), 5: ("03",), 7: ("04",), 16: ("14_01", "15"), 19: ("16", "17", "18", "19")}  # step of the general course -> what he hears there
-WISHES = ("28_01", "28_02"), ("29", "29_01"), ("30", "31"), ("32", "34")  # in the second dream
+WISHES = ("28_01", "28_02"), ("29", "29_01"), ("30", "31"), ("32", "34"), ("34_01",)  # in the second dream; the last one where Harrow's shield breaks
 TAUNTS = "21", "22", "22_01", None, "22_02", None  # what Njorun says when the soldiers come
 WIDE = 12.0  # metres: a trigger hangs up to ten metres above the ground
 STATUES = [f"移动平台-旋转雕像{number}" for number in (1, 2, 3)]
@@ -124,7 +125,7 @@ def story(plan, things):
     for at, (name, numbers) in enumerate(ROWS):
         row += [one(f"尼奥伦的傀儡{number}") for number in numbers]
         steps.append(go(name, SECOND, lines=says(*WISHES[at]), **({"take": back(SECOND), "people": [harrow]} if at == 0 else {"stands": [phantom, *row]})))
-    steps += [take(TAKES[1], SECOND, says("34_01", "35")), {"movie": FILMS[1], "timeout": PULLS}]
+    steps += [take(TAKES[1], SECOND, says("35")), {"movie": FILMS[1], "timeout": PULLS}]
     first, out = spot(EXITS[0]), spot(OUT)
     home = first, math.atan2(out[0] - first[0], out[2] - first[2])
     for at, name in enumerate(EXITS):
