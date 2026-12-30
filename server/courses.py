@@ -681,6 +681,8 @@ class Acts:
         """He has the sword of the step in his hands."""
         if who in self.swords or who.combat.dead or "wields" not in self.step:
             return
+        if self.session.acts is not self or who not in self.session.crew.members():  # he has left since
+            return
         session, (form, key) = self.session, self.step["wields"]
         script = missions.script(session.dungeon)
         orb = session.create_in_space(script[key]["Type"], {**missions.ids(script, key), "visible": False}, missions.place(script[key]))

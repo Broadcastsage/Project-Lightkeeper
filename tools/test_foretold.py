@@ -65,6 +65,26 @@ check("and has it again when he gets up", armed[-1] == foretold.SWORD and len(on
 one.acts.begin(plan[-1])
 check("afterwards he has his own weapon", armed[-1] == "kinetic" and not one.acts.swords, True)
 
+# Two at the circle, and one of them leaves
+friend = simfight.session()
+friend.dungeon = friend.mission = 604701
+friend.position = (0.0, 0.0, 0.0)
+for name in ("set_props", "entity_call", "say", "end_node", "start_node", "set_attr", "remove_entity"):
+    setattr(friend, name, lambda *what, **more: None)
+friend.crew.host, one.crew.guests = one, [friend]
+one.acts.begin(plan[-2])
+pass_time()
+check("both have a sword", set(one.acts.swords) == {one, friend}, True)
+friend.crew.leave()
+pass_time()
+check("whoever leaves does not get it back a second later", set(one.acts.swords) == {one}, True)
+mine = one.acts
+mine.sheathe(one)
+one.acts = None
+mine.wield(one)
+check("nor does the leader, when the mission is over", bool(mine.swords), False)
+one.acts = mine
+
 # It can always be finished
 general = [{"movie": "gc_iec_m13_intro"}, {"go": "", "at": (0.0, 0.0, 0.0)}, {"movie": foretold.OUTRO}]
 names = foretold.named(things)
