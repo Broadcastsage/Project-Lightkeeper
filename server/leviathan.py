@@ -310,7 +310,8 @@ class Leviathan:
     def take(self):
         """He walks over a crystal. He can only have one."""
         for eid, (element, spot) in [*self.crystals.items()]:
-            if not self.held and self.near(spot, TOUCH):
+            # the last one hangs almost six metres above the floor: who stands below it has it too; ours
+            if not self.held and (self.near(spot, TOUCH) or spot == LAST and self.near(CENTRE, TOUCH)):
                 del self.crystals[eid]
                 self.session.remove_entity(eid)
                 self.carry(element)

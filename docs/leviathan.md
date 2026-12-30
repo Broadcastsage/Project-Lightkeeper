@@ -68,7 +68,12 @@ takes the gaze away. At the end nothing hurts the device any more.
 The key is a `RaidHopeKey`, as in Break In: InteractData 41, buff 1000028. The message "Leviathan Time Trial has begun!" is not shown: we do not know its number.
 Not there either: the hidden crystal in the sky with its moving platform.
 
-Tested by `tools/test_leviathan.py`.
+The last crystal hangs 5.8 m above the floor in the level script. Here who stands below it has it too, because nobody has to jump that well; ours.
+
+Tested by `tools/test_leviathan.py`, and in the game on 2026-12-29 from the first pillar to the win, without a report of an error by the client. The player can
+stand on both pillars, the bubble is seen from inside, the key shows "Take" within two metres and was taken with a real press, and the last crystal by
+walking to it. A script did the rest: it moved the player, killed the enemies and set the health of the boss. So nobody has yet seen whether one player can
+make the run in 37.5 seconds, or how one gets to the Shinkas and onto the pillars on foot.
 
 ## The orbs of the Narrow Encounter
 

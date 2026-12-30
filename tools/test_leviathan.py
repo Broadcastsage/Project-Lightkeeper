@@ -156,7 +156,7 @@ class Endgame(unittest.TestCase):
         self.assertFalse(self.raid.keyed)
         self.assertEqual(self.fell, [])
         self.assertTrue(self.boss.immune)
-        self.go(LAST)
+        self.go(leviathan.CENTRE)  # it hangs almost six metres above him
         self.assertEqual(self.raid.held, ARC)
         self.go(next(spot for spot in PLATFORMS if spot != self.side(SOLAR)))
         self.assertIsNotNone(self.side(ARC))
