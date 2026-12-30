@@ -813,6 +813,29 @@ class Routes(unittest.TestCase):
                 self.assertIn("fight", step)
                 self.assertTrue(session.fight)
                 self.assertEqual(len(session.fight), len(step["enemies"]))
+                if "oversoul" in step:
+                    soul = session.acts.soul
+                    self.assertIsNone(session.acts.duel)
+                    self.assertIn(soul.eid, session.guids)
+                    session.acts.use(soul.eid)
+                    grow = session.later.call_args.args[-1]
+                    session.acts.dead()
+                    grow()
+                    self.assertEqual(soul.light, 0)
+                    hp = session.monsters[soul.boss]
+                    session.damage(soul.boss, {}, 1e9)
+                    self.assertEqual(session.monsters[soul.boss], hp)
+                    self.charge(session, soul)
+                    self.assertEqual(session.acts.struck(soul.boss, None, {}, 1, object()), 0)
+                    session.acts.dead()
+                    self.assertFalse(soul.lit)
+                    self.charge(session, soul)
+                    with patch.object(session.crew, "wipe") as wipe:
+                        soul.expire()
+                        wipe.assert_called_once()
+                        self.assertFalse(soul.lit)
+                        self.assertEqual(session.later.call_args.args[-1], soul.expire)
+                    self.charge(session, soul)
                 session.later.reset_mock()
                 for monster in session.fight:
                     duel = session.acts.duel
@@ -970,7 +993,9 @@ class Routes(unittest.TestCase):
                 list(run.plan)
                 run.arrive()
                 self.assertEqual(sum("swords" in step for step in session.story), 1)
+                self.assertEqual(sum("oversoul" in step for step in session.story), 1)
                 asyncio.run(self.clear_course(session))
+                self.assertIsNone(session.acts.soul)
 
     def choir(self, session):
         import crota
