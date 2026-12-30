@@ -327,4 +327,46 @@ for area in (100301, 100302, 100303):
 exploration.claim(session, 100303, 300)
 exploration.claim(session, 100303, 300)
 check("final area payout", session.rewards.give.call_count, 6)
+# The level starts provide six different switch boards. Replay short solutions from those states.
+solutions = {
+    "RSR_CabalContainer1": [(0, 0), (1, 0), (1, 3)],
+    "RSR_CabalContainer2": [(0, 1), (1, 2), (0, 3)],
+    "RSR_CabalContainer3": [(0, 4), (0, 0), (0, 3)],
+    "RSR_CabalContainer4": [(1, 1), (1, 3)],
+    "RSR_CabalContainer5": [(0, 4), (0, 0), (0, 2)],
+    "RSR_CabalContainer6": [(1, 1), (0, 2)],
+}
+seen = set()
+for area in (100301, 100302):
+    session.spaceno = area
+    session.scripts = combat.table("SpaceData")[str(area)]["serverSpaceTaskOppositePhaseEvents"]
+    exploration.arrive(session)
+    old = next(iter(session.area_switches))
+    exploration.leave(session)
+    check("no shots from a previous visit", exploration.hit(session, old), False)
+    exploration.arrive(session)
+    while session.area_switches:
+        board, _ = next(iter(session.area_switches.values()))
+        script = board.box["etsName"]
+        check("one panel per script", script in seen, False)
+        seen.add(script)
+        initial = set(board.on)
+        for _ in range(2):
+            eid = board.balls[0, 0]
+            check("switch responds", exploration.hit(session, eid), True)
+            check("replaced switch ignores repeats", exploration.hit(session, eid), False)
+        check("same switch twice restores state", board.on, initial)
+        for pos in solutions[script]:
+            check("no chest before solving", session.area_chests, {})
+            check("shoot cell", exploration.hit(session, board.balls[pos]), True)
+        check("panel cleared", board.balls, {})
+        chest, = session.area_chests
+        check("correct chest", session.area_chests[chest], board.box["treasureID"])
+        session.cs_Interact__OnInteractEnd(chest, exploration.OPEN)
+    session.avatar = json.loads(json.dumps(session.avatar))
+    exploration.arrive(session)
+    check("no switches after reopening save", session.area_switches, {})
+check("all six panels", seen, set(solutions))
+for area, record in exploration.records(session.avatar).items():
+    check("all entries reach the area maximum", record["value"], combat.table("BubbleExplorationData")[str(area)]["maxValue"])
 simfight.done()
