@@ -13,6 +13,54 @@ from leviathan import ARC, BRAZIERS, ENDGAME, FLANKS, KEY, LAST, LURKS, PLATFORM
 AWAY = 884.0, -79.0, -1850.0  # on the ground, near nothing
 
 
+class Pass(unittest.TestCase):
+    def setUp(self):
+        self.host, self.guest = simfight.session(), simfight.session()
+        host, guest = self.host, self.guest
+        host.position, guest.position = (0, 0, 0), (6, 0, 0)
+        host.crew.guests, guest.crew.host, guest.arrived = [guest], host, True
+        host.create_in_space = Mock(side_effect=[b"first", b"second", b"third"])
+        host.remove_entity, host.set_props = Mock(), Mock()
+        self.hit = Mock(return_value=True)
+        self.ball = host.leviathan.orb = leviathan.Fragment(host, ARC, host.position, self.hit)
+        arm = patch.object(leviathan.strikes, "arm", return_value=1)
+        disarm = patch.object(leviathan.strikes, "disarm")
+        self.arm, self.disarm = arm.start(), disarm.start()
+        self.addCleanup(arm.stop)
+        self.addCleanup(disarm.stop)
+        self.ball.take(host)
+
+    def test_catch_and_throw(self):
+        host, guest = self.host, self.guest
+        host.cs_MissileEntity__CalibrationEntityPosition(b"first", [6, 1, 0])
+        self.assertIs(self.ball.holder, guest)
+        self.assertEqual(self.ball.eid, b"second")
+        self.assertFalse(self.ball.flies)
+        self.assertIs(self.arm.call_args.args[0], guest)
+        self.assertIs(self.disarm.call_args.args[0], host)
+        host.cs_MissileEntity__OnHitEnemy(b"first", "late", [6, 1, 0])
+        self.hit.assert_not_called()
+        guest.cs_MissileEntity__CalibrationEntityPosition(b"second", [10, 1, 0])
+        guest.cs_MissileEntity__OnHitEnemy(b"second", "target", [11, 1, 0])
+        self.hit.assert_called_once_with(b"target")
+
+    def test_miss_or_dead_teammate(self):
+        self.ball.fly([6, 5, 0])
+        self.guest.combat.dead = True
+        self.ball.fly([6, 1, 0])
+        self.assertTrue(self.ball.flies)
+        self.assertIs(self.ball.holder, self.host)
+        self.ball.tick(math.inf)
+        self.assertFalse(self.ball.flies)
+        self.assertIsNone(self.ball.own)
+
+    def test_too_close_to_thrower(self):
+        self.guest.position = (1, 0, 0)
+        self.ball.fly([1, 1, 0])
+        self.assertTrue(self.ball.flies)
+        self.assertEqual(self.ball.eid, b"first")
+
+
 class Endgame(unittest.TestCase):
     def start(self, place):
         self.session = session = simfight.session()
