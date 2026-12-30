@@ -82,6 +82,7 @@ class EfrideetTests(unittest.TestCase):
         session = step.session
         session.combat, session.quests = SimpleNamespace(dead=False), step.quests
         session.leviathan, session.acts, step.quests.work[20826] = SimpleNamespace(orb=None), SimpleNamespace(slag=[]), step
+        session.crew = SimpleNamespace(lead=session)
         session.thrown = lambda eid: gate.GateSession.thrown(session, eid)
         self.assertEqual((self.made[step.ball.eid][0], self.made[step.ball.eid][2]), ("StickerInteractMissileEntity", (1.0, 2.0, 3.0)))
         for number in range(1, efrideet.Paint.THROWS + 1):

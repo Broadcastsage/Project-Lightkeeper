@@ -2,7 +2,7 @@
 full, the next player comes into another. Players see each other only in the same copy, and the chat of a place belongs to one copy (docs/others.md).
 
 A copy is just a number, from 1. It is there as long as somebody is in it: who is where is asked anew each time, so nothing has to be closed. Whoever
-plays alone is always in number 1. A mission or a strike is not a place in this sense: each has its own already (chat.place).
+plays alone, or offline, is always in number 1. A mission or a strike is not a place in this sense: each has its own already (chat.place).
 
 DRGATE_PLACE_SIZE: how many fit into a copy, instead of what the table says. For tests: 1 gives everybody his own Haven."""
 import os
@@ -30,7 +30,7 @@ def players(session, spaceno):
     whose connection is silent: their seats are taken until the server closes the session (gate.py, after two minutes), as they may come back."""
     found, me = {}, str(session.avatar.get("roleid"))
     for one in list(getattr(session.proto, "sessions", {}).values()):
-        if (one is not session and not one.over and one.avatar_id and getattr(one, "spaceno", None) == spaceno and not one.dungeon
+        if (one is not session and not one.over and not one.offline and not session.offline and one.avatar_id and getattr(one, "spaceno", None) == spaceno and not one.dungeon
                 and str(one.avatar.get("roleid")) != me):  # his own old connection
             found.setdefault(number(one), []).append(one)
     return found
@@ -51,7 +51,7 @@ def choose(session, spaceno, wanted=None):
 def join(session, friend):
     """The player goes to where another one is in the open world, into the same copy. False if that does not work: the friend is in a mission or on his
     way somewhere, or it is full there. This is what a fireteam that travels together needs (#183)."""
-    if friend is session or friend.over or friend.dungeon or not friend.arrived or not friend.position:
+    if friend is session or friend.over or friend.offline or session.offline or friend.dungeon or not friend.arrived or not friend.position:
         return False
     if (copy := choose(session, friend.spaceno, number(friend))) is None:
         return False

@@ -17,6 +17,7 @@ class Rampage(unittest.TestCase):
         self.session = Mock(monsters={1: 50}, full={1: 100}, places={}, guids={1: 5})
         self.session.prey = prey.Prey(self.session)
         self.session.abilities.osiris.pace.return_value = 1
+        self.session.cordon.pace.return_value = 1
         self.session.prey.running = True
         self.session.prey.chosen = [prey.RAMPAGE]
         self.group = enemies.Enemies.__new__(enemies.Enemies)
@@ -31,6 +32,12 @@ class Rampage(unittest.TestCase):
         self.assertEqual(packet, struct.pack("<Bf", 6 << 3 | 5, speed))
         self.assertEqual(self.enemy.speed, 10)
         self.assertEqual(self.session.places[1], self.enemy.pos)
+
+    def test_cordon_speed(self):
+        self.session.prey.running = False
+        self.session.cordon.pace.return_value = 1.3
+        self.step(13)
+        self.assertAlmostEqual(self.enemy.pos[0], 13 * enemies.STEP)
 
     def test_health_changes_during_chase(self):
         for hp, factor in [(51, 1), (50, 1.3), (1, 1.3), (65, 1), (0, 1)]:
