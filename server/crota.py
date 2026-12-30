@@ -7,7 +7,9 @@ import collections
 import math
 import re
 
+import combat
 import missions
+import strikes
 
 ABYSS, CROTA = (200601, 200605), (200604, 200608)  # normal, harder
 IR_YUT = 200607  # only the harder roster includes the two phantoms
@@ -18,6 +20,14 @@ DEEP = -500.0  # metres: the abyss is below that
 NEAR = 12.0  # metres
 BOSS, SOUL, HALF = "CE_Hive_Knight_Cleaver_Boss", "CE_Hive_Default_Oversoul_Boss", 0.5
 DARK, LIT = 8192, 12288  # Status_state: CHARGING and CHARGE_END, HiveLamp.RefreshStateMaterial
+# His shield and the swords. From the client: the sword's form (SkillLiteTransformData 10040, the weapon o1040), its light and its heavy blow
+# (SkillInfo 2100 and 2101), where swords lie, and how large the shield is (initMaxShieldRatio of CE_Crota). Ours: all of the next four lines
+BLOWS = {2100: 1.0, 2101: 2.0}  # how much a blow counts
+HOLDS = 6.0  # blows until the shield breaks
+OPEN = 30.0  # seconds until it is back
+CUTS = 1.0  # of the health of a common soldier: what a blow costs everybody else, and him without his shield
+FORM, TAKE, RELIC = "10040", 204, "CrotaSwordRelic"  # TAKE: InteractData, as for the sword of Shifting Gates (surprises.ARMS)
+SWORD, INSIDE, BEARER = re.compile(r"克洛塔邪魔族刀剑(\d)$"), "克洛塔邪魔族刀剑测试内场", "CE_Hive_Knight_Cleaver_Head"
 BRIDGE = {"Status_state": 2, "enterActiveTime": 1.0, "leaveActiveTime": 0.0, "beginChangeProgress": 0.0, "maxChangeTime": 3.0}  # it has long been there
 
 
@@ -72,17 +82,22 @@ def crota(plan, things):
     inside = [step for step in fights if step["enemies"][0][1][1] > DEEP]
     stand, home = spot_of(things, "克洛塔"), spot_of(things, "外场复活点")
     back = home, math.atan2(stand[0] - home[0], stand[2] - home[2])
+    outer = sorted((key for key, thing in things.items() if SWORD.match(name(thing))), key=lambda key: name(things[key]))
     steps = []
     for step in outside:
         spot = step["enemies"][0][1]
         steps += [{"go": missions.GO, "at": spot, "range": NEAR, "back": back, "floor": spot[1] - 60}, step]
-    steps += [{"go": missions.GO, "at": stand, "range": NEAR, "back": back, "floor": stand[1] - 60}, {**boss, "until": HALF}, soul]
+    steps += [{"go": missions.GO, "at": stand, "range": NEAR, "back": back, "floor": stand[1] - 60}, 
+              {**boss, "until": HALF, "swords": outer},
+              soul]
     points = {name(thing): tuple(missions.place(thing)) for thing in things.values() if re.match(r"内场复活点\d", name(thing))}
     spot, arena = points[max(points)], spot_of(things, "负剑者")  # the last one: on the way there, three of them have no ground
     back = spot, math.atan2(arena[0] - spot[0], arena[2] - spot[2])
     steps.append({"go": missions.GO, "at": spot, "range": NEAR, "back": back, "floor": spot[1] - 60, "take": back})
     last = {**boss, "starts": HALF, "enemies": [(BOSS, arena, 180.0), *boss["enemies"][1:]]}
-    return [*steps, *inside, last]
+    inside.sort(key=lambda step: any(enemy[0] == BEARER for enemy in step["enemies"]))  # the one with the sword comes last
+    swords = [key for key, thing in things.items() if name(thing) == INSIDE]
+    return [*steps, *inside[:-1], *({**step, "swords": swords} for step in (inside[-1], last))]
 
 
 def abyss(plan, things, dungeon):
@@ -112,3 +127,93 @@ def abyss(plan, things, dungeon):
     bridge, door = (next((key, tuple(missions.place(thing))) for key, thing in things.items() if name(thing) == label)
                     for label in ("Hive组合超灵桥-结尾", "Hive克洛塔第一关关底大门"))
     return [*steps, {**steps[-2], "at": (door[1][0] - NEAR, *door[1][1:]), "back": (points[20], math.pi / 2), "sets": [(bridge[0], BRIDGE)]}]
+
+
+class Duel:
+    """Crota's shield, which only a sword breaks, for a session's player. keys: the swords of the level script. Outside one lies there from the
+    start; inside it is that of the bearer, where he dies."""
+    def __init__(self, session, keys):
+        self.session, self.keys, self.next = session, list(keys), 0
+        self.boss, self.left = None, 0.0  # Crota; how many blows his shield still holds
+        self.full = 0.0  # what the client shows of it
+        self.sword = self.key = self.own = None  # the sword that is there, its key, and the slot of his own weapon while he carries it
+
+    def face(self, boss):
+        """Crota is there."""
+        self.boss = boss
+        self.rise()
+
+    def rise(self):
+        """His shield is up, and there is a sword."""
+        session = self.session
+        if session.monsters.get(self.boss, 0) <= 0:
+            return
+        prefab = combat.table("BasePrefab/MonsterPrefab").get(BOSS, {})
+        ratio = combat.rules(prefab, session.combat.scene).get("Property", {}).get("initMaxShieldRatio", 1.0)
+        self.full = ratio * combat.by_rank(prefab, combat.growth(session.combat.level).get("baseShield", [100.0]))
+        self.left = HOLDS
+        session.set_props(self.boss, {"shield": self.full, "maxshield": self.full,
+                                      "finalValue": {"maxHP": session.full[self.boss], "maxShield": self.full}})
+        self.ward(True)
+        if not self.sword:
+            self.lay()
+
+    def ward(self, on):
+        """The client shows that nothing else hurts him. He goes on fighting, so he is not `immune` (strikes.protect)."""
+        self.session.set_props(self.boss, {"protectedParts": dict.fromkeys(("all", "body", *combat.weak_spots(BOSS)), int(on))})
+
+    def lay(self, spot=None):
+        """A sword lies there, or at its place in the level script."""
+        session, script = self.session, missions.script(self.session.dungeon)
+        self.key = self.keys[self.next % len(self.keys)]
+        self.next += 1
+        self.sword = session.create_in_space("InteractWeaponEntity", {
+            **missions.ids(script, self.key), "sunshinePrefabID": RELIC, "GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 2.0, 0],
+            **strikes.usable(TAKE, 0, None, pickUpLiteTransformID=int(FORM))}, spot or missions.place(script[self.key]))
+
+    def gone(self, enemy):
+        """An enemy is dead."""
+        if enemy.prefab_id == BEARER and not self.sword:
+            self.lay(tuple(enemy.pos))
+
+    def use(self, eid):
+        """He takes the sword."""
+        if eid != self.sword or self.own:
+            return
+        self.own = strikes.arm(self.session, FORM, eid, {"belongEtsName": missions.script(self.session.dungeon)[self.key]["script"],
+                                                         "entityType": "InteractWeaponEntity", "entityKey": self.key}, loaded=True)
+        if self.own:
+            self.session.set_props(eid, {"visible": False, "GuideUI_visible": 0})
+
+    def drop(self):
+        """The sword is gone, and he has his own weapon again."""
+        eid, own, self.sword, self.own = self.sword, self.own, None, None
+        if own:
+            strikes.disarm(self.session, FORM, own)
+        if eid in self.session.guids:
+            self.session.remove_entity(eid)
+
+    def dead(self):
+        """He has died with it: another one lies there."""
+        if self.own:
+            self.drop()
+            self.lay()
+
+    def holds(self, monster):
+        return monster == self.boss and self.left > 0
+
+    def strike(self, monster, hit, skill):
+        """A blow with the sword."""
+        session = self.session
+        if not self.own:
+            return
+        if not self.holds(monster):
+            session.damage(monster, hit, CUTS * BLOWS[skill] * combat.growth(session.combat.level).get("baseHp", [100.0])[0], how=skill)
+            return
+        self.left = max(0.0, self.left - BLOWS[skill])
+        session.set_props(self.boss, {"shield": self.full * self.left / HOLDS})
+        if not self.left:
+            session.entity_call("Behavior.RpcNotifyShieldExplode", True, 1.0, session.avatar_id.decode(), eid=self.boss)
+            self.ward(False)
+            self.drop()
+            session.later(OPEN, session.step, self.rise)

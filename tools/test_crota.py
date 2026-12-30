@@ -52,6 +52,78 @@ for dungeon in crota.CROTA:
     check("he is put beside the arena, where there is ground", crota.math.dist(final[put[0]]["take"][0], chest) < 45, True)
     check("the last fight is where the chest is", crota.math.dist(final[last]["enemies"][0][1], chest) < 10, True)
 
+for dungeon in crota.CROTA:
+    final, things = missions.plan(dungeon), missions.script(dungeon)
+    with_swords = [step for step in final if "swords" in step]
+    bearer = next(step for step in final if any(enemy[0] == crota.BEARER for enemy in step.get("enemies", ())))
+    check("swords: Crota outside, the bearer, Crota inside", [final.index(step) for step in with_swords]
+          == [first_ for first_, step in enumerate(final) if "until" in step] + [len(final) - 2, len(final) - 1] and final[-2] is bearer, True)
+    check("six swords outside, one inside", [len(step["swords"]) for step in with_swords] == [6, 1, 1], True)
+    check("each is in the level script", all(things[key]["PrefabID"] == crota.RELIC for step in with_swords for key in step["swords"]), True)
+
+# The duel: his shield, the sword, and his shield again
+session = simfight.session()
+session.dungeon, calls, waits = 200604, [], []
+session.create_in_space = lambda kind, props, place: calls.append((props, tuple(place))) or session.guids.update({f"sword{len(calls)}".encode(): 0}) \
+    or f"sword{len(calls)}".encode()
+session.remove_entity = lambda eid: session.guids.pop(eid, None)
+session.later = lambda seconds, step, what: waits.append((seconds, what))
+arms = []
+crota.strikes.arm = lambda *args, **more: arms.append(True) or "kinetic"
+crota.strikes.disarm = lambda *args: arms.append(False)
+boss, bearer, soldier = b"crota", b"bearer", b"soldier"
+foes = {eid: SimpleNamespace(eid=eid, prefab_id=kind, immune=False, walker=None, pos=(1.0, 2.0, 3.0), bursts=False)
+        for eid, kind in ((boss, crota.BOSS), (bearer, crota.BEARER), (soldier, "Common_Hive_Thrall_Default_Normal"))}
+session.enemies.find = foes.get
+for eid in foes:
+    session.full[eid] = session.monsters[eid] = 1e6
+hurts = []
+session.damage = lambda monster, hit, amount, **more: hurts.append((monster, amount))
+acts, plan = session.acts, missions.plan(200604)
+keys = [step["swords"] for step in plan if "swords" in step]
+acts.duel = duel = crota.Duel(session, keys[0])
+duel.face(boss)
+hit = {"hit": True}
+check("one sword lies at the first place", len(calls) == 1 and calls[0][1] == tuple(missions.place(missions.script(200604)[keys[0][0]])), True)
+check("a shot does nothing", acts.struck(boss, foes[boss], hit, 100.0), 0.0)
+check("others can be shot", acts.struck(soldier, foes[soldier], hit, 100.0), 100.0)
+check("what kills him in any case still does", acts.struck(boss, foes[boss], {}, 100.0), 100.0)
+duel.strike(boss, hit, 2101)
+check("no blow without the sword", duel.left, crota.HOLDS)
+duel.use(b"something else")
+check("he takes only the sword", arms == [], True)
+duel.use(duel.sword)
+duel.use(duel.sword)
+check("and only once", arms == [True], True)
+duel.strike(soldier, hit, 2100)
+check("it cuts a soldier", hurts[-1][0] == soldier and hurts[-1][1] > 0, True)
+duel.strike(boss, hit, 2100)
+check("a light blow", duel.left, crota.HOLDS - 1)
+duel.dead()
+check("he dies: his own weapon, and the next sword", arms == [True, False] and len(calls) == 2 and duel.own is None, True)
+duel.use(duel.sword)
+while duel.left:
+    duel.strike(boss, hit, 2101)
+check("the shield is broken, the sword gone", duel.sword is None and duel.own is None and arms[-1] is False, True)
+check("a shot counts now", acts.struck(boss, foes[boss], hit, 100.0), 100.0)
+check("it is back after a while", waits[-1][0], crota.OPEN)
+waits[-1][1]()
+check("with another sword", acts.struck(boss, foes[boss], hit, 100.0) == 0.0 and len(calls) == 3, True)
+session.monsters[boss] = 0.0
+duel.drop()
+duel.rise()
+check("not for a dead one", duel.sword is None, True)
+acts.duel = duel = crota.Duel(session, keys[1])
+duel.gone(foes[soldier])
+check("a soldier leaves no sword", duel.sword is None, True)
+duel.gone(foes[bearer])
+check("the bearer does, where he dies", calls[-1][1] == foes[bearer].pos, True)
+session.monsters[boss], before = 1e6, len(calls)
+duel.face(boss)
+check("that one is for Crota", len(calls), before)
+acts.over()
+check("he leaves: nothing is left", acts.duel is None and duel.sword is None, True)
+
 # Ir Yut has both incarnations in the hard roster only.
 for dungeon in (200603, 200607):
     plan = missions.plan(dungeon)
