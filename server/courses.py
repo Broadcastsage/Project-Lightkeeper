@@ -27,6 +27,8 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   zone    a place that he is to capture: (key of the script, seconds that he has to stand in it) (Script.capture)
   slag    words in the names of the enemies that leave slag, which he can throw at what is to be broken (orbs.Slag)
   swords  Crota's shield, and the keys of the swords that break it (crota.Duel). From the step with the bearer of the sword on
+  looks   the combat states of the first enemy (MonsterCombatStateData), as [(seconds, name)]: some are invisible in the first one
+  opens   (seconds, names): weak spots of the first enemy that can be hit from then on, for one that has no body
   arena   the War Beast of the Coliseum and its tamer (coliseum.py)
   cannon  (key of a gun of the train, key of the ship, how many hits): he shoots it down (guns.Gun)
   gathers things that he is to use, all of them: (what the button says, their keys) (Script.gather). They are gone then
@@ -305,6 +307,11 @@ class Acts:
             session.set_props(boss, {"hp": session.monsters[boss]})
         if session.fight and self.wards and self.wards[0][0] >= 1:
             self.guard()
+        for wait, state in step.get("looks", ()) if session.fight else ():
+            session.later(wait, session.step, lambda boss=session.fight[0], state=state: self.look(boss, state))
+        if "opens" in step and session.fight:
+            wait, names = step["opens"]
+            session.later(wait, session.step, lambda boss=session.fight[0]: self.unlock(boss, names))
         self.arena = coliseum.Arena(session, self) if "arena" in step and session.fight else None
         if self.duel and "swords" not in step:
             self.duel.leave()
@@ -654,6 +661,17 @@ class Acts:
             self.fell = False
             story, step = self.session.story, self.session.step
             self.session.next_step(max(number for number in range(step) if "cell" in story[number]))
+
+    def look(self, monster, state):
+        """An enemy gets a combat state (NonPlayerCombatStateComponent): it is in it at once, without a way there."""
+        if monster in self.session.monsters:
+            self.session.set_props(monster, {"CombatState_curState": state, "CombatState_curStatePhase": walker.LIES_DOWN})
+
+    def unlock(self, monster, names):
+        """The client gives a weak spot a shape that can be hit only while it is open (MonsterWeakSpotCollider.AddCollisionBone)."""
+        if monster in self.session.monsters:
+            for name in names:
+                self.session.set_attr(monster, ["WeakSpot_weakSpotData", name, "state"], walker.OPEN)
 
     def lay(self, step):
         """What he is to shoot. Things that he did not get before are gone."""
