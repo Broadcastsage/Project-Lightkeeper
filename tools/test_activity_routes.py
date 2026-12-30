@@ -763,6 +763,45 @@ class Routes(unittest.TestCase):
             self.assertEqual(member.ammo["heavy"][3], 85)
         member.perks.picked.assert_called_once_with("heavy")
 
+    def test_annihilator_swarms(self):
+        import prey
+        import hardprey
+        for number in (3001301, 3001601, 3001801):
+            if not prey.dungeon(number) or not hardprey.rules(number):
+                self.skipTest("Prepare Hard Prey first.")
+            for area in prey.AREAS:
+                for race in ("Hive", "Fallen", "Cabal"):
+                    with self.subTest(number=number, area=area, race=race):
+                        form, _, _ = hardprey.swarm_at(prey.dungeon(number), area, race)
+                        self.assertIn("Knight" if race == "Cabal" else "Gladiator", form)
+            with self.subTest(number=number):
+                asyncio.run(self.swarm_rounds(number))
+
+    async def swarm_rounds(self, number):
+        session = player()
+        session.avatar["teamLevel"] = 71
+        run, game = session.strikes, session.prey
+        run.requested = number
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        game.begin(run.data)
+        task = game.hardest
+        for index, (area, race) in enumerate((("lake", "Hive"), ("factory", "Cabal"))):
+            game.round, game.running, game.race = (5, 9)[index], True, race
+            now = strikes.time.monotonic()
+            task.begin(now, area)
+            self.assertEqual(task.task, 27 + index)
+            before = game.score
+            for _ in range(2):
+                self.assertEqual(len(task.targets), 3)
+                for eid in list(task.targets):
+                    session.damage(eid, {}, 1e9)
+                task.tick(now + 1)
+            self.assertEqual(task.count, 6)
+            self.assertGreater(game.score, before + task.worth)
+            self.assertFalse(task.targets)
+
     def test_prey_bomb_sites(self):
         import prey
         import hardprey

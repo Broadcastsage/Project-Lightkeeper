@@ -477,6 +477,7 @@ class Prey:
                 self.session.enemies.ground.learn(a, b, 1)
         kinds = list(found)
         race, style = random.choices(kinds, [STYLES[style] for _, style in kinds])[0]
+        self.race = race
         places = list(found[race, style].values())
         self.waves = [group for number in range(len(ORDER)) for place in places for group in place[number]]
         if boss:

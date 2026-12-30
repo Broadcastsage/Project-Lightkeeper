@@ -121,7 +121,7 @@ and the client says whose level is too low. (`GameplayComponent.ServerStartGamep
   counts in full.
 - The run ends with the first round that is lost. From two rounds on there is the chest, one and not one for each step, with the
   reward of the Heroic form and the player's wish: what was in the real ones is not in our files.
-- The task is there in every round. Task 24 has no text in our files; it counts kills with signature abilities, the kind that goes with it in the table.
+- Task 24 checks whether the player who got the kill was standing still, as the client requests.
 - For a mutator without a number of its own, that of the normal form counts.
 
 These of its mutators do something, with the numbers of the table: 3007, 3106, 3206, 3210, 3211, 3213, 3215, 3217, 3219, 3220, 3223, 3224, 3225, 3226,
@@ -130,14 +130,21 @@ These of its mutators do something, with the numbers of the table: 3007, 3106, 3
 (3202, 3301), two that become one (3203), medics (3208), less health after a hit (3214), barriers (3218, 3289, 3251), fields that slow or pull (3221,
 3222), 3245, 3264, crystals (3266), thieves (3268), the fruit (3270), the duel that charges abilities (3293), and the quake (3295).
 
-The scheduled challenges (`challengesSet`) can replace the kill task. In 3001101 and 3001901, rounds 3 and 7 ask for nine
-Wish-wrought Bombs (13 and 15). Use **Take** within three metres of each marker. Everyone shares the nine bombs.
+The scheduled challenges (`challengesSet`) can replace the kill task. Rounds 3 and 7 ask for nine Wish-wrought Bombs in
+3001101 and 3001901 (13 and 15), and in 3001401 and 3001701 (30 and 32). Use **Take** within three metres of each marker. Everyone shares the nine bombs.
 The last one adds the table bonus once, before the challenge clock or round ends. The placements on the area's
 walking paths, the model, prompt and distance are local choices. Missing paths fall back to the common task.
 
-The same two activities have Survive the Storm (14 and 16) in rounds 5 and 9. Each of three warnings targets
+3001101 and 3001901 have Survive the Storm (14 and 16) in rounds 5 and 9. Each of three warnings targets
 the players' current positions. Get at least four metres from each target within three seconds to
 avoid damage. At least one player must stay up. The timing, distance, damage and pulse count are local rules.
+
+3001301, 3001601 and 3001801 have Annihilator Swarms in rounds 5 and 9 (27 and 28).
+Each arena's spawn marker specifies the opponents for the round's faction. Only the challenge group counts,
+even when the ordinary wave includes the same kind of enemy. Two groups of three elites are a local choice.
+
+3001501 has deathless rounds 5 and 9 (36 and 38). Reach the score target before the bonus can be awarded.
+Deaths before this round do not count. A death by any teammate during the challenge loses the bonus.
 
 **Not there yet:** the prison, barrier, fleeing enemies and other scheduled challenges still use the common task.
 Also `challengeMutatorsSet`, and what "significantly higher Power" is. Activity 3002101 uses the hardest rules on 310106 when its tables are available.

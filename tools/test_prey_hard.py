@@ -180,6 +180,79 @@ class Hard(unittest.TestCase):
         self.after(5)
         self.session.combat.wound.assert_not_called()
 
+    def scheduled(self, task):
+        self.prey.running, self.prey.round, self.prey.race = True, 5, "Hive"
+        self.hard.rules = {**RULES, "challengesSet": {"5": task}}
+        self.session.dungeon = 310105
+        self.hard.begin(self.now, "lake")
+        self.assertEqual(self.told("roundChallenge"), task)
+
+    def test_swarms(self):
+        self.prey.come = Mock(side_effect=[[Mock(eid=str(i).encode())] for i in range(6)])
+        with patch.object(hardprey, "swarm_at", return_value=("gladiator", (1, 2, 3), 0)):
+            self.scheduled(27)
+        self.hard.died(self.foes[BIG])
+        self.assertEqual(self.hard.count, 0)
+        for wave in range(2):
+            self.assertEqual(len(self.hard.targets), 3)
+            for eid in list(self.hard.targets):
+                enemy = Mock(eid=eid)
+                self.hard.died(enemy)
+                self.hard.died(enemy)
+            self.assertEqual(self.hard.count, (wave + 1) * 3)
+            self.after(1)
+        self.assertEqual(self.told("challengeState"), hardprey.DONE)
+        self.assertEqual(self.prey.score, 3000)
+        self.assertEqual(self.prey.come.call_count, 6)
+
+    def test_swarms_expire(self):
+        self.prey.come = Mock(side_effect=[[Mock(eid=str(i).encode())] for i in range(3)])
+        with patch.object(hardprey, "swarm_at", return_value=("knight", (1, 2, 3), 0)):
+            self.scheduled(28)
+        self.hard.tick(self.hard.ends)
+        self.assertFalse(self.hard.targets)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+        self.assertEqual(self.prey.score, 0)
+
+    def test_flawless(self):
+        self.prey.most = self.prey.score = 5000
+        self.session.strikes.deaths = 2
+        self.scheduled(36)
+        self.hard.stop()
+        self.hard.stop()
+        self.assertEqual(self.prey.score, 8000)
+        self.assertEqual(self.told("challengeState"), hardprey.DONE)
+
+    def test_flawless_team(self):
+        guest = Mock()
+        guest.strikes.deaths, guest.combat.dead = 0, False
+        self.session.crew.members = lambda: [self.session, guest]
+        self.prey.most = self.prey.score = 5000
+        self.scheduled(38)
+        guest.strikes.deaths = 1
+        self.after(0.2)
+        self.hard.stop()
+        self.assertEqual(self.prey.score, 5000)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+
+    def test_flawless_needs_a_clear(self):
+        self.prey.most, self.prey.score = 5000, 4000
+        self.scheduled(36)
+        self.hard.stop()
+        self.assertEqual(self.prey.score, 4000)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+
+    def test_stationary(self):
+        self.prey.running = True
+        self.hard.rules = {**RULES, "highDifficultyChallenges": [24]}
+        self.hard.begin(self.now)
+        self.after(6)
+        self.hard.killed(True, "gun")
+        self.assertEqual(self.hard.count, 0)
+        self.session.feats.state = feats.STANDING
+        self.hard.killed(False, "gun")
+        self.assertEqual(self.hard.count, 1)
+
     def test_task_done(self):
         self.prey.running = True
         self.hard.begin(self.now)
