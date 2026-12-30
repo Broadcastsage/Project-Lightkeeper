@@ -350,7 +350,6 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.draws = draws.Draws(self)
         self.quests = quests.Quests(self)
         self.handbook = handbook.Handbook(self)
-        self.mail = mail.Mail(self)
         self.commissions = commissions.Commissions(self)
         self.wardrobe = wardrobe.Wardrobe(self)
         self.season = season.Season(self)

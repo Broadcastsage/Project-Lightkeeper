@@ -88,6 +88,7 @@ the live game (2026-12-27, client 1.3.61482375). The letters come from a file th
 ```
 
 Every character gets each letter once; an `id` that is new is a new letter. `items` are the numbers of `ItemData`. Without the file there is no mail.
+Each request reads the file once. Edits take effect on the next request, even in the same session.
 
 - Part `igc`, `cmd` 323, asks for the list (`before_time`, `limit`, `excludeStates`) → `{"count", "has_more", "nextCursor", "data": [letter]}`; `nextCursor` is -1
   when there are no more. `cmd` 329 says what the player has done with some (`mails`: a letter and its new `states`, such as `read`), and gets each

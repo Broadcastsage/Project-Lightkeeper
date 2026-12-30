@@ -208,7 +208,7 @@ class Connection:
         if part == MODULES["igc"] and number in chat.COMMANDS and self.aid in sessions:
             return chat.Chat(sys.modules[__name__], self.aid).answer(number, payload)
         if part == MODULES["igc"] and mail.meant(number, payload) and self.aid in sessions:
-            return sessions[self.aid].mail.answer(payload)
+            return mail.Mail(sessions[self.aid]).answer(payload)
         if part == MODULES["mesh"]:
             data = web(payload["service"], payload["uri"], json.loads(base64.b64decode(payload["post_body"] or "") or "{}"))
             return {"service": payload["service"], "headers": {}, "status_code": 200, "response_body": base64.b64encode(data).decode()}
