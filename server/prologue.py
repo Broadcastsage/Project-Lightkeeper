@@ -516,6 +516,8 @@ class Prologue:
         self.set_doors(step.get("doors", {}))
         if "listens" not in step:
             self.lines = []  # nobody goes on about what is over
+        else:  # they may still wait for him to arrive
+            self.say()
         if "movie" in step:
             self.hush()
         for wait, line in step.get("says", []):

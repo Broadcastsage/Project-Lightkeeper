@@ -67,6 +67,15 @@ walker.next_step(long + 1)
 while walker.spoken:
     walker.said(walker.spoken)
 check(f"he hears all of it, although the next step has begun {heard}", heard == ["16", "17", "18", "19"], True)
+again = []
+walker.lines, walker.spoken, walker.settled = [], None, False  # on his way to the island
+walker.later = lambda seconds, step, what: again.append((step, what)) if getattr(what, "__name__", "") == "say" else None
+walker.next_step(long)
+walker.next_step(long + 1)
+walker.settled = True
+for what in [what for step, what in again if step == walker.step]:  # what belongs to a step that is over does not come (later)
+    what()
+check("he hears it also if the way there took longer than the step", walker.spoken == "camp_ch03_M13_16", True)
 walker.next_step(long)
 walker.next_step([step.get("movie") for step in plan].index(foretold.SPEECH))
 check("and nobody cuts him off", prologue.LONGEST > 55.0, True)
