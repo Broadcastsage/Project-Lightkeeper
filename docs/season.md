@@ -104,4 +104,28 @@ Use a list append for the client listener. The menu and loot recordings also sho
 The emulator keeps these values for the season, ignores repeated notifications and
 accepts choices from the playable character list. The recordings do not establish the
 reset dates or the full eligibility rules. Choosing a hero does not grant that hero.
-Event target progress and rewards are separate and are not implemented by these calls.
+The separate claim is `GameEvent.ReceiveTargetReward(event, target)`.
+
+## Event target claims
+
+Run Prepare for `EventActivityData`, `GameEventTargetData` and `GameEventTargetStageData`.
+In the loot recording the client notified all three events before claiming these targets.
+
+| Event | Property under GameEvent | Target | Observed result |
+|---|---|---|---|
+| 26122400002 | eventTemplateProgress | 35451 | targetRewards changes to 0 |
+| 12243602 | templateTargetData | 33711 | targetRewards changes to 0 and the player gets team XP |
+| 31401601 | eventTemplateStageTarget | 30728 | team level 57, removal from listenTargets, targetRewards changes to 1 and then 0 on claim |
+
+`server/gameevents.py` handles unconditional login and team level targets of these three events.
+The local tables have 25 such targets. Claiming uses the matching reward from the installed tables.
+Daily claims use the reward day. Other claims survive a change of season. Neither the list of ready
+targets nor the reward comes from the request.
+
+Local assumptions include using the menu notification to activate each template. For the first event
+the season and schedule must also match. Its function unlock (2047) is unknown here. The second
+requires its chapter unlock and stops offering daily XP at the closing level. The third counts unlock
+days from server opening. The recording does not establish how to unlock later stages or claim stage
+bonuses. Other types of event objectives, stage bonuses and event shops are outside these checks.
+
+`python -I tools/test_gameevents.py` simulates the three claims, repeat requests, login and daily reset.
