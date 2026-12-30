@@ -281,7 +281,7 @@ class Match:
             one.entity_call("Dungeon.Succeed", {
                 "mvp": [*best.values()], "isSucceed": True, "gameplayID": self.gameplay, "logicEndTime": time.time(), "totalTime": self.seconds,
                 "leaveTime": LEAVE, "delayResultUI": 0, "hightRewrad": False, "taskFlag": False, "recordResultData": {},
-                "allScore": dict(self.game.points), "avatarInfo": info}, eid=one.avatar_id)
+                "allScore": dict(self.game.points), "winnerCamp": winner or 0, "avatarInfo": info}, eid=one.avatar_id)
             one.strikes.ended()
             one.strikes.over = True
         self.tell(isFinish=1)

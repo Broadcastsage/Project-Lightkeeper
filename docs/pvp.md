@@ -26,7 +26,7 @@ The level scripts have three zones each (`OccupyPointPVP`), a beginning for each
 (`RebornPoint`). Which map comes is drawn with the weights of `dungeonQueue`, 10 for each. The match runs in the session of the host, as other missions with several players do ([crew.md](crew.md)).
 
 The client's `DungeonPvpDataEntity` wants `readyTime`, `startTime`, `endTime`, `extraTime`, the score in `camp2Score` (`{camp: points}`) and
-`avatarInfo`; its result (`Dungeon.Succeed`) wants `allScore`, `mvp` (a list: the best player of each team, and each team sees its own) and `avatarInfo`.
+`avatarInfo`; its result (`Dungeon.Succeed`) wants `allScore`, `winnerCamp`, `mvp` (a list: the best player of each team, and each team sees its own) and `avatarInfo`.
 The score on the screen moves when one entry of `camp2Score` changes, not when the whole map is replaced. A zone has `name` (A, B, C: `NodePoint{}` in `PVPMainUI`), `occupyCamp`, `changingCamp`, `statusCode`
 (`UConst.OccupyStatus`: 0 nobody, 1 being taken, 2 both are in it, 3 going back, 4 taken) and `CProgress`.
 
