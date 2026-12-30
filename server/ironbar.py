@@ -17,6 +17,7 @@ import contracts
 import control
 import crew
 import killfeed
+import medley
 import missions
 import others
 import pvp
@@ -24,6 +25,7 @@ import pvp
 IRON_BAR, CLASH, RUMBLE = 11, 12, 14  # ActivityRuleData.gameplayType
 ZONES = {IRON_BAR: 3, CLASH: 0, RUMBLE: 0}  # so many a map of it has
 ENTITY = "DungeonPvpDataEntity"
+ENTITIES = ENTITY, medley.CLONES  # DungeonData.dataEntity
 ZONE, BIRTH, DEPOT = "OccupyPointPVP", "RebornPoint", "HeavyBulletDepot"
 NEAR = 6.0  # metres to the box of ammunition, with something for the way of the news. Ours
 RADIUS, HIGH = 5.0, 4.0  # metres: of a zone. Ours, until the level script says more
@@ -43,9 +45,9 @@ def dungeon(gameplay):
 
 
 def maps(gameplay):
-    """Those of which we have what it needs. The variants for a week or two have a data entity of their own, and are not here yet."""
+    """Those of which we have what it needs. Tag-Team Rumble and Arsenal Unleashed (medley.py) have a data entity of their own, and are not here yet."""
     kind = rule(gameplay).get("gameplayType")
-    return [place for place in missions.maps(rule(gameplay)) if combat.table("DungeonData").get(str(place), {}).get("dataEntity") == ENTITY
+    return [place for place in missions.maps(rule(gameplay)) if combat.table("DungeonData").get(str(place), {}).get("dataEntity") in ENTITIES
             and len(zones(place)) == ZONES[kind] and len(ends(place)) == 2] if kind in ZONES else []
 
 
@@ -213,6 +215,7 @@ class Match:
         self.camps = rule(gameplay).get("teamCamp") or [101, 102]
         self.team, self.count, self.game, self.points = {camp: [] for camp in self.camps}, {}, None, {}
         self.feed, self.depot = killfeed.Feed(), None
+        self.momentum = medley.Momentum() if medley.kind(self.place) == medley.CLONES else None
         self.over, self.alone = False, None  # alone: since when only one of the teams is there
         self.team.update(sides(together(session.crew.members()), self.camps))
         for camp, spot in zip(self.camps, self.beginnings()):
@@ -220,12 +223,15 @@ class Match:
                 self.count[one] = {"kill": 0, "dead": 0, "assist": 0}
                 one.others.pvp.enter(camp, self.killed, self.birth, self.feed.hurt)
                 one.others.pvp.over = True  # until it begins
+                if self.momentum:  # the client opens its window for the weapons
+                    one.set_props(one.avatar_id, {"Gameplay_pvpWeaponChoseEndTime": time.time() + medley.CHOOSE})
                 if one.ammo:
                     one.arm()  # he has other ammunition now
                 one.back = spot
                 one.teleport(crew.beside(*spot, number), spot[1])
-        self.begins = time.monotonic() + READY
-        self.tell(readyTime=time.time() + READY, camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
+        wait = medley.CHOOSE if self.momentum else READY
+        self.begins = time.monotonic() + wait
+        self.tell(readyTime=time.time() + wait, camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
 
     def beginnings(self):
         """For two teams the level script says it. In a Rumble the places to come back are for the beginning, too (ours), far from each other."""
@@ -288,13 +294,20 @@ class Match:
         for one in self.here():
             if one.combat.dead:
                 self.feed.died(one)  # by a fall, too
+                if self.momentum:
+                    self.momentum.died(one)
+        if self.momentum:
+            self.momentum.tick()
         there, before, longer = {}, dict(self.game.points), self.game.longer
         for key, (_, spot) in zones(self.place).items():
             those = [one for one in self.here() if one.arrived and one.position and not one.combat.dead
                      and math.dist(one.position[::2], spot[::2]) < RADIUS and abs(one.position[1] - spot[1]) < HIGH]
             self.among(key, those)
             there[key] = {camp: sum(self.side(one) == camp for one in those) for camp in self.camps}
-        self.game.tick(now, there)
+        for key, camp in self.game.tick(now, there):
+            for one in self.inside[key] if self.momentum else ():
+                if self.side(one) == camp:
+                    self.momentum.add(one, medley.CAPTURE)
         left = {self.side(one) for one in self.here()}
         self.alone = (self.alone or now) if len(left) == 1 else None
         if self.alone and now >= self.alone + GONE:  # the client sees from the points who has won
@@ -354,6 +367,8 @@ class Match:
         if self.game and not self.over:
             before = dict(self.game.points)
             self.game.killed(self.side(by))
+            if self.momentum:
+                self.momentum.add(by, medley.KILL)
             mine = {**news, **special, "killerID": by.avatar_id.decode(), "point": self.game.points[self.side(by)] - before[self.side(by)]}
             by.entity_call("Dungeon.SyncMyKillInfo", mine, eid=by.avatar_id)
             if revenge:
