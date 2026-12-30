@@ -38,6 +38,7 @@ DUEL, PHASE, OFFERING, HEAL, COATING, COMBUSTION, SHOCK, WOODEN, TINY, JOINT, PR
     3210, 3211, 3225, 3226, 3239, 3247, 3249, 3274, 3276, 3278, 3283, 3287, 3297, 3299, 3305)
 RULES = "Data.MutatorHardcoreConfData"  # the client only loads it in this form: Prepare has to ask for it
 ENTRANCE, HEROIC = 30011, 3000202  # ActivityRuleData.entranceID of the hardest form; the activity whose row lies below it for the client
+ANTI_HEAL = 3214
 HEALS = 0.5  # seconds between two parts of the healing of 3226: 2 % each time (table), and how often is ours
 GREAT = "Head", "Boss", "MiniBoss"  # MonsterRank: overlords and stronger ones
 
