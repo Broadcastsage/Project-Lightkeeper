@@ -19,6 +19,7 @@ import hacking
 import ghostact  # noqa: F401  (its steps)
 import handbook
 import lifts
+import mapparts
 import nine
 import prey
 import pictures  # noqa: F401  (puts itself into steps.OWN)
@@ -268,6 +269,7 @@ class Quests:
         self.people = {}  # entity id -> its key in the level script: those that are there because of a quest
         self.standing = {}  # the same for the characters that are always there (GateSession.create_character)
         self.work = {}  # quest -> what the server does for its current step (steps.Step)
+        self.parts = mapparts.Parts(session)  # of the map
         self.made = {}  # quest -> the entities that are only there for its current step
         self.wayside = wayside.Wayside(session)  # enemies that nobody has to defeat
         self.over = False  # the player has just won a mission, and leaves it
@@ -391,6 +393,7 @@ class Quests:
         """Before the characters of a place are created: a new player gets the first quest. Its people must be known by then
         (everybody)."""
         self.people, self.standing, self.work, self.made, self.over = {}, {}, {}, {}, False
+        self.parts.reset()
         if self.away():
             return
         if not self.active() and str(FIRST) not in self.finished():
@@ -544,6 +547,8 @@ class Quests:
         if self.loading():
             return
         self.clear(quest)
+        self.parts.look(quest, script(quest)["NodeData"], saved["done"], node["Param"].get("idx"),
+                        lambda place: not self.away() and region(place) == region(self.here()))
         if node["Param"].get("achievementType") == LEVEL:  # a player who was at this step before there was a Handbook
             session.handbook.open()
         if node["Type"] not in steps.OTHERS or (quest, node["Param"].get("idx")) in steps.OWN:
@@ -721,6 +726,7 @@ class Quests:
         if str(quest) not in self.active():
             return
         self.clear(quest)
+        self.parts.undo(quest)
         clean(self.switches(), quest)
         del self.active()[str(quest)]
         self.fresh.discard(quest)
