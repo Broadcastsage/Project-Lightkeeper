@@ -926,6 +926,10 @@ class Rewards:
 
 class Handlers:
     """Reward claims and calls at a chest, for GateSession."""
+    def cs_ShopCenter__OnBuy(self, eid, product=None, times=None, *rest):
+        if type(product) is int and type(times) is int and 0 < product < 1 << 63 and 0 < times < 1 << 31:
+            self.shops.gift(product, times)
+
     def cs_TeamLevel__GiveAllReward(self, eid, *rest):
         pending = self.rewards.pending_levels()
         if pending:
