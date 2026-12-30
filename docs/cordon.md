@@ -71,7 +71,10 @@ Only weapon explosions carry the blast flag. Area abilities still need classific
 
 - How the score grows: with each enemy, all worth the same. The penalty is taken each second.
 - A stage with a B or better opens the next one, and `normal` more. What `cross` and `crossNeedLevel` do is not known yet.
-- At the beginning of a cycle everything begins anew. On the live server the last cycle counted for where one begins (`periodSettleLevel`).
+- Each tower opens through `periodSettleLevel` of the highest stage cleared in the preceding cycle.
+  Diffusion uses the stage 11 row for higher clears. If the saved season changed, use `seasonSettleLevel`.
+  We assume older saves belong to the same season. A missed cycle starts at one. Only the unlock carries
+  over. Scores, cleared stages, stars and reward claims start fresh.
 - Besides the modifiers above, enemies can have more health and hit harder (Synaptic Stimulation, Mutated Metabolism, Continuous Activation).
   All others only count for the score.
 - The leaderboard, the history, the emblems, and saved presets.
