@@ -318,5 +318,6 @@ class Handlers:
 
     def cs_Chat__ReqOfficialChannelMemberUIds(self, eid, channel=0, *rest):
         import social  # it has this module
-        self.entity_call("Chat.RespOfficialChannelMemberUIds", channel, [int(aid) for aid in social.sessions if social.online(aid) or aid == str(self.avatar["roleid"])]
+        me = str(self.avatar["roleid"])  # who plays offline is alone there
+        self.entity_call("Chat.RespOfficialChannelMemberUIds", channel, [int(aid) for aid in social.sessions if aid == me or not self.offline and social.online(aid)]
                          if channel in OFFICIAL.values() else [], eid=eid)
