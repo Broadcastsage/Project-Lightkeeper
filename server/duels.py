@@ -359,6 +359,7 @@ class Duels:
         if won == WIN:
             self.reward(f"{place}_{difficulty}")
             session.season.won(GAMEPLAY, float("inf"))
+        session.handbook.check()
         session.season.happened("CardGamePlayFinished", gameType=LESSON if self.lesson else AGAINST_NPC, result=won)
         gate.DB.save()
 

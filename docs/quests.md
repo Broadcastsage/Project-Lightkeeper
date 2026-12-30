@@ -433,6 +433,13 @@ The prologue has two targets: 120051, the second conversation of this quest, and
 already in use counts at once. The Ghost menu shows the card of the Handbook only while the season (function 2049) is locked, so the
 server locks it during `TaskNewbie`.
 
+The Handbook reads completed training dungeons from the saved lessons. Target 120053 waits for
+998002 when that lesson is installed. With no playable script the mandatory fallback still applies.
+The other basic lessons are 998001 and 998004. Character goals count distinct character lessons,
+excluding trials. The optional activity goals use recorded fish, the first public event win
+and five completed card games. NPC duels do not satisfy the PvP goal. Older saves retain
+their lesson, fish and card records. Public event wins count from the first win with this change.
+
 **Lists.** The client's listeners of a list property do not run when the whole list is sent again, so the CLAIM button stayed. They do
 when an element is added or taken away. From the native code (the switch at `libGame.so+0x3012ff6`), the `oper` of a change in a list:
 
