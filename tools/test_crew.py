@@ -13,6 +13,7 @@ import contracts  # noqa: E402
 import courses  # noqa: E402
 import enemies  # noqa: E402
 import gate  # noqa: E402
+import leviathan  # noqa: E402
 import prologue  # noqa: E402
 
 PLAY = 1300201  # a strike of PIT
@@ -266,6 +267,67 @@ class Crew(unittest.TestCase):
             self.assertEqual(later.call_count, 1)
         self.b.crew.leave()
         self.assertEqual((acts.gun.own, self.b.arm_calls[-1][0]), (None, "disarm"))
+
+    def raid(self, place=200901):
+        """The Leviathan with both in it, without its plan: what each carries, and what the raid is for all."""
+        self.arrive()
+        game, other = self.a.leviathan, self.b.leviathan
+        for one in (self.a, self.b):
+            one.position, one.landed, one.combat.dead, one.back = SPOT, True, False, (SPOT, 0.0)
+        game.data, game.place = self.thing(self.a)[0], place
+        game.make = lambda name, spot=None, **props: self.thing(self.a)[0]
+        return game, other
+
+    def test_crystals_in_the_raid(self):
+        game, other = self.raid()
+        spots = leviathan.BRAZIERS[leviathan.PROW]
+        game.lay(1, SPOT)
+        game.lay(2, SPOT)
+        game.take()  # one for each
+        self.assertEqual(({game.held, other.held}, game.crystals), ({1, 2}, {}))
+        self.b.position = spots[3]
+        game.light([other.held] * 6)
+        self.assertEqual((sorted(game.lit), other.held, bool(game.held)), ([3], None, True))
+        other.carry(2)
+        self.b.crew.leave()
+        self.assertEqual([element for element, _ in game.crystals.values()], [2])  # it is still there for the others
+        self.assertIsNone(other.held)
+
+    def test_the_gaze_is_for_each(self):
+        game, other = self.raid()
+        game.stares, game.lit = 0.0, {0: 1}
+        game.fires = {0: self.thing(self.a)[0]}
+        self.b.position = leviathan.BRAZIERS[leviathan.PROW][0]  # at a fire
+        other.gaze = 5
+        game.stare(1.0)
+        self.assertEqual((game.gaze, other.gaze), (1, 0))
+
+    def test_motes_and_the_orb(self):
+        game, other = self.raid(200902)
+        for one in (game, other):
+            one.motes = dict.fromkeys(leviathan.ELEMENTS, 0)
+        item = next(iter(leviathan.MOTES))
+        other.pick(item)
+        self.assertEqual((sum(game.motes.values()), other.motes[leviathan.MOTES[item]]), (0, 1))
+        with patch.object(leviathan.strikes, "arm", return_value="kinetic") as arm, patch.object(leviathan.strikes, "disarm"):
+            game.orb = leviathan.orbs.Orb(self.a, 1, SPOT, lambda eid: True)
+            other.use(game.orb.eid)
+            self.assertIs(arm.call_args[0][0], self.b)
+            self.assertIs(self.b.thrown(game.orb.eid), game.orb)
+            game.fallen()  # the host: that is not his
+            self.assertTrue(game.orb.own)
+            other.fallen()
+            self.assertIsNone(game.orb.own)
+
+    def test_the_key_of_the_raid(self):
+        game, other = self.raid(200904)
+        game.key = self.thing(self.a)[0]
+        other.use(game.key)
+        self.assertEqual((game.keyed, game.keeper, other.keyed), (True, other, False))
+        game.fallen()
+        self.assertTrue(game.keyed)
+        other.fallen()
+        self.assertFalse(game.keyed)
 
     def test_the_key_is_for_all(self):
         acts, _ = self.carry({"fight": "them"})

@@ -1201,7 +1201,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def thrown(self, eid):
         """The orb, the slag of a mission or the ball of a quest, with this entity id."""
         balls = [getattr(work, "ball", None) for work in self.quests.work.values()]
-        return next((one for one in (self.leviathan.orb, *self.crew.lead.acts.slag, *balls) if one and eid == one.eid and one.holder is self), None)
+        return next((one for one in (self.crew.lead.leviathan.orb, *self.crew.lead.acts.slag, *balls) if one and eid == one.eid and one.holder is self), None)
 
     def cs_MissileEntity__CalibrationEntityPosition(self, eid, spot, *rest):
         if orb := self.thrown(eid):

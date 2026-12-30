@@ -30,6 +30,10 @@ One player is the **host**: the mission runs in his session, as it does for a si
   same for all. Who falls, or finds no way, is brought back alone.
 - **Morgran's Prey** (not its hardest form): the run is the host's, and the guests have the same one (`session.prey`). Everybody taps a mutator in the
   window; what most have goes, and it closes when all have confirmed. The points of all are added up.
+- **The Leviathan** (`leviathan.py`, up to six): fires, crystals on the ground, shields, enemies and tasks are the raid's. A crystal, motes and Leviathan's
+  Gaze are each player's own, and a fire takes the gaze only from who is near it. The orb and the key are with who has taken them. Ours: motes are only
+  there for the player who has killed the enemy; if one of them is in the bubble of the last fight, all can hurt the boss; only who has the key can step on the
+  braziers; a crystal of somebody who leaves lies beside the host.
 - **Moving platforms** go when anybody stands on them.
 - **At the end** everybody gets his own result (with the numbers of all), quests, rewards and proficiency, and opens the one chest for himself.
   The chest is where the level script has it, or beside the player who is nearest to that. Who is more than 100 m away gets what is in it at once: his

@@ -79,6 +79,7 @@ class Crew:
             acts.dead(one)
             if host:
                 acts.revived(one)
+                one.leviathan.goes()
         for one, node in ([(self, host.strikes.node)] if host else [(guest.crew, self.session.strikes.node) for guest in guests]):
             if node and one.waiting is None:  # the objective goes from the screen
                 one.session.set_attr(one.session.avatar_id, ["Task_taskUIControlNodes", node], None)

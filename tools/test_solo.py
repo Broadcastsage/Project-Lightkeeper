@@ -70,8 +70,8 @@ class Solo(unittest.TestCase):
     def test_leviathan(self):
         for number, harder in ((1, 0.5), (3, 0.7), (6, 1.0)):
             with team(number):
-                self.assertAlmostEqual(leviathan.Leviathan.harder.fget(Mock(data=b"x")), harder)
-        self.assertEqual(leviathan.Leviathan.harder.fget(Mock(data=None)), 1.0)
+                self.assertAlmostEqual(leviathan.Leviathan.harder.fget(Mock(**{"lead.data": b"x"})), harder)
+        self.assertEqual(leviathan.Leviathan.harder.fget(Mock(**{"lead.data": None})), 1.0)
 
 
 if __name__ == "__main__":
