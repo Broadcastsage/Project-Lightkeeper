@@ -80,14 +80,24 @@ def last(tower):
 
 
 class Cordon:
-    """What a session's player has done there. Saved in avatar["cordon"]: the cycle (period), whether he has seen its beginning (seen), by
+    """What a session's player has done there. If there are several (crew.py), the stage, the modifiers and the score of a run are those of the host, and each
+    has his own stars and rewards. Saved in avatar["cordon"]: the cycle (period), whether he has seen its beginning (seen), by
     tower the stage that is open (open), the last one he has cleared (passed), the stages whose first reward he has had (first), and how far
     each character got (roles) and got stars (stars); the star rewards that he has had (paid), and the modifiers that he has chosen."""
     def __init__(self, session):
         self.session = session
         self.wish = DIFFUSION, 1  # the tower and the stage that he wants to play, or plays
         self.with_, self.score, self.sent = {}, 0, 0.0  # with these modifiers; what the client has been told, and when
+        self.gear = 1  # the preset that he has voted for
         self.facts = {}  # about the last run, for quests
+
+    @property
+    def lead(self):
+        """That of the host."""
+        return self.session.crew.lead.cordon
+
+    def team(self):
+        return [one.cordon for one in self.session.crew.members()]
 
     def state(self):
         state = self.session.avatar.setdefault("cordon", {})
@@ -168,29 +178,37 @@ class Cordon:
     def preset(self, gear):
         """He has voted for one of the two presets, before a match."""
         if gear in GEARS:
+            self.gear = gear
             group, (hard, own) = combat.table("RealmStrikeAffixGroupData").get(str(conf(self.wish[0]).get("modifierGroup")), {}), GEARS[gear]
             self.with_ = {"challengeAffixs": group[hard][0], "decAffixs": group[hard][1], "incAffixs": group[own]}
 
+    def agree(self, others):
+        """What most have voted for goes. That the first one decides if it is even is ours."""
+        gears = [self.gear, *(one.gear for one in others)]
+        for one in (self, *others):
+            one.preset(max(gears, key=gears.count))
+
     # ---- a run ----
-    def wishes(self):
-        """What the window before a run shows of him as the leader of the fireteam."""
-        return {"is_leader": True, "realmLevel": self.wish[1], "realmAffixGroup": self.with_}
+    def wishes(self, leader=True):
+        """What the window before a run shows of him. leader: of the fireteam."""
+        return {"is_leader": leader, "realmLevel": self.wish[1], "realmAffixGroup": self.with_}
 
     def modifiers(self, kind):
         """Those that count at his stage."""
         most = {"challengeAffixs": "challengeAffixNum", "decAffixs": "decAffixNum", "incAffixs": "incAffixNum"}[kind]
-        return [modifier for modifier in self.with_.get(kind, [])[:stage(*self.wish).get(most, 0)] if modifier]
+        return [modifier for modifier in self.lead.with_.get(kind, [])[:stage(*self.lead.wish).get(most, 0)] if modifier]
 
     def run(self):
         """The properties of the entity that has the state of a run."""
-        me = self.session.avatar_id.decode()
-        return {"realmLevel": {me: self.wish[1]}, "nodeScore": 0, "realmChallengeAffixs": self.modifiers("challengeAffixs"),
-                "realmDecAffixs": self.modifiers("decAffixs"), "realmIncAffixs": {me: self.modifiers("incAffixs")}}
+        team = [one.session.avatar_id.decode() for one in self.team()]
+        return {"realmLevel": dict.fromkeys(team, self.wish[1]), "nodeScore": 0, "realmChallengeAffixs": self.modifiers("challengeAffixs"),
+                "realmDecAffixs": self.modifiers("decAffixs"), "realmIncAffixs": {one: self.modifiers("incAffixs") for one in team}}
 
     def begin(self):
         """The clock starts, and the score is on the screen."""
         self.score, self.sent = 0, 0.0
-        self.session.entity_call("Dungeon.SetGameTime", self.session.strikes.started, eid=self.session.avatar_id)
+        for one in self.session.crew.members():
+            one.entity_call("Dungeon.SetGameTime", self.session.strikes.started, eid=one.avatar_id)
 
     def whole(self):
         """What the run is worth."""
@@ -202,7 +220,7 @@ class Cordon:
         """The score now. over: the boss is dead, that is all of it."""
         strikes = self.session.strikes
         enemies = sum(len(step["enemies"]) for step in self.session.story if "enemies" in step)
-        done = 1.0 if over else min(1.0, strikes.kills / max(1, enemies))
+        done = 1.0 if over else min(1.0, sum(one.kills for one in strikes.team) / max(1, enemies))
         return max(0, int(self.whole() * done - penalty(self.wish[0], time.time() - strikes.started)))
 
     def tick(self, now):
@@ -232,18 +250,24 @@ class Cordon:
         if not self.session.strikes.cordon:
             return 1.0, 1.0
         found = [HARDER[modifier] for kind in ("challengeAffixs", "decAffixs") for modifier in self.modifiers(kind) if modifier in HARDER]
-        longer = LONGER in self.modifiers("challengeAffixs") and time.time() - self.session.strikes.started
+        longer = LONGER in self.modifiers("challengeAffixs") and time.time() - self.lead.session.strikes.started
         return math.prod(health for health, _ in found), math.prod(hits for _, hits in found) * (1 + min(1.0, longer // 60 / 10))
 
     def won(self):
         """The boss is dead. Returns whether the score is enough."""
-        (tower, level), role, score = self.wish, self.session.characters.role, self.count(over=True)
+        (tower, level), score = self.wish, self.count(over=True)
         self.score, self.sent = score, math.inf
         self.session.set_props(self.session.strikes.data, {"nodeScore": score})
         grade = "CBAS"[sum(score >= needed for needed in grades(tower, level))]
-        self.facts = {"realmStrikeLevel": level, "realmStrikeScoreLevel": grade}
-        far, it = combat.table("RealmStrikePassUnlockData").get(grade, {}), self.state()["towers"][str(tower)]
         self.session.log(f"operation cordon: tower {tower}, stage {level}, score {score}: {grade}")
+        for one in self.team():
+            one.passed(tower, level, score, grade)
+        return grade != "C"
+
+    def passed(self, tower, level, score, grade):
+        """What this player has of it."""
+        role, self.facts = self.session.characters.role, {"realmStrikeLevel": level, "realmStrikeScoreLevel": grade}
+        far, it = combat.table("RealmStrikePassUnlockData").get(grade, {}), self.state()["towers"][str(tower)]
         first, before = level > it["passed"], it["open"]
         if grade != "C":
             best = it.setdefault("best", {})
@@ -256,7 +280,6 @@ class Cordon:
             gate.DB.save()
         self.tell(isFirstPass=first and grade != "C", addLevel=it["open"] - before, maxStarNum=self.stars())
         self.session.set_attr(self.session.avatar_id, ["RealmStrike_realmLevelData", tower], self.levels()[tower], gate.PROP_AMAP)
-        return grade != "C"
 
 
 class Handlers:

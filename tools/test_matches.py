@@ -7,11 +7,13 @@ from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
+import cordon  # noqa: E402
 import matches  # noqa: E402
 import social  # noqa: E402
 import strikes  # noqa: E402
 
 PIT, OTHER, PREY = 1300201, 1300101, next(int(g) for g in strikes.combat.table("ActivityRuleData") if strikes.game(int(g)) == "prey")
+CORDON = next(int(g) for g, rule in strikes.combat.table("ActivityRuleData").items() if rule.get("gameplayType") == cordon.TYPE)
 SIZE = {PIT: 3, OTHER: 3, PREY: 1}
 
 
@@ -80,6 +82,21 @@ class Matches(unittest.TestCase):
         self.look(self.c, PIT, OTHER)
         self.run_for(6, self.players)
         self.assertEqual(self.gone, {"1": (PIT, ["2", "3"])})
+
+    def test_cordon_needs_the_same_stage(self):
+        """The tower and the stage are not in the activity. Who launches with modifiers of his own does not look for others."""
+        with patch.dict(SIZE, {CORDON: 3}):
+            for wishes, voting, together in ((((1, 2), (1, 2)), (True, True), True), (((1, 2), (1, 3)), (True, True), False), (((1, 2), (1, 2)), (False, True), False)):
+                with self.subTest(wishes=wishes, voting=voting):
+                    for one, wish, votes in zip((self.a, self.b), wishes, voting):
+                        one.strikes.stop_looking()
+                        one.strikes.plan = None
+                        one.cordon.wish, one.strikes.voting = wish, votes
+                    self.look(self.a, CORDON)
+                    self.run_for(1)
+                    self.look(self.b, CORDON)
+                    self.run_for(1)
+                    self.assertEqual(self.a.strikes.party is self.b.strikes.party, together)
 
     def test_another_strike(self):
         self.look(self.a, PIT)
