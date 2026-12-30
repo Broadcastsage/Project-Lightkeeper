@@ -33,7 +33,7 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 - Not done: the portals, the bridges of the inner arena, and what the Oversoul does (the client has no skill for it).
 
 ### His shield and the swords (`crota.Duel`)
-What we have are two videos of the live game, of which we only read the automatic subtitles (2026-12-29), so nobody has looked at the picture, and a fan
+What we have are two videos of the live game, read by their automatic subtitles (2026-12-29), and a fan
 wiki: [a guide to "Another Calamity"](https://www.youtube.com/watch?v=r_6nHJKGqe8&t=742s), [a whole run in normal mode](https://www.youtube.com/watch?v=ikcYHWmbN-Q&t=2416s)
 and the raid page of [NamuWiki](https://en.namu.wiki/w/%EB%8D%B0%EC%8A%A4%ED%8B%B0%EB%8B%88%20%EB%9D%BC%EC%9D%B4%EC%A7%95/%EB%A0%88%EC%9D%B4%EB%93%9C) (as of 2026-11-19). In our own words:
 1. Crota comes when somebody touches the large crystal in front of the room.
@@ -49,9 +49,15 @@ and the raid page of [NamuWiki](https://en.namu.wiki/w/%EB%8D%B0%EC%8A%A4%ED%8B%
 7. At a mark in his health he flees through the portal, which stays open. Behind it are four floating Thralls. He heals himself from them, so they have to die
    first. Then he fights on himself, on a clock (guide, 17:05). The wiki calls him the Oversoul there.
 
-The client agrees where we can compare: `RaidHiveCrotaDataEntity` has `ShowCrotaQTEUI` (it opens `CrotaQTEMainUIProxy` after 1.5 seconds and closes it
-15 seconds later), and tells the server `CrotaQTEStart`, `CrotaQTESuccess` and `CrotaQTEFail`. The fire button counts as the button to press
-(`CommonFunction.ComFire`). Nothing in the client calls `ShowCrotaQTEUI`, so the server has to. `HiveCrotaMiscEnum` has the buffs of the clash: 2994 at its start, 3151 when won, 3143 when lost.
+**The picture** (looked at on 2026-12-29). In the guide (15:24 to 15:31) the sword bearer walks up to Crota, both swing, and the clash is on the screen. No other
+button is seen before it, but the picture does not show whether coming close is enough or their own swing starts it. The bar begins at about the middle and the
+clash lasts at least 5 seconds; both recordings are cut before its end. In the normal run (50:39 to 50:44) one clash is seen from the side, and Crota can be hurt after it.
+
+**What the client has for it.** The clash is a skill of the player: 2102, one of the four that the form with the sword has (`ReplaceSkills` of 10040). No button of
+the client starts it, so the server does, with a `CMD_START` in `SkillLite.HandleTotalSkillLiteEventFromRPC`. The skill opens the screen by itself
+(`RaidHiveCrotaDataEntity.ShowCrotaQTEUI`: `CrotaQTEMainUIProxy` after 1.5 seconds, closed 15 seconds later). The server cannot call `ShowCrotaQTEUI`: the client
+answers "Cannot Find RPC Call Method". It tells the server `CrotaQTEStart`, `CrotaQTESuccess` and `CrotaQTEFail`. The fire button counts as the button to press
+(`CommonFunction.ComFire`). `HiveCrotaMiscEnum` names three buffs of the clash: 2994 at its start, 3151 when won, 3143 when lost. We do not give them.
 
 In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-raid-guide-destiny-2)) the swords break the shield, too, but with blows.
 
@@ -61,7 +67,7 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
 | the sword bearer (`负剑者`, `CE_Hive_Knight_Cleaver_Head`) is only in the inner arena, once in the roster | that he leaves his sword where he dies, and is the last one before Crota |
 | the form with the sword: `SkillLiteTransformData` 10040, weapon `o1040`, light blow 2100, heavy blow 2101 | four light blows or two heavy ones use up a sword. On somebody else, or on him without a shield, a blow costs what a common soldier has, a heavy one twice that |
 | how large the shield is: `initMaxShieldRatio` 1.4 of `CE_Crota`, times `baseShield` of a boss (`MonsterLevelGrowthData`) | that nothing but a sword takes anything from it, and that it is back after 30 seconds with another sword |
-| (videos) the clash when one is close to him, two swords, that he kneels, that a used up sword disappears | that "close" is 6 metres, that he kneels for 12 seconds and then gets up, and that after a lost clash there is a pause of 5 seconds |
+| (videos) the clash when one is close to him, two swords, that he kneels, that a used up sword disappears | that being close is enough, that "close" is 6 metres, that he kneels for 12 seconds and then gets up, and that after a lost clash there is a pause of 5 seconds |
 
 - **Only who is "Enlightened" (buff 2790) sees a button at a sword.** Things can ask for a buff (`conditionBuffList`, `InteractEntity.__IsPassBuffCondition`),
   and the raid asks for this one. Outside it comes from the chalice, inside with the sword. It goes with the sword.
