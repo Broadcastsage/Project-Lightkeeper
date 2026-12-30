@@ -93,3 +93,15 @@ The premium row gives 300 leaves back at level 1.
 - Quests that need something the server does not have stay open.
   The same goes for the quests of the Battle Pass (Iron Bar, Adept difficulty).
 - The weekly cap of the team XP.
+
+## Event notifications and Hero Blessing
+
+In the season 7 menu, loot and Bulwark recordings, eleven calls to `GameEvent.NotifyGameEvent` each
+append the requested number to `GameEvent_notifyEvents`. Some numbers exceed 32 bits.
+Use a list append for the client listener. The menu and loot recordings also show
+`HeroBlessing.ChooseHero` followed by the same role in `HeroBlessing_heroID`.
+
+The emulator keeps these values for the season, ignores repeated notifications and
+accepts choices from the playable character list. The recordings do not establish the
+reset dates or the full eligibility rules. Choosing a hero does not grant that hero.
+Event target progress and rewards are separate and are not implemented by these calls.
