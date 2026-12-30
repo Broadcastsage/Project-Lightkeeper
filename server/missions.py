@@ -27,9 +27,10 @@ KINDS = 17, 29, 30  # ActivityRuleData.gameplayType: of the story; of the charac
 SOLO_ROUTES = 32, 45, 49, 50  # Guild Treasure, Weekly Ordeal, Daily Ordeal, Rifts
 TEAMS = 1, 5, 6, 8, 18, 27, 34, 35, 38, 42, 46  # the same: strikes, operations, raids, their hard forms, and hard missions
 STRIKE_VARIANT, SNOWBALL, IRON_FINAL = 18, 40, 48
+GUILD_CAMPAIGN = 26
 ARENAS = 11, 12, 13, 14
 STAGE_EVENTS = (*ARENAS, IRON_FINAL)
-EVENTS = STRIKE_VARIANT, SNOWBALL, *STAGE_EVENTS  # solo combat practice on event maps
+EVENTS = STRIKE_VARIANT, SNOWBALL, GUILD_CAMPAIGN, *STAGE_EVENTS  # solo combat practice on event maps
 CORDON = 42  # Operation Cordon. Its map changes with the weeks (RealmStrikePeriodData)
 CELL = 5.0  # metres: of the things that stand closer together only one counts for the way
 HOP = 90.0  # metres: a level has something every few metres; where there is nothing for so long, there is no way
@@ -676,6 +677,40 @@ def ending(fights, who, placed, chests):
     return [fight for fight in fights if fight is not greatest[at]] + [{**greatest[at], "behind": max(fight["behind"] for fight in fights)}]
 
 
+def guild_patrol(dungeon):
+    """Guild Campaign practice from the markers in PyNeedEtsData. The patrols and their order are ours."""
+    points = collections.defaultdict(list)
+    for name in names(dungeon):
+        for marker in combat.table("Ets2Data/PyNeedEtsData").get(name, {}).values():
+            if marker.get("position") and len(marker["position"]) == 3:
+                points[marker["entityType"]].append(marker["position"])
+    groups, zones, carts = points["BatchSpawn"], points["OccupyPointPVE"], points["MovingMultiRBEntity"]
+    if len(points["InteractEntity"]) != 1 or len(groups) < 2:
+        return []
+    start = points["InteractEntity"][0]
+    dreg, vandal, captain = "Common_Fallen_Dreg_Pistol_Normal", "Common_Fallen_Vandal_Rifle_Normal", "Common_Fallen_Captain_Rifle_Elite"
+    if not {dreg, vandal, captain} <= combat.table("BasePrefab/MonsterPrefab").keys():
+        return []
+    steps = [{"go": GO, "at": start, "range": 20, "back": (start, 0.0)}]
+    if len(zones) == 2 and len(points["Monster"]) == 1:
+        # Defend the first point, then take the other from both groups.
+        end = max(zones, key=lambda p: math.dist(start, p))
+        steps += [{"fight": FIGHT, "enemies": stand([captain, dreg, dreg], points["Monster"][0], 0.0)},
+                  {"go": GO, "at": end, "range": 22},
+                  {"fight": FIGHT, "enemies": [enemy for p in groups for enemy in stand([vandal, dreg, dreg], p, 0.0)]}]
+    elif len(carts) == 1:
+        # The cart is a fixed destination. Nearby groups defend one stretch together.
+        end = carts[0]
+        while groups:
+            near = min(groups, key=lambda p: math.dist(p, start))
+            wave = [p for p in groups if math.dist(p, near) < 10]
+            groups = [p for p in groups if p not in wave]
+            steps.append({"fight": FIGHT, "enemies": [enemy for p in wave for enemy in stand([vandal, dreg], p, 0.0)]})
+    else:
+        return []
+    return steps + [{"go": GO, "at": end, "range": 8}]
+
+
 def arena(things):
     """Solo drill. Visit three sites and take each from a small Fallen patrol."""
     def points(*types):
@@ -711,6 +746,8 @@ def arena(things):
 @functools.lru_cache(None)
 def plan(dungeon):
     """The story of a mission, as prologue.Prologue runs it, or [] if it is none or we have no level script of it."""
+    if dungeon in dungeons((GUILD_CAMPAIGN,)):
+        return guild_patrol(dungeon)
     if dungeon in dungeons(ARENAS):
         return arena(script(dungeon))
     if dungeon in WRITTEN:
