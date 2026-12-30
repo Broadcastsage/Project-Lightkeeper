@@ -1900,6 +1900,7 @@ class GateUdp(asyncio.DatagramProtocol):
                 try:
                     s.enemies.tick()
                     s.quests.tick()
+                    s.haven.tick()
                     s.strikes.tick(time.monotonic())
                     s.shields.tick(time.monotonic())
                     s.mutated.tick(time.monotonic())
