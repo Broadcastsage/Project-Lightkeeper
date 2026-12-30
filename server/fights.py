@@ -33,6 +33,7 @@ FIGHTS = {
     (20106, 33): ("Tan-2_Quest02_JSC", "Fallen", ["战斗4"]),
     (20108, 28): ("Tan-2_Quest03_JSC", "Hive", ["/最终战前-表演用虫瘤"]),
     (20401, 6): ("TricksterPreQuest", "Fallen", ["^怪物/(02|05|25)", "^怪物/飞船(01|10)-飞机", "^怪物/飞船(00|05)-"]),
+    (20401, 22): ("TricksterPreQuest", "Fallen", ["^怪物/(飞船01-41|飞船02-45|48)", "^怪物/55", "^怪物/(58|99)"]),
     (20403, 10): ("TristerSubQuest01B", "Fallen", ["^控制室.*-W1", "^控制室.*-W2", "^控制室.*-W3"]),
     (20404, 2): ("TricksterSubQuest02", "Fallen", ["^Part1刷怪/"]),
     (20404, 5): ("TricksterSubQuest02", "Fallen", ["^Part2刷怪/(01|03|04|尤里克斯)"]),
