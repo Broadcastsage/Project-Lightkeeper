@@ -65,7 +65,8 @@ separate from that function. Shadowing it stopped all 84 generated courses in th
    tell of a talk; where a line has none, its place is ours. The film of Zau'ul's wish comes at the trigger "Zau'ul's speech", in front of the arena.
    A wall of magic bars the corridor behind the music until it is shot: a target of 7 × 10 m. The model of the level script for the wall is
    an empty one; what one sees belongs to the target (`Status.stateToLogicList`: in state 0 the effect `e32124`). The client plays it only if the
-   target brings that list along and its state is exactly that number (`StatusComponent.DoStateChangeLogic`; step key `glows`).
+   state of the target is exactly that number (`StatusComponent.DoStateChangeLogic`; step key `glows`). The server sends the list along as well; three
+   quest targets do not need that (docs/quests.md), here it has not been tried without.
    **Missing:** the second one (`可破坏物-幻影墙2`, `e32125`), which lies flat on a
    grate at height 122, 22 m above the baths (it can be shot away, but the grate holds the player also without it, measured at nine places, z 165-187;
    how one gets up there and on is not known, so it must not be a step yet); Harrow's shield (the client has a form for the player with a shield as well, 10032), the blow the shield helps against, and the phantom's

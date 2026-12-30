@@ -161,7 +161,7 @@ WHOLE, BROKEN = 2, 3  # Status_state of something that can be destroyed (UConst.
 
 def states(thing):
     """The effects that the level script gives to something for certain states, and the state in which it is whole. The client plays them only
-    if the thing brings the list along, and its state is that number exactly (StatusComponent.DoStateChangeLogic)."""
+    if its state is that number exactly (StatusComponent.DoStateChangeLogic). It knows the list from its own level script; sending it does no harm."""
     shows = [state["Property"] for state in (thing.get("Status") or {}).get("stateToLogicList") or () if state["Property"].get("effectID")]
     if not shows:
         return {"Status_state": WHOLE}
