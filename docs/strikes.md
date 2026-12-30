@@ -239,7 +239,10 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
   buff 1000028) and the drawbridge (`RaidBuildingBridge`: 1 up, 2 down, with `changeStatusTime`) that comes down when both consoles are captured. Who
   has the key gets through the big round doors (`FilterDoor`: 1 not there, 2 closed for everybody, else open for the buff in `canPassBuffID`, which
   the level script leaves out). At the end the gate rises (`RaidHopeDoor`: as soon as it has a state). Ours: a console is captured as soon as one stands
-  on it, and he loses the key when he is over the bridge.
+  on it, and he loses the key when he is over the bridge. The three rounds (#360) each have a fresh key, a pair of Scorch
+  Vandals and one breaker, from the lowest to the highest. After the first two the team returns to the starting bank
+  automatically. Only the last round uses the two far consoles. The order, return and repeated waves are local choices.
+  A cannon breaks a core in one hit. Other weapons still work and the usual four-minute fallback applies.
 - **Fulminator, from a recording** by another player of the community (a video does not show when things happen, nor which skill is which):
   - **Trip mines** (`mines.py`, the key `mines`): ten `TripMine` of the level script around the elevator. Who touches a beam sets it off, and so does
     a shot. How long each beam is, is from the recording, and so is the radius of 7 m. What it costs is ours.

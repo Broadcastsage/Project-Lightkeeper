@@ -3,6 +3,7 @@
 Teleport, client messages, inventory and combat are simulated. The test checks server transitions, not level traversal.
 """
 import asyncio
+import itertools
 import math
 import os
 import sys
@@ -12,6 +13,7 @@ from unittest.mock import Mock, patch
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight
 import activities
+import breakin
 import matches
 import missions
 import nine
@@ -41,8 +43,10 @@ def player():
         session.strikes.leave()
         session.position, session.yaw = place or missions.begin(dungeon) or ((0, 0, 0), 0)
 
+    ids = itertools.count()  # removing a helper must not reuse a live enemy's ID in the next round
+
     def create(kind, props, pos, *args, **kwargs):
-        eid = str(len(session.in_space)).encode()
+        eid = str(next(ids)).encode()
         session.in_space[eid] = kind, props
         return eid
 
@@ -691,6 +695,24 @@ class Routes(unittest.TestCase):
             if "go" in step:
                 session.position = step["at"]
                 session.gets_somewhere()
+            elif "key" in step:
+                self.assertFalse(session.acts.keyed)
+                session.acts.use(session.acts.key)
+                self.assertTrue(session.acts.keyed)
+            elif "breaks" in step:
+                self.assertFalse(session.acts.keyed)
+                self.assertFalse(session.acts.cannon)
+                target, = session.acts.things
+                gunner = next(eid for eid in session.helpers if "Vandal_Cannon" in session.enemies.find(eid).prefab_id)
+                session.damage(gunner, {}, 1e9)
+                session.acts.use(next(iter(session.acts.cannons)))
+                self.assertTrue(session.acts.cannon)
+                self.assertTrue(session.acts.hit(target, lambda kind: 0))
+                self.assertFalse(session.acts.things)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
+            elif "hold" in step and step.get("text") == breakin.PREPARE:
+                session.held()
             elif "crossing" in step:
                 import crota
                 duel = session.acts.duel
@@ -766,6 +788,25 @@ class Routes(unittest.TestCase):
                         quest.use(eid)
                         self.assertFalse(quest.hit(eid))
                         self.assertEqual(session.combat.life["shield"], 0)
+
+    def test_break_in(self):
+        for number in (1010101, 1030101, 1070101):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                story = session.story
+                self.assertEqual(sum("key" in step for step in story), 3)
+                self.assertEqual(sum(step.get("go") == breakin.BRIDGE for step in story), 3)
+                self.assertEqual(sum(step.get("go") == breakin.CONSOLE for step in story), 8)
+                self.assertEqual(sum("take" in step for step in story), 2)
+                cores = [step["breaks"][0][0] for step in story if "breaks" in step]
+                self.assertEqual(len(set(cores)), 3)
+                asyncio.run(self.clear_course(session))
+                self.assertFalse(session.acts.cannon)
 
     def test_bridge(self):
         for number in (1050202, 1050102, 1050106):
