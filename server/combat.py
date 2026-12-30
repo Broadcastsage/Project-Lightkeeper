@@ -840,7 +840,7 @@ class Combat:
 
     def fall(self, position, yaw):
         """The player has fallen into an abyss, or drowned. He comes back there. During a film the ground can be gone: that does not count."""
-        if not self.dead and self.session.arrived and not self.session.watching:
+        if not self.dead and self.session.arrived and not self.session.watching and not self.session.film_fall():
             self.show(hp=0.0, shield=0.0)
             self.die(None, (position, yaw), fallen=True)
 
