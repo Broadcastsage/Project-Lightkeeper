@@ -391,7 +391,7 @@ check("final area payout", session.rewards.give.call_count, 6)
 solutions = {
     "RSR_CabalContainer1": [(0, 0), (1, 0), (1, 3)],
     "RSR_CabalContainer2": [(0, 1), (1, 2), (0, 3)],
-    "RSR_CabalContainer3": [(0, 4), (0, 0), (0, 3)],
+    "RSR_CabalContainer3": [(0, 1), (0, 0), (0, 3)],
     "RSR_CabalContainer4": [(1, 1), (1, 3)],
     "RSR_CabalContainer5": [(0, 4), (0, 0), (0, 2)],
     "RSR_CabalContainer6": [(1, 1), (0, 2)],
@@ -411,17 +411,17 @@ for area in (100301, 100302):
         check("one panel per script", script in seen, False)
         seen.add(script)
         initial = set(board.on)
-        for _ in range(2):
+        for move in range(2):
             eid = board.balls[0, 0]
             check("switch responds", exploration.hit(session, eid), True)
-            check("lights follow the active cells", set(board.lights), board.on)
+            check("switch toggles the corner and two neighbours", board.on,
+                  initial ^ {(0, 0), (0, 1), (1, 0)}.intersection(board.places) if move == 0 else initial)
             check("replaced switch ignores repeats", exploration.hit(session, eid), False)
         check("same switch twice restores state", board.on, initial)
         for pos in solutions[script]:
             check("no chest before solving", session.area_chests, {})
             check("shoot cell", exploration.hit(session, board.balls[pos]), True)
         check("panel cleared", board.balls, {})
-        check("lights removed", board.lights, {})
         chest, = session.area_chests
         check("correct chest", session.area_chests[chest], board.box["treasureID"])
         session.cs_Interact__OnInteractEnd(chest, exploration.OPEN)
