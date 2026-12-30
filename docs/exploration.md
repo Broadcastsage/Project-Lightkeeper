@@ -96,6 +96,14 @@ use the Training Ground's stationary model. The original timing, movement and co
 One hit advances one step. Only the last hit reveals the linked chest. Open it for ten exploration points.
 Leaving before opening resets that sequence. Once opened, the treasure stays recorded across visits and reloads.
 
+## Anglerfish
+
+The 18 Red Sea Rift chases (types 12 and 13) use the fish model from each level's NPC and its single
+MonsterAIPath. Approach the fish and follow it to the end. The server uses the quest tracker mechanism
+for both types with an eight metre activation distance and speed of five metres per second, both guesses.
+The client's `FinishCurveMotionPath` reveals that route's chest. Open it to record ten points. Leaving
+before opening resets the chase. The puzzle determines the area for credit where the box says otherwise.
+
 ## New Region Unlocked
 
 The map shows it for a destination whose fog can go, until the client has said `Destination.DestFogUnlock(destination)` and finds the number in the list

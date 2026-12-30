@@ -1137,6 +1137,7 @@ class Handlers:
 
     def cs_FinishCurveMotionPath(self, eid, *rest):
         """What the player follows is at the end of its way."""
+        exploration.arrived(self, eid)
         for work in list(self.quests.work.values()):
             if isinstance(work, trackers.Follow):
                 work.arrived(eid)

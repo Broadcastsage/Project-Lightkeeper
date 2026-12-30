@@ -25,6 +25,7 @@ def check(label, actual, expected):
 
 
 session = simfight.session()
+session.later = Mock()
 entities = itertools.count()
 session.create_in_space = lambda *args: str(next(entities)).encode()
 session.remove_entity = Mock()
@@ -59,6 +60,7 @@ check("no progress on a fresh save", exploration.records(session.avatar), {})
 # Use each quest's real start node, suppressing only travel and client-side presentation.
 for task in sorted(offers):
     player = simfight.session()
+    player.later = Mock()
     player.spaceno = quests.script(task)["TaskData"]["task_spacenos"][0]
     player.scripts = combat.table("SpaceData")[str(player.spaceno)]["serverSpaceTaskOppositePhaseEvents"]
     player.create_in_space = lambda *args: str(next(entities)).encode()
@@ -102,6 +104,7 @@ for area, record in records.items():
 check("rewards reached the inventory", bool(session.avatar.get("items")), True)
 check("at least one photo marker", bool(photos), True)
 session = simfight.session()
+session.later = Mock()
 session.photo_spots = {number: str(number).encode() for number in photos}
 session.taking_photo = None
 session.remove_entity = Mock()
@@ -219,4 +222,42 @@ for area in (100201, 100202, 100203):
     check("no solved puzzles on return", session.area_targets, {})
     check("no opened puzzle chests on return", session.area_chests, {})
     check("shooting progress survives reload", exploration.records(session.avatar)[area]["value"], before)
+# Each anglerfish starts on this visit and reveals just its own chest at the end.
+chases = exploration.chases()
+check("eighteen anglerfish", len(chases), 18)
+session.set_attr = Mock()
+for area, count in ((100301, 7), (100302, 7), (100303, 4)):
+    session.spaceno = area
+    session.scripts = combat.table("SpaceData")[str(area)]["serverSpaceTaskOppositePhaseEvents"]
+    session.later.reset_mock()
+    exploration.arrive(session)
+    old = next(iter(session.area_guides))
+    exploration.leave(session)
+    session.set_attr.reset_mock()
+    for call in session.later.call_args_list:
+        call.args[2]()
+    session.set_attr.assert_not_called()
+    session.later.reset_mock()
+    exploration.arrive(session)
+    session.cs_FinishCurveMotionPath(old)
+    check("old guide ignored", session.area_chests, {})
+    check("guides in area", len(session.area_guides), count)
+    for call in session.later.call_args_list:
+        call.args[2]()
+    before = exploration.records(session.avatar)[area]["value"]
+    for eid, number in list(session.area_guides.items()):
+        row, model, path = chases[number]
+        check("chase area", row["bubbleID"], area)
+        session.set_attr.assert_any_call(eid, ["Hosting_hostingData", "route"], path)
+        session.cs_FinishCurveMotionPath(eid)
+        session.cs_FinishCurveMotionPath(eid)
+        chest, = session.area_chests
+        check("chase treasure", session.area_chests[chest], number)
+        check("no points before opening", exploration.records(session.avatar)[area]["value"], before)
+        session.cs_Interact__OnInteractEnd(chest, exploration.OPEN)
+        before += 10
+    session.avatar = json.loads(json.dumps(session.avatar))
+    exploration.arrive(session)
+    check("no finished chases on return", session.area_guides, {})
+    check("chase progress survives reload", exploration.records(session.avatar)[area]["value"], before)
 simfight.done()
