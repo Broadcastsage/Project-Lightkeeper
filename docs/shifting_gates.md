@@ -195,7 +195,9 @@ all the same.
 - A place in a match is worth `baseScore` of the rank, and `streakScore` for one win after the other. That these two are added up, and nothing else, is ours:
   `playScore`, `activeScore` and `eloKValue` are not used. A new season begins at `resetRank`; that its score is the lowest of that rank fits the scores of
   other players in recordings.
-- The cards do what their texts say. Ours: the parts of the damage are added up, how far the zone of a detector reaches (25 m), that Central Excitation gets
+- The cards do what their texts say. Adapter (2006): abilities come back 20% faster in the zone of a detector. Boogieman (3001): 15% faster for 20 seconds
+  after storing Data, once in 30 seconds. Academic Pirate (3006): 5% faster, too, while he carries a nucleus. Ours: that Adapter is not about the Super,
+  that the parts of the damage are added up, how far the zone of a detector reaches (25 m), that Central Excitation gets
   a stack for each enemy defeated while a quest is active, and that an "overshield" fills up the shield. Those about Lightbearers (2001 to 2008 but 2006) have
   nothing to do here.
 
@@ -210,5 +212,5 @@ all the same.
 - The server now sends the selected deck's passive `TroveCardData.addSkills` records during ordinary matches.
   It removes them on exit or deck changes and leaves weapon slots alone. The client effects still need verification,
   including whether they stack with the existing server effects.
-- The cards Adapter, Boogieman, Group Work and half of Academic Pirate: abilities that charge faster, running faster, coming back sooner. Weekly challenges that
-  want friends or other players are left out.
+- The card Group Work (3004): one second less until he is back. Here the server lets him wait for nothing: he is back when the client asks. Weekly
+  challenges that want friends or other players are left out.

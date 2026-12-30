@@ -183,6 +183,7 @@ class Abilities:
         if corruption.PASSIVE in self.own:
             self.corruption.loadout(new)
         self.inborn.loadout(new)
+        self.session.research.quicken(new)
         maps = [(name, new.get(name, {}), self.known.get(name, {})) for name in ("SkillLite_skillData", "Slot_slotData")]
         for name, now, before in maps:
             for key in before:

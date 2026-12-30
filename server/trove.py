@@ -151,6 +151,7 @@ class Trove:
         self.surprises.put_down()
         if self.data:
             self.session.research.sync_cards(leaving=True)
+            self.session.research.tick_cards(over=True)
             self.session.set_props(self.session.avatar_id, {"camp": 2, "Trove_areaFlag": 0})
         self.data, self.plan, self.until, self.place = None, None, 0.0, None
         self.sector, self.ends, self.double = None, math.inf, False
@@ -256,6 +257,7 @@ class Trove:
             if not session.combat.dead:
                 self.hunt.tick(time.monotonic())
                 self.surprises.tick(time.monotonic())
+                session.research.tick_cards()
             if not session.combat.dead and not self.hunt.inside:
                 self.travel()
                 self.people(time.monotonic())
@@ -390,6 +392,7 @@ class Trove:
         self.detector.clear()
         self.hunt.finish()
         self.surprises.finish()
+        self.session.research.tick_cards(over=True)
         self.carried = 0
         self.show()
         for eid in self.terminals:
