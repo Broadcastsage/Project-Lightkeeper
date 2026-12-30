@@ -3,6 +3,14 @@
 `server/cordon.py`, and `server/strikes.py` for the run itself. In the client it is `RealmStrike`, `gameplayType` 42. Two towers of stages:
 Diffusion (1), ten stages and then more without an end (all like stage 11 of the table), and Containment (2), ten stages. A cycle is two weeks.
 
+### Brute Walker
+
+Containment 301108 and strike 300902 share the Strike7new layout. Its group placements have no monster list in this build.
+The local course fills unrecorded groups with regular enemies from the earlier Strike7 roster (300901), subtracting enemies
+already placed. The three ghosts, shielded knights and Virlashin come from the new layout. The course visits the right
+wing of L3 first and transfers to the separate boss area. Wave sizes, order and the final fight are approximations.
+This does not implement Vile Trap.
+
 | Table | |
 |---|---|
 | `ScheduleMultipleData["201007"]` | when the cycles are; `timeID` is the cycle |
