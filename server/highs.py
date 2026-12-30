@@ -7,6 +7,7 @@ and GetAzrimsPreyReward for the wishes."""
 import bounties
 import combat
 import gate
+import hardprey
 import rewards
 
 DAILY_TASKS = "10"  # ActivityTierData: DesDailyTask, whose highRewardId says how many better rewards there are a day
@@ -64,6 +65,8 @@ class Highs:
     def way(self, gameplay):
         """What an activity gives him now: its row in GameplayRewardData, and whether it is a better one."""
         ways = combat.table("GameplayRewardData").get(str(gameplay), {}).get("Normal", {})
+        if not ways and hardprey.rules(gameplay):  # OURS: the tables have none for the hardest form of Morgran's Prey
+            return self.way(hardprey.HEROIC)
         if "first_replace" in ways and not self.session.avatar.get("finished", {}).get(str(gameplay)):
             return ways["first_replace"], False
         wish = self.session.avatar.get("wishes", {}).get(playlist(gameplay), "choose1")
