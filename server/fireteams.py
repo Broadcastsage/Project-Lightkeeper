@@ -23,8 +23,7 @@ HAS_ONE, TOO_LATE, NOT_INVITED, NO_ROOM, BEGUN, IS_BLOCKED = 1, 2, 3, 4, 7, 22  
 J_FULL, J_IN_TEAM, J_WAITING, J_ASKED, J_REJECTED, J_NO_ANSWER, J_ACCEPTED, J_OFFLINE, J_BLOCKED = 2, 4, 5, 6, 7, 8, 20, 23, 31  # JOIN_RESULT_
 L_TOO_LATE, L_FULL, L_OTHER, L_OFFLINE = 2, 4, 5, 13  # ACCEPT_JOIN_RESULT_, for the leader
 JOINING, LEADING = 180.0, 10.0  # MaxApplyJoinTeamTime, MaxRequestLeaderTime: seconds that the leader has for an answer
-VOTE = 30.0  # seconds in which the others can say that they play once more. The number of the live game (ConstData.VOTE_TIME) is not known here
-LEAVE, BYE = 12.0, 3.0  # seconds: the window with the question whether all leave (UpdateTeamExitPopData), and the countdown after it (AllPlayerConfirmExit)
+VOTE, BYE = 12.0, 3.0  # seconds: a question to all is open for 10 (ConstData.VOTE_TIME, measured) and is closed after 2 more; the countdown after it (AllPlayerConfirmExit)
 PREPARE, YES, NO = 0, 1, 2  # UConst.ConfirmState
 HIMSELF, LOGGED_OUT, KICKED, ALONE = 0, 1, 4, 19  # QUIT_TEAM_REASON_
 OWN = 1  # UConst.ExitDungeonType.EXIT_DUNGEON_OWN: out of the activity and the fireteam. 5: only out of the activity
@@ -149,6 +148,7 @@ class Fireteam:
         self.wishes = {}  # of the leader, who wants to be it: {entity id: until when}
         self.vote = None  # of the leader, whether they play once more: ({session: state}, until when)
         self.leave = None  # of the leader, whether all leave the mission: ({session: state}, until when)
+        self.again = False  # they do not leave, but start it again
         self.bye = None  # after that: (who leaves, when)
         self.fields = {}  # what has changed in his entry since the login
         self.shown = {"online": True, "dead": False, "canRevive": False}
@@ -347,7 +347,7 @@ class Fireteam:
             else:
                 one.entity_call("Team.RejectRequestLeaderReply", {"name": name(self.session)}, eid=one.avatar_id)
 
-    # ---- once more ----
+    # ---- once more, on the result ----
     def ask_again(self, match, who):
         """CHALLENGE AGAIN: somebody of the fireteam wants to, and the others who are here are asked first."""
         if self.vote or self.leave or self.bye:
@@ -385,19 +385,20 @@ class Fireteam:
                 one.entity_call("Gameplay.AllPlayerConfirm", False, eid=one.avatar_id)
             self.session.strikes.once_more([one for one in here if one is not self.session])
 
-    # ---- all leave the mission ----
-    def ask_leave(self):
-        """The leader has chosen to leave with all. The others are asked. Alone he goes at once."""
+    # ---- all leave the mission, or start it again in the middle of it ----
+    def ask_leave(self, who=None):
+        """The leader has chosen to leave with all. The others are asked. Alone he goes at once. who: somebody of them wants to start again instead."""
         here = [self.session, *(one for one in self.together() if not gone(one))]
         if self.vote or self.leave or self.bye:
             return
-        if not self.leads or len(here) < 2:
+        if not who and (not self.leads or len(here) < 2):
             return self.session.walk_out()
-        self.leave = {one: YES if one is self.session else PREPARE for one in here}, time.monotonic() + LEAVE
-        answers, me = {one.avatar_id.decode(): state for one, state in self.leave[0].items()}, self.session.avatar_id.decode()
+        self.again, who = bool(who), who or self.session
+        self.leave = {one: YES if one is who else PREPARE for one in here}, time.monotonic() + VOTE
+        answers, me = {one.avatar_id.decode(): state for one, state in self.leave[0].items()}, who.avatar_id.decode()
         for one in here:  # exitTime last: at that the client opens the window
             one.set_map(one.avatar_id, "Gameplay_againConfirm", answers)
-            one.set_props(one.avatar_id, {"Gameplay_voteStarter": me, "Gameplay_exitPlayAgain": 0})
+            one.set_props(one.avatar_id, {"Gameplay_voteStarter": me, "Gameplay_exitPlayAgain": int(self.again)})
             one.set_props(one.avatar_id, {"Gameplay_exitTime": time.time()})
 
     def answer_leave(self, who, state):
@@ -413,7 +414,7 @@ class Fireteam:
         return answers
 
     def tick_leave(self, now):
-        """All leave together, or nobody does. Who has gone meanwhile is not waited for."""
+        """All do it together, or nobody does. Who has gone meanwhile is not waited for."""
         if self.leave:
             here = [self.session, *self.together()]
             answers = [state for one, state in self.leave[0].items() if one in here and not gone(one, now)]
@@ -426,6 +427,8 @@ class Fireteam:
         elif self.bye and now > self.bye[1]:
             who, self.bye = self.bye[0], None
             here = self.session.crew.members()
+            if self.again:
+                return self.session.strikes.once_more([one for one in who if one in here and one is not self.session and not gone(one, now)])
             for one in who[::-1]:  # the leader is the last one
                 if (one in here or one is self.session) and not gone(one, now):
                     one.walk_out()

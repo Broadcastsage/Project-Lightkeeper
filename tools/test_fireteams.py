@@ -592,7 +592,7 @@ class Fireteams(unittest.TestCase):
         self.check(self.a, self.b)
 
     def test_not_all_leave(self):
-        for says in (lambda: self.b.cs_Gameplay__ExitDungeonConfirm(None, False), lambda: self.run_for(fireteams.LEAVE + 1)):
+        for says in (lambda: self.b.cs_Gameplay__ExitDungeonConfirm(None, False), lambda: self.run_for(fireteams.VOTE + 1)):
             if not self.a.strikes.fireteam.team:
                 self.join(self.a, self.b)
             self.mission(self.a, self.b)
@@ -617,8 +617,35 @@ class Fireteams(unittest.TestCase):
         self.mission(self.a, self.b)
         left = self.leaving()
         self.a.cs_Team__RequestQuitTeamFromRPC(None)
-        self.run_for(fireteams.LEAVE + 5)
+        self.run_for(fireteams.VOTE + 5)
         self.assertEqual((left, self.b.has["Gameplay_exitTime"]), ([], 0.0))
+
+    def test_again_in_the_middle_of_it(self):
+        """It is asked in the same window. A member wants to, and it is the leader who starts it."""
+        self.join(self.a, self.b)
+        self.mission(self.b, self.a, self.c)
+        self.b.cs_Gameplay__TryExitDungeon(None, True)
+        self.assertNotIn("Gameplay_againTime", self.a.has)
+        self.assertEqual((self.a.has["Gameplay_voteStarter"], self.a.has["Gameplay_exitPlayAgain"], self.a.has["Gameplay_againConfirm"][self.a.avatar_id.decode()]),
+                         (self.b.avatar_id.decode(), 1, fireteams.PREPARE))
+        self.a.cs_Gameplay__ExitDungeonConfirm(None, True)
+        self.run_for(1)
+        self.assertEqual((self.gone, len(self.heard(self.b, "Gameplay.AllPlayerConfirmExit"))), ({}, 1))
+        self.run_for(fireteams.BYE + 1)
+        self.assertEqual(self.gone, {"1": (PIT, ["2"])})
+
+    def test_not_again_and_then_all_leave(self):
+        self.join(self.a, self.b)
+        self.mission(self.a, self.b)
+        self.a.cs_Gameplay__TryExitDungeon(None, True)
+        self.b.cs_Gameplay__ExitDungeonConfirm(None, False)
+        self.run_for(fireteams.BYE + 2)
+        self.assertEqual(self.gone, {})
+        left = self.leaving()
+        self.assertEqual(self.b.has["Gameplay_exitPlayAgain"], 0)
+        self.b.cs_Gameplay__ExitDungeonConfirm(None, True)
+        self.run_for(fireteams.BYE + 2)
+        self.assertEqual((self.gone, left), ({}, [self.b, self.a]))
 
     def test_nobody_to_ask(self):
         self.mission(self.a, self.c)

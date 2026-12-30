@@ -820,16 +820,18 @@ class Strikes:
             strangers = [one for one in crew.guests if one not in self.fireteam.mates()]
             self.plan, self.until = self.start(self.gameplay, [*mates, *strangers]), 0.0
 
-    def again(self, match=False):
-        """The player starts his strike once more, after its end or in the middle of it."""
+    def again(self, match=False, door=False):
+        """The player starts his strike once more, after its end or in the middle of it (door)."""
         if self.session.nine.known(self.gameplay):
             self.match(self.gameplay)
         elif self.gameplay and self.fireteam.together():
             leader = self.fireteam.team.leader
-            if leader in (self.session, *self.fireteam.together()):
-                leader.strikes.fireteam.ask_again(match, self.session)
-            else:
+            if leader not in (self.session, *self.fireteam.together()):
                 self.session.log("strike: the leader of the fireteam is not here, and only he can start it again")
+            elif door:
+                leader.strikes.fireteam.ask_leave(self.session)
+            else:
+                leader.strikes.fireteam.ask_again(match, self.session)
         elif self.gameplay:
             race = self.session.race
             self.plan, self.until = (race.search if race.known(self.gameplay) else self.start)(self.gameplay), 0.0
@@ -1683,4 +1685,4 @@ class Handlers(fireteams.Handlers):
         elif self.mission and not self.strikes.gameplay:
             self.enter_dungeon(self.mission)
         else:
-            self.strikes.again()
+            self.strikes.again(door=True)
