@@ -37,6 +37,7 @@ import leviathan
 import missions
 import nine
 import prey
+import publicevents
 import races
 import training
 import trove
@@ -264,7 +265,7 @@ class Enemies:
                 *(script for script, things in combat.table("Ets2Data/PyNeedEtsData").items()
                   if any(thing["entityType"] == "Monster" for thing in things.values())), *missions.scripts(), *nine.scripts(), *prey.scripts(),
                 *legacy.scripts(), *bulwark.scripts(), *leviathan.scripts(), *trove.scripts(), *exploration.scripts(),
-                *training.scripts(), *bootcamp.scripts(), *frontlines.scripts(), *self.session.quests.needs()]),
+                *training.scripts(), *bootcamp.scripts(), *frontlines.scripts(), *publicevents.scripts(), *self.session.quests.needs()]),
                 *(quests[at:at + 10] for at in range(0, len(quests), 10)), CONVERSATIONS]
             self.asked = {name for name in self.scripts if isinstance(name, str)}
 

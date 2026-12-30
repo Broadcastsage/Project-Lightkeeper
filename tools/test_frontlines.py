@@ -309,9 +309,10 @@ class Names(unittest.TestCase):
             self.assertEqual(frontlines.stage(name, prefab), want, name)
 
 
-@unittest.skipUnless(READY, "FlashEventData or its level scripts are missing: run Prepare again")
-class Together(unittest.TestCase):
-    """Several players in one area: the same fight for all, but a chest for each."""
+class Players(unittest.TestCase):
+    """Several players in one area, for the tests here and in test_publicevents.py."""
+    FIELD, PLACE = "frontlines", STATION
+
     def setUp(self):
         self.proto = types.SimpleNamespace(transport=types.SimpleNamespace(sendto=lambda *args: None), sessions={})
         self.addCleanup(patch.stopall)
@@ -339,7 +340,7 @@ class Together(unittest.TestCase):
         one.set_attr, one.create_in_space = set_attr, create_in_space
         one.rewards.give = lambda *what, **more: one.got.extend(what)
         one.rewards.leave = lambda *args: None
-        one.proto, one.spaceno, one.avatar["roleid"], one.avatar["name"], one.avatar_id = self.proto, STATION, aid, "P" + aid, aid.encode() * 16
+        one.proto, one.spaceno, one.avatar["roleid"], one.avatar["name"], one.avatar_id = self.proto, self.PLACE, aid, "P" + aid, aid.encode() * 16
         one.guids[one.avatar_id], one.offline, one.copy = int(aid), offline, copy
         one.space_id = one.filled = "space" + aid
         one.position, one.arrived, one.last_seen = (5000.0, 0.0, 0.0), True, simfight.clock[0]
@@ -347,7 +348,7 @@ class Together(unittest.TestCase):
         one.combat.wound = lambda *args, **more: None
         self.proto.sessions[aid] = one
         one.enemies.arrive()
-        one.frontlines.arrive()
+        getattr(one, self.FIELD).arrive()
         return one
 
     def tick(self, seconds=0.1):
@@ -355,20 +356,24 @@ class Together(unittest.TestCase):
         for one in list(self.proto.sessions.values()):
             one.last_seen = simfight.clock[0]
             one.enemies.tick()
-            one.frontlines.tick(simfight.clock[0])
-
-    def go(self, *who, off=0.0):
-        x, y, z = frontlines.event(who[0].frontlines.number)["position"]
-        for one in who:
-            one.position = (x + off, y, z)
+            getattr(one, self.FIELD).tick(simfight.clock[0])
 
     def go_away(self, one):
-        one.frontlines.leave()
+        getattr(one, self.FIELD).leave()
         one.camps.part()
         del self.proto.sessions[one.avatar["roleid"]]
 
     def foes(self, one):
         return sorted(eid for eid, hp in one.monsters.items() if hp > 0)
+
+
+@unittest.skipUnless(READY, "FlashEventData or its level scripts are missing: run Prepare again")
+class Together(Players):
+    """The same fight for all, but a chest for each."""
+    def go(self, *who, off=0.0):
+        x, y, z = frontlines.event(who[0].frontlines.number)["position"]
+        for one in who:
+            one.position = (x + off, y, z)
 
     def win(self, *who):
         """They shoot by turns, until the fight is over."""
