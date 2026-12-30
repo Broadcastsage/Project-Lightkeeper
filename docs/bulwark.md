@@ -6,11 +6,13 @@ Activities > Season: a tower defense. Enemies walk along a path to the base, and
 is `TowerDefense` (`Client/Addons/TowerDefense`), its type (`ActivityRuleData.gameplayType`) is 37.
 
 The nine stages for one player are there (3500101 to 3500109, "Normal"), and the endless one (3500110). Four squad stages (3500201 to 3500204) can be started
-[solo](activities.md). The player controls the tower sites in one zone. The local tables lack waves for 3500205 and
-3500206. Evolution (3500114) and the PvP map (3500301) have solo practice routes. Both use the regular
+[solo](activities.md). The player controls the tower sites in one zone. Three additional variants run as solo practice. The local tables lack waves for
+3500205 and 3500206. They use the five and 99 rounds of 3500203 and 3500204 respectively.
+Early endless 3500111 uses the rules and 99 rounds of 3500110 on the same map.
+These routes require matching tower sites and ground paths. Their wave choices are local estimates. Evolution (3500114) and the PvP map (3500301) have solo practice routes. Both use the regular
 tower defense rules and the waves from their own stage. One player controls all sites. The local
-tables give 99 waves for Evolution and five for the PvP map. There is no human opponent, evolution
-upgrade system, competitive win credit, stage reward or personal record in practice.
+tables give 99 waves for Evolution and five for the PvP map. All five practice entries omit competitive win credit, stage rewards and personal records.
+There is no human opponent or evolution upgrade system.
 
 ## Observed in the live game
 

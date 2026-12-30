@@ -19,6 +19,7 @@ import duels
 import fishing
 import handbook
 import publicevents
+import races
 import frontlines
 import strikes
 
@@ -252,6 +253,48 @@ class Routes(unittest.TestCase):
         self.assertIn(str(track), session.avatar["tracks"])
         session.rewards.give.assert_called_once()
         self.assertTrue(any(c.args[0] == "Dungeon.Succeed" for c in session.entity_call.call_args_list))
+
+    def test_sparrow_timeout_and_podium(self):
+        for number in (2200101, 2200201, 2200301):
+            for place in (None, 1, 3, 4):
+                with self.subTest(number=number, place=place):
+                    session = player()
+                    race = session.race
+                    tracks = race.tracks(number)
+                    if not tracks:
+                        self.skipTest("Prepare the Sparrow tracks")
+                    session.strikes.gameplay = number
+                    session.dungeon = tracks[0]
+                    session.season.won = Mock()
+                    race.arrive()
+                    race.data = b"race"
+                    me = race.racers[session.avatar_id]
+                    me.at = 5  # ahead of every unfinished bot
+                    if place:
+                        me.seconds = 110.0
+                        for bot in [r for r in race.racers.values() if r is not me][:place - 1]:
+                            bot.seconds = 100.0
+                    race.won(number, me)
+                    kind = "win" if place and place <= 3 else "lose"
+                    prize = strikes.combat.table("GameplayRewardData")[str(number)]["Normal"][kind]["rewardID"]
+                    session.rewards.give.assert_called_once_with(prize)
+                    self.assertEqual(session.season.won.call_args.kwargs.get("sparrowRacingRank"), place)
+                    self.assertEqual(str(tracks[0]) in session.avatar.get("tracks", {}), bool(place))
+                    self.assertEqual(session.avatar["finished"][str(number)], 1)
+
+    def test_sparrow_late_checkpoint(self):
+        race = player().race
+        me = races.Racer(b"me", "Player", "h104", 0, 6000014, "v1011")
+        race.stage, race.end, race.points = races.RACING, 300.0, dict.fromkeys(range(10))
+        race.note = Mock()
+        me.at, me.laps = 9, race.rule("totalCircle") - 1
+        with patch.object(races.time, "time", return_value=301.0):
+            race.passes(me, 0)
+        with patch.object(races.time, "time", return_value=299.0):
+            for invalid in (-10, 10, False, None):
+                race.passes(me, invalid)
+        race.note.assert_not_called()
+        self.assertEqual((me.at, me.seconds), (9, 0.0))
 
     def test_fishing_default_and_missing_pond(self):
         if 1 not in fishing.landings():
@@ -525,6 +568,55 @@ class Routes(unittest.TestCase):
             defense.attack(wave)
             self.assertTrue(defense.coming, wave)
         defense.end(len(defense.waves), True)
+
+    def test_bulwark_last_enemy_destroys_base(self):
+        session = player()
+        run, defense = session.strikes, session.bulwark
+        if not run.known(3500205):
+            self.skipTest("Prepare squad practice")
+        run.requested = 3500205
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        defense.begin(run.data)
+        next(defense.plan)
+        site = next(iter(defense.creators))
+        for tower in defense.offered():
+            defense.build(site, tower)
+            if defense.towers:
+                break
+        self.assertIsNotNone(defense.on(site))
+        next(defense.plan)
+        defense.ready = True
+        next(defense.plan)
+        defense.coming = defense.coming[-1:]
+        defense.spawn(float("inf"))
+        enemy, = defense.walking
+        self.assertTrue(enemy.way)
+        defense.health = 1
+        enemy.way = []
+        defense.arrive()
+        self.assertEqual(defense.health, 0)
+        run.lost, run.won = Mock(), Mock()
+        self.assertIsNone(next(defense.plan, None))
+        run.lost.assert_called_once()
+        run.won.assert_not_called()
+
+    def test_bulwark_variant_layouts(self):
+        defense = strikes.bulwark
+        for number, source in defense.WAVE_SOURCE.items():
+            with self.subTest(number=number):
+                if not defense.dungeon(source):
+                    self.skipTest("Prepare Bulwark")
+                place = defense.dungeon(number)
+                self.assertIsNotNone(place)
+                self.assertIn(place, strikes.rules(number)["dungeonList"])
+                self.assertEqual(len(defense.rounds(number)), 5 if number == 3500205 else 99)
+                self.assertIn(number, defense.PRACTICE)
+                with patch.object(defense, "layout", side_effect=[("paths", "sites"), ("other", "sites")]):
+                    self.assertIsNone(defense.dungeon(number))
+                with patch.object(defense, "layout", return_value=None):
+                    self.assertIsNone(defense.dungeon(number))
 
     def test_five_round_prey_on_shared_map(self):
         for number in (3000401, 3000402):

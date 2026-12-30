@@ -421,18 +421,19 @@ class Race:
 
     def passes(self, racer, number):
         """He is at a checkpoint. It counts if he has not left out too many, and after the last one he has been around once more."""
-        if self.stage not in (RACING, FIRST) or racer.seconds or not 0 < (number - racer.at) % len(self.points) <= MISSED:
+        now = time.time()
+        if (self.stage not in (RACING, FIRST) or racer.seconds or now > self.end or type(number) is not int
+                or not 0 <= number < len(self.points) or not 0 < (number - racer.at) % len(self.points) <= MISSED):
             return
         around, racer.at = number < racer.at, number
-        self.note(racer, curPointIdx=number, checkPointPassTime=time.time(), lastPointIdx=number)
+        self.note(racer, curPointIdx=number, checkPointPassTime=now, lastPointIdx=number)
         if around:
             racer.laps += 1
             self.note(racer, circles=racer.laps)
             if racer.laps == self.rule("totalCircle"):
-                self.finish(racer)
+                self.finish(racer, now)
 
-    def finish(self, racer):
-        now = time.time()
+    def finish(self, racer, now):
         racer.seconds = now - self.since
         if not self.first:
             self.first = now
@@ -457,7 +458,7 @@ class Race:
             tracks, track = avatar.setdefault("tracks", {}), str(session.dungeon)  # for the rankings, which have a board for each
             if track not in tracks or me.seconds < tracks[track]["seconds"]:
                 tracks[track] = {"seconds": me.seconds, "vehicle": me.item}
-        lost = order.index(me) >= self.rule("winLimit")
+        lost = not me.seconds or order.index(me) >= self.rule("winLimit")
         prizes = combat.table("GameplayRewardData").get(str(gameplay), {}).get("Normal", {})
         session.rewards.give(prizes.get(("win", "lose")[lost], {}).get("rewardID", PRIZES[lost]))
         session.entity_call("Dungeon.Succeed", {
@@ -465,7 +466,8 @@ class Race:
             "totalTime": me.seconds or self.rule("totalTime"), "leaveTime": LEAVE, "delayResultUI": 0, "hightRewrad": False, "taskFlag": False,
             "recordResultData": dict(best), "avatarInfo": {racer.eid.decode(): self.result(racer) for racer in self.racers.values()}}, eid=player)
         session.set_attr(player, ["Gameplay_finishGameplays", gameplay], done[str(gameplay)], gate.PROP_INT)
-        session.season.won(gameplay, me.seconds or math.inf, sparrowRacingRank=order.index(me) + 1)
+        rank = {"sparrowRacingRank": order.index(me) + 1} if me.seconds else {}
+        session.season.won(gameplay, me.seconds or math.inf, **rank)
         session.strikes.state(0, strikes.IDLE)
         session.set_props(self.data, {"isFinish": 1})
         self.go_to(OVER)

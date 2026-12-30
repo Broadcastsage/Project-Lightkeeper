@@ -112,7 +112,7 @@ An older save without these flags starts unread. Ignore repeated calls and calls
 | `TaskNewbie` | 28 | `achievementType` 1: the player has reached chapter `num` of the Handbook (below); otherwise his team level is `num`. `customData.TaskNewbie_value` is how far he is |
 | `TaskTargetListen` | 25 | the event of `TargetListenData[targetID]` has happened often enough, such as `ChangeEquip` with a certain item. The server counts (`customData.targetProcess`); with `waitHud` 1 the client reports back at the main screen |
 | `TaskOccupy` | 18 | the player has held the place: `customData.TaskOccupy_degree`, 0 to 100. With level scripts its `OccupyPointPVE` is there (`server/holds.py`) |
-| `TaskDeliverItems` | 12 | he has brought the items to somebody |
+| `TaskDeliverItems` | 12 | he has brought the items to somebody. The client has a window for it (choice `TASK_DELIVER_ITEM`, `TaskDeliverItemUIProxy`), which is not built: the server offers "Interact" (`InteractData` 99). As `TASK_INTERACT` it cannot be pressed if it is the only choice of that character: the client then takes the time from `dur` of the step, which only `TaskInteract` has. With more choices (Kevarrh) there is a list, which does not ask for it |
 | `TaskItemNum` | 9 | the client reports that he has so many of an item |
 | `TaskGuideComplete` | 8 | the client reports that its lesson is over |
 | `TaskGroup` | 3 | `groupNum` of the steps in `childNodeList` are done; the client shows those that are not in `invisibleNodes`. Only the one of 10165 works: three runs of Morgran's Prey, of which one is enough ([prey.md](prey.md)). That any run counts, also a harder one, is ours |
@@ -193,6 +193,11 @@ We use them as successive patrols before the bridge marker counts. The order and
 The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskRadarMonitor`, `TaskMonitorHp` ...) wait for
 something that happens in a level script, and so do the other `TaskEntityAttrCheck`s. The client has the names of these signals, but not what sets them off. They go on when the
 player has been near the place of the step for a moment; that is ours.
+
+In 10211 step 302 the guide targets a portal. Use it to advance to the mission objective.
+In 20108 steps 27, 62 and 64 the player follows the trail to footprint radars 3, 4 and 5.
+The six metre radius and interaction timing are local choices. With missing marker data
+the usual proximity fallback still applies.
 
 **Somebody goes ahead** (`server/walkers.py`): 16 `TaskRadarMonitor` steps, in 10181, 10192, 20906, 210301, 210302, 210304 and 210401.
 `monitorType` is 4 (`NPC_MOVE`), `moveNpc` says who it is, and `position` where the way ends. The step is over when they are there. The ways are
