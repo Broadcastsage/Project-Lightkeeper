@@ -114,9 +114,9 @@ STORMS = {"MS_Captain_Strike1_04": (3.94, 7.0, 120.0)}
 SILENT = "Quest_Cabal_GoliathTank_Default_MiniBoss_PQ6_Child_MainCannon"  # one shot of it is death: the live server knew when. Here it never shoots
 RARELY, SELDOM, SOON = 9.0, 4.0, 3.0  # seconds until it does the same again, and until another one of these; and one that has nothing else
 STAND = re.compile("Walker|Shrieker|Tentacle|GoliathTank|Ahamkara")  # in the names of the prefabs: they stay where they are. That is ours
-# An enemy with this passive skill blows itself up. How far that reaches and how long after the last hit it happens is from a
-# recording, but nobody was hurt there: that it costs as much as a heavy blow, and half of it at the edge, is ours
-BURSTS = {"passiveskill_s15101": "MS_Shank_Exploder_00"}
+# The recording gives the Shank's reach and fuse. Using those for Cursed Thralls and the damage for both are ours.
+SHANK = "passiveskill_s15101"
+BURSTS = {SHANK: "MS_Shank_Exploder_00", "passiveskill_s30607": "MS_Thrall_Bomber_00"}
 BLAST, BLAST_DAMAGE, FUSE = 5.0, 150.0, 0.17  # metres; seconds
 BLAST_BUFF, BLAST_CID, BLAST_SOUND, BLAST_SHAKE = 1103, 1, 400093, 2000  # what it looks and sounds like (BuffInfo, BoomCamEffect)
 SERVER_ONLY = 2  # UConst.WorkFlowDataEventType
@@ -293,7 +293,8 @@ def named(prefab_id):
     burst = [BURSTS[name] for name in skill.get("passiveSkills") or [] if name in BURSTS]
     gun, more = secret(prefab_id)
     shoots = skill.get("shootSkillID") or [gun] * bool(gun) if prefab_id != SILENT else ()
-    attacks = (*(skill.get("meleeSkills") or []), *burst, *MORE.get(prefab_id, []), *more)
+    melee = skill.get("meleeSkills") or []  # the Cursed Thrall already has its explosion here
+    attacks = (*melee, *(name for name in burst if name not in melee), *MORE.get(prefab_id, []), *more)
     return (*attacks, *(name for name in extras(prefab_id) if name not in attacks and name not in shoots)), tuple(shoots)
 
 
@@ -613,7 +614,7 @@ class Combat:
         for begin, frame in blow.areas:
             if blow.damage.get(frame["frameId"]):
                 enemy.strike.append((now + begin, self.around, enemy, skill, frame))
-        if skill in BURSTS.values():
+        if skill in BURSTS.values() and BURSTS.get(enemy.bursts) == skill:
             enemy.strike.append((now + blow.seconds, self.burst, enemy))
         enemy.strike.sort(key=lambda call: call[0])
 
@@ -666,7 +667,7 @@ class Combat:
                 self.session.entity_call(what, *args, eid=enemy.eid)
 
     def burst(self, enemy):
-        """An exploding Shank goes off, because it is at the player or because he has shot it."""
+        """An Exploder Shank or Cursed Thrall goes off when it reaches the player or is killed."""
         eid, end = enemy.eid, {"type": 0, "dir": 0, "zone": "", "elementType": 0, "pos": list(enemy.pos)}
         if enemy.strike:
             enemy.strike.clear()
@@ -674,9 +675,10 @@ class Combat:
         self.session.monsters[eid] = 0.0
         self.session.set_props(eid, {"hp": 0.0})
         self.session.entity_call("State.Handle", STATE_LAST_WORDS, end, eid=eid)
-        self.session.entity_call("Audio.PlaySkillEventByServer", BLAST_SOUND, eid=eid)
-        self.session.set_attr(eid, ["BuffLite_syncBuffData", BLAST_CID], {
-            "buffID": BLAST_BUFF, "stackNum": 1, "casterID": eid.decode(), "cid": BLAST_CID, "buffLevel": 1}, gate.PROP_AMAP)
+        if enemy.bursts == SHANK:  # the recorded sound and buff belong to the Shank
+            self.session.entity_call("Audio.PlaySkillEventByServer", BLAST_SOUND, eid=eid)
+            self.session.set_attr(eid, ["BuffLite_syncBuffData", BLAST_CID], {
+                "buffID": BLAST_BUFF, "stackNum": 1, "casterID": eid.decode(), "cid": BLAST_CID, "buffLevel": 1}, gate.PROP_AMAP)
         asyncio.get_running_loop().call_later(FUSE, self.blast, enemy, end)
         self.session.beaten(eid)
 

@@ -118,6 +118,16 @@ Ten rooms. After the third, the sixth and the ninth there is a hall (`500205`) w
 is a list of `[pool, dungeon]` here, one for each room. `DungeonCrawl_abyssRecord` `{tower: [rooms done, ?, seconds]}` has the towers that are
 open: the first one of each row, and each one behind a tower that he has done. `DungeonCrawl_abyssEnvDict` is `{tower: env}`.
 
+### Earlier Expanse towers
+
+Direct starts 2000291 and 2000292 use introductory configuration 0. For 2000201 through 2000206
+we use configuration 12, the last one with these six IDs. Each uses the first listed environment
+and the same room, perk, revive and chest rules as the other Expanse towers. The current page still lists
+configuration 101. Clearing an older tower does not increase the height of a current character tower.
+
+After notification and unlock, New Light checks room 10 of 2000291 for 30764 and rooms 5 and 10
+of 2000292 for 30773 and 30777. Entry, hall visits and other towers do not satisfy these checks.
+
 ## The perks
 
 `server/gifts.py`. What a perk does is from its text, how much from `GameplayModifierData.params`: `num_…` as it is, `cnum_…` damage, which the

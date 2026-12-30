@@ -43,8 +43,8 @@ when their runs are playable. The client marks both as unreleased (`Formal` is 0
 reward, so finishing the quest gives nothing extra beyond what the activity itself pays.
 
 Following the mission step starts the matching tower. 20211 names 2000201, outside the current Expanse rotation.
-We use the first playable tower in that rotation (2000501 in the tested tables). Otherwise the server would skip
-the mission as missing. `tools/test_realm_quests.py` simulates the three quests, including client step completions.
+We keep the first playable tower in that rotation (2000501 in the tested tables) for the quest.
+The older tower is also available as a direct start. `tools/test_realm_quests.py` simulates the three quests, including client step completions.
 
 20820, the first of Efrideet's eight quests, has no `autoGet`: what gave it to the player is not known. Here it comes to who has her after step 35 of
 10191, the one that the quests of Jaren and Maru wait for (`quests.GIVEN`, ours). The seven after it follow by themselves.
@@ -499,6 +499,8 @@ the void to three altars. At each he defeats those who come, and then holds the 
 - The two warheads of 201003 want two keys each: the step counts to 2 (`cmpValue` of the variable "stored balls"), and the level script has four of the
   same cores and a machine at each warhead (`batteries.KEYS`). Ours: that a key lies where the group of its centurion was, and that all of them lie there
   when the fight is won.
+- Quest 20401 step 22 ends with the tunnel fight. Six groups in TricksterPreQuest cover the entrance, the Heavy Shank
+  and the exit. The three waves and their order are local estimates from the group numbers and positions.
 - In 630013 the player loads Glimmersteel (`server/holds.py`): he stays at an `OccupyPointPVE` of the level script. The second one is done in two
   steps, with the boss between them (the variable is called "the capture brings the boss"). Ours: 12 s for a whole one, half of it before the
   boss, and that what he has stays when he leaves. The carts that take it away do not drive yet.

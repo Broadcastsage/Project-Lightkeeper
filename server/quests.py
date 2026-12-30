@@ -1039,9 +1039,9 @@ class Quests:
     def realm_run(self, param):
         """20211 names an old Expanse tower. Any current tower of that kind counts."""
         gameplay = activity(param)
-        if self.session.nine.known(gameplay):
-            return gameplay
         kind = rules(param).get("gameplayType")
+        if (kind != nine.EXPANSE or str(gameplay) in nine.expanse()) and self.session.nine.known(gameplay):
+            return gameplay
         if kind in (nine.ORDER, nine.CHAOS, nine.EXPANSE):
             towers = nine.expanse() if kind == nine.EXPANSE else combat.table("DungeonCrawlData")
             return next((tower for tower in sorted(map(int, towers)) if nine.mode(tower) == kind and self.session.nine.known(tower)), None)
