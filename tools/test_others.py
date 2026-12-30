@@ -113,6 +113,22 @@ b.cs_State__EnterState(b.avatar_id, "Teleport", {})
 b.cs_State__Handle(b.avatar_id, 329)
 same("others see it, but not how he arrives", a.calls, [("State.HandleFromRPC", 12, {"x": 1}), ("State.EnterStateFromRPC", "Sprint", {}),
      ("State.LeaveStateFromRPC", "Sprint"), ("State.HandleFromRPC", 3), ("State.HandleFromRPC", 4)])
+
+# he comes back from the dead: that is said while he is on his way
+a.calls.clear()
+heard(a)
+b.arrived = b.settled = False
+b.set_props(b.avatar_id, {"hp": 250.0})
+b.cs_State__Handle(b.avatar_id, 53, {"direction": 0.0})
+b.cs_State__Handle(b.avatar_id, 12, {"x": 1})
+same("others hear that he lives, and nothing else from there", a.calls, [("State.HandleFromRPC", 53, {"direction": 0.0})])
+same("and they see his health", "update_aoi_props" in methods(a), True)
+a.calls.clear()
+a.over = True
+b.cs_State__Handle(b.avatar_id, 53, {})
+same("who is gone does not", a.calls, [])
+a.over, b.arrived, b.settled = False, True, True
+heard(a), heard(b)
 same("he himself does not", b.calls, [])
 
 # the client has lost him

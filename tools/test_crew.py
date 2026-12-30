@@ -70,6 +70,18 @@ class Crew(unittest.TestCase):
         eid = one.create_in_space("SceneEffect", {"hp": 1}, SPOT)
         return eid, one.guids[eid]
 
+    @unittest.skipUnless(FOE, "needs runtime/tables")
+    def test_enemies_taken_away_while_he_travels(self):
+        """Those behind Crota's portal are gone with the last player there, and he is on his way at that moment."""
+        a = self.a
+        a.reinforce([(FOE, SPOT, 0.0)])
+        eid, group = a.helpers[-1], a.enemies.groups[-1]
+        group.alert, group.members[0].way = True, [SPOT]
+        a.monsters.pop(eid)
+        a.remove_entity(eid)
+        a.arrived, a.position = False, SPOT
+        a.enemies.tick()
+
     def test_the_same_place(self):
         self.assertEqual((self.b.space_id, self.b.dungeon, chat.place(self.b)), (self.a.space_id, PIT, chat.place(self.a)))
         self.assertNotEqual(chat.place(self.c), chat.place(self.a))
