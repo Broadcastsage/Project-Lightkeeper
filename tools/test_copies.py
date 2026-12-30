@@ -187,6 +187,11 @@ class Copies(unittest.TestCase):
                 hall = one.hall(chat.EVERYWHERE)
                 self.assertEqual((set(hall["members"]), [said["poster"] for said in hall["messages"]]), ({one.aid}, [one.aid]))
                 self.assertEqual(set(one.hall(chat.place(everybody[one.aid]))["members"]), {one.aid})
+            for aid, one in everybody.items():
+                for channel in chat.OFFICIAL.values():
+                    with patch.object(one, "entity_call") as told:
+                        one.cs_Chat__ReqOfficialChannelMemberUIds(one.avatar_id, channel)
+                    self.assertEqual(told.call_args.args, ("Chat.RespOfficialChannelMemberUIds", channel, [int(aid)]))
 
     def test_the_list_of_servers(self):
         """The two choices, with the address by which a session knows that it is offline."""
