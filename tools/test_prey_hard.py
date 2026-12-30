@@ -235,7 +235,7 @@ class Level(unittest.TestCase):
             session.conditions.locks = locks.Locks(session)
             with patch.object(locks, "condition", lambda gameplay: {}), patch.object(locks, "rules", lambda gameplay: {"minRoleLevel": 71}), \
                     patch.object(strikes, "rules", lambda gameplay: {}), patch.object(game, "known", lambda gameplay: True), \
-                    patch.object(game, "search", lambda gameplay, strike: "search"), patch.object(game, "state", Mock()):
+                    patch.object(game, "search", lambda gameplay, strike, *rest: "search"), patch.object(game, "state", Mock()):
                 game.match(3001101)
             self.assertEqual(game.plan, None if refused else "search")
             told = [call.args for call in session.entity_call.call_args_list if call.args[0] == "Gameplay.ServerStartGameplayFail"]
