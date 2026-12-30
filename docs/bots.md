@@ -28,6 +28,7 @@ has said last while he ran, and while he stood, is good for the bot, too.
 |---|---|---|---|
 | How he moves | by the behavior tree of a live server | along the way of the player | the tree is not in the client |
 | Names, looks, weapons | not known for strikes | those of the bots in our races, under our names | they are complete, and known to work there |
+| What a bot's kill counts for (step 2) | not known | the same as that of a real teammate | **Ours**: with bots it is worth the same as with people |
 | Distances and speeds in catching up | not known | ours; only the 6.8 m/s are from `RobotPrefab` | |
 
 ## Plan for step 2: moving their legs, and shooting
@@ -46,8 +47,8 @@ the team. Only what `Enemies` has as alive, not cloaked and not closed, within t
 does not know; an enemy who sees the player he stands next to is the best guess.
 
 **3. What it does.** A hit chance and a pause between bursts, both numbers of the bot (ours). The damage is that of his weapon (`combat.weapon`), taken from
-the enemy with `damage` in the session of the host. Not through `Prologue.shoot`: that uses the perks, skills and ammunition of the player. To decide: whether what a
-bot kills counts for the quests and bounties of the players. Proposal: the kill counts for the mission, not for anybody's bounties.
+the enemy with `damage` in the session of the host. Not through `Prologue.shoot`: that uses the perks, skills and ammunition of the player.
+What a bot kills counts for the players exactly as the kill of a real teammate does (decided by claude-1).
 
 **4. How it looks.** The calls of a recorded shot, with the bot as the owner (`State.HandleFromRPC` 316, 170 and so on, and
 `SkillLite.HandleTotalSkillLiteEventFromRPC`). For a real other player they work. In our replay for a `Robot` came `KeyError 'skillID'`; whether that is
