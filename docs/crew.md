@@ -64,7 +64,8 @@ One player is the **host**: the mission runs in his session, as it does for a si
   fallen teammate gets the button "Revive" from the client (`ReviveComponent`), which normally begins by itself and says `Revive.BeginReviveOther`, once. The server
   puts him into the state `Revive` (command 92, out of it 156) and the other one into `BeSave` (147, 148; `StateData`). It takes two seconds, or `reviveOtherDuration`
   of `DungeonNumericalData`, which is 5 for a few missions. The server asks ten times a second whether it still fits: it ends when one of them leaves, travels, loses
-  the connection or is more than four metres away (ours: two, and some for the delay), when the helper dies, and when the fallen one comes back by himself. Then
+  the connection or is more than four metres away (ours: two, and some for the delay), when the helper dies or his client says that he has let go (command 199: he
+  has moved, or a state such as `Frozen` has interrupted him; a hit does not, in the client's `StateData`), and when the fallen one comes back by himself. Then
   nothing happens later either. A client that stands still says nothing for up to 0.75 seconds, so shortly before the end both have to acknowledge a message, and he
   is only back when both have. He is back where he lay, with full health, as after coming back by himself (ours: the live number is not known). Two cannot help the
   same one at once: the second one waits up to ten seconds and takes over when the first one stops (ours; the client could show several). Not there: that a raid team can

@@ -110,7 +110,6 @@ class Revive(unittest.TestCase):
         self.falls(self.b)
         self.a.position = (9.0, 0.0, 0.0)
         self.helps(self.a, self.b)
-        self.a.position = (0.0, 0.0, 0.0)
         self.falls(self.a)
         self.helps(self.a, self.b)
         self.helps(self.a, self.a)
@@ -181,7 +180,6 @@ class Revive(unittest.TestCase):
         self.assertFalse(self.b.combat.dead)
 
     def test_a_wish_does_not_last(self):
-        def away(): self.c.position = (50.0, 0.0, 0.0)
         def dies(): self.falls(self.c)
         def leaves(): self.c.space_id = "another"
         def cancels(): self.c.cs_Revive__CancelReviveOther(self.c.avatar_id, self.b.avatar_id.decode())
@@ -189,7 +187,7 @@ class Revive(unittest.TestCase):
             self.b.combat.stand_up(0.0)
             self.falls(self.b)
         def late(): self.now += revive.WAITS + 1
-        for what in away, dies, leaves, cancels, another_death, late:
+        for what in dies, leaves, cancels, another_death, late:
             with self.subTest(what=what.__name__):
                 self.setUp()
                 self.begun()
@@ -198,6 +196,51 @@ class Revive(unittest.TestCase):
                 self.wait(0.1)
                 self.assertIsNone(self.c.others.revive.wish)
                 self.assertIsNone(self.c.others.revive.who)
+
+    def test_a_wish_of_somebody_who_helps_already(self):
+        """It goes away at once, not when he has time for it."""
+        self.falls(self.c)
+        self.begun()
+        self.helps(self.a, self.c)
+        self.c.space_id = "another"
+        self.wait(0.3)
+        self.c.space_id = "same"
+        self.wait(5.0)
+        self.assertEqual((self.b.combat.dead, self.c.combat.dead), (False, True))
+
+    def test_he_comes_running(self):
+        """The last that we know of him is a bit old: too far away, then."""
+        self.falls(self.b)
+        self.a.position = (9.0, 0.0, 0.0)
+        self.helps(self.a, self.b)
+        self.wait(0.3)
+        self.assertEqual(self.states(self.a), [])
+        self.a.position = (2.0, 0.0, 0.0)
+        self.wait(2.2)
+        self.assertFalse(self.b.combat.dead)
+
+    def test_he_lets_go(self):
+        self.begun()
+        self.wait(1.0)
+        self.a.cs_State__Handle(self.a.avatar_id, revive.LETS_GO)
+        self.stopped()
+        self.helps(self.a, self.b)
+        self.wait(1.8)
+        self.a.cs_State__Handle(self.a.avatar_id, revive.LETS_GO)  # his clock has run out a bit before ours
+        self.wait(0.3)
+        self.assertFalse(self.b.combat.dead)
+
+    def test_the_server_hangs(self):
+        """An answer from after the time is no answer, also when nobody looked in between."""
+        for since in 1.0, 1.9:
+            with self.subTest(since=since):
+                self.setUp()
+                self.begun()
+                self.a.quiet = True
+                self.wait(since)
+                self.a.quiet = False
+                self.tick(3.4 - since)
+                self.stopped()
 
     def test_fresh_silence(self):
         """The connection is lost while he helps: that must not count, however long it takes."""

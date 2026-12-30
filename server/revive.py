@@ -15,6 +15,7 @@ import others
 
 BEGINS, ENDS = 92, 156  # the state Revive: enterCmd and leaveCmd in StateData
 SAVED, UNSAVED = 147, 148  # the state BeSave
+LETS_GO = 199  # leaveCmd of the state Interact: he has let go, moved, or something has interrupted him
 TAKES = 2.0  # seconds: ReviveComponent.reviveDuration. DungeonNumericalData has another number for a few missions
 FAR = 4.0  # metres. The client goes by 2 (ReviveComponent.CallbackFunc); the rest is for the delay, ours
 WAITS = 10.0  # seconds that a wish to help counts which cannot come true at once: the client does not ask again. Ours
@@ -52,13 +53,13 @@ class Revive:
 
     def start(self):
         """What he would like to do, if it is possible now."""
-        if not self.wish or self.who:
+        if not self.wish:
             return
         me, (who, death, end) = self.session, self.wish
         if who.strikes.deaths != death or time.monotonic() > end or not self.possible(who):
             self.wish = None
             return
-        if who.others.revive.by or not self.there(who):
+        if self.who or who.others.revive.by or not self.there(who):
             return
         self.wish, self.probes = None, []
         self.who, who.others.revive.by = who, me
@@ -73,18 +74,22 @@ class Revive:
         """Whether this player needs his help, and he can give it."""
         me = self.session
         return bool(who.combat.dead and not me.combat.dead and connected(me) and connected(who) and chat.place(me) == chat.place(who)
-                    and (me.crew.lead is who.crew.lead or not (me.dungeon or who.dungeon)) and not who.crew.lead.strikes.over
-                    and math.dist(me.position, who.position) <= FAR)
+                    and (me.crew.lead is who.crew.lead or not (me.dungeon or who.dungeon)) and not who.crew.lead.strikes.over)
 
     def there(self, who):
-        """Neither of them is on his way."""
-        return all(one.arrived and one.settled for one in (self.session, who))
+        """Neither of them is on his way, and they are near enough."""
+        return all(one.arrived and one.settled for one in (self.session, who)) and math.dist(self.session.position, who.position) <= FAR
 
     def cancel(self, eid):
         """He has gone away."""
         if self.wish and self.wish[0].avatar_id.decode() == eid:
             self.wish = None
         if self.who and self.who.avatar_id.decode() == eid:
+            self.stop()
+
+    def let_go(self):
+        """He does not hold on any more. At the very end his client says that by itself, because its clock has run out."""
+        if self.who and time.monotonic() < self.until - PROBE:
             self.stop()
 
     def tick(self, now):
@@ -96,18 +101,15 @@ class Revive:
 
     def go_on(self, now):
         me, who = self.session, self.who
-        if who.strikes.deaths != self.death or not self.possible(who) or not self.there(who):
+        if now >= self.until + LATE or who.strikes.deaths != self.death or not self.possible(who) or not self.there(who):
             self.stop()
         elif not self.probes and now >= self.until - PROBE:
             for one, target in (me, who.avatar_id.decode()), (who, ""):
                 first = one.snd_nxt
                 one.set_props(one.avatar_id, {"Revive_reviveTarget": target})  # as it is already: only the answer counts
                 self.probes.append((one, first, one.snd_nxt))
-        elif now >= self.until:
-            if not any(number in one.snd_buf for one, first, end in self.probes for number in range(first, end)):
-                self.done()
-            elif now >= self.until + LATE:
-                self.stop()
+        elif now >= self.until and not any(number in one.snd_buf for one, first, end in self.probes for number in range(first, end)):
+            self.done()
 
     def done(self):
         """The other one is back, where he lay. What he had in his hands is gone."""
