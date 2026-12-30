@@ -435,6 +435,13 @@ class Crew(unittest.TestCase):
         self.a.strikes.kills = self.b.strikes.kills = 1
         with patch.object(type(self.a), "story", [{"enemies": range(4)}]):
             self.assertAlmostEqual(mine.count() / mine.count(over=True), 0.5, delta=0.02)
+            for one in (self.a, self.b):
+                one.strikes.started = time.time() - 5
+            with patch.object(self.b, "set_props") as told:
+                other.tick(time.time())
+            told.assert_not_called()  # a guest does not know all enemies: the score is the host's
+            mine.tick(time.time())
+            self.assertGreater(mine.score, 0)
         with patch("gate.DB.save"), patch.object(cordon, "grades", lambda tower, level: [1, 1e9, 1e9]):
             self.assertTrue(mine.won())
         self.assertEqual([one.state()["towers"]["1"]["passed"] for one in (mine, other)], [11, 11])

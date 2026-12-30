@@ -224,7 +224,7 @@ class Cordon:
         return max(0, int(self.whole() * done - penalty(self.wish[0], time.time() - strikes.started)))
 
     def tick(self, now):
-        if self.session.strikes.started and now > self.sent + 1:
+        if self.lead is self and self.session.strikes.started and now > self.sent + 1:  # one score, and only the host knows all enemies
             score, self.sent = self.count(), now
             if score != self.score:
                 self.score = score
