@@ -116,6 +116,7 @@ READ = {"TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1)
         "GotNewRole": lambda session, c: int(c.get("roleId") in session.relics.levels),
         "RoleProficiencyLevelChange": lambda session, c: session.avatar.get("roles", {}).get(c.get("roleID"), {}).get("proficiencyLevel", 0),
         "SkillLevelUp": handbook.grown,
+        "PrestigeLevelChange": handbook.COUNTED["PrestigeLevelChange"],
         "WeaponStarUp": lambda session, c: sum(weapon["enhanceLevel"] >= c["level"] for weapon in session.weapons.values()),
         "AcquireNewEquip": lambda session, c: collected(session, c.get("equipQuality")),
         "FinishTask": lambda session, c: int(c.get("idType") == "task" and str(c["idValue"]) in session.avatar.get("questsDone", {})),
