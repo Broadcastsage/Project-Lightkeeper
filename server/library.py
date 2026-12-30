@@ -1,5 +1,5 @@
-"""The mission in the side quest 20305 (dungeon 602202, level script `SQ-Oldcity-M1`; its name is "Wolf and the Old City"): back to the library of
-the Old City, where the Fallen steal what is stored there.
+"""The mission in the side quest "Back Again" (20305, dungeon 602202, level script `SQ-Oldcity-M1`): back to the library of the Old City, where the
+Fallen steal what is stored there.
 
 Nobody has recorded it, and no guide describes it. The places, the things and Zev are those of the level script, and DungeonMonstersData says how
 many of each enemy there are. The names in the script say who belongs to which place, though mostly not how many: that is shared out here so that
@@ -8,7 +8,7 @@ nobody speaks: no line is known (docs/missions.md)."""
 import courses
 
 MISSION = 602202
-TITLE = "Wolf and the Old City"
+TITLE = "Back Again"  # as the client calls the quest
 INTERACT = 99  # InteractData: "Interact"
 BOSS = "Quest_Fallen_Captain_Rifle_MiniBoss_Oldplace"
 DREG, WRETCH, VANDAL, SNIPER, CAPTAIN, SERVITOR, SHANK, EXPLODER, SNIPES = ("Common_Fallen_" + kind for kind in (

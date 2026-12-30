@@ -223,7 +223,7 @@ It brought two kinds of steps:
 | Desperado (602701) | `desperado.py` | a video |
 | Armageddon (602901) | `armageddon.py` | a video |
 | Final Choice (603702) | `finalchoice.py` | nothing: the order is inferred from the level script and the lines, see below |
-| Wolf and the Old City (602202) | `library.py` | nothing: the order is inferred from the level script, see below |
+| Back Again (602202) | `library.py` | nothing: the order is inferred from the level script, see below |
 | Strike Fulminator (300205, 300206, 300208) | `fulminator.py` | a video, and a recording for what is in [strikes.md](strikes.md) |
 | Strike Nexus Interface (300501) | `nexus.py` | a video |
 | Strike The Foundry (300601, 300602) | `foundry.py` | a video |
@@ -232,7 +232,7 @@ It brought two kinds of steps:
 | Gauntlet: Blitz, Lift Chase (210301) | `lift.py` | a video |
 | Gauntlet: Onslaught, Break In, The Menace Above, Issakis's Tabernacle (200101, 200201, 200301) | `breakin.py`, `menace.py`, `tabernacle.py` | a video |
 
-**Wolf and the Old City** (602202, side quest 20305, from level 8) has no source either. Its level script `SQ-Oldcity-M1` has the places, the
+**Back Again** (602202, side quest 20305, from level 8) has no source either: a list on Game8 has the quest, but nobody describes it. Its level script `SQ-Oldcity-M1` has the places, the
 things, Zev at three of them and the groups of enemies, and `DungeonMonstersData` has the number of each enemy: the groups in `library.py` come to
 exactly those. The order is inferred from the names, the folders and the map: the first fight, the bookshelf, the corridor, the data thief (a
 Servitor), the terminal, the download, the Captain with three places of his own, the room behind the hall. Ours are the words, who of the
