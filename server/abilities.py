@@ -16,6 +16,7 @@ import time
 import cn_tarik
 import combat
 import corruption
+import crota
 import inborn
 import kits
 import mutated
@@ -223,6 +224,10 @@ class Abilities:
             return 0.0
         if skill.get("mutatedShieldTag"):
             self.session.mutated.strike(enemy, self.skills[effect])
+            return 0.0
+        if self.skills.get(effect) in crota.BLOWS:
+            if self.session.acts.duel:
+                self.session.acts.duel.strike(enemy, hit, self.skills[effect])
             return 0.0
         if self.skills.get(effect) in surprises.BLOWS:
             self.session.damage(enemy, hit, surprises.BLOW * surprises.BLOWS[self.skills[effect]], how=self.skills[effect])
