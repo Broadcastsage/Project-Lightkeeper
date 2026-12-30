@@ -176,8 +176,9 @@ new login at the same step.
 **Camps** (630000 to 630015, daily commissions): their steps say that the race is Fallen, also where the text and the names say Hive or Cabal
 (`fights.RACES`). The boss of a camp is a `Monster` in the level script, with its model. Its step names a `BatchSpawn` with the same name and the
 word for "cage" behind it, so whoever has the name comes out of it (`fights.caged`): Umbrix-8, Ramagoth, Helix. In 630000 and 630002 the step
-before that also speaks of the boss; there only the others of its folder fight, because he belongs to the next step. The batteries and barriers of 630010
-to 630013 are not there yet.
+before that also speaks of the boss; there only the others of its folder fight, because he belongs to the next step. In 630015 step 4 the player must reach the broken bridge.
+The three remaining B groups (S1 to S3) run along that approach, between the war beasts and the C turrets.
+We use them as successive patrols before the bridge marker counts. The order and the Cabal roster are inferred.
 
 The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskRadarMonitor`, `TaskMonitorHp` ...) wait for
 something that happens in a level script, and so do the other `TaskEntityAttrCheck`s. The client has the names of these signals, but not what sets them off. They go on when the

@@ -87,6 +87,7 @@ FIGHTS = {
     (630014, 4): ("Camp_Bluff_Common", "Cabal", ["^A-洞窟/", "^A-机制相关/"]),  # the centurion has the core
     (630014, 11): ("Camp_Bluff_Common", "Cabal", ["^D-刷怪笼/D-(警戒|战兽|火枪)", "^D-刷怪笼/D-(狙|刀)"]),
     (630015, 1): ("Camp_Desert_Common", "Cabal", ["^A-怪物/", "^B-怪物/B-战兽"]),
+    (630015, 4): ("Camp_Desert_Common", "Cabal", ["^B-怪物/B-S1$", "^B-怪物/B-S2$", "^B-怪物/B-S3$"]),
     (630015, 5): ("Camp_Desert_Common", "Cabal", ["^C-机制相关/C-炮台"]),
 }
 # Quests whose steps name the wrong race (all the camps say Fallen)
