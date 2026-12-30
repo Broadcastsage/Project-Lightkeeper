@@ -132,9 +132,9 @@ The original introduction and movement sequence are missing.
 ## Cabal container panels
 
 Six switch panels use the dimensions and starting states of their `PuzzleSwitchGroup`.
-Shoot a target to toggle it and its immediate horizontal and vertical neighbours. A larger target
+Shoot a target to toggle it and its immediate horizontal and vertical neighbours. A glowing target
 means on. Turn all of them on for the chest. Shooting the same cell twice undoes the move.
-The rule, the spacing and the two sizes of training targets are local choices. The original
+The rule, the spacing and the glow on training targets are local choices. The original
 button models, reset control and animation are missing. Test solutions require two or three shots.
 
 ## New Region Unlocked

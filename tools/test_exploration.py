@@ -414,12 +414,14 @@ for area in (100301, 100302):
         for _ in range(2):
             eid = board.balls[0, 0]
             check("switch responds", exploration.hit(session, eid), True)
+            check("lights follow the active cells", set(board.lights), board.on)
             check("replaced switch ignores repeats", exploration.hit(session, eid), False)
         check("same switch twice restores state", board.on, initial)
         for pos in solutions[script]:
             check("no chest before solving", session.area_chests, {})
             check("shoot cell", exploration.hit(session, board.balls[pos]), True)
         check("panel cleared", board.balls, {})
+        check("lights removed", board.lights, {})
         chest, = session.area_chests
         check("correct chest", session.area_chests[chest], board.box["treasureID"])
         session.cs_Interact__OnInteractEnd(chest, exploration.OPEN)
