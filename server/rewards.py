@@ -903,8 +903,5 @@ class Rewards:
 
 class Handlers:
     """The client's calls at a chest, for GateSession. The chest itself opens a moment later."""
-    def cs_SetUseDoubleEnergy(self, eid, *rest):
-        self.rewards.times[eid] = 2
-
-    def cs_SetUseTripleEnergy(self, eid, *rest):
-        self.rewards.times[eid] = 3
+    def cs_NeedUseSPB(self, eid, times=1, *rest):
+        self.rewards.times[eid] = times
