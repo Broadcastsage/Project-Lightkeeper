@@ -34,6 +34,15 @@ check("seven Knights with runes and the bearers come for it, not in a fight", le
 check("Ir Yut still has her two phantoms", any("wards" in step for step in plan), True)
 check("the normal form has no song", any("song" in step for step in missions.plan(200603)), False)
 
+fresh, shown = simfight.session(), []  # the step itself begins, as in the game
+fresh.dungeon, fresh.position = 200607, (0.0, 0.0, 0.0)
+fresh.create_in_space = lambda cls, props, spot, *more: f"{cls} {spot}".encode()
+fresh.start_node = lambda kind, quest, text, **more: shown.append(text)
+fresh.later = lambda *what: None
+fresh.acts.begin(songs[0])
+check("the step with the choir begins, with its words", shown[-1:] == [missions.GO], True)
+check("and the song with it", type(fresh.acts.duel).__name__ == "Song", True)
+
 session = simfight.session()
 session.dungeon, waits, made, props_of, calls = 200607, [], [], {}, []
 
