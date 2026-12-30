@@ -70,8 +70,8 @@ WRITTEN = {604201: "ikora", 601301: "rescue", 602001: "revelations", 601401: "bo
            602401: "labyrinth", 602701: "desperado", 602901: "armageddon", 603702: "finalchoice", 602202: "library"}
 STRIKES = {200101: "breakin", 200201: "menace", 200301: "tabernacle", 210101: "powercut", 210201: "hack", 210301: "lift", 300205: "fulminator",
            300206: "fulminator", 300208: "fulminator", 300501: "nexus", 300601: "foundry", 300602: "foundry"}
-ENDS = {604601: "lethe", 604701: "foretold", 998501: "coliseum", 300701: "apadana", 210401: "track", 210501: "compactor", 210601: "monitor", 210701: "collapse", 210801: "torches", 200601: "crota", 200604: "crota",
-        200605: "crota", 200607: "deathsingers", 200608: "crota", 200503: "ahamkara", 200506: "ahamkara", 210901: "train"}  # made from their level scripts, but with bosses of their own
+ENDS = {604601: "lethe", 604701: "foretold", 998501: "coliseum", 300701: "apadana", 210401: "track", 210501: "compactor", 210601: "monitor", 210701: "collapse", 210801: "torches", 200601: "crota", 200602: "crota", 200604: "crota",
+        200605: "crota", 200606: "crota", 200607: "deathsingers", 200608: "crota", 200503: "ahamkara", 200506: "ahamkara", 210901: "train"}  # made from their level scripts, but with bosses of their own
 RIDE, SWING, STAY = "ride", "swing", "stay"  # what a platform does: it carries him, it goes to and fro, or it only has to be there
 RAIL = re.compile("轨道")
 FORM = re.compile(r"(.+_Boss)_([A-D])$")  # one boss in stages
@@ -714,6 +714,39 @@ def ending(fights, who, placed, chests):
     return [fight for fight in fights if fight is not greatest[at]] + [{**greatest[at], "behind": max(fight["behind"] for fight in fights)}]
 
 
+# Guild Campaign tasks with positions for a start and an objective but no complete set of placement markers.
+# The cart in 710012 has a guide far outside both fights. Start at the first fight, as in 710022.
+GUILD_TASKS = {420101: (710001, 3, 15), 420104: (710011, 1, 15), 420105: (710010, 9, 11),
+               420106: (710012, 9, 17), 420107: (710021, 1, 15), 420109: (710022, 9, 17), 420110: (710030, 17, 9)}
+
+
+def guild_drill(dungeon):
+    """Two patrols at the quest markers. The opponents are local choices as in guild_patrol."""
+    import quests
+    import steps
+
+    quest, first, last = GUILD_TASKS[dungeon]
+    nodes = {node["Param"].get("idx"): node["Param"] for node in quests.script(quest).get("NodeData", {}).values()}
+    start, end = nodes.get(first, {}), nodes.get(last, {})
+    refs = [*start.get("wait_ets", []), start.get("entSpawn"), start.get("target")]
+    if not any(ref and ref.get("name") in names(dungeon) for ref in refs):
+        return []
+    here, there = steps.spot(start), steps.spot(end)
+    if not here or not there or len(here) != 3 or len(there) != 3 or not 3 < math.dist(here, there) < 130:
+        return []
+    captain = "Common_Fallen_Captain_Rifle_MiniBoss" if dungeon == 420110 else "Common_Fallen_Captain_Rifle_Elite"
+    dreg, vandal = "Common_Fallen_Dreg_Pistol_Normal", "Common_Fallen_Vandal_Rifle_Normal"
+    if not {dreg, vandal, captain} <= combat.table("BasePrefab/MonsterPrefab").keys():
+        return []
+    yaw = math.atan2(there[0] - here[0], there[2] - here[2])
+    patrol = (here[0] + 4 * math.sin(yaw), here[1], here[2] + 4 * math.cos(yaw))
+    return [{"go": GO, "at": here, "back": (here, yaw), "range": 10},
+            {"fight": FIGHT, "enemies": stand([vandal, dreg, dreg], patrol, math.degrees(yaw) + 180)},
+            {"go": GO, "at": there, "range": 20},
+            {"fight": FIGHT, "enemies": stand([captain, vandal, dreg, dreg], there, math.degrees(yaw) + 180)},
+            {"go": GO, "at": there, "range": 6}]
+
+
 def guild_patrol(dungeon):
     """Guild Campaign practice from the markers in PyNeedEtsData. The patrols and their order are ours."""
     points = collections.defaultdict(list)
@@ -723,7 +756,7 @@ def guild_patrol(dungeon):
                 points[marker["entityType"]].append(marker["position"])
     groups, zones, carts = points["BatchSpawn"], points["OccupyPointPVE"], points["MovingMultiRBEntity"]
     if len(points["InteractEntity"]) != 1 or len(groups) < 2:
-        return []
+        return guild_drill(dungeon) if dungeon in GUILD_TASKS else []
     start = points["InteractEntity"][0]
     dreg, vandal, captain = "Common_Fallen_Dreg_Pistol_Normal", "Common_Fallen_Vandal_Rifle_Normal", "Common_Fallen_Captain_Rifle_Elite"
     if not {dreg, vandal, captain} <= combat.table("BasePrefab/MonsterPrefab").keys():

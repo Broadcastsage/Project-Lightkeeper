@@ -691,6 +691,16 @@ class Routes(unittest.TestCase):
             if "go" in step:
                 session.position = step["at"]
                 session.gets_somewhere()
+            elif "zone" in step:
+                zone = session.acts.zone
+                with patch("courses.time.monotonic", side_effect=[0, zone.seconds - 1, zone.seconds]):
+                    session.acts.hold()
+                    session.acts.hold()
+                    self.assertIs(session.acts.zone, zone)
+                    session.acts.hold()
+                self.assertIsNone(session.acts.zone)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
             else:
                 self.assertIn("fight", step)
                 self.assertTrue(session.fight)
@@ -703,6 +713,19 @@ class Routes(unittest.TestCase):
         self.assertEqual(session.step, len(session.story))
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
+
+    def test_bridge(self):
+        for number in (1050202, 1050102, 1050106):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                self.assertEqual(session.position, missions.begin(session.dungeon)[0])
+                asyncio.run(self.clear_course(session))
+                self.assertIn("HiveGroupBridge", [kind for kind, props in session.in_space.values()])
 
     def test_rift_sections(self):
         import rifts
@@ -769,6 +792,26 @@ class Routes(unittest.TestCase):
             with patch.object(legacy, "things", return_value={}):
                 self.assertFalse(legacy.practice(place))
         self.assertFalse(legacy.practice(320101))
+
+    def test_guild_campaign_markers(self):
+        import quests
+        for dungeon, (quest, first, last) in missions.GUILD_TASKS.items():
+            with self.subTest(dungeon=dungeon):
+                number = dungeon - 420100 + 6010100
+                if not quests.script(quest):
+                    self.assertFalse(missions.guild_drill(dungeon))
+                    continue
+                self.assertEqual(list(strikes.event_maps(number)), [dungeon])
+                route = missions.guild_drill(dungeon)
+                self.assertEqual([len(step["enemies"]) for step in route if "fight" in step], [3, 4])
+                self.assertEqual(route[0]["back"][0], route[0]["at"])
+                self.assertEqual(route[2]["at"], route[-1]["at"])
+                self.assertGreater(math.dist(route[0]["at"], route[1]["enemies"][0][1]), 3)
+                self.assertEqual(route[3]["enemies"][0][0].endswith("_MiniBoss"), dungeon == 420110)
+                with patch.object(missions, "names", return_value=["another_script"]):
+                    self.assertFalse(missions.guild_drill(dungeon))
+                with patch.object(quests, "script", return_value={}):
+                    self.assertFalse(missions.guild_drill(dungeon))
 
     def test_guild_campaign_needs_a_route(self):
         models = {"Common_Fallen_Dreg_Pistol_Normal": {}, "Common_Fallen_Vandal_Rifle_Normal": {},
