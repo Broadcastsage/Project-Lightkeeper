@@ -2,12 +2,18 @@
 
 Run `python -I tools/activities.py` in a prepared checkout for the new routes, or add
 `--all` to include other direct starts. The list depends on the local tables and levels.
-It counts activity IDs, including difficulty variants. It omits playlists, test entries
+It counts start numbers, including difficulty variants and individual tournament maps. It omits playlists, test entries
 and activities that need a world interaction or a linked quest sequence.
 
 The short list also includes standalone campaign, side and character missions (13, 3 and 19 here).
 These use the normal mission entrance and exit. They can advance matching active quests on your
 save. The prologue stays on its own login path. Multi-part missions still start through quests.
+
+For solo combat practice, start Snowball with 1110101 or choose an Iron Tournament final
+map with 320501, 320502 or 320503. The tournament takes a dungeon number from the event
+table and checks the parent activity lock. These use mission objectives, normal weapons
+and the ordinary mission exit. Snowball pickups, team scoring, tournament rounds and event
+payouts remain open. The launcher omits maps without a start or enemy encounters.
 
 For an entry missing from the menu, set `DRGATE_ACTIVITY` in the environment of the
 local server. For example, in PowerShell, for a private solo session only,

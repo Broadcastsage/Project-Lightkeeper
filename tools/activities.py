@@ -9,14 +9,20 @@ import strikes
 NAMES = {1: "Strikes", 2: "Order", 3: "Chaos", 4: "The Expanse", 5: "Operations", 6: "Raids",
          7: "Morgran's Prey", 8: "Strikes", 9: "Legacy", 17: "Campaign", 20: "Shifting Gates", 22: "Sparrow races",
          27: "Legendary Campaign", 29: "Side missions", 30: "Character missions", 32: "Guild Treasure", 34: "Hard activities", 35: "Hard activities",
-         37: "Bulwark", 38: "Crota", 39: "Halloween towers", 42: "Operation Cordon", 45: "Weekly Ordeal",
-         46: "Operations", 49: "Daily Ordeal", 50: "Rifts", 999: "Leviathan"}
+         37: "Bulwark", 38: "Crota", 39: "Halloween towers", 40: "Snowball practice", 42: "Operation Cordon", 45: "Weekly Ordeal",
+         46: "Operations", 48: "Iron final practice", 49: "Daily Ordeal", 50: "Rifts", 999: "Leviathan"}
 
 
 def routes(session, all_modes=False):
     """Direct entries only. Omit playlists, internal test maps and activities with their own entry points."""
     for key, row in sorted(gate.game_table("ActivityRuleData").items()):
         kind, number = row.get("gameplayType"), int(key)
+        if kind in strikes.missions.EVENTS:
+            for place in strikes.event_maps(number):
+                start = place if kind == strikes.missions.IRON_FINAL else number
+                if start == number or not strikes.rules(start):
+                    yield start, NAMES[kind], str(place)
+            continue
         featured = kind in (*strikes.missions.SOLO_ROUTES, *strikes.missions.KINDS, 39) or 3500201 <= number <= 3500204 or number in strikes.bulwark.PRACTICE
         if kind not in NAMES or not (all_modes or featured):
             continue
