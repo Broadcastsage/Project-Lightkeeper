@@ -38,12 +38,17 @@ def costs(weapon, hit, away, explosion=False):
     return amount * (bullet.get("hitRatio", 1.0) if weak else 1.0), weak
 
 
+def sword(weapon):
+    """What a light blow costs a player."""
+    return combat.weapon(weapon)[1].get("maxHitDamage") or 0.0 if weapon else 0.0
+
+
 class Pvp:
     """The part of one player in it."""
     def __init__(self, session):
         self.session = session
         self.camp = None  # his side in a match, or None: he fights no players
-        self.killed = None  # what a match wants to hear: killed(victim, killer, weapon, weak)
+        self.killed = None  # what a match wants to hear: killed(victim, killer, weapon, weak, skill)
 
     def enter(self, camp, killed=None):
         self.camp, self.killed = camp, killed
@@ -67,12 +72,16 @@ class Pvp:
         return who if who.space_id == me.space_id else None
 
     def hit(self, eid, hit, explosion, spell):
-        """A shot has hit something. Returns whether that was a player: then it is nobody else's business, whatever it did to him."""
+        """A shot has hit something, or an effect of an ability (spell: its number). Returns whether that was a player: then it is nobody else's business, whatever it did to him."""
         me = self.session
         if eid not in me.others.shown:
             return False
         who = self.rival(eid)
-        if who and not spell and me.slot in me.ammo and not me.combat.dead and who.arrived:
+        if who and spell is not None and not me.combat.dead and who.arrived:
+            amount, skill = me.abilities.against(spell, eid)
+            if amount > 0:
+                self.deal(who, amount, False, me.ammo.get(me.slot, (None, ""))[1] if skill is None else "", hit, skill)
+        elif who and me.slot in me.ammo and not me.combat.dead and who.arrived:
             weapon = me.ammo[me.slot][1]
             # From where the server has them, not from where the shooter says he has hit
             amount, weak = costs(weapon, hit, math.dist(me.position, who.position), explosion)
@@ -80,15 +89,15 @@ class Pvp:
                 self.deal(who, amount, weak, weapon, hit)
         return True
 
-    def deal(self, who, amount, weak, weapon, hit):
+    def deal(self, who, amount, weak, weapon, hit, skill=None):
         me, before = self.session, sum(who.combat.life.values())
-        if not who.others.pvp.hurt(me, amount, weapon, weak):
+        if not who.others.pvp.hurt(me, amount, weapon, weak, skill):
             return
         me.entity_call("Behavior.ShowDamageHintList", [[who.avatar_id.decode(), {
             combat.KEY_HIT_POS: hit.get(combat.KEY_HIT_POS), prologue.KEY_HIT_WEAK: weak, prologue.KEY_HIT_RATIO: 1.0, prologue.KEY_SOURCE_TYPE: 1, prologue.KEY_ELEMENT_TYPE: 0,
             prologue.KEY_IS_KILLED: who.combat.dead}, before - sum(who.combat.life.values())]], eid=me.avatar_id)
 
-    def hurt(self, by, amount, weapon, weak):
+    def hurt(self, by, amount, weapon, weak, skill=None):
         """Another player has hit him. The shield catches it first, as with enemies. Returns whether it did anything."""
         me, fight, now = self.session, self.session.combat, time.monotonic()
         if fight.dead or not fight.life or now < max(fight.hurt, me.reads):
@@ -105,5 +114,5 @@ class Pvp:
         if not rest:
             fight.die((killer, None), me.back or (me.position, me.yaw))
             if self.killed:
-                self.killed(me, by, weapon, weak)
+                self.killed(me, by, weapon, weak, skill)
         return True

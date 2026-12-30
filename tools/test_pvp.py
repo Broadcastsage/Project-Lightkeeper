@@ -85,6 +85,32 @@ class Pvp(unittest.TestCase):
         self.shoots(self.a, self.b)  # nothing hurts him for a moment
         self.assertEqual(self.lost(self.b), 0.0)
 
+    def uses(self, one, who, spell, skill, weapon=None):
+        """An ability, or a sword, that hits him. Returns what it cost."""
+        one.abilities.spells["7"], one.abilities.skills["7"] = spell, skill
+        if weapon:
+            one.ammo["kinetic"][1] = weapon
+        before = self.lost(who)
+        who.combat.hurt = 0.0
+        self.shoots(one, who)
+        return self.lost(who) - before
+
+    def test_abilities_have_their_own_numbers_against_players(self):
+        self.assertAlmostEqual(self.uses(self.a, self.b, 1194, 1), 250.0)  # the fist: common_melee_01, PVPVal
+        self.assertAlmostEqual(self.uses(self.a, self.b, 1284, 2), 189.0)  # Wolf's strike: 308_a1_04
+        self.assertEqual(self.uses(self.a, self.b, 999999, 3), 0.0)  # one that hurts nobody
+        self.assertEqual(self.uses(self.a, self.c, 1194, 1), 0.0)  # his own side
+        self.assertEqual(self.a.abilities.number("@308_a1_04"), 189.0)
+        self.a.others.pvp.leave()
+        self.assertEqual(self.a.abilities.number("@308_a1_04"), 420.0)
+
+    def test_a_sword(self):
+        light = self.uses(self.a, self.b, 1, 110001, "aw12c01")
+        self.assertGreater(light, 50.0)
+        self.b.combat.life = dict(self.b.combat.full)
+        self.a.abilities.blow = 1.5
+        self.assertAlmostEqual(self.uses(self.a, self.b, 1, 110002), light * 1.5)
+
     def test_the_dead_do_not_shoot(self):
         self.a.combat.dead = True
         self.shoots(self.a, self.b)

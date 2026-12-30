@@ -233,14 +233,15 @@ class Match:
             known.update(news)
             self.session.set_props(self.points[key], news)
 
-    def killed(self, who, by, weapon, weak):
+    def killed(self, who, by, weapon, weak, skill=None):
         """pvp.py: one of them has shot another one."""
         self.count[who]["dead"] += 1
         self.count[by]["kill"] += 1
         enemies = [one.position for one in self.here() if self.side(one) != self.side(who) and one.position]
         friends = [one.position for one in self.here() if self.side(one) == self.side(who) and one is not who and not one.combat.dead]
         who.combat.back = birth(self.place, friends, enemies)
-        news = {"killerInfo": self.card(by), "killedInfo": self.card(who), "weaponID": weapon, "weakPart": weak, "killNum": 1}
+        news = {"killerInfo": self.card(by), "killedInfo": self.card(who), "weaponID": weapon, "weakPart": weak, "killNum": 1,
+                **({"skillID": skill} if skill else {})}
         for one in self.here():
             one.entity_call("Dungeon.SyncKillInfo", news, eid=one.avatar_id)
         if self.game and not self.over:
