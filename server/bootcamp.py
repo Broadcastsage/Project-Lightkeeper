@@ -122,6 +122,13 @@ def run(things, placed, name, steps, returns, spot):
                     for key in marks]
 
 
+@functools.lru_cache(None)
+def lessons():
+    """Lessons and trials listed in the Handbook with their own playable course."""
+    return {dungeon: row for row in combat.table("TrainingLevelData").values()
+            for dungeon in row.get("levelDungeons", []) if story(dungeon)}
+
+
 def login(session):
     """He is told what he has finished: a set of bits has a call of its own."""
     for dungeon in session.avatar.get("lessons", []):
