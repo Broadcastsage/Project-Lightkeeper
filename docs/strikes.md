@@ -160,7 +160,7 @@ The Energy itself is not taken, as in the live game: Season 4 removed it on 26 M
 
 At the chest there are buttons for the reward two or three times, if its row in `GameplayRewardData` has the flag `double` or `third` (501 activities,
 with a condition in some rows). They cost one 5000002 or one 5000005, of which the battle pass and some vendors have the first. The client calls
-`SetUseDoubleEnergy` or `SetUseTripleEnergy` on the chest, and opens it a moment later. The server pays and rolls the reward so many times
+`NeedUseSPB` with 2 or 3 on the chest, and opens it a moment later. The server pays and rolls the reward so many times
 (`rewards.py`, `multiplied`). If the player has one of the better rewards of a week left, the first one is that, and so on until none is left; that is how
 the client's warning (`TID_Interact_PY_DOUBLE_REWARD_WARNING`, with how many he gets of each) reads. What the activity itself costs is worth something only
 once, which is ours. It is the same at the chests of the Realm of the IX.
