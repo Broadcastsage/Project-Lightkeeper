@@ -873,6 +873,9 @@ class Strikes:
         if self.data not in self.session.in_space:
             self.create_run(now)
         self.session.set_props(self.data, {"startTime": now, "endTime": now + 1e6, "playerAvatarCnt": len(self.session.crew.members()), "isDungeonStart": 1})
+        if not self.started and self.gameplay not in bulwark.PRACTICE:
+            for one in self.team:
+                one.session.crew.later(one.session.season.events.joined, self.gameplay)
         self.started = now
         self.since = time.monotonic()
         for guest in self.team[1:]:

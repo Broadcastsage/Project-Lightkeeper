@@ -99,6 +99,41 @@ class Claims(unittest.TestCase):
         self.assertEqual(current()[RAPID]["listenTargets"][33713], 0)
         self.assertEqual(current()[STAGES]["targetRewards"][30708], 1)
 
+    def test_joins(self):
+        s = self.s
+        join = s.season.events.joined
+        join(1700103)
+        self.notify(PROGRESS)
+        self.notify(STAGES)
+        self.assertNotIn(35456, gameevents.targets(PROGRESS))  # Iron practice
+        self.assertEqual(s.season.events.sent[STAGES]["listenTargets"][30746], 0)
+        for game in (1700103, 3500101, 1040101):
+            join(game)
+        for goal in (35454, 35455):
+            self.assertEqual(s.season.events.sent[PROGRESS]["listenTargets"][goal], 1)
+        self.assertEqual(s.season.events.sent[STAGES]["targetRewards"][30746], 1)
+        for game in (1700103, 3500101, 1040101, 1503202, 2000501):
+            join(game)
+        for event, goals in ((PROGRESS, (35454, 35455)), (STAGES, (30740, 30741, 30758))):
+            for goal in goals:
+                self.assertEqual(s.season.events.sent[event]["targetRewards"][goal], 1)
+        s.rewards.give.assert_not_called()
+        s.rewards.give = Mock()
+        self.claim(PROGRESS, 35454)
+        self.clock += 86400
+        self.claim(PROGRESS, 35454)
+        s.rewards.give.assert_called_once()
+        self.assertEqual(s.season.events.sent[PROGRESS]["targetRewards"][35455], 1)
+        self.clock += 6 * 86400
+        self.claim(PROGRESS, 35455)
+        s.rewards.give.assert_called_once()
+        for goal in (35454, 35455):
+            self.assertEqual(s.season.events.sent[PROGRESS]["listenTargets"][goal], 0)
+        join(1700103)
+        join(1700103)
+        self.claim(PROGRESS, 35454)
+        self.assertEqual(s.rewards.give.call_count, 2)
+
     def test_bounty_progress(self):
         s = self.s
         self.notify(PROGRESS)
