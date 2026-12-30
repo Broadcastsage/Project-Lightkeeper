@@ -24,7 +24,7 @@ its type (`ActivityRuleData.gameplayType`) is 999.
 | where everything stands, who is in each group (its name says it) and in which wave (level scripts `LeviathanFlagship` and `LeviathanFlagship3`) | the rules above, and which text is on the screen when | all numbers below |
 | the texts, the messages (`MessageData` de00033 to de00039), the buffs (`BuffInfo` 3548 to 3575) | that the braziers show their element for nine seconds, with the warning after five | where the crystals lie: the scripts have all of them in one spot |
 | the counters of the motes (`fragmentNumMap`), and what a mote is (`ItemData` 9200030 to 9200032) | Leviathan's Gaze: one more every 4.5 seconds, and none near a burning brazier | what the most of it does: it costs health |
-| the four enemies with a shield (`Head…` of `Part3`), and the braziers | an enemy leaves three motes | how many a brazier needs (9) |
+| the four enemies with a shield (`Head…` of `Part3`), and the braziers | an enemy leaves three motes | how many a brazier needs outside Grandmaster and Challenge (9) |
 | | that the crystals come when the enemies are dead | the end of the last part: the video stops before the boss is dead |
 
 The crystals of the Prow come in three pairs, one for each group of enemies. There are at most 14 enemies at once.
@@ -80,6 +80,20 @@ stand on both pillars, the bubble is seen from inside, the key shows "Take" with
 walking to it. A script did the rest: it moved the player, killed the enemies and set the health of the boss. So nobody has yet seen whether one player can
 make the run in 37.5 seconds, or how one gets to the Shinkas and onto the pillars on foot.
 
+## Narrow Encounter in Grandmaster and Challenge
+
+Both activities use dungeon 200902. Each brazier needs 20 motes and a kill drops three of the
+weapon's element or the character's for a skill. An unknown element uses the nearest brazier.
+A full team gets one wave. When every survivor is shielded and there is no orb left, count
+the motes held by the team and still on the ground, plus the amount in each brazier separately.
+The team loses if it cannot fill any brazier for a remaining shield. These rules follow
+[the comparison in #362](https://github.com/KIexster/Project-Lightkeeper/issues/362).
+
+For fewer than six players, running out brings another group that drops the element of a remaining
+shield, so a solo player can finish with a limited loadout. This help and the precise failure check
+are local choices. Dungeons 200912 and 200922 keep the nine-mote cost, location-based drops and
+recurring groups.
+
 ## The orbs of the Narrow Encounter
 
 `server/orbs.py`. An orb is a `RaidSeductionFragment`, a thing that lies somewhere, is carried, and flies (`MissileEntity`).
@@ -124,7 +138,7 @@ without a model that some clusters of Legacy have (`s3127`), so one sees nothing
 - Others in the fireteam.
 - The stands on which the live game puts the orbs (`RaidSeductionCandlelabrum`).
 - The key (`RaidHopeKey`) and the bubbles of the Endgame in Normal and in the form in between.
-- The second and third parts of Grandmaster have the rules of Normal (issue #362).
+- The third part of Grandmaster has the rules of Normal (issue #362).
 - The scene has small blue flames on the braziers, which the live game hides. Here they are always there.
 - "Fair Play" makes everybody equally strong in the live game. Here the player keeps what he wears.
 - What the bosses do besides shooting and striking, the leaderboard, and the display of the first fireteam.

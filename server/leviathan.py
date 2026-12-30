@@ -10,6 +10,7 @@ import time
 
 import combat
 import gate
+import gifts
 import ground
 import missions
 import orbs
@@ -42,6 +43,7 @@ WARM, REACH, TOUCH = 9.0, 4.5, 3.0  # metres: so near a fire helps against the g
 SEES, HIGH, LATE = 55.0, 30.0, 45.0  # metres: so near enemies come; seconds without any after which the next ones come to him; ours
 CROWD, ALONE, TEAM = 14, 0.5, 6  # so many enemies at the same time, and so much of their damage for one player; ours. The raid is for six
 AROUND = 8.0  # metres: so near an area is no place where one has to be; ours
+GRAND_NARROW, GRAND_FULL = 200902, 20  # Grandmaster and Challenge (#362)
 FULL, EACH = 9, 3  # motes for a brazier, and what an enemy leaves: 3 in the video, the other one is ours
 AROUND_DEVICE = 14.0  # metres: enemies as near as that wear the device down; ours
 WEARS = 5.0  # seconds in which the device loses one hundredth while there are enemies around it; ours
@@ -207,6 +209,7 @@ class Leviathan:
         self.wards = {}  # enemies with a shield: id -> (enemy, element)
         self.least = None, 0.0  # the boss, and the share of his health that he keeps in this part of the fight
         self.motes, self.filled = {}, {}  # those that he carries; those in a brazier of the Narrow Encounter
+        self.resupply = None  # a missing element for a short team after the original enemies are gone
         self.orb = None  # the orb of the Narrow Encounter
         self.to_come, self.quiet = [], 0.0  # enemies that wait until he is near; since when nobody has been there
         self.tasks, self.device, self.health, self.wears = [], None, 100, math.inf
@@ -449,11 +452,11 @@ class Leviathan:
             self.come("leviathan", prefab, places[0] if places else session.position, yaw)
         return not alive and not self.to_come
 
-    def killed(self, enemy):
-        """The player has killed an enemy."""
-        self.lead.dies(enemy, self.session)
+    def killed(self, enemy, how=None):
+        """The player has killed an enemy with a weapon (its id) or a skill."""
+        self.lead.dies(enemy, self.session, how)
 
-    def dies(self, enemy, killer):
+    def dies(self, enemy, killer, how=None):
         if self.data and self.drops and "Shinka" in enemy.prefab_id:
             # over an edge or in the air nobody would reach it, and without it the braziers cannot all burn: then it lies at one of their places; ours
             away = lambda spot: math.dist(spot, enemy.pos)
@@ -461,6 +464,10 @@ class Leviathan:
             self.lay(self.drops.pop(), tuple(enemy.pos) if fine else min(FLANKS, key=away))
         if self.data and part(self.place) == NARROW and not self.session.strikes.done:
             stand = min((one for one in STANDS if one), key=lambda one: math.dist(STANDS[one], enemy.pos))
+            if self.place == GRAND_NARROW:
+                element = self.resupply or gifts.element(killer, how if isinstance(how, str) else None)
+                if element in ELEMENTS:
+                    stand = element
             item = next(item for item, element in MOTES.items() if element == stand)
             for number in range(EACH):
                 turn = math.tau * (number + random.random()) / EACH
@@ -486,9 +493,25 @@ class Leviathan:
             yield 0.3
         yield from self.won()
 
+    def supplies(self, elements):
+        """After the last wave, can the team still make an orb for any remaining shield?"""
+        if self.orb or not self.wards:
+            return True
+        spare = dict.fromkeys(ELEMENTS, 0)
+        for one in self.team():
+            for element, count in one.motes.items():
+                spare[element] += count
+            for item in one.session.rewards.ground.values():
+                if item in MOTES:
+                    spare[MOTES[item]] += 1
+        return any(self.filled[i] + spare[element] >= GRAND_FULL for i, element in elements.items()
+                   if any(shield == element for _, shield in self.wards.values()))
+
     def narrow(self):
         """Enemies leave motes. A brazier that is full of them gives the energy that breaks the shield of one of four enemies."""
         self.tell(ORBS)
+        grand = self.place == GRAND_NARROW
+        full = GRAND_FULL if grand else FULL
         extra = random.choice(ELEMENTS)
         elements = {number: element or extra for number, element in enumerate(STANDS)}
         spots = [*STANDS.values()]
@@ -506,8 +529,14 @@ class Leviathan:
             self.wards[enemy.eid] = enemy, element
             self.ward(enemy, element)
         told = False
-        while self.session.enemies.alive(["warded"]):
-            if self.beaten():
+        while guards := self.session.enemies.alive(["warded"]):
+            if self.beaten() and (not grand or len(guards) == len(self.wards) and not self.supplies(elements)):
+                if grand:
+                    if solo.players(self.session) >= TEAM:
+                        self.finish()
+                        return self.session.strikes.lost()
+                    # A smaller team may have no weapon of a required element.
+                    self.resupply = next(iter(self.wards.values()))[1]
                 self.crowd("MonsterT0/左边" if random.random() < 0.5 else "MonsterT0/右边")
                 self.to_come = [one for one in self.to_come if not one[0].startswith("Head")]
             for number, element in elements.items():
@@ -516,11 +545,11 @@ class Leviathan:
                         self.filled[number] += one.motes[element]
                         one.motes[element] = 0
                         one.motes_shown(element)
-                        self.burn(number, spots[number], element, "小火" if self.filled[number] < FULL / 2 else "中火")
+                        self.burn(number, spots[number], element, "小火" if self.filled[number] < full / 2 else "中火")
                         one.calm()
                 if self.anybody(spots[number], REACH):
-                    if self.filled[number] >= FULL and not self.orb and any(shield == element for _, shield in self.wards.values()):
-                        self.filled[number] -= FULL
+                    if self.filled[number] >= full and not self.orb and any(shield == element for _, shield in self.wards.values()):
+                        self.filled[number] -= full
                         self.burn(number, spots[number], element, "大火")
                         self.orb = Fragment(self.session, element, spots[number], self.strike)
                         if not told:
