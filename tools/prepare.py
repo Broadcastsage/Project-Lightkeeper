@@ -87,7 +87,7 @@ def play(first, args):
         except FileNotFoundError: return False
     port = free_port()
     env = {name: value for name, value in os.environ.items() if not name.startswith('DRGATE_')}
-    env.update(DRGATE_DB=save, **({'DRGATE_LEVELS': '1'} if first == SECOND else {}))
+    env.update(DRGATE_DB=save, DRGATE_PREPARE='1', **({'DRGATE_LEVELS': '1'} if first == SECOND else {}))
     server = game = None
     try:
         step(first, 'start')

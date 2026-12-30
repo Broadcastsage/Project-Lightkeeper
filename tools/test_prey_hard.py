@@ -8,6 +8,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402, F401
 import feats  # noqa: E402
 import hardprey  # noqa: E402
+import hotfix  # noqa: E402
 import locks  # noqa: E402
 import prey  # noqa: E402
 import strikes  # noqa: E402
@@ -213,6 +214,15 @@ class Offered(unittest.TestCase):
         with patch.object(hardprey, "rows", lambda name: {}):
             self.assertEqual(hardprey.opened(0), {})
             self.assertIsNone(prey.dungeon(3001101))
+
+    @unittest.skipUnless(hotfix.opnames(), "Prepare makes runtime/opmap.json")
+    def test_prepare_reads_the_tables_unchanged(self):
+        row = {"ActivityRuleData": [(1, 2, {"minRoleLevel": 1})]}
+        with patch.dict(os.environ, {"DRGATE_PREPARE": ""}):
+            self.assertEqual(len(hotfix.rows(row)), 1)
+        with patch.dict(os.environ, {"DRGATE_PREPARE": "1"}):
+            self.assertEqual(hotfix.rows(row), [])
+            self.assertEqual(len(hotfix.load(hardprey.RULES)), 1)  # Prepare needs this one
 
 
 class Level(unittest.TestCase):
