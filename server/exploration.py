@@ -144,10 +144,38 @@ def mists():
     return found
 
 
+@functools.lru_cache(None)
+def alignments():
+    """The client checks the four effects of an EffectAlignPuzzle for a match on screen."""
+    import missions
+    found = {}
+    for box, things, control, _ in puzzles((19,)):
+        keys = [key for key, thing in things.items() if thing["Type"] == "EffectAlignPuzzle"]
+        if control["Type"] != "DestinationUniversalGameplay" or len(keys) != 1:
+            continue
+        key, = keys
+        thing = things[key]
+        own = thing["Property"]
+        pos = missions.place(thing)
+        if not pos or len(own.get("effects", [])) != 4:
+            continue
+        ids = missions.ids({**things, key: {**thing, "script": box["etsName"]}}, key)
+        fields = ("triggerRBOffset", "triggerRBShape", "triggerRBSize", "clearEffectDelay")
+        found[box["treasureID"]] = box, {**ids, **{k: own[k] for k in fields if k in own}}, pos
+    return found
+
+
+def aligned(session, eid):
+    number = getattr(session, "area_alignments", {}).pop(eid, None)
+    if number is not None:
+        session.remove_entity(eid)
+        show_chest(session, alignments()[number][0])
+
+
 def treasure(number):
     if number in chests():
         return chests()[number]
-    puzzle = ranges().get(number) or chases().get(number) or mists().get(number)
+    puzzle = ranges().get(number) or chases().get(number) or mists().get(number) or alignments().get(number)
     return puzzle and puzzle[0]
 
 
@@ -253,7 +281,7 @@ def claim(session, area, points):
 
 def leave(session):
     """Stop accepting callbacks from the previous space as soon as a transfer begins."""
-    session.area_targets, session.area_guides = {}, {}
+    session.area_targets, session.area_guides, session.area_alignments = {}, {}, {}
     session.area_tasks, session.photo_spots, session.taking_photo, session.area_chests = {}, {}, None, {}
 
 
@@ -292,6 +320,10 @@ def arrive(session):
     for number, (row, _) in ranges().items():
         if available(row):
             target(session, number, 0)
+    for number, (row, props, pos) in alignments().items():
+        if available(row):
+            eid = session.create_in_space("EffectAlignPuzzle", {**props, "createTime": time.time()}, pos)
+            session.area_alignments[eid] = number
     for number, (row, device, _) in mists().items():
         if available(row):
             session.area_targets[ball(session, row, device)] = number, None

@@ -65,7 +65,7 @@ interaction, picture callbacks, progress and reward claims. Marker appearance, c
 ## What is missing
 
 The other puzzle types and their reward chests still need their own credit. The separate offline chests in `OfflineTreasureBoxData`
-do not count. With the quests marked complete and all sights photographed, the simulated finds reach 300 points in the three Jiangshi areas and the first two Red Sea areas. Missing level scripts omit their markers.
+do not count. With the quests marked complete and all sights photographed, the simulated finds reach 300 points in all six Jiangshi and Red Sea areas. Missing level scripts omit their markers.
 
 ## Separating treasure boxes from puzzle rewards
 
@@ -111,6 +111,14 @@ labelled either `1-real` and so on or `Real1` and so on. Shoot the device to rev
 Shoot all four in any order for the chest. Opening it records ten points. The device and targets
 use stationary Training Ground models. This version omits the decoys and keeps the targets visible
 until hit or departure. The original vision buff and its timing remain unverified.
+
+## Alignment
+
+Each type 19 puzzle uses the level's `EffectAlignPuzzle`. Line up its four effects on screen.
+The server identifies it by the script and entity key, leaves the visual effects to the client,
+and accepts `OnPuzzleSolved` only for a puzzle in the current visit. That reveals the linked chest
+directly. The introductory interaction, movement and possible final shot have not been reproduced.
+The completion event has been tested in simulation only.
 
 ## New Region Unlocked
 
