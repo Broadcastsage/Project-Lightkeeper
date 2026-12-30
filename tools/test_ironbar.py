@@ -13,6 +13,7 @@ import combat  # noqa: E402
 import ironbar  # noqa: E402
 import matches  # noqa: E402
 import missions  # noqa: E402
+import prologue  # noqa: E402
 import pvp  # noqa: E402
 import social  # noqa: E402
 import strikes  # noqa: E402
@@ -234,6 +235,38 @@ class IronBar(unittest.TestCase):
         self.assertFalse(self.blue[0].others.pvp.hurt(self.red[1], 5000.0, "aw16t01", False))  # nobody dies any more
         self.go(400)
         self.assertEqual([call[0] for call in self.a.calls].count("Dungeon.Succeed"), 1)
+
+    def test_the_primary_weapon_never_runs_dry(self):
+        self.begin()
+        gun = self.a.ammo["kinetic"]
+        self.assertEqual(self.a.spent("kinetic", 7), 0)
+        with patch.object(prologue, "table", lambda name: {gun[1]: {"ammoType": 3}}):
+            self.assertEqual(self.a.spent("kinetic", 7), 7)
+        self.a.others.pvp.leave()
+        self.assertEqual(self.a.spent("kinetic", 7), 7)
+
+    def test_heavy_ammunition_is_shared(self):
+        self.begin()
+        box, now, got = self.match.depot, [time.time()], []
+        for one in self.players:
+            one.more_ammo = lambda kind, one=one: got.append((one, kind))
+            one.position = box.spot
+        a, c = self.red
+        with patch.object(ironbar.time, "time", lambda: now[0]):
+            a.cs_AchieveHeavyBullet(box.eid)
+            self.assertEqual(got, [])  # not there yet
+            now[0] += 61
+            for one in a, c, a:
+                one.cs_AchieveHeavyBullet(box.eid)
+            self.blue[0].position = (0.0, 0.0, 0.0)
+            self.blue[0].cs_AchieveHeavyBullet(box.eid)  # too far away
+            self.assertEqual(got, [(a, 3), (c, 3)])
+            now[0] += 11
+            box.tick()
+            self.blue[1].cs_AchieveHeavyBullet(box.eid)  # too late
+            now[0] += 121
+            self.blue[1].cs_AchieveHeavyBullet(box.eid)
+        self.assertEqual(got[2:], [(self.blue[1], 3)])
 
     def test_medals_assists_and_streaks(self):
         self.begin()

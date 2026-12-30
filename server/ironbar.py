@@ -23,7 +23,8 @@ import others
 IRON_BAR, CLASH, RUMBLE = 11, 12, 14  # ActivityRuleData.gameplayType
 ZONES = {IRON_BAR: 3, CLASH: 0, RUMBLE: 0}  # so many a map of it has
 ENTITY = "DungeonPvpDataEntity"
-ZONE, BIRTH = "OccupyPointPVP", "RebornPoint"
+ZONE, BIRTH, DEPOT = "OccupyPointPVP", "RebornPoint", "HeavyBulletDepot"
+HEAVY, NEAR = 3, 6.0  # WeaponData.ammoType; metres to the box of ammunition, with something for the way of the news. Ours
 RADIUS, HIGH = 5.0, 4.0  # metres: of a zone. Ours, until the level script says more
 READY = 5.0  # seconds before it begins. Ours
 SAFE = 25.0  # metres: nobody comes back with an enemy so near, if there is another place. Ours
@@ -57,6 +58,12 @@ def draw(gameplay):
 def zones(place):
     """{key: (level script thing, position)} of a map."""
     return {key: (thing, missions.place(thing)) for key, thing in missions.script(place).items() if thing["Type"] == ZONE and missions.place(thing)}
+
+
+@functools.lru_cache(None)
+def depot(place):
+    """(level script thing, position) of the box with heavy ammunition, or None. Meltdown has two in the same place: the first one counts."""
+    return next(((thing, missions.place(thing)) for thing in missions.script(place).values() if thing["Type"] == DEPOT and missions.place(thing)), None)
 
 
 @functools.lru_cache(None)
@@ -153,6 +160,48 @@ class Bar:
         return ()
 
 
+class Depot:
+    """The box with heavy ammunition. Its times are in the level script: when it is there for the first time (firstChangeSpeed), how long it takes the
+    next time (changeSpeed), and how long the others can still have some after the first one did (availableInterval). Everybody once."""
+    def __init__(self, session, thing, spot):
+        self.session, self.spot, self.had = session, spot, []
+        own = thing["Property"]
+        self.first, self.again, self.shared = own.get("firstChangeSpeed", 60.0), own.get("changeSpeed", 120.0), own.get("availableInterval") or 0.0
+        self.since, self.until = time.time() + self.first, None  # there from then on; until: when it goes, once somebody has had some
+        self.eid = session.create_in_space(DEPOT, {**contracts.empty(own), "charid": own.get("charid", ""), "entityKey": thing.get("EntityID", ""),
+                                                   "rotation": own.get("rotation", [0.0, 0.0, 0.0]), "changeSpeed": self.again, "firstChangeSpeed": self.first,
+                                                   "availableInterval": self.shared, "availableTime": self.since, "availableLastTime": 0.0,
+                                                   "pickedAvatarID": [], "createTime": time.time()}, spot)
+
+    def take(self, one):
+        now = time.time()
+        if now < self.since or one in self.had or one.combat.dead or not one.position or math.dist(one.position, self.spot) > NEAR:
+            return
+        self.had.append(one)
+        one.more_ammo(HEAVY)
+        self.session.list_append(self.eid, "pickedAvatarID", one.avatar_id.decode())
+        if self.until is None:
+            self.until = now + self.shared
+            self.session.set_props(self.eid, {"availableLastTime": self.until})
+
+    def tick(self):
+        if self.until is None or time.time() < self.until:
+            return
+        self.since, self.until = time.time() + self.again, None
+        while self.had:
+            self.had.pop()
+            self.session.list_pop(self.eid, "pickedAvatarID", len(self.had))
+        self.session.set_props(self.eid, {"availableLastTime": 0.0, "availableTime": self.since})
+
+
+class Handlers:
+    """The client's calls about the things of a match, for GateSession."""
+    def cs_AchieveHeavyBullet(self, eid, *rest):
+        match = (self.crew.host or self).strikes.ironbar.match
+        if match and match.depot and eid == match.depot.eid and not match.over and self.others.pvp.camp is not None:
+            match.depot.take(self)
+
+
 class Match:
     """That of the host. team: {camp: [sessions]}."""
     def __init__(self, session, data, gameplay):
@@ -162,7 +211,7 @@ class Match:
         self.seconds = float(numbers.get("stdFinishTime", 300))
         self.camps = rule(gameplay).get("teamCamp") or [101, 102]
         self.team, self.count, self.game, self.points = {camp: [] for camp in self.camps}, {}, None, {}
-        self.feed = killfeed.Feed()
+        self.feed, self.depot = killfeed.Feed(), None
         self.over, self.alone = False, None  # alone: since when only one of the teams is there
         self.team.update(sides(together(session.crew.members()), self.camps))
         for camp, spot in zip(self.camps, self.beginnings()):
@@ -215,6 +264,8 @@ class Match:
                 "belongEtsName": thing.get("script", ""), "entityKey": key, "instanceID": key, "createTime": time.time(), "Status_state": 0,
                 **contracts.empty(thing["Property"]), "occupyCamp": 0, "changingCamp": 0, "statusCode": control.NONE, "entityIDList": [],
                 "CProgress_point": 0.0, "CProgress_rate": 0.0, "CProgress_refreshTime": time.time()}, spot)
+        if box := depot(self.place):
+            self.depot = Depot(self.session, *box)
         self.shown = {key: {} for key in self.points}
         self.inside = {key: [] for key in self.points}
         self.tell(startTime=time.time(), endTime=time.time() + self.seconds, isDungeonStart=1)
@@ -226,6 +277,8 @@ class Match:
             if now >= self.begins:
                 self.begin()
             return
+        if self.depot:
+            self.depot.tick()
         there, before, longer = {}, dict(self.game.points), self.game.longer
         for key, (_, spot) in zones(self.place).items():
             those = [one for one in self.here() if one.arrived and one.position and not one.combat.dead

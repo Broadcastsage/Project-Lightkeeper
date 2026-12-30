@@ -35,6 +35,29 @@ The score on the screen moves when one entry of `camp2Score` changes, not when t
 rare weapon, as the guides say. The three variants have prizes of their own (`PvP_XianShi_…`). Clash, Rumble and Elimination have none in the tables and
 give none, so they were most likely never open on the live servers.
 
+## Medals and streaks
+
+`server/killfeed.py`. The server says what happened, and the client makes the medals ("First Blood", "Three In A Row"), the lines and the words of the
+announcer of it:
+
+- `Dungeon.SyncKillInfo` to everybody: the line of the kill.
+- `Dungeon.SyncMyKillInfo` to the one who did it, and with the `killerID` of the other one to those who helped: `killNum` (so many shortly after each other),
+  `point`, `firstKill`, `shutDown`, `weakPart`, `weaponID` (names of `UConst.KillInfo`).
+- `Dungeon.SyncRevengeInfo` (`beRevengeInfo`), when that player had killed him before.
+- `Dungeon.SyncKeepKillInfo` to everybody: "defeated 3 in a row". Its `killedInfo` is the one with the streak.
+
+`killInAir`, `stopSuperPower`, `farKill` and `protectKill` are not sent yet.
+
+## Heavy ammunition
+
+"Shared Heavy Ammo" on the screen of the activity is a box on the map, `HeavyBulletDepot` in the level script, with its times: there 60 seconds after the
+start (`firstChangeSpeed`), again after 120 (`changeSpeed`), and for 10 seconds after the first player has had some (`availableInterval`) the others can have
+some, too, everybody once (`pickedAvatarID`). The client calls `AchieveHeavyBullet` on it. In the script of Rumble `availableInterval` is 0: only one gets it.
+
+## Another character while dead
+
+`ActivityRuleData.enableSwitchRole`: the screen of the dead has a button for it, and the client sends the same `Role.SwitchRole` as elsewhere.
+
 ## Clash and Rumble
 
 The same match without zones (`ironbar.ZONES`). `DungeonData` has the numbers: Clash (1100201, map 400102) is two teams of six, 80 points, 300 seconds
@@ -48,7 +71,7 @@ Elimination (1100301) has rounds and `DungeonEliminationDataEntity`; the variant
 
 https://www.youtube.com/watch?v=xR5QS8zaN78, Meltdown, 87 to 65 when the time was up. Seen there: 300 seconds, 100 points on both sides of the score, back about 5 seconds after a death, and
 another character can be chosen meanwhile. The ammunition of the first weapon does not run out, that of the second one does. There are medals for kills
-and assists, a line when somebody kills several in a row, and the lines of an announcer. Not here yet: another character, medals, streaks, the announcer.
+and assists, a line when somebody kills several in a row, and the lines of an announcer. All of that is here (`Prologue.spent` for the ammunition).
 
 ## Different from live
 
@@ -65,4 +88,4 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | Wolf sets players on fire, too; other lasting effects | Only what hits at once hurts them | Later |
 | A team that has left altogether, or says nothing any more: not known | After 10 seconds the other one wins, with 100 points. Without a word a player counts as gone after 15 seconds | **Ours** |
 | Somebody leaves: not known | The others play on. If it is the host, the match is over for all | Later: another one takes over |
-| Kill streaks, medals, heavy ammunition | None yet | Later |
+| When a kill counts as a double one, an assist or a streak: not known | Within 5 seconds (the client counts with the same time); hurt in the last 10 seconds; from 3 in a row on | **Ours** |
