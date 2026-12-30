@@ -172,6 +172,9 @@ The shield uses scaled health and the ordinary elite or leader share. Bosses use
 Tower hits use the spell rates for their own element. The separate Shielded affix still reduces damage.
 The indexing, boss share and display after spawning need client verification.
 
+All 188 parts of waves with a shield have index 1. So a stage with two elements only ever shows the first one. The element of a stage changes with the
+schedule (`TowerDefensePerkGroupData`, 1 to 12): in schedule 6, stages 3500110 and 3500114 have Solar, 3500203 Void and 3500204 Arc.
+
 ## Proficiency and seasons
 
 Add `TowerDefProficiencyRewardData` to Prepare when the server first uses it. A local extraction yielded six rows with
