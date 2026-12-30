@@ -40,6 +40,8 @@ async def main():
                 failed.append(f"step {number}: {error!r}")
         simfight.check(f"{dungeon}: {len(plan)} steps begin {'; '.join(failed[:3])}", float(len(failed)), 0.0)
 
+    print(f"{sum(map(len, courses.values()))} steps in {len(courses)} missions")  # fewer than before: some are not looked at any more
+
 
 asyncio.run(main())
 simfight.done()
