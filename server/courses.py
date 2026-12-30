@@ -12,6 +12,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   levels  parts of the map that the client keeps hidden until it is told to show them. That takes it some seconds: so name them a step
           before he goes there
   breaks  things of the level script that are to be shot (Script.smash): with the last one the step is over, or after its time
+  glows   they look as the level script says (Status.stateToLogicList: an effect that belongs to a certain state)
   starts  the share of its health that the first enemy of a fight begins with
   until   a fight that is over when the first enemy has only this share left: he flees
   wards   (share, enemies, DialogData key or None): when the first one has no more than this, others come, and nothing hurts him until
@@ -733,8 +734,12 @@ class Acts:
         for key, cls, spot in step.get("breaks", ()):
             health = combat.health(step["kind"], session.combat.scene, session.combat.level)
             known = {name: value for name, value in script[key]["Property"].items() if name in LOOKS}
+            # What the level script wants it to look like in a certain state. The client compares the numbers (StatusComponent.DoStateChangeLogic)
+            shows = [state["Property"] for state in script[key].get("Status", {}).get("stateToLogicList", ())] if step.get("glows") else []
+            if shows:
+                known["Status_stateToLogicList"] = shows
             eid = session.create_in_space(cls, {**missions.ids(script, key), **known, "charid": step["look"],
-                                                "Status_state": CLOSED if cls == PILLAR else THERE,
+                                                "Status_state": shows[0]["logicStateID"] if shows else CLOSED if cls == PILLAR else THERE,
                                                 "maxhp": health, "hp": health, "camp": 3}, spot)
             self.things[eid] = health
             self.spots[eid] = spot
