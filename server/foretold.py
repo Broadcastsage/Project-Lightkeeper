@@ -27,6 +27,7 @@ STRONG, EMPTY = "Common_Cabal_Gladiator_Cleaver_Elite", "s3127"  # as much healt
 SWORD = "10031"  # SkillLiteTransformData: that of M13. The circle names its two skills (effectSkillList) as those that hurt it
 BUTTON = 84  # InteractData: to pick something up
 STATUES = [f"移动平台-旋转雕像{number}" for number in (1, 2, 3)]
+HELD = 12.0  # seconds: the film of the hand takes 9, and then waits in a loop until he has shaken it off (which we do not have)
 LONGEST = 180.0  # seconds, then it goes on by itself
 
 
@@ -81,7 +82,7 @@ def story(plan, things):
              {**fight, **arena, "enemies": [one("尼奥伦的傀儡")], "wards": [(share, crowd[name], None) for share, name in zip(SHARES, SOLDIERS) if crowd[name]]},
              {"go": missions.GO, "at": spot(PORTAL), "range": NEAR, **arena, "sets": [(keys[PORTAL], None)]}]
     steps += [go(name, home, **({"take": back(FIRST)} if at == 0 else {})) for at, (name, home) in enumerate(DREAM)]
-    steps += [take(TAKES[0], HAND), {"movie": FILMS[0]}, {"movie": GRAB}]
+    steps += [take(TAKES[0], HAND), {"movie": FILMS[0]}, {"movie": GRAB, "timeout": HELD}]
     thing = things[keys[HARROW]]
     harrow = {"prefabID": thing["PrefabID"], "etsName": thing["script"], "entityKey": keys[HARROW], "mapDataID": "", "position": spot(HARROW),
               "yaw": missions.turn(things, thing)}
