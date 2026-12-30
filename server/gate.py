@@ -315,6 +315,7 @@ KEEPALIVE = float(os.environ.get("DRGATE_KEEPALIVE", "1.0"))  # seconds of silen
 HS_STEPS = (b"\xff\x00", b"\x00\x01", b"\x00\x02", b"\x00\x03", b"\x00\x04")
 PUSH, ACK, ACKLIST, ACK2 = 0x51, 0x56, 0x55, 0x52
 MSS = 960
+PIECES = 64  # segments of one message at most
 
 
 def now_ms():
@@ -546,6 +547,12 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.send_raw(out)
 
     def send_message(self, msg):
+        """The client cannot put a message together that has more segments than its receive window (128): it waits for ever, as at the
+        login with 4,204 artifacts (155). The channel is one stream, so a long message goes as several."""
+        for i in range(0, len(msg) or 1, MSS * PIECES):
+            self.send_piece(msg[i:i + MSS * PIECES])
+
+    def send_piece(self, msg):
         parts = [msg[i:i + MSS] for i in range(0, len(msg), MSS)] or [b""]
         for k, p in enumerate(parts):
             sn = self.snd_nxt
@@ -1816,6 +1823,7 @@ class GateDb:
         if os.path.exists(path):
             self.data = json.load(open(path, encoding="utf-8"))
         self.held, self.wanted = 0, False  # inside whole(); something in there wanted to save
+        self.due = None  # when what may wait is saved
 
     @contextlib.contextmanager
     def whole(self):
@@ -1834,7 +1842,14 @@ class GateDb:
         if not self.held:
             self.write()
 
+    def soon(self):
+        """For what is no loss if the server stops now, and comes by the hundred: one save a second later for all of it. The client says of
+        every new artifact that he has seen it; with a save for each (70 ms with 4,204 artifacts) its pings waited behind them for
+        half a minute, and it said "Network unstable" (error 11250)."""
+        self.due = self.due or time.monotonic() + 1
+
     def write(self):
+        self.due = None
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.data, f, indent=1)
@@ -1950,6 +1965,8 @@ class GateUdp(asyncio.DatagramProtocol):
         while True:
             await asyncio.sleep(0.1)
             t = time.monotonic()
+            if DB.due and t > DB.due:
+                DB.save()
             for key, s in list(self.sessions.items()):
                 try:
                     if s.crew.silent(t):
