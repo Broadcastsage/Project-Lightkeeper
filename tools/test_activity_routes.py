@@ -61,6 +61,19 @@ class Routes(unittest.TestCase):
         session.settled = True
         run.tick(0)
         self.assertIsNone(run.requested)
+        if strikes.rules(number).get("gameplayType") in missions.KINDS:
+            self.assertEqual(session.mission, strikes.solo_mission(number))
+            self.assertTrue(session.story)
+            self.assertIsNone(run.gameplay)
+            self.assertIsNone(run.plan)
+            session.later = Mock()
+            session.finish()
+            self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
+            session.enter_space = Mock()
+            session.leave_mission()
+            session.enter_space.assert_called_once()
+            session.rewards.won.assert_not_called()
+            return
         self.assertIsNotNone(run.plan)
         list(run.plan)
         self.assertEqual(run.gameplay, number)
@@ -114,6 +127,11 @@ class Routes(unittest.TestCase):
             defense.attack(wave)
             self.assertTrue(defense.coming, wave)
         defense.end(len(defense.waves), True)
+
+    def test_onboarding_and_chains_stay_with_quests(self):
+        for places in ([strikes.prologue.M1], [123, 456], []):
+            with patch.object(strikes, "rules", return_value={"gameplayType": 17, "dungeonList": places}):
+                self.assertIsNone(strikes.solo_mission(123))
 
     def test_missing_route_stays_in_haven(self):
         session = player()

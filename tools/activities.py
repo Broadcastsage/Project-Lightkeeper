@@ -7,8 +7,8 @@ import gate
 import strikes
 
 NAMES = {1: "Strikes", 2: "Order", 3: "Chaos", 4: "The Expanse", 5: "Operations", 6: "Raids",
-         7: "Morgran's Prey", 8: "Strikes", 9: "Legacy", 20: "Shifting Gates", 22: "Sparrow races",
-         27: "Legendary Campaign", 32: "Guild Treasure", 34: "Hard activities", 35: "Hard activities",
+         7: "Morgran's Prey", 8: "Strikes", 9: "Legacy", 17: "Campaign", 20: "Shifting Gates", 22: "Sparrow races",
+         27: "Legendary Campaign", 29: "Side missions", 30: "Character missions", 32: "Guild Treasure", 34: "Hard activities", 35: "Hard activities",
          37: "Bulwark", 38: "Crota", 39: "Halloween towers", 42: "Operation Cordon", 45: "Weekly Ordeal",
          46: "Operations", 49: "Daily Ordeal", 50: "Rifts", 999: "Leviathan"}
 
@@ -17,9 +17,13 @@ def routes(session, all_modes=False):
     """Direct entries only. Omit playlists, internal test maps and activities with their own entry points."""
     for key, row in sorted(gate.game_table("ActivityRuleData").items()):
         kind, number = row.get("gameplayType"), int(key)
-        if kind not in NAMES or not all_modes and kind not in (*strikes.missions.SOLO_ROUTES, 39) and not 3500201 <= number <= 3500204:
+        featured = kind in (*strikes.missions.SOLO_ROUTES, *strikes.missions.KINDS, 39) or 3500201 <= number <= 3500204
+        if kind not in NAMES or not (all_modes or featured):
             continue
-        if session.race.known(number) or session.nine.known(number):
+        if kind in strikes.missions.KINDS:
+            if dungeon := strikes.solo_mission(number):
+                yield number, NAMES[kind], str(dungeon)
+        elif session.race.known(number) or session.nine.known(number):
             yield number, NAMES[kind], ""
         elif session.strikes.known(number):
             dungeon = strikes.course(number)
