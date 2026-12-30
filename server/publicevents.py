@@ -77,6 +77,11 @@ def waves(script):
     return [usual[int(i * step)] for i in range(min(len(usual), MOST_WAVES))] + boss[:1], hero[:2]
 
 
+def way(row):
+    """How far it goes: the place of the flag and those where enemies come. In the robbery (Gold_Robbery_NEW) they are up to 200 metres from the flag."""
+    return [row["pos"], *(place for form in waves(row["eventID"]) for wave in form for _, place in wave)]
+
+
 def chest(script, kind):
     return next(((key, thing) for key, thing in steps.level(script).items()
                  if thing["Type"] == frontlines.CHEST and re.search(CHESTS[kind], fights.name(thing))), None)
@@ -255,11 +260,12 @@ class PublicEvents(frontlines.Fights):
         if self.state == NOT_ACTIVE and time.time() >= self.opens:
             self.become(PRE_ACTIVE)
         far = math.dist(self.session.position, self.row["pos"])
-        self.see(self.row["pos"], NEAR + frontlines.AWAY)
+        nearest = min(way(self.row), key=lambda place: math.dist(self.session.position, place))  # during the event he goes where the enemies are
+        self.see(nearest, NEAR + frontlines.AWAY)
         if self.state != ACTIVE:
             self.join(PRE_JOIN if self.state == PRE_ACTIVE and far < NEAR else NONE)
             return
-        if far < RANGE:
+        if math.dist(self.session.position, nearest) < RANGE:
             self.away = now
         self.join(JOINED if now - self.away < LEAVE else NONE)
         if time.time() > self.ends or not self.fighters():  # nobody is here any more: it is lost
