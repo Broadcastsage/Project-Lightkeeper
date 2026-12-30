@@ -44,7 +44,7 @@ def story(dungeon):
             c.fight(SURVEILLANT, f"{r}囚室魔眼", (f"{r}4房精英", WELDER), (f"{r}2左侧中央", SHANK, SHANK), (f"{r}2右侧中央", SHANK, SHANK), back=cell)]
         c.title = OBSERVE
         steps += [c.enter(CORRECT, [f"{r}房图案-背景", f"{r}房图案-图案"], [(f"{r}囚室交互装置{n}", f"{r}囚室交互屏{n}") for n in (1, 2, 3, 4)], True,
-                          back=cell, message="gt01219")]
+                          back=cell, message="gt01219", lethal=True)]
         c.title = CANNON
         steps += [c.fight(VANDALS, hall + "左（NEW）", hall + "右（NEW）", (f"{r}火箭筒队长小弟-左", DREG, DREG), (f"{r}火箭筒队长小弟-右", DREG, DREG), back=cell,
                           message={"A": "gt01203", "B": "gt01204"}[r])]
