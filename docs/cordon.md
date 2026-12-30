@@ -75,3 +75,14 @@ Only weapon explosions carry the blast flag. Area abilities still need classific
 - Besides the modifiers above, enemies can have more health and hit harder (Synaptic Stimulation, Mutated Metabolism, Continuous Activation).
   All others only count for the score.
 - The leaderboard, the history, the emblems, and saved presets.
+
+## When the run appears (#363)
+
+The client reads the run's isFinish flag in RealmStrikeComponent._OnTeleportFinished.
+Waiting for Space.OnTeleportDone to create the entity can leave that callback without a run.
+Three ordinary strike entries in two recordings show DungeonStrikeDataEntity immediately after
+OnTeleportIn and 4.7 to 5.9 seconds before MatchLoaded. These were not Cordon runs.
+
+For a solo Cordon launch, send the entity when enter_dungeon has put the player in the new space.
+Reuse it on arrival. The start time, movie, countdown and MatchLoaded still wait for arrival.
+This ordering needs a client check on tower 1, stage 6.

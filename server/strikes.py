@@ -739,9 +739,13 @@ class Strikes:
             one.set_props(one.avatar_id, {"Dungeon_dgNo": dungeon})
         more = {"gameplayID": gameplay, "isMatchEnter": True, "exitSpaceNo": HAVEN, "matchData": {"gameplayID": gameplay, "avatarData": {
             one.avatar_id.decode(): one.strikes.card(gameplay) for one in (self.session, *guests)}}}
+        previous_space = self.session.space_id
         self.session.enter_dungeon(dungeon, place, **more)
         if guests:
             self.session.crew.take(guests, self.session.position, self.session.yaw if place is None else place[1], {"dungeon": dungeon, **more})
+        # RealmStrike reads the data entity while finishing the teleport, before arrive() (#363).
+        if not guests and self.cordon and self.session.space_id != previous_space and self.session.dungeon == dungeon:
+            self.create_run(time.time())
 
     def join(self, lead):
         """The player comes along into the strike of another one."""
@@ -802,6 +806,16 @@ class Strikes:
                 self.session.highs.take(self.gameplay)
         self.session.rewards.won(self.gameplay, self.found, box, more)
 
+    def create_run(self, now):
+        """Send the state of the run. Its clock and the start movie still wait for arrival."""
+        kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else self.game.entity if self.game is self.session.prey else GAMES[game(self.gameplay)].ENTITY if self.game else
+                "RaidHiveCrotaDataEntity" if self.session.dungeon in CROTAS_END else "DungeonStrikeDataEntity")
+        self.data = self.session.create_in_space(kind, {
+            "createTime": now, "gameplayID": self.gameplay, "dungeonNo": self.session.dungeon, "gameTime": -1.0,
+            "spaceid": self.session.space_id, "modelVisibleDict": {0: {}}, "avatarInfo": {one.avatar_id.decode(): one.strikes.player() for one in self.session.crew.members()},
+            **({"initReviveTime": REVIVES, "reviveTime": REVIVES} if self.legendary else {}),
+            **(self.session.cordon.run() if self.cordon else {}), **(self.game.run() if self.game else {})}, self.session.position)
+
     def arrive(self):
         """The player stands in a new place."""
         for name, value in (("spaceno", self.session.spaceno), ("spaceid", self.session.space_id)):
@@ -811,13 +825,8 @@ class Strikes:
         self.course, now = COURSES.get(self.session.dungeon), time.time()
         self.level = level(self.course["script"] if self.course else missions.names(self.session.dungeon)[0])
         self.revives, self.slips = REVIVES, (None, 0)
-        kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else self.game.entity if self.game is self.session.prey else GAMES[game(self.gameplay)].ENTITY if self.game else
-                "RaidHiveCrotaDataEntity" if self.session.dungeon in CROTAS_END else "DungeonStrikeDataEntity")
-        self.data = self.session.create_in_space(kind, {
-            "createTime": now, "gameplayID": self.gameplay, "dungeonNo": self.session.dungeon, "gameTime": -1.0,
-            "spaceid": self.session.space_id, "modelVisibleDict": {0: {}}, "avatarInfo": {one.avatar_id.decode(): one.strikes.player() for one in self.session.crew.members()},
-            **({"initReviveTime": REVIVES, "reviveTime": REVIVES} if self.legendary else {}),
-            **(self.session.cordon.run() if self.cordon else {}), **(self.game.run() if self.game else {})}, self.session.position)
+        if self.data not in self.session.in_space:
+            self.create_run(now)
         self.session.set_props(self.data, {"startTime": now, "endTime": now + 1e6, "playerAvatarCnt": len(self.session.crew.members()), "isDungeonStart": 1})
         self.started = now
         self.since = time.monotonic()
