@@ -1,4 +1,4 @@
-"""Crota's End, the raid (dungeons 200601 to 200604, 200605 to 200608 are the harder form): the Abyss, Ir Yut on hard and Crota.
+"""Crota's End, the raid (dungeons 200601 to 200604, 200605 to 200608 are the harder form): the Abyss, the Bridge, Ir Yut on hard and Crota.
 docs/crota.md has more. The Abyss, from the client: the way along the 16 lanterns, the respawn points, the groups (each has the number of its lantern in its name) and how many of
 each kind there are. The general plan left out most of the Thralls, because it did not know where they belong.
 Ours: how many Thralls come at which lantern, that a lantern lights up as soon as he is there, and that the bridge at the end is there when
@@ -18,6 +18,7 @@ import shields
 import strikes
 
 ABYSS, CROTA = (200601, 200605), (200604, 200608)  # normal, harder
+CROSSING = (200602, 200606)
 IR_YUT = 200607  # only the harder roster includes the two phantoms
 WIZARD, PHANTOM = "CE_Hive_Wizard_Default_Boss", "Wizard_Hive_Incarnation"
 LANTERN, GROUP = re.compile(r"Hive光能灯笼(\d+)$"), re.compile(r"刷怪笼(\d+)-\d|刷怪笼-(?:勇士|锁台怪)(\d+)")
@@ -72,7 +73,9 @@ def number(label):
 
 def story(plan, things):
     """The course of a part of the raid (missions.plan)."""
-    dungeon = next(one for one in (*ABYSS, *CROTA, IR_YUT) if missions.script(one) is things)  # it is read only once
+    dungeon = next(one for one in (*ABYSS, *CROSSING, *CROTA, IR_YUT) if missions.script(one) is things)  # it is read only once
+    if dungeon in CROSSING:
+        return crossing(plan, things)
     if dungeon == IR_YUT:
         return ir_yut(plan)
     return abyss(plan, things, dungeon) if dungeon in ABYSS else crota(plan, things)
@@ -128,6 +131,37 @@ def crota(plan, things):
     next(step for step in steps if "swords" in step)["beyond"] = {"to": back, "crew": sorted(crew, key=lambda enemy: enemy[0] == BEARER)}
     last["eats"] = [(thing["PrefabID"], tuple(missions.place(thing)), missions.turn(things, thing)) for thing in things.values() if SERF.match(name(thing))]
     return [*steps, last]
+
+
+def crossing(plan, things):
+    """The Bridge. SpaceData starts over a kilometre below the plate. On hard the general course visits the far bank first."""
+    plate, bridge = (next(key for key, thing in things.items() if thing["Type"] == kind)
+                     for kind in ("HiveSlateOccupyPoint", "HiveGroupBridge"))
+    home = tuple(missions.place(things[plate]))
+    far = min((tuple(missions.place(thing)) for thing in things.values() if thing["Type"] == "ProcessRebornPoint"),
+              key=lambda spot: math.dist(home, spot))
+    yaw = math.atan2(far[0] - home[0], far[2] - home[2])
+    banks = {home: [], far: []}
+    for index, fight in enumerate(plan):
+        if "enemies" in fight:
+            way = plan[index - 1]
+            bank = min(banks, key=lambda pos: math.dist(pos, way["at"]))
+            banks[bank].append(({**way, "floor": min(bank[1], way["at"][1]) - missions.FALL}, fight))
+
+    def fights(bank):
+        """Go from the bridge toward the back of the bank. Keep the waves at each place in order."""
+        for way, fight in sorted(banks[bank], key=lambda pair: math.dist(bank, pair[0]["at"])):
+            yield way
+            yield fight
+
+    start = {"go": missions.GO, "at": home, "range": NEAR, "back": (home, yaw), "floor": home[1] - missions.FALL}
+    across = {**start, "at": far, "sets": [(bridge, GROWING)]}
+    other = list(fights(far))
+    if other:
+        other[0]["back"] = (far, yaw)
+    return [start, *fights(home), dict(start),
+            {"hold": 10 * STAND, "text": missions.GO, "at": home, "waves": [], "lines": (), "unmarked": True, "zone": (plate, STAND)},
+            across, *other]
 
 
 def abyss(plan, things, dungeon):

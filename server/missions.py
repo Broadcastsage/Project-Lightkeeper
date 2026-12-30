@@ -70,8 +70,8 @@ WRITTEN = {604201: "ikora", 601301: "rescue", 602001: "revelations", 601401: "bo
            602401: "labyrinth", 602701: "desperado", 602901: "armageddon", 603702: "finalchoice", 602202: "library"}
 STRIKES = {200101: "breakin", 200201: "menace", 200301: "tabernacle", 210101: "powercut", 210201: "hack", 210301: "lift", 300205: "fulminator",
            300206: "fulminator", 300208: "fulminator", 300501: "nexus", 300601: "foundry", 300602: "foundry"}
-ENDS = {604601: "lethe", 604701: "foretold", 998501: "coliseum", 300701: "apadana", 210401: "track", 210501: "compactor", 210601: "monitor", 210701: "collapse", 210801: "torches", 200601: "crota", 200604: "crota",
-        200605: "crota", 200607: "deathsingers", 200608: "crota", 200503: "ahamkara", 200506: "ahamkara", 210901: "train"}  # made from their level scripts, but with bosses of their own
+ENDS = {604601: "lethe", 604701: "foretold", 998501: "coliseum", 300701: "apadana", 210401: "track", 210501: "compactor", 210601: "monitor", 210701: "collapse", 210801: "torches", 200601: "crota", 200602: "crota", 200604: "crota",
+        200605: "crota", 200606: "crota", 200607: "deathsingers", 200608: "crota", 200503: "ahamkara", 200506: "ahamkara", 210901: "train"}  # made from their level scripts, but with bosses of their own
 RIDE, SWING, STAY = "ride", "swing", "stay"  # what a platform does: it carries him, it goes to and fro, or it only has to be there
 RAIL = re.compile("轨道")
 FORM = re.compile(r"(.+_Boss)_([A-D])$")  # one boss in stages
