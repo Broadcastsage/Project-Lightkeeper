@@ -131,6 +131,56 @@ class Claims(unittest.TestCase):
         self.clock += 86400
         self.assertEqual(s.season.events.current()[PROGRESS]["listenTargets"][35452], 0)
 
+    def test_season_expanse_height(self):
+        self.enterContext(patch.object(season.time, 'time', side_effect=lambda: self.clock))
+        import nine
+        s = self.s
+        tower = s.nine
+        s.set_props = Mock()
+        tower.portal, tower.data, tower.rooms = b"portal", b"room", [None] * 10
+        state = s.season.state()
+        state.update(level=5, stage=1)
+        row = season.stage(1)
+        self.clock = season.moment(row["phaseUpTimeMin"]) - 1
+        for number, room in ((2000291, 10), (2000501, 6), (2000513, 4)):
+            tower.tower, tower.level, tower.done = number, room, False
+            tower.cleared()
+        self.assertEqual(nine.highest(s.avatar), 6)
+        self.assertEqual(s.season.count(720101), 5)
+        self.assertIn(720101, state["ready"])
+        self.assertEqual(s.season.count(720102), 6)
+        tower.tower, tower.level, tower.done = 2000501, 10, False
+        tower.cleared()
+        self.assertIn(720102, state["ready"])
+        self.assertEqual(state["stage"], 1)
+        self.clock += 1
+        state["level"] = 4
+        s.season.check()
+        self.assertEqual(state["stage"], 1)
+        state["level"] = 5
+        s.season.check()
+        self.assertEqual(state["stage"], 2)
+        tower.tower, tower.level, tower.done = 2000509, 10, False
+        tower.cleared()
+        s.avatar = json.loads(json.dumps(s.avatar))
+        self.assertEqual(nine.highest(s.avatar), 90)
+        for phase in range(1, 11):
+            for target in (720001 + phase * 100, 720002 + phase * 100):
+                self.assertEqual(s.season.count(target), gate.game_table("TargetListenData")[str(target)]["targetValue"])
+
+    def test_season_late_phase_date(self):
+        self.enterContext(patch.object(season.time, 'time', side_effect=lambda: self.clock))
+        s = self.s
+        s.set_props = Mock()
+        state = s.season.state()
+        state.update(level=5, stage=1)
+        self.clock = season.moment(season.stage(1)["phaseUpTimeMax"]) - 1
+        s.season.check()
+        self.assertEqual(state["stage"], 1)
+        self.clock += 1
+        s.season.check()
+        self.assertEqual(state["stage"], 2)
+
     def test_expanse_room_clears(self):
         import nine
         s = self.s
