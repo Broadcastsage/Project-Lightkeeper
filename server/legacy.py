@@ -30,6 +30,8 @@ WORTH = {"Normal": 1, "Elite": 6, "boss": 10, "thief": 5, "cluster": 3, "element
 WAIT, FEW = 3.2, 5  # so many seconds after no more than so many enemies are left, others come. Once the portal was open: after the last one
 SOLDIERS, LEADERS, LATER, GUARDS = 8, 1, 4, 3  # in a wave, with one of them a sniper; the elites in it, later on, and in a room
 FIRST, NEW, GROWN = 2, 2, 4  # clusters at first, with each wave, and with each once the portal was open; in a room all of its places have one
+POOL = "SRMA毒池雷达"
+RADIUS, DEPTH, BURN, PERIOD = 20, 0.75, 75.0, 1.0  # local metres, damage and seconds
 OPEN = 75.0  # seconds that the portal is open
 THIEVES, LOOT = 2, (9.5, 15.0)  # so many at a time. While they are there two more clusters come, after so many seconds
 STEALS = 1.5  # seconds until a thief has taken one more; ours
@@ -161,6 +163,7 @@ class Legacy:
         self.clusters = {}  # entity -> [spot, element, health]
         self.kind = LIGHT  # that of the clusters with an element
         self.boss, self.halved, self.inside = None, False, False
+        self.guards = set()  # the guards still to defeat in the side room
         self.thieves = {}  # who steals -> [the area where, when he takes more (None: he is not there yet)]
         self.stolen, self.loot, self.quiet = 0, [], None  # loot: when a cluster comes; quiet: since when there are few enemies
 
@@ -417,15 +420,27 @@ class Legacy:
         for index, (_, spot, turn) in enumerate(sites[1:SOLDIERS + 1]):
             prefab = random.choice(kinds["精英" if index < GUARDS else "普通"])
             guards.extend(session.enemies.come("legacy", [prefab], spot, math.radians(turn), None, {}).members)
+        self.guards = {enemy.eid for enemy in guards}
+        pool = self.spot(POOL) if POOL in layout else None
+        next_hit = 0.0
         while self not in self.up() or not self.near("传送门范围SRMA", INTO):
             session.enemies.hunt()
+            pos, now = session.position, time.monotonic()
+            if (pool and pos and now >= next_hit and self in self.up() and abs(pos[1] - pool[1]) <= DEPTH
+                    and math.dist(pos[::2], pool[::2]) <= RADIUS):
+                session.combat.wound(None, BURN, None)
+                next_hit = now + PERIOD
             yield 0.3
+        cleared = bool(guards) and not self.guards
+        self.guards.clear()
         for enemy in guards:
             if session.monsters.get(enemy.eid, 0) > 0:
                 session.enemies.vanish(enemy)
         self.portal("SRMA", False)
         self.inside, session.back = False, before
         yield from self.transmat([self], *WAY_BACK)
+        if cleared:
+            self.leave_there(WORTH["boss"], WAY_BACK[0], self)
 
     def portal(self, name, on):
         for number in (1, 2, 3):
@@ -548,6 +563,7 @@ class Legacy:
     def dies(self, enemy, who):
         if self.data is None or self.stage not in (BEFORE, COLLECTING):
             return
+        self.guards.discard(enemy.eid)
         if enemy is self.boss:
             self.leave_there(WORTH["boss"] * (1 if self.halved else 2), enemy.pos, who)
             self.boss = None

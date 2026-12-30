@@ -647,6 +647,60 @@ class Routes(unittest.TestCase):
                 with patch.object(defense, "layout", return_value=None):
                     self.assertIsNone(defense.dungeon(number))
 
+    def test_legacy_clears(self):
+        import legacy
+        for number in range(1400001, 1400600, 100):
+            if not legacy.dungeon(number):
+                self.skipTest("Prepare the Legacy levels first.")
+            with self.subTest(number=number):
+                asyncio.run(self.legacy_clear(number))
+
+    async def legacy_clear(self, number):
+        """Launch, simulate pickups and movement, fight the boss and any Heroic guards, then settle."""
+        import legacy
+        session = player()
+        session.teleport = lambda spot, yaw: setattr(session, "position", spot)
+        run, game = session.strikes, session.legacy
+        run.requested = number
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        run.begin()
+        self.assertEqual(game.place, 320101)
+        heroic = game.rule["difficulty"] == 2
+        boss = guards = False
+        for _ in range(80):
+            if next(game.plan, None) is None:
+                break
+            if game.stage == legacy.OVER:
+                continue
+            if game.guards:
+                self.assertEqual(len(game.guards), legacy.SOLDIERS)
+                for eid in list(game.guards):
+                    session.damage(eid, {}, 1e9)
+                self.assertFalse(game.guards)
+                guards = True
+                session.position = game.spot("传送门范围SRMA")
+            elif game.inside:
+                if game.boss and not game.near("传送门范围M", legacy.INTO):
+                    room = next(room for room in legacy.ROOMS if f"传送门特效{room}1" in run.things)
+                    session.damage(game.boss.eid, {}, 1e9)
+                    self.assertIsNone(game.boss)
+                    boss = True
+                    session.position = game.spot("传送门范围" + room)
+            elif game.boss or "传送门特效M1" in run.things:
+                session.position = game.spot("传送门范围M")
+            elif not game.stored or (boss and (guards or not heroic)):
+                session.position = game.spot(legacy.STORE)
+                goal = game.points[-1] if boss else game.points[0]
+                for _ in range(min(legacy.MOST, goal - game.stored - game.carried)):
+                    game.pick()
+        self.assertTrue(boss)
+        self.assertEqual(guards, heroic)
+        self.assertEqual(game.stored, game.points[-1])
+        self.assertFalse(game.inside)
+        self.assertTrue(run.done)
+
     def test_prey_supplies(self):
         import prey
         for place in range(310101, 310107):
