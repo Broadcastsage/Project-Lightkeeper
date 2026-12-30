@@ -767,6 +767,53 @@ class Routes(unittest.TestCase):
             self.assertEqual(member.ammo["heavy"][3], 85)
         member.perks.picked.assert_called_once_with("heavy")
 
+    def test_prey_schedule(self):
+        import hardprey
+        import prey
+        for number in (*range(3001101, 3002001, 100), 3002101):
+            if not prey.dungeon(number) or not hardprey.rules(number):
+                self.skipTest("Prepare Hard Prey first.")
+            with self.subTest(number=number):
+                asyncio.run(self.scheduled_rounds(number))
+
+    async def scheduled_rounds(self, number):
+        import hardprey
+        import prey
+        session = player()
+        session.avatar["teamLevel"] = 71
+        run, game = session.strikes, session.prey
+        run.requested = number
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        game.begin(run.data)
+        task = game.hardest
+        session.back = prey.way_in(session.dungeon, "lake", "factory")
+        for stage in (3, 5, 7, 9):
+            game.round, game.running, game.race = stage, True, "Hive"
+            start, score = strikes.time.monotonic(), game.score
+            task.begin(start, "lake")
+            self.assertEqual(task.task, task.rules["challengesSet"][str(stage)])
+            if task.task in hardprey.PRISON or task.task == hardprey.DETRITUS:
+                targets = task.crystals
+                self.assertEqual(len(targets.live), 3)
+                for eid in list(targets.live):
+                    self.assertTrue(game.hit(eid))
+                    self.assertFalse(game.hit(eid))
+                if targets.exit:
+                    self.assertEqual(game.score, score)
+                    session.position = targets.exit
+                    task.tick(start + 1)
+                self.assertEqual(game.score, score + task.worth)
+            elif task.task == hardprey.RITUAL:
+                first, second = task.targets
+                session.damage(first, {}, 1e9)
+                self.assertEqual(game.score, score)
+                session.damage(second, {}, 1e9)
+                self.assertEqual(game.score, score + task.worth)
+            task.stop()
+            self.assertFalse(task.targets or task.crystals or task.bombs or task.runners or task.storm)
+
     def test_prey_runners(self):
         import hardprey
         import prey
@@ -865,7 +912,7 @@ class Routes(unittest.TestCase):
                 for before in set(prey.AREAS) - {area}:
                     with self.subTest(place=place, area=area, before=before):
                         at, _ = prey.way_in(place, area, before)
-                        sites = hardprey.bomb_sites(area, at)
+                        sites = hardprey.sites_near(area, at)
                         self.assertEqual(len(set(sites)), 9)
                         self.assertTrue(all(math.dist(a, b) >= 6 for a, b in itertools.combinations(sites, 2)))
 

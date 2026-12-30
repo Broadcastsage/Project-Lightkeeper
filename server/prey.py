@@ -420,6 +420,9 @@ class Prey:
         self.supplied.clear()
         return []
 
+    def hit(self, eid):
+        return bool(self.hardest and self.hardest.crystals and self.hardest.crystals.hit(eid))
+
     def use(self, eid, who):
         if self.hardest and self.hardest.defuse(eid, who):
             return True
@@ -698,6 +701,10 @@ class Prey:
     def killed(self, enemy, weak, how):
         """The player has killed an enemy."""
         if not self.running:
+            return
+        if self.hardest and self.hardest.task == hardprey.RITUAL and enemy.prefab_id in hardprey.KEEPERS:
+            # The normal MiniBoss score would end a solo round before the second keeper died.
+            self.ends(enemy)
             return
         if enemy.eid in self.risen:  # he has had the points for it
             self.ends(enemy)

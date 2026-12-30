@@ -152,8 +152,13 @@ reach the marker. Four arrivals break the barrier. The escape challenge allows t
 as in its task text. The route selection, count, timing and barrier strength are local choices.
 The barrier is represented by its marker and remaining strength.
 
-**Not there yet:** the prison and other scheduled challenges still use the common task.
-Also `challengeMutatorsSet`, and what "significantly higher Power" is. Activity 3002101 uses the hardest rules on 310106 when its tables are available.
+Wish Detritus (25) gives the team three marked crystals to shoot. For the prison (31 and 33), break
+three locks and have one player reach the exit. Players can move while breaking the locks. For the
+Wishing Ritual (26), defeat both Wishseekers. They only pay the challenge bonus together. The ordinary
+miniboss score would finish a solo round on the first kill. These mechanics are local interpretations
+of the task descriptions. All forty scheduled rounds across the ten activities have a task.
+
+**Not there yet:** `challengeMutatorsSet` and what "significantly higher Power" is. Activity 3002101 uses the hardest rules on 310106 when its tables are available.
 
 ## Not there yet
 
