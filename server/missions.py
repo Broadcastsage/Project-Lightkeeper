@@ -586,6 +586,13 @@ def cast(dungeon, things, groups, alone, names):
     known = combat.table("BasePrefab/MonsterPrefab")
     kinds = collections.Counter({kind: number_ for kind, number_ in listed(dungeon).items() if kind in known and not EXTRAS.search(kind)})
     unknown = not kinds
+    # A borrowed roster can omit the boss named by both the treasure point and its map.
+    if dungeon in dungeons((32,)):
+        placed = {things[key]["PrefabID"] for key in alone}
+        for point in combat.table("GuildTreasurePointData").values():
+            boss = point.get("bossPrefabId")
+            if dungeon in (point.get("dungeonNos") or ()) and boss in placed and boss in known:
+                kinds.setdefault(boss, 1)
     who = {key: crew for key in groups if (crew := seen.crew(key))}  # those that somebody has recorded
     kinds = collections.Counter({kind: number_ for kind, number_ in (kinds - collections.Counter(itertools.chain(*who.values()))).items()})
     groups = [key for key in groups if key not in who]
