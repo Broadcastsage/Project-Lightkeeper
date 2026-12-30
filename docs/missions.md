@@ -57,11 +57,14 @@ separate from that function. Shadowing it stopped all 84 generated courses in th
    **The end of M13** (604701, `server/foretold.py`), the last mission of the main story. The names in the level script tell the order: in the arena
    Njorun's puppet with six groups of soldiers, left and right in turn; a portal into the Chalice; a first dream with something to take at its end; a second
    one with Harrow, eight more puppets and something to take; a way out with four groups; and in the arena the circle that is to bring Njorun
-   back, which can be shot. **Ours:** at what health of the puppet the soldiers come, which film belongs where (two of them leave the player looking south,
+   back, which can be shot. **Ours:** at what health of the puppet the soldiers come, which film belongs where in the dreams (two of them leave the player looking south,
    as the dreams do), and that Njorun's phantom and the eight puppets only stand there. At the circle the player has the sword of M13
    (`SkillLiteTransformData` 10031): the circle names its skills 1874 and 1875 as those that hurt it. Ours: that he has it only there, and that shots hurt the
    circle, too. In the second of these films he pulls the sword out by pressing a button again and again, under a
-   bar "Njorun's Revival Ritual": the client does that by itself (`MovieComponent.M13QTEAppearance`). **Missing:** Harrow's shield (the client has a form for the player with a shield as well, 10032), the blow the shield helps against, and the phantom's
+   bar "Njorun's Revival Ritual": the client does that by itself (`MovieComponent.M13QTEAppearance`). What is said (`camp_ch03_M13_01` to `35`) goes by the numbers and by triggers whose names
+   tell of a talk; where a line has none, its place is ours. The film of Zau'ul's wish comes at the trigger "Zau'ul's speech", in front of the arena.
+   **Missing:** two walls of magic that one shoots down (`可破坏物-幻影墙1` in the corridor behind the music, `可破坏物-幻影墙2` farther on; the models of
+   the level script for them are invisible), Harrow's shield (the client has a form for the player with a shield as well, 10032), the blow the shield helps against, and the phantom's
    attacks. If a part of the level script is missing, the mission keeps its general course, so that it can always be finished.
 5. **Films** (`films()`, `show()`). A place has also the films of other missions that lead there. The names tell whose a film is:
    `iec_m7_outro_new`, `iec_tan2_intro_new`, `iec_jaren_quest003`. The first one comes at the start, those with "outro" at the end,
