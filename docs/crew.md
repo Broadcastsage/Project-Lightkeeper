@@ -60,6 +60,14 @@ One player is the **host**: the mission runs in his session, as it does for a si
   power cell counts as brought only when the one who has it gets there. If he dies or leaves, it is back at its place. Only one of them at a time can have
   such a weapon (ours). The gun on the train is for whoever sits down at it, one at a time.
 - **The Access Key:** one takes it, and the doors let all of them through (ours: what the live game did is not known).
+- **Getting a teammate back on his feet** (`revive.py`), in missions with the same team, and between all in the open world. Who stands within two metres of a
+  fallen teammate gets the button "Revive" from the client (`ReviveComponent`), which then says `Revive.BeginReviveOther` until the server puts him into the state
+  `Revive` (command 92, out of it 156) and the other one into `BeSave` (147, 148; `StateData`). It takes two seconds, or `reviveOtherDuration` of
+  `DungeonNumericalData`, which is 5 for a few missions. The server asks ten times a second whether it still fits: it ends when one of them leaves, travels, loses the
+  connection or is more than four metres away (ours: two, and some for the delay), when the helper dies, and when the fallen one comes back by himself. Then
+  nothing happens later either. He is back where he lay, with full health, as after coming back by himself (ours: the live number is not known). Two cannot help the
+  same one at once: the second one goes on asking and takes over when the first one stops (ours; the client could show several). Not there: that a raid team can only do
+  it so often (`teamInitReviveOtherCnt`, six in most raids), and that some perks make it faster (`reviveOperRatio`).
 - **Leaving.** When a guest leaves, the others go on. When the host leaves, or loses the connection, all go back to Haven: that is ours, live the
   mission was the server's and went on.
 - **Help for a small team** (`solo.py`) follows the number of players: with three the numbers are the live ones.
