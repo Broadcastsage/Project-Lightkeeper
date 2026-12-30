@@ -724,6 +724,7 @@ class Combat:
             return
         self.session.emanare.tick(now)
         self.session.handling.tick(now)
+        self.session.exotics.tick(now)
         self.session.feats.tick(now)
         self.session.overshield.tick(now)
         self.session.traits.tick(now)

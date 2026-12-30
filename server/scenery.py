@@ -28,6 +28,7 @@ class Sight:
         self.end = None  # the effect with which it breaks
         self.look, self.again = None, math.inf  # of an effect: what it is, and when its next piece is due
         self.seen = []  # the sessions that have it
+        self.summon = False  # whether it is a Summon of his. OURS: all that have a body of their own
 
 
 class Shelter:
@@ -58,6 +59,19 @@ class Scenery:
     def name(self, what):
         self.number += 1
         return f"{what}_{self.session.avatar_id.decode()}_{self.number}"
+
+    @property
+    def summons(self):
+        """How many of his own are on the field."""
+        return sum(one.summon for one in self.all.values())
+
+    def summoned(self, key, make):
+        new = key not in self.all  # one that only moves or gets stronger does not come again
+        one = make()
+        one.summon = True
+        if new:
+            self.session.feats.summoned()
+        return one
 
     # ---- the four ways ----
     def put(self, key, way, name, spot, seconds):
@@ -110,17 +124,17 @@ class Scenery:
         """prefab: a row of NPCLogicPrefab."""
         row = gate.game_table("BasePrefab/NPCLogicPrefab").get(prefab)
         if not row:
-            return self.put(key, "nothing", None, spot, seconds)
-        return self.entity(key, row["Type"], {
+            return self.summoned(key, lambda: self.put(key, "nothing", None, spot, seconds))
+        return self.summoned(key, lambda: self.entity(key, row["Type"], {
             "prefabID": prefab, "charid": row["Property"]["charid"], "scale": row["Property"]["scale"], "name": "", "level": level, "hp": 1000.0,
-            "maxhp": 1000.0, "finalValue": {"maxHP": 1000.0}}, spot, seconds, yaw)
+            "maxhp": 1000.0, "finalValue": {"maxHP": 1000.0}}, spot, seconds, yaw))
 
     def local(self, key, prefab, spot, seconds, level=1, yaw=0.0):
         """The same for those that the client makes by itself."""
         row, now, me = gate.game_table("BasePrefab/NPCLogicPrefab").get(prefab), time.time(), self.session.avatar_id
         if not row:
-            return self.put(key, "nothing", None, spot, seconds)
-        one = self.put(key, "local", self.name("kit"), spot, seconds)
+            return self.summoned(key, lambda: self.put(key, "nothing", None, spot, seconds))
+        one = self.summoned(key, lambda: self.put(key, "local", self.name("kit"), spot, seconds))
         for who in one.seen:
             who.set_attr(me, [LOCAL, one.name], {
                 "uid": one.name, "prefabID": prefab, "ownerID": me.decode(), "charID": row["Property"]["charid"], "pos": list(one.spot), "direction": float(yaw),
@@ -131,7 +145,8 @@ class Scenery:
     def clone(self, key, spot, seconds, yaw=0.0):
         """Somebody who looks as he does, made of Arc."""
         import enemies  # it needs gate
-        one, cid = self.put(key, "entity", None, spot, seconds), 11900000 + 2 * next(self.session.combat.numbers)
+        one = self.summoned(key, lambda: self.put(key, "entity", None, spot, seconds))
+        cid = 11900000 + 2 * next(self.session.combat.numbers)
         for who in one.seen:
             one.name = who.create_in_space("Avatar", {**copy.deepcopy(self.session.others.public), "name": "", "uid": 1}, list(one.spot), one.name)
             who.call("update_aoi_info", gate.pb_field(1, enemies.position_info(who.guids[one.name], list(one.spot), yaw, 0.0)), quiet=True)

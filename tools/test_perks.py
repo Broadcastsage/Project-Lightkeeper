@@ -522,19 +522,19 @@ check('03s02 half', shot(s, dt=3), 1.15)
 s = cat('aw03s02', 'ctaw03s02', 'ctaw03s02_02')
 shot(s)
 check('03s02_02', shot(s, dt=10), 1.6)
-s = cat('aw01s02', 'ctaw01s02')
+s = cat('aw01s02', 'ctaw01s02')  # the weapon itself does 50 % more with the second half of its magazine
 s.ammo['kinetic'][2] = s.size
 [shot(s) for _ in range(5)]
 s.ammo['kinetic'][2] = s.size // 2 - 2
 got = [shot(s) for _ in range(4)]
-for g, w in zip(got, (1.5, 1.5, 1, 1)):
+for g, w in zip(got, (2, 2, 1.5, 1.5)):
     check('01s02 five hits: two', g, w)
 s = cat('aw01s02', 'ctaw01s02')
 kill(s)
 check('01s02 upper half', shot(s), 1)
 s.ammo['kinetic'][2] = s.size // 2 - 2
 got = [shot(s) for _ in range(4)]
-check('01s02 a kill: three', sum(got), 1.5 * 3 + 1)
+check('01s02 a kill: three', sum(got), 2 * 3 + 1.5)
 s = cat('aw05s03', 'ctaw05s03')
 el5 = combat.table('WeaponData')['aw05s03']['elementType']
 for e5, cost in ((el5, 0), (el5 % 3 + 1, 1)):

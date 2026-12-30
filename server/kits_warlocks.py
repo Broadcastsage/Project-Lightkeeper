@@ -433,10 +433,10 @@ class Estela(Kit):
         for target in self.near(self.before(3.0), self.n("s1_05"), most=1):
             for monster in self.near(self.spot(target), self.n("s1_09")):
                 more = (1 + self.n("a2_05") * self.traits.marked(monster)) * (1 + self.n("h0_04") * self.willed(monster))
-                self.strike(monster, self.leveled("s1_07") * more, self.REVERIE, self.REVERIE)
+                self.minion(monster, self.leveled("s1_07") * more, self.REVERIE, self.REVERIE)
 
     def breathe(self, monster, amount):
-        self.strike(monster, amount * self.summons(monster) * (1 + self.n("h0_04") * self.willed(monster)), self.ILLUSION, self.ILLUSION)
+        self.minion(monster, amount * self.summons(monster) * (1 + self.n("h0_04") * self.willed(monster)), self.ILLUSION, self.ILLUSION)
         if self.cooled("breath", 1.0):
             self.heal(self.leveled("a1_20"))
 
@@ -457,7 +457,7 @@ class Estela(Kit):
                 if self.talent(2) and target:  # Sacrifice
                     amount = self.leveled(("t3_03", "t3_04", "t3_05")[one[1] - 1]) * (1 + self.n("h0_04") * self.willed(target))
                     for monster in self.near(self.spot(target), self.n("t3_06")):
-                        self.strike(monster, amount * self.summons(monster), self.ILLUSION, self.ILLUSION)
+                        self.minion(monster, amount * self.summons(monster), self.ILLUSION, self.ILLUSION)
             elif target and now >= again:
                 pause, breaths = (("a1_10", "a1_11"), ("a1_12", "a1_13"), ("a1_14", "a1_15"))[one[1] - 1]
                 known[1] = now + self.n(pause) / (1 + self.n("h0_05") * self.willed(target))
@@ -577,6 +577,7 @@ class Rossi(Kit):
         if skill == self.CAGE:
             if self.spot(monster):
                 self.lock_up(tuple(self.spot(monster)))
+            self.session.feats.confine(monster)
             self.hold(monster, self.n("a1_02"))
 
     def convert(self):
