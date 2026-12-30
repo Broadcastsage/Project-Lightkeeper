@@ -13,7 +13,7 @@ with patch.dict(sys.modules, {name: Mock() for name in deps.split()}):
 
 class LightCard(unittest.TestCase):
     def setUp(self):
-        self.session = Mock(avatar={"items": {"1": 1}, "lightCard": 1}, dungeon=1)
+        self.session = Mock(avatar={"items": {"1": 1}, "lightCard": 1}, dungeon=1, **{"crew.members": lambda: [1]})
         self.session.strikes.gameplay = 2
         self.game = mutated.Mutated(self.session)
         self.enemy = Mock(prefab_id="common")
