@@ -23,6 +23,7 @@ import camps
 import emanare
 import gate
 import prologue
+import pvp
 
 STATE_DIE, STATE_REBORN, STATE_SHOOT, STATE_STRIKE, STATE_STRUCK, STATE_LAST_WORDS = 50, 53, 220, 222, 223, 396  # UConst.StateCmdType
 KEY_ID, KEY_HIT_PART, KEY_HIT_POS = 1, 26, 27  # USkillLiteContextKey.LogicContextKeyCode
@@ -474,6 +475,9 @@ class Combat:
         self.full = dict(zip(("hp", "shield"), self.session.feats.full(
             (hp + more.get("addHp", 0) + board[emanare.HEALTH]) * (1 + self.bonuses[artifacts.HEALTH]),
             (shield + more.get("addShield", 0) + board[emanare.SHIELD]) * (1 + self.bonuses[artifacts.SHIELD]))))
+        if self.session.others.pvp.camp is not None:  # in a match all are the same
+            hp, shield = pvp.bare()
+            self.full = {"hp": hp, "shield": shield}
         self.life = {name: min(self.life.get(name, most), most) for name, most in self.full.items()}
         # finalValue: without it the client divides by 0 when the health changes
         return {**self.life, "maxhp": hp, "maxshield": shield, "finalValue": {"maxHP": self.full["hp"], "maxShield": self.full["shield"]}}

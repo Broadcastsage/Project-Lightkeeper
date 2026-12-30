@@ -83,6 +83,14 @@ These do something here. "Powerful" are all but the common enemies. Some of thei
 | 1120 Lysis | powerful enemies split into three common ones: a Legionary, Dreg or Thrall (table) |
 | 1121 Broken Armor | all take 40 % more damage (table), but a single hit takes at most a quarter of the health, which is ours: the table has 18,000 for weapons and 50,000 for skills |
 
+## Ammunition boxes
+
+Each of the six routes between the lake, corridor and factory has a box (`弹药箱`) with the same
+route number as the arrival point. On 310101 through 310106 the server uses the position, model
+and three-metre range of that box. Interact once per player per attempt for a magazine of heavy
+ammo, capped at the normal reserve. A retry makes a new box. The pickup button and amount are our
+choices. With a missing route or box the old heavy ammo drop at arrival remains available.
+
 ## The hardest form
 
 `server/hardprey.py`. In the live game it was an event for fireteams from team level 71 on, nine times from September 2025 to June 2026 (activities
@@ -122,9 +130,17 @@ These of its mutators do something, with the numbers of the table: 3007, 3106, 3
 (3202, 3301), two that become one (3203), medics (3208), less health after a hit (3214), barriers (3218, 3289, 3251), fields that slow or pull (3221,
 3222), 3245, 3264, crystals (3266), thieves (3268), the fruit (3270), the duel that charges abilities (3293), and the quake (3295).
 
-**Not there yet:** the great tasks of the rounds 3, 5, 7 and 9 (`challengesSet`): nine bombs to defuse, a storm to survive, a prison to escape from, a
-barrier to guard, fleeing enemies, and others. The level script `Mutator_HardCore_Total` has their places, but not their rules; those rounds are played
-like the others. `challengeMutatorsSet`, and what "significantly higher Power" is. Activity 3002101 uses the hardest rules on 310106 when its tables are available.
+The scheduled challenges (`challengesSet`) can replace the kill task. In 3001101 and 3001901, rounds 3 and 7 ask for nine
+Wish-wrought Bombs (13 and 15). Use **Take** within three metres of each marker. Everyone shares the nine bombs.
+The last one adds the table bonus once, before the challenge clock or round ends. The placements on the area's
+walking paths, the model, prompt and distance are local choices. Missing paths fall back to the common task.
+
+The same two activities have Survive the Storm (14 and 16) in rounds 5 and 9. Each of three warnings targets
+the players' current positions. Get at least four metres from each target within three seconds to
+avoid damage. At least one player must stay up. The timing, distance, damage and pulse count are local rules.
+
+**Not there yet:** the prison, barrier, fleeing enemies and other scheduled challenges still use the common task.
+Also `challengeMutatorsSet`, and what "significantly higher Power" is. Activity 3002101 uses the hardest rules on 310106 when its tables are available.
 
 ## Not there yet
 
@@ -139,5 +155,4 @@ like the others. `challengeMutatorsSet`, and what "significantly higher Power" i
   (the client has buffs for them).
 - Walls: the enemies walk from place to place as the level script has them (`lanes`), and the client lets them through what is in between.
 - Flying from one area to the next (`ParabolaLauncherPad` "喷气机 1-2"): the player is brought there.
-- The exact ammunition box locations and interaction are unknown. For now each attempt, including retries, gets one heavy ammo pickup at the arrival point before the countdown. It uses the usual reserve cap and drop lifetime. Round cleanup removes any leftover pickup.
-- The hardest form.
+- The live ammunition box reward and interaction, and the special rounds described above.

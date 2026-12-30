@@ -2,6 +2,7 @@
 
 The things and their effects are in the level script: the braziers, their flames, those along the way there, the gate, and its end. When which of
 them shows is ours. In the live game only some abilities could light them (effectSkillList); here every hit does."""
+import math
 import time
 
 import fights
@@ -16,23 +17,47 @@ SHOWS = ("charid", "sceneEffectIDStr", "effectScale", "effectPosition", "effectR
          "shapeLayer", "disappearRBRatio", "playAfterReconnect")
 
 
+def effect(work, script, name, stays=False):
+    """One of the effects of the level script, until the end of the step or until the player leaves the place."""
+    things = {key: {**thing, "script": script} for key, thing in steps.level(script).items()}
+    key = next((key for key, thing in things.items() if thing["Type"] == "SceneModelEffect" and fights.name(thing) == name), None)
+    if not key:
+        return None
+    own = things[key]["Property"]
+    eid = work.session.create_in_space("SceneModelEffect", {
+        **missions.ids(things, key), **{each: own[each] for each in SHOWS if each in own}, "createTime": time.time()}, missions.place(things[key]))
+    if not stays:
+        work.quests.made.setdefault(work.quest, []).append(eid)
+    return eid
+
+
+class Icefield(steps.Step):
+    # The Hive portal in Ikora's quest is followed by a teleport.
+    gate = None
+
+    def begin(self):
+        script = "Ikora_Dialog02_JSC"
+        self.mark = steps.spot(self.param)
+        self.gate = self.mark and effect(self, script, "邪魔族传送门-冰原-正常")
+        if self.gate:
+            self.later(0.1, self.wait)
+        else:
+            super().begin()
+
+    def ready(self):
+        return math.dist(self.session.position, self.mark) <= 4.0 if self.gate else super().ready()
+
+
+steps.OWN[20804, 12] = Icefield
+
+
 class Braziers(steps.Waves):
     def begin(self):
         self.gate, self.open = self.show(GATE), False
         super().begin()
 
     def show(self, name, stays=False):
-        """One of the effects of the level script, until the end of the step or until the player leaves the place."""
-        things = {key: {**thing, "script": SCRIPT} for key, thing in steps.level(SCRIPT).items()}
-        key = next((key for key, thing in things.items() if thing["Type"] == "SceneModelEffect" and fights.name(thing) == name), None)
-        if not key:
-            return None
-        own = things[key]["Property"]
-        eid = self.session.create_in_space("SceneModelEffect", {
-            **missions.ids(things, key), **{each: own[each] for each in SHOWS if each in own}, "createTime": time.time()}, missions.place(things[key]))
-        if not stays:
-            self.quests.made.setdefault(self.quest, []).append(eid)
-        return eid
+        return effect(self, SCRIPT, name, stays)
 
     def hit(self, eid):
         name = fights.name(steps.level(SCRIPT).get(self.targets.get(eid), {}))

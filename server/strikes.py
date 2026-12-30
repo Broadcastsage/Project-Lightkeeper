@@ -21,6 +21,7 @@ import cordon
 import enemies
 import fireteams
 import gate
+import ironbar
 import legacy
 import leviathan
 import matches
@@ -291,7 +292,7 @@ def disarm(session, number, own):
 
 
 # Activities with a course of their own: what the session calls them
-GAMES = {"prey": prey, "legacy": legacy, "bulwark": bulwark, "leviathan": leviathan, "trove": trove}
+GAMES = {"prey": prey, "legacy": legacy, "bulwark": bulwark, "leviathan": leviathan, "trove": trove, "ironbar": ironbar}
 
 
 def rules(gameplay):
@@ -391,7 +392,7 @@ def team(me, avatar, role):
     """The fireteam of a player (me: his entity id) who is on his own. The client only takes it when he is created."""
     return {"Team_teamID": "0_" + me, "Team_teamData": {
         "leaderID": me, "teamSize": fireteams.SIZE, "teamRecruitment": {}, "leaderRequestDict": {}, "teamJoinList": [], "teamMemberDict": {me: {
-            "id": me, "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "teamNo": 1, "joinTime": time.time(),
+            "id": me, "uid": int(avatar["roleid"]), "aid": str(avatar["roleid"]), "name": avatar.get("name", ""), "teamNo": 1, "joinTime": time.time(),
             "teamLevel": avatar.get("teamLevel", 1), "chapterLevel": 1, "roleID": role, "gameplayID": 0, "activityState": IDLE,
             "spaceno": HAVEN, "position": list(gate.SPAWN)}}}}
 
@@ -520,6 +521,7 @@ class Strikes:
         self.today = {}  # which of several activities some entries of the menu stand for
         self.party = None  # those who look for a strike with him (matches.py)
         self.fireteam = fireteams.Fireteam(session)
+        self.ironbar = ironbar.Bar(session)
         self.plan, self.until, self.ready = None, 0.0, False  # the way into it, and until when it waits; what he has said
         self.voting = True
         self.leave()
@@ -531,6 +533,7 @@ class Strikes:
                 self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node], None)
             self.session.mutated.leave()
         self.course, self.level = None, None
+        self.ironbar.leave()
         self.step, self.since = -1, 0.0  # since: when this step began
         self.node, self.count, self.number = None, 0, 1  # the objective on the screen, its counter and what that goes up to
         self.events = []  # what is still to happen
@@ -589,7 +592,8 @@ class Strikes:
     @property
     def game(self):
         """That of the session (GAMES), if this activity has a course of its own."""
-        return getattr(self.session, game(self.gameplay) or "", None)
+        kind = game(self.gameplay)
+        return self.ironbar if kind == "ironbar" else getattr(self.session, kind or "", None)
 
     @property
     def cordon(self):
@@ -636,7 +640,7 @@ class Strikes:
         if gameplay and not self.fireteam.leads:  # the button of the client is the leader's, too
             self.session.log(f"strike {gameplay}: only the leader of the fireteam can start it")
             return
-        self.voting = voting
+        self.voting = voting or game(gameplay) == "ironbar"  # a match needs somebody to play against, whichever button it was
         self.stop_looking()
         if not again and (why := self.session.conditions.locks.why(self.today.get(gameplay, gameplay))):
             self.refuse(gameplay, why)
@@ -702,8 +706,8 @@ class Strikes:
         """Whether an activity can be played: we know the course of its dungeon, and have the level script."""
         dungeon = course(gameplay)
         try:
-            if game(gameplay):
-                return True
+            if kind := game(gameplay):
+                return kind != "ironbar" or not self.session.offline  # there is nobody to play against, until there are bots
             if rules(gameplay).get("gameplayType") in missions.SOLO_ROUTES:
                 return bool(dungeon and missions.names(dungeon) and level(missions.names(dungeon)[0])
                             and missions.begin(dungeon) and any(step.get("enemies") for step in missions.plan(dungeon)))
@@ -830,7 +834,7 @@ class Strikes:
 
     def enter(self, gameplay, others=None):
         """The player starts a strike. others: the sessions of those who come along. None: all who are in the mission with him already."""
-        dungeon = course(gameplay)
+        dungeon = ironbar.draw(gameplay) if game(gameplay) == "ironbar" else course(gameplay)
         self.session.combat.wake()
         place = None  # that of the mission (prologue.begin)
         if dungeon in COURSES:
@@ -852,6 +856,8 @@ class Strikes:
                 one.avatar_id.decode(): one.strikes.card(gameplay) for one in (self.session, *guests)}})
         previous_space = self.session.space_id
         self.session.enter_dungeon(dungeon, place, **more)
+        if self.game is self.ironbar:
+            self.session.mission = None  # on these maps that is the practice for one player
         if guests:
             self.session.crew.take(guests, self.session.position, self.session.yaw if place is None else place[1], {"dungeon": dungeon, **more})
         # RealmStrike reads the data entity while finishing the teleport, before arrive() (#363).
@@ -890,8 +896,10 @@ class Strikes:
 
     def over_and_out(self):
         """He plays nothing any more, and is on his feet. Returns whether it was the Legendary Campaign."""
-        legendary, self.gameplay = self.legendary, None
-        self.state(0, IDLE)
+        legendary, told = self.legendary, self.over and game(self.gameplay) == "ironbar"
+        self.gameplay = None
+        if not told:  # at the end of a match the client was told; at a second time it shows the MVP once more (DungeonDataEntity._OnActivityStateChanged)
+            self.state(0, IDLE)
         self.session.combat.wake()
         return legendary
 
@@ -938,7 +946,7 @@ class Strikes:
         """The player stands in a new place."""
         for name, value in (("spaceno", self.session.spaceno), ("spaceid", self.session.space_id)):
             self.session.set_attr(self.session.avatar_id, ["Team_teamData", "teamMemberDict", self.session.avatar_id.decode(), name], value)
-        if not self.gameplay or course(self.gameplay) != self.session.dungeon:
+        if not self.gameplay or self.session.dungeon not in (ironbar.maps(self.gameplay) or [course(self.gameplay)]):
             return
         self.course, now = COURSES.get(self.session.dungeon), time.time()
         self.level = level(self.course["script"] if self.course else missions.names(self.session.dungeon)[0])
@@ -985,7 +993,8 @@ class Strikes:
             self.started = time.time()
             self.session.cordon.begin()
         if self.game:
-            self.session.crew.go(*GAMES[game(self.gameplay)].start(self.session.dungeon))
+            if self.game is not self.ironbar:  # there each team has its own place
+                self.session.crew.go(*GAMES[game(self.gameplay)].start(self.session.dungeon))
             self.game.begin(self.data)
         elif self.course:
             start = self.course["start"]
@@ -1328,6 +1337,8 @@ class Strikes:
     def use(self, eid):
         """The player has used something. Says whether it was a thing of the strike."""
         lead = self.lead
+        if lead.game is lead.session.prey and lead.game.use(eid, self.session):
+            return True
         name = next((name for name, thing in {**lead.things, **self.things}.items() if thing == eid), None)
         if name in lead.orbs and not self.carried:
             if not any(one.carried == name for one in lead.team):
@@ -1583,6 +1594,7 @@ class Strikes:
             return
         if self.cordon:
             self.session.cordon.tick(now)
+        self.ironbar.tick(now)
         if self.boss:
             self.boss.tick(now)
         for event in self.events[:]:
@@ -1653,6 +1665,9 @@ class Handlers(fireteams.Handlers):
     def cs_Dungeon__OnPlayerExitDungeon(self, eid, how=0, *rest):
         if how == fireteams.OWN and self.strikes.fireteam.together():  # "leave the activity and the fireteam"
             self.strikes.fireteam.quit(fireteams.ALONE)
+        self.walk_out()
+
+    def walk_out(self):
         self.go_out() if self.mission and not self.strikes.gameplay else self.strikes.exit()
 
     def cs_Gameplay__TryPlayAgain(self, eid, match=False, *rest):
@@ -1660,8 +1675,10 @@ class Handlers(fireteams.Handlers):
         self.strikes.again(match)
 
     def cs_Gameplay__TryExitDungeon(self, eid, again, *rest):
-        """The door on the right of the screen: CHALLENGE AGAIN or CONFIRM."""
-        if self.mission and not self.strikes.gameplay:
-            self.enter_dungeon(self.mission) if again else self.go_out()
+        """The door on the right of the screen: CHALLENGE AGAIN, CONFIRM, or the leader leaves with all (fireteams.py)."""
+        if not again:
+            self.strikes.fireteam.ask_leave()
+        elif self.mission and not self.strikes.gameplay:
+            self.enter_dungeon(self.mission)
         else:
-            self.strikes.again() if again else self.strikes.exit()
+            self.strikes.again()
