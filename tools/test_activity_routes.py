@@ -684,6 +684,35 @@ class Routes(unittest.TestCase):
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
 
+    def test_rift_sections(self):
+        import rifts
+        if not all(missions.script(n) for n in (rifts.STATION, rifts.STARS)):
+            self.skipTest("Prepare both Rift levels first")
+        for dungeon, prefix, specialist in ((rifts.STATION, "Station_Explore_", "Hive_Knight_Cleaver_Head"),
+                                             (rifts.STARS, "Vex_Stars_", "Vex_Hobgoblin_LineRifle_Elite")):
+            with self.subTest(dungeon=dungeon):
+                steps = missions.plan(dungeon)
+                waves = [step["enemies"] for step in steps if "fight" in step]
+                roster = [kind for wave in waves for kind, *_ in wave]
+                self.assertIn(prefix + specialist, roster)
+                self.assertGreater(len(roster), 100)
+                self.assertTrue(all(0 < len(wave) <= missions.MOST for wave in waves))
+                self.assertTrue(all(kind.startswith(prefix) for kind in roster))
+                for wave in waves:
+                    self.assertEqual(len(wave), len({enemy[1] for enemy in wave}))
+                self.assertGreaterEqual(sum("take" in step for step in steps), 4 if dungeon == rifts.STATION else 7)
+                markers = [step for step in steps if "go" in step]
+                for before, after in zip(markers, markers[1:]):
+                    if "take" not in after:
+                        self.assertLess(math.dist(before["at"], after["at"]), 150)
+                        self.assertLess(after["at"][1] - before["at"][1], 30)
+                if dungeon == rifts.STARS:
+                    self.assertEqual(roster.count(rifts.CORE + "_Clone"), 2)
+                    self.assertEqual(roster.count(rifts.CORE), 1)
+                    self.assertEqual(waves[-1][0][0], rifts.CORE)
+                else:
+                    self.assertEqual(waves[-1][0][0], rifts.WIZARD)
+
     def test_brute_walker(self):
         if not missions.listed(300901) or not all(missions.script(n) for n in (300902, 301108)):
             self.skipTest("Prepare the Strike7 roster and Strike7new levels first")

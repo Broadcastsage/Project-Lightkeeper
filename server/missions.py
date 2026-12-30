@@ -18,6 +18,7 @@ import re
 import statistics
 
 import combat
+import rifts
 import seen
 
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
@@ -834,12 +835,18 @@ def plan(dungeon):
                [key for *_, key in course if things[key]["Type"] == "Monster"], labels)
     if walker:
         course = walker_order(course, back, labels, about, who)
+    rift = dungeon in (rifts.STATION, rifts.STARS) and not listed(dungeon)
+    if rift:
+        course, back = rifts.route(dungeon, fighters, returns, who, start)
+        if not course:
+            return []
     course, fights = staged(course, who, placed), []
     for part, number_, _, behind, key in course:
         if key not in who:
             continue
         last = fights[-1] if fights else None
         if last and last["when"] == (part, number_) and math.dist(placed[last["keys"][0]], placed[key]) < TOGETHER and (
+                not rift or all(placed[other] != placed[key] for other in last["keys"])) and (
                 sum(len(who[other]) for other in last["keys"]) + len(who[key]) <= MOST) and (
                 sum(is_boss(who[other]) for other in (*last["keys"], key)) < 2):  # one boss after the other
             last["keys"].append(key)
@@ -866,7 +873,12 @@ def plan(dungeon):
             since += math.dist(at, placed[key])
             if since > APART and math.dist(placed[key], to) > 8:
                 spot = placed[key], math.radians(turn(things, things[key]))
-                story += stretch(ground, start, at, {"go": GO, "at": spot[0], "range": 9, "back": spot})
+                goal = {"go": GO, "at": spot[0], "range": 9, "back": spot}
+                if rift:  # locked doors and disconnected platforms between sections
+                    goal["take"] = spot
+                    story.append(goal)
+                else:
+                    story += stretch(ground, start, at, goal)
                 at, since = placed[key], 0.0
         enemies = crowd(fight)
         to = enemies[0][1]
