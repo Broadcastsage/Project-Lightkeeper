@@ -59,6 +59,10 @@ static VKAPI_ATTR void VKAPI_CALL drv_properties(VkPhysicalDevice pd, VkPhysical
 }
 static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL drv_address(VkInstance i, const char *name) { return (PFN_vkVoidFunction)drv_properties; }
 
+static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL drv_device_address(VkDevice d, const char *name) {
+    return !strcmp(name, "vkCreateComputePipelines") ? (PFN_vkVoidFunction)drv_compute : !strcmp(name, "vkCreateGraphicsPipelines") ? (PFN_vkVoidFunction)drv_graphics : (PFN_vkVoidFunction)drv_unmodule;
+}
+
 // ---- the game ----
 static VkPipelineShaderStageCreateInfo g_stages[2];
 static VkPipelineRasterizationStateCreateInfo g_raster;
@@ -69,9 +73,11 @@ static VkResult one(VkPipeline *p) {
     return guard_graphics(drv_graphics, NULL, (VkPipelineCache)(uintptr_t)5, 1, &g_graphics, NULL, p);
 }
 static volatile LONG g_wrong;
+static PFN_vkCreateGraphicsPipelines g_own;  // as the loader's own parts call it
 static unsigned __stdcall many(void *arg) {
     VkPipeline p;
-    for (int i = 0; i < 20; i++) if (one(&p) != VK_SUCCESS || p != DRAWS_NOTHING) InterlockedIncrement(&g_wrong);
+    for (int i = 0; i < 10; i++) if (one(&p) != VK_SUCCESS || p != DRAWS_NOTHING) InterlockedIncrement(&g_wrong);
+    for (int i = 0; i < 10; i++) if (g_own(NULL, VK_NULL_HANDLE, 1, &g_graphics, NULL, &p) != VK_ERROR_UNKNOWN || p) InterlockedIncrement(&g_wrong);
     return 0;
 }
 
@@ -124,6 +130,16 @@ int main(void) {
     VkGraphicsPipelineCreateInfo two[2] = { g_graphics, g_graphics };
     VkPipeline ps[2] = { 0 };
     CHECK(guard_graphics(drv_graphics, NULL, VK_NULL_HANDLE, 2, two, NULL, ps) == VK_SUCCESS && ps[0] == DRAWS_NOTHING && ps[1] == DRAWS_NOTHING);
+
+    // the loader's own: an error, so that they turn themselves off
+    PFN_vkGetDeviceProcAddr gdpa = guard_gdpa(drv_device_address);
+    CHECK(gdpa(NULL, "vkCmdDraw") == (PFN_vkVoidFunction)drv_unmodule);
+    PFN_vkCreateComputePipelines own_compute = (PFN_vkCreateComputePipelines)gdpa(NULL, "vkCreateComputePipelines");
+    g_own = (PFN_vkCreateGraphicsPipelines)gdpa(NULL, "vkCreateGraphicsPipelines");
+    CHECK(own_compute(NULL, VK_NULL_HANDLE, 1, &ci, NULL, &p) == VK_ERROR_UNKNOWN && p == VK_NULL_HANDLE);
+    g_mode = FINE;
+    CHECK(own_compute(NULL, VK_NULL_HANDLE, 1, &ci, NULL, &p) == VK_SUCCESS && p == COMPUTE);
+    g_mode = FAULTS_WITH_PIXEL_SHADER;
 
     uint32_t back[4] = { 0 };
     FILE *f = fopen("driver_guard_test\\driver_crash\\001_10.spv", "rb");  // the first fault, the pixel shader

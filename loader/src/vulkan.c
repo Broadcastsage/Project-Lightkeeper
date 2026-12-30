@@ -223,7 +223,7 @@ static SYSV VkResult vk_CreateDevice(VkPhysicalDevice pd, const VkDeviceCreateIn
     guard_device(pd, inst, p_gipa);
     own_body_features(pd, inst, p_gipa, &c);
     VkResult r = real(pd, fsr3_game_features(pd, inst, p_gipa, &c), NULL, out);
-    if (r == VK_SUCCESS) { g_pd = pd; g_dev = *out; vk_astc_device(pd, *out, inst, p_gipa, p_gdpa); draw_size_device(pd, *out, inst, p_gipa, p_gdpa); frame_dump_device(pd, *out, inst, p_gipa, p_gdpa); fsr3_game_device(pd, *out, inst, p_gipa, p_gdpa); frame_gen_device(pd, *out, inst, p_gipa, p_gdpa); own_body_device(pd, *out, inst, p_gipa, p_gdpa); }
+    if (r == VK_SUCCESS) { g_pd = pd; g_dev = *out; vk_astc_device(pd, *out, inst, p_gipa, p_gdpa); draw_size_device(pd, *out, inst, p_gipa, p_gdpa); frame_dump_device(pd, *out, inst, p_gipa, p_gdpa); PFN_vkGetDeviceProcAddr gdpa = guard_gdpa(p_gdpa); fsr3_game_device(pd, *out, inst, p_gipa, gdpa); frame_gen_device(pd, *out, inst, p_gipa, gdpa); own_body_device(pd, *out, inst, p_gipa, gdpa); }
     // Drivers and implicit layers may install their own first-chance exception handlers; put ours
     // back in front so crashes in game code are still reported.
     void crash_install(void);

@@ -1,4 +1,4 @@
-// AMD's Windows driver can fault while it builds a pipeline (amdvlk64.dll, RX 9000 in Haven, 2026-12-28). Nobody outside the driver can
+// AMD's Windows driver can fault while it builds a pipeline (amdvlk64.dll, RX 9060 XT in Haven, RX 7600 while preparing). Nobody outside the driver can
 // mend that, so on AMD:
 //  1. The driver is asked for its older shader compiler (AMD_ENABLE_LLPC=0, only for this process): the new one, LLPC, is the one that
 //     faults in the reports for RDNA 4 (GPUOpen-Drivers/AMD-Gfx-Drivers issue 161). --amd-llpc keeps the driver's choice.
@@ -133,7 +133,7 @@ static LONG report(const char *what) {
     HMODULE m = NULL;
     if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)t.at, &m)) GetModuleFileNameA(m, name, sizeof name);
     const char *base = strrchr(name, '\\');
-    LOGW("driver guard: fault %ld, %#lx in %s+%#llx (address %#llx) while the driver built a %s pipeline", number, t.code, base ? base + 1 : name,
+    LOGW("driver guard: fault %ld, %#lx in %s+%#llx (address %#llx) while the driver built a %s", number, t.code, base ? base + 1 : name,
          (unsigned long long)(t.at - (uintptr_t)m), (unsigned long long)t.address, what);
     return number;
 }
@@ -142,7 +142,7 @@ static VkResult graphics(PFN_vkCreateGraphicsPipelines real, VkDevice d, VkPipel
     bool fault;
     VkResult r = call((void *)real, false, d, cache, ci, a, out, &fault);
     if (!fault) return r;
-    LONG number = report("graphics");
+    LONG number = report("graphics pipeline");
     const VkPipelineColorBlendStateCreateInfo *b = ci->pColorBlendState;
     LOGW("driver guard:   %u stages, flags %#x, %u colour targets, %u samples", ci->stageCount, ci->flags, b ? b->attachmentCount : 0, ci->pMultisampleState ? ci->pMultisampleState->rasterizationSamples : 0);
     for (uint32_t i = 0; b && b->pAttachments && i < b->attachmentCount; i++) {
@@ -175,7 +175,7 @@ static VkResult compute(PFN_vkCreateComputePipelines real, VkDevice d, VkPipelin
     bool fault;
     VkResult r = call((void *)real, true, d, cache, ci, a, out, &fault);
     if (!fault) return r;
-    LONG number = report("compute");
+    LONG number = report("compute pipeline");
     save(number, &ci->stage);
     *out = VK_NULL_HANDLE;
     if (!real_module) return VK_ERROR_UNKNOWN;
@@ -209,4 +209,39 @@ VkResult guard_graphics(PFN_vkCreateGraphicsPipelines real, VkDevice d, VkPipeli
 }
 VkResult guard_compute(PFN_vkCreateComputePipelines real, VkDevice d, VkPipelineCache c, uint32_t n, const VkComputePipelineCreateInfo *ci, const VkAllocationCallbacks *a, VkPipeline *out) {
     EACH(compute, VkComputePipelineCreateInfo);
+}
+
+// ---- the pipelines of the loader itself (FSR 3.1, frame generation, own_body.c) ----
+// They take their turn as well. After a fault they get an error and not a pipeline that does nothing: they know how to turn themselves off.
+static PFN_vkGetDeviceProcAddr real_gdpa;
+static PFN_vkCreateGraphicsPipelines real_graphics;
+static PFN_vkCreateComputePipelines real_compute;
+static VkResult own(void *real, bool compute, VkDevice d, VkPipelineCache c, const void *ci, const VkAllocationCallbacks *a, VkPipeline *out) {
+    bool fault;
+    AcquireSRWLockExclusive(&g_build);
+    VkResult r = call(real, compute, d, c, ci, a, out, &fault);
+    ReleaseSRWLockExclusive(&g_build);
+    if (fault) { *out = VK_NULL_HANDLE; report("pipeline of the loader"); }
+    return r;
+}
+#define OWN(real, compute) \
+    VkResult result = VK_SUCCESS; \
+    for (uint32_t i = 0; i < n; i++) { VkResult r = own((void *)real, compute, d, c, &ci[i], a, &out[i]); if (r != VK_SUCCESS) result = r; } \
+    return result
+static VKAPI_ATTR VkResult VKAPI_CALL w_own_graphics(VkDevice d, VkPipelineCache c, uint32_t n, const VkGraphicsPipelineCreateInfo *ci, const VkAllocationCallbacks *a, VkPipeline *out) {
+    OWN(real_graphics, false);
+}
+static VKAPI_ATTR VkResult VKAPI_CALL w_own_compute(VkDevice d, VkPipelineCache c, uint32_t n, const VkComputePipelineCreateInfo *ci, const VkAllocationCallbacks *a, VkPipeline *out) {
+    OWN(real_compute, true);
+}
+static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL w_gdpa(VkDevice d, const char *name) {
+    PFN_vkVoidFunction f = real_gdpa(d, name);
+    if (f && !strcmp(name, "vkCreateGraphicsPipelines")) { real_graphics = (PFN_vkCreateGraphicsPipelines)f; return (PFN_vkVoidFunction)w_own_graphics; }
+    if (f && !strcmp(name, "vkCreateComputePipelines")) { real_compute = (PFN_vkCreateComputePipelines)f; return (PFN_vkVoidFunction)w_own_compute; }
+    return f;
+}
+PFN_vkGetDeviceProcAddr guard_gdpa(PFN_vkGetDeviceProcAddr gdpa) {
+    if (!g_on) return gdpa;
+    real_gdpa = gdpa;
+    return w_gdpa;
 }
