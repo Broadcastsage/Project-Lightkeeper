@@ -72,6 +72,7 @@ STANDS = {SOLAR: (897.4, -56.0, -1878.8), ARC: (898.4, -10.8, -1898.1), VOID: (8
 # The Endgame in Grandmaster Fair Play and the Endgame Challenge (Leviathan.grand). The rules are from a video of a run in Grandmaster, the places from
 # the level script, which has the same things for the other modes. docs/leviathan.md has more
 GRAND = 200904
+GRAND_PROW, BRIEF = 200901, 5.0  # Grandmaster and Challenge, seconds to remember the elements (#362)
 PLATFORMS = (898.2, -67.7, -1784.3), (868.1, -67.7, -1784.3)  # on top of the two pillars: "输出站台". Their large fire is the bubble
 FLANKS = (969.6, -131.7, -1778.9), (800.4, -131.7, -1776.9), (1007.7, -86.9, -1874.7), (760.7, -86.7, -1873.2)  # the four Shinkas; ours, at others of the script
 LURKS = (889.3, -93.1, -1787.9), (940.2, -85.7, -1806.6), (828.8, -85.7, -1802.8), SEWER  # where the two hidden crystals can be; all but the first ours
@@ -199,6 +200,7 @@ class Leviathan:
             self.orb.put_away()
         self.data, self.plan, self.until, self.place = None, None, 0.0, None
         self.fires, self.lit = {}, {}  # brazier -> the entity of its fire; -> the element that it burns with
+        self.delivered = set()  # players who have lit a brazier in the Grandmaster Prow
         self.crystals = {}  # entity -> (element, spot)
         self.held = None  # the element of the crystal or the energy that he carries
         self.gaze, self.stares = 0, math.inf  # how often he has been looked at, and when that happens again
@@ -370,9 +372,13 @@ class Leviathan:
 
     def take(self):
         """They walk over crystals. Each can only have one."""
+        if not self.crystals:
+            return
+        limit = self.place == GRAND_PROW and solo.players(self.session) >= TEAM
         for eid, (element, spot) in [*self.crystals.items()]:
             # the last one hangs almost six metres above the floor: who stands below it has it too; ours
-            one = next((one for one in self.up() if not one.held and (one.near(spot, TOUCH) or spot == LAST and one.near(CENTRE, TOUCH))), None)
+            one = next((one for one in self.up() if not one.held and (not limit or one.session.avatar_id not in self.delivered)
+                        and (one.near(spot, TOUCH) or spot == LAST and one.near(CENTRE, TOUCH))), None)
             if one:
                 del self.crystals[eid]
                 self.session.remove_entity(eid)
@@ -392,7 +398,8 @@ class Leviathan:
         spots = BRAZIERS[part(self.place)]
         for brazier, (spot, element) in enumerate(zip(spots, elements)):
             self.burn(brazier, spot, element, "初火")
-        yield WARNED
+        shown = BRIEF if self.place == GRAND_PROW else SHOWN
+        yield shown - (SHOWN - WARNED)
         self.say(DIMS)
         yield SHOWN - WARNED
         for brazier, spot in enumerate(spots):
@@ -404,6 +411,8 @@ class Leviathan:
         for brazier, spot in enumerate(BRAZIERS[part(self.place)]):
             one = next((one for one in self.up() if one.held == elements[brazier] and one.near(spot, REACH)), None)
             if one and brazier not in self.lit:
+                if self.place == GRAND_PROW:
+                    self.delivered.add(one.session.avatar_id)
                 self.lit[brazier] = one.held
                 self.burn(brazier, spot, one.held, name)
                 one.carry(None)

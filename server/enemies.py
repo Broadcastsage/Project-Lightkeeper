@@ -543,7 +543,7 @@ class Enemies:
     def flying(self):
         """What a ship needs so that the client flies it (NonPlayerCurveMotionComponent): it puts a MonsterShip into its place in every
         picture. With our positions it stood still for up to 0.4 s and then jumped."""
-        me = self.session.avatar_id.decode()
+        me = (self.session.crew.empty and self.session.crew.speaker() or self.session).avatar_id.decode()
         return {"Hosting_hostingAvtID": me, "Hosting_candidate": [me], "Hosting_hostingData": {
             "defaultSpeed": SHIP, "minSpeed": SHIP, "maxSpeed": SHIP, "isPause": 0, "pathID": "", "route": [], "storylineName": "",
             "isServerCtrlDir": 0, "enablePitch": 0, "mode": STEADY}}

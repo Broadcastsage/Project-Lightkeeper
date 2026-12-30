@@ -1,4 +1,5 @@
 """Several players in one mission (server/crew.py) without the game: python -I tools/test_crew.py. Needs your own runtime/tables, see simfight.py."""
+import asyncio
 import collections
 import math
 import os
@@ -19,6 +20,7 @@ import enemies  # noqa: E402
 import gate  # noqa: E402
 import legacy  # noqa: E402
 import leviathan  # noqa: E402
+import others  # noqa: E402
 import strikes  # noqa: E402
 import prologue  # noqa: E402
 
@@ -27,7 +29,7 @@ HAVEN, PIT, SPOT = 100101, 300301, (1.0, 2.0, 3.0)
 FOE = next(iter(sorted(name for name in simfight.gate.game_table("BasePrefab/MonsterPrefab") if name.startswith("Common_Fallen_Dreg"))), None)
 
 
-class Crew(unittest.TestCase):
+class Players(unittest.TestCase):
     def setUp(self):
         self.proto = types.SimpleNamespace(transport=types.SimpleNamespace(sendto=lambda *args: None), sessions={})
         self.a, self.b, self.c = (self.player(aid) for aid in "123")
@@ -70,6 +72,8 @@ class Crew(unittest.TestCase):
         eid = one.create_in_space("SceneEffect", {"hp": 1}, SPOT)
         return eid, one.guids[eid]
 
+
+class Crew(Players):
     @unittest.skipUnless(FOE, "needs runtime/tables")
     def test_enemies_taken_away_while_he_travels(self):
         """Those behind Crota's portal are gone with the last player there, and he is on his way at that moment."""
@@ -585,6 +589,240 @@ class Crew(unittest.TestCase):
         self.assertIsNone(self.b.strikes.gameplay)
         self.assertEqual((self.b.dungeon, self.b.spaceno, self.b.crew.host, self.a.crew.guests), (None, HAVEN, None, []))
 
+
+
+class Gone(Players):
+    """The player of the host is gone, and the mission goes on for the guest."""
+    def tick(self):
+        """What the ticker of the gate does with the sessions. Returns who is still there."""
+        now = self.b.last_seen = self.c.last_seen = time.monotonic()
+        for key, one in list(self.proto.sessions.items()):
+            if one.crew.silent(now):
+                one.crew.abandon()
+            if one.crew.finished if one.crew.empty else now - one.last_seen > 120:
+                del self.proto.sessions[key]
+            elif one.crew.empty:
+                one.crew.carry_on()
+        return [*self.proto.sessions]
+
+    def gone(self, seconds=others.SILENT + 1):
+        self.a.settled, self.b.settled, self.a.last_seen = True, True, time.monotonic() - seconds
+        self.b.position = SPOT
+        return self.tick()
+
+    def story(self, *steps):
+        return patch.object(type(self.a), "story", property(lambda one: steps if one is self.a else []))
+
+    def test_the_guest_stays(self):
+        self.arrive()
+        self.assertEqual(self.gone(500), ["1", "2", "3"])
+        self.assertTrue(self.a.crew.empty)
+        self.assertEqual((self.b.crew.host, self.b.dungeon, self.b.crew.members(), self.a.crew.standing()), (self.a, PIT, [self.b], [self.b]))
+
+    def test_loading_takes_longer(self):
+        self.arrive()
+        self.a.settled, self.a.last_seen = False, time.monotonic() - others.SILENT - 5
+        self.tick()
+        self.assertFalse(self.a.crew.empty)
+        self.a.last_seen = time.monotonic() - crew.LOADS - 1
+        self.tick()
+        self.assertTrue(self.a.crew.empty)
+
+    def test_alone_nothing_changes(self):
+        self.b.enter_space(HAVEN, SPOT, 0.0)
+        self.gone()
+        self.assertFalse(self.a.crew.empty)
+        self.assertNotIn("1", self.gone(121))
+
+    def test_things_still_reach_the_guest(self):
+        self.arrive()
+        self.gone()
+        self.b.heard.clear()
+        thing = self.thing(self.a)
+        self.a.set_props(thing[0], {"hp": 2})
+        self.assertEqual(len(self.about(self.b, thing)), 2)
+
+    def test_a_guest_who_was_loading_gets_everything_once(self):
+        thing = self.thing(self.a)
+        self.gone()
+        self.b.arrived = False
+        later = self.thing(self.a)
+        self.assertEqual(self.about(self.b, thing) + self.about(self.b, later), [])
+        self.tick()
+        self.arrive()
+        self.assertEqual((len(self.about(self.b, thing)), len(self.about(self.b, later))), (1, 1))
+
+    def test_the_host_never_arrived(self):
+        """Both were still loading. What he would have set up when he came is done as soon as the guest is there."""
+        self.a.arrived = self.a.settled = False
+        self.a.last_seen = time.monotonic() - crew.LOADS - 1
+        with patch.object(self.a, "cs_Space__OnTeleportDone") as there, patch.object(self.a, "cs_Space__OnTeleportDoneSec"):
+            self.tick()
+            there.assert_not_called()
+            self.arrive()
+            self.b.position = SPOT
+            self.tick()
+            there.assert_called_once()
+
+    def test_it_ends_with_the_last_guest(self):
+        self.arrive()
+        self.gone()
+        self.b.enter_space(HAVEN, SPOT, 0.0)
+        self.assertEqual((self.tick(), self.tick()), (["2", "3"], ["2", "3"]))
+        self.assertIsNone(self.b.crew.host)
+
+    def test_he_goes_where_the_guest_goes(self):
+        self.arrive()
+        self.gone()
+        self.a.step = 0
+        with self.story({"go": "x", "at": (50.0, 2.0, 3.0)}), patch.object(self.a, "there") as there:
+            self.tick()
+            there.assert_not_called()
+            self.b.position = 49.0, 2.0, 3.0
+            self.tick()
+            there.assert_called_once()
+
+    def test_films_and_lines(self):
+        """A film is over when a client of a guest says so, also if that was before the host was gone. Nobody hears a line any more."""
+        self.arrive()
+        self.a.step = 0
+        self.a.play_movie("film")
+        self.b.cs_Movie__PlayMontageOver(b"", "film")
+        with self.story({"movie": "film"}, {"chat": "line"}, {}), patch.object(self.a, "next_step") as further:
+            self.gone()  # it looks at the film
+            self.tick()
+            further.assert_called_once()
+            self.a.step, self.a.spoken = 1, "line"
+            self.tick()
+            self.a.crew.waits = "line", crew.time.monotonic() - crew.LINE - 1  # simfight has a clock of its own
+            self.tick()
+            self.assertEqual(further.call_count, 2)
+
+    def test_the_first_guest_speaks_for_the_enemies(self):
+        self.arrive()
+        self.b.position = SPOT
+        self.assertTrue(self.a.crew.speaks)
+        self.assertFalse(self.b.crew.speaks)
+        self.gone()
+        self.assertTrue(self.b.crew.speaks)
+
+    def test_somebody_who_is_alive_speaks(self):
+        """The mission does not wait where somebody lies while another one goes on."""
+        self.b.crew.leave()
+        self.a.crew.take([self.b, self.c], SPOT, 0.0, {"dungeon": PIT})
+        self.arrive()
+        self.c.arrived = self.b.settled = self.c.settled = True
+        self.c.crew.arrived()
+        self.gone()
+        speaker = self.a.crew.speaker
+        self.assertIs(speaker(), self.b)
+        self.b.combat.dead, self.c.position = True, [SPOT[0] + 9.0, *SPOT[1:]]
+        self.assertIs(speaker(), self.c)
+        self.assertEqual((self.b.crew.speaks, self.c.crew.speaks), (False, True))
+        self.tick()
+        self.assertEqual(self.a.position, self.c.position)
+        self.c.settled = False
+        self.assertIs(speaker(), self.c)  # alive, and still loading
+        self.c.combat.dead = True
+        self.assertIs(speaker(), self.b)  # all lie there
+        self.b.last_seen = self.c.last_seen = -math.inf
+        self.assertIsNone(speaker())
+
+    def real_ticker(self, turns=3):
+        """The ticker of the gate itself, for some turns."""
+        async def sleep(_):
+            nonlocal turns
+            turns -= 1
+            if turns < 0:
+                raise asyncio.CancelledError
+        self.proto.transport = types.SimpleNamespace(sendto=lambda *args: None)
+        for one in self.proto.sessions.values():
+            one.enemies.tick = one.quests.tick = lambda *args: None
+        with patch.object(gate.asyncio, "sleep", sleep), self.assertRaises(asyncio.CancelledError):
+            asyncio.run(gate.GateUdp.ticker(self.proto))
+
+    def test_an_error_stops_nobody_else(self):
+        """The session of the host comes first; whatever goes wrong with him, the others get their turn, and he is gone."""
+        self.arrive()
+        self.b.settled = self.a.settled = True
+        self.a.last_seen, self.b.position = crew.time.monotonic() - others.SILENT - 1, SPOT
+        with patch.object(self.a.acts, "dead", side_effect=RuntimeError("broken")), patch.object(self.c, "keepalive") as turn:
+            self.real_ticker()
+            self.assertEqual(turn.call_count, 3)
+        self.assertTrue(self.a.crew.empty)
+        self.assertEqual(self.a.crew.members(), [self.b])
+
+    def test_an_error_in_the_mission_or_at_the_end(self):
+        self.arrive()
+        self.a.last_seen = crew.time.monotonic() - 500
+        self.a.settled = True
+        with patch.object(self.a.crew, "abandon", side_effect=RuntimeError("broken")), patch.object(self.c, "keepalive") as turn:
+            self.real_ticker(2)
+            self.assertEqual(turn.call_count, 2)
+        self.a.crew.abandon()
+        self.a.crew.guests.clear()
+        with patch.object(self.a.camps, "part", side_effect=RuntimeError("broken")) as part, patch.object(self.c, "keepalive") as turn:
+            self.real_ticker(2)
+            part.assert_called_once()  # not once more every time
+            self.assertEqual(turn.call_count, 2)
+        self.assertNotIn("1", self.proto.sessions)
+
+    def test_silent_since(self):
+        """Everybody takes him for gone at once, but how long he is gone stays true: a fireteam keeps his place for two minutes."""
+        self.arrive()
+        now = crew.time.monotonic()
+        self.a.last_seen = now
+        self.a.crew.abandon()
+        self.assertEqual(now - self.a.last_seen, others.SILENT)
+        self.a.crew.empty, self.a.last_seen = False, now - 50
+        self.a.crew.abandon()
+        self.assertEqual(now - self.a.last_seen, 50)
+
+    def test_the_floor_goes_on_burning(self):
+        self.arrive()
+        self.gone(500)
+        self.b.combat.dead, self.a.acts.hot = False, [self.b.position]
+        loop = types.SimpleNamespace(call_later=lambda *args: later.append(args))
+        later = []
+        with patch.object(courses.asyncio, "get_running_loop", lambda: loop), patch.object(self.b.combat, "wound") as wound:
+            self.a.acts.scorch()
+            wound.assert_called_once()
+            self.assertEqual(len(later), 1)
+            self.a.crew.guests.clear()
+            self.a.acts.scorch()  # nobody is left: it ends
+            self.assertEqual(len(later), 1)
+
+    def test_the_save(self):
+        """He keeps what he had. What the mission still earns is not his, and it cannot change what he does in the meantime."""
+        mine = self.a.avatar
+        mine["items"] = {"1": 5}
+        data = {"avatars": {"1": mine}}
+        self.arrive()
+        with patch.object(gate.DB, "data", data), patch.object(gate.DB, "avatars", lambda: data["avatars"]):
+            self.gone()
+            self.assertIsNot(data["avatars"]["1"], mine)
+            mine["items"]["1"] = 99
+            self.assertEqual(data["avatars"]["1"]["items"], {"1": 5})
+
+    def test_logs_in_again(self):
+        """The new session has the save; the old one goes on for the guest, also after 120 seconds, and does not listen to the old client."""
+        mine = self.a.avatar
+        data = {"avatars": {"1": mine}}
+        self.arrive()
+        with patch.object(gate.DB, "data", data), patch.object(gate.DB, "avatars", lambda: data["avatars"]):
+            self.c.take_over("1")
+        self.assertTrue(self.a.over and self.a.crew.empty)
+        self.assertIsNot(data["avatars"]["1"], mine)
+        self.b.position = SPOT
+        self.assertIn("1", self.tick())
+        self.a.datagram(b"anything at all")
+        self.assertEqual(self.b.crew.host, self.a)
+        self.assertGreaterEqual(crew.time.monotonic() - self.a.last_seen, others.SILENT)
+
+    def test_a_guest_logs_in_again(self):
+        self.arrive()
+        self.c.take_over("2")
+        self.assertEqual((self.a.crew.guests, self.b.crew.host, self.b.over, self.a.crew.empty), ([], None, True, False))
 
 if __name__ == "__main__":
     unittest.main()
