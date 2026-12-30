@@ -189,6 +189,20 @@ me.wardrobe.switch(HIM, 1)
 same("half an outfit is not that outfit", role_of(me)["dressSuitIndex"], -1)
 me.wardrobe.saved(HIM)["outfits"]["1"]["vehicle"] = SPARROW  # as the client has it
 
+# ---- one of his own files among the emotes (emotes.py) ----
+OWN = 1_930_000_001
+me.wardrobe.own.numbers[OWN] = 0
+theirs = json.loads(json.dumps(me.wardrobe.saved(HIM).get("emotes", {})))
+me.sent.clear()
+me.cs_Emote__ChangeEmoteSlot(b"", HIM, 4, OWN)
+same("it goes into a place", (role_of(me)["roleEmoteSlots"][4], me.sent[-1]), (OWN, ("Emote.OnChangeEmoteSlotResult", HIM, 4, OWN)))
+same("and is saved apart from those of the game", (me.wardrobe.saved(HIM)["own"], me.wardrobe.saved(HIM).get("emotes", {})), ({"4": OWN}, theirs))
+me.cs_Emote__ChangeEmoteSlot(b"", HIM, 4, dance)
+same("one of the game takes its place", (role_of(me)["roleEmoteSlots"][4], me.wardrobe.saved(HIM)["own"]), (dance, {}))
+me.cs_Emote__ChangeEmoteSlot(b"", HIM, 4, OWN + 1)
+same("one that is not there", role_of(me)["roleEmoteSlots"][4], dance)
+me.wardrobe.place("Emote", HIM, 4, None)
+
 # ---- red dots ----
 me.sent.clear()
 me.cs_Dress__ChangeDressRedDotState(b"", CLOTHES)
