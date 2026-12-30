@@ -1508,8 +1508,6 @@ class Prologue:
             return
         if enemy:
             amount *= self.camps.stronger(enemy)
-            if camps.of(enemy):
-                enemy.by.add(self)
         lead.way = math.inf, 0.0, lead.way[2]
         self.prey.by = self
         shown, whole, left = {}, amount, None
@@ -1530,6 +1528,8 @@ class Prologue:
                     amount = self.cordon.taken(monster, amount, blast)
                 amount, shown = self.shields.catch(monster, amount, how, hit)
             whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
+            if whole > 0 and camps.of(enemy):
+                enemy.by.add(self)
             amount = self.prey.fatal(monster, enemy, hp, amount + shown.get(shields.KEY_BURST, 0.0))
             left = lead.acts.hurt(monster, max(0.0, hp - lead.leviathan.spare(monster, hp, amount)))
             amount = max(0.0, hp - left)  # some bosses stop at a certain health: that is no kill

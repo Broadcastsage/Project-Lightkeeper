@@ -28,6 +28,11 @@ def of(enemy):
     return getattr(enemy, "group", None)
 
 
+def lands(what):
+    """Whether this part of a blow is a grenade that comes down (Combat.land)."""
+    return getattr(what, "__func__", None) is combat.Combat.land
+
+
 def people(group):
     """The sessions of those who have a group, its owner first."""
     return [group.owner, *group.guests] if group is not None and group.owner else []
@@ -56,6 +61,10 @@ class Camps:
             if "hp" in props:
                 for one in self.others(self.session.guids.get(eid)):
                     one.monsters[eid] = props["hp"]
+                group = of(self.session.enemies.find(eid)) if props["hp"] <= 0 else None
+                if group and self.dead(group):  # from now on, not from when the bodies are gone: somebody could come before that
+                    group.back = time.monotonic() + group.rest
+                    group.owner.camps.died(group)
 
     def attr(self, eid, path, value, oper):
         if (note := self.notes.get(eid)) and path[0] != FLOWS:
@@ -145,6 +154,9 @@ class Camps:
                 session.parts[eid] = owner.parts[eid]
             session.in_space[eid] = session.space_entity(cls, {**props, "rotation": [0.0, math.degrees(enemy.yaw), 0.0]}, enemy.pos, eid, guid)
             session.send("area_create_entity", session.in_space[eid])
+            for number in [rest[0] for _, what, *rest in one.strike if lands(what)]:  # a grenade that is in the air already can hit him, too
+                if number in owner.combat.bullets:
+                    session.combat.bullets[number] = owner.combat.bullets[number]
         session.monsters[enemy.eid], session.full[enemy.eid] = owner.monsters[enemy.eid], owner.full[enemy.eid]
         session.places[enemy.eid] = enemy.pos
         for name in ("on", "shinkas"):
@@ -225,7 +237,10 @@ class Camps:
         self.shared.pop(guid, None)
 
     def without(self, group, say):
-        """The player loses sight of a group that goes on without him."""
+        """The player loses sight of a group that goes on without him, and its shots cannot hit him any more."""
+        shots = self.session.combat.bullets
+        for number in [number for number, shot in shots.items() if shot[0] and of(shot[0]) is group]:
+            del shots[number]
         for enemy in group.members:
             if enemy.eid not in self.session.guids:
                 continue
@@ -257,7 +272,8 @@ class Camps:
         del heir.camps.visits[group.key]
         theirs = heir.enemies.groups
         theirs[next(i for i, one in enumerate(theirs) if one.key == group.key)] = group
-        enemies.groups[enemies.groups.index(group)] = group.empty()
+        enemies.groups[enemies.groups.index(group)] = mine = group.empty()
+        mine.owner = old
         group.owner = heir
         for enemy in group.members:
             if enemy.walker:
@@ -271,7 +287,7 @@ class Camps:
                 if lost or one.whom is heir:
                     one.whom = None
                 # its calls are those of the old owner. It breaks off its blow, but a grenade in the air still lands
-                thrown = [(when, heir.combat.land, *rest) for when, what, *rest in one.strike if getattr(what, "__func__", None) is combat.Combat.land]
+                thrown = [(when, heir.combat.land, *rest) for when, what, *rest in one.strike if lands(what)]
                 if one.strike and one.eid in heir.guids:
                     heir.combat.interrupt(one)
                 one.strike[:] = thrown
@@ -290,14 +306,15 @@ class Camps:
             self.quit(key, say=False)
         for group in list(self.session.enemies.groups):
             if group.owner is self.session:
-                if group.members and not any(self.session.monsters.get(e.eid, 0) > 0 for e in group.members):
-                    group.back = time.monotonic() + group.rest
-                    self.died(group)
                 if group.guests:
                     self.hand_over(group, say=False)
         self.shared, self.notes = {}, {}
 
     # ---- when they come back ----
+    @staticmethod
+    def dead(group):
+        return bool(group.members) and not any(group.owner.monsters.get(e.eid, 0) > 0 for e in group.members)
+
     def board(self):
         """When each group that was killed comes back, in this copy of the place: {number of the group: when}."""
         known = self.session.proto.__dict__.setdefault("camps", {})

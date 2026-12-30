@@ -240,6 +240,26 @@ class Camps(unittest.TestCase):
         del self.proto.sessions["2"]
         self.assertEqual(len(self.ids(self.player("3"))), 2)
 
+    def test_nobody_new_before_the_bodies_are_gone(self):
+        a, b = self.player("1"), self.player("2", arrives=False)
+        for eid in self.ids(a):
+            self.kill(a, eid)
+        self.arrive(b)
+        self.assertEqual(self.ids(b), [])
+        a.camps.part()
+        del self.proto.sessions["1"]
+        self.tick()
+        self.assertEqual(self.ids(b), [])
+
+    def test_no_loot_for_nothing(self):
+        a, b = self.player("1"), self.player("2")
+        eid, got = self.ids(a)[0], []
+        for one in (a, b):
+            one.rewards.leave = lambda *args, one=one: got.append(one)
+        a.damage(eid, {combat.KEY_HIT_POS: [0, 0, 0]}, 0.0)
+        self.kill(b, eid)
+        self.assertEqual(got, [b])
+
     # ---- going ----
     def check_owner(self, one, *others):
         for key in (0, 1):
@@ -287,6 +307,14 @@ class Camps(unittest.TestCase):
         self.tick()
         self.assertEqual(self.ids(a), ids)
         self.check_owner(b, a)
+
+    def test_who_has_come_back_is_found(self):
+        a, b = self.player("1"), self.player("2")
+        for one, where in ((a, AWAY), (b, AWAY), (a, HERE)):
+            one.position = where
+            self.tick()
+        self.assertEqual(len(self.ids(a)), 2)
+        self.assertEqual(self.ids(self.player("3")), self.ids(a))
 
     def test_a_guest_walks_away(self):
         a, b = self.player("1"), self.player("2")
@@ -340,6 +368,29 @@ class Camps(unittest.TestCase):
         b.combat.go_on(enemy, simfight.clock[0] + 2)
         self.assertEqual(len(landed), 1)
         self.assertFalse(b.combat.bullets or enemy.strike)
+
+    def test_shots_do_not_follow_who_goes(self):
+        a, b = self.player("1"), self.player("2")
+        enemy, hits = a.enemies.find(self.ids(a)[0]), []
+        for one in (a, b):
+            one.combat.wound = lambda *args, one=one: hits.append(one)
+        a.combat.loose(7, enemy, 1.0, "s")
+        b.position = AWAY
+        self.tick()
+        a.combat.hit(7)
+        b.combat.hit(7)
+        self.assertEqual(hits, [a])
+
+    def test_a_grenade_from_before_he_came(self):
+        a = self.player("1")
+        enemy, landed = a.enemies.find(self.ids(a)[0]), []
+        a.combat.loose(9, enemy, 1.0, "s")
+        enemy.strike.append((simfight.clock[0] + 1, a.combat.land, 9, [0, 0, 0], {}, enemy))
+        b = self.player("2")
+        b.combat.shaken = lambda *args: landed.append(args)
+        a.camps.part()
+        b.combat.go_on(enemy, simfight.clock[0] + 2)
+        self.assertEqual(len(landed), 1)
 
     # ---- levels ----
     def test_levels(self):
