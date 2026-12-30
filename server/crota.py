@@ -26,7 +26,8 @@ BLOWS = {2100: 1.0, 2101: 2.0}  # how much a blow counts
 HOLDS = 6.0  # blows until the shield breaks
 OPEN = 30.0  # seconds until it is back
 CUTS = 1.0  # of the health of a common soldier: what a blow costs everybody else, and him without his shield
-FORM, TAKE, RELIC = "10040", 10017, "CrotaSwordRelic"  # TAKE: InteractData, "a sword of the Hive, new" in its Chinese name
+FORM, TAKE, RELIC = "10040", 204, "CrotaSwordRelic"  # TAKE: InteractData, Interact_Get_Sword of HiveCrotaMiscEnum (UConst.py), held for a second
+LIGHT = 2790  # Enlightened (CrotasEndBuff, UConst.py): without it the client shows no button at a sword. The chalice should give it
 SWORD, INSIDE, BEARER = re.compile(r"克洛塔邪魔族刀剑(\d)$"), "克洛塔邪魔族刀剑测试内场", "CE_Hive_Knight_Cleaver_Head"
 BRIDGE = {"Status_state": 2, "enterActiveTime": 1.0, "leaveActiveTime": 0.0, "beginChangeProgress": 0.0, "maxChangeTime": 3.0}  # it has long been there
 
@@ -170,6 +171,7 @@ class Duel:
         self.sword = session.create_in_space("InteractWeaponEntity", {
             **missions.ids(script, self.key), "sunshinePrefabID": RELIC, "GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 2.0, 0],
             **strikes.usable(TAKE, 0, None, pickUpLiteTransformID=int(FORM))}, spot or missions.place(script[self.key]))
+        session.leviathan.buff(session.avatar_id, LIGHT)
 
     def gone(self, enemy):
         """An enemy is dead."""
@@ -192,6 +194,8 @@ class Duel:
             strikes.disarm(self.session, FORM, own)
         if eid in self.session.guids:
             self.session.remove_entity(eid)
+        if eid:
+            self.session.leviathan.buff(self.session.avatar_id, LIGHT, 0)
 
     def dead(self):
         """He has died with it: another one lies there."""

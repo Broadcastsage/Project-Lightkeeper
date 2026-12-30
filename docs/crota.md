@@ -31,9 +31,23 @@ One dungeon for each part, 200605 to 200608 are the harder form. Nobody has reco
 - Not done: the chalice, the portals, the bridges of the inner arena, and what the Oversoul does (the client has no skill for it).
 
 ### His shield and the swords (`crota.Duel`)
-Nobody has recorded this fight, and we found no video of it (2026-12-29). Guides of Crota's End in *Destiny 2*
-([Shacknews](https://www.shacknews.com/article/136793/crotas-end-raid-guide-destiny-2)) say that Hive swords from Swordbearers break his shield. That is
-another game, but the client of this one has the same pieces.
+Nobody has recorded this fight, and we found no video of it (2026-12-29). What we have is a fan wiki about *this* game, the raid page of
+[NamuWiki](https://en.namu.wiki/w/%EB%8D%B0%EC%8A%A4%ED%8B%B0%EB%8B%88%20%EB%9D%BC%EC%9D%B4%EC%A7%95/%EB%A0%88%EC%9D%B4%EB%93%9C) (as of 2026-11-19), in our own words:
+1. Crota comes when somebody touches the large crystal in front of the room.
+2. Marked enemies leave a pool of light when they die. In it the chalice is charged and handed on, and who hands it on is "Enlightened". Only they can
+   go through the large portal.
+3. Behind it are some jumps, and on the last platform the Knight with the sword. The others kill Wizards on both sides of the portal and light the
+   crystal beside each, which opens the way back. Of its three passages one is right, and only those outside see which.
+4. The sword starts a **clash** with Crota: one button, pressed again and again. Who loses it is hit, who wins it destroys a part of the shield. After
+   several, normal weapons hurt him. It does not say how many.
+5. With little health left he flees through the portal, which stays open. Behind it are four floating Thralls and his Oversoul, which heals itself
+   from them, so they have to die first. The Oversoul is the end of the raid.
+
+The client agrees where we can compare: `RaidHiveCrotaDataEntity` has `ShowCrotaQTEUI` (it opens `CrotaQTEMainUIProxy` after 1.5 seconds and closes it
+15 seconds later), and tells the server `CrotaQTEStart`, `CrotaQTESuccess` and `CrotaQTEFail`. The fire button counts as the button to press
+(`CommonFunction.ComFire`). `HiveCrotaMiscEnum` has the buffs of the clash: 2994 at its start, 3151 when won, 3143 when lost.
+
+In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-raid-guide-destiny-2)) the swords break the shield, too, but with blows.
 
 | From the client | Ours |
 |---|---|
@@ -42,9 +56,12 @@ another game, but the client of this one has the same pieces.
 | the form with the sword: `SkillLiteTransformData` 10040, weapon `o1040`, light blow 2100, heavy blow 2101 | six light blows or three heavy ones break the shield. Without a shield, or on somebody else, a blow costs what a common soldier has, a heavy one twice that |
 | how large the shield is: `initMaxShieldRatio` 1.4 of `CE_Crota`, times `baseShield` of a boss (`MonsterLevelGrowthData`) | that nothing but a sword takes anything from it, that the sword is gone when it breaks, and that it is back after 30 seconds with another sword |
 
+- **Only who is "Enlightened" (buff 2790) sees a button at a sword.** Things can ask for a buff (`conditionBuffList`, `InteractEntity.__IsPassBuffCondition`),
+  and the raid asks for this one. In the live game it comes from the chalice, which we do not have yet. So the light comes with the sword here, and goes with it.
 - Who dies with the sword in his hands loses it, and the next one lies there. So one player alone cannot get stuck.
 - He fights on behind his shield. `strikes.protect` would stop him, so only `protectedParts` is set.
-- Not done: the third skill of the sword, 2102 (`SkillCrotaPlace2102`, "clash"), and its passive one, 2120.
+- **Not as the wiki has it, yet:** the clash (probably skill 2102, `SkillCrotaPlace2102`, with the passive one 2120): here plain blows break the shield.
+  And the end: here Crota himself comes last, not the Oversoul with its Thralls.
 
 ## What the client knows of it (Client/Addons/RaidHive)
 - `HiveLamp`: `CHARGING` (8192) is dark, `CHARGE_END` (12288) is lit, `CHARGE_WARNING` (16384) is about to go out, with an effect and a sound.

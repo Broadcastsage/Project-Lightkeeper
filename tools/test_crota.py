@@ -79,12 +79,15 @@ for eid in foes:
     session.full[eid] = session.monsters[eid] = 1e6
 hurts = []
 session.damage = lambda monster, hit, amount, **more: hurts.append((monster, amount))
+lit = []
+session.leviathan.buff = lambda eid, number, stacks=1: lit.append((eid, number, stacks))
 acts, plan = session.acts, missions.plan(200604)
 keys = [step["swords"] for step in plan if "swords" in step]
 acts.duel = duel = crota.Duel(session, keys[0])
 duel.face(boss)
 hit = {"hit": True}
 check("one sword lies at the first place", len(calls) == 1 and calls[0][1] == tuple(missions.place(missions.script(200604)[keys[0][0]])), True)
+check("he has the light, or there would be no button", lit == [(session.avatar_id, crota.LIGHT, 1)], True)
 check("a shot does nothing", acts.struck(boss, foes[boss], hit, 100.0), 0.0)
 check("others can be shot", acts.struck(soldier, foes[soldier], hit, 100.0), 100.0)
 check("what kills him in any case still does", acts.struck(boss, foes[boss], {}, 100.0), 100.0)
@@ -105,6 +108,7 @@ duel.use(duel.sword)
 while duel.left:
     duel.strike(boss, hit, 2101)
 check("the shield is broken, the sword gone", duel.sword is None and duel.own is None and arms[-1] is False, True)
+check("and the light with it", lit[-1] == (session.avatar_id, crota.LIGHT, 0), True)
 check("a shot counts now", acts.struck(boss, foes[boss], hit, 100.0), 100.0)
 check("it is back after a while", waits[-1][0], crota.OPEN)
 waits[-1][1]()
@@ -123,6 +127,7 @@ duel.face(boss)
 check("that one is for Crota", len(calls), before)
 acts.over()
 check("he leaves: nothing is left", acts.duel is None and duel.sword is None, True)
+check("not even the light", lit[-1][2], 0)
 
 # Ir Yut has both incarnations in the hard roster only.
 for dungeon in (200603, 200607):
