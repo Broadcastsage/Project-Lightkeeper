@@ -250,6 +250,23 @@ class Crew(unittest.TestCase):
         self.b.cs_MissileEntity__OnHitEnemy(first, "shield", (4.0, 5.0, 6.0))
         self.assertEqual((broken, acts.slag[0].eid, bool(acts.slag[2].own)), ([b"shield"], None, True))
 
+    def test_the_gun_of_the_train(self):
+        acts, went = self.carry({"cannon": ("gun", "ship", 1)})
+        acts.set = lambda key, state, **more: self.thing(self.a)[0]
+        acts.gun = courses.guns.Gun(self.a, acts, "gun", "ship", 1)
+        for one in (self.a, self.b):
+            one.ammo, one.show_ammo = {courses.strikes.HAND: ["uid", 0, 0, 0]}, lambda slot: None
+        acts.use(acts.gun.eid, self.b)
+        acts.use(acts.gun.eid, self.a)  # the seat is taken
+        self.assertEqual((acts.gun.holder, self.a.arm_calls, acts.busy(self.b)), (self.b, [], True))
+        with patch.object(self.a, "later") as later:
+            self.a.cs_OnHitGP2SpaceShip(acts.gun.eid)
+            self.assertEqual(later.call_count, 0)
+            self.b.cs_OnHitGP2SpaceShip(acts.gun.eid)
+            self.assertEqual(later.call_count, 1)
+        self.b.crew.leave()
+        self.assertEqual((acts.gun.own, self.b.arm_calls[-1][0]), (None, "disarm"))
+
     def test_the_key_is_for_all(self):
         acts, _ = self.carry({"fight": "them"})
         acts.key = self.thing(self.a)[0]

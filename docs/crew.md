@@ -37,7 +37,7 @@ One player is the **host**: the mission runs in his session, as it does for a si
 - **Orbs:** anybody can carry one; it belongs to who has picked it up.
 - **Power cells, slag and weapons that enemies leave** (`courses.Acts`): anybody can take one, and it stays with him (`carrier`, `Orb.holder`, `gunner`). A
   power cell counts as brought only when the one who has it gets there. If he dies or leaves, it is back at its place. Only one of them at a time can have
-  such a weapon (ours).
+  such a weapon (ours). The gun on the train is for whoever sits down at it, one at a time.
 - **The Access Key:** one takes it, and the doors let all of them through (ours: what the live game did is not known).
 - **Leaving.** When a guest leaves, the others go on. When the host leaves, or loses the connection, all go back to Haven: that is ours, live the
   mission was the server's and went on.
@@ -47,7 +47,7 @@ One player is the **host**: the mission runs in his session, as it does for a si
 
 - Fireteams: friends who go in together, and stay together.
 - Missions of the campaign, and the activities with rules of their own (`strikes.GAMES`, Operation Cordon, Realm of the Nine).
-- Missions with something that one player has to hold (`matches.HANDS`: the gun of the train, the swords of Crota, a duel, a ride). There the search
+- Missions with something that one player has to hold (`matches.HANDS`: the swords of Crota, a duel, a ride). There the search
   still takes one player only.
 - Bots in the place of missing players.
 - The host leaving without ending it for the others.

@@ -391,7 +391,7 @@ class Acts:
 
     def busy(self, who):
         """Whether one of the players has something in his hands."""
-        return bool(self.own and self.carrier is who or self.cannon and self.gunner is who or any(one.own and one.holder is who for one in self.slag))
+        return bool(self.own and self.carrier is who or self.cannon and self.gunner is who or any(one.own and one.holder is who for one in (*self.slag, *filter(None, [self.gun]))))
 
     def brings(self, step, who):
         """Whether it counts that this player reaches the goal: a power cell has to be with him, if one of them carries it."""
@@ -406,7 +406,8 @@ class Acts:
         if self.code and self.code.use(eid):
             session.later(1.5, session.step, session.held)
         if self.gun:
-            self.gun.use(eid)
+            if not self.busy(who):
+                self.gun.use(eid, who)
         if self.duel:
             self.duel.use(eid)
         if self.key and eid == self.key:
@@ -631,7 +632,7 @@ class Acts:
         self.drop(who)
         if self.duel and who is self.session:
             self.duel.dead()
-        if self.gun and who is self.session:
+        if self.gun and self.gun.holder is who:
             self.gun.rise()
         for one in self.slag:
             if one.own and one.holder is who:
