@@ -839,7 +839,10 @@ class Strikes:
         elif kind := game(gameplay):
             place = GAMES[kind].start(dungeon)
         self.gameplay = gameplay
-        guests = others or self.session.crew.again()
+        crew = self.session.crew
+        here = crew.again()
+        guests = others or here
+        crew.guests = [one for one in here if one not in guests]  # only who does not come along is sent home
         for one in (self.session, *guests):
             one.set_props(one.avatar_id, {"Dungeon_dgNo": dungeon})
         more = {"exitSpaceNo": HAVEN}
