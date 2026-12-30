@@ -34,8 +34,12 @@ HOLDS = 2.0  # swords that the shield takes
 CUT = 4.0  # blows (BLOWS) that a sword has in it
 CLOSE, PAUSE = 6.0, 5.0  # metres; seconds after a clash that was not won, until there can be another
 PLACE = 2102  # SkillInfo: the clash is a skill of the player, which the server starts. It opens the screen with the button
-OVER = 11  # LogicFlowCmd.CMD_END: the skill is over, which closes the screen (SkillEvent5135)
-WON, LOST, ENDS = 3035, 3037, 2.5  # the buffs that end the skill, one way or the other (SkillEvent5136, 5137); seconds that they stay: ours
+# How the clash ends. The client does not end a skill by itself that the server has started: these events of the skill have to come from the server
+# (LogicEventComponent.TriggerSkillEventByServer), then its end. Ours: the seconds between them
+OVER, EVENT = 11, 23  # LogicFlowCmd: CMD_END, CMD_SKILL_EVENT
+WON, LOST, CLOSED, ENDS = 5136, 5137, 5135, 1.5  # SkillEventGamePlay
+KEY_EVENTS, KEY_ABOUT, KEY_WHOSE = 203, 205, 206  # LogicContextKeyCode: KEY_TRIGGER_INFO, KEY_EVARGS, KEY_ENTITY_ID
+ABOUT = {0: 17, 12: "", 13: {}}  # the client wants the data of some event (EvArgLiteEventTimelineCMD), and these three do not look at it
 KNEELS = 12.0  # seconds; if the sword is not used up by then, he gets up and there is another clash
 CLASH = 20.0  # seconds after which a clash that nobody has ended is over: the client opens its screen after 1.5 and closes it 15 later
 OPEN = 30.0  # seconds until it is back
@@ -455,14 +459,19 @@ class Duel:
 
     def over(self, how):
         """The client plays the end of the clash, and then it has the player's own screen and skills again."""
-        clash, self.clash = self.clash, 0
-        self.session.leviathan.buff(self.session.avatar_id, how)
-        self.session.later(ENDS, self.session.step, functools.partial(self.release, clash, how))
+        clash, self.clash = PLACE + self.clash, 0
+        self.tell(EVENT, clash, how)
+        self.session.later(ENDS, self.session.step, functools.partial(self.release, clash))
 
-    def release(self, clash, how):
+    def release(self, clash):
+        self.tell(EVENT, clash, CLOSED)
+        self.tell(OVER, clash)
+
+    def tell(self, command, clash, event=None):
+        """Something about the skill of the clash, for the client."""
         me = self.session.avatar_id
-        self.session.leviathan.buff(me, how, 0)
-        self.session.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), OVER, {prologue.KEY_ID: PLACE + clash}]], eid=me)
+        more = {KEY_EVENTS: [[clash, event]], KEY_WHOSE: me.decode(), KEY_ABOUT: ABOUT} if event else {prologue.KEY_ID: clash}
+        self.session.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), command, more]], eid=me)
 
     def win(self):
         """He has won the clash: Crota kneels, and the sword can cut the shield."""
