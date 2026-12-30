@@ -347,6 +347,13 @@ look()
 check("both go in, side by side, and the enemies come once", portal.inside == there and len(come) == before + 1 and session.position != friend.position, True)
 knight = next(foes[eid] for eid in portal.there if foes[eid].prefab_id == crota.BEARER)
 duel.gone(knight)
+cup.lit = [session]
+duel.use(duel.sword, friend)
+check("without the light he cannot take the sword", duel.own is None, True)
+cup.lit, portal.inside = [*there], [session]
+duel.use(duel.sword, friend)
+check("nor from outside", duel.own is None, True)
+portal.inside = [session, friend]
 duel.use(duel.sword, friend)
 duel.use(duel.sword, session)
 check("one of them has the sword", swords == [(friend, True)] and duel.holder is friend, True)
@@ -375,6 +382,15 @@ duel.dead(friend)
 check("a friend dies outside: the sword inside stays", duel.sword is not None and portal.inside == [session], True)
 duel.dead(session)
 check("the last one inside dies: it is gone, and they begin again", duel.sword is None and not portal.inside and portal.there == [], True)
+third = simfight.session()
+third.position, third.teleport = (0.0, 0.0, 0.0), lambda spot, yaw=0.0: setattr(third, "position", tuple(spot))
+there.append(third)
+portal.inside, portal.right = [*there], portal.doors[0]
+for one in there:
+    one.position = portal.spots[portal.right]
+look()
+check("three who go out at once arrive side by side", len({one.position for one in there}) == 3 and not portal.inside, True)
+there.remove(third)
 acts.over()
 check("nothing is left", acts.duel is None and cup.lit == [] and acts.scene == {}, True)
 

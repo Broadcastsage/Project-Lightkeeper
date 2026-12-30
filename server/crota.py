@@ -199,9 +199,13 @@ class Portal:
                     self.begin(who)
         session.later(0.3, step, functools.partial(self.tick, step))
 
+    def put(self, who, spot, yaw):
+        """Each has a place of his own there: two in one spot can fall through the floor (crew.beside)."""
+        who.teleport(crew.beside(spot, yaw, self.session.crew.members().index(who)), yaw)
+
     def begin(self, who):
-        """Where one arrives. Two in one spot can fall through the floor (crew.beside)."""
-        who.teleport(crew.beside(self.start, self.yaw, self.inside.index(who)), self.yaw)
+        """Where one arrives."""
+        self.put(who, self.start, self.yaw)
 
     def enter(self, who):
         """The enemies are there from the first player on."""
@@ -225,9 +229,9 @@ class Portal:
 
     def out(self, who):
         """Back in the hall, beside the portal. The last one shuts it."""
-        (x, y, z), number = self.spots[OUTER], self.inside.index(who)
+        x, y, z = self.spots[OUTER]
         self.gone(who)
-        who.teleport(crew.beside((x, y + 0.3, z + 2 * DOORWAY), 0.0, number), 0.0)
+        self.put(who, (x, y + 0.3, z + 2 * DOORWAY), 0.0)
 
     def gone(self, who):
         """He is not inside any more."""
@@ -378,7 +382,7 @@ class Duel:
         """One of them takes the chalice or the sword."""
         if not (self.own and self.holder is who):
             self.cup.use(eid, who)
-        if eid != self.sword or self.own or self.cup.light and self.cup.who is who:
+        if eid != self.sword or self.own or who not in self.portal.inside or who not in self.cup.lit or self.cup.light and self.cup.who is who:
             return
         self.holder = who
         self.own = strikes.arm(who, FORM, eid, {"belongEtsName": missions.script(self.session.dungeon)[self.key]["script"],
