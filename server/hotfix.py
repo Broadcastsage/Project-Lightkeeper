@@ -307,6 +307,29 @@ def no_aim_in_supers():
     return [replace(table, "PlayerWeaponComponent", "PlayerWeaponComponent", "CmdOpenScope", aim, "Component.PlayerAvatarComponent", more=(False,))]
 
 
+RANGE = "hn14"  # DestinationMapData: the Training Ground on the map of Haven, MapUITool.SHOOTING_TARGETS
+
+
+def range_on_map():
+    """The map of Haven shows the way to the Training Ground only to who is in a clan, and there are no clans here. RadarMapComponent.GetEntranceArgs,
+    what the map asks about such a place:
+
+        def entrance(self, target, old):
+            found = old(self, target)
+            if target == RANGE:
+                found["visible"] = True
+            return found"""
+    table = opnames()
+    if not table:
+        return []
+    entrance = function(
+        table, "entrance", ("self", "target", "old"), ("RESUME", 0), ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"),
+        ("LOAD_FAST", "target"), ("PRECALL", 2), ("CALL", 2), ("STORE_FAST", "found"), ("LOAD_FAST", "target"), ("LOAD_CONST", RANGE),
+        ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "end"), ("LOAD_CONST", True), ("LOAD_FAST", "found"), ("LOAD_CONST", "visible"),
+        ("STORE_SUBSCR", 0), "end", ("LOAD_FAST", "found"), ("RETURN_VALUE", 0), values=("found",))
+    return [replace(table, "RadarMapComponent", "RadarMapComponent", "GetEntranceArgs", entrance, "Component.PlayerAvatarComponent")]
+
+
 LUMIA_ROW, LEAF = 1000, 2200001  # the number of the row, after all others
 
 
