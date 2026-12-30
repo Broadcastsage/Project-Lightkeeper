@@ -5,7 +5,7 @@ Chalice. The first dream has four triggers and something to take at its end, the
 the last four groups, a way out, and in the arena the circle that is to bring Njorun back, which can be shot.
 From the client: both films in which he draws a sword leave him looking south, as each dream does at its end; in a third one a hand grabs him.
 The sword of M13 is in the client, too, and the circle names its blows as what hurts it.
-What is said (DialogData, camp_ch03_M13_01 to 35, in this order) fits the triggers: "music" at the one with the music, the bath behind the bath. None of
+What is said (DialogData, camp_ch03_M13_01 to 35, in this order) fits the triggers: "numb Cabal", the music, the dog corridor, the bath. None of
 the lines is Zau'ul's, so the trigger "Zau'ul's speech" in front of the arena is his film. Where a line has no trigger of its own, its place is ours.
 Ours: that he has it only there, that shots hurt the circle as well, which film belongs where in the dreams, at what health of the puppet the soldiers
 come, and that the puppets of the second dream and Njorun's phantom only stand there.
@@ -35,10 +35,10 @@ SPEECH, SPOKEN = "gc_iec_m13_intro", "触发器-扎乌尔演讲"  # the film of 
 # Magic that bars the corridor: the trigger in front of it, the wall, and what one shoots so that it goes
 WALLED, WALL, CRYSTAL, WEAK = "触发器-幻影墙对话", "场景模型特效-幻影墙", "可破坏物-幻影墙1", "Common_Cabal_WarBeast_Default_Normal"
 # On the way to the arena: (the step of the general course before which he goes there, the trigger, the lines that he hears then)
-CALLS = [(3, "触发器-大门对话", ("02",)), (11, "触发器-狗廊音乐", ("05", "06")), (11, "触发器-进入狗廊", ("07",)), (15, WALLED, ("08",)),
-         (15, "触发器-哈罗台词", ("09",)), (15, "触发器-浴池开仇恨", ("10", "11")), (15, "触发器-浴池后对话", ("12",)), (15, "触发器-进入正厅1", ("13",)),
+CALLS = [(3, "台词雷达-卡巴尔麻木", ("02",)), (3, "触发器-大门对话", ("03",)), (11, "触发器-狗廊音乐", ("05", "06")), (11, "台词雷达-狗廊台词", ("07",)), (15, WALLED, ("08",)),
+         (15, "触发器-哈罗台词", ("09",)), (15, "台词雷达-浴室台词", ("10", "11")), (15, "触发器-浴池后对话", ("12",)), (15, "触发器-进入正厅1", ("13",)),
          (15, "触发器-进入正厅2", ("14",)), (25, "触发器-进入boss前", ("20",)), (25, SPOKEN, ())]
-HEARD = {2: ("01",), 5: ("03",), 7: ("04",), 16: ("14_01", "15"), 19: ("16", "17", "18", "19")}  # step of the general course -> what he hears there
+HEARD = {2: ("01",), 7: ("04",), 16: ("14_01", "15"), 19: ("16", "17", "18", "19")}  # step of the general course -> what he hears there
 WISHES = ("28_01", "28_02"), ("29", "29_01"), ("30", "31"), ("32", "34"), ("34_01",)  # in the second dream; the last one where Harrow's shield breaks
 TAUNTS = "21", "22", "22_01", None, "22_02", None  # what Njorun says when the soldiers come
 WIDE = 12.0  # metres: a trigger hangs up to ten metres above the ground
