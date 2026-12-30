@@ -343,6 +343,7 @@ class Acts:
             self.duel = self.duel or crota.Duel(session, step["swords"], step["beyond"])
             if session.fight and session.enemies.find(session.fight[0]).prefab_id == crota.BOSS:
                 self.duel.face(session.fight[0])
+        self.revealed = False
         self.open = random.choice(step["weak"]) if "weak" in step else step.get("core")
         if self.open and session.fight:
             boss = session.fight[0]
@@ -350,6 +351,7 @@ class Acts:
 
             def reveal():
                 if boss in session.guids and self.step is step and ("core" in step or self.bears > 0):
+                    self.revealed = True
                     session.set_attr(boss, ["WeakSpot_weakSpotData", self.open, "state"], walker.OPEN)
 
             session.later(2.0, session.step, reveal)
@@ -415,9 +417,12 @@ class Acts:
             if eye and combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)) == eye:
                 return amount * (1 + combat.weak_spots(enemy.prefab_id)[eye]["hitRatio"])
             return amount
-        here = not hit or combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)) == self.open
+        spot = combat.spot(enemy.prefab_id, hit.get(combat.KEY_HIT_PART)) if hit else None
+        here = not hit or spot == self.open
         if "core" in self.step:
             return amount * (1 + combat.weak_spots(enemy.prefab_id)[self.open]["hitRatio"]) if here and hit else amount
+        if self.revealed and self.bears > 0 and amount > 0 and not here and spot in self.step["weak"]:
+            self.session.crew.wipe()
         self.bears -= amount if here else 0.0
         if self.bears > 0 or not here:
             return 0.0

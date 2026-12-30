@@ -246,6 +246,12 @@ class Crew:
         """Of all: who can be attacked."""
         return [one for one in (self.session, *self.here()) if not one.combat.dead]
 
+    def wipe(self):
+        """A raid mistake sends the standing team back to the current checkpoint."""
+        if self.session.back:
+            for player in self.standing():
+                player.combat.fall(*self.session.back)
+
     # ---- without the player of the host ----
     def silent(self, now):
         """The player of the host has lost the connection, or closed the game. Who is loading says nothing for longer."""
