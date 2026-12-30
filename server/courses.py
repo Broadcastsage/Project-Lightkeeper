@@ -39,6 +39,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   flees   (after how many seconds, points): and then he runs away
 """
 import asyncio
+import functools
 import math
 import random
 import time
@@ -278,6 +279,10 @@ class Acts:
         self.lay(step)
         if "around" in step:
             session.reinforce(step["around"])
+        if "eats" in step:
+            before = set(session.helpers)
+            session.reinforce(step["eats"])
+            session.later(crota.EATS, session.step, functools.partial(crota.meal, session, [one for one in session.helpers if one not in before]))
         for what in {"shows", "stands"} & step.keys():
             before = set(session.helpers)
             session.reinforce(step[what])
@@ -304,7 +309,7 @@ class Acts:
             self.duel.leave()
             self.duel = None
         if "swords" in step:
-            self.duel = self.duel or crota.Duel(session, step["swords"])
+            self.duel = self.duel or crota.Duel(session, step["swords"], step["beyond"])
             if session.fight and session.enemies.find(session.fight[0]).prefab_id == crota.BOSS:
                 self.duel.face(session.fight[0])
         self.open = random.choice(step["weak"]) if "weak" in step else step.get("core")
