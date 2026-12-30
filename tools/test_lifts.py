@@ -77,7 +77,7 @@ class LiftTests(unittest.TestCase):
         self.assertEqual((self.over, lift.pos), ([8, 21], tuple(STOPS[2])))
 
     def test_the_floor_goes_when_he_is_on_the_lift(self):
-        """Not before: after a login right there the client does not have the lift yet, and he would fall."""
+        """Not before: he always has something to stand on, also while the lift is away or not there yet."""
         said = []
         self.quests.parts = SimpleNamespace(put=lambda *args: said.append(args))
         for done, idx in (([7], 8), ([7, 8, 20], 21)):
