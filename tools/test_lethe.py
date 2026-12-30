@@ -31,7 +31,7 @@ session.dungeon, session.step, session.back = 604601, 0, ((1.0, 2.0, 3.0), 0.0)
 session.later = lambda wait, step, what: waits.append((wait, what))
 session.held = lambda: held.append(1)
 session.combat.die = lambda killer, back, fallen=False: dies.append(back) or session.acts.dead()
-session.create_in_space = lambda cls, known, spot, *more: props.append(known) or session.guids.setdefault(b"room", 0) or b"room"
+session.create_in_space = lambda cls, known, spot, *more: props.append(known) or session.guids.setdefault(cls.encode(), 0) or cls.encode()
 session.set_props = lambda eid, known: props.append(known)
 key, acts = end[4]["walls"], session.acts
 acts.step = end[4]
@@ -57,6 +57,14 @@ for number in range(lethe.TRIES):
         acts.revived()
         waits.pop()[1]()
 check("the third time he gets out in any case", len(held) == 1 and len(dies) == 1 + lethe.TRIES - 1)
+held.clear()
+waits.clear()
+acts.room = room = lethe.Room(session, key)
+quiet = next(what for wait, what in waits if wait == lethe.SILENT)
+quiet()
+check("the client says nothing: he goes on", len(held) == 1 and not room.runs)
+quiet()
+check("but only once", len(held) == 1)
 acts.room = None
 session.cs_MovingWallResult(b"room", False)
 check("nothing happens when there is no such room", len(held) == 1)

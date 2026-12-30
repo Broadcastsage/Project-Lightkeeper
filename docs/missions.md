@@ -92,6 +92,18 @@ an entry under the name of the level in its `SceneLevelVisibleData`, with `state
 gets there. In a course the names are ours to know: the level scripts do not have them. They are in the memory of the client while it is
 in the map (`M10_10_Giant1`, ...; upper and lower case count).
 
+## The end of M11, below the arena
+
+`server/lethe.py`, test `tools/test_lethe.py`. After the great sword the level script has a folder "10_Final" with rooms that no text or video shows us.
+The order is that of its respawn points (13, 16, 14, 17, 15, 19, 21).
+
+- Seen in the game (30 December 2026): the halls with the statues have ground and light, and the client reports no error there.
+- The small room (`M11MovingWall`) runs in the client. The server gives it `Status_state` 2 and `startTime`; the walls and heads that it moves are looked
+  up by name in the map (`FindObjectByName2`). As long as they are not there it waits and says nothing. In the first run it did: that part of the map was
+  not loaded, and its name is not known yet. So the course goes on after 60 seconds without an answer.
+- If the player does not get out, the client says `MovingWallResult(False)` 24 seconds after `startTime`, again and again. After the third blow it says `True`.
+- The effects of the sword in `BaseModel` include `M11_greatsword_attack_01` and `_02`: in the live game it did attack. No table says how or when.
+
 ## Lifts and moving platforms
 
 `server/platforms.py`, from `missions.platforms()`. The level scripts have 179 `MovingPlatformEntity` and 42 `DynamicPlatformEntity`:

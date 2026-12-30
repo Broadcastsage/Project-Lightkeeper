@@ -14,34 +14,49 @@ ACTIVE, NOT_ACTIVE = 2, 1  # Status_state (UConst.SceneEntityStatus)
 OUT = 11.0  # seconds: the last blow and what follows it (M11MovingWall._OnClickedStep3: 10.667)
 AGAIN = 1.0  # after he is back
 TRIES = 3  # ours: nobody gets stuck here
-LONG = 240.0  # and if the client never says anything, he goes on after this time
+SILENT = 60.0  # the walls need 24 for all of it: if the client has said nothing by then, he goes on
+LONG = 240.0
 DEEP = 25.0
 
 
 class Room:
     """The small room with the walls, for a session's player. The step is over when he is out."""
     def __init__(self, session, key):
-        self.session, self.key, self.lost, self.runs = session, key, 0, False
+        self.session, self.key, self.lost, self.runs, self.tries = session, key, 0, False, 0
         self.start()
 
     def start(self):
-        self.runs = True
+        self.runs, self.tries = True, self.tries + 1
         self.session.acts.set(self.key, {"Status_state": ACTIVE, "startTime": time.time()})
+        self.session.later(SILENT, self.session.step, lambda number=self.tries: self.silent(number))
+
+    def silent(self, number):
+        if self.runs and number == self.tries:
+            self.session.log("lethe: the client has not said how it went")
+            self.stop()
+            self.leave()
 
     def result(self, out):
         """The client says how it went. When the time is up it does so many times a second."""
         if not self.runs:
             return
-        self.runs, session = False, self.session
+        self.runs = False
         if out:
-            session.later(OUT, session.step, session.held)
+            self.session.later(OUT, self.session.step, self.leave)
             return
         self.lost += 1
         self.stop()
         if self.lost >= TRIES:
-            session.held()
+            self.leave()
         else:
-            session.combat.die(None, session.back)
+            self.session.combat.die(None, self.session.back)
+
+    def leave(self):
+        """He is out, and it gets light in the big room behind it."""
+        for key, thing in missions.script(self.session.dungeon).items():
+            if thing["Type"] == "M11RoomEnvController":
+                self.session.acts.set(key, {"Status_state": ACTIVE, "startTime": time.time()})
+        self.session.held()
 
     def stop(self):
         """The walls are where they were."""
