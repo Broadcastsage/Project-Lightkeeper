@@ -4,8 +4,8 @@ How much it is with one player, and that it grows evenly with each more, is ours
 
 
 def players(session):
-    """How many players are in the activity. Always one so far. With fireteams (#183) this is the only place that has to know."""
-    return 1
+    """How many players are in the activity (crew.py)."""
+    return len(session.crew.members())
 
 
 def share(session, full=3):
