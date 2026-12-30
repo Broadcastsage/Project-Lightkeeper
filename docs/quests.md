@@ -194,6 +194,11 @@ The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskRadarMonitor`,
 something that happens in a level script, and so do the other `TaskEntityAttrCheck`s. The client has the names of these signals, but not what sets them off. They go on when the
 player has been near the place of the step for a moment; that is ours.
 
+In 10211 step 302 the guide targets a portal. Use it to advance to the mission objective.
+In 20108 steps 27, 62 and 64 the player follows the trail to footprint radars 3, 4 and 5.
+The six metre radius and interaction timing are local choices. With missing marker data
+the usual proximity fallback still applies.
+
 **Somebody goes ahead** (`server/walkers.py`): 16 `TaskRadarMonitor` steps, in 10181, 10192, 20906, 210301, 210302, 210304 and 210401.
 `monitorType` is 4 (`NPC_MOVE`), `moveNpc` says who it is, and `position` where the way ends. The step is over when they are there. The ways are
 in the level script (`MonsterAIPath`), without a word about whose they are: it is the one that ends nearest to `position`. They go like Zev in the
