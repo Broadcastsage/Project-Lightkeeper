@@ -87,9 +87,10 @@ arms = []
 crota.strikes.arm = lambda *args, **more: arms.append(True) or "kinetic"
 crota.strikes.disarm = lambda *args: arms.append(False)
 boss, bearer, soldier = b"crota", b"bearer", b"soldier"
-foes = {eid: SimpleNamespace(eid=eid, prefab_id=kind, immune=False, walker=None, pos=(1.0, 2.0, 3.0), bursts=False)
+foes = {eid: SimpleNamespace(eid=eid, prefab_id=kind, immune=False, walker=None, pos=(1.0, 2.0, 3.0), bursts=False, dazed=0.0, strike=[])
         for eid, kind in ((boss, crota.BOSS), (bearer, crota.BEARER), (soldier, "Common_Hive_Thrall_Default_Normal"))}
 session.enemies.find = foes.get
+session.enemies.stop = lambda enemy, alert=False: None
 for eid in foes:
     session.full[eid] = session.monsters[eid] = 1e6
 hurts = []
@@ -125,6 +126,7 @@ check("others can be shot", acts.struck(soldier, foes[soldier], hit, 100.0), 100
 check("what kills him in any case still does", acts.struck(boss, foes[boss], {}, 100.0), 100.0)
 duel.strike(boss, hit, 2101)
 check("no blow without the sword", duel.left, crota.HOLDS)
+session.position = (100.0, 2.0, 3.0)
 duel.use(b"something else")
 check("he takes only the sword", arms == [], True)
 duel.use(duel.sword)
@@ -133,37 +135,68 @@ check("and only once", arms == [True], True)
 duel.strike(soldier, hit, 2100)
 check("it cuts a soldier", hurts[-1][0] == soldier and hurts[-1][1] > 0, True)
 session.cs_CrotaQTESuccess(b"raid")
-check("nothing is won without a clash", duel.left, crota.HOLDS)
+check("nothing is won without a clash", duel.kneels, 0.0)
+
+
+def meet():
+    """The next time that it is asked whether he is close."""
+    next(what for _, what in reversed(waits) if getattr(what, "func", None) == duel.meet)()
+
+
+meet()
 duel.strike(boss, hit, 2100)
+check("far away: no clash, and a blow does nothing", duel.clash == 0 and duel.left == crota.HOLDS and screens == [], True)
+session.position = (2.0, 2.0, 3.0)
+meet()
+meet()
+check("close to him: one clash", screens == [("ShowCrotaQTEUI", b"raid")], True)
 duel.strike(boss, hit, 2100)
-check("a blow at the shield opens one clash", screens == [("ShowCrotaQTEUI", b"raid")], True)
-check("the blow itself takes nothing", duel.left, crota.HOLDS)
+check("a blow takes nothing before it is won", duel.left, crota.HOLDS)
 session.cs_CrotaQTEFail(b"raid")
 session.cs_CrotaQTESuccess(b"raid")
-check("lost is lost", duel.left, crota.HOLDS)
-duel.strike(boss, hit, 2101)
-over = waits[-1]
-session.cs_CrotaQTESuccess(b"raid")
-session.cs_CrotaQTESuccess(b"raid")
-check("won: one part of the shield, once", duel.left, crota.HOLDS - 1)
-duel.strike(boss, hit, 2100)
-over[1]()
+check("lost is lost", duel.kneels, 0.0)
+meet()
+check("and there is a pause", duel.clash, 0)
+duel.calm = 0.0
+meet()
+over = next(what for seconds, what in reversed(waits) if seconds == crota.CLASH)
+over()
+check("a clash ends by itself, and that is lost", duel.clash == 0 and duel.calm > 0, True)
+duel.calm = 0.0
+meet()
+over()
 check("the end of an old clash does not touch a new one", duel.clash, 3)
-check("a clash ends by itself", waits[-1][0], crota.CLASH)
-waits[-1][1]()
-check("and then there can be another", duel.clash, 0)
+foes[boss].strike = [1]
+session.cs_CrotaQTESuccess(b"raid")
+check("won: he kneels and does nothing", duel.kneels > 0 and foes[boss].dazed == duel.kneels and foes[boss].strike == [], True)
+duel.strike(boss, hit, 2101)
+check("now the sword cuts the shield", duel.left, crota.HOLDS - 0.5)
+duel.kneels = 0.001
+meet()
+check("he gets up, and he still has the sword", foes[boss].dazed == 0.0 and duel.kneels == 0.0 and duel.own is not None, True)
+duel.calm = 0.0
+meet()
+session.cs_CrotaQTESuccess(b"raid")
+duel.strike(boss, hit, 2101)
+check("a used up sword is gone, and half of the shield", duel.left == crota.HOLDS - 1 and duel.own is None and arms == [True, False], True)
+check("another one lies there, but he needs the light again", len(calls) == 2 and lit[-1] == (me, crota.LIGHT, 0), True)
+old = duel.sword
+duel.use(old)
 duel.dead()
-check("he dies: his own weapon, and the next sword", arms == [True, False] and len(calls) == 2 and duel.own is None, True)
+check("he dies: his own weapon, and the next sword", arms == [True, False, True, False] and len(calls) == 3 and duel.own is None, True)
+check("the shield stays as it was", duel.left, crota.HOLDS - 1)
 duel.use(duel.sword)
-for _ in range(int(duel.left)):
-    duel.strike(boss, hit, 2101)
-    session.cs_CrotaQTESuccess(b"raid")
+duel.calm = 0.0
+meet()
+session.cs_CrotaQTESuccess(b"raid")
+for _ in range(9):
+    duel.strike(boss, hit, 2100)
 check("the shield is broken, the sword gone", duel.sword is None and duel.own is None and arms[-1] is False, True)
 check("and the light with it", lit[-1] == (session.avatar_id, crota.LIGHT, 0), True)
 check("a shot counts now", acts.struck(boss, foes[boss], hit, 100.0), 100.0)
 check("it is back after a while", waits[-1][0], crota.OPEN)
 waits[-1][1]()
-check("with another sword", acts.struck(boss, foes[boss], hit, 100.0) == 0.0 and len(calls) == 3, True)
+check("with another sword", acts.struck(boss, foes[boss], hit, 100.0) == 0.0 and len(calls) == 4, True)
 session.monsters[boss] = 0.0
 duel.drop()
 duel.rise()

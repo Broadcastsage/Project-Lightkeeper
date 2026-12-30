@@ -1,6 +1,7 @@
 # Crota's End, the raid (200601 to 200608)
 
-One dungeon for each part, 200605 to 200608 are the harder form. Nobody has recorded any of them. The server runs each as a list of fights
+One dungeon for each part, 200605 to 200608 are the harder form ("Another Calamity"). We have no recording of the traffic, but videos exist: the list is in
+[issue 358](https://github.com/KIexster/Project-Lightkeeper/issues/358). The server runs each as a list of fights
 (`missions.plan`); the Abyss and Crota have a course of their own (`server/crota.py`). Raids are for a team; here one player does it alone.
 
 ## The Abyss (200601)
@@ -10,7 +11,8 @@ One dungeon for each part, 200605 to 200608 are the harder form. Nobody has reco
   and how many of each kind there are. The general plan left out 134 normal and 10 elite Thralls, because no group says that they are in it.
 - **Ours**: how the Thralls are divided among the lanterns, that a lantern lights up at once, that he is put down there, and that the bridge is
   there when everybody is dead.
-- **Not done**: the Chalice of Light and what it does, the darkness that slows a player down, the plate and the bridge of the first hall, the door.
+- **The first hall**: who stands on the plate for 20 seconds (ours) lets the bridge grow, and at its end a pad throws him into the shaft.
+- **Not done**: the Chalice of Light and what it does here, the darkness that slows a player down, the door.
 
 ## Ir Yut (200603 and 200607)
 - Both level scripts place two phantoms to her left and right. Only the harder roster (200607) includes
@@ -28,20 +30,24 @@ One dungeon for each part, 200605 to 200608 are the harder form. Nobody has reco
 - **Ours**: that he goes at half of his health and comes back with it, and that the player is put into the inner arena.
 - **The way inside is not done.** Of the eight points at least three have no ground ((-87,203,249), (-77,207,324) and (-84,206,340), measured in the
   game): what one walks on there, or what carries one across, is not there yet. So the player is put at the last one, beside the arena.
-- Not done: the chalice, the portals, the bridges of the inner arena, and what the Oversoul does (the client has no skill for it).
+- Not done: the portals, the bridges of the inner arena, and what the Oversoul does (the client has no skill for it).
 
 ### His shield and the swords (`crota.Duel`)
-Nobody has recorded this fight, and we found no video of it (2026-12-29). What we have is a fan wiki about *this* game, the raid page of
-[NamuWiki](https://en.namu.wiki/w/%EB%8D%B0%EC%8A%A4%ED%8B%B0%EB%8B%88%20%EB%9D%BC%EC%9D%B4%EC%A7%95/%EB%A0%88%EC%9D%B4%EB%93%9C) (as of 2026-11-19), in our own words:
+What we have are two videos of the live game, of which we only read the automatic subtitles (2026-12-29), so nobody has looked at the picture, and a fan
+wiki: [a guide to "Another Calamity"](https://www.youtube.com/watch?v=r_6nHJKGqe8&t=742s), [a whole run in normal mode](https://www.youtube.com/watch?v=ikcYHWmbN-Q&t=2416s)
+and the raid page of [NamuWiki](https://en.namu.wiki/w/%EB%8D%B0%EC%8A%A4%ED%8B%B0%EB%8B%88%20%EB%9D%BC%EC%9D%B4%EC%A7%95/%EB%A0%88%EC%9D%B4%EB%93%9C) (as of 2026-11-19). In our own words:
 1. Crota comes when somebody touches the large crystal in front of the room.
-2. Marked enemies leave a pool of light when they die. In it the chalice is charged and handed on, and who hands it on is "Enlightened". Only they can
-   go through the large portal.
-3. Behind it are some jumps, and on the last platform the Knight with the sword. The others kill Wizards on both sides of the portal and light the
-   crystal beside each, which opens the way back. Of its three passages one is right, and only those outside see which.
-4. The sword starts a **clash** with Crota: one button, pressed again and again. Who loses it is hit, who wins it destroys a part of the shield. After
-   several, normal weapons hurt him. It does not say how many.
-5. With little health left he flees through the portal, which stays open. Behind it are four floating Thralls and his Oversoul, which heals itself
-   from them, so they have to die first. The Oversoul is the end of the raid.
+2. One takes the chalice below. It changes hands only in a pool of light: the first is left by the champion above, later ones by marked enemies below. Who
+   hands it on is "Enlightened". Only they can go through the large portal.
+3. Behind it are some jumps, and on the last platform the Knight with the sword. The others kill two champions and two Ogres. Before a clock runs out, two who
+   are "Enlightened" light the pillars beside the portal, which opens the way back. Of its three doors one is right, and only those outside see which.
+4. Who has the sword walks up to Crota, and the **clash** begins: the attack button, again and again, until the bar is full (normal mode, 41:42). The others help
+   by shooting at Crota's sword (guide, 15:18). Whoever loses the clash is hit (wiki).
+5. When it is won Crota kneels, and the sword cuts his shield until it is used up. **That takes two swords**: the guide says so for "Another Calamity"
+   (16:03). In the normal run it sounds like two as well (45:00 to 50:39). A lost sword only costs time.
+6. Now normal weapons hurt him. The Oversoul appears, only the "Enlightened" can shoot it, and if it stays the team dies (guide, 16:33).
+7. At a mark in his health he flees through the portal, which stays open. Behind it are four floating Thralls. He heals himself from them, so they have to die
+   first. Then he fights on himself, on a clock (guide, 17:05). The wiki calls him the Oversoul there.
 
 The client agrees where we can compare: `RaidHiveCrotaDataEntity` has `ShowCrotaQTEUI` (it opens `CrotaQTEMainUIProxy` after 1.5 seconds and closes it
 15 seconds later), and tells the server `CrotaQTEStart`, `CrotaQTESuccess` and `CrotaQTEFail`. The fire button counts as the button to press
@@ -53,15 +59,18 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
 |---|---|
 | eight swords in the level script (`InteractWeaponEntity`, prefab `CrotaSwordRelic`): six side by side in the hall, two named "test", one of these in the inner arena | that one lies there at a time, in the order of their numbers, and that the "test" one outside is not used |
 | the sword bearer (`负剑者`, `CE_Hive_Knight_Cleaver_Head`) is only in the inner arena, once in the roster | that he leaves his sword where he dies, and is the last one before Crota |
-| the form with the sword: `SkillLiteTransformData` 10040, weapon `o1040`, light blow 2100, heavy blow 2101 | six light blows or three heavy ones break the shield. Without a shield, or on somebody else, a blow costs what a common soldier has, a heavy one twice that |
-| how large the shield is: `initMaxShieldRatio` 1.4 of `CE_Crota`, times `baseShield` of a boss (`MonsterLevelGrowthData`) | that nothing but a sword takes anything from it, that the sword is gone when it breaks, and that it is back after 30 seconds with another sword |
+| the form with the sword: `SkillLiteTransformData` 10040, weapon `o1040`, light blow 2100, heavy blow 2101 | four light blows or two heavy ones use up a sword. On somebody else, or on him without a shield, a blow costs what a common soldier has, a heavy one twice that |
+| how large the shield is: `initMaxShieldRatio` 1.4 of `CE_Crota`, times `baseShield` of a boss (`MonsterLevelGrowthData`) | that nothing but a sword takes anything from it, and that it is back after 30 seconds with another sword |
+| (videos) the clash when one is close to him, two swords, that he kneels, that a used up sword disappears | that "close" is 6 metres, that he kneels for 12 seconds and then gets up, and that after a lost clash there is a pause of 5 seconds |
 
 - **Only who is "Enlightened" (buff 2790) sees a button at a sword.** Things can ask for a buff (`conditionBuffList`, `InteractEntity.__IsPassBuffCondition`),
-  and the raid asks for this one. In the live game it comes from the chalice, which we do not have yet. So the light comes with the sword here, and goes with it.
+  and the raid asks for this one. Outside it comes from the chalice, inside with the sword. It goes with the sword.
+- **The chalice, for one player** (`crota.Chalice`): it charges in his hands for 15 seconds, then he is "Enlightened" and it is back at its place. In the live game
+  somebody else has to take it from him, in a pool of light, and it kills who holds it too long. How fast it charges is ours.
 - Who dies with the sword in his hands loses it, and the next one lies there. So one player alone cannot get stuck.
 - He fights on behind his shield. `strikes.protect` would stop him, so only `protectedParts` is set.
-- **Not as the wiki has it, yet:** the clash (probably skill 2102, `SkillCrotaPlace2102`, with the passive one 2120): here plain blows break the shield.
-  And the end: here Crota himself comes last, not the Oversoul with its Thralls.
+- **Not as in the live game, yet:** the sword lies in the hall and not behind the portal, nobody can help in a clash, the Oversoul does not kill, and on the last
+  platform he still has a shield.
 
 ## What the client knows of it (Client/Addons/RaidHive)
 - `HiveLamp`: `CHARGING` (8192) is dark, `CHARGE_END` (12288) is lit, `CHARGE_WARNING` (16384) is about to go out, with an effect and a sound.

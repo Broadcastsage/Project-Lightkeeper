@@ -7,9 +7,11 @@ import collections
 import functools
 import math
 import re
+import time
 
 import combat
 import missions
+import shields
 import strikes
 
 ABYSS, CROTA = (200601, 200605), (200604, 200608)  # normal, harder
@@ -24,7 +26,12 @@ DARK, LIT = 8192, 12288  # Status_state: CHARGING and CHARGE_END, HiveLamp.Refre
 # His shield and the swords. From the client: the sword's form (SkillLiteTransformData 10040, the weapon o1040), its light and its heavy blow
 # (SkillInfo 2100 and 2101), where swords lie, and how large the shield is (initMaxShieldRatio of CE_Crota). Ours: all of the next five lines
 BLOWS = {2100: 1.0, 2101: 2.0}  # how much a blow counts for everybody else
-HOLDS = 3.0  # clashes that he has to lose until the shield breaks; the wiki only says "several"
+# From videos of the live game (docs/crota.md): the clash begins when one walks up to him with the sword; when it is won he kneels, and the sword
+# cuts the shield until it is gone; that takes two swords
+HOLDS = 2.0  # swords that the shield takes
+CUT = 4.0  # blows (BLOWS) that a sword has in it
+CLOSE, PAUSE = 6.0, 5.0  # metres; seconds after a clash that was not won, until there can be another
+KNEELS = 12.0  # seconds; if the sword is not used up by then, he gets up and there is another clash
 CLASH = 20.0  # seconds after which a clash that nobody has ended is over: the client opens its screen after 1.5 and closes it 15 later
 OPEN = 30.0  # seconds until it is back
 CUTS = 1.0  # of the health of a common soldier: what a blow costs everybody else, and him without his shield
@@ -207,7 +214,9 @@ class Duel:
         self.session, self.keys, self.next = session, list(keys), 0
         cup = next((key for key, thing in missions.script(session.dungeon).items() if thing["Type"] == CUP), None)
         self.cup = Chalice(session, cup) if cup and len(self.keys) > 1 else None  # outside. Inside there is none: the light comes with the sword
-        self.boss, self.left = None, 0.0  # Crota; how many clashes his shield still holds
+        self.boss, self.left = None, 0.0  # Crota; how many swords his shield still holds
+        self.kneels, self.rest = 0.0, 0.0  # until when he does; how many blows the sword still has in it
+        self.calm = 0.0  # no clash before that
         self.clash = 0  # the number of the clash that is on, else 0
         self.clashes = 0
         self.full = 0.0  # what the client shows of it
@@ -265,9 +274,35 @@ class Duel:
                                                          "entityType": "InteractWeaponEntity", "entityKey": self.key}, loaded=True)
         if self.own:
             self.session.set_props(eid, {"visible": False, "GuideUI_visible": 0})
+            self.rest = CUT
+            self.meet(self.sword)
+
+    def meet(self, sword):
+        """Whether he has come close to Crota with the sword is asked twice a second."""
+        session = self.session
+        if sword != self.sword or not self.own:
+            return
+        now, enemy = time.monotonic(), session.enemies.find(self.boss)
+        if self.kneels and now >= self.kneels:
+            self.stand()
+        if enemy and self.holds(self.boss) and not (self.clash or self.kneels) and now >= self.calm and session.acts.near(enemy.pos, CLOSE):
+            self.clashes += 1
+            self.clash = self.clashes
+            session.entity_call("ShowCrotaQTEUI", eid=session.strikes.data)
+            session.later(CLASH, session.step, functools.partial(self.end, self.clash))
+        session.later(0.5, session.step, functools.partial(self.meet, sword))
+
+    def stand(self):
+        """He gets up again."""
+        enemy = self.session.enemies.find(self.boss) if self.kneels else None
+        self.kneels, self.calm = 0.0, time.monotonic() + PAUSE
+        if enemy:
+            enemy.dazed = 0.0
+            self.session.entity_call("State.HandleFromRPC", shields.AWAKE, {}, eid=self.boss)
 
     def drop(self):
         """The sword is gone, and he has his own weapon again."""
+        self.stand()
         eid, own, self.sword, self.own, self.clash = self.sword, self.own, None, None, 0
         if own:
             strikes.disarm(self.session, FORM, own)
@@ -301,31 +336,37 @@ class Duel:
         if not self.holds(monster):
             session.damage(monster, hit, CUTS * BLOWS[skill] * combat.growth(session.combat.level).get("baseHp", [100.0])[0], how=skill)
             return
-        if not self.clash:
-            self.clashes += 1
-            self.clash = self.clashes
-            session.entity_call("ShowCrotaQTEUI", eid=session.strikes.data)
-            session.later(CLASH, session.step, functools.partial(self.end, self.clash))
+        if not self.kneels:
+            return
+        blow = min(BLOWS[skill], self.rest)
+        self.rest -= blow
+        self.left = max(0.0, self.left - blow / CUT)
+        session.set_props(self.boss, {"shield": self.full * self.left / HOLDS})
+        if self.rest:
+            return
+        self.drop()
+        if self.left:
+            self.lay()
+            return
+        session.entity_call("Behavior.RpcNotifyShieldExplode", True, 1.0, session.avatar_id.decode(), eid=self.boss)
+        self.ward(False)
+        session.later(OPEN, session.step, self.rise)
 
     def end(self, clash):
         """Nobody has said how it ended."""
         if self.clash == clash:
-            self.clash = 0
+            self.lose()
 
     def lose(self):
         """He was too slow. In the live game Crota hits him then; here that is what he does anyway."""
-        self.clash = 0
+        self.clash, self.calm = 0, time.monotonic() + PAUSE
 
     def win(self):
-        """He has won a clash: a part of the shield is gone."""
-        session = self.session
-        if not self.clash or not self.holds(self.boss):
+        """He has won the clash: Crota kneels, and the sword can cut the shield."""
+        enemy = self.session.enemies.find(self.boss)
+        if not self.clash or not self.own or not self.holds(self.boss) or not enemy:
             return
-        self.clash = 0
-        self.left = max(0.0, self.left - 1)
-        session.set_props(self.boss, {"shield": self.full * self.left / HOLDS})
-        if not self.left:
-            session.entity_call("Behavior.RpcNotifyShieldExplode", True, 1.0, session.avatar_id.decode(), eid=self.boss)
-            self.ward(False)
-            self.drop()
-            session.later(OPEN, session.step, self.rise)
+        self.clash, enemy.strike = 0, []  # a blow that comes after this is an error for the client (coliseum.py)
+        self.kneels = enemy.dazed = time.monotonic() + KNEELS
+        self.session.enemies.stop(enemy, True)
+        self.session.entity_call("State.HandleFromRPC", shields.DAZED, {}, eid=self.boss)
