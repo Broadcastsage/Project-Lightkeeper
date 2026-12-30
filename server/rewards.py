@@ -216,8 +216,8 @@ def decrypted(item, gear, number, chosen={}, had=()):
 
 def new_artifact(item, gear):
     """An artifact with as many attributes as its quality allows (ArtifactTools.GetAttrNumByQuality), from the ones
-    of its slot. Their size depends on the gear level."""
-    data = next((a for a in gate.game_table("ArtifactModuleLaunchData").values() if a["itemID"] == item), None)
+    of its slot. Their size depends on the gear level. An item of a set (suitItemID) is such an artifact with one of the sets."""
+    data = next((a for a in gate.game_table("ArtifactModuleLaunchData").values() if item in (a["itemID"], a.get("suitItemID"))), None)
     if data is None:  # such as an artifact of the player's choice
         return None
     pool = list(entry("ArtifactAttrPoolLaunchData", data["attrPoolID"]).values())
@@ -227,7 +227,8 @@ def new_artifact(item, gear):
         value = round(random.gauss(size["mid"], size["std"]))
         attrs.setdefault(weighted(pool)["attributeID"], min(max(value, size["low"]), size["high"]))
     return {"id": data["id"], "exp": 0, "level": gear, "enExp": 0, "enLevel": 0, "isNew": True, "lockFlag": False,
-            "randAttr": attrs, "fixAttr": {}, "gotTime": int(time.time()), "suitID": 0}
+            "randAttr": attrs, "fixAttr": {}, "gotTime": int(time.time()),
+            "suitID": 0 if item == data["itemID"] else weighted(list(entry("ArtifactS5SuitData", data["slotID"]).values()))["suitID"]}
 
 
 def new_mod(item):
@@ -396,7 +397,8 @@ class Rewards:
                  "TeamLevel_openLevel": max(team_levels(), default=1), "Reward_rewardLevel": self.rank}
         for saved, name, bag, _ in RECORDS.values():
             records = {**(weapons if saved == "weapons" else {}), **avatar.get(saved, {})}
-            props[name] = {uid: {k: numbers(v) if isinstance(v, dict) else v for k, v in record.items()}
+            # the client looks for the perks of resonancePerk by their names, which are texts: "395"
+            props[name] = {uid: {k: numbers(v) if isinstance(v, dict) and k != "resonancePerk" else v for k, v in record.items()}
                                          for uid, record in records.items()}
             bags[bag] = dict.fromkeys(records, 1)
         for uid, weapon in props["Backpack_weaponData"].items():
@@ -425,6 +427,7 @@ class Rewards:
         """He has got the reward of an activity, from this chest: that, what its cost is worth, and proficiency of his character. The screen at
         the end lists it all. more: other rewards from the same chest."""
         session, price = self.session, cost(gameplay)
+        session.hunt.chest()
         if price:
             session.characters.practise(price)
             session.entity_call("Dungeon.GameplayAddProficiency", price, 0, eid=session.avatar_id)
