@@ -342,19 +342,21 @@ class Leviathan:
         if now < self.stares or self.session.strikes.done:
             return
         self.stares = now + GAZES * (solo.between(self.session, RARER, TEAM) if self.place == GRAND else 1.0)
-        glows = self.glows()
-        for one in self.up():
-            one.seen(any(one.near(spot, WARM) for spot in glows), self.place)
+        glows, players = self.glows(), self.up()
+        exposed = [one for one in players if not any(one.near(spot, WARM) for spot in glows)]
+        if self.place == GRAND and any(one.gaze + 1 >= MOST_GAZE for one in exposed):
+            for one in players:
+                one.calm()
+                one.session.combat.fall(*one.session.back)
+            return
+        for one in players:
+            if one in exposed:
+                one.seen()
+            else:
+                one.calm()
 
-    def seen(self, warm, place):
-        """One player, whom it has looked at. warm: he is near a fire."""
-        if warm:
-            self.calm()
-            return
-        if self.gaze == MOST_GAZE and place == GRAND:  # there it kills
-            self.calm()
-            self.session.combat.fall(*self.session.back)
-            return
+    def seen(self):
+        """One more stack for a player away from the fires."""
         if self.gaze == MOST_GAZE:
             self.session.combat.wound(None, PAIN, None)
         self.gaze = min(MOST_GAZE, self.gaze + 1)

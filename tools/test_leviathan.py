@@ -372,6 +372,28 @@ class Endgame(unittest.TestCase):
                 break
         return times[2] - times[1]
 
+    def test_tenth_stack_fells_the_team(self):
+        self.start(leviathan.GRAND)
+        guest = simfight.session()
+        guest.arrived, guest.position, guest.back = True, SEWER, (SEWER, 0)
+        guest.combat.fall, guest.leviathan.buff = Mock(), Mock()
+        self.session.crew.guests = [guest]
+        guest.crew.host = self.session
+        self.raid.glows = Mock(return_value=[AWAY])
+        self.raid.gaze = guest.leviathan.gaze = 9
+        guest.position = AWAY
+        self.raid.stare(self.raid.stares)
+        self.assertEqual((self.raid.gaze, guest.leviathan.gaze), (0, 0))
+        guest.position = SEWER
+        for stack in range(1, 10):
+            self.raid.stare(self.raid.stares)
+            self.assertEqual(guest.leviathan.gaze, stack)
+            guest.combat.fall.assert_not_called()
+            self.assertFalse(self.fell)
+        self.raid.stare(self.raid.stares)
+        guest.combat.fall.assert_called_once_with(SEWER, 0)
+        self.assertEqual((self.raid.gaze, guest.leviathan.gaze, len(self.fell)), (0, 0, 1))
+
     def test_ten_stacks(self):
         """In the harder modes they kill, and one player has more time until then."""
         self.assertAlmostEqual(self.gaze(leviathan.GRAND), leviathan.GAZES * leviathan.RARER, delta=0.3)
