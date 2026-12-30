@@ -483,6 +483,20 @@ class Crew(unittest.TestCase):
                 made.assert_called_once_with("SceneEffect", "glow")
                 self.assertEqual((empty.call_args.args[0], mine.carried, mine.deaths, game.deaths), (self.b, None, 0, 0))
 
+    def test_carrier_leaves_after_pick_up(self):
+        self.arrive()
+        lead, guest = self.a.strikes, self.b.strikes
+        guest.lead = lead
+        lead.level = types.SimpleNamespace(script="x", keys={"orb": 1})
+        lead.things["orb"] = self.thing(self.a)[0]
+        lead.orbs["orb"] = ("dest", "glow", "")
+        with (patch.object(strikes, "arm", return_value="kinetic"), patch.object(lead, "gone"), patch.object(lead, "create") as create,
+              patch.object(strikes, "disarm")):
+            guest.pick_up("orb")
+            self.assertEqual(guest.carried, "orb")
+            self.b.enter_space(HAVEN, SPOT, 0.0)
+            create.assert_called_once_with("SceneEffect", "glow")
+
     def test_the_host_leaves(self):
         self.arrive()
         self.b.strikes.gameplay = 1400001

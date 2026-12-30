@@ -169,6 +169,29 @@ class Hard(unittest.TestCase):
         self.course([20000, 0, 0, 0])
         self.assertEqual((self.session.avatar["hardest"]["3001101"], other.avatar["hardest"]["3001101"]), (20000, 99999))
 
+    def test_three_players(self):
+        a, b, c = self.session, Mock(avatar={}), Mock(avatar={})
+        team = [a, b, c]
+        for one in team:
+            one.combat.dead = False
+        a.crew = Mock(members=lambda: team, standing=lambda: [one for one in team if not one.combat.dead],
+                      here=lambda: [], go=lambda *to: [one.teleport(*to) for one in team])
+        game = self.prey
+        game.running, game.chosen = True, [hardprey.DUEL]
+        game.by = c
+        more = self.hit(BIG)
+        game.by = b
+        self.assertLess(self.hit(BIG), more)
+        team.remove(c)  # whom it has chosen has left
+        self.assertEqual(self.hit(BIG), more)
+        team.append(c)
+        game.chosen = [prey.SICK]
+        game.harder(self.foes[SMALL], b)
+        self.assertEqual([game.ill(one) for one in team], [0, self.now + 5, 0])
+        game.running = False
+        self.course([20000, 0, 0, 0])
+        self.assertEqual([one.avatar["hardest"]["3001101"] for one in team], [20000] * 3)
+
     def test_standing_or_moving(self):
         self.prey.running, self.prey.chosen = True, [3274]
         self.assertAlmostEqual(self.prey.harder(self.foes[SMALL]), 1.3)
