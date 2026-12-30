@@ -81,15 +81,15 @@ class IronBar(unittest.TestCase):
 
     def test_offline_nobody_would_come(self):
         for offline in True, False:
-            with patch.object(type(self.a), "offline", offline, create=True):
-                self.assertEqual(bool(self.a.strikes.known(IRON_BAR)), not offline)
+            self.a.offline = offline
+            self.assertEqual(bool(self.a.strikes.known(IRON_BAR)), not offline)
 
     def test_who_is_alone_goes_on_looking(self):
         party = matches.Party(self.a.strikes, [IRON_BAR])
         self.assertEqual(party.wait(), math.inf)
         party.members.append(self.players[1].strikes)
-        with patch.object(type(self.a), "offline", False, create=True):
-            self.assertLess(party.wait(), 60)
+        self.a.offline = False
+        self.assertLess(party.wait(), 60)
 
     def test_the_beginning(self):
         self.begin()
