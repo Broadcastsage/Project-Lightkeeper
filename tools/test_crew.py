@@ -102,6 +102,21 @@ class Crew(Players):
         self.assertEqual(self.about(self.a, thing), self.about(self.b, thing))
         self.assertEqual(self.b.guids[thing[0]], thing[1])
 
+    def test_the_guest_is_there_before_the_host(self):
+        """The film at the start comes when the host is there, and the client shows it when the loading screen closes. So that waits for him."""
+        for first in (self.b, self.a):
+            self.a.enter_space(PIT, SPOT, 0.0, {"dungeon": PIT})
+            self.a.crew.take([self.b], SPOT, 0.0, {"dungeon": PIT})
+            seen = []
+            film = lambda: (self.a.set_attr(self.a.avatar_id, ["Movie_curMovie", "movieID"], "film"), self.a.entity_call("Match.MatchLoaded", eid=self.a.avatar_id))
+            call, attr = (patch.object(self.b, "entity_call", lambda name, *args, eid=None: seen.append(name)),
+                          patch.object(self.b, "set_attr", lambda eid, path, *more: seen.append(path[0])))
+            with call, attr:
+                for one in (first, self.b if first is self.a else self.a):
+                    one.arrived = True
+                    self.b.crew.arrived() if one is self.b else film()
+            self.assertEqual([name for name in seen if name in ("Match.MatchLoaded", "Movie_curMovie")], ["Movie_curMovie", "Match.MatchLoaded"])
+
     def test_the_objective_goes_once(self):
         """When the host leaves, each guest is sent home, and that takes it from his screen. Twice is an error in the client."""
         self.arrive()
@@ -126,6 +141,16 @@ class Crew(Players):
         self.arrive()
         thing = self.thing(self.a)
         self.assertEqual(self.about(self.b, thing), ["area_create_entity"])
+
+    def test_once_more_with_some_of_them(self):
+        """A fireteam: who comes along is not sent home before. Who does not, is."""
+        self.arrive()
+        for others, home in (([self.b], []), ([self.c], [self.b]), ([], [self.c]), (None, [])):
+            sent = []
+            enter = patch.object(self.a, "enter_dungeon", lambda dungeon, *args, **more: self.a.enter_space(dungeon, [1.0, 2.0, 3.0], 0.0, {"dungeon": dungeon}))
+            with enter, patch.object(crew.Crew, "home", lambda guest: sent.append(guest.session)):
+                self.a.strikes.enter(1300201, others)
+            self.assertEqual((sent, self.a.crew.guests), (home, others or []))
 
     def test_things_are_for_all_and_the_rest_is_not(self):
         self.arrive()
@@ -688,6 +713,49 @@ class Gone(Players):
             self.b.position = SPOT
             self.tick()
             there.assert_called_once()
+
+    def test_the_host_never_arrived_in_a_strike(self):
+        """The same with the real beginning: the guest is in it, sees the film, and it begins when that is over."""
+        self.a.arrived = self.a.settled = False
+        self.a.last_seen = time.monotonic() - crew.LOADS - 1
+        lead, guest, real = self.a.strikes, self.b.strikes, strikes.combat.table
+        lead.gameplay = guest.gameplay = 1300201
+        self.arrive()
+        self.b.position = SPOT
+        film = {"startMovieData": {"id": "film", "difficulty": [strikes.rules(1300201).get("difficulty")]}}
+        with patch.object(strikes.combat, "table", lambda name: {str(PIT): film} if name == "DungeonData" else real(name)), \
+                patch.object(strikes.Strikes, "create_run"), patch.object(lead, "begin") as begin, \
+                patch.object(self.a, "cs_Space__OnTeleportDone", lambda eid: (setattr(self.a, "arrived", True), lead.arrive())), \
+                patch.object(self.a, "set_props"):
+            self.tick()
+            self.assertIs(guest.lead, lead)
+            self.assertEqual((lead.film, guest.film), ("film", "film"))
+            begin.assert_not_called()
+            self.b.cs_Movie__PlayMontageOver(self.b.avatar_id, "film")
+            self.tick()
+            begin.assert_called()
+        self.assertIsNone(guest.film)
+
+    @unittest.skipUnless(FOE, "no tables")
+    def test_a_strike_begins_without_its_host(self):
+        """The host was gone before he had loaded: every guest is in the strike, and it waits for the film of each one."""
+        self.b.crew.leave()
+        self.a.crew.take([self.b, self.c], SPOT, 0.0, {"dungeon": PIT})
+        self.a.strikes.gameplay = next(int(key) for key in strikes.combat.table("ActivityRuleData") if strikes.course(int(key)) == PIT)
+        self.a.arrived = self.a.settled = False
+        self.a.crew.abandon()
+        for one in (self.b, self.c):
+            one.arrived = one.settled = True
+            one.crew.arrived()
+        self.a.strikes.arrive()
+        self.assertEqual([one.strikes.lead for one in (self.b, self.c)], [self.a.strikes] * 2)
+        self.b.strikes.film, self.c.strikes.film = "film", None
+        with patch.object(self.a.crew, "go") as go, patch.object(self.a.strikes, "next"):
+            self.a.strikes.begin()
+            go.assert_not_called()
+            self.b.strikes.film = None
+            self.a.strikes.begin()
+            go.assert_called_once()
 
     def test_it_ends_with_the_last_guest(self):
         self.arrive()

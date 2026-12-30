@@ -790,13 +790,13 @@ class Strikes:
                 if one.strikes.party is party:
                     one.strikes.stop_looking(True)
 
-    def start(self, strike, others=()):
+    def start(self, strike, others=None):
         self.state(strike, STARTING, confirmTime=-1.0)
         yield 1.0
         party, self.party = self.party, None
         if self.voting and rules(strike).get("gameplayType") == cordon.TYPE:
-            self.session.cordon.agree([one.cordon for one in others])
-        self.enter(strike, [one for one in others if not party or one.strikes in party.members])
+            self.session.cordon.agree([one.cordon for one in others or ()])
+        self.enter(strike, others if others is None else [one for one in others if not party or one.strikes in party.members])
         if party:
             party.off = True
         self.state(strike, PLAYING, **SEARCH)
@@ -809,20 +809,27 @@ class Strikes:
         self.session.nine.begin(gameplay, again)
         self.state(gameplay, PLAYING, **SEARCH)
 
-    def again(self):
+    def once_more(self, mates):
+        """The leader starts it again, with those of his fireteam who want to, and with the strangers if he is the host."""
+        if self.gameplay:
+            crew = self.session.crew
+            strangers = [one for one in crew.guests if one not in self.fireteam.mates()]
+            self.plan, self.until = self.start(self.gameplay, [*mates, *strangers]), 0.0
+
+    def again(self, match=False):
         """The player starts his strike once more, after its end or in the middle of it."""
         if self.session.nine.known(self.gameplay):
             self.match(self.gameplay)
         elif self.gameplay and not self.fireteam.leads and self.fireteam.together():
             self.session.log("strike: only the leader of the fireteam can start it again")
-        elif self.gameplay and self.session.crew.host and self.fireteam.together():  # the leader, but another one is the host
-            self.plan, self.until = self.start(self.gameplay, self.fireteam.together()), 0.0
+        elif self.gameplay and self.fireteam.together():
+            self.fireteam.ask_again(match)
         elif self.gameplay:
             race = self.session.race
             self.plan, self.until = (race.search if race.known(self.gameplay) else self.start)(self.gameplay), 0.0
 
-    def enter(self, gameplay, others=()):
-        """The player starts a strike. others: the sessions of those who come along."""
+    def enter(self, gameplay, others=None):
+        """The player starts a strike. others: the sessions of those who come along. None: all who are in the mission with him already."""
         dungeon = course(gameplay)
         self.session.combat.wake()
         place = None  # that of the mission (prologue.begin)
@@ -832,7 +839,10 @@ class Strikes:
         elif kind := game(gameplay):
             place = GAMES[kind].start(dungeon)
         self.gameplay = gameplay
-        guests = others or self.session.crew.again()
+        crew = self.session.crew
+        here = crew.again()
+        guests = here if others is None else others
+        crew.guests = [one for one in here if one not in guests]  # only who does not come along is sent home
         for one in (self.session, *guests):
             one.set_props(one.avatar_id, {"Dungeon_dgNo": dungeon})
         more = {"exitSpaceNo": HAVEN}
@@ -856,6 +866,11 @@ class Strikes:
     def team(self):
         """The strikes of all who are in it, the host's first."""
         return [one.strikes for one in self.session.crew.members()]
+
+    @property
+    def guests(self):
+        """The strikes of those who are with this host. He is not always the first of the team: if his player is gone, he is not in it."""
+        return [one.strikes for one in self.session.crew.guests]
 
     def card(self, gameplay):
         """What the loading screen shows of a player."""
@@ -936,7 +951,7 @@ class Strikes:
                 one.session.crew.later(one.session.season.events.joined, self.gameplay)
         self.started = now
         self.since = time.monotonic()
-        for guest in self.team[1:]:
+        for guest in self.guests:
             guest.join(self)
         film = combat.table("DungeonData").get(str(self.session.dungeon), {}).get("startMovieData", {})
         shown = rules(self.gameplay).get("difficulty") in film.get("difficulty", [])
@@ -944,7 +959,7 @@ class Strikes:
             # The client plays it when the loading screen closes. It is named as a whole: a field would start it at once
             for one in self.team:
                 one.session.crew.later(one.session.set_props, one.session.avatar_id, {"Movie_curMovie": {"movieType": 0, "movieID": film["id"]}})
-        for one in self.team:
+        for one in (self, *self.guests):  # himself, too, if he is an empty host: Crew.carry_on ends it for him
             one.film = film["id"] if shown else None
         self.later(FILM if shown else 1.5, "begin")
         self.session.entity_call("Match.MatchLoaded", eid=self.session.avatar_id)  # the loading screen closes
@@ -959,7 +974,7 @@ class Strikes:
     def begin(self):
         """The strike begins. After OnTeleportOut the client shows the player only when he comes a second time."""
         self.events = [event for event in self.events if event[1] != "begin"]  # it waits for a film that never ends (FILM), and is not needed any more
-        if not self.session.crew.ready() or any(one.film for one in self.team[1:]) and time.monotonic() < self.since + FILM:
+        if not self.session.crew.ready() or any(one.film for one in self.guests) and time.monotonic() < self.since + FILM:
             return self.later(0.5, "begin")
         self.film = None
         self.session.mutated.begin()
@@ -1596,8 +1611,10 @@ class Handlers(fireteams.Handlers):
         """The player has chosen an activity: how many others want to play it?"""
         self.entity_call("Gameplay.GetMatchHealthCB", gameplay, ENOUGH, eid=self.avatar_id)
 
-    def cs_Gameplay__SetGamePlay(self, eid, gameplay, *rest):
-        self.strikes.match(gameplay)
+    def cs_Gameplay__SetGamePlay(self, eid, gameplay, look=None, *rest):
+        """look: MATCHING, he looks for more players. False: START, he goes with those he has (team_match of GameplayComponent.StartMatch). Where the page
+        has just one button there is nothing."""
+        self.strikes.match(gameplay, look is None or bool(look))
 
     cs_Gameplay__SetGamePlayWithRecruitment = cs_Gameplay__SetGamePlay
 
@@ -1638,9 +1655,9 @@ class Handlers(fireteams.Handlers):
             self.strikes.fireteam.quit(fireteams.ALONE)
         self.go_out() if self.mission and not self.strikes.gameplay else self.strikes.exit()
 
-    def cs_Gameplay__TryPlayAgain(self, eid, *rest):
-        """CHALLENGE AGAIN on the result. The live server asked the others of the fireteam first."""
-        self.strikes.again()
+    def cs_Gameplay__TryPlayAgain(self, eid, match=False, *rest):
+        """CHALLENGE AGAIN on the result. The others of the fireteam are asked first (fireteams.py)."""
+        self.strikes.again(match)
 
     def cs_Gameplay__TryExitDungeon(self, eid, again, *rest):
         """The door on the right of the screen: CHALLENGE AGAIN or CONFIRM."""
