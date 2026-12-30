@@ -243,6 +243,32 @@ class Shooting(Walkers):
         self.assertGreater(len(rests), 4)
         self.assertLess(len(shots), 20 / TICK / 2)
 
+    def test_all_see_his_shots(self):
+        heard = {one: [] for one in (self.a, self.b, self.c)}
+        for one, calls in heard.items():
+            one.entity_call = lambda name, *args, eid=None, calls=calls: calls.append((name, args, eid))
+        self.shoots(4)
+        for one in self.a, self.b:
+            calls = [(name, args) for name, args, eid in heard[one] if eid == self.bot.avatar_id]
+            begun = [args for name, args in calls if name == "State.HandleFromRPC" and args[0] == bots.FIRE]
+            ended = [args for name, args in calls if name == "State.HandleFromRPC" and args[0] == bots.FIRED]
+            self.assertGreater(len(begun), 4)
+            self.assertLessEqual(len(begun) - len(ended), 1)
+            shots = [args[0][0][2][1] for name, args in calls if name.startswith("SkillLite") and args[0][0][1] == 1]
+            self.assertEqual(shots, sorted({*shots}))  # each has a number of its own
+        self.assertEqual(heard[self.c], [])
+
+    def test_he_aims_while_he_shoots(self):
+        self.bots.moves.known = {bots.STANDS: [(0.0, b"stand")]}
+        self.shoots(3)
+        self.assertEqual(self.bot.others.body, b"stand")  # nobody has shown him yet how to
+        self.bots.moves.known[bots.AIMS] = [(0.0, b"aim")]
+        self.shoots(3)
+        self.assertEqual(self.bot.others.body, b"aim")
+        self.group.members.clear()
+        self.shoots(3)
+        self.assertEqual(self.bot.others.body, b"stand")
+
     def test_whom_he_leaves_alone(self):
         self.group.members.remove(self.far)
         for one, name, value in ((self.group, "alert", False), (self.near, "eyes", {None: 0}), (self.near, "immune", True), (self.near, "arrival", "door"),
@@ -271,11 +297,11 @@ class Moving(unittest.TestCase):
     def setUp(self):
         self.moves, self.x, self.now = bots.Moves(), 0.0, 100.0
 
-    def shows(self, speed, seconds, name):
+    def shows(self, speed, seconds, name, fires=False):
         for step in range(round(seconds / TICK)):
             self.now += TICK
             self.x += speed * TICK
-            self.moves.learn((self.x, 0.0, 0.0), b"%s%d" % (name, step), self.now)
+            self.moves.learn((self.x, 0.0, 0.0), b"%s%d" % (name, step), self.now, fires)
 
     def test_nobody_has_shown_it(self):
         self.assertEqual(self.moves.body(bots.RUNS, 5.0), b"")
@@ -296,6 +322,12 @@ class Moving(unittest.TestCase):
         self.assertEqual({self.moves.body(bots.STANDS, at) for at in (0.0, 0.7, 33.3)}, {b"still0"})
         self.shows(6.5, 0.3, b"off")
         self.assertEqual(self.moves.body(bots.STANDS, 0.0), b"still0")
+
+    def test_who_shoots_shows_how_to_aim(self):
+        self.shows(0.0, 2, b"stand")
+        self.shows(0.0, 1, b"aim", True)
+        self.shows(6.5, 5, b"both", True)
+        self.assertEqual([self.moves.body(doing, 0.0)[:3] for doing in (bots.STANDS, bots.AIMS, bots.RUNS)], [b"sta", b"aim", b""])
 
     def test_too_short_or_not_on_his_feet(self):
         self.shows(6.5, 2, b"run")

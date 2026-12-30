@@ -426,7 +426,7 @@ class Prologue:
         self.slot, self.ammo = "", {}  # the weapon in the hands; slot -> [uid, weapon, bullets loaded, in reserve]
         self.shells = {}  # slot -> how many bullets were left when he began to put in one cartridge after the other
         self.weapons = {}  # those the player owns: uid -> record
-        self.shot = 0  # the number of the player's last shot
+        self.shot, self.fired = 0, 0.0  # the number of the player's last shot, and when that was
         self.equipped = {}  # slot -> (uid, weapon)
 
     @property
@@ -1467,7 +1467,7 @@ class Prologue:
             if command == CMD_EFFECT and (data.get(KEY_BULLET) == GRENADE or combat.explodes(data.get(KEY_BULLET))):
                 self.grenades.add(data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
-                self.shot = data[KEY_SHOT]
+                self.shot, self.fired = data[KEY_SHOT], time.monotonic()
                 self.shells.pop(self.slot, None)
                 self.perks.fire(self.slot)
                 self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)

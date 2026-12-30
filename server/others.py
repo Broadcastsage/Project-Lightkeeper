@@ -11,6 +11,7 @@ import os
 import time
 import types
 
+import bots
 import chat
 import gate
 import pvp
@@ -210,7 +211,8 @@ class Others:
         if body and len(body) <= LONG:
             self.body = body
             fit = self.session.landed and not self.session.combat.dead
-            self.session.crew.lead.crew.bots.moves.learn(self.session.position if fit else None, body, time.monotonic())
+            now = time.monotonic()
+            self.session.crew.lead.crew.bots.moves.learn(self.session.position if fit else None, body, now, now - self.session.fired < bots.AIMING)
         for one in self.watching():
             one.others.place(self.session, speed)
 
