@@ -343,5 +343,12 @@ strikes that nobody has recorded.
 - The state of the mission is a `DungeonLegendaryCampaignDataEntity`. `gameStartTime` starts the clock on the screen, `gameEndTime` stops it.
 - `reviveTime` is how often the player can still come back: two times (`DungeonNumericalData` 35, `wipeOutLimit`). After that
   `Dungeon.Failed` with a result like that of `Dungeon.Succeed` ends the mission.
-- **What is ours**: all sixteen are open from the beginning. The rewards for the times come by themselves with the result, no recording shows how
-  the live server gave them. A fall does not cost a revive, because we do not know every platform. The special enemies ("Shinkas") are missing.
+- In the live game four of the missions were open each week, until the reset on Monday. That1Guy, who played it, knows two of the weeks: "Surrounded,
+  Revelations, Forgotten Bounty, Trespassers", then "Mine Rescue, Labyrinth, Desperado, Armageddon", and each mission "switches between" two shields
+  and Shinkas each time it comes. The data fits: the sixteen pages are eight missions with two forms each (`ActivityRuleData.challengeInfoNew`), which
+  makes four weeks. With `DRGATE_LIMITS=1` ([upgrades.md](upgrades.md), "Which activities are open") only those of the week are open.
+- A fall out of the place costs a revive too, as he says.
+- **What is ours**: without the switch all sixteen are open from the beginning. Which form comes first, and which of the four weeks a date is, are
+  guesses. Who is online on Monday at 4:00 has the old four on his page until the next login. Falls where the server finds that there is no ground cost
+  nothing: we do not know every platform. The rewards for the times come by themselves with the result, no recording shows how
+  the live server gave them. The special enemies ("Shinkas") are missing.

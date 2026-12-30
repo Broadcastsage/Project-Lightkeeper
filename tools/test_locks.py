@@ -43,6 +43,23 @@ class Locks(unittest.TestCase):
             self.avatar["teamLevel"] = 71
             self.assertEqual(self.start(HUNT), (True, []))
 
+    def test_legendary_campaign(self):
+        """Four missions a week, each one twice in four weeks, with the other page the next time; and only with the switch."""
+        weeks = [strikes.of_the_week(week) for week in range(4)]
+        self.assertEqual(sorted(sum(weeks, [])), strikes.legends())
+        for week in range(4):
+            self.assertEqual({page // 10 for page in weeks[week]}, {page // 10 for page in weeks[week - 2]})
+        self.avatar.update(teamLevel=120)
+        shown = lambda: self.session.strikes.props()["Gameplay_legendMissionList"]  # noqa: E731
+        for week in range(4):
+            with patch.object(strikes.bounties, "week", return_value=week), patch.object(self.locks, "locked", return_value=False):
+                self.assertEqual(shown(), weeks[week])
+                for page in strikes.legends():
+                    self.assertEqual(self.start(int(f"{page}01"))[0], page in weeks[week], (week, page))
+        self.avatar["limits"] = False
+        self.assertEqual(shown(), strikes.legends())
+        self.assertTrue(self.start(1503201)[0] and self.start(1503101)[0])
+
     def test_only_for_who_begins_with_it(self):
         with patch.object(gate.DB, "save", Mock()) as save:
             for played in ({"teamLevel": 2}, {"finished": {"2000107": 1}}, {"questsDone": {"10001": 1}}):
