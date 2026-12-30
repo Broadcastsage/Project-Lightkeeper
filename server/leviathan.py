@@ -14,6 +14,7 @@ import ground
 import missions
 import orbs
 import solo
+import strikes
 
 TYPE, ENTITY = 999, "RaidLeviathanDataEntity"  # ActivityRuleData.gameplayType
 SCRIPTS = "LeviathanFlagship", "LeviathanFlagship3"  # the second one is that of the Normal Fair Play Mode
@@ -68,6 +69,21 @@ SEWER, CENTRE = (884.2, -84.7, -1991.8), (884.4, -79.2, -1809.0)  # the crystal 
 STANDS = {SOLAR: (897.4, -56.0, -1878.8), ARC: (898.4, -10.8, -1898.1), VOID: (872.6, -57.1, -1875.0), None: (868.1, -10.9, -1898.1)}
 
 
+# The Endgame in Grandmaster Fair Play and the Endgame Challenge (Leviathan.grand). The rules are from a video of a run in Grandmaster, the places from
+# the level script, which has the same things for the other modes. docs/leviathan.md has more
+GRAND = 200904
+PLATFORMS = (898.2, -67.7, -1784.3), (868.1, -67.7, -1784.3)  # on top of the two pillars: "输出站台". Their large fire is the bubble
+FLANKS = (969.6, -131.7, -1778.9), (800.4, -131.7, -1776.9), (1007.7, -86.9, -1874.7), (760.7, -86.7, -1873.2)  # the four Shinkas; ours, at others of the script
+LURKS = (889.3, -93.1, -1787.9), (940.2, -85.7, -1806.6), (828.8, -85.7, -1802.8), SEWER  # where the two hidden crystals can be; all but the first ours
+KEY, LAST = (884.4, -78.8, -1809.0), (884.4, -73.4, -1809.0)  # "右侧密钥", and the crystal that comes after the run
+ACCESS, GRAB = 1000028, 41  # as in Break In (courses.py): the player has the key, and what the button says
+WIDE, TALL = 6.0, 9.0  # metres: so near the middle of a bubble one is in it, and so far above or below; ours
+TRIAL, SLOWER = 15.0, 2.5  # seconds for the run over the six braziers, from the video, and how many times that for one player (ours)
+CHANGES = 20.0  # seconds until the boss has the other shield, from the video: it changed once
+RARER = 2.0  # so many times the seconds between two stacks of the gaze for one player: he has all the ways to go alone; ours
+SEEN_AT = 3, 4  # so many small braziers burn when the first and the second hidden crystal come; ours
+
+
 def part(place):
     return place % 10
 
@@ -78,6 +94,7 @@ def shut(place):
     number, folder = part(place), FOLDERS[part(place)]
     crystals = [spot for group in HIDDEN.get(number, ()) for spot in (group if isinstance(group[0], tuple) else (group,))]
     spots = [*BRAZIERS.get(number, ()), *(STANDS.values() if number == NARROW else ()), *crystals, start(place)[0],
+             *((*PLATFORMS, *FLANKS, *LURKS) if place == GRAND else ()),
              *(missions.place(thing) for path, (_, thing) in paths(place).items() if path.startswith(f"战斗/{folder}/Monster"))]
     things = missions.script(place)
     return {key for name in combat.table("DungeonData").get(str(place), {}).get("startEvent", [])
@@ -163,6 +180,9 @@ class Leviathan:
         self.orb = None  # the orb of the Narrow Encounter
         self.to_come, self.quiet = [], 0.0  # enemies that wait until he is near; since when nobody has been there
         self.tasks, self.device, self.health, self.wears = [], None, 100, math.inf
+        self.drops = []  # the elements of the crystals that the Shinkas of the Endgame leave (grand)
+        self.shield = None  # the element of the boss's shield there, while it is up
+        self.key, self.keyed = None, False  # the key that lies there; he has it
 
     @property
     def harder(self):
@@ -185,7 +205,8 @@ class Leviathan:
         spots = [spot for _, _, spot, _ in people(self.place, "")]
         for a, b in ground.lanes([start(self.place)[0], *spots]):
             self.session.enemies.ground.learn(a, b, 1)
-        self.plan = {PROW: self.prow, NARROW: self.narrow, CORNERED: self.cornered, ENDGAME: self.endgame}[part(self.place)]()
+        self.plan = {PROW: self.prow, NARROW: self.narrow, CORNERED: self.cornered, ENDGAME: self.grand if self.place == GRAND else self.endgame}[
+            part(self.place)]()
         self.until = time.monotonic() + 1.0
 
     def tick(self, now):
@@ -263,9 +284,13 @@ class Leviathan:
         """Leviathan's Gaze grows, unless he is near a fire. With ten stacks it hurts."""
         if now < self.stares or self.session.strikes.done:
             return
-        self.stares = now + GAZES
+        self.stares = now + GAZES * (solo.between(self.session, RARER, TEAM) if self.place == GRAND else 1.0)
         if any(self.near(spot, WARM) for spot in self.glows()):
             self.calm()
+            return
+        if self.gaze == MOST_GAZE and self.place == GRAND:  # there it kills
+            self.calm()
+            self.session.combat.fall(*self.session.back)
             return
         if self.gaze == MOST_GAZE:
             self.session.combat.wound(None, PAIN, None)
@@ -311,12 +336,12 @@ class Leviathan:
             self.burn(brazier, spot, 0)
         return elements
 
-    def light(self, elements):
+    def light(self, elements, name="大火"):
         """He stands at a brazier with the right crystal."""
         for brazier, spot in enumerate(BRAZIERS[part(self.place)]):
             if self.held == elements[brazier] and brazier not in self.lit and self.near(spot, REACH):
                 self.lit[brazier] = self.held
-                self.burn(brazier, spot, self.held)
+                self.burn(brazier, spot, self.held, name)
                 self.carry(None)
                 self.calm()
                 self.session.log(f"leviathan: {len(self.lit)} braziers burn")
@@ -350,6 +375,8 @@ class Leviathan:
 
     def killed(self, enemy):
         """The player has killed an enemy."""
+        if self.data and self.drops and "Shinka" in enemy.prefab_id:
+            self.lay(self.drops.pop(), tuple(enemy.pos))
         if self.data and part(self.place) == NARROW and not self.session.strikes.done:
             stand = min((one for one in STANDS if one), key=lambda one: math.dist(STANDS[one], enemy.pos))
             item = next(item for item, element in MOTES.items() if element == stand)
@@ -432,9 +459,14 @@ class Leviathan:
         """He has used something."""
         if self.orb and eid == self.orb.eid:
             self.orb.take()
+        if self.key and eid == self.key:
+            self.session.remove_entity(self.key)
+            self.key, self.keyed = None, True
+            self.buff(self.session.avatar_id, ACCESS)
 
     def fallen(self):
-        """He has died: the orb that he carried is back at its brazier."""
+        """He has died: the orb that he carried is back at its brazier. The key is gone, and trial brings another one."""
+        self.lose()
         if self.orb and self.orb.own:
             self.orb.lie(self.orb.home)
 
@@ -532,6 +564,161 @@ class Leviathan:
         yield from fight(0)
         yield from self.won()
 
+    # ---- the Endgame of the harder modes ----
+    def grand(self):
+        """Zau'ul as in Grandmaster. From two thirds of his health on he has a shield, and only who is in the bubble of its element hurts him. The
+        crystal from the sewers makes the first bubble. From half on: six small braziers, a run with the key, the second bubble, and he changes his shield."""
+        _, *chief = next(one for one in people(self.place, "Monster") if "Centurion_BFG_Boss" in one[1])
+        self.tell(BOSS, at=chief[1])
+        self.stares = time.monotonic() + GAZES
+        sides = random.sample((SOLAR, ARC), 2)  # the element of each pillar
+        for number, element in enumerate(sides):
+            self.pillar(number, element, "初火")
+        shown = time.monotonic() + SHOWN
+        waves = ["第一波", "第二波", "第三波"]
+        self.crowd("Monster/中间/" + waves[0])
+        boss = self.come("boss", *chief)
+
+        def fight(until, *shields):
+            """Until he has so much left. shields: the elements that his shield goes through, or none if he has no shield."""
+            nonlocal waves, shown
+            turn, inside = time.monotonic() + CHANGES, False
+            while self.share(boss) > until:
+                now = time.monotonic()
+                if now > shown:
+                    shown = math.inf
+                    for number in range(2):
+                        self.pillar(number)
+                if len(shields) > 1 and now > turn:
+                    turn, shields, inside = now + CHANGES, shields[1:] + shields[:1], False
+                if shields:
+                    here = self.within(PLATFORMS[sides.index(shields[0])])
+                    if here and not inside and len(shields) > 1 and solo.players(self.session) == 1:
+                        self.calm()  # one player alone does not hurt him as fast as six; ours
+                    inside = here
+                    self.guard(boss, None if here else shields[0])
+                if self.beaten():
+                    waves = waves[1:] + waves[:1]
+                    self.crowd("Monster/中间/" + waves[0])
+                yield 0.4
+            self.guard(boss, None)
+
+        def bring(element):
+            """He has to take the crystal of this element to its pillar. Then the bubble is there."""
+            number = sides.index(element)
+            while not (self.held == element and self.within(PLATFORMS[number])):
+                self.beaten()
+                yield 0.4
+            self.carry(None)
+            self.calm()
+            self.pillar(number, element, "大火")
+
+        yield from fight(2 / 3)
+        for number in range(2):  # also if that was faster than they go out
+            self.pillar(number)
+        shown = math.inf
+        self.calm()
+        self.guard(boss, SOLAR)
+        self.device = self.make("机制/0506爬塔保护装置", Status_state=2, maxhp=100.0, hp=99.9,
+                                finalValue={"maxHP": 100.0}, **SHAPE)
+        self.session.set_props(self.device, {"hp": 100.0})  # its display follows the changes
+        self.wears = time.monotonic() + WEARS
+        self.say(SEWERS)
+        self.tell(DEVICE, SEEK, at=SEWER)
+        self.crowd("Monster/里面")
+        while not self.beaten():
+            yield 0.4
+        self.lay(SOLAR, SEWER)
+        yield from bring(SOLAR)
+        self.tell(DEVICE, BOSS, at=boss.pos)
+        yield from fight(1 / 2, SOLAR)
+
+        self.guard(boss, SOLAR)
+        self.tell(DEVICE, SIX)
+        elements = yield from self.remember()
+        crystals = random.sample(elements, 6)
+        self.drops, hidden = crystals[:4], [*zip(crystals[4:], random.sample(LURKS, 2), SEEN_AT)]
+        self.crowd("Monster/两侧斜坡")
+        shinkas = [one for one in self.to_come if "Shinka" in one[1]]  # the script has all four in one place
+        self.to_come = [one for one in self.to_come if one not in shinkas] + [
+            (name, prefab, spot, yaw) for (name, prefab, _, yaw), spot in zip(shinkas, FLANKS)]
+        while len(self.lit) < 6:
+            self.light(elements, "小火")
+            if hidden and len(self.lit) >= hidden[0][2]:
+                element, spot, _ = hidden.pop(0)
+                self.lay(element, spot)
+                self.say(APPEARED)
+            self.beaten()
+            yield 0.4
+        yield from self.trial(elements)
+
+        self.lay(ARC, LAST)
+        self.tell(DEVICE, SEEK, at=LAST)
+        yield from bring(ARC)
+        if solo.players(self.session) == 1:  # nobody else can look after it; ours
+            self.wears = math.inf
+        self.tell(DEVICE, BOSS, at=boss.pos)
+        yield from fight(0, ARC, SOLAR)
+        yield from self.won()
+
+    def trial(self, elements):
+        """The run: with the key from the middle he has to step on all six small braziers in time, or he dies and begins anew."""
+        self.tell(DEVICE, STOKE, at=KEY)
+        spots = BRAZIERS[ENDGAME]
+        while True:
+            self.key = self.make("机制/右侧密钥", KEY, **strikes.usable(GRAB, 0, None))
+            while self.key:  # until he takes it. He can die in the same moment: then there is another one
+                self.beaten()
+                yield 0.4
+            end, done = time.monotonic() + TRIAL * solo.between(self.session, SLOWER, TEAM), set()
+            while self.keyed and len(done) < 6 and time.monotonic() < end:
+                for brazier, spot in enumerate(spots):
+                    if brazier not in done and self.near(spot, REACH):
+                        done.add(brazier)
+                        self.burn(brazier, spot, elements[brazier])
+                yield 0.2
+            if len(done) == 6:
+                self.lose()
+                self.calm()
+                return
+            if self.keyed:
+                self.session.log(f"leviathan: too late, {len(done)} of 6 braziers")
+                self.lose()
+                self.session.combat.fall(*self.session.back)
+            for brazier in done:
+                self.burn(brazier, spots[brazier], elements[brazier], "小火")
+            while self.session.combat.dead:
+                yield 0.4
+
+    def lose(self):
+        """He does not have the key any more."""
+        if self.keyed:
+            self.keyed = False
+            self.buff(self.session.avatar_id, ACCESS, 0)
+
+    def pillar(self, number, element=None, name="初火"):
+        """The fire on one of the two pillars: a small one that shows the element, or the bubble. Without an element it goes out. They do not help
+        against the gaze, so they are not among `lit`."""
+        eid = self.fires.pop(("pillar", number), None)
+        if eid:
+            self.session.remove_entity(eid)
+        if element:
+            self.fires["pillar", number] = self.make(f"机制/输出站台{NAMES[element]}{name}", PLATFORMS[number])
+
+    def within(self, spot):
+        """Whether he is on top of this pillar."""
+        x, y, z = self.session.position
+        return math.hypot(x - spot[0], z - spot[2]) < WIDE and abs(y - spot[1]) < TALL
+
+    def guard(self, boss, element):
+        """The shield of the boss, or None: he can be hurt."""
+        if element != self.shield:
+            if self.shield:
+                self.ward(boss, self.shield, False)
+            if element:
+                self.ward(boss, element)
+            self.shield = element
+
     def wear(self):
         """The device has been hit."""
         self.health = max(0, self.health - 1)
@@ -545,6 +732,7 @@ class Leviathan:
         self.stares, self.wears, self.to_come = math.inf, math.inf, []
         self.tell()
         self.carry(None)
+        self.lose()
         if self.orb:
             self.orb = self.orb.remove()
         self.calm()

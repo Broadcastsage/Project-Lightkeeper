@@ -17,7 +17,7 @@ its type (`ActivityRuleData.gameplayType`) is 999.
 | 1 Prow | `Part1` | six braziers show their element for a few seconds. When enemies are dead there are crystals, and each one belongs in a brazier of its element. The player can carry one |
 | 2 Narrow Encounter | `Part3` | enemies leave motes of an element. A brazier that is full gives an orb of energy. The player picks it up and throws it at an enemy with a shield of the same element, which breaks. There are four of those |
 | 3 Cornered | `Part4` | Dadaak cannot be hurt from half of his health on, until the war beast is dead |
-| 4 Endgame | `Part2` | Zau'ul cannot be hurt from two thirds on, until a crystal from the sewers is at the device, and from one third on until the six braziers burn. Meanwhile the device has to last |
+| 4 Endgame | `Part2` | (the harder modes have their own, below) Zau'ul cannot be hurt from two thirds on, until a crystal from the sewers is at the device, and from one third on until the six braziers burn. Meanwhile the device has to last |
 
 | From the files of the game | From [a public video](https://www.youtube.com/watch?v=DgFAxpvD4qQ) of a run in Normal Fair Play, and its description | Ours |
 |---|---|---|
@@ -41,6 +41,34 @@ somewhere else. So in the raid the client only gets the areas of the raid's own 
 That script too has places where one has to turn back or dies (`OfflineLandMineData`). Eight of them are not there from the start: one lies just above the upper
 braziers of the Narrow Encounter, and Cornered begins inside it. So they belong to single parts, but the script does not say to which. We leave out those that come
 within 8 metres of a place where a player has to go or an enemy of the part stands; the others stay, and catch who falls.
+
+## The Endgame of the harder modes
+
+`Leviathan.grand`, for dungeon 200904: Grandmaster Fair Play and the Endgame Challenge, which share it. The rules are from
+[a run in Grandmaster](https://www.youtube.com/watch?v=rEPntZWCHNg&t=612s) (its picture and its description). That the Endgame Challenge has the same ones follows
+from the official notes: both are said to have the full mechanics. The form in between (200914) and Normal (200924) stay as they were.
+
+1. The two large pillars show Solar and Arc for a moment. Zau'ul can be hurt until two thirds of his health.
+2. Then he has a Solar shield. The crystal from the sewers belongs on the Solar pillar, where it makes a **bubble**. Only who is in it hurts him.
+3. From half of his health on: the six small braziers show their elements. Four Shinkas far out on both sides leave a crystal each, and two more are hidden.
+4. When all six burn there is a **key** in the middle. Who takes it has to step on all six braziers in time, or he dies and begins the run again.
+5. Then there is an Arc crystal in the middle, for the other pillar. Now his shield changes between Arc and Solar, and one has to change the bubble with it.
+
+Ten stacks of Leviathan's Gaze kill there. The bubbles do not help against it: in the video it grows inside of them.
+
+| From the level script | From the video | Ours |
+|---|---|---|
+| the pillars (`输出站台`), the key (`右侧密钥`), the crystals of the sewers and of the end, one hidden crystal | the order of all this, and that the bubble is on top of the pillar | where the Shinkas stand (the script has all four in one spot), and the other places of the hidden crystals |
+| that both pillars have a fire of each kind | 15 seconds for the run (19:04 to 19:19), 20 until the shield changes (it changed once) | that a hidden crystal comes at three and at four burning braziers |
+| | the texts of the tasks | how large a bubble is |
+
+**For one player** (ours, less with each more, `solo.py`): 37.5 seconds for the run, twice the time between two stacks of the gaze, and a change to the right bubble
+takes the gaze away. At the end nothing hurts the device any more.
+
+The key is a `RaidHopeKey`, as in Break In: InteractData 41, buff 1000028. The message "Leviathan Time Trial has begun!" is not shown: we do not know its number.
+Not there either: the hidden crystal in the sky with its moving platform.
+
+Tested by `tools/test_leviathan.py`.
 
 ## The orbs of the Narrow Encounter
 
@@ -80,7 +108,8 @@ without a model that some clusters of Legacy have (`s3127`), so one sees nothing
 
 - Others in the fireteam.
 - The stands on which the live game puts the orbs (`RaidSeductionCandlelabrum`), and throwing one to another player.
-- The key and the protected platform of the Endgame (`RaidHopeKey`), and the bubble around the device.
+- The key (`RaidHopeKey`) and the bubbles of the Endgame in Normal and in the form in between.
+- The first three parts of Grandmaster have the rules of Normal (issue #362).
 - The scene has small blue flames on the braziers, which the live game hides. Here they are always there.
 - "Fair Play" makes everybody equally strong in the live game. Here the player keeps what he wears.
 - What the bosses do besides shooting and striking, the leaderboard, and the display of the first fireteam.
