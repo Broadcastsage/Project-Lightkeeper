@@ -64,7 +64,10 @@ interaction, picture callbacks, progress and reward claims. Marker appearance, c
 
 ## What is missing
 
-The tests mark the 46 quests complete, photograph 24 sights and open 48 standalone and 78 puzzle chests.
+The tests take all 46 area quests from acceptance through completion, photograph 24 sights and open
+48 standalone and 78 puzzle chests. Each quest runs on a fresh simulated player. The tests supply
+movement, timer callbacks, enemy deaths and client reports, then combine the completion records.
+They omit travel, quest payouts and unrelated quest triggers.
 This reaches the table maximum in all six tested areas, 300 points in each Jiangshi area and 380, 380 and 300
 in the Red Sea Rift. A full client playthrough remains unverified. A Jiangshi Metro client test opened chest
 1598 and recorded the ID once in a temporary save.
