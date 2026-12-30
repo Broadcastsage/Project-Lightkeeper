@@ -14,6 +14,7 @@ import ironbar  # noqa: E402
 import matches  # noqa: E402
 import missions  # noqa: E402
 import pvp  # noqa: E402
+import social  # noqa: E402
 import strikes  # noqa: E402
 
 IRON_BAR = 1100101
@@ -78,7 +79,33 @@ class IronBar(unittest.TestCase):
 
     def test_teams(self):
         self.assertEqual({camp: len(team) for camp, team in ironbar.sides([[1], [2, 3, 4], [5], [6]], (101, 102)).items()}, {101: 3, 102: 3})
-        self.assertEqual(ironbar.sides([[1], [2, 3]], (101, 102)), {101: [2, 3], 102: [1]})
+        self.assertEqual(sorted(ironbar.sides([[1], [2, 3]], (101, 102)).values()), [[1], [2, 3]])
+
+        groups = [[(size, place)] * size for place, size in enumerate((3, 3, 2, 2, 2))]
+        self.assertEqual({len(team) for team in ironbar.sides(groups, (101, 102)).values()}, {6})  # 3 + 3 against 2 + 2 + 2
+
+    def test_only_groups_that_fit(self):
+        def look(size):
+            group = [self.player(f"{number + len(self.proto.sessions)}") for number in range(size)]
+            for one in group:
+                one.strikes.fireteam.mates = lambda group=group, me=one: [other for other in group if other is not me]
+                one.offline = False
+            social.sessions.update({one.avatar["roleid"]: one for one in group})
+            leader, *mates = [one.strikes for one in group]
+            party = matches.join(leader, [IRON_BAR], mates)
+            for one in group:
+                one.strikes.party = party
+            return party
+        self.addCleanup(social.sessions.clear)
+        with patch.object(social, "online", lambda aid: True), patch.object(matches, "same", lambda *two: True):
+            first = look(4)
+            self.assertIs(look(4), first)
+            other = look(4)  # 8 against 4: they look for others
+            self.assertIsNot(other, first)
+            self.assertIs(look(2), first)
+            self.assertIs(look(2), first)
+            self.assertEqual((len(first.members), first.open), (12, False))
+            self.assertIs(look(2), other)
 
     def test_offline_nobody_would_come(self):
         for offline in True, False:

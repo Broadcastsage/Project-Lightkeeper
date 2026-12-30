@@ -95,7 +95,8 @@ def join(one, wanted, mates=()):
             party = other.strikes.party
             if not party or not party.open or one in party.members or other.offline or not same(one, other.strikes) or not social.online(str(other.avatar["roleid"])):
                 continue
-            both = [strike for strike in party.wanted if strike in wanted]
+            both = [strike for strike in party.wanted if strike in wanted and (strikes.game(strike) != "ironbar" or ironbar.fits(
+                strike, [member.session for member in [*party.members, one, *mates]]))]
             if both and len(party.members) + len(mates) < min(map(size, both)):
                 party.wanted = both
                 party.members += [one, *mates]

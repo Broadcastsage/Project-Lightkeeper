@@ -6,6 +6,7 @@ entity with the score, and the zones. Which side somebody is on is only his own 
 From the client's scripts: DungeonPvpDataEntity (readyTime, startTime, endTime, extraTime, camp2Score, avatarInfo; its Succeed wants allScore, mvp and
 avatarInfo), OccupyPointPVP (occupyCamp, changingCamp, statusCode, CProgress, entityIDList) and Dungeon.SyncKillInfo."""
 import functools
+import itertools
 import math
 import random
 import time
@@ -83,10 +84,16 @@ def birth(place, friends, enemies):
 
 def sides(groups, camps):
     """{camp: [...]}: those who came together stay together, and the teams are as big as each other as far as that goes."""
-    team = {camp: [] for camp in camps}
-    for group in sorted(groups, key=len, reverse=True):
-        min(team.values(), key=len).extend(group)
-    return team
+    everybody = sum(map(len, groups))
+    first = min((some for number in range(len(groups) + 1) for some in itertools.combinations(range(len(groups)), number)),
+                key=lambda some: abs(everybody - 2 * sum(len(groups[index]) for index in some)))
+    return {camps[0]: [one for index in first for one in groups[index]],
+            camps[1]: [one for index, group in enumerate(groups) if index not in first for one in group]}
+
+
+def fits(gameplay, members):
+    """Whether they can be two teams, none of them too big, without taking a fireteam apart. Not so with three groups of four, for instance."""
+    return max(map(len, sides(together(members), (1, 2)).values())) <= rule(gameplay)["maxTeamAvatarNum"]
 
 
 def together(members):
