@@ -31,11 +31,50 @@ The client shows the result when `Gameplay_activityState` becomes 0 after `Dunge
 The score on the screen moves when one entry of `camp2Score` changes, not when the whole map is replaced. A zone has `name` (A, B, C: `NodePoint{}` in `PVPMainUI`), `occupyCamp`, `changingCamp`, `statusCode`
 (`UConst.OccupyStatus`: 0 nobody, 1 being taken, 2 both are in it, 3 going back, 4 taken) and `CProgress`.
 
+**Prizes** (`ironbar.Match.prize`): `GameplayRewardData` 1100101 names `PvP_Win`, `PvP_Tie` and `PvP_Lose`: Glimmer, experience, materials and sometimes a
+rare weapon, as the guides say. The three variants have prizes of their own (`PvP_XianShi_…`). Clash, Rumble and Elimination have none in the tables and
+give none, so they were most likely never open on the live servers.
+
+## Medals and streaks
+
+`server/killfeed.py`. The server says what happened, and the client makes the medals ("First Blood", "Three In A Row"), the lines and the words of the
+announcer of it:
+
+- `Dungeon.SyncKillInfo` to everybody: the line of the kill.
+- `Dungeon.SyncMyKillInfo` to the one who did it, and with the `killerID` of the other one to those who helped: `killNum` (so many shortly after each other),
+  `point`, `firstKill`, `shutDown`, `weakPart`, `weaponID` (names of `UConst.KillInfo`).
+- `Dungeon.SyncRevengeInfo` (`beRevengeInfo`), when that player had killed him before.
+- `Dungeon.SyncKeepKillInfo` to everybody: "defeated 3 in a row". Its `killedInfo` is the one with the streak.
+
+`killInAir`, `stopSuperPower`, `farKill` and `protectKill` are not sent yet.
+
+## Heavy ammunition
+
+"Shared Heavy Ammo" on the screen of the activity is a box on the map, `HeavyBulletDepot` in the level script, with its times: there 60 seconds after the
+start (`firstChangeSpeed`), again after 120 (`changeSpeed`), and for 10 seconds after the first player has had some (`availableInterval`) the others can have
+some, too, everybody once (`pickedAvatarID`). The client calls `AchieveHeavyBullet` on it. In the script of Rumble `availableInterval` is 0: only one gets it.
+
+In the recording (4 to 300 s, the numbers of the weapons every five seconds) the reserve of the primary weapon is endless, and a heavy one has one magazine
+and nothing in reserve ("3 / 0"), again after each death. `Pvp.filled` does the same. The client writes ∞ for a reserve of more than 999.
+
+## Another character while dead
+
+`ActivityRuleData.enableSwitchRole`: the screen of the dead has a button for it, and the client sends the same `Role.SwitchRole` as elsewhere.
+
+## Clash and Rumble
+
+The same match without zones (`ironbar.ZONES`). `DungeonData` has the numbers: Clash (1100201, map 400102) is two teams of six, 80 points, 300 seconds
+and 30 more if it is even; Rumble (1100401, map 400104) is six players, each a team of his own, 15 points, 300 seconds and no extra time. Both use
+`DungeonPvpDataEntity`, as Iron Bar does. In a Rumble the members of a fireteam are opponents, too. Both were played with two
+games. The client shows only the best player of the own team (`DungeonPvpDataEntity.ShowMVPResult`), so in a Rumble everybody sees himself.
+
+Elimination (1100301) has rounds and `DungeonEliminationDataEntity`; the variants 1100601 to 1100603 have data entities of their own. Not here yet.
+
 ## A match on the live servers
 
 https://www.youtube.com/watch?v=xR5QS8zaN78, Meltdown, 87 to 65 when the time was up. Seen there: 300 seconds, 100 points on both sides of the score, back about 5 seconds after a death, and
 another character can be chosen meanwhile. The ammunition of the first weapon does not run out, that of the second one does. There are medals for kills
-and assists, a line when somebody kills several in a row, and the lines of an announcer. Not here yet: another character, medals, streaks, the announcer.
+and assists, a line when somebody kills several in a row, and the lines of an announcer. All of that is here.
 
 ## Different from live
 
@@ -46,9 +85,10 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | A zone takes about 4 to 6 seconds at the beginning ([video](https://www.youtube.com/watch?v=xR5QS8zaN78); how many stood in it cannot be seen) | 8 seconds, faster with two or three | **Ours** |
 | How big a zone is: not in the level script | 5 metres | **Ours** |
 | Where one comes back: not known | A place of the level script, near the own team and 25 metres from enemies | **Ours** |
+| A kill in Clash and Rumble: not known | 1 point | **Ours** |
+| Where one begins in a Rumble: the level script has two places only | Places to come back, far from each other | **Ours** |
 | Bots after 14 seconds | None yet: the search goes on until somebody comes. Offline it says that it is not open | Bots come later |
 | Wolf sets players on fire, too; other lasting effects | Only what hits at once hurts them | Later |
 | A team that has left altogether, or says nothing any more: not known | After 10 seconds the other one wins, with 100 points. Without a word a player counts as gone after 15 seconds | **Ours** |
 | Somebody leaves: not known | The others play on. If it is the host, the match is over for all | Later: another one takes over |
-| Prizes: rare weapons, Bright Dust ([Gfinity](https://www.gfinityesports.com/article/does-destiny-rising-have-pvp-all-pvp-modes-explained)); `GameplayRewardData` 1100101 has `PvP_Win`, `PvP_Tie`, `PvP_Lose` | None yet | Later |
-| Kill streaks, medals, heavy ammunition | None yet | Later |
+| When a kill counts as a double one, an assist or a streak: not known | Within 5 seconds (the client counts with the same time); hurt in the last 10 seconds; from 3 in a row on | **Ours** |

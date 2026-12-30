@@ -892,6 +892,8 @@ class Strikes:
 
     def exit(self):
         """The player goes back to Haven."""
+        if self.gameplay is None and not self.session.dungeon:
+            return  # he is on his way: the client can ask twice, when the time is up while he presses the button
         legendary = self.over_and_out()
         self.session.entity_call("Dungeon.LeaveDungeon", self.session.dungeon, eid=self.session.avatar_id)
         self.session.set_props(self.session.avatar_id, {"Dungeon_dgNo": 0})
