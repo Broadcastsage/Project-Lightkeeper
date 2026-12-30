@@ -21,6 +21,7 @@ FINISHED = 250  # XP for a stage, or for three rounds of the endless one
 SIMPLE, ADVANCED = 1, 2  # treasureType
 PAGES = {35001: range(502001, 502006), 35002: range(502006, 502011)}  # entranceID: its tasks (TowerDefenseEndlessChallengeData)
 STARS = 4
+PROFICIENCY = 10  # per group in play at the end of a successful round, ours
 DONE, REWARDED = -1, -2  # UConst.LMTaskState. Until then the client gets how far he is
 FULL = 500000  # the task for all others of the collection
 CLASSES = "towerDefenseExp", "TDTreasureProgress", "towerDefenseTreasure", "towerDefenseCard"  # ItemTypeData
@@ -88,7 +89,9 @@ class Archive:
                 "treasureCnt": {kind: state["caches"].get(str(kind), 0) for kind in (SIMPLE, ADVANCED)}, "gTreasureProgress": state["fragments"],
                 "level": level, "exp": state["xp"] - level * EACH, "totalExp": state["earned"], "maxExp": MOST,
                 "levelReward": list(state["open"]), "levelRepeatReward": state["more"], "weeklyTask": self.tasks(),
-                "towerCollection": self.collection()}
+                "towerCollection": self.collection(),
+                "towerProficiency": {int(k): v for k, v in state.get("proficiency", {}).items()},
+                "towerProficiencyReward": {int(k): list(v) for k, v in state.get("proficiencyRewards", {}).items()}}
 
     def tasks(self):
         return {int(task): value for task, value in self.state()["tasks"].items()}
@@ -166,14 +169,26 @@ class Archive:
                 state["more"] += 1
         self.tell("level", "exp", "totalExp", "levelReward", "levelRepeatReward")
 
-    def round(self, gameplay, number):
+    def round(self, gameplay, number, groups=()):
         """A round of a stage is over: what counts it (TargetListenData)."""
         state = self.state()
         for task, rule in tasks().items():
             asks, had = rule["condition"], state["tasks"].get(str(task), 0)
             if had >= 0 and gameplay in asks.get("gameplayID", ()) and number >= asks.get("round", 0):
                 state["tasks"][str(task)] = had + 1 if had + 1 < rule["targetValue"] else DONE
-        self.tell("weeklyTask")
+        cap = max((row["proficiency"] for row in table("TowerDefProficiencyRewardData").values()), default=0)
+        changed = False
+        for group in set(groups):
+            key = str(group)
+            if key not in state["stars"] or state.get("proficiency", {}).get(key, 0) >= cap:
+                continue
+            scores = state.setdefault("proficiency", {})
+            scores[key] = min(cap, scores.get(key, 0) + PROFICIENCY)
+            changed = True
+        if changed:
+            self.tell("weeklyTask", "towerProficiency")
+        else:
+            self.tell("weeklyTask")
 
     # ---- what he does ----
     def open(self, kind):
@@ -254,6 +269,29 @@ class Archive:
         self.give([reward(one) for one in ready])
         self.tell("weeklyTask")
 
+    def proficiency_reward(self, tower, index):
+        """The archive groups all star variants of a tower together."""
+        if type(tower) is not int or type(index) is not int:
+            return
+        group = table("TowerInternalData").get(str(tower), {}).get("groupID", tower)
+        state, key = self.state(), str(group)
+        row = table("TowerDefProficiencyRewardData").get(str(index))
+        if not row or key not in state["stars"] or group not in published():
+            return
+        if state.get("proficiency", {}).get(key, 0) < row["proficiency"] or index in state.get("proficiencyRewards", {}).get(key, []):
+            return
+        reward_id = row["rewardID"]
+        # The six payouts are fixed amounts of Bulwark XP. Keep the claim until all of it will fit.
+        xp = sum(drop.get("dropWeight", 0) for drop in table("RewardDetail").get(reward_id, {}).values()
+                 if drop.get("dropID") == "1400010")
+        if xp + state["earned"] > MOST:
+            return
+        with gate.DB.whole():
+            if not any(self.session.rewards.give(reward_id).get(reward_id, {}).values()):
+                return
+            state.setdefault("proficiencyRewards", {}).setdefault(key, []).append(index)
+            self.tell("towerProficiencyReward")
+
     def collection_reward(self, task):
         """0: all of them."""
         ready = [str(one) for one, value in self.collection().items() if value == DONE and task in (0, one)]
@@ -288,6 +326,9 @@ class Handlers:
 
     def cs_TowerDefenseOG__GiveWeeklyTaskReward(self, eid, task, *rest):
         self.archive.task_reward(task)
+
+    def cs_TowerDefenseOG__GiveTowerProficiencyReward(self, eid, tower, index, *rest):
+        self.archive.proficiency_reward(tower, index)
 
     def cs_TowerDefenseOG__GiveTowerCollectionReward(self, eid, task, *rest):
         self.archive.collection_reward(task)
