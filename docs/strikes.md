@@ -212,7 +212,9 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
   and every terminal (`RaidHopeOperationDesk`) has a screen of its own (`GraphicTagEntity`). In Hack the right one shows the same sign. In
   the raid each shows only a part (`halfPatternFlag`: 1 inner, 2 outer, 3 all), and the two that make the sign are right. All that is as in the video.
   `Status_state` of a screen: 4 the sign, 2 it is right (green), 3 it is wrong (red); of a terminal: 5 a blue ring, 7 a red one. The signs are
-  drawn by lot. Ours: how long a wrong terminal stays red (3 s), that the order does not matter, and that the sign stands one metre
+  drawn by lot. In the control rooms of The Menace Above a wrong terminal drops the standing team (#360).
+  The players return at the room checkpoint with any correct half retained. The teaching gate and Hack remain safe.
+  Ours: how long a wrong terminal stays red (3 s), that the order does not matter, and that the sign stands one metre
   in front of the place that the level script gives, because there the client shows it behind the big screen.
 - **Scorch Cannons** (`Acts.leave`). Where a Scorch Vandal dies his cannon lies (`InteractWeaponEntity`), as the objectives and the level scripts say.
   He takes it like the weapons of Shifting Gates (`SkillLiteTransformData` 10004, the weapon `o1027`), and one hit breaks a circuit breaker or a
