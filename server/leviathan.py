@@ -162,6 +162,30 @@ def start(place):
     return (x, y, z), yaw
 
 
+class Fragment(orbs.Orb):
+    """A teammate in the path of a thrown orb can catch it in the Narrow Encounter."""
+    CATCH = 1.0  # metres from the chest, ours
+    CLEAR = 2.0  # leave the thrower's hands before checking for a catch
+
+    def fly(self, spot):
+        super().fly(spot)
+        if not self.flies or self.holder.position is None or math.dist(spot, self.holder.position) < self.CLEAR:
+            return
+        closest, distance = None, self.CATCH
+        for player in self.session.crew.standing():
+            if player is self.holder or player.position is None:
+                continue
+            x, y, z = player.position
+            away = math.dist(spot, (x, y + orbs.HIGHER, z))
+            if away < distance:
+                closest, distance = player, away
+        if closest:
+            # Stop the missile on all clients. Late hits and motion reports for the old
+            # entity cannot move the fragment out of the new owner's hands.
+            self.lie(tuple(closest.position))
+            self.take(closest)
+
+
 class Leviathan:
     """The run of a session's player. If there are several (crew.py), the raid is that of the host: his fires, crystals, enemies and tasks. What he
     carries (held, motes) and Leviathan's Gaze is each player's own."""
@@ -482,7 +506,7 @@ class Leviathan:
                     if self.filled[number] >= FULL and not self.orb and any(shield == element for _, shield in self.wards.values()):
                         self.filled[number] -= FULL
                         self.burn(number, spots[number], element, "大火")
-                        self.orb = orbs.Orb(self.session, element, spots[number], self.strike)
+                        self.orb = Fragment(self.session, element, spots[number], self.strike)
                         if not told:
                             told = True
                             self.tell(ORBS, BREAK)
