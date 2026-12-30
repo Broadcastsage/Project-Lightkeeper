@@ -121,6 +121,58 @@ class Claims(unittest.TestCase):
         self.assertEqual(current[PROGRESS]["listenTargets"][35453], 1)
         self.assertEqual(current[STAGES]["targetRewards"][30709], 1)
 
+    def test_destination_progress(self):
+        s = self.s
+        self.notify(STAGES)
+        self.notify(RAPID)
+        s.rewards.give(show=False, Test={(2600001, None): 235})
+        current = s.season.events.sent
+        self.assertEqual(current[STAGES]["targetRewards"][30703], 1)
+        self.assertEqual(current[STAGES]["listenTargets"][30710], 3)
+        self.assertEqual(current[RAPID]["targetRewards"][33716], 1)
+        self.assertEqual(current[RAPID]["listenTargets"][33725], 3)
+        self.assertEqual(current[RAPID]["listenTargets"][33724], 1)
+        s.season.happened("FishFishingFinish", 2)
+        self.assertEqual(s.season.events.sent[STAGES]["listenTargets"][30716], 2)
+        s.season.happened("FishFishingFinish", 2)
+        self.assertEqual(s.season.events.sent[STAGES]["targetRewards"][30716], 1)
+        self.clock += 86400
+        self.assertEqual(s.season.events.current()[RAPID]["listenTargets"][33716], 0)
+
+    def test_reward_sources(self):
+        s = self.s
+        self.notify(RAPID)
+        self.notify(STAGES)
+        for _ in range(4):
+            s.triumphs.rewarded("Bounty_Reward_Normal")
+        self.assertEqual(s.season.events.sent[RAPID]["targetRewards"][33714], 1)
+        self.assertEqual(s.season.events.sent[RAPID]["listenTargets"][33715], 4)
+        s.triumphs.rewarded("Treasure_cat")
+        self.assertEqual(s.season.events.sent[STAGES]["targetRewards"][30704], 1)
+
+    def test_chest_history(self):
+        s = self.s
+        self.assertTrue(s.rewards.allowed("DungeonCrawl_Basic_02"))
+        self.notify(STAGES)
+        self.assertEqual(s.season.events.sent[STAGES]["targetRewards"][30706], 1)
+        self.assertFalse(s.rewards.allowed("DungeonCrawl_Basic_02"))
+        self.assertTrue(s.rewards.allowed("DungeonCrawl_Basic_03"))
+        self.assertEqual(s.season.events.sent[STAGES]["targetRewards"][30707], 1)
+        self.assertEqual(s.season.events.sent[STAGES]["listenTargets"][30712], 0)
+        self.claim(STAGES, 30706)
+        self.claim(STAGES, 30706)
+        s.rewards.give.assert_called_once_with("Ops_NewLightChallenge2_1")
+
+    def test_seven_gold_chests(self):
+        self.notify(STAGES)
+        s = self.s
+        for number in (21, 22, 23, 24, 25, 30):
+            self.assertTrue(s.rewards.allowed(f"DungeonCrawl_Basic_{number}"))
+        self.assertFalse(s.rewards.allowed("DungeonCrawl_Basic_21"))
+        self.assertEqual(s.season.events.sent[STAGES]["listenTargets"][30759], 6)
+        self.assertTrue(s.rewards.allowed("DungeonCrawl_Basic_31"))
+        self.assertEqual(s.season.events.sent[STAGES]["targetRewards"][30759], 1)
+
     def test_max_level(self):
         self.s.avatar["teamLevel"] = 80
         self.notify(RAPID)

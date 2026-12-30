@@ -236,6 +236,7 @@ class Triumphs:
         self.happened("ReceiveReward", rewardNo=reward, spaceNo=self.session.spaceno)
         for source in {row.get("source") for row in rewards.entry("RewardDetail", reward).values() if isinstance(row, dict)} - {None}:
             self.happened("ReceiveReward", source=source, spaceNo=self.session.spaceno)
+            self.session.season.events.happened("ReceiveReward", {"source": source})
 
     def check(self):
         """Something has changed that Triumphs may wait for. What was finished before the client knows of any (told) comes with the login."""
