@@ -13,6 +13,7 @@ import os
 import random
 import time
 
+import bootcamp
 import bounties
 import bulwark
 import combat
@@ -26,6 +27,7 @@ import missions
 import prey
 import prologue
 import rewards
+import training
 import trove
 
 JUMPS, WALKS = 3, 4  # UConst.BornInfo: an enemy goes to an edge and jumps down, or walks through a door
@@ -1367,6 +1369,17 @@ class Strikes:
             return self.near(when) or self.passed_by(now)
         return self.dead(when)
 
+    def solo_choices(self, gameplay):
+        """Resolve a playlist before using the solo transfer. Keep the menu's daily rotation."""
+        rule = rules(gameplay)
+        if rule.get("gamePlayListRotate"):
+            today = self.today or rotation(rewards.today())
+            selected = today.get(gameplay)
+            entries = [selected] if selected else []
+        else:
+            entries = rule.get("gamePlayList") or []
+        return [one for one in entries if self.known(one)]
+
     def launch(self):
         """Consume a local request once, after arriving in Haven. Keep normal activity locks."""
         gameplay, self.requested = self.requested, None
@@ -1381,6 +1394,25 @@ class Strikes:
         if self.plan or self.gameplay or self.session.crew.host or self.session.conditions.locks.why(gameplay):
             self.session.log(f"activity {gameplay}: busy or locked")
             return
+        if stage is None and not rules(gameplay):
+            if gameplay == training.SPACE:
+                if missions.read(training.scripts()):
+                    self.session.training.enter()
+                return
+            if gameplay in bootcamp.dungeons():
+                lesson = bootcamp.lessons().get(gameplay)
+                conditions = self.session.conditions
+                if lesson and (not conditions.locks.on or not lesson.get("unlockCond") or conditions.unlocked(lesson["unlockCond"])):
+                    bootcamp.begin(self.session, gameplay)
+                else:
+                    self.session.log(f"lesson {gameplay}: unavailable or locked")
+                return
+        if rules(gameplay).get("gamePlayList") or rules(gameplay).get("gamePlayListRotate"):
+            choices = [one for one in self.solo_choices(gameplay) if not self.session.conditions.locks.why(one)]
+            if not choices:
+                self.session.log(f"activity {gameplay}: no unlocked local playlist entry")
+                return
+            gameplay = random.choice(choices)
         if rules(gameplay).get("gameplayType") in missions.EVENTS:
             dungeon = next((d for d in event_maps(gameplay) if stage is None or d == stage), None)
             if dungeon:

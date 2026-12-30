@@ -14,9 +14,20 @@ NAMES = {1: "Strikes", 2: "Order", 3: "Chaos", 4: "The Expanse", 5: "Operations"
 
 
 def routes(session, all_modes=False):
-    """Direct entries only. Omit playlists, internal test maps and activities with their own entry points."""
+    """Include solo playlists. Omit internal test maps and activities with their own entry points."""
+    if strikes.missions.read(strikes.training.scripts()) and not strikes.rules(strikes.training.SPACE):
+        yield strikes.training.SPACE, "Training Ground", "Weapon range"
+    for dungeon, row in sorted(strikes.bootcamp.lessons().items()):
+        if not strikes.rules(dungeon):
+            yield dungeon, "Character trial" if row.get("trial") else "Handbook lesson", row.get("roleID") or ""
     for key, row in sorted(gate.game_table("ActivityRuleData").items()):
         kind, number = row.get("gameplayType"), int(key)
+        if kind in NAMES and (row.get("gamePlayList") or row.get("gamePlayListRotate")):
+            choices = session.strikes.solo_choices(number)
+            if choices:
+                detail = f"today {choices[0]}" if row.get("gamePlayListRotate") else f"{len(choices)} courses"
+                yield number, NAMES[kind] + " playlist", detail
+            continue
         if kind in strikes.missions.EVENTS:
             for place in strikes.event_maps(number):
                 start = place if kind == strikes.missions.IRON_FINAL else number

@@ -49,7 +49,74 @@ class Routes(unittest.TestCase):
             self.skipTest("No matching activity tables and levels. Run Prepare.")
         for number, name, place in entries:
             with self.subTest(number=number, name=name, place=place):
-                self.run_activity(number)
+                rule = strikes.rules(number)
+                if not rule and number == strikes.training.SPACE:
+                    self.range_visit(number)
+                elif not rule and number in strikes.bootcamp.dungeons():
+                    self.lesson(number)
+                elif rule.get("gamePlayList") or rule.get("gamePlayListRotate"):
+                    self.playlist(number)
+                else:
+                    self.run_activity(number)
+
+    def test_locked_lesson_stays_in_haven(self):
+        session = player()
+        lesson = next((d for d, row in strikes.bootcamp.lessons().items() if row.get("unlockCond")), None)
+        if not lesson:
+            self.skipTest("No locked lesson in the prepared tables")
+        session.strikes.requested = lesson
+        session.conditions = Mock()
+        session.conditions.locks.why.return_value = None
+        session.conditions.locks.on = True
+        session.conditions.unlocked.return_value = False
+        session.strikes.tick(0)
+        session.conditions.unlocked.assert_called_once_with(strikes.bootcamp.lessons()[lesson]["unlockCond"])
+        self.assertIsNone(session.dungeon)
+
+    def range_visit(self, number):
+        session = player()
+        session.enter_space = Mock()
+        session.strikes.requested = number
+        session.strikes.tick(0)
+        self.assertEqual(session.enter_space.call_args.args[0], strikes.training.SPACE)
+        self.assertEqual(session.enter_space.call_args.args[-1]["exitSpaceNo"], strikes.HAVEN)
+
+    def lesson(self, number):
+        session = player()
+        session.strikes.requested = number
+        session.strikes.tick(0)
+        self.assertEqual(session.mission, number)
+        self.assertTrue(session.story)
+        self.assertEqual(session.position, session.story[0]["back"][0])
+        self.assertIsNone(session.strikes.gameplay)
+        session.enter_space = Mock()
+        session.leave_mission()
+        self.assertIn(number, session.avatar["lessons"])
+        session.enter_space.assert_called_once()
+
+    def playlist(self, number):
+        session = player()
+        run = session.strikes
+        choices = run.solo_choices(number)
+        self.assertTrue(choices)
+        if strikes.rules(number).get("gamePlayListRotate"):
+            self.assertEqual(choices, [strikes.rotation(strikes.rewards.today())[number]])
+        run.requested = number
+        with patch.object(session.conditions.locks, "why", side_effect=lambda n: n != number):
+            run.tick(0)
+        self.assertIsNone(run.plan)
+        self.assertIsNone(session.dungeon)
+        run.requested = number
+        with patch.object(session.conditions.locks, "why", return_value=None):
+            run.tick(0)
+        list(run.plan)
+        self.assertIn(run.gameplay, choices)
+        self.assertEqual(session.dungeon, strikes.course(run.gameplay))
+        run.arrive()
+        self.assertTrue(run.data)
+        session.enter_space = Mock()
+        run.exit()
+        self.assertEqual(session.enter_space.call_args.args[0], strikes.HAVEN)
 
     def run_activity(self, number):
         with patch.dict(os.environ, {"DRGATE_ACTIVITY": str(number)}):

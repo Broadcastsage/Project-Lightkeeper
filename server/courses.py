@@ -2,6 +2,7 @@
 of its own, which prologue.Prologue runs. Besides what that knows, a step can have:
 
   lines   what one hears: (after how many seconds, DialogData key)
+  listens True: the lines that are still waiting come during this step (otherwise a new step ends them)
   chat    a conversation that fills the screen (DialogData key); goes on when it is over
   people  characters of the level script (Npc) who stand there from here on, instead of those before: Script.people. They do not fight
   tune    a piece of music: (bank, piece)
@@ -239,7 +240,10 @@ class Acts:
                 session.later(1.0, session.step, functools.partial(self.wield, who))
         self.wards, self.cries = list(step.get("wards", ())), list(step.get("cries", ()))
         for wait, line in step.get("lines", ()):
-            session.later(wait, session.step, lambda line=line: session.say(line))
+            if wait:
+                session.later(wait, session.step, lambda line=line: session.say(line))
+            else:  # the step may be over in the next moment
+                session.say(line)
         if "chat" in step:
             session.hush()
             session.say(step["chat"])
