@@ -14,6 +14,7 @@ import activities
 import matches
 import missions
 import nine
+import fishing
 import publicevents
 import frontlines
 import strikes
@@ -53,7 +54,11 @@ class Routes(unittest.TestCase):
         for number, name, place in entries:
             with self.subTest(number=number, name=name, place=place):
                 rule = strikes.rules(number)
-                if name == "Front Lines":
+                if name == "Fishing":
+                    for pond in fishing.landings():
+                        with self.subTest(pond=pond):
+                            self.pond(number, pond)
+                elif name == "Front Lines":
                     self.front(number)
                 elif rule.get("gameplayType") == strikes.cordon.TYPE:
                     for level in strikes.cordon.stages(number):
@@ -73,6 +78,24 @@ class Routes(unittest.TestCase):
                     self.playlist(number)
                 else:
                     self.run_activity(number)
+
+    def pond(self, number, pond):
+        with patch.dict(os.environ, {"DRGATE_ACTIVITY": f"{number}/{pond}"}):
+            session = player()
+        session.enter_space, session.set_props = Mock(), Mock()
+        session.conditions.waiting = {fishing.landings()[pond][1]["unlockCondition"]: {}}
+        session.strikes.tick(0)
+        session.enter_space.assert_not_called()
+        session.conditions.waiting.clear()
+        session.strikes.requested, session.strikes.selection = number, pond
+        session.strikes.tick(1)
+        session.strikes.tick(2)
+        session.enter_space.assert_called_once()
+        session.spaceno, session.position, _ = session.enter_space.call_args.args
+        session.fishing.told = True
+        session.fishing.arrive()
+        session.fishing.tick(2)
+        self.assertEqual(session.fishing.ponds[session.fishing.pond], pond)
 
     def front(self, number):
         with patch.dict(os.environ, {"DRGATE_ACTIVITY": str(number)}):
@@ -181,6 +204,20 @@ class Routes(unittest.TestCase):
         self.assertIn(str(track), session.avatar["tracks"])
         session.rewards.give.assert_called_once()
         self.assertTrue(any(c.args[0] == "Dungeon.Succeed" for c in session.entity_call.call_args_list))
+
+    def test_fishing_default_and_missing_pond(self):
+        if 1 not in fishing.landings():
+            self.skipTest("No Haven pond")
+        for suffix in ("", "/999", "/0", "/bad"):
+            with self.subTest(suffix=suffix), patch.dict(os.environ, {"DRGATE_ACTIVITY": str(fishing.ACTIVITY) + suffix}):
+                session = player()
+                session.enter_space = Mock()
+                session.conditions.waiting = {}
+                session.strikes.tick(0)
+                if suffix:
+                    session.enter_space.assert_not_called()
+                else:
+                    self.assertEqual(session.enter_space.call_args.args[0], strikes.HAVEN)
 
     def test_wrong_track_stays_in_haven(self):
         for value in ("2200101/340501", "2200101/", "2200101/x", "4500101/340201"):

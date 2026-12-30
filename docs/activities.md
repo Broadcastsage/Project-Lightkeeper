@@ -74,6 +74,10 @@ server starts the selected activity once per session. Choose an existing charact
 the prologue. The normal character locks still apply. To stop automatic starts, close
 the server, run `Remove-Item Env:DRGATE_ACTIVITY` and start the server again.
 
+Fishing uses `10000101` for Haven or `10000101/1` through `10000101/6` for specific ponds.
+Pond 1 is in Haven, 2–4 in Jiangshi and 5–6 in the Red Sea Rift. The shortcut checks
+the fishing quest unlock and travels to the pond marker. Use Fish there to cast.
+
 ## Scope of the local checks
 
 | Activity | Direct entries in the tested copy | What the server does |
