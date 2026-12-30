@@ -18,6 +18,7 @@ import duels
 import enemies
 import fights
 import handbook
+import missions
 import seen
 
 PAUSE = 4.0  # seconds until a step goes on that nothing more is known about
@@ -53,11 +54,8 @@ def things(reference):
 
 
 def shown(script, key):
-    """The state in which the client shows something that is there to be used: the first one for which the level script has a look (Status.stateToLogicList),
-    mostly 1 << 20, "it can be used". Without a look, or with one for 0, it needs none."""
-    looks = (level(script).get(key, {}).get("Status") or {}).get("stateToLogicList") or ()
-    first = min((look["Property"]["logicStateID"] for look in looks), default=0)
-    return {"Status_state": first} if first else {}
+    """The state in which the client shows something that is there to be used (missions.shown)."""
+    return missions.shown(level(script).get(key, {}))
 
 
 def spot(param):

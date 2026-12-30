@@ -172,6 +172,22 @@ from the start (`isStartEntity`), so in the live game something must have switch
   Both end in the call with the index 1773534942 and the name of the page, for example `M3`.
 - The door on the right of the screen: `Dungeon.OnPlayerExitDungeon` and `Gameplay.TryExitDungeon`.
 
+### Things to use that the worked out courses leave out
+
+These missions have a course that is worked out, or none, and their level scripts have things to use (`InteractEntity`) that our server does not build.
+Nobody gets stuck: the player walks past the place and goes on. Steps with buttons are missing there. What they did on the live server is not known;
+the names are those of the level scripts, translated.
+
+| Mission | Level script | Things to use |
+|---|---|---|
+| 603601 (quest 210310) | `Gwynn_Mission2` | one without a name at (1031, 127, 313), "1-JSM thing", "4-altar", "5-after success" |
+| 603701 (in no quest) | `Estela_Mission` | the end of memory 2, the birthday present and the wooden door of memory 3, the snakeskin (twice), breaking the snake bones |
+| 219801 (in no quest) | `NPQ-D3-CHECK` | "berth 1", "berth 2", "platform 5", "platform 7" |
+| 602202 (quest 20305) | `SQ-Oldcity-M1` | a pistol, a backpack, an electronic memo, a bookshelf, a Fallen terminal, a place to scan. We have no course for it |
+
+Most of them have a look only for the state `1 << 20` (the pistol: `1 << 21`), so whoever builds them needs `steps.shown`. The Front Lines are the same:
+the devices in `JSM_Frontline_icefield_05`, `_station_01`, `_station_05`, `_campus_04` and `_campus_Boss_01` are not built.
+
 ## A course of its own for a mission
 
 A mission that somebody has recorded or filmed gets one: a module with a `story()` that makes the list of steps, and a line in

@@ -66,7 +66,7 @@ THROWS = PAD, "CabalManCannonPad"
 MOVING = "MovingPlatformEntity", "DynamicPlatformEntity"
 # Those that somebody has recorded or filmed: the module with the story() of each (courses.py)
 WRITTEN = {604201: "ikora", 601301: "rescue", 602001: "revelations", 601401: "bounty", 601801: "trespassers", 601601: "chase", 602601: "minerescue",
-           602401: "labyrinth", 602701: "desperado", 602901: "armageddon", 603702: "finalchoice"}
+           602401: "labyrinth", 602701: "desperado", 602901: "armageddon", 603702: "finalchoice", 602202: "library"}
 STRIKES = {200101: "breakin", 200201: "menace", 200301: "tabernacle", 210101: "powercut", 210201: "hack", 210301: "lift", 300205: "fulminator",
            300206: "fulminator", 300208: "fulminator", 300501: "nexus", 300601: "foundry", 300602: "foundry"}
 ENDS = {604601: "lethe", 604701: "foretold", 998501: "coliseum", 300701: "apadana", 210401: "track", 210501: "compactor", 210601: "monitor", 210701: "collapse", 210801: "torches", 200601: "crota", 200604: "crota",
@@ -124,6 +124,14 @@ SINKING, SINKS, ROCKS = "FloatingPlatformEntity", re.compile(r"^M11浮力平台_
 
 def place(thing):
     return thing.get("Property", {}).get("position") or thing["Edit"].get("localPosition")
+
+
+def shown(thing):
+    """The state in which the client shows something that is there to be used: the first one for which the level script has a look (Status.stateToLogicList),
+    mostly 1 << 20, "it can be used". Without a look, or with one for 0, it needs none."""
+    looks = (thing.get("Status") or {}).get("stateToLogicList") or ()
+    first = min((look["Property"]["logicStateID"] for look in looks), default=0)
+    return {"Status_state": first} if first else {}
 
 
 def turn(things, thing):

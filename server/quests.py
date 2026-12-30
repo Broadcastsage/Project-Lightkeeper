@@ -19,6 +19,7 @@ import hacking
 import ghostact  # noqa: F401  (its steps)
 import handbook
 import lifts
+import missions
 import mapparts
 import nine
 import prey
@@ -152,6 +153,12 @@ def outside(space):
     return next((number for number in MAPS if spaces.get(str(number), {}).get("alias") == alias), MAPS[0])
 
 
+def signal_of(node, dungeon):
+    """Whether a step waits for the end of the mission that the player has just travelled into (20305). Its script names the open world, where the
+    client marks the way back in."""
+    return node["Type"] == "TaskWaitEtsSignal" and dungeon in missions.WRITTEN
+
+
 @functools.lru_cache(None)
 def places(quest):
     """{step: where it happens} for the steps from the first to the last. When a step does not say it, it is where the one before was."""
@@ -162,6 +169,8 @@ def places(quest):
         param, place = nodes[at]["Param"], place_of(nodes[at])
         if nodes[at]["Type"] == "TaskGamePlaySuccess" and place in missions:
             place = 0  # that is where the mission is, not the way to it
+        if signal_of(nodes[at], last):
+            place = 0
         found[at] = place or last
         if place not in missions:
             last = found[at]
@@ -995,6 +1004,9 @@ class Quests:
         for quest, param in self.missions():
             if dungeon in rules(param).get("dungeonList", []):
                 self.pass_mission(quest, param)
+        for quest in map(int, list(self.active())):
+            if script(quest) and self.place(quest) == dungeon and signal_of(self.node(quest), dungeon):
+                self.finish(quest, self.active()[str(quest)]["node"])
 
     def won_strike(self, gameplay):
         """A quest wants its own strike, however hard. If the server does not have that one, any other will do. In the Realm of the Nine
