@@ -255,6 +255,11 @@ class Match:
             self.game.killed(self.side(by))
             self.scored(before)
 
+    def arms(self, one):
+        """His weapons. The one of the first slot is in the hands of the figure in the result (ResultUtil.GetAvatarModelData), which does not come
+        without it."""
+        return {uid: {**one.weapons.get(uid, {}), "weaponID": weapon} for uid, weapon, *_ in one.ammo.values()}
+
     def card(self, one):
         return {"id": one.avatar_id.decode(), "name": one.avatar.get("name", ""), "camp": self.side(one), "level": one.avatar.get("teamLevel", 1)}
 
@@ -265,7 +270,7 @@ class Match:
         for one in sorted(people, key=lambda one: (self.count[one]["kill"], -self.count[one]["dead"])):
             best[self.side(one)] = one.avatar_id.decode()
         self.session.log(f"iron bar: {self.game.points}, won by {winner}")
-        info = {one.avatar_id.decode(): self.person(one, isRobot=False, weapons={}, bondData={}, curRankTitle={}, entryTypeDict={},
+        info = {one.avatar_id.decode(): self.person(one, isRobot=False, weapons=self.arms(one), bondData={}, curRankTitle={}, entryTypeDict={},
                                                     roleSettleEmoteSlots=one.wardrobe.result_emotes(one.characters.role)) for one in people}
         for one in people:
             one.entity_call("Dungeon.Succeed", {

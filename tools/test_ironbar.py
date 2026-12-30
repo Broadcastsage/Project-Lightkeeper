@@ -160,6 +160,7 @@ class IronBar(unittest.TestCase):
             self.assertEqual(len(result["mvp"]), 2)  # the best of each team
             self.assertIn(self.blue[0].avatar_id.decode(), result["mvp"])
             self.assertEqual(len(result["avatarInfo"]), 4)
+            self.assertEqual({info["weapons"]["gun"]["weaponID"] for info in result["avatarInfo"].values()}, {"aw16t01"})
         self.go(400)
         self.assertEqual([call[0] for call in self.a.calls].count("Dungeon.Succeed"), 1)
 
