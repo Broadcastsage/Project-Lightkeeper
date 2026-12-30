@@ -34,6 +34,8 @@ One player is the **host**: the mission runs in his session, as it does for a si
   Gaze are each player's own, and a fire takes the gaze only from who is near it. The orb and the key are with who has taken them. Ours: motes are only
   there for the player who has killed the enemy; if one of them is in the bubble of the last fight, all can hurt the boss; only who has the key can step on the
   braziers; a crystal of somebody who leaves lies beside the host.
+- **Legacy** (`legacy.py`, up to three): what is stored counts for all. Detritus on the ground is only there for the player who has broken the cluster or
+  killed the enemy, each carries his own, and each goes through the portal for himself (ours; how much is needed is as for one).
 - **Moving platforms** go when anybody stands on them.
 - **At the end** everybody gets his own result (with the numbers of all), quests, rewards and proficiency, and opens the one chest for himself.
   The chest is where the level script has it, or beside the player who is nearest to that. Who is more than 100 m away gets what is in it at once: his

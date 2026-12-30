@@ -13,6 +13,7 @@ import contracts  # noqa: E402
 import courses  # noqa: E402
 import enemies  # noqa: E402
 import gate  # noqa: E402
+import legacy  # noqa: E402
 import leviathan  # noqa: E402
 import prologue  # noqa: E402
 
@@ -331,6 +332,38 @@ class Crew(unittest.TestCase):
         self.assertTrue(game.keyed)
         other.fallen()
         self.assertFalse(game.keyed)
+
+    def test_legacy_together(self):
+        self.arrive()
+        for one in (self.a, self.b):
+            one.position, one.landed, one.combat.dead = (500.0, 0.0, 0.0), True, False
+            one.strikes.gameplay = 1400001
+            one.rewards.lay = lambda item, spot, one=one: laid.append(one)
+        laid, game, other = [], self.a.legacy, self.b.legacy
+        game.data, game.place, game.race, game.stage = self.thing(self.a)[0], 320101, "Hive", legacy.COLLECTING
+        eid = self.thing(self.a)[0]
+        game.clusters[eid] = [SPOT, None, 1.0]
+        with patch("asyncio.get_running_loop"):
+            self.assertTrue(other.hit(eid, None))
+        self.assertEqual(laid, [self.b] * legacy.WORTH["cluster"])  # for him who has broken it
+        for one in (game, other, other):
+            one.pick()
+        self.assertEqual((game.carried, other.carried, game.whole()), (1, 2, 3))
+        self.b.position = game.spot(legacy.STORE)
+        game.bring()
+        self.assertEqual((game.stored, game.carried, other.carried), (2, 1, 0))
+        # one goes into the room, the other one stays
+        game.boss = object()
+        with patch.object(game, "wave"), patch.object(game, "portal"), patch.object(self.a.enemies, "come") as come, patch.object(self.a.enemies, "hunt"), patch.object(game, "steal"):
+            come.return_value.members = [types.SimpleNamespace(eid=b"boss")]
+            going = game.visit("RL")
+            next(going)
+            self.b.position = game.spot("传送门范围M")
+            with patch.object(self.b, "teleport") as went, patch.object(self.a, "teleport") as stayed:
+                next(going)
+                next(going)
+                self.assertEqual((other.inside, game.inside, went.call_count, stayed.call_count), (True, False, 1, 0))
+                self.assertNotEqual(self.b.back, self.a.back)
 
     def test_the_key_is_for_all(self):
         acts, _ = self.carry({"fight": "them"})

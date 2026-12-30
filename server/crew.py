@@ -127,7 +127,9 @@ class Crew:
         """A guest is in another place now. For the mission it is as good as if the host were there; when he falls, or finds no way, that is his own."""
         guest, host = self.session, self.host
         step = host.story[host.step] if 0 <= host.step < len(host.story) else {}
-        guest.back, guest.platforms.all = host.back, host.platforms.all
+        guest.platforms.all = host.platforms.all
+        if not host.strikes.game:  # those set it for each
+            guest.back = host.back
         if self.step != host.step:
             self.step, guest.way = host.step, (math.inf, 0.0, 0.0)
         if guest.combat.dead or host.watching or not step:
