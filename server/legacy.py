@@ -222,10 +222,12 @@ class Legacy:
         yield from self.collect(lambda: self.stored >= self.points[0], FEW, LEADERS, NEW)
         if self.stored < self.points[-1]:
             yield 1.4
-            yield from self.visit(random.choice(ROOMS))
+            cleared = yield from self.visit(random.choice(ROOMS))
             waves = 0
             while self.stored < self.points[-1]:
                 self.wave(LATER, GROWN)
+                if not waves and cleared and len(self.team()) == 1 and self.rule.get("difficulty") == 2:
+                    yield from self.side_room()
                 yield from self.collect(lambda: self.stored >= self.points[-1] or self.idle(0))
                 waves += 1
                 if waves % 2 and self.stored and self.stored < self.points[-1]:
@@ -343,10 +345,58 @@ class Legacy:
         self.tell(roomAvailable=0)
         self.portal("M", False)
         self.portal(room, False)
+        cleared = self.boss is None
         self.boss = None
         for one in self.team():
             one.inside, one.session.back = False, before
         self.clear()
+        return cleared
+
+    def side_room(self):
+        """Optional after the Heroic boss. The square keeps running until the player takes the portal."""
+        layout, session = things(self.place), self.session
+        if not all(name in layout for name in ("传送门范围SRMA", *(f"传送门特效SRMA{i}" for i in range(1, 4)))):
+            return
+        gate_at = self.spot("传送门范围SRMA")
+        sites = sorted((math.dist(spot, gate_at), tuple(spot), turn) for name, (kind, spot, turn, *_) in layout.items()
+                       if kind == "BatchSpawn" and name.startswith("特殊房-") and math.dist(spot, gate_at) > INTO)
+        # Alternate wave markers can share the same position. Keep the landing clear.
+        distinct = []
+        for site in sites:
+            if all(math.dist(site[1], other[1]) > INTO for other in distinct):
+                distinct.append(site)
+        sites = distinct
+        if len(sites) < 2:
+            return
+        until = time.monotonic() + OPEN
+        self.portal("M", True)
+        self.tell(stageTimeout=int(time.time() + OPEN), roomAvailable=1)
+        self.notify(ENTRY)
+        yield from self.collect(lambda: self.stored >= self.points[-1] or self.idle(0) or time.monotonic() >= until
+                                or (self in self.up() and self.near("传送门范围M", INTO)))
+        self.portal("M", False)
+        self.tell(roomAvailable=0, stageTimeout=0)
+        if self.stored >= self.points[-1] or time.monotonic() >= until or self not in self.up() or not self.near("传送门范围M", INTO):
+            return
+
+        before, self.inside = session.back, True
+        session.back = sites[0][1], math.radians(sites[0][2])
+        self.portal("SRMA", True)
+        yield from self.transmat([self], *session.back)
+        kinds = who(self.place, self.race)
+        guards = []
+        for index, (_, spot, turn) in enumerate(sites[1:SOLDIERS + 1]):
+            prefab = random.choice(kinds["精英" if index < GUARDS else "普通"])
+            guards.extend(session.enemies.come("legacy", [prefab], spot, math.radians(turn), None, {}).members)
+        while self not in self.up() or not self.near("传送门范围SRMA", INTO):
+            session.enemies.hunt()
+            yield 0.3
+        for enemy in guards:
+            if session.monsters.get(enemy.eid, 0) > 0:
+                session.enemies.vanish(enemy)
+        self.portal("SRMA", False)
+        self.inside, session.back = False, before
+        yield from self.transmat([self], *WAY_BACK)
 
     def portal(self, name, on):
         for number in (1, 2, 3):

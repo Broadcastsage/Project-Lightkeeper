@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402  (it loads the server's modules in the right order)
 import combat  # noqa: E402
+import courses  # noqa: E402
 import foretold  # noqa: E402
 import missions  # noqa: E402
 import prologue  # noqa: E402
@@ -43,6 +44,11 @@ check("the circle is shot at the very end", "breaks" in plan[-2], True)
 check("he falls only below where he comes back to life", all(step["floor"] < step["back"][0][1] for step in last if "back" in step), True)
 check("the directions in which he gets up are radians", all(abs(step["back"][1]) <= 3.2 for step in plan if "back" in step), True)
 
+barred = next(at for at, step in enumerate(plan) if "breaks" in step)
+wall = plan[barred - 1]["sets"][0][0]
+check("a wall of magic bars the corridor, and goes when it is broken", plan[barred + 1]["sets"] == [(wall, courses.GONE)] and
+      math.dist(missions.place(things[wall]), plan[barred]["at"]) < 10.0, True)
+check("he does not wait for ever in front of it", plan[barred]["hold"] <= 180.0, True)
 
 # Harrow's explanation is longer than the way on which he gives it
 walker = simfight.session()
@@ -154,4 +160,10 @@ for number, step in enumerate(plan):
         if session.combat.dead or abs(moved[-1][1] - where[1]) > 25.0 or session.step != number:
             stuck.append(number)
 check(f"whoever dies gets up in the same part, and goes on {stuck}", len(stuck), 0)
+made = []
+session.create_in_space = lambda *what: made.append(what) or b"thing"
+session.acts.begin(plan[barred])
+target = next(look for kind, look, _ in made if kind == "Destructible")
+check("the client shows it: the effect of the level script, and the state to which it belongs",
+      target["Status_state"] == target["Status_stateToLogicList"][0]["logicStateID"] == 0 and target["Status_stateToLogicList"][0]["effectID"] == "e32124", True)
 simfight.done()
