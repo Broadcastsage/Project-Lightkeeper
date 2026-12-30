@@ -21,6 +21,7 @@ NONE, PLAYING, OLD, BOSS_START, BOSS_END = range(5)  # UConst.FlashEventStage
 APART, NEAR, JOINED = range(3)  # UConst.FlashEventJoinType: NONE, PreJoin, Join
 BOSS = 2  # FlashEventData.eventType
 FREE = "no_cost"  # what the chest of a boss gives without a key; the others are "rof", "aoe", "pen", "imp" or "default"
+UNLOCKED = 80117  # Const.DestinationGameplayConditionID.FLASH_EVENT: chapter 4 of the story. Before it the client shows nothing of them
 OPEN = 61  # InteractData: that of a chest
 CHEST = "SceneTreasureBox"
 # The rest is ours: the live server's numbers are not known
@@ -120,7 +121,7 @@ class FrontLines:
 
     def arrive(self):
         self.clear()
-        if self.session.dungeon or not (area := bubbles().get(self.session.spaceno)) or not scripts():
+        if self.session.dungeon or not (area := bubbles().get(self.session.spaceno)) or not scripts() or not self.session.conditions.unlocked(UNLOCKED):
             return
         self.area = area
         self.data = self.session.create_in_space("WorldDataEntity", {

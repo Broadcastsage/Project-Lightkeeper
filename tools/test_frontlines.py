@@ -33,6 +33,7 @@ class Round(unittest.TestCase):
         self.session.rewards.put = lambda *args: None  # he has no bags here
         self.numbers = iter(range(10 ** 6))
         self.mine = self.session.frontlines
+        self.session.conditions.unlocked = lambda number: True
         self.mine.arrive()
 
     # ---- the client ----
@@ -170,6 +171,12 @@ class Round(unittest.TestCase):
         self.setUp()
         self.multiple = 2, rewards.TIMES[2][1], 1
         self.assertEqual(self.boss_chest(1, "rof")[0], ["shandian_JS_key_gaosu"])  # only the basic one
+
+    def test_before_chapter_4(self):
+        self.session.conditions.unlocked = lambda number: number != frontlines.UNLOCKED
+        self.mine.arrive()
+        self.wait()
+        self.assertIsNone(self.mine.number)
 
     def test_a_key_before_level_46(self):
         self.assertEqual(self.boss_chest(2, "aoe", 45), (["shandian_JS_normal"], 2))

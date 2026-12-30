@@ -43,6 +43,8 @@ a `MiniBoss` or `Boss` comes last.
 - A `WorldDataEntity` in the place, with `flashEventInfo`: `stage` (0 none, 1 playing, 2 old, 3 the boss has begun, 4 the boss is over), `progress`
   (0 to 3) and `events` `{number: {"startTime"}}`. It makes the mark on the map and the range around the fight from it by itself.
 - `FlashEvent_joinStatusMap` `{number: 0 apart, 1 near, 2 takes part}` and `FlashEvent_curJoinEventID` of the player: the line on the left of the screen.
+- Condition 80117 (`Const.DestinationGameplayConditionID.FLASH_EVENT`): chapter 4 of the story. Before it the client shows nothing, and here there are none.
+  80116 is the same for the public events.
 - It follows one open fight at a time (`_GetOpeningEvent` takes the first of `events`), and turns to the next one when that begins
   (`OnTrackNextEvent`). So the three come one after the other and not all at once.
 - The chest of the boss looks its choices up with `Gameplay_gameplayID` of the player (the number of the fight), `gameplayRewardType` "FlashEvent"
