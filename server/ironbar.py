@@ -299,6 +299,13 @@ class Match:
     def card(self, one):
         return {"id": one.avatar_id.decode(), "name": one.avatar.get("name", ""), "camp": self.side(one), "level": one.avatar.get("teamLevel", 1)}
 
+    def prize(self, one):
+        """Only the modes that were open on the live servers have any (GameplayRewardData). The board after the result lists what it was."""
+        ways = combat.table("GameplayRewardData").get(str(self.gameplay), {}).get("Normal", {})
+        winner = self.game.winner
+        if reward := ways.get("tie" if winner is None else "win" if winner == self.side(one) else "lose", {}).get("rewardID"):
+            one.rewards.won(self.gameplay, reward)
+
     def finish(self):
         self.over = True
         winner, people = self.game.winner, self.everybody()
@@ -309,6 +316,7 @@ class Match:
         info = {one.avatar_id.decode(): self.person(one, isRobot=False, weapons=self.arms(one), bondData={}, curRankTitle={}, entryTypeDict={},
                                                     roleSettleEmoteSlots=one.wardrobe.result_emotes(one.characters.role)) for one in people}
         for one in people:
+            self.prize(one)
             one.entity_call("Dungeon.Succeed", {
                 "mvp": [*best.values()], "isSucceed": True, "gameplayID": self.gameplay, "logicEndTime": time.time(), "finishTime": time.time(), "totalTime": self.seconds,
                 "leaveTime": LEAVE, "delayResultUI": 0, "hightRewrad": False, "taskFlag": False, "recordResultData": {},

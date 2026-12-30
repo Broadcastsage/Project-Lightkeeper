@@ -50,6 +50,7 @@ class IronBar(unittest.TestCase):
         one.create_in_space = lambda kind, props, spot: one.props.setdefault(b"%s %d" % (kind.encode(), len(one.props)), dict(props)) and [*one.props][-1]
         one.teleport = lambda position, yaw=0.0: setattr(one, "position", tuple(position))
         one.avatar.update(roleid=aid, name="P" + aid)
+        one.rewards.won = lambda gameplay, reward: one.calls.append(("prize", gameplay, reward))  # his bags are not there
         one.avatar_id, one.position, one.last_seen = aid.encode() * 16, (0.0, 0.0, 0.0), self.now
         one.arrived, one.space_id, one.dungeon, one.reads, one.back = True, "same", 400201, 0.0, None
         one.slot, one.ammo = "kinetic", {"kinetic": ["gun", "aw16t01", 30, 30]}
@@ -233,6 +234,26 @@ class IronBar(unittest.TestCase):
         self.assertFalse(self.blue[0].others.pvp.hurt(self.red[1], 5000.0, "aw16t01", False))  # nobody dies any more
         self.go(400)
         self.assertEqual([call[0] for call in self.a.calls].count("Dungeon.Succeed"), 1)
+
+    def prizes(self, one):
+        return [call[1:] for call in one.calls if call[0] == "prize"]
+
+    def test_prizes(self):
+        for points, wanted in ({101: 5, 102: 3}, ["PvP_Win", "PvP_Lose"]), ({101: 4, 102: 4}, ["PvP_Tie", "PvP_Tie"]):
+            for one in self.players:
+                one.calls.clear()
+            self.begin()
+            self.match.game.points = points
+            self.go(340)
+            for team, reward in zip((self.red, self.blue), wanted):
+                self.assertEqual([self.prizes(one) for one in team], [[(IRON_BAR, reward)]] * 2)
+        names = [call[0] for call in self.a.calls]
+        self.assertLess(names.index("prize"), names.index("Dungeon.Succeed"))  # the board lists it
+
+    def test_no_prizes_where_the_tables_have_none(self):
+        self.other(CLASH, 400102)
+        self.go(340)
+        self.assertEqual((self.match.over, self.prizes(self.a)), (True, []))
 
     def test_the_client_hears_only_once_that_it_is_over(self):
         self.begin()

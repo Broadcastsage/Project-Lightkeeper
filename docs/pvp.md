@@ -31,6 +31,10 @@ The client shows the result when `Gameplay_activityState` becomes 0 after `Dunge
 The score on the screen moves when one entry of `camp2Score` changes, not when the whole map is replaced. A zone has `name` (A, B, C: `NodePoint{}` in `PVPMainUI`), `occupyCamp`, `changingCamp`, `statusCode`
 (`UConst.OccupyStatus`: 0 nobody, 1 being taken, 2 both are in it, 3 going back, 4 taken) and `CProgress`.
 
+**Prizes** (`ironbar.Match.prize`): `GameplayRewardData` 1100101 names `PvP_Win`, `PvP_Tie` and `PvP_Lose`: Glimmer, experience, materials and sometimes a
+rare weapon, as the guides say. The three variants have prizes of their own (`PvP_XianShi_…`). Clash, Rumble and Elimination have none in the tables and
+give none, so they were most likely never open on the live servers.
+
 ## Clash and Rumble
 
 The same match without zones (`ironbar.ZONES`). `DungeonData` has the numbers: Clash (1100201, map 400102) is two teams of six, 80 points, 300 seconds
@@ -61,5 +65,4 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | Wolf sets players on fire, too; other lasting effects | Only what hits at once hurts them | Later |
 | A team that has left altogether, or says nothing any more: not known | After 10 seconds the other one wins, with 100 points. Without a word a player counts as gone after 15 seconds | **Ours** |
 | Somebody leaves: not known | The others play on. If it is the host, the match is over for all | Later: another one takes over |
-| Prizes: rare weapons, Bright Dust ([Gfinity](https://www.gfinityesports.com/article/does-destiny-rising-have-pvp-all-pvp-modes-explained)); `GameplayRewardData` 1100101 has `PvP_Win`, `PvP_Tie`, `PvP_Lose` | None yet | Later |
 | Kill streaks, medals, heavy ammunition | None yet | Later |
