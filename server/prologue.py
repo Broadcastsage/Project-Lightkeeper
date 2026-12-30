@@ -1508,6 +1508,8 @@ class Prologue:
                 amount, shown = self.shields.catch(monster, amount, how, hit, tower_element)
             elif hit:  # without one it is something that kills him in any case
                 amount *= self.shields.surge(how)
+                if self.strikes.cordon:
+                    amount = self.cordon.taken(monster, amount, blast)
                 amount, shown = self.shields.catch(monster, amount, how, hit)
             whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
             amount = self.prey.fatal(monster, enemy, hp, amount + shown.get(shields.KEY_BURST, 0.0))
