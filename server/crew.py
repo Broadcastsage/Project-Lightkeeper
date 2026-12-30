@@ -19,9 +19,20 @@ HAVEN = 100101
 SHARED = "monsters", "full", "places", "parts", "in_space"
 OF_SHIELDS = "on", "shinkas", "elites"
 OWN = b"Avatar", b"PlayerAvatar", b"SparrowVehicle"  # classes that others.py shows to everybody by itself
+APART = 1.2  # metres between two players when all are taken somewhere
 CALLS = "Audio.PlayAudioByBank", "Task.StartEtsTaskNode", "Task.EndEtsTaskNode", "SetMonsterHpUI", "ScreenNotify"  # what the mission tells the player of the host, and is for all
 PROPS = "Task_taskUIControlNodes", "Movie_curMovie"
 WAIT = 60.0  # seconds that a mission waits for somebody who is still loading. Ours
+
+
+def beside(position, yaw, number):
+    """Where the player with this number stands, the host (0) in the middle: on his right, on his left, and so on. In the first part of the
+    Leviathan two who arrived in one spot fell through the floor, one alone did not. DungeonData.bornPos has a fifth number, 3, which may be how far apart they stood; the distance is ours."""
+    if not number:
+        return position
+    x, y, z = position
+    away = APART * ((number + 1) // 2) * (1 if number % 2 else -1)
+    return x + away * math.cos(yaw), y, z - away * math.sin(yaw)
 
 
 class Crew:
@@ -56,8 +67,8 @@ class Crew:
         """The host is on his way into a mission: the guests follow him, into the same copy of it."""
         host = self.session
         self.guests, self.things, self.since = list(guests), {}, time.monotonic()
-        for guest in guests:
-            guest.enter_space(host.spaceno, position, yaw, ex_data, space_id=host.space_id)
+        for number, guest in enumerate(guests, 1):
+            guest.enter_space(host.spaceno, beside(position, yaw, number), yaw, ex_data, space_id=host.space_id)
             guest.crew.join(host)
 
     def join(self, host):
@@ -109,8 +120,8 @@ class Crew:
 
     def go(self, position, yaw=0.0):
         """Everybody to one spot, at the beginning of the mission."""
-        for one in (self.session, *self.here()):
-            one.teleport(position, yaw)
+        for number, one in enumerate((self.session, *self.here())):
+            one.teleport(beside(position, yaw, number), yaw)
 
     def ready(self):
         """Whether the mission can begin: everybody is there, or it has waited long enough."""

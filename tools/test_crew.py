@@ -1,5 +1,6 @@
 """Several players in one mission (server/crew.py) without the game: python -I tools/test_crew.py. Needs your own runtime/tables, see simfight.py."""
 import collections
+import math
 import os
 import sys
 import types
@@ -11,6 +12,7 @@ import simfight  # noqa: E402
 import chat  # noqa: E402
 import contracts  # noqa: E402
 import courses  # noqa: E402
+import crew  # noqa: E402
 import enemies  # noqa: E402
 import gate  # noqa: E402
 import legacy  # noqa: E402
@@ -364,6 +366,16 @@ class Crew(unittest.TestCase):
                 next(going)
                 self.assertEqual((other.inside, game.inside, went.call_count, stayed.call_count), (True, False, 1, 0))
                 self.assertNotEqual(self.b.back, self.a.back)
+
+    def test_nobody_stands_in_another_one(self):
+        self.arrive()
+        self.a.arrived = True
+        with patch.object(self.a, "teleport") as first, patch.object(self.b, "teleport") as second:
+            self.a.crew.go(SPOT, 0.5)
+        self.assertEqual(first.call_args[0], (SPOT, 0.5))
+        self.assertAlmostEqual(math.dist(second.call_args[0][0], SPOT), crew.APART)
+        spots = [crew.beside(SPOT, 0.5, number) for number in range(6)]
+        self.assertGreater(min(math.dist(a, b) for i, a in enumerate(spots) for b in spots[:i]), 1.0)
 
     def test_the_key_is_for_all(self):
         acts, _ = self.carry({"fight": "them"})
