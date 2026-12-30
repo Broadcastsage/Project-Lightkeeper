@@ -27,7 +27,7 @@ WAIT = 60.0  # seconds that a mission waits for somebody who is still loading. O
 
 def beside(position, yaw, number):
     """Where the player with this number stands, the host (0) in the middle: on his right, on his left, and so on. In the first part of the
-    Leviathan two who arrived in one spot fell through the floor, one alone did not. DungeonData.bornPos has a fifth number, 3, which may be how far apart they stood; the distance is ours."""
+    Leviathan two who arrived in one spot fell through the floor; beside each other they do not. DungeonData.bornPos has a fifth number, 3, which may be how far apart they stood; the distance is ours."""
     if not number:
         return position
     x, y, z = position
