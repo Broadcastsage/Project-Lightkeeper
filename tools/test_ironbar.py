@@ -73,6 +73,7 @@ class IronBar(unittest.TestCase):
         for place in 400101, 400201:
             (one, _), (other, _) = ironbar.ends(place)
             self.assertGreater(math.dist(one, other), 60.0)
+        self.assertEqual({ironbar.draw(IRON_BAR) for _ in range(100)}, {400101, 400201})
         self.assertEqual(strikes.game(IRON_BAR), "ironbar")
         self.assertEqual((strikes.game(1100201), strikes.game(1100602)), (None, None))  # Clash; everybody against everybody
         self.assertEqual(matches.size(IRON_BAR), 12)

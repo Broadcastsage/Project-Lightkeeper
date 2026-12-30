@@ -31,7 +31,7 @@ def rule(gameplay):
 
 
 def dungeon(gameplay):
-    """The map of the activity, or None if it is not one of these. The first of them, until there is a draw."""
+    """A map of the activity, or None if it is not one of these. Which one a match gets: draw."""
     return next(iter(maps(gameplay)), None)
 
 
@@ -40,6 +40,12 @@ def maps(gameplay):
     if rule(gameplay).get("gameplayType") != TYPE or rule(gameplay).get("teamNum") != 2:
         return []
     return [place for place in missions.maps(rule(gameplay)) if len(zones(place)) == 3 and len(ends(place)) == 2]
+
+
+def draw(gameplay):
+    """The map for a match. The activity says how often each comes."""
+    places = maps(gameplay)
+    return random.choices(places, [rule(gameplay).get("dungeonQueue", {}).get(str(place), 1) for place in places])[0]
 
 
 @functools.lru_cache(None)

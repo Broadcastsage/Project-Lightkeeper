@@ -23,7 +23,7 @@ player like one on an enemy: `CMD_HIT` with the entity id of the other one.
 
 `ActivityRuleData` 1100101: two teams of six, maps 400101 (Meltdown) and 400201 (Vostok). `DungeonData` has 100 points to win, 300 seconds and 30 more.
 The level scripts have three zones each (`OccupyPointPVP`), a beginning for each team (`BornPoint`) and nine to twelve places to come back
-(`RebornPoint`). The match runs in the session of the host, as other missions with several players do ([crew.md](crew.md)).
+(`RebornPoint`). Which map comes is drawn with the weights of `dungeonQueue`, 10 for each. The match runs in the session of the host, as other missions with several players do ([crew.md](crew.md)).
 
 The client's `DungeonPvpDataEntity` wants `readyTime`, `startTime`, `endTime`, `extraTime`, the score in `camp2Score` (`{camp: points}`) and
 `avatarInfo`; its result (`Dungeon.Succeed`) wants `allScore`, `mvp` (a list: the best player of each team, and each team sees its own) and `avatarInfo`.
@@ -39,6 +39,5 @@ The score on the screen moves when one entry of `camp2Score` changes, not when t
 | How big a zone is: not in the level script | 5 metres | **Ours** |
 | Where one comes back: not known | A place of the level script, near the own team and 25 metres from enemies | **Ours** |
 | Bots after 14 seconds | None yet: the search goes on until somebody comes. Offline it says that it is not open | Bots come later |
-| One of the two maps | Always the first one | Later |
 | Wolf sets players on fire, too; other lasting effects | Only what hits at once hurts them | Later |
 | Kill streaks, medals, heavy ammunition, prizes | None yet | Later |

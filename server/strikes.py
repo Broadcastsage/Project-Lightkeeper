@@ -827,7 +827,7 @@ class Strikes:
 
     def enter(self, gameplay, others=()):
         """The player starts a strike. others: the sessions of those who come along."""
-        dungeon = course(gameplay)
+        dungeon = ironbar.draw(gameplay) if game(gameplay) == "ironbar" else course(gameplay)
         self.session.combat.wake()
         place = None  # that of the mission (prologue.begin)
         if dungeon in COURSES:
@@ -929,7 +929,7 @@ class Strikes:
         """The player stands in a new place."""
         for name, value in (("spaceno", self.session.spaceno), ("spaceid", self.session.space_id)):
             self.session.set_attr(self.session.avatar_id, ["Team_teamData", "teamMemberDict", self.session.avatar_id.decode(), name], value)
-        if not self.gameplay or course(self.gameplay) != self.session.dungeon:
+        if not self.gameplay or self.session.dungeon not in (ironbar.maps(self.gameplay) or [course(self.gameplay)]):
             return
         self.course, now = COURSES.get(self.session.dungeon), time.time()
         self.level = level(self.course["script"] if self.course else missions.names(self.session.dungeon)[0])
