@@ -171,6 +171,7 @@ class Routes(unittest.TestCase):
         self.assertTrue(session.story)
         self.assertEqual(session.position, session.story[0]["back"][0])
         self.assertIsNone(session.strikes.gameplay)
+        asyncio.run(self.clear_course(session))
         session.enter_space = Mock()
         session.leave_mission()
         self.assertIn(number, session.avatar["lessons"])
@@ -222,9 +223,14 @@ class Routes(unittest.TestCase):
             self.assertTrue(session.story)
             self.assertIsNone(run.gameplay)
             self.assertIsNone(run.plan)
-            session.later = Mock()
-            session.finish()
-            self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
+            if session.mission in missions.dungeons(missions.ARENAS):
+                self.assertEqual(len(session.story), 10)
+            if all("go" in step or "fight" in step for step in session.story):
+                asyncio.run(self.clear_course(session))
+            else:  # films, vehicles and other scripted actions require their own tests
+                session.later = Mock()
+                session.finish()
+                self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
             session.enter_space = Mock()
             session.leave_mission()
             session.enter_space.assert_called_once()
@@ -259,7 +265,7 @@ class Routes(unittest.TestCase):
                 entity = strikes.combat.table("DungeonData")[str(session.dungeon)]["dataEntity"]
                 self.assertEqual(session.in_space[run.data][0], entity)
                 self.assertTrue(any(step.get("enemies") for step in session.story))
-                session.finish()
+                asyncio.run(self.clear_course(session))
                 session.rewards.won.assert_not_called()
         self.assertEqual(sum(call.args[0] == "Dungeon.Succeed" for call in session.entity_call.call_args_list), 1)
 
@@ -332,35 +338,29 @@ class Routes(unittest.TestCase):
         why.assert_called_once_with(789)
         self.assertIsNone(session.dungeon)
 
-    def test_arena_patrols(self):
-        async def clear(number):
-            session = player()
-            session.strikes.requested = number
-            session.strikes.tick(0)
-            session.rewards.leave = Mock()
-            session.later = Mock()
-            session.next_step()
-            for index, step in enumerate(session.story):
-                self.assertEqual(session.step, index)
-                if "go" in step:
-                    session.position = step["at"]
-                    session.there()
-                else:
-                    self.assertEqual(len(session.fight), len(step["enemies"]))
-                    session.later.reset_mock()
-                    for monster in session.fight:
-                        session.damage(monster, {}, 1e9)
-                    self.assertEqual(session.later.call_args.args[-1], session.held)
-                    session.held()
-            self.assertEqual(session.step, 10)
+    async def clear_course(self, session):
+        """Move to each objective and deal lethal damage to each wave. Skip travel, loot and timers."""
+        session.teleport = Mock()
+        session.rewards.leave = Mock()
+        session.later = Mock()
+        session.next_step()
+        for index, step in enumerate(session.story):
+            self.assertEqual(session.step, index)
+            if "go" in step:
+                session.position = step["at"]
+                session.gets_somewhere()
+            else:
+                self.assertIn("fight", step)
+                self.assertTrue(session.fight)
+                self.assertEqual(len(session.fight), len(step["enemies"]))
+                session.later.reset_mock()
+                for monster in session.fight:
+                    session.damage(monster, {}, 1e9)
+                self.assertEqual(session.later.call_args.args[-1], session.held)
+                session.held()
+        self.assertEqual(session.step, len(session.story))
+        if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
-
-        arenas = [n for n in missions.dungeons(missions.ARENAS) if missions.begin(n)]
-        if not arenas:
-            self.skipTest("Run Prepare for the arena layouts.")
-        for number in arenas:
-            with self.subTest(number=number):
-                asyncio.run(clear(number))
 
     def test_arena_practice(self):
         row = {"gameplayType": 11, "dungeonQueue": {"123": 1, "456": 3}}
