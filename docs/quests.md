@@ -425,6 +425,8 @@ has done. It leaves out the names of somebody whom a quest needs in his usual pl
 `HandBookChapterData` has the 23 chapters: their targets, the rewards of each target and of the chapter. `TargetListenData` says which
 event a target waits for. `server/handbook.py` follows both, so a later chapter works without new code if its events are known
 (`COUNTED`: levels, weapons with their stars and mods, artifacts, upgrades of the characters, won missions, rewards of the bounties).
+Chapter 11 counts distinct wins in activities 1210101, 1210201 and 1210301. Chapter 12 counts lessons 998030 through 998033.
+Each completed subtarget contributes once, including clears before the chapter opened. Existing ready and claimed rewards stand.
 The story waits for the chapters, so a target that a chapter cannot do without (`mustTargets`) and that nothing counts yet, such as a
 mode that is missing, is done when its chapter begins. That is ours; the log says "nothing counts yet for targets".
 
