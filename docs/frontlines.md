@@ -48,6 +48,10 @@ a `MiniBoss` or `Boss` comes last.
 - The chest of the boss looks its choices up with `Gameplay_gameplayID` of the player (the number of the fight), `gameplayRewardType` "FlashEvent"
   and `gameplayRewardEnumDict` `{player: [choices]}`. The button calls `SetFEReward(choice)` on the chest, and then the usual end of an interaction.
 
+Without a keycode there are buttons for the basic reward two or three times (`SetUseDoubleEnergy`, `SetUseTripleEnergy`), for one of the items
+5000002 or 5000005. Most other activities have them, too: the flags `double` and `third` in `GameplayRewardData`, with a condition in some rows
+(`rewards.py`, `multiplied`; `tools/test_multiple_rewards.py`). The better rewards of a week count each time, as the warning of the client says.
+
 ## Different from live
 
 | Here | Live |
