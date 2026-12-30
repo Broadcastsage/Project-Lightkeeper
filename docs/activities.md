@@ -30,6 +30,12 @@ table and checks the parent activity lock. These use mission objectives, normal 
 and the ordinary mission exit. Snowball pickups, team scoring, tournament rounds and event
 payouts remain open. The launcher omits maps without a start or enemy encounters.
 
+Guild Campaign practice uses three layouts from the local placement table.
+In 6010102 and 6010108, defeat the Captain and advance to the second zone. In 6010103,
+clear three groups and reach the cart. The enemies and order are local approximations.
+The cart stays still. There is no guild score, reward or other player. Layouts without
+a starting marker, enemy positions and a destination stay off the list.
+
 Arena practice uses the dungeon number from a local queue, for example `400201`.
 Run Prepare to collect the level scripts. Approach each marker, clear the Fallen
 patrol and step into the zone to set a checkpoint. The three patrols are local

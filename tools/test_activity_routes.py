@@ -362,6 +362,37 @@ class Routes(unittest.TestCase):
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
 
+    def test_guild_campaign_needs_a_route(self):
+        models = {"Common_Fallen_Dreg_Pistol_Normal": {}, "Common_Fallen_Vandal_Rifle_Normal": {},
+                  "Common_Fallen_Captain_Rifle_Elite": {}}
+        markers = {}
+        tables = {"BasePrefab/MonsterPrefab": models, "Ets2Data/PyNeedEtsData": {"route": markers}}
+
+        def point(kind, x):
+            markers[len(markers)] = {"entityType": kind, "position": [x, 2, 3]}
+
+        with patch.object(missions, "names", return_value=["route"]), patch.object(
+                strikes.combat, "table", side_effect=tables.get):
+            point("InteractEntity", 1)
+            point("BatchSpawn", 20)
+            point("BatchSpawn", 23)
+            point("BatchSpawn", 50)
+            self.assertFalse(missions.guild_patrol(1))
+            point("MovingMultiRBEntity", 80)
+            steps = missions.guild_patrol(1)
+            self.assertEqual([len(s["enemies"]) for s in steps if "fight" in s], [4, 2])
+            self.assertEqual(steps[-1]["at"], [80, 2, 3])
+            del markers[4]
+            point("OccupyPointPVE", 1)
+            point("OccupyPointPVE", 55)
+            self.assertFalse(missions.guild_patrol(1))
+            point("Monster", 25)
+            steps = missions.guild_patrol(1)
+            self.assertEqual([len(s["enemies"]) for s in steps if "fight" in s], [3, 9])
+            self.assertEqual(steps[-1]["at"], [55, 2, 3])
+            del markers[0]
+            self.assertFalse(missions.guild_patrol(1))
+
     def test_guild_treasure_bosses(self):
         points = strikes.combat.table("GuildTreasurePointData")
         models = strikes.combat.table("BasePrefab/MonsterPrefab")
