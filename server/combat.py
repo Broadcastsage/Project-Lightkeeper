@@ -693,7 +693,7 @@ class Combat:
     def heal(self, amount):
         """Gives him health. Returns how much of it he had no room for."""
         amount *= 1 + self.bonuses[artifacts.HEALING] + self.session.emanare.healing + self.session.traits.healing + self.session.feats.healing_received
-        if amount <= 0 or self.dead or time.monotonic() <= self.session.prey.sick:
+        if amount <= 0 or self.dead or time.monotonic() <= self.session.prey.ill(self.session):
             return 0.0
         room = self.full["hp"] - self.life["hp"]
         if room > 0:
@@ -708,7 +708,7 @@ class Combat:
 
     def harder(self, enemy):
         """How much harder this enemy hits than its numbers say."""
-        return (self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy)
+        return (self.toughness(enemy) * self.session.cordon.harder()[1] * self.session.nine.harder * self.session.prey.harder(enemy, self.session)
                 * self.session.leviathan.harder * self.session.mutated.rage(enemy))
 
     def wound(self, enemy, damage, skill):
@@ -796,7 +796,7 @@ class Combat:
         pace = {"hp": 1 + self.bonuses[artifacts.RECOVERY], "shield": 1.0}
         more = {name: min(self.full[name], self.life[name] + self.recovery[name] * pace[name] * 0.1)
                 for name, after in (("hp", HEALTH_AFTER * self.session.feats.sooner), ("shield", SHIELD_AFTER * self.session.nine.gifts.rested))
-                if self.life[name] < self.full[name] and now - self.hurt > after and (name != "hp" or now > self.session.prey.sick)}
+                if self.life[name] < self.full[name] and now - self.hurt > after and (name != "hp" or now > self.session.prey.ill(self.session))}
         if more:
             self.show(**more)
         if "hp" in more and not self.mending:

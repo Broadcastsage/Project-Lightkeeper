@@ -223,7 +223,7 @@ class Prey:
         self.colours = {}  # enemy -> (the element that does not hurt it, since when)
         self.pairs, self.risen = {}, set()  # enemy -> the one it is linked with; those that came back
         self.rebuilds = {}  # enemy -> until when it gets its health back. It does so once
-        self.sick, self.healed = 0.0, 0.0  # until when nothing heals him; when the enemies were healed last
+        self.sick, self.healed = {}, 0.0  # session -> until when nothing heals that player; when the enemies were healed last
 
     def run(self):
         """The properties of its data entity, for the beginning."""
@@ -561,18 +561,23 @@ class Prey:
         return (self.has(RAMPAGE) and 0 < self.session.monsters.get(enemy.eid, 0) <= self.session.full.get(enemy.eid, 0) / 2
                 and self.base(enemy))
 
-    def harder(self, enemy):
-        """How much more an enemy hurts him."""
+    def ill(self, who):
+        """Until when nothing heals this player."""
+        return self.sick.get(who, 0.0)
+
+    def harder(self, enemy, who=None):
+        """How much more an enemy hurts this player."""
+        who = who or self.session
         if not self.running:
             return 1.0
         if self.has(SICK):
-            self.sick = time.monotonic() + 5.0
+            self.sick[who] = time.monotonic() + 5.0
         more = 1.8 if self.has(GLASS) else 1.0
         if self.hardest:
             growth = self.numbers(GROWTH) if self.has(GROWTH) else {}
             grown = self.hardest.grown.get(enemy.eid, (0,))[0]
             impact = 0.9 if self.has(IMPACT) and tier(enemy.prefab_id)[1] == "Elite" else 1.0  # text of 3217
-            return more * impact * self.hardest.harder(enemy) * (1 + growth.get(f"damageRatio{grown}", 0.0))
+            return more * impact * self.hardest.harder(who) * (1 + growth.get(f"damageRatio{grown}", 0.0))
         if self.rampaging(enemy):
             return more * 1.3
         if self.base(enemy):
@@ -589,7 +594,7 @@ class Prey:
             for other in self.near(monster, 10.0):  # in the live game they get a shield
                 self.soon.append((time.monotonic() + 1.0, self.mend, other, 0.25))
         if self.has(SICK):  # in the live game they leave something that heals him
-            self.sick = 0.0
+            self.sick.pop(self.by, None)
             self.by.combat.heal(0.1 * self.by.combat.full["hp"])
         other = self.pairs.pop(monster, None)
         if self.has(BUDDIES) and session.monsters.get(other, 0) > 0:

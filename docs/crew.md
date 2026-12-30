@@ -28,8 +28,10 @@ One player is the **host**: the mission runs in his session, as it does for a si
   What an enemy sees is reported by each client for its own player.
 - **Areas** count as reached when one of them is there, also in a mission that is made from its level script (`Crew.moved`). The checkpoint is the
   same for all. Who falls, or finds no way, is brought back alone.
-- **Morgran's Prey** (not its hardest form): the run is the host's, and the guests have the same one (`session.prey`). Everybody taps a mutator in the
+- **Morgran's Prey**: the run is the host's, and the guests have the same one (`session.prey`). Everybody taps a mutator in the
   window; what most have goes, and it closes when all have confirmed. The points of all are added up.
+  In the hardest form everybody keeps a record of his own. With the duel (3210) an enemy chooses who hits it first, and another one once he has fallen: he hurts
+  it more and the others less, by the numbers of the table. Whom it chose in the live game is not known, and the screen does not show it here.
 - **The Leviathan** (`leviathan.py`, up to six): fires, crystals on the ground, shields, enemies and tasks are the raid's. A crystal, motes and Leviathan's
   Gaze are each player's own, and a fire takes the gaze only from who is near it. The orb and the key are with who has taken them. Ours: motes are only
   there for the player who has killed the enemy; if one of them is in the bubble of the last fight, all can hurt the boss; only who has the key can step on the
