@@ -243,7 +243,8 @@ for the missions ([missions.md](missions.md) says how, and what of it is a guess
   itself); the traps (`CabalTrap` tells the server with `ReqEntityEnterClientRadar` when that beast steps into one, and only then); the beast's five
   weak spots, legs and tail; and who stands on the terraces in which phase (names in the level script). Ours: when a phase begins (75 and 40
   percent of what the two have together), that a trap holds the beast for 8 seconds and opens again after 25, and that its weak spots are open
-  just then. A blow that is still to come has to be dropped when a trap catches it: after the state 269 it is a script error.
+  just then. Only the three arena `CabalTrap` entities can trigger the hold. The cage shares their scene and previously
+  could start the same hold and cooldown if reported as the trigger. A blow that is still to come has to be dropped when a trap catches it: after the state 269 it is a script error.
 - **Apadana** (`300701`) has its bosses from `server/apadana.py`. From the client: who is there (`DungeonMonstersData`; with this course the
   numbers of all kinds are exactly those of the list) and the parts of the last fight (level script `RSS6`). Six "keepers of the dream" stand
   around Jaloc, Dreamkeeper; then comes the phantom of Ta'mor; in another place six more keepers, three tentacles while Ta'mor watches, and

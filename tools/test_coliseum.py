@@ -99,6 +99,20 @@ check("the tamer falls", session.said.count(coliseum.TAMER_FALLS) + session.said
 session, fight = arena()
 hit(session, fight.beast, 1000.0)
 check("the tamer comes when the beast is dead at once", session.monsters.get(fight.tamer, 0) > 0, True)
+# The cage and the traps share the same scene.
+session, fight = arena()
+cage = session.acts.scene[fight.names[coliseum.CAGE]]
+before = len(session.timers)
+session.cs_ReqEntityEnterClientRadar(cage, fight.beast)
+check("the cage is not a trap", fight.held, False)
+check("no trap timers for the cage", len(session.timers), before)
+for name, key in fight.names.items():
+    if coliseum.TRAP.match(name):
+        other, arena_fight = arena()
+        check("trap type in the level", arena_fight.things[key]["Type"] == "CabalTrap", True)
+        other.cs_ReqEntityEnterClientRadar(other.acts.scene[key], arena_fight.beast)
+        check("each arena trap catches the beast", arena_fight.held, True)
+
 # traps
 session, fight = arena()
 beast, traps = fight.beast, [eid for key, eid in session.acts.scene.items() if key != fight.names[coliseum.CAGE]]
