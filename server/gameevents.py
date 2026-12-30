@@ -11,7 +11,7 @@ COUNTERS = {"JoinGamePlay": {"gamePlayType"}, "LMTargetAchived": {"index"}, "Dep
             "FinishDCLevel": {"gamePlayId", "level"},
             "GamePlaySucceed": {"gamePlayId", "gamePlayType", "gamePlayGroup", "gamePlayDifficulty"},
             "ReceiveReward": {"rewardNo", "source"}, "FishFishingFinish": set(), "ReceiveItem": {"itemType"}}
-GROWTH = {"ScoreRoleNum": {"score"}, "UnlockSpecialRoleNum": {"specialNum"},
+GROWTH = {"ArtifactFeatureLevelChange": set(), "ScoreRoleNum": {"score"}, "UnlockSpecialRoleNum": {"specialNum"},
           "SkillLevelRoleNum": {"skillLevel"}, "UnlockPassiveSkill2RoleNum": {"skillLevel"},
           "EquipCondRoleNum": {"equipQuality", "needEquipNum"},
           "WeaponModuleStatusChange": {"refineLevel"},
@@ -57,7 +57,8 @@ def targets(event):
             if not condition and kind not in ("FishFishingFinish", "DeployStart"):
                 continue
         elif kind in GROWTH:
-            if want.get("handleType") != "maxCover" or row["refreshType"] or not condition:
+            condition = condition or {}
+            if want.get("handleType") != "maxCover" or row["refreshType"]:
                 continue
             relic = kind == "ScoreRoleNum" and condition.get("scoreType") == "reliquaryScore"
             if condition.keys() != ({"score", "scoreType"} if relic else GROWTH[kind]):
@@ -167,7 +168,7 @@ class Targets:
                     best = avatar.get("eventPeaks", {}).get(str(target), 0)
                     value = best
                     if best < want["targetValue"] and claims.get(str(target)) != period:
-                        count = COUNTED[want["listenEvent"]](self.session, want["condition"])
+                        count = COUNTED[want["listenEvent"]](self.session, want.get("condition") or {})
                         if count > best:
                             value = peaks[str(target)] = min(count, want["targetValue"])
                 elif want["listenEvent"] in COUNTERS:

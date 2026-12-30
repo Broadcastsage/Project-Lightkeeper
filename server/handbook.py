@@ -12,6 +12,7 @@ server knows. The story waits for the chapters (quests.py), so a target that a c
 nothing for yet, such as a mode that is missing, is done when its chapter begins (the log says which)."""
 import functools
 
+import artifacts
 import bootcamp
 import combat
 import exploration
@@ -174,6 +175,8 @@ COUNTED = {"ExplorationChanged": lambda s, c: exploration.records(s.avatar).get(
            "SkillLevelUp": grown,
            "PrestigeLevelChange": lambda session, c: session.reputation.level(c["destId"]),
            "EquipCondArtifactRoleNum": dressed,
+           "ArtifactFeatureLevelChange": lambda s, c: max((artifacts.perk_level(s.artifacts.worn(role))
+                                                          for role in s.relics.levels), default=0),
            "SkillLevelRoleNum": lambda session, c: roles(session, lambda role, levels: max(levels[place] for place in relics.GROWING) >= c["skillLevel"]),
            "UnlockSpecialRoleNum": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.TRAITS) >= c["specialNum"]),
            "UnlockReliquaryPassiveSkill2": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.MASTERY) > 0),
