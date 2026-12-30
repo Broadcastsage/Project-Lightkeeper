@@ -33,6 +33,8 @@ add_executable(drloader
   src/window.c
   src/text_input.c
   src/vulkan.c
+  src/driver_guard.c
+  src/driver_guard_asm.S
   src/vk_draw_size.c
   src/vk_astc.c
   src/vk_watch.c
@@ -90,6 +92,13 @@ add_executable(libc_test EXCLUDE_FROM_ALL tests/libc_test.c ${TEST_SOURCES})
 foreach(PROPERTY COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LIBRARIES)
   get_target_property(VALUE drloader ${PROPERTY})
   set_target_properties(libc_test PROPERTIES ${PROPERTY} "${VALUE}")
+endforeach()
+
+# The guard around AMD's driver, with a stand-in for the driver: cmake --build build/loader --target driver_guard_test. See docs/driver_guard.md.
+add_executable(driver_guard_test EXCLUDE_FROM_ALL tests/driver_guard_test.c ${TEST_SOURCES})
+foreach(PROPERTY COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_LIBRARIES)
+  get_target_property(VALUE drloader ${PROPERTY})
+  set_target_properties(driver_guard_test PROPERTIES ${PROPERTY} "${VALUE}")
 endforeach()
 
 # --draw-size on the real driver, without the game: cmake --build build/loader --target draw_size_test. See docs/window.md.

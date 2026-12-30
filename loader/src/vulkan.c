@@ -28,6 +28,7 @@ void window_client_size(int *w, int *h);  // that of the window: another one wit
 void window_picture(int cw, int ch, int *x, int *y, int *w, int *h);
 #include "vk_draw_size.h"
 #include "own_body.h"
+#include "driver_guard.h"
 
 static HMODULE g_vk;
 static VkInstance g_vk_last_instance;  // for instance-level lookups made from device creation
@@ -97,6 +98,7 @@ static bool float_args(const char *name) {
     return !strcmp(name, "vkCmdSetLineWidth") || !strcmp(name, "vkCmdSetDepthBias") || !strcmp(name, "vkCmdSetDepthBounds");
 }
 static void *wrap(const char *name, PFN_vkVoidFunction f) {
+    f = (PFN_vkVoidFunction)guard_inner(name, (void *)f);
     void *hook = f ? vk_astc_hook(name, (void *)f) : NULL;
     if (!hook) hook = fsr1_hook(name, (void *)f);  // --upscale fsr1-*
     void *next = hook ? hook : (void *)f, *watch = vk_watch_hook(name, next);  // --perf
@@ -218,9 +220,10 @@ static SYSV VkResult vk_CreateDevice(VkPhysicalDevice pd, const VkDeviceCreateIn
     c.enabledLayerCount = 0; c.ppEnabledLayerNames = NULL;
     if (g_frame_generation && !g_fsr3) { LOGW("frame generation: it needs a mode --upscale fsr3-*; it is not used"); g_frame_generation = false; }
     if (g_frame_generation) { fsr3_game_made = frame_gen_record; follow_submit = frame_gen_submit; }
+    guard_device(pd, inst, p_gipa);
     own_body_features(pd, inst, p_gipa, &c);
     VkResult r = real(pd, fsr3_game_features(pd, inst, p_gipa, &c), NULL, out);
-    if (r == VK_SUCCESS) { g_pd = pd; g_dev = *out; vk_astc_device(pd, *out, inst, p_gipa, p_gdpa); draw_size_device(pd, *out, inst, p_gipa, p_gdpa); frame_dump_device(pd, *out, inst, p_gipa, p_gdpa); fsr3_game_device(pd, *out, inst, p_gipa, p_gdpa); frame_gen_device(pd, *out, inst, p_gipa, p_gdpa); own_body_device(pd, *out, inst, p_gipa, p_gdpa); }
+    if (r == VK_SUCCESS) { g_pd = pd; g_dev = *out; vk_astc_device(pd, *out, inst, p_gipa, p_gdpa); draw_size_device(pd, *out, inst, p_gipa, p_gdpa); frame_dump_device(pd, *out, inst, p_gipa, p_gdpa); PFN_vkGetDeviceProcAddr gdpa = guard_gdpa(p_gdpa); fsr3_game_device(pd, *out, inst, p_gipa, gdpa); frame_gen_device(pd, *out, inst, p_gipa, gdpa); own_body_device(pd, *out, inst, p_gipa, gdpa); }
     // Drivers and implicit layers may install their own first-chance exception handlers; put ours
     // back in front so crashes in game code are still reported.
     void crash_install(void);
@@ -578,7 +581,7 @@ static SYSV VkResult vk_CreateGraphicsPipelines(VkDevice d, VkPipelineCache cach
     static PFN_vkCreateGraphicsPipelines real;
     if (!real) real = (PFN_vkCreateGraphicsPipelines)p_gdpa(d, "vkCreateGraphicsPipelines");
     int64_t t = perf_start();
-    VkResult r = real(d, cache, n, ci, a, out);
+    VkResult r = guard_graphics(real, d, cache, n, ci, a, out);
     perf_end(PERF_PIPELINE, t, 0);
     return r;
 }
@@ -587,7 +590,7 @@ static SYSV VkResult vk_CreateComputePipelines(VkDevice d, VkPipelineCache cache
     static PFN_vkCreateComputePipelines real;
     if (!real) real = (PFN_vkCreateComputePipelines)p_gdpa(d, "vkCreateComputePipelines");
     int64_t t = perf_start();
-    VkResult r = real(d, cache, n, ci, a, out);
+    VkResult r = guard_compute(real, d, cache, n, ci, a, out);
     perf_end(PERF_PIPELINE, t, 0);
     return r;
 }
@@ -678,6 +681,7 @@ bool vulkan_available(void) {
         SetEnvironmentVariableW(L"VK_LOADER_LAYERS_DISABLE", L"~implicit~");
         LOGI("vulkan: implicit layers disabled for this process (use --vk-layers to keep them)");
     }
+    guard_before_driver();
     g_vk = LoadLibraryW(L"vulkan-1.dll");
     if (!g_vk) { LOGW("vulkan: vulkan-1.dll not found"); return false; }
     p_gipa = (PFN_vkGetInstanceProcAddr)GetProcAddress(g_vk, "vkGetInstanceProcAddr");
