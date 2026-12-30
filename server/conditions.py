@@ -7,14 +7,16 @@ Those that wait for something the server does not have yet (KINDS) are never met
 import bootcamp
 import combat
 import handbook
+import locks
 
-WORDS = {"id", "btIndex", "orLogic", "desc", "descSimple", "TEXT_TOKEN", "ALL_TEXT_TOKEN", "jumpID"}  # what it is called, and where to go for it
+WORDS = {"id", "btIndex", "orLogic", "seasonReset", "desc", "descSimple", "TEXT_TOKEN", "ALL_TEXT_TOKEN", "jumpID"}  # what it is called, where to go for it, and that it begins anew with a season
 KINDS = {"teamLevel": lambda session, level: session.avatar.get("teamLevel", 1) >= level,
          "chapterLevel": lambda session, chapter: session.handbook.level() >= chapter,
          "targetID": lambda session, target: session.handbook.count(target) >= handbook.wanted(target).get("targetValue", 1),
          "taskInfo": lambda session, quests: all(handbook.step_done(session, quest, step) for quest, step in
                                                  (quests.items() if isinstance(quests, dict) else [(quests, None)])),
-         "gameplayID": lambda session, plays: all(str(play) in session.avatar.get("finished", {}) for play in plays),
+         "gameplayID": lambda session, plays: all(str(play) in session.avatar.get("finished", {}) or session.quests.played(play) for play in plays),
+         "seasonPhase": lambda session, stage: session.season.state()["stage"] >= stage,
          "getRole": lambda session, role: role in session.relics.levels,
          "maxRoleScore": lambda session, power: any(session.relics.saved(role).get("maxScore", 0) >= power for role in session.relics.levels),
          "roleScore": lambda session, wanted: wanted[0] in session.relics.levels and session.relics.power(wanted[0]) >= wanted[1]}
@@ -28,6 +30,7 @@ def met(session, condition):
 class Conditions:
     """Those of a session's player."""
     def __init__(self, session):
+        self.locks = locks.Locks(session)
         self.session, self.waiting = session, None  # those that are not met, as far as the client knows: {number: condition}
 
     def unlocked(self, number):
@@ -45,3 +48,5 @@ class Conditions:
         for number in [number for number, data in (self.waiting or {}).items() if met(self.session, data)]:
             del self.waiting[number]
             self.session.entity_call("ConditionListen.BitsetAutoSyncFunc", "unlockCondData", number, True, eid=self.session.avatar_id)
+        if self.waiting is not None:
+            self.locks.tell()
