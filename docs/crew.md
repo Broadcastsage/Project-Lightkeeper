@@ -71,8 +71,16 @@ One player is the **host**: the mission runs in his session, as it does for a si
   same one at once: the second one waits up to ten seconds and takes over when the first one stops (ours; the client could show several). The Ghost is where he lies, or on the last firm ground if he was in the air, or where he comes back if he fell into
   an abyss (`Combat.ghost`). The server says that with the death (`ghostUseServerPos`), because otherwise each client has its own idea of it. Not there: that a raid team can
   only do it so often (`teamInitReviveOtherCnt`, six in most raids), and that some perks make it faster (`reviveOperRatio`).
-- **Leaving.** When a guest leaves, the others go on. When the host leaves, or loses the connection, all go back to Haven: that is ours, live the
+- **Leaving.** When a guest leaves, the others go on. When the host leaves by the door, or travels, all go back to Haven: that is ours, live the
   mission was the server's and went on.
+- **The host loses the connection**, closes the game or logs in again: the mission goes on (`Crew.abandon`). It stays in his session, with everything
+  that belongs to it, and nobody is in it (`Crew.empty`): his client is sent nothing and not listened to, he counts as dead, and not as one of them. What he
+  carried is back at its place. Ten times a second (`Crew.carry_on`) he is put where the first guest is, and does what his client would have done: arrive,
+  finish loading, reach a place, and end a film when a guest has seen it, or a line after six seconds (the guests do not hear those). About the enemies the mission
+  listens to the first guest then (`Crew.speaks`). It is over when the last guest leaves. His save is set aside at that moment (`gate.set_aside`): he keeps what he had,
+  and what the mission still earns is only for those who are there. Ours: he counts as gone after 15 seconds without a word, or 60 while he is loading.
+  Live, somebody without a connection stays in the mission, marked as `isAFK`, and can come back (`UpdateReconnectkey`); here he begins in Haven. And with
+  `joinAfterStart`, which 547 of 676 activities have, others can come into a mission that is running. Whether an empty place is filled that way by itself is not known.
 - **Help for a small team** (`solo.py`) follows the number of players: with three the numbers are the live ones.
 
 ## Not done yet
