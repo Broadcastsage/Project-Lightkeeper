@@ -70,7 +70,10 @@ class Crew:
 
     def again(self):
         """Those who come along when the host starts the same once more."""
-        guests, self.guests = self.guests, []
+        guests = self.guests
+        for one in guests:  # out of the old one before the new one begins. Else enter_space would take them out of the new one, as it is the same host
+            one.crew.leave()
+        self.guests = []
         return guests
 
     def take(self, guests, position, yaw, ex_data):
@@ -102,11 +105,12 @@ class Crew:
             if host:
                 acts.revived(one)
                 one.leviathan.goes()
-        for one, node in ([(self, host.strikes.node)] if host else [(guest.crew, self.session.strikes.node) for guest in guests]):
-            if node and one.waiting is None:  # the objective goes from the screen
-                one.session.set_attr(one.session.avatar_id, ["Task_taskUIControlNodes", node], None)
-            if (host or self.session).node and one.waiting is None:
-                one.session.entity_call("Task.EndEtsTaskNode", (host or self.session).node, True, eid=one.session.avatar_id)
+        if host and self.waiting is None:  # the objective goes from the screen. If the host leaves, each guest does this on his way home
+            me = self.session
+            if host.strikes.node:
+                me.set_attr(me.avatar_id, ["Task_taskUIControlNodes", host.strikes.node], None)
+            if host.node:
+                me.entity_call("Task.EndEtsTaskNode", host.node, True, eid=me.avatar_id)
         self.host, self.guests, self.waiting = None, [], []
         if host:
             guest, fresh = self.session, type(self.session.enemies)(self.session)
