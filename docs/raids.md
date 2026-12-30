@@ -1,0 +1,27 @@
+# The two raids, compared with the live game
+
+"Live" is from the raid page of [NamuWiki](https://en.namu.wiki/w/%EB%8D%B0%EC%8A%A4%ED%8B%B0%EB%8B%88%20%EB%9D%BC%EC%9D%B4%EC%A7%95/%EB%A0%88%EC%9D%B4%EB%93%9C),
+a fan wiki about this game (as of 2026-11-19), in our own words. A raid is for six players. Here one can play it alone, so each part needs a
+way for one player, which should help less the more players there are. How the parts work is in [strikes.md](strikes.md) and [crota.md](crota.md).
+
+## Fall of the Great Spire (built from a video)
+
+| Part | Live | Missing here |
+|---|---|---|
+| Break In | three rounds: two consoles lower the bridge, two players cross with the key, take a Scorch Cannon and break one circuit breaker. In the third the other side has a console, too | the first two rounds: one player crosses once, and all three circuit breakers come at the end. The time limits |
+| The Menace Above | six power cells in three rounds. In each, two players go to control rooms through portals, and a passcode brings the others after them. A wrong passcode kills | the elevator that one charges, the portals, the time limits. Here a wrong passcode only turns the terminal red |
+| Issakis's Tabernacle | break the circuit breakers left and right, then two players see in other rooms which weak spot it is, and the others shoot it. After two failed tries the team dies | the rooms behind the portals (here the right spot glows), the limit of two tries, the wave on the ground that one has to jump over |
+
+## Crota's End (from videos and the wiki, no recording of the traffic)
+
+The videos, by the minute, are in [issue 358](https://github.com/KIexster/Project-Lightkeeper/issues/358).
+
+| Part | Live | Missing here |
+|---|---|---|
+| The Abyss | a plate makes the first bridge. In the maze the chalice goes to a pedestal at each lantern, five times, and who is "Enlightened" renews a clock of one minute. When it is over the team dies. At each pedestal a Knight whom nothing hurts, until the right symbols around him are shot | the chalice, the pedestals, the symbols, the clock |
+| The Bridge | only who is "Enlightened", or has the sword or the chalice, gets over it alive. Somebody stands on the plate, somebody crosses with the sword and kills those over there whom only a sword hurts. Somebody has to stand under both totems. Six swords go across, each to the pedestal with its symbol, then six Knights whom only swords hurt | all of it: here it is a list of fights |
+| The Deathsingers | Knights leave runes. These open the lock at the chalice, and three rooms, each with a Wizard for somebody with the sword. From the first open door there are 10 seconds for all three Wizards. Then one can hurt Ir Yut, twice at most (wiki), then the team dies | the runes and their chains, the rooms, the limit of two tries |
+| Crota | [crota.md](crota.md#his-shield-and-the-swords-crotaduel) | the pillars, the clock and the jumps behind the portal, the Oversoul that kills |
+
+**All four parts of Crota's End need the chalice**, so it comes first. The client already has its rules ([crota.md](crota.md#what-the-client-knows-of-it-clientaddonsraidhive)),
+and the level scripts have the places: chalices, altars, totems, the bridge, runes and their chains.
