@@ -1,0 +1,161 @@
+"""The public events (server/publicevents.py) without the game: python -I tools/test_publicevents.py. Needs your own runtime/tables and runtime/levels."""
+import os
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import simfight  # noqa: E402
+import publicevents  # noqa: E402
+import steps  # noqa: E402
+import strikes  # noqa: E402
+
+READY = bool(publicevents.scripts()) and all(steps.level(script) for script in publicevents.scripts())
+
+
+@unittest.skipUnless(READY, "PublicEventData or its level scripts are missing: run Prepare again")
+class Event(unittest.TestCase):
+    def setUp(self):
+        self.clock = 1000.0
+        for name in ("time", "monotonic"):
+            timer = patch.object(publicevents.time, name, lambda: self.clock)
+            timer.start()
+            self.addCleanup(timer.stop)
+        self.session = simfight.session()
+        self.session.space_id = self.session.filled = "space"
+        self.session.conditions.unlocked = lambda number: True
+        self.props, self.given, self.gone, self.told, self.ended = {}, [], [], [], []
+        self.session.create_in_space = self.create
+        self.session.set_props = lambda eid, props: self.props.setdefault(eid, {}).update(props)
+        self.session.remove_entity = self.gone.append
+        self.session.enemies.come = self.come
+        self.session.rewards.give = lambda *rewards, **more: self.given.extend(rewards)
+        self.session.season.happened = lambda event, number, **facts: self.ended.append((event, facts))
+        self.mine = self.session.publicevents
+
+    def create(self, cls, props, position, eid=None):
+        eid = f"{cls}{len(self.props)}".encode()
+        self.props[eid] = dict(props)
+        return eid
+
+    def come(self, name, prefabs, point, yaw, arrival, props):
+        group = type("Group", (), {})()
+        group.members = [type("Enemy", (), {"eid": f"{prefab}{len(self.told)}/{i}"})() for i, prefab in enumerate(prefabs)]
+        self.told.append(prefabs)
+        self.session.monsters.update({enemy.eid: 100.0 for enemy in group.members})
+        self.session.enemies.groups.append(group)
+        return group
+
+    def arrive(self, space=100201):
+        self.session.spaceno = space
+        self.mine.arrive()
+
+    def wait(self, seconds=1.0):
+        self.clock += seconds
+        self.mine.tick(self.clock)
+
+    def begin(self, space=100201):
+        self.arrive(space)
+        self.session.position = tuple(self.mine.row["pos"])
+        self.wait(publicevents.FIRST + 1)
+        self.assertEqual(self.mine.state, publicevents.PRE_ACTIVE)
+        self.assertTrue(self.mine.use(self.mine.eid))
+
+    def win(self, seconds):
+        """Defeats whoever comes, one round after the other, each so long."""
+        for _ in range(60):
+            self.wait(seconds)
+            if self.mine.state != publicevents.ACTIVE:
+                return
+            for enemy in self.mine.alive():
+                self.session.monsters[enemy.eid] = 0
+        self.fail("it does not end")
+
+    def test_each_area_has_one(self):
+        """With its boss at the end, and the four chests."""
+        self.assertEqual(sorted(publicevents.events()), [100201, 100202, 100203, 100301, 100302, 100303])
+        for script in publicevents.scripts():
+            with self.subTest(script=script):
+                usual, _ = publicevents.waves(script)
+                self.assertGreater(len(usual), 4)
+                self.assertRegex(usual[-1][0][0][0], "Boss")
+                self.assertTrue(all(publicevents.chest(script, kind) for kind in publicevents.CHESTS))
+                self.assertEqual(len({publicevents.chest(script, kind)[0] for kind in publicevents.CHESTS}), 4)
+
+    def test_the_flag(self):
+        self.arrive()
+        eid = self.mine.eid
+        self.assertEqual(self.props[eid]["Status_state"], publicevents.NOT_ACTIVE)
+        self.assertFalse(self.mine.use(eid))
+        self.wait(publicevents.FIRST - 1)
+        self.assertEqual(self.mine.state, publicevents.NOT_ACTIVE)
+        self.wait(2)
+        self.assertEqual(self.props[eid]["Status_state"], publicevents.PRE_ACTIVE)
+        self.assertFalse(self.told)
+        self.assertTrue(self.mine.use(eid))
+        self.assertEqual((self.props[eid]["Status_state"], self.props[eid]["openTime"]), (publicevents.ACTIVE, self.clock))
+        self.session.position = tuple(self.mine.row["pos"])
+        self.wait()
+        self.assertTrue(self.told)
+
+    def test_won(self):
+        for space, row in publicevents.events().items():
+            with self.subTest(event=row["eventID"]):
+                self.setUp()
+                self.begin(space)
+                self.win(row["totalTime"] / 16)
+                (event, facts), = self.ended
+                self.assertEqual((event, facts["eventID"], facts["destID"], facts["isHero"]), ("PublicEventEnd", row["eventID"], row["destID"], 0))
+                self.assertEqual(len(self.mine.boxes), 1)
+                self.assertFalse(self.given)
+                box, = self.mine.boxes
+                self.assertTrue(self.mine.use(box))
+                self.assertFalse(self.mine.use(box))
+                self.assertRegex(self.given[0], "PublicEvent_Normal$")
+                self.assertEqual(self.props[box]["Status_state"], strikes.OPENED)
+                self.assertEqual(self.mine.state, publicevents.NOT_ACTIVE)  # the next one is announced
+
+    def test_heroic(self):
+        for space in publicevents.events():
+            with self.subTest(space=space):
+                self.setUp()
+                self.begin(space)
+                self.win(1.0)
+                self.assertEqual(self.ended[0][1]["isHero"], 1)
+                for box in list(self.mine.boxes):
+                    self.mine.use(box)
+                self.assertRegex(" ".join(self.given), "PublicEvent_Hero .*PublicEvent_Hero_add$")
+
+    def test_time_is_over(self):
+        self.begin()
+        self.wait()
+        self.wait(self.mine.row["totalTime"] + 1)
+        self.assertFalse(self.ended)
+        self.mine.use(*self.mine.boxes)
+        self.assertEqual(self.given, ["Destination_PublicEvent_Lose"])
+        self.assertFalse(self.mine.alive())
+
+    def test_he_leaves(self):
+        self.begin()
+        self.wait()
+        x, y, z = self.session.position
+        self.session.position = x + 200, y, z
+        self.wait(publicevents.LEAVE - 2)
+        self.assertEqual(self.mine.state, publicevents.ACTIVE)
+        self.wait(5)
+        self.assertEqual(self.mine.state, publicevents.NOT_ACTIVE)
+        self.assertFalse(self.mine.alive() or self.ended)
+
+    def test_before_chapter_4(self):
+        self.session.conditions.unlocked = lambda number: number != publicevents.UNLOCKED
+        self.arrive()
+        self.assertIsNone(self.mine.row)
+
+    def test_elsewhere(self):
+        self.arrive(100101)
+        self.wait(100)
+        self.assertIsNone(self.mine.eid)
+
+
+if __name__ == "__main__":
+    unittest.main()

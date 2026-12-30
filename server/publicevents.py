@@ -1,0 +1,218 @@
+"""The public events of the destinations (issue #368, docs/publicevents.md): one in each area. It is announced, then a flag stands there, and who
+uses it starts the event. PublicEventData says where and how long, the level script of that name who comes and where the chests are.
+What the live server did beyond that is not known: see "Different from live" in the notes."""
+import functools
+import math
+import re
+import time
+
+import combat
+import fights
+import frontlines
+import steps
+import strikes
+
+UNLOCKED = 80116  # Const.DestinationGameplayConditionID.PUBLIC_EVENT: chapter 4 of the story
+NOT_ACTIVE, ACTIVE, BROKEN, PRE_ACTIVE = 1, 2, 3, 4  # Status_state (UConst.SceneEntityStatus)
+NONE, PRE_JOIN, JOINED = range(3)  # UConst.PublicEventJoinStatus
+FLAG = {"charid": "s4032", "flagShowMaterial": "", "flagHideMaterial": "", "fadeFlagEffect": "e19203"}  # BaseModel: 公开事件旗帜
+SPHERE = 0  # Const.RIGIDBODY_SHAPE_SPHERE
+PIN, PIN_TYPE = 2, "pinType"  # UConst.MapPinType.PIN_TYPE_PUBLIC_EVENT, MapPinParam
+CHAIN, SPACE, BRANCH, OPEN, POSITION, HERO = range(1, 7)  # UConst.PublicEventMapInfo: what the map knows about it
+# The rest is ours
+FIRST, AGAIN = 30.0, 240.0  # seconds until the flag: after somebody has come to the area, and after the event before
+RANGE, NEAR = 70.0, 100.0  # metres: who takes part; who hears of it
+LEAVE = 10.0  # seconds that he can be away
+MOST_WAVES, FEW = 6, 6
+HEROIC = 0.5  # it becomes heroic for whoever has won with so much of the time left
+STAYS = 90.0  # seconds that the chest stays there
+HEROES, ODD, BOSS = re.compile("英雄|Hero|^H|^YX"), re.compile("example|删除|定制|机制|天线"), re.compile("Boss(_|$)")  # names of groups: only in the heroic form; not enemies of a wave
+CHESTS = {"PE": "普通|^宝箱成功", "PE_HERO": r"英雄2|英雄宝箱成功1|宝箱-英雄$", "PE_HERO_EXTRA": "附加|英雄宝箱成功2", "fail": "失败|超时"}
+
+
+def events():
+    """{space: the row of its event}"""
+    return {row["bubbleID"]: row for row in combat.table("PublicEventData").values()}
+
+
+def scripts():
+    """Their level scripts, for DRGATE_LEVELS (enemies.py)."""
+    return sorted(row["eventID"] for row in events().values())
+
+
+@functools.lru_cache(None)
+def waves(script):
+    """([waves], [those of the heroic form]), each [(prefabs, place)]: the groups that lie together in the script, by the numbers in their names."""
+    things, found = steps.level(script), {}
+    races = [race for thing in things.values() for race in frontlines.SQUADS if f"_{race}_" in (thing.get("PrefabID") or "")]
+    race = max(sorted(set(races)), key=races.count, default="Fallen")  # the one that most of those with a name have
+    for key, thing in things.items():
+        name = fights.name(thing)
+        above = fights.name(things[thing["Edit"]["parent"]]) if thing["Edit"].get("parent") in things else ""
+        if thing["Type"] not in ("Monster", "BatchSpawn") or ODD.search(name + above) or fights.caged(things, thing):
+            continue
+        if prefabs := frontlines.crew(key, thing, race):
+            boss = thing["Type"] == "Monster" and bool(BOSS.search(thing.get("PrefabID") or ""))
+            number = re.search(r"\d+", name if name[0].isdigit() else above) or re.search(r"\d+", name)
+            hero = bool(HEROES.search(name) or HEROES.search(above))
+            found.setdefault((hero, boss, int(number[0]) if number else 0, above), []).append((prefabs, fights.place(thing)))
+    usual, hero, boss = [], [], []
+    for (heroic, last, _, _), groups in sorted(found.items(), key=lambda one: one[0]):
+        wave = []
+        for prefabs, place in groups[:1] if last else groups:
+            if not wave or sum(len(group[0]) for group in wave) + len(prefabs) <= frontlines.CROWD:
+                wave.append((prefabs, place))
+        kind = boss if last else hero if heroic else usual
+        if kind is not boss and kind and sum(len(group[0]) for group in kind[-1] + wave) <= FEW:  # small ones come together
+            kind[-1] += wave
+        else:
+            kind.append(wave)
+    step = max(1, len(usual) / MOST_WAVES)
+    return [usual[int(i * step)] for i in range(min(len(usual), MOST_WAVES))] + boss[:1], hero[:2]
+
+
+def chest(script, kind):
+    return next(((key, thing) for key, thing in steps.level(script).items()
+                 if thing["Type"] == frontlines.CHEST and re.search(CHESTS[kind], fights.name(thing))), None)
+
+
+class PublicEvents(frontlines.Fights):
+    """That of the area that a session's player is in."""
+    def __init__(self, session):
+        self.session = session
+        self.clear()
+
+    def clear(self):
+        """Another place. The client drops what was there."""
+        self.row, self.eid, self.state = None, None, NOT_ACTIVE
+        self.opens = self.ends = self.away = 0.0  # when the flag comes; when the time is over; since when he is away
+        self.status, self.hero = NONE, False
+        self.crowds, self.waiting, self.boxes = [], [], {}
+
+    def arrive(self):
+        self.clear()
+        row = events().get(self.session.spaceno)
+        if self.session.dungeon or not row or not steps.level(row["eventID"]) or not self.session.conditions.unlocked(UNLOCKED):
+            return
+        self.row = row
+        self.announce(FIRST)
+
+    # ---- what the client knows ----
+    def announce(self, wait):
+        """There will be one soon."""
+        self.state, self.status, self.hero, self.opens = NOT_ACTIVE, NONE, False, time.time() + wait
+        self.eid = self.session.create_in_space("NewPublicEvent", {
+            **FLAG, **strikes.usable(frontlines.OPEN, 0, None), "eventId": self.row["eventID"], "name": self.row["name"], "Status_state": NOT_ACTIVE,
+            "readyTime": wait, "openTime": self.opens, "totalTime": float(self.row["totalTime"]), "isHero": False, "radarType": SPHERE,
+            "tipsRadarRadius": NEAR, "tipsRadarWidth": NEAR, "tipsRadarHeight": NEAR, "exitTime": LEAVE, "showTipsCD": 5.0}, self.row["pos"])
+        self.pin()
+
+    def pin(self):
+        """The mark on the map."""
+        pins = {} if self.eid is None else {self.row["eventID"]: {
+            PIN_TYPE: PIN, "Destination": self.row["destID"], "Position": self.row["pos"], "extraData": {1: {
+                CHAIN: self.row["eventID"], SPACE: self.session.spaceno, BRANCH: 1, OPEN: self.opens, POSITION: self.row["pos"], HERO: self.hero}}}}
+        self.session.entity_call("RadarMap.SyncPublicMapData", pins, eid=self.session.avatar_id)
+
+    def become(self, state):
+        self.state = state
+        self.session.set_props(self.eid, {"Status_state": state})
+
+    def join(self, status):
+        if status != self.status:
+            self.status = status
+            self.session.set_props(self.session.avatar_id, {"PublicEvent_joinStatus": status})
+
+    # ---- how it goes ----
+    def use(self, eid):
+        """He takes the flag, or what is in a chest. Says whether it was one of them."""
+        if eid in self.boxes:
+            kind, _ = self.boxes.pop(eid)
+            self.session.set_props(eid, {"Status_state": strikes.OPENED})
+            self.session.rewards.give(kind)
+        elif eid is not None and eid == self.eid and self.state == PRE_ACTIVE:
+            self.start()
+        else:
+            return False
+        return True
+
+    def start(self):
+        self.opens = time.time()
+        self.ends = self.opens + self.row["totalTime"]
+        self.session.set_props(self.eid, {"openTime": self.opens})
+        self.become(ACTIVE)
+        self.join(JOINED)
+        self.waiting = [list(wave) for wave in waves(self.row["eventID"])[0]]
+        self.session.log(f"public event: {self.row['eventID']}")
+
+    def done(self):
+        """Nobody is left. Whoever was fast has it heroic now, and more enemies come if the script has some for that."""
+        more = []
+        if not self.hero and self.ends - time.time() > HEROIC * self.row["totalTime"]:
+            self.hero, more = True, [list(wave) for wave in waves(self.row["eventID"])[1]]
+            self.session.set_props(self.eid, {"isHero": True})
+            self.pin()
+        self.waiting = more
+        if not more:
+            self.over(True)
+
+    def over(self, won):
+        row, ways = self.row, combat.table("GameplayRewardData").get(str(self.row["gameplayID"]), {})
+        self.remove()
+        kinds = ["PE_HERO", "PE_HERO_EXTRA"] if won and self.hero else ["PE"]
+        for kind in kinds:
+            way = ways.get(kind, {})
+            prize = (way.get("default") or way.get("suc" if won else "fail") or {}).get("rewardID", row["rewardID"])
+            self.treasure(kind if won else "fail", prize)
+        if won:
+            self.session.season.happened("PublicEventEnd", 1, destID=row["destID"], eventID=row["eventID"], isHero=int(self.hero), teamMemMinNum=1,
+                                         useTime=time.time() - self.opens, roleID=self.session.avatar.get("role"))
+        self.become(BROKEN)
+        self.join(NONE)
+        self.session.remove_entity(self.eid)
+        self.announce(AGAIN)
+
+    def treasure(self, kind, prize):
+        if not (found := chest(self.row["eventID"], kind)):
+            self.session.rewards.give(prize)
+            return
+        key, thing = found
+        eid = self.session.create_in_space(frontlines.CHEST, {
+            "belongEtsName": self.row["eventID"], "entityKey": key, "charid": thing["Property"].get("charid"), "Status_state": strikes.CLOSED,
+            "BornStatus_bornState": 2, **strikes.usable(frontlines.OPEN, 0, None)}, fights.place(thing))
+        self.boxes[eid] = prize, time.monotonic() + STAYS
+
+    def tick(self, now):
+        if self.row is None or self.session.filled != self.session.space_id:
+            return
+        for eid in [eid for eid, (_, until) in self.boxes.items() if now > until]:
+            del self.boxes[eid]
+            self.session.remove_entity(eid)
+        if self.state == NOT_ACTIVE and time.time() >= self.opens:
+            self.become(PRE_ACTIVE)
+        far = math.dist(self.session.position, self.row["pos"])
+        if self.state != ACTIVE:
+            self.join(PRE_JOIN if self.state == PRE_ACTIVE and far < NEAR else NONE)
+            return
+        if far < RANGE:
+            self.away = now
+        self.join(JOINED if now - self.away < LEAVE else NONE)
+        if time.time() > self.ends or self.status == NONE:  # he is the only one here: without him it is lost
+            self.over(False)
+        else:
+            self.fight()
+
+
+class Handlers:
+    """The client's calls about the public events, for GateSession. The server sees by itself how near the player is."""
+    def cs_PublicEvent__JoinPE(self, eid, event="", *rest):
+        pass
+
+    def cs_PublicEvent__PreJoinPE(self, eid, event="", *rest):
+        pass
+
+    def cs_PublicEvent__PreQuitPE(self, eid, *rest):
+        pass
+
+    def cs_PublicEvent__QuitPE(self, eid, *rest):
+        pass

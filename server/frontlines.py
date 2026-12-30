@@ -69,6 +69,12 @@ def squad(race, key):
     return [f"Common_{race}_{kind}_Normal" for kind in random.Random(key).sample(SQUADS[race], 3)]
 
 
+def crew(key, thing, usual):
+    """The prefabs of a group. usual: its race if its name does not say it."""
+    race = next((race for word, race in RACES.items() if word in fights.name(thing).lower()), usual)
+    return [prefab for prefab in fights.prefabs(race, thing) or seen.crew(key) or squad(race, key) if fights.known(prefab)]
+
+
 @functools.lru_cache(None)
 def waves(script, usual):
     """[[(prefabs, place)]] of a fight: the waves in their order. usual: the race of the place."""
@@ -77,11 +83,9 @@ def waves(script, usual):
         name = fights.name(thing)
         if thing["Type"] not in ("Monster", "BatchSpawn") or "球" in name and thing["Type"] == "BatchSpawn":  # those bring orbs, not enemies
             continue
-        race = next((race for word, race in RACES.items() if word in name.lower()), usual)
         if fights.caged(things, thing):  # where somebody appears who is in the script himself
             continue
-        number, named = stage(name, thing.get("PrefabID")), thing["Type"] == "Monster"
-        prefabs = [prefab for prefab in fights.prefabs(race, thing) or seen.crew(key) or squad(race, key) if fights.known(prefab)]
+        number, named, prefabs = stage(name, thing.get("PrefabID")), thing["Type"] == "Monster", crew(key, thing, usual)
         if prefabs:
             found.setdefault(number, []).append((not named, key, prefabs, fights.place(thing)))
     if LAST in found and not all(group[0] for group in found[LAST]):  # the boss himself, and not the cage that he comes from
@@ -102,7 +106,43 @@ def chest(script):
     return next(((key, thing) for key, thing in steps.level(script).items() if thing["Type"] == CHEST), None)
 
 
-class FrontLines:
+class Fights:
+    """Enemies that come in waves. boss: whether it is over with the first of them. done(): what happens then."""
+    boss, coming = False, False
+
+    def alive(self):
+        return [enemy for group in self.crowds for enemy in group.members if self.session.monsters.get(enemy.eid, 0) > 0]
+
+    def remove(self):
+        """Nobody is there any more."""
+        for group in self.crowds:
+            if group in self.session.enemies.groups:
+                self.session.enemies.remove(group)
+                self.session.enemies.groups.remove(group)
+        self.crowds, self.waiting = [], []
+
+    def fight(self):
+        alive = self.alive()
+        if self.boss and self.crowds and not any(enemy.eid in self.session.monsters and self.session.monsters[enemy.eid] > 0
+                                                 for enemy in self.crowds[0].members):  # the others flee when he is dead
+            self.remove()
+            return self.done()
+        if not self.waiting:
+            return None if alive else self.done()
+        if self.crowds and len(alive) > LEFT and not self.coming:
+            return
+        wave = self.waiting[0]
+        while wave and (not alive or len(alive) + len(wave[0][0]) <= MOST):
+            prefabs, place = wave.pop(0)
+            group = self.session.enemies.come(None, prefabs, place, random.uniform(-math.pi, math.pi), None, {})
+            self.crowds.append(group)
+            alive += group.members
+        self.coming = bool(wave)  # the rest of a wave follows as soon as there is room
+        if not wave:
+            self.waiting.pop(0)
+
+
+class FrontLines(Fights):
     """Those of the area that a session's player is in."""
     def __init__(self, session):
         self.session = session
@@ -165,42 +205,9 @@ class FrontLines:
         if self.boss:  # the chest looks up its rewards with this
             self.session.set_props(self.session.avatar_id, {"Gameplay_gameplayID": self.number})
 
-    def alive(self):
-        return [enemy for group in self.crowds for enemy in group.members if self.session.monsters.get(enemy.eid, 0) > 0]
-
-    def remove(self):
-        """Nobody is there any more."""
-        for group in self.crowds:
-            if group in self.session.enemies.groups:
-                self.session.enemies.remove(group)
-                self.session.enemies.groups.remove(group)
-        self.crowds, self.waiting = [], []
-
     def give_up(self):
         self.remove()
         self.joined = False
-
-    def fight(self):
-        alive = self.alive()
-        if self.boss and self.crowds and not any(enemy.eid in self.session.monsters and self.session.monsters[enemy.eid] > 0
-                                                 for enemy in self.crowds[0].members):  # the others flee when he is dead
-            self.remove()
-            return self.done()
-        if not self.waiting:
-            return None if alive else self.done()
-        if self.crowds and len(alive) > LEFT and not self.coming:
-            return
-        wave = self.waiting[0]
-        while wave and (not alive or len(alive) + len(wave[0][0]) <= MOST):
-            prefabs, place = wave.pop(0)
-            group = self.session.enemies.come(None, prefabs, place, random.uniform(-math.pi, math.pi), None, {})
-            self.crowds.append(group)
-            alive += group.members
-        self.coming = bool(wave)  # the rest of a wave follows as soon as there is room
-        if not wave:
-            self.waiting.pop(0)
-
-    coming = False
 
     def done(self):
         """The fight is won."""

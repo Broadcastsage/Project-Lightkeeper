@@ -88,6 +88,7 @@ import mentor
 import playercard
 import prey
 import prologue
+import publicevents
 import quests
 import races
 import rankings
@@ -316,7 +317,7 @@ def now_ms():
 
 
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
-                  commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, frontlines.Handlers, rewards.Handlers, fishing.Handlers, rankings.Handlers,
+                  commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, frontlines.Handlers, publicevents.Handlers, rewards.Handlers, fishing.Handlers, rankings.Handlers,
                   training.Handlers, chase.Handlers, coliseum.Handlers,
                   sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
@@ -385,6 +386,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.bounties = bounties.Bounties(self)
         self.reputation = reputation.Reputation(self)
         self.frontlines = frontlines.FrontLines(self)
+        self.publicevents = publicevents.PublicEvents(self)
         self.fishing = fishing.Fishing(self)
         self.duels = duels.Duels(self)
         self.sparrow = sparrow.Sparrow(self)
@@ -930,6 +932,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.triumphs.arrive()
         self.quests.arrive()
         self.frontlines.arrive()
+        self.publicevents.arrive()
         exploration.arrive(self)
 
     def cs_Destination__OnViewPointPhotoStart(self, eid, number, *rest):
@@ -1164,6 +1167,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.football.use(eid)
         self.haven.use(eid)
         self.frontlines.use(eid)
+        self.publicevents.use(eid)
         self.picks_up(eid)
         self.quests.use(eid, choice)
         exploration.use(self, eid, choice)
@@ -1912,6 +1916,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.abilities.tick(time.monotonic())
                     s.bounties.tick(time.monotonic())
                     s.frontlines.tick(time.monotonic())
+                    s.publicevents.tick(time.monotonic())
                     s.fishing.tick(time.monotonic())
                     s.duels.tick(time.monotonic())
                     s.sparrow.tick(time.monotonic())
