@@ -33,7 +33,7 @@ class Matches(unittest.TestCase):
         one.avatar.update(roleid=aid, name="P" + aid)
         one.avatar_id, one.offline = aid.encode() * 16, False
         one.guids[one.avatar_id] = int(aid)
-        one.strikes.enter = lambda strike, others=(): self.gone.__setitem__(aid, (strike, [other.avatar["roleid"] for other in others]))
+        one.strikes.enter = lambda strike, others=None: self.gone.__setitem__(aid, (strike, [other.avatar["roleid"] for other in others or ()]))
         return one
 
     def look(self, one, *wanted):

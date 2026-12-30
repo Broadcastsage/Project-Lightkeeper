@@ -790,13 +790,13 @@ class Strikes:
                 if one.strikes.party is party:
                     one.strikes.stop_looking(True)
 
-    def start(self, strike, others=()):
+    def start(self, strike, others=None):
         self.state(strike, STARTING, confirmTime=-1.0)
         yield 1.0
         party, self.party = self.party, None
         if self.voting and rules(strike).get("gameplayType") == cordon.TYPE:
-            self.session.cordon.agree([one.cordon for one in others])
-        self.enter(strike, [one for one in others if not party or one.strikes in party.members])
+            self.session.cordon.agree([one.cordon for one in others or ()])
+        self.enter(strike, others if others is None else [one for one in others if not party or one.strikes in party.members])
         if party:
             party.off = True
         self.state(strike, PLAYING, **SEARCH)
@@ -828,8 +828,8 @@ class Strikes:
             race = self.session.race
             self.plan, self.until = (race.search if race.known(self.gameplay) else self.start)(self.gameplay), 0.0
 
-    def enter(self, gameplay, others=()):
-        """The player starts a strike. others: the sessions of those who come along."""
+    def enter(self, gameplay, others=None):
+        """The player starts a strike. others: the sessions of those who come along. None: all who are in the mission with him already."""
         dungeon = course(gameplay)
         self.session.combat.wake()
         place = None  # that of the mission (prologue.begin)
@@ -841,7 +841,7 @@ class Strikes:
         self.gameplay = gameplay
         crew = self.session.crew
         here = crew.again()
-        guests = others or here
+        guests = here if others is None else others
         crew.guests = [one for one in here if one not in guests]  # only who does not come along is sent home
         for one in (self.session, *guests):
             one.set_props(one.avatar_id, {"Dungeon_dgNo": dungeon})

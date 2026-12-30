@@ -9,6 +9,7 @@ from unittest.mock import patch
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import simfight  # noqa: E402
 import copies  # noqa: E402
+import crew  # noqa: E402
 import cordon  # noqa: E402
 import fireteams  # noqa: E402
 import friends  # noqa: E402
@@ -53,7 +54,7 @@ class Fireteams(unittest.TestCase):
         one.set_attr = set_attr
         one.set_props = lambda eid, props: one.has.update(copy.deepcopy(props))
         one.entity_call = lambda name, *args, eid=None: one.told.append((name, *args))
-        one.strikes.enter = lambda strike, others=(): self.gone.__setitem__(aid, (strike, [other.avatar["roleid"] for other in others]))
+        one.strikes.enter = lambda strike, others=None: self.gone.__setitem__(aid, (strike, [other.avatar["roleid"] for other in others or ()]))
         self.proto.sessions[eid or aid] = social.sessions[aid] = one
         return one
 
@@ -514,6 +515,19 @@ class Fireteams(unittest.TestCase):
             says()
             self.run_for(2)
             self.assertEqual(self.gone, {"1": (PIT, ["3"])})
+
+    def test_two_and_one_says_no(self):
+        """The real way into the mission: the leader goes alone, and the other one is sent home."""
+        self.join(self.a, self.b)
+        self.mission(self.a, self.b)
+        home = []
+        enter = patch.object(self.a, "enter_dungeon", lambda dungeon, *args, **more: self.a.enter_space(dungeon, [1.0, 2.0, 3.0], 0.0, {"dungeon": dungeon}))
+        del self.a.strikes.enter  # the real one
+        with enter, patch.object(crew.Crew, "home", lambda guest: home.append(guest.session)):
+            self.a.cs_Gameplay__TryPlayAgain(None)
+            self.b.cs_Gameplay__PlayAgainConfirm(None, False)
+            self.run_for(2)
+        self.assertEqual((home, self.a.crew.guests, self.a.dungeon), ([self.b], [], strikes.course(PIT)))
 
     def test_he_leaves_while_they_are_asked(self):
         for who in (self.b, self.a):
