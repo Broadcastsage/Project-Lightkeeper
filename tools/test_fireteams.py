@@ -243,6 +243,18 @@ class Fireteams(unittest.TestCase):
         self.assertIsNone(old.strikes.fireteam.team)
         self.assertEqual(self.heard(self.b, "Team.OnMemberExitTeam"), [])
 
+    def test_back_after_a_long_loading(self):
+        """The new connection is there in time, but it loads longer than the place would be kept."""
+        self.join(self.a, self.b)
+        self.run_for(fireteams.KEPT - 5, gone=[self.a])
+        new = self.player("1", eid="9")
+        new.arrived, self.a.over = False, True
+        self.run_for(60, gone=[self.a])
+        self.check(self.a, self.b)
+        new.arrived = True
+        self.run_for(2, gone=[self.a])
+        self.check(new, self.b)
+
     def test_everybody_is_gone(self):
         self.join(self.a, self.b)
         self.run_for(fireteams.KEPT + 3, gone=[self.a, self.b])

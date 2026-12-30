@@ -105,8 +105,10 @@ class Team:
         for one in self.members[:]:
             if len(self.members) < 2:
                 return
-            back = next((new for new in getattr(one.proto, "sessions", {}).values() if new is not one and not new.over and new.avatar_id and new.arrived
+            back = next((new for new in getattr(one.proto, "sessions", {}).values() if new is not one and not new.over and new.avatar_id
                          and str(new.avatar.get("roleid")) == str(one.avatar["roleid"])), None) if gone(one, now) else None
+            if back and not back.arrived:
+                continue  # he is on his way: however long he loads, the place stays his
             if back and not back.offline and not back.strikes.fireteam.team:
                 self.add(back, instead=one)
             elif back or gone(one, now) and now - one.last_seen > KEPT:
