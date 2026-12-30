@@ -306,6 +306,9 @@ def event_maps(gameplay):
     rule = rules(gameplay)
     if rule.get("gameplayType") in missions.EVENTS:
         for place in missions.maps(rule):
+            if rule["gameplayType"] == missions.STRIKE_VARIANT:
+                if combat.table("DungeonData").get(str(place), {}).get("dataEntity") != "DungeonStrikeDataEntity":
+                    continue
             if (place in missions.dungeons(missions.EVENTS) and missions.begin(place)
                     and any(step.get("enemies") for step in missions.plan(place))):
                 yield place
