@@ -201,6 +201,8 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
     a shot. How long each beam is, is from the recording, and so is the radius of 7 m. What it costs is ours.
   - **The storm of the last fight** (`storm.py`, the key `storm`): the rain (`Weather_weather` on a `WeatherVolume`), the light (`worldWeathers`), the
     current in the four cables, and the tower that opens, turns, and closes when Vanok is dead.
+    The closing sequence lasts seven seconds. Leaving during it detaches the storm in `Acts.over`.
+    Delayed callbacks check that the same storm is still attached, even while the old `Acts` object remains in the session.
   - **Vanok in the control room** (the keys `roars` and `flees`): he roars and runs away. Nobody can stop him.
   - **Ships** (the key `skiff`): the fourth group and the helpers of Vanok come in one. When they get off is ours.
   - **What Vanok does** (`combat.SECRET`): a blow around him, a leap at the player, a storm around him, a heavy shot. The live server hurt the
