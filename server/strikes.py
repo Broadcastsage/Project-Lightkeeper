@@ -1390,12 +1390,13 @@ class Strikes:
 
     def launch(self):
         """Consume a local request once, after arriving in Haven. Keep normal activity locks."""
+        import fishing
         import frontlines
         import publicevents
         gameplay, self.requested = self.requested, None
         selection, self.selection = self.selection, None
         is_cordon = rules(gameplay).get("gameplayType") == cordon.TYPE
-        if selection and not is_cordon and not (self.session.race.known(gameplay) and selection in self.session.race.tracks(gameplay)):
+        if selection and gameplay != fishing.ACTIVITY and not is_cordon and not (self.session.race.known(gameplay) and selection in self.session.race.tracks(gameplay)):
             self.session.log(f"activity {gameplay}: unavailable race track")
             return
         # Arena queues and the Iron final can have several maps. Accept a stage number
@@ -1408,6 +1409,14 @@ class Strikes:
                     break
         if self.plan or self.gameplay or self.session.crew.host or self.session.conditions.locks.why(gameplay):
             self.session.log(f"activity {gameplay}: busy or locked")
+            return
+        if gameplay == fishing.ACTIVITY and rules(gameplay).get("gameplayType") == 33:
+            landing = fishing.landings().get(selection or 1)
+            if landing and self.session.conditions.unlocked(landing[1]["unlockCondition"]):
+                space, marker = landing
+                self.session.enter_space(space, list(marker["Position"]), 0.0)
+            else:
+                self.session.log(f"activity {gameplay}: pond unavailable or locked")
             return
         # Some opening fights have no ActivityRuleData row. They still have an area and a chapter lock.
         opening = next(frontlines.openings(gameplay), None) if rules(gameplay).get("gameplayType") in (None, 36) else None
