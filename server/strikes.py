@@ -1391,12 +1391,12 @@ class Strikes:
         if selection and not is_cordon and not (self.session.race.known(gameplay) and selection in self.session.race.tracks(gameplay)):
             self.session.log(f"activity {gameplay}: unavailable race track")
             return
-        # The Iron final has one activity number for several maps. Accept a stage number
+        # Arena queues and the Iron final can have several maps. Accept a stage number
         # only when its parent activity names that map, and check the parent's locks.
         stage = None
         if not rules(gameplay):
             for key, rule in combat.table("ActivityRuleData").items():
-                if rule.get("gameplayType") == missions.IRON_FINAL and gameplay in missions.maps(rule):
+                if rule.get("gameplayType") in missions.STAGE_EVENTS and gameplay in missions.maps(rule):
                     stage, gameplay = gameplay, int(key)
                     break
         if self.plan or self.gameplay or self.session.crew.host or self.session.conditions.locks.why(gameplay):
