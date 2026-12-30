@@ -36,5 +36,5 @@ the `__init__` of a class with `Cls` at the end of its name (`tools/pydis.py`).
 | the enemies come in waves by the numbers in the names of their groups, the boss last | each event had its own tasks: defend, carry orbs, follow a transport |
 | heroic for whoever wins with half of the time left | each event had its own secret task. We found no description of them for Destiny: Rising, only for Destiny 2 |
 | the first flag comes 30 seconds after the player, the next one 4 minutes after an event | `readyTime` 300 |
-| who takes part: within 70 metres; whoever is away for 10 seconds has lost it | not known |
+| who takes part: within 80 metres (the ring in the level scripts of the Red Sea Rift); whoever is away for 10 seconds has lost it | not known |
 | each player has his own | everybody in the area shared it, up to six |

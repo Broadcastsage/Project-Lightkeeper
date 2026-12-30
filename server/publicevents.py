@@ -15,18 +15,23 @@ import strikes
 UNLOCKED = 80116  # Const.DestinationGameplayConditionID.PUBLIC_EVENT: chapter 4 of the story
 NOT_ACTIVE, ACTIVE, BROKEN, PRE_ACTIVE = 1, 2, 3, 4  # Status_state (UConst.SceneEntityStatus)
 NONE, PRE_JOIN, JOINED = range(3)  # UConst.PublicEventJoinStatus
-FLAG = {"charid": "s4032", "flagShowMaterial": "", "flagHideMaterial": "", "fadeFlagEffect": "e19203"}  # BaseModel: 公开事件旗帜
-SPHERE = 0  # Const.RIGIDBODY_SHAPE_SPHERE
+# The flag, as it is in the level scripts of the Red Sea Rift (PE_control_Human and others). BaseModel s4032: 公开事件旗帜
+FLAG = {"charid": "s4032", "flagShowMaterial": "sm70182", "flagHideMaterial": "sm70181", "fadeFlagEffect": "e31868", "flagAudioID": 200079}
+SPHERE = 1  # Const.RIGIDBODY_SHAPE_SPHERE
 PIN, PIN_TYPE = 2, "pinType"  # UConst.MapPinType.PIN_TYPE_PUBLIC_EVENT, MapPinParam
 CHAIN, SPACE, BRANCH, OPEN, POSITION, HERO = range(1, 7)  # UConst.PublicEventMapInfo: what the map knows about it
 # The rest is ours
 FIRST, AGAIN = 30.0, 240.0  # seconds until the flag: after somebody has come to the area, and after the event before
-RANGE, NEAR = 70.0, 100.0  # metres: who takes part; who hears of it
+RANGE, NEAR = 80.0, 90.0  # metres: who takes part; who hears of it (both from the same level scripts, 150 in one of them)
 LEAVE = 10.0  # seconds that he can be away
 MOST_WAVES, FEW = 6, 6
 HEROIC = 0.5  # it becomes heroic for whoever has won with so much of the time left
 STAYS = 90.0  # seconds that the chest stays there
 HEROES, ODD, BOSS = re.compile("英雄|Hero|^H|^YX"), re.compile("example|删除|定制|机制|天线"), re.compile("Boss(_|$)")  # names of groups: only in the heroic form; not enemies of a wave
+# The ring of those who take part. Without it the client never says that he has come (JoinPE)
+RING = {"collisionFilterInfo": 24, "editAdvanced": False, "enableCCD": True, "enableGravity": False, "isTrigger": True, "justServer": False, "mass": 1.0,
+        "motionType": "Fixed", "offset": [0.0, 0.0, 0.0], "passiveMode": True, "scale": [1.0, 1.0, 1.0], "shapeArgs": [RANGE] * 3, "shapePath": "",
+        "shapeRotate": [0.0, 0.0, 0.0], "shapeType": SPHERE}
 CHESTS = {"PE": "普通|^宝箱成功", "PE_HERO": r"英雄2|英雄宝箱成功1|宝箱-英雄$", "PE_HERO_EXTRA": "附加|英雄宝箱成功2", "fail": "失败|超时"}
 
 
@@ -104,7 +109,8 @@ class PublicEvents(frontlines.Fights):
         self.eid = self.session.create_in_space("NewPublicEvent", {
             **FLAG, **strikes.usable(frontlines.OPEN, 0, None), "eventId": self.row["eventID"], "name": self.row["name"], "Status_state": NOT_ACTIVE,
             "readyTime": wait, "openTime": self.opens, "totalTime": float(self.row["totalTime"]), "isHero": False, "radarType": SPHERE,
-            "tipsRadarRadius": NEAR, "tipsRadarWidth": NEAR, "tipsRadarHeight": NEAR, "exitTime": LEAVE, "showTipsCD": 5.0}, self.row["pos"])
+            "tipsRadarRadius": NEAR, "tipsRadarWidth": NEAR, "tipsRadarHeight": NEAR, "exitTime": LEAVE, "showTipsCD": LEAVE,
+            "RigidBody_infoList": [dict(RING)]}, self.row["pos"])
         self.pin()
 
     def pin(self):
