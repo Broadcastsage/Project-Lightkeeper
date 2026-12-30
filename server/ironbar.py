@@ -301,7 +301,7 @@ class Match:
                                                     roleSettleEmoteSlots=one.wardrobe.result_emotes(one.characters.role)) for one in people}
         for one in people:
             one.entity_call("Dungeon.Succeed", {
-                "mvp": [*best.values()], "isSucceed": True, "gameplayID": self.gameplay, "logicEndTime": time.time(), "totalTime": self.seconds,
+                "mvp": [*best.values()], "isSucceed": True, "gameplayID": self.gameplay, "logicEndTime": time.time(), "finishTime": time.time(), "totalTime": self.seconds,
                 "leaveTime": LEAVE, "delayResultUI": 0, "hightRewrad": False, "taskFlag": False, "recordResultData": {},
                 "allScore": dict(self.game.points), "winnerCamp": winner or 0, "avatarInfo": info}, eid=one.avatar_id)
             one.strikes.ended()

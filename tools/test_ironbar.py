@@ -209,6 +209,7 @@ class IronBar(unittest.TestCase):
         self.red[0].others.pvp.hurt(self.blue[0], 5000.0, "aw16t01", False)
         for one in self.players:
             result = next(call[1] for call in one.calls if call[0] == "Dungeon.Succeed")
+            self.assertAlmostEqual(result["finishTime"], time.time(), delta=60)  # the board counts down from it
             self.assertEqual((result["allScore"], result["winnerCamp"]), ({101: 0, 102: 100}, 102))
             self.assertEqual(len(result["mvp"]), 2)  # the best of each team
             self.assertIn(self.blue[0].avatar_id.decode(), result["mvp"])
