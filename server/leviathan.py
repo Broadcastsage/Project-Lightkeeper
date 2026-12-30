@@ -43,6 +43,7 @@ WARM, REACH, TOUCH = 9.0, 4.5, 3.0  # metres: so near a fire helps against the g
 SEES, HIGH, LATE = 55.0, 30.0, 45.0  # metres: so near enemies come; seconds without any after which the next ones come to him; ours
 CROWD, ALONE, TEAM = 14, 0.5, 6  # so many enemies at the same time, and so much of their damage for one player; ours. The raid is for six
 AROUND = 8.0  # metres: so near an area is no place where one has to be; ours
+GRAND_CORNERED = 200903  # six charges against Dadaak (#362)
 GRAND_NARROW, GRAND_FULL = 200902, 20  # Grandmaster and Challenge (#362)
 FULL, EACH = 9, 3  # motes for a brazier, and what an enemy leaves: 3 in the video, the other one is ours
 AROUND_DEVICE = 14.0  # metres: enemies as near as that wear the device down; ours
@@ -210,7 +211,8 @@ class Leviathan:
         self.least = None, 0.0  # the boss, and the share of his health that he keeps in this part of the fight
         self.motes, self.filled = {}, {}  # those that he carries; those in a brazier of the Narrow Encounter
         self.resupply = None  # a missing element for a short team after the original enemies are gone
-        self.orb = None  # the orb of the Narrow Encounter
+        self.orb = None  # the Narrow orb or the current throw in Cornered
+        self.charges = []  # the unused charges in Cornered
         self.to_come, self.quiet = [], 0.0  # enemies that wait until he is near; since when nobody has been there
         self.tasks, self.device, self.health, self.wears = [], None, 100, math.inf
         self.drops = []  # the elements of the crystals that the Shinkas of the Endgame leave (grand)
@@ -262,7 +264,10 @@ class Leviathan:
         self.until = time.monotonic() + 1.0
 
     def tick(self, now):
-        if self.orb:
+        if self.charges:
+            for charge in self.charges:
+                charge.tick(now)
+        elif self.orb:
             self.orb.tick(now)
         if self.plan and now >= self.until:
             self.until = now + next(self.plan, math.inf)
@@ -584,6 +589,8 @@ class Leviathan:
     def use(self, eid):
         """He has used something."""
         lead = self.lead
+        if lead.charges and (not lead.orb or not (lead.orb.own or lead.orb.flies)):
+            lead.orb = next((charge for charge in lead.charges if charge.eid == eid), lead.orb)
         if lead.orb and eid == lead.orb.eid:
             lead.orb.take(self.session)
         if lead.key and eid == lead.key:
@@ -621,8 +628,29 @@ class Leviathan:
         self.orb = None
         return True
 
+    def volley(self, boss, stands):
+        """Match the shield of Dadaak six times. A wrong throw leaves the charge available."""
+        order = [element for element, _ in stands]
+        random.shuffle(order)
+
+        def hit(eid):
+            if eid != boss.eid or not self.orb or self.orb.element != order[-1]:
+                return False
+            self.charges.remove(self.orb)
+            self.orb = None
+            order.pop()
+            self.guard(boss, order[-1] if order else None)
+            return True
+
+        self.charges = [Fragment(self.session, element, spot, hit) for element, spot in stands]
+        self.guard(boss, order[-1])
+        self.tell(BREAK, at=boss.pos)
+        while order:
+            self.beaten()
+            yield 0.4
+
     def cornered(self):
-        """Dadaak cannot be hurt from half of his health on, until the war beast is dead."""
+        """At half health, throw charges at Dadaak in Grandmaster, or defeat the war beast."""
         for number in ("", 1, 2):
             self.make(f"场景模型特效{number}")
         _, *beast = next(one for one in people(self.place, "MonsterT0") if "WarBeast_Default_Boss" in one[1])
@@ -635,14 +663,24 @@ class Leviathan:
         while self.share(boss) > 0.5:
             self.beaten()
             yield 0.4
-        self.session.strikes.protect(boss, True)
-        self.tell(BEAST, at=beast[1])
-        dog = self.come("beast", *beast)
         self.crowd("MonsterT0/第2波")
-        while self.share(dog) > 0:
-            self.beaten()
-            yield 0.4
-        self.session.strikes.protect(boss, False)
+        stands = []
+        if self.place == GRAND_CORNERED:
+            for element, name in NAMES.items():
+                for suffix in ("", "1"):
+                    _, thing = paths(self.place).get(f"战斗/Part4/机制/{name}球台{suffix}", (None, {}))
+                    if thing.get("Type") == "RaidSeductionCandlelabrum" and (spot := missions.place(thing)):
+                        stands.append((element, spot))
+        if len(stands) == 6:
+            yield from self.volley(boss, stands)
+        else:
+            self.session.strikes.protect(boss, True)
+            self.tell(BEAST, at=beast[1])
+            dog = self.come("beast", *beast)
+            while self.share(dog) > 0:
+                self.beaten()
+                yield 0.4
+            self.session.strikes.protect(boss, False)
         self.tell(BOSS, at=boss.pos)
         self.hold(boss, 0)
         waves = ["第3波", "第4波", "第5波"]
@@ -882,8 +920,12 @@ class Leviathan:
         self.stares, self.wears, self.to_come = math.inf, math.inf, []
         self.tell()
         self.lose()
-        if self.orb:
-            self.orb = self.orb.remove()
+        if self.orb and self.orb not in self.charges:
+            self.orb.remove()
+        self.orb = None
+        for charge in self.charges:
+            charge.remove()
+        self.charges.clear()
         for one in self.team():
             one.carry(None)
             one.calm()
