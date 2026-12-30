@@ -684,6 +684,26 @@ class Routes(unittest.TestCase):
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
 
+    def test_brute_walker(self):
+        if not missions.listed(300901) or not all(missions.script(n) for n in (300902, 301108)):
+            self.skipTest("Prepare the Strike7 roster and Strike7new levels first")
+        boss = "Strike7_Hive_Knight_Cleaver_Boss"
+        for dungeon in (300902, 301108):
+            with self.subTest(dungeon=dungeon):
+                steps = missions.plan(dungeon)
+                roster = [kind for step in steps for kind, *_ in step.get("enemies", ())]
+                self.assertEqual(steps[-1]["enemies"][0][0], boss)
+                self.assertEqual(roster.count(boss), 1)
+                self.assertEqual(roster.count(boss + "Ghost"), 3)
+                self.assertEqual(roster.count("Common_Hive_Knight_Cleaver_Elite_WithShield"), 3)
+                for kind in ("Common_Hive_Thrall_Default_Normal", "Common_Hive_Wizard_Default_Elite"):
+                    self.assertEqual(roster.count(kind), missions.listed(300901)[kind])
+                markers = [step for step in steps if "go" in step]
+                self.assertEqual(sum("take" in step for step in markers), 1)
+                for before, after in zip(markers, markers[1:]):
+                    if "take" not in after:
+                        self.assertLess(math.dist(before["at"], after["at"]), 150)
+
     def test_iron_square(self):
         import legacy
         if not legacy.things(320101) or not all(strikes.rules(n) for n in (1120101, 1120201)):

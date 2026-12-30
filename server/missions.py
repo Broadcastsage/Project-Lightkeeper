@@ -612,6 +612,14 @@ def cast(dungeon, things, groups, alone, names):
             who[key] = [kind]
             kinds[kind] -= 1
     left = {kind: number_ for kind, number_ in kinds.items() if number_ > 0}
+    # Strike7new moved spaces and has its own bosses and solo placements, but no list for its groups.
+    if unknown and groups and combat.table("DungeonData").get(str(dungeon), {}).get("startEvent") == ["Strike7new"]:
+        original = combat.table("DungeonMonstersData").get("300901", {}).get("monsters", {})
+        placed = collections.Counter(itertools.chain.from_iterable(who.values()))
+        boss = "Strike7_Hive_Knight_Cleaver_Boss"
+        if boss in placed and boss in original:
+            left = {kind: count - placed[kind] for kind, count in original.items()
+                    if count > placed[kind] and kind in known and "Boss" not in kind and not EXTRAS.search(kind) and not is_boss([kind])}
     if groups:
         who.update(spread({kind: number_ for kind, number_ in left.items() if not is_boss([kind])}, {key: names[key] for key in groups}))
     # Bosses without a place of their own wait in the last groups, one in each. The one with the shortest name is the real one, the others are
@@ -620,6 +628,25 @@ def cast(dungeon, things, groups, alone, names):
     for kind, key in zip(sorted({kind for kind in left if is_boss([kind])} - there, key=lambda kind: (-len(kind), kind))[::-1], groups[::-1]):
         who[key].insert(0, kind)
     return {key: people for key, people in who.items() if people}
+
+
+def walker_order(course, back, labels, about, who):
+    """The crossing to the boss room projects both L3 wings onto the same stretch. Finish the right wing
+    before the centre and left. The ghosts have the same rank as Virlashin, who comes last."""
+    third = next((i for i, key in enumerate(back, 1) if labels[key].startswith("L3")), len(back))
+    early, right, rest, boss = [], [], [], []
+    for entry in course:
+        part, wave_, far, behind, key = entry
+        name, folder, _ = about[key]
+        if "Strike7_Hive_Knight_Cleaver_Boss" in who.get(key, ()):
+            boss.append(entry)
+        elif folder == "右刷怪" or name == "右骑士":
+            right.append((part, wave_, far, third, key))
+        elif behind < third:
+            early.append(entry)
+        else:
+            rest.append(entry)
+    return early + right + rest + boss
 
 
 def staged(course, who, placed):
@@ -794,6 +821,9 @@ def plan(dungeon):
         for pair in itertools.pairwise(map(shifted, stops, middles(things[key], stops)))])
     start, yaw = origin(things, placed, labels, data.get("bornPos", {}).get("2", where[0]))
     back = route(start, returns, team)
+    walker = data.get("startEvent") == ["Strike7new"]
+    if walker:  # L2, L2 ... 1, L2 ... 2, L2 ... 3, L3, L3 ... 1, then the two boss rooms
+        back.sort(key=lambda key: (1, len(labels[key])) if labels[key].startswith("BOSS") else (0, labels[key]))
     course = order(fighters, [start, *(placed[key] for key in back)], bosses if team else None)
     if any(stage(labels[key]) is not None for key in fighters):  # the return points belong to the parts as well
         beside = {key: min(course, key=lambda group: math.dist(placed[group[-1]], placed[key]))[0] for key in back}
@@ -802,6 +832,8 @@ def plan(dungeon):
                   for part, wave_, far, behind, group in course]
     who = cast(dungeon, things, [key for *_, key in course if things[key]["Type"] == "BatchSpawn"],
                [key for *_, key in course if things[key]["Type"] == "Monster"], labels)
+    if walker:
+        course = walker_order(course, back, labels, about, who)
     course, fights = staged(course, who, placed), []
     for part, number_, _, behind, key in course:
         if key not in who:
