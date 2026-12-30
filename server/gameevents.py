@@ -59,6 +59,9 @@ def targets(event):
                 continue
             if kind == "WeaponModuleBuild" and condition["notSameSlot"] != 1:
                 continue
+        elif kind == "RSLevelCheckMultiPeriod" and want.get("handleType") == "maxCover":
+            if not condition or condition.keys() != {"level"} or row["refreshType"] or want.get("targetValue") != 1:
+                continue
         elif kind == "PrestigeLevelChange" and want.get("handleType") == "cover":
             if not condition or condition.keys() != {"destId"} or row["refreshType"]:
                 continue
@@ -148,7 +151,9 @@ class Targets:
                         continue
                 value = level if want["listenEvent"] == "TeamLevelChange" else 1
                 period = cycle(row)
-                if want["listenEvent"] == "PrestigeLevelChange":
+                if want["listenEvent"] == "RSLevelCheckMultiPeriod":
+                    value = int(self.session.cordon.cleared() >= want["condition"]["level"])
+                elif want["listenEvent"] == "PrestigeLevelChange":
                     value = self.session.reputation.level(want["condition"]["destId"])
                 elif want["listenEvent"] == "LimitRewardCount":
                     counts = avatar.get("rewardCounts", {}).get("lifeCounts", {})

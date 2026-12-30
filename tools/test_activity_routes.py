@@ -206,7 +206,11 @@ class Routes(unittest.TestCase):
         run.arrive()
         self.assertEqual(session.dungeon, strikes.cordon.dungeon(number))
         run.begin()
-        self.assertTrue(session.cordon.won())
+        if session.story and all("go" in step or "fight" in step for step in session.story):
+            asyncio.run(self.clear_course(session))
+            self.assertTrue(run.done)
+        else:
+            self.assertTrue(session.cordon.won())
         self.assertEqual(state["towers"][str(tower)]["passed"], level)
         self.assertGreater(session.cordon.score, 0)
 
