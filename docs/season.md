@@ -118,7 +118,12 @@ In the loot recording the client notified all three events before claiming these
 | 31401601 | eventTemplateStageTarget | 30728 | team level 57, removal from listenTargets, targetRewards changes to 1 and then 0 on claim |
 
 `server/gameevents.py` handles unconditional login and team level targets of these three events.
-The local tables have 25 such targets. Claiming uses the matching reward from the installed tables.
+The local tables have 25 such targets and 17 more that count matching activity wins and reward receipts.
+These use the existing GamePlaySucceed signal, including completed Sparrow race sessions regardless
+of podium position. A win can match an activity, group, type or difficulty. A receipt must have the requested reward name.
+Only server events after notification and stage unlock count. Each matching event adds one, even
+when several targets share it. A target can stay open if the activity or reward is unavailable locally.
+Claiming uses the matching reward from the installed tables.
 Daily claims use the reward day. Other claims survive a change of season. Neither the list of ready
 targets nor the reward comes from the request.
 
@@ -128,4 +133,4 @@ requires its chapter unlock and stops offering daily XP at the closing level. Th
 days from server opening. The recording does not establish how to unlock later stages or claim stage
 bonuses. Other types of event objectives, stage bonuses and event shops are outside these checks.
 
-`python -I tools/test_gameevents.py` simulates the three claims, repeat requests, login and daily reset.
+`python -I tools/test_gameevents.py` simulates the three claims, repeat requests, login, wins, bounties and daily reset.
