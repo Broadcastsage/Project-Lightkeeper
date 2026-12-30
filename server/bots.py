@@ -25,10 +25,44 @@ JUMP = 8.0  # metres between two of his places: that was no walking, he has been
 LOST = 40.0  # metres of way that a bot may be behind. After that he is put next to the player
 RUN, HURRY = 6.8, 9.0  # metres per second: speed of a live bot (RobotPrefab); faster than a player, to catch up
 FAR = 8.0  # metres too many from which on he hurries
+RUNS, STANDS = "runs", "stands"
+SLOW, STILL = 4.0, 0.2  # metres per second: slower than the first is no run, and faster than the second no standing
+STRETCH, SETTLED = 2.0, 0.5  # seconds of moving that are kept, and how long he has to have done it before that, so that the change is not in it
+PAUSE = 0.5  # seconds without news from his client, after which a stretch begins anew
 HEALTH = {"hp": 250.0, "shield": 500.0}  # as the bots of the races
 CAMP = 2  # that of the players
 WEAPONS = {"emptyhand": "aw00000", "kinetic": "aw14c01", "energy": "aw15c01"}
 FACE = {"dataVersion": [1], "face": ["fh01"], "hairColor": [105], "faceColor": [10201], "hair": ["hch00"]}
+
+
+class Moves:
+    """How the body of a bot moves: he has no client to say it (PositionInfo.sextra, docs/others.md), so he does what a player of the team has done. A
+    single moment would freeze him, so whole stretches are kept, one of running and one of standing, and he does them again and again at their pace."""
+    def __init__(self):
+        self.known = {}  # {RUNS or STANDS: [(seconds from its beginning, body)]}
+        self.doing, self.since, self.last, self.now = None, 0.0, 0.0, []
+
+    def learn(self, speed, body, now):
+        """The client of a player has said how his body moves."""
+        doing = RUNS if speed >= SLOW else STANDS if speed <= STILL else None
+        if doing != self.doing or now - self.last > PAUSE:
+            self.doing, self.since, self.now = doing, now, []
+        self.last = now
+        begins = self.since + SETTLED
+        if doing is None or doing in self.known or now < begins:
+            return
+        self.now.append((now - begins, body))
+        if now >= begins + STRETCH:
+            first = self.now[0][0]
+            self.known[doing] = [(at - first, one) for at, one in self.now]
+
+    def body(self, doing, seconds):
+        """What it is after so many seconds, or nothing as long as nobody has shown it."""
+        those = self.known.get(doing)
+        if not those:
+            return b""
+        at = seconds % those[-1][0]
+        return next(one for when, one in reversed(those) if when <= at)
 
 
 class Bot:
@@ -82,6 +116,7 @@ class Bots:
         self.session, self.here, self.size = session, [], SIZE
         self.leader, self.last, self.then = None, None, None  # whom they follow, his last place, and when that was
         self.asked = False  # DRGATE_BOTS has had its turn
+        self.moves = Moves()  # kept from one mission to the next
 
     def fill(self, count, size=SIZE):
         """So many bots come, but not more than there are empty places."""
@@ -136,6 +171,8 @@ class Bots:
                 if bot.behind() > LOST:
                     bot.put(*self.beside(number + 1))
                 bot.walk(GAP + APART * number, seconds)
+        for number, bot in enumerate(self.here):  # not in step with each other
+            bot.others.body = self.moves.body(RUNS if bot.speed > STILL else STANDS, now + number * STRETCH / 3)
         for one in there:
             for bot in self.here:
                 if one.others.shown.get(bot.avatar_id) is bot:

@@ -10,6 +10,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.p
 import test_crew  # noqa: E402
 import bots  # noqa: E402
 import gate  # noqa: E402
+import others  # noqa: E402
 
 TICK = 0.1
 
@@ -62,6 +63,21 @@ class Following(test_crew.Players):
         with patch.dict(os.environ, DRGATE_BOTS="2"):
             self.tick(20)
         self.assertEqual(len(self.bots.here), 1)
+
+    def test_he_moves_as_a_player_did(self):
+        self.bots.fill(1)
+        bot, = self.bots.here
+        with patch.object(others.time, "monotonic", lambda: self.now):
+            for speed, name in (0.0, b"stand"), (6.5, b"run"):
+                for step in range(40):
+                    self.now += TICK
+                    self.b.others.moved(speed, name + b"%d" % step)  # the guest shows it, too
+        self.a.position = self.b.position = (test_crew.SPOT[0] + 3, *test_crew.SPOT[1:])
+        self.tick(3)
+        self.goes(*[(test_crew.SPOT[0] + 3 + step * 0.6, *test_crew.SPOT[1:]) for step in range(1, 12)])
+        self.assertTrue(bot.others.body.startswith(b"run"), bot.others.body)
+        self.tick(40)
+        self.assertTrue(bot.others.body.startswith(b"stand"), bot.others.body)
 
     def test_all_see_the_same_one_once(self):
         self.bots.fill(1)
@@ -172,6 +188,37 @@ class Following(test_crew.Players):
 
 crew_width = 1.3  # he begins next to the player, not behind him
 del test_crew.Players  # its own tests are those of test_crew.py
+
+class Moving(unittest.TestCase):
+    """How a bot moves his body: as a player has done before."""
+    def setUp(self):
+        self.moves = bots.Moves()
+
+    def shows(self, speed, begin, seconds, name):
+        for step in range(round(seconds / TICK)):
+            self.moves.learn(speed, b"%s%d" % (name, step), begin + step * TICK)
+
+    def test_nobody_has_shown_it(self):
+        self.assertEqual(self.moves.body(bots.RUNS, 5.0), b"")
+
+    def test_a_stretch_again_and_again(self):
+        self.shows(6.5, 100.0, 4, b"run")
+        self.shows(0.0, 104.0, 4, b"stand")
+        for doing, name in (bots.RUNS, b"run"), (bots.STANDS, b"stand"):
+            length = self.moves.known[doing][-1][0]
+            self.assertAlmostEqual(length, bots.STRETCH, delta=2 * TICK)
+            seen = [self.moves.body(doing, 0.05 + step * TICK) for step in range(round(length / TICK))]
+            self.assertEqual(len({*seen}), len(seen))  # one after the other, no moment twice
+            self.assertTrue(all(one.startswith(name) for one in seen))
+            self.assertEqual(self.moves.body(doing, 0.05), self.moves.body(doing, 0.05 + 3 * length))
+
+    def test_too_short_or_with_a_pause(self):
+        self.shows(6.5, 100.0, 2, b"run")
+        self.shows(2.0, 102.0, 1, b"slow")
+        self.shows(6.5, 103.0, 2, b"run")
+        self.shows(6.5, 109.0, 2, b"run")
+        self.assertEqual(self.moves.known, {})
+
 
 if __name__ == "__main__":
     unittest.main()
