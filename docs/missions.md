@@ -182,7 +182,7 @@ has the places, the things and the people, and the client has 23 lines for it. T
 the birthday, and the choice. The words of the objectives are ours.
 
 **Its dream house is missing**: the things and the people are at their places, but the building around them is not. It is probably a part of
-the map `Mission_Estela` that the server has to switch on (`Weather_sceneLevels`, as quests do with theirs), but we do not know a name for it. There
+the map `Mission_Estela` that the server has to switch on (`SceneLevelVisibleData`, as quests do with theirs), but we do not know a name for it. There
 is none in the tables or the level script, and a search of the running game's memory only found the name of the map itself. Not worth another search without a recording.
 
 It brought two kinds of steps:

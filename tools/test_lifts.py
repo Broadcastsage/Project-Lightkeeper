@@ -34,11 +34,9 @@ class LiftTests(unittest.TestCase):
             trove=SimpleNamespace(goal=None), guids={b"lift": 7}, create_in_space=self.create, set_props=lambda *args: None, set_attr=lambda *args: None,
             entity_call=lambda *args, **more: None, call=lambda *args, **more: None, log=lambda *args: None, gets_somewhere=lambda: None)
         self.session.platforms = self.all = platforms.Platforms(self.session)
-        self.quests = SimpleNamespace(session=self.session, work={}, here=lambda: SPACE, finish=lambda quest, node: self.over.append(node))
+        self.quests = SimpleNamespace(session=self.session, work={}, parts=SimpleNamespace(put=lambda *args: None), here=lambda: SPACE, finish=lambda quest, node: self.over.append(node))
 
     def create(self, kind, props, place):
-        if kind == "DungeonDataEntity":
-            return b"floor"
         self.made = kind, props["entityKey"], place
         return b"lift"
 
@@ -78,21 +76,20 @@ class LiftTests(unittest.TestCase):
         self.go(25, step)
         self.assertEqual((self.over, lift.pos), ([8, 21], tuple(STOPS[2])))
 
-    def test_the_floor_goes(self):
-        """The map's own floor is hidden once, when the lift is to go. In another visit it is there again."""
+    def test_the_floor_goes_when_he_is_on_the_lift(self):
+        """Not before: he always has something to stand on, also while the lift is away or not there yet."""
         said = []
-        self.session.set_attr = lambda *args: said.append(args)
-        lifts.place(self.quests, QUEST, [], 7)
-        self.assertEqual(said, [])
-        for _ in range(2):  # as after a login
-            lifts.place(self.quests, QUEST, [7], 8)
-        (_, path, value, _), = said
-        self.assertEqual((path, value["state"]), (["SceneLevelVisibleData", "ElevatorCube"], 1))
-        self.assertTrue(self.all.floor)
-        self.all.leave()
-        self.assertIsNone(self.all.floor)
-        lifts.place(self.quests, QUEST, [7, 8, 20], 21)  # he comes back right at the second ride
-        self.assertEqual([args[2]["state"] for args in said], [1, 1])
+        self.quests.parts = SimpleNamespace(put=lambda *args: said.append(args))
+        for done, idx in (([7], 8), ([7, 8, 20], 21)):
+            lifts.place(self.quests, QUEST, done, idx)
+            step = self.ride(idx)
+            step.tick(None, platforms.STEP)
+            self.assertEqual(said, [], idx)
+            self.all.get_on(b"lift", 0.0, 0.0, 0.0)
+            step.tick(None, platforms.STEP)
+            self.assertEqual(said, [(QUEST, "ElevatorCube", 1)], idx)
+            said.clear()
+            self.all.get_off()
 
     def test_after_a_login(self):
         lifts.place(self.quests, QUEST, [7, 8], 9)
