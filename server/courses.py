@@ -87,12 +87,19 @@ GONE = -1  # for the key `sets`: it is not there any more
 VOLTAGE, EVERY = 150.0, 0.5  # what a high-voltage line costs him, how often (seconds); ours, like the lid of The Pit
 HOT, WARNING, WIDE = 110.0, 1.5, 10.0  # what hot ground costs him every time (100 to 130 in the video), seconds until then, metres
 LONG = 240  # seconds, then he goes on although some of it is still there
-SHOW = 2  # UConst.SceneLevelShowType
+HIDE, SHOW = 1, 2  # UConst.SceneLevelShowType
 FLAGS = ("playSoundEffect", "is3DSoundEffect", "forceNotHLOD", "customSoundEffectType", "delayHide", "onlyPhysic", "selfIsTransitionLevel",
          "coverMaterialCategory", "needVexWarning")
 DECK = 8.0  # metres around a skiff: who is to appear there comes with it; ours
 AFTER = 0.4  # seconds between two who jump down; ours
 DEEP = 25.0  # so far below the lower end of a stretch he has fallen
+
+
+def part(session, data, name, state):
+    """A part of the map is there or not. data: the entity that says so to the client, a DungeonDataEntity."""
+    session.set_attr(data, ["SceneLevelVisibleData", name], {
+        **dict.fromkeys(("materialAdditionalTime", "vexWarningTime", "delayTime"), 0.0), **dict.fromkeys(FLAGS, 0), "startHideTime": time.time(),
+        "state": state, "soundEffectPosition": [0.0, 0.0, 0.0], "afterPerformRealLevelName": "", "transitionalPerformLevelName": ""}, gate.PROP_AMAP)
 
 
 class Script:
@@ -763,10 +770,7 @@ class Acts:
     def show(self, levels):
         """The live server did this for the stones of Ikora's mission. Most fields are about how a part appears: with 0 it is simply there."""
         for name in levels:
-            self.session.set_attr(self.data, ["SceneLevelVisibleData", name], {
-                **dict.fromkeys(("materialAdditionalTime", "vexWarningTime", "delayTime"), 0.0), **dict.fromkeys(FLAGS, 0),
-                "startHideTime": time.time(), "state": SHOW, "soundEffectPosition": [0.0, 0.0, 0.0], "afterPerformRealLevelName": "",
-                "transitionalPerformLevelName": ""}, gate.PROP_AMAP)
+            part(self.session, self.data, name, SHOW)
 
     def guard(self):
         """Others come, and protect him."""
