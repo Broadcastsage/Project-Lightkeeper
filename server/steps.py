@@ -181,7 +181,9 @@ class Use(Step):
 class Deliver(Use):
     """Bring something to somebody (TaskDeliverItems). He takes it when the player talks to him."""
     def begin(self):
-        self.param = {**self.param, "target": self.param.get("npc")}
+        # Without a number the client looks up how long to press ("dur") in the step, and this kind of step does not say: the press
+        # fails if the character has no other choice. The client has a window of its own for it (TASK_DELIVER_ITEM), which is not built yet
+        self.param = {**self.param, "target": self.param.get("npc"), "interactID": self.param.get("interactID") or INTERACT}
         super().begin()
 
     def custom(self):
