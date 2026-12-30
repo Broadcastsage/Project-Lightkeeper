@@ -545,8 +545,9 @@ the clan or the battle pass is never met.
 **`minLevel` is not a limit.** That function does not read it; the client shows it (`ActivityUIHelper.GetMinAndMaxLevel`). The two differ a lot: the tower
 `2000115` has `minLevel` 65 and `minRoleLevel` 1, and opens with a win in the tower before it.
 
-A refusal is `Gameplay.ServerStartGameplayFail` with `GAMEPLAY_MEMBER_LOCK` and, for each player, `UConst.ActivityLockState`: 1 the team level, 9 the condition.
-The live server has a code of its own for the team level (`MAX_ROLE_LEVEL_LESS`), whose number we do not know.
+A refusal is `Gameplay.ServerStartGameplayFail`, with what `UValidSetGameplay` returns: `GAMEPLAY_MEMBER_LOCK` (16) and `avatarData` with 9
+(`UConst.ActivityLockState.CONDITION_NOT_MEET`) for each player whose condition is not met, or `MAX_ROLE_LEVEL_LESS` (18) and `avatarList` with those whose
+team level is too low. The client then says which level it takes.
 
 A win in a mission of the story counts for a condition too. The server does not save those as finished activities, so it looks for the step of the quest
 that waited for the mission.

@@ -89,7 +89,7 @@ class Locks(unittest.TestCase):
         me = self.session.avatar_id.decode()
         entered, said = self.start(SECOND)
         self.assertFalse(entered)
-        self.assertEqual(said, [(FAIL, SECOND, strikes.MEMBER_LOCK, {
+        self.assertEqual(said, [(FAIL, SECOND, locks.MEMBER_LOCK, {
             "avatarData": {me: locks.NOT_MET}, "avatarName": {me: self.avatar.get("name", "")}, "gameplayID": SECOND})])
         self.avatar["finished"][str(ORDER)] = 1
         self.assertEqual(self.start(SECOND), (True, []))
@@ -117,7 +117,7 @@ class Locks(unittest.TestCase):
                 patch.object(self.session.strikes, "search", Mock()) as search:
             entered, said = self.start(STRIKES)
             self.assertFalse(entered)
-            self.assertEqual([call[1:3] for call in said], [(STRIKES, strikes.MEMBER_LOCK)])
+            self.assertEqual([call[1:3] for call in said], [(STRIKES, locks.MEMBER_LOCK)])
             search.assert_not_called()
             with patch.object(self.session.quests, "missions", lambda: [(1, {"gamePlayID": STRIKES})]):  # a quest wants just this playlist
                 self.assertEqual(self.start(STRIKES), (True, []))

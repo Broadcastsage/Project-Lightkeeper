@@ -41,7 +41,6 @@ FEW, ENOUGH = 1, 3  # UConst.MatchStatus: how many others want to play. With few
 CONFIRM = 15.0  # seconds that the player has to say that he is ready
 SEARCH = {"confirmTime": 0.0, "matchCount": 0, "isMatchStart": 0, "avatarState": {}, "confirmDict": {}}  # there is none (Match_...)
 NOT_OPEN = 15  # MatchStatusCode.GAMEPLAY_TIME_LOCK
-MEMBER_LOCK = 16  # MatchStatusCode.GAMEPLAY_MEMBER_LOCK: somebody may not play it yet
 # Metres around the middle of an area: so near is a player who has come there. The client does not have the sizes. These are
 # from the recording, by where the player was when it happened, the usual one and that of radar_b1_show are ours
 RANGE, HEIGHT = 10.0, 12.0
@@ -582,10 +581,10 @@ class Strikes:
 
     def refuse(self, gameplay, why):
         """The player may not play it. The client says so (locks.py)."""
-        self.plan, me = None, self.session.avatar_id.decode()
+        self.plan = None
         self.state(0, IDLE, **SEARCH)
-        self.session.entity_call("Gameplay.ServerStartGameplayFail", gameplay, MEMBER_LOCK, {
-            "avatarData": {me: why}, "avatarName": {me: self.session.avatar.get("name", "")}, "gameplayID": gameplay}, eid=self.session.avatar_id)
+        self.session.entity_call("Gameplay.ServerStartGameplayFail", gameplay, *self.session.conditions.locks.refusal(gameplay, why),
+                                 eid=self.session.avatar_id)
 
     def known(self, gameplay):
         """Whether an activity can be played: we know the course of its dungeon, and have the level script."""

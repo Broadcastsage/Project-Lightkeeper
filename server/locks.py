@@ -16,6 +16,7 @@ import rewards
 import strikes
 
 LOW_LEVEL, NOT_MET = 1, 9  # UConst.ActivityLockState: LOW_LEVEL, CONDITION_NOT_MEET
+MEMBER_LOCK, LEVEL_LESS = 16, 18  # UConst.MatchStatusCode: GAMEPLAY_MEMBER_LOCK, MAX_ROLE_LEVEL_LESS
 
 
 def rules(gameplay):
@@ -64,6 +65,13 @@ class Locks:
         if self.locked(gameplay):
             return NOT_MET
         return LOW_LEVEL if self.session.avatar.get("teamLevel", 1) < rules(gameplay).get("minRoleLevel", 1) else None
+
+    def refusal(self, gameplay, why):
+        """The code and the details for the client, as UValidSetGameplay returns them."""
+        me, name = self.session.avatar_id.decode(), self.session.avatar.get("name", "")
+        if why == LOW_LEVEL:
+            return LEVEL_LESS, {"avatarList": [me], "avatarName": {me: name}}
+        return MEMBER_LOCK, {"avatarData": {me: why}, "avatarName": {me: name}, "gameplayID": gameplay}
 
     def all(self):
         return {int(gameplay): 1 for gameplay in combat.table("ActivityRuleData") if self.locked(gameplay)}

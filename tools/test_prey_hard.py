@@ -172,15 +172,15 @@ class Level(unittest.TestCase):
             session = Mock(avatar={"teamLevel": level, "name": "Me"}, avatar_id=b"me")
             session.race.known.return_value = session.nine.known.return_value = session.quests.asks_for.return_value = False
             game = strikes.Strikes(session)
-            session.conditions.locks.why = locks.Locks(session).why
+            session.conditions.locks = locks.Locks(session)
             with patch.object(locks, "condition", lambda gameplay: {}), patch.object(locks, "rules", lambda gameplay: {"minRoleLevel": 71}), \
                     patch.object(strikes, "rules", lambda gameplay: {}), patch.object(game, "known", lambda gameplay: True), \
                     patch.object(game, "search", lambda gameplay, strike: "search"), patch.object(game, "state", Mock()):
                 game.match(3001101)
             self.assertEqual(game.plan, None if refused else "search")
             told = [call.args for call in session.entity_call.call_args_list if call.args[0] == "Gameplay.ServerStartGameplayFail"]
-            self.assertEqual(told, [("Gameplay.ServerStartGameplayFail", 3001101, strikes.MEMBER_LOCK, {
-                "avatarData": {"me": locks.LOW_LEVEL}, "avatarName": {"me": "Me"}, "gameplayID": 3001101})] if refused else [])
+            self.assertEqual(told, [("Gameplay.ServerStartGameplayFail", 3001101, locks.LEVEL_LESS, {
+                "avatarList": ["me"], "avatarName": {"me": "Me"}})] if refused else [])
 
 
 if __name__ == "__main__":
