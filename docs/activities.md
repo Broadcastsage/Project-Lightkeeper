@@ -94,6 +94,7 @@ the fishing quest unlock and travels to the pond marker. Use Fish there to cast.
 | Weekly Ordeal | 4 | Use the encounter layout for each difficulty |
 | Halloween towers | 16 | Use the event room pools and the Order progression rules |
 | Bulwark squad maps | 4 | Give one player the building sites and send the configured waves |
+| [Bulwark practice](bulwark.md) | 5 | Evolution, PvP practice, early endless and two squad variants without stage rewards |
 
 Guild Treasure uses `GuildTreasurePointData` to keep the boss when both the point
 and a monster in the level identify it. In 6020119 the borrowed enemy list leaves out
