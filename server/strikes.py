@@ -509,10 +509,10 @@ class Strikes:
     def __init__(self, session):
         self.session = session
         # Optional solo launch for activities omitted from the current menu (docs/activities.md).
-        wanted, separator, track = os.environ.get("DRGATE_ACTIVITY", "").partition("/")
+        wanted, separator, selection = os.environ.get("DRGATE_ACTIVITY", "").partition("/")
         self.requested = int(wanted) if wanted.isdecimal() and len(wanted) <= 10 else None
-        self.track = int(track) if track.isdecimal() and len(track) <= 10 else None
-        if separator and not self.track:
+        self.selection = int(selection) if selection.isdecimal() and len(selection) <= 10 else None
+        if separator and not self.selection:
             self.requested = None
         self.gameplay = None  # what he plays or wants to play (ActivityRuleData)
         self.week = of_the_week()  # what his page of the Legendary Campaign shows if he has the limits
@@ -1386,8 +1386,9 @@ class Strikes:
     def launch(self):
         """Consume a local request once, after arriving in Haven. Keep normal activity locks."""
         gameplay, self.requested = self.requested, None
-        track, self.track = self.track, None
-        if track and not (self.session.race.known(gameplay) and track in self.session.race.tracks(gameplay)):
+        selection, self.selection = self.selection, None
+        is_cordon = rules(gameplay).get("gameplayType") == cordon.TYPE
+        if selection and not is_cordon and not (self.session.race.known(gameplay) and selection in self.session.race.tracks(gameplay)):
             self.session.log(f"activity {gameplay}: unavailable race track")
             return
         # The Iron final has one activity number for several maps. Accept a stage number
@@ -1435,10 +1436,15 @@ class Strikes:
                 self.session.log(f"activity {gameplay}: no standalone mission")
             return
         if self.session.race.known(gameplay):
-            self.plan = self.session.race.search(gameplay, track)
+            self.plan = self.session.race.search(gameplay, selection)
         elif self.session.nine.known(gameplay):
             self.plan = self.climb(gameplay, False)
         elif self.known(gameplay):
+            if is_cordon:
+                if not self.session.cordon.solo(gameplay, selection):
+                    self.session.log(f"activity {gameplay}: unavailable Cordon stage")
+                    return
+                self.voting = False
             self.plan = self.start(gameplay)
         else:
             self.session.log(f"activity {gameplay}: no local course")

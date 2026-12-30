@@ -62,6 +62,14 @@ def stage(tower, level):
     return {**row, **combat.table("RealmStrikeDiffcultyData").get(row.get("levelDifficulty"), {})}
 
 
+def stages(gameplay):
+    """Stages of this difficulty. Diffusion repeats the final row for higher stages."""
+    tower = tower_of(gameplay)
+    if not tower:
+        return []
+    return [level for level in range(1, STAGES + 2) if stage(tower, level).get("gameplayID") == gameplay]
+
+
 def penalty(tower, seconds):
     """What he has lost after so long."""
     steps = sorted((int(start), rate) for start, rate in conf(tower).get("TimePenalty", {}).items())
@@ -167,6 +175,23 @@ class Cordon:
             self.session.rewards.give(*found)
 
     # ---- the modifiers ----
+    def solo(self, gameplay, level):
+        """Apply the same stage limit and saved modifiers as LAUNCH in the tower."""
+        tower = tower_of(gameplay)
+        if level is None:
+            level = next(iter(stages(gameplay)), None)
+        if not tower or not level or not 1 <= level <= last(tower) or stage(tower, level).get("gameplayID") != gameplay:
+            return False
+        state = self.state()
+        if level > state["towers"][str(tower)]["open"]:
+            return False
+        self.wish, self.with_ = (tower, level), state["modifiers"][str(tower)]
+        # The launcher has no gear vote. Use the menu's default preset if a clean
+        # run with these modifiers cannot even reach B. Keep the player's choices.
+        if self.whole() < grades(tower, level)[0]:
+            self.preset(1)
+        return True
+
     def choose(self, tower, kind, modifiers):
         """He takes modifiers for his runs."""
         chosen = self.state()["modifiers"].get(str(tower), {})
