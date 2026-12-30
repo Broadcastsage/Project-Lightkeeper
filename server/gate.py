@@ -1918,6 +1918,7 @@ class GateUdp(asyncio.DatagramProtocol):
                         s.enemies.tick()
                         s.shields.tick(time.monotonic())
                     s.quests.tick()
+                    s.haven.tick()
                     s.strikes.tick(time.monotonic())
                     s.mutated.tick(time.monotonic())
                     if s.prey.session is s:  # not that of the host
