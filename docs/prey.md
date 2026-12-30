@@ -83,6 +83,14 @@ These do something here. "Powerful" are all but the common enemies. Some of thei
 | 1120 Lysis | powerful enemies split into three common ones: a Legionary, Dreg or Thrall (table) |
 | 1121 Broken Armor | all take 40 % more damage (table), but a single hit takes at most a quarter of the health, which is ours: the table has 18,000 for weapons and 50,000 for skills |
 
+## Ammunition boxes
+
+Each of the six routes between the lake, corridor and factory has a box (`弹药箱`) with the same
+route number as the arrival point. On 310101 through 310106 the server uses the position, model
+and three-metre range of that box. Interact once per player per attempt for a magazine of heavy
+ammo, capped at the normal reserve. A retry makes a new box. The pickup button and amount are our
+choices. With a missing route or box the old heavy ammo drop at arrival remains available.
+
 ## The hardest form
 
 `server/hardprey.py`. In the live game it was an event for fireteams from team level 71 on, nine times from September 2025 to June 2026 (activities
@@ -139,5 +147,4 @@ like the others. `challengeMutatorsSet`, and what "significantly higher Power" i
   (the client has buffs for them).
 - Walls: the enemies walk from place to place as the level script has them (`lanes`), and the client lets them through what is in between.
 - Flying from one area to the next (`ParabolaLauncherPad` "喷气机 1-2"): the player is brought there.
-- The exact ammunition box locations and interaction are unknown. For now each attempt, including retries, gets one heavy ammo pickup at the arrival point before the countdown. It uses the usual reserve cap and drop lifetime. Round cleanup removes any leftover pickup.
-- The hardest form.
+- The live ammunition box reward and interaction, and the special rounds described above.

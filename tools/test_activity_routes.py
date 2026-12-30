@@ -647,6 +647,52 @@ class Routes(unittest.TestCase):
                 with patch.object(defense, "layout", return_value=None):
                     self.assertIsNone(defense.dungeon(number))
 
+    def test_prey_supplies(self):
+        import prey
+        for place in range(310101, 310107):
+            if not missions.script(place):
+                self.skipTest("Prepare the Prey levels first.")
+            with self.subTest(place=place):
+                keys = set()
+                for area in prey.AREAS:
+                    for before in prey.AREAS:
+                        if before != area:
+                            at, _ = prey.way_in(place, area, before)
+                            key, box = prey.supply_at(place, at)
+                            self.assertEqual(box["Interact"]["radarRange"], 3)
+                            keys.add(key)
+                self.assertEqual(len(keys), 6)
+
+        host, guest = player(), player()
+        guest.avatar_id = b"G" * 16
+        host.strikes.gameplay, host.dungeon = 3000101, 310101
+        guest.strikes.lead = host.strikes
+        game = host.prey
+        host.more_ammo, guest.more_ammo = Mock(), Mock()
+        host.remove_entity, game.prepare, game.together, game.tell = Mock(), Mock(), Mock(), Mock()
+        game.gameplay = host.strikes.gameplay
+        game.round = 1
+        spot = prey.way_in(host.dungeon, "lake", "factory")
+        for attempt in (1, 2):
+            play = game.play("lake", False, spot)
+            self.assertEqual(next(play), prey.READY)
+            eid, pos, _ = game.supply
+            for member in (host, guest):
+                member.position = spot[0]
+                member.strikes.use(eid)
+                member.position, member.combat.dead = pos, True
+                member.strikes.use(eid)
+                self.assertEqual(member.more_ammo.call_count, attempt - 1)
+                member.combat.dead = False
+                for _ in range(2):
+                    self.assertTrue(member.strikes.use(eid))
+                self.assertEqual(member.more_ammo.call_count, attempt)
+                member.more_ammo.assert_called_with(3)
+            game.score = game.most
+            list(play)
+            host.remove_entity.assert_called_with(eid)
+            self.assertFalse(host.strikes.use(eid))
+
     def test_five_round_prey_on_shared_map(self):
         for number in (3000401, 3000402):
             if not strikes.prey.dungeon(number):
