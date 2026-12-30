@@ -66,6 +66,13 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
 ## What the client knows of it (Client/Addons/RaidHive)
 - `HiveLamp`: `CHARGING` (8192) is dark, `CHARGE_END` (12288) is lit, `CHARGE_WARNING` (16384) is about to go out, with an effect and a sound.
 - `HiveChaliceOfLight`: `carryOwnerID` says who has it. The buff "Light" adds up until it is "Engulfed in Light"; who is "Enlightened" can use a lantern.
+  - **Who may take it** (`_InteractCondition`): not who carries it, is "Enlightened" (2790), is "Exhausted" (2901) or holds the sword. From somebody else
+    only when their light (`chaliceBuffID`) has all its stacks. With `mustLightArea` both have to stand in the same pool of light.
+  - So the light grows in the hands of the carrier. When it is full the client says so by itself (`ChaliceChargeEnd`, on `engulfedInLightBuffID`).
+  - The properties: `carryOwnerID`, `chaliceBuffID`, `engulfedInLightBuffID`, `enlightenedBuffID`, `exhaustedLightBuffID`, `mustLightArea`.
+    The client hangs the chalice over the carrier's head, with a sign, when `carryOwnerID` changes.
+- `HiveExchangeLightArea`: a pool of light, 3 metres. The client notices by itself who stands in it (`SetInLightAreaState`).
+- `HiveLamp` again: only who is "Enlightened" gets its button, and not while it is `CHARGING`. `enterChargingTime` and `enterChargeEndTime` drive its colours.
 - `HiveLightAltar`: the chalice stands on it (`placeChaliceEntityID`). Only who has "Light" can put it there.
 - `HiveGroupBridge`: grows from `beginChangeProgress` in `maxChangeTime` seconds after `enterActiveTime`, and goes back after `leaveActiveTime`.
 - `Status_state` is made of sections of four bits; each is a state of its own, so they can be added: 2 (ACTIVE), 80 (Openning), 256 (SHOW), 12288.

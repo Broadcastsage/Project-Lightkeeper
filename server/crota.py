@@ -4,6 +4,7 @@ each kind there are. The general plan left out most of the Thralls, because it d
 Ours: how many Thralls come at which lantern, that a lantern lights up as soon as he is there, and that the bridge at the end is there when
 everybody is dead. In the game that takes the Chalice of Light, which players hand to each other, and the darkness slows them down."""
 import collections
+import functools
 import math
 import re
 
@@ -21,9 +22,10 @@ NEAR = 12.0  # metres
 BOSS, SOUL, HALF = "CE_Hive_Knight_Cleaver_Boss", "CE_Hive_Default_Oversoul_Boss", 0.5
 DARK, LIT = 8192, 12288  # Status_state: CHARGING and CHARGE_END, HiveLamp.RefreshStateMaterial
 # His shield and the swords. From the client: the sword's form (SkillLiteTransformData 10040, the weapon o1040), its light and its heavy blow
-# (SkillInfo 2100 and 2101), where swords lie, and how large the shield is (initMaxShieldRatio of CE_Crota). Ours: all of the next four lines
-BLOWS = {2100: 1.0, 2101: 2.0}  # how much a blow counts
-HOLDS = 6.0  # blows until the shield breaks
+# (SkillInfo 2100 and 2101), where swords lie, and how large the shield is (initMaxShieldRatio of CE_Crota). Ours: all of the next five lines
+BLOWS = {2100: 1.0, 2101: 2.0}  # how much a blow counts for everybody else
+HOLDS = 3.0  # clashes that he has to lose until the shield breaks; the wiki only says "several"
+CLASH = 20.0  # seconds after which a clash that nobody has ended is over: the client opens its screen after 1.5 and closes it 15 later
 OPEN = 30.0  # seconds until it is back
 CUTS = 1.0  # of the health of a common soldier: what a blow costs everybody else, and him without his shield
 FORM, TAKE, RELIC = "10040", 204, "CrotaSwordRelic"  # TAKE: InteractData, Interact_Get_Sword of HiveCrotaMiscEnum (UConst.py), held for a second
@@ -135,7 +137,9 @@ class Duel:
     start; inside it is that of the bearer, where he dies."""
     def __init__(self, session, keys):
         self.session, self.keys, self.next = session, list(keys), 0
-        self.boss, self.left = None, 0.0  # Crota; how many blows his shield still holds
+        self.boss, self.left = None, 0.0  # Crota; how many clashes his shield still holds
+        self.clash = 0  # the number of the clash that is on, else 0
+        self.clashes = 0
         self.full = 0.0  # what the client shows of it
         self.sword = self.key = self.own = None  # the sword that is there, its key, and the slot of his own weapon while he carries it
 
@@ -189,7 +193,7 @@ class Duel:
 
     def drop(self):
         """The sword is gone, and he has his own weapon again."""
-        eid, own, self.sword, self.own = self.sword, self.own, None, None
+        eid, own, self.sword, self.own, self.clash = self.sword, self.own, None, None, 0
         if own:
             strikes.disarm(self.session, FORM, own)
         if eid in self.session.guids:
@@ -214,7 +218,28 @@ class Duel:
         if not self.holds(monster):
             session.damage(monster, hit, CUTS * BLOWS[skill] * combat.growth(session.combat.level).get("baseHp", [100.0])[0], how=skill)
             return
-        self.left = max(0.0, self.left - BLOWS[skill])
+        if not self.clash:
+            self.clashes += 1
+            self.clash = self.clashes
+            session.entity_call("ShowCrotaQTEUI", eid=session.strikes.data)
+            session.later(CLASH, session.step, functools.partial(self.end, self.clash))
+
+    def end(self, clash):
+        """Nobody has said how it ended."""
+        if self.clash == clash:
+            self.clash = 0
+
+    def lose(self):
+        """He was too slow. In the live game Crota hits him then; here that is what he does anyway."""
+        self.clash = 0
+
+    def win(self):
+        """He has won a clash: a part of the shield is gone."""
+        session = self.session
+        if not self.clash or not self.holds(self.boss):
+            return
+        self.clash = 0
+        self.left = max(0.0, self.left - 1)
         session.set_props(self.boss, {"shield": self.full * self.left / HOLDS})
         if not self.left:
             session.entity_call("Behavior.RpcNotifyShieldExplode", True, 1.0, session.avatar_id.decode(), eid=self.boss)
