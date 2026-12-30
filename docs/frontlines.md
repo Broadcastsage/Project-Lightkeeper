@@ -42,7 +42,11 @@ all others, and the chest of `JSM_Frontline_icefield_05` lies 200 metres under t
 
 The rewards bring 5 points of [reputation](reputation.md) for a small fight and 35 for a boss.
 
-51 fights are in `FlashEventData`. Nine of them (`..._Blooming`) belonged to a spring festival, and no area names them.
+51 fights are in `FlashEventData`. Nine of them (`..._Blooming`) belonged to a spring festival. No area names
+them in its regular rotation. Prepare requests their scripts too. The [activity shortcuts](activities.md)
+offer each complete set of two small fights and a boss as a separate round. The order follows the event
+numbers within each area, a local choice since we have no festival schedule. The boss needs two wins here.
+After its cooldown the first regular group opens. A player joining an occupied area follows its current round.
 
 ## The level scripts
 

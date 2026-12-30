@@ -10,6 +10,8 @@ Both routes in each of six areas are listed when all three fights and the boss
 have local levels. They require chapter four. The shortcut takes you to the first
 fight and selects that route in a fresh area. If others are already there, the
 shared route takes priority. Follow the current map marker in that case.
+When the festival scripts are available, 10020107, 10020208 and 10020308 start
+a Blooming round of two fights and a boss in Jiangshi. After the boss the regular rotation resumes.
 Earn the boss and chest through the usual [Front Lines](frontlines.md) rules.
 
 For a public event, 9000101 through 9000106 take you to the flag in the open world.

@@ -68,9 +68,9 @@ def spot(script, thing):
 def places():
     """{fight: its real place}, for those with a wrong one in the table. It has three: round numbers, about twice as far from the zero point of the
     area as the enemies, the chest and the sign ("定位点") in the level script are."""
-    found = {}
+    found, installed = {}, set(scripts())
     for number, row in combat.table("FlashEventData").items():
-        place = middle(row["etsName"]) if row["etsName"] in scripts() else None
+        place = middle(row["etsName"]) if row["etsName"] in installed else None
         if place and math.dist(place, row["position"]) > FAR:
             things = steps.level(row["etsName"]).values()
             found[int(number)] = tuple(next((fights.place(thing) for thing in things if "定位点" in fights.name(thing)), place))
@@ -100,10 +100,17 @@ def openings(number=None):
 def blooming(space):
     """The two spring fights and their boss. Offer only complete rounds on installations with those scripts."""
     table = combat.table("FlashEventData")
-    for number in BLOOMING[space]:
+    route = BLOOMING[space]
+    for number in route:
         row = table.get(str(number), {})
-        script = row.get("etsName", "")
-        if not script.endswith("_Blooming") or not row.get("position") or not waves(script, "Fallen"):
+        script = row.get("etsName") or ""
+        boss = number == route[-1]
+        if not script.endswith("_Blooming") or not row.get("position") or row.get("eventType") != (BOSS if boss else 1):
+            return False
+        rounds = waves(script, "Fallen")
+        if not rounds or row.get("flashVal") != 1:
+            return False
+        if boss and (not chest(script) or not any(re.search(r"_Boss(_\d)?$", p) for group, _ in rounds[-1] for p in group)):
             return False
     return True
 
@@ -113,7 +120,7 @@ def scripts(prepare=False):
     table = combat.table("FlashEventData")
     regular = {table[str(number)]["etsName"] for row in bubbles().values() for number in
                [*(one for group in row["normalEventGroups"] for one in group), *row["advancedEventIDs"]] if str(number) in table}
-    spring = {row["etsName"] for row in table.values() if row.get("etsName", "").endswith("_Blooming")}
+    spring = {row["etsName"] for row in table.values() if (row.get("etsName") or "").endswith("_Blooming")}
     return sorted(regular | {script for script in spring if prepare or steps.level(script)})
 
 
@@ -420,10 +427,10 @@ class FrontLines(Fights):
         self.info("progress", value=self.progress)
         group = self.group()
         if self.front.turn == FESTIVAL:
-            full, boss = self.progress >= len(group), BLOOMING[self.session.spaceno][-1]
+            full, next_boss = self.progress >= len(group), BLOOMING[self.session.spaceno][-1]
         else:
-            full, boss = self.progress >= self.area["advancedFlashVal"], self.area["advancedEventIDs"][0]
-        self.next = now + PAUSE, boss if full else group[self.progress % len(group)]
+            full, next_boss = self.progress >= self.area["advancedFlashVal"], self.area["advancedEventIDs"][0]
+        self.next = now + PAUSE, next_boss if full else group[self.progress % len(group)]
 
     # ---- the chest ----
     def treasure(self, number, boss):
