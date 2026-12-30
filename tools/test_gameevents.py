@@ -131,6 +131,28 @@ class Claims(unittest.TestCase):
         self.clock += 86400
         self.assertEqual(s.season.events.current()[PROGRESS]["listenTargets"][35452], 0)
 
+    def test_expanse_room_clears(self):
+        import nine
+        s = self.s
+        self.notify(STAGES)
+        tower = s.nine
+        current = lambda: s.season.events.current()[STAGES]
+        s.set_props, s.triumphs.climbed = Mock(), Mock()
+        tower.portal, tower.data = b"portal", b"room"
+        tower.rooms = [None] * 10
+        for number, level, ready in ((2000291, 5, set()), (2000292, 4, set()), (2000292, 5, {30773}),
+                                     (2000291, 10, {30773, 30764}), (2000292, 10, {30773, 30764, 30777})):
+            self.assertEqual(nine.mode(number), nine.EXPANSE)
+            tower.tower, tower.level, tower.done, tower.halt = number, level, False, False
+            tower.cleared()
+            tower.cleared()
+            self.assertEqual({30773, 30764, 30777}.intersection(current()["targetRewards"]), ready)
+        s.triumphs.climbed.assert_not_called()
+        s.avatar = json.loads(json.dumps(s.avatar))
+        for target in (30764, 30773, 30777):
+            self.claim(STAGES, target)
+            self.assertEqual(current()["targetRewards"][target], 0)
+
     def test_deploy_start(self):
         s = self.s
         self.notify(STAGES)

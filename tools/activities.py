@@ -9,6 +9,7 @@ import fishing
 import publicevents
 import frontlines
 import strikes
+import nine
 
 NAMES = {1: "Strikes", 2: "Order", 3: "Chaos", 4: "The Expanse", 5: "Operations", 6: "Raids",
          7: "Morgran's Prey", 8: "Strikes", 9: "Legacy", **dict.fromkeys(strikes.missions.ARENAS, "Arena practice"),
@@ -63,6 +64,9 @@ def routes(session, all_modes=False):
                 start = place if kind in strikes.missions.STAGE_EVENTS else number
                 if start == number or not strikes.rules(start):
                     yield start, NAMES[kind], str(place)
+            continue
+        if kind == nine.EXPANSE and key not in nine.expanse() and session.nine.known(number):
+            yield number, NAMES[kind], "Earlier tower"
             continue
         featured = kind in (*strikes.missions.SOLO_ROUTES, *strikes.missions.KINDS, 39) or 3500201 <= number <= 3500204 or number in strikes.bulwark.PRACTICE
         if kind not in NAMES or not (all_modes or featured):
