@@ -28,7 +28,8 @@ JUMP = 8.0  # metres between two of his places: that was no walking, he has been
 LOST = 40.0  # metres of way that a bot may be behind. After that he is put next to the player
 HURRY, SLOWEST, EAGER = 9.0, 1.5, 4.0  # metres per second: faster than a player, to catch up, and the last steps. How much faster he is for each metre
 RUNS, STANDS, AIMS = "runs", "stands", "aims"
-AIMING, LOWERS = 0.3, 2.0  # seconds after a shot in which a player surely aims; after which a bot takes his weapon down
+RAISED, AIMING, DOWN = 0.13, 0.25, 1.0  # seconds after his first shot when a player has his weapon up; after the last one until he lowers it, and until it is down (recorded)
+LOWERS = 2.0  # seconds after which a bot takes his weapon down
 PACE = 0.3  # seconds without a step after which he stands
 SLOW, STILL = 4.0, 0.2  # metres per second: slower than the first is no run, and faster than the second no standing
 STRETCH, SETTLED = 2.1, 0.5  # seconds of running that are kept: in a recording the steps begin anew after so many. How long he has to have done it before that
@@ -63,10 +64,15 @@ class Moves:
         self.known = {}  # {RUNS or STANDS: [(seconds from its beginning, body)]}
         self.spot, self.last = None, 0.0  # where that player was, and when
         self.doing, self.since, self.now = None, 0.0, []
+        self.shot, self.first = -9.0, -9.0  # when he fired last, and the first of these shots
 
-    def learn(self, spot, body, now, fires=False):
+    def learn(self, spot, body, now, fired=-9.0):
         """The client of a player has said how his body moves. spot: where he is, or None if it is nothing for a bot, a jump for instance. The client
-        does not say how fast he is. fires: he has just shot."""
+        does not say how fast he is. fired: when he shot last. The body says how far the weapon is up, so not every moment will do."""
+        if fired != self.shot:
+            self.first = fired if fired - self.shot > AIMING else self.first
+            self.shot = fired
+        fires = now - fired < DOWN
         known, seconds = self.spot, now - self.last
         self.spot, self.last = spot and tuple(spot), now
         if spot is None or known is None or seconds <= 0:
@@ -77,7 +83,8 @@ class Moves:
         if doing != self.doing or doing == RUNS and seconds > PAUSE:
             self.doing, self.since, self.now = doing, now, []
         if doing == STANDS and fires:
-            self.known[AIMS] = [(0.0, body)]
+            if now - self.first >= RAISED and now - fired < AIMING:
+                self.known[AIMS] = [(0.0, body)]
             return
         begins = self.since + SETTLED
         if doing is None or now < begins:

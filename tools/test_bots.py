@@ -310,7 +310,7 @@ class Moving(unittest.TestCase):
         for step in range(round(seconds / TICK)):
             self.now += TICK
             self.x += speed * TICK
-            self.moves.learn((self.x, 0.0, 0.0), b"%s%d" % (name, step), self.now, fires)
+            self.moves.learn((self.x, 0.0, 0.0), b"%s%d" % (name, step), self.now, self.now if fires else -9.0)
 
     def test_nobody_has_shown_it(self):
         self.assertEqual(self.moves.body(bots.RUNS, 5.0), b"")
@@ -333,10 +333,20 @@ class Moving(unittest.TestCase):
         self.assertEqual(self.moves.body(bots.STANDS, 0.0), b"still0")
 
     def test_who_shoots_shows_how_to_aim(self):
+        """The weapon goes up in the first moment after a shot, and down again after the last one: only in between it is right."""
         self.shows(0.0, 2, b"stand")
-        self.shows(0.0, 1, b"aim", True)
-        self.shows(6.5, 5, b"both", True)
-        self.assertEqual([self.moves.body(doing, 0.0)[:3] for doing in (bots.STANDS, bots.AIMS, bots.RUNS)], [b"sta", b"aim", b""])
+        shot = self.now
+        for after, name in (0.02, b"low"), (0.1, b"rises"), (0.2, b"up"), (0.3, b"sinks"), (0.8, b"lower"):
+            self.moves.learn((self.x, 0.0, 0.0), name, shot + after, shot)
+        self.assertEqual(self.moves.body(bots.AIMS, 0.0), b"up")
+        self.assertEqual(self.moves.body(bots.STANDS, 0.0)[:5], b"stand")
+        for step in range(8):  # he holds the trigger: never more than a tenth of a second since the last shot
+            self.moves.learn((self.x, 0.0, 0.0), b"burst%d" % step, shot + 3.05 + step * 0.1, shot + 3.0 + step * 0.1)
+        self.assertEqual(self.moves.body(bots.AIMS, 0.0), b"burst7")
+
+    def test_a_run_with_the_weapon_up_is_none(self):
+        self.shows(6.5, 5, b"run", True)
+        self.assertEqual(self.moves.body(bots.RUNS, 0.0), b"")
 
     def test_too_short_or_not_on_his_feet(self):
         self.shows(6.5, 2, b"run")

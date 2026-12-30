@@ -212,7 +212,7 @@ class Others:
             self.body = body
             fit = self.session.landed and not self.session.combat.dead
             now = time.monotonic()
-            self.session.crew.lead.crew.bots.moves.learn(self.session.position if fit else None, body, now, now - self.session.fired < bots.AIMING)
+            self.session.crew.lead.crew.bots.moves.learn(self.session.position if fit else None, body, now, self.session.fired)
         for one in self.watching():
             one.others.place(self.session, speed)
 
