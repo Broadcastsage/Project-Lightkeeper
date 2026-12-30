@@ -10,7 +10,6 @@ import random
 import re
 import time
 
-import abilities
 import combat
 import missions
 import prologue
@@ -35,6 +34,7 @@ HOLDS = 2.0  # swords that the shield takes
 CUT = 4.0  # blows (BLOWS) that a sword has in it
 CLOSE, PAUSE = 6.0, 5.0  # metres; seconds after a clash that was not won, until there can be another
 PLACE = 2102  # SkillInfo: the clash is a skill of the player, which the server starts. It opens the screen with the button
+OVER = 11  # LogicFlowCmd.CMD_END: the skill is over, which closes the screen (SkillEvent5135)
 WON, LOST, ENDS = 3035, 3037, 2.5  # the buffs that end the skill, one way or the other (SkillEvent5136, 5137); seconds that they stay: ours
 KNEELS = 12.0  # seconds; if the sword is not used up by then, he gets up and there is another clash
 CLASH = 20.0  # seconds after which a clash that nobody has ended is over: the client opens its screen after 1.5 and closes it 15 later
@@ -462,7 +462,7 @@ class Duel:
     def release(self, clash, how):
         me = self.session.avatar_id
         self.session.leviathan.buff(me, how, 0)
-        self.session.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), abilities.CMD_END, {prologue.KEY_ID: PLACE + clash}]], eid=me)
+        self.session.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), OVER, {prologue.KEY_ID: PLACE + clash}]], eid=me)
 
     def win(self):
         """He has won the clash: Crota kneels, and the sword can cut the shield."""
