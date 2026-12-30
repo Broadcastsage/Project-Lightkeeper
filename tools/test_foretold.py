@@ -1,12 +1,16 @@
 """The end of M13 (server/foretold.py), without the game: the arena, the two dreams and the way out."""
+import math
 import os
 import sys
+import types
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402  (it loads the server's modules in the right order)
+import combat  # noqa: E402
 import foretold  # noqa: E402
 import missions  # noqa: E402
+import prologue  # noqa: E402
 
 
 def check(name, got, want):
@@ -19,7 +23,12 @@ if not things:
     sys.exit(0)
 plan = missions.plan(604701)
 films = [step["movie"] for step in plan if "movie" in step]
-check("each film is there once, in order", films == ["gc_iec_m13_intro", foretold.FILMS[0], foretold.GRAB, foretold.FILMS[1], foretold.OUTRO], True)
+check("each film is there once, in order", films == [foretold.SPEECH, foretold.FILMS[0], foretold.GRAB, foretold.FILMS[1], foretold.OUTRO], True)
+said = [line for step in plan for line in [*(name for _, name in step.get("lines", ())), *(ward[2] for ward in step.get("wards", ()) if ward[2])]]
+every = sorted(row["id"] for row in combat.table("DialogData")["Data"].values() if row["id"].startswith("camp_ch03_M13_") and "IEC" not in row["id"])
+check("he hears each line once, in the order of their numbers", said == every, True)
+ahead = [step.get("at", (0.0,))[0] for step in plan[:[step.get("movie") for step in plan].index(foretold.SPEECH)] if "at" in step]
+check("Zau'ul speaks right in front of the arena", foretold.WEST < ahead[-1] < -1800.0, True)
 arena = next(step for step in plan if step.get("enemies") and step["enemies"][0][0] == foretold.PUPPET)
 check("the puppet has the six groups of soldiers", [bool(group) for _, group, _ in arena["wards"]] == [True] * 6, True)
 check("they come left and right in turn", all((group[0][1][2] > -46) == (at % 2 == 0) for at, (_, group, _) in enumerate(arena["wards"])), True)
@@ -33,6 +42,38 @@ check("nobody has to kill the phantom", not any(enemy[0] == foretold.PHANTOM for
 check("the circle is shot at the very end", "breaks" in plan[-2], True)
 check("he falls only below where he comes back to life", all(step["floor"] < step["back"][0][1] for step in last if "back" in step), True)
 check("the directions in which he gets up are radians", all(abs(step["back"][1]) <= 3.2 for step in plan if "back" in step), True)
+
+
+# Harrow's explanation is longer than the way on which he gives it
+walker = simfight.session()
+walker.dungeon = walker.mission = 604701
+walker.position, heard = (0.0, 0.0, 0.0), []
+for name in ("set_props", "entity_call", "end_node", "start_node", "teleport", "enter", "play_movie"):
+    setattr(walker, name, lambda *what, **more: None)
+walker.set_attr = lambda eid, path, value=None: heard.append(path[1][14:]) if path[0] == "Dialog_dialogData" and value else None
+walker.create_in_space = lambda *what: b"thing"
+walker.later = lambda *what: None
+walker.settled, walker.step = True, 0  # its course is that of missions.plan
+long = next(at for at, step in enumerate(plan) if any(line.endswith("_19") for _, line in step.get("lines", ())))
+prologue.asyncio.get_running_loop = lambda: types.SimpleNamespace(call_later=lambda *what: None)
+walker.next_step(long)
+walker.next_step(long + 1)
+while walker.spoken:
+    walker.said(walker.spoken)
+check(f"he hears all of it, although the next step has begun {heard}", heard == ["16", "17", "18", "19"], True)
+again = []
+walker.lines, walker.spoken, walker.settled = [], None, False  # on his way to the island
+walker.later = lambda seconds, step, what: again.append((step, what)) if getattr(what, "__name__", "") == "say" else None
+walker.next_step(long)
+walker.next_step(long + 1)
+walker.settled = True
+for what in [what for step, what in again if step == walker.step]:  # what belongs to a step that is over does not come (later)
+    what()
+check("he hears it also if the way there took longer than the step", walker.spoken == "camp_ch03_M13_16", True)
+walker.next_step(long)
+walker.next_step([step.get("movie") for step in plan].index(foretold.SPEECH))
+check("and nobody cuts him off", prologue.LONGEST > 55.0, True)
+check("but nobody talks through a film", bool(walker.lines or walker.spoken), False)
 
 # The sword of the last step
 one = simfight.session()
