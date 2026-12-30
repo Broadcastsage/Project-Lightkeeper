@@ -26,7 +26,7 @@ BLOWS = {2100: 1.0, 2101: 2.0}  # how much a blow counts
 HOLDS = 6.0  # blows until the shield breaks
 OPEN = 30.0  # seconds until it is back
 CUTS = 1.0  # of the health of a common soldier: what a blow costs everybody else, and him without his shield
-FORM, TAKE, RELIC = "10040", 204, "CrotaSwordRelic"  # TAKE: InteractData, as for the sword of Shifting Gates (surprises.ARMS)
+FORM, TAKE, RELIC = "10040", 10017, "CrotaSwordRelic"  # TAKE: InteractData, "a sword of the Hive, new" in its Chinese name
 SWORD, INSIDE, BEARER = re.compile(r"克洛塔邪魔族刀剑(\d)$"), "克洛塔邪魔族刀剑测试内场", "CE_Hive_Knight_Cleaver_Head"
 BRIDGE = {"Status_state": 2, "enterActiveTime": 1.0, "leaveActiveTime": 0.0, "beginChangeProgress": 0.0, "maxChangeTime": 3.0}  # it has long been there
 
