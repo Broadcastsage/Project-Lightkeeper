@@ -7,6 +7,7 @@ import time
 
 import combat
 import gate
+import switches
 
 INTERACT = 99  # InteractData: generic Interact prompt, as in codes.py
 OPEN = 61  # InteractData, as for a small Front Lines chest
@@ -186,8 +187,10 @@ def symbol(session, effect):
 def treasure(number):
     if number in chests():
         return chests()[number]
-    puzzle = ranges().get(number) or chases().get(number) or mists().get(number) or alignments().get(number)
-    return puzzle and puzzle[0]
+    for source in (ranges, chases, mists, alignments, switches.panels):
+        if puzzle := source().get(number):
+            return puzzle[0]
+    return None
 
 
 def show_chest(session, row):
@@ -221,6 +224,10 @@ def ball(session, box, marker):
 
 
 def hit(session, eid):
+    if switch := getattr(session, "area_switches", {}).get(eid):
+        panel, cell = switch
+        panel.hit(cell)
+        return True
     if puzzle := getattr(session, "area_alignments", {}).get(eid):
         number, symbols = puzzle
         box, _, _, ends = alignments()[number]
@@ -301,6 +308,7 @@ def claim(session, area, points):
 
 def leave(session):
     """Stop accepting callbacks from the previous space as soon as a transfer begins."""
+    session.area_switches = {}
     session.area_targets, session.area_guides, session.area_alignments = {}, {}, {}
     session.area_tasks, session.photo_spots, session.taking_photo, session.area_chests = {}, {}, None, {}
 
@@ -340,6 +348,9 @@ def arrive(session):
     for number, (row, _) in ranges().items():
         if available(row):
             target(session, number, 0)
+    for row, places, on in switches.panels().values():
+        if available(row):
+            switches.Panel(session, row, places, on)
     for number, (row, marker, effects, _) in alignments().items():
         if available(row):
             eid = ball(session, row, marker)
