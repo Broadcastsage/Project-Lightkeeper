@@ -137,6 +137,16 @@ class Traits:
     def favor(self, what, seconds, **gives):
         self.favors[what] = [time.monotonic() + seconds, gives]
 
+    @property
+    def quick(self):
+        """Whether an ability makes him faster."""
+        return self.kit.pace + self.favored("pace") > 0
+
+    @property
+    def tough(self):
+        """Whether hits hurt him less because of an ability."""
+        return self.kit.guard + self.favored("guard") > 0 or bool(self.ricochets)
+
     def favored(self, name):
         now = time.monotonic()
         return sum(gives.get(name, 0.0) for until, gives in self.favors.values() if until > now)

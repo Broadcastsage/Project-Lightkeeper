@@ -286,7 +286,7 @@ class Ning(Kit):
     def clone(self, one, monster, amount):
         """A Clone hits somebody."""
         more = 1 + self.n("s1_05") * bool(self.skills.form)
-        self.strike(monster, amount * more, self.TRICK, self.TRICK)
+        self.minion(monster, amount * more, self.TRICK, self.TRICK)
         self.heal(amount * more * self.n("a1_16"))
         if one[3]:
             self.traits.stacks = min(int(self.n("g1_04")), self.traits.stacks + int(self.n("h0_03")))
@@ -622,11 +622,11 @@ class Helhest(Kit):
             if one[1] > now >= one[2]:
                 one[2] = now + self.n("a1_14") * (self.n("s1_09") if self.stormy else 1.0)
                 for monster in [target] if target else self.near(self.session.position, self.n("a1_15"), most=1):
-                    self.strike(monster, self.leveled("a1_17" if one[0] == 1 else "a1_18"), skill, self.BOOST)
+                    self.minion(monster, self.leveled("a1_17" if one[0] == 1 else "a1_18"), skill, self.BOOST)
         if self.stormy and now >= self.storm[1]:
             self.storm[1] = now + self.n("s1_05")
             for monster in [target] if target else self.near(self.session.position, self.n("s1_04"), most=1):
-                self.strike(monster, self.leveled("s1_07") * self.n("s1_06"), self.STORM, self.STORM)
+                self.minion(monster, self.leveled("s1_07") * self.n("s1_06"), self.STORM, self.STORM)
         super().tick(now)
 
 
