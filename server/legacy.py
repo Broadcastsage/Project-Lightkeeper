@@ -119,6 +119,35 @@ def start(place):
     return next((tuple(spot), math.radians(turn)) for kind, spot, turn, *_ in things(place).values() if kind == missions.BORN)
 
 
+def practice(dungeon):
+    """Iron Games and qualifier solo drills. Both use the Legacy square and its entrance."""
+    places = combat.table("DungeonData")
+    data, source = places.get(str(dungeon), {}), places.get("320101", {})
+    order = {"IronGamesDataEntity": ("Fallen", "L", "R"), "IronTournamentDataEntity": ("Cabal", "R", "L")}
+    if data.get("dataEntity") not in order or not data.get("spaceno") or data["spaceno"] != source.get("spaceno"):
+        return []
+    origin = source.get("bornPos", {}).get("1")
+    markers = things(320101)
+    if not origin or origin not in (data.get("bornPos") or {}).values() or CAMP not in markers or STORE not in markers:
+        return []
+    race, first, last = order[data["dataEntity"]]
+    models = who(320101, race)
+    steps = [{"go": missions.GO, "at": markers[CAMP][1], "range": 14, "back": (origin[:3], origin[3])}]
+    for side, leader in ((first, "精英"), (last, "头目")):
+        positions, wave = groups(320101, race, side), []
+        for sort, count in (("普通", 3), ("狙击", 1), (leader, 1)):
+            if not positions[sort] or not models[sort]:
+                return []
+            spot, yaw = min(positions[sort])
+            crew = [models[sort][i % len(models[sort])] for i in range(count)]
+            if not set(crew) <= combat.table("BasePrefab/MonsterPrefab").keys():
+                return []
+            wave.extend(missions.stand(crew, spot, yaw))
+        steps.extend([{"go": missions.GO, "at": wave[0][1], "range": 24},
+                      {"fight": missions.FIGHT, "enemies": wave}])
+    return steps + [{"go": missions.GO, "at": markers[STORE][1], "range": 8}]
+
+
 class Legacy:
     """The run of a session's player. If there are several (crew.py) it is that of the host; what one carries, and whether he is in the room, is his own."""
     def __init__(self, session):

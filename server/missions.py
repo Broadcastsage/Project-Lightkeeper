@@ -29,8 +29,9 @@ TEAMS = 1, 5, 6, 8, 18, 27, 34, 35, 38, 42, 46  # the same: strikes, operations,
 STRIKE_VARIANT, SNOWBALL, IRON_FINAL = 18, 40, 48
 GUILD_CAMPAIGN = 26
 ARENAS = 11, 12, 13, 14
+IRON_GAMES = 44, 47
 STAGE_EVENTS = (*ARENAS, IRON_FINAL)
-EVENTS = STRIKE_VARIANT, SNOWBALL, GUILD_CAMPAIGN, *STAGE_EVENTS  # solo combat practice on event maps
+EVENTS = STRIKE_VARIANT, SNOWBALL, GUILD_CAMPAIGN, *IRON_GAMES, *STAGE_EVENTS  # solo combat practice on event maps
 CORDON = 42  # Operation Cordon. Its map changes with the weeks (RealmStrikePeriodData)
 CELL = 5.0  # metres: of the things that stand closer together only one counts for the way
 HOP = 90.0  # metres: a level has something every few metres; where there is nothing for so long, there is no way
@@ -168,7 +169,7 @@ def dungeons(kinds=KINDS + TEAMS + SOLO_ROUTES + EVENTS):
 
 def maps(rules):
     """The tournament groups stages by round. Arena queues give a weight for each map."""
-    if rules.get("gameplayType") in ARENAS:
+    if rules.get("gameplayType") in (*ARENAS, *IRON_GAMES):
         return [int(key) for key in rules.get("dungeonQueue") or {}]
     if rules.get("gameplayType") == IRON_FINAL:
         return [d for group in rules.get("interrelatedDungeon") or [] for d in group]
@@ -746,6 +747,9 @@ def arena(things):
 @functools.lru_cache(None)
 def plan(dungeon):
     """The story of a mission, as prologue.Prologue runs it, or [] if it is none or we have no level script of it."""
+    if dungeon in dungeons(IRON_GAMES):
+        import legacy
+        return legacy.practice(dungeon)
     if dungeon in dungeons((GUILD_CAMPAIGN,)):
         return guild_patrol(dungeon)
     if dungeon in dungeons(ARENAS):
