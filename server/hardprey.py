@@ -51,8 +51,8 @@ def opened(week):
 
 
 def too_low(session, gameplay):
-    """Whether the player's team level is below what the activity asks for (minLevel, 71)."""
-    return bool(rules(gameplay)) and session.avatar.get("teamLevel", 1) < combat.table("ActivityRuleData").get(str(gameplay), {}).get("minLevel", 0)
+    """Whether the player's team level is below what the activity asks for (minRoleLevel, 71)."""
+    return bool(rules(gameplay)) and session.avatar.get("teamLevel", 1) < combat.table("ActivityRuleData").get(str(gameplay), {}).get("minRoleLevel", 0)
 
 
 def great(enemy):

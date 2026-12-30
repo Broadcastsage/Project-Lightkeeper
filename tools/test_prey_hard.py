@@ -165,9 +165,9 @@ class Offered(unittest.TestCase):
 
 
 class Level(unittest.TestCase):
-    """Who may play it: ActivityRuleData.minLevel, as in the live game."""
+    """Who may play it: ActivityRuleData.minRoleLevel, as in the live game."""
     def test_below_and_from_71(self):
-        table = {"3001101": {"minLevel": 71}, "3000202": {"minLevel": 46}}
+        table = {"3001101": {"minRoleLevel": 71}, "3000202": {"minRoleLevel": 46}}
         with patch.object(hardprey.combat, "table", lambda name: table), \
                 patch.object(hardprey, "rules", lambda gameplay: RULES if gameplay == 3001101 else {}):
             for avatar, low in (({}, True), ({"teamLevel": 70}, True), ({"teamLevel": 71}, False), ({"teamLevel": 93}, False)):

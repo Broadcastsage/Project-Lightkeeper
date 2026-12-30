@@ -101,7 +101,7 @@ These do something here. "Powerful" are all but the common enemies. Some of thei
 | `challengeState`, `challengeEndTime` | 1 running, 2 failed, 3 done; five seconds after the end the client takes it away |
 | `lastRoundMaxScore` | his best run so far |
 
-**Team level 71**, as in the live game (`ActivityRuleData.minLevel`, and its condition 43006). Below that the server refuses to look for others:
+**Team level 71**, as in the live game (`ActivityRuleData.minRoleLevel`, and its condition 43006; `minLevel` is the level that the client shows, and no limit). Below that the server refuses to look for others:
 `Gameplay.ServerStartGameplayFail(activity, GAMEPLAY_MEMBER_LOCK, {"avatarData": {player: LOW_LEVEL}, "avatarName": {player: name}, "gameplayID": activity})`,
 and the client says whose level is too low. (`GameplayComponent.ServerStartGameplayFail` reads it, `UValidSetGameplay` makes the same dict.)
 
