@@ -1,0 +1,81 @@
+"""Solo Legacy room transitions with the prepared level. Run python -I tools/test_legacy_room.py."""
+import math
+import os
+import sys
+import unittest
+from unittest.mock import Mock, call, patch
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import simfight
+import legacy
+
+
+class SideRoom(unittest.TestCase):
+    def setUp(self):
+        self.session = s = simfight.session()
+        self.run = game = s.legacy
+        game.place = legacy.dungeon(1400301)
+        if not game.place:
+            self.skipTest("Prepare Legacy first")
+        game.race, game.data = "Hive", b"data"
+        s.strikes.gameplay = 1400301
+        s.back = legacy.start(game.place)
+        s.position = game.spot("传送门范围M")
+        game.portal, game.notify, game.tell = Mock(), Mock(), Mock()
+        game.up = lambda: [game]
+        s.enemies = Mock()
+        s.enemies.alive.return_value = []
+        s.monsters = {}
+
+        def spawn(*args):
+            eid = str(len(s.monsters)).encode()
+            s.monsters[eid] = 1
+            return Mock(members=[Mock(eid=eid)])
+
+        s.enemies.come.side_effect = spawn
+        s.teleport = lambda pos, yaw: setattr(s, "position", pos)
+
+    def test_round_trip(self):
+        s, game = self.session, self.run
+        before = s.back
+        visit = game.side_room()
+        self.assertEqual(next(visit), 0.5)
+        self.assertTrue(game.inside)
+        self.assertEqual(next(visit), 1.5)
+        self.assertEqual(next(visit), 0.3)
+        self.assertEqual(s.position, s.back[0])
+        self.assertEqual(len(s.monsters), legacy.SOLDIERS)
+        for spawned in s.enemies.come.call_args_list:
+            self.assertGreater(math.dist(s.position, spawned.args[2]), legacy.INTO)
+        s.monsters[b"0"] = 0
+        s.position = game.spot("传送门范围SRMA")
+        self.assertEqual(list(visit), [0.5, 1.5])
+        self.assertEqual(s.enemies.vanish.call_count, legacy.SOLDIERS - 1)
+        self.assertFalse(game.inside)
+        self.assertEqual(s.back, before)
+        self.assertEqual(s.position, legacy.WAY_BACK[0])
+        self.assertEqual(game.portal.call_args_list, [call("M", True), call("M", False), call("SRMA", True), call("SRMA", False)])
+
+    def test_skip(self):
+        self.session.position = legacy.WAY_BACK[0]
+        self.run.idle = lambda few: True
+        self.assertEqual(list(self.run.side_room()), [])
+        self.session.enemies.come.assert_not_called()
+        self.assertEqual(self.run.portal.call_args_list, [call("M", True), call("M", False)])
+
+    def test_expiry_while_square_fight_continues(self):
+        self.run.idle = lambda few: False
+        self.session.position = legacy.WAY_BACK[0]
+        with patch.object(legacy.time, "monotonic", side_effect=[0, legacy.OPEN, legacy.OPEN]):
+            self.assertEqual(list(self.run.side_room()), [])
+        self.session.enemies.come.assert_not_called()
+        self.run.tell.assert_called_with(roomAvailable=0, stageTimeout=0)
+
+    def test_missing_layout(self):
+        with patch.object(legacy, "things", return_value={}):
+            self.assertEqual(list(self.run.side_room()), [])
+        self.run.portal.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

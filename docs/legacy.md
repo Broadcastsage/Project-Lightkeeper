@@ -70,13 +70,22 @@ The one without an element looks as `charid` `s4140` and `sunshinePrefabID` `Leg
 need `charid` (an invisible model, `s3127`), the shape, `canReportIdleEffectID` for what one sees, and `customDestroyEffect`. Without `charid` the
 client can't load it.
 
+## Optional Heroic room
+
+In solo Heroic, defeating the portal boss opens a second trip from the middle of the
+square. Take it during the first wave back, within 75 seconds. The return portal
+inside SRMA stays open. Leaving despawns the remaining guards and restores the
+square checkpoint. Ignoring the portal lets collection continue normally.
+
+The level supplies the portals and enemy positions. The trigger, window and encounter
+are local rules. The guards use the current enemy faction and ordinary detritus drops.
+The original trigger and reward are unknown. Test with `python -I tools/test_legacy_room.py`.
+
 ## Not there yet
 
 - A third difficulty. It was begun (dungeons 320102 and 320103, `CombatSceneData` "legacy-3级", a clock with buff 1853), but no activity leads to it:
   all six in `ActivityRuleData` have `difficulty` 1 or 2, and all are in dungeon 320101. So the menu cannot offer it. Perks from the Chaotic Space.
-- The special rooms. The level script has `SRMA` with a portal, eight places for enemies (`特殊房-1-1` to `-8`, some with a second form `-b`), a pool of
-  poison and a place for what one gets (`特殊掉落点`), and `SRMB` with only a portal and a radar. Unlike the other rooms they name no race. Nothing
-  found says when they open, who is there or what they give.
+- The poison pool and special payout of SRMA. SRMB has a portal and radar but no known encounter.
 - The clusters and enemies that the reward room has.
 - What the bosses do. The shields of the enemies ("Elemental Modifiers" in the menu) are in `docs/shields.md`.
 
