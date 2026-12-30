@@ -40,4 +40,7 @@ for name, prefab in combat.table("BasePrefab/MonsterPrefab").items():
 else:
     check("every enemy with a row has its numbers in every place", True)
 check("the second stage of M10 can be won", combat.health("M10_Cabal_Centurion_BFG_Boss_Stage2", "default", 60) <= combat.health("M10_Cabal_Centurion_BFG_Boss", "default", 60))
+prefabs = combat.table("BasePrefab/MonsterPrefab")
+check("the gentler ones hit as others of their rank", all(combat.strength(prefabs[name], "default", 60) == combat.strength(
+    {"numericTier": prefabs[name].get("numericTier", 1)}, "default", 60) for name in combat.GENTLER))
 simfight.done()
