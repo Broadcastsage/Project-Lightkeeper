@@ -104,6 +104,8 @@ first frame with no aborts) and one run with the emulator.
   the game process.
 - **Network code:** keep the policy in `shim_net.c` intact: nothing leaves loopback. New protocol
   work happens in the emulator; the loader only redirects.
+- **Live is the default** (`docs/live.md`). Make something easier or open only if one player could not have it otherwise, and scale that with
+  `server/solo.py`. Mark guesses as "Ours". A pull request has a table "Different from live": what live did, what we do, and why.
 - Prefer small, focused commits with clear messages. Do not commit generated output.
 
 ## Working in parallel: what is free and what is reserved

@@ -9,6 +9,7 @@ import time
 
 import combat
 import prey
+import solo
 
 NOTHING, DOING, FAILED, DONE = 0, 1, 2, 3  # UConst.MuHardcoreChallengeState
 TOLD = 5.0  # seconds after which the client takes the task from the screen
@@ -49,6 +50,11 @@ def opened(week):
     return {"ActivityRuleData": [(HEROIC, one, row)]}
 
 
+def too_low(session, gameplay):
+    """Whether the player's team level is below what the activity asks for (minRoleLevel, 71)."""
+    return bool(rules(gameplay)) and session.avatar.get("teamLevel", 1) < combat.table("ActivityRuleData").get(str(gameplay), {}).get("minRoleLevel", 0)
+
+
 def great(enemy):
     return prey.tier(enemy.prefab_id)[1] in GREAT
 
@@ -71,7 +77,7 @@ class Hard:
 
     def goal(self, number):
         """The points at the end of a round, of all rounds together."""
-        return self.rules["highDifficultyMaxScore"][number - 1] // prey.ALONE
+        return solo.points(self.session, self.rules["highDifficultyMaxScore"][number - 1])
 
     # ---- the course ----
     def game(self):
