@@ -414,7 +414,10 @@ class Fireteam:
         return answers
 
     def tick_leave(self, now):
-        """All do it together, or nobody does. Who has gone meanwhile is not waited for."""
+        """All do it together, or nobody does. Who has gone meanwhile is not waited for. But it is the leader who starts it again: not without him."""
+        if self.again and (self.leave or self.bye) and gone(self.session, now):
+            self.end_leave()
+            self.bye = None
         if self.leave:
             here = [self.session, *self.together()]
             answers = [state for one, state in self.leave[0].items() if one in here and not gone(one, now)]

@@ -632,6 +632,24 @@ class Fireteams(unittest.TestCase):
         self.run_for(fireteams.BYE + 1)
         self.assertEqual(self.gone, {"1": (PIT, ["2"])})
 
+    def test_not_again_without_the_leader(self):
+        """He loses the connection while they are asked, or in the countdown after it."""
+        for answered in (False, True):
+            if not self.a.strikes.fireteam.team:
+                self.join(self.a, self.b)
+            self.mission(self.a, self.b)
+            self.a.last_seen = self.now
+            self.b.cs_Gameplay__TryExitDungeon(None, True)
+            if answered:
+                self.a.cs_Gameplay__ExitDungeonConfirm(None, True)
+                self.run_for(0.5)
+                self.assertTrue(self.a.strikes.fireteam.bye)
+            self.a.last_seen = self.now - 60
+            self.run_for(fireteams.VOTE + fireteams.BYE, gone=[self.a])
+            mine = self.a.strikes.fireteam
+            self.assertEqual((self.gone, mine.leave, mine.bye), ({}, None, None))
+            self.a.last_seen = self.now
+
     def test_not_again_and_then_all_leave(self):
         self.join(self.a, self.b)
         self.mission(self.a, self.b)
