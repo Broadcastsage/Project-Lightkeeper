@@ -26,7 +26,8 @@ ADVENTURES, CASUAL = 1, 5  # gamePlayGroup: strikes and what is like them; the r
 FISHING = 33  # the gameplayType that the casual points know it under
 COMPARE = {"==": operator.eq, "!=": operator.ne, ">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt}
 MINUTE = 60.0
-MOST, BUT = ("ghTime", "totalTime", "troveRanking"), "ignoreGamepaly"  # conditions: at most so much; not this activity (the client writes it like that)
+LIMITS = {**dict.fromkeys(("ghTime", "totalTime", "useTime", "troveRanking"), operator.le), "teamMemMinNum": operator.ge}
+BUT = "ignoreGamepaly"  # not this activity (the client writes it like that)
 
 
 @functools.lru_cache(None)
@@ -58,10 +59,11 @@ def group(gameplay):
 
 
 def fits(facts, condition):
-    """Whether something that has happened is what a quest waits for. ghTime, totalTime: in so many seconds. troveRanking: at least this place.
+    """Whether something that has happened is what a quest waits for. ghTime, totalTime, useTime: in so many seconds. troveRanking: at least this place.
     customEnum: name -> what to compare it by, and with what."""
     return all(name in facts and COMPARE[how](facts[name], value) for name, (how, value) in condition.get("customEnum", {}).items()) and all(
-        name in facts and (facts[name] <= value if name in MOST else facts[name] in (value if isinstance(value, list) else [value]))
+        name in facts and (LIMITS[name](facts[name], value) if name in LIMITS
+                           else facts[name] in (value if isinstance(value, list) else [value]))
         for name, value in condition.items() if name not in ("customEnum", BUT)) and (
         BUT not in condition or facts.get("gamePlayId") != condition[BUT])
 

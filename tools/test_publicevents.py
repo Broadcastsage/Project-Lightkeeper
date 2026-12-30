@@ -9,6 +9,7 @@ import simfight  # noqa: E402
 import combat  # noqa: E402
 import frontlines  # noqa: E402
 import publicevents  # noqa: E402
+import season  # noqa: E402
 import test_frontlines  # noqa: E402
 import steps  # noqa: E402
 import strikes  # noqa: E402
@@ -153,6 +154,16 @@ class Event(unittest.TestCase):
                     self.mine.use(box)
                 self.assertRegex(" ".join(self.given), "PublicEvent_Hero .*PublicEvent_Hero_add$")
 
+    def test_speed_target(self):
+        self.begin(100203)
+        self.win(1.0)
+        (_, facts), = self.ended
+        speed = combat.table("TargetListenData")["18513"]["condition"]
+        self.assertTrue(season.fits(facts, speed))
+        self.assertTrue(season.fits(dict(facts, useTime=60), speed))
+        self.assertFalse(season.fits(dict(facts, useTime=60.01), speed))
+        self.assertFalse(season.fits(dict(facts, eventID="PE1"), speed))
+
     def test_time_is_over(self):
         self.begin()
         self.wait()
@@ -244,10 +255,28 @@ class Together(test_frontlines.Players):
         self.assertEqual(self.foes(c), [])
         self.assertFalse(b.publicevents.use(b.publicevents.eid))  # it is taken already
         self.win(a, b)
+        self.assertEqual(a.triumphs.so_far(11503), 0)  # c only watched
         self.assertGreater(self.prizes(a), 0)
         self.assertEqual([self.prizes(one) for one in (b, c)], [self.prizes(a), 0])
         self.assertEqual({one.publicevents.opens for one in (a, b, c)}, {a.publicevents.opens})
         self.assertEqual(len({one.publicevents.eid for one in (a, b, c)}), 3)
+
+    def test_three_in_the_rift(self):
+        self.PLACE = 100301
+        a, b, c = [self.player(str(n)) for n in range(1, 4)]
+        self.go(b, c)
+        self.start(a)
+        self.win(a, b, c)
+        self.assertEqual([one.triumphs.so_far(11603) for one in (a, b, c)], [1, 1, 1])
+        self.assertEqual(a.triumphs.so_far(11503), 0)
+
+    def test_team_target_counts_only_participants(self):
+        a, b, c, d, spectator = [self.player(str(n)) for n in range(1, 6)]
+        self.go(b, c, d)
+        self.start(a)
+        self.win(a, b, c, d)
+        self.assertEqual([one.triumphs.so_far(11503) for one in (a, b, c, d, spectator)], [1, 1, 1, 1, 0])
+        self.assertEqual(a.triumphs.so_far(11603), 0)
 
     def test_who_comes_during_it(self):
         a = self.player("1")
