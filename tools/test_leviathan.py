@@ -171,6 +171,37 @@ class Endgame(unittest.TestCase):
         self.session.strikes.won.assert_called_once_with()
         self.session.strikes.lost.assert_not_called()
 
+    def test_one_blow_does_not_pass_over_a_part(self):
+        self.start(leviathan.GRAND)
+        self.run_for(1.0)
+        boss = self.boss.eid
+        full, self.session.places[boss] = self.session.full[boss], list(self.boss.pos)
+        kills = lambda: self.session.season.happened.call_args_list.count(unittest.mock.call("KillMonster"))
+        with patch.object(self.session.season, "happened"), patch.object(self.session.triumphs, "killed") as triumphs, patch.object(
+                self.session.rewards, "leave"), patch("asyncio.get_running_loop"):
+            for _ in range(2):
+                self.session.damage(boss, {}, 10 * full)
+            self.assertAlmostEqual(self.session.monsters[boss], 2 / 3 * full)
+            self.assertEqual((kills(), triumphs.call_count), (0, 0))
+            self.assertEqual(self.raid.spare(b"another", 5.0, 9.0), 9.0)
+            self.raid.hold(self.boss, 0)
+            self.session.damage(boss, {}, 10 * full)
+            self.assertEqual((self.session.monsters.get(boss, 0), kills(), triumphs.call_count), (0, 1, 1))
+
+    def test_a_boss_of_a_mission_who_stops_is_no_kill(self):
+        """The same for the steps of courses.py with `until`."""
+        self.start(leviathan.GRAND)
+        boss = self.boss.eid
+        acts, full, self.session.places[boss] = self.session.acts, self.session.full[boss], list(self.boss.pos)
+        self.raid.hold(self.boss, 0)
+        acts.step, self.session.fight = {"until": 0.5}, [boss]
+        with patch.object(self.session.season, "happened") as happened, patch.object(self.session.triumphs, "killed") as triumphs, patch.object(
+                self.session, "later"):
+            self.session.damage(boss, {}, 10 * full)
+        self.assertEqual(self.session.monsters[boss], 0.5 * full)
+        self.assertNotIn(unittest.mock.call("KillMonster"), happened.call_args_list)
+        triumphs.assert_not_called()
+
     def test_too_late_with_the_key(self):
         self.start(leviathan.GRAND)
         self.to_the_key()

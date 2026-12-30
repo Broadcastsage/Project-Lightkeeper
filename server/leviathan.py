@@ -178,6 +178,7 @@ class Leviathan:
         self.held = None  # the element of the crystal or the energy that he carries
         self.gaze, self.stares = 0, math.inf  # how often he has been looked at, and when that happens again
         self.wards = {}  # enemies with a shield: id -> (enemy, element)
+        self.least = None, 0.0  # the boss, and the share of his health that he keeps in this part of the fight
         self.motes, self.filled = {}, {}  # those that he carries; those in a brazier of the Narrow Encounter
         self.orb = None  # the orb of the Narrow Encounter
         self.to_come, self.quiet = [], 0.0  # enemies that wait until he is near; since when nobody has been there
@@ -498,6 +499,16 @@ class Leviathan:
         self.lead.session.set_attr(self.lead.data, ["avatarFragmentData", self.session.avatar_id.decode(), "fragmentNumMap", element],
                                    self.motes[element], gate.PROP_INT)
 
+    def hold(self, boss, until):
+        """This boss has no less health than such a share, until the next part of the fight: one strong blow would else pass over a part, and the raid
+        could not go on. Ours."""
+        self.least = boss.eid, until
+
+    def spare(self, monster, hp, amount):
+        """What a hit may take of an enemy who has so much health."""
+        eid, until = self.least
+        return min(amount, max(0.0, hp - until * self.session.full[monster])) if monster == eid else amount
+
     def share(self, enemy):
         return self.session.monsters.get(enemy.eid, 0.0) / self.session.full.get(enemy.eid, 1.0)
 
@@ -551,6 +562,7 @@ class Leviathan:
         self.stares = time.monotonic() + GAZES
         self.crowd("MonsterT0/第1波")
         boss = self.come("boss", *chief)
+        self.hold(boss, 0.5)
         while self.share(boss) > 0.5:
             self.beaten()
             yield 0.4
@@ -563,6 +575,7 @@ class Leviathan:
             yield 0.4
         self.session.strikes.protect(boss, False)
         self.tell(BOSS, at=boss.pos)
+        self.hold(boss, 0)
         waves = ["第3波", "第4波", "第5波"]
         while self.share(boss) > 0:
             if self.beaten() and waves:
@@ -582,6 +595,7 @@ class Leviathan:
 
         def fight(until):
             nonlocal waves
+            self.hold(boss, until)
             while self.share(boss) > until:
                 if self.beaten():
                     waves = waves[1:] + waves[:1]
@@ -644,6 +658,7 @@ class Leviathan:
             """Until he has so much left. shields: the elements that his shield goes through, or none if he has no shield."""
             nonlocal waves, shown
             turn, inside = time.monotonic() + CHANGES, False
+            self.hold(boss, until)
             while self.share(boss) > until:
                 now = time.monotonic()
                 if now > shown:

@@ -1507,7 +1507,7 @@ class Prologue:
             return
         lead.way = math.inf, 0.0, lead.way[2]
         self.prey.by = self
-        shown, whole = {}, amount
+        shown, whole, left = {}, amount, None
         if tariq is not None:
             amount *= cn_tarik.factor(self.feats, tariq)
         if enemy:
@@ -1524,6 +1524,8 @@ class Prologue:
                 amount, shown = self.shields.catch(monster, amount, how, hit)
             whole = amount + shown.pop(shields.KEY_CAUGHT, 0.0)
             amount = self.prey.fatal(monster, enemy, hp, amount + shown.get(shields.KEY_BURST, 0.0))
+            left = lead.acts.hurt(monster, max(0.0, hp - lead.leviathan.spare(monster, hp, amount)))
+            amount = max(0.0, hp - left)  # some bosses stop at a certain health: that is no kill
             self.strikes.dealt(enemy, min(hp, amount))
             self.training.dealt(min(hp, amount), how, hit.get(KEY_HIT_POS))
             if hit and how is not None:
@@ -1533,7 +1535,7 @@ class Prologue:
                 if hp <= amount:
                     self.season.happened("KillMonster")
                     self.triumphs.killed(enemy, weak, how)
-        hp = self.monsters[monster] = lead.acts.hurt(monster, max(0.0, hp - amount))
+        hp = self.monsters[monster] = lead.acts.hurt(monster, max(0.0, hp - amount)) if left is None else left
         if tariq is not None and enemy:
             cn_tarik.dealt(self.feats, monster, tariq, whole)
         self.set_props(monster, {"hp": hp})
