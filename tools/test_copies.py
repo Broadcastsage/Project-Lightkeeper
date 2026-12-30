@@ -93,11 +93,23 @@ class Copies(unittest.TestCase):
 
     def test_who_is_gone_has_none(self):
         self.full(1)
-        for how in ({"over": True}, {"last_seen": -1e9}, {"dungeon": 601301}):
+        for how in ({"over": True}, {"dungeon": 601301}):
             with self.subTest(how):
                 self.proto.sessions.clear()
                 vars(self.player("1")).update(how)
                 self.assertEqual(self.player("2").copy, 1)
+
+    def test_who_is_silent_can_come_back(self):
+        """His connection was gone for a moment. The others do not see him then, but nobody has got his seat."""
+        self.full(1)
+        a = self.player("1")
+        a.last_seen = others.time.monotonic() - others.SILENT - 1
+        b = self.player("2")
+        a.last_seen = others.time.monotonic()
+        self.look()
+        self.assertEqual((a.copy, b.copy, self.seen(a), self.seen(b)), (1, 2, set(), set()))
+        self.proto.sessions.pop("1")  # the server has closed it
+        self.assertEqual(self.player("3").copy, 1)
 
     def test_he_stays_with_the_others(self):
         """Somebody who travels inside of a place keeps his copy, also when another one has more players."""

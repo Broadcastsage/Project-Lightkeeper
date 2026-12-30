@@ -6,10 +6,8 @@ plays alone is always in number 1. A mission or a strike is not a place in this 
 
 DRGATE_PLACE_SIZE: how many fit into a copy, instead of what the table says. For tests: 1 gives everybody his own Haven."""
 import os
-import time
 
 import gate
-import others
 
 FEW = 16  # if the table does not know the place: as in the open areas
 
@@ -28,11 +26,11 @@ def number(session):
 
 
 def players(session, spaceno):
-    """The others in a place of the open world, by copy: {number: [session]}. Also those who are still loading it: their seats are taken."""
-    found, now = {}, time.monotonic()
+    """The others in a place of the open world, by copy: {number: [session]}. Also those who are still loading it, and those
+    whose connection is silent: their seats are taken until the server closes the session (gate.py, after two minutes), as they may come back."""
+    found = {}
     for one in list(getattr(session.proto, "sessions", {}).values()):
-        if (one is not session and not one.over and one.avatar_id and getattr(one, "spaceno", None) == spaceno and not one.dungeon
-                and now - one.last_seen < others.SILENT):
+        if (one is not session and not one.over and one.avatar_id and getattr(one, "spaceno", None) == spaceno and not one.dungeon):
             found.setdefault(number(one), []).append(one)
     return found
 
