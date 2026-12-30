@@ -66,6 +66,7 @@ class Hard:
         self.hits, self.whole = {}, {}  # enemy -> hits (3239, 3247, 3287), when its shields are whole again (3239)
         self.phases, self.healed = {}, {}  # enemy -> since when nothing hurts it (3211), when it has healed itself (3226)
         self.grown = {}  # enemy -> how often it has grown (3206), and its health before
+        self.duels = {}  # enemy -> the session of the player whom it has chosen (3210)
 
     def seconds(self, number):
         return float(self.rules["roundDurationSet"].get(str(number), 60.0))
@@ -78,8 +79,8 @@ class Hard:
     def game(self):
         game, session = self.prey, self.session
         place, area, rounds = session.dungeon, None, len(self.rules["highDifficultyMaxScore"])
-        best = session.avatar.setdefault("hardest", {})
-        game.tell(lastRoundMaxScore=best.get(str(game.gameplay), 0))
+        # each has a record of his own; the window can only show one, that of the host
+        game.tell(lastRoundMaxScore=session.avatar.get("hardest", {}).get(str(game.gameplay), 0))
         for game.round in range(1, rounds + 1):
             before, area = area, random.choice([one for one in prey.AREAS if one != area])
             game.offer = list(self.rules["roundMutatorsSet"].get(str(game.round), ()))
@@ -88,8 +89,9 @@ class Hard:
             self.calm()
             yield from game.play(area, False, prey.way_in(place, area, before))
             self.total = game.score
-            if self.total > best.get(str(game.gameplay), 0):
-                best[str(game.gameplay)] = self.total
+            for one in session.crew.members():
+                best = one.avatar.setdefault("hardest", {})
+                best[str(game.gameplay)] = max(self.total, best.get(str(game.gameplay), 0))
             if self.total < game.most:
                 break
             self.passed = game.round
@@ -99,7 +101,7 @@ class Hard:
         if self.passed < min(self.rules["rewardRound"]):
             session.strikes.lost()
             return
-        session.teleport(*prey.start(place))
+        game.together(*prey.start(place))
         yield 3.0
         session.strikes.won()
 
@@ -177,8 +179,10 @@ class Hard:
                 amount *= 1 + numbers["ratio"]
             else:
                 self.phases[monster] = now
-        if not base and self.has(DUEL):  # alone he is always the one whom it has chosen
-            amount *= 1 + prey.params(DUEL)["incDamageRatio"]
+        if not base and self.has(DUEL):  # whom it has chosen hurts it more, the others less
+            if self.duels.get(monster) not in self.session.crew.standing():  # OURS: it chooses who hits it first, and another one if he is gone
+                self.duels[monster] = self.prey.by
+            amount *= 1 + prey.params(DUEL)["incDamageRatio" if self.duels[monster] is self.prey.by else "decDamageRatio"]
         if not base and self.has(COATING):
             numbers = prey.params(COATING)
             if hits >= numbers["level"] and now >= self.whole.get(monster, math.inf):
@@ -201,7 +205,8 @@ class Hard:
             amount *= 1 - prey.params(TORRENT)["ratio"]
         if big and self.has(AFFINITY):
             numbers = prey.params(AFFINITY)
-            amount *= 1 + numbers["incRatio"] if self.session.feats.ailing.get(monster, -math.inf) > now else 1 - numbers["ratio"]
+            amount *= 1 + numbers["incRatio"] if any(
+                one.feats.ailing.get(monster, -math.inf) > now for one in self.session.crew.members()) else 1 - numbers["ratio"]
         if self.has(PROTECTED):
             numbers = prey.params(PROTECTED)
             if any(other and great(other) for other in map(self.session.enemies.find, self.prey.near(monster, numbers["effectRange"]))):
@@ -216,9 +221,9 @@ class Hard:
             self.session.nine.gifts.blast(self.session.places[monster], numbers["range"], harm, monster)
             self.prey.boom(enemy, numbers["range"], prey.BOOMS[prey.NUKE][2])
 
-    def harder(self, enemy):
-        """How much more an enemy hurts him."""
-        more, still = 1.0, self.session.feats.state == "standing"
+    def harder(self, who):
+        """How much more the enemies hurt this player."""
+        more, still = 1.0, who.feats.state == "standing"
         for mutator in WOODEN, WARRIOR:
             if self.has(mutator):
                 more *= 1 + prey.params(mutator)["stillRatio" if still else "moveRatio"]
