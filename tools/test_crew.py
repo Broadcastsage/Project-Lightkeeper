@@ -674,6 +674,12 @@ class Late(Players):
         self.assertEqual((self.about(self.b, there), self.about(self.b, gone)), (["area_create_entity"], []))
         self.assertEqual(self.b.guids[there[0]], there[1])
 
+    def test_the_login(self):
+        """Before his first place a player has no dungeon at all, not even None."""
+        self.c.__dict__.pop("dungeon", None)
+        self.assertFalse(hasattr(self.c, "dungeon"))
+        self.c.crew.told("update_aoi_props", b"")
+
     def test_only_the_last_value(self):
         thing = self.thing(self.a)
         for hp in 5, 4, 3:

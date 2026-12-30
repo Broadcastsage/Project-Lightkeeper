@@ -257,7 +257,7 @@ class Crew:
 
     def told(self, method, body, quiet=False):
         """This session has told its client something. If it is about a thing that all have, the others hear it, too."""
-        if self.alone or not (self.host or self.guests or self.session.dungeon):
+        if self.alone or not (self.host or self.guests or getattr(self.session, "dungeon", None)):  # it has none at all until he is in his first place
             return
         things, journal = self.lead.crew.things, self.lead.crew.journal
         if method == "area_create_entity":
