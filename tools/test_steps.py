@@ -3,6 +3,7 @@ It needs runtime/levels, too. A step that fails there leaves the player waiting:
 import asyncio
 import os
 import sys
+import types
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import combat  # noqa: E402
@@ -34,7 +35,11 @@ async def main():
         session, failed = player(dungeon), []
         for number, step in enumerate(plan):
             session.step = number
-            session.fight = [b"boss"] if "oversoul" in step else []  # the session has it before the step begins (Prologue.next_step)
+            session.fight = []
+            if "oversoul" in step:  # the session has the boss before the step begins (Prologue.next_step)
+                session.fight, boss = [b"boss"], types.SimpleNamespace(prefab_id=step["enemies"][0][0])
+                session.enemies.find = lambda eid, boss=boss: boss
+                session.monsters[b"boss"] = session.full[b"boss"] = 1.0
             try:
                 session.acts.begin(step)
             except Exception as error:
