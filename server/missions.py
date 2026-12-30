@@ -26,6 +26,8 @@ KINDS = 17, 29, 30  # ActivityRuleData.gameplayType: of the story; of the charac
 # Solo courses made from the player's levels, without the event-specific objectives (docs/activities.md).
 SOLO_ROUTES = 32, 45, 49, 50  # Guild Treasure, Weekly Ordeal, Daily Ordeal, Rifts
 TEAMS = 1, 5, 6, 8, 18, 27, 34, 35, 38, 42, 46  # the same: strikes, operations, raids, their hard forms, and hard missions
+SNOWBALL, IRON_FINAL = 40, 48
+EVENTS = SNOWBALL, IRON_FINAL  # solo combat practice on event maps
 CORDON = 42  # Operation Cordon. Its map changes with the weeks (RealmStrikePeriodData)
 CELL = 5.0  # metres: of the things that stand closer together only one counts for the way
 HOP = 90.0  # metres: a level has something every few metres; where there is nothing for so long, there is no way
@@ -152,17 +154,26 @@ def read(scripts):
 
 
 @functools.lru_cache(None)
-def dungeons(kinds=KINDS + TEAMS + SOLO_ROUTES):
+def dungeons(kinds=KINDS + TEAMS + SOLO_ROUTES + EVENTS):
     """Those of the missions of the story and of the characters, and of the strikes and what is like them. The client's tables have
     a few more, but their map was never published."""
     places, spaces = combat.table("DungeonData"), combat.table("SpaceData")
     return {dungeon for rules in combat.table("ActivityRuleData").values() if rules.get("gameplayType") in kinds
-            for dungeon in rules.get("dungeonList", []) + ([tower["ID"] for cycle in combat.table("RealmStrikePeriodData").values()
-                                                            for tower in cycle.values()] if rules["gameplayType"] == CORDON else [])
+            for dungeon in maps(rules)
             if not spaces.get(str(places.get(str(dungeon), {}).get("spaceno")), {}).get("notPublished")}
 
 
-def scripts(kinds=KINDS + TEAMS + SOLO_ROUTES):
+def maps(rules):
+    """The tournament groups its stages by round instead of using dungeonList."""
+    if rules.get("gameplayType") == IRON_FINAL:
+        return [d for group in rules.get("interrelatedDungeon") or [] for d in group]
+    places = rules.get("dungeonList") or []
+    if rules.get("gameplayType") == CORDON:
+        return places + [tower["ID"] for cycle in combat.table("RealmStrikePeriodData").values() for tower in cycle.values()]
+    return places
+
+
+def scripts(kinds=KINDS + TEAMS + SOLO_ROUTES + EVENTS):
     """The level scripts of all of them."""
     return [name for dungeon in sorted(dungeons(kinds)) for name in names(dungeon)]
 

@@ -301,6 +301,16 @@ def game(gameplay):
     return next((name for name, kind in GAMES.items() if kind.dungeon(gameplay)), None)
 
 
+def event_maps(gameplay):
+    """Local combat practice only. No event match, score or prize."""
+    rule = rules(gameplay)
+    if rule.get("gameplayType") in missions.EVENTS:
+        for place in missions.maps(rule):
+            if (place in missions.dungeons(missions.EVENTS) and missions.begin(place)
+                    and any(step.get("enemies") for step in missions.plan(place))):
+                yield place
+
+
 def solo_mission(gameplay):
     """A standalone quest mission, entered like the quest panel. Leave chains and onboarding to the quest."""
     rule = rules(gameplay)
@@ -1357,8 +1367,23 @@ class Strikes:
     def launch(self):
         """Consume a local request once, after arriving in Haven. Keep normal activity locks."""
         gameplay, self.requested = self.requested, None
+        # The Iron final has one activity number for several maps. Accept a stage number
+        # only when its parent activity names that map, and check the parent's locks.
+        stage = None
+        if not rules(gameplay):
+            for key, rule in combat.table("ActivityRuleData").items():
+                if rule.get("gameplayType") == missions.IRON_FINAL and gameplay in missions.maps(rule):
+                    stage, gameplay = gameplay, int(key)
+                    break
         if self.plan or self.gameplay or self.session.crew.host or self.session.conditions.locks.why(gameplay):
             self.session.log(f"activity {gameplay}: busy or locked")
+            return
+        if rules(gameplay).get("gameplayType") in missions.EVENTS:
+            dungeon = next((d for d in event_maps(gameplay) if stage is None or d == stage), None)
+            if dungeon:
+                self.session.enter_dungeon(dungeon)
+            else:
+                self.session.log(f"activity {gameplay}: no practice course")
             return
         if rules(gameplay).get("gameplayType") in missions.KINDS:
             dungeon = solo_mission(gameplay)

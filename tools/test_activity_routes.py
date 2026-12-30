@@ -61,8 +61,13 @@ class Routes(unittest.TestCase):
         session.settled = True
         run.tick(0)
         self.assertIsNone(run.requested)
-        if strikes.rules(number).get("gameplayType") in missions.KINDS:
-            self.assertEqual(session.mission, strikes.solo_mission(number))
+        kind = strikes.rules(number).get("gameplayType")
+        if kind in missions.KINDS or kind in missions.EVENTS or not strikes.rules(number):
+            if kind in missions.KINDS:
+                self.assertEqual(session.mission, strikes.solo_mission(number))
+            else:
+                self.assertEqual(session.mission, next(strikes.event_maps(number)) if kind else number)
+                self.assertTrue(any(step.get("enemies") for step in session.story))
             self.assertTrue(session.story)
             self.assertIsNone(run.gameplay)
             self.assertIsNone(run.plan)
@@ -137,6 +142,17 @@ class Routes(unittest.TestCase):
             defense.attack(wave)
             self.assertTrue(defense.coming, wave)
         defense.end(len(defense.waves), True)
+
+    def test_tournament_stages_use_parent_lock(self):
+        session = player()
+        row = {"gameplayType": missions.IRON_FINAL, "interrelatedDungeon": [[123], [456]]}
+        self.assertEqual(missions.maps(row), [123, 456])
+        session.strikes.requested = 456
+        with patch.object(strikes.combat, "table", return_value={"789": row}), \
+                patch.object(session.conditions.locks, "why", return_value=True) as why:
+            session.strikes.launch()
+        why.assert_called_once_with(789)
+        self.assertIsNone(session.dungeon)
 
     def test_onboarding_and_chains_stay_with_quests(self):
         for places in ([strikes.prologue.M1], [123, 456], []):
