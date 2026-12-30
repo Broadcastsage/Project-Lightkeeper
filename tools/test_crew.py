@@ -127,6 +127,16 @@ class Crew(Players):
         thing = self.thing(self.a)
         self.assertEqual(self.about(self.b, thing), ["area_create_entity"])
 
+    def test_once_more_with_some_of_them(self):
+        """A fireteam: who comes along is not sent home before. Who does not, is."""
+        self.arrive()
+        for others, home in (([self.b], []), ([self.c], [self.b])):
+            sent = []
+            enter = patch.object(self.a, "enter_dungeon", lambda dungeon, *args, **more: self.a.enter_space(dungeon, [1.0, 2.0, 3.0], 0.0, {"dungeon": dungeon}))
+            with enter, patch.object(crew.Crew, "home", lambda guest: sent.append(guest.session)):
+                self.a.strikes.enter(1300201, others)
+            self.assertEqual((sent, self.a.crew.guests), (home, others))
+
     def test_things_are_for_all_and_the_rest_is_not(self):
         self.arrive()
         thing = self.thing(self.a)
