@@ -39,6 +39,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   flees   (after how many seconds, points): and then he runs away
 """
 import asyncio
+import functools
 import math
 import random
 import time
@@ -227,7 +228,7 @@ class Acts:
             session.say(step["chat"])
         if "unmarked" in step:  # the objective is only the words
             session.end_node()
-            session.start_node(prologue.NODE_KILL_MONSTER, step["quest"], step["text"], killType=2, num=1, prefabIDs=[])
+            session.start_node(prologue.NODE_KILL_MONSTER, step.get("quest", session.quest), step["text"], killType=2, num=1, prefabIDs=[])
         if "message" in step:
             session.entity_call("ShowTipsByMessageID", step["message"], eid=session.avatar_id)
         for key, state in step.get("sets", ()):
@@ -279,6 +280,10 @@ class Acts:
         self.lay(step)
         if "around" in step:
             session.reinforce(step["around"])
+        if "eats" in step:
+            before = set(session.helpers)
+            session.reinforce(step["eats"])
+            session.later(crota.EATS, session.step, functools.partial(crota.meal, session, [one for one in session.helpers if one not in before]))
         for what in {"shows", "stands"} & step.keys():
             before = set(session.helpers)
             session.reinforce(step[what])
@@ -302,10 +307,10 @@ class Acts:
             self.guard()
         self.arena = coliseum.Arena(session, self) if "arena" in step and session.fight else None
         if self.duel and "swords" not in step:
-            self.duel.drop()
+            self.duel.leave()
             self.duel = None
         if "swords" in step:
-            self.duel = self.duel or crota.Duel(session, step["swords"])
+            self.duel = self.duel or crota.Duel(session, step["swords"], step["beyond"])
             if session.fight and session.enemies.find(session.fight[0]).prefab_id == crota.BOSS:
                 self.duel.face(session.fight[0])
         self.open = random.choice(step["weak"]) if "weak" in step else step.get("core")
@@ -494,7 +499,7 @@ class Acts:
             if eid in session.guids:
                 session.remove_entity(eid)
             return None
-        now = state if isinstance(state, dict) else {"Status_state": state, "changeStatusTime": time.time()} if state else {}
+        now = {name: time.time() if value == crota.NOW else value for name, value in state.items()} if isinstance(state, dict) else {"Status_state": state, "changeStatusTime": time.time()} if state else {}
         if self.scene.get(key) in session.guids:
             session.set_props(self.scene[key], now)
         else:
@@ -615,7 +620,7 @@ class Acts:
         if self.cell:
             self.put_down()
         if self.duel:
-            self.duel.drop()
+            self.duel.leave()
             self.duel = None
         self.lose()
 
