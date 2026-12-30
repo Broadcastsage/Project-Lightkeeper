@@ -17,6 +17,7 @@ import missions
 import nine
 import duels
 import fishing
+import handbook
 import publicevents
 import frontlines
 import strikes
@@ -408,6 +409,98 @@ class Routes(unittest.TestCase):
         self.assertEqual(session.enter_space.call_args.args[0], strikes.HAVEN)
         self.assertIsNone(run.gameplay)
         self.assertIsNone(run.requested)
+
+    def test_joins_on_arrival(self):
+        session, guest = player(), player()
+        run = session.strikes
+        if not run.known(1040101):
+            self.skipTest("Prepare raid")
+        session.season.events.joined, guest.season.events.joined = Mock(), Mock()
+        run.requested = 1040101
+        run.tick(0)
+        list(run.plan)
+        session.season.events.joined.assert_not_called()
+        guest.crew.host, guest.crew.waiting = session, []
+        session.crew.guests = [guest]
+        run.arrive()
+        run.arrive()
+        session.season.events.joined.assert_called_once_with(1040101)
+        guest.season.events.joined.assert_not_called()
+        guest.crew.arrived()
+        guest.season.events.joined.assert_called_once_with(1040101)
+
+    def test_expanse_entry(self):
+        session = player()
+        tower, number = session.nine, 2000501
+        if not tower.known(number):
+            self.skipTest("Prepare Expanse")
+        session.strikes.gameplay = number
+        session.season.events.joined = Mock()
+        tower.begin(number)
+        session.season.events.joined.assert_not_called()
+        tower.arrive()
+        tower.go(2)
+        tower.arrive()
+        tower.keep()
+        tower.begin(number, again=True)
+        tower.arrive()
+        session.season.events.joined.assert_called_once_with(number)
+
+    def test_chaos_hall_counts_once(self):
+        session = player()
+        tower, number = session.nine, 2000301
+        if not tower.known(number):
+            self.skipTest("Prepare Chaos")
+        session.strikes.gameplay = number
+        session.season.won, session.quests.won_strike = Mock(), Mock()
+        self.assertTrue(handbook.possible(120073))
+        self.assertTrue(handbook.possible(120142))
+        tower.begin(number)
+        for attempt in (1, 2):
+            if attempt == 2:
+                tower.once_more()
+            for _ in range(2 * len(tower.rooms)):
+                tower.arrive()
+                if tower.credited:
+                    break
+                if not tower.halt:
+                    tower.cleared()
+                if tower.portal:
+                    tower.choose()
+                if tower.choice:
+                    tower.select(next(iter(tower.choice)))
+                self.assertTrue(tower.wait)
+                tower.tick(tower.wait + 1)
+            self.assertTrue(tower.credited and tower.halt)
+            self.assertEqual(tower.level, len(tower.rooms) - 1)
+            self.assertEqual(session.handbook.count(120073), 1)
+            self.assertEqual(session.handbook.count(120142), attempt)
+            tower.keep()
+            tower.begin(number, again=True)
+            tower.arrive()
+            self.assertEqual(session.avatar["finished"][str(number)], attempt)
+            self.assertEqual(session.season.won.call_count, attempt)
+            self.assertEqual(session.quests.won_strike.call_count, attempt)
+
+    def test_order_chapter_and_medals(self):
+        session = player()
+        tower, number = session.nine, 2000108
+        if not tower.known(number):
+            self.skipTest("Prepare Order")
+        session.strikes.gameplay = number
+        session.season.won, session.quests.won_strike = Mock(), Mock()
+        self.assertTrue(handbook.possible(120072))
+        self.assertEqual(session.handbook.count(120072), 0)
+        self.assertEqual(session.handbook.count(120145), 0)
+        limits = sorted(nine.tower(number)["scoreTime"][:2])
+        for seconds, score in ((max(limits) + 1, 0), (max(limits), 1), (min(limits), 2), (max(limits) + 1, 2)):
+            tower.begin(number)
+            tower.total = seconds
+            tower.go(len(tower.rooms) + 1)
+            tower.arrive()
+            self.assertEqual(session.handbook.count(120072), 1)
+            self.assertEqual(session.handbook.count(120146), int(score >= 1))
+            self.assertEqual(session.handbook.count(120145), int(score >= 2))
 
     def rooms(self, tower):
         for level in range(1, len(tower.rooms) + 1):

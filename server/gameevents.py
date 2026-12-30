@@ -7,7 +7,8 @@ import gate
 import rewards
 
 PROGRESS, RAPID, STAGES = 26122400002, 12243602, 31401601
-COUNTERS = {"GamePlaySucceed": {"gamePlayId", "gamePlayType", "gamePlayGroup", "gamePlayDifficulty"},
+COUNTERS = {"JoinGamePlay": {"gamePlayType"},
+            "GamePlaySucceed": {"gamePlayId", "gamePlayType", "gamePlayGroup", "gamePlayDifficulty"},
             "ReceiveReward": {"rewardNo", "source"}, "FishFishingFinish": set(), "ReceiveItem": {"itemType"}}
 GROWTH = {"ScoreRoleNum": {"score"}, "UnlockSpecialRoleNum": {"specialNum"},
           "SkillLevelRoleNum": {"skillLevel"}, "UnlockPassiveSkill2RoleNum": {"skillLevel"},
@@ -28,13 +29,17 @@ def targets(event):
     """The thresholds, saved records and counters supported on the three known templates."""
     found = {}
     for key, row in combat.table("GameEventTargetData").items():
-        if row.get("eventID") != event or row.get("targetType") != 1 or row.get("refreshType") not in (0, 1):
+        if row.get("eventID") != event or row.get("targetType") != 1:
+            continue
+        if row.get("refreshType") not in (0, 1) and not (row.get("refreshType") == 2 and event == PROGRESS):
             continue
         want = combat.table("TargetListenData").get(key, {})
         kind, condition = want.get("listenEvent"), want.get("condition")
         if want.get("judgeType") != ">=" or want.get("isSub"):
             continue
         if kind in COUNTERS:
+            if kind == "JoinGamePlay" and (want.get("handleType") != "addOne" or (condition or {}).get("gamePlayType") not in (4, 6, 27, 37, 42)):
+                continue
             if want.get("handleType") not in ("addOne", "addVar") or not (condition or {}).keys() <= COUNTERS[kind]:
                 continue
             if want.get("handleType") == "addVar" and kind == "ReceiveReward" and "source" not in (condition or {}):
@@ -60,6 +65,13 @@ def targets(event):
     return found
 
 
+def cycle(row):
+    if row["refreshType"] == 2:
+        from bounties import week
+        return week()
+    return rewards.today() if row["refreshType"] else -1
+
+
 class Targets:
     def __init__(self, session):
         self.session, self.sent = session, {}
@@ -77,6 +89,10 @@ class Targets:
             return self.session.conditions.unlocked(row["openCond"]) and time.time() >= moment(row["startTime"])
         return event == STAGES
 
+    def joined(self, gameplay):
+        kind = combat.table("ActivityRuleData").get(str(gameplay), {}).get("gameplayType")
+        self.happened("JoinGamePlay", {"gamePlayType": kind})
+
     def happened(self, kind, facts, number=1):
         """Only count open, unfinished targets. Each target keeps one period and its count."""
         from season import fits
@@ -91,7 +107,7 @@ class Targets:
             for target, count in data["listenTargets"].items():
                 row, want, _ = targets(event)[target]
                 if want["listenEvent"] == kind and fits(facts, want.get("condition") or {}):
-                    period = rewards.today() if row["refreshType"] else -1
+                    period = cycle(row)
                     value = count + (number if want["handleType"] == "addVar" else 1)
                     self.session.avatar.setdefault("eventCounts", {})[str(target)] = [period, min(want["targetValue"], value)]
                     changed = True
@@ -106,7 +122,6 @@ class Targets:
         level = avatar.get("teamLevel", 1)
         claims = avatar.get("eventClaims", {})
         seen = avatar.get("season", {}).get("notified", [])
-        day = rewards.today()
         result = {}
         for event in FIELDS:
             if event not in seen or not self.active(event):
@@ -122,7 +137,7 @@ class Targets:
                     if level >= combat.table("EventActivityData")[str(event)]["other"]["closeLevel"]:
                         continue
                 value = level if want["listenEvent"] == "TeamLevelChange" else 1
-                period = day if row["refreshType"] else -1
+                period = cycle(row)
                 if want["listenEvent"] == "PrestigeLevelChange":
                     value = self.session.reputation.level(want["condition"]["destId"])
                 elif want["listenEvent"] == "LimitRewardCount":
@@ -186,7 +201,7 @@ class Targets:
             return
         row, _, prize = targets(event)[target]
         with gate.DB.whole():
-            self.session.avatar.setdefault("eventClaims", {})[str(target)] = rewards.today() if row["refreshType"] else -1
+            self.session.avatar.setdefault("eventClaims", {})[str(target)] = cycle(row)
             self.update()
             self.session.rewards.give(prize)
             gate.DB.save()
