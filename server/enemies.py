@@ -25,6 +25,7 @@ import time
 
 import bootcamp
 import bulwark
+import camps
 import combat
 import exploration
 import frontlines
@@ -133,6 +134,7 @@ class Enemy:
         self.fresh = True  # it has not chosen anybody yet
         self.whom, self.eyes = None, {}  # whom it goes for: a guest of the mission (crew.py), or None for its host; what it sees of each of them
         self.turning = False
+        self.group, self.level, self.by = None, fight.level, set()  # of the place, the same for several players (camps.py); who has hurt it
         self.seen = self.lost = 0.0  # since when it sees the player, or does not see him any more
         self.sure = 0.0  # from when on that is right again, after the player was somewhere else at once
         self.parts = []  # its turrets: they stand where it stands, and shoot by themselves
@@ -173,7 +175,14 @@ class Group:
         self.once = False  # it does not come back (the enemies of a mission)
         self.name, self.props = None, {}  # in the level script of a strike; more properties of its enemies
         self.spot = None  # where the player was when one of them saw him last
+        self.key, self.owner, self.guests = None, None, []  # its number, if it belongs to the place; who thinks for it, who else has it (camps.py)
         self.back, self.rest = 0.0, RETURN  # when it can come back after the player has killed it, and so many seconds later
+
+    def empty(self):
+        """The same group for somebody who does not have it now."""
+        new = Group(self.prefabs, self.points[0], self.yaw)
+        new.points, new.patrol, new.back, new.rest, new.key = list(self.points), self.patrol, self.back, self.rest, self.key
+        return new
 
 
 def level_groups(spaceno):
@@ -239,7 +248,11 @@ class Enemies:
 
     def arrive(self):
         self.since, self.safe = time.monotonic(), self.session.position
-        self.groups += level_groups(self.session.spaceno) if combat.table("BasePrefab/MonsterPrefab") else []
+        self.session.camps.arrive()
+        own = level_groups(self.session.spaceno) if combat.table("BasePrefab/MonsterPrefab") else []
+        for number, group in enumerate(own if not self.session.dungeon else ()):
+            group.key, group.owner = number, self.session
+        self.groups += own
         if os.environ.get("DRGATE_LEVELS") == "1":
             armed, scripts = self.session.strikes.needs()
             quests = [*map(int, combat.table("TaskData"))]
@@ -290,7 +303,28 @@ class Enemies:
 
     def find(self, eid):
         """The enemy with this entity id, or None. The turrets of a tank are here, too."""
-        return next((e for group in self.groups for one in group.members for e in (one, *one.parts) if e.eid == eid), None)
+        return next((e for group in self.near() for one in group.members for e in (one, *one.parts) if e.eid == eid), None)
+
+    def near(self):
+        """All groups that the player has, also those that another one thinks for (camps.py)."""
+        return [*self.groups, *self.session.camps.visits.values()] if self.session.camps.visits else self.groups
+
+    def here(self, group):
+        """The others who are there and have this group."""
+        now = time.monotonic()
+        return [*self.session.crew.here(), *(one for one in (group.guests if group else ())
+                                             if one.arrived and one.position and now - one.last_seen < camps.SILENT)]
+
+    def standing(self, group):
+        """Whom it can attack: the player, and the others."""
+        return [one for one in (self.session, *self.here(group)) if not one.combat.dead]
+
+    def guests(self, enemy):
+        return camps.of(enemy).guests if camps.of(enemy) else ()
+
+    def report(self):
+        """The client says what the shots of these hit."""
+        self.session.combat.watch([e for group in self.near() if group.alert for one in group.members for e in (one, *one.parts)])
 
     def appears(self, prefab_id, position):
         """How an enemy comes that has no door and no edge, if the player can see it: its outline shows, and then the rest (BORN_GRADIENT). Without
@@ -335,7 +369,7 @@ class Enemies:
 
     def alive(self, names=None):
         """The enemies that are not dead, without the boss, or those that are in these groups of a strike."""
-        return [e for group in self.groups for e in group.members
+        return [e for group in self.near() for e in group.members
                 if (not e.led if names is None else group.name in names) and self.session.monsters.get(e.eid, 0) > 0]
 
     def enemy(self, prefab_id, position, yaw, *hp, **props):
@@ -364,6 +398,17 @@ class Enemies:
                                CAMPS.get(prefab["Property"].get("race"), 3), **group.props)
             enemy.arrival = arrival and ({**arrival[0], BORN_TO: [x, y, z]}, arrival[1])
             group.members.append(enemy)
+            if group.key is not None:
+                for one in (enemy, *enemy.parts):
+                    one.group = group
+        self.session.camps.grown(group)
+
+    def catch_up(self, eid):
+        """A client that gets an enemy only now hears where it is walking."""
+        enemy = self.find(eid)
+        if enemy and enemy.group and enemy.way and enemy.wait < math.inf:
+            self.session.entity_call("State.HandleFromRPC", MOVE_NORMAL, {
+                "exArgs": {"path": enemy.way}, "moveMode": "Chase" if enemy.group.alert else "Patrol"}, eid=eid)
 
     def remove(self, group):
         for e in group.members:
@@ -460,10 +505,10 @@ class Enemies:
         def far(whom):
             return math.dist(enemy.pos, (whom or self.session).position)
 
-        there = [None if one is self.session else one for one in self.session.crew.standing()]
+        there = [None if one is self.session else one for one in self.standing(group)]
         seen = [one for one in there if enemy.eyes.get(one, 0) & IN_SIGHT]
         best = min(seen or there, key=far, default=None)
-        if enemy.fresh and there and len(self.session.crew.here()) == len(self.session.crew.guests):  # not while somebody is still loading
+        if enemy.fresh and there and len(self.here(group)) == len(self.session.crew.guests) + len(group.guests):  # not while somebody is still loading
             enemy.fresh, near = False, far(best)
             best = random.choice([one for one in seen or there if far(one) <= near * NEARER])
             if best is enemy.whom:
@@ -570,12 +615,22 @@ class Enemies:
         moved += self.session.militia.tick(now)
         for work in list(self.session.quests.work.values()):
             moved += work.tick(player, STEP)
-        hidden, changed = True, False
+        hidden, changed, others = True, False, set()
         for group in self.groups[:]:
-            away = min(math.dist(one.position, group.points[0]) for one in (self.session, *self.session.crew.here()))
+            mine = math.dist(player, group.points[0])
+            if theirs := self.session.camps.visits.get(group.key):
+                hidden = hidden and not theirs.alert and mine > UNSEEN / 2
+                self.session.camps.stay(theirs, mine, FAR)
+                continue
+            away = min((mine, *(math.dist(one.position, group.points[0]) for one in self.here(group))))
+            if group.guests and mine > FAR >= away:
+                self.session.camps.hand_over(group)
+                continue
             here = [e for e in group.members if e.eid in self.session.monsters]
             if group.members and not here:  # the player has killed them all
-                group.back = now + group.rest
+                if group.back <= now:  # else that counts since the last one fell (camps.py)
+                    group.back = now + group.rest
+                    self.session.camps.died(group)
                 if group.once:
                     self.groups.remove(group)
             group.members = here
@@ -583,10 +638,12 @@ class Enemies:
                 pass
             elif here and away > FAR:
                 self.remove(group)
-            elif not here and away < NEAR and now > group.back:
+            elif not here and away < NEAR and (self.session.camps.visit(group) or now > self.session.camps.due(group)):
+                if self.session.camps.visits.get(group.key):
+                    continue
                 self.create(group)
             alive = [e for e in group.members if self.session.monsters[e.eid] > 0]
-            for e in alive if self.session.crew.guests else ():
+            for e in alive if self.session.crew.guests or group.guests else ():
                 self.choose(e, group)
             for e in alive:
                 # The client forgets a player who is farther away than an enemy sees, and does not say so. The 10 metres are
@@ -600,12 +657,13 @@ class Enemies:
                 group.spot = spot
             if seen and group.alert:
                 self.call(group, player, now)
-            awake = bool(seen) or now - group.called < FORGET and bool(self.session.crew.standing())
+            awake = bool(seen) or now - group.called < FORGET and bool(self.standing(group))
             if awake == group.alert:
                 group.changed = now
             elif now - group.changed > min(seen, default=REST[0] if awake else FORGET):
                 self.notice(group, awake)
                 changed = True
+                others.update(group.guests)
             for e in alive:
                 if e.arrival and now > e.arrives - LANDS:  # the client takes this place as soon as it has arrived
                     moved.append(position_info(self.session.guids[e.eid], e.arrival[0][BORN_TO], e.yaw, 0.0))
@@ -630,7 +688,8 @@ class Enemies:
         if hidden and not self.session.combat.dead:
             self.safe = player
         if changed:
-            self.session.combat.watch([e for group in self.groups if group.alert for one in group.members for e in (one, *one.parts)])
+            for one in (self.session, *others):
+                one.enemies.report()
         if moved:
             self.session.call("update_aoi_info", b"".join(gate.pb_field(1, info) for info in moved), quiet=True)
 
@@ -640,6 +699,8 @@ class Enemies:
         self.trail.clear()
         for group in self.groups:
             for e in group.members:
+                if e.group and e.whom:  # that one stands where he was
+                    continue
                 e.sure = now + 2 * LAG
                 if group.alert and e.way and not e.post:
                     self.stop(e, True)
@@ -647,11 +708,12 @@ class Enemies:
     def learn(self, player, now):
         """Where one can walk (ground.py)."""
         if self.trail and self.session.landed and math.dist(self.trail[-1], player) < 3:  # more is a teleport
-            self.ground.learn(self.trail[-1], player)
+            for known in (self.ground, *{one.owner.enemies.ground for one in self.session.camps.visits.values()}):
+                known.learn(self.trail[-1], player)
         self.trail.append(player)
         then = self.trail[0]
         for e in (e for group in self.groups if group.alert for e in group.members):
-            if e.in_sight and now - e.seen > 2 * LAG and random.random() < STEP / LAG and ground.level(e.pos, then):
+            if e.in_sight and not (e.group and e.whom) and now - e.seen > 2 * LAG and random.random() < STEP / LAG and ground.level(e.pos, then):
                 self.ground.learn(e.pos, then, 1)
 
     def fight(self, enemy, group, player, now):

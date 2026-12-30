@@ -76,3 +76,25 @@ These checks cover what the observer sees. They do not establish damage or share
 
 Not there yet: enemies that are the same for all, and fireteams. Who comes later sees a player standing, whatever
 he is doing.
+
+## The same enemies
+
+`server/camps.py`, tested by `tools/test_camps.py`. Until now each player of the open world had enemies of his own: two who stood side by side did not
+see what the other one was shooting at. Now the enemies that belong to a place are the same ones for everybody in the same copy of it.
+
+- **One group, one owner.** Each group (`enemies.level_groups`) belongs to the session of the player who came near it first. It thinks for the group,
+  exactly as for somebody who is alone. Who comes near later makes none of his own, but joins: he gets each enemy as it is then (health, shield,
+  place, turrets, effects), with the same entity ids but with his own `space_id`, which every session has for itself.
+- **What is said about it goes to all who have it**, whichever session says it, as in a mission together (docs/crew.md). A client that has not got an
+  enemy yet hears nothing about it: a body, for example, is not shown to somebody who comes later.
+- **The owner goes** (walks away, travels, loses the connection): the nearest guest is the owner now. The enemies stay where they are, with their
+  health. A blow is broken off, a grenade in the air still lands.
+- **They come back** at one time for all (`RETURN`). The copy remembers it, not a player, so nobody finds a camp full that was just cleared. Who
+  comes into an empty place finds everything there, as always.
+- **Whom they attack**: whoever they see, the nearest first, as in a mission together.
+- Shots have numbers of the whole server, and every player has his own list of those that can hit him: one who falls must not erase them for the rest.
+- Quest enemies, chests, characters and what lies on the ground stay each player's own. Who plays offline, or in another copy, has no part in it.
+
+Ours, not known from the live game: whoever has hurt an enemy gets loot of his own and it counts for him; and an enemy has the level of the player who
+came first, but everybody takes the share of its health, and is hit as hard, as he would be alone. Otherwise a new player next to a strong one could
+do nothing. Public events and Front Lines are not shared yet.
