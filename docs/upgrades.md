@@ -532,8 +532,31 @@ shops; and for many pages. The live server sends the bits at the login, in a for
 one, as we do from the start: `ConditionListen.BitsetAutoSyncFunc("unlockCondData", number, True)`. `EventConditionUnlock` then opens the page.
 
 `server/conditions.py` looks at them after the login and whenever something changes that the Handbook waits for as well. It knows the team level, the chapter
-of the Handbook, targets (`TargetListenData`), quests, missions, characters and their Power; `orLogic` says whether one of several is enough. What needs a
-season, the clan or the battle pass is never met.
+of the Handbook, targets (`TargetListenData`), quests, missions, characters and their Power, and the stage of the season; `orLogic` says whether one of several is enough. What needs
+the clan or the battle pass is never met.
+
+### Which activities are open
+
+`server/locks.py`. The rule is in code that the client shares with the live server (`GameplayUtil.UValidSetGameplay`). It refuses an activity
+
+- that is in `Gameplay_lockGameplay` of a player: its `conditionID` (`ActivityRuleData`) is not met yet;
+- whose `minRoleLevel` is above the team level.
+
+**`minLevel` is not a limit.** That function does not read it; the client shows it (`ActivityUIHelper.GetMinAndMaxLevel`). The two differ a lot: the tower
+`2000115` has `minLevel` 65 and `minRoleLevel` 1, and opens with a win in the tower before it.
+
+A refusal is `Gameplay.ServerStartGameplayFail` with `GAMEPLAY_MEMBER_LOCK` and, for each player, `UConst.ActivityLockState`: 1 the team level, 9 the condition.
+The live server has a code of its own for the team level (`MAX_ROLE_LEVEL_LESS`), whose number we do not know.
+
+A win in a mission of the story counts for a condition too. The server does not save those as finished activities, so it looks for the step of the quest
+that waited for the mission.
+
+**Ours**, so that nobody gets stuck:
+- What could never be opened here is open: conditions with team level 999 (the live game had closed those), with something that the server does not have
+  (`masterLevel`), or with an activity that cannot be won here (the old towers of The Expanse and those of the event for Halloween).
+- What a quest is waiting for is open for that player, except for the team level.
+- What a player has won before stays open for him.
+- A playlist only picks what is open for him.
 
 ## Power
 

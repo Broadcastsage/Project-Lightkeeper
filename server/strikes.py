@@ -42,7 +42,6 @@ CONFIRM = 15.0  # seconds that the player has to say that he is ready
 SEARCH = {"confirmTime": 0.0, "matchCount": 0, "isMatchStart": 0, "avatarState": {}, "confirmDict": {}}  # there is none (Match_...)
 NOT_OPEN = 15  # MatchStatusCode.GAMEPLAY_TIME_LOCK
 MEMBER_LOCK = 16  # MatchStatusCode.GAMEPLAY_MEMBER_LOCK: somebody may not play it yet
-LOW_LEVEL = 1  # UConst.ActivityLockState: why not
 # Metres around the middle of an area: so near is a player who has come there. The client does not have the sizes. These are
 # from the recording, by where the player was when it happened, the usual one and that of radar_b1_show are ours
 RANGE, HEIGHT = 10.0, 12.0
@@ -557,6 +556,12 @@ class Strikes:
         """The player wants to play a strike, or any one of a playlist, or to race. 0: he does not want to any more. voting: with others who
         look for a fireteam too. In Operation Cordon they vote for the modifiers then. again: he goes on in a tower of the Realm of the Nine."""
         self.voting = voting
+        if not again and (why := self.session.conditions.locks.why(self.today.get(gameplay, gameplay))):
+            self.plan, me = None, self.session.avatar_id.decode()
+            self.state(0, IDLE, **SEARCH)
+            self.session.entity_call("Gameplay.ServerStartGameplayFail", gameplay, MEMBER_LOCK, {
+                "avatarData": {me: why}, "avatarName": {me: self.session.avatar.get("name", "")}, "gameplayID": gameplay}, eid=self.session.avatar_id)
+            return
         if self.session.race.known(gameplay):
             self.plan, self.until = self.session.race.search(gameplay), 0.0
             return
@@ -565,12 +570,8 @@ class Strikes:
             return
         gameplay = self.today.get(gameplay, gameplay)
         self.plan, found = None, [g for g in rules(gameplay).get("gamePlayList") or [gameplay] if self.known(g)]
-        if found and prey.hardprey.too_low(self.session, gameplay):
-            me = self.session.avatar_id.decode()
-            self.state(0, IDLE, **SEARCH)
-            self.session.entity_call("Gameplay.ServerStartGameplayFail", gameplay, MEMBER_LOCK, {
-                "avatarData": {me: LOW_LEVEL}, "avatarName": {me: self.session.avatar.get("name", "")}, "gameplayID": gameplay}, eid=self.session.avatar_id)
-        elif found:
+        if found:
+            found = [one for one in found if not self.session.conditions.locks.why(one)] or found  # of a playlist only what he may play
             self.plan, self.until = self.search(gameplay, random.choice(found)), 0.0
         else:
             self.state(0, IDLE, **SEARCH)

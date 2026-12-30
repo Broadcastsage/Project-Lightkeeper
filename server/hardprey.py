@@ -50,11 +50,6 @@ def opened(week):
     return {"ActivityRuleData": [(HEROIC, one, row)]}
 
 
-def too_low(session, gameplay):
-    """Whether the player's team level is below what the activity asks for (minRoleLevel, 71)."""
-    return bool(rules(gameplay)) and session.avatar.get("teamLevel", 1) < combat.table("ActivityRuleData").get(str(gameplay), {}).get("minRoleLevel", 0)
-
-
 def great(enemy):
     return prey.tier(enemy.prefab_id)[1] in GREAT
 
