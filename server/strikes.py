@@ -1603,8 +1603,10 @@ class Handlers(fireteams.Handlers):
         """The player has chosen an activity: how many others want to play it?"""
         self.entity_call("Gameplay.GetMatchHealthCB", gameplay, ENOUGH, eid=self.avatar_id)
 
-    def cs_Gameplay__SetGamePlay(self, eid, gameplay, *rest):
-        self.strikes.match(gameplay)
+    def cs_Gameplay__SetGamePlay(self, eid, gameplay, look=None, *rest):
+        """look: MATCHING, he looks for more players. False: START, he goes with those he has (team_match of GameplayComponent.StartMatch). Where the page
+        has just one button there is nothing."""
+        self.strikes.match(gameplay, look is None or bool(look))
 
     cs_Gameplay__SetGamePlayWithRecruitment = cs_Gameplay__SetGamePlay
 

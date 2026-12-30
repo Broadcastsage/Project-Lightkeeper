@@ -9,7 +9,8 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
   next. Up to six. A fireteam lives in the memory of the server and ends with it.
 - **Coming to the leader.** Who accepts is brought to the leader's place and copy of it, if both are in the open world. Later, whoever comes to a place where
   one of his fireteam is gets into the same copy, if there is room (`copies.choose`). Nobody is taken out of a mission.
-- **Into an activity together.** The leader presses START. All look together, as one block: a party that has not enough places for all is not joined, and what
+- **Into an activity together.** The leader presses START (only the fireteam goes) or MATCHING (strangers can fill the places that are free); that is the second
+  argument of `Gameplay.SetGamePlay`. All look together, as one block: a party that has not enough places for all is not joined, and what
   is not for so many players is left out of a playlist (`Strikes.mates`). If one of them stops looking or presses REJECT, it is over for the whole
   fireteam; if a stranger does, they look again together. Nobody else online: it does not wait for the time of the bots. If one of them is in another mission, still loading,
   or may not play it, the leader hears who. Who has lost the connection stays behind.

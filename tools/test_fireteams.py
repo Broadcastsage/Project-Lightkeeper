@@ -297,9 +297,31 @@ class Fireteams(unittest.TestCase):
         self.assertEqual(copies.choose(self.d, HAVEN), 2)
 
     # ---- together into an activity ----
-    def look(self, one, gameplay=PIT):
+    def look(self, one, gameplay=PIT, *match):
         with patch.object(strikes.Strikes, "known", lambda *args: True):
-            one.cs_Gameplay__SetGamePlay(one.avatar_id, gameplay)
+            one.cs_Gameplay__SetGamePlay(one.avatar_id, gameplay, *match)
+
+    def test_start_and_matching(self):
+        """START: with those he has. MATCHING: with others, too."""
+        self.join(self.a, self.b)
+        self.look(self.c, PIT, True)
+        self.run_for(0.5)
+        self.look(self.a, PIT, False)
+        self.run_for(1)
+        self.look(self.d, PIT, True)
+        self.run_for(1)
+        self.assertEqual({one.session for one in self.a.strikes.party.members}, {self.a, self.b})
+        self.assertIs(self.c.strikes.party, self.d.strikes.party)
+        self.run_for(8, ready=[self.a, self.b])
+        self.assertEqual(self.gone, {"1": (PIT, ["2"])})
+
+    def test_matching_takes_him(self):
+        self.join(self.a, self.b)
+        self.look(self.c, PIT, True)
+        self.run_for(0.5)
+        self.look(self.a, PIT, True)
+        self.run_for(0.5)
+        self.assertEqual(len(self.c.strikes.party.members), 3)
 
     def test_the_leader_starts(self):
         for one in (self.c, self.d):
