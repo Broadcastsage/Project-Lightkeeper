@@ -414,7 +414,7 @@ class Acts:
             if not self.busy(who):
                 self.gun.use(eid, who)
         if self.duel:
-            self.duel.use(eid)
+            self.duel.use(eid, who)
         if self.key and eid == self.key:
             self.take()
             session.held()
@@ -635,8 +635,8 @@ class Acts:
         """He has died: the power cell is back at its place, and he has to get it once more. Or one of them has left."""
         who = who or self.session
         self.drop(who)
-        if self.duel and who is self.session:
-            self.duel.dead()
+        if self.duel:
+            self.duel.dead(who)
         if self.gun and self.gun.holder is who:
             self.gun.rise()
         for one in self.slag:
