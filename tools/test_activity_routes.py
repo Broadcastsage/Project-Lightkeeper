@@ -68,6 +68,8 @@ class Routes(unittest.TestCase):
             else:
                 self.assertEqual(session.mission, next(strikes.event_maps(number)) if kind else number)
                 self.assertTrue(any(step.get("enemies") for step in session.story))
+                self.assertNotIn("matchData", session.entry)
+                self.assertNotIn("isMatchEnter", session.entry)
             self.assertTrue(session.story)
             self.assertIsNone(run.gameplay)
             self.assertIsNone(run.plan)
