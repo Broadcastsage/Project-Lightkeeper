@@ -135,7 +135,11 @@ Wish-wrought Bombs (13 and 15). Use **Take** within three metres of each marker.
 The last one adds the table bonus once, before the challenge clock or round ends. The placements on the area's
 walking paths, the model, prompt and distance are local choices. Missing paths fall back to the common task.
 
-**Not there yet:** the storm, prison, barrier, fleeing enemies and other scheduled challenges still use the common task.
+The same two activities have Survive the Storm (14 and 16) in rounds 5 and 9. Each of three warnings targets
+the players' current positions. Get at least four metres from each target within three seconds to
+avoid damage. At least one player must stay up. The timing, distance, damage and pulse count are local rules.
+
+**Not there yet:** the prison, barrier, fleeing enemies and other scheduled challenges still use the common task.
 Also `challengeMutatorsSet`, and what "significantly higher Power" is. Activity 3002101 uses the hardest rules on 310106 when its tables are available.
 
 ## Not there yet

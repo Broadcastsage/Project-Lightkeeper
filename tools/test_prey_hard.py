@@ -139,6 +139,47 @@ class Hard(unittest.TestCase):
         self.assertFalse(self.hard.bombs)
         self.assertEqual(self.session.remove_entity.call_count, 9)
 
+    def storm(self, task):
+        self.prey.running, self.prey.round = True, 5
+        self.session.position = [0, 0, 0]
+        self.hard.rules = {**RULES, "challengesSet": {"5": task}}
+        self.hard.begin(self.now)
+        self.assertEqual(self.told("roundChallenge"), task)
+        self.assertEqual(self.told("challengeState"), hardprey.DOING)
+
+    def test_evade_storm(self):
+        self.storm(14)
+        for n in range(3):
+            self.after(6.2)
+            self.assertTrue(self.hard.storm)
+            self.assertEqual(self.hard.killed(True, "gun"), 0)
+            self.session.position[0] += 5
+            self.after(3.2)
+            self.assertEqual(self.told("challengeCurValue"), n + 1)
+        self.session.combat.wound.assert_not_called()
+        self.assertEqual(self.told("challengeState"), hardprey.DONE)
+        self.assertEqual(self.prey.score, 3000)
+        self.after(10)
+        self.assertEqual(self.prey.score, 3000)
+
+    def test_storm_wipe(self):
+        self.storm(16)
+        self.session.crew.standing = lambda: [] if self.session.combat.wound.called else [self.session]
+        self.after(10)
+        self.session.combat.wound.assert_called_once_with(None, hardprey.DAMAGE, None)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+        self.assertIsNone(self.hard.storm)
+        self.assertEqual(self.prey.score, 0)
+
+    def test_storm_round_ends(self):
+        self.storm(14)
+        self.after(7)
+        self.hard.stop()
+        self.assertIsNone(self.hard.storm)
+        self.assertIsNone(self.session.set_attr.call_args.args[2])
+        self.after(5)
+        self.session.combat.wound.assert_not_called()
+
     def test_task_done(self):
         self.prey.running = True
         self.hard.begin(self.now)
