@@ -101,6 +101,11 @@ on the way waits until the player has arrived (`Quests.loading`).
 | `TaskEntityAttrCheck` | 28 | a thing in the level script has counted far enough: 7 are rides against the clock (below), the others count what is collected or destroyed, or the enemies that are left in a camp |
 | `TaskFinishNode` | | the end |
 
+**A place that is only there for a quest** (`Task_phaseTaskId`, `Quests.enclose`): the client counts no step of another quest there
+(`TaskComponent.CheckInOtherTaskPhase`). Several quests can have the same place, such as 10212, 10213 and 10222 the Leviathan (6054). The server names
+the one that the player follows, also when he changes it there; before, it was the first one that he had, and he stood at his goal in vain
+(`tools/test_quest_places.py`).
+
 Three steps only wait for a signal, but their level script has such a point as well (`holds.GUARDS`): 20403:17 (protect the Ghost until the power is
 back), 20704:9 (hold the control room) and 210406:17 (Parrot cracks the gate). They are over when the player has held it, 12 seconds for each wave (ours).
 

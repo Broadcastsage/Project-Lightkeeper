@@ -411,9 +411,11 @@ class Quests:
                 self.missing(quest)
 
     def enclose(self):
-        """In a place that is only there for a quest, the client has a button to leave it (phase: the live game's word for such a place)."""
-        inside = 0 if region(self.here()) in MAPS else next(
-            (quest for quest in map(int, self.active()) if script(quest) and self.here() in places(quest).values()), 0)
+        """In a place that is only there for a quest, the client has a button to leave it (phase: the live game's word for such a place). Several
+        quests can have the same one. It is there for the one that the player follows: in that of another quest the client does not count it when
+        he reaches a goal (TaskComponent.CheckInOtherTaskPhase)."""
+        theirs = [] if region(self.here()) in MAPS else [quest for quest in map(int, self.active()) if script(quest) and self.here() in places(quest).values()]
+        inside = next((quest for quest in (self.session.avatar.get("topTask"), self.inside) if quest in theirs), theirs[0] if theirs else 0)
         if inside != self.inside:
             self.inside = inside
             self.session.set_props(self.session.avatar_id, {"Task_phaseTaskId": inside, "Task_showPhaseExit": bool(inside)})
@@ -586,6 +588,7 @@ class Quests:
             self.session.set_props(self.session.avatar_id, {"Task_topTask": quest})
             self.call("Task.OnTopTaskChange", self.shown, quest, asked)
             self.shown = quest
+            self.enclose()
 
     def track(self, quest, asked=False):
         """The player follows another quest, or none (0). What the server does for the old one stops, and begins again later."""
