@@ -100,7 +100,7 @@ for quest, idx in fights.FIGHTS:  # nobody is in the fights of two steps
             same(f"{quest}: nobody is in {idx} and in {other}", [fights.name(steps.level(fights.FIGHTS[quest, idx][0])[key]) for key in mine & (
                 theirs | set((node["Param"].get("entSpawn") or {}).get("entity") or []))], [])
 LOOK = {(20434, 305): "s5328", (20434, 402): "s5328", (20436, 404): "s5328", (20436, 503): "s5328", (20810, 43): "s4893", (210404, 24): "s5266",
-        (20902, 11): "s5179", (20902, 14): "s5179", (20902, 17): "s5179"}
+        (20710, 13): "s4070", (20902, 11): "s5179", (20902, 14): "s5179", (20902, 17): "s5179"}
 # (while it is whole, when it is broken): the state and the effect that belongs to it, for those that have one in the level script
 EFFECTS = {(10232, 30): ((0, "e32159"), None), (20106, 33): ((2, "e30435"), (3, "e30412")), (20405, 6): ((0, "e30911"), (3, "e30912"))}
 for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
@@ -119,6 +119,12 @@ for (quest, idx), (script, right, wrong) in fights.TARGETS.items():
     work.later = lambda wait, what: timers.append(what)
     work.begin()
     many = len(work.targets)
+    if quest == 630012:
+        same(f"generator {idx}: slag at a support soldier", work.ball is not None, True)
+        same(f"generator {idx}: only the active generator", list(work.ball.spots), list(work.targets))
+    if quest == 20710:
+        same("Rossi: the one device in the last fight", (idx, many), (13, 1))
+        same("Rossi: it also waits for enemies", work.total > 0, True)
     same(f"{quest}, {idx}: there is something", many > 0, True)
     shown = [args[1] for args in made if args[0] == "Destructible"]
     same(f"{quest}, {idx}: each has a model that the client knows", all(one.get("charid") in combat.table("BaseModel") for one in shown), True)

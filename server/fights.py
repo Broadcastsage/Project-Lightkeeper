@@ -104,6 +104,7 @@ TARGETS = {
     (20434, 402): ("JarenQuest02_2", "^4-2_开门机关", None),
     (20436, 404): ("JarenQuest03_2", "^4-4_开门机关", None),
     (20436, 503): ("JarenQuest03_2", "^5-3_开门机关", None),
+    (20710, 13): ("RossiPreQuest", "^D战斗集合/D组件-可破坏物$", None),
     (20801, 31): ("Ikora_Quest01_OldCity", "^强力摧毁", None),
     (20810, 28): ("Estela_Prequest_RSR", "符文1", None),
     (20810, 30): ("Estela_Prequest_RSR", "符文2", None),
@@ -138,6 +139,7 @@ TARGETS = {
 # they are there and can be hit, and only a marker shows where. A few have an effect for certain states instead (states)
 NOTHING = "s3127"  # a model without anything to see
 LOOKS = {
+    ("RossiPreQuest", "^D组件-可破坏物$"): "s4070",  # destination destructible as a visible stand-in
     ("XuanweiQuest01", "^破坏目标"): "s5179",  # their prefab is the overload stabilizer of the Cabal, and so is the model
     ("JarenQuest0[23]_2", "升降台装置|开门机关"): "s5328",  # "JarenQuest - steam valve of the Cabal (destructible)"
     ("Estela_Prequest_RSR", "蛇脊骨"): "s4893",  # "Ahamkara - spine of a snake"
