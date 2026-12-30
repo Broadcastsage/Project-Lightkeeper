@@ -273,6 +273,11 @@ class Chat:
                 del channel["messages"][:-KEPT]
         for aid in everybody:  # he gets his own as well: the client waits for it
             self.push(aid, SAID, {"message": one})
+        # TargetListenData 18005 counts sends, including a sender-only echo so a block stays private.
+        if sender := self.social.sessions.get(self.aid):
+            with gate.DB.whole():
+                sender.triumphs.happened("ChatClientSendMsg")
+                gate.DB.save()
         return one["messageId"]
 
 

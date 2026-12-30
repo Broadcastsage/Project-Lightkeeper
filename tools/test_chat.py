@@ -55,6 +55,8 @@ async def main():
         same(f"no whisper with {targets}", await a.ask(IGC, chat.ENSURE, {**wish, "targets": targets}), friends.GONE)
     extra = '{"ex": "abc"}'
     sent = await say(a, whisper, "hello", extra=extra)
+    progress = social.sessions["1"].triumphs
+    same("only the sender gets progress", (progress.count(18005), social.sessions["2"].triumphs.count(18005)), (1, 0))
     (kind, new), *more = await b.told()
     same("he learns of the channel", (kind, new["channelChangeType"], new["channelSummary"]["type"], [*new["channelSummary"]["members"]], "originalChannelSummary" in new),
          (chat.CHANGED, chat.CREATED, 0, ["1", "2"], False))
@@ -91,6 +93,7 @@ async def main():
     same("nothing has been heard", [[text for _, text in await heard(who)] for who in (b, c)], [["one", "two", "three"], []])
     await a.told()
     same("too long", await say(a, whisper, "x" * (chat.LONG + 1)), chat.NOT_IN)
+    same("rejected messages do not count", progress.count(18005), 1)
 
     # a group
     group = (await a.ask(IGC, chat.ENSURE, {"targets": ["2"], "p2p": False, "channelName": "Raid", "extra": {"k": "v"}}))["channelInfo"]
@@ -150,7 +153,9 @@ async def main():
     for who in a, b, c:
         await who.told()
     await b.ask(SAF, friends.BLOCK, {"target": "1"})
+    before_echo = progress.count(18005)
     same("he is not told that he is blocked", (await say(a, whisper, "are you there"))["done"], True)
+    same("progress does not reveal a block", progress.count(18005), before_echo + 1)
     same("only he sees it", (await heard(a), await heard(b)), ([("1", "are you there")], []))
     same("nor later", "are you there" in await texts(b, whisper), False)
     group = (await a.ask(IGC, chat.ENSURE, {"targets": ["2", "3"], "p2p": False, "channelName": "x"}))["channelInfo"]
@@ -191,7 +196,9 @@ async def main():
         await who.told()
     chat.KEPT, kept, before = 2, chat.KEPT, await texts(a, whisper)
     real, friends.os.replace = os.replace, lambda *paths: (_ for _ in ()).throw(OSError(28, "full"))
+    sent_before = progress.count(18005)
     same("not said", await say(a, whisper, "lost"), social.BROKEN)
+    same("failed write does not count", progress.count(18005), sent_before)
     same("no new group", await a.ask(IGC, chat.ENSURE, {"targets": ["2"], "p2p": False, "channelName": "z"}), social.BROKEN)
     same("nobody is told", (await a.told(), await b.told()), ([], []))
     os.replace, chat.KEPT = real, kept
@@ -210,10 +217,13 @@ async def main():
     same("what the client is told", {name: value for name, value in session["1"].chat_props().items() if name.startswith("Chat")}, {"Chat_officialChannels": {12: {"subUniChannelId": chat.EVERYWHERE}, 15: {"subUniChannelId": chat.MENTORS}}})
     here = chat.place(session["1"])
     session["3"].spaceno = 7
+    progress.state()["counts"]["18005"] = 999
     await say(a, chat.EVERYWHERE, "hello world")
+    same("world chat counts once for all recipients", progress.count(18005), 1000)
+    same("chat Triumph ready to claim", 18005 in progress.state()["ready"], True)
     same("all hear it", [await heard(who) for who in (a, b, c)], [[("1", "hello world")]] * 3)
     counted = []
-    session["1"].mentor = types.SimpleNamespace(did=counted.append)
+    session["1"].mentor.did = counted.append
     await say(a, chat.MENTORS, "hello mentors")
     same("the Mentor channel: all hear it, and it counts", ([await heard(who) for who in (a, b, c)], counted), ([[("1", "hello mentors")]] * 3, [chat.mentor.CHANNEL]))
     same("the world is another one", await texts(a, chat.EVERYWHERE), ["hello world"])
