@@ -28,9 +28,10 @@ def number(session):
 def players(session, spaceno):
     """The others in a place of the open world, by copy: {number: [session]}. Also those who are still loading it, and those
     whose connection is silent: their seats are taken until the server closes the session (gate.py, after two minutes), as they may come back."""
-    found = {}
+    found, me = {}, str(session.avatar.get("roleid"))
     for one in list(getattr(session.proto, "sessions", {}).values()):
-        if (one is not session and not one.over and one.avatar_id and getattr(one, "spaceno", None) == spaceno and not one.dungeon):
+        if (one is not session and not one.over and one.avatar_id and getattr(one, "spaceno", None) == spaceno and not one.dungeon
+                and str(one.avatar.get("roleid")) != me):  # his own old connection
             found.setdefault(number(one), []).append(one)
     return found
 

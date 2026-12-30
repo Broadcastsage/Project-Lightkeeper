@@ -108,8 +108,16 @@ class Copies(unittest.TestCase):
         a.last_seen = others.time.monotonic()
         self.look()
         self.assertEqual((a.copy, b.copy, self.seen(a), self.seen(b)), (1, 2, set(), set()))
+        self.assertNotEqual(chat.place(a), chat.place(b))
         self.proto.sessions.pop("1")  # the server has closed it
         self.assertEqual(self.player("3").copy, 1)
+
+    def test_he_comes_back_on_another_connection(self):
+        """His own old one does not take his seat."""
+        self.full(1)
+        old = self.player("1")
+        self.proto.sessions["old"] = old
+        self.assertEqual(self.player("1").copy, 1)
 
     def test_he_stays_with_the_others(self):
         """Somebody who travels inside of a place keeps his copy, also when another one has more players."""
