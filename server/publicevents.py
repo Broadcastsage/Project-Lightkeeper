@@ -9,9 +9,11 @@ import time
 import combat
 import fights
 import frontlines
+import gate
 import steps
 import strikes
 
+TYPE = 31  # ActivityRuleData.gameplayType
 UNLOCKED = 80116  # Const.DestinationGameplayConditionID.PUBLIC_EVENT: chapter 4 of the story
 NOT_ACTIVE, ACTIVE, BROKEN, PRE_ACTIVE = 1, 2, 3, 4  # Status_state (UConst.SceneEntityStatus)
 NONE, PRE_JOIN, JOINED = range(3)  # UConst.PublicEventJoinStatus
@@ -39,6 +41,14 @@ CHESTS = {"PE": "普通|^宝箱成功", "PE_HERO": r"英雄2|英雄宝箱成功1
 def events():
     """{space: the row of its event}"""
     return {row["bubbleID"]: row for row in combat.table("PublicEventData").values()}
+
+
+def destination(gameplay):
+    """An event the player can visit by number, at its flag in the open world."""
+    for space, row in events().items():
+        if (row.get("gameplayID") == gameplay and row.get("pos") and str(space) in combat.table("SpaceData")
+                and steps.level(row["eventID"]) and waves(row["eventID"])[0]):
+            return row
 
 
 def scripts():
@@ -239,6 +249,10 @@ class PublicEvents(frontlines.Fights):
             prize = (way.get("default") or way.get("suc" if won else "fail") or {}).get("rewardID", row["rewardID"])
             self.treasure(kind if won else "fail", prize)
         if won:
+            if not self.session.avatar.get("publicEventWon"):
+                self.session.avatar["publicEventWon"] = True
+                gate.DB.save()
+                self.session.handbook.check()
             self.session.season.happened("PublicEventEnd", 1, destID=row["destID"], eventID=row["eventID"], isHero=int(self.hero), teamMemMinNum=players,
                                          useTime=elapsed, roleID=self.session.characters.role)
 

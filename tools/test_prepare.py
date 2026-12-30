@@ -42,7 +42,7 @@ def client(first, args):
     plays.append(first)
     assert os.path.exists(os.path.join(prepare.NEXT, 'server', 'drserver.py'))
     prepare.step(first, 'start')
-    of, there = json.dumps({'of': get(os.path.join(DUMP, 'apk', 'lib', 'x86_64', 'libGame.so')).decode()}), prepare.MAKING
+    of, there = json.dumps({'1': {'of': get(os.path.join(DUMP, 'apk', 'lib', 'x86_64', 'libGame.so')).decode()}}), prepare.MAKING
     for path in generation.wanted():
         if generation.time_of(path) == FIRST and not path.endswith(tuple(name + '.json' for name in LATE)): put(os.path.join(there, path), of)
     if first == SECOND:
@@ -115,6 +115,22 @@ try:
     gamedata.TABLES['something new'] = 'BrandNewData'
     check('the tools want a table that they did not know', run() == ('done', 'repaired', [1]) and 'tables/BrandNewData.json' in in_use())
     del gamedata.TABLES['something new']
+
+    # until 2026-12-30 the server changed a row of a table in the client before it was read (hotfix.rows)
+    rules, record = os.path.join(RUNTIME, 'tables', 'ActivityRuleData.json'), os.path.join(RUNTIME, generation.RECORD)
+    before = in_use()
+    put(rules, '{"3000202": {"gameplayType": 7}, "78": [301102]}')
+    old = generation.record(RUNTIME, generation.current(RUNTIME)['game'])
+    generation.write(record, old)  # the record says that this is how it was made
+    for text in ('[]', '{}', 'null', '{"1": [2]}'):
+        put(os.path.join(ROOT, 'odd.json'), text)
+        check(f'{text} is no table', not generation.is_whole(os.path.join(ROOT, 'odd.json')))
+    check('a changed table is noticed', any('ActivityRuleData' in one for one in generation.problems(RUNTIME)))
+    check('and made again', run() == ('done', 'repaired', [1]) and in_use() == before)
+    del old['unchanged']
+    old['files'] = generation.measure(RUNTIME)
+    generation.write(record, old)
+    check('what was absent in a record of that time is looked for once more', run() == ('done', 'repaired', [1]) and run() == ('reused', '', []))
 
     # gamedata.py by hand, after the player has opened a page
     late = os.path.join(RUNTIME, 'tables', 'DestinyCardGroupData.json')

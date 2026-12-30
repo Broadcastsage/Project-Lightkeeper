@@ -4,6 +4,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 import gate
+import duels
+import fishing
+import publicevents
+import frontlines
 import strikes
 
 NAMES = {1: "Strikes", 2: "Order", 3: "Chaos", 4: "The Expanse", 5: "Operations", 6: "Raids",
@@ -18,6 +22,9 @@ def routes(session, all_modes=False):
     """Include solo playlists. Omit internal test maps and activities with their own entry points."""
     if strikes.missions.read(strikes.training.scripts()) and not strikes.rules(strikes.training.SPACE):
         yield strikes.training.SPACE, "Training Ground", "Weapon range"
+    for number, (space, turn) in frontlines.openings():
+        if not strikes.rules(number) or strikes.rules(number).get("gameplayType") == 36:
+            yield number, "Front Lines", f"area {space}, route {turn + 1}"
     for dungeon, row in sorted(strikes.bootcamp.lessons().items()):
         if not strikes.rules(dungeon):
             yield dungeon, "Character trial" if row.get("trial") else "Handbook lesson", row.get("roleID") or ""
@@ -28,6 +35,19 @@ def routes(session, all_modes=False):
             if choices:
                 detail = f"today {choices[0]}" if row.get("gamePlayListRotate") else f"{len(choices)} courses"
                 yield number, NAMES[kind] + " playlist", detail
+            continue
+        if number == duels.GAMEPLAY and kind == 28:
+            if people := duels.opponents():
+                detail = " ".join(f"{number}/{key} (Lv {level})" for key, (_, level, _) in sorted(people.items(), key=lambda p: p[1][1]))
+                yield number, "Shadowshaper Duels", detail
+            continue
+        if number == fishing.ACTIVITY and kind == 33:
+            if ponds := fishing.landings():
+                yield number, "Fishing", " ".join(f"{number}/{pond}" for pond in sorted(ponds))
+            continue
+        if kind == publicevents.TYPE:
+            if event := publicevents.destination(number):
+                yield number, "Public event", event["eventID"]
             continue
         if kind == strikes.cordon.TYPE:
             levels = strikes.cordon.stages(number)

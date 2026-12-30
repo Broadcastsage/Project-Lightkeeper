@@ -2,6 +2,7 @@
 rewards. The rules are in cards.py. The order of the messages and their times follow a recording of one duel."""
 import collections
 import functools
+import math
 import random
 import time
 
@@ -39,6 +40,32 @@ STEPS = (((332, (10140, 0, 0), 333), (334, 335, (336, 10141), 337)),
 FIRST = (10140, 10141, 10151, 10126, 10119, 10110), (10110, 10123, 10119, 10141, 10140, 10142, 10127, 10126, 10128, 10129)
 LAST_GUIDE = 346  # a quest waits for it (steps.Guide)
 READING = 20.0  # seconds for a guide that wants nothing (GuideInfo.svrTimeOut)
+
+
+def opponents():
+    """Local shortcuts to standing opponents, keyed by the number in their prefab ID."""
+    places = table("NPCDiffData")
+    scripts = {script: int(space) for space, row in combat.table("SpaceData").items()
+               if row.get("destID") in (1001, 1002, 1003) for script in gate.level_scripts(int(space))}
+    found = {}
+    for npc in combat.table("Ets2Data/NpcEtsExportData").values():
+        space = scripts.get(npc["etsName"])
+        key = npc["prefabID"]
+        if not space or not key.startswith("n") or not key[1:].isdecimal():
+            continue
+        prefab = combat.table("BasePrefab/NpcPrefab").get(key)
+        if not prefab:
+            continue
+        pin = npc["mapDataID"] or prefab["Property"].get("mapDataID")
+        row = places.get(pin, {}).get("1")
+        if not row or "destinyCard" not in combat.table("DestinationMapData").get(pin, {}).get("functionType", []):
+            continue
+        # Stand in front of the actual character. Some map pins are far from the NPC.
+        x, y, z = npc["position"]
+        yaw = math.radians(npc.get("yaw", gate.NPC_YAW.get(npc["entityKey"], gate.NPC_YAW.get(key, 0))))
+        position = [x + 1.5 * math.sin(yaw), y, z + 1.5 * math.cos(yaw)]
+        found[int(key[1:])] = pin, row["levelLimit"], (space, position, yaw - math.copysign(math.pi, yaw))
+    return found
 
 
 def table(name):
@@ -332,6 +359,7 @@ class Duels:
         if won == WIN:
             self.reward(f"{place}_{difficulty}")
             session.season.won(GAMEPLAY, float("inf"))
+        session.handbook.check()
         session.season.happened("CardGamePlayFinished", gameType=LESSON if self.lesson else AGAINST_NPC, result=won)
         gate.DB.save()
 

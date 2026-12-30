@@ -47,6 +47,10 @@ One player is the **host**: the mission runs in his session, as it does for a si
 - **Crota** (`crota.py`, up to six): one at a time carries the chalice, and one at a time has the sword (`Duel.holder`). Everybody who has charged the chalice has his own
   light (`Chalice.lit`) and can go through the portal, until his sword is used up. The enemies behind it are there from the first one on. Only who has the sword gets the
   screen of the clash, and only his answer counts. When the sword is gone, those who are still inside are back in the hall, because the next sword needs the next Knight.
+- **The Deathsingers** (`deathsingers.py`): the same Chalice and sword, and one at a time carries the rune. Who dies loses what he had in his hands: the rune lies there
+  again, the Chalice is back at its place, for the sword the next bearer comes. What is open stays open, and the other one keeps what he has. Played with two games on 2026-12-30:
+  one of them died with the rune, with the Chalice, with the sword, while the other one had the sword, and in Ir Yut's fight, and once both did. A script moved
+  the players, killed the enemies and struck the Wizards.
 - **Moving platforms** go when anybody stands on them.
 - **At the end** everybody gets his own result (with the numbers of all), quests, rewards and proficiency, and opens the one chest for himself.
   The chest is where the level script has it, or beside the player who is nearest to that. Who is more than 100 m away gets what is in it at once: his

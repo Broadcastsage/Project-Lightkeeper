@@ -515,7 +515,9 @@ class Rewards:
                     session.bounties.learn(number)
                     shown[BAG_OTHER][item] += number
                 elif cls == reputation.CLASS:
-                    shown[BAG_OTHER][item] += session.reputation.learn(item, number)
+                    earned = session.reputation.learn(item, number)
+                    shown[BAG_OTHER][item] += earned
+                    session.season.events.happened("ReceiveItem", {"itemType": entry("ItemData", item).get("itemType")}, earned)
                 elif cls == DUEL_XP:
                     session.duels.learn(number)
                     shown[BAG_OTHER][item] += number
@@ -572,6 +574,8 @@ class Rewards:
                 return False
             self.counts(kind)[str(control)] = [times, today()]
             self.session.set_attr(self.session.avatar_id, ["Reward_" + kind, control], times)
+            if kind == "lifeCounts":
+                self.session.season.events.happened("LimitRewardCount", {})
         return True
 
     def place(self, item, since):

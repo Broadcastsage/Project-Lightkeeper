@@ -3,7 +3,19 @@
 Run `python -I tools/activities.py` in a prepared checkout for the new routes, or add
 `--all` to include other direct starts. The list depends on the local tables and levels.
 It counts start numbers, including difficulty variants and individual tournament maps. It omits test entries
-and activities that need a world interaction or a linked quest sequence.
+and activities that need a linked quest sequence.
+
+Front Lines shortcuts use the number of the first fight in each three-fight group.
+Both routes in each of six areas are listed when all three fights and the boss
+have local levels. They require chapter four. The shortcut takes you to the first
+fight and selects that route in a fresh area. If others are already there, the
+shared route takes priority. Follow the current map marker in that case.
+Earn the boss and chest through the usual [Front Lines](frontlines.md) rules.
+
+For a public event, 9000101 through 9000106 take you to the flag in the open world.
+Chapter four of the Handbook is required. Wait for the flag effect and use the Talk
+button to begin. An event already running in the area keeps its own clock.
+These shortcuts use the normal [public event](publicevents.md) rules and rewards.
 
 For a playlist the server starts one unlocked local course. Daily rotations use the same
 course as the menu and stay in Haven if it is unavailable or locked. Other playlists draw
@@ -61,6 +73,16 @@ Launch the client as usual against that server. After the character reaches Have
 server starts the selected activity once per session. Choose an existing character past
 the prologue. The normal character locks still apply. To stop automatic starts, close
 the server, run `Remove-Item Env:DRGATE_ACTIVITY` and start the server again.
+
+For Shadowshaper Duels use `8000101` to visit Wu Ming or append the opponent number from
+the list, for example `8000101/2070`. The number is the numeric part of the NPC prefab ID.
+The launcher checks the activity unlock and first difficulty level. Choose Duel and the
+difficulty after arrival. A quest can temporarily move someone away from their usual spot.
+Only standing opponents with a card interaction are listed. This does not start matchmaking.
+
+Fishing uses `10000101` for Haven or `10000101/1` through `10000101/6` for specific ponds.
+Pond 1 is in Haven, 2–4 in Jiangshi and 5–6 in the Red Sea Rift. The shortcut checks
+the fishing quest unlock and travels to the pond marker. Use Fish there to cast.
 
 ## Scope of the local checks
 
