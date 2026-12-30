@@ -12,11 +12,11 @@ from Mu Ying", two Honor Chests claimed with one real press, and the Triumphs fo
 - The points are items in the rewards of a destination (class `prestige`): 2600001 for Jiangshi, 2600003 for the Red Sea Rift. There is one more, 2600005,
   in the rewards of a third destination, which has no levels.
 
-A commission brings 70 and a public event 20 or, a heroic one, 25. A Front Line (交火区 in the tables) brings 60 in Jiangshi and 40 in the Red Sea Rift
-the first time, as a part of the exploration; a camp of enemies and a patrol bring 15. Two guides say 70 for a commission, about 25 for a public event
-and 35 for a Front Line, which is none of these; it may have been changed since:
+A commission brings 70 and a public event 20 or, a heroic one, 25. The Front Lines are the "flash events" of the tables (`FlashEventData`, with the
+icon `Frontline_Icon`): 5 for each of the small ones and 35 for the chest of the boss after them. A camp of enemies and a patrol bring 15. That is what two
+guides say too: 70 for a commission, about 25 for a public event and 35 for a Front Line. Our server has neither public events nor Front Lines yet.
 <https://gamingonphone.com/guides/destiny-rising-reputation-guide-and-tips> (29 September 2025) and
-<https://www.mumuplayer.com/blog/destiny-rising-reputation-level-up-guide.html> (12 March 2026). We give what the tables say.
+<https://www.mumuplayer.com/blog/destiny-rising-reputation-level-up-guide.html> (12 March 2026).
 
 `tools/gamedata.py` makes the two tables. A copy made before this page needs it once more; without them everything is as before.
 
