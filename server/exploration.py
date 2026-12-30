@@ -146,30 +146,41 @@ def mists():
 
 @functools.lru_cache(None)
 def alignments():
-    """The client checks the four effects of an EffectAlignPuzzle for a match on screen."""
+    """Four effects on a line and a single target at one of them."""
     import missions
     found = {}
     for box, things, control, _ in puzzles((19,)):
-        keys = [key for key, thing in things.items() if thing["Type"] == "EffectAlignPuzzle"]
-        if control["Type"] != "DestinationUniversalGameplay" or len(keys) != 1:
+        groups = [t for t in things.values() if t["Type"] == "EffectAlignPuzzle"]
+        targets = [(k, missions.place(t)) for k, t in things.items() if t["Type"] == "Destructible"]
+        if control["Type"] != "DestinationUniversalGameplay" or len(groups) != 1 or len(targets) != 1:
             continue
-        key, = keys
-        thing = things[key]
-        own = thing["Property"]
-        pos = missions.place(thing)
-        if not pos or len(own.get("effects", [])) != 4:
+        effects = [e["Property"] for e in groups[0]["Property"].get("effects", [])]
+        if len(effects) != 4 or not targets[0][1]:
             continue
-        ids = missions.ids({**things, key: {**thing, "script": box["etsName"]}}, key)
-        fields = ("triggerRBOffset", "triggerRBShape", "triggerRBSize", "clearEffectDelay")
-        found[box["treasureID"]] = box, {**ids, **{k: own[k] for k in fields if k in own}}, pos
+        points = [e["effectPos"] for e in effects]
+        if min(math.dist(targets[0][1], p) for p in points) < 1:
+            ends = max(((p, q) for p in points for q in points), key=lambda pair: math.dist(*pair))
+            found[box["treasureID"]] = box, targets[0], effects, ends
     return found
 
 
-def aligned(session, eid):
-    number = getattr(session, "area_alignments", {}).pop(eid, None)
-    if number is not None:
-        session.remove_entity(eid)
-        show_chest(session, alignments()[number][0])
+def aligned(pos, ends):
+    """Outside the row of effects and within four metres of its line, allowing for the player's height."""
+    a, b = ends
+    length = math.dist(a, b)
+    if not length:
+        return False
+    eye = [pos[0], pos[1] + 1.5, pos[2]]
+    axis = [(y - x) / length for x, y in zip(a, b)]
+    along = sum((x - y) * u for x, y, u in zip(eye, a, axis))
+    closest = [x + along * u for x, u in zip(a, axis)]
+    return not 0 < along < length and math.dist(eye, closest) <= 4.0
+
+
+def symbol(session, effect):
+    return session.create_in_space("SceneModelEffect", {
+        "charid": "s3127", "sceneEffectIDStr": effect["effectID"], "rotation": effect["effectRotation"],
+        "effectScale": effect["effectScale"], "effectLevel": 3, "playSpeed": 1.0, "createTime": time.time()}, effect["effectPos"])
 
 
 def treasure(number):
@@ -210,6 +221,15 @@ def ball(session, box, marker):
 
 
 def hit(session, eid):
+    if puzzle := getattr(session, "area_alignments", {}).get(eid):
+        number, symbols = puzzle
+        box, _, _, ends = alignments()[number]
+        if aligned(session.position, ends):
+            del session.area_alignments[eid]
+            for part in [eid, *symbols]:
+                session.remove_entity(part)
+            show_chest(session, box)
+        return True
     found = getattr(session, "area_targets", {}).pop(eid, None)
     if not found:
         return False
@@ -320,10 +340,10 @@ def arrive(session):
     for number, (row, _) in ranges().items():
         if available(row):
             target(session, number, 0)
-    for number, (row, props, pos) in alignments().items():
+    for number, (row, marker, effects, _) in alignments().items():
         if available(row):
-            eid = session.create_in_space("EffectAlignPuzzle", {**props, "createTime": time.time()}, pos)
-            session.area_alignments[eid] = number
+            eid = ball(session, row, marker)
+            session.area_alignments[eid] = number, [symbol(session, effect) for effect in effects]
     for number, (row, device, _) in mists().items():
         if available(row):
             session.area_targets[ball(session, row, device)] = number, None

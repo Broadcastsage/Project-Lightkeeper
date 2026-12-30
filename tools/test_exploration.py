@@ -302,13 +302,19 @@ for area in (100301, 100302, 100303):
     old = next(iter(session.area_alignments))
     exploration.leave(session)
     exploration.arrive(session)
-    session.cs_OnPuzzleSolved(old)
+    check("old alignment ignored", exploration.hit(session, old), False)
     check("no solution from a prior visit", session.area_chests, {})
     check("four puzzles", len(session.area_alignments), 4)
     before = exploration.records(session.avatar)[area]["value"]
-    for eid, number in list(session.area_alignments.items()):
-        session.cs_OnPuzzleSolved(eid)
-        session.cs_OnPuzzleSolved(eid)
+    for eid, (number, symbols) in list(session.area_alignments.items()):
+        check("four parts", len(symbols), 4)
+        _, _, _, (a, b) = exploration.alignments()[number]
+        session.position = [(x + y) / 2 for x, y in zip(a, b)]
+        exploration.hit(session, eid)
+        check("no solution from inside the row", session.area_chests, {})
+        session.position = [x + (x - y) / 2 for x, y in zip(a, b)]
+        check("hit from the end", exploration.hit(session, eid), True)
+        check("no repeat", exploration.hit(session, eid), False)
         chest, = session.area_chests
         check("matching reward", session.area_chests[chest], number)
         check("no reward before opening", exploration.records(session.avatar)[area]["value"], before)

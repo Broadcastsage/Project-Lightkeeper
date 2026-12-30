@@ -114,11 +114,12 @@ until hit or departure. The original vision buff and its timing remain unverifie
 
 ## Alignment
 
-Each type 19 puzzle uses the level's `EffectAlignPuzzle`. Line up its four effects on screen.
-The server identifies it by the script and entity key, leaves the visual effects to the client,
-and accepts `OnPuzzleSolved` only for a puzzle in the current visit. That reveals the linked chest
-directly. The introductory interaction, movement and possible final shot have not been reproduced.
-The completion event has been tested in simulation only.
+Stand beyond either end of the four symbols, line them up and shoot the stationary target.
+All twelve type 19 levels have a destructible at one of the four effects. The server places
+the symbols explicitly, as the native puzzle alone showed no visible effects on a test visit.
+It checks whether the player's estimated eye position is within four metres of the line through
+the outermost symbols. Both the tolerance and the 1.5 m eye height are local choices.
+The original introduction and movement sequence are missing.
 
 ## New Region Unlocked
 

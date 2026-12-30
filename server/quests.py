@@ -1139,9 +1139,6 @@ class Handlers:
     def cs_Task__TryFinishTaskNode(self, eid, quest, node, *rest):
         self.quests.reported(quest, node)
 
-    def cs_OnPuzzleSolved(self, eid, *rest):
-        exploration.aligned(self, eid)
-
     def cs_FinishCurveMotionPath(self, eid, *rest):
         """What the player follows is at the end of its way."""
         exploration.arrived(self, eid)
