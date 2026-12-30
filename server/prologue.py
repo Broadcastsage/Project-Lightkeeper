@@ -64,7 +64,7 @@ HEALTH = {"hp": 250.0, "maxhp": 250.0, "shield": 500.0, "maxshield": 500.0}  # a
 GRENADE = 2210  # the bullet of the launcher
 LOST = 90.0  # seconds of walking without getting any closer: then there is no way (search_way)
 PAUSE = 1.5  # seconds between the last enemy of a fight and the next step
-VOICE, LONGEST = "camp_Prologue_M1_", 30.0  # DialogData: the lines of this mission; seconds after which one is over in any case
+VOICE, LONGEST = "camp_Prologue_M1_", 60.0  # DialogData: the lines of this mission; seconds after which one is over in any case (Harrow talks for 55 in M13)
 DYING, BACK = ("95", "96"), ("104", "105", "106")  # what Zev says when the player dies, and when he is on his feet again
 FILM, FILM_OVER = 56, 57  # commands of State.Handle: a film that the client plays by itself, such as a conversation with cameras
 SINKS, SUNK, ASIDE, LATE = 0.3, 2.0, 2.0, 5.0  # metres: he begins to fall, he has fallen, aside; seconds after the film in which a fall is still
@@ -514,7 +514,8 @@ class Prologue:
         if "words" in step:
             self.sights.words(step["words"])
         self.set_doors(step.get("doors", {}))
-        self.lines = []  # nobody goes on about what is over
+        if "listens" not in step:
+            self.lines = []  # nobody goes on about what is over
         if "movie" in step:
             self.hush()
         for wait, line in step.get("says", []):

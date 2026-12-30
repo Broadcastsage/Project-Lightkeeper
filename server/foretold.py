@@ -51,7 +51,7 @@ def named(things):
 
 def says(*names):
     """The lines one after the other: the session waits until the last one is over (say)."""
-    return [(0.3, "camp_ch03_M13_" + name) for name in names]
+    return [(0.1, "camp_ch03_M13_" + name) for name in names]
 
 
 def platforms(found, things):
@@ -137,4 +137,4 @@ def story(plan, things):
               {"hold": LONGEST, "text": missions.GO, "at": spot(EGG), "waves": [], "lines": (), "unmarked": True,
                "breaks": [(keys[EGG], things[keys[EGG]]["Type"], spot(EGG))], "kind": STRONG, "look": EMPTY, "wields": (SWORD, keys[TAKES[1]]),
                "take": back(ARENA), **arena}]
-    return [*steps, {"movie": OUTRO}]
+    return [*(step if "movie" in step else {**step, "listens": True} for step in steps), {"movie": OUTRO}]  # they go on talking while he walks

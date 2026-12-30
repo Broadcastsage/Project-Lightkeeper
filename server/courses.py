@@ -2,6 +2,7 @@
 of its own, which prologue.Prologue runs. Besides what that knows, a step can have:
 
   lines   what one hears: (after how many seconds, DialogData key)
+  listens True: the lines that are still waiting come during this step (otherwise a new step ends them)
   chat    a conversation that fills the screen (DialogData key); goes on when it is over
   people  characters of the level script (Npc) who stand there from here on, instead of those before: Script.people. They do not fight
   tune    a piece of music: (bank, piece)
