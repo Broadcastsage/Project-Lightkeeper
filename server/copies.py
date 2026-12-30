@@ -38,9 +38,10 @@ def players(session, spaceno):
 
 def choose(session, spaceno, wanted=None):
     """The copy for a player who comes into a place now. wanted: the one that he would like, such as that of a friend; if it is full he does not get
-    it. Without that he stays in his own if he is in the place already, or else comes to where most of the others are. That is ours."""
-    there, most = players(session, spaceno), size(spaceno)
-    free = [one for one in sorted(there, key=lambda one: (-len(there[one]), one)) if len(there[one]) < most]
+    it. Without that he stays in his own if he is in the place already, or else comes to where his fireteam is,
+    or most of the others. That is ours."""
+    there, most, mates = players(session, spaceno), size(spaceno), session.strikes.fireteam.mates()
+    free = [one for one in sorted(there, key=lambda one: (-sum(mate in there[one] for mate in mates), -len(there[one]), one)) if len(there[one]) < most]
     if wanted is not None:
         return wanted if len(there.get(wanted, ())) < most else None
     if getattr(session, "spaceno", None) == spaceno and not session.dungeon and session.arrived and len(there.get(number(session), ())) < most:

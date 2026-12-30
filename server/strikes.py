@@ -19,6 +19,7 @@ import bulwark
 import combat
 import cordon
 import enemies
+import fireteams
 import gate
 import legacy
 import leviathan
@@ -389,7 +390,7 @@ def place(gameplay):
 def team(me, avatar, role):
     """The fireteam of a player (me: his entity id) who is on his own. The client only takes it when he is created."""
     return {"Team_teamID": "0_" + me, "Team_teamData": {
-        "leaderID": me, "teamRecruitment": {}, "leaderRequestDict": {}, "teamJoinList": [], "teamMemberDict": {me: {
+        "leaderID": me, "teamSize": fireteams.SIZE, "teamRecruitment": {}, "leaderRequestDict": {}, "teamJoinList": [], "teamMemberDict": {me: {
             "id": me, "uid": int(avatar["roleid"]), "name": avatar.get("name", ""), "teamNo": 1, "joinTime": time.time(),
             "teamLevel": avatar.get("teamLevel", 1), "chapterLevel": 1, "roleID": role, "gameplayID": 0, "activityState": IDLE,
             "spaceno": HAVEN, "position": list(gate.SPAWN)}}}}
@@ -518,6 +519,7 @@ class Strikes:
         self.week = of_the_week()  # what his page of the Legendary Campaign shows if he has the limits
         self.today = {}  # which of several activities some entries of the menu stand for
         self.party = None  # those who look for a strike with him (matches.py)
+        self.fireteam = fireteams.Fireteam(session)
         self.plan, self.until, self.ready = None, 0.0, False  # the way into it, and until when it waits; what he has said
         self.voting = True
         self.leave()
@@ -631,6 +633,9 @@ class Strikes:
     def match(self, gameplay, voting=True, again=False):
         """The player wants to play a strike, or any one of a playlist, or to race. 0: he does not want to any more. voting: with others who
         look for a fireteam too. In Operation Cordon they vote for the modifiers then. again: he goes on in a tower of the Realm of the Nine."""
+        if gameplay and not self.fireteam.leads:  # the button of the client is the leader's, too
+            self.session.log(f"strike {gameplay}: only the leader of the fireteam can start it")
+            return
         self.voting = voting
         self.stop_looking()
         if not again and (why := self.session.conditions.locks.why(self.today.get(gameplay, gameplay))):
@@ -651,18 +656,47 @@ class Strikes:
             if not found:
                 self.refuse(gameplay, next(iter(reasons.values())))
                 return
-            self.plan, self.until = self.search(gameplay, found), 0.0
+            mates = self.mates(gameplay, found)
+            if mates is not None:
+                self.plan, self.until = self.search(gameplay, found, mates), 0.0
         else:
             self.state(0, IDLE, **SEARCH)
             if gameplay:
                 self.session.entity_call("Gameplay.ServerStartGameplayFail", gameplay, NOT_OPEN, {}, eid=self.session.avatar_id)
 
-    def refuse(self, gameplay, why):
-        """The player may not play it. The client says so (locks.py)."""
+    def refuse(self, gameplay, why, who=None):
+        """The player may not play it. The client says so (locks.py). who: the one of his fireteam who may not."""
         self.plan = None
         self.state(0, IDLE, **SEARCH)
-        self.session.entity_call("Gameplay.ServerStartGameplayFail", gameplay, *self.session.conditions.locks.refusal(gameplay, why),
+        self.session.entity_call("Gameplay.ServerStartGameplayFail", gameplay, *(who or self.session).conditions.locks.refusal(gameplay, why),
                                  eid=self.session.avatar_id)
+
+    def mates(self, gameplay, found):
+        """Those of his fireteam who come along. What is not for so many goes out of found; if nothing is left, he plays alone (ours: a few activities
+        are for one player here that were for more). Who has lost the connection stays behind. None: one of them cannot, and the client has said who."""
+        mates = [one for one in self.fireteam.mates() if not fireteams.gone(one)]
+        fits = [one for one in found if matches.size(one) > len(mates)]
+        if not mates or not fits:
+            return []
+        for one in mates:
+            asked = one.quests.asks_for(gameplay)
+            reasons = {strike: one.conditions.locks.why(strike, asked) for strike in fits}
+            fits = [strike for strike in fits if not reasons[strike]]
+            busy = not one.arrived or one.dungeon and one not in self.fireteam.together()
+            if busy or not fits:
+                import locks  # it has this module
+                self.refuse(gameplay, locks.NOT_MET if busy else next(iter(reasons.values())), one)
+                return None
+        found[:] = fits
+        return [one.strikes for one in mates]
+
+    def come_along(self, lead, gameplay, wanted, party):
+        """The leader of his fireteam has begun to look, and he comes along."""
+        self.party, self.voting = None, lead.voting
+        if rules(gameplay).get("gameplayType") == cordon.TYPE or any(rules(one).get("gameplayType") == cordon.TYPE for one in wanted):
+            mine, tower = self.session.cordon, lead.session.cordon.wish[0]
+            mine.wish, mine.with_ = lead.session.cordon.wish, mine.state()["modifiers"][str(tower)]
+        self.plan, self.until = self.search(gameplay, wanted, party=party), 0.0
 
     def known(self, gameplay):
         """Whether an activity can be played: we know the course of its dungeon, and have the level script."""
@@ -677,12 +711,14 @@ class Strikes:
         except OSError:
             self.session.log(f"strike {dungeon}: its level script is missing in runtime/levels (tools/gamedata.py makes it)")
 
-    def search(self, gameplay, wanted):
+    def search(self, gameplay, wanted, mates=(), party=None):
         """What the live server did until the player was in the strike. It looked for others, and after 14 seconds it took bots. wanted: what he would
-        play, any of them. Those who look for the same meet in a party (matches.py)."""
+        play, any of them. Those who look for the same meet in a party (matches.py). mates: his fireteam, which comes along; for them, party is there already."""
         player, me = self.session.avatar_id, self.session.avatar_id.decode()
         self.ready = False
-        self.party = party = matches.join(self, wanted)
+        self.party = party = party or matches.join(self, wanted, mates)
+        for one in mates:
+            one.come_along(self, gameplay, wanted, party)
         self.state(gameplay, MATCHING, confirmTime=time.time(), matchCount=len(party.members))
         yield 0.2
         while party.strike is None:
@@ -708,7 +744,7 @@ class Strikes:
         if party.gone:
             self.party = None
             yield 3.0  # the client shows who it was, and closes the window
-            yield from self.search(gameplay, wanted)
+            yield from self.search_again(gameplay, wanted, party)
             return
         yield 1.0
         if party.members[0] is self:
@@ -719,10 +755,20 @@ class Strikes:
             yield 0.2
         if party.gone:  # the first one is not there any more
             self.party = None
-            yield from self.search(gameplay, wanted)
+            yield from self.search_again(gameplay, wanted, party)
             return
         self.party = None
         self.state(strike, PLAYING, **SEARCH)
+
+    def search_again(self, gameplay, wanted, party):
+        """Somebody has said no. If he is of the fireteam, that counts for all of it; if not, the leader looks again, and the others with him."""
+        if party.no and party.no.session in self.fireteam.mates():
+            self.state(0, IDLE, **SEARCH)
+        elif self.fireteam.leads:
+            found = [*wanted]
+            mates = self.mates(gameplay, found)
+            if mates is not None:
+                yield from self.search(gameplay, found, mates)
 
     def introduced(self, strike, own=True):
         """What the window with READY shows of the player. own: it is his."""
@@ -731,10 +777,18 @@ class Strikes:
                 "chapterLevel": 1, "season_level": 1, "plaqueID": 0, "curTitle": 0, "curRankTitle": {}, "guildBrief": "", "psRank": 0, "troveRank": 0,
                 **(self.session.cordon.wishes(own) if rules(strike).get("gameplayType") == cordon.TYPE else {})}
 
-    def stop_looking(self):
+    def stop_looking(self, tell=False):
+        """He does not look any more, and neither does the fireteam that looks with him. At the window with READY the others see who it was
+        first (search). tell: his own client does not know yet."""
         if party := self.party:
             self.party = None
             party.leave(self)
+            if tell:
+                self.plan = None
+                self.state(0, IDLE, **SEARCH)
+            for one in self.fireteam.mates() if party.strike is None else ():
+                if one.strikes.party is party:
+                    one.strikes.stop_looking(True)
 
     def start(self, strike, others=()):
         self.state(strike, STARTING, confirmTime=-1.0)
@@ -759,6 +813,10 @@ class Strikes:
         """The player starts his strike once more, after its end or in the middle of it."""
         if self.session.nine.known(self.gameplay):
             self.match(self.gameplay)
+        elif self.gameplay and not self.fireteam.leads and self.fireteam.together():
+            self.session.log("strike: only the leader of the fireteam can start it again")
+        elif self.gameplay and self.session.crew.host and self.fireteam.together():  # the leader, but another one is the host
+            self.plan, self.until = self.start(self.gameplay, self.fireteam.together()), 0.0
         elif self.gameplay:
             race = self.session.race
             self.plan, self.until = (race.search if race.known(self.gameplay) else self.start)(self.gameplay), 0.0
@@ -1501,6 +1559,7 @@ class Strikes:
 
     def tick(self, now):
         """Ten times a second."""
+        self.fireteam.tick(now)
         if self.requested and self.session.arrived and self.session.settled and self.session.spaceno == HAVEN and not self.session.dungeon:
             self.launch()
         if self.plan and now >= self.until:
@@ -1531,7 +1590,7 @@ class Strikes:
             self.next()
 
 
-class Handlers:
+class Handlers(fireteams.Handlers):
     """The client's calls about activities, for GateSession."""
     def cs_Gameplay__GetMatchHealth(self, eid, gameplay, *rest):
         """The player has chosen an activity: how many others want to play it?"""
@@ -1574,7 +1633,9 @@ class Handlers:
         self.entity_call("Match.SyncMatchLoadingProgress", {
             self.avatar_id.decode(): percent, **{eid.decode(): 100 for eid in self.race.racers if eid != self.avatar_id}}, eid=self.avatar_id)
 
-    def cs_Dungeon__OnPlayerExitDungeon(self, eid, *rest):
+    def cs_Dungeon__OnPlayerExitDungeon(self, eid, how=0, *rest):
+        if how == fireteams.OWN and self.strikes.fireteam.together():  # "leave the activity and the fireteam"
+            self.strikes.fireteam.quit(fireteams.ALONE)
         self.go_out() if self.mission and not self.strikes.gameplay else self.strikes.exit()
 
     def cs_Gameplay__TryPlayAgain(self, eid, *rest):
