@@ -97,7 +97,7 @@ class IronBar(unittest.TestCase):
         self.assertEqual((len(self.red), len(self.blue)), (2, 2))
         self.assertEqual({one.others.pvp.camp for one in self.red}, {101})
         self.assertGreater(math.dist(self.red[0].position, self.blue[0].position), 60.0)
-        self.assertEqual(len(self.match.points), 3)
+        self.assertEqual([self.a.props[eid]["name"] for eid in self.match.points.values()], ["A", "B", "C"])
         self.assertEqual(self.a.props[b"data"]["camp2Score"], {101: 0, 102: 0})
         self.assertGreater(self.a.props[b"data"]["endTime"], time.time() + 290)
 
@@ -128,7 +128,9 @@ class IronBar(unittest.TestCase):
         self.red[0].others.pvp.hurt(self.blue[0], 5000.0, "aw16t01", False)
         for one in self.players:
             result = next(call[1] for call in one.calls if call[0] == "Dungeon.Succeed")
-            self.assertEqual((result["allScore"], result["mvp"]), ({101: 0, 102: 100}, self.blue[0].avatar_id.decode()))
+            self.assertEqual(result["allScore"], {101: 0, 102: 100})
+            self.assertEqual(len(result["mvp"]), 2)  # the best of each team
+            self.assertIn(self.blue[0].avatar_id.decode(), result["mvp"])
             self.assertEqual(len(result["avatarInfo"]), 4)
         self.go(400)
         self.assertEqual([call[0] for call in self.a.calls].count("Dungeon.Succeed"), 1)

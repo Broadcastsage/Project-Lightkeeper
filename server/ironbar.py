@@ -165,8 +165,9 @@ class Match:
         now = time.monotonic()
         self.game = control.Control(self.camps, zones(self.place), now, self.numbers.get("winScore", 100), self.seconds,
                                     self.numbers.get("extraTimeLimit", 30))
-        for key, (thing, spot) in zones(self.place).items():
+        for name, (key, (thing, spot)) in zip("ABC", zones(self.place).items()):  # the letters are for the line under the score
             self.points[key] = self.session.create_in_space(ZONE, {
+                "name": name,
                 "belongEtsName": thing.get("script", ""), "entityKey": key, "instanceID": key, "createTime": time.time(), "Status_state": 0,
                 **contracts.empty(thing["Property"]), "occupyCamp": 0, "changingCamp": 0, "statusCode": control.NONE, "entityIDList": [],
                 "CProgress_point": 0.0, "CProgress_rate": 0.0, "CProgress_refreshTime": time.time()}, spot)
@@ -246,13 +247,15 @@ class Match:
     def finish(self):
         self.over = True
         winner, people = self.game.winner, self.here()
-        best = max(people, key=lambda one: (self.side(one) == winner, self.count[one]["kill"], -self.count[one]["dead"]))
+        best = {}  # one of each team, and each team sees its own (DungeonPvpDataEntity.ShowMVPResult)
+        for one in sorted(people, key=lambda one: (self.count[one]["kill"], -self.count[one]["dead"])):
+            best[self.side(one)] = one.avatar_id.decode()
         self.session.log(f"iron bar: {self.game.points}, won by {winner}")
         info = {one.avatar_id.decode(): self.person(one, isRobot=False, weapons={}, bondData={}, curRankTitle={}, entryTypeDict={},
                                                     roleSettleEmoteSlots=one.wardrobe.result_emotes(one.characters.role)) for one in people}
         for one in people:
             one.entity_call("Dungeon.Succeed", {
-                "mvp": best.avatar_id.decode(), "isSucceed": True, "gameplayID": self.gameplay, "logicEndTime": time.time(), "totalTime": self.seconds,
+                "mvp": [*best.values()], "isSucceed": True, "gameplayID": self.gameplay, "logicEndTime": time.time(), "totalTime": self.seconds,
                 "leaveTime": LEAVE, "delayResultUI": 0, "hightRewrad": False, "taskFlag": False, "recordResultData": {},
                 "allScore": dict(self.game.points), "avatarInfo": info}, eid=one.avatar_id)
             one.strikes.ended()
