@@ -74,6 +74,12 @@ def height(gameplay, room):
     return 0
 
 
+def highest(avatar):
+    """Best cleared floor across the character towers. Earlier towers have no height in these rows."""
+    records = avatar.get("nine", {}).get("expanse", {})
+    return max((height(int(tower), level) for tower, (level, _) in records.items() if level), default=0)
+
+
 def mode(gameplay):
     """Which set of room rules to use. Halloween follows Order, without the seasonal extras."""
     found = combat.table("ActivityRuleData").get(str(gameplay), {}).get("gameplayType")
@@ -471,6 +477,8 @@ class Nine:
                 self.saved("expanse")[str(self.tower)] = [self.level, self.total]
                 gate.DB.save()
                 self.tell(abyssRecord=self.climbed())
+                if floor and self.level > level:
+                    self.session.season.check()
         if self.portal:
             self.session.set_props(self.portal, {"isEnable": OPEN})
         else:
