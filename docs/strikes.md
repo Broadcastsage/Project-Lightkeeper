@@ -156,6 +156,15 @@ The Energy itself is not taken, as in the live game: Season 4 removed it on 26 M
 ([The Game Post](https://thegamepost.com/destiny-rising-season-4-removes-pinnacle-energy-gacha-character-unlocks/)), and the
 [official notes of 9 April](https://www.playdestinyrising.com/news/20260408/41118_1295217.html) speak of "the old Pinnacle Energy counter". A bounty gives proficiency too, 10 for a high-value one and 3 for a common one, as in the recordings.
 
+### Rewards two or three times
+
+At the chest there are buttons for the reward two or three times, if its row in `GameplayRewardData` has the flag `double` or `third` (501 activities,
+with a condition in some rows). They cost one 5000002 or one 5000005, of which the battle pass and some vendors have the first. The client calls
+`SetUseDoubleEnergy` or `SetUseTripleEnergy` on the chest, and opens it a moment later. The server pays and rolls the reward so many times
+(`rewards.py`, `multiplied`). If the player has one of the better rewards of a week left, the first one is that, and so on until none is left; that is how
+the client's warning (`TID_Interact_PY_DOUBLE_REWARD_WARNING`, with how many he gets of each) reads. What the activity itself costs is worth something only
+once, which is ours. It is the same at the chests of the Realm of the IX.
+
 ## Not there yet
 
 - Other players and bots (the shields of the elites are there: `docs/shields.md`). The live server filled up with bots after 14 seconds.

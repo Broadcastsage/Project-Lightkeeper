@@ -57,6 +57,7 @@ ENGRAM, LEVELS = 90, 1002
 BEFORE_SEASON = 8  # the highest reward level before those of the season
 LEAF = 2200001  # the Lumia Leaf
 LUMIA = {8: 60, 7: 30}  # ActivityRuleData.gameplayType, strikes and Morgran's Prey: so many leaves for each run. Ours
+TIMES = {2: ("double", 5000002), 3: ("third", 5000005)}  # rewards so many times: the flag in GameplayRewardData, and what it costs, one each
 ENERGY = "Energy_Reward_"  # and what an activity costs (cost): XP and Glimmer that it gives on top (ConstData.FOCUS__EXTRA_REWARD)
 # What the screen at the end of a run lists (Dungeon_rewardInfo): the names of its two parts as in a recording, and of what is in them
 RUN, COST = "Strike_Normal", "Focus_reward"
@@ -349,6 +350,7 @@ class Rewards:
         self.ground = {}  # what lies there: uid -> item
         self.archived = set()  # the weapons that the client knows he has had
         self.run = {}  # what he has got where he is, for the screen at the end: Dungeon_rewardInfo
+        self.times = {}  # what he has pressed at a chest that is about to open: {eid: 2 or 3 times}
         self.first = set()  # the weapons that the characters began with; those that are lost are noted in avatar["gone"]
 
     @property
@@ -421,6 +423,17 @@ class Rewards:
         reward = entry("DestBoxRewardData", box.get("entityRewardIndex")).get("rewardID")
         if reward:
             self.give(reward)
+
+    def multiplied(self, eid, way):
+        """How many times he gets the reward of the chest that opens now. That is paid here. way: its row in GameplayRewardData."""
+        times = self.times.pop(eid, 1)
+        flag, item = TIMES.get(times, (None, None))
+        need = way.get(f"{flag}Condition")
+        if not way.get(flag) or need and not self.session.conditions.unlocked(need) or not self.pay(item, 1):
+            return 1
+        self.tell()
+        self.session.season.happened("DeleteItem", 1, itemID=item, reason="RewardCost")
+        return times
 
     def won(self, gameplay, reward, box=None, more=()):
         """He has got the reward of an activity, from this chest: that, what its cost is worth, and proficiency of his character. The screen at
@@ -886,3 +899,12 @@ class Rewards:
             self.session.relics.count()
             self.session.handbook.check()
             self.session.quests.grown()
+
+
+class Handlers:
+    """The client's calls at a chest, for GateSession. The chest itself opens a moment later."""
+    def cs_SetUseDoubleEnergy(self, eid, *rest):
+        self.rewards.times[eid] = 2
+
+    def cs_SetUseTripleEnergy(self, eid, *rest):
+        self.rewards.times[eid] = 3
