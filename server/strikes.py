@@ -369,6 +369,7 @@ def team(me, avatar, role):
 # together. Under seven minutes and under ten minutes there is something else, once for the four missions that share it (TargetListenData)
 LEGENDARY, LAST_LEGEND = 27, 15102
 CORE, CORES_A_WEEK = 4500004, 12  # the item; ConstData.LEGEND_WEEKLY_LIMIT_NUM
+CROTAS_END = range(200601, 200609)  # the raid whose data entity has the clash with Crota (docs/crota.md)
 REVIVES = 2  # so often one comes back there (DungeonNumericalData 35, wipeOutLimit). After that the mission is lost
 FAST = {421: "Legend_Gold_first", 601: "Legend_Silver_first"}  # seconds: the reward (LegendMissonTaskData)
 UNDONE, REWARDED = 0, -2  # UConst.LMTaskState; without a state the client takes it as done
@@ -809,7 +810,7 @@ class Strikes:
         self.level = level(self.course["script"] if self.course else missions.names(self.session.dungeon)[0])
         self.revives, self.slips = REVIVES, (None, 0)
         kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else self.game.entity if self.game is self.session.prey else GAMES[game(self.gameplay)].ENTITY if self.game else
-                "DungeonStrikeDataEntity")
+                "RaidHiveCrotaDataEntity" if self.session.dungeon in CROTAS_END else "DungeonStrikeDataEntity")
         self.data = self.session.create_in_space(kind, {
             "createTime": now, "gameplayID": self.gameplay, "dungeonNo": self.session.dungeon, "gameTime": -1.0,
             "spaceid": self.session.space_id, "modelVisibleDict": {0: {}}, "avatarInfo": {one.avatar_id.decode(): one.strikes.player() for one in self.session.crew.members()},
@@ -1348,6 +1349,17 @@ class Handlers:
         """Whether he got out of the small room of M11 (lethe.Room)."""
         if self.acts.room:
             self.acts.room.result(out)
+
+    def cs_CrotaQTEStart(self, eid, *rest):
+        """The screen of the clash with Crota is open (crota.Duel)."""
+
+    def cs_CrotaQTESuccess(self, eid, *rest):
+        if self.acts.duel:
+            self.acts.duel.win()
+
+    def cs_CrotaQTEFail(self, eid, *rest):
+        if self.acts.duel:
+            self.acts.duel.lose()
 
     def cs_Match__CancelMatch(self, eid, *rest):
         self.strikes.match(0)
