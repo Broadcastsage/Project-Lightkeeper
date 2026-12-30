@@ -822,7 +822,9 @@ class Strikes:
 
     def again(self, match=False, door=False):
         """The player starts his strike once more, after its end or in the middle of it (door)."""
-        if self.session.nine.known(self.gameplay):
+        if self.game is self.ironbar and not self.over:
+            self.session.log("strike: nobody starts a match again while it is running")
+        elif self.session.nine.known(self.gameplay):
             self.match(self.gameplay)
         elif self.gameplay and self.fireteam.together():
             leader = self.fireteam.team.leader
