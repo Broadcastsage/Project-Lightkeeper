@@ -45,6 +45,11 @@ separate from that function. Shadowing it stopped all 84 generated courses in th
 4. **Fights.** Groups of the same part and wave that stand close together are one fight, with at most 9 enemies and one boss. A
    mission ends with the last of its great bosses (`MonsterPrefab.numericTier` 6; 5 is a small one): who would come after him within
    110 m helps him, one group after the other as his health goes down (`last_boss()`). That is ours.
+   **One boss in stages** is several monsters in the same spot, `..._Boss_A` to `..._Boss_D` (`staged()`). Only M11 has one, a giant
+   sword in the air. Its prefabs are called `M11_Cabal_Gladiator_Cleaver_Boss_A` to `_D`, but the model (`m21006`) is made of pieces of a greatsword.
+   `MonsterPrefab` describes them as "assembled 1" to "assembled 4" (AI `BT_Cabal_Machete_M11_S1` to `S4`). Its 17 pieces are weak spots in
+   three groups (`MonsterWeakSpotData`, `M11_Machete_S1` to `S3`). There are also four small "shards" (`M11_Cabal_Gladiator_Cleaver_P1` to
+   `P4`), and three platforms in the arena that can fall (`DestructibleFallingPlatform`). We do not have those yet.
 5. **Films** (`films()`, `show()`). A place has also the films of other missions that lead there. The names tell whose a film is:
    `iec_m7_outro_new`, `iec_tan2_intro_new`, `iec_jaren_quest003`. The first one comes at the start, those with "outro" at the end,
    one with "boss" when the player gets to the boss. Some leave him at a certain place (`endPos`), where the next part begins, and a

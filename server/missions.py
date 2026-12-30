@@ -65,6 +65,7 @@ ENDS = {998501: "coliseum", 300701: "apadana", 210401: "track", 210501: "compact
         200605: "crota", 200607: "crota", 200608: "crota", 200503: "ahamkara", 200506: "ahamkara", 210901: "train"}  # made from their level scripts, but with bosses of their own
 RIDE, SWING, STAY = "ride", "swing", "stay"  # what a platform does: it carries him, it goes to and fro, or it only has to be there
 RAIL = re.compile("轨道")
+FORM = re.compile(r"(.+_Boss)_([A-D])$")  # one boss in stages
 LIFT, HOPS, SCENERY = re.compile("电梯"), re.compile("跳跳乐|循环"), re.compile("表演|怪物|定位用|掉落|封门|Boss$")
 CHEST = "UniversalTreasureBox"  # what waits at the end of a strike, an operation or a raid
 ACTORS = re.compile("样本|测试|演员|表演用|不开AI|父对象|引用对象|观众|至暗|开场表演")  # who only plays a part, or none at all; who watches; the hard form
@@ -587,6 +588,22 @@ def cast(dungeon, things, groups, alone, names):
     return {key: people for key, people in who.items() if people}
 
 
+def staged(course, who, placed):
+    """One boss in several stages is several monsters in the same spot: "..._Boss_A" to "..._Boss_D" (the client's own words for those of M11 are
+    "assembled 1" to "assembled 4", and their AI is S1 to S4). They come in this order, each at the turn of one of them."""
+    found = {}
+    for turn_, (*_, key) in enumerate(course):
+        form = FORM.match(who[key][0]) if len(who.get(key, ())) == 1 else None
+        if form:
+            found.setdefault(form[1], []).append((form[2], turn_, key))
+    course = list(course)
+    for stages in found.values():
+        if all(math.dist(placed[key], placed[stages[0][2]]) < TOGETHER for *_, key in stages):
+            for turn_, (_, _, key) in zip(sorted(turn_ for _, turn_, _ in stages), sorted(stages)):
+                course[turn_] = (*course[turn_][:-1], key)
+    return course
+
+
 def origin(things, placed, names, born):
     """Where the player begins: (place, direction). A mission that he rides through begins with his way. Another one begins at its BornPoint, if
     it has one: DungeonData.bornPos (born) is sometimes that of the mission that it is a copy of."""
@@ -678,7 +695,7 @@ def plan(dungeon):
                   for part, wave_, far, behind, group in course]
     who = cast(dungeon, things, [key for *_, key in course if things[key]["Type"] == "BatchSpawn"],
                [key for *_, key in course if things[key]["Type"] == "Monster"], labels)
-    fights = []
+    course, fights = staged(course, who, placed), []
     for part, number_, _, behind, key in course:
         if key not in who:
             continue
