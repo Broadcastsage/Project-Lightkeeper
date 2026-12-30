@@ -24,6 +24,7 @@ import time
 import anomaly
 import archive
 import artifacts
+import blessing
 import bulwark
 import combat
 import emanare
@@ -492,7 +493,9 @@ class Rewards:
                     picks = [self.add_record(WEAPON, weapon, gear or 1, entry("ItemData", item).get("perk")) for _ in range(number)]
                     shown[RECORDS[WEAPON][3]] += filter(None, picks)
                 elif bag == STONE:
-                    shown[BAG_OTHER][item] += len([*filter(None, [self.add_record(bag, item, gear) for _ in range(number)])])
+                    added = sum(bool(self.add_record(bag, item, gear)) for _ in range(number))
+                    shown[BAG_OTHER][item] += added
+                    blessing.count(session, "ReceiveItem", added, itemType=entry("ItemData", item).get("itemType"))
                 elif bag in RECORDS:
                     shown[RECORDS[bag][3]] += filter(None, [self.add_record(bag, item, gear) for _ in range(number)])
                 elif cls == TEAM_XP:
