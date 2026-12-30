@@ -13,6 +13,7 @@ import functools
 import operator
 import time
 
+import blessing
 import bounties
 import characters
 import combat
@@ -138,6 +139,7 @@ class Season:
         casual = {"Season_casualDailyValue": {int(kind): points for kind, points in state["casual"].items()}, "Season_casualValue": state["fun"],
                   "Season_casualReward": list(state["had"])}
         casual.update(self.events.props())
+        casual.update(blessing.props(state))
         if state.get("notified"):
             casual["GameEvent_notifyEvents"] = list(state["notified"])
         if state.get("blessingHero"):
@@ -179,6 +181,8 @@ class Season:
 
     def happened(self, event, number=1, **facts):
         """Something that quests may wait for, those of the battle pass too, and Triumphs."""
+        if event in ("ReceiveReward", "GamePlaySucceed"):
+            blessing.count(self.session, event, number, **facts)
         self.events.happened(event, facts)
         self.session.battlepass.happened(event, number, **facts)
         if event not in ("KillMonster", "ReceiveReward"):  # those the Triumphs hear of with more to say about them (killed, rewarded)
@@ -349,9 +353,13 @@ class Handlers:
             return
         state = self.season.state()
         if state.get("blessingHero") != role:
+            first = not state.get("blessingHero")
             state["blessingHero"] = role
             gate.DB.save()
             self.set_attr(self.avatar_id, ["HeroBlessing_heroID"], role)
+            if first and blessing.period():
+                for target in blessing.TASKS:
+                    self.set_attr(self.avatar_id, ["HeroBlessing_targetData", target], 0)
 
     def cs_Season__GiveAllCasualReward(self, eid, *rest):
         self.season.claim_casual()

@@ -106,6 +106,23 @@ accepts choices from the playable character list. The recordings do not establis
 reset dates or the full eligibility rules. Choosing a hero does not grant that hero.
 The separate claim is `GameEvent.ReceiveTargetReward(event, target)`.
 
+### Hero Blessing progress
+
+In the recordings the choice initializes four counters. Ten normal or high-value
+bounty receipts complete 181102. The next login with one completion shows level 1,
+125 progress and two further receipts. The installed tasks also count successful type 46
+operations with the chosen hero and received type 2000 enchantment materials.
+The Iron Tournament counter stays at zero until actual tournament participation exists.
+Reselecting a hero keeps the counters. Run Prepare for HeroBlessingTaskData and
+HeroBlessingRewardData.
+
+The recorded first week limit is 500 and an earlier season shows 2000 late in the season.
+The local estimate is 100 points per level, with the cumulative cap increasing by 500
+every seven days from the start of Afterglow up to 20 levels. Progress at the cap pauses.
+The recordings do not confirm those intermediate thresholds or pending tasks.
+The server does not grant fragments, process purchases or claim a reward here.
+Run `python -I tools/test_blessing.py` after Prepare to check progress.
+
 ## Event target claims
 
 Run Prepare for `EventActivityData`, `GameEventTargetData` and `GameEventTargetStageData`.
