@@ -196,8 +196,14 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Where the game's patch CDN content comes from: an override folder first, then the user's own dump.
-CONTENT_DIR = os.path.join(ROOT, "runtime", "server_content")
-DUMP_PATCH_DIR = os.path.join(ROOT, "dump", "data", "com.netease.g108na", "files", "LocalData", "Patch")
+def content_paths(root, dump=None):
+    """Keep local overrides in the project even when Prepare uses another game folder."""
+    source = dump or os.path.join(root, "dump")
+    return (os.path.join(root, "runtime", "server_content"),
+            os.path.join(source, "data", "com.netease.g108na", "files", "LocalData", "Patch"))
+
+
+CONTENT_DIR, DUMP_PATCH_DIR = content_paths(ROOT)
 
 
 def cdn_file(host, path):
@@ -362,10 +368,10 @@ async def main():
     ap.add_argument("--port", type=int, default=47000)
     ap.add_argument("--log", default="runtime/server.log")
     ap.add_argument("--root", help="the project's folder, for a copy of server/ that is elsewhere (tools/prepare.py)")
+    ap.add_argument("--dump", help="where to find the local game copy for patch files")
     a = ap.parse_args()
     global PKI, CONTENT_DIR, DUMP_PATCH_DIR
-    if a.root:
-        CONTENT_DIR, DUMP_PATCH_DIR = (os.path.join(a.root, os.path.relpath(folder, ROOT)) for folder in (CONTENT_DIR, DUMP_PATCH_DIR))
+    CONTENT_DIR, DUMP_PATCH_DIR = content_paths(a.root or ROOT, a.dump)
     LOG = open(a.log, "a", encoding="utf-8")
     PKI = Pki(os.path.join(os.path.dirname(os.path.abspath(a.log)), "server_pki"))
     # The game's OpenSSL reads the default CA file /usr/local/ssl/cert.pem, which drloader maps to
