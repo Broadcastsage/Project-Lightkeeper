@@ -437,7 +437,8 @@ class Prologue:
         before, self.mission, self.step = self.mission, dungeon if story_of(dungeon) else None, -1
         if self.mission or before and not dungeon:  # else the client goes on showing the quest, not the objectives of the mission
             self.set_props(self.avatar_id, {"Dungeon_dgNo": self.mission or 0})
-        self.node = self.taking = self.back = None
+        self.end_node()  # he can leave in the middle. A step of the next mission with the same number would not be shown
+        self.taking = self.back = None
         self.acts.over()
         self.acts = courses.Acts(self)
         self.staged = -1
