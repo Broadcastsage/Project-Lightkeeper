@@ -163,6 +163,24 @@ class Claims(unittest.TestCase):
         self.claim(STAGES, 30706)
         s.rewards.give.assert_called_once_with("Ops_NewLightChallenge2_1")
 
+    def test_front_lines_chest(self):
+        import frontlines
+        s = self.s
+        self.notify(STAGES)
+        s.space_id = b"test"
+        s.later = Mock()
+        s.rewards.give = Mock()
+        for area in (100201, 100301):
+            s.frontlines.area = frontlines.bubbles()[area]
+            number = s.frontlines.area["advancedEventIDs"][0]
+            s.frontlines.boxes[b"chest"] = number, 100.0
+            s.frontlines.use(b"chest")
+            s.frontlines.use(b"chest")
+            ready = s.season.events.sent[STAGES]["targetRewards"]
+            self.assertEqual(30731 in ready, area == 100301)
+        self.assertEqual(s.rewards.give.call_count, 2)
+        self.assertEqual(s.season.events.sent[STAGES]["targetRewards"][30731], 1)
+
     def test_seven_gold_chests(self):
         self.notify(STAGES)
         s = self.s
