@@ -1,0 +1,40 @@
+# Public events
+
+One in each area of Jiangshi and the Red Sea Rift (issue #368). Code: `server/publicevents.py`, tests: `tools/test_publicevents.py`. The enemies
+come as in the [Front Lines](frontlines.md).
+
+| Event | Area | Enemies, and the boss at the end |
+|---|---|---|
+| `PE1` | 100201 | Hive, a Wizard |
+| `PEC1E4` | 100202 | Fallen, a Servitor |
+| `Gold_Robbery_NEW` | 100203 | Fallen, a Heavy Shank |
+| `PE_Human` | 100301 | Vex, a Hydra |
+| `PE_Cabal` | 100302 | Cabal, the overseer of the drill |
+| `PE_BB3` | 100303 | Cabal, a Colossus |
+
+`PublicEventData` has the place, the time (300 to 420 seconds) and the number of the activity (9000101 to 9000106), `GameplayRewardData` the rewards:
+`PE` and `PE_HERO` with `suc` and `fail`, and `PE_HERO_EXTRA`. The level script of the same name has the enemies and four chests: usual, heroic, one more
+for the heroic form, and lost. 40 rows of `TargetListenData` count events that are over (`PublicEventEnd`: `eventID`, `destID`, `isHero` ...).
+
+## What the client wants
+
+- `NewPublicEvent`, an entity at the place, with `eventId`, `name`, `openTime`, `totalTime`, `isHero`, `exitTime` and the size of the ring in which the
+  player hears of it (`tipsRadarRadius`). The flag is the model `s4032`.
+- `Status_state` (`UConst.SceneEntityStatus`): 1 announced, 4 the flag is there and can be used, 2 it runs, 3 over.
+- `PublicEvent_joinStatus` of the player: 0 no, 1 near, 2 takes part. The client calls `PublicEvent.PreJoinPE`, `JoinPE`, `PreQuitPE` and `QuitPE`; the
+  server sees by itself how near he is.
+- `RadarMap.SyncPublicMapData` for the mark on the map: `pinType` 2, and in `extraData` the event, the place, the time and whether it is heroic.
+- Condition 80116 (chapter 4 of the story). Before it the client shows nothing, and here there are none.
+
+`tools/livetable.py PID Universal.UPublic.UConst --classes` prints the enumerations with these numbers, as far as they are plain classes; the others are set in
+the `__init__` of a class with `Cls` at the end of its name (`tools/pydis.py`).
+
+## Different from live
+
+| Here | Live |
+|---|---|
+| the enemies come in waves by the numbers in the names of their groups, the boss last | each event had its own tasks: defend, carry orbs, follow a transport |
+| heroic for whoever wins with half of the time left | each event had its own secret task. We found no description of them for Destiny: Rising, only for Destiny 2 |
+| the first flag comes 30 seconds after the player, the next one 4 minutes after an event | `readyTime` 300 |
+| who takes part: within 70 metres; whoever is away for 10 seconds has lost it | not known |
+| each player has his own | everybody in the area shared it, up to six |
