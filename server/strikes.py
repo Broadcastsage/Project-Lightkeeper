@@ -239,7 +239,7 @@ TERMINAL = {"sunshinePrefabID": "Strike2Transmission", **usable(67, 200047, (4, 
 
 
 def skills(session, form, has):
-    """What the buttons do while the player carries an orb. Afterwards they do what they did before: Crota's sword has the fire button, too."""
+    """What the buttons do while the player carries an orb. Afterwards they do what they did before: a rocket launcher has the fire button, too."""
     ids = [form["skillID"], *form["ReplaceSkills"]]
     for prop, entries in prologue.skills(ids).items():
         if prop in ("SkillLite_skillData", "Slot_slotData"):
