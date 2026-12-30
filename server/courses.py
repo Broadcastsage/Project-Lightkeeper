@@ -481,7 +481,7 @@ class Acts:
             if eid in session.guids:
                 session.remove_entity(eid)
             return None
-        now = state if isinstance(state, dict) else {"Status_state": state, "changeStatusTime": time.time()} if state else {}
+        now = {name: time.time() if value == crota.NOW else value for name, value in state.items()} if isinstance(state, dict) else {"Status_state": state, "changeStatusTime": time.time()} if state else {}
         if self.scene.get(key) in session.guids:
             session.set_props(self.scene[key], now)
         else:

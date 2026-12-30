@@ -37,6 +37,11 @@ FULL, BEAT, LIFT = 10, 1.5, 200  # stacks (leviathan.buff tells the client that 
 SWORD, INSIDE, BEARER = re.compile(r"克洛塔邪魔族刀剑(\d)$"), "克洛塔邪魔族刀剑测试内场", "CE_Hive_Knight_Cleaver_Head"
 BRIDGE = {"Status_state": 2, "enterActiveTime": 1.0, "leaveActiveTime": 0.0, "beginChangeProgress": 0.0, "maxChangeTime": 3.0}  # it has long been there
 
+# The way down, from the level script: who stands on the plate lets the first bridge grow, and at its end a pad throws him into the shaft
+NOW = "now"  # courses.Acts.set puts the time there
+GROWING = {**BRIDGE, "enterActiveTime": NOW}
+PLATE, FIRST, LAUNCH, STAND = "Hive石板占领点", "Hive组合超灵桥-教学", "抛物线弹射板", 20.0  # STAND: seconds on the plate; ours
+
 
 def name(thing):
     return (thing.get("Edit") or {}).get("editName") or ""
@@ -124,7 +129,11 @@ def abyss(plan, things, dungeon):
     hordes = sorted((number(label), label, spot, key) for key, (label, spot) in groups.items() if re.match(r"刷怪笼\d+-\d", label))
     for place, (n, _, spot, key) in enumerate(hordes):
         who[n] += missions.stand(left[place::len(hordes)], spot, missions.turn(things, things[key]))
-    steps, back = plan[:below], None
+    plate, first, launch = (next((key, tuple(missions.place(thing))) for key, thing in things.items() if name(thing) == label) for label in (PLATE, FIRST, LAUNCH))
+    top = {"back": (plate[1], math.atan2(first[1][0] - plate[1][0], first[1][2] - plate[1][2])), "floor": plate[1][1] - 40}
+    steps, back = [*plan[:below], {"go": missions.GO, "at": plate[1], "range": NEAR, **top},
+                   {"hold": 10 * STAND, "text": missions.GO, "at": plate[1], "waves": [], "lines": (), "unmarked": True, "zone": (plate[0], STAND)},
+                   {"go": missions.GO, "at": launch[1], "range": 5.0, "sets": [(first[0], GROWING)], **top}], None
     for n, (key, spot) in sorted(lanterns.items()):
         back = points.get(n) or back
         way = {"go": missions.GO, "at": spot, "range": NEAR, "back": (back, math.atan2(spot[0] - back[0], spot[2] - back[2])), "floor": spot[1] - 40}

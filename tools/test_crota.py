@@ -27,6 +27,10 @@ for dungeon in crota.ABYSS:
     check("each lights up once", len({key for step in lit for key, _ in step["sets"]}), 16)
     check("somebody waits at each", all(step["enemies"] for step in lit), True)
     first = next(step for step in plan if "take" in step)
+    held, over = plan[plan.index(first) - 2:plan.index(first)]
+    check("the plate, then the first bridge", held["zone"][1] == crota.STAND and over["sets"][0][1]["enterActiveTime"] == crota.NOW, True)
+    check("the bridge begins at the plate, and the pad is behind it",
+          crota.math.dist(held["at"], over["at"]) > 60 and crota.math.dist(held["at"], crota.missions.place(missions.script(dungeon)[over["sets"][0][0]])) < 30, True)
     check("all are dark when he comes down", len(first["sets"]), 16)
     check("he is brought down once", sum("take" in step for step in plan), 1)
     at, far = None, []
