@@ -117,6 +117,23 @@ def escort(quest, idx, nodes):
 FOOTSTEPS = {27: 3, 62: 4, 64: 5}
 
 
+class Rumours(steps.Step):
+    """In the search circle, approach one of the three groups of residents."""
+    def begin(self):
+        self.marks = [missions.place(t) for t in steps.level("AttalPreQuest").values()
+                      if t["Type"] == "SpaceRadar" and re.fullmatch("1-4_流言[123]", t["Edit"].get("editName", ""))]
+        if len(self.marks) != 3 or not all(self.marks):
+            self.marks = []
+            return super().begin()
+        self.later(0.1, self.wait)
+
+    def ready(self):
+        return any(math.dist(self.session.position, pos) <= 5.0 for pos in self.marks) if self.marks else super().ready()
+
+
+steps.OWN[20411, 104] = Rumours
+
+
 class Footsteps(steps.Step):
     """On the trail in Jiangshi. The next signal is a radar at the next set of prints."""
     def begin(self):
