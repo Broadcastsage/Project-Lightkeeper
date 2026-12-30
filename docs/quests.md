@@ -489,6 +489,18 @@ the void to three altars. At each he defeats those who come, and then holds the 
   From the level script: the places. Ours: how near he has to come to a goal, and where he stands again after a fall.
 - Not there: the Phoenix itself, which flies ahead, the runes that light up, and stones that only appear when he comes.
 
+## Testing quest progress
+
+After Prepare, run `python -I tools/test_quest_progress.py` for the first success path of each
+prepared formal quest and the two Realm exceptions. Run `python -I tools/test_exploration.py` for
+the separate area quests. Together these covered 242 and 46 paths respectively in the local build.
+
+The first test starts each quest independently. It sends simulated client responses, places
+the player at objectives, advances timers and supplies Handbook levels, enemy deaths and mission wins.
+It checks that each quest reaches the finished record and leaves the active list. This does not check
+the order in which quests unlock, alternative dialogue branches, real navigation or rewards.
+Steps with no known signal can still use the server's proximity fallback.
+
 ## What is ours, and what is missing
 
 - The point of a `TaskOccupy` can be seen, and it is attacked (`holds.ATTACKS`, 8 of the 11 steps): the names of the groups say "guard the
