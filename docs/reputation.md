@@ -11,8 +11,9 @@ client (`PrestigeComponent`, `RenownTools`, `RenownManager`) and its tables. The
 - The points are items in the rewards of a destination (class `prestige`): 2600001 for Jiangshi, 2600003 for the Red Sea Rift. There is one more, 2600005,
   in the rewards of a third destination, which has no levels.
 
-A commission brings 70 and a public event 20 or, a heroic one, 25. A patrol and a camp of enemies bring 15, a camp that counts for the exploration of
-the Red Sea Rift 40. Two guides say 70 for a commission, about 25 for a public event and 35 for a Front Line, which may be one of those camps:
+A commission brings 70 and a public event 20 or, a heroic one, 25. A Front Line (交火区 in the tables) brings 60 in Jiangshi and 40 in the Red Sea Rift
+the first time, as a part of the exploration; a camp of enemies and a patrol bring 15. Two guides say 70 for a commission, about 25 for a public event
+and 35 for a Front Line, which is none of these; it may have been changed since:
 <https://gamingonphone.com/guides/destiny-rising-reputation-guide-and-tips> (29 September 2025) and
 <https://www.mumuplayer.com/blog/destiny-rising-reputation-level-up-guide.html> (12 March 2026). We give what the tables say.
 
