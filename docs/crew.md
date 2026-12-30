@@ -1,7 +1,16 @@
 # Several players in one mission
 
-Server: `server/crew.py`; tests: `tools/test_crew.py`. Status: strikes (`strikes.COURSES`). There is no way into it from the menus yet: with
-`DRGATE_CREW=1`, whoever starts a strike takes everybody along who is in the same copy of the place. That is for tests.
+Server: `server/crew.py` (together in a mission) and `server/matches.py` (finding each other); tests: `tools/test_crew.py`, `tools/test_matches.py`.
+
+## Finding each other
+
+START MATCHING makes a *party* (`matches.Party`). While it is open, everybody who looks for the same comes into it; with a playlist, the parties go for
+what all of them would play. It closes when it is full (`ActivityRuleData.maxTeamAvatarNum`: 3 or 6) or after `enableBotTime`, 14 s: then the live server
+took bots, here the places stay empty. If nobody else is online, or somebody plays Offline, it goes on after 3 s as before.
+
+The client shows the others by itself: `Match_matchCount` is the number in the search ("2/3"), `Match_confirmDict` has everybody for the window with
+READY, `Match_avatarState` who is ready (1) or has said no (2). If somebody says no or is gone, the others look again. The first one of the party is the
+host of the mission.
 
 ## How it works
 
@@ -17,7 +26,9 @@ One player is the **host**: the mission runs in his session, as it does for a si
   when a field changes inside a map entry that it has never got. The strike waits for everybody, 60 s at most.
 - **Enemies** go for a player whom they see, the nearest one; another one has to be clearly nearer before they turn (`Enemies.choose`; ours).
   What an enemy sees is reported by each client for its own player.
-- **Areas** count as reached when one of them is there. The checkpoint is the same for all.
+- **Areas** count as reached when one of them is there, also in a mission that is made from its level script (`Crew.moved`). The checkpoint is the
+  same for all. Who falls, or finds no way, is brought back alone.
+- **Moving platforms** go when anybody stands on them.
 - **At the end** everybody gets his own result (with the numbers of all), quests, rewards and proficiency, and opens the one chest for himself.
 - **Orbs:** anybody can carry one; it belongs to who has picked it up.
 - **Leaving.** When a guest leaves, the others go on. When the host leaves, or loses the connection, all go back to Haven: that is ours, live the
@@ -26,7 +37,9 @@ One player is the **host**: the mission runs in his session, as it does for a si
 
 ## Not done yet
 
-- The way in: fireteams, the vote and the search for others.
-- Films at the start for guests, missions of the campaign, and the activities with rules of their own (Prey, Cordon, Nine, raids, ...).
+- Fireteams: friends who go in together, and stay together.
+- Missions of the campaign, and the activities with rules of their own (`strikes.GAMES`, Operation Cordon, Realm of the Nine).
+- Missions with something that one player has to hold (`matches.HANDS`: power cells, heavy weapons, slag, swords, the Access Key). There the search
+  still takes one player only.
 - Bots in the place of missing players.
 - The host leaving without ending it for the others.
