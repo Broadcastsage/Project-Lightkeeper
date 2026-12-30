@@ -14,6 +14,7 @@ import time
 import combat
 import enemies
 import gate
+import gifts
 import ground
 import missions
 import prey
@@ -56,6 +57,7 @@ RACES = {"fallen": "Fallen", "cabal": "Cabal", "hive": "Hive"}  # ActivityRuleDa
 ELEMENTS = {"arc": "电弧", "solar": "烈日", "void": "虚空"}
 LIGHT = "光能"
 SORTS = "普通", "狙击", "精英", "头目"  # kinds of groups
+BLAST, SHARE = 6.0, 0.5  # local metres and fraction of a soldier's health
 SOFT = 0.1  # a cluster has so much of the health of a soldier
 
 
@@ -476,17 +478,23 @@ class Legacy:
     def hit(self, eid, damage):
         return self.lead.struck(eid, damage, self)
 
-    def struck(self, eid, damage, who):
+    def struck(self, eid, damage, collector):
         """Whether the player has hit a cluster. Everything breaks one with an element, too, and it leaves the same (docs/legacy.md). damage: a
         function; None: it was an ability, and that is enough."""
         if eid not in self.clusters:
             return False
         cluster = self.clusters[eid]
         spot, element, health = cluster
-        cluster[2] = health = health - damage(who(self.place, self.race)["普通"][0]) if damage else 0.0
+        prefab = who(self.place, self.race)["普通"][0]
+        cluster[2] = health = health - damage(prefab) if damage else 0.0
         if health <= 0:
-            self.leave_there(WORTH["element" if element else "cluster"], spot, who)
+            self.leave_there(WORTH["element" if element else "cluster"], spot, collector)
             self.shatter(eid)
+            player = collector.session
+            weapon = player.ammo.get(player.slot)
+            if element is None or element == gifts.element(player, weapon[1] if damage and weapon else None):
+                soldier = combat.health(prefab, player.combat.scene, player.combat.level)
+                player.nine.gifts.blast(spot, BLAST, SHARE * soldier)
         else:
             self.session.set_props(eid, {"hp": health})
         return True

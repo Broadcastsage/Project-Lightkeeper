@@ -63,7 +63,8 @@ client's page with the rules says: a Light Cluster explodes upon any damage, one
 of the health of a soldier, so a weapon may need more than one shot; an ability breaks it at once, which is ours.
 
 A cluster with an element breaks by any damage and leaves 5 pieces, whether the element fits or not. That is from a player of the live game (That1Guy,
-2026-12-29). We take it that the page only means the explosion, which is not there yet. The same player says that an elite leaves 5; in the recording
+2026-12-29). We take it that the page only means the explosion. A Light Cluster always explodes on breaking. A matching final hit
+uses the weapon's element or, for an ability, the character's. We use a six-metre radius and half a soldier's health as damage. The same player says that an elite leaves 5; in the recording
 of the live game it was 6, and that is what we have.
 
 The one without an element looks as `charid` `s4140` and `sunshinePrefabID` `Legacywuxianzhishuijing` say (from the recording). Those with one

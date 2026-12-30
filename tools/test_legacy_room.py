@@ -97,6 +97,38 @@ class SideRoom(unittest.TestCase):
         list(visit)
         game.leave_there.assert_called_once_with(legacy.WORTH["boss"], legacy.WAY_BACK[0], game)
 
+    def test_crystal_gunfire(self):
+        s, game = self.session, self.run
+        s.ammo["heavy"], s.slot = ["test", "aw16t01", 1, 0], "heavy"
+        s.nine.gifts.blast = Mock()
+        game.leave_there, s.set_props = Mock(), Mock()
+        spot = (1, 2, 3)
+        damage = Mock(return_value=7)
+        for element, pieces, burst in ((None, 3, True), (2, 5, True), (1, 5, False)):
+            with self.subTest(element=element), patch.object(legacy.asyncio, "get_running_loop"):
+                game.leave_there.reset_mock()
+                s.nine.gifts.blast.reset_mock()
+                game.clusters[b"crystal"] = [spot, element, 12]
+                self.assertTrue(game.hit(b"crystal", damage))
+                self.assertEqual(game.clusters[b"crystal"][2], 5)
+                damage.assert_called_with(legacy.who(game.place, game.race)["普通"][0])
+                game.leave_there.assert_not_called()
+                s.nine.gifts.blast.assert_not_called()
+                self.assertTrue(game.hit(b"crystal", damage))
+                self.assertFalse(game.hit(b"crystal", damage))
+                game.leave_there.assert_called_once_with(pieces, spot, game)
+                self.assertEqual(s.nine.gifts.blast.call_count, int(burst))
+
+    def test_crystal_ability(self):
+        s, game = self.session, self.run
+        s.nine.gifts.blast = Mock()
+        game.leave_there, s.set_props = Mock(), Mock()
+        game.clusters[b"crystal"] = [(0, 1, 2), 3, 20]
+        with patch.object(legacy.asyncio, "get_running_loop"), patch.object(legacy.gifts, "element", return_value=3) as element:
+            self.assertTrue(game.hit(b"crystal", None))
+            element.assert_called_once_with(s, None)
+            s.nine.gifts.blast.assert_called_once()
+
     def test_skip(self):
         self.session.position = legacy.WAY_BACK[0]
         self.run.idle = lambda few: True
