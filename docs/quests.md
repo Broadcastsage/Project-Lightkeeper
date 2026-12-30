@@ -75,6 +75,14 @@ Nothing of this may come while the client loads another place. The line of a que
 that of the next one, and a character who is created then never works: error reports until the game is closed. So a quest that begins
 on the way waits until the player has arrived (`Quests.loading`).
 
+### Remembering which quests the player has seen
+
+In the Fei, Kabr and Tan recordings, the client sends `Task.SetTaskClientBB(id, "firstShow", 1)` repeatedly.
+For example, in quest 20503 the server clears `firstShow`, calls `Task.OnMarkTaskRead(id, 0)` and sets
+`clientBB.firstShow` to 1 before the first `FirstShowTask(id, 0)` call. The animation has a separate
+`firstAnim` flag. Save both flags with the active quest so later steps and reconnects keep them.
+An older save without these flags starts unread. Ignore repeated calls and calls after the quest ends.
+
 ## The steps
 
 `server/steps.py` has a class for each kind that the server does something for. How often each one is in the 430 scripts:

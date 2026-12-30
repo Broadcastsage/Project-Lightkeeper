@@ -373,7 +373,8 @@ class Quests:
 
     def record(self, quest):
         saved = self.active()[str(quest)]
-        return {"taskID": quest, "taskAcceptStatus": ACCEPTED, "firstShow": True, "finishIdxs": saved["done"],
+        return {"taskID": quest, "taskAcceptStatus": ACCEPTED, "firstShow": not saved.get("clientBB", {}).get("firstShow"),
+                "clientBB": dict(saved.get("clientBB", {})), "finishIdxs": saved["done"],
                 "nodeMap": {saved["node"]: {"nodeID": saved["node"], "customData": self.custom(quest)}}}
 
     def update(self, quest):
@@ -1135,6 +1136,21 @@ class Handlers:
     def cs_MiniGame__CancelMiniGame(self, eid, thing, *rest):
         for work in self.hacks():
             work.cancel(thing)
+
+    def cs_Task__SetTaskClientBB(self, eid, quest, key, value, *rest):
+        """The quest was shown or its animation played. The client repeats these calls (docs/quests.md)."""
+        if type(quest) is not int or key not in ("firstShow", "firstAnim") or type(value) is not int or value != 1:
+            return
+        saved = self.quests.active().get(str(quest))
+        if not saved or saved.get("clientBB", {}).get(key):
+            return
+        saved.setdefault("clientBB", {})[key] = 1
+        gate.DB.save()
+        path = ["Task_taskData", quest]
+        if key == "firstShow":
+            self.set_attr(self.avatar_id, path + ["firstShow"], 0)
+            self.quests.call("Task.OnMarkTaskRead", quest, 0)
+        self.set_attr(self.avatar_id, path + ["clientBB", key], 1)
 
     def cs_Task__SetTopTask(self, eid, quest, *rest):
         self.quests.track(quest, asked=True)
