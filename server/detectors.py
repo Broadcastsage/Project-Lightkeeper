@@ -35,24 +35,19 @@ class Detector:
         """It is over, or he leaves the sector."""
         for eid in self.there.values():
             self.session.remove_entity(eid)
-        if self.there:
-            self.trove.mark(self.icon, False)
         self.there, self.waves = {}, []
 
     def stop(self):
         """All three are over."""
         self.clear()
         for key in self.clocks:
+            self.trove.mark(self.trove.icon_of(key), False)
             self.session.set_attr(self.trove.data, ["activeMiners", key], None)
         self.clocks = []
 
     def named(self, *endings, sector=None):
         """Names of things of the detector in a sector: the script calls them "矿机-A区域", "A-矿机常驻" and the like."""
         return [name for name in self.things if name and (sector or self.trove.sector) in name and "矿机" in name and name.endswith(endings)]
-
-    @property
-    def icon(self):
-        return self.trove.icon_of(self.things[self.named("区域")[0]][0])
 
     def make(self, name, **props):
         self.there[name] = self.trove.make(name, **props)
@@ -64,6 +59,7 @@ class Detector:
             self.session.set_attr(self.trove.data, ["activeMiners", key], {"entityKey": key, "startTime": begun, "endTime": begun + WORKS},
                                   gate.PROP_AMAP)
             self.clocks.append(key)
+            self.trove.mark(self.trove.icon_of(key), True)
 
     def appear(self, begun, now):
         """That of his sector: at the beginning, or when he comes while it works."""
@@ -73,7 +69,6 @@ class Detector:
         self.make(miner, charid=self.things[miner][1]["Property"]["charid"], Status_state=ACTIVE, nextDropTime=self.drops)
         for name in self.named("刚刷出", "矿机常驻", "占领特效"):
             self.make(name)
-        self.trove.mark(self.icon, True)
 
     def tick(self):
         now = time.time()

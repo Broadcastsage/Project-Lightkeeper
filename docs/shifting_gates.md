@@ -31,6 +31,9 @@ The names in the level scripts say this: where each thing is, "掉落块8" what 
 
 ## Detectors
 
+The server adds all three detector icons to `showIcons` when their clocks start, keeps them across sector changes
+and removes them with the clocks. Only the current sector spawns a detector and drops Data.
+
 There is one in the middle of each sector. 75 seconds after the beginning all three begin to work by themselves, for 75 seconds, and throw out seven
 pieces of Data every five. Enemies come three times. In the recorded match they did not come back. During a Data Stream they do in the last part.
 
@@ -212,7 +215,7 @@ all the same.
 ## Not there yet
 
 - The other fireteams, and so the ranking: he is always first.
-- On the big map only the gates are to be seen, although the list on the left knows the detector.
+- Verify that the big map displays all three detector markers in the client.
 - The shield that a golden quest gives, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.
 - Three of the events for a whole match: Proliferating Echoes and Close Range Support are about other players, and for Lockdown nothing says which
