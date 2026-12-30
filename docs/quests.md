@@ -101,6 +101,22 @@ on the way waits until the player has arrived (`Quests.loading`).
 | `TaskEntityAttrCheck` | 28 | a thing in the level script has counted far enough: 7 are rides against the clock (below), the others count what is collected or destroyed, or the enemies that are left in a camp |
 | `TaskFinishNode` | | the end |
 
+**A place that is only there for a quest** (`Task_phaseTaskId`, `Quests.enclose`): the client counts no step of another quest there
+(`TaskComponent.CheckInOtherTaskPhase`). Several quests can have the same place, such as 10212, 10213 and 10222 the Leviathan (6054). The server names
+the one that the player follows, also when he changes it there; before, it was the first one that he had, and he stood at his goal in vain
+(`tools/test_quest_places.py`).
+
+**Where a step counts** (`TaskNodeBase.GetTaskActiveSpaceNos`): `space_type` 1: in the places of its `ets_spacenos`, 0: in those of the quest
+(`task_spacenos`), 2: anywhere. `guideTargetSpaceNo` is only the mark, and in some steps an old one: 20434 has 6051 in three steps that happen in 1003,
+20704 has 602704 in two in the middle of 604101, 20431 has 6026 in two fights of 602605 and 1002 in a conversation of 1003, and 10201 has 1003 in the
+conversation that begins the part in 100300. `place_of` goes by the list then. Not for the hall behind the gate in Haven (5002, 10164): there the
+player walks in.
+
+**Films of the client** (`State.Handle` 56 when one begins, 57 when it is over): for a conversation with cameras it can hide a part of the map
+(`DialogManager._StartFilmDialog`, `CueHelper.SceneLevelModify`). In the metro of Jiangshi the floor goes with it: in 20106 the player fell from
+-17.6 to -47.3 while the film ran, into the zone `JSM_fall_death`, and the client reports that 2 s later as a death. The server lets no such fall count,
+and puts him back where he stood when the film is over (`Prologue.filming`, `tools/test_film_falls.py`). What the live server does here is not known.
+
 Three steps only wait for a signal, but their level script has such a point as well (`holds.GUARDS`): 20403:17 (protect the Ghost until the power is
 back), 20704:9 (hold the control room) and 210406:17 (Parrot cracks the gate). They are over when the player has held it, 12 seconds for each wave (ours).
 

@@ -41,6 +41,8 @@ ACCEPTED = 2  # UConst.TaskAcceptStatus
 TASK_DIALOG, FROM_TASK = 1, 2  # UConst.InteractUIChoiceEnum, DialogFromEnum
 MISSIONS = {"M2": 601901}  # the screen of a mission (jumpToPanelID) -> DungeonData key: open without a quest too
 STRIKE = 8  # ActivityRuleData.gameplayType
+NODE_SPACE = 1  # UConst.TaskNodeSpaceType: the step has its own list of places (0: that of the quest, 2: anywhere)
+HALL = 5002  # behind the gate in Haven: the player walks in by himself (10164)
 PHASE_OVER = 2  # UConst.TaskPhaseExitType: with the end of the step
 MAPS = 1001, 1002, 1003, 1004  # the open world: Haven, Jiangshi, the Red Sea Rift, Ceres; their maps are 100101, 100201 ...
 NEAR = 4.0  # metres; ours
@@ -121,6 +123,10 @@ def place_of(node):
     space = param.get("dungeonID") or param.get("guideTargetSpaceNo") or 0
     if space <= 0:
         space = next((e["spaceno"] for e in param.get("ets_spacenos", [])), 0)
+    elif param.get("space_type") == NODE_SPACE:  # the client counts the step nowhere else (TaskNodeBase.GetTaskActiveSpaceNos). Some marks are old
+        active = [e["spaceno"] for e in param.get("ets_spacenos") or [] if e["spaceno"] > 0]
+        if active and HALL not in active and region(space) not in map(region, active):
+            space = active[0]
     return space or next((homes()[each["name"]] for each in (param.get("npc") or {}, param.get("target") or {}) if each.get("name") in homes()), 0)
 
 
@@ -411,9 +417,11 @@ class Quests:
                 self.missing(quest)
 
     def enclose(self):
-        """In a place that is only there for a quest, the client has a button to leave it (phase: the live game's word for such a place)."""
-        inside = 0 if region(self.here()) in MAPS else next(
-            (quest for quest in map(int, self.active()) if script(quest) and self.here() in places(quest).values()), 0)
+        """In a place that is only there for a quest, the client has a button to leave it (phase: the live game's word for such a place). Several
+        quests can have the same one. It is there for the one that the player follows: in that of another quest the client does not count it when
+        he reaches a goal (TaskComponent.CheckInOtherTaskPhase)."""
+        theirs = [] if region(self.here()) in MAPS else [quest for quest in map(int, self.active()) if script(quest) and self.here() in places(quest).values()]
+        inside = next((quest for quest in (self.session.avatar.get("topTask"), self.inside) if quest in theirs), theirs[0] if theirs else 0)
         if inside != self.inside:
             self.inside = inside
             self.session.set_props(self.session.avatar_id, {"Task_phaseTaskId": inside, "Task_showPhaseExit": bool(inside)})
@@ -586,6 +594,7 @@ class Quests:
             self.session.set_props(self.session.avatar_id, {"Task_topTask": quest})
             self.call("Task.OnTopTaskChange", self.shown, quest, asked)
             self.shown = quest
+            self.enclose()
 
     def track(self, quest, asked=False):
         """The player follows another quest, or none (0). What the server does for the old one stops, and begins again later."""
