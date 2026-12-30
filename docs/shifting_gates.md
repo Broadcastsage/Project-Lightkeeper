@@ -25,6 +25,9 @@ A beacon stands on the right and on the left side of the sector. Whoever starts 
 - hold a point (8). Now and then a few enemies come.
 
 Then there is another one on the same side. In the last four minutes there is a golden one as well: five spheres (20), or two points (10 each).
+Finishing the last part of a golden quest also refills the player's shield once. The client has a golden contract
+charge (buff 638) but does not give the shield value there. A full refill at completion is our choice, using the
+same shield as the cards.
 
 The names in the level scripts say this: where each thing is, "掉落块8" what lies there afterwards, "10%干扰怪" how often enemies come, and "右1" to
 "右4" and "左1" to "左4" in which order they go on.
@@ -216,7 +219,7 @@ all the same.
 
 - The other fireteams, and so the ranking: he is always first.
 - Verify that the big map displays all three detector markers in the client.
-- The shield that a golden quest gives, and the walls around a detector.
+- The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.
 - Three of the events for a whole match: Proliferating Echoes and Close Range Support are about other players, and for Lockdown nothing says which
   half of the map is closed. That there is less heavy ammunition elsewhere during the Ammo Emissary.
