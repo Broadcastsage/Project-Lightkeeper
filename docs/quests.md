@@ -106,6 +106,11 @@ on the way waits until the player has arrived (`Quests.loading`).
 the one that the player follows, also when he changes it there; before, it was the first one that he had, and he stood at his goal in vain
 (`tools/test_quest_places.py`).
 
+**Films of the client** (`State.Handle` 56 when one begins, 57 when it is over): for a conversation with cameras it can hide a part of the map
+(`DialogManager._StartFilmDialog`, `CueHelper.SceneLevelModify`). In the metro of Jiangshi the floor goes with it: in 20106 the player fell from
+-17.6 to -47.3 while the film ran, into the zone `JSM_fall_death`, and the client reports that 2 s later as a death. The server lets no such fall count,
+and puts him back where he stood when the film is over (`Prologue.filming`, `tools/test_film_falls.py`). What the live server does here is not known.
+
 Three steps only wait for a signal, but their level script has such a point as well (`holds.GUARDS`): 20403:17 (protect the Ghost until the power is
 back), 20704:9 (hold the control room) and 210406:17 (Parrot cracks the gate). They are over when the player has held it, 12 seconds for each wave (ours).
 

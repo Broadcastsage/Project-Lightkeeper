@@ -66,6 +66,8 @@ LOST = 90.0  # seconds of walking without getting any closer: then there is no w
 PAUSE = 1.5  # seconds between the last enemy of a fight and the next step
 VOICE, LONGEST = "camp_Prologue_M1_", 30.0  # DialogData: the lines of this mission; seconds after which one is over in any case
 DYING, BACK = ("95", "96"), ("104", "105", "106")  # what Zev says when the player dies, and when he is on his feet again
+FILM, FILM_OVER = 56, 57  # commands of State.Handle: a film that the client plays by itself, such as a conversation with cameras
+SUNK, ASIDE, LATE = 2.0, 2.0, 2.5  # metres down and aside; seconds: the client reports a fall 2 s after it (FallDeadVolumeEffectSingleton)
 FALLS, FIRM = 3, 1.0  # so often he falls in the same step: then he does not get there; seconds on the ground until it counts (comeback)
 PAD_WORKS, GATE_OPEN = 2, 6 << 40  # Status_state (UConst.SceneEntityStatus)
 SHUTTER_DOWN, SHUTTER_UP = 16, 32  # the same of a Door: UNINTERACTABLE, UNINTERACTABLE_OPEN
@@ -412,6 +414,7 @@ class Prologue:
         self.fell, self.falls = 0.0, 0  # when that was, and how often in this step
         self.stood = collections.deque(maxlen=5)  # where he had ground under his feet: (place, direction), the last one at the end
         self.air = 0.0  # when he was in the air last
+        self.filmed = None  # where he was when the client began a film of its own: (space, place, direction, until when a fall is its fault)
         self.brought = self.hole = None  # where he was taken, until he stands there; a place that has no ground
         self.apart = False  # the enemies of this fight are where he cannot get
         self.lines, self.spoken = [], None  # the DialogData keys that one is still to hear, and the one that he hears now
@@ -806,6 +809,25 @@ class Prologue:
     def watching(self):
         """A film of a mission is on. The client shows another part of the map for it, and the player can fall where he stands."""
         return 0 <= self.step < len(self.story) and "movie" in self.story[self.step]
+
+    def filming(self, command):
+        """The client also hides a part of the map in its own films, such as conversations with cameras, and the player falls where he stands:
+        in the metro of Jiangshi through its floor. He is back there when it is over (docs/quests.md)."""
+        if command == FILM and self.position and self.arrived and not (self.watching or self.combat.dead or self.platforms.on):
+            self.filmed = self.spaceno, self.position, self.yaw, math.inf
+        elif command == FILM_OVER and self.filmed:
+            space, place, yaw, _ = self.filmed
+            if self.film_fall() and self.arrived and not self.combat.dead and place[1] - self.position[1] > SUNK:
+                self.log(f"a film took the ground away: back to {place}")
+                self.teleport(place, yaw)
+            self.filmed = space, place, yaw, time.monotonic() + LATE
+
+    def film_fall(self):
+        """Whether a fall now is the fault of such a film, and not his own."""
+        if not self.filmed:
+            return False
+        space, place, _, until = self.filmed
+        return space == self.spaceno and time.monotonic() < until and math.dist(place[::2], self.position[::2]) < ASIDE
 
     def play_movie(self, movie, kind=0):
         """The client listens to the fields of Movie_curMovie, not to the property. movieType 0 is a TimelineMovieData key, 1 a video."""
