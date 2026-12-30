@@ -301,6 +301,19 @@ def game(gameplay):
     return next((name for name, kind in GAMES.items() if kind.dungeon(gameplay)), None)
 
 
+def solo_mission(gameplay):
+    """A standalone quest mission, entered like the quest panel. Leave chains and onboarding to the quest."""
+    rule = rules(gameplay)
+    places = rule.get("dungeonList") or []
+    if rule.get("gameplayType") not in missions.KINDS or len(places) != 1:
+        return None
+    dungeon = places[0]
+    if dungeon == prologue.M1 or dungeon not in missions.dungeons(missions.KINDS):
+        return None
+    if (dungeon in prologue.MISSIONS or prologue.begin(dungeon)) and prologue.story_of(dungeon):
+        return dungeon
+
+
 def course(gameplay):
     """The dungeon of an activity, when we know what happens there: it is written down (COURSES), or missions.py works it out."""
     if kind := game(gameplay):
@@ -1339,6 +1352,13 @@ class Strikes:
         gameplay, self.requested = self.requested, None
         if self.plan or self.gameplay or self.session.crew.host or self.session.conditions.locks.why(gameplay):
             self.session.log(f"activity {gameplay}: busy or locked")
+            return
+        if rules(gameplay).get("gameplayType") in missions.KINDS:
+            dungeon = solo_mission(gameplay)
+            if dungeon:
+                self.session.enter_dungeon(dungeon)
+            else:
+                self.session.log(f"activity {gameplay}: no standalone mission")
             return
         if self.session.race.known(gameplay):
             self.plan = self.session.race.search(gameplay)

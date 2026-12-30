@@ -3,7 +3,11 @@
 Run `python -I tools/activities.py` in a prepared checkout for the new routes, or add
 `--all` to include other direct starts. The list depends on the local tables and levels.
 It counts activity IDs, including difficulty variants. It omits playlists, test entries
-and activities launched through quests or world interactions.
+and activities that need a world interaction or a linked quest sequence.
+
+The short list also includes standalone campaign, side and character missions (13, 3 and 19 here).
+These use the normal mission entrance and exit. They can advance matching active quests on your
+save. The prologue stays on its own login path. Multi-part missions still start through quests.
 
 For an entry missing from the menu, set `DRGATE_ACTIVITY` in the environment of the
 local server. For example, in PowerShell, for a private solo session only,
