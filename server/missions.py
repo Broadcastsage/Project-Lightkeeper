@@ -26,8 +26,8 @@ KINDS = 17, 29, 30  # ActivityRuleData.gameplayType: of the story; of the charac
 # Solo courses made from the player's levels, without the event-specific objectives (docs/activities.md).
 SOLO_ROUTES = 32, 45, 49, 50  # Guild Treasure, Weekly Ordeal, Daily Ordeal, Rifts
 TEAMS = 1, 5, 6, 8, 18, 27, 34, 35, 38, 42, 46  # the same: strikes, operations, raids, their hard forms, and hard missions
-SNOWBALL, IRON_FINAL = 40, 48
-EVENTS = SNOWBALL, IRON_FINAL  # solo combat practice on event maps
+STRIKE_VARIANT, SNOWBALL, IRON_FINAL = 18, 40, 48
+EVENTS = STRIKE_VARIANT, SNOWBALL, IRON_FINAL  # solo combat practice on event maps
 CORDON = 42  # Operation Cordon. Its map changes with the weeks (RealmStrikePeriodData)
 CELL = 5.0  # metres: of the things that stand closer together only one counts for the way
 HOP = 90.0  # metres: a level has something every few metres; where there is nothing for so long, there is no way
