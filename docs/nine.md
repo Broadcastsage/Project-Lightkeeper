@@ -124,7 +124,7 @@ The others can be chosen but do nothing: `tp065` `tp206` `tp456` `tp465` (abilit
 - Chaos: that the chest is in the last hall before the boss, and one more behind him; which rooms and which daily perks are drawn. The portal to
   the boss is there with a chance of 50 percent, 25 more each time that it was not and 50 less when it was (`DC_CHAOS_BOSS_*` in the
   client's constants; how they were used is a guess). With the trader: that he trades once in
-  each hall, that the gift for 74 is drawn at random too, and that the new one is always one that the player did not have.
+  each hall and each round (also if he leaves and goes on later), that the gift for 74 is drawn at random too, and that the new one is always one that the player did not have.
 - The hall also has places for perk upgrades (`升级perk`), for a pact and for its reward (`契约挑战`, `契约奖励`). They are not there: `InteractData` has no
   choice for them, and nothing found says what they cost or give. 86 to 92 are for blessings ("Acquire an Ability Gift"), without a place in the
   level script.

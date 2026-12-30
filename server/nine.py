@@ -304,7 +304,7 @@ class Nine:
         if before:
             self.rooms, self.perks = [tuple(one) for one in before["rooms"]], dict(before["perks"])
             self.total, self.deaths, self.revives = before["total"], before["deaths"], before["revives"]
-            self.again = before.get("again", False)
+            self.again, self.traded = before.get("again", False), before.get("traded", 0)
         self.forget(gameplay)
         self.tell(hasPerks=self.perks, chosePerks={}, perkChoseTime=0.0)
         self.go(before["level"] if before else 1, bool(before and before.get("halt")))
@@ -313,7 +313,8 @@ class Nine:
         """He leaves, and wants to go on later, from the beginning of this room."""
         if self.tower and self.level <= len(self.rooms):
             self.saved("progress")[str(self.tower)] = {"level": self.level, "rooms": self.rooms, "perks": self.perks, "total": self.total,
-                                                       "deaths": self.deaths, "revives": self.revives, "halt": self.halt, "again": self.again}
+                                                       "deaths": self.deaths, "revives": self.revives, "halt": self.halt, "again": self.again,
+                                                       "traded": self.traded}
             gate.DB.save()
             self.tell(syncProgress=self.progress())
 
@@ -603,7 +604,7 @@ class Nine:
         """He begins again, with other rooms. The game says: with the abilities that he has, there are no more gifts of the Nine, and the enemies
         do not become stronger."""
         if self.tower and chaos(self.tower) and (self.halt or self.level > len(self.rooms)):
-            self.rooms, self.again, self.total = draw(self.tower), True, 0.0
+            self.rooms, self.again, self.total, self.traded = draw(self.tower), True, 0.0, 0
             self.go(1)
 
     def reset(self):

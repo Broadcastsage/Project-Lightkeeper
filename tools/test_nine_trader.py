@@ -62,6 +62,29 @@ class Trader(unittest.TestCase):
         self.game.furnish(False, True)
         self.assertEqual(self.game.trader, HIM)
 
+    def test_he_goes_on_later(self):
+        """Who leaves the hall and comes back does not trade there again."""
+        kept = {}
+        self.game.saved, self.game.go = lambda name: kept, lambda level, halt=False: setattr(self.game, "level", level)
+        nine.tower.return_value = {"perkpool": [[1]], "reviveTime": 3}
+        self.game.rooms = [(1, 1)] * 9
+        self.game.use(HIM, nine.SWAP)
+        self.game.keep()
+        with patch.object(nine, "draw", Mock(return_value=[])), patch.object(self.game, "today", Mock(return_value=[])):
+            self.game.begin(1, True)
+        self.game.halt = True
+        self.game.furnish(False, True)
+        self.assertEqual((self.game.level, self.game.trader), (3, None))
+
+    def test_chaos_again(self):
+        """In the next round he trades in the same hall."""
+        self.game.go = Mock()
+        self.game.use(HIM, nine.SWAP)
+        with patch.object(nine, "draw", Mock(return_value=[1] * 9)):
+            self.game.once_more()
+        self.game.furnish(False, True)
+        self.assertEqual(self.game.trader, HIM)
+
     def test_not_enough(self):
         self.game.perks = {"a": "a1"}
         self.game.use(HIM, nine.MERGE)
