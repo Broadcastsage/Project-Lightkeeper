@@ -10,8 +10,8 @@ NAMES = {1: "Strikes", 2: "Order", 3: "Chaos", 4: "The Expanse", 5: "Operations"
          7: "Morgran's Prey", 8: "Strikes", 9: "Legacy", **dict.fromkeys(strikes.missions.ARENAS, "Arena practice"),
          17: "Campaign", 18: "Strike practice", 20: "Shifting Gates", 22: "Sparrow races",
          26: "Guild Campaign practice", 27: "Legendary Campaign", 29: "Side missions", 30: "Character missions", 32: "Guild Treasure", 34: "Hard activities", 35: "Hard activities",
-         37: "Bulwark", 38: "Crota", 39: "Halloween towers", 40: "Snowball practice", 42: "Operation Cordon", 45: "Weekly Ordeal",
-         46: "Operations", 48: "Iron final practice", 49: "Daily Ordeal", 50: "Rifts", 999: "Leviathan"}
+         37: "Bulwark", 38: "Crota", 39: "Halloween towers", 40: "Snowball practice", 42: "Operation Cordon", 44: "Iron Games practice", 45: "Weekly Ordeal",
+         46: "Operations", 47: "Iron qualifier practice", 48: "Iron final practice", 49: "Daily Ordeal", 50: "Rifts", 999: "Leviathan"}
 
 
 def routes(session, all_modes=False):

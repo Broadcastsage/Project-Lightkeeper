@@ -30,6 +30,12 @@ table and checks the parent activity lock. These use mission objectives, normal 
 and the ordinary mission exit. Snowball pickups, team scoring, tournament rounds and event
 payouts remain open. The launcher omits maps without a start or enemy encounters.
 
+Iron Games (1120101) and the qualifier (1120201) share the Legacy square
+and its entrance. In these solo drills, clear the two sides of the square and
+return to the Sentinel's Piece. The Games start on the left with Fallen and
+the qualifier on the right with Cabal. The groups use Legacy placements and
+enemy types. These routes do not award tournament points or advance rounds.
+
 Guild Campaign practice uses three layouts from the local placement table.
 In 6010102 and 6010108, defeat the Captain and advance to the second zone. In 6010103,
 clear three groups and reach the cart. The enemies and order are local approximations.

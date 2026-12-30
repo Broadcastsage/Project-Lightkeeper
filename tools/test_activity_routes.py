@@ -362,6 +362,23 @@ class Routes(unittest.TestCase):
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
 
+    def test_iron_square(self):
+        import legacy
+        if not legacy.things(320101) or not all(strikes.rules(n) for n in (1120101, 1120201)):
+            self.skipTest("Prepare the Iron events and Legacy map first")
+        for number, place, faction in ((1120101, 320111, "Fallen"), (1120201, 320201, "Cabal")):
+            self.assertEqual(list(strikes.event_maps(number)), [place])
+            steps = legacy.practice(place)
+            self.assertEqual([len(step["enemies"]) for step in steps if "fight" in step], [5, 5])
+            self.assertIn(faction, steps[2]["enemies"][0][0])
+            self.assertIn("Elite", steps[2]["enemies"][-1][0])
+            self.assertIn("Head", steps[4]["enemies"][-1][0])
+            self.assertNotEqual(steps[1]["at"], steps[3]["at"])
+            self.assertEqual(steps[-1]["at"], legacy.things(320101)[legacy.STORE][1])
+            with patch.object(legacy, "things", return_value={}):
+                self.assertFalse(legacy.practice(place))
+        self.assertFalse(legacy.practice(320101))
+
     def test_guild_campaign_needs_a_route(self):
         models = {"Common_Fallen_Dreg_Pistol_Normal": {}, "Common_Fallen_Vandal_Rifle_Normal": {},
                   "Common_Fallen_Captain_Rifle_Elite": {}}
