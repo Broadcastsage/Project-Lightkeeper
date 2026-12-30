@@ -180,6 +180,53 @@ class Encounters(unittest.TestCase):
     def there(self, name):
         return [spot for kind, spot in self.made.values() if name in kind]
 
+    def test_cornered_charges(self):
+        self.start(200903)
+        self.hurt(0.5)
+        raid, boss = self.raid, self.boss
+        self.assertTrue(boss.immune)
+        self.assertEqual(len({tuple(c.home) for c in raid.charges}), 6)
+        self.assertCountEqual([c.element for c in raid.charges], list(leviathan.NAMES) * 2)
+
+        def throw(charge):
+            eid = charge.eid
+            raid.use(eid)
+            self.assertIs(raid.orb, charge)
+            self.session.cs_MissileEntity__CalibrationEntityPosition(eid, list(boss.pos))
+            for _ in range(2):
+                self.session.cs_MissileEntity__OnHitEnemy(eid, boss.eid.decode(), list(boss.pos))
+
+        with patch.object(leviathan.strikes, "arm", return_value=1), patch.object(leviathan.strikes, "disarm"):
+            shield = raid.shield
+            wrong = next(c for c in raid.charges if c.element != shield)
+            throw(wrong)
+            self.assertEqual(raid.shield, shield)
+            self.assertEqual(len(raid.charges), 6)
+            dropped = wrong.eid
+            wrong.tick(math.inf)
+            self.assertNotEqual(wrong.eid, dropped)
+            for remaining in reversed(range(6)):
+                self.assertTrue(boss.immune)
+                throw(next(c for c in raid.charges if c.element == raid.shield))
+                self.assertEqual(len(raid.charges), remaining)
+        self.assertFalse(boss.immune)
+        self.run_for(1)
+        self.hurt(0)
+        self.run_for(3)
+        self.session.strikes.won.assert_called_once()
+
+    def test_cornered_beast(self):
+        for place in (200913, 200923):
+            with self.subTest(place=place):
+                self.start(place)
+                self.hurt(0.5)
+                self.assertFalse(self.raid.charges)
+                self.assertTrue(self.boss.immune)
+                dog, = self.session.enemies.alive(["beast"])
+                self.session.monsters[dog.eid] = 0
+                self.run_for(1)
+                self.assertFalse(self.boss.immune)
+
     def test_braziers(self):
         for place, full in ((200902, 20), (200912, 9), (200922, 9)):
             with self.subTest(place=place):

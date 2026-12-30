@@ -16,7 +16,7 @@ its type (`ActivityRuleData.gameplayType`) is 999.
 |---|---|---|
 | 1 Prow | `Part1` | six braziers show their element for a few seconds. When enemies are dead there are crystals, and each one belongs in a brazier of its element. The player can carry one |
 | 2 Narrow Encounter | `Part3` | enemies leave motes of an element. A brazier that is full gives an orb of energy. The player picks it up and throws it at an enemy with a shield of the same element, which breaks. There are four of those |
-| 3 Cornered | `Part4` | Dadaak cannot be hurt from half of his health on, until the war beast is dead |
+| 3 Cornered | `Part4` | Dadaak cannot be hurt from half of his health on, until the war beast is dead or, in Grandmaster and Challenge, all six charges hit his matching shield |
 | 4 Endgame | `Part2` | (the harder modes have their own, below) Zau'ul cannot be hurt from two thirds on, until a crystal from the sewers is at the device, and from one third on until the six braziers burn. Meanwhile the device has to last |
 
 | From the files of the game | From [a public video](https://www.youtube.com/watch?v=DgFAxpvD4qQ) of a run in Normal Fair Play, and its description | Ours |
@@ -35,6 +35,11 @@ With fewer than six players, or on other difficulties, each player can take anot
 
 The six braziers of the Prow are where the script has a fire at the beginning (`初火`). Those of the Endgame are the places of the six Scorpius of the
 first wave: each stands on one, and the only fire of that part that is not where it was in the Prow is there as well.
+
+In Grandmaster and Challenge Cornered (200903, #362), pick up a charge at one of the six stand positions and
+throw it at Dadaak when its element matches his shield. The team handles one throw at a time. A wrong throw
+can be picked up again and returns to its stand after 15 seconds if left alone. The positions and two charges
+per element come from the level. We shuffle the six elements since the original order is unknown.
 
 **One player's enemies do half the damage**, because they are made for a team of six (`ALONE`; ours). With more players it will be more ([live.md](live.md)).
 
@@ -138,7 +143,6 @@ without a model that some clusters of Legacy have (`s3127`), so one sees nothing
 - Others in the fireteam.
 - The stands on which the live game puts the orbs (`RaidSeductionCandlelabrum`).
 - The key (`RaidHopeKey`) and the bubbles of the Endgame in Normal and in the form in between.
-- The third part of Grandmaster has the rules of Normal (issue #362).
 - The scene has small blue flames on the braziers, which the live game hides. Here they are always there.
 - "Fair Play" makes everybody equally strong in the live game. Here the player keeps what he wears.
 - What the bosses do besides shooting and striking, the leaderboard, and the display of the first fireteam.
