@@ -48,12 +48,6 @@ barred = next(at for at, step in enumerate(plan) if "breaks" in step)
 wall = plan[barred - 1]["sets"][0][0]
 check("a wall of magic bars the corridor, and goes when it is broken", plan[barred + 1]["sets"] == [(wall, courses.GONE)] and
       math.dist(missions.place(things[wall]), plan[barred]["at"]) < 10.0, True)
-made = []
-walker.create_in_space = lambda *what: made.append(what) or b"thing"
-walker.acts.begin(plan[barred])
-target = next(look for kind, look, _ in made if kind == "Destructible")
-check("the client shows it: the effect of the level script, and the state to which it belongs",
-      target["Status_state"] == target["Status_stateToLogicList"][0]["logicStateID"] and target["Status_stateToLogicList"][0]["effectID"], "e32124")
 check("he does not wait for ever in front of it", plan[barred]["hold"] <= 180.0, True)
 
 # Harrow's explanation is longer than the way on which he gives it
@@ -166,4 +160,10 @@ for number, step in enumerate(plan):
         if session.combat.dead or abs(moved[-1][1] - where[1]) > 25.0 or session.step != number:
             stuck.append(number)
 check(f"whoever dies gets up in the same part, and goes on {stuck}", len(stuck), 0)
+made = []
+session.create_in_space = lambda *what: made.append(what) or b"thing"
+session.acts.begin(plan[barred])
+target = next(look for kind, look, _ in made if kind == "Destructible")
+check("the client shows it: the effect of the level script, and the state to which it belongs",
+      target["Status_state"] == target["Status_stateToLogicList"][0]["logicStateID"] == 0 and target["Status_stateToLogicList"][0]["effectID"] == "e32124", True)
 simfight.done()
