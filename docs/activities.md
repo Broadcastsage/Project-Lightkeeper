@@ -61,6 +61,11 @@ the server, run `Remove-Item Env:DRGATE_ACTIVITY` and start the server again.
 | Halloween towers | 16 | Use the event room pools and the Order progression rules |
 | Bulwark squad maps | 4 | Give one player the building sites and send the configured waves |
 
+Guild Treasure uses `GuildTreasurePointData` to keep the boss when both the point
+and a monster in the level identify it. In 6020119 the borrowed enemy list leaves out
+the Gladiator. The local course now ends with that boss. The courtyard entries have
+a place instead of a monster in the same field.
+
 The first four use the data entity named by the dungeon, the mission planner for objectives,
 and the standard completion screen. No strike chest is substituted for missing event rewards.
 Special mechanics, guild accounting, leaderboards, seasonal rewards and team rules remain open.

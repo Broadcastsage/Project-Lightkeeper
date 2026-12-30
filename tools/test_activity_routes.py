@@ -362,6 +362,26 @@ class Routes(unittest.TestCase):
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
 
+    def test_guild_treasure_bosses(self):
+        points = strikes.combat.table("GuildTreasurePointData")
+        models = strikes.combat.table("BasePrefab/MonsterPrefab")
+        checked = 0
+        for point in points.values():
+            boss = point.get("bossPrefabId")
+            if boss not in models:
+                continue
+            for dungeon in set(point.get("dungeonNos") or []):
+                if dungeon not in missions.dungeons((32,)) or not missions.script(dungeon):
+                    continue
+                with self.subTest(dungeon=dungeon):
+                    waves = [[kind for kind, *_ in step["enemies"]] for step in missions.plan(dungeon) if "fight" in step]
+                    self.assertTrue(waves)
+                    self.assertIn(boss, waves[-1])
+                    self.assertEqual(sum(wave.count(boss) for wave in waves), 1)
+                    checked += 1
+        if not checked:
+            self.skipTest("Prepare the Guild Treasure points and levels.")
+
     def test_arena_practice(self):
         row = {"gameplayType": 11, "dungeonQueue": {"123": 1, "456": 3}}
         self.assertEqual(missions.maps(row), [123, 456])
