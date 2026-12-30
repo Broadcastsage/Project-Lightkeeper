@@ -509,6 +509,22 @@ class Routes(unittest.TestCase):
         tower.arrive()
         session.season.events.joined.assert_called_once_with(number)
 
+    def chaos_hall(self, tower):
+        for _ in range(2 * len(tower.rooms)):
+            tower.arrive()
+            if tower.credited:
+                break
+            if not tower.halt:
+                tower.cleared()
+            if tower.portal:
+                tower.choose()
+            if tower.choice:
+                tower.select(next(iter(tower.choice)))
+            self.assertTrue(tower.wait)
+            tower.tick(tower.wait + 1)
+        self.assertTrue(tower.credited and tower.halt)
+        self.assertEqual(tower.level, len(tower.rooms) - 1)
+
     def test_chaos_hall_counts_once(self):
         session = player()
         tower, number = session.nine, 2000301
@@ -522,20 +538,7 @@ class Routes(unittest.TestCase):
         for attempt in (1, 2):
             if attempt == 2:
                 tower.once_more()
-            for _ in range(2 * len(tower.rooms)):
-                tower.arrive()
-                if tower.credited:
-                    break
-                if not tower.halt:
-                    tower.cleared()
-                if tower.portal:
-                    tower.choose()
-                if tower.choice:
-                    tower.select(next(iter(tower.choice)))
-                self.assertTrue(tower.wait)
-                tower.tick(tower.wait + 1)
-            self.assertTrue(tower.credited and tower.halt)
-            self.assertEqual(tower.level, len(tower.rooms) - 1)
+            self.chaos_hall(tower)
             self.assertEqual(session.handbook.count(120073), 1)
             self.assertEqual(session.handbook.count(120142), attempt)
             tower.keep()

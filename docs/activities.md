@@ -115,12 +115,16 @@ The first four use the data entity named by the dungeon, the mission planner for
 and the standard completion screen. No strike chest is substituted for missing event rewards.
 Special mechanics, guild accounting, leaderboards, seasonal rewards and team rules remain open.
 
-`python -I tools/test_activity_routes.py` runs the available entries through a simulated session.
+`python -I tools/test_activity_routes.py` runs the default entries through a simulated session.
 It tests server launch and settlement, each tower transition and the wave schedules. In the
 Handbook lessons and routes made of movement and combat steps, the test places the player at
 each objective, deals lethal damage to the enemies and checks that the server advances. Routes
 with films or other scripted actions still skip to settlement. This does not test pathfinding,
 client UI, damage balance or whether a player can finish every fight.
+
+Run `python -I tools/test_extended_launch.py` for the additional `--all` entries. It simulates a high-level player,
+starts each route, advances tower rooms and checks the return to Haven for active matches. Most fights stop at entry.
+It does not verify unlock requirements or rewards.
 
 In the client check, Rift 4500101 failed on the match loading screen with a missing
 entry in `ActivityUIHelper.GetComGamePlayData`. Using the ordinary mission transfer instead
