@@ -641,6 +641,99 @@ class Crew(Players):
 
 
 
+class Late(Players):
+    """Somebody comes into a mission that has begun."""
+    def setUp(self):
+        super().setUp()
+        self.b.crew.leave()
+        self.a.enter_space(PIT, SPOT, 0.0, {"dungeon": PIT})  # alone
+        self.a.arrived = True
+
+    def late(self, one=None):
+        one = one or self.b
+        self.a.crew.late(one, {"dungeon": PIT})
+        one.heard.clear()
+        one.arrived = True
+        one.crew.arrived()
+        return one
+
+    def values(self, one, thing):
+        """Which properties of a thing the client has heard of, one after the other."""
+        found = []
+        for method, body in one.heard:
+            said = gate.pb_parse(body)
+            if method == "update_aoi_props" and said[1][0] == thing[1]:
+                found += [(*gate.pb_parse(item).get(6, []), gate.pb_parse(item)[2][0]) for item in said[3]]
+        return found
+
+    def test_what_is_there(self):
+        there, gone = self.thing(self.a), self.thing(self.a)
+        self.a.remove_entity(gone[0])
+        self.late()
+        self.assertEqual((self.b.space_id, self.b.crew.host, self.a.crew.guests), (self.a.space_id, self.a, [self.b]))
+        self.assertEqual((self.about(self.b, there), self.about(self.b, gone)), (["area_create_entity"], []))
+        self.assertEqual(self.b.guids[there[0]], there[1])
+
+    def test_only_the_last_value(self):
+        thing = self.thing(self.a)
+        for hp in 5, 4, 3:
+            self.a.set_props(thing[0], {"hp": hp})
+        self.a.set_attr(thing[0], ["doors", "x"], 1)
+        self.a.set_props(thing[0], {"hp": 2})
+        self.late()
+        self.assertEqual(len(self.values(self.b, thing)), 2)
+        said = [gate.pb_parse(item) for method, body in self.b.heard if method == "update_aoi_props" and gate.pb_parse(body)[1][0] == thing[1] for item in gate.pb_parse(body)[3]]
+        last = [method_body[1] for method_body in self.a.heard if method_body[0] == "update_aoi_props" and gate.pb_parse(method_body[1])[1][0] == thing[1]][-1]
+        self.assertEqual(said[-1], gate.pb_parse(gate.pb_parse(last)[3][0]))
+
+    def test_steps_stay_in_order(self):
+        """A number more in a list needs the list before it."""
+        thing = self.thing(self.a)
+        self.a.set_props(thing[0], {"list": [1], "hp": 9})
+        self.a.list_append(thing[0], "list", 2)
+        self.a.set_props(thing[0], {"hp": 8})
+        self.a.set_props(thing[0], {"list": [5]})
+        self.late()
+        sent = [gate.pb_parse(item)[1][0] for method, body in self.b.heard if method == "update_aoi_props" and gate.pb_parse(body)[1][0] == thing[1] for item in gate.pb_parse(body)[3]]
+        self.assertEqual(sent, [gate.PROP_ALIST, gate.LIST_APPEND, gate.PROP_INT, gate.PROP_ALIST])
+
+    def test_the_objective(self):
+        node = "n"
+        self.a.entity_call("Task.StartEtsTaskNode", "old", 1, {}, {}, eid=self.a.avatar_id)
+        self.a.entity_call("Task.EndEtsTaskNode", "old", True, eid=self.a.avatar_id)
+        self.a.entity_call("Task.StartEtsTaskNode", "new", 1, {}, {}, eid=self.a.avatar_id)
+        self.a.set_attr(self.a.avatar_id, ["Task_taskUIControlNodes", "gone"], {"x": 1})
+        self.a.set_attr(self.a.avatar_id, ["Task_taskUIControlNodes", "gone"], None)
+        self.a.set_attr(self.a.avatar_id, ["Task_taskUIControlNodes", node], {"x": 1})
+        for count in 1, 2:
+            self.a.set_attr(self.a.avatar_id, ["Task_taskUIControlNodes", node, "bbValueList"], [count])
+        calls, attrs = [], []
+        with patch.object(self.b, "entity_call", lambda name, *args, eid=None: calls.append((name, args[:1]))), \
+                patch.object(self.b, "set_attr", lambda eid, path, value, oper=None: attrs.append((path[1:], value))):
+            self.late()
+        self.assertEqual([call for call in calls if "TaskNode" in call[0]], [("Task.StartEtsTaskNode", ("new",))])
+        self.assertEqual(attrs, [(["n"], {"x": 1}), (["n", "bbValueList"], [2])])
+
+    def test_from_then_on_he_hears_all(self):
+        thing = self.thing(self.a)
+        self.a.crew.late(self.b, {"dungeon": PIT})
+        self.a.set_props(thing[0], {"hp": 7})  # while he is loading
+        self.assertEqual(self.about(self.b, thing), [])
+        self.b.arrived = True
+        self.b.crew.arrived()
+        self.b.set_props(thing[0], {"hp": 6})
+        self.assertEqual(self.about(self.b, thing), ["area_create_entity", "update_aoi_props", "update_aoi_props"])
+        self.late(self.c)
+        self.assertEqual(self.about(self.c, thing), ["area_create_entity", "update_aoi_props"])
+
+    def test_another_mission_begins_from_nothing(self):
+        thing = self.thing(self.a)
+        self.a.enter_space(PIT, SPOT, 0.0, {"dungeon": PIT})
+        self.a.arrived = True
+        self.late()
+        self.assertEqual(self.about(self.b, thing), [])
+
+
 class Gone(Players):
     """The player of the host is gone, and the mission goes on for the guest."""
     def tick(self):

@@ -855,11 +855,7 @@ class Strikes:
         crew.guests = [one for one in here if one not in guests]  # only who does not come along is sent home
         for one in (self.session, *guests):
             one.set_props(one.avatar_id, {"Dungeon_dgNo": dungeon})
-        more = {"exitSpaceNo": HAVEN}
-        # Some clients have the level but no match loading card (ActivityUIHelper.GetComGamePlayData).
-        if rules(gameplay).get("gameplayType") not in missions.SOLO_ROUTES:
-            more.update(gameplayID=gameplay, isMatchEnter=True, matchData={"gameplayID": gameplay, "avatarData": {
-                one.avatar_id.decode(): one.strikes.card(gameplay) for one in (self.session, *guests)}})
+        more = self.trip([self.session, *guests])
         previous_space = self.session.space_id
         self.session.enter_dungeon(dungeon, place, **more)
         if self.game is self.ironbar:
@@ -869,6 +865,35 @@ class Strikes:
         # RealmStrike reads the data entity while finishing the teleport, before arrive() (#363).
         if not guests and self.cordon and self.session.space_id != previous_space and self.session.dungeon == dungeon:
             self.create_run(time.time())
+
+    def trip(self, sessions):
+        """What the client gets with the way into it. sessions: whom the loading screen shows."""
+        gameplay, more = self.gameplay, {"exitSpaceNo": HAVEN}
+        # Some clients have the level but no match loading card (ActivityUIHelper.GetComGamePlayData).
+        if rules(gameplay).get("gameplayType") not in missions.SOLO_ROUTES:
+            more.update(gameplayID=gameplay, isMatchEnter=True, matchData={"gameplayID": gameplay, "avatarData": {
+                one.avatar_id.decode(): one.strikes.card(gameplay) for one in sessions}})
+        return more
+
+    def open(self):
+        """Whether somebody can still come into this one, which has begun (ActivityRuleData.joinAfterStart). Those with a course of their own (GAMES),
+        Operation Cordon and the Legendary Campaign keep more about each player than is told to somebody who comes later: not yet."""
+        crew = self.session.crew
+        return bool(self.gameplay and self.data and self.session.arrived and self.session.position and not (
+            self.over or self.done or self.game or self.cordon or self.legendary or crew.host or crew.empty) and
+            rules(self.gameplay).get("joinAfterStart") and len(crew.members()) < matches.size(self.gameplay))
+
+    def bring(self, guest):
+        """Somebody comes into the strike of this host after its beginning."""
+        dungeon = self.session.dungeon
+        guest.combat.wake()
+        guest.set_props(guest.avatar_id, {"Dungeon_dgNo": dungeon})
+        self.session.crew.late(guest, {"dungeon": dungeon, **self.trip([*self.session.crew.members(), guest])})
+        guest.strikes.join(self)
+        self.session.set_attr(self.data, ["avatarInfo", guest.avatar_id.decode()], guest.strikes.player())
+        self.session.set_props(self.data, {"playerAvatarCnt": len(self.session.crew.members())})
+        guest.crew.later(guest.season.events.joined, self.gameplay)
+        self.session.log(f"strike: {guest.avatar.get('name')} comes into it")
 
     def join(self, lead):
         """The player comes along into the strike of another one."""
