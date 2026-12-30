@@ -11,13 +11,17 @@ import functools
 import time
 
 import combat
+import duels
+import exploration
 import gate
 import handbook
+import nine
 import rewards
 import season
 
 DONE = "Achievement_"
 ADD, MOST = "addVar", ("cover", "maxCover")  # TargetListenData.handleType: add the number, or keep the highest one. addOne: one more
+MANY = 1000  # kills with one weapon: the Triumphs for a series ask for so many (weaponKillMonsterNum)
 WORLD = 100000  # the numbers of the places in the open world are higher: 100201 is part of the destination 1002
 
 
@@ -85,6 +89,26 @@ def collected(session, quality):
     return sum(rewards.entry("ItemData", item).get("quality") == quality for item in session.avatar.get("acquired", []))
 
 
+def highest(session, condition):
+    """The highest level of The Expanse that he has cleared. Whether that was fast, or without a death, is not saved."""
+    if {*condition} != {"abyssLevel"}:
+        return handbook.won(session, condition)
+    towers = session.avatar.get("nine", {}).get("expanse", {})
+    return int(max((nine.height(int(tower), level) for tower, (level, _) in towers.items() if level), default=0) >= condition["abyssLevel"])
+
+
+def full(session, condition):
+    """How many areas he has explored completely."""
+    areas = combat.table("BubbleExplorationData")
+    return sum(record["value"] >= areas[str(area)]["maxValue"] for area, record in exploration.records(session.avatar).items() if str(area) in areas
+               and all(areas[str(area)].get(name) == value for name, value in condition.items()))
+
+
+def cards(session, condition):
+    """How many cards for the duels he has got, without those that everybody has."""
+    return len(session.duels.owned().keys() - {*duels.starting()})
+
+
 READ = {"TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1),
         "ChapterLevelChange": lambda session, c: session.handbook.level(),
         "BPLevelUp": lambda session, c: session.battlepass.level(),
@@ -96,7 +120,9 @@ READ = {"TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1)
         "AcquireNewEquip": lambda session, c: collected(session, c.get("equipQuality")),
         "FinishTask": lambda session, c: int(c.get("idType") == "task" and str(c["idValue"]) in session.avatar.get("questsDone", {})),
         "TaskStepSuccess": lambda session, c: handbook.step_done(session, c["taskID"], c["stepIdx"]),
-        "GamePlaySucceed": handbook.won}
+        "GamePlaySucceed": highest,
+        "BubbleFullExporation": full,
+        "GetCard": cards}
 
 
 class Triumphs:
@@ -172,17 +198,32 @@ class Triumphs:
         if new:
             self.check()
 
-    def killed(self, enemy, weak):
-        """He has killed an enemy."""
+    def killed(self, enemy, weak, how=None):
+        """He has killed an enemy. how: the id of the weapon, or the number of the skill."""
         look = combat.table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {}).get("Property", {}) if enemy else {}
         facts = {"monsterType": look.get("race"), "monsterRank": look.get("rank"), "hitWeak": int(bool(weak))}
         if enemy:
             facts["monsterId"] = enemy.prefab_id
+        if self.session.sparrow.runs:
+            facts["vehicleHit"] = 1
+        if series := isinstance(how, str) and combat.table("WeaponData").get(how, {}).get("gunFactorySery"):
+            kills = self.state().setdefault("kills", {})
+            kills[how] = kills.get(how, 0) + 1
+            facts.update(gunSery=series, killWeaponID=how, weaponKillMonsterNum=min(kills[how], MANY))
         if self.session.strikes.data:
             facts.update(played(self.session.strikes.gameplay))
         elif self.session.spaceno and self.session.spaceno > WORLD:
             facts["destID"] = self.session.spaceno // 100
         self.happened("KillMonster", **facts)
+
+    def died(self, skill, fallen):
+        """He is dead, by this skill of an enemy, or because he has fallen or drowned. What a crash is (FallDown) the server does not know."""
+        self.happened("DieEvent", spaceId=self.session.spaceno, deadLandmine=int(fallen), skillId=skill, elementType=combat.element(skill),
+                      isRidingVehicle=int(bool(self.session.sparrow.ridden)))
+
+    def climbed(self, level, deaths, seconds):
+        """He has cleared a level of The Expanse. The seconds and the deaths are those of this tower."""
+        self.happened("GamePlaySucceed", abyssLevel=level, selfDeadNum=deaths, totalTime=seconds)
 
     def received(self, item, number):
         row = rewards.entry("ItemData", item)

@@ -24,6 +24,7 @@ ABYSS = -10.0  # what is lower than this has fallen out of Haven
 OUT = 5.0  # seconds off the field until the match gets another ball; ours
 RED, BLUE = 1, 2  # teamId (UConst.FootBallTeamEnum)
 COLOURS = {RED: "red", BLUE: "blue"}
+TOUR, AGAINST = 1, 2  # UConst.FootBallGameType: PVE, PVP
 JOIN = {RED: 159, BLUE: 160}  # at a goal (InteractData)
 JOINED = {RED: "ts01222", BLUE: "ts01223"}  # what the client says then
 PLACED = {RED: "ts01238", BLUE: "ts01239"}  # and when we have chosen the side
@@ -99,6 +100,7 @@ class Match(Game):
         for key in self.rules["goals"]:
             self.goal(key, [JOIN[self.level.things[key]["Property"]["teamId"]]])
         self.balls, self.score, self.out = itertools.cycle(BALLS), {}, None  # out: the ball that has left the field
+        self.side = None  # the player's, if he takes part
         self.next_ball()
 
     def next_ball(self, goal=None):
@@ -126,11 +128,13 @@ class Match(Game):
         """The player wants to play on the side of this goal. None: any side; he has pushed the ball, and the client has asked."""
         tips = JOINED if goal else PLACED
         goal = goal or next(eid for eid, rules in self.goals.items() if rules["teamId"] == RED)
+        self.side = self.goals[goal]["teamId"]
         self.session.set_attr(self.manager, ["avatarDict", self.session.avatar_id.decode()], goal.decode())
         self.session.entity_call("ShowTipsByMessageID", tips[self.goals[goal]["teamId"]], eid=self.session.avatar_id)
 
     def left(self):
         """The player has been off the field for a while, and does not play any more."""
+        self.side = None
         self.session.set_attr(self.manager, ["avatarDict", self.session.avatar_id.decode()], None)
 
     def scored(self, goal):
@@ -144,12 +148,14 @@ class Match(Game):
             self.later(4.6, self.next_ball, goal)
             return
         self.status(self.manager, OVER)
+        if self.side:
+            self.session.triumphs.happened("FinishFootBall", gameType=AGAINST, gameplayNo="haven_pvp", isWin=int(self.side == side))
         self.football.cheer(self.rules["sucBuffID"])
         self.later(1.0, self.say, COLOURS[side] + "_win")
         self.later(12.0, self.again, goal)
 
     def again(self, goal):
-        self.score = {}
+        self.score, self.side = {}, None
         self.say("pvp_init")
         self.status(self.manager, RUNNING)
         for name in "avatarDict", "scoreDict":
@@ -199,6 +205,7 @@ class Tour(Game):
             self.goal(self.rules["goals"][self.stage])
         else:
             self.status(self.manager, OVER)
+            self.session.triumphs.happened("FinishFootBall", gameType=TOUR)
             for name in FIREWORKS:
                 self.later(10.0, self.football.remove, self.create("SceneEffect", self.level.keys[name]))
             self.later(0.4, self.football.remove, self.manager)

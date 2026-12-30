@@ -15,6 +15,7 @@ import relics
 import rewards
 
 GLIMMER = 2000001
+EXOTIC, STARS, REFINED, SLOTS = "6", 5, 10, (1, 2, 3)  # what a weapon needs that is finished; SLOTS: UConst.WeaponModuleSlot
 NORMAL = 80  # NORMAL_WEAPON_LEVEL: above it, stars cost and bring something else, and the gear level needs all five of them
 PEELED = {"5": {GLIMMER: 0.9}, "6": {GLIMMER: 0.9}}  # ENHANCE_PEELOFF_REFUND_RATIO: by quality, how much of the Glimmer comes back
 CORE, ABOVE = "weaponInfusionExp", 4502102  # what else than weapons raises the gear level; and the one that is for levels above 80
@@ -117,7 +118,24 @@ class Weaponry:
             session.set_attr(session.avatar_id, ["Backpack_weaponData", uid, name], value)
         gate.DB.save()
         session.relics.measure(*(who for who, equips in session.characters.equips.items() if uid in equips.values()))
+        self.look(weapon)
         session.handbook.check()
+
+    def finished(self, weapon):
+        """Whether nothing of it can be made better any more (EquipUtils.IsMasterWeapon): the highest gear level of the season, all stars, and
+        the whole catalyst of an exotic one, or three exotic mods, refined to the end. Triumphs wait for that."""
+        most = combat.table("SeasonData").get(str(gate.SEASON), {}).get("equipLevelMax", NORMAL)
+        if weapon["enhanceLevel"] < STARS or weapon["level"] < most:
+            return False
+        if quality(weapon) == EXOTIC:
+            return self.session.catalysts.whole(weapon["weaponID"])
+        mods = self.fitted(weapon)
+        return all(slot in mods and mods[slot]["refining"] >= REFINED and str(kind(mods[slot]).get("quality")) == EXOTIC for slot in SLOTS)
+
+    def look(self, weapon):
+        """Something about it is better now."""
+        if self.finished(weapon):
+            self.session.triumphs.happened("WeaponMasterWork", equipQuality=int(quality(weapon)), weaponID=weapon["weaponID"])
 
     def lock(self, uid, on):
         """The player does not want to lose it by accident, or he does not mind any more."""
@@ -243,6 +261,9 @@ class Weaponry:
             session.rewards.tell()
             gate.DB.save()
             session.relics.measure()
+            for weapon in session.weapons.values():
+                if mods.keys() & {*weapon.get("moduleDict", {}).values()}:
+                    self.look(weapon)
             session.handbook.check()
 
     def empty(self, uid):
