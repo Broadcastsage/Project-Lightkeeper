@@ -242,7 +242,7 @@ class Kit:
 
     def foes(self):
         """Everybody that can be hurt, the boss, too."""
-        return [e for group in self.session.enemies.groups for e in group.members if self.session.monsters.get(e.eid, 0) > 0 and not e.immune]
+        return [e for group in self.session.enemies.near() for e in group.members if self.session.monsters.get(e.eid, 0) > 0 and not e.immune]
 
     def near(self, center, radius, skip=(), most=None):
         """The enemies around a point, the nearest first."""
