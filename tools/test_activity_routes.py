@@ -3,6 +3,7 @@
 Teleport, client messages, inventory and combat are simulated. The test checks server transitions, not level traversal.
 """
 import asyncio
+import math
 import os
 import sys
 import unittest
@@ -14,6 +15,7 @@ import activities
 import matches
 import missions
 import nine
+import duels
 import fishing
 import publicevents
 import frontlines
@@ -54,7 +56,11 @@ class Routes(unittest.TestCase):
         for number, name, place in entries:
             with self.subTest(number=number, name=name, place=place):
                 rule = strikes.rules(number)
-                if name == "Fishing":
+                if name == "Shadowshaper Duels":
+                    for key, (pin, level, _) in duels.opponents().items():
+                        with self.subTest(opponent=key):
+                            self.duel(number, key, pin, level)
+                elif name == "Fishing":
                     for pond in fishing.landings():
                         with self.subTest(pond=pond):
                             self.pond(number, pond)
@@ -78,6 +84,47 @@ class Routes(unittest.TestCase):
                     self.playlist(number)
                 else:
                     self.run_activity(number)
+
+    def duel(self, number, key, pin, level):
+        with patch.dict(os.environ, {"DRGATE_ACTIVITY": f"{number}/{key}"}):
+            session = player()
+        session.enter_space = Mock()
+        session.conditions.waiting = {strikes.rules(number)["conditionID"]: {}}
+        session.strikes.tick(0)
+        session.enter_space.assert_not_called()
+        session.conditions.waiting.clear()
+        if level > 1:
+            session.strikes.requested, session.strikes.selection = number, key
+            session.strikes.tick(1)
+            session.enter_space.assert_not_called()
+        session.duels.saved["level"] = level
+        session.strikes.requested, session.strikes.selection = number, key
+        session.strikes.tick(2)
+        session.enter_space.assert_called_once()
+        session.spaceno, session.position, session.yaw = session.enter_space.call_args.args
+        session.people = set()
+        session.create_in_space = Mock(side_effect=session.create_in_space)
+        session.show_people()
+        eid = next(e for e, (_, place) in session.duels.people.items() if place == pin)
+        position = session.create_in_space.call_args_list[int(eid)].args[2]
+        self.assertAlmostEqual(math.dist(position, session.position), 1.5)
+        self.assertIsNone(session.duels.game)
+        session.duels.start(eid, 1)
+        self.assertEqual(session.duels.against, (pin, 1))
+
+    def test_duel_teacher_and_unknown_opponent(self):
+        if not duels.opponents():
+            self.skipTest("No standing opponents")
+        session = player()
+        session.enter_space = Mock()
+        session.conditions.waiting = {}
+        session.strikes.requested, session.strikes.selection = duels.GAMEPLAY, 999999
+        session.strikes.tick(0)
+        session.enter_space.assert_not_called()
+        session.strikes.requested = duels.GAMEPLAY
+        session.strikes.tick(1)
+        teacher = next(place for pin, _, place in duels.opponents().values() if f"{pin}_1" == duels.TEACHER)
+        session.enter_space.assert_called_once_with(*teacher)
 
     def pond(self, number, pond):
         with patch.dict(os.environ, {"DRGATE_ACTIVITY": f"{number}/{pond}"}):
