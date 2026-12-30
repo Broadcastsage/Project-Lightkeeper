@@ -108,6 +108,36 @@ me.strikes.result(490)
 me.avatar["role"] = me.characters.role = "h104"
 same("new record changes the character", order(2007)[0]["info"]["roleID"], "h102")
 
+# A shared time has one row, including after a reconnect and a change of characters.
+guest = session("h102")
+guest.avatar = players["2"]
+guest.avatar_id = b"G" * 16
+guest.strikes.gameplay = int(raid)
+guest.characters.equips = {"h102": {}}
+me.crew.guests, guest.crew.host = [guest], me
+for one in (me, guest):
+    one.strikes.result(450)
+    one.avatar["recordTeams"] = json.loads(json.dumps(one.avatar["recordTeams"]))
+me.crew.guests, guest.crew.host = [], None
+guest.avatar["role"] = "h308"
+guest.avatar["recordTeams"][raid] = dict(reversed(guest.avatar["recordTeams"][raid].items()))
+me.strikes.result(450)
+me.strikes.result(400, won=False)
+team, = order(2007)
+same("one fireteam", team["info"]["teamMembers"], ["1", "2"])
+same("characters at the win", [v["roleID"] for v in team["info"]["teamData"].values()], ["h104", "h102"])
+same("both can look up their place", [ask("/get_rank", 2007, uid=uid)["pos"] for uid in ("1", "2")], [0, 0])
+same("one shared place", ask("/get_board_info", 2007), {"board_size": 1})
+same("separate individual places", len(order(2107)), 2)
+same("both in a query", sorted(ask("/query_rank_with_score", 2007, uids="1,2")), ["1", "2"])
+same("the guest can ask for details", list(ask("/get_entity_detail", 2007, uids="2")), ["2"])
+me.strikes.result(440)
+fast, previous = order(2007)
+same("the new solo best", fast["info"]["teamMembers"], ["1"])
+same("the guest keeps the team time", (previous["uid"], previous["info"]["teamMembers"]), ("2", ["1", "2"]))
+same("separate places again", ask("/get_rank", 2007, uid="2")["pos"], 1)
+players["2"]["role"] = "h102"
+
 # The Sparrow races have a board for each track, and the race writes the time down
 players["2"]["tracks"] = {"340202": {"seconds": 80.0, "vehicle": 6000028}}
 race = races.Race(me)
