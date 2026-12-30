@@ -726,6 +726,27 @@ class Gone(Players):
             begin.assert_called()
         self.assertIsNone(guest.film)
 
+    @unittest.skipUnless(FOE, "no tables")
+    def test_a_strike_begins_without_its_host(self):
+        """The host was gone before he had loaded: every guest is in the strike, and it waits for the film of each one."""
+        self.b.crew.leave()
+        self.a.crew.take([self.b, self.c], SPOT, 0.0, {"dungeon": PIT})
+        self.a.strikes.gameplay = next(int(key) for key in strikes.combat.table("ActivityRuleData") if strikes.course(int(key)) == PIT)
+        self.a.arrived = self.a.settled = False
+        self.a.crew.abandon()
+        for one in (self.b, self.c):
+            one.arrived = one.settled = True
+            one.crew.arrived()
+        self.a.strikes.arrive()
+        self.assertEqual([one.strikes.lead for one in (self.b, self.c)], [self.a.strikes] * 2)
+        self.b.strikes.film, self.c.strikes.film = "film", None
+        with patch.object(self.a.crew, "go") as go, patch.object(self.a.strikes, "next"):
+            self.a.strikes.begin()
+            go.assert_not_called()
+            self.b.strikes.film = None
+            self.a.strikes.begin()
+            go.assert_called_once()
+
     def test_it_ends_with_the_last_guest(self):
         self.arrive()
         self.gone()
