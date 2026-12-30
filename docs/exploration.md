@@ -64,7 +64,7 @@ interaction, picture callbacks, progress and reward claims. Marker appearance, c
 
 ## What is missing
 
-Puzzles and their reward chests still need their own credit. The separate offline chests in `OfflineTreasureBoxData`
+The other puzzle types and their reward chests still need their own credit. The separate offline chests in `OfflineTreasureBoxData`
 do not count. The 300-point threshold still needs more sources. Missing level scripts omit their markers.
 
 ## Separating treasure boxes from puzzle rewards
@@ -83,6 +83,18 @@ interactions. The associated pattern effects are not reproduced.
 The 48 boxes have empty `rewardList` in the destination table. In the levels, 40 have a numeric `rewardID`
 that does not directly match `RewardDetail`, and eight have none. The entry itself has a reward list, but
 when it is paid still needs confirmation. Do not infer a per-box payout from the area threshold rewards.
+
+## Jiangshi shooting puzzles
+
+The three Jiangshi puzzle scripts place 30 shooting areas. Each controller shares a parent with five to eight
+`TrackBall` targets and its own `SceneTreasureBox`. The quest and box tables must link to the same exploration
+entry. On three Icefield boxes the box's area differs from the puzzle and entry, so use the latter for progress.
+
+Shoot the visible target, then look for the next one. The local solo sequence uses the number at the end of
+each target's name. The positions come from the script, including one with only a translation. All targets
+use the Training Ground's stationary model. The original timing, movement and colour rules remain unknown.
+One hit advances one step. Only the last hit reveals the linked chest. Open it for ten exploration points.
+Leaving before opening resets that sequence. Once opened, the treasure stays recorded across visits and reloads.
 
 ## New Region Unlocked
 
