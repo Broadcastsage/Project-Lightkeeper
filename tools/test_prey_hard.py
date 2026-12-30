@@ -1,0 +1,151 @@
+"""The hardest form of Morgran's Prey. python -I tools/test_prey_hard.py. Needs your own runtime/tables, see simfight.py."""
+import os
+import sys
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import simfight  # noqa: E402, F401
+import feats  # noqa: E402
+import hardprey  # noqa: E402
+import prey  # noqa: E402
+
+BIG, OVERLORD, SMALL = b"big", b"overlord", b"small"
+RULES = {"roundDurationSet": {"1": 60.0, "3": 120.0}, "highDifficultyMaxScore": [3000, 9000, 30000, 60000], "highDifficultyChallenges": [34],
+         "roundMutatorsSet": {"2": [3206, 3203], "3": [3259, 3270]}, "rewardRound": [2, 3]}
+
+
+class Hard(unittest.TestCase):
+    def setUp(self):
+        self.now = 1000.0
+        for what in (patch.object(prey.time, "monotonic", lambda: self.now), patch.object(hardprey.time, "monotonic", lambda: self.now),
+                     patch.object(prey, "tier", lambda prefab: (1, prefab)),
+                     patch.object(hardprey, "rules", lambda gameplay: RULES), patch.object(prey, "way_in", Mock(return_value=((0, 0, 0), 0))),
+                     patch.object(prey, "start", Mock(return_value=((0, 0, 0), 0))),
+                     patch.object(prey.Prey, "hard", property(lambda game: True))):
+            what.start()
+            self.addCleanup(what.stop)
+        self.session = session = Mock(monsters={}, full={}, places={}, avatar={}, avatar_id=b"me", landed=True)
+        session.combat.dead, session.feats.ailing, session.feats.state = False, {}, feats.MOVING
+        session.strikes.gameplay = 3001101
+        self.foes = {}
+        session.enemies.find = self.foes.get
+        session.enemies.alive = lambda: [foe for foe in self.foes.values() if session.monsters[foe.eid] > 0]
+        session.nine.gifts.near = lambda place, radius, but=None: [
+            eid for eid, at in session.places.items() if eid != but and session.monsters[eid] > 0 and abs(at[0] - place[0]) <= radius]
+        self.prey = prey.Prey(session)
+        self.prey.begin(b"data")
+        self.hard = self.prey.hardest
+        for eid, kind, x in ((BIG, "Elite", 0), (OVERLORD, "Head", 50), (SMALL, "Normal", 3)):
+            self.foes[eid] = Mock(eid=eid, prefab_id=kind, yaw=0.0, pos=[x, 0, 0])
+            session.monsters[eid] = session.full[eid] = 100.0
+            session.places[eid] = [x, 0, 0]
+            self.prey.born[eid] = self.now
+
+    def told(self, name):
+        """The last value of a property that the client has got."""
+        return [call.args[1][name] for call in self.session.set_props.call_args_list if call.args[0] == b"data" and name in call.args[1]][-1]
+
+    def after(self, seconds):
+        for _ in range(round(seconds * 10)):
+            self.now += 0.1
+            self.prey.plan = None
+            self.prey.tick(self.now)
+
+    def hit(self, eid, weak=False, how="gun"):
+        return self.prey.taken(eid, self.foes[eid], 10.0, weak, how)
+
+    def course(self, scores):
+        """A whole run: he makes so many points in each round."""
+        scores = iter(scores)
+
+        def play(area, boss, spot):
+            self.prey.most, self.prey.score = self.prey.goal, self.prey.before + next(scores)
+            yield 1.0
+        self.prey.play, self.prey.choose = play, Mock(side_effect=lambda: iter(()))
+        list(self.hard.game())
+
+    def test_points_add_up(self):
+        self.course([1000, 2000, 7000, 10000])
+        self.assertEqual((self.hard.passed, self.hard.total), (4, 20000))
+        self.assertEqual(self.prey.choose.call_count, 2)  # only the rounds that have mutators
+        self.session.strikes.won.assert_called_once()
+        self.assertEqual(self.session.avatar["hardest"], {"3001101": 20000})
+
+    def test_a_chest_only_after_two_rounds(self):
+        self.course([1000, 100])
+        self.assertEqual(self.hard.passed, 1)
+        self.session.strikes.lost.assert_called_once()
+        self.session.strikes.won.assert_not_called()
+
+    def test_the_run_ends_at_the_first_lost_round(self):
+        self.course([1000, 2000, 10])
+        self.assertEqual(self.hard.passed, 2)
+        self.session.strikes.won.assert_called_once()
+
+    def test_the_time_of_each_round(self):
+        for number, seconds in ((1, 60), (3, 120)):
+            self.prey.round = number
+            self.assertEqual(self.prey.seconds, seconds)
+
+    def test_task_done(self):
+        self.prey.running = True
+        self.hard.begin(self.now)
+        self.after(3.2)
+        self.assertEqual((self.told("roundChallenge"), self.told("challengeState")), (34, hardprey.DOING))
+        self.assertEqual([self.hard.killed(weak, "gun") for weak in (False, True, True, True, True, True, True, True)], [0] * 6 + [3000, 0])
+        self.assertEqual((self.told("challengeCurValue"), self.told("challengeState")), (6, hardprey.DONE))
+
+    def test_task_too_late(self):
+        self.prey.running = True
+        self.hard.begin(self.now)
+        self.after(44)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+        self.assertEqual(self.hard.killed(True, "gun"), 0)
+
+    def test_numbers(self):
+        self.prey.running = True
+        for mutator, eid, weak, how, left in (
+                (3224, SMALL, False, "gun", 13.0), (3223, SMALL, False, "gun", 8.0), (3259, SMALL, False, "gun", 8.0), (3259, SMALL, True, "gun", 15.0),
+                (3249, SMALL, False, "gun", 7.0), (3249, SMALL, False, 5, 13.0), (3278, OVERLORD, False, "gun", 14.0),
+                (3278, OVERLORD, True, "gun", 8.0), (3297, SMALL, False, "gun", 8.0), (3210, BIG, False, "gun", 15.0), (3239, BIG, False, "gun", 7.0)):
+            self.prey.chosen, self.hard.hits = [mutator], {}
+            with self.subTest(mutator=mutator, eid=eid, how=how):
+                self.assertAlmostEqual(self.hit(eid, weak, how), left)
+
+    def test_shell_and_phase(self):
+        self.prey.running, self.prey.chosen = True, [3287]
+        self.assertEqual([round(self.hit(SMALL), 2) for _ in range(5)], [10, 9.5, 9, 8.5, 8.5])
+        self.prey.chosen = [3211]
+        self.assertEqual([self.hit(BIG), self.hit(BIG)], [10, 0])
+        self.now += 2.5
+        self.assertEqual(self.hit(BIG), 50)
+        self.now += 1
+        self.assertEqual(self.hit(BIG), 10)
+
+    def test_growth(self):
+        self.prey.running, self.prey.chosen = True, [3206]
+        self.after(8.2)
+        self.assertEqual((self.session.full[SMALL], self.session.monsters[SMALL], round(self.session.full[OVERLORD], 6)), (120, 120, 115))
+        self.after(30)
+        self.assertAlmostEqual(self.session.full[SMALL], 160)
+        self.assertAlmostEqual(self.prey.harder(self.foes[SMALL]), 1.05)
+
+    def test_heals_below_half(self):
+        self.prey.running, self.prey.chosen = True, [3226]
+        self.session.monsters[BIG] = 40.0
+        self.after(6)
+        self.assertAlmostEqual(self.session.monsters[BIG], 60)
+        self.session.monsters[BIG] = 40.0
+        self.after(6)
+        self.assertAlmostEqual(self.session.monsters[BIG], 40)
+
+    def test_standing_or_moving(self):
+        self.prey.running, self.prey.chosen = True, [3274]
+        self.assertAlmostEqual(self.prey.harder(self.foes[SMALL]), 1.3)
+        self.session.feats.state = feats.STANDING
+        self.assertAlmostEqual(self.prey.harder(self.foes[SMALL]), 0.8)
+
+
+if __name__ == "__main__":
+    unittest.main(argv=sys.argv[:1])

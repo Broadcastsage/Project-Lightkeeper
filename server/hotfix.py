@@ -833,6 +833,13 @@ def rows(new):
 
 
 
+def load(module):
+    """The client imports a module that it would only load later: a table, for tools/livetable.py."""
+    table = opnames()
+    return [function(table, "<module>", (), ("RESUME", 0), ("LOAD_CONST", 0), ("LOAD_CONST", None), ("IMPORT_NAME", module), ("POP_TOP", 0),
+                     ("LOAD_CONST", None), ("RETURN_VALUE", 0))] if table else []
+
+
 def send(session, bodies, eid=None):
     """eid: the account, for what the client has to know before there is a player."""
     if not bodies:

@@ -74,13 +74,14 @@ TABLES = {  # what the emulator has them for
     'recordings (tools/recording.py)': 'UPropertyPath',
 }
 LIVE = {'SkillLiteTransformData': 'Data.SkillLite.CustomLE.SkillLiteTransformData',  # only livetable.py finds these
+        'MutatorChallengeConfData': 'Data.MutatorChallengeConfData', 'MutatorHardcoreConfData': 'Data.MutatorHardcoreConfData',
         'UPropertyPath': 'Universal.UPublic.UPropertyPath',
         'DialogData': 'Data.DialogFlowData.DialogData'}
 SKILLS = 'SunshineData/MonsterSkillData'
 QUESTS, FEW = 'Universal.UData.TaskFlowData.*', 50  # a client that has not loaded them all has those of the player: a few
 WALKER = 'MS_Walker_Default_13'  # one of the skills of the boss of the first mission. Who made the files before lacks them
 SCRIPT = 'RedSea_Human_Battle'  # one of the level scripts; livetable.py finds the others next to it
-LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing', 'race_02', 'M3', 'dc_end4', 'Mutator_JSC_lake', 'Legacy_Sewer_mix', \
+LATER = 'JSS2', 'FootBall', 'Haven_collection', 'Haven_Fishing', 'race_02', 'M3', 'dc_end4', 'Mutator_JSC_lake', 'Mutator_HardCore_Total', 'Legacy_Sewer_mix', \
     'TowerDefense_solo_map1_1', 'S2_Trove_monster', 'S2_Trove_area_1', 'TrainingGround', 'Bootcamp08'
 # of a strike, of Haven, a race, a mission, the Realm of the Nine, Morgran's Prey, Legacy, Bulwark Ops, Shifting Gates, the Training Ground, the lessons. Who made the files before lacks them
 

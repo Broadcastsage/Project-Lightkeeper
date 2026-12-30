@@ -684,7 +684,7 @@ class Strikes:
         self.course, now = COURSES.get(self.session.dungeon), time.time()
         self.level = level(self.course["script"] if self.course else missions.names(self.session.dungeon)[0])
         self.revives = REVIVES
-        kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else GAMES[game(self.gameplay)].ENTITY if self.game else
+        kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else self.game.entity if self.game is self.session.prey else GAMES[game(self.gameplay)].ENTITY if self.game else
                 "DungeonStrikeDataEntity")
         self.data = self.session.create_in_space(kind, {
             "createTime": now, "gameplayID": self.gameplay, "dungeonNo": self.session.dungeon, "gameTime": -1.0,
