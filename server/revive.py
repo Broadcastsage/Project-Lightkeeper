@@ -9,10 +9,19 @@ death, or that he has come back by himself are all the same case, and no old clo
 import math
 import time
 
+import combat
+
 BEGINS, ENDS = 92, 156  # the state Revive: enterCmd and leaveCmd in StateData
 SAVED, UNSAVED = 147, 148  # the state BeSave
-TAKES = 2.0  # seconds: what the client takes without reviveTime (BeSaveState.PlayerEnter). For almost all missions DungeonNumericalData says nothing else
+TAKES = 2.0  # seconds: ReviveComponent.reviveDuration. DungeonNumericalData has another number for a few missions
 FAR = 4.0  # metres. The client goes by 2 (ReviveComponent.CallbackFunc); the rest is for the delay, ours
+
+
+def takes(dungeon):
+    """How long he has to stay there, as the client reckons it for the button (ReviveComponent.ShowInteractiveButton)."""
+    setting = (combat.table("DungeonData").get(str(dungeon)) or {}).get("numericalSetting")
+    more = (combat.table("DungeonNumericalData").get(str(setting)) or {}).get("reviveOtherDuration") or 0.0
+    return more if more > 0 else TAKES
 
 
 class Revive:
@@ -31,12 +40,13 @@ class Revive:
         if not who or who.others.revive.by or not self.fits(who):
             return
         self.who, who.others.revive.by = who, me
-        self.until, self.death = time.monotonic() + TAKES, who.strikes.deaths
+        seconds = takes(me.dungeon)
+        self.until, self.death = time.monotonic() + seconds, who.strikes.deaths
         now = time.time()
         me.log(f"revive: he helps {who.avatar.get('name')}")
         me.set_props(me.avatar_id, {"Revive_reviveTarget": eid})
         me.entity_call("State.Handle", BEGINS, {"beginReviveTime": now, "reviveId": eid}, eid=me.avatar_id)
-        who.entity_call("State.Handle", SAVED, {"beginReviveTime": now, "reviveTime": TAKES}, eid=who.avatar_id)
+        who.entity_call("State.Handle", SAVED, {"beginReviveTime": now, "reviveTime": seconds}, eid=who.avatar_id)
 
     def fits(self, who):
         """Whether he can help this player now."""

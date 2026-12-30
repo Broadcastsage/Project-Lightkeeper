@@ -87,6 +87,11 @@ class Revive(unittest.TestCase):
         self.assertEqual(self.b.position, (1.0, 0.0, 0.0))  # where he lay
         happened.assert_called_once_with("ReviveOther")
 
+    def test_how_long(self):
+        tables = {"DungeonData": {"1": {"numericalSetting": 28}, "2": {"numericalSetting": 6}}, "DungeonNumericalData": {"28": {"reviveOtherDuration": 5.0}, "6": {"reviveOtherDuration": -1.0}}}
+        with patch.object(revive.combat, "table", lambda name: tables.get(name, {})):
+            self.assertEqual([revive.takes(dungeon) for dungeon in (1, 2, 3, None)], [5.0, 2.0, 2.0, 2.0])
+
     def test_only_who_is_dead_and_near(self):
         self.helps(self.a, self.b)
         self.falls(self.b)
