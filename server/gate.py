@@ -924,7 +924,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
     def cs_Map__InteractPin(self, eid, pin, *rest):
         """FAST TRAVEL on the map (RadarMapComponent.TransportInMap); pin is a DestinationMapData key."""
         to = game_table("DestinationMapData").get(pin, {})
-        if "transportSpace" in to:
+        if to.get("transportSpace") == training.SPACE:
+            self.training.enter()
+        elif "transportSpace" in to:
             self.enter_space(to["transportSpace"], to.get("transportPosition", to["Position"])[:3], to.get("transportYaw", 0.0))
         else:
             self.log(f"fast travel to {pin}: no such place in runtime/tables/DestinationMapData.json (tools/tables.py)")
@@ -1474,6 +1476,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             hotfix.send(self, hotfix.load(hardprey.RULES), self.entity_id)  # so that tools/gamedata.py can save it
         # and these before he has a FishComponent
         hotfix.send(self, [*hotfix.fishing_last(), *hotfix.mouse_in_films(), *hotfix.peaceful_places(), *hotfix.no_aim_in_supers(),
+                           *hotfix.range_on_map(),
                            *hotfix.lumia(rewards.leaves())], self.entity_id)
         DB.offer_character()
         self.entity_call("GameDBAvatarsRet", self.free_characters(), "local")
