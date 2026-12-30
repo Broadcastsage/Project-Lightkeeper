@@ -226,8 +226,8 @@ class Abilities:
             self.session.mutated.strike(enemy, self.skills[effect])
             return 0.0
         if self.skills.get(effect) in crota.BLOWS:
-            if self.session.acts.duel:
-                self.session.acts.duel.strike(enemy, hit, self.skills[effect])
+            if duel := self.session.crew.lead.acts.duel:
+                duel.strike(enemy, hit, self.skills[effect], self.session)
             return 0.0
         if self.skills.get(effect) in surprises.BLOWS:
             self.session.damage(enemy, hit, surprises.BLOW * surprises.BLOWS[self.skills[effect]], how=self.skills[effect])

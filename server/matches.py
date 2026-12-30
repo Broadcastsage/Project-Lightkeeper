@@ -12,7 +12,7 @@ import social
 import strikes
 
 ALONE = 3.0  # seconds that the search takes if there is nobody else. Ours
-HANDS = {"swords", "gun", "duel", "ride"}  # steps of a mission with something that one player holds (courses.py)
+HANDS = {"gun", "duel", "ride"}  # steps of a mission with something that one player holds (courses.py)
 FAILED = 2  # Match_avatarState of somebody who has said no
 
 
@@ -23,7 +23,7 @@ def size(strike):
     if strikes.game(strike) in ("prey", "leviathan", "legacy"):
         return rules.get("maxTeamAvatarNum") or 1
     if strikes.game(strike) or dungeon not in strikes.COURSES and any(
-            HANDS & step.keys() for step in missions.plan(dungeon) or ({"swords": None},)):
+            HANDS & step.keys() for step in missions.plan(dungeon) or ({"ride": None},)):
         return 1
     return rules.get("maxTeamAvatarNum") or 1
 

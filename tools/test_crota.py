@@ -127,21 +127,21 @@ duel.face(boss)
 hit = {"hit": True}
 check("no sword lies in the hall, but the chalice does", len(calls) == 0 and len(cups) == 1 and lit == [], True)
 me, cup = session.avatar_id, duel.cup
-duel.use(cup.eid)
-duel.use(cup.eid)
+duel.use(cup.eid, session)
+duel.use(cup.eid, session)
 check("he carries it, and it begins to glow", props_of[-1] == (cup.eid, {"carryOwnerID": me.decode()}) and lit == [(me, crota.GROWS, 1)], True)
 old = waits[-1][1]
-duel.dead()
+duel.dead(session)
 old()
 check("he dies: it is back, and the light is gone", cup.light == 0 and props_of[-1] == (cup.eid, {"carryOwnerID": ""}) and lit[-1] == (me, crota.LIGHT, 0), True)
-duel.use(cup.eid)
+duel.use(cup.eid, session)
 for _ in range(crota.FULL):
     waits[-1][1]()
 check("full: he is Enlightened, and it is back", lit[-1] == (me, crota.LIGHT, 1) and cup.light == 0 and (me, crota.ENGULFED, 1) in lit, True)
 check("that takes a while", crota.FULL * crota.BEAT, 15.0)
-check("he has the light", cup.lit, True)
+check("he has the light", cup.lit == [session], True)
 other = crota.Chalice(session, cup.key)
-other.lit = True
+other.lit = [session]
 other.leave()
 check("who leaves without having used the light loses it", not other.lit and lit[-1] == (me, crota.LIGHT, 0), True)
 told = len(lit)
@@ -156,32 +156,32 @@ def look():
 
 def fetch():
     """In, the Knight, his sword, and out through the right door."""
-    cup.lit = True
+    cup.lit = [session]
     session.position = (0.0, 0.0, 0.0)
     look()
     session.position = duel.portal.spots[crota.OUTER]
     look()
     knight = next(foes[eid] for eid in duel.portal.there if foes[eid].prefab_id == crota.BEARER)
     duel.gone(knight)
-    duel.use(duel.sword)
+    duel.use(duel.sword, session)
     session.position = duel.portal.spots[duel.portal.right]
     look()
 
 
 portal, beyond = duel.portal, fight["beyond"]
 outer = portal.keys[crota.OUTER]
-cup.lit = False
+cup.lit = []
 look()
 session.position = portal.spots[crota.OUTER]
 look()
 check("without the light the portal is shut", outer not in acts.scene and not portal.inside, True)
 session.position = (0.0, 0.0, 0.0)
-cup.lit = True
+cup.lit = [session]
 look()
 check("with it, it is open", states[outer] == crota.OPENED and not portal.inside, True)
 session.position = portal.spots[crota.OUTER]
 look()
-check("he goes in, and the others are there", portal.inside and moved[-1] == beyond["to"][0] and come == [beyond["crew"]] and len(portal.there) == 5, True)
+check("he goes in, and the others are there", portal.inside == [session] and moved[-1] == beyond["to"][0] and come == [beyond["crew"]] and len(portal.there) == 5, True)
 check("no door yet", portal.right is None and not any(portal.keys[door] in acts.scene for door in portal.doors), True)
 session.position = (0.0, beyond["to"][0][1] - 30, 0.0)
 look()
@@ -189,7 +189,7 @@ check("who falls is back at the start", session.position == beyond["to"][0], Tru
 check("a shot does nothing", acts.struck(boss, foes[boss], hit, 100.0), 0.0)
 check("others can be shot", acts.struck(soldier, foes[soldier], hit, 100.0), 100.0)
 check("what kills him in any case still does", acts.struck(boss, foes[boss], {}, 100.0), 100.0)
-duel.strike(boss, hit, 2101)
+duel.strike(boss, hit, 2101, session)
 check("no blow without the sword", duel.left, crota.HOLDS)
 session.position = (100.0, 2.0, 3.0)
 knight = next(foes[eid] for eid in portal.there if foes[eid].prefab_id == crota.BEARER)
@@ -197,10 +197,10 @@ duel.gone(foes[portal.there[0]])
 check("a soldier leaves no sword", duel.sword is None, True)
 duel.gone(knight)
 check("the bearer does, where he dies", len(calls) == 1 and calls[0][1] == tuple(knight.pos), True)
-duel.use(b"something else")
+duel.use(b"something else", session)
 check("he takes only the sword", arms == [], True)
-duel.use(duel.sword)
-duel.use(duel.sword)
+duel.use(duel.sword, session)
+duel.use(duel.sword, session)
 check("and only once", arms == [True], True)
 runes = [states[portal.keys[door]]["runeIndex"] for door in portal.doors]
 check("three doors, each with its own rune, and one of them is marked",
@@ -208,14 +208,14 @@ check("three doors, each with its own rune, and one of them is marked",
 check("and the three bridges", sum(bool(crota.SPAN.match(label)) and portal.keys[label] in acts.scene for label in portal.keys), 3)
 session.position = portal.spots[next(door for door in portal.doors if door != portal.right)]
 look()
-check("a wrong door leads back to the start", portal.inside and session.position == beyond["to"][0], True)
+check("a wrong door leads back to the start", bool(portal.inside) and session.position == beyond["to"][0], True)
 session.position, there = portal.spots[portal.right], list(portal.there)
 look()
 check("the right one into the hall, and nobody is left behind", not portal.inside and crota.math.dist(session.position, portal.spots[crota.OUTER]) < 6
       and not any(eid in session.guids or eid in session.helpers for eid in there), True)
 check("he still has the sword", duel.own is not None and arms == [True], True)
 session.position = (100.0, 2.0, 3.0)
-duel.strike(soldier, hit, 2100)
+duel.strike(soldier, hit, 2100, session)
 check("it cuts a soldier", hurts[-1][0] == soldier and hurts[-1][1] > 0, True)
 session.cs_CrotaQTESuccess(b"raid")
 check("nothing is won without a clash", duel.kneels, 0.0)
@@ -227,13 +227,13 @@ def meet():
 
 
 meet()
-duel.strike(boss, hit, 2100)
+duel.strike(boss, hit, 2100, session)
 check("far away: no clash, and a blow does nothing", duel.clash == 0 and duel.left == crota.HOLDS and not any("SkillLite" in name for name, _ in screens), True)
 session.position = (2.0, 2.0, 3.0)
 meet()
 meet()
 check("close to him: one clash", [name for name, eid in screens if eid == me] == ["SkillLite.HandleTotalSkillLiteEventFromRPC"], True)
-duel.strike(boss, hit, 2100)
+duel.strike(boss, hit, 2100, session)
 check("a blow takes nothing before it is won", duel.left, crota.HOLDS)
 session.cs_CrotaQTEFail(b"raid")
 session.cs_CrotaQTESuccess(b"raid")
@@ -253,7 +253,7 @@ check("the end of an old clash does not touch a new one", duel.clash, 3)
 foes[boss].strike = [1]
 session.cs_CrotaQTESuccess(b"raid")
 check("won: he kneels and does nothing", duel.kneels > 0 and foes[boss].dazed > duel.kneels and foes[boss].strike == [], True)
-duel.strike(boss, hit, 2101)
+duel.strike(boss, hit, 2101, session)
 check("a blow takes nothing from the shield, the won clash does", duel.left, crota.HOLDS)
 meet()
 check("no other clash while he kneels", duel.clash, 0)
@@ -269,14 +269,14 @@ fetch()
 check("he has fetched another one", arms == [True, False, True] and len(calls) == 2, True)
 spend()
 check("the end of the first sword does not touch the second", duel.left == crota.HOLDS - 1 and duel.own is not None, True)
-duel.dead()
+duel.dead(session)
 check("he dies: his own weapon, and he has to begin again", arms == [True, False, True, False] and duel.own is None and duel.sword is None and not cup.lit, True)
 check("the shield stays as it was", duel.left, crota.HOLDS - 1)
-cup.lit = True
+cup.lit = [session]
 look()
 session.position = portal.spots[crota.OUTER]
 look()
-duel.dead()
+duel.dead(session)
 check("he dies inside: nobody is there any more, and he is not stuck", not portal.inside and portal.there == [], True)
 fetch()
 session.position = (2.0, 2.0, 3.0)
@@ -294,6 +294,105 @@ acts.over()
 check("he leaves: nothing is left", acts.duel is None and duel.sword is None, True)
 check("not even the light", lit[-1][2], 0)
 check("and no portal", acts.scene == {}, True)
+
+# Two of them: one at a time has the chalice and the sword, but each his own light
+acts.duel = duel = crota.Duel(session, fight["swords"], fight["beyond"])
+friend = simfight.session()
+friend.avatar_id, friend.position = b"friend", (0.0, 0.0, 0.0)
+friend.leviathan.buff = lambda eid, number, stacks=1: lit.append((eid, number, stacks))
+friend.teleport = lambda spot, yaw=0.0: setattr(friend, "position", tuple(spot))
+friend.entity_call = lambda name, *args, eid=None: screens.append((name, eid))
+friend.damage = lambda monster, hit, amount, **more: hurts.append((friend, monster))
+friend.crew.host = session
+there = [session, friend]
+session.crew.standing = session.crew.members = lambda: there
+swords = []
+crota.strikes.arm = lambda who, *args, **more: swords.append((who, True)) or "kinetic"
+crota.strikes.disarm = lambda who, *args: swords.append((who, False))
+session.monsters[boss] = 1e6
+session.position = (0.0, 0.0, 0.0)
+duel.face(boss)
+cup, portal = duel.cup, duel.portal
+
+
+def light(who):
+    duel.use(cup.eid, who)
+    for _ in range(crota.FULL):
+        waits[-1][1]()
+
+
+duel.use(cup.eid, friend)
+duel.use(cup.eid, session)
+check("the friend carries it, and nobody takes it from him", cup.who is friend and lit[-1] == (friend.avatar_id, crota.GROWS, 1), True)
+late = waits[-1][1]
+duel.dead(friend)  # crew.leave says the same
+light(session)
+state = cup.light, list(cup.lit), cup.turn, len(lit)
+late()
+check("the friend left with it: the next one can take it, and an old timer does nothing", cup.lit == [session] and state == (cup.light, cup.lit, cup.turn, len(lit)), True)
+light(friend)
+check("both are Enlightened", cup.lit == [session, friend], True)
+duel.dead(friend)
+check("the friend leaves with the light, before the sword: only his is gone", cup.lit == [session] and lit[-1] == (friend.avatar_id, crota.LIGHT, 0), True)
+duel.use(cup.eid, friend)
+check("and the chalice is there for the others", cup.light == 1 and cup.who is friend, True)
+duel.dead(friend)
+friend.position = portal.spots[crota.OUTER]
+look()
+check("without the light he does not get in", not portal.inside, True)
+light(friend)
+session.position = portal.spots[crota.OUTER]
+before = len(come)
+look()
+check("both go in, side by side, and the enemies come once", portal.inside == there and len(come) == before + 1 and session.position != friend.position, True)
+knight = next(foes[eid] for eid in portal.there if foes[eid].prefab_id == crota.BEARER)
+duel.gone(knight)
+cup.lit = [session]
+duel.use(duel.sword, friend)
+check("without the light he cannot take the sword", duel.own is None, True)
+cup.lit, portal.inside = [*there], [session]
+duel.use(duel.sword, friend)
+check("nor from outside", duel.own is None, True)
+portal.inside = [session, friend]
+duel.use(duel.sword, friend)
+duel.use(duel.sword, session)
+check("one of them has the sword", swords == [(friend, True)] and duel.holder is friend, True)
+friend.position = portal.spots[portal.right]
+look()
+check("he goes out, and the other one is still inside", portal.inside == [session] and portal.right is not None, True)
+duel.strike(soldier, hit, 2100, session)
+check("only he cuts with it", hurts[-1] != (session, soldier) and hurts[-1] != (friend, soldier), True)
+duel.strike(soldier, hit, 2100, friend)
+check("he does", hurts[-1] == (friend, soldier), True)
+friend.position, duel.calm = (2.0, 2.0, 3.0), 0.0
+meet()
+check("the clash is on his screen", duel.clash > 0 and screens[-1] == ("SkillLite.HandleTotalSkillLiteEventFromRPC", friend.avatar_id), True)
+session.cs_CrotaQTEFail(b"raid")
+session.cs_CrotaQTESuccess(b"raid")
+check("the other one cannot end it", duel.clash > 0 and duel.kneels == 0.0, True)
+friend.cs_CrotaQTESuccess(b"raid")
+check("he wins it", duel.kneels > 0, True)
+next(what for _, what in reversed(waits) if getattr(what, "func", None) == duel.spend)()
+check("the sword is used up, his light too, and the other one is out and keeps his", swords[-1] == (friend, False) and cup.lit == [session] and not portal.inside
+      and crota.math.dist(session.position, portal.spots[crota.OUTER]) < 6, True)
+session.position = portal.spots[crota.OUTER]
+look()
+duel.gone(next(foes[eid] for eid in portal.there if foes[eid].prefab_id == crota.BEARER))
+duel.dead(friend)
+check("a friend dies outside: the sword inside stays", duel.sword is not None and portal.inside == [session], True)
+duel.dead(session)
+check("the last one inside dies: it is gone, and they begin again", duel.sword is None and not portal.inside and portal.there == [], True)
+third = simfight.session()
+third.position, third.teleport = (0.0, 0.0, 0.0), lambda spot, yaw=0.0: setattr(third, "position", tuple(spot))
+there.append(third)
+portal.inside, portal.right = [*there], portal.doors[0]
+for one in there:
+    one.position = portal.spots[portal.right]
+look()
+check("three who go out at once arrive side by side", len({one.position for one in there}) == 3 and not portal.inside, True)
+there.remove(third)
+acts.over()
+check("nothing is left", acts.duel is None and cup.lit == [] and acts.scene == {}, True)
 
 # The end: he eats the Thralls that are left
 session = simfight.session()
