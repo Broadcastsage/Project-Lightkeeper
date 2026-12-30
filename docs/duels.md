@@ -81,8 +81,10 @@ against a character of level 1. Whether a lost duel gives anything is not known;
 
 - Which cards a new deck has. It is not empty: the live server puts 15 into it, in the recording ten of them Legendary or better. Here they are the
   best ones that the player has.
-- How a character plays. The first one in the recordings put its cards anywhere, a card for the front row into the back row, too, and so does the first
-  difficulty here. The second and third try out in their head what a card would do and take what looks best, the third with more tries.
+- Where a character puts a card. **Which** card is as in the live game (That1Guy, a player, 2026-12-29): a random one of the most expensive cards in the
+  hand, so all cards for 2 before any for 1. We take the most expensive that he can pay. The first character in the recordings put its cards
+  anywhere, a card for the front row into the back row, too, and so does the first difficulty here. The second and third try out in their head
+  which place and which target is best, the third all of them.
 - What several effects do at the same time: first the card itself, then the others in the order of the rows. Fixed damage is added before it is
   doubled. A bonus of a lasting card (`AuraEffect`) does not count as "acquiring a bonus". Not more than 14 effects follow from one card.
 - A player who leaves before the end has lost. The picture next to the player's name is always the same one.

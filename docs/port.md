@@ -684,7 +684,7 @@ With `run.ps1 --run-seconds 90 --capture-frame 4500` the engine draws the full l
       `State.Handle(53)`. A fall, or too long in deep water, is a death too.
       Our own: the enemies of a place have the team level of the player and the health of that level (the
       places have a factor for it, for players with better weapons), three shoot at the same time, a group is
-      back after 3 minutes when the player is 60 m away. What an enemy does next is ours as well, after a recording
+      back after about a minute, also when the player stands there (That1Guy, a player of the live game, 2026-12-29, who is not sure of the minute). What an enemy does next is ours as well, after a recording
       of a strike, because the prefab only names it (`AI`): a soldier walks two to six metres now and then and comes
       closer until he is 10 to 25 metres away, a sniper only steps aside, who has just a blade runs to the player,
       everybody strikes when the player is near enough. When they do not see him any more, they go to where he was,
