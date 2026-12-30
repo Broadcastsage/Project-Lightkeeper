@@ -20,6 +20,21 @@ class Events(unittest.TestCase):
         self.enterContext(patch.object(season.characters, "everybody", return_value={"one": {}, "two": {}}))
         self.enterContext(patch.object(season, "quests", return_value={}))
 
+    def test_character_at_victory(self):
+        self.s.characters, self.s.crew = Mock(), Mock()
+        self.s.crew.others.return_value = []
+        self.s.season.happened, self.s.season.play = Mock(), Mock()
+        tables = {"RoleData": {"one": {"temporaryRoleFlag": False}, "trial": {"temporaryRoleFlag": True}}}
+        with patch.object(season.combat, "table", side_effect=lambda name: tables.get(name, {})):
+            for role in ("one", "trial", "unknown"):
+                self.s.characters.role = role
+                self.s.season.happened.reset_mock()
+                self.s.season.won(123, 12)
+                call = self.s.season.happened.call_args_list[0]
+                self.assertEqual(call.args, ("GamePlaySucceed",))
+                self.assertTrue(season.fits(call.kwargs, {"roleId": role, "teamNum": 1}))
+                self.assertEqual(season.fits(call.kwargs, {"ignoreTempRole": 1}), role == "one")
+
     def test_menu_and_reconnect(self):
         for number in (10, 2**34, 10):
             self.s.cs_GameEvent__NotifyGameEvent(None, number)

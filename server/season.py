@@ -190,10 +190,15 @@ class Season:
         """He has finished an activity. facts: what there is to say about it besides."""
         row = combat.table("ActivityRuleData").get(str(gameplay), {})
         kind = row.get("gameplayType")
-        role = combat.table("RoleData").get(self.session.characters.role, {})
+        roles, player = combat.table("RoleData"), self.session.characters.role
+        role = roles.get(player, {})
+        element = role.get("elementType")
+        others = self.session.crew.others()
+        same = sum(roles.get(one.characters.role, {}).get("elementType") == element for one in others) if element else 0
         self.happened("GamePlaySucceed", gamePlayId=gameplay, gamePlayType=kind, gamePlayGroup=group(gameplay), ghTime=seconds,
-                      totalTime=seconds, gamePlayDifficulty=row.get("difficulty"), roleID=self.session.characters.role, teamNum=1,
-                      roleType=role.get("roleType"), roleElementType=role.get("elementType"), **facts)
+                      totalTime=seconds, gamePlayDifficulty=row.get("difficulty"), roleId=player,
+                      ignoreTempRole=int(bool(role) and not role.get("temporaryRoleFlag")), teamNum=1 + len(others), sameElementNum=same,
+                      roleType=role.get("roleType"), roleElementType=element, **facts)
         self.happened("CompleteDungeon", gameplayId=gameplay)
         self.play(kind)
 

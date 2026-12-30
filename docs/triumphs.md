@@ -58,10 +58,15 @@ Older messages are not backfilled because history is limited and public channels
 | `FinishFootBall` | the last goal of a tour (`gameType` 1) or a match (2, if he plays on a side) | `UConst.FootBallGameType` |
 | `GetCard`, `BubbleFullExporation` | cards for the duels, without those that everybody has; areas explored completely | read from the save |
 
+For an activity victory the server reports the crew still present, including the player.
+For 160225 through 160227 we interpret `sameElementNum` as the number of *other* crew members
+matching the player's element. A trio needs both teammates to match. Public events count
+participants separately (see [public events](publicevents.md)).
+
 ## Not there yet
 
-- By their conditions, the server has a source for 369 of 587 Triumphs (tables of season 7), and for all of them in 8 of the 38 Seals. That does not
-  say that each can be finished in play. The others ask for something that it does not know yet and stay at 0: teams of three or six, friends and
-  commendations, matches of the Crucible, public events, the renown of a destination, the special feats of an activity (`CustomEnumTrigger`), clans.
+- An earlier count found sources for 369 of 587 Triumphs and all targets in 8 of 38 Seals (season 7).
+  This predates public event and fireteam credit. Some activities still run solo only.
+  Remaining gaps include friends, Crucible matches, destination renown, special activity feats (`CustomEnumTrigger`) and clans.
 - The commendations at the end of an activity (`Dungeon.likeDict`).
 - The Triumphs on the name card, but for the number of Seals and the points.
