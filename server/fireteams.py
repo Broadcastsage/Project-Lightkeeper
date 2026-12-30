@@ -5,6 +5,7 @@ activity, all look for it together (Strikes.search, matches.join), and afterward
 
 A player on his own has none here (Fireteam.team is None); his client sees a fireteam of one (strikes.team). Nothing is saved: when the server ends,
 so do the fireteams."""
+import secrets
 import time
 
 import copies
@@ -45,6 +46,7 @@ class Team:
     def __init__(self, leader):
         self.members, self.leader, self.next = [leader], leader, 0.0
         self.numbers = {leader: 1}  # the number beside the name
+        self.channel = "T" + secrets.token_hex(8)  # where they write to each other (chat.py). It stays the same with another leader
 
     @property
     def id(self):
@@ -142,6 +144,7 @@ class Fireteam:
         self.session = session
         self.team, self.since = None, 0.0
         self.invites = {}  # of others to him: {entity id: (session, until when)}
+        self.room = ""  # the channel that the client knows of
         self.asks = {}  # of the leader, who wants to join: {entity id: (session, until when, entry)}
         self.wishes = {}  # of the leader, who wants to be it: {entity id: until when}
         self.vote = None  # of the leader, whether they play once more: ({session: state}, until when)
@@ -177,6 +180,10 @@ class Fireteam:
     def put(self, session):
         """An entry in the list: a new one, or all of it again."""
         self.session.set_attr(self.session.avatar_id, [*MEMBERS, session.avatar_id.decode()], session.strikes.fireteam.entry())
+        room = self.team.channel if self.team else ""
+        if session is self.session and room != self.room:  # the client asks for what is there, and shows the tab of the fireteam
+            self.room = room
+            session.set_props(session.avatar_id, {"Chat_teamChannelId": room})
 
     def drop(self, session):
         self.session.set_attr(self.session.avatar_id, [*MEMBERS, session.avatar_id.decode()], None)

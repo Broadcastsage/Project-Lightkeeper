@@ -24,6 +24,7 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
   another one who has the same. It counts only entries with an `aid` (`GetAllTeamRealMembersID`); without it everybody sees the window for a player on his own. In the window he ticks "Leave as Fireteam"; the others
   can only leave the activity and the fireteam. It calls `Gameplay.TryExitDungeon(False)`. The others are asked with `Gameplay_againConfirm`, `Gameplay_voteStarter` and then `Gameplay_exitTime`, at which the
   window opens (12 seconds). They answer with `Gameplay.ExitDungeonConfirm(True or False)`; a no turns the window red ("One or more teammates refused."). If all want to, `Gameplay.AllPlayerConfirmExit` shows a countdown of three seconds.
+- **Chat.** Each fireteam has a channel of its own (`server/chat.py`, `docs/social.md`). Who joins sees what is written from then on.
 - **A lost connection.** After 15 seconds of silence the others see him as "reconnecting", and his place is kept for two minutes. If he logs in again within that time he has a new session
   and a new entity id, and gets his place, his number and the lead back.
 
@@ -34,7 +35,7 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
 | How long the others can say that they play once more | 30 seconds. Who says no or nothing is sent home when the leader is the host, else he stays; strangers come along with the host as before |
 | Not all want to leave together, or somebody does not answer | all stay. The client only says that all leave together |
 | Who can ask for "Challenge again", and who has to agree | only the leader, and who says no does not come along. The client's text is that the fireteam starts again "once all members agree in the vote", and it shows the button to everybody |
-| Codes, the fireteam finder, "no invitations" in the settings, the chat of the fireteam | not there yet |
+| Codes, the fireteam finder, "no invitations" in the settings | not there yet |
 | Joining an activity that has begun (`joinAfterStart`) | not there yet: he joins the fireteam, and comes along the next time |
 | How long a place is kept | two minutes; ours |
 
