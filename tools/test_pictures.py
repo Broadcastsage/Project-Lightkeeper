@@ -26,6 +26,7 @@ class PictureTests(unittest.TestCase):
         self.made, self.told, self.over, self.timers = [], [], [], []
         session = SimpleNamespace(set_props=lambda eid, props: self.told.append((eid, props)), acts=SimpleNamespace(solve=lambda eid: None),
                                   create_in_space=lambda kind, props, place: self.made.append((kind, props, place)) or props["entityKey"].encode())
+        session.crew = SimpleNamespace(lead=session)
         mine = SimpleNamespace(session=session, made={}, work={}, finish=lambda quest, node: self.over.append(node))
         session.quests = mine
         node = {"Type": "TaskWaitEtsSignal", "Param": {"idx": 31}}

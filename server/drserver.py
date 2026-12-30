@@ -221,11 +221,13 @@ def cdn_file(host, path):
 # branch, addresses (ip:first port:ports:step:zone), area, main host number. Without it the client says
 # "Failed to acquire server info", 10050, and goes on with the list it saved the last time.
 # drloader takes every address to this emulator.
+#
+# The live game had a region in each line. Here one chooses how to play instead: Online, where one meets the others on this
+# server, or Offline, alone (gate.OFFLINE). The names are ours, and so are the numbers: to 6001 and 6002 the client adds LATAM and
+# APAC by itself, and who chooses those is sent to NA and EMEA (UConst.ASSIST_SERVER_HOSTNUM).
 SERVER_LIST = "\n".join((
-    "US 1 0 NA 6001 local 34.86.93.193:4500:8:1:11 America 6001",
-    "US 1 0 EMEA 6002 local 35.246.129.54:4500:8:1:31 Europe 6002",
-    "US 1 0 APAC 6003 local 34.87.13.119:4500:8:1:43 Europe 6002",
-    "US 1 0 LATAM 6004 local 34.176.159.85:4500:8:1:51 America 6001",
+    "US 1 0 Online 6005 local 34.86.93.193:4500:8:1:11 America 6005",
+    f"US 1 0 Offline 6006 local {gate.OFFLINE}:4500:8:1:11 America 6006",
 )).encode()
 
 

@@ -140,9 +140,10 @@ class Platforms:
                 moved.append(self.advance(platform))
         if moved:
             self.session.call("update_aoi_info", b"".join(gate.pb_field(1, info) for info in moved), quiet=True)
-            if self.on:
-                self.session.position = self.on.world(*self.spot)
-                self.session.gets_somewhere()
+            for one in (self.session, *self.session.crew.here()):
+                if one.platforms.on:
+                    one.position = one.platforms.on.world(*one.platforms.spot)
+                    one.gets_somewhere()
 
     def decide(self, platform, now):
         """Whether it has to go to another stop."""
@@ -151,7 +152,8 @@ class Platforms:
             return self.send(platform, 1 - at, now + PAUSE)
         if platform.how != missions.RIDE or session.combat.dead or not session.arrived or session.position is None:
             return None
-        if self.on is platform or platform.alone:
+        riders = [one for one in (session, *session.crew.here()) if one.platforms.on]  # everybody who is on one
+        if platform.alone or any(one.platforms.on is platform for one in riders):
             step = session.story[session.step] if 0 <= session.step < len(session.story) else {}
             goal = step["at"] if "go" in step else session.trove.goal
             far = [math.dist(stop, goal) for stop in stops] if goal else []
@@ -160,8 +162,9 @@ class Platforms:
             if platform.goal is None and to - at == -platform.came:  # not back at once with him, he has just come from there
                 to = at
         else:
-            near = min(range(len(stops)), key=lambda number: math.dist(stops[number], session.position))
-            to = near if math.dist(stops[near], session.position) < NEAR and self.on is None else at
+            waits = [one.position for one in (session, *session.crew.here()) if not one.platforms.on]
+            near = min(range(len(stops)), key=lambda number: min((math.dist(stops[number], spot) for spot in waits), default=math.inf))
+            to = near if any(math.dist(stops[near], spot) < NEAR for spot in waits) and not riders else at
         return self.send(platform, to, now + DELAY) if to != at else None
 
     def send(self, platform, to, when):
@@ -182,7 +185,7 @@ class Platforms:
                 platform.pos = platform.way.pop(0)
             left -= away
         if not platform.way:
-            platform.came = platform.to - platform.at if self.on is platform else 0
+            platform.came = platform.to - platform.at if any(one.platforms.on is platform for one in (self.session, *self.session.crew.here())) else 0
             platform.at, platform.to, speed = platform.to, None, 0.0
             self.session.set_props(platform.eid, {"state": STAND})
         return enemies.position_info(self.session.guids[platform.eid], platform.pos, platform.yaw, speed)
