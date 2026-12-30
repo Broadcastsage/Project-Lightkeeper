@@ -11,6 +11,7 @@ import re
 import time
 
 import combat
+import crew
 import missions
 import prologue
 import shields
@@ -163,7 +164,7 @@ def abyss(plan, things, dungeon):
 
 
 class Portal:
-    """The way behind the large portal, for a session's player: in with the light, the Knight with the sword, and out through one of three doors.
+    """The way behind the large portal, for the team of a session: in with the light, the Knight with the sword, and out through one of three doors.
     beyond: where one arrives, and who is there (crota)."""
     def __init__(self, session, duel, beyond):
         self.session, self.duel, (self.start, self.yaw), self.crew = session, duel, beyond["to"], beyond["crew"]
@@ -171,35 +172,45 @@ class Portal:
         self.keys = {name(thing): key for key, thing in script.items() if name(thing) == OUTER or DOOR.match(name(thing)) or SPAN.match(name(thing))}
         self.doors = sorted(label for label in self.keys if DOOR.match(label))
         self.spots = {label: tuple(missions.place(script[key])) for label, key in self.keys.items()}
-        self.inside, self.right, self.there = False, None, []  # right: the door that leads out, once there are doors; there: who is inside
+        self.inside, self.right, self.there = [], None, []  # the players inside; the door that leads out, once there are doors; the enemies inside
         session.later(0.3, session.step, functools.partial(self.tick, session.step))
 
     def tick(self, step):
-        """Where he is, is asked three times a second."""
+        """Where they are, is asked three times a second."""
         session, acts, duel = self.session, self.session.acts, self.duel
         if acts.duel is not duel or duel.portal is not self:
             return
-        if not self.inside:
-            lit = duel.cup.lit and not duel.own
-            if lit != (self.keys[OUTER] in acts.scene):
-                acts.set(self.keys[OUTER], OPENED if lit else GONE)
-            if lit and acts.near(self.spots[OUTER], DOORWAY):
-                self.enter()
-        elif session.position[1] < self.start[1] - FALL:
-            session.teleport(self.start, self.yaw)
-        elif self.right:
-            door = next((label for label in self.doors if acts.near(self.spots[label], DOORWAY)), None)
-            if door == self.right:
-                self.out()
-            elif door:
-                session.teleport(self.start, self.yaw)
+        opened = bool(self.inside or duel.cup.lit and not duel.own)
+        if opened != (self.keys[OUTER] in acts.scene):
+            acts.set(self.keys[OUTER], OPENED if opened else GONE)
+        for who in session.crew.standing():
+            if not who.position:
+                continue
+            if who not in self.inside:
+                if who in duel.cup.lit and not duel.own and math.dist(who.position, self.spots[OUTER]) < DOORWAY:
+                    self.enter(who)
+            elif who.position[1] < self.start[1] - FALL:
+                self.begin(who)
+            elif self.right:
+                door = next((label for label in self.doors if math.dist(who.position, self.spots[label]) < DOORWAY), None)
+                if door == self.right:
+                    self.out(who)
+                elif door:
+                    self.begin(who)
         session.later(0.3, step, functools.partial(self.tick, step))
 
-    def enter(self):
-        self.inside, before = True, set(self.session.helpers)
-        self.session.teleport(self.start, self.yaw)
-        self.session.reinforce(self.crew)
-        self.there = [monster for monster in self.session.helpers if monster not in before]
+    def begin(self, who):
+        """Where one arrives. Two in one spot can fall through the floor (crew.beside)."""
+        who.teleport(crew.beside(self.start, self.yaw, self.inside.index(who)), self.yaw)
+
+    def enter(self, who):
+        """The enemies are there from the first player on."""
+        self.inside.append(who)
+        self.begin(who)
+        if len(self.inside) == 1:
+            before = set(self.session.helpers)
+            self.session.reinforce(self.crew)
+            self.there = [monster for monster in self.session.helpers if monster not in before]
 
     def lead(self):
         """He has the sword: three bridges grow. In the live game those outside light two pillars for that, and tell him the rune of the right door."""
@@ -212,15 +223,26 @@ class Portal:
             if SPAN.match(label):
                 self.session.acts.set(key, GROWING)
 
-    def out(self):
-        """Back in the hall, beside the portal."""
-        x, y, z = self.spots[OUTER]
-        self.shut()
-        self.session.teleport((x, y + 0.3, z + 2 * DOORWAY), 0.0)
+    def out(self, who):
+        """Back in the hall, beside the portal. The last one shuts it."""
+        (x, y, z), number = self.spots[OUTER], self.inside.index(who)
+        self.gone(who)
+        who.teleport(crew.beside((x, y + 0.3, z + 2 * DOORWAY), 0.0, number), 0.0)
+
+    def gone(self, who):
+        """He is not inside any more."""
+        self.inside.remove(who)
+        if not self.inside:
+            self.shut()
+
+    def empty(self):
+        """There is no sword to be had in there any more: everybody back into the hall."""
+        for who in reversed(self.inside):
+            self.out(who)
 
     def shut(self):
         """Nothing is left inside."""
-        session, self.inside, self.right = self.session, False, None
+        session, self.inside, self.right = self.session, [], None
         for label, key in self.keys.items():
             session.acts.set(key, GONE)
         for monster in self.there:
@@ -232,11 +254,12 @@ class Portal:
 
 
 class Chalice:
-    """The Chalice of Light of a level script, for a session's player."""
+    """The Chalice of Light of a level script, for the team of a session. One carries it at a time."""
     def __init__(self, session, key):
         self.session, self.key, self.eid = session, key, None
+        self.who = session  # the session of the player who carries it, or has carried it last
         self.light = 0  # how many stacks he has while he carries it
-        self.lit = False  # whether he is Enlightened
+        self.lit = []  # the sessions of those who are Enlightened
         self.turn = 0  # how often it was taken or put back: an old timer does nothing
 
     def lay(self):
@@ -246,57 +269,58 @@ class Chalice:
             **missions.ids(script, self.key), "carryOwnerID": "", "chaliceBuffID": GROWS, "engulfedInLightBuffID": ENGULFED, "enlightenedBuffID": LIGHT,
             "exhaustedLightBuffID": 2901, "mustLightArea": False, **strikes.usable(LIFT, 0, None)}, missions.place(script[self.key]))
 
-    def use(self, eid):
+    def use(self, eid, who):
         """He takes it, and its light begins to grow."""
         if eid != self.eid or self.light:
             return
-        self.session.set_props(eid, {"carryOwnerID": self.session.avatar_id.decode()})
+        self.who = who
+        self.session.set_props(eid, {"carryOwnerID": who.avatar_id.decode()})
         self.turn += 1
         self.grow(self.turn)
 
     def grow(self, turn):
-        session = self.session
+        session, who = self.session, self.who
         if turn != self.turn:
             return
         self.light += 1
-        session.leviathan.buff(session.avatar_id, GROWS, self.light)
+        who.leviathan.buff(who.avatar_id, GROWS, self.light)
         if self.light < FULL:
             session.later(BEAT, session.step, functools.partial(self.grow, turn))
             return
-        session.leviathan.buff(session.avatar_id, ENGULFED)  # the client says that it is full
+        who.leviathan.buff(who.avatar_id, ENGULFED)  # the client says that it is full
         session.later(BEAT, session.step, functools.partial(self.bless, turn))
 
     def bless(self, turn):
         """He is Enlightened."""
         if turn == self.turn:
             self.back()
-            self.lit = True
-            self.session.leviathan.buff(self.session.avatar_id, LIGHT)
+            self.lit = [*(one for one in self.lit if one is not self.who), self.who]
+            self.who.leviathan.buff(self.who.avatar_id, LIGHT)
 
-    def dim(self):
-        """The light is gone."""
-        self.lit = False
-        self.session.leviathan.buff(self.session.avatar_id, LIGHT, 0)
+    def dim(self, who):
+        """His light is gone."""
+        self.lit = [one for one in self.lit if one is not who]
+        who.leviathan.buff(who.avatar_id, LIGHT, 0)
 
     def back(self):
         """It is out of his hands, and at its place again."""
         if self.light:
             for buff in (GROWS, ENGULFED):
-                self.session.leviathan.buff(self.session.avatar_id, buff, 0)
+                self.who.leviathan.buff(self.who.avatar_id, buff, 0)
             self.session.set_props(self.eid, {"carryOwnerID": ""})
         self.light, self.turn = 0, self.turn + 1
 
     def leave(self):
         self.back()
-        if self.lit:  # he has the light, and never took a sword with it
-            self.dim()
+        for who in self.lit:  # he has the light, and never took a sword with it
+            self.dim(who)
         if self.eid in self.session.guids:
             self.session.remove_entity(self.eid)
         self.eid = None
 
 
 class Duel:
-    """Crota's shield, which only a sword breaks, for a session's player. key: that of the sword in the level script. It lies where the Knight behind
+    """Crota's shield, which only a sword breaks, for the team of a session. One at a time has a sword. key: that of the sword in the level script. It lies where the Knight behind
     the portal dies. beyond: see Portal."""
     def __init__(self, session, key, beyond):
         self.session, self.key, self.beyond = session, key, beyond
@@ -310,6 +334,7 @@ class Duel:
         self.full = 0.0  # what the client shows of it
         self.portal = None  # the way to the sword
         self.sword = self.own = None  # the sword that is there, and the slot of his own weapon while he carries it
+        self.holder = session  # the session of the player who has it, or had it last
 
     def face(self, boss):
         """Crota is there."""
@@ -349,13 +374,14 @@ class Duel:
         if enemy.prefab_id == BEARER and not self.sword:
             self.lay(tuple(enemy.pos))
 
-    def use(self, eid):
-        """He takes the chalice or the sword."""
-        if not self.own:
-            self.cup.use(eid)
-        if eid != self.sword or self.own:
+    def use(self, eid, who):
+        """One of them takes the chalice or the sword."""
+        if not (self.own and self.holder is who):
+            self.cup.use(eid, who)
+        if eid != self.sword or self.own or self.cup.light and self.cup.who is who:
             return
-        self.own = strikes.arm(self.session, FORM, eid, {"belongEtsName": missions.script(self.session.dungeon)[self.key]["script"],
+        self.holder = who
+        self.own = strikes.arm(who, FORM, eid, {"belongEtsName": missions.script(self.session.dungeon)[self.key]["script"],
                                                          "entityType": "InteractWeaponEntity", "entityKey": self.key}, loaded=True)
         if self.own:
             self.session.set_props(eid, {"visible": False, "GuideUI_visible": 0})
@@ -367,12 +393,13 @@ class Duel:
         session = self.session
         if sword != self.sword or not self.own:
             return
-        now, enemy = time.monotonic(), session.enemies.find(self.boss)
-        if enemy and self.holds(self.boss) and not (self.clash or self.kneels) and now >= self.calm and session.acts.near(enemy.pos, CLOSE):
+        now, enemy, who = time.monotonic(), session.enemies.find(self.boss), self.holder
+        if enemy and self.holds(self.boss) and not (self.clash or self.kneels) and now >= self.calm and who in session.crew.standing() and (
+                who.position and math.dist(who.position, enemy.pos) < CLOSE):
             self.clashes += 1
             self.clash, self.free = self.clashes, now + FREE
-            me = session.avatar_id
-            session.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), prologue.CMD_START, {
+            me = who.avatar_id
+            who.entity_call("SkillLite.HandleTotalSkillLiteEventFromRPC", [[me.decode(), prologue.CMD_START, {
                 prologue.KEY_SKILL: PLACE, prologue.KEY_ID: PLACE + self.clash}]], eid=me)
             session.later(CLASH, session.step, functools.partial(self.end, self.clash))
             session.later(FREE + 0.5, session.step, functools.partial(self.wake, self.clash))
@@ -399,20 +426,27 @@ class Duel:
             self.lose()
         eid, own, self.sword, self.own = self.sword, self.own, None, None
         if own:
-            strikes.disarm(self.session, FORM, own)
+            strikes.disarm(self.holder, FORM, own)
         if eid in self.session.guids:
             self.session.remove_entity(eid)
-        if eid:
-            self.cup.dim()
+        if own:
+            self.cup.dim(self.holder)
+        if self.portal and self.portal.right:  # the next sword needs the next Knight
+            self.portal.empty()
 
-    def dead(self):
-        """He has died: the sword and the light are gone, the chalice is back, and he has to begin again with it, in the hall."""
-        self.cup.back()
-        self.cup.dim()
-        self.stand()
-        self.drop()
-        if self.portal and self.portal.inside:
-            self.portal.shut()
+    def dead(self, who):
+        """One of them has died, or has left: his sword and his light are gone, and so is the chalice from his hands. If nobody else has a sword or
+        looks for one, they begin again in the hall."""
+        if self.cup.who is who:
+            self.cup.back()
+        self.cup.dim(who)
+        if self.portal and who in self.portal.inside:
+            self.portal.gone(who)
+        if self.own and self.holder is who:
+            self.stand()
+            self.drop()
+        elif not self.own and self.sword and not (self.portal and self.portal.inside):  # it lay in there
+            self.drop()
 
     def leave(self):
         self.drop()
@@ -424,11 +458,10 @@ class Duel:
     def holds(self, monster):
         return monster == self.boss and self.left > 0
 
-    def strike(self, monster, hit, skill):
+    def strike(self, monster, hit, skill, who):
         """A blow with the sword. His shield it does not hurt: only a won clash does."""
-        session = self.session
-        if self.own and not self.holds(monster):
-            session.damage(monster, hit, CUTS * BLOWS[skill] * combat.growth(session.combat.level).get("baseHp", [100.0])[0], how=skill)
+        if self.own and self.holder is who and not self.holds(monster):
+            who.damage(monster, hit, CUTS * BLOWS[skill] * combat.growth(who.combat.level).get("baseHp", [100.0])[0], how=skill)
 
     def spend(self, sword):
         """The sword that has won is used up, and its part of the shield is gone."""
@@ -440,7 +473,7 @@ class Duel:
         self.drop()
         if self.left:
             return
-        session.entity_call("Behavior.RpcNotifyShieldExplode", True, 1.0, session.avatar_id.decode(), eid=self.boss)
+        session.entity_call("Behavior.RpcNotifyShieldExplode", True, 1.0, self.holder.avatar_id.decode(), eid=self.boss)
         self.ward(False)
         session.later(OPEN + max(0.0, self.free - time.monotonic()), session.step, self.rise)
 
@@ -449,15 +482,15 @@ class Duel:
         if self.clash == clash:
             self.lose()
 
-    def lose(self):
-        """He was too slow. In the live game Crota hits him then; here that is what he does anyway."""
-        if self.clash:
+    def lose(self, who=None):
+        """He was too slow. In the live game Crota hits him then; here that is what he does anyway. who: the player who says so."""
+        if self.clash and who in (None, self.holder):
             self.clash, self.calm = 0, max(time.monotonic(), self.free) + PAUSE
 
-    def win(self):
+    def win(self, who):
         """He has won the clash: Crota kneels, and his shield loses what a sword takes."""
         enemy = self.session.enemies.find(self.boss)
-        if not self.clash or not self.own or not self.holds(self.boss) or not enemy:
+        if not self.clash or not self.own or who is not self.holder or not self.holds(self.boss) or not enemy:
             return
         self.clash, enemy.strike = 0, []  # a blow that comes after this is an error for the client (coliseum.py)
         self.kneels, self.calm = time.monotonic(), self.free
