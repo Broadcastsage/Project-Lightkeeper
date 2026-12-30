@@ -8,6 +8,7 @@ import functools
 import math
 import random
 import re
+import statistics
 import time
 
 import camps
@@ -15,6 +16,7 @@ import combat
 import copies
 import enemies
 import fights
+import hotfix
 import seen
 import steps
 import strikes
@@ -32,6 +34,7 @@ MOST = 9  # so many enemies at the same time
 CROWD = 12  # and in one wave
 LEFT = 2  # the next wave comes when so many are left
 PAUSE = 5.0  # seconds between two fights
+FAR = 100.0  # metres: what is so far away from the others in a level script is not where the fight is
 STAYS = 60.0  # seconds that a chest stays there
 SQUADS = {"Fallen": ("Dreg_Pistol", "Dreg_Pistol", "Vandal_Rifle"), "Hive": ("Thrall_Claw", "Acolyte_Shredder", "Acolyte_Shredder"),
           "Cabal": ("Legionary_SlugRifle", "Legionary_SlugRifle", "Phalanx_SlugRifle"), "Vex": ("Goblin_SlapRifle",) * 3}
@@ -45,14 +48,42 @@ def bubbles():
     return {int(space): row for space, row in combat.table("FlashEventBubbleData").items() if row.get("isVaild")}
 
 
+@functools.lru_cache(None)
+def middle(script):
+    """Where the fight of a level script is: the place of the group in the middle of them all, or None without the script."""
+    places = [fights.place(thing) for thing in steps.level(script).values() if thing["Type"] in ("Monster", "BatchSpawn")]
+    return min(places, key=functools.partial(math.dist, [statistics.median(axis) for axis in zip(*places)])) if places else None
+
+
+def spot(script, thing):
+    """Where something of a fight is. A few things are where nobody finds them: reinforcements 200 metres away, a chest 200 metres under the ground."""
+    place = fights.place(thing)
+    return place if math.dist(place, middle(script)) <= FAR else middle(script)
+
+
+@functools.lru_cache(None)
+def places():
+    """{fight: its real place}, for those with a wrong one in the table. It has three: round numbers, about twice as far from the zero point of the
+    area as the enemies, the chest and the sign ("定位点") in the level script are."""
+    found = {}
+    for number, row in combat.table("FlashEventData").items():
+        place = middle(row["etsName"]) if row["etsName"] in scripts() else None
+        if place and math.dist(place, row["position"]) > FAR:
+            things = steps.level(row["etsName"]).values()
+            found[int(number)] = tuple(next((fights.place(thing) for thing in things if "定位点" in fights.name(thing)), place))
+    return found
+
+
 def event(number):
-    return combat.table("FlashEventData").get(str(number), {})
+    row = combat.table("FlashEventData").get(str(number), {})
+    return {**row, "position": places()[int(number)]} if row and int(number) in places() else row
 
 
 def scripts():
     """The level scripts of all fights, for DRGATE_LEVELS (enemies.py)."""
-    return sorted({event(number)["etsName"] for row in bubbles().values() for number in
-                   [*(one for group in row["normalEventGroups"] for one in group), *row["advancedEventIDs"]] if event(number)})
+    table = combat.table("FlashEventData")
+    return sorted({table[str(number)]["etsName"] for row in bubbles().values() for number in
+                   [*(one for group in row["normalEventGroups"] for one in group), *row["advancedEventIDs"]] if str(number) in table})
 
 
 def stage(name, prefab):
@@ -89,7 +120,7 @@ def waves(script, usual):
             continue
         number, named, prefabs = stage(name, thing.get("PrefabID")), thing["Type"] == "Monster", crew(key, thing, usual)
         if prefabs:
-            found.setdefault(number, []).append((not named, key, prefabs, fights.place(thing)))
+            found.setdefault(number, []).append((not named, key, prefabs, spot(script, thing)))
     if LAST in found and not all(group[0] for group in found[LAST]):  # the boss himself, and not the cage that he comes from
         found[LAST] = [group for group in found[LAST] if not group[0]]
     result = []
@@ -228,6 +259,7 @@ class FrontLines(Fights):
         self.session = session
         self.turn = {}  # space -> how many bosses he has defeated there: the groups of three come in turns
         self.shown = 0  # the fight that the client has as Gameplay_gameplayID
+        self.corrected = False  # whether the client knows the real places (places)
         self.clear()
 
     def clear(self):
@@ -246,6 +278,9 @@ class FrontLines(Fights):
         if self.session.dungeon or not (area := bubbles().get(self.session.spaceno)) or not scripts() or not self.session.conditions.unlocked(UNLOCKED):
             return
         self.area = area
+        if places() and not self.corrected:  # before it shows the first fight
+            hotfix.send(self.session, hotfix.rows({"FlashEventData": [(number, number, {"position": place}) for number, place in places().items()]}))
+            self.corrected = True
         self.data = self.session.create_in_space("WorldDataEntity", {
             "spaceid": self.session.space_id, "flashEventInfo": {"stage": PLAYING, "progress": 0, "events": {}}}, self.session.position)
         if there := self.meet():
@@ -363,7 +398,7 @@ class FrontLines(Fights):
         if boss:
             props.update(gameplayRewardType="FlashEvent", gameplayRewardEnumDict={me: list(prizes(number))})
         eid = self.session.create_in_space(CHEST, {
-            "belongEtsName": event(number)["etsName"], "entityKey": key, "charid": thing["Property"].get("charid"), **props}, fights.place(thing))
+            "belongEtsName": event(number)["etsName"], "entityKey": key, "charid": thing["Property"].get("charid"), **props}, spot(event(number)["etsName"], thing))
         self.boxes[eid] = number, time.monotonic() + STAYS * (3 if boss else 1)
 
     def choose(self, eid, kind):

@@ -26,6 +26,12 @@ page itself could not be opened.
 | `FlashEventData` | for each fight: `etsName` (its level script), `position`, `eventRange` and `tipsRange` (metres), `eventType` 1 or 2 (boss), `rewardID` |
 | `GameplayRewardData` | for each boss: `rof`, `aoe`, `pen`, `imp` (a keycode each, team level 46) and `no_cost` |
 
+Three fights have a wrong `position`: `JSM_Frontline_station_03`, `JSM_Frontline_campus_01` and `JSM_Frontline_campus_02`. The numbers are round, about
+twice as large as those of the enemies, the chest and the sign (`闪点定位点`) in the level script, and lie 330 to 630 metres away from them. The client
+puts its marks there as well. So the server takes the place from the level script and tells the client (`frontlines.places`, `hotfix.rows`). We do not
+know what the live server did with them. In `JSM_Frontline_station_05` and `JSM_Frontline_icefield_03` one group stands more than 100 metres away from
+all others, and the chest of `JSM_Frontline_icefield_05` lies 200 metres under the ground: here they come in the middle of the fight.
+
 The rewards bring 5 points of [reputation](reputation.md) for a small fight and 35 for a boss.
 
 51 fights are in `FlashEventData`. Nine of them (`..._Blooming`) belonged to a spring festival, and no area names them.
@@ -64,4 +70,4 @@ Without a keycode there are buttons for the basic reward two or three times (`Ne
 | the boss is there at the beginning, and the waves come to his help; he dies, and it is over | not known |
 | the reward of a small fight of the Red Sea Rift comes at once, its script has no chest | not known |
 | the next small fight begins after 5 seconds | not known |
-| each player has his own round | everybody in the area shared it |
+| everybody in the area shares a round, however many | everybody in the area shared it |
