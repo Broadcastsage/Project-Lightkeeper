@@ -70,14 +70,6 @@ def fits(facts, condition):
         BUT not in condition or facts.get("gamePlayId") != condition[BUT])
 
 
-def strong(session, condition):
-    """How many characters have, or once had, so much Power, or have it from their weapons or artifacts."""
-    part = {"weaponScore": lambda role: sum(session.weaponry.power(session.weapons[uid]) for uid in session.characters.equips.get(role, {}).values()
-                                            if uid in session.weapons),
-            "artifactScore": session.artifacts.power}.get(condition.get("scoreType"), lambda role: session.relics.saved(role).get("maxScore", 0))
-    return sum(part(role) >= condition["score"] for role in session.relics.levels)
-
-
 def strongest(session, condition):
     roles = [condition["roleId"]] if "roleId" in condition else session.relics.levels
     return max((session.relics.saved(role).get("maxScore", 0) for role in roles if role in session.relics.levels), default=0)
@@ -96,7 +88,7 @@ READ = {"SeasonLoginPassDay": lambda season, c: season.state()["days"],
         "SeasonStageUp": lambda season, c: season.state()["stage"],
         "BPLevelUp": lambda season, c: season.session.battlepass.level(),
         "FinishSeasonTask": lambda season, c: len(season.state()["ready"]) + len(season.state()["claimed"]),
-        "RoleScoreChange": lambda season, c: strongest(season.session, c), "ScoreRoleNum": lambda season, c: strong(season.session, c),
+        "RoleScoreChange": lambda season, c: strongest(season.session, c), "ScoreRoleNum": lambda season, c: handbook.strong(season.session, c),
         "EmanarePointActivation": lambda season, c: season.session.emanare.points(),
         "SpecificScoreEmanareRoleCount": lambda season, c: season.session.emanare.stationed(c.get("score", 0)),
         "ExoticResonanceStarUp": lambda season, c: season.session.resonance.tiers(c.get("slotType"), c.get("starLevel", 1)),
