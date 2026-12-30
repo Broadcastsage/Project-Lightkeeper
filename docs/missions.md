@@ -174,7 +174,7 @@ from the start (`isStartEntity`), so in the live game something must have switch
 
 ### Things to use that the worked out courses leave out
 
-These missions have a course that is worked out, or none, and their level scripts have things to use (`InteractEntity`) that our server does not build.
+These missions have a course that is worked out, and their level scripts have things to use (`InteractEntity`) that our server does not build.
 Nobody gets stuck: the player walks past the place and goes on. Steps with buttons are missing there. What they did on the live server is not known;
 the names are those of the level scripts, translated.
 
@@ -183,9 +183,8 @@ the names are those of the level scripts, translated.
 | 603601 (quest 210310) | `Gwynn_Mission2` | one without a name at (1031, 127, 313), "1-JSM thing", "4-altar", "5-after success" |
 | 603701 (in no quest) | `Estela_Mission` | the end of memory 2, the birthday present and the wooden door of memory 3, the snakeskin (twice), breaking the snake bones |
 | 219801 (in no quest) | `NPQ-D3-CHECK` | "berth 1", "berth 2", "platform 5", "platform 7" |
-| 602202 (quest 20305) | `SQ-Oldcity-M1` | a pistol, a backpack, an electronic memo, a bookshelf, a Fallen terminal, a place to scan. We have no course for it |
 
-Most of them have a look only for the state `1 << 20` (the pistol: `1 << 21`), so whoever builds them needs `steps.shown`. The Front Lines are the same:
+More than half of them have a look only for the state `1 << 20`, so whoever builds them needs `glows` (`courses.py`). The Front Lines are the same:
 the devices in `JSM_Frontline_icefield_05`, `_station_01`, `_station_05`, `_campus_04` and `_campus_Boss_01` are not built.
 
 ## A course of its own for a mission
@@ -224,6 +223,7 @@ It brought two kinds of steps:
 | Desperado (602701) | `desperado.py` | a video |
 | Armageddon (602901) | `armageddon.py` | a video |
 | Final Choice (603702) | `finalchoice.py` | nothing: the order is inferred from the level script and the lines, see below |
+| Wolf and the Old City (602202) | `library.py` | nothing: the order is inferred from the level script, see below |
 | Strike Fulminator (300205, 300206, 300208) | `fulminator.py` | a video, and a recording for what is in [strikes.md](strikes.md) |
 | Strike Nexus Interface (300501) | `nexus.py` | a video |
 | Strike The Foundry (300601, 300602) | `foundry.py` | a video |
@@ -231,6 +231,16 @@ It brought two kinds of steps:
 | Gauntlet: Blitz, Hack (210201) | `hack.py` | a video |
 | Gauntlet: Blitz, Lift Chase (210301) | `lift.py` | a video |
 | Gauntlet: Onslaught, Break In, The Menace Above, Issakis's Tabernacle (200101, 200201, 200301) | `breakin.py`, `menace.py`, `tabernacle.py` | a video |
+
+**Wolf and the Old City** (602202, side quest 20305, from level 8) has no source either. Its level script `SQ-Oldcity-M1` has the places, the
+things, Zev at three of them and the groups of enemies, and `DungeonMonstersData` has the number of each enemy: the groups in `library.py` come to
+exactly those. The order is inferred from the names, the folders and the map: the first fight, the bookshelf, the corridor, the data thief (a
+Servitor), the terminal, the download, the Captain with three places of his own, the room behind the hall. Ours are the words, who of the
+enemies without a named place stands where, the 40 seconds of the download, and that the Captain falls back at two thirds and one third of his health.
+No line and no film is known. The level script also has five doors without a look and danger ground, which are not built.
+
+The quest travels into it by itself (`TaskTeleport`) and then waits for a signal (`TaskWaitEtsSignal`), whose script names the open world.
+`quests.signal_of` counts that step as part of the mission: its end is the signal, and who has left it gets back in by a tap on the quest.
 
 **The ride of Trespassers** (`chase.py`). The player sits behind Radegast, looks back and shoots. The client does nearly all of it:
 

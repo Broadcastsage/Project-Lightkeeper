@@ -38,7 +38,7 @@ session = simfight.session()
 own, went = session.quests, []
 own.go = lambda place, *spot: went.append(place)
 session.later = lambda *what: None
-session.space_id, session.filled = "a mission", "another place"  # still on the way: the client gets nothing
+session.space_id = session.filled = "a mission"
 wait = next(key for key, node in quests.script(QUEST)["NodeData"].items() if node["Type"] == "TaskWaitEtsSignal")
 own.active()[str(QUEST)], session.avatar["topTask"] = {"node": wait, "done": []}, QUEST
 check("where it waits", own.place(QUEST), library.MISSION)
