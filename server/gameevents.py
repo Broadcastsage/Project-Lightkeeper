@@ -46,7 +46,9 @@ def targets(event):
             if want.get("handleType") not in ("addOne", "addVar") or not (condition or {}).keys() <= COUNTERS[kind]:
                 continue
             if want.get("handleType") == "addVar" and kind == "ReceiveReward" and "source" not in (condition or {}):
-                continue
+                names = (condition or {}).get("rewardNo")
+                if not isinstance(names, list) or not names or not set(names) <= {"Decomposition_SuitArtifact", "Decomposition_ExoticArtifact"}:
+                    continue
             if not condition and kind != "FishFishingFinish":
                 continue
         elif kind in GROWTH:
