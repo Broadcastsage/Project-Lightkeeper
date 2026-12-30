@@ -102,6 +102,21 @@ class Crew(Players):
         self.assertEqual(self.about(self.a, thing), self.about(self.b, thing))
         self.assertEqual(self.b.guids[thing[0]], thing[1])
 
+    def test_the_guest_is_there_before_the_host(self):
+        """The film at the start comes when the host is there, and the client shows it when the loading screen closes. So that waits for him."""
+        for first in (self.b, self.a):
+            self.a.enter_space(PIT, SPOT, 0.0, {"dungeon": PIT})
+            self.a.crew.take([self.b], SPOT, 0.0, {"dungeon": PIT})
+            seen = []
+            film = lambda: (self.a.set_attr(self.a.avatar_id, ["Movie_curMovie", "movieID"], "film"), self.a.entity_call("Match.MatchLoaded", eid=self.a.avatar_id))
+            call, attr = (patch.object(self.b, "entity_call", lambda name, *args, eid=None: seen.append(name)),
+                          patch.object(self.b, "set_attr", lambda eid, path, *more: seen.append(path[0])))
+            with call, attr:
+                for one in (first, self.b if first is self.a else self.a):
+                    one.arrived = True
+                    self.b.crew.arrived() if one is self.b else film()
+            self.assertEqual([name for name in seen if name in ("Match.MatchLoaded", "Movie_curMovie")], ["Movie_curMovie", "Match.MatchLoaded"])
+
     def test_the_objective_goes_once(self):
         """When the host leaves, each guest is sent home, and that takes it from his screen. Twice is an error in the client."""
         self.arrive()

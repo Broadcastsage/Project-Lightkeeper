@@ -142,11 +142,13 @@ class Crew:
         return all(one.arrived for one in self.guests) or time.monotonic() > self.since + WAIT
 
     def arrived(self):
-        """A guest stands in the mission: he gets what he has missed, and the loading screen closes."""
+        """A guest stands in the mission: he gets what he has missed, and the loading screen closes. Not before the host is there (called): what
+        comes at that moment, the film at the start, the client shows only when the screen closes after it."""
         guest, missed, self.waiting = self.session, self.waiting, None
         for what, *args in missed or ():
             what(*args)
-        guest.entity_call("Match.MatchLoaded", eid=guest.avatar_id)
+        if self.host.arrived:
+            guest.entity_call("Match.MatchLoaded", eid=guest.avatar_id)
 
     def moved(self):
         """A guest is in another place now. For the mission it is as good as if the host were there; when he falls, or finds no way, that is his own."""
@@ -233,6 +235,10 @@ class Crew:
         if self.guests and name in CALLS and eid == self.session.avatar_id:
             for guest in self.guests:
                 guest.crew.later(functools.partial(guest.entity_call, name, *args, eid=guest.avatar_id))
+        elif name == "Match.MatchLoaded" and eid == self.session.avatar_id:  # those who were there before him have waited for this (arrived)
+            for guest in self.guests:
+                if guest.arrived and guest.crew.waiting is None:
+                    guest.entity_call(name, eid=guest.avatar_id)
 
     def set(self, path, value, oper):
         if self.guests and path[0] in PROPS:
