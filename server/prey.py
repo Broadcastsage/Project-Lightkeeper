@@ -421,6 +421,8 @@ class Prey:
         return []
 
     def use(self, eid, who):
+        if self.hardest and self.hardest.defuse(eid, who):
+            return True
         if not self.supply or self.supply[0] != eid:
             return False
         _, spot, radius = self.supply
@@ -447,7 +449,7 @@ class Prey:
         self.tell(roundStartTime=time.time())
         end, self.running = time.monotonic() + self.seconds, True
         if self.hardest:
-            self.hardest.begin(time.monotonic())
+            self.hardest.begin(time.monotonic(), area)
         while self.score < self.most and time.monotonic() < end:
             self.reinforce()
             yield 0.5

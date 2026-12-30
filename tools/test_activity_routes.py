@@ -693,6 +693,36 @@ class Routes(unittest.TestCase):
             host.remove_entity.assert_called_with(eid)
             self.assertFalse(host.strikes.use(eid))
 
+    def test_prey_magazine(self):
+        import prey
+        if not missions.script(310101):
+            self.skipTest("Prepare the Prey levels first.")
+        member = player()
+        member.strikes.gameplay = member.prey.gameplay = 3000101
+        member.dungeon = 310101
+        member.ammo["heavy"] = ["test", "aw16t01", 0, 0]
+        member.perks.picked = Mock()
+        member.prey.ammunition(prey.way_in(member.dungeon, "lake", "factory")[0])
+        eid, member.position, _ = member.prey.supply
+        for _ in range(2):
+            self.assertTrue(member.strikes.use(eid))
+            self.assertEqual(member.ammo["heavy"][3], 85)
+        member.perks.picked.assert_called_once_with("heavy")
+
+    def test_prey_bomb_sites(self):
+        import prey
+        import hardprey
+        for place in (310105, 310106):
+            if not missions.script(place):
+                self.skipTest("Prepare the Hard Prey levels first.")
+            for area in prey.AREAS:
+                for before in set(prey.AREAS) - {area}:
+                    with self.subTest(place=place, area=area, before=before):
+                        at, _ = prey.way_in(place, area, before)
+                        sites = hardprey.bomb_sites(area, at)
+                        self.assertEqual(len(set(sites)), 9)
+                        self.assertTrue(all(math.dist(a, b) >= 6 for a, b in itertools.combinations(sites, 2)))
+
     def test_five_round_prey_on_shared_map(self):
         for number in (3000401, 3000402):
             if not strikes.prey.dungeon(number):
