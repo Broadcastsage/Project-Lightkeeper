@@ -238,10 +238,54 @@ def detonators(script, front):
             return Detonators(sites, front)
 
 
+class Targets:
+    """A series of targets shared by the players at an event. Entity IDs belong to each client."""
+    def __init__(self, script, groups, model, title, text):
+        self.script, self.groups, self.model = script, groups, model
+        self.title, self.text = title, text
+        self.broken = set()
+        self.total = sum(map(len, groups))
+
+    def tick(self, one):
+        session = one.session
+        if not one.takes_part():
+            one.unmark()
+            return
+        for eid, key in list(one.targets.items()):
+            if key in self.broken:
+                del one.targets[eid]
+                session.set_props(eid, {"hp": 0.0, "Status_state": fights.BROKEN})
+                session.remove_entity(eid)
+        if len(self.broken) == self.total:
+            one.mark()
+            return
+        current = next(group for group in self.groups if not self.broken.issuperset(group))
+        for key, thing in current.items():
+            if key in self.broken or key in one.targets.values():
+                continue
+            props = {**fights.looks(self.script, thing), "charid": self.model, "createTime": time.time(),
+                     "belongEtsName": self.script, "entityKey": key, "instanceID": key,
+                     "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0],
+                     "GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 1.0, 0],
+                     "maxhp": 1.0, "hp": 1.0, "camp": 3}
+            eid = session.create_in_space("Destructible", props, fights.place(thing))
+            one.targets[eid] = key
+        one.mark(self.text, title=self.title, count=len(self.broken), total=self.total)
+
+
+def targets(script):
+    if script == "PE_Human":
+        things = steps.level(script)
+        groups = [{key: t for key, t in things.items() if t["Type"] == "Destructible" and re.fullmatch(pattern, fights.name(t))}
+                  for pattern in ("透镜[ABC]", "锁血透镜[ABC]1")]
+        if all(len(group) == 3 for group in groups):
+            return Targets(script, groups, "s4332", "Vex Lenses", "Destroy both sets of lenses for Heroic.")
+
+
 class Event(frontlines.Front):
     def __init__(self):
         super().__init__()
-        self.cores = self.platforms = self.detonators = None
+        self.cores = self.platforms = self.detonators = self.shooting = None
         self.state, self.hero = NOT_ACTIVE, False
         self.opens = self.ends = 0.0  # when the flag comes; when the time is over
 
@@ -264,7 +308,7 @@ class PublicEvents(frontlines.Fights):
         self.sign = None  # the effect that shows where the flag is
         self.boxes = {}
         self.core_goal, self.markers, self.rocks, self.lifts = None, [], {}, {}
-        self.points = {}
+        self.points, self.targets = {}, {}
 
     def arrive(self):
         self.clear()
@@ -297,6 +341,9 @@ class PublicEvents(frontlines.Fights):
         for point in self.points.values():
             self.session.remove_entity(point.eid)
         self.points.clear()
+        for eid in self.targets:
+            self.session.remove_entity(eid)
+        self.targets.clear()
 
     def mark_cores(self, text=None, spots=(), model=None):
         self.mark(text, spots, model, "Cabal Drill", len(self.front.cores.delivered))
@@ -375,6 +422,16 @@ class PublicEvents(frontlines.Fights):
             self.session.set_props(self.session.avatar_id, {"PublicEvent_joinStatus": status})
 
     # ---- how it goes ----
+    def hit(self, eid):
+        if eid not in self.targets or self.state != ACTIVE or not self.takes_part() or self.session.combat.dead:
+            return False
+        shooting = self.front.shooting
+        shooting.broken.add(self.targets[eid])
+        for one in self.front.people:
+            if one.takes_part() and one.there():
+                shooting.tick(one)
+        return True
+
     def use(self, eid):
         """He takes the flag, or what is in a chest. Says whether it was one of them."""
         for key, (lift, ground) in self.lifts.items():
@@ -404,6 +461,7 @@ class PublicEvents(frontlines.Fights):
         self.front.cores = drill(self.row["eventID"])
         self.front.platforms = platforms(self.row["eventID"])
         self.front.detonators = detonators(self.row["eventID"], self.front)
+        self.front.shooting = targets(self.row["eventID"])
         self.waiting = [list(wave) for wave in waves(self.row["eventID"])[0]]
         self.session.log(f"public event: {self.row['eventID']}")
 
@@ -416,6 +474,8 @@ class PublicEvents(frontlines.Fights):
             heroic = len(self.front.platforms.claimed) == 2
         if self.front.detonators:
             heroic = heroic or len(self.front.detonators.claimed) == 3
+        if self.front.shooting:
+            heroic = heroic or len(self.front.shooting.broken) == self.front.shooting.total
         if not self.hero and heroic:
             self.hero, more = True, [list(wave) for wave in waves(self.row["eventID"])[1]]
             for one in self.front.people:
@@ -429,7 +489,7 @@ class PublicEvents(frontlines.Fights):
         """Each of those who take part has chests of his own. When it is lost, also who was there and has gone."""
         elapsed, players = time.time() - self.opens, len(self.fighters())
         self.remove()
-        self.front.cores = self.front.platforms = self.front.detonators = None
+        self.front.cores = self.front.platforms = self.front.detonators = self.front.shooting = None
         for one in self.front.people:
             one.unmark()
             if one.status == JOINED or one.took and not won:
@@ -487,6 +547,8 @@ class PublicEvents(frontlines.Fights):
             self.front.platforms.tick(self)
         if self.front.detonators:
             self.front.detonators.tick(self, now)
+        if self.front.shooting:
+            self.front.shooting.tick(self)
         if time.time() > self.ends or not self.fighters():  # nobody is here any more: it is lost
             self.over(False)
         elif self.leads():
