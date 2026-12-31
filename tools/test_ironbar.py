@@ -149,10 +149,11 @@ class IronBar(unittest.TestCase):
             self.assertEqual((len(first.members), first.open), (12, False))
             self.assertIs(look(2), other)
 
-    def test_offline_nobody_would_come(self):
+    def test_offline_there_are_only_bots(self):
         for offline in True, False:
             self.a.offline = offline
-            self.assertEqual(bool(self.a.strikes.known(IRON_BAR)), not offline)
+            self.assertTrue(self.a.strikes.known(IRON_BAR))
+            self.assertEqual(bool(self.a.strikes.known(RUMBLE)), not offline)  # none there yet
 
     def test_both_buttons_look_for_opponents(self):
         self.a.crew.guests, self.a.offline = [], False
@@ -160,8 +161,10 @@ class IronBar(unittest.TestCase):
         self.assertTrue(self.a.strikes.voting)
 
     def test_who_is_alone_goes_on_looking(self):
-        party = matches.Party(self.a.strikes, [IRON_BAR])
+        party = matches.Party(self.a.strikes, [RUMBLE])
         self.assertEqual(party.wait(), math.inf)
+        party = matches.Party(self.a.strikes, [IRON_BAR])
+        self.assertLess(party.wait(), 60)  # then come bots
         party.members.append(self.players[1].strikes)
         self.a.offline = False
         self.assertLess(party.wait(), 60)

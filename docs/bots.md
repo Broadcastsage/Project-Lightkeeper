@@ -74,7 +74,7 @@ session it is, his perks, feats, bounties and ammunition. What both need when an
 (`State.HandleFromRPC` 316 and 317, `SkillLite.HandleTotalSkillLiteEventFromRPC`) only if the bot has the skill of the weapon, 100001, in `SkillLite_skillData`.
 
 **The search** (`matches.Party.fill`). START MATCHING: bots for the places that are still empty if `enableAI` is set, and they are in the window with READY.
-LAUNCH: none. None either in a mode with rules of its own (`strikes.GAMES`, Operation Cordon, PvP).
+LAUNCH: none. None either in a mode with rules of its own (`strikes.GAMES`, Operation Cordon), except Control and Clash (below).
 
 Seen in the game (strike 1300201, one player, two bots): three Dregs killed by the bots, the first one before the player had fired; a flash at the rifle of a
 bot. With START MATCHING both were in the window with READY, each with a green tick, and came along into the strike.
@@ -87,9 +87,38 @@ somebody who has acknowledged everything at once.
 Seen in the game (strike 1300201, one player, two bots, 12 seconds of fight): the enemies had a bot as their target in 61 of 86 looks, and hit them ten times. A script then let one
 fall: Ghost, "Help!", the player's client helped him up. The other one, too far away, got up by himself after 20 seconds.
 
+## Control and Clash
+
+`server/pvpbots.py`. `ironbar.Match` makes a `Squad` in the session of the host when the search has left places empty (`crew.bots.wanted`). Real players come
+first; the bots are dealt to both teams until each has six. Offline there are only bots.
+
+- **What he does**: to the nearest zone that is not his team's (a zone where mates are going already counts as 20 m farther away), or to an opponent when
+  there is none. He shoots at whom he meets. A quarter of his shots hit, with the damage a player's weapon has there (`pvp.costs`). He has the health of
+  a match (250/500) and comes back after 5 seconds where the match says (`Match.birth`).
+- **Where he walks**: the server knows no walls and no floor. `net()` joins the places that the level scripts have on a map (births, zones, stations: 25 on
+  400201, 29 on 400101) by their nearest neighbours. Where players walk is learned (`ground.Ground`) and kept in `walked/` beside the database,
+  so later matches know it.
+- **The client puts enemies on the ground, but not `Avatar`s.** On a slope between two levels a bot is in the air. So he shoots only where the height is
+  certain (`firm`), and takes the learned height where there is one.
+- **Kills**: `Dungeon.SyncKillInfo` needs `position` in the message itself, not in `killedInfo`. Without it the client reports `KeyError 'position'`
+  (`PVPMainUIBase._ShowTeammateDeadUI`) whenever a mate dies, real or not.
+
+In the game (one client, 400101): READY (11/12), 6 against 6, all eleven with a body, kills and zones in the HUD, the player was hit and killed, the
+result with the MVP. No server error and, with `position` in the right place, no error report.
+
+| | Live | Here | Why |
+|---|---|---|---|
+| How they play | unknown, it was on the server | nearest zone, a quarter of the shots hit | ours |
+| Way | a map of the ground | known places, and where players have walked | the map is not in the packages; they can go through walls |
+| Slopes | on the ground | can be in the air while running, until a player has walked there | the same |
+| Back after | unknown for bots | 5 s | ours |
+| Weapons | unknown | one rifle, no abilities or grenades | still to come |
+| Names | not known | our own, with [Bot] | ours |
+
 ## Still to come
 
-**PvP**: `pvp.rival()` and `ironbar.Match.here()` ask for more than he has (`others.pvp.hurt(...)`, `last_seen`).
+**PvP**: Rumble, Tag-Team Rumble, The Clone Warriors, Arsenal Unleashed and Shifting Gates are without bots so far. They do not throw grenades, use
+abilities or take weapons from a station.
 
 **The question window.** If `enableAI` is not set, or the page has no LAUNCH, the player is asked whether he wants bots, with the seconds in our own text, as the
 countdown is on the button for "yes" but the answer is "no".

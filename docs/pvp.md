@@ -130,7 +130,7 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | Where one comes back: not known | A place of the level script, near the own team and 25 metres from enemies | **Ours** |
 | A kill in Clash and Rumble: not known | 1 point | **Ours** |
 | Where one begins in a Rumble: the level script has two places only | Places to come back, far from each other | **Ours** |
-| Bots after 14 seconds | None yet: the search goes on until somebody comes. Offline it says that it is not open | Bots come later |
+| Bots after 14 seconds | In Control and Clash, also offline ([bots.md](bots.md)). In the other modes none yet: the search goes on until somebody comes, and offline it says that it is not open | The others come later |
 | Wolf sets players on fire, too; other lasting effects | Only what hits at once hurts them | Later |
 | A team that has left altogether, or says nothing any more: not known | After 10 seconds the other one wins, with 100 points. Without a word a player counts as gone after 15 seconds | **Ours** |
 | Somebody leaves: not known | The others play on. If it is the host, the match is over for all | Later: another one takes over |
