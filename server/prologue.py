@@ -395,6 +395,7 @@ class Prologue:
         self.grenades = set()  # the numbers of those in the air
         self.position, self.yaw = None, 0.0  # where the player is, and which way he looks
         self.mission = None  # the dungeon whose story runs
+        self.practice = self.next_practice = None
         self.step = -1
         self.node = None  # id of the objective on screen
         self.zev, self.militia, self.sights = zev.Zev(self), militia.Militia(self), sights.Sights(self)
@@ -431,7 +432,7 @@ class Prologue:
 
     @property
     def story(self):
-        return story_of(self.mission)
+        return self.practice or story_of(self.mission)
 
     @property
     def beginner(self):
@@ -440,7 +441,9 @@ class Prologue:
 
     def begin_mission(self, dungeon):
         """The player is on the way to another place. dungeon: DungeonData key, None in the open world."""
-        before, self.mission, self.step = self.mission, dungeon if story_of(dungeon) else None, -1
+        self.practice = missions.practice(dungeon) if dungeon and dungeon == self.next_practice else None
+        self.next_practice = None
+        before, self.mission, self.step = self.mission, dungeon if self.practice or story_of(dungeon) else None, -1
         if self.mission or before and not dungeon:  # else the client goes on showing the quest, not the objectives of the mission
             self.set_props(self.avatar_id, {"Dungeon_dgNo": self.mission or 0})
         self.end_node()  # he can leave in the middle. A step of the next mission with the same number would not be shown
@@ -786,6 +789,8 @@ class Prologue:
         """Back to the place that DungeonData names, unless the quest has somewhere else to go."""
         dungeon = self.mission
         self.end_node()
+        if self.practice:
+            return self.go_out()
         bootcamp.finished(self, dungeon)
         self.quests.won(dungeon)
         if self.mission == dungeon:
