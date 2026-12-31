@@ -160,6 +160,10 @@ Gold counts for both. Only notified, unlocked stages count, even on a repeat cle
 Six join goals count arrivals in the Expanse, raids, Legendary Campaign, Bulwark and Cordon.
 Waiting guests count when they load. A resumed tower, later room or practice run earns no entry.
 The Iron qualifier is local practice and does not count for the qualifier event.
+New Light 30770 asks for an Artifact Perk effect at level 3 on any one character. We use the shared artifact skill level
+from `ArtifactS4LevelUpData` for that character's equipped pieces. Attribute and suit skills have separate levels.
+The best level reached while the event is active survives equipment changes.
+
 Thirteen New Light goals count characters meeting skill, trait, mastery, artifact or overall score
 requirements, using the Handbook rules. Once notified and unlocked, each goal keeps its highest
 observed count across equipment changes and logins. Five more goals check equipped weapons,

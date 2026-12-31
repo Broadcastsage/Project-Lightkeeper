@@ -818,20 +818,26 @@ class Strikes:
         self.state(gameplay, PLAYING, **SEARCH)
 
     def once_more(self, mates):
-        """The leader starts it again, with those of his fireteam who want to, and with the strangers if he is the host."""
+        """The leader starts it again, with those of his fireteam who are here, and with the strangers if he is the host."""
         if self.gameplay:
             crew = self.session.crew
             strangers = [one for one in crew.guests if one not in self.fireteam.mates()]
             self.plan, self.until = self.start(self.gameplay, [*mates, *strangers]), 0.0
 
-    def again(self, match=False):
-        """The player starts his strike once more, after its end or in the middle of it."""
-        if self.session.nine.known(self.gameplay):
+    def again(self, match=False, door=False):
+        """The player starts his strike once more, after its end or in the middle of it (door)."""
+        if self.game is self.ironbar and not self.over:
+            self.session.log("strike: nobody starts a match again while it is running")
+        elif self.session.nine.known(self.gameplay):
             self.match(self.gameplay)
-        elif self.gameplay and not self.fireteam.leads and self.fireteam.together():
-            self.session.log("strike: only the leader of the fireteam can start it again")
         elif self.gameplay and self.fireteam.together():
-            self.fireteam.ask_again(match)
+            leader = self.fireteam.team.leader
+            if leader not in (self.session, *self.fireteam.together()):
+                self.session.log("strike: the leader of the fireteam is not here, and only he can start it again")
+            elif door:
+                leader.strikes.fireteam.ask_leave(self.session)
+            elif leader is self.session:  # on the result only the leader has the button, and his window takes no answer (PlayAgainSidePopUI)
+                self.fireteam.ask_again(match)
         elif self.gameplay:
             race = self.session.race
             self.plan, self.until = (race.search if race.known(self.gameplay) else self.start)(self.gameplay), 0.0
@@ -1687,4 +1693,4 @@ class Handlers(fireteams.Handlers):
         elif self.mission and not self.strikes.gameplay:
             self.enter_dungeon(self.mission)
         else:
-            self.strikes.again()
+            self.strikes.again(door=True)

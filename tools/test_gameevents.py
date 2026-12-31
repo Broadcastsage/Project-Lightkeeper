@@ -435,6 +435,29 @@ class Claims(unittest.TestCase):
         for goal in (120104, 120121, 120122):
             self.assertEqual(s.handbook.count(goal), 0)
 
+    def test_artifact_perk(self):
+        s = self.s
+        import relics
+        for role in ("r1", "r2"):
+            s.relics.levels[role] = dict.fromkeys(relics.FIELDS, 0)
+        values = {"r1": 587, "r2": 300}
+        s.artifacts.worn = Mock(side_effect=lambda role: [
+            dict(id=101043, level=70, enLevel=0, randAttr={"104": values[role]})] if role in values else [])
+        self.notify(STAGES)
+        self.assertEqual(s.season.events.sent[STAGES]["listenTargets"][30770], 2)
+        self.claim(STAGES, 30770)
+        s.rewards.give.assert_not_called()
+        values["r1"] = 588
+        s.season.events.update()
+        self.assertEqual(s.season.events.sent[STAGES]["targetRewards"][30770], 1)
+        values.clear()
+        s.avatar = json.loads(json.dumps(s.avatar))
+        s.season = season.Season(s)
+        s.season.props()
+        self.claim(STAGES, 30770)
+        self.claim(STAGES, 30770)
+        s.rewards.give.assert_called_once()
+
     def test_character_growth(self):
         import relics
         s = self.s
@@ -444,7 +467,8 @@ class Claims(unittest.TestCase):
             levels.update(dict.fromkeys([*relics.TRAITS, *relics.MASTERY], 1))
             levels[relics.FIRST] = 16
             s.relics.saved(role)["maxScore"] = 45000
-        s.artifacts.worn = Mock(side_effect=lambda role: [{"level": 70}] * (4 if role == roles[0] else 3))
+        artifact = dict(id=101043, level=70, enLevel=0, randAttr={})
+        s.artifacts.worn = Mock(side_effect=lambda role: [artifact] * (4 if role == roles[0] else 3))
         s.season.events.update()
         self.assertNotIn("eventPeaks", s.avatar)
         self.notify(STAGES)
@@ -468,7 +492,7 @@ class Claims(unittest.TestCase):
         s.rewards.give = Mock()
         self.claim(STAGES, 30771)
         s.rewards.give.assert_not_called()
-        s.artifacts.worn = Mock(return_value=[{"level": 70}] * 4)
+        s.artifacts.worn = Mock(return_value=[artifact] * 4)
         s.season.events.update()
         s.artifacts.worn = Mock(return_value=[])
         self.claim(STAGES, 30771)
