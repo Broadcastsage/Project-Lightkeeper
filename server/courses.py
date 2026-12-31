@@ -285,6 +285,7 @@ class Acts:
         self.ride = None  # behind Radegast (chase.py)
         self.code = None  # the passcode that he is to enter (codes.py)
         self.cell, self.own, self.fell = None, None, False  # the power cell; the slot of the weapon he had; he died with it in his hands
+        self.snow = {}  # piles near the Snowball cannons, one refill apiece
         self.cannons, self.cannon, self.mine = {}, None, None  # entity -> (key of the script, name in ARMS); the one he has, its slot
         self.scene, self.key = {}, None  # what `sets` has put there: key of the script -> entity; the Access Key that lies there
         self.zone = None  # what he captures (contracts.Point)
@@ -388,6 +389,14 @@ class Acts:
                 for key, thing in script.items():
                     if thing["Type"] == WEAPON and thing.get("PrefabID") == SNOW_CANNON:
                         self.weapon(script, key, SNOW_CANNON, missions.place(thing))
+                guns = [missions.place(script[key]) for key, _ in self.cannons.values()]
+                for key, thing in script.items():
+                    if thing["Type"] == "SnowBallPile" and any(math.dist(missions.place(thing), gun) <= 10 for gun in guns):
+                        spot = missions.place(thing)
+                        eid = session.create_in_space("InteractEntity", {
+                            **missions.ids(script, key), "charid": thing["Property"]["charid"],
+                            "Interact_enable": 1, **strikes.usable(41, 0, None)}, spot)
+                        self.snow[eid] = spot
         elif "breaks" not in step:  # they are there for that. What the script gives him for some time he keeps
             self.clear(keep=self.cannon and self.lasts(self.cannon) > 0)
         if "cell" in step:
@@ -617,6 +626,17 @@ class Acts:
             self.set(self.gathers.pop(eid), GONE)
             if not self.gathers:
                 session.held()
+        if eid in self.snow:
+            if (self.cannon and self.gunner is who and self.cannons[self.cannon][1] == SNOW_CANNON
+                    and not who.combat.dead and who.position and math.dist(who.position, self.snow[eid]) <= 4):
+                ammo = who.ammo[strikes.HAND]
+                size = prologue.magazine(ammo[1])[0]
+                if 0 < ammo[2] < size:
+                    ammo[2] = size
+                    who.show_ammo(strikes.HAND)
+                    del self.snow[eid]
+                    session.remove_entity(eid)
+            return
         if eid in self.cannons and not self.cannon and not self.busy(who):  # one of them at a time; ours
             key, arm = self.cannons[eid]
             self.gunner = who
@@ -825,6 +845,10 @@ class Acts:
             if eid in self.session.guids:
                 self.session.remove_entity(eid)
         self.cannons = mine
+        for eid in self.snow:
+            if eid in self.session.guids:
+                self.session.remove_entity(eid)
+        self.snow.clear()
 
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""
