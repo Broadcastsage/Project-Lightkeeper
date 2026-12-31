@@ -382,7 +382,7 @@ class Prey:
             while self.score < self.most:
                 yield from self.ask()
                 yield from self.play(area, self.round == rounds, spot)
-        while self.session.combat.dead:
+        while self.session.crew.down:
             yield 0.5
         self.together(*start(place))  # where the chest is
         yield 3.0
@@ -516,7 +516,7 @@ class Prey:
         self.score, self.most, self.streak = self.before, self.goal, 0
         self.tell(curRound=self.round, curScore=self.score, maxScore=self.most, curKillStreakLevel=0, roundDuration=self.seconds)
         self.tell(roundEndTime=time.time())  # the client says which round comes, and opens the page with the points
-        while self.session.combat.dead:
+        while self.session.crew.down:
             yield 0.5
         self.at = spot
         for one in self.session.crew.members():

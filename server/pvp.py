@@ -152,5 +152,7 @@ class Pvp:
         if not rest:
             fight.die((killer, None), self.birth(me) if self.birth else me.back or (me.position, me.yaw))
             if self.killed:
+                if by is not me and not getattr(by, "bot", False):
+                    by.handbook.diaries.happened("KillAvatar", 1, {})
                 self.killed(me, by, weapon, weak, skill)
         return True

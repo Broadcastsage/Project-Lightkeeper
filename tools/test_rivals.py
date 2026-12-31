@@ -64,9 +64,9 @@ class Rivals(unittest.TestCase):
         self.proto.sessions[aid] = one
         return one
 
-    def match(self, number=2, event=surprises.STREAM):
+    def match(self, number=2, event=surprises.STREAM, bots=0):
         self.players = [self.player(aid) for aid in "123456"[:number]]
-        match = rivals.Match(GATES, self.players)
+        match = rivals.Match(GATES, self.players, bots)
         match.event = event
         for one in self.players:
             one.dungeon, one.spaceno, one.strikes.gameplay = MAP, 4901, GATES
@@ -230,9 +230,9 @@ class Rivals(unittest.TestCase):
         self.assertEqual(a.trove.more(), {"campRanking": {101: 2, 102: 1}, "teamRanking": 2})
 
     # ---- quests and weapons, the same for everybody ----
-    def sector(self, number=2, sector="A"):
+    def sector(self, number=2, sector="A", bots=0):
         """All players are in a sector, far from each other's teams or not: nothing else happens."""
-        match = self.match(number)
+        match = self.match(number, bots=bots)
         match.ends = self.now + 1e9 + 480.0
         for one in self.players:
             one.trove.ends, one.trove.sector = match.ends, sector

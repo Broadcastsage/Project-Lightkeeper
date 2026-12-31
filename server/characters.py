@@ -91,6 +91,9 @@ class Characters:
         for name in ("proficiency", "proficiencyLevel"):
             self.session.set_attr(self.session.avatar_id, ["Role_roleData", self.role, name], data[name])
 
+        if self.session.handbook.diaries.check() and 120140 in self.session.handbook.told:
+            self.session.handbook.check()
+
     def wear(self):
         """The weapons of the character are the player's now: slot -> weapon."""
         session = self.session
@@ -156,5 +159,8 @@ class Characters:
             session.entity_call("Role.SwitchRoleEquip", other, slot, uid if mine == old else old, mine, eid=me)
         session.relics.measure(role)
         gate.DB.save()
-        session.quests.event("ChangeEquip", itemID=rewards.item_of("weapons", session.weapons[uid]))
+        item = rewards.item_of("weapons", session.weapons[uid])
+        session.quests.event("ChangeEquip", itemID=item)
+        if old != uid:
+            session.handbook.diaries.happened("ChangeEquip", 1, dict(roleID=role, itemQuality=rewards.entry("ItemData", item).get("quality")))
         session.handbook.check()

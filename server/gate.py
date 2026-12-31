@@ -328,6 +328,10 @@ def now_ms():
 OFFLINE = "192.0.2.1"  # the address of "Offline" in the list of servers (drserver.py). It is one for documentation, which nobody has
 
 
+# What belongs to the connection with a client, and not to the player (Crew.step_out)
+LINK = ("conv", "sid", "cookie", "cookie2", "rcv_nxt", "rcv_buf", "frags", "snd_nxt", "fec", "inbuf", "rx", "tx", "zc", "zd", "pending_acks", "seed", "entity_id")
+
+
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, frontlines.Handlers, publicevents.Handlers, rewards.Handlers, fishing.Handlers, rankings.Handlers,
                   training.Handlers, chase.Handlers, coliseum.Handlers,
@@ -399,7 +403,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.others = others.Others(self)
         self.crew = crew.Crew(self)
         self.camps = camps.Camps(self)
-        self.over = False
+        self.over = self.mute = False  # mute: Crew.step_out
         self.bounties = bounties.Bounties(self)
         self.reputation = reputation.Reputation(self)
         self.frontlines = frontlines.FrontLines(self)
@@ -572,7 +576,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def send(self, method, body=b"", quiet=False):
         """To this client alone."""
-        if self.crew.empty:  # nobody is there
+        if self.crew.empty or self.mute:  # nobody is there, or his client knows it already
             return
         idx = CLIENT[method]
         frame = struct.pack("<IH", 2 + len(body), idx) + body
@@ -684,8 +688,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.entity_call("OnLoginAvatarResult", 0, int(uid), "")
         self.avatar_login(int(uid))
 
-    def avatar_login(self, roleid):
-        """Experimental: create the player's entity (PlayerAvatar). DRGATE_AVATAR=0 turns it off."""
+    def avatar_login(self, roleid, there=None):
+        """Experimental: create the player's entity (PlayerAvatar). DRGATE_AVATAR=0 turns it off. there: the id of the entity if his client has it
+        already, and stays where it is (Crew.step_out)."""
         self.take_over(str(roleid))
         if os.environ.get("DRGATE_AVATAR", "1") == "1":
             self.avatar = avatar = DB.avatars().get(str(roleid), {})
@@ -739,7 +744,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                     props["AvatarLogin_isM1VideoEnd"] = True  # not the narrated intro again
             props.update(self.rewards.props(props), **self.combat.props(), **self.shops.props(), **self.draws.props(), **self.quests.props(),
                          **self.handbook.props(), **self.weaponry.props())
-            eid = base64.b64encode(object_id())
+            eid = there or base64.b64encode(object_id())
             props.update(strikes.team(eid.decode(), avatar, role))
             self.weapons = props["Backpack_weaponData"]
             if not mission:
@@ -765,12 +770,14 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             props.update(json.loads(os.environ.get("DRGATE_PROPS") or "{}"))
             self.others.login(props)
             self.handling.reset()
-            self.avatar_id = self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props, eid)
+            self.avatar_id = there or self.area_create(os.environ.get("DRGATE_AVATAR_CLASS", "PlayerAvatar"), props, eid)
             self.entity_call("ServerOpenTimestamp", OPENED, SERVER_ZONE, "", eid=eid)  # first: the client remembers what is open
             self.shops.open()
             self.draws.open()
             if not mission:
                 self.clan.open()
+            if there:
+                return
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
             if mission:
                 reached = avatar.get("prologue_step")
@@ -1012,12 +1019,17 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         wait = box["removePickedAvatarTime"]
         if wait > 0:
             self.set_attr(eid, ["Destination_normalBoxCDData", key], int(time.time()) + wait)
-            asyncio.get_running_loop().call_later(wait, self.set_attr, eid, ["Destination_normalBoxCDData", key], None)
+            asyncio.get_running_loop().call_later(wait, self.box_back, eid, key)
         else:
             self.avatar["collected"] = sorted({*self.avatar.get("collected", []), key})
             DB.save()
             self.set_attr(eid, ["Destination_offlineBoxRecord", key], 1)
         self.rewards.open_box(box)
+
+    def box_back(self, eid, key):
+        """The chest can be opened again. The player can have another session by now (Crew.step_out)."""
+        now = social.sessions.get(str(self.avatar["roleid"]))
+        (now if now and now.avatar_id == eid else self).set_attr(eid, ["Destination_normalBoxCDData", key], None)
 
     def cs_Backpack__ChangeArtifactFragmentIsNewFlag(self, eid, uid, *rest):
         self.rewards.seen(uid)
@@ -1498,7 +1510,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             hotfix.send(self, hotfix.load(hardprey.RULES), self.entity_id)  # so that tools/gamedata.py can save it
         # and these before he has a FishComponent
         hotfix.send(self, [*hotfix.fishing_last(), *hotfix.mouse_in_films(), *hotfix.peaceful_places(), *hotfix.no_aim_in_supers(),
-                           *hotfix.range_on_map(),
+                           *hotfix.range_on_map(), *battlepass.buttons(),
                            *hotfix.lumia(rewards.leaves())], self.entity_id)
         DB.offer_character()
         self.entity_call("GameDBAvatarsRet", self.free_characters(), "local")
@@ -1975,6 +1987,9 @@ class GateUdp(asyncio.DatagramProtocol):
                 DB.save()
             for key, s in list(self.sessions.items()):
                 try:
+                    if s.crew.door:
+                        s.crew.step_out()
+                        continue
                     if s.crew.silent(t):
                         s.crew.abandon()
                     if s.crew.finished if s.crew.empty else t - s.last_seen > 120:

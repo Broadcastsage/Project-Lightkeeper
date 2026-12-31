@@ -233,6 +233,61 @@ class Encounters(unittest.TestCase):
                 self.run_for(1)
                 self.assertFalse(self.boss.immune)
 
+    def layouts(self, part):
+        places = {place for k in leviathan.combat.table("ActivityRuleData")
+                  if (place := leviathan.dungeon(int(k))) and leviathan.part(place) == part}
+        if not places:
+            self.skipTest("Prepare the Leviathan first")
+        return sorted(places)
+
+    def test_all_prow_fires(self):
+        for place in self.layouts(leviathan.PROW):
+            with self.subTest(place=place):
+                self.start(place)
+                shown = {spot: element for element in leviathan.ELEMENTS
+                         for spot in self.there(leviathan.NAMES[element] + "初火")}
+                self.assertEqual(set(shown), set(BRAZIERS[leviathan.PROW]))
+                self.run_for(leviathan.SHOWN + 1)
+                self.clear()
+                for _ in range(6):
+                    if not self.raid.held:
+                        self.go(next(iter(self.raid.crystals.values()))[1])
+                    spot = next(p for p, element in shown.items() if element == self.raid.held)
+                    del shown[spot]
+                    self.go(spot)
+                self.run_for(2.0)
+                self.assertFalse(shown)
+                self.session.strikes.won.assert_called_once_with()
+                self.session.strikes.lost.assert_not_called()
+
+
+    def test_all_narrow_shields(self):
+        for place in self.layouts(leviathan.NARROW):
+            with self.subTest(place=place):
+                self.start(place)
+                full = leviathan.GRAND_FULL if place == leviathan.GRAND_NARROW else leviathan.FULL
+                self.assertEqual(len(self.raid.wards), 4)
+                dropped = []
+                self.session.rewards.lay = lambda item, spot: dropped.append(item)
+                for eid, (_, element) in list(self.raid.wards.items()):
+                    spot = leviathan.STANDS[element]
+                    with patch("gifts.element", return_value=element):
+                        for _ in range((full + leviathan.EACH - 1) // leviathan.EACH):
+                            self.raid.killed(Mock(pos=spot), "rifle")
+                    self.assertGreaterEqual(len(dropped), full)
+                    while dropped:
+                        item = dropped.pop()
+                        self.assertEqual(leviathan.MOTES[item], element)
+                        self.raid.pick(item)
+                    self.go(spot)
+                    self.assertEqual(self.raid.motes[element], 0)
+                    self.assertEqual(self.raid.orb.element, element)
+                    self.assertTrue(self.raid.strike(eid))
+                    self.session.monsters[eid] = 0
+                self.run_for(3)
+                self.session.strikes.won.assert_called_once()
+                self.session.strikes.lost.assert_not_called()
+
     def test_braziers(self):
         for place, full in ((200902, 20), (200912, 9), (200922, 9)):
             with self.subTest(place=place):

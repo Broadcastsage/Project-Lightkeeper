@@ -274,7 +274,7 @@ class Legacy:
         self.tell(stage=AFTER, stealing=0)
         self.tell(stage=OVER)
         session.log(f"legacy: {self.stored} stored")
-        while session.combat.dead:
+        while session.crew.down:
             yield 0.5
         yield 1.5
         strikes.won()

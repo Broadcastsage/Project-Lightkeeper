@@ -342,6 +342,43 @@ async def main():
     await say(b, whisper, "four")
     same("the oldest ones go", await texts(b, whisper), ["two", "three", "four"])
 
+    def greetings():
+        return [(session[aid].triumphs.count(18006), session[aid].handbook.count(120158)) for aid in "123"]
+
+    await say(a, whisper, "/hi")
+    await say(b, whisper, "/hi")
+    same("blocked greetings do not count", greetings(), [(0, 0)] * 3)
+    await b.ask(SAF, friends.UNBLOCK, {"target": "1"})
+    await say(a, whisper, "/hi")
+    await say(a, whisper, "/hi")
+    same("a one-sided greeting is not an exchange", greetings(), [(0, 0)] * 3)
+    session["1"].greeting = "2", 0
+    await say(b, whisper, "/hi")
+    same("an expired greeting does not count", greetings(), [(0, 0)] * 3)
+    await say(a, whisper, "/hi")
+    await say(a, whisper, "/hi")
+    same("both get one greeting", greetings(), [(1, 1), (1, 1), (0, 0)])
+
+    # The nearby-player prompt needs the original invitation and mutual visibility.
+    first, second = session["1"], session["2"]
+    prompts = []
+    first.entity_call = second.entity_call = lambda *args, **kw: prompts.append((args, kw["eid"]))
+    first.others.seen = lambda: [second]
+    second.others.seen = lambda: []
+    first.cs_BreakIce__ReqSayHi(None, 2, 0)
+    same("the recipient cannot see him", prompts, [])
+    second.others.seen = lambda: [first]
+    second.cs_BreakIce__ReqReplySayHi(None, 1)
+    first.cs_BreakIce__ReqSayHi(None, 2, -1)
+    same("no request or unknown emote", prompts, [])
+    first.cs_BreakIce__ReqSayHi(None, 2, 0)
+    first.cs_BreakIce__ReqSayHi(None, 2, 0)
+    same("one prompt", prompts, [(("BreakIce.NotifyOnSayHi", "Ana", 0), b"Bo")])
+    second.cs_BreakIce__ReqReplySayHi(None, 1)
+    second.cs_BreakIce__ReqReplySayHi(None, 1)
+    same("one response", prompts[1:], [(("BreakIce.NotifySayHiDone", "Bo", False), b"Ana")])
+    same("each gets one more greeting", greetings(), [(2, 2), (2, 2), (0, 0)])
+
     same("mail is still mail", (await a.ask(IGC, 323, {"before_time": 0, "limit": 50, "excludeStates": ["deleted"]}))["data"], [])
     for who in a, b, c:
         await who.leave()

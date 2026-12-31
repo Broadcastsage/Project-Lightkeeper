@@ -689,7 +689,7 @@ class Prologue:
 
     def held(self):
         """A fight or the time of a defence is over; a dead player gets up first."""
-        if self.combat.dead:
+        if self.crew.down:
             self.later(1, self.step, self.held)
         else:
             self.next_step()
@@ -996,6 +996,9 @@ class Prologue:
     def gets_somewhere(self):
         """The player is in another place now, on his feet or on a platform."""
         self.bring_back()
+        acts = self.crew.lead.acts
+        if "sword_crossing" in acts.step and acts.duel and acts.duel.turned_back(self, acts.step["back"]):
+            return
         if self.crew.host:
             self.crew.moved()
             return

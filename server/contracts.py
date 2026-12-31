@@ -169,6 +169,7 @@ class Deed:
     def __init__(self, plan):
         self.plan, self.drops, self.begun = plan, dict(plan["drops"]), False
         self.left = {*plan["parts"]}  # keys of what has to be done
+        self.started_by = None  # camp that activated the beacon
         self.held = {}  # key of a point -> how many seconds of it are done
         self.by, self.over = None, None  # who has done the last part, and when
 
@@ -259,6 +260,8 @@ class Quest:
     def begin(self):
         """He has started it, if nobody else was faster."""
         first, self.deed.begun = not self.deed.begun, True
+        if first:
+            self.deed.started_by = self.trove.camp
         self.show()
         if first and self.plan["guards"] and random.random() < GUARDS[0]:
             self.trove.guard(self.spot(self.plan["guards"][0]), GUARDS[1])

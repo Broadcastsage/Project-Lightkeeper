@@ -90,7 +90,7 @@ READ = {"EndlessTowerLevelUp": lambda season, c: nine.highest(season.session.ava
         "SeasonPlaytimeAdd": lambda season, c: int(season.state()["minutes"]),
         "SeasonLevelChange": lambda season, c: season.state()["level"],
         "SeasonStageUp": lambda season, c: season.state()["stage"],
-        "BPLevelUp": lambda season, c: season.session.battlepass.level(),
+        "BPLevelUp": lambda season, c: season.session.battlepass.reached(),
         "FinishSeasonTask": lambda season, c: len(season.state()["ready"]) + len(season.state()["claimed"]),
         "RoleScoreChange": lambda season, c: strongest(season.session, c), "ScoreRoleNum": lambda season, c: handbook.strong(season.session, c),
         "EmanarePointActivation": lambda season, c: season.session.emanare.points(),
@@ -200,6 +200,8 @@ class Season:
         role = roles.get(player, {})
         element = role.get("elementType")
         others = self.session.crew.others()
+        if others:
+            self.session.handbook.diaries.happened("TeamWithOther", 1, {})
         same = sum(roles.get(one.characters.role, {}).get("elementType") == element for one in others) if element else 0
         self.happened("GamePlaySucceed", gamePlayId=gameplay, gamePlayType=kind, gamePlayGroup=group(gameplay), ghTime=seconds,
                       totalTime=seconds, gamePlayDifficulty=row.get("difficulty"), roleId=player,

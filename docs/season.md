@@ -69,6 +69,35 @@ costs 100 Lumia Leaves in the client's own table (`CostData`, `bp_level_up`). Th
 The limit is ours: 1200 for each week of the act so far. The only one that we know, 10800, is from a recording in the ninth week of an act.
 That the free row has chests above level 50 is from the tables; the rules in the game speak of them only for the premium pass.
 
+### The passes of earlier acts
+
+Everything on the page follows `Seasonpass.seasonID`: name, picture, levels and rewards. The client's tables have 14 passes (seasons 1 to 7), each
+with 50 levels, and it opens the old ones too (tried in the game: 1, 5 and 9 on the normal page). Passes 1 to 8 have a weapon of their own at
+level 10; 9 to 14 share one item there (`RewardDetail`). `BattlePassTaskData` has quests only for pass 14.
+
+That a player can go back to an old pass is ours (`BattlePass.choose`). Without that he has the pass of these weeks, as on live. Rules:
+
+- Only passes that have begun can be chosen (`passes`).
+- Each pass keeps its XP, claimed rewards, premium pass, chests and poster: the open one in `avatar["pass"]`, the others in `avatar["passes"]`.
+- The quests and the weekly limit belong to the act and are the same for all passes. Their XP goes once, to the pass that is open when it is claimed.
+- When an act begins, who has the pass of the weeks goes on with the new one, and the last one is kept. Who has an older one open stays in it.
+- What the quests of the season and the triumphs count (`BPLevelUp`) is the level in the pass of these weeks, whichever is open.
+
+He switches with three buttons at the top left of the page: the pass before, which one is open (a tap goes back to that of these weeks), the
+next one. The middle one says "SEASON 5 - PASS 1": `seasonID`, and its place among the passes of that season. They are ours. `server/client/passes.py` runs inside the client, like the emotes (docs/custom_emotes.md), and adds them to
+`BattlePassHomepageUI`: copies of BUY RANK, wrapped in the client's own type (`WrapperNode`, with the `_uiFile` of the original, or `ComUIButtonBase`
+fails). A tap says `Recharge.CheckRechargeValid("lightkeeper passes", {"turn": -1, 0 or 1})`; the server answers with the properties of the other pass.
+The page follows `EventSeasonIDChanged` by itself, except for its background, which is drawn anew here. Without `runtime/opmap.json` there are no buttons.
+Tried in the game with real taps: 13, 12, 1 to 6 and back.
+
+The layout of the page only holds the backgrounds `PanelMove03A`, `03B` and `04A`. The table also names `01A`, `01B` and `02A` for passes 1 to 4, but
+they were taken out, and the page is black there. What the game still has of these passes: their pictures in the shop (`shopBg`), the opening
+screens (`firstScreenCsb`) and, of pass 1, the placard behind them (`secondScreenCsb`; that of pass 3 is empty). The page gets the picture from the
+shop: gold, a green swamp, and a red desert for season 2. That it is this one is ours. How it looked back then is not known; we found no video.
+
+The client also has a second pass beside the normal one (component `ExtraSeasonpass`, page `BattlePassExtraMainSwitchUIProxy`). It opens too
+(tried: 3 and 12), but nothing here uses it.
+
 ### The premium pass
 
 It was sold for money; here it costs Lumia Leaves (item 2200001). `BattlePassSeasonData` names the three goods:

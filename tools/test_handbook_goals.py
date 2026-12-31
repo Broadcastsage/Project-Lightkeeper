@@ -23,6 +23,18 @@ class Goals(unittest.TestCase):
         self.book.props()
         self.book.told = {120087: 0, 120084: 0}
 
+    def test_greetings(self):
+        self.book.state()["level"] = 17
+        self.assertTrue(handbook.possible(120158))
+        self.book.told = {120158: 0}
+        for _ in range(9):
+            self.s.triumphs.happened("SayHiDone")
+        self.book.check()
+        self.assertEqual(self.book.told, {120158: 9})
+        self.s.triumphs.happened("SayHiDone")
+        self.book.check()
+        self.assertEqual(self.book.state()["ready"], [120158])
+
     def test_pack_chat(self):
         self.book.told = {120137: 0}
         self.s.avatar["packMessages"] = 9

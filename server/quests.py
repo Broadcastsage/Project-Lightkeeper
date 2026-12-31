@@ -422,6 +422,7 @@ class Quests:
         if not self.told:  # after the login
             for number in (int(number) for number, (_, heard) in self.calls().items() if heard):
                 self.call("Communication.BitsetAutoSyncFunc", "rewardRecord", number, True)
+        self.session.handbook.diaries.happened("ArriveSpace", 1, dict(idType="map", idValue=self.session.spaceno))
         self.session.handbook.check()
         self.enclose()
         if self.away():
