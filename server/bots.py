@@ -35,6 +35,7 @@ SLOW, STILL = 4.0, 0.2  # metres per second: slower than the first is no run, an
 STRETCH, SETTLED = 2.1, 0.5  # seconds of running that are kept: in a recording the steps begin anew after so many. How long he has to have done it before that
 PAUSE = 0.5  # seconds without news from his client, after which a stretch begins anew
 HEALTH = {"hp": 250.0, "shield": 500.0}  # as the bots of the races
+BACK = {"hp": 50.0, "shield": 125.0}  # what comes back in a second, as for a player without anything (combat.py)
 CAMP = 2  # that of the players
 RANGE = 45.0  # metres: whom he shoots at is not farther away
 HITS, MISS = 0.4, 1.5  # the share of his shots that hit, and how many metres the others go past
@@ -42,6 +43,9 @@ SHOTS, REST = (5, 9), (0.8, 1.8)  # how many shots he fires one after the other,
 WEAPONS = {"emptyhand": "aw00000", "kinetic": "aw01c02", "energy": "aw15c01"}
 TRIGGER = 100001  # the skill of every weapon (WeaponData.weaponSkillLiteID): without it the client shows no shot of his
 FIRE, FIRED = 316, 317  # states of who shoots
+AT_HIM, SPEED = 0.35, 60.0  # the share of the shots at a bot that hit him, and metres per second that they fly
+BESIDE, PICKS = 15.0, (4.0, 8.0)  # metres from the player that an enemy sees: it can go for a bot there, too. Seconds until it chooses again
+RISES = 20.0  # seconds after which he gets up by himself, if nobody has helped him
 FACE = {"dataVersion": [1], "face": ["fh01"], "hairColor": [105], "faceColor": [10201], "hair": ["hch00"]}
 
 
@@ -109,22 +113,76 @@ class Moves:
         return next(one for when, one in reversed(those) if when <= at)
 
 
+class Body:
+    """His health: what Combat is for a player, as far as others ask for it."""
+    def __init__(self, bot):
+        self.bot, self.dead, self.ghost, self.hurt = bot, False, None, 0.0  # ghost: where he lies; hurt: when something has hit him last
+        self.life, self.full = dict(HEALTH), dict(HEALTH)
+        self.rises, self.told, self.killer = math.inf, set(), ""  # when he gets up by himself; the clients that know that he is dead; and who it was
+
+    def show(self, **life):
+        self.life.update(life)
+        self.bot.others.public.update(life)
+        for one in self.bot.seen_by():
+            one.set_props(self.bot.avatar_id, life)
+
+    def wound(self, enemy, damage):
+        """As Combat.wound: the shield catches it first."""
+        now = time.monotonic()
+        if self.dead or now < self.hurt or damage <= 0:
+            return
+        self.hurt, damage = now, damage * self.bot.host.combat.harder(enemy)
+        caught = min(self.life["shield"], damage * combat.SHIELD_RATE)
+        self.show(shield=self.life["shield"] - caught, hp=max(0.0, self.life["hp"] - (damage - caught / combat.SHIELD_RATE) * combat.HEALTH_RATE))
+        if self.life["hp"] <= 0:
+            self.dead, self.ghost, self.rises, self.killer = True, self.bot.position, now + RISES, enemy.eid.decode()
+            self.told.clear()
+            self.bot.strikes.deaths += 1
+            self.bot.shots, self.bot.speed = 0, 0.0
+            self.bot.way.clear()
+            self.bot.log(f"bots: {enemy.prefab_id} has killed {self.bot.avatar['name']}")
+
+    def tick(self, now, seconds):
+        if self.dead:
+            spot = self.ghost or self.bot.position
+            for one in self.bot.seen_by():  # also somebody who has come later
+                if one.avatar_id not in self.told:
+                    self.told.add(one.avatar_id)
+                    one.entity_call("State.HandleFromRPC", combat.STATE_DIE, {
+                        "fromEntityID": self.killer, "fallDead": False, "rebornPosition": list(spot), "ghostUseServerPos": list(spot),
+                        "type": 0, "dir": 0, "zone": "", "elementType": 0}, eid=self.bot.avatar_id)
+            return
+        more = {name: min(self.full[name], self.life[name] + BACK[name] * seconds)
+                for name, after in (("hp", combat.HEALTH_AFTER), ("shield", combat.SHIELD_AFTER)) if self.life[name] < self.full[name] and now - self.hurt > after}
+        if more:
+            self.show(**more)
+
+    def stand_up(self, yaw):
+        if self.dead:
+            self.dead, self.rises, self.hurt = False, math.inf, time.monotonic() + combat.SAFE
+            self.show(**self.full)
+            for one in self.bot.seen_by():
+                one.entity_call("State.HandleFromRPC", combat.STATE_REBORN, {"direction": yaw, "pitchAngle": 0.0}, eid=self.bot.avatar_id)
+
+
 class Bot:
     """Has what the server asks of a player who is seen by others, and what a match needs of him."""
-    over, arrived, settled, landed = False, True, True, True
+    bot, over, arrived, settled, landed = True, False, True, True, True
+    snd_nxt, snd_buf = 0, ()  # who helps him waits until both have acknowledged it (revive.py): he has no connection
 
-    def __init__(self, name, role, body, position, yaw):
+    def __init__(self, host, name, role, body, position, yaw):
+        self.host, self.crew = host, types.SimpleNamespace(lead=host)  # the session of the mission
         self.avatar_id = base64.b64encode(gate.object_id())
         self.avatar = {"name": name, "roleid": self.avatar_id.decode()}
         self.position, self.yaw = tuple(position), yaw
-        self.combat = types.SimpleNamespace(dead=False, life=dict(HEALTH), full=dict(HEALTH), ghost=None)
+        self.combat = Body(self)
         self.sparrow = types.SimpleNamespace(eid=None, ridden=None, seen=None, spot=None)
         self.strikes = types.SimpleNamespace(deaths=0)  # which death of his it is (revive.py)
         self.way, self.speed = collections.deque(), 0.0
         self.waits = True  # he has not walked since he was put somewhere
         self.whom, self.shots, self.again = None, 0, 0.0  # the enemy he shoots at, how many shots are left of these, and when he can fire again
         self.stepped, self.fired, self.bullet, self.flies = -9.0, -9.0, 1, False  # when he took his last step and fired; the number of his last shot, and whether it is still to end
-        self.others = types.SimpleNamespace(body=b"", public={
+        self.others = types.SimpleNamespace(body=b"", revive=types.SimpleNamespace(by=None), pvp=types.SimpleNamespace(camp=host.others.pvp.camp), public={
             **HEALTH, "maxhp": HEALTH["hp"], "maxshield": HEALTH["shield"], "name": name, "uid": 0, "charid": body, "camp": CAMP, "level": 1,
             "Role_roleID": role, "Reliquary_nowReliquaryID": int(role[1:]), "Weapon_usingSlot": "kinetic",
             "Equip_showWeaponItems": {slot: {"weaponID": weapon, "dyeColor": 0} for slot, weapon in WEAPONS.items()},
@@ -132,6 +190,23 @@ class Bot:
             "Dress_dressData": {"vehicle": 0, "teleportEffect": 0, "ghost": 6110002, "helmet": 0, "roleDress": 0, "reliquary": 0},
             "Head_faceID": "fh01", "Head_faceCreateData": FACE,
             "SkillLite_skillData": {TRIGGER: {"skillID": TRIGGER, "enable": True, "button": 0, "servercid": 0, "cid": 0, "args": {}}}})
+
+    dungeon, offline, spaceno, space_id = (property(lambda self, name=name: getattr(self.host, name, None)) for name in ("dungeon", "offline", "spaceno", "space_id"))
+
+    def seen_by(self):
+        return [one for one in self.host.crew.members() if one.others.shown.get(self.avatar_id) is self and one.arrived and one.settled]
+
+    def log(self, text):
+        self.host.log(text)
+
+    def entity_call(self, *args, **more):
+        """He has no client."""
+
+    def set_props(self, *args):
+        """He has no client."""
+
+    def teleport(self, position, yaw):
+        self.put(position, yaw)
 
     def behind(self):
         """How much of the way he still has to go, in metres."""
@@ -166,13 +241,14 @@ class Bots:
         self.session, self.here, self.size = session, [], SIZE
         self.leader, self.last, self.then = None, None, None  # whom they follow, his last place, and when that was
         self.asked, self.wanted = False, 0  # whether those who were to come have come, and how many the search has found
+        self.flying = []  # shots at bots: when they arrive, the enemy, the bot, what it costs
         self.moves = Moves()  # kept from one mission to the next
 
     def fill(self, count, size=SIZE):
         """So many bots come, but not more than there are empty places."""
         self.size = size
         for name, role, body in names(max(0, min(count, self.empty())), {bot.avatar["name"] for bot in self.here}):
-            self.here.append(Bot(name, role, body, *self.beside(len(self.here) + 1)))
+            self.here.append(Bot(self.session, name, role, body, *self.beside(len(self.here) + 1)))
             self.session.log(f"bots: {name} comes along")
 
     def empty(self):
@@ -180,7 +256,7 @@ class Bots:
 
     def leave(self):
         """The mission is over, or the host is on his way to another one."""
-        self.here, self.leader, self.last, self.then, self.asked, self.wanted = [], None, None, None, False, 0
+        self.here, self.flying, self.leader, self.last, self.then, self.asked, self.wanted = [], [], None, None, None, False, 0
 
     def beside(self, number):
         import crew  # it needs this module
@@ -198,8 +274,64 @@ class Bots:
         while self.here and self.empty() < 0:  # a player has come: a bot makes room for him
             self.session.log(f"bots: {self.here.pop().avatar['name']} makes room")
         if self.here:
+            self.suffer(now)
             self.follow(now)
             self.fight(now)
+
+    # ---- being hurt ----
+    def bait(self, enemy):
+        """The bot that this enemy goes for, if it does."""
+        bot = enemy.bait
+        return bot if bot and bot in self.here and not bot.combat.dead else None
+
+    def lure(self, enemy, now):
+        """Whom the enemy goes for: the player that it sees, or a bot next to him. The nearest of them, and any of those who are about as near."""
+        import camps  # it needs enemies, which has gate
+        who = enemy.whom or self.session
+        if camps.of(enemy) or enemy.strike or enemy.led or now < enemy.picks and (self.bait(enemy) or enemy.bait is None and not who.combat.dead):
+            return
+        before, enemy.picks = enemy.bait, now + random.uniform(*PICKS)
+        those = [bot for bot in self.here if not bot.combat.dead and math.dist(bot.position, who.position) < BESIDE] if enemy.in_sight else []
+        those += [who] * (not who.combat.dead or not those)
+        near = min(math.dist(enemy.pos, one.position) for one in those)
+        one = random.choice([one for one in those if math.dist(enemy.pos, one.position) <= near * enemies.NEARER + 1.0])
+        enemy.bait = one if one is not who else None
+        if enemy.bait is not before:
+            self.session.set_props(enemy.eid, {"targetID": one.avatar_id.decode()})
+
+    def suffer(self, now):
+        """They are shot at, get better, and get up."""
+        for group in self.session.enemies.near():
+            for enemy in group.members if group.alert else ():
+                for one in (enemy, *enemy.parts):
+                    self.lure(one, now)
+        due, self.flying = [shot for shot in self.flying if shot[0] <= now], [shot for shot in self.flying if shot[0] > now]
+        for _, enemy, bot, damage in due:
+            if bot in self.here and enemy.eid in self.session.monsters:
+                bot.combat.wound(enemy, damage)
+        seconds = min(1.0, now - self.then) if self.then is not None else 0.0
+        for number, bot in enumerate(self.here):
+            bot.combat.tick(now, seconds)
+            if now >= bot.combat.rises and not bot.others.revive.by:
+                bot.put(*self.beside(number + 1))
+                bot.combat.stand_up(bot.yaw)
+
+    def shot_at(self, enemy, damage):
+        """An enemy has shot. Whether it hits a player his client says; for a bot it is chance."""
+        if (bot := self.bait(enemy)) and random.random() < AT_HIM:
+            self.flying.append((time.monotonic() + math.dist(enemy.pos, bot.position) / SPEED, enemy, bot, damage))
+
+    def struck(self, enemy, blow):
+        """An enemy strikes at him, or beams. Bullets and what reaches everybody around it are for shot_at and near."""
+        other = {frame["frameId"] for _, frame in blow.areas} | {frame["frameId"] for _, frame in blow.parts if frame["Type"] in combat.BULLETS}
+        damage = max((cost for frame, cost in blow.damage.items() if frame not in other), default=0.0)
+        if damage and (bot := self.bait(enemy)):
+            self.flying.append((time.monotonic() + blow.seconds / 2, enemy, bot, damage))
+
+    def near(self, enemy, costs):
+        """Something goes off. costs: what it does to somebody there."""
+        for bot in self.here:
+            bot.combat.wound(enemy, costs(bot.position))
 
     def follow(self, now):
         """They go after the first one of the team who is on his feet."""
@@ -223,6 +355,9 @@ class Bots:
                     elif bot.way:
                         bot.way[-1] = spot
             for number, bot in enumerate(self.here):
+                if bot.combat.dead:
+                    bot.way.clear()
+                    continue
                 if bot.behind() > LOST:
                     bot.put(*self.beside(number + 1))
                 bot.walk(GAP + APART * number, seconds)
@@ -235,7 +370,7 @@ class Bots:
             bot.others.body = self.moves.body(doing, now + number * STRETCH / 3)
         for one in there:
             for bot in self.here:
-                if one.others.shown.get(bot.avatar_id) is bot:
+                if one.others.shown.get(bot.avatar_id) is bot and not bot.combat.dead:  # else he would stand
                     one.others.place(bot, bot.speed)
 
     # ---- shooting ----
@@ -326,4 +461,5 @@ class Bots:
     def gather(self):
         """All of them next to the player: at the beginning, and when he has been taken somewhere."""
         for number, bot in enumerate(self.here, 1):
-            bot.put(*self.beside(number))
+            if not bot.combat.dead:  # he lies where he is until somebody helps him, or until he gets up by himself
+                bot.put(*self.beside(number))
