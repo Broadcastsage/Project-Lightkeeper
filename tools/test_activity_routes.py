@@ -1251,7 +1251,7 @@ class Routes(unittest.TestCase):
         why.assert_called_once_with(789)
         self.assertIsNone(session.dungeon)
 
-    async def clear_course(self, session):
+    async def clear_course(self, session, *, miss_cores=False):
         """Move to each objective and deal lethal damage to each wave. Skip travel, loot and timers."""
         session.teleport = Mock()
         session.rewards.leave = Mock()
@@ -1348,6 +1348,27 @@ class Routes(unittest.TestCase):
                 self.assertIn("fight", step)
                 self.assertTrue(session.fight)
                 self.assertEqual(len(session.fight), len(step["enemies"]))
+                if miss_cores and "wave" in step:
+                    import tabernacle
+                    boss = session.fight[0]
+                    close = next(c.args[-1] for c in session.later.call_args_list
+                                 if c.args[:2] == (tabernacle.WINDOW, index))
+                    if "until" in step:
+                        session.monsters[boss] = 0.80 * session.full[boss]
+                        close()
+                        close()  # a late timer cannot advance the next room
+                        self.assertAlmostEqual(session.acts.issakis_extra, 0.80 - tabernacle.HALF)
+                        continue
+                    self.assertAlmostEqual(session.monsters[boss] / session.full[boss], 0.80 - tabernacle.SPOT)
+                    self.assertAlmostEqual(step["starts"], tabernacle.HALF - tabernacle.SPOT)
+                    with patch.object(session.crew, "wipe") as wipe:
+                        close()
+                        close()
+                        wipe.assert_called_once()
+                    self.assertTrue(session.strikes.over)
+                    self.assertIn("Dungeon.Failed", [c.args[0] for c in session.entity_call.call_args_list])
+                    session.rewards.give.assert_not_called()
+                    return
                 if "oversoul" in step:
                     soul = session.acts.soul
                     self.assertIsNone(session.acts.duel)
@@ -1461,6 +1482,16 @@ class Routes(unittest.TestCase):
                 self.assertEqual(sum("weak" in step for step in session.story), 2)
                 self.assertEqual(sum("core" in step for step in session.story), 2)
                 asyncio.run(self.clear_course(session))
+
+    def test_issakis_timeout(self):
+        session = player()
+        run = session.strikes
+        run.requested = 1010301
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        asyncio.run(self.clear_course(session, miss_cores=True))
+        self.assertTrue(run.over)
 
     def test_tabernacle(self):
         for number in (1010301, 1030301, 1070103):

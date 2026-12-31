@@ -219,6 +219,7 @@ class Acts:
         self.things = {}  # what is to be shot: its health
         self.spots = {}  # and where it is
         self.intel = None
+        self.issakis_extra = 0.0
         self.open, self.bears = None, 0.0  # the weak spot of the boss that is open, and how much more it takes until it breaks
         self.ride = None  # behind Radegast (chase.py)
         self.code = None  # the passcode that he is to enter (codes.py)
@@ -244,6 +245,13 @@ class Acts:
         self.mines, self.storm = None, None  # those of the mission (mines.Mines), and its weather (storm.Storm)
 
     def begin(self, step):
+        if "wave" in self.step:
+            import tabernacle
+            tabernacle.clear_clock(self.session)
+        if step.get("issakis") == 2 and self.issakis_extra:
+            step = dict(step, starts=step["starts"] + self.issakis_extra)
+            if "until" in step:
+                step["until"] += self.issakis_extra
         session, before, self.step, self.guards = self.session, self.step, step, set()
         if "chat" in before and session.spoken == before["chat"]:  # it took too long
             session.hush()
@@ -725,6 +733,9 @@ class Acts:
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""
         self.clear()
+        if "wave" in self.step:
+            import tabernacle
+            tabernacle.clear_clock(self.session)
         if self.code:
             self.code.stop()
         if self.intel:
@@ -963,6 +974,9 @@ class Acts:
 
     def gone(self, monster):
         """An enemy is dead."""
+        if "wave" in self.step and monster in self.session.fight[:1]:
+            import tabernacle
+            tabernacle.clear_clock(self.session)
         if self.arena:
             self.arena.gone(monster)
         enemy = self.session.enemies.find(monster)

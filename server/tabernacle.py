@@ -37,6 +37,14 @@ EVERY, WARNING, DAMAGE = 12.0, 1.25, 150.0
 JUMP = "Arc wave! Jump now!"
 
 
+WINDOW, CLOCK = 120.0, "issakisCore"  # seconds per damage phase, local timing for solo play
+
+
+def clear_clock(session):
+    for player in session.crew.members():
+        player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", CLOCK], None)
+
+
 def waves(acts, boss):
     """While the core is exposed, warn the team before each ground hit. A jump or high ground avoids it."""
     session, step = acts.session, acts.step
@@ -59,6 +67,24 @@ def waves(acts, boss):
             session.show_fight(step["fight"])
             session.later(EVERY - WARNING, session.step, warn)
 
+    def close():
+        if not fighting():
+            return
+        acts.left = boss
+        session.strikes.protect(session.enemies.find(boss), True)
+        if "until" in step:
+            # Carry any health above the usual transition into both steps of the second phase.
+            acts.issakis_extra = max(0.0, session.monsters[boss] / session.full[boss] - step["until"])
+            session.held()
+        else:
+            clear_clock(session)
+            session.crew.wipe()
+            session.strikes.lost()
+
+    for player in session.crew.members():
+        text = "Damage the core before it closes." if "until" in step else "Defeat Issakis before the core closes."
+        strikes.objective(player, CLOCK, "Issakis", text, 0, 1, False, seconds=WINDOW)
+    session.later(WINDOW, session.step, close)
     session.later(EVERY - WARNING, session.step, warn)
 
 
@@ -101,10 +127,10 @@ def story(dungeon):
         monitor = "Raid显示屏-左边" if number == 1 else "Raid显示屏-右边"
         steps[-1].update(intel=SPOTS, sets=c.sets(**{monitor: courses.THERE}))
         c.title = DISCERN
-        steps += [c.fight(WEAK, issakis, take=arena, back=arena, starts=top, until=top - SPOT, weak=SPOTS,
+        steps += [c.fight(WEAK, issakis, take=arena, back=arena, starts=top, until=top - SPOT, weak=SPOTS, issakis=number,
                           sets=c.sets(**{monitor: courses.GONE}))]
         c.title = TABERNACLE
-        return [*steps, c.fight(FOCUS, issakis, back=arena, starts=top - SPOT, core=CORE, wave=2.0 if number == 1 else 5.0,
+        return [*steps, c.fight(FOCUS, issakis, back=arena, starts=top - SPOT, core=CORE, issakis=number, wave=2.0 if number == 1 else 5.0,
                                 message="gt01310", **({"until": HALF} if number == 1 else {}))]
     return [
         c.way(ALIVE, "开局之后的阶段复活点", 14, "初始复活点"),
