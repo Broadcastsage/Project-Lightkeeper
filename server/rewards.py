@@ -854,7 +854,10 @@ class Rewards:
 
     def leave_ammo(self, rank, position):
         for ammo in entry("RewardDrop", AMMO_DROPS[rank]).values():
-            if random.random() < ammo.get("weight", 1.0):
+            chance = ammo.get("weight", 1.0)
+            if ammo["itemID"] == HEAVY_AMMO and self.session.trove.scarce_ammo():
+                chance *= 0.5  # Ammo Emissary: less from ordinary drops. The fraction is ours.
+            if random.random() < chance:
                 self.lay(ammo["itemID"], position)
 
     def supply(self, position):
