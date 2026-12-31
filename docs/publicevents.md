@@ -56,8 +56,10 @@ value. Otherwise it goes on showing the quest that the player follows (`TaskSide
 
 ## How many rewards a day
 
-`RewardControlData` allows 160 chests a day (row 450, normal and golden ones of both destinations together), and `server/rewards.py` keeps to that. The
-video of 9 May 2026 speaks of 10 events a day. We found nothing that explains the difference: no patch note names either number. So ours stays with the table.
+`RewardControlData` allows 160 a day: row 450 the normal and golden chests of both destinations together, rows 63 and 417 the purple ones. That is what
+`server/rewards.py` does. The player in the video of 9 May 2026 tried it out: after 10 heroic events the golden chest stayed locked ("claimed the maximum"),
+the purple one still opened. So the server of live had another number for the golden one than the table of the client. We found no patch note about it.
+Ours stays with the table.
 
 ## Glimmer tanks (9000103)
 
@@ -129,6 +131,7 @@ enemies have that as well. So the server puts the effect of the flag there (`e19
 | Two cores at the Cabal drill, both platforms in BB3, three detonators in PE1, seven Glimmer tanks or six lenses in PE_Human. The last three also allow a win with half the time left | Each event had its own secret task |
 | The Eyesore: the numbers named above; the beams between the small Servitors and the big one are missing | the videos do not show the numbers |
 | the enemies are as strong for one player as for six | not known |
+| 160 golden chests a day | 10 (see above) |
 | the flag is only its effect | it had a model as well |
 | the first flag comes 30 seconds after the player, the next one 4 minutes after an event | `readyTime` 300 |
 | who takes part: within 80 metres of the flag (the ring in the level scripts of the Red Sea Rift) or of a place where enemies of the event come, which can be 200 metres from the flag; whoever is away for 10 seconds has lost it | not known |
