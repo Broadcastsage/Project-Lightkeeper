@@ -142,7 +142,7 @@ def possible(target):
     if want.get("listenEvent") == "CompleteDungeon":
         return want.get("condition", {}).get("dungeonId") in bootcamp.lessons()
     if want.get("listenEvent") == "CardGamePlayFinished" and want.get("condition"):
-        return False  # the other target asks for PvP
+        return want["condition"] == {"gameType": 1}
     if want.get("listenEvent") == "GamePlaySucceed":
         import nine
         import races
@@ -164,6 +164,8 @@ def roles(session, enough):
 
 def duels_played(session, condition):
     import duels
+    if condition == {"gameType": 1}:
+        return session.avatar.get("duels", {}).get("pvp", 0)
     return 0 if condition else session.avatar.get("finished", {}).get(str(duels.GAMEPLAY), 0)
 
 

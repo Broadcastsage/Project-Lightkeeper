@@ -97,6 +97,7 @@ class Duels:
     """The duels of a session's player. Saved in avatar["duels"]: his level, his decks, whom he has beaten."""
     def __init__(self, session):
         self.session = session
+        self.match, self.invited, self.expires = None, None, 0.0
         self.people = {}  # entity id -> (prefabID, mapDataID) of the characters who are here
         self.game = self.what = None  # cards.Table; what comes next
         self.index = self.shown = 0  # of the last effects that we sent, and that the client has shown
@@ -166,6 +167,7 @@ class Duels:
             self.session.log(f"no duel with {place} ({difficulty}): {len(mine)} cards in the deck, level {self.saved['level']}")
             return
         me, foe = self.me, gate.base64.b64encode(gate.object_id()).decode()
+        self.invited = None
         self.lesson = f"{place}_{difficulty}" == TEACHER and not self.learned
         begins = {1: True, 0: False}.get(row["playerFirst"], random.random() < 0.5)  # -1: a coin decides
         players = [me, foe] if begins else [foe, me]
@@ -185,23 +187,29 @@ class Duels:
         self.what, now = what, time.monotonic()
         self.when, self.latest = now + pause, now + (patience or pause)
 
+    def player(self):
+        session, deck = self.session, self.for_client(self.saved["decks"][str(self.saved["using"])])
+        role = session.characters.role
+        return {"name": session.avatar.get("name", ""), "icon": EMBLEM + "_s", "cardImg": EMBLEM + "_l", "level": self.saved["level"],
+                "portrait": combat.table("RoleData").get(role, {}).get("roleCardPortrait", ""), "npcMapID": "", "prefabID": "", "roleID": role,
+                "deckInfo": {"deckCover": deck["deckCover"], "deckBack": deck["deckBack"], "deckFace": deck.get("deckFace", {})}}
+
     def sit_down(self, again=False):
         """The table as it is. again: the client has lost it."""
-        game, session, deck = self.game, self.session, self.for_client(self.saved["decks"][str(self.saved["using"])])
-        role = session.characters.role
-        foe = {"name": self.row["npcName"], "icon": self.looks.get("npcHeadIcon", ""), "portrait": self.looks.get("npcPortrait", ""),
-               "cardImg": self.looks.get("npcCardImg", ""), "level": self.row["levelLimit"], "npcMapID": self.against[0],
-               "prefabID": self.looks.get("PrefabID", ""), "roleID": "", "deckInfo": {"deckCover": 0, "deckBack": 0, "deckFace": {}}}
-        me = {"name": session.avatar.get("name", ""), "icon": EMBLEM + "_s", "cardImg": EMBLEM + "_l", "level": self.saved["level"],
-              "portrait": combat.table("RoleData").get(role, {}).get("roleCardPortrait", ""), "npcMapID": "", "prefabID": "", "roleID": role,
-              "deckInfo": {"deckCover": deck["deckCover"], "deckBack": deck["deckBack"], "deckFace": deck.get("deckFace", {})}}
+        game, me = self.game, self.player()
+        if self.match:
+            foe = self.match.bot or next(side.player() for side in self.match.sides if side is not self)
+        else:
+            foe = {"name": self.row["npcName"], "icon": self.looks.get("npcHeadIcon", ""), "portrait": self.looks.get("npcPortrait", ""),
+                   "cardImg": self.looks.get("npcCardImg", ""), "level": self.row["levelLimit"], "npcMapID": self.against[0],
+                   "prefabID": self.looks.get("PrefabID", ""), "roleID": "", "deckInfo": {"deckCover": 0, "deckBack": 0, "deckFace": {}}}
         sides = {player: {"playerID": player, **who, "ownCard": [self.card(unit) for unit in game.hands[player]], "disCard": list(game.gone[player]),
                           "fightArea": [[self.card(unit) for unit in row] for row in game.rows[player]], "backCard": random.sample(
                               game.decks[player], len(game.decks[player])), "energy": game.energy[player], "specialEffect": {}}
                  for player, who in ((self.foe, foe), (self.me, me))}
         self.call("SyncGameData", {
             "finished": False, "roundstate": 0 if not game.turn else 2, "playEffectIndex": self.index, "playMode": 0,
-            "gameType": LESSON if self.lesson else AGAINST_NPC, "fightCardID": game.uid, "combatDict": sides, "firstPlayer": self.first,
+            "gameType": 1 if self.match else LESSON if self.lesson else AGAINST_NPC, "fightCardID": game.uid, "combatDict": sides, "firstPlayer": self.first,
             "curRound": max(1, game.round), "roundOwner": game.turn,
             "roundStartTime": time.time() if again else 0.0, "roundFighting": again, "selectTargetData": {},
             "roundHistory": [{"playerID": player, "cardList": list(played)} for player, played in game.history] if again else []}, again)
@@ -216,14 +224,17 @@ class Duels:
     def show(self):
         """What has happened on the table goes to the client, which says when it has shown it."""
         effects, self.game.out = self.game.out, []
-        self.index += 1
-        self.call("PlayEffect", self.index, effects)
+        for side in self.match.sides if self.match else (self,):
+            side.index += 1
+            side.call("PlayEffect", side.index, effects)
 
     def seen(self, index):
         self.shown = max(self.shown, index)
 
     def tick(self, now):
         """Ten times a second."""
+        if self.match:
+            return self.match.tick(self, now)
         if not self.game or now < self.when or self.shown < self.index and now < self.latest and self.what != "wait":
             return
         game, turn = self.game, self.game.turn
@@ -300,6 +311,8 @@ class Duels:
 
     def end(self):
         """The turn is over, and perhaps the duel."""
+        if self.match:
+            return self.match.end()
         game = self.game
         if game.turn == self.me:
             self.call("OnRoundFightingChanged")
@@ -327,7 +340,7 @@ class Duels:
 
     def not_this_one(self):
         """He does not want to pick a target after all: the card goes back to his hand."""
-        if self.game and self.what == "wait":
+        if self.game and self.what == "wait" and self.game.turn == self.me:
             self.game.tell("CancelSelectTarget", playerID=self.me)
             self.show()
 
@@ -338,6 +351,8 @@ class Duels:
 
     # ---- the end ----
     def result(self, gives_up=False):
+        if self.match:
+            return self.match.result(self.me if gives_up else "")
         game, session, place, difficulty = self.game, self.session, *self.against
         mine, his = game.score(self.me), game.score(self.foe)
         won = WIN if mine > his and not gives_up else LOSE if mine < his or gives_up else DRAW
@@ -353,15 +368,20 @@ class Duels:
                           "name": session.avatar.get("name", ""), "icon": EMBLEM + "_s", "portrait": role.get("roleCardPortrait", ""),
                           "cardImg": EMBLEM + "_l"}}})
         session.strikes.state(GAMEPLAY, ENDED)
+        self.finished(LESSON if self.lesson else AGAINST_NPC, won, f"{place}_{difficulty}")
+        gate.DB.save()
+
+    def finished(self, kind, won, beaten=None):
+        session = self.session
         done = session.avatar.setdefault("finished", {})
         done[str(GAMEPLAY)] = done.get(str(GAMEPLAY), 0) + 1
         session.set_attr(session.avatar_id, ["Gameplay_finishGameplays", GAMEPLAY], done[str(GAMEPLAY)], gate.PROP_INT)
         if won == WIN:
-            self.reward(f"{place}_{difficulty}")
+            if beaten:
+                self.reward(beaten)
             session.season.won(GAMEPLAY, float("inf"))
         session.handbook.check()
-        session.season.happened("CardGamePlayFinished", gameType=LESSON if self.lesson else AGAINST_NPC, result=won)
-        gate.DB.save()
+        session.season.happened("CardGamePlayFinished", gameType=kind, result=won)
 
     def reward(self, beaten):
         """What there is for a win: XP some times a day, and now and then a card, once from each character and difficulty."""
@@ -381,18 +401,25 @@ class Duels:
 
     def stand_up(self, reason=LEFT):
         """He leaves the table, before the end too: then he has lost."""
+        if self.match:
+            return self.match.close()
         if self.game:
             self.game = self.what = None
             self.session.strikes.state(0, strikes.IDLE)
             self.call("CloseGameUI", self.id, reason)
 
     def again(self):
+        if self.match:
+            return self.match.close()
         eid, (_, difficulty) = self.eid, self.against
         self.game = self.what = None
         self.start(eid, difficulty)
 
     def leave(self):
         """The player travels."""
+        self.invited = None
+        if self.match:
+            self.match.close()
         self.people, self.game, self.what = {}, None, None
 
     # ---- his level ----
