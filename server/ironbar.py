@@ -150,12 +150,17 @@ def together(members):
     return groups
 
 
+def roleid(session):
+    return str(session.avatar.get("roleid"))
+
+
 class Bar:
     """The part of a session in it: the match, if it is the host of one."""
     box = None
 
     def __init__(self, session):
         self.session, self.match = session, None
+        self.fresh = True  # he has just logged in
 
     def leave(self):
         if self.match and self.match.rules:
@@ -170,6 +175,31 @@ class Bar:
         """He has loaded. Who was the host then may have passed on the match."""
         if match := one.crew.lead.strikes.ironbar.match:
             match.welcome(one)
+        else:
+            one.strikes.exit()
+
+    @property
+    def kept(self):
+        """The match goes on for a while without anybody: who has lost the connection can come back (`back`)."""
+        return bool(self.match and not self.match.over and self.match.seats)
+
+    def give_up(self):
+        """He leaves by the door: his place is not kept."""
+        if match := self.session.crew.lead.strikes.ironbar.match:
+            match.seats.pop(roleid(self.session), None)
+
+    def back(self):
+        """He has logged in again after he had lost the connection, or his game had crashed: his match still runs, and he goes into it."""
+        me = self.session
+        if not self.fresh or not me.settled:
+            return
+        self.fresh = False
+        for one in [*getattr(me.proto, "sessions", {}).values()] if not me.dungeon else ():
+            bar = one.strikes.ironbar
+            if one is not me and bar.kept and roleid(me) in bar.match.seats:
+                me.log("iron bar: back into his match")
+                one.strikes.bring(me)
+                return
 
     def heir(self):
         """Who goes on with the match if this player leaves it: he is its host, and somebody else is there. Also before it has begun, and while the
@@ -255,6 +285,7 @@ class Match:
         self.team, self.count, self.game, self.points = {camp: [] for camp in self.camps}, {}, None, {}
         self.feed, self.depot = killfeed.Feed(), None
         self.rules = medley.rules(self)
+        self.seats = {}  # whose place is kept if he loses the connection: {role id: (his session, his team)}
         self.rounds = elimination.plays(self.place)  # who falls stays down until somebody helps him, or the round is over
         if self.rounds:
             self.seconds = float(self.numbers.get("roundTime", 90))
@@ -268,6 +299,8 @@ class Match:
         for camp, spot in zip(self.camps, self.beginnings()):
             for number, one in enumerate(self.team[camp]):
                 self.count[one] = {"kill": 0, "dead": 0, "assist": 0}
+                if one not in self.squad.here:
+                    self.seats[roleid(one)] = one, camp
                 one.others.pvp.enter(camp, self.killed, self.birth, self.feed.hurt)
                 one.others.pvp.over, one.others.pvp.stays = True, self.rounds  # until it begins
                 if one.ammo:
@@ -280,10 +313,11 @@ class Match:
 
     def place_for(self, one):
         """The team of somebody who comes later: that of his fireteam, else the one with the fewest players. A bot makes room. None: there is no room."""
+        _, seat = self.seats.get(roleid(one), (None, None))
         real = {camp: [other for other in self.session.crew.members() if other is not one and self.side(other) == camp] for camp in self.camps}
         free = [camp for camp in self.camps if len(real[camp]) < rule(self.gameplay)["maxTeamAvatarNum"]]
         mates = one.strikes.fireteam.mates()
-        return min(free, key=lambda camp: (not any(mate in real[camp] for mate in mates), len(real[camp])), default=None)
+        return min(free, key=lambda camp: (camp != seat, not any(mate in real[camp] for mate in mates), len(real[camp])), default=None)
 
     def welcome(self, one):
         """Somebody comes into the match after its beginning, or comes back: then he still has his numbers."""
@@ -294,16 +328,24 @@ class Match:
         bots = [bot for bot in self.squad.here if self.side(bot) == camp]
         if bots and sum(self.side(other) == camp for other in self.everybody()) >= rule(self.gameplay)["maxTeamAvatarNum"]:
             self.dismiss(bots[-1])
+        old, _ = self.seats.get(roleid(one), (one, camp))
+        if old is not one and old in self.count:  # he has logged in again
+            self.count[one] = self.count.pop(old)
+            self.team = {camp: [other for other in team if other is not old] for camp, team in self.team.items()}
+            self.session.set_attr(self.data, ["avatarInfo", old.avatar_id.decode()], None)
+        self.seats[roleid(one)] = one, camp
         self.count.setdefault(one, {"kill": 0, "dead": 0, "assist": 0})
         self.team[camp] = [other for other in self.team[camp] if other is not one] + [one]
         one.others.pvp.enter(camp, self.killed, self.birth, self.feed.hurt)
-        one.others.pvp.over = self.game is None  # until it begins
+        one.others.pvp.over, one.others.pvp.stays = self.game is None or self.rounds and self.game.again is not None, self.rounds  # until it begins
         if one.ammo:
             one.arm()
         if self.rules and self.game:
             self.rules.joined(one)
         one.back = self.birth(one)
         one.teleport(*one.back)
+        if self.rounds and self.game and self.game.again is None:
+            one.combat.fall(*one.back)  # not back on his feet by logging in again: a teammate helps him up, or the next round begins. Ours
         self.session.set_attr(self.data, ["avatarInfo", one.avatar_id.decode()], self.person(one))
         self.session.log(f"iron bar: {one.avatar.get('name')} comes into it, camp {camp}")
 

@@ -1514,7 +1514,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                 one.camps.part()
                 if one.crew.host:
                     one.crew.leave()
-                elif one.crew.guests and one.dungeon and not one.crew.empty:
+                elif (one.crew.guests or one.strikes.ironbar.kept) and one.dungeon and not one.crew.empty:
                     one.crew.abandon()
                 one.over = True
                 set_aside(roleid, one.avatar)

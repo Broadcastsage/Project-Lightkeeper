@@ -91,6 +91,18 @@ class Point:
         self.trove, self.session, self.eid, self.spot, self.seconds = trove, trove.session, eid, spot, seconds
         self.held, self.since = 0.0, None  # seconds before; when he has come
 
+    def screens(self):
+        """[(session, entity)]: whose clients show it."""
+        return [(self.session, self.eid)]
+
+    def say(self, props):
+        for session, eid in self.screens():
+            session.set_props(eid, props)
+
+    def change(self, what, value):
+        for session, eid in self.screens():
+            getattr(session, what)(eid, "entityIDList", value)
+
     def tick(self, now):
         """Whether he has it now."""
         if self.crew:
@@ -102,60 +114,98 @@ class Point:
         if self.since is not None and (full or not inside):
             self.held, self.since = self.held + now - self.since, None
             self.among([])
-            self.session.set_props(self.eid, {"statusCode": FINISHED if full else NOBODY, "CProgress_rate": 0.0,
-                                              "CProgress_point": min(100.0, 100.0 * self.held / self.seconds)})
+            self.say({"statusCode": FINISHED if full else NOBODY, "CProgress_rate": 0.0,
+                      "CProgress_point": min(100.0, 100.0 * self.held / self.seconds)})
         elif inside and self.since is None:
             self.since = now
             # In this order: the client shows how far he is when the status says that he is among those
             self.among(those)
             for props in ({"CProgress_refreshTime": time.time(), "CProgress_point": 100.0 * self.held / self.seconds},
                           {"CProgress_rate": 100.0 / self.seconds}, {"statusCode": OCCUPYING}):
-                self.session.set_props(self.eid, props)
+                self.say(props)
         elif inside and those != self.listed:
             self.among(those)
         return full
 
+    def done(self, now):
+        """How many seconds of it are done."""
+        return self.held + (now - self.since if self.since is not None else 0.0)
+
+    def end(self):
+        """Somebody has it, maybe a player whose own clock was a moment ahead."""
+        self.held, self.since = self.seconds, None
+        self.among([])
+        self.say({"statusCode": FINISHED, "CProgress_rate": 0.0, "CProgress_point": 100.0})
+
     def among(self, those):
         for one in self.listed:
             if one not in those:
-                self.session.list_pop(self.eid, "entityIDList", self.listed.index(one))
+                self.change("list_pop", self.listed.index(one))
                 self.listed = [other for other in self.listed if other is not one]
         for one in those:
             if one not in self.listed:
-                self.session.list_append(self.eid, "entityIDList", one.avatar_id.decode())
+                self.change("list_append", one.avatar_id.decode())
                 self.listed = [*self.listed, one]
 
 
+class Crowd:
+    """Those in the sector who can hold a point together. As long as rivals stand in it, too, nobody holds it; that is ours."""
+    def __init__(self, trove, spot):
+        self.trove, self.spot, self.last = trove, spot, []  # last: who held it, the last time that somebody did
+
+    def standing(self):
+        those = [one for one in self.trove.match.inside(self.trove.sector)
+                 if one.position and not one.combat.dead and math.dist(one.position, self.spot) < RADIUS]
+        if len({one.trove.camp for one in those}) > 1:
+            return []
+        self.last = those or self.last
+        return those
+
+
+class Deed:
+    """How far a quest is, for all players of the match (rivals.Match.deeds)."""
+    def __init__(self, plan):
+        self.plan, self.drops, self.begun = plan, dict(plan["drops"]), False
+        self.left = {*plan["parts"]}  # keys of what has to be done
+        self.held = {}  # key of a point -> how many seconds of it are done
+        self.by, self.over = None, None  # who has done the last part, and when
+
+
 class Quests:
-    """Those of a match. trove: the match (trove.Trove)."""
+    """Those that one player sees. trove: his match (trove.Trove). What has been done is the same for everybody (Deed)."""
     def __init__(self, trove):
         self.trove, self.session = trove, trove.session
-        self.turns = {}  # (sector, side) -> how many he has done there
         self.now = {}  # side -> what is there: a Quest
-        self.next = {}  # side -> when there is another one
 
     def clear(self):
         """He leaves the sector."""
         for one in self.now.values():
             one.remove()
-        self.now, self.next = {}, {}
+        self.now = {}
 
     def tick(self, now):
-        sector = self.trove.sector
+        sector, match = self.trove.sector, self.trove.match
         for side, those in quests(sector).items():
-            one = self.now.get(side)
-            if one and one.tick(now):
+            place, one = (sector, side), self.now.get(side)
+            if one:
+                one.tick(now)
+            deed = match.deeds.get(place)
+            if deed and deed.over is not None and now > deed.over + STAYS:
+                del match.deeds[place]
+                match.turns[place] = match.turns.get(place, 0) + 1
+                match.later[place] = now + (GOLDEN if side == "金" else AGAIN)
+            elif not deed and now >= match.later.get(place, 0.0) and (side != "金" or time.time() > self.trove.ends - GOLDEN):
+                match.deeds[place] = Deed(those[match.turns.get(place, 0) % len(those)])
+            deed = match.deeds.get(place)
+            if one and one.deed is not deed:
                 one.remove()
                 del self.now[side]
-                self.turns[sector, side] = self.turns.get((sector, side), 0) + 1
-                self.next[side] = now + (GOLDEN if side == "金" else AGAIN)
-            elif not one and now >= self.next.get(side, 0.0):
-                if side != "金" or time.time() > self.trove.ends - GOLDEN:
-                    self.now[side] = Quest(self.trove, sector, those[self.turns.get((sector, side), 0) % len(those)])
+            if deed and side not in self.now and deed.over is None:
+                self.now[side] = Quest(self.trove, sector, deed.plan, deed)
 
     @property
     def busy(self):
-        """Whether he has begun one that is not done yet."""
+        """Whether one has begun that is not done yet."""
         return any(one.begun and one.parts for one in self.now.values())
 
     def use(self, eid):
@@ -168,13 +218,17 @@ class Quests:
 
 
 class Quest:
-    def __init__(self, trove, sector, plan):
+    """One of them, as this player sees it."""
+    def __init__(self, trove, sector, plan, deed=None):
         self.trove, self.session, self.things, self.plan = trove, trove.session, script(sector), plan
+        self.deed = deed or Deed(plan)
         self.there = []  # entities
         self.parts = {}  # entity -> key: what is left to do
-        self.drops = dict(plan["drops"])
         self.points = {}  # entity -> Point
-        self.begun, self.over = False, None  # when the last part was done
+        self.beacon, self.begun, self.told = [], False, False
+        if self.deed.begun:  # by somebody else, before he came
+            self.show()
+            return
         trove.mark(icons().get(plan["icon"]), True)
         self.beacon = [self.make(plan["start"], **strikes.usable(START, 0, None)), self.make(plan["icon"])]
         self.beacon += [self.make(plan["effects"][effect]) for effect in (BEACON, SCAN) if effect in plan["effects"]]
@@ -195,14 +249,20 @@ class Quest:
             self.gone(eid)
 
     def use(self, eid):
-        if not self.begun and eid == self.beacon[0]:
+        if not self.begun and self.beacon and eid == self.beacon[0]:
             self.begin()
-        elif self.plan["kind"] == "chest" and eid in self.parts and self.trove.near(self.spot(self.parts[eid]), 6.0):
-            self.session.set_props(eid, {"Status_state": strikes.OPENED})
-            self.finish(eid, self.parts.pop(eid))
+        elif self.plan["kind"] == "chest" and self.parts.get(eid) in self.deed.left and self.trove.near(self.spot(self.parts[eid]), 6.0):
+            self.finish(eid)
 
     def begin(self):
-        """He has started it."""
+        """He has started it, if nobody else was faster."""
+        first, self.deed.begun = not self.deed.begun, True
+        self.show()
+        if first and self.plan["guards"] and random.random() < GUARDS[0]:
+            self.trove.guard(self.spot(self.plan["guards"][0]), GUARDS[1])
+
+    def show(self):
+        """It has begun: what there is to do."""
         self.begun = True
         self.trove.mark(icons().get(self.plan["icon"]), False)
         for eid in self.beacon:
@@ -210,6 +270,8 @@ class Quest:
         if OPENING in self.plan["effects"]:
             self.make(self.plan["effects"][OPENING])
         for key in self.plan["parts"]:
+            if key not in self.deed.left:
+                continue
             known = self.things[key]["Property"]
             if self.plan["kind"] == "spheres":
                 props = {"Status_state": READY, "charid": NOTHING, "maxhp": 100.0, "hp": 100.0, "camp": 3,
@@ -221,9 +283,8 @@ class Quest:
             eid = self.make(key, **props)
             self.parts[eid] = key
             if self.plan["kind"] == "point":
-                self.points[eid] = Point(self.trove, eid, self.spot(key), HOLD)
-        if self.plan["guards"] and random.random() < GUARDS[0]:
-            self.trove.guard(self.spot(self.plan["guards"][0]), GUARDS[1])
+                self.points[eid] = Point(self.trove, eid, self.spot(key), HOLD, Crowd(self.trove, self.spot(key)) if self.trove.shared else None)
+                self.points[eid].held = self.deed.held.get(key, 0.0)
 
     def spot(self, key):
         return tuple(missions.place(self.things[key]))
@@ -231,28 +292,46 @@ class Quest:
     def hit(self, eid):
         if self.plan["kind"] != "spheres" or eid not in self.parts:
             return False
-        self.session.set_props(eid, {"hp": 0.0, "Status_state": BROKEN})
-        self.finish(eid, self.parts.pop(eid))
+        if self.parts[eid] in self.deed.left:
+            self.finish(eid)
         return True
 
-    def finish(self, eid, key):
-        """One part is done. Data lies there when it was the last one; at the two points of a golden one at each."""
-        spots = sorted(self.drops, key=lambda drop: math.dist(self.spot(drop), self.spot(key)))
-        for drop in spots if not self.parts else spots[:1] if len(spots) > 1 else ():
-            self.trove.drop(self.drops.pop(drop) * (2 if self.trove.double else 1), self.spot(drop))
-        if not self.parts:
+    def finish(self, eid, who=None):
+        """He, or somebody else, has done one part. Data lies there when it was the last one; at the two points of a golden one at each."""
+        deed, key, who = self.deed, self.parts[eid], who or self.session
+        deed.left.discard(key)
+        spots = sorted(deed.drops, key=lambda drop: math.dist(self.spot(drop), self.spot(key)))
+        for drop in spots if not deed.left else spots[:1] if len(spots) > 1 else ():
+            self.trove.drop(deed.drops.pop(drop) * (2 if self.trove.double else 1), self.spot(drop))
+        if not deed.left:
+            deed.by, deed.over = who, time.monotonic()
             if self.plan.get("golden"):
-                self.session.research.shield(1.0)  # our stand-in for the extra shield, as for cards
-            self.session.entity_call("ShowTipsByMessageID", DONE, eid=self.session.avatar_id)
+                who.research.shield(1.0)  # our stand-in for the extra shield, as for cards
+        self.look()
+
+    def look(self):
+        """What has been done, by him or by others, happens on his screen."""
+        deed = self.deed
+        if deed.begun and not self.begun:
+            self.show()
+        for eid in [eid for eid, key in self.parts.items() if key not in deed.left]:
+            del self.parts[eid]
+            if eid in self.points:
+                self.points.pop(eid).end()
+            else:
+                self.session.set_props(eid, {"hp": 0.0, "Status_state": BROKEN} if self.plan["kind"] == "spheres" else {"Status_state": strikes.OPENED})
+        if deed.over is not None and not self.told:
+            self.told = True
+            if deed.by is self.session or self.trove.match.camps.get(deed.by) == self.trove.camp:  # his fireteam; that is ours
+                self.session.entity_call("ShowTipsByMessageID", DONE, eid=self.session.avatar_id)
 
     def tick(self, now):
-        """Whether it is over."""
-        for eid, point in self.points.items():
-            if eid in self.parts and point.tick(now):
-                self.finish(eid, self.parts.pop(eid))
-        if self.begun and not self.parts:
-            self.over = self.over or now
-        return self.over is not None and now > self.over + STAYS
+        self.look()
+        for eid, point in [*self.points.items()]:
+            full, key = point.tick(now), self.parts[eid]
+            self.deed.held[key] = max(self.deed.held.get(key, 0.0), point.done(now))
+            if full:  # each client's session counts for itself, also that of somebody who only looks on
+                self.finish(eid, next(iter(point.crew.last), None) if point.crew else None)
 
 
 @functools.lru_cache(None)

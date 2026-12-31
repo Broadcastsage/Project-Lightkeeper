@@ -27,6 +27,7 @@ OWN = b"Avatar", b"PlayerAvatar", b"SparrowVehicle"  # classes that others.py sh
 APART = 1.2  # metres between two players when all are taken somewhere
 CALLS = "Audio.PlayAudioByBank", "Task.StartEtsTaskNode", "Task.EndEtsTaskNode", "SetMonsterHpUI", "ScreenNotify"  # what the mission tells the player of the host, and is for all
 PROPS = "Task_taskUIControlNodes", "Movie_curMovie"
+KEPT = 300.0  # so long a PvP match goes on without any player, for one who may come back: a match takes about that long, and starting the game again 80 seconds (ours)
 WAIT = 60.0  # seconds that a mission waits for somebody who is still loading. Ours
 LOADS = 60.0  # seconds without a word from a host who is still loading until he counts as gone; else others.SILENT. Ours
 LINE = 6.0  # seconds for a line that only the player of the host would have heard. Ours
@@ -376,7 +377,7 @@ class Crew:
     def silent(self, now):
         """The player of the host has lost the connection, or closed the game. Who is loading says nothing for longer."""
         me = self.session
-        return bool(self.guests and me.dungeon and not self.empty
+        return bool((self.guests or me.strikes.ironbar.kept) and me.dungeon and not self.empty
                     and now - me.last_seen > (others.SILENT if me.arrived and me.settled else LOADS))
 
     def abandon(self):
@@ -402,8 +403,8 @@ class Crew:
 
     @property
     def finished(self):
-        """Of an empty host: nobody is left, or the mission is over."""
-        return self.empty and not self.guests
+        """Of an empty host: nobody is left, or the mission is over. A PvP match waits (KEPT) for who has lost the connection."""
+        return self.empty and not self.guests and not (self.session.strikes.ironbar.kept and time.monotonic() - self.session.last_seen < KEPT)
 
     def speaker(self):
         """The guest whose client says what else that of the host does: where the enemies are, and that somebody is where the mission wants him.
