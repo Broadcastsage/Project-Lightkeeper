@@ -29,6 +29,8 @@ NITRO = {"perfectStart": 20, "pickBottle": 23, "perfectTurn": 25, "stayAir": 20,
 BOOST, BOOST_BUFF, BOOST_SECONDS = 0.4, 1100155, 1.0  # what a belt on the track does: how much faster one is, BuffInfo, and for how long
 MINE_RADIUS = 10.0  # Fallendilei.explodeRange
 MINE_SLOW, MINE_BUFF, MINE_SECONDS = -0.3, 2646, 2.0  # BuffInfo's race slowdown, our strength and duration
+FREEZE, STUN = 1, 2
+SNOW_HITS = {FREEZE: (-0.4, 3.0), STUN: (-0.7, 1.5)}  # local speed penalties and seconds
 CAMP, PLAYER_CAMP, CAMPS = 2, 115, (116, 101, 103, 102, 104)  # of the player elsewhere; in a race everybody is against everybody
 TOGETHER = 116  # the camp of all of them while they choose their Sparrows
 SLOW, FAST = 11, 12  # VehicleConfig of a bot of level 0, without and with nitro. That of the next level is 3 higher
@@ -91,6 +93,8 @@ class Racer:
     """The player or a bot."""
     def __init__(self, eid, name, role, camp, item, model, level=None):
         self.eid, self.name, self.role, self.camp, self.item, self.model = eid, name, role, camp, item, model
+        self.hits = {FREEZE: 0, STUN: 0}
+        self.nitro = None  # the last configuration the bot requested
         self.level = level  # None: the player
         self.at, self.laps, self.seconds = -1, 0, 0.0  # his last checkpoint; how often he has been around; his time at the finish
         self.place = self.path = self.done = None  # where he starts, the way that a bot takes, and when he stops after the finish
@@ -115,6 +119,7 @@ class Race:
         self.ready, self.loaded = None, 0  # whether he has chosen his Sparrow, None: he is not asked; percent
         self.flew, self.back = 0.0, None  # since when he flies; the last point where he would come back
         self.corner = self.clean = False  # he is in a corner, and has made no mistake yet
+        self.snow, self.slowed = {}, {}  # pickup -> position and kind; bot -> speed attribute
         self.mines, self.effects = {}, {}  # armed mines by entity; speed changes by buff instance
         self.taken, self.later = {}, []  # group of bottles -> those that are gone; (when, what, its arguments)
 
@@ -289,6 +294,7 @@ class Race:
         for key, group in self.all("NitrogenBottleGroup").items():
             self.create(key, pickBottle=[], bottleGroup=[{"bottlePos": list(place), "resetCD": REFILL} for place in self.bottles(group)])
         if self.session.dungeon == 340501:
+            self.snowballs(0)
             for key in self.all("DeadBombMine"):
                 self.arm(key)
         for key, fan in self.all("LaserEntity").items():
@@ -340,7 +346,7 @@ class Race:
                 "camp": racer.camp, "vehicleID": racer.item, "isRobot": int(bot), "inSpace": 1, "curPointIdx": racer.at,
                 "lastPointIdx": racer.at, "lastRebornPointIdx": -1, "lastRebornEntityKey": "", "checkPointPassTime": 0.0,
                 "circles": racer.laps, "finishTime": racer.seconds, "plaqueID": 0, "roleDressID": 0, "guildBriefName": "",
-                "itemHitCnt1": 0, "itemHitCnt2": 0, "skinColor": {}, "stickersData": STICKERS, "vehicleStickersData": {**STICKERS, "flameId": 0}}
+                "itemHitCnt1": racer.hits[FREEZE], "itemHitCnt2": racer.hits[STUN], "skinColor": {}, "stickersData": STICKERS, "vehicleStickersData": {**STICKERS, "flameId": 0}}
 
     def create_bot(self, bot, yaw, now):
         body = next(body for name, _, body, *_ in BOTS if name == bot.name)
@@ -380,10 +386,81 @@ class Race:
         eid = self.create(key, charid="s3027", prefabID="Fallendilei", hp=100, maxhp=100, camp=3, Status_state=0)
         self.mines[eid] = self.level.place(self.level.things[key])
 
+    def snowballs(self, lap):
+        """One pickup at each named group, projected onto the bot route like the bottles."""
+        for eid in self.snow:
+            self.session.remove_entity(eid)
+        self.snow.clear()
+        for key, group in self.all("SRItemGroup").items():
+            name = group["Edit"]["editName"]
+            if "第二圈" in name and not lap:
+                continue
+            if "冰冻组" in name:
+                kind = FREEZE
+            elif "眩晕组" in name:
+                kind = STUN
+            elif "混合组" in name:
+                kind = STUN if lap else FREEZE
+            else:
+                continue
+            _, (x, y, z), _ = self.beside(self.level.place(group))
+            pos = (x, y + ABOVE, z)
+            # The winter course has no other bottles. Use the normal race pickup in place of a broken SRItemGroup.
+            eid = self.session.create_in_space("NitrogenBottleGroup", {
+                "belongEtsName": self.level.script, "entityKey": key, "instanceID": key, "createTime": time.time(),
+                "rotation": list(self.level.turn(group)), "pickBottle": [], "bottleGroup": [{"bottlePos": list(pos), "resetCD": REFILL}]}, pos)
+            self.snow[eid] = pos, kind
+
+    def pick_snow(self, eid, now):
+        if self.stage in (RACING, FIRST) and not self.racers[self.session.avatar_id].seconds and eid in self.snow:
+            _, kind = self.snow.pop(eid)
+            self.session.remove_entity(eid)
+            self.fill("pickBottle")
+            self.throw(kind, now)
+
+    def throw(self, kind, now):
+        """Aim at the nearest unfinished opponent by lap and checkpoint, preferring the one ahead."""
+        me = self.racers[self.session.avatar_id]
+
+        def order(bot):
+            gap = (bot.laps - me.laps) * len(self.points) + bot.at - me.at
+            return abs(gap), gap < 0
+
+        bots = [bot for bot in self.racers.values() if bot.level is not None and not bot.seconds and bot.eid not in self.slowed]
+        if not bots:
+            return
+        bot = min(bots, key=order)
+        factor, duration = SNOW_HITS[kind]
+        number = next(self.session.combat.numbers)
+        path = ["Attribute_attrSyncValueDict", f"vehicleExSpeedFactor@extra@Buff{MINE_BUFF}_{number}_1_{me.eid.decode()}@entity"]
+        self.slowed[bot.eid] = path
+        self.session.set_attr(bot.eid, path, factor)
+        if bot.nitro and bot.nitro[0]:
+            self.configure(bot, *bot.nitro)
+        self.later.append((now + duration, self.thaw, (bot.eid,)))
+        me.hits[kind] += 1
+        self.note(me, **{f"itemHitCnt{kind}": me.hits[kind]})
+
+    def thaw(self, eid):
+        if path := self.slowed.pop(eid, None):
+            self.session.set_attr(eid, path, None)
+            bot = self.racers[eid]
+            if bot.nitro and bot.nitro[0] and not bot.seconds:
+                self.configure(bot, *bot.nitro)
+
+    def configure(self, bot, on, why):
+        """A snowball also interrupts nitro. Remember changes requested while the bot is slowed."""
+        bot.nitro = on, why
+        speed = FAST if on and bot.eid not in self.slowed else SLOW
+        self.tell_bot(bot, "Vehicle.ChangeVehicleConfig", speed + 3 * bot.level, why)
+
     def hazards(self, now):
         """A winter mine slows the player once. Passing another during the penalty cannot stack it."""
         if self.stage not in (RACING, FIRST) or self.racers[self.session.avatar_id].seconds:
             return
+        for eid, (place, _) in list(self.snow.items()):
+            if math.dist(self.session.position, place) <= 5.0:
+                self.pick_snow(eid, now)
         for eid, place in list(self.mines.items()):
             if math.dist(self.session.position, place) <= MINE_RADIUS:
                 del self.mines[eid]
@@ -414,6 +491,8 @@ class Race:
                 self.session.set_attr(self.session.avatar_id, path, None)
 
     def clear_speed(self):
+        for eid in list(self.slowed):
+            self.thaw(eid)
         for number in list(self.effects):
             self.expire_speed(number)
 
@@ -483,6 +562,8 @@ class Race:
             self.note(racer, circles=racer.laps)
             if racer.laps == self.rule("totalCircle"):
                 self.finish(racer, now)
+            elif racer.eid == self.session.avatar_id and self.session.dungeon == 340501:
+                self.snowballs(racer.laps)
 
     def finish(self, racer, now):
         if racer.eid == self.session.avatar_id:
@@ -543,7 +624,7 @@ class Race:
             self.later.remove(job)
             _, what, args = job
             what(*args)
-        if self.mines:
+        if self.mines or self.snow:
             self.hazards(now)
 
 
@@ -564,8 +645,9 @@ class Handlers:
 
     def cs_SparrowRace__ChangeRobotVehicleConfig(self, eid, on, why, *rest):
         """A bot wants to use his nitro, or drives over a belt."""
-        if bot := self.race.racers.get(eid):
-            self.race.tell_bot(bot, "Vehicle.ChangeVehicleConfig", (FAST if on else SLOW) + 3 * bot.level, why)
+        bot = self.race.racers.get(eid)
+        if bot and bot.level is not None:
+            self.race.configure(bot, on, why)
 
     def cs_SparrowRace__PassFuncPoint(self, eid, key, *rest):
         if self.race.data:
@@ -596,7 +678,9 @@ class Handlers:
         self.set_props(self.avatar_id, {"SparrowRace_launchStart": 0})
 
     def cs_OnPickUp(self, eid, who, number, *rest):
-        if (key := self.race.things.get(eid)) and self.race.level.things[key]["Type"] == "NitrogenBottleGroup":
+        if eid in self.race.snow and who.encode() == self.avatar_id:
+            self.race.pick_snow(eid, time.monotonic())
+        elif (key := self.race.things.get(eid)) and self.race.level.things[key]["Type"] == "NitrogenBottleGroup":
             self.race.pick(eid, who, number)
 
 

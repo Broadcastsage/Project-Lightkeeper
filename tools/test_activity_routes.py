@@ -269,6 +269,7 @@ class Routes(unittest.TestCase):
                         self.winter(session)
                 else:
                     self.assertFalse(race.mines)
+                    self.assertFalse(race.snow)
                 for racer in race.racers.values():
                     for i in range(race.rule("totalCircle") * len(race.points) + 1):
                         race.passes(racer, i % len(race.points))
@@ -309,6 +310,41 @@ class Routes(unittest.TestCase):
         session.position = race.places[0][0]
         race.tick(10 + races.REFILL)
         self.assertEqual(len(race.mines), 5)
+        self.assertEqual(len(race.snow), 10)
+        player = race.racers[session.avatar_id]
+        bots = [bot for bot in race.racers.values() if bot.level is not None]
+        key, (session.position, kind) = next(iter(race.snow.items()))
+        bot = bots[0]
+        race.configure(bot, True, 1)
+        race.stage = races.COUNTDOWN
+        race.hazards(50)
+        self.assertIn(key, race.snow)
+        race.stage = races.RACING
+        race.hazards(51)
+        race.hazards(51)
+        self.assertNotIn(key, race.snow)
+        race.pick_snow(key, 51)  # a late pickup message must not count twice
+        session.entity_call.assert_any_call("AddNosPercentInRace", unittest.mock.ANY, "pickBottle", eid=session.avatar_id)
+        self.assertEqual(player.hits[kind], 1)
+        session.entity_call.assert_any_call("ForwardRPC", bot.eid.decode(), "Vehicle.ChangeVehicleConfig",
+                                            [races.SLOW + 3 * bot.level, 1], eid=session.avatar_id)
+        race.configure(bot, True, 2)
+        self.assertEqual(race.info(player)[f"itemHitCnt{kind}"], 1)
+        path = race.slowed[bots[0].eid]
+        factor, duration = races.SNOW_HITS[kind]
+        session.set_attr.assert_any_call(bots[0].eid, path, factor)
+        race.throw(races.STUN, 51)
+        self.assertEqual(set(race.slowed), {bots[0].eid, bots[1].eid})
+        race.tick(51 + duration)
+        self.assertFalse(race.slowed)
+        session.set_attr.assert_any_call(bots[0].eid, path, None)
+        session.entity_call.assert_any_call("ForwardRPC", bot.eid.decode(), "Vehicle.ChangeVehicleConfig",
+                                            [races.FAST + 3 * bot.level, 2], eid=session.avatar_id)
+        race.snowballs(1)
+        self.assertEqual(len(race.snow), 13)
+        race.throw(races.FREEZE, 60)
+        race.clear_speed()
+        self.assertFalse(race.slowed)
         race.until = 0
 
     def test_sparrow_speed_cleanup(self):
