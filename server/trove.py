@@ -253,6 +253,8 @@ class Trove:
         self.plan, self.until = self.lesson.course() if self.lesson else self.game(), time.monotonic() + 1.0
 
     def tick(self, now):
+        if self.match:
+            self.match.squad.tick(now)
         if self.lesson and self.data:
             self.hunt.tick(now)
             if self.lesson.rivals:
@@ -321,8 +323,10 @@ class Trove:
                     session.research.counted(1, "TroveSurvivalInBossArea")
             yield 0.4
         self.finish()
-        while session.combat.dead:
-            yield 0.5
+        for _ in range(6):
+            if session.combat.dead:  # he can still press REVIVE on the map
+                yield 0.5
+        session.combat.revive()  # else he would never see the result: the client closes that map when it comes (TroveDataEntity.Succeed)
         session.back = born(self.map, TOP)
         session.teleport(*session.back)
         yield 2.0
@@ -459,7 +463,11 @@ class Trove:
                 for name in [name for name, one in self.standing.items() if one is group]:
                     del self.standing[name]
         if not self.lesson and not any(one is not self.session for one in self.match.inside(self.sector)):
-            self.match.gone.pop(self.sector, None)
+            match = self.match  # nobody is there any more
+            match.gone.pop(self.sector, None)
+            match.covers.pop(self.sector, None)
+            match.deeds = {place: deed for place, deed in match.deeds.items() if place[0] != self.sector or deed.over is not None}
+            match.later = {place: when for place, when in match.later.items() if place[0] != self.sector}
         self.target = None
 
     @property
