@@ -146,7 +146,7 @@ class Traits:
 class Side:
     """What Pvp is for a player, as far as others ask for it."""
     def __init__(self, bot):
-        self.bot, self.camp, self.over, self.told = bot, None, False, ()
+        self.bot, self.camp, self.over, self.told, self.stays = bot, None, False, (), False
 
     def enter(self, camp, killed=None, birth=None, hurts=None):
         self.camp, self.told, self.over = camp, (killed, hurts), False
@@ -262,7 +262,7 @@ class Squad:
         for number, bot in enumerate(self.here):
             bot.combat.tick(now, seconds)
             if bot.combat.dead:
-                if on and now >= bot.combat.rises and not bot.others.revive.by:
+                if on and not self.match.rounds and now >= bot.combat.rises and not bot.others.revive.by:
                     self.rise(bot)
                 continue
             bot.speed = 0.0
@@ -292,6 +292,11 @@ class Squad:
                     self.trail[one] = tuple(one.position)
             else:
                 self.trail.pop(one, None)
+
+    def gather(self):
+        """A new round (elimination.py)."""
+        for bot in self.here:
+            bot.goal, bot.route, bot.thinks, bot.whom = None, [], 0.0, None
 
     def rise(self, bot):
         bot.put(*self.match.birth(bot))

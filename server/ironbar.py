@@ -16,6 +16,7 @@ import combat
 import contracts
 import control
 import crew
+import elimination
 import killfeed
 import medley
 import missions
@@ -23,11 +24,11 @@ import others
 import pvp
 import pvpbots
 
-IRON_BAR, CLASH, RUMBLE = 11, 12, 14  # ActivityRuleData.gameplayType
-ZONES = {IRON_BAR: 3, CLASH: 0, RUMBLE: 0}  # so many a map of it has
+IRON_BAR, CLASH, ELIMINATION, RUMBLE = 11, 12, 13, 14  # ActivityRuleData.gameplayType
+ZONES = {IRON_BAR: 3, CLASH: 0, ELIMINATION: 1, RUMBLE: 0}  # so many a map of it has
 ENTITY = "DungeonPvpDataEntity"
-ENTITIES = ENTITY, *medley.KINDS  # DungeonData.dataEntity
-BOTS = ENTITY, medley.CLONES, medley.TAG  # those of them that our bots can play
+ENTITIES = ENTITY, elimination.ENTITY, *medley.KINDS  # DungeonData.dataEntity
+BOTS = ENTITY, elimination.ENTITY, medley.CLONES, medley.TAG  # those of them that our bots can play
 ZONE, BIRTH, DEPOT = "OccupyPointPVP", "RebornPoint", "HeavyBulletDepot"
 NEAR = 6.0  # metres to the box of ammunition, with something for the way of the news. Ours
 RADIUS, HIGH = 5.0, 4.0  # metres: of a zone. Ours, until the level script says more
@@ -162,7 +163,8 @@ class Bar:
         self.match = None
 
     def run(self):
-        return {"readyTime": 0.0, "startTime": 0.0, "endTime": 0.0, "extraTime": 0, "camp2Score": {}}
+        return {"readyTime": 0.0, "startTime": 0.0, "endTime": 0.0, "extraTime": 0, "camp2Score": {},
+                **({"curRound": 0, "bornLimit": True} if elimination.plays(self.session.dungeon) else {})}
 
     def begin(self, data):
         self.match = Match(self.session, data, self.session.strikes.gameplay)
@@ -228,6 +230,9 @@ class Match:
         self.team, self.count, self.game, self.points = {camp: [] for camp in self.camps}, {}, None, {}
         self.feed, self.depot = killfeed.Feed(), None
         self.rules = medley.rules(self)
+        self.rounds = elimination.plays(self.place)  # who falls stays down until somebody helps him, or the round is over
+        if self.rounds:
+            self.seconds = float(self.numbers.get("roundTime", 90))
         self.over, self.alone = False, None  # alone: since when only one of the teams is there
         self.squad = pvpbots.Squad(self, session.crew.bots.wanted if bots(gameplay) else 0)
         if self.squad.here:
@@ -237,7 +242,7 @@ class Match:
             for number, one in enumerate(self.team[camp]):
                 self.count[one] = {"kill": 0, "dead": 0, "assist": 0}
                 one.others.pvp.enter(camp, self.killed, self.birth, self.feed.hurt)
-                one.others.pvp.over = True  # until it begins
+                one.others.pvp.over, one.others.pvp.stays = True, self.rounds  # until it begins
                 if one.ammo:
                     one.arm()  # he has other ammunition now
                 one.back = spot
@@ -279,8 +284,11 @@ class Match:
 
     def begin(self):
         now = time.monotonic()
-        self.game = control.Control(self.camps, zones(self.place), now, self.numbers.get("winScore", 100), self.seconds,
-                                    self.numbers.get("extraTimeLimit", 0))
+        if self.rounds:
+            self.game = elimination.Rounds(self, self.camps, zones(self.place), now, self.numbers)
+        else:
+            self.game = control.Control(self.camps, zones(self.place), now, self.numbers.get("winScore", 100), self.seconds,
+                                        self.numbers.get("extraTimeLimit", 0))
         for name, (key, (thing, spot)) in zip("ABC", zones(self.place).items()):  # the letters are for the line under the score
             self.points[key] = self.session.create_in_space(ZONE, {
                 "name": name,
@@ -295,7 +303,7 @@ class Match:
         self.inside = {key: [] for key in self.points}
         if self.rules:
             self.rules.begin()
-        self.tell(startTime=time.time(), endTime=time.time() + self.seconds, isDungeonStart=1)
+        self.tell(startTime=time.time(), endTime=time.time() + self.seconds, isDungeonStart=1, **({"curRound": 1} if self.rounds else {}))
 
     def tick(self, now):
         if self.over:
@@ -330,7 +338,7 @@ class Match:
             self.game.points[left.pop()], self.game.over = self.game.wins, True
         for key in self.points:
             self.show(key)
-        if longer != self.game.longer:
+        if self.game.longer and not longer:
             self.tell(extraTime=int(self.game.extra), endTime=time.time() + self.game.extra)
         self.scored(before)
 
