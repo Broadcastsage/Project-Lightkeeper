@@ -50,6 +50,32 @@ def stops(thing):
     return found, sum(map(math.dist, found, found[1:])) / time if time else None
 
 
+def cart(session, script, name, elapsed=0.0):
+    """A cart in the camp or Glimmer Robbery. Join partway along its route without taking riders."""
+    things = {key: {**thing, "script": script} for key, thing in steps.level(script).items()}
+    for key, thing in things.items():
+        if thing["Type"] != "MovingVehicleEntity" or thing["Edit"].get("editName") != name:
+            continue
+        points, speed = stops(thing)
+        if not thing["Property"].get("charid") or not speed or len(points) < 2:
+            return
+        speed = min(speed, 12.0)
+        distance = elapsed * speed
+        while distance > 0:
+            length = math.dist(*points[:2])
+            if distance < length:
+                points[0] = tuple(a + (b - a) * distance / length for a, b in zip(*points[:2]))
+                break
+            distance -= length
+            points.pop(0)
+            if len(points) < 2:
+                return
+        fleet = session.platforms
+        vehicle = fleet.put(things, key, "cart", [points[0], points[-1]], len(fleet.all) + 1)
+        vehicle.speed = speed
+        return vehicle, points[1:], sum(map(math.dist, points, points[1:])) / vehicle.speed
+
+
 def stop(goals, done, idx):
     """The number of the stop where it has to be. done: the steps that are over."""
     return max([number for step, number in goals.items() if step in done or step == idx], default=0)

@@ -38,7 +38,10 @@ share a pivot away from the valve, so the marker follows that offset too.
 
 Shoot the three marked tanks on the approach, then the four at the far end before finishing
 the ordinary waves. The tanks use the two groups in `Gold_Robbery_NEW`. Their order and
-the one-hit rule are local choices. This does not implement the moving vehicle or Glimmer drops.
+the one-hit rule are local choices. The vehicle leaves at flag activation and follows the
+26 points of the level at its configured speed. A late arrival sees the remaining route
+while it is moving. It parks at the far end for participants who saw the drive.
+Departure and visibility are local choices. No riding, stops for fights or Glimmer drops.
 
 All participants share progress on valves and tanks. Both events still award Heroic for a
 fast clear. The live Heroic triggers are unknown.
