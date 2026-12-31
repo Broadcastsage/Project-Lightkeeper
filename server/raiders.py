@@ -22,9 +22,9 @@ import pvpbots
 MORE = [("[Bot]" + name, *look) for name, look in zip(("Isolde", "Marek", "Tamsin", "Orrin", "Petra", "Lucan", "Yara", "Dorian", "Senna", "Emeric", "Nadia", "Corwin"),
                                                       (("h308", "a803"), ("h102", "a203")) * 6)]
 ENTERS = (2.0, 9.0)  # seconds after the gates have opened
-FIGHTS = (6.0, 11.0)  # seconds that he needs for a group of enemies where no player is
+FIGHTS = (5.0, 9.0)  # seconds that he needs for a group of enemies where no player is
 STORES = 1.5  # seconds at a terminal
-FULL = (15, 45)  # so much Data he carries before he goes to a terminal: each time another number
+FULL = (8, 28)  # so much Data he carries before he goes to a terminal: each time another number
 HURRIES = 35.0  # seconds before the end when he stores what he has
 MOVES_ON = 0.1  # how often he goes to another sector instead of to the next enemies
 FOLLOWS = (2.0, 5.0)  # seconds until those of his fireteam come after a player into another sector
