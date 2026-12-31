@@ -2,8 +2,9 @@
 
 Role_roleData has it for each character: dresses {slot: item}, four saved outfits (dressSuit1 to 4) and which of them he wears
 (dressSuitIndex), and his emotes {place: item}. Dress_dressData is what one sees: that of the character who the player is now. The Sparrow
-is one of the slots, but it has rules of its own (sparrow.py). Saved in avatar["looks"]: {role: {"dresses", "outfits", "outfit", "emotes", "greeting"}}."""
+is one of the slots, but it has rules of its own (sparrow.py). Saved in avatar["looks"]: {role: {"dresses", "outfits", "outfit", "emotes", "greeting", "own"}}; own is of emotes.py."""
 import combat
+import emotes
 import gate
 import rewards
 import sparrow
@@ -45,6 +46,7 @@ class Wardrobe:
         self.session = session
         self.dresses, self.emotes = {}, {}  # role -> {slot: item}, role -> {kind: {place: item}}
         self.shown, self.arrived = {}, False  # what one sees now
+        self.own = emotes.Emotes(session, self)  # emotes of his own files
 
     def result_emotes(self, role):
         """The chosen slots for the end of an activity. Empty means the client defaults."""
@@ -85,6 +87,7 @@ class Wardrobe:
             for name in "seenItems", "seenSuits":
                 for number in self.session.avatar.get(name, []):
                     self.bit(name, number)
+        self.own.arrive()
 
     # ---- clothes ----
     def look(self, role):
@@ -163,7 +166,9 @@ class Wardrobe:
         """An emote in one of the places of a character; 0 empties it. He can take any of its kind: we do not know which ones are there from
         the beginning (DEFAULT_ROLE_EMOTES)."""
         name, cls = EMOTES[kind]
-        if role not in self.dresses or place not in PLACES or item and rewards.items().get(item, [None])[0] != cls:
+        if kind == "Emote" and role in self.dresses and place in PLACES and self.own.equip(role, place, item):
+            gate.DB.save()
+        elif role not in self.dresses or place not in PLACES or item and rewards.items().get(item, [None])[0] != cls:
             self.session.log(f"wardrobe: {role} cannot have {item} in place {place} of {name}")
             item = self.emotes.get(role, {}).get(kind, {}).get(place, 0)
         else:
@@ -197,6 +202,8 @@ class Wardrobe:
             for place in {*places, *self.emotes[other][kind]}:
                 if self.emotes[other][kind].get(place) != places.get(place):
                     self.place(kind, other, place, places.get(place))
+        if kind == "Emote" and role in self.emotes:
+            self.own.spread(role)
         gate.DB.save()
         self.session.entity_call(f"Emote.OnApply{kind}ToAllRoleResult", role, eid=self.session.avatar_id)
 

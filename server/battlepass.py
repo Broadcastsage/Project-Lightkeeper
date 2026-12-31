@@ -12,6 +12,7 @@ import time
 import bounties
 import combat
 import draws
+import emotes
 import gate
 import handbook
 import hotfix
@@ -303,3 +304,5 @@ class Handlers:
         That never comes here: nothing is sold for money."""
         if str(key) in goods():
             self.battlepass.buy(str(key))
+        elif key == emotes.OURS:  # our own half in the client says something, with a call that it knows
+            self.wardrobe.own.answered(rest[0])
