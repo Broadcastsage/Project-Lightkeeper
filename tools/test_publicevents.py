@@ -10,6 +10,7 @@ import combat  # noqa: E402
 import frontlines  # noqa: E402
 import publicevents  # noqa: E402
 import season  # noqa: E402
+import hive  # noqa: E402
 import servitor  # noqa: E402
 import test_frontlines  # noqa: E402
 import steps  # noqa: E402
@@ -18,7 +19,7 @@ import strikes  # noqa: E402
 READY = bool(publicevents.scripts()) and all(steps.level(script) for script in publicevents.scripts())
 
 
-WAVES = {space: row for space, row in publicevents.events().items() if row["eventID"] != servitor.SCRIPT}  # that one is in test_the_servitor...
+WAVES = {space: row for space, row in publicevents.events().items() if row["eventID"] not in (servitor.SCRIPT, hive.SCRIPT)}  # that one is in test_the_servitor...
 
 
 @unittest.skipUnless(READY, "PublicEventData or its level scripts are missing: run Prepare again")
@@ -512,7 +513,7 @@ class Together(test_frontlines.Players):
             one.ammo, one.slot, one.combat.dead = {}, "kinetic", False
         self.go(*players)
         self.start(players[0])
-        fight = players[0].publicevents.front.servitor
+        fight = players[0].publicevents.front.course
         self.assertEqual(fight.stage, servitor.SHIELD)
         return players, fight
 
@@ -524,13 +525,13 @@ class Together(test_frontlines.Players):
     def charge(self, one, fight):
         """He defeats a Vandal, and takes what it leaves."""
         for _ in range(40):
-            if fight.charges:
+            if fight.lying:
                 break
             for group in fight.carriers:
                 self.shoot(one, group.members[0])
             self.tick(0.5)
         self.tick()
-        charge = fight.charges[0]
+        charge = fight.lying[0]
         one.position = charge.spot
         self.assertTrue(one.publicevents.use(charge.things[one.publicevents]))
         self.assertIn(one.publicevents, fight.held)
@@ -582,7 +583,7 @@ class Together(test_frontlines.Players):
         self.tick()
         self.assertFalse(a.publicevents.hero)
         self.assertEqual((self.prizes(a), self.prizes(b)), (1, 1))
-        self.assertIsNone(a.publicevents.front.servitor)
+        self.assertIsNone(a.publicevents.front.course)
 
     def test_the_heroic_servitor(self):
         """All three pumps before the second shield is broken. Then others hold it."""
@@ -614,6 +615,92 @@ class Together(test_frontlines.Players):
         self.shoot(b, boss)
         self.tick()
         self.assertEqual((self.prizes(a), self.prizes(b)), (2, 2))
+
+    # ---- the Hive ----
+    def hive(self, *who):
+        self.PLACE = 100201
+        players = [self.player(name) for name in who]
+        for one in players:
+            one.ammo, one.slot, one.combat.dead, one.arrived = {}, "kinetic", False, True
+        self.go(*players)
+        self.start(players[0])
+        fight = players[0].publicevents.front.course
+        self.assertIsInstance(fight, hive.Hive)
+        return players, fight
+
+    def circle(self, fight, number):
+        return next(key for key, thing in fight.pads.sites.items() if hive.number(thing) == number)
+
+    def hold(self, one, fight, number, seconds):
+        """He stands in a circle for so long, and away from all of them afterwards."""
+        one.position = tuple(publicevents.fights.place(fight.pads.sites[self.circle(fight, number)]))
+        for _ in range(int(seconds) + 1):
+            self.tick(1.0)
+        x, y, z = one.publicevents.row["pos"]
+        one.position = (x, y, z)
+        self.tick()
+
+    def test_the_hive(self):
+        """Three full circles, and the Wizard."""
+        (a, b), fight = self.hive("1", "2")
+        for number in (1, 2, 3):
+            self.hold(a, fight, number, hive.SECONDS)
+        self.assertEqual((fight.stage, a.publicevents.hero), (hive.BOSS, False))
+        self.tick()
+        self.assertFalse(a.publicevents.points or b.publicevents.points or a.publicevents.targets)
+        self.shoot(a, fight.wizard.members[0])
+        self.tick()
+        self.assertEqual((self.prizes(a), self.prizes(b)), (1, 1))
+
+    def test_the_heroic_hive(self):
+        """The circles only as far as the Knights come. The sword breaks the shield."""
+        (a, b), fight = self.hive("1", "2")
+        self.assertFalse(fight.swords)
+        for number in (1, 2, 3):
+            self.hold(a, fight, number, hive.SECONDS * hive.SWORD)
+            self.assertIn(number, fight.swords)
+            self.shoot(b, fight.swords[number].members[0])
+            self.tick()
+            self.tick()
+            shield, sword = fight.shields[number].members[0], fight.lying[-1]
+            full = a.monsters.get(shield.eid) or fight.health(fight.shields[number])[0]
+            self.shoot(b, shield)
+            self.assertEqual(fight.health(fight.shields[number])[0], full)
+            b.position = sword.spot
+            self.assertTrue(b.publicevents.use(sword.things[b.publicevents]))
+            self.assertNotIn(sword, fight.lying)
+            b.abilities.skills[77] = 210013
+            self.assertFalse(b.publicevents.hit(shield.eid, 77))
+            self.shoot(b, shield)
+            self.assertLessEqual(fight.health(fight.shields[number])[0], 0)
+            fight.put_down(b.publicevents)
+            self.assertNotIn(strikes.HAND, b.ammo)
+        self.assertTrue(fight.crystals)
+        self.assertFalse(a.publicevents.hero)
+        self.assertGreater(fight.targets.total, 3)
+        self.assertEqual(len(a.publicevents.targets), fight.targets.total)
+        for eid in list(a.publicevents.targets):
+            self.assertTrue(a.publicevents.hit(eid))
+        self.tick()
+        self.assertEqual((fight.stage, a.publicevents.hero), (hive.BOSS, True))
+        self.tick()
+        self.shoot(a, fight.wizard.members[0])
+        self.tick()
+        self.assertEqual((self.prizes(a), self.prizes(b)), (2, 2))
+
+    def test_too_late_for_the_crystals(self):
+        """The last circle is full before they are shot: the usual form."""
+        (a,), fight = self.hive("1")
+        for number in (1, 2, 3):
+            self.hold(a, fight, number, hive.SECONDS * hive.SWORD)
+            self.shoot(a, fight.swords[number].members[0])
+            self.tick()
+        self.tick()
+        self.assertTrue(a.publicevents.targets)
+        for number in (1, 2, 3):
+            self.hold(a, fight, number, hive.SECONDS)
+        self.tick()
+        self.assertEqual((fight.stage, a.publicevents.hero, len(a.publicevents.targets)), (hive.BOSS, False, 0))
 
     def test_what_he_follows(self):
         """The client shows the objective of the event instead of his quest only while it has one."""
@@ -654,7 +741,7 @@ class Together(test_frontlines.Players):
         a.publicevents.leave()
         del b.publicevents.there
         self.tick()
-        self.assertIs(b.publicevents.front.servitor, fight)
+        self.assertIs(b.publicevents.front.course, fight)
         self.assertEqual((b.publicevents.state, fight.stage), (publicevents.ACTIVE, servitor.SHIELD))
         self.assertIsNot(fight.boss, first)
         self.assertFalse(b.boxes if hasattr(b, "boxes") else b.publicevents.boxes)
@@ -665,7 +752,7 @@ class Together(test_frontlines.Players):
         for end in "dead", "missed", "late", "gone":
             with self.subTest(end=end):
                 self.charge(a, fight)
-                self.assertFalse([charge for charge in fight.charges if a.publicevents in charge.things and b.publicevents not in charge.things])
+                self.assertFalse([charge for charge in fight.lying if a.publicevents in charge.things and b.publicevents not in charge.things])
                 if end == "dead":
                     a.combat.dead = True
                     self.tick()
@@ -681,8 +768,8 @@ class Together(test_frontlines.Players):
                     self.tick()
                     a.publicevents.hit(fight.boss.members[0].eid, 1)  # too late
                 elif end == "late":
-                    self.tick(servitor.HOLDS / 2)
-                    self.tick(servitor.HOLDS / 2 + 1)
+                    self.tick(servitor.Servitor.HOLDS / 2)
+                    self.tick(servitor.Servitor.HOLDS / 2 + 1)
                 else:
                     a.publicevents.leave()
                 self.assertNotIn(a.publicevents, fight.held)
