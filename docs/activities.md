@@ -5,6 +5,11 @@ Run `python -I tools/activities.py` in a prepared checkout for the new routes, o
 It counts start numbers, including difficulty variants and individual tournament maps. It omits test entries
 and activities that need a linked quest sequence.
 
+For the [Shifting Gates tutorial](shifting_gates.md#the-tutorial), enter 7000102.
+Start at the Aeronautic Campus, bank Data, cross to the Ice Field, defeat the Ogre
+and carry the nucleus until translation finishes. Bank Data again at B1 to return
+to the tower. You can fight the two opponents on the way or pass them.
+
 Front Lines shortcuts use the number of the first fight in each three-fight group.
 Both routes in each of six areas are listed when all three fights and the boss
 have local levels. They require chapter four. The shortcut takes you to the first

@@ -24,6 +24,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   core    the name of the one that is open for the whole step
   cries   (share, DialogData key): what one hears then
   code    a passcode that he is to enter (Script.enter, codes.py)
+  paired  position of the first console, which a teammate must still hold at the second
   unmarked  the objective has no mark in the world
   sets    things of the level script that are there from here on, or change: (key, Status_state, None, GONE or properties) of each (Script.sets)
   bursts  what one sees when something is broken: {its key: (key of an effect,)}, or (key of a warning, key of the hot ground that is there
@@ -218,6 +219,7 @@ class Acts:
         self.things = {}  # what is to be shot: its health
         self.spots = {}  # and where it is
         self.intel = None
+        self.issakis_extra = 0.0
         self.open, self.bears = None, 0.0  # the weak spot of the boss that is open, and how much more it takes until it breaks
         self.ride = None  # behind Radegast (chase.py)
         self.code = None  # the passcode that he is to enter (codes.py)
@@ -243,6 +245,13 @@ class Acts:
         self.mines, self.storm = None, None  # those of the mission (mines.Mines), and its weather (storm.Storm)
 
     def begin(self, step):
+        if "wave" in self.step:
+            import tabernacle
+            tabernacle.clear_clock(self.session)
+        if step.get("issakis") == 2 and self.issakis_extra:
+            step = dict(step, starts=step["starts"] + self.issakis_extra)
+            if "until" in step:
+                step["until"] += self.issakis_extra
         session, before, self.step, self.guards = self.session, self.step, step, set()
         if "chat" in before and session.spoken == before["chat"]:  # it took too long
             session.hush()
@@ -573,6 +582,15 @@ class Acts:
         self.zone = contracts.Point(self, eid, missions.place(missions.script(self.session.dungeon)[key]), seconds, self.session.crew)
         self.session.later(0.2, self.session.step, self.hold)
 
+    def consoles(self, step):
+        """In Break In a solo player can leave the first console. With a team both must be occupied."""
+        crew = self.session.crew
+        standing = [one for one in crew.standing() if one.position]
+        solo = len(crew.members()) <= 1
+        return any(math.dist(one.position, step["at"]) < step["range"] and
+                   (solo or any(other is not one and math.dist(other.position, step["paired"]) < step["range"]
+                                for other in standing)) for one in standing)
+
     def near(self, spot, far):
         """Whether one of them is there."""
         return any(one.position and math.dist(one.position, spot) < far for one in self.session.crew.standing())
@@ -715,6 +733,11 @@ class Acts:
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""
         self.clear()
+        if "wave" in self.step:
+            import tabernacle
+            tabernacle.clear_clock(self.session)
+        if self.code:
+            self.code.stop()
         if self.intel:
             import tabernacle
             tabernacle.intel(self.session, None)
@@ -951,6 +974,9 @@ class Acts:
 
     def gone(self, monster):
         """An enemy is dead."""
+        if "wave" in self.step and monster in self.session.fight[:1]:
+            import tabernacle
+            tabernacle.clear_clock(self.session)
         if self.arena:
             self.arena.gone(monster)
         enemy = self.session.enemies.find(monster)

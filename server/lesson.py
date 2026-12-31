@@ -2,7 +2,7 @@
 Data and a terminal, a quest, a gate, a catapult, a Prime Anomaly and its Data Nucleus. The level script Trove_beginner has the places, and what he
 says (the conversations game_Trove_Beginner01 to 038) tells the course.
 
-In the live game two rivals wait for the player after the boss (his lines 22 to 24). There are none here."""
+Two local opponents guard the return to the Ice Field terminal (his lines 22 to 24)."""
 import math
 import time
 
@@ -23,6 +23,30 @@ NUCLEUS = 20.0  # seconds that he has to stay alive with it, not the 60 of a mat
 ACTIVE = 2  # Status_state of a gate
 
 
+class Rival:
+    """A tutorial opponent. Use the same Avatar and shooting effects as the fireteam bots."""
+    camp = 102
+
+    def __init__(self, lesson, bot):
+        self.lesson, self.bot = lesson, bot
+        bot.others.pvp = self
+        bot.others.public["camp"] = self.camp
+
+    def hurt(self, by, amount, weapon, weak, skill=None):
+        bot, life = self.bot, self.bot.combat.life
+        if bot.combat.dead or by is not self.lesson.session or amount <= 0:
+            return False
+        absorbed = min(life["shield"], amount)
+        life["shield"] -= absorbed
+        life["hp"] = max(0.0, life["hp"] - (amount - absorbed))
+        by.set_props(bot.avatar_id, dict(life))
+        if not life["hp"]:
+            bot.combat.dead = True
+            self.lesson.rivals.pop(bot.avatar_id, None)
+            self.lesson.trove.drop(DATA, bot.position)
+        return True
+
+
 class Lesson:
     """trove: the match (trove.Trove), which counts his Data as always."""
     def __init__(self, trove):
@@ -30,6 +54,7 @@ class Lesson:
         self.begun, self.point = False, None
         self.beacon, self.quest = None, []
         self.sent = []  # groups that have come
+        self.rivals = {}  # only on the way to B1
 
     # ---- the level script ----
     def spot(self, name):
@@ -65,6 +90,37 @@ class Lesson:
 
     def beaten(self, *groups):
         return lambda: not any(self.session.monsters.get(enemy.eid, 0) > 0 for group in groups for enemy in group.members)
+
+    def ambush(self):
+        """The Robot positions are relative. Use the pair of kill rewards on the way back instead."""
+        import bots
+        for index, role in enumerate(("狼", "艾可拉"), 1):
+            name = f"PVP敌人-{role}-BOSS出"
+            marker = f"杀敌奖励{index}"
+            if name not in self.trove.things or marker not in self.trove.things:
+                continue
+            hero = self.trove.things[name][1]["PrefabID"].split("_")[0].replace("r", "h")
+            body = next((body for _, who, body in bots.names(bots.SIZE) if who == hero), None)
+            if body:
+                spot = self.spot(marker)
+                x, _, z = self.spot("传出-bossB1")
+                bot = bots.Bot(f"[Bot] Rival {index}", hero, body, spot, math.atan2(x - spot[0], z - spot[2]))
+                Rival(self, bot)
+                self.rivals[bot.avatar_id] = bot
+
+    def fight(self, now):
+        session, shots = self.session, self.session.crew.bots
+        for bot in self.rivals.values():
+            if bot.flies:
+                shots.lands(bot)
+            if (now < bot.again or session.combat.dead or not session.position or not self.trove.near(bot.position, 25.0)
+                    or bot.avatar_id not in session.others.shown):
+                continue
+            bot.yaw = math.atan2(session.position[0] - bot.position[0], session.position[2] - bot.position[2])
+            session.others.place(bot, 0.0)
+            shots.shows(bot, session.position)
+            bot.again = now + 2.0
+            session.combat.wound(None, 25.0, None)
 
     # ---- the course ----
     def course(self):
@@ -128,12 +184,18 @@ class Lesson:
     def store(self, terminal):
         """He has to store what he carries."""
         trove = self.trove
-        if not trove.carried:  # he has lost it all
+        if terminal == "A1" and not trove.carried:  # he has lost it all
             trove.drop(DATA, self.session.position)
         before = trove.stored
-        yield from self.until(lambda: self.at("存储器" + terminal, 20.0))
+        if terminal == "B1":
+            yield from self.talk(21, 22)
+            if trove.stored > before:
+                return
+        yield from self.until(lambda: self.at("存储器" + terminal, 20.0) or trove.stored > before)
         if terminal == "A1":
             yield from self.talk(3)
+        elif not trove.carried and trove.stored == before:
+            trove.drop(DATA, self.session.position)  # he may have lost the last pieces in the ambush
         yield from self.until(lambda: trove.stored > before)
 
     def shrine(self):
@@ -186,8 +248,9 @@ class Lesson:
         self.back("复活点7")
         session.teleport(self.spot("传出-bossB1"), self.yaw("复活点6"))
         yield 1.5
-        yield from self.talk(21)
+        self.ambush()
         yield from self.store("B1")
+        self.rivals.clear()
 
     def use(self, eid):
         if eid == self.beacon:

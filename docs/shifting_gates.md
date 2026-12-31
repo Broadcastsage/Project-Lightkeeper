@@ -151,7 +151,10 @@ map (`tempEntrance_type` 3) calls `Task.TryTeleport`. Donovan-17 leads him throu
 6. The second terminal, and the top of the tower with the chest.
 
 Ours: which enemies stand in a group and how many (the level script has a Dreg, an Acolyte and a Knight as examples), when Donovan says which line, and
-that the nucleus takes 20 seconds and not 30, and leaves 50 pieces of Data. In the live game two rivals wait after the boss (his lines 22 to 24). They are not there.
+that the nucleus takes 20 seconds and not 30, and leaves 50 pieces of Data. Two rivals wait on the return from the Ogre. The tutorial uses the two Robot roles at the
+kill reward markers, with the fireteam bot models and weapon effects. They stand still, shoot within 25 metres every two seconds for 25 damage,
+and drop eight Data each. These are local rules. The player can also run past them and bank at B1. If the ambush costs the last Data,
+the tutorial drops a replacement at the terminal.
 
 ## Rewards
 
