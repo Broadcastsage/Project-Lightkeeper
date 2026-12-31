@@ -52,6 +52,12 @@ or a member of the Deathsinger choir gets the corresponding kill. The second win
 the shield and gives its wielder the shield credit. Locally the finishing kill means the final blow
 on Crota. Reaching half health or defeating the Oversoul does not count.
 
+## Fishing
+
+11306 counts the six different rod types in its subtargets. Worn-out rods keep their credit.
+The first login with an older save includes rods still present. Rods already lost before the
+upgrade cannot be reconstructed. Learning skill 8 gives 11307 even if the player resets later.
+
 ## Bulwark Ops
 
 A paid upgrade to tower level four counts for 12905. Complete wave 15 in both the solo and squad

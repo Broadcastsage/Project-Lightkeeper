@@ -124,6 +124,8 @@ def tower_level(session, condition):
 
 READ = {"TowerDefLevelUp": tower_level,
         "CustomEnumTrigger": tower_collection,
+        "ReceiveNewItem": lambda session, c: int(c.get("itemID") in session.fishing.saved["collectedRods"]),
+        "FishActiveSkill": lambda session, c: int(c.get("skillId") in session.fishing.saved["abilities"]),
         "RoleDiaryUnlock": handbook.COUNTED["RoleDiaryUnlock"],
         "TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1),
         "ChapterLevelChange": lambda session, c: session.handbook.level(),

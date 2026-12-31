@@ -401,6 +401,31 @@ for side, conceded, wins in (b"R", b"B", 1), (b"R", b"R", 1), (None, b"B", 1), (
     same(f"at the goal {side}, the ball is in {conceded}", me.triumphs.count(18516), wins)
 same("a match is no tour", me.triumphs.count(18514), 0)
 
+# ---- six different fishing rods, including those from earlier saves ----
+angler = player(fishing={"rods": {"1": {"id": 2800002, "durability": 1, "uid": 1}}, "rod": 1, "last": 1})
+same("saved rod", angler.triumphs.count(11306), 1)
+angler.fishing.wear()
+angler.fishing.add_rod(2800105)
+same("worn rod counts, starter does not", angler.triumphs.count(11306), 1)
+for item in range(2800003, 2800008):
+    angler.fishing.add_rod(item)
+    angler.fishing.add_rod(item)
+    same("one mark per kind", angler.triumphs.count(11306), item - 2800001)
+angler = player(fishing=json.loads(json.dumps(angler.fishing.saved)))
+same("the old rod survives reload", angler.triumphs.count(11306), 6)
+angler.rewards.spend = lambda cost: True
+angler.fishing.learn_ability(8)
+same("the previous skill is needed", angler.triumphs.count(11307), 0)
+angler.fishing.saved["abilities"].append(7)
+angler.rewards.spend = lambda cost: False
+angler.fishing.learn_ability(8)
+same("the skill needs points", angler.triumphs.count(11307), 0)
+angler.rewards.spend = lambda cost: True
+angler.fishing.learn_ability(8)
+angler.empty_map = lambda *args: None
+angler.fishing.forget_abilities()
+same("reset keeps skill credit", angler.triumphs.count(11307), 1)
+
 # ---- Bulwark Ops: progress survives even when the associated Seal is closed ----
 me = player()
 me.archive.tell = lambda *args: None

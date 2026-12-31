@@ -112,6 +112,7 @@ class Fishing:
             self.mine = avatar["fishing"] = {
                 "rods": {}, "last": 0, "fish": {}, "level": 1, "xp": 0, "claimed": [], "extra": [0, 0], "album": 0, "abilities": [], "fed": {},
                 "rare": {}, "rod": 0, "bait": 0, **avatar.get("fishing", {})}
+            self.mine.setdefault("collectedRods", sorted({rod["id"] for rod in self.mine["rods"].values()}))
         return self.mine
 
     def props(self):
@@ -175,6 +176,9 @@ class Fishing:
         saved["last"] = uid = saved["last"] + 1
         saved["rods"][str(uid)] = rod = {"id": item, "uid": uid, "time": time.time(), "durability": table("Rod")[str(item)]["durability"]}
         self.session.set_attr(self.session.avatar_id, ["Fish_fishRods", uid], rod, gate.PROP_AMAP)
+        if item not in saved["collectedRods"]:
+            saved["collectedRods"].append(item)
+            self.session.triumphs.check()
 
     def take(self, uid, bait):
         """He takes this rod into his hands, or another one than before, or another bait."""
@@ -390,6 +394,7 @@ class Fishing:
         if self.session.rewards.spend(data["consumeItems"]):
             known.append(skill)
             self.session.set_attr(self.session.avatar_id, ["Fish_activeSkills", skill], {}, gate.PROP_AMAP)
+            self.session.triumphs.happened("FishActiveSkill", skillId=skill)
             gate.DB.save()
 
     def forget_abilities(self):
