@@ -32,6 +32,12 @@ himself falls, one of the two leaves or changes sides, or the match is over. All
 | Both Kabrs, Maru | whoever touches the barrier | 22, 14 and 16 every 0.5 seconds | `202_a1_04`, `211_a1_04`, `206_a1_05` |
 
 The client shows it with the buffs 1002, 1988 and 2183 (`BuffLite_syncBuffData` and `BuffLite_detailBuffData` of the player who has it).
+A whole new entry for a buff that is there already changes neither the number nor the clock on the screen. Its fields do: `stackNum`, and `startTime`, `duration` and `endTime`.
+
+Tried with two games in Control: Wolf's own button for the flames hits (spell 1143) and sets the other one on fire, who loses 8 a second for 8 seconds. Fire, icon and time
+show, the fire also in the other game. 2 and then 4 more stacks of Scorched show as 6, with the full time again; Arc residue shows as 4. A bot burns too. Dying of the fire
+counts for the one who lit it ("Killed by ... Wolf's Flames"), and nothing is left after coming back. No reports. Scorched, the residue and the last two fires were set by the
+server in that run; Finnala's and Helhest's own abilities, and the barriers, have only been tested without the game.
 
 ## Iron Bar
 
