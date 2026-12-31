@@ -85,6 +85,22 @@ of the race stays on the screen.
 `DressData.vehicleID` says what an item looks like. Everybody has 6000001 from the beginning (`Dress_vehicleBag`), as in the recordings. Each character
 rides his own; the server keeps it in `runtime/gate_db.json` (`sparrows`), and it counts in the open world as well.
 
+## Winter snowballs
+
+On 340501, take a nitro bottle to gain boost and automatically hit an unfinished bot.
+The closest rival by lap and checkpoint gets hit, with ties going to the racer ahead.
+A freeze slows by 40% for three seconds and a stun by 70% for 1.5 seconds.
+The server sends the speed factor and suppresses nitro until the hit expires.
+The client drives the bots, so the actual speed change still needs measurement.
+Another hit picks a different bot. The two hit counts go into the race result.
+
+The level has ten named freeze, stun or mixed groups and three more for lap two.
+Place one bottle per group along the bot path. Mixed groups freeze on the first lap
+and stun on the second. The four unspecified groups are skipped. The positions,
+automatic targeting, timing and assignments of the two counters are local choices.
+The native SRItemGroup failed during item initialization in a client check.
+This uses the regular race bottle and a five-metre proximity check as a fallback. No manual throws or bot pickups.
+
 ## Winter mines
 
 On 340501 the five Fallen mines use the positions in the level script and the 10 m radius from
@@ -100,4 +116,4 @@ counts if he has not left out more than three and the race clock is still runnin
 A timeout still counts as participation. A racer who misses the finish gets the losing payout
 and no season rank or new time record, even if nobody else finishes.
 
-Not there yet: the snowballs and items of the winter race, other players, and the ranked race with its seasons.
+Not there yet: the native item controls of the winter race, other players, and the ranked race with its seasons.
