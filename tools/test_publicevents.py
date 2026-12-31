@@ -701,6 +701,31 @@ class Together(test_frontlines.Players):
         self.tick()
         self.assertEqual((self.prizes(a), self.prizes(b)), (2, 2))
 
+    def test_another_sword(self):
+        """Nobody took the first one in time: another one lies there, as long as a shield is up. Not after that."""
+        (a,), fight = self.hive("1")
+        self.hold(a, fight, 1, hive.SECONDS * hive.SWORD)
+        self.shoot(a, fight.swords[1].members[0])
+        self.tick()
+        first = fight.lying[0]
+        self.tick(hive.Hive.LIES + 1)
+        self.tick()
+        self.assertEqual(len(fight.lying), 1)
+        self.assertIsNot(fight.lying[0], first)
+        self.assertEqual(fight.lying[0].spot[::2], first.spot[::2])
+        self.shoot(a, fight.shields[1].members[0])
+        self.assertTrue(fight.shielded(1))
+        fight.stage = hive.BOSS  # also while the Wizard is there
+        first = fight.lying[0]
+        self.tick(hive.Hive.LIES + 1)
+        self.tick()
+        self.assertEqual(len(fight.lying), 1)
+        self.assertIsNot(fight.lying[0], first)
+        fight.protect(fight.shields[1], False)
+        self.tick(hive.Hive.LIES + 1)
+        self.tick()
+        self.assertFalse(fight.lying)
+
     def test_too_late_for_the_crystals(self):
         """The last circle is full before they are shot: the usual form."""
         (a,), fight = self.hive("1")
