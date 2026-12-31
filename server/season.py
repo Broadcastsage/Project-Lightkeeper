@@ -200,6 +200,8 @@ class Season:
         role = roles.get(player, {})
         element = role.get("elementType")
         others = self.session.crew.others()
+        if others:
+            self.session.handbook.diaries.happened("TeamWithOther", 1, {})
         same = sum(roles.get(one.characters.role, {}).get("elementType") == element for one in others) if element else 0
         self.happened("GamePlaySucceed", gamePlayId=gameplay, gamePlayType=kind, gamePlayGroup=group(gameplay), ghTime=seconds,
                       totalTime=seconds, gamePlayDifficulty=row.get("difficulty"), roleId=player,

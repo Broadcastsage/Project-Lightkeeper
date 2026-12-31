@@ -10,6 +10,7 @@ import combat
 import fights
 import frontlines
 import gate
+import hive
 import servitor
 import steps
 import strikes
@@ -196,8 +197,10 @@ def platforms(script):
 class Detonators:
     """At each detonator a capture circle. Keep one shared total even if several players stand there."""
     def __init__(self, sites, front):
+        import holds
         self.sites, self.front = sites, front
         self.progress, self.claimed = {}, set()
+        self.seconds, self.quiet = holds.HOLD, False  # quiet: somebody else shows the objective
 
     def standing(self):
         return [one.session for one in self.front.people if one.takes_part() and not one.session.combat.dead]
@@ -216,7 +219,7 @@ class Detonators:
                 continue
             if key not in one.points:
                 point = one.points[key] = contracts.Point(one, holds.place(session, "PE1", key, thing),
-                                                          fights.place(thing), holds.HOLD, self)
+                                                          fights.place(thing), self.seconds, self)
                 point.held = self.progress.get(key, 0.0)
             point = one.points[key]
             if point.tick(now):
@@ -225,6 +228,8 @@ class Detonators:
             else:
                 elapsed = now - point.since if point.since is not None else 0
                 self.progress[key] = max(self.progress.get(key, 0.0), point.held + elapsed)
+        if self.quiet:
+            return
         if one.points:
             one.mark("Hold the three detonators for Heroic.", title="Hive Detonators", count=len(self.claimed), total=len(self.sites))
         else:
@@ -247,7 +252,7 @@ class Targets:
         self.script, self.groups, self.model = script, groups, model
         self.title, self.text = title, text
         self.broken = set()
-        self.total = sum(map(len, groups))
+        self.total, self.quiet = sum(map(len, groups)), False  # quiet: somebody else shows the objective
 
     def tick(self, one):
         session = one.session
@@ -260,8 +265,7 @@ class Targets:
                 session.set_props(eid, {"hp": 0.0, "Status_state": fights.BROKEN})
                 session.remove_entity(eid)
         if len(self.broken) == self.total:
-            one.mark()
-            return
+            return self.quiet or one.mark()
         current = next(group for group in self.groups if not self.broken.issuperset(group))
         for key, thing in current.items():
             if key in self.broken or key in one.targets.values():
@@ -280,7 +284,8 @@ class Targets:
                 pos = [pos[0] - x, pos[1] - y, pos[2] - z]
             eid = session.create_in_space("Destructible", props, pos)
             one.targets[eid] = key
-        one.mark(self.text, title=self.title, count=len(self.broken), total=self.total)
+        if not self.quiet:
+            one.mark(self.text, title=self.title, count=len(self.broken), total=self.total)
 
 
 def targets(script):
@@ -291,6 +296,9 @@ def targets(script):
                   for pattern in ("微光储存罐B[123]", "微光储存罐A[1234]")]
         if [len(group) for group in groups] == [3, 4]:
             return Targets(script, groups, "s4535", "Glimmer Robbery", "Break both groups of Glimmer tanks for Heroic.")
+    if script == hive.SCRIPT:
+        crystals = {key: t for key, t in steps.level(script).items() if t["Type"] == "CombatDestructible" and re.fullmatch(r"水晶\d+", fights.name(t))}
+        return Targets(script, [crystals], fights.NOTHING, "", "") if crystals else None
     if script == "PEC1E4":
         things = steps.level(script)
         boss = next((t for t in things.values() if fights.name(t) == "强化魔眼Boss正式"), None)
@@ -315,7 +323,7 @@ def targets(script):
 class Event(frontlines.Front):
     def __init__(self):
         super().__init__()
-        self.cores = self.platforms = self.detonators = self.shooting = self.servitor = None
+        self.cores = self.platforms = self.detonators = self.shooting = self.course = None
         self.state, self.hero = NOT_ACTIVE, False
         self.opens = self.ends = 0.0  # when the flag comes; when the time is over
 
@@ -426,8 +434,8 @@ class PublicEvents(frontlines.Fights):
             one.pin()
 
     def give_up(self):
-        if self.front.servitor:
-            self.front.servitor.leave(self)
+        if self.front.course:
+            self.front.course.leave(self)
         if self.front.cores:
             self.front.cores.carriers.pop(self, None)
         self.unmark()
@@ -492,19 +500,19 @@ class PublicEvents(frontlines.Fights):
 
     # ---- how it goes ----
     def cast(self, skill, number):
-        if self.front.servitor and skill == servitor.THROW:
-            self.front.servitor.thrown(self, number)
+        if self.front.course:
+            self.front.course.cast(self, skill, number)
 
     def flies(self, source, number):
-        if self.front.servitor:
-            self.front.servitor.flies(self, source, number)
+        if self.front.course:
+            self.front.course.flies(self, source, number)
 
     def hit(self, eid, bullet=None):
-        if self.front.servitor and self.state == ACTIVE and self.takes_part() and self.front.servitor.hit(self, eid, bullet):
+        if self.front.course and self.state == ACTIVE and self.takes_part() and self.front.course.hit(self, eid, bullet):
             return True
         if eid not in self.targets or self.state != ACTIVE or not self.takes_part() or self.session.combat.dead:
             return False
-        shooting = self.front.servitor.pumps if self.front.servitor else self.front.shooting
+        shooting = self.front.course.targets if self.front.course else self.front.shooting
         shooting.broken.add(self.targets[eid])
         for one in self.front.people:
             if one.takes_part() and one.there():
@@ -520,7 +528,7 @@ class PublicEvents(frontlines.Fights):
                 x, y, z = fights.place(self.front.platforms.rocks[key])
                 self.session.teleport((x, y + 4, z))
                 return True
-        if self.front.servitor and self.front.servitor.used(self, eid):
+        if self.front.course and self.front.course.used(self, eid):
             return True
         if eid in self.boxes:
             if self.session.rewards.used_up(self.boxes[eid][0]):
@@ -545,10 +553,12 @@ class PublicEvents(frontlines.Fights):
         self.front.cores = drill(self.row["eventID"])
         self.front.platforms = platforms(self.row["eventID"])
         self.front.detonators = detonators(self.row["eventID"], self.front)
-        self.front.shooting = targets(self.row["eventID"])
+        self.front.shooting = None if self.front.detonators else targets(self.row["eventID"])
         if self.front.shooting and self.row["eventID"] == servitor.SCRIPT and (found := servitor.plan()):
-            self.front.servitor, self.front.shooting = servitor.Servitor(found, self.front, self.front.shooting), None
-        self.waiting = [] if self.front.servitor else [list(wave) for wave in waves(self.row["eventID"])[0]]
+            self.front.course, self.front.shooting = servitor.Servitor(found, self.front, self.front.shooting), None
+        if self.front.detonators and (found := hive.plan()) and (crystals := targets(hive.SCRIPT)):
+            self.front.course, self.front.detonators = hive.Hive(found, self.front, self.front.detonators, crystals), None
+        self.waiting = [] if self.front.course else [list(wave) for wave in waves(self.row["eventID"])[0]]
         self.session.log(f"public event: {self.row['eventID']}")
 
     def done(self):
@@ -573,9 +583,9 @@ class PublicEvents(frontlines.Fights):
         """Each of those who take part has chests of his own. When it is lost, also who was there and has gone."""
         elapsed, players = time.time() - self.opens, len(self.fighters())
         self.remove()
-        for one in self.front.people if self.front.servitor else ():
-            self.front.servitor.leave(one)
-        self.front.cores = self.front.platforms = self.front.detonators = self.front.shooting = self.front.servitor = None
+        for one in self.front.people if self.front.course else ():
+            self.front.course.leave(one)
+        self.front.cores = self.front.platforms = self.front.detonators = self.front.shooting = self.front.course = None
         for one in self.front.people:
             one.unmark()
             if one.status == JOINED or one.took and not won:
@@ -635,12 +645,12 @@ class PublicEvents(frontlines.Fights):
             self.front.detonators.tick(self, now)
         if self.front.shooting:
             self.front.shooting.tick(self)
-        if self.front.servitor:
-            self.front.servitor.look(self, now)
+        if self.front.course:
+            self.front.course.look(self, now)
         if time.time() > self.ends or not self.fighters():  # nobody is here any more: it is lost
             self.over(False)
-        elif self.leads() and self.front.servitor:
-            if self.front.servitor.tick(self, now):
+        elif self.leads() and self.front.course:
+            if self.front.course.tick(self, now):
                 self.over(True)
         elif self.leads():
             self.fight()

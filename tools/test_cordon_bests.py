@@ -47,6 +47,7 @@ class PersonalBests(unittest.TestCase):
         self.session.characters.role = "one"
         self.game = self.session.cordon = cordon.Cordon(self.session)
         self.session.crew = Mock(lead=self.session, members=lambda: [self.session])
+        type(self.session.crew).down = property(lambda _, one=self.session: one.combat.dead)
         cordon.gate.SEASON = 7
         cordon.period = Mock(return_value=1)
         cordon.grades = Mock(return_value=[100, 200, 300])

@@ -689,7 +689,7 @@ class Prologue:
 
     def held(self):
         """A fight or the time of a defence is over; a dead player gets up first."""
-        if self.combat.dead:
+        if self.crew.down:
             self.later(1, self.step, self.held)
         else:
             self.next_step()

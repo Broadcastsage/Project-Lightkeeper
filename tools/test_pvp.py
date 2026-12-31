@@ -95,9 +95,11 @@ class Pvp(Players):
         self.assertEqual(self.b.combat.full["hp"] > 250.0, True)
 
     def test_he_dies_once(self):
+        self.a.handbook.props()
         for _ in range(60):
             self.shoots(self.a, self.b)
         self.assertTrue(self.b.combat.dead)
+        self.assertEqual(self.a.handbook.diaries.listening[93038], 1)
         self.assertEqual([(kill[0], kill[1], kill[2]) for kill in self.kills], [(self.b, self.a, RIFLE)])
         self.b.combat.stand_up(0.0)
         self.shoots(self.a, self.b)  # nothing hurts him for a moment

@@ -487,6 +487,12 @@ class Crew:
         return min(there, key=lambda one: (one.combat.dead, not one.settled), default=None)
 
     @property
+    def down(self):
+        """Whether the one whom the mission waits for is dead. If its host is gone (abandon) that is a guest, or it would wait for ever."""
+        one = self.speaker() if self.empty else self.session
+        return one is None or bool(one.combat.dead)
+
+    @property
     def speaks(self):
         """Whether the mission listens to this client about the enemies: that of the host, or of one guest if he is gone (`speaker`)."""
         return not self.host or self.host.crew.empty and self.host.crew.speaker() is self.session

@@ -11,6 +11,7 @@ from unittest.mock import patch
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import combat  # noqa: E402
+import diaries  # noqa: E402
 import enemies  # noqa: E402
 import fights  # noqa: E402
 import frontlines  # noqa: E402
@@ -274,6 +275,25 @@ class Round(unittest.TestCase):
                 self.boss_chest(keys, choice)
                 self.assertEqual(self.session.avatar["received"], {receipt: 1})
                 self.assertEqual(self.session.handbook.count(120097), 1)
+
+    @unittest.skipUnless(93037 in diaries.pages(), "Prepare RoleStoryCtrlData first")
+    def test_rift_diary(self):
+        s = self.session
+        diary = s.handbook.diaries
+        s.set_props(s.avatar_id, diary.props())
+        self.boss_chest(1, "aoe")
+        self.assertEqual(diary.listening[93037], 0)
+        for count, keys in enumerate((1, 0, 1), 1):
+            self.mine.leave()
+            s.spaceno = 100301
+            self.mine.arrive()
+            if count == 2:
+                self.multiple = 3, rewards.TIMES[3][1], 1
+            self.boss_chest(keys, "aoe")
+            self.multiple = None
+            if count < 3:
+                self.assertEqual(diary.listening[93037], count)
+        self.assertIn(30308, diary.records)
 
     def test_a_chest_with_a_key(self):
         self.assertEqual(self.boss_chest(2, "aoe"), (["shandian_JS_key_baozha"], 1))
