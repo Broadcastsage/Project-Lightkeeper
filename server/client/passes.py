@@ -13,7 +13,7 @@ def _install():
     from Core.UI.CustomLayout.LayoutTools import WrapperNode
     page = Module.BattlePassHomepageUI
     olds = page.__dict__.get("lightkeeper") or {name: getattr(page, name) for name in ("Init", "_InitBackground", "_UpdateBattlePassInfo")}
-    SCALE, STEP, LEFT, DOWN = 0.68, 1.05, 24, 90  # of the button; from one to the next, in widths; and from the edges of the page
+    SCALE, STEP, LEFT, DOWN = 0.68, 1.05, 24, 142  # of the button; from one to the next, in widths; and from the edges of the page
 
     def say(what):
         """To the server, with a call that it knows (battlepass.cs_Recharge__CheckRechargeValid)."""
