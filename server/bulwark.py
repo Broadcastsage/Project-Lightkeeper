@@ -508,6 +508,8 @@ class Bulwark:
             one.level += 1
             self.session.set_props(one.eid, {"level": one.level})
             self.pay(-cost)
+            if self.gameplay not in PRACTICE:
+                self.session.triumphs.happened("TowerDefTowerUpgrade", level=one.level)
 
     def sell(self, creator):
         if one := self.on(creator):

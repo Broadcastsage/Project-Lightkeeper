@@ -45,6 +45,13 @@ Count an accepted send once for its author. A whisper echoed only to its author 
 so the progress display cannot reveal a block. Rejected sends and failed channel writes do not count.
 Older messages are not backfilled because history is limited and public channels are temporary.
 
+## Bulwark Ops
+
+A paid upgrade to tower level four counts for 12905. Complete wave 15 in both the solo and squad
+groups for 13003. Repeats of one group do not replace the other. Practice gives neither credit.
+For 13004 the save needs one Bulwark level and all published tower types. This treats the two
+subtargets as separate requirements. Closed seasonal Seals stay closed.
+
 ## What counts how
 
 | Event | When | Where it comes from |

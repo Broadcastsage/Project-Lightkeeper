@@ -8,6 +8,7 @@ import types
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 from simfight import check, done, gate, session
 
+import archive
 import combat
 import triumphs
 import weaponry
@@ -399,6 +400,33 @@ for side, conceded, wins in (b"R", b"B", 1), (b"R", b"R", 1), (None, b"B", 1), (
     match(me, side, conceded)
     same(f"at the goal {side}, the ball is in {conceded}", me.triumphs.count(18516), wins)
 same("a match is no tour", me.triumphs.count(18514), 0)
+
+# ---- Bulwark Ops: progress survives even when the associated Seal is closed ----
+me = player()
+me.archive.tell = lambda *args: None
+tower = types.SimpleNamespace(eid=b"tower", level=3, data={"uplevelCnt": {"4": 20}})
+me.bulwark.on = lambda creator: tower
+me.bulwark.gameplay = 3500114
+me.bulwark.gold = 20
+me.bulwark.upgrade(None)
+same("practice does not count", me.triumphs.count(12905), 0)
+tower.level = 3
+me.bulwark.gameplay = 3500110
+me.bulwark.upgrade(None)
+same("an unaffordable upgrade gives nothing", me.triumphs.count(12905), 0)
+me.bulwark.gold = 20
+me.bulwark.upgrade(None)
+same("level four", me.triumphs.count(12905), 1)
+me.archive.round(3500110, 14)
+same("before wave fifteen", me.triumphs.count(13003), 0)
+for place, marks in ((3500110, 1), (3500110, 1), (3500204, 2)):
+    me.archive.round(place, 15)
+    same("the two different wave targets", me.triumphs.count(13003), marks)
+me.archive.learn(archive.EACH * 3)
+same("levels alone cannot replace the collection", me.triumphs.count(13004), 1)
+for group in archive.published():
+    me.archive.add(group, 1)
+same("level and all published towers", me.triumphs.count(13004), 2)
 
 # ---- what the server can count today: written down in docs/triumphs.md ----
 events = collections.Counter(WANT(n).get("listenEvent") for n in ROW)
