@@ -68,13 +68,12 @@ and 30 more if it is even; Rumble (1100401, map 400104) is six players, each a t
 `DungeonPvpDataEntity`, as Iron Bar does. In a Rumble the members of a fireteam are opponents, too. Both were played with two
 games. The client shows only the best player of the own team (`DungeonPvpDataEntity.ShowMVPResult`), so in a Rumble everybody sees himself.
 
-Elimination (1100301) has rounds and `DungeonEliminationDataEntity`; so has the variant 1100603 (Arsenal Unleashed). Not here yet.
+Elimination (1100301) uses rounds and `DungeonEliminationDataEntity` and is still missing.
 
 ## Iron Medley
 
 Iron Medley was an event from 27 November to 11 December 2025 with three modes, another one each day: The Clone Warriors (1100601), Tag-Team Rumble (1100602)
-and Arsenal Unleashed (1100603). The rules in words are in the [patch notes](https://www.playdestinyrising.com/patches/20251127/41119_1273481.html). The first two are
-here (`medley.py`).
+and Arsenal Unleashed (1100603). The rules in words are in the [patch notes](https://www.playdestinyrising.com/patches/20251127/41119_1273481.html). See `medley.py` and `arsenal.py`.
 
 ### The Clone Warriors
 
@@ -101,6 +100,18 @@ Up to six players, everybody on his own, on the maps 400121 and 400221: 20 point
   (`OccupyPointPVP._PlayOccupyEffect`). A Spark gives a point, a magazine for the heavy weapon, and energy for the abilities.
 
 The page of the event, where one started these modes, is not here: the event is over. The server starts a match for these activities as for the others.
+
+### Arsenal Unleashed
+
+The [November 27 patch notes](https://www.playdestinyrising.com/patches/20251127/41119_1273481.html) describe Scorch Cannons and three timed pickups.
+ActivityRuleData 1100603 puts six players on each side. DungeonData for 400122 and 400222 specifies
+`PvpDeathMatchDataEntity`, 80 points to win and 30 seconds of extra time. Each kill earns one point.
+
+The server lends each player the kinetic cannon (`pvp1000`) without writing it to the save. The four
+`PVPWeaponStation` entries in each level link to an `InteractWeaponEntity` through `defaultWeaponEntityKey`.
+Three supply Hive Swords on 400122 or Arc Craniums on 400222. The fourth supplies a Volatile Core.
+The pickup uses SkillLiteTransformData 10038, 10037 or 10039 respectively. Death, dropping the item or
+running out of ammunition restores the cannon. Leaving or finishing restores the original equipment.
 
 ## A match on the live servers
 
@@ -130,3 +141,5 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | Sparks of Light: when they come, how many, and how much they give: not known | Two at once, the next one 15 seconds after one is taken; 1 point, one heavy magazine, half of the energy without the Super | **Ours** |
 | Several with the most points: not known | Nobody is wanted until one is ahead | **Ours** |
 | When a kill counts as a double one, an assist or a streak: not known | Within 5 seconds (the client counts with the same time); hurt in the last 10 seconds; from 3 in a row on | **Ours** |
+| Arsenal station timing and pickup distance are not known from live | Use chargeSpeed as seconds before the first spawn and after a pickup (30 or 60). Take within four metres. | **Ours** |
+| Arsenal loadout restrictions and pickup UI are not known from live | Fixed character during play, temporary cannon, standard pickup prompt and no station countdown | **Ours** |

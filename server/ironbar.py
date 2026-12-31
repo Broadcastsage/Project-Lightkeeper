@@ -46,10 +46,10 @@ def dungeon(gameplay):
 
 
 def maps(gameplay):
-    """Those of which we have what it needs. Arsenal Unleashed (medley.py) has a data entity of its own, and is not here yet."""
+    """Maps with the right data entity, objectives and starting places."""
     kind = rule(gameplay).get("gameplayType")
     return [place for place in missions.maps(rule(gameplay)) if combat.table("DungeonData").get(str(place), {}).get("dataEntity") in ENTITIES
-            and len(zones(place)) == (0 if medley.kind(place) == medley.TAG else ZONES[kind]) and len(ends(place)) == 2] if kind in ZONES else []
+            and len(zones(place)) == (0 if medley.kind(place) in (medley.TAG, medley.ARSENAL) else ZONES[kind]) and len(ends(place)) == 2] if kind in ZONES else []
 
 
 def draw(gameplay):
