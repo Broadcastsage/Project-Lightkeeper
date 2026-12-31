@@ -1085,7 +1085,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_Role__SwitchRole(self, eid, role, *rest):
         """CHARACTERS -> SELECT."""
-        if self.dungeon and (medley.hero(self.dungeon) or self.quests.lead(self.dungeon)) == self.characters.role:
+        if self.dungeon and (medley.bound(self.dungeon) or self.quests.lead(self.dungeon) == self.characters.role):
             self.log(f"mission {self.dungeon}: he has to be {self.characters.role}")  # the client asks when he is dead
             return
         self.avatar.pop("lent", None)

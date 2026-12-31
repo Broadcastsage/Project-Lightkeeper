@@ -25,7 +25,7 @@ import pvp
 IRON_BAR, CLASH, RUMBLE = 11, 12, 14  # ActivityRuleData.gameplayType
 ZONES = {IRON_BAR: 3, CLASH: 0, RUMBLE: 0}  # so many a map of it has
 ENTITY = "DungeonPvpDataEntity"
-ENTITIES = ENTITY, medley.CLONES  # DungeonData.dataEntity
+ENTITIES = ENTITY, *medley.KINDS  # DungeonData.dataEntity
 ZONE, BIRTH, DEPOT = "OccupyPointPVP", "RebornPoint", "HeavyBulletDepot"
 NEAR = 6.0  # metres to the box of ammunition, with something for the way of the news. Ours
 RADIUS, HIGH = 5.0, 4.0  # metres: of a zone. Ours, until the level script says more
@@ -45,10 +45,10 @@ def dungeon(gameplay):
 
 
 def maps(gameplay):
-    """Those of which we have what it needs. Tag-Team Rumble and Arsenal Unleashed (medley.py) have a data entity of their own, and are not here yet."""
+    """Those of which we have what it needs. Arsenal Unleashed (medley.py) has a data entity of its own, and is not here yet."""
     kind = rule(gameplay).get("gameplayType")
     return [place for place in missions.maps(rule(gameplay)) if combat.table("DungeonData").get(str(place), {}).get("dataEntity") in ENTITIES
-            and len(zones(place)) == ZONES[kind] and len(ends(place)) == 2] if kind in ZONES else []
+            and len(zones(place)) == (0 if medley.kind(place) == medley.TAG else ZONES[kind]) and len(ends(place)) == 2] if kind in ZONES else []
 
 
 def draw(gameplay):
@@ -60,7 +60,7 @@ def draw(gameplay):
 @functools.lru_cache(None)
 def zones(place):
     """{key: (level script thing, position)} of a map."""
-    return {key: (thing, missions.place(thing)) for key, thing in missions.script(place).items() if thing["Type"] == ZONE and missions.place(thing)}
+    return {key: (thing, missions.place(thing)) for key, thing in missions.script(place).items() if thing["Type"] == ZONE and thing["Property"].get("charid") != medley.SPARK and missions.place(thing)}
 
 
 @functools.lru_cache(None)
@@ -147,8 +147,8 @@ class Bar:
         self.session, self.match = session, None
 
     def leave(self):
-        if self.match and self.match.momentum:
-            self.match.momentum.left(())
+        if self.match and self.match.rules:
+            self.match.rules.left(())
         self.match = None
 
     def run(self):
@@ -217,7 +217,7 @@ class Match:
         self.camps = rule(gameplay).get("teamCamp") or [101, 102]
         self.team, self.count, self.game, self.points = {camp: [] for camp in self.camps}, {}, None, {}
         self.feed, self.depot = killfeed.Feed(), None
-        self.momentum = medley.Momentum() if medley.kind(self.place) == medley.CLONES else None
+        self.rules = medley.rules(self)
         self.over, self.alone = False, None  # alone: since when only one of the teams is there
         self.team.update(sides(together(session.crew.members()), self.camps))
         for camp, spot in zip(self.camps, self.beginnings()):
@@ -229,7 +229,7 @@ class Match:
                     one.arm()  # he has other ammunition now
                 one.back = spot
                 one.teleport(crew.beside(*spot, number), spot[1])
-        wait = medley.film(self.place) if self.momentum else READY
+        wait = medley.film(self.place) if self.rules else READY
         self.begins = time.monotonic() + wait
         self.tell(readyTime=time.time() + wait, camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
 
@@ -280,6 +280,8 @@ class Match:
             one.others.pvp.over = False
         self.shown = {key: {} for key in self.points}
         self.inside = {key: [] for key in self.points}
+        if self.rules:
+            self.rules.begin()
         self.tell(startTime=time.time(), endTime=time.time() + self.seconds, isDungeonStart=1)
 
     def tick(self, now):
@@ -294,21 +296,21 @@ class Match:
         for one in self.here():
             if one.combat.dead:
                 self.feed.died(one)  # by a fall, too
-                if self.momentum:
-                    self.momentum.died(one)
-        if self.momentum:
-            self.momentum.left(self.everybody())
-            self.momentum.tick()
+                if self.rules:
+                    self.rules.died(one)
         there, before, longer = {}, dict(self.game.points), self.game.longer
+        if self.rules:
+            self.rules.left(self.everybody())
+            self.rules.tick(now)
         for key, (_, spot) in zones(self.place).items():
             those = [one for one in self.here() if one.arrived and one.position and not one.combat.dead
                      and math.dist(one.position[::2], spot[::2]) < RADIUS and abs(one.position[1] - spot[1]) < HIGH]
             self.among(key, those)
             there[key] = {camp: sum(self.side(one) == camp for one in those) for camp in self.camps}
         for key, camp in self.game.tick(now, there):
-            for one in self.inside[key] if self.momentum else ():
+            for one in self.inside[key] if self.rules else ():
                 if self.side(one) == camp:
-                    self.momentum.add(one, medley.CAPTURE)
+                    self.rules.captured(one)
         left = {self.side(one) for one in self.here()}
         self.alone = (self.alone or now) if len(left) == 1 else None
         if self.alone and now >= self.alone + GONE:  # the client sees from the points who has won
@@ -368,8 +370,8 @@ class Match:
         if self.game and not self.over:
             before = dict(self.game.points)
             self.game.killed(self.side(by))
-            if self.momentum:
-                self.momentum.add(by, medley.KILL)
+            if self.rules and (more := self.rules.killed(who, by)):
+                self.game.score(self.side(by), more)
             mine = {**news, **special, "killerID": by.avatar_id.decode(), "point": self.game.points[self.side(by)] - before[self.side(by)]}
             by.entity_call("Dungeon.SyncMyKillInfo", mine, eid=by.avatar_id)
             if revenge:
@@ -408,8 +410,8 @@ class Match:
         info = {one.avatar_id.decode(): self.person(one, isRobot=False, weapons=self.arms(one), bondData={}, curRankTitle={}, entryTypeDict={},
                                                     roleSettleEmoteSlots=one.wardrobe.result_emotes(one.characters.role)) for one in people}
         for one in people:
-            if self.momentum:
-                self.momentum.died(one)
+            if self.rules:
+                self.rules.clear(one)
             self.prize(one)
             one.entity_call("Dungeon.Succeed", {
                 "mvp": [*best.values()], "isSucceed": True, "gameplayID": self.gameplay, "logicEndTime": time.time(), "finishTime": time.time(), "totalTime": self.seconds,
