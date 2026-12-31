@@ -64,6 +64,22 @@ class Clones(test_ironbar.IronBar):
         self.assertNotIn(one, self.match.momentum.until)
         self.assertEqual(self.match.momentum.shown[one], {medley.BAR: 0, medley.MOMENTUM: 0})
 
+    def test_who_leaves_loses_the_bar(self):
+        self.begin()
+        self.go(medley.film(MAP) + 0.2)
+        guest, host = next(one for one in self.players if one is not self.a), self.a
+        for one in guest, host:
+            self.match.momentum.add(one, medley.KILL)
+            self.assertEqual(self.match.momentum.shown[one][medley.BAR], 34)
+        with test_ironbar.patch.object(guest, "set_attr") as told:
+            guest.others.pvp.leave()
+            self.go(0.3)
+        self.assertIn(["BuffLite_syncBuffData", medley.BAR], [call.args[1] for call in told.call_args_list])
+        self.assertEqual(list(self.match.momentum.shown), [host])
+        with test_ironbar.patch.object(host, "set_attr") as told:
+            self.bar.leave()
+        self.assertIn(["BuffLite_syncBuffData", medley.BAR], [call.args[1] for call in told.call_args_list])
+
     def test_a_zone_counts_for_those_in_it(self):
         self.begin()
         self.go(medley.film(MAP) + 0.2)

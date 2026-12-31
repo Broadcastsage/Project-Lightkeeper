@@ -84,6 +84,12 @@ class Momentum:
         for buff in BAR, MOMENTUM:
             self.show(one, buff, 0)
 
+    def left(self, those):
+        """Only those still play. The others lose the bar."""
+        for one in [one for one in self.shown if one not in those]:
+            self.died(one)
+            del self.shown[one]
+
     def tick(self):
         now = time.monotonic()
         for one, until in list(self.until.items()):

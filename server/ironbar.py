@@ -147,6 +147,8 @@ class Bar:
         self.session, self.match = session, None
 
     def leave(self):
+        if self.match and self.match.momentum:
+            self.match.momentum.left(())
         self.match = None
 
     def run(self):
@@ -295,6 +297,7 @@ class Match:
                 if self.momentum:
                     self.momentum.died(one)
         if self.momentum:
+            self.momentum.left(self.everybody())
             self.momentum.tick()
         there, before, longer = {}, dict(self.game.points), self.game.longer
         for key, (_, spot) in zones(self.place).items():
