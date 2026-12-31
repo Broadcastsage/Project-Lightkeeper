@@ -285,6 +285,7 @@ class Match:
         self.team, self.count, self.game, self.points = {camp: [] for camp in self.camps}, {}, None, {}
         self.feed, self.depot = killfeed.Feed(), None
         self.rules = medley.rules(self)
+        self.down = {}  # who is down, as the icons show it
         self.seats = {}  # whose place is kept if he loses the connection: {role id: (his session, his team)}
         self.rounds = elimination.plays(self.place)  # who falls stays down until somebody helps him, or the round is over
         if self.rounds:
@@ -390,7 +391,10 @@ class Match:
 
     def person(self, one, **more):
         count = self.count[one]
-        return one.strikes.player(camp=self.side(one), killNum=count["kill"], deadNum=count["dead"], assistNum=count["assist"], score=float(count["kill"]), **more)
+        # The row of icons in Elimination (PVPPlayerMainSkillInfo.RefreshIconState): whose it is, his relic, whether he is there and on his feet
+        icon = {"id": one.avatar_id.decode(), "reliquary": int(one.characters.role[1:]), "inSpace": True, "isDead": bool(one.combat.dead), "inSuperPower": False}
+        self.down[one] = icon["isDead"]
+        return one.strikes.player(**icon, camp=self.side(one), killNum=count["kill"], deadNum=count["dead"], assistNum=count["assist"], score=float(count["kill"]), **more)
 
     def begin(self):
         now = time.monotonic()
@@ -429,6 +433,8 @@ class Match:
                 self.feed.died(one)  # by a fall, too
                 if self.rules:
                     self.rules.died(one)
+        if self.rounds:
+            self.icons()
         there, before, longer = {}, dict(self.game.points), self.game.longer
         if self.rules:
             self.rules.left(self.everybody())
@@ -451,6 +457,16 @@ class Match:
         if self.game.longer and not longer:
             self.tell(extraTime=int(self.game.extra), endTime=time.time() + self.game.extra)
         self.scored(before)
+
+    def icons(self):
+        """Who is down now, and who is up again. The client also says from it who is the last one of a team (PVPMainUIBase._LastPlayerInfo)."""
+        for one in self.everybody():
+            if self.down.get(one) != (dead := bool(one.combat.dead)):
+                self.down[one] = dead
+                path = ["avatarInfo", one.avatar_id.decode()]
+                self.session.set_attr(self.data, [*path, "isDead"], dead)
+                if dead:
+                    self.session.set_attr(self.data, [*path, "deadNum"], self.count[one]["dead"])  # the client plays it with this one
 
     def scored(self, before):
         if before != self.game.points:
