@@ -11,7 +11,6 @@ import random
 import time
 
 import combat
-import ironbar
 import surprises
 
 CAMPS = 101,  # ActivityRuleData.teamCamp has more of them for a real match
@@ -38,14 +37,20 @@ def teams(groups, camps, most):
     return found
 
 
+def together(sessions):
+    """The fireteams among them."""
+    import ironbar  # it has the bots, and they have this module
+    return ironbar.together(sessions)
+
+
 def fits(gameplay, sessions):
-    return teams(ironbar.together(sessions), rule(gameplay).get("teamCamp") or CAMPS, rule(gameplay).get("maxTeamAvatarNum") or 1) is not None
+    return teams(together(sessions), rule(gameplay).get("teamCamp") or CAMPS, rule(gameplay).get("maxTeamAvatarNum") or 1) is not None
 
 
 class Match:
     def __init__(self, gameplay, sessions):
         camps, most = rule(gameplay).get("teamCamp") or CAMPS, rule(gameplay).get("maxTeamAvatarNum") or 1
-        placed = teams(ironbar.together(sessions), camps, most) or {camps[0]: [*sessions]}
+        placed = teams(together(sessions), camps, most) or {camps[0]: [*sessions]}
         self.teams = {camp: those for camp, those in placed.items() if those}
         self.camps = {one: camp for camp, those in self.teams.items() for one in those}  # also of those who have left
         self.many, self.contest = len(sessions) > 1, len(self.teams) > 1  # several players; several teams
