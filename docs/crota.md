@@ -27,8 +27,9 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 Both versions start by the near bank's plate. The default SpaceData location lies over 1100 metres below it.
 The harder course previously put the far bank first. Each bank keeps its enemy groups, ordered here by distance
 from the crossing. After the near bank is clear, suppress its two Annihilation Totems. Stand within eight metres for
-12 uninterrupted seconds per totem. You can do this in either order or split the team between them.
-Leaving resets only the unfinished hold. The second pair appears at the far checkpoint. The four
+12 uninterrupted seconds per totem. A solo player can use either order. Teams need a different standing
+player at each totem for the full interval. If either spot empties, both clocks reset.
+When alone, leaving resets only the unfinished hold. The second pair appears at the far checkpoint. The four
 positions and 12-second countdown come from HiveAnnihilationTotems on both maps. Treating the countdown
 as a hold, the range and the three-minute fallback per bank are local choices. An isolated client
 check on 1050102 started next to each of the four totems in turn. Each hold registered. Traversal

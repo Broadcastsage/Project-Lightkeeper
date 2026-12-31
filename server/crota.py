@@ -138,7 +138,7 @@ TOTEM = "HiveAnnihilationTotems"
 
 
 class Totems:
-    """Either order, one hold per side. Teammates can stand at the two places together."""
+    """Alone, either order. A team has to hold the two places together."""
     def __init__(self, acts, keys):
         self.acts, self.session = acts, acts.session
         self.left, self.since = {}, {}
@@ -152,6 +152,14 @@ class Totems:
         if not self.left:
             return
         now, session = time.monotonic(), self.session
+        if len(self.left) == 2 and len(session.crew.members()) > 1:
+            first, second = self.left.values()
+            if not self.acts.together(first[0], second[0], 8):
+                self.since.clear()
+                session.later(0.25, session.step, self.tick)
+                return
+            if len(self.since) < 2:
+                self.since.clear()  # a teammate joined during a solo hold
         for key, (spot, seconds) in list(self.left.items()):
             if not self.acts.near(spot, 8):
                 self.since.pop(key, None)

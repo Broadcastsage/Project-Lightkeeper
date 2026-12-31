@@ -54,6 +54,19 @@ for dungeon in crota.CROSSING:
     with patch.object(hero, "later"), patch.object(hero, "held") as finished, patch.object(hero.crew, "standing", return_value=[hero, friend]):
         hero.acts.begin(pairs[0])
         pair = hero.acts.totems
+        with patch.object(hero.crew, "members", return_value=[hero, friend]), patch.object(crota.time, "monotonic", return_value=0) as clock:
+            home_side, other_side = [spot for spot, _ in pair.left.values()]
+            hero.position = friend.position = home_side
+            pair.tick()
+            clock.return_value = 15
+            pair.tick()
+            check("one side alone does not count for a team", len(pair.left), 2)
+            friend.position = other_side
+            pair.tick()
+            clock.return_value = 25
+            friend.position = home_side
+            pair.tick()
+            check("one departure resets both clocks", len(pair.since), 0)
         hero.position, friend.position = [spot for spot, seconds in pair.left.values()]
         with patch.object(crota.time, "monotonic", side_effect=[-10, -1]):
             pair.tick()
@@ -61,7 +74,7 @@ for dungeon in crota.CROSSING:
             pair.tick()
             check("leaving resets the holds", len(pair.since), 0)
         hero.position, friend.position = [spot for spot, seconds in pair.left.values()]
-        with patch.object(crota.time, "monotonic", side_effect=[0, 11, 12]):
+        with patch.object(hero.crew, "members", return_value=[hero, friend]), patch.object(crota.time, "monotonic", side_effect=[0, 11, 12]):
             pair.tick()
             pair.tick()
             check("both players still holding", len(pair.left), 2)
