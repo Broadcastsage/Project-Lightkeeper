@@ -132,7 +132,9 @@ class Clans(unittest.TestCase):
         known = first.known[state["id"].encode()]
         self.assertEqual({one["name"] for one in known["members"].values()}, {"P1", "P2"})  # his client has heard of the new one
         self.assertEqual(known["avatarCnt"], 2)
+        self.assertEqual(first.known[first.avatar_id]["Chat_guildChannelId"], second.clan.channel())
         first.clan.leave()  # the other one leads it now
+        self.assertEqual(first.known[first.avatar_id]["Chat_guildChannelId"], "")
         self.assertTrue(second.clan.leads())
         self.assertIsNone(first.clan.state())
         second.clan.leave()

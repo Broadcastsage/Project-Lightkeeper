@@ -23,6 +23,15 @@ class Goals(unittest.TestCase):
         self.book.props()
         self.book.told = {120087: 0, 120084: 0}
 
+    def test_pack_chat(self):
+        self.book.told = {120137: 0}
+        self.s.avatar["packMessages"] = 9
+        self.book.check()
+        self.assertEqual(self.book.told, {120137: 9})
+        self.s.avatar["packMessages"] += 1
+        self.book.check()
+        self.assertEqual(self.book.state()["ready"], [120137])
+
     def test_pack(self):
         s, book = self.s, self.book
         book.told = {120135: 0, 120136: 0}
