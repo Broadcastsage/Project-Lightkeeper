@@ -27,8 +27,9 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 Both versions start by the near bank's plate. The default SpaceData location lies over 1100 metres below it.
 The harder course previously put the far bank first. Each bank keeps its enemy groups, ordered here by distance
 from the crossing. After the near bank is clear, suppress its two Annihilation Totems. Stand within eight metres for
-12 uninterrupted seconds per totem. You can do this in either order or split the team between them.
-Leaving resets only the unfinished hold. The second pair appears at the far checkpoint. The four
+12 uninterrupted seconds per totem. A solo player can use either order. Teams need a different standing
+player at each totem for the full interval. If either spot empties, both clocks reset.
+When alone, leaving resets only the unfinished hold. The second pair appears at the far checkpoint. The four
 positions and 12-second countdown come from HiveAnnihilationTotems on both maps. Treating the countdown
 as a hold, the range and the three-minute fallback per bank are local choices. An isolated client
 check on 1050102 started next to each of the four totems in turn. Each hold registered. Traversal
@@ -37,7 +38,7 @@ The bridge grows and stays up for solo play. The far checkpoint becomes active a
 After the near waves, take the Chalice of Light and wait for Enlightened, then pick up the sword beside it.
 In a local client check starting at the Chalice on 1050102, tapping it and then the sword equipped the blade
 and marked the next waypoint. The rest of the crossing has been simulated.
-Stand on the plate for 20 seconds, cross, suppress the far totems and use the sword on the shielded Knight. Two heavy or four light blows defeat him.
+Stand on the plate for 20 seconds and bring the sword to the far checkpoint. A teammate arriving without the sword cannot advance the crossing. Suppress the far totems and use the sword on the shielded Knight. Two heavy or four light blows defeat him.
 If the wielder dies or leaves, charge again at the current bank. Both pickups move to the far checkpoint
 when the team reaches it. The sword goes away with the Knight.
 
@@ -49,8 +50,10 @@ on who can cross remain unimplemented.
 - Both level scripts place two phantoms to her left and right. Only the harder roster (200607) includes
   two `Wizard_Hive_Incarnation` enemies. The general plan put them in an earlier fight with two Knights.
 - On hard, the Knights stay there and the two phantoms appear at their original positions when Ir Yut reaches
-  half health. A hit cannot take her below half until both are dead. The other four waves do not protect her.
-  The health threshold and immunity are our solo rules. Normal mode keeps its original encounters.
+  half health or the first 120 seconds expire. Both phantoms must die before damage can resume.
+  The second 120 seconds start when the last phantom dies. Ir Yut keeps her remaining health.
+  If she survives, the team loses the encounter. The other four waves do not protect her.
+  The timing, threshold and immunity are local rules. Normal mode keeps its original encounters.
 - The phantom phase has been simulated, but sight lines and movement still need a playthrough.
 
 ### The runes, the locks and the choir (200607, `server/deathsingers.py`)
