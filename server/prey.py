@@ -128,7 +128,7 @@ def who(race, name):
 
 
 @functools.lru_cache(None)
-def groups(area, boss=False):
+def groups(area, boss=False, barriers=False):
     """The groups of an area: {(race, style): {place: [[(prefabs, spot, direction)] for each wave]}}. Those with "洋葱" belong to a mutator."""
     things, found = script(f"{WAVES}{area}_boss" if boss else WAVES + area), {}
     for thing in things.values():
@@ -138,7 +138,7 @@ def groups(area, boss=False):
         inside = " ".join(around)
         race = next((race for race in KINDS if race in inside), None)
         number = next((at for at, words in enumerate(ORDER) if re.search(words, around[0] if around else "")), None)
-        if not race or number is None or "洋葱" in name:
+        if not race or number is None or ("洋葱" in name) != barriers:
             continue
         style = next((style for style in STYLES if style and f"{race}{style}" in inside), "")
         place = name.split("-")[0] if not boss else ""
@@ -569,6 +569,8 @@ class Prey:
         if not self.running or how is None:
             return amount
         gun, now = isinstance(how, str), time.monotonic()
+        if gun and self.blocked(self.by.position, enemy.pos):
+            return 0.0
         if self.rebuilds.get(monster, 0.0) > now or self.has(SAFEGUARD) and self.base(enemy) and any(
                 other and not self.base(other) for other in map(self.session.enemies.find, self.near(monster, GUARDS))):
             return 0.0
@@ -620,6 +622,9 @@ class Prey:
     def ill(self, who):
         """Until when nothing heals this player."""
         return self.sick.get(who, 0.0)
+
+    def blocked(self, start, end):
+        return bool(self.running and self.hardest and self.hardest.barrier and self.hardest.barrier.blocks(start, end))
 
     def wounded(self, who):
         """Hard anti-heal applies to the player hurt, never to a hit on a barricade."""

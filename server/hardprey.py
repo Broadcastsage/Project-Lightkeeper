@@ -223,6 +223,35 @@ class Runners:
         session.end_node()
 
 
+class Barrier:
+    """A marked enemy carries a spherical barrier. Projectiles cannot cross its surface."""
+    NODE = "preyBarrier"
+
+    def __init__(self, session, enemy, radius):
+        import strikes
+        self.session, self.enemy, self.radius = session, enemy, radius
+        session.set_props(enemy.eid, {"GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 2.0, 0]})
+        strikes.objective(session, self.NODE, "Barrier", f"Get within {radius:g} m of the marked enemy", 0, 1, False)
+
+    def blocks(self, start, end):
+        if start is None or end is None or self.session.monsters.get(self.enemy.eid, 0) <= 0:
+            return False
+        center = self.enemy.pos
+        inside = [math.dist(point, center) <= self.radius for point in (start, end)]
+        if any(inside):
+            return not all(inside)
+        # Both outside. The segment can still pass through the sphere.
+        delta = [b - a for a, b in zip(start, end)]
+        size = sum(d * d for d in delta)
+        if not size:
+            return False
+        t = sum((c - a) * d for a, c, d in zip(start, center, delta)) / size
+        return 0 < t < 1 and math.dist(center, [a + d * t for a, d in zip(start, delta)]) < self.radius
+
+    def clear(self):
+        self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.NODE], None)
+
+
 class Thief:
     """One fleeing enemy on a patrol path. Local timing and scoring, see docs/prey.md."""
     def __init__(self, game, path, now):
@@ -294,7 +323,7 @@ class Hard:
         self.hits, self.whole = {}, {}  # enemy -> hits (3239, 3247, 3287), when its shields are whole again (3239)
         self.phases, self.healed = {}, {}  # enemy -> since when nothing hurts it (3211), when it has healed itself (3226)
         self.grown = {}  # enemy -> how often it has grown (3206), and its health before
-        self.thief = None
+        self.barrier = self.thief = None
         self.fronts = {}  # enemy -> interval since spawn, layers left on its frontal shield
         self.duels = {}  # enemy -> the session of the player whom it has chosen (3210)
 
@@ -342,6 +371,15 @@ class Hard:
     # ---- the extra task ----
     def begin(self, now, area=None):
         """Use the scheduled task when supported, otherwise the common kill task."""
+        shield = next((n for n in (3289, 3218) if self.has(n)), None)
+        if area and shield:
+            groups = prey.groups(area, barriers=True)
+            choices = [group for (race, _), places in groups.items() if race == self.prey.race
+                       for waves in places.values() for wave in waves for group in wave if group[0]]
+            if choices:
+                members = [enemy for args in missions.stand(*random.choice(choices)) for enemy in self.prey.come(*args)]
+                if members:
+                    self.barrier = Barrier(self.session, members[0], prey.params(shield)["range"])
         if area and self.has(THIEF) and THIEVES.get(self.prey.race) in combat.table("BasePrefab/MonsterPrefab"):
             if lane := route(area, self.session.back[0]):
                 self.thief = Thief(self.prey, lane[::-1], now)
@@ -488,6 +526,9 @@ class Hard:
 
     def stop(self):
         """The round is over."""
+        if self.barrier:
+            self.barrier.clear()
+            self.barrier = None
         if self.thief:
             self.thief.clear()
             self.thief = None
@@ -519,6 +560,9 @@ class Hard:
         return self.prey.running and mutator in self.prey.chosen
 
     def tick(self, now):
+        if self.barrier and self.session.monsters.get(self.barrier.enemy.eid, 0) <= 0:
+            self.barrier.clear()
+            self.barrier = None
         if self.thief:
             self.thief.tick(now)
         if now >= self.ends:

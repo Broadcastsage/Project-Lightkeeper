@@ -127,8 +127,14 @@ and the client says whose level is too low. (`GameplayComponent.ServerStartGamep
 These of its mutators do something, with the numbers of the table: 3007, 3106, 3206, 3210, 3211, 3213, 3215, 3217, 3219, 3220, 3223, 3224, 3225, 3226,
 3239, 3247, 3249, 3259, 3272, 3274, 3276 (more enemies, but not smaller), 3278, 3280, 3283, 3285, 3287, 3291, 3297 (only that they take less damage),
 3299 (weakened is who burns, is weak or slow because of him) and 3305. The others can be chosen, and do nothing yet: mines (3103, 3212), missiles
-(3202, 3301), two that become one (3203), medics (3208), barriers (3218, 3289), fields that slow or pull (3221,
+(3202, 3301), two that become one (3203), medics (3208), fields that slow or pull (3221,
 3222), 3264, crystals (3266), the fruit (3270), the duel that charges abilities (3293), and the quake (3295).
+
+Barrier modifiers 3218 and 3289 add a group from the area's barrier spawn markers. Its first enemy carries a barrier
+of eight or ten metres respectively. Move inside to shoot the carrier. The server blocks gunfire in both directions,
+including shots that would cross the sphere between two outside points. It uses the positions at hit time.
+The local version uses one group per round and a marker and objective in place of a rendered dome.
+It does not change Power or stop abilities, Sparrow hits or shots against scenery.
 
 Phantom Thieves (3268) sends a fleeing treasure enemy along a patrol path in 3001201 and 3002101.
 One appears 3–12 seconds into each affected round. Catch it for twice the ordinary elite score. An escape gives no points.

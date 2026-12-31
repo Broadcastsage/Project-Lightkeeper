@@ -857,6 +857,52 @@ class Routes(unittest.TestCase):
             task.stop()
             self.assertFalse(task.targets or task.crystals or task.bombs or task.runners or task.storm)
 
+    def test_prey_barriers(self):
+        import hardprey
+        import prey
+        for number, modifier, radius in ((3001201, 3218, 8), (3002101, 3218, 8), (3001401, 3289, 10)):
+            if not prey.dungeon(number) or not hardprey.rules(number):
+                self.skipTest("Prepare Hard Prey first.")
+            for area in prey.AREAS:
+                for race in prey.KINDS:
+                    with self.subTest(number=number, area=area, race=race):
+                        asyncio.run(self.barrier(number, area, race, modifier, radius))
+
+    async def barrier(self, number, area, race, modifier, radius):
+        import prey
+        s = player()
+        s.avatar["teamLevel"] = 71
+        run, game = s.strikes, s.prey
+        run.requested = number
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        game.begin(run.data)
+        game.round, game.running, game.race, game.chosen = 6, True, race, [modifier]
+        s.back = prey.way_in(s.dungeon, area, next(one for one in prey.AREAS if one != area))
+        task = game.hardest
+        task.begin(0, area)
+        foe = task.barrier.enemy
+        x, y, z = foe.pos
+        s.position = (x + radius + 1, y, z)
+        self.assertTrue(game.blocked(s.position, (x - radius - 1, y, z)))
+        self.assertFalse(game.blocked(s.position, (x + radius + 1, y, z + 1)))
+        self.assertEqual(game.taken(foe.eid, foe, 10, False, "gun"), 0)
+        self.assertEqual(game.taken(foe.eid, foe, 10, False, 1), 10)
+        s.combat.wound = Mock()
+        s.combat.bullets[1] = foe, 10, 1
+        s.combat.hit(1)
+        s.combat.wound.assert_not_called()
+        s.position = (x + radius - 1, y, z)
+        self.assertEqual(game.taken(foe.eid, foe, 10, False, "gun"), 10)
+        s.combat.bullets[2] = foe, 10, 1
+        s.combat.hit(2)
+        s.combat.wound.assert_called_once()
+        s.damage(foe.eid, {}, 1e9)
+        task.tick(1)
+        self.assertIsNone(task.barrier)
+        task.stop()
+
     def test_treasure_thieves(self):
         import hardprey
         import prey
