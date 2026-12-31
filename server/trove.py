@@ -301,6 +301,9 @@ class Trove:
         while not self.match.begins(session, film):
             yield 0.2
         self.ends = self.match.ends
+        if kept := self.match.kept.pop(session, None):  # he has lost the connection, and is back
+            self.carried, self.stored, self.beaten, session.strikes.kills, session.strikes.deaths, session.strikes.counts = kept
+            self.show()
         session.set_props(self.data, {"startTime": self.ends - PLAY, "endTime": self.ends})
         session.back, self.goal = start(self.map), born(self.map, TOP)[0]
         for a, b in ground.lanes([spot for spot, *_ in [*groups("A").values(), *groups("B").values(), *groups("C").values()]]):
@@ -313,7 +316,7 @@ class Trove:
         self.surprises.begin(self.ends - PLAY)
         ways = {tuple(missions.place(names(self.map)[f"Trove传送门{number}"][1])): way  # six gates; which leads where is ours
                 for number, way in enumerate(("A1", "A2", "B1", "B2", "C1", "C2"), 1)}
-        while not self.sector:
+        while not self.sector and time.time() < self.ends:  # who goes through no gate must not stay for ever
             if time.time() >= self.ends - PLAY:
                 session.others.pvp.over = False
                 way = next((way for spot, way in ways.items() if self.near(spot, INTO + 1.0)), None)
