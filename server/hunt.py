@@ -192,6 +192,7 @@ def work(clan, hunt, roleid, mine, way):
     cell, times, when = way["cell"], way["times"], way["since"] + way["far"] + way["work"]
     number = point_of(hunt, cell)
     point, way["did"] = POINTS[number], True
+    mine["finished"] = True  # first completed action, independent of collecting the reward
     if way["what"] == "explore":
         hunt["explored"][cell] = {"who": int(roleid), "time": when}
         hunt["marks"].pop(cell, None)
@@ -288,7 +289,7 @@ class Hunt:
         if not mine or mine["week"] != now:
             before = mine or {}
             avatar["hunt"] = mine = {"week": now, "action": 0, "day": before.get("day", 0), "chests": 0, "claimed": [], "goals": {},
-                                     "way": None, "found": None, "ways": before.get("ways", 0),
+                                     "way": None, "found": None, "ways": before.get("ways", 0), "finished": before.get("finished", False),
                                      "before": {name: before[name] for name in ("week", "goals", "found")} if before else None}
         return mine
 

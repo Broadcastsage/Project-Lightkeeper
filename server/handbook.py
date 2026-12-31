@@ -190,6 +190,8 @@ def trained(session, condition):
 COUNTED = {"ExplorationChanged": lambda s, c: exploration.records(s.avatar).get(c["bubbleID"], {}).get("value", 0),
            "AddBuff": lambda s, c: int(nucleus(c) and s.avatar.get("nucleusPicked", False)),
            "ArriveSpace": lambda s, c: int(c == {"idValue": strikes.training.SPACE, "idType": "map"} and s.avatar.get("visitedRange", False)),
+           "JoinGuild": lambda s, c: int(bool(s.avatar.get("clan") or s.avatar.get("joinedClan"))),
+           "GuildTreasureActionFinish": lambda s, c: int(bool(s.avatar.get("hunt", {}).get("finished"))),
            "FinishRoleStory": journeys_done,
            "DailyTaskComplete": lambda s, c: s.avatar.get("commissionTotals", {}).get(str(c["destID"]), 0),
            "CompleteDungeon": lambda session, c: int(c.get("dungeonId") in session.avatar.get("lessons", [])),

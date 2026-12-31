@@ -97,6 +97,7 @@ class Clans(unittest.TestCase):
                 at[path[-1]] = value
         who.set_attr = set_attr
         who.area_create = lambda cls, props, eid, player=True: who.known.__setitem__(eid, dict(props))
+        who.handbook = types.SimpleNamespace(told={}, check=lambda: None)
         who.clan, who.hunt, who.wish = clan.Clan(who), hunt.Hunt(who), wish.Wish(who)
         self.proto.sessions[roleid] = who
         return who
@@ -175,6 +176,26 @@ class Clans(unittest.TestCase):
         self.assertEqual(got, [])
         gate.GateSession.cs_ShopCenter__OnBuy(who, None, 5, 1)
         self.assertEqual(got, [(5, 1)])
+
+    def test_handbook(self):
+        one, other = self.two()
+        checked = []
+        one.handbook.told = {120135: 0, 120136: 0}
+        one.handbook.check = lambda: checked.append(True)
+        one.clan.sync()
+        self.assertEqual(len(checked), 1)
+        self.assertTrue(one.avatar["joinedClan"] and other.avatar["joinedClan"])
+        del one.handbook.told[120135]
+        one.hunt.explore("1&0")
+        one.clan.sync()
+        self.assertEqual(len(checked), 1)
+        self.now += 60
+        hunt.advance(other.clan.state())
+        one.clan.sync()
+        self.assertEqual(len(checked), 2)
+        self.assertFalse(other.hunt.mine()["finished"])
+        self.week += 1
+        self.assertTrue(one.hunt.mine()["finished"])
 
     def test_explore(self):
         one = self.player(1)
