@@ -12,7 +12,7 @@ import rewards
 NEW_LIGHT, JUNIOR = 1, 2  # UConst.MentorType: ROOKIE, INTERNSHIP. 3 is a Mentor, 4 an Expert
 MENTOR, NEEDED = 3, 12
 DAILY, TEST = 0, 1  # UConst.MentorTaskType
-TUTORIAL = 1
+TUTORIAL, FRIEND = 1, 3
 CHANNEL = 4  # MentorTargetData.group, UConst.MentorDepartment: the Mentor channel. 1 Mentor mode, 2 drift bottles, 3 interactions
 TIMES = {NEW_LIGHT: "graduationTime", JUNIOR: "internshipTime", MENTOR: "promotionTime"}
 
@@ -110,7 +110,12 @@ class Mentor:
             self.tell(promotionTime=when, effectFlag=0)
             self.tell(status=MENTOR)
 
-    def did(self, group):
+    def befriended(self, other):
+        """Local New Light interaction. Accepting the same friendship again today gives no more credit."""
+        if self.session.avatar.get("mentor", {}).get("status") == JUNIOR and other.avatar.get("mentor", {}).get("status", NEW_LIGHT) == NEW_LIGHT:
+            self.did(FRIEND, str(other.avatar["roleid"]))
+
+    def did(self, group, friend=None):
         """He has done something that a Daily Quest of a Junior Mentor counts."""
         state = self.state()
         if state["status"] != JUNIOR:
@@ -118,12 +123,16 @@ class Mentor:
         day = rewards.today()
         if state.get("daily", {}).get("day") != day:
             state["daily"] = {"day": day, "counts": {}}
+        if friend and friend in state["daily"].get("friends", []):
+            return
         daily = state["daily"]["counts"]
         for target, row in combat.table("MentorTargetData").items():
             if row.get("taskType") != DAILY or row.get("group") != group:
                 continue
             used = daily.get(target, 0)
             if used < row["dailyLimit"]:
+                if friend:
+                    state["daily"].setdefault("friends", []).append(friend)
                 daily[target] = used + 1
                 count = state.setdefault("counts", {}).get(target, 0) + 1
                 state["counts"][target] = count
