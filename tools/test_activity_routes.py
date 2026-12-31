@@ -80,6 +80,8 @@ class Routes(unittest.TestCase):
                             self.cordon(number, level)
                 elif rule.get("gameplayType") == publicevents.TYPE:
                     self.flag(number)
+                elif name == "Shifting Gates tutorial":
+                    self.trove_tutorial(number)
                 elif rule.get("gameplayType") == 22:
                     for track in player().race.tracks(number):
                         with self.subTest(track=track):
@@ -1251,7 +1253,7 @@ class Routes(unittest.TestCase):
         why.assert_called_once_with(789)
         self.assertIsNone(session.dungeon)
 
-    async def clear_course(self, session):
+    async def clear_course(self, session, *, miss_cores=False):
         """Move to each objective and deal lethal damage to each wave. Skip travel, loot and timers."""
         session.teleport = Mock()
         session.rewards.leave = Mock()
@@ -1348,6 +1350,27 @@ class Routes(unittest.TestCase):
                 self.assertIn("fight", step)
                 self.assertTrue(session.fight)
                 self.assertEqual(len(session.fight), len(step["enemies"]))
+                if miss_cores and "wave" in step:
+                    import tabernacle
+                    boss = session.fight[0]
+                    close = next(c.args[-1] for c in session.later.call_args_list
+                                 if c.args[:2] == (tabernacle.WINDOW, index))
+                    if "until" in step:
+                        session.monsters[boss] = 0.80 * session.full[boss]
+                        close()
+                        close()  # a late timer cannot advance the next room
+                        self.assertAlmostEqual(session.acts.issakis_extra, 0.80 - tabernacle.HALF)
+                        continue
+                    self.assertAlmostEqual(session.monsters[boss] / session.full[boss], 0.80 - tabernacle.SPOT)
+                    self.assertAlmostEqual(step["starts"], tabernacle.HALF - tabernacle.SPOT)
+                    with patch.object(session.crew, "wipe") as wipe:
+                        close()
+                        close()
+                        wipe.assert_called_once()
+                    self.assertTrue(session.strikes.over)
+                    self.assertIn("Dungeon.Failed", [c.args[0] for c in session.entity_call.call_args_list])
+                    session.rewards.give.assert_not_called()
+                    return
                 if "oversoul" in step:
                     soul = session.acts.soul
                     self.assertIsNone(session.acts.duel)
@@ -1411,6 +1434,122 @@ class Routes(unittest.TestCase):
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
 
+    def trove_tutorial(self, number):
+        import anomaly
+        import trove
+        session = player()
+        run, game = session.strikes, session.trove
+        run.requested = number
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        session.teleport, session.quests.say = Mock(), Mock()
+        session.rewards.lay, session.rewards.leave = Mock(), Mock()
+        run.begin()
+        lesson = game.lesson
+
+        def advance(count=1):
+            for _ in range(count):
+                next(game.plan)
+
+        def move(name):
+            session.position = lesson.spot(name)
+
+        def clear():
+            for eid in session.monsters:
+                session.monsters[eid] = 0
+
+        def bank(name):
+            move("存储器" + name)
+            game.use(next(eid for eid, spot in game.terminals.items() if game.near(spot, 5)))
+
+        advance(3)  # tower, campus, first wave
+        clear()
+        advance()
+        game.pick(trove.PIECE)
+        advance()
+        self.assertIsNotNone(game.target)
+        clear()
+        advance()
+        move("航占点5-交互物")
+        advance()
+        game.use(lesson.beacon)
+        advance()
+        move("航占点5-占点")
+        advance()
+        lesson.point.since -= lesson.point.seconds + 1
+        advance()
+        bank("A1")
+        self.assertEqual(game.stored, 1)
+        advance()
+        move("单向传送门-A1(→B1)")
+        advance(2)
+        move("弹射器-B1新")
+        advance()
+        move("传入-欧哥传送门")
+        advance(2)
+        clear()
+        advance()
+        session.rewards.lay.assert_called_with(anomaly.NUCLEUS, unittest.mock.ANY)
+        game.pick(anomaly.NUCLEUS)
+        advance()
+        game.hunt.tick(game.hunt.until + 1)
+        self.assertEqual(game.hunt.count, 1)
+        game.pick(trove.LARGE)
+        advance()
+        move("传出-欧哥传送门")
+        advance(2)
+        self.assertEqual(len(lesson.rivals), 2)
+        bank("B1")
+        advance()
+        self.assertFalse(lesson.rivals)
+        self.assertIsNone(next(game.plan, None))
+        self.assertEqual(run.counts[game.SCORE], 11)
+        self.assertTrue(run.done)
+        self.assertTrue(any(c.args[0] == "Dungeon.Succeed" for c in session.entity_call.call_args_list))
+
+    def test_trove_rivals(self):
+        session = player()
+        run = session.strikes
+        run.requested = 7000102
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        session.teleport = Mock()
+        run.begin()
+        lesson = session.trove.lesson
+        lesson.ambush()
+        self.assertEqual(len(lesson.rivals), 2)
+        session.others.shown = session.others.there(0)
+        session.others.place = Mock()
+        session.combat.wound = Mock()
+        session.trove.drop = Mock()
+        session.position = next(iter(lesson.rivals.values())).position
+        lesson.fight(1)
+        lesson.fight(1.1)
+        self.assertEqual(session.combat.wound.call_count, 2)
+        for eid, bot in list(lesson.rivals.items()):
+            pvp = session.others.pvp
+            self.assertIs(pvp.rival(eid), bot)
+            session.ammo[session.slot] = [0, "aw01c02"]
+            self.assertTrue(pvp.hit(eid, {}, False, None))
+            self.assertLess(bot.combat.life["shield"], bot.combat.full["shield"])
+            self.assertGreater(bot.combat.life["shield"], 0)
+            pvp.deal(bot, 10000, False, "", {})
+            self.assertTrue(bot.combat.dead)
+            self.assertIsNone(pvp.rival(eid))
+            self.assertNotIn(eid, session.others.there(2))
+        self.assertEqual(session.trove.drop.call_count, 2)
+        self.assertFalse(lesson.rivals)
+        session.position = lesson.spot("存储器B1")
+        lesson.talk = Mock(return_value=[])
+        session.trove.carried = 0
+        store = lesson.store("B1")
+        next(store)
+        session.trove.drop.assert_called_with(8, session.position)
+        session.trove.stored += 8
+        self.assertIsNone(next(store, None))
+
     def test_shifting_gates_quests(self):
         import contracts
         for sector in contracts.LEVEL:
@@ -1461,6 +1600,16 @@ class Routes(unittest.TestCase):
                 self.assertEqual(sum("weak" in step for step in session.story), 2)
                 self.assertEqual(sum("core" in step for step in session.story), 2)
                 asyncio.run(self.clear_course(session))
+
+    def test_issakis_timeout(self):
+        session = player()
+        run = session.strikes
+        run.requested = 1010301
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        asyncio.run(self.clear_course(session, miss_cores=True))
+        self.assertTrue(run.over)
 
     def test_tabernacle(self):
         for number in (1010301, 1030301, 1070103):
@@ -1521,6 +1670,27 @@ class Routes(unittest.TestCase):
                 asyncio.run(self.clear_course(session))
                 self.assertFalse(session.acts.own)
 
+    def test_console_team(self):
+        session, guest = player(), player()
+        session.begin_mission(200101)
+        if not session.story:
+            self.skipTest("Prepare Break In")
+        session.step = next(i for i, step in enumerate(session.story) if "paired" in step)
+        step = session.story[session.step]
+        session.next_step, session.later = Mock(), Mock()
+        session.position, guest.position = step["at"], step["at"]
+        session.crew.guests = [guest]
+        session.there()
+        session.next_step.assert_not_called()
+        guest.position, guest.combat.dead = step["paired"], True
+        session.later.call_args.args[-1]()
+        session.next_step.assert_not_called()
+        guest.combat.dead = False
+        session.later.call_args.args[-1]()
+        session.next_step.assert_called_once()
+        session.crew.guests = []
+        self.assertTrue(session.acts.consoles(step))
+
     def test_break_in(self):
         for number in (1010101, 1030101, 1070101):
             with self.subTest(number=number):
@@ -1534,6 +1704,7 @@ class Routes(unittest.TestCase):
                 self.assertEqual(sum("key" in step for step in story), 3)
                 self.assertEqual(sum(step.get("go") == breakin.BRIDGE for step in story), 3)
                 self.assertEqual(sum(step.get("go") == breakin.CONSOLE for step in story), 8)
+                self.assertEqual(sum("paired" in step for step in story), 4)
                 self.assertEqual(sum("take" in step for step in story), 2)
                 cores = [step["breaks"][0][0] for step in story if "breaks" in step]
                 self.assertEqual(len(set(cores)), 3)

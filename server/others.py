@@ -73,6 +73,8 @@ class Others:
             if self.together(one, now):
                 found[one.avatar_id] = one
         found.update({bot.avatar_id: bot for bot in me.crew.lead.crew.bots.here})
+        if me.trove.lesson:
+            found.update(me.trove.lesson.rivals)
         if os.environ.get("DRGATE_GHOST"):
             self.ghost = self.ghost or ghost(me)
             found[self.ghost.avatar_id] = self.ghost

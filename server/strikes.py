@@ -486,13 +486,13 @@ class Boss:
             self.until = now + next(self.plan, math.inf)
 
 
-def objective(session, node, title, description, count, number, counts=True):
+def objective(session, node, title, description, count, number, counts=True, *, seconds=0.0):
     """Show an objective, optionally with a counter, on the left of the screen."""
     session.set_attr(session.avatar_id, ["Task_taskUIControlNodes", node], {
         "nodeID": node, "result": 0, "finishList": [0], "bbValueList": [count], "hideList": [1], "showLoopTask": 0,
         "startDataJs": {
             "taskID": "defaultETSTask", "taskType": 7, "st": time.time(), "nodeTitle": title, "etsName": "",
-            "timeLimit": 0.0, "showTimeLimit": 1, "groupType": 0, "groupNum": 1, "taskUIStyleID": -1, "titleRightContent": "",
+            "timeLimit": seconds, "showTimeLimit": 1, "groupType": 0, "groupNum": 1, "taskUIStyleID": -1, "titleRightContent": "",
             "titleRightIcon": "guide_triangletile", "showTitleRightNode": 0,
             "bbList": [{
                 "nodeDesc": description, "value": number, "itemStatusType": 0,
