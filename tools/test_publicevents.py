@@ -274,29 +274,26 @@ class Event(unittest.TestCase):
         self.assertFalse(self.mine.rocks)
         self.assertFalse(self.mine.markers)
 
-    def test_three_detonators_after_speed_cutoff(self):
+    def test_a_circle_keeps_what_it_has(self):
+        """Whoever leaves one goes on later where he was. There is no more time limit for the heroic form."""
         self.begin()
-        event = self.mine.front.detonators
+        fight = self.mine.front.course
         self.wait()
         self.assertEqual(len(self.mine.points), 3)
-        self.clock += self.mine.row["totalTime"] * 0.51
-        for key, point in list(self.mine.points.items()):
-            self.session.position = point.spot
-            self.wait()
-            self.wait(4)
-            self.session.position = self.mine.row["pos"]
-            self.wait()
-            self.assertNotIn(key, event.claimed)
-            self.wait(10)
-            self.assertNotIn(key, event.claimed)
-            self.session.position = point.spot
-            self.wait()
-            self.wait(8)
-            self.assertIn(key, event.claimed)
-            self.assertIn(point.eid, self.gone)
-        self.win(1)
-        self.assertEqual(self.ended[0][1]["isHero"], 1)
-        self.assertFalse(self.mine.points)
+        key, point = next(iter(self.mine.points.items()))
+        self.session.position = point.spot
+        self.wait()
+        self.wait(hive.SECONDS * 0.6)
+        self.session.position = self.mine.row["pos"]
+        self.wait()
+        self.wait(10)
+        self.assertNotIn(key, fight.pads.claimed)
+        self.assertAlmostEqual(fight.full(key), 0.6, delta=0.05)
+        self.session.position = point.spot
+        self.wait()
+        self.wait(hive.SECONDS * 0.4 + 1)
+        self.assertIn(key, fight.pads.claimed)
+        self.assertIn(point.eid, self.gone)
 
     def test_lenses(self):
         import prologue
@@ -483,24 +480,24 @@ class Together(test_frontlines.Players):
         self.win(a, b)
         self.assertEqual([self.prizes(s) for s in (a, b)], [2, 2])
 
-    def test_detonators_can_be_split(self):
+    def test_circles_can_be_split(self):
         a, b = self.player("1"), self.player("2")
         self.go(b)
         self.start(a)
-        event = a.publicevents.front.detonators
+        pads = a.publicevents.front.course.pads
         first, second, third = a.publicevents.points.values()
         a.position, b.position = first.spot, second.spot
         self.tick()
-        self.tick(6)
-        self.assertFalse(event.claimed)
-        self.tick(7)
-        self.assertEqual(len(event.claimed), 2)
+        self.tick(hive.SECONDS / 2)
+        self.assertFalse(pads.claimed)
+        self.tick(hive.SECONDS / 2 + 1)
+        self.assertEqual(len(pads.claimed), 2)
         a.position = b.position = third.spot
         self.tick()
-        self.tick(7)
-        self.assertEqual(len(event.claimed), 2)
-        self.tick(6)
-        self.assertEqual(len(event.claimed), 3)
+        self.tick(hive.SECONDS / 2)
+        self.assertEqual(len(pads.claimed), 2)  # two in one circle are not faster
+        self.tick(hive.SECONDS / 2 + 1)
+        self.assertEqual(len(pads.claimed), 3)
         self.tick()
         self.assertFalse(a.publicevents.points or b.publicevents.points)
 
@@ -804,7 +801,14 @@ class Together(test_frontlines.Players):
         a, b, c, d, spectator = [self.player(str(n)) for n in range(1, 6)]
         self.go(b, c, d)
         self.start(a)
-        self.win(a, b, c, d)
+        fight = a.publicevents.front.course
+        for one in (a, b, c, d):
+            one.ammo, one.combat.dead, one.arrived = {}, False, True
+        for number in (1, 2, 3):
+            self.hold(a, fight, number, hive.SECONDS)
+        self.tick()
+        self.shoot(a, fight.wizard.members[0])
+        self.tick()
         self.assertEqual([one.triumphs.so_far(11503) for one in (a, b, c, d, spectator)], [1, 1, 1, 1, 0])
         self.assertEqual(a.triumphs.so_far(11603), 0)
 
