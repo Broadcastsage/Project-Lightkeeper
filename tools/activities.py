@@ -28,6 +28,9 @@ def routes(session, all_modes=False):
         if not strikes.rules(number) or strikes.rules(number).get("gameplayType") == 36:
             route = "Blooming" if turn == frontlines.FESTIVAL else f"route {turn + 1}"
             yield number, "Front Lines", f"area {space}, {route}"
+    for dungeon, script in strikes.missions.PRACTICE.items():
+        if not strikes.rules(dungeon) and strikes.missions.practice(dungeon):
+            yield dungeon, "Character practice", script
     for dungeon, row in sorted(strikes.bootcamp.lessons().items()):
         if not strikes.rules(dungeon):
             yield dungeon, "Character trial" if row.get("trial") else "Handbook lesson", row.get("roleID") or ""

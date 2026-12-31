@@ -43,6 +43,7 @@ def player():
         session.spaceno = strikes.combat.table("DungeonData")[str(dungeon)]["spaceno"]
         session.space_id, session.in_space = "inside", {}
         session.strikes.leave()
+        session.trove.leave()
         session.position, session.yaw = place or missions.begin(dungeon) or ((0, 0, 0), 0)
 
     ids = itertools.count()  # removing a helper must not reuse a live enemy's ID in the next round
@@ -86,6 +87,8 @@ class Routes(unittest.TestCase):
                     for track in player().race.tracks(number):
                         with self.subTest(track=track):
                             self.race(number, track)
+                elif name == "Character practice":
+                    self.character_practice(number)
                 elif not rule and number == strikes.training.SPACE:
                     self.range_visit(number)
                 elif not rule and number in strikes.bootcamp.dungeons():
@@ -414,6 +417,31 @@ class Routes(unittest.TestCase):
         session.training.arrive()
         self.assertTrue(session.training.data)
         self.assertEqual(session.handbook.count(120138), 1)
+
+    def character_practice(self, number):
+        with patch.dict(os.environ, {"DRGATE_ACTIVITY": str(number)}):
+            session = player()
+        session.strikes.tick(0)
+        self.assertEqual(session.mission, number)
+        self.assertTrue(session.practice)
+        self.assertEqual(session.position, next(step["back"][0] for step in session.story if "back" in step))
+        session.quests.won = Mock()
+        asyncio.run(self.clear_course(session))
+        session.enter_space = Mock()
+        session.leave_mission()
+        session.enter_space.assert_called_once()
+        session.quests.won.assert_not_called()
+        session.begin_mission(number)  # ordinary quest travel to the same space
+        self.assertFalse(session.practice)
+        self.assertIsNone(session.mission)
+
+    def test_missing_character_practice(self):
+        session = player()
+        session.strikes.requested = 602404
+        with patch.object(missions, "names", return_value=["other"]):
+            session.strikes.tick(0)
+        self.assertFalse(session.dungeon)
+        self.assertIsNone(session.next_practice)
 
     def lesson(self, number):
         session = player()

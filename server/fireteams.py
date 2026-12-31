@@ -164,7 +164,8 @@ class Fireteam:
 
     def together(self):
         """Those of the fireteam who are in the same mission as he is now."""
-        crew = self.session.crew.members()
+        match = self.session.trove.match  # there each has his own course of it (rivals.py)
+        crew = match.members() if match else self.session.crew.members()
         return [one for one in self.mates() if one in crew]
 
     # ---- what the client sees ----
