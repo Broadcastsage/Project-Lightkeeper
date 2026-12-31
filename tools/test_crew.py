@@ -76,6 +76,14 @@ class Players(unittest.TestCase):
 
 class Crew(Players):
     @unittest.skipUnless(FOE, "needs runtime/tables")
+    def test_a_character_keeps_its_id(self):
+        """The client keeps by it what he has seen; a new one after each login, and Donovan's film came again."""
+        avatar, other = {}, {}
+        with patch.object(gate.DB, "save") as save:
+            first = gate.entity(avatar)
+            self.assertEqual((gate.entity(avatar), len(first), save.call_count), (first, 16, 1))
+            self.assertNotEqual(gate.entity(other), first)
+
     def test_enemies_taken_away_while_he_travels(self):
         """Those behind Crota's portal are gone with the last player there, and he is on his way at that moment."""
         a = self.a
