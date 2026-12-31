@@ -51,6 +51,13 @@ about 16 metres away, near the patrol. The lifts are local shortcuts to the elev
 Each sends the player four metres above the rock and disappears when someone claims it.
 An airborne player or someone walking underneath does not count.
 
+## Vex lenses (9000105)
+
+In Red Sea Rift, shoot the three marked lenses, then the second set of three before finishing
+the ordinary waves. Anyone in the event can break a lens for the whole group. This unlocks
+Heroic even past the fast-clear cutoff. The two sets come from the ordinary and health-lock
+lenses in `PE_Human`. The order and one-hit rule are local choices. The boss has no health lock.
+
 ## What the client wants
 
 - `NewPublicEvent`, an entity at the place, with `eventId`, `name`, `openTime`, `totalTime`, `isHero`, `exitTime` and the size of the ring in which the
@@ -75,7 +82,7 @@ enemies have that as well. So the server puts the effect of the flag there (`e19
 | Here | Live |
 |---|---|
 | the enemies come in waves by the numbers in the names of their groups, the boss last | each event had its own tasks: defend, carry orbs, follow a transport |
-| Two cores at the Cabal drill, both platforms in BB3, three detonators or a fast clear in PE1, otherwise heroic for whoever wins with half of the time left | Each event had its own secret task |
+| Two cores at the Cabal drill, both platforms in BB3, three detonators in PE1 or six lenses in PE_Human (both also allow a fast clear), otherwise heroic for whoever wins with half of the time left | Each event had its own secret task |
 | the flag is only its effect | it had a model as well |
 | the first flag comes 30 seconds after the player, the next one 4 minutes after an event | `readyTime` 300 |
 | who takes part: within 80 metres of the flag (the ring in the level scripts of the Red Sea Rift) or of a place where enemies of the event come, which can be 200 metres from the flag; whoever is away for 10 seconds has lost it | not known |
