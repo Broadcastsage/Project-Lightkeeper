@@ -203,6 +203,11 @@ class Fireteam:
             team.members[team.members.index(me)], team.numbers[new] = new, team.numbers.pop(me)
             if team.leader is me:
                 team.leader = new
+        for one in social.sessions.values():  # what he has asked others, and they have not answered yet
+            for waiting in one.strikes.fireteam.invites, one.strikes.fireteam.asks:
+                for eid, (who, *rest) in waiting.items():
+                    if who is me:
+                        waiting[eid] = new, *rest
 
     def together(self):
         """Those of the fireteam who are in the same mission as he is now."""

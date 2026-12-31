@@ -1019,12 +1019,17 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         wait = box["removePickedAvatarTime"]
         if wait > 0:
             self.set_attr(eid, ["Destination_normalBoxCDData", key], int(time.time()) + wait)
-            asyncio.get_running_loop().call_later(wait, self.set_attr, eid, ["Destination_normalBoxCDData", key], None)
+            asyncio.get_running_loop().call_later(wait, self.box_back, eid, key)
         else:
             self.avatar["collected"] = sorted({*self.avatar.get("collected", []), key})
             DB.save()
             self.set_attr(eid, ["Destination_offlineBoxRecord", key], 1)
         self.rewards.open_box(box)
+
+    def box_back(self, eid, key):
+        """The chest can be opened again. The player can have another session by now (Crew.step_out)."""
+        now = social.sessions.get(str(self.avatar["roleid"]))
+        (now if now and now.avatar_id == eid else self).set_attr(eid, ["Destination_normalBoxCDData", key], None)
 
     def cs_Backpack__ChangeArtifactFragmentIsNewFlag(self, eid, uid, *rest):
         self.rewards.seen(uid)

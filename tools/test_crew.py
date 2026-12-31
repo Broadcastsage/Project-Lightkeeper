@@ -929,6 +929,7 @@ class Gone(Players):
         team = fireteams.Team(a)
         a.strikes.fireteam.team = team
         team.add(b)
+        b.strikes.fireteam.invites, b.strikes.fireteam.asks = {"x": (a, 30.0), "y": (b, 30.0)}, {"x": (a, 30.0, 1)}
         a.crew.sit()
         a.snd_nxt, a.rcv_nxt, a.conv, a.snd_buf = 7, 5, b"conv", {6: [b"last", None, 0]}
         a.inbuf, a.entity_id, a.avatar["login_step"] = b"rest", b"account", gate.LOGIN_STEP_DONE
@@ -936,7 +937,8 @@ class Gone(Players):
         self.assertEqual((a.dungeon, b.dungeon, a.crew.door), (PIT, PIT, True))  # not in the middle of a message
         said, sends = [], type(a).send
         with patch.object(gate, "DB", types.SimpleNamespace(avatars=lambda: {"1": a.avatar}, data={"avatars": {"1": a.avatar}}, save=lambda *args: None, due=0)), \
-                patch.object(type(a), "send", lambda one, method, body=b"", quiet=False: one.mute or said.append((one, method, body))):
+                patch.object(type(a), "send", lambda one, method, body=b"", quiet=False: one.mute or said.append((one, method, body))), \
+                patch.object(gate.social, "sessions", {"1": a, "2": b}):
             a.crew.step_out()
         new = self.proto.sessions["1"]
         self.assertIsNot(new, a)
@@ -950,6 +952,11 @@ class Gone(Players):
         self.assertEqual((team.members, team.leader, team.numbers), ([new, b], new, {new: 1, b: 2}))
         self.assertIs(new.strikes.fireteam.session, new)
         self.assertIsNone(a.strikes.fireteam.team)
+        self.assertEqual((b.strikes.fireteam.invites, b.strikes.fireteam.asks), ({"x": (new, 30.0), "y": (b, 30.0)}, {"x": (new, 30.0, 1)}))
+        said.clear()
+        with patch.object(gate.social, "sessions", {"1": new}), patch.object(type(a), "send", lambda one, method, body=b"", quiet=False: said.append(one)):
+            a.box_back(a.avatar_id, "7")  # a chest that he had opened before
+        self.assertEqual(set(said), {new})
         self.assertFalse(a.strikes.keeps(new))  # by the door there is no way back
         b.heard.clear()
         a.set_props(thing[0], {"hp": 2})
