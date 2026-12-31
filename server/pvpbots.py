@@ -216,11 +216,14 @@ class Fighter(bots.Bot):
         import prologue  # it has this module
         self.gun, skill = weapon, combat.table("WeaponData")[weapon]["weaponSkillLiteID"]
         self.ammo = {"kinetic": (weapon, weapon)}
-        looks = {"Equip_showWeaponItems": {"kinetic": {"weaponID": weapon, "dyeColor": 0}}, "Equip_weaponUid": {"kinetic": weapon + "_kinetic"},
-                 "SkillLite_skillData": {skill: {"skillID": skill, "enable": True, "button": 0, "servercid": 0, "cid": 0, "args": {}}}}
-        self.others.public.update(looks)
+        item, uid = {"weaponID": weapon, "dyeColor": 0}, weapon + "_kinetic"
+        skills = {"SkillLite_skillData": {skill: {"skillID": skill, "enable": True, "button": 0, "servercid": 0, "cid": 0, "args": {}}}}
+        self.others.public.update({"Equip_showWeaponItems": {"kinetic": item}, "Equip_weaponUid": {"kinetic": uid}, **skills})
         for one in self.seen_by():
-            one.set_props(self.avatar_id, looks)
+            one.set_props(self.avatar_id, skills)
+            # Field by field, as for a player: only then the client changes what is in his hands (EquipComponent.OnEquipDataReset)
+            one.set_attr(self.avatar_id, ["Equip_showWeaponItems", "kinetic"], item, gate.PROP_AMAP)
+            one.set_attr(self.avatar_id, ["Equip_weaponUid", "kinetic"], uid)
             one.entity_call("State.HandleFromRPC", prologue.STATE_SWITCH, {"slot": "kinetic", "withAction": True, "sync": True, "weaponID": weapon},
                             eid=self.avatar_id)
 
