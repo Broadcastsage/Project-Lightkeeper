@@ -557,7 +557,10 @@ class Prologue:
             self.to_come = list(step.get("help", []))
             self.show_fight(step["fight"])
         elif "hold" in step:
-            self.start_node(NODE_TARGET_POS, self.quest, step["text"], **target(step["at"], 1))
+            text = step["text"]
+            if "totems" in step and len(self.crew.members()) > 1:
+                text = "Hold both totems at the same time for 12s. One player per side."
+            self.start_node(NODE_TARGET_POS, self.quest, text, **target(step["at"], 1))
             for wait, enemies in step["waves"]:
                 self.later(wait or 0.1, self.step, functools.partial(self.reinforce, enemies))
             self.later(step["hold"], self.step, self.held)
@@ -946,6 +949,14 @@ class Prologue:
     def there(self):
         """The player is where he is to go. Once is enough, also if he has to wait for Zev."""
         step = self.story[self.step]
+        if "sword_crossing" in step:
+            duel = self.acts.duel
+            if not duel or not duel.own or duel.holder.combat.dead or not duel.holder.position:
+                return
+            if math.dist(duel.holder.position, step["at"]) >= step["range"]:
+                return
+        if "materials" in step or "zone" in step:
+            return  # the final pickup or capture advances the drill
         if ("both" in step and self.zev.points) or ("paired" in step and not self.acts.consoles(step)):
             if not self.meets:
                 self.meets = True
@@ -1228,6 +1239,8 @@ class Prologue:
     def cs_Weapon__OnSetWeapon(self, eid, slot, *rest):
         if strikes.HAND in self.ammo:  # he still has a weapon in his hands that he has found (strikes.arm)
             slot = strikes.HAND
+        elif self.others.pvp.arsenal:
+            slot = "kinetic"
         self.slot = slot
         self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
         self.perks.swap(slot)

@@ -63,7 +63,9 @@ the qualifier on the right with Cabal. The groups use Legacy placements and
 enemy types. These routes do not award tournament points or advance rounds.
 
 Guild Campaign practice uses three layouts from the local placement table.
-In 6010102 and 6010108, defeat the Captain and advance to the second zone. In 6010103,
+In 6010102, 6010105 and 6010108, hold each of the two quest points after clearing its patrol.
+The bar pauses when you leave and resumes when you return. The local hold time uses
+the Shifting Gates capture rate. Without both quest points, the drill keeps the patrols. In 6010103,
 clear three groups and reach the cart.
 
 Seven more Guild Campaign drills use local quest markers. Defeat the first patrol,
@@ -72,7 +74,11 @@ are 6010101, 6010104 and 6010107. The defense layout is 6010105. The two escort
 layouts, 6010106 and 6010109, start at the first fight. In 6010110 the last Captain
 is a miniboss. Missing or mismatched quest markers keep the route off the list.
 
-The opponents and wave order are local approximations. These drills omit collection,
+The collection drills finish with 20 parts. Approach the four bundles where the last patrol stood.
+They use a standard pickup with the Guild Materials model and can fly to you together.
+Walk over the marked spot if a bundle does not register.
+Expired bundles return until picked up.
+The opponents, wave order and drop positions are local approximations. These drills omit
 cart movement, guild scoring, event rewards and other players.
 
 Arena practice uses the dungeon number from a local queue, for example `400201`.
@@ -95,7 +101,8 @@ server starts the selected activity once per session. Choose an existing charact
 the prologue. The normal character locks still apply. To stop automatic starts, close
 the server, run `Remove-Item Env:DRGATE_ACTIVITY` and start the server again.
 
-For Shadowshaper Duels use `8000101` to visit Wu Ming or append the opponent number from
+For a private [Shadowshaper duel](duels.md#private-duels), both players send `/duel` in the same private chat.
+For Shadowshaper Duels against a character use `8000101` to visit Wu Ming or append the opponent number from
 the list, for example `8000101/2070`. The number is the numeric part of the NPC prefab ID.
 The launcher checks the activity unlock and first difficulty level. Choose Duel and the
 difficulty after arrival. A quest can temporarily move someone away from their usual spot.

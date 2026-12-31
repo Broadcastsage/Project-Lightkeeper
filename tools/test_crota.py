@@ -9,6 +9,7 @@ from unittest.mock import patch
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import crota  # noqa: E402
+import deathsingers  # noqa: E402
 import missions  # noqa: E402
 
 if not all(missions.script(one) for one in (*crota.ABYSS, *crota.CROSSING, *crota.CROTA, 200603, 200607)):
@@ -54,6 +55,19 @@ for dungeon in crota.CROSSING:
     with patch.object(hero, "later"), patch.object(hero, "held") as finished, patch.object(hero.crew, "standing", return_value=[hero, friend]):
         hero.acts.begin(pairs[0])
         pair = hero.acts.totems
+        with patch.object(hero.crew, "members", return_value=[hero, friend]), patch.object(crota.time, "monotonic", return_value=0) as clock:
+            home_side, other_side = [spot for spot, _ in pair.left.values()]
+            hero.position = friend.position = home_side
+            pair.tick()
+            clock.return_value = 15
+            pair.tick()
+            check("one side alone does not count for a team", len(pair.left), 2)
+            friend.position = other_side
+            pair.tick()
+            clock.return_value = 25
+            friend.position = home_side
+            pair.tick()
+            check("one departure resets both clocks", len(pair.since), 0)
         hero.position, friend.position = [spot for spot, seconds in pair.left.values()]
         with patch.object(crota.time, "monotonic", side_effect=[-10, -1]):
             pair.tick()
@@ -61,7 +75,7 @@ for dungeon in crota.CROSSING:
             pair.tick()
             check("leaving resets the holds", len(pair.since), 0)
         hero.position, friend.position = [spot for spot, seconds in pair.left.values()]
-        with patch.object(crota.time, "monotonic", side_effect=[0, 11, 12]):
+        with patch.object(hero.crew, "members", return_value=[hero, friend]), patch.object(crota.time, "monotonic", side_effect=[0, 11, 12]):
             pair.tick()
             pair.tick()
             check("both players still holding", len(pair.left), 2)
@@ -89,6 +103,18 @@ for dungeon in crota.CROSSING:
             hero.acts.use(duel.sword)
             check("the player holds the sword", bool(duel.own), True)
             if bank != far:
+                hero.mission, hero.step = dungeon, plan.index(over)
+                hero.position, friend.position = home, far
+                with patch.object(hero, "next_step") as advance:
+                    hero.there()
+                    check("a teammate cannot cross for the carrier", advance.call_count, 0)
+                    hero.position = far
+                    hero.combat.dead = True
+                    hero.there()
+                    check("a dead carrier cannot move the checkpoint", advance.call_count, 0)
+                    hero.combat.dead = False
+                    hero.there()
+                    check("the live carrier reaches the far bank", advance.call_count, 1)
                 with patch.object(hero, "later"):
                     hero.acts.begin(after)
                 hero.acts.dead()
@@ -617,6 +643,7 @@ for dungeon in (200603, 200607):
     check("Ir Yut: original roster", who == collections.Counter(missions.listed(dungeon)), True)
     check("no empty fights", all(step["enemies"] for step in plan if "enemies" in step), True)
     check("four reinforcement waves", len(fight["help"]), 4)
+    check("only hard mode has two damage windows", "ir_yut" in fight, dungeon == 200607)
     check("only hard mode has a phantom phase", len(guards), int(dungeon == 200607))
 
 _, pair, _ = guards[0]
@@ -653,14 +680,35 @@ def spawn(group):
 session.reinforce = spawn
 acts = session.acts
 acts.step, acts.wards, acts.cries = fight, list(guards), []
+timers, losses = [], []
+session.later = lambda delay, step, callback: timers.append(callback) if delay == deathsingers.WINDOW else None
+session.crew.wipe = lambda: losses.append("wipe")
+session.strikes.lost = lambda: losses.append("failed")
+deathsingers.opening(acts)
 session.monsters[boss] = acts.hurt(boss, 0.0)
 check("a lethal hit stops at half health", session.monsters[boss], 50.0)
 check("only phantoms protect her", acts.guards == {b"0", b"1"} and enemies[boss].immune, True)
 acts.gone(b"0")
 check("one still protects her", enemies[boss].immune, True)
+check("the second clock waits for both phantoms", len(timers), 1)
 session.damage(boss, {}, 1000.0)
 check("a hit while shielded does no damage", session.monsters[boss], 50.0)
 acts.gone(b"1")
 check("vulnerable despite other helpers", enemies[boss].immune, False)
 check("no second shield", acts.hurt(boss, 0.0), 0.0)
+check("second opening starts", len(timers), 2)
+timers[0]()
+check("the first timeout cannot end the second opening", not losses, True)
+session.monsters[boss] = 0
+timers[1]()
+check("defeating her beats the clock", not losses, True)
+
+session.monsters[boss], acts.wards, session.helpers = 81.0, list(guards), []
+deathsingers.opening(acts)
+timers[-1]()
+check("first timeout brings phantoms at current health", enemies[boss].immune and session.monsters[boss] == 81.0, True)
+acts.gone(b"1")
+acts.gone(b"0")
+timers[-1]()
+check("second timeout wipes and ends the attempt", losses == ["wipe", "failed"], True)
 simfight.done()
