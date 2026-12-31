@@ -148,11 +148,129 @@ class Event(unittest.TestCase):
             with self.subTest(space=space):
                 self.setUp()
                 self.begin(space)
+                if space == 100302:
+                    cores = self.mine.front.cores
+                    self.clock += self.mine.row["totalTime"] * 0.51
+                    for spot in cores.spots:
+                        self.session.position = spot
+                        self.wait()
+                        self.session.position = cores.socket
+                        self.wait()
+                    self.assertEqual(cores.delivered, {0, 1})
+                elif space == 100303:
+                    self.session.arrived = True
+                    for rock in self.mine.front.platforms.rocks.values():
+                        x, y, z = publicevents.fights.place(rock)
+                        self.session.position = (x, y + 2, z)
+                        self.wait()
+                    self.assertEqual(len(self.mine.front.platforms.claimed), 2)
                 self.win(1.0)
                 self.assertEqual(self.ended[0][1]["isHero"], 1)
                 for box in list(self.mine.boxes):
                     self.mine.use(box)
                 self.assertRegex(" ".join(self.given), "PublicEvent_Hero .*PublicEvent_Hero_add$")
+
+    def test_one_core_keeps_a_fast_clear_normal(self):
+        self.begin(100302)
+        cores = self.mine.front.cores
+        self.wait()
+        self.assertEqual(len(self.mine.markers), 2)
+        self.session.position = cores.spots[0]
+        self.wait()
+        self.assertIn(self.mine, cores.carriers)
+        self.session.position = cores.spots[1]
+        self.wait()
+        self.assertEqual(cores.carriers[self.mine], 0)
+        self.session.position = cores.socket
+        self.wait()
+        self.wait()
+        self.assertEqual(cores.delivered, {0})
+        self.win(1)
+        self.assertEqual(self.ended[0][1]["isHero"], 0)
+        self.assertFalse(self.mine.markers)
+        self.assertIsNone(self.mine.front.cores)
+
+    def test_lost_core(self):
+        self.begin(100302)
+        cores = self.mine.front.cores
+        self.session.position = cores.spots[0]
+        self.wait()
+        self.assertIn(self.mine, cores.carriers)
+        self.session.combat.dead = True
+        self.wait()
+        self.assertFalse(cores.carriers)
+        self.assertFalse(self.mine.markers)
+        self.session.combat.dead = False
+        self.wait()
+        self.assertIn(self.mine, cores.carriers)
+        self.mine.leave()
+        self.assertFalse(cores.carriers)
+        self.assertFalse(self.mine.markers)
+
+    def test_lifts(self):
+        self.begin(100303)
+        self.wait()
+        self.assertEqual(len(self.mine.lifts), 2)
+        for key, (eid, spot) in list(self.mine.lifts.items()):
+            self.session.position = (0, 0, 0)
+            self.assertFalse(self.mine.use(eid))
+            self.session.position = spot
+            self.assertTrue(self.mine.use(eid))
+            self.wait()
+            self.assertNotIn(key, self.mine.front.platforms.claimed)
+            self.session.arrived = True
+            self.wait()
+            self.assertIn(key, self.mine.front.platforms.claimed)
+            self.assertIn(eid, self.gone)
+            self.assertFalse(self.mine.use(eid))
+        self.assertFalse(self.mine.lifts)
+
+    def test_rock_needs_a_landing(self):
+        self.begin(100303)
+        self.wait()
+        self.session.arrived = True
+        rocks = self.mine.front.platforms
+        self.assertEqual(len(self.mine.rocks), 2)
+        x, y, z = publicevents.fights.place(next(iter(rocks.rocks.values())))
+        self.session.position = (x, y + 2, z)
+        self.session.landed = False
+        self.wait()
+        self.session.position = (x, y - 8, z)
+        self.session.landed = True
+        self.wait()
+        self.assertFalse(rocks.claimed)
+        self.session.position = (x, y + 2, z)
+        self.wait()
+        self.wait()
+        self.assertEqual(len(rocks.claimed), 1)
+        self.win(1.0)
+        self.assertEqual(self.ended[0][1]["isHero"], 0)
+        self.assertFalse(self.mine.rocks)
+        self.assertFalse(self.mine.markers)
+
+    def test_three_detonators_after_speed_cutoff(self):
+        self.begin()
+        event = self.mine.front.detonators
+        self.wait()
+        self.assertEqual(len(self.mine.points), 3)
+        self.clock += self.mine.row["totalTime"] * 0.51
+        for key, point in list(self.mine.points.items()):
+            self.session.position = point.spot
+            self.wait()
+            self.wait(4)
+            self.session.position = self.mine.row["pos"]
+            self.wait()
+            self.assertNotIn(key, event.claimed)
+            self.wait(10)
+            self.assertNotIn(key, event.claimed)
+            self.session.position = point.spot
+            self.wait()
+            self.wait(8)
+            self.assertIn(key, event.claimed)
+            self.assertIn(point.eid, self.gone)
+        self.win(1)
+        self.assertEqual(self.ended[0][1]["isHero"], 1)
+        self.assertFalse(self.mine.points)
 
     def test_speed_target(self):
         self.begin(100203)
@@ -261,6 +379,45 @@ class Together(test_frontlines.Players):
         self.assertEqual([self.prizes(one) for one in (b, c)], [self.prizes(a), 0])
         self.assertEqual({one.publicevents.opens for one in (a, b, c)}, {a.publicevents.opens})
         self.assertEqual(len({one.publicevents.eid for one in (a, b, c)}), 3)
+
+    def test_two_couriers(self):
+        self.PLACE = 100302
+        a, b = self.player("1"), self.player("2")
+        self.go(b)
+        self.start(a)
+        cores = a.publicevents.front.cores
+        a.position = b.position = cores.spots[0]
+        self.tick()
+        self.assertEqual(len(cores.carriers), 1)
+        a.position = b.position = cores.spots[1]
+        self.tick()
+        self.assertEqual(set(cores.carriers.values()), {0, 1})
+        a.position = b.position = cores.socket
+        self.tick()
+        self.assertEqual(cores.delivered, {0, 1})
+        self.win(a, b)
+        self.assertEqual([self.prizes(s) for s in (a, b)], [2, 2])
+
+    def test_detonators_can_be_split(self):
+        a, b = self.player("1"), self.player("2")
+        self.go(b)
+        self.start(a)
+        event = a.publicevents.front.detonators
+        first, second, third = a.publicevents.points.values()
+        a.position, b.position = first.spot, second.spot
+        self.tick()
+        self.tick(6)
+        self.assertFalse(event.claimed)
+        self.tick(7)
+        self.assertEqual(len(event.claimed), 2)
+        a.position = b.position = third.spot
+        self.tick()
+        self.tick(7)
+        self.assertEqual(len(event.claimed), 2)
+        self.tick(6)
+        self.assertEqual(len(event.claimed), 3)
+        self.tick()
+        self.assertFalse(a.publicevents.points or b.publicevents.points)
 
     def test_three_in_the_rift(self):
         self.PLACE = 100301

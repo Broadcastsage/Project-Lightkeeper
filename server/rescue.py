@@ -1,7 +1,8 @@
 """The mission "Surrounded" (dungeon 601301, level script `M3`): Jiangshi is under attack. Its course is read off a video of the live game
 (docs/missions.md): what the player had to do and when, what one hears, and who came. A line is found by its words, and so has its real id. The
 places are those of the level script. A video does not tell how many enemies a group has: that is counted on the pictures, as far as one sees
-them, and which group it was is told by its name and its place."""
+them, and which group it was is told by its name and its place. When the boss is protected, the
+mines, the shields and the elite Vandals are from a recording."""
 import courses
 
 MISSION = 601301
@@ -13,7 +14,14 @@ DREG, WRETCH, VANDAL, MARKSMAN, CAPTAIN, SHANK, SERVITOR = (
     "Common_Fallen_Dreg_Pistol_Normal", "Common_Fallen_Wretch_Spear_Normal", "Common_Fallen_Vandal_Rifle_Normal",
     "Common_Fallen_Vandal_WireRifle_Normal", "Common_Fallen_Captain_MoltenWelder_Elite", "Common_Fallen_Shank_Exploder_Normal",
     "Common_Fallen_Servitor_Default_Elite")
-FLEES, AGAIN, NEARLY = 0.78, 0.42, 0.15  # what the bar of the boss showed: he flees, is protected once more, and "It's almost down!"
+ELITE = "Common_Fallen_Vandal_Rifle_Elite"
+KEEPER = "Servitor_Head_Support"  # they protect the boss; the Dregs that come with the first one do not (the recording: it ends as the last Servitor dies)
+FLEES, AGAIN, NEARLY = 0.6, 0.3, 0.15  # the health of the boss when he flees, is protected once more, and "It's almost down!" (that is from the video)
+MINES = [  # (key of the level script: many have the same name, how long the beam is)
+    ("FQQyMcVpGaNX83yexs9FGY", 8.2), ("hjaWmSWHq568dD3FDHQbYK", 11.6), ("S5oyUWLkvuiRrdVLt7a5ng", 6.6), ("kyrX2GMN5MFmDuuisncftf", 7.0),
+    ("9fLWrseofcXftQt6bAiVXj", 6.1), ("aLa4tg7xwkZr4gzAvfkaz2", 6.4), ("TRGP2xyxSJU3zz85itUj79", 7.2), ("CeBU2yZiquQKSLaoqHGKST", 12.7),
+    ("tGJLMPDY4AncTtep2j2S25", 6.0), ("kQzKqpEq6ZwkwwiQyXiU3Z", 6.2), ("6dxnyA6BF4oMTHzwkP3Dt2", 6.7), ("ufLrp7ptaJDDaKVRD9Bore", 5.3),
+    ("rz7uBLwN9EhFsmTDiqtD7a", 13.1), ("ayKu8Ly7mTdvDg5y29JKJP", 7.7), ("Q2cq2xb4s5NnCjd8pmULpC", 7.7), ("47VsapPKKA66S8XvXcyVtN", 11.0)]
 
 
 def says(*lines):
@@ -32,27 +40,27 @@ def story():
         c.way(SURVIVORS, (-139.9, 44.0, -69.7), 14, "[RP]1", lines=says((1.0, "01"), (18.0, "02")), around=[
             enemy for name in ("近", "近1", "近2", "远1", "远2", "远3") for enemy in c.group("1拾荒呆逼-" + name)]),
         c.way(SURVIVORS, "[RP]3路口尽头复活点", 9, lines=says((0.5, "03")), people=crossing),
-        c.fight(REPEL, ("2-第一波近处1", DREG, DREG), ("2-第一波近处2", DREG, DREG), ("2-第一波右侧rifile", VANDAL), ("2-第一波队长", CAPTAIN),
+        c.fight(REPEL, ("2-第一波近处1", DREG, DREG), ("2-第一波近处2", DREG, DREG), ("2-第一波右侧rifile", ELITE), ("2-第一波队长", CAPTAIN),
                 back=c.back("[RP]3路口尽头复活点"), lines=says((0.3, "04"), (9.0, "0401"))),
         c.fight(REPEL, ("2-第二波突进1", DREG, DREG), ("2-第二波突进2", DREG, DREG)),
-        c.way(CHECK, "[R]IEC播放", 6, lines=says((0.2, "06"))),
+        c.way(CHECK, "[R]IEC播放", 6, lines=says((0.2, "05"), (0.3, "06"))),
         {"movie": "iec_m3_mid_new"},
         c.fight(CHECK, ("2-第一波左侧", *[SHANK] * 5), back=c.back("[RP]5十字路口复活点2")),
         c.way(HALL, (-96.6, 46.5, 53.9), 9, "[RP]5十字路口复活点2"),
-        c.way(HALL, "[R]3-2玩家到达桥", 12, lines=says((2.0, "10"), (12.0, "08")), around=[
+        c.way(HALL, "[R]3-2玩家到达桥", 12, lines=says((2.0, "10"), (12.0, "08")), mines=MINES, around=[
             enemy for name in ("左1", "左2", "左3", "中1", "中2", "右1", "右3") for enemy in c.group("爆炸飞机" + name)]),
         c.way(HALL, "[R]阿月拉出现", 14, around=c.group("自爆刷怪笼1", SHANK, SHANK, SHANK) + c.group("自爆刷怪笼2", SHANK, SHANK))]
     c.title = STAND
     second = [
         c.way(DEFEND, (-87.1, 64.0, 244.5), 14, lines=says((0.3, "09")), people=station),
         c.way(DEFEND, "6-车站复活点", 10),
-        c.fight(DEFEND, ("车站前跳下怪", VANDAL), ("车站前飞船怪", DREG, DREG), ("4-第零波手枪1", DREG, DREG), ("4-第零波手枪2", DREG, DREG),
+        c.fight(DEFEND, ("车站前跳下怪", ELITE), ("车站前飞船怪", DREG, DREG), ("4-第零波手枪1", DREG, DREG), ("4-第零波手枪2", DREG, DREG),
                 back=c.back("6-车站复活点"), lines=says((0.5, "52")), rest=4.0),
-        c.fight(DEFEND, ("4-第一波dreg1", DREG, DREG), ("4-第一波dreg2飞船", DREG, DREG, VANDAL), ("4-第一波dreg3", DREG, DREG),
+        c.fight(DEFEND, ("4-第一波dreg1", DREG, DREG), ("4-第一波dreg2飞船", DREG, DREG, ELITE), ("4-第一波dreg3", DREG, DREG),
                 lines=says((0.3, "11"), (3.0, "13"), (18.0, "0901"))),
         c.fight(DEFEND, ("4-第二波dreg1", DREG, DREG), ("4-第二波dreg3+vandal", DREG, VANDAL), ("4-第二波近战1", WRETCH), ("4-第二波近战2", WRETCH, WRETCH),
                 ("4-第二波狙击1", MARKSMAN), back=c.back("7-车站复活点")),
-        c.fight(DEFEND, ("4-第三波魔眼+队长飞船", SERVITOR, CAPTAIN), ("4-第三波dreg2飞船", DREG, DREG), ("4-第三波近战2", WRETCH), ("4-第三波近战3", WRETCH),
+        c.fight(DEFEND, ("4-第三波魔眼+队长飞船", SERVITOR, SERVITOR, CAPTAIN), ("4-第三波dreg2飞船", DREG, DREG), ("4-第三波近战2", WRETCH), ("4-第三波近战3", WRETCH),
                 lines=says((4.0, "0902"))),
         c.way(CONSULT, "阿月拉1", 6, lines=says((0.2, "72")), people=station + c.people("M3", "阿月拉1")),
         {"chat": "camp_ch01_M3_68", "quest": STAND},
@@ -60,11 +68,12 @@ def story():
     c.title = EYE
     third = [
         c.fight(DEFEAT, "究极乙太魔眼", back=c.back("8-车站复活点"), lines=says((1.0, "14")), until=FLEES),
-        c.fight(DEFEAT, ("M3_强化魔眼", "M3_Fallen_PrimeServitor_Boss"), back=c.back("8-车站复活点"), starts=FLEES, lines=says((0.3, "19"), (8.0, "71")),
+        c.fight(DEFEAT, ("M3_强化魔眼", "M3_Fallen_PrimeServitor_Boss"), back=c.back("8-车站复活点"), starts=FLEES, keeper=KEEPER,
+                lines=says((0.3, "19"), (8.0, "71")),
                 wards=[(1, c.group("7-第一个BOSS伴生魔眼1") + c.group("6-boss逃离后刷怪", DREG, DREG, DREG) + c.group("6-第二波怪物左", DREG, DREG), None),
-                       (AGAIN, c.group("7-BOSS伴生魔眼1") + c.group("7-BOSS伴生魔眼2"), "camp_ch01_M3_18")],
-                cries=[(NEARLY, "camp_ch01_M3_26")], help=[(0.6, c.group("7-第一波远程1", DREG, DREG, VANDAL)),
-                                                           (0.3, c.group("7-第二波wrech", WRETCH, WRETCH))]),
+                       (AGAIN, c.group("7-BOSS伴生魔眼1") + c.group("7-BOSS伴生魔眼2") + c.group("7-BOSS伴生魔眼3"), "camp_ch01_M3_18")],
+                cries=[(NEARLY, "camp_ch01_M3_26")], help=[(0.5, c.group("7-第一波远程1", DREG, DREG, VANDAL)),
+                                                           (0.2, c.group("7-第二波wrech", WRETCH, WRETCH))]),
         {"movie": "iec_m3_outro001_new"}, {"movie": "iec_m3_outro002_new"}]
     return first + second + third
 

@@ -265,6 +265,15 @@ class Bots:
         self.mind = None
         self.here, self.flying, self.leader, self.last, self.then, self.asked, self.wanted = [], [], None, None, None, False, 0
 
+    def pass_on(self, new):
+        """Somebody else is the host from now on (Crew.pass_on). new: his Bots."""
+        for name in "here", "size", "asked", "wanted", "mind", "moves":
+            setattr(new, name, getattr(self, name))
+        for bot in new.here:
+            bot.host = bot.crew.lead = new.session
+        self.moves = Moves()
+        self.leave()
+
     def beside(self, number):
         import crew  # it needs this module
         one = self.leader or self.session
@@ -280,7 +289,7 @@ class Bots:
             return
         if not self.asked and me.arrived and me.settled and me.strikes.gameplay:
             self.asked = True
-            if me.strikes.game is me.strikes.ironbar:  # the match has its own
+            if me.strikes.game in (me.strikes.ironbar, me.trove):  # the match has its own
                 return
             self.fill(int(os.environ.get("DRGATE_BOTS") or self.wanted), matches.size(me.strikes.gameplay))
         while self.here and self.empty() < 0:  # a player has come: a bot makes room for him

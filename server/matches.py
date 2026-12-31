@@ -12,6 +12,7 @@ import ironbar
 import missions
 import pvpbots
 import prey
+import raiders
 import rivals
 import social
 import strikes
@@ -25,6 +26,8 @@ def size(strike):
     """How many can play an activity together here. Those with rules of their own (strikes.GAMES) and those in which somebody has to
     carry something that crew.py does not know are for one player still."""
     rules, dungeon = strikes.rules(strike), strikes.course(strike)
+    if rules.get("gameplayType") == 28 and rules.get("enableMatch"):  # Shadowshaper
+        return rules["teamNum"]
     if rules.get("gameplayType") in missions.SOLO_ROUTES:
         return 1
     if strikes.game(strike) == "ironbar":
@@ -70,6 +73,8 @@ class Party:
         rules = strikes.rules(self.strike)
         if strikes.game(self.strike) == "ironbar":
             self.bots = pvpbots.names(max(0, ironbar.bots(self.strike) - len(self.members)))
+        elif strikes.game(self.strike) == "trove":
+            self.bots = raiders.names(rivals.bots(self.strike, len(self.members)))
         elif self.members[0].voting and rules.get("enableAI") and not strikes.game(self.strike) and rules.get("gameplayType") != cordon.TYPE:
             self.bots = bots.names(max(0, size(self.strike) - len(self.members)))
 
