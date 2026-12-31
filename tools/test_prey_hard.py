@@ -504,6 +504,24 @@ class Hard(unittest.TestCase):
         self.after(6)
         self.assertAlmostEqual(self.session.monsters[BIG], 40)
 
+    def test_apple_shot(self):
+        self.prey.running, self.prey.chosen = True, [3270]
+        self.now += 7.9
+        self.hard.tick(self.now)
+        self.assertEqual(self.hit(OVERLORD), 10)
+        self.now += 0.1
+        self.hard.tick(self.now)
+        self.assertEqual(self.hit(BIG), 10)
+        self.assertEqual(self.hit(OVERLORD), 5)
+        self.assertEqual(self.hit(OVERLORD, True, 123), 5)
+        self.assertEqual(self.hit(OVERLORD, True), 30)
+        self.assertEqual(self.hit(OVERLORD, True), 10)
+        self.now += 8
+        self.hard.tick(self.now)
+        self.assertEqual(self.hit(OVERLORD), 5)
+        self.hard.died(self.foes[OVERLORD])
+        self.assertFalse(self.hard.fruit)
+
     def test_duelist(self):
         one, other = self.session, Mock()
         one.crew.standing = lambda: [one, other]
