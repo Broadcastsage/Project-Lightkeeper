@@ -187,7 +187,7 @@ class Rivals(unittest.TestCase):
         self.assertEqual((a.trove.carried, len(b.rewards.ground)), (trove.LOST, 0))
 
     def test_a_fireteam_shares_its_score(self):
-        with patch.object(rivals.ironbar, "together", lambda sessions: [sessions]):
+        with patch.object(rivals, "together", lambda sessions: [sessions]):
             match = self.match()
         self.assertEqual({one.trove.camp for one in self.players}, {101})
         self.into("A1", "A1")
