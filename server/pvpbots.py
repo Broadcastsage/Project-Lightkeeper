@@ -1,4 +1,4 @@
-"""Bots in a PvP match (docs/bots.md): they fill both teams of Control and Clash, as the live game did.
+"""Bots in a PvP match (docs/bots.md): they fill the empty places of Control, Clash, Rumble, Tag-Team Rumble and The Clone Warriors.
 
 They are bots as in a strike (bots.py): how they look, move their bodies and show a shot. But each plays for his own team: he goes to a zone that is not
 theirs, or to an opponent, shoots at whom he meets, falls, and comes back where the match says. All of it is decided here, ten times a second, in the
@@ -17,15 +17,17 @@ import time
 import types
 
 import bots
+import characters
 import combat
 import gate
 import ground
+import medley
 import missions
 import pvp
 
 RUN = 5.5  # metres per second
 SEES, FEELS = 35.0, 12.0  # metres: whom he shoots at; so near also if nobody has walked there yet
-HITS = 0.25  # the share of his shots that hit
+HITS, ALONE = 0.25, 0.45  # the share of his shots that hit, and where everybody is on his own: there nobody helps him
 SHOTS, REST = (3, 7), (0.9, 2.0)  # as in bots.py
 WAKES = (0.3, 0.9)  # seconds until he shoots at somebody whom he has just seen
 BACK = 5.0  # seconds until he comes back
@@ -106,6 +108,41 @@ def along(place, a, b):
     return [*way, tuple(b)] if steep(a, b) > steep(a, way[0]) else [tuple(b)]
 
 
+class Overshield:
+    """What overshield.Overshield is for a player. Nobody but he himself would see it."""
+    def __init__(self, bot):
+        self.bot, self.left, self.until = bot, 0.0, 0.0
+
+    @property
+    def now(self):
+        return self.left if time.monotonic() < self.until else 0.0
+
+    def share(self, share, seconds):
+        if not self.bot.combat.dead:
+            self.left, self.until = share * sum(self.bot.combat.full.values()), time.monotonic() + seconds
+
+    def catch(self, damage):
+        caught = min(self.now, damage)
+        self.left -= caught
+        return damage - caught
+
+    def clear(self):
+        self.left = 0.0
+
+
+class Traits:
+    """What the modes ask of a player's Traits: that he is faster for a while."""
+    def __init__(self):
+        self.favors = {}
+
+    def favor(self, what, seconds, **gives):
+        self.favors[what] = [time.monotonic() + seconds, gives]
+
+    @property
+    def pace(self):
+        return 1 + sum(gives.get("pace", 0.0) for until, gives in self.favors.values() if until > time.monotonic())
+
+
 class Side:
     """What Pvp is for a player, as far as others ask for it."""
     def __init__(self, bot):
@@ -122,6 +159,10 @@ class Side:
             return False
         if hurts:
             hurts(self.bot, by)
+        amount = self.bot.overshield.catch(amount * combat.SHIELD_RATE) / combat.SHIELD_RATE
+        if amount <= 0:
+            body.hurt = now
+            return True
         body.lose(amount, by.avatar_id.decode(), now)
         if body.dead and killed:
             killed(self.bot, by, weapon, weak, skill)
@@ -141,7 +182,9 @@ class Fighter(bots.Bot):
         self.others.pvp = Side(self)
         self.ammo = {"kinetic": (bots.WEAPONS["kinetic"], bots.WEAPONS["kinetic"])}
         self.weapons, self.back = {}, None
-        self.characters = types.SimpleNamespace(role=role)
+        self.characters = types.SimpleNamespace(role=role, lend=self.become)
+        self.overshield, self.traits = Overshield(self), Traits()
+        self.abilities = types.SimpleNamespace(faster=lambda share: None)  # he uses none
         self.wardrobe = types.SimpleNamespace(result_emotes=lambda role: {})
         self.strikes = types.SimpleNamespace(deaths=0, over=False, player=self.card, ended=lambda: None)
         self.goal, self.spot, self.thinks = None, None, 0.0  # the zone he goes to (its key), or none; the very place; when he thinks again
@@ -153,6 +196,23 @@ class Fighter(bots.Bot):
 
     def arm(self):
         """His ammunition is not counted."""
+
+    def more_ammo(self, *args):
+        """The same."""
+
+    def set_attr(self, *args):
+        """He has no client."""
+
+    def become(self, role):
+        """He is somebody else from now on. As Characters.looks."""
+        data = characters.everybody().get(role)
+        if not data or role == self.characters.role:
+            return
+        self.characters.role = role
+        looks = {"Role_roleID": role, "Reliquary_nowReliquaryID": int(role[1:]), "charid": data["charid"], "bodyType": data.get("bodyType", 0)}
+        self.others.public.update(looks)
+        for one in self.seen_by():
+            one.set_props(self.avatar_id, looks)
 
     def card(self, **more):
         """As Strikes.player."""
@@ -191,6 +251,8 @@ class Squad:
         self.match, self.then, self.ground = match, None, known(match.place)
         self.here = [Fighter(match.session, *one) for one in names(count)]
         self.trail = {}  # where each player was
+        for bot in self.here:
+            bot.become(medley.hero(match.place))
 
     def tick(self, now):
         seconds, self.then = min(1.0, now - self.then) if self.then is not None else 0.0, now
@@ -262,10 +324,11 @@ class Squad:
             x, y, z = wanted[goal]
             bot.goal, spot = goal, (x + math.sin(turn) * out, y, z + math.cos(turn) * out)
         else:
-            those = self.opponents(bot)
+            sparks = [spot for _, spot in getattr(self.match.rules, "sparks", {}).values()]  # of Tag-Team Rumble
+            those = sparks + [one.position for one in self.opponents(bot)]
             if not those:
                 return
-            bot.goal, spot = None, tuple(min(those, key=lambda one: math.dist(one.position, bot.position)).position)
+            bot.goal, spot = None, tuple(min(those, key=lambda spot: math.dist(spot, bot.position)))
         bot.spot, bot.route = spot, [tuple(step) for step in self.ground.way(bot.position, spot) or along(self.match.place, bot.position, spot)]
 
     def firm(self, bot):
@@ -279,9 +342,9 @@ class Squad:
 
     def go(self, bot, now, seconds):
         zone = self.match.game.zones.get(bot.goal)
-        if now >= bot.thinks or not bot.spot or zone and zone.owner == bot.others.pvp.camp:
+        if now >= bot.thinks or not bot.spot or not (bot.goal or bot.route) or zone and zone.owner == bot.others.pvp.camp:
             self.think(bot, now)
-        room = RUN * seconds
+        room = RUN * bot.traits.pace * seconds
         while room > 0 and bot.route:
             to = bot.route[0]
             away = math.dist(bot.position, to)
@@ -298,7 +361,7 @@ class Squad:
             if height is not None and abs(height - bot.position[1]) < ground.STEP:
                 bot.position = bot.position[0], height, bot.position[2]
             room -= step
-            bot.speed = RUN
+            bot.speed = RUN * bot.traits.pace
             if step == away:
                 bot.route.pop(0)
 
@@ -342,7 +405,7 @@ class Squad:
         bot.shots = (bot.shots or random.randint(*SHOTS)) - 1
         bot.fired = now
         bot.again = now + (combat.weapon(weapon)[0]["intervalTime"] - 0.05 if bot.shots else random.uniform(*REST))
-        hits = random.random() < HITS
+        hits = random.random() < (HITS if len(self.match.camps) == 2 else ALONE)
         back.shows(bot, whom.position if hits else [at + random.uniform(-bots.MISS, bots.MISS) for at in whom.position])
         if hits:
             whom.others.pvp.hurt(bot, pvp.costs(weapon, {}, math.dist(bot.position, whom.position))[0], weapon, False)
