@@ -38,6 +38,7 @@ DUEL, PHASE, OFFERING, HEAL, COATING, COMBUSTION, SHOCK, WOODEN, TINY, JOINT, PR
     3210, 3211, 3225, 3226, 3239, 3247, 3249, 3274, 3276, 3278, 3283, 3287, 3297, 3299, 3305)
 RULES = "Data.MutatorHardcoreConfData"  # the client only loads it in this form: Prepare has to ask for it
 ENTRANCE, HEROIC = 30011, 3000202  # ActivityRuleData.entranceID of the hardest form; the activity whose row lies below it for the client
+FUSION, SHOCKWAVE, QUAKE = 3203, 3264, 3295
 ANTI_HEAL, CONDUCTION, FRONT, THIEF = 3214, 3245, 3251, 3268
 THIEVES = {"Cabal": "Morgran_Cabal_Psion_SniperRifle_Treasure", "Hive": "Morgran_Hive_Acolyte_SoulfireRifle_Treasure",
            "Vex": "Morgran_Vex_Hobgoblin_LineRifle_Treasure", "Fallen": "Morgran_Fallen_Vandal_Rifle_Treasure"}
@@ -406,6 +407,8 @@ class Hard:
     def calm(self):
         self.hits, self.whole = {}, {}  # enemy -> hits (3239, 3247, 3287), when its shields are whole again (3239)
         self.phases, self.healed = {}, {}  # enemy -> since when nothing hurts it (3211), when it has healed itself (3226)
+        self.quakes = {}  # last knockback per source
+        self.waiting, self.fused = {}, {}  # first living wave enemy per rank and damage factors for completed pairs
         self.grown = {}  # enemy -> how often it has grown (3206), and its health before
         self.barrier = self.thief = self.contamination = self.missiles = None
         self.fronts = {}  # enemy -> interval since spawn, layers left on its frontal shield
@@ -695,6 +698,24 @@ class Hard:
                     for part in range(int(numbers["duration"] / HEALS)):
                         self.prey.soon.append((now + HEALS * part, self.prey.mend, enemy.eid, numbers["ratio"]))
 
+    def fuse(self, prefab):
+        """Replace a second wave spawn with a boost to the first living enemy of its rank."""
+        rank = prey.tier(prefab)[1]
+        if rank != "Elite" and rank not in GREAT:
+            return False
+        eid = self.waiting.pop(rank, None)
+        hp = self.session.monsters.get(eid, 0)
+        if hp <= 0:
+            return False
+        numbers = prey.params(FUSION)
+        prefix = "boss" if rank in GREAT else "other"
+        most = self.session.full[eid]
+        new = most * (1 + numbers[prefix + "hpRatio"])
+        self.session.full[eid], self.session.monsters[eid] = new, hp + new - most
+        self.session.set_props(eid, {"maxhp": new, "finalValue": {"maxHP": new}, "hp": hp + new - most})
+        self.fused[eid] = 1 + numbers[prefix + "DamageRatio"]
+        return True
+
     def guarded(self, enemy, now):
         """One layer per hit from the forward half of the enemy. Restore the layers every cd from spawn."""
         at = self.prey.by.position
@@ -765,7 +786,38 @@ class Hard:
         self.hits[monster] = hits + 1
         return amount
 
+    def knockback(self, enemy):
+        """Push nearby free combatants up to three metres along known ground."""
+        now, source = time.monotonic(), enemy.eid
+        quake = self.has(QUAKE) and great(enemy)
+        if not quake and not self.has(SHOCKWAVE):
+            return
+        cooldown = prey.params(QUAKE)["cd"] if quake else 8.0
+        if now < self.quakes.get(source, -math.inf) + cooldown or (not quake and random.random() >= 0.2):
+            return
+        self.quakes[source] = now
+        foes = self.session.enemies
+        for eid in self.prey.near(source, 8.0):
+            other = foes.find(eid)
+            if not other or other.led or other.walker or other.hosted:
+                continue
+            x, y, z = other.pos
+            dx, dz = x - enemy.pos[0], z - enemy.pos[2]
+            distance = math.hypot(dx, dz)
+            if not distance:
+                continue
+            for metres in (3, 2, 1):
+                a, b = x + metres * dx / distance, z + metres * dz / distance
+                to = [a, foes.ground.heights.get((round(a), round(b)), y), b]
+                if foes.ground.knows(other.pos, to):
+                    if other.way:
+                        foes.stop(other, True)
+                    foes.put(other, to)
+                    break
+
     def struck(self, monster, enemy, amount):
+        if enemy and amount > 0 and (self.has(QUAKE) or self.has(SHOCKWAVE)):
+            self.knockback(enemy)
         if self.missiles and enemy and amount > 0 and self.session.monsters.get(monster, 0) > 0:
             self.missiles.fire(enemy, False)
         numbers = prey.params(COMBUSTION) if self.has(COMBUSTION) and enemy and great(enemy) else None
