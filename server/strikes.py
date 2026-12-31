@@ -996,6 +996,7 @@ class Strikes:
         """The player goes back to Haven."""
         if self.gameplay is None and not self.session.dungeon:
             return  # he is on his way: the client can ask twice, when the time is up while he presses the button
+        self.ironbar.give_up()
         legendary = self.over_and_out()
         self.session.entity_call("Dungeon.LeaveDungeon", self.session.dungeon, eid=self.session.avatar_id)
         self.session.set_props(self.session.avatar_id, {"Dungeon_dgNo": 0})
@@ -1730,6 +1731,8 @@ class Strikes:
     def tick(self, now):
         """Ten times a second."""
         self.fireteam.tick(now)
+        if self.ironbar.fresh:
+            self.ironbar.back()
         if self.requested and self.session.arrived and self.session.settled and self.session.spaceno == HAVEN and not self.session.dungeon:
             self.launch()
         if self.plan and now >= self.until:

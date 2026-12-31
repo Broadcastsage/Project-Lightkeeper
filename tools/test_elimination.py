@@ -54,6 +54,24 @@ class Elimination(test_ironbar.IronBar):
         self.assertFalse(any(one.combat.dead or one.others.pvp.over for one in self.players))
         self.assertLess(max(abs(one.position[0] - self.match.beginnings()[1][0][0]) for one in self.blue), 6)
 
+    def test_who_lost_the_connection_comes_back_down(self):
+        """Else it would be a way to get up again. In the pause between two rounds he is on his feet."""
+        who = self.blue[0]
+        who.arrived = True
+        self.go(3)
+        self.match.welcome(who)
+        self.assertTrue(who.combat.dead)
+        self.assertEqual(self.match.side(who), self.foe)
+        who.combat.revive()
+        self.assertTrue(who.combat.dead)
+        self.wipe(self.blue[1:], self.red[0])
+        who.combat.stand_up(0.0)
+        self.match.welcome(who)
+        self.assertFalse(who.combat.dead)
+        self.assertTrue(who.others.pvp.over)
+        self.go(11.5)
+        self.assertEqual((self.match.game.round, who.others.pvp.over), (2, False))
+
     def test_helped_up(self):
         self.wipe(self.blue[:1], self.red[0])
         self.blue[0].combat.stand_up(0.0)  # as Revive.done
