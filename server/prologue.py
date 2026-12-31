@@ -1637,7 +1637,8 @@ class Prologue:
             if camps.of(enemy):
                 self.camps.killed(enemy)
             if enemy and enemy.bursts:
-                (enemy.group.owner if camps.of(enemy) else self).combat.burst(enemy)
+                # The owner advances the wave and runs the fuse even if the shooter leaves.
+                (enemy.group.owner if camps.of(enemy) else lead).combat.burst(enemy)
             else:
                 if enemy and enemy.walker:
                     enemy.walker.dies()
