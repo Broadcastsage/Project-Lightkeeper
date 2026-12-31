@@ -13,6 +13,39 @@ from leviathan import ARC, BRAZIERS, ENDGAME, FLANKS, KEY, LAST, LURKS, PLATFORM
 AWAY = 884.0, -79.0, -1850.0  # on the ground, near nothing
 
 
+class FairPlay(unittest.TestCase):
+    def test_rules(self):
+        for number in range(1, 5):
+            self.assertIsNone(leviathan.fair_level(1090000 + number, 200900 + number))
+            for mode in range(3):
+                self.assertEqual(leviathan.fair_level(1090100 + 100 * mode + number, 200900 + 10 * mode + number), 80)
+        self.assertIsNone(leviathan.fair_level(1090101, 200902))
+
+    def test_visit(self):
+        host, guest = simfight.session(), simfight.session()
+        guest.crew.host = host
+        host.strikes.gameplay = 1090101
+        for player, level in ((host, 1), (guest, 100)):
+            player.avatar["teamLevel"] = level
+            player.set_props = Mock()
+            player.dungeon = 200901
+            player.combat.props()
+            original = player.combat.full.copy()
+            with patch.object(player.artifacts, "artifact_class", return_value={"addHp": 100, "addDefence": 100}):
+                player.combat.arrive()
+                self.assertEqual(player.combat.full, {"hp": 737, "shield": 1474})
+                self.assertEqual((player.combat.defence, player.combat.skill), (542, 621))
+                player.combat.life["hp"] = 100
+                player.combat.grow()
+                self.assertEqual(player.combat.life["hp"], 100)
+                player.combat.arrive()
+                self.assertEqual(player.combat.life["hp"], 100)
+            player.dungeon = None
+            player.combat.arrive()
+            self.assertEqual(player.combat.full, original)
+            self.assertEqual(player.avatar["teamLevel"], level)
+
+
 class Buff(unittest.TestCase):
     def test_only_what_is_there_goes(self):
         """The client reports an error when it has to take away a buff that the player does not have."""
