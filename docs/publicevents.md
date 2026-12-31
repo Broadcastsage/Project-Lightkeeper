@@ -20,12 +20,25 @@ For Triumphs 11503 and 11603 the local team is everyone still joined when the ev
 Three or more count. Players outside the fight do not count. Everyone gets the same elapsed time,
 so a win in Gold Robbery in 60 seconds or less counts toward 18513.
 
-## Hive detonators (9000101)
+## The invasion of the Hive (9000101)
 
-Hold the three circles next to the detonators in any order before clearing the last wave.
-The capture bar pauses when empty. Players can cover different circles at the same time.
-The script pairs each detonator with a capture point. Ours uses the 12-second quest timing.
-Completing all three unlocks Heroic even after the fast-clear cutoff. The original trigger is unknown.
+Code: `server/hive.py`. The course is that of live as the [guide of 9 May 2026](https://www.youtube.com/watch?v=xnXve3w-c84) shows it (from 14:00).
+
+1. There are three circles to hold, in any order. Players can split up. A circle keeps what it has when nobody stands there.
+2. At 40 percent of a circle a Knight with a sword comes (`克洛塔之刃_1-3`), and one with a shield (`克洛塔之盾A/B/C`).
+3. The sword stays when its Knight is dead. Only a blow with it breaks the shield of the other one; after that everything hurts him.
+4. For heroic: leave a circle at 40 percent and go on to the next. All three sword Knights dead, and crystals show up (`水晶3` to `水晶12`). All of them
+   shot before the last circle is full: heroic. A fast win is not enough any more.
+5. The Wizard comes at the end, and for heroic with three more sword Knights. The event is won when it is dead.
+
+The sword is the prefab `Pe_SwordRelic`, the form `10005`, as in Shifting Gates (`surprises.py`). The level script pairs each circle (`OccupyPointPVE`) with a
+detonator. The crystals have no model there, only an effect that shows them (`canReportIdleEffectID` `e30451`): they get the invisible model `s3127`,
+as the clusters of the [Legacy](legacy.md) missions. Three of the 12 have `XX` in the name; we take the other nine.
+
+Ours, because the video does not show it: 30 seconds for a circle, two players in one are not faster, a group of enemies every 8 seconds where somebody
+stands and six of them at most, 40 seconds with the sword, the names of the objectives, and that the shield Knights need not die for heroic.
+
+`server/carried.py` has what this event shares with The Eyesore: something that lies there and that a player can use as a weapon for a while.
 
 ## The Eyesore: the Prime Servitor (9000102)
 
@@ -129,9 +142,10 @@ enemies have that as well. So the server puts the effect of the flag there (`e19
 
 | Here | Live |
 |---|---|
-| except in The Eyesore, the enemies come in waves by the numbers in the names of their groups, the boss last | each event had its own tasks: defend, carry orbs, follow a transport |
-| Two cores at the Cabal drill, both platforms in BB3, three detonators in PE1, seven Glimmer tanks or six lenses in PE_Human. The last three also allow a win with half the time left | Each event had its own secret task |
+| except in The Eyesore and the invasion of the Hive, the enemies come in waves by the numbers in the names of their groups, the boss last | each event had its own tasks: defend, carry orbs, follow a transport |
+| Two cores at the Cabal drill, both platforms in BB3, seven Glimmer tanks or six lenses in PE_Human. The last two also allow a win with half the time left | Each event had its own secret task |
 | The Eyesore: the numbers named above; the beams between the small Servitors and the big one are missing | the videos do not show the numbers |
+| The invasion of the Hive: the numbers named above | the video does not show them |
 | the enemies are as strong for one player as for six | not known |
 | the chest of a usual win counts with the golden ones, 10 a day together | 10 golden ones; the usual one not known |
 | the flag is only its effect | it had a model as well |
