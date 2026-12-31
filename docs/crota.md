@@ -38,7 +38,7 @@ The bridge grows and stays up for solo play. The far checkpoint becomes active a
 After the near waves, take the Chalice of Light and wait for Enlightened, then pick up the sword beside it.
 In a local client check starting at the Chalice on 1050102, tapping it and then the sword equipped the blade
 and marked the next waypoint. The rest of the crossing has been simulated.
-Stand on the plate for 20 seconds, cross, suppress the far totems and use the sword on the shielded Knight. Two heavy or four light blows defeat him.
+Stand on the plate for 20 seconds and bring the sword to the far checkpoint. A teammate arriving without the sword cannot advance the crossing. Suppress the far totems and use the sword on the shielded Knight. Two heavy or four light blows defeat him.
 If the wielder dies or leaves, charge again at the current bank. Both pickups move to the far checkpoint
 when the team reaches it. The sword goes away with the Knight.
 

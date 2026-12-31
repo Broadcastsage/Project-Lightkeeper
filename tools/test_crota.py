@@ -102,6 +102,18 @@ for dungeon in crota.CROSSING:
             hero.acts.use(duel.sword)
             check("the player holds the sword", bool(duel.own), True)
             if bank != far:
+                hero.mission, hero.step = dungeon, plan.index(over)
+                hero.position, friend.position = home, far
+                with patch.object(hero, "next_step") as advance:
+                    hero.there()
+                    check("a teammate cannot cross for the carrier", advance.call_count, 0)
+                    hero.position = far
+                    hero.combat.dead = True
+                    hero.there()
+                    check("a dead carrier cannot move the checkpoint", advance.call_count, 0)
+                    hero.combat.dead = False
+                    hero.there()
+                    check("the live carrier reaches the far bank", advance.call_count, 1)
                 with patch.object(hero, "later"):
                     hero.acts.begin(after)
                 hero.acts.dead()

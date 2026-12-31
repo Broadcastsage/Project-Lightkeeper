@@ -949,6 +949,12 @@ class Prologue:
     def there(self):
         """The player is where he is to go. Once is enough, also if he has to wait for Zev."""
         step = self.story[self.step]
+        if "sword_crossing" in step:
+            duel = self.acts.duel
+            if not duel or not duel.own or duel.holder.combat.dead or not duel.holder.position:
+                return
+            if math.dist(duel.holder.position, step["at"]) >= step["range"]:
+                return
         if "materials" in step or "zone" in step:
             return  # the final pickup or capture advances the drill
         if ("both" in step and self.zev.points) or ("paired" in step and not self.acts.consoles(step)):
