@@ -469,6 +469,36 @@ class Fireteams(unittest.TestCase):
             one.crew.host = None if one is host else host
             one.strikes.gameplay = PIT
 
+    def running(self, **more):
+        """The leader is alone in a strike that has begun."""
+        self.mission(self.a)
+        self.a.position, self.a.strikes.data = (1.0, 2.0, 3.0), b"data"
+        for name, value in more.items():
+            setattr(self.a.strikes, name, value)
+        came = []
+        with patch.object(strikes.Strikes, "bring", lambda lead, guest: came.append((lead.session, guest))):
+            self.join(self.a, self.b)
+            self.check(self.a, self.b)
+        return came
+
+    def test_into_a_running_mission(self):
+        self.assertEqual(self.running(), [(self.a, self.b)])
+
+    def test_not_into_one_that_is_over(self):
+        self.assertEqual(self.running(done=True), [])
+
+    def test_not_into_one_for_which_he_is_not_ready(self):
+        self.b.conditions.locks.why = lambda gameplay, asked=False: 1
+        self.assertEqual(self.running(), [])
+
+    def test_not_into_one_that_lets_nobody_in(self):
+        with patch.object(strikes, "rules", lambda gameplay: {"joinAfterStart": False}):
+            self.assertEqual(self.running(), [])
+
+    def test_not_into_a_full_one(self):
+        with patch.dict(SIZE, {PIT: 1}):
+            self.assertEqual(self.running(), [])
+
     def test_the_door_out(self):
         """1: out of the activity and the fireteam. 5: out of the activity."""
         self.join(self.a, self.b)
