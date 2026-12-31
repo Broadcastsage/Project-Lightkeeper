@@ -146,6 +146,14 @@ five times a second and shows the counters when one of them changes.
 The device that has to last (`DCProtectedDevice`) names no model in the level data, and without `charid` the client cannot make it. It gets the shape
 without a model that some clusters of Legacy have (`s3127`), so one sees nothing there.
 
+## Encounter checks
+
+Run `python -I tools/test_leviathan.py` after Prepare. For each available Prow the test remembers
+the initial colors and takes the matching crystals to all six braziers. For each Narrow it uses
+simulated kills and picks up the resulting motes, fills the matching stands and strikes all four
+shields. Both checks require victory. They move the player directly and do not test traversal,
+aiming a throw, or surviving enemy fire.
+
 ## Not there yet
 
 - Others in the fireteam.
