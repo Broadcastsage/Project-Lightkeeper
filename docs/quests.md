@@ -427,8 +427,10 @@ event a target waits for. `server/handbook.py` follows both, so a later chapter 
 (`COUNTED`: levels, weapons with their stars and mods, artifacts, upgrades of the characters, won missions, rewards of the bounties).
 Chapter 11 counts distinct wins in activities 1210101, 1210201 and 1210301. Chapter 12 counts lessons 998030 through 998033.
 Each completed subtarget contributes once, including clears before the chapter opened. Existing ready and claimed rewards stand.
-Chapter 13 target 120094 asks for a Heroic Strike in the client. Its condition says difficulty 3, absent for Strikes.
-The Handbook checks difficulty 2 (Heroic, including the Pit 1300202) for this target. The client tables stay unchanged.
+Chapter 6 counts arrival in the Pack practice range (9982) after the level loads.
+Chapter 13 asks for a Heroic Strike (120094), two Heroic Morgran's Prey matches (120149) and two Heroic Legacy clears (120150).
+These targets say difficulty 3, absent for these activities. The Handbook checks difficulty 2 (Heroic, including the Pit 1300202)
+for these three targets. The client tables stay unchanged.
 The chapter 12 Journey target counts a character once every quest listed in `RoleStoryCtrlData.process` is finished.
 The order does not matter. A character with no listed quests gives no credit. Run Prepare for this table on older installations.
 Area targets read the same points as the destination map. Daily commissions count by destination after payment, across daily
