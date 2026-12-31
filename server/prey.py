@@ -46,7 +46,10 @@ STYLES = {"": 4, "近战": 2, "狙击": 2, "精英": 2, "飞行": 1}  # how the 
 RAMPAGE, BLAST, PULSE, MANIA, GLASS, HELMET, IMPACT, NUKE, INJECTION = 1001, 1002, 1006, 1007, 1021, 1024, 1101, 1105, 1106
 DIZZY, GROWTH, GENES, SICK, ENTANGLED, ALARM, CHAMELEON, LYSIS, ARMOR, SWEET = 1014, 1107, 1108, 1115, 1117, 1118, 1119, 1120, 1121, 1122
 BUDDIES, REBUILT, SAFEGUARD = 1010, 1011, 1023
-EFFECTS = (RAMPAGE, BLAST, PULSE, MANIA, GLASS, HELMET, IMPACT, NUKE, INJECTION, DIZZY, GROWTH, GENES, SICK, ENTANGLED, ALARM, CHAMELEON, LYSIS,
+MEDIC = 1110
+MEDICS = {"Cabal": "Morgran_Cabal_Psion_SniperRifle_Elite", "Fallen": "Morgran_Fallen_Dreg_Pistol_Elite",
+          "Hive": "Morgran_Hive_Acolyte_Shredder_Elite", "Vex": "Morgran_Vex_Goblin_SlapRifle_Elite"}
+EFFECTS = (MEDIC, RAMPAGE, BLAST, PULSE, MANIA, GLASS, HELMET, IMPACT, NUKE, INJECTION, DIZZY, GROWTH, GENES, SICK, ENTANGLED, ALARM, CHAMELEON, LYSIS,
            ARMOR, SWEET, BUDDIES, REBUILT, SAFEGUARD)
 BOOMS = {BLAST: (0.3, 4.0, 100.0), MANIA: (1.5, 5.0, 150.0), NUKE: (3.0, 9.0, 250.0)}  # seconds, metres, damage; ours but for the 1.5
 
@@ -128,7 +131,7 @@ def who(race, name):
 
 
 @functools.lru_cache(None)
-def groups(area, boss=False):
+def groups(area, boss=False, barriers=False):
     """The groups of an area: {(race, style): {place: [[(prefabs, spot, direction)] for each wave]}}. Those with "洋葱" belong to a mutator."""
     things, found = script(f"{WAVES}{area}_boss" if boss else WAVES + area), {}
     for thing in things.values():
@@ -138,7 +141,7 @@ def groups(area, boss=False):
         inside = " ".join(around)
         race = next((race for race in KINDS if race in inside), None)
         number = next((at for at, words in enumerate(ORDER) if re.search(words, around[0] if around else "")), None)
-        if not race or number is None or "洋葱" in name:
+        if not race or number is None or ("洋葱" in name) != barriers:
             continue
         style = next((style for style in STYLES if style and f"{race}{style}" in inside), "")
         place = name.split("-")[0] if not boss else ""
@@ -245,6 +248,7 @@ class Prey:
         self.colours = {}  # enemy -> (the element that does not hurt it, since when)
         self.pairs, self.risen = {}, set()  # enemy -> the one it is linked with; those that came back
         self.rebuilds = {}  # enemy -> until when it gets its health back. It does so once
+        self.medic = None
         self.sick, self.healed = {}, 0.0  # session -> until when nothing heals that player; when the enemies were healed last
 
     def run(self):
@@ -451,6 +455,8 @@ class Prey:
         yield READY
         self.tell(roundStartTime=time.time())
         end, self.running = time.monotonic() + self.seconds, True
+        if self.has(MEDIC) and self.waves:
+            self.send_medic()
         if self.hardest:
             self.hardest.begin(time.monotonic(), area)
         while self.score < self.most and time.monotonic() < end:
@@ -514,6 +520,32 @@ class Prey:
         return members
 
     # ---- the mutators ----
+    def send_medic(self):
+        """One extra elite near the first wave. Our choice of carrier for the medic passive."""
+        prefab = MEDICS.get(self.race)
+        if prefab not in combat.table("BasePrefab/MonsterPrefab"):
+            return
+        _, spot, yaw = self.waves[0]
+        members = self.come(prefab, spot, yaw)
+        if members:
+            self.medic = members[0].eid
+            self.session.set_props(self.medic, {"GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 2.0, 0]})
+            self.soon.append((time.monotonic() + self.numbers(MEDIC)["interval"], self.treat))
+
+    def treat(self):
+        """The medic helps the nearby ally missing the greatest share of health."""
+        if not self.has(MEDIC) or self.session.monsters.get(self.medic, 0) <= 0:
+            return
+        numbers = self.numbers(MEDIC)
+        hp, full = self.session.monsters, self.session.full
+        injured = [eid for eid in self.near(self.medic, 12) if 0 < hp[eid] < full[eid]]
+        if injured:
+            eid = min(injured, key=lambda eid: hp[eid] / full[eid])
+            rank = tier(self.session.enemies.find(eid).prefab_id)[1]
+            key = "bossAndHeadRatio" if rank in hardprey.GREAT else "eliteRatio" if rank == "Elite" else "otherRatio"
+            self.mend(eid, numbers[key])
+        self.soon.append((time.monotonic() + numbers["interval"], self.treat))
+
     def pair(self, enemy, other=None):
         """Links it with another powerful enemy."""
         other = other or next((one.eid for one in self.session.enemies.alive()
@@ -569,6 +601,8 @@ class Prey:
         if not self.running or how is None:
             return amount
         gun, now = isinstance(how, str), time.monotonic()
+        if gun and self.blocked(self.by.position, enemy.pos):
+            return 0.0
         if self.rebuilds.get(monster, 0.0) > now or self.has(SAFEGUARD) and self.base(enemy) and any(
                 other and not self.base(other) for other in map(self.session.enemies.find, self.near(monster, GUARDS))):
             return 0.0
@@ -620,6 +654,9 @@ class Prey:
     def ill(self, who):
         """Until when nothing heals this player."""
         return self.sick.get(who, 0.0)
+
+    def blocked(self, start, end):
+        return bool(self.running and self.hardest and self.hardest.barrier and self.hardest.barrier.blocks(start, end))
 
     def wounded(self, who):
         """Hard anti-heal applies to the player hurt, never to a hit on a barricade."""
