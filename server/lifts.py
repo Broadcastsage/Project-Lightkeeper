@@ -23,7 +23,9 @@ LIFTS = {
 # quest -> (the place, its level script): the updrafts there throw the player up, 12 m and 67 m. There is no other way
 UPDRAFTS, WINDS = {20436: (300603, "JarenQuest03_2")}, "^上升气流"
 ALONE = "08平台"  # the platforms of 20434 come when the console is destroyed, whether he stands on them or not
-RIDES = {(210304, 8), (210304, 21)}  # steps that are over when the lift is there; the others say themselves where the player has to get
+WALLS = {20436: (300603, "JarenQuest03_2"), 20712: (3006, "RossiQuest02")}
+DESCENT = (20403, 12)
+RIDES = {DESCENT, (210304, 8), (210304, 21)}  # steps that are over when the lift is there; the others say themselves where the player has to get
 # The map has a floor of its own where this lift begins (mapparts.py). While it is there, the lift goes down without the player. The quest hides it in
 # step 4 and shows it again in step 5; when the live game hid it for the ride is not known. Here it goes when he is on the lift, so that he always has something to stand on
 FLOORS = {210304: "ElevatorCube"}
@@ -72,6 +74,17 @@ def place(quests, quest, done, idx):
             platform = all_.put(things, key, missions.RIDE, points, len(all_.all) + 1, stop(goals, done, None))
             platform.speed, platform.alone = speed, name.startswith(ALONE)
         platform.goal = stop(goals, done, idx)
+    if quest in WALLS and quests.here() == WALLS[quest][0]:
+        script = WALLS[quest][1]
+        things = {key: {**thing, "script": script} for key, thing in steps.level(script).items()}
+        present = {platform.key for platform in all_.all.values()}
+        for key, thing in things.items():
+            if key in present or thing["Type"] not in missions.MOVING or not re.fullmatch("跳跳乐移动平台[123]", thing["Edit"].get("editName") or ""):
+                continue
+            points, speed = stops(thing)
+            if len(points) >= 2:  # the third point is a rest position between the extremes
+                wall = all_.put(things, key, missions.SWING, points[:2], len(all_.all) + 1)
+                wall.speed = speed
     space, script = UPDRAFTS.get(quest, (None, None))
     if space and quests.here() == space and not all_.blows:
         things = {key: {**thing, "script": script} for key, thing in steps.level(script).items()}
@@ -93,8 +106,13 @@ class Ride(steps.Step):
     def tick(self, player, step):
         if self.lift and self.session.platforms.on is self.lift and self.quest in FLOORS:
             self.quests.parts.put(self.quest, FLOORS[self.quest], courses.HIDE)
-        if self.lift and self.lift.to is None and self.lift.at == self.goals[self.param["idx"]] and (
-                self.lift.has(self.session.position, OFF)):
+        if not self.lift or self.session.position is None or self.session.combat.dead:
+            return []
+        goal = self.goals[self.param["idx"]]
+        # The lower landing is reachable by dropping down or logging back in there.
+        landed = ((self.quest, self.param["idx"]) == DESCENT and self.lift.to is None
+                  and math.dist(self.session.position, self.lift.stops[goal]) < 6.0)
+        if landed or (self.lift.to is None and self.lift.at == goal and self.lift.has(self.session.position, OFF)):
             self.lift = None
             self.later(0.1, self.done)  # not in the middle of the round of the enemies
         return []

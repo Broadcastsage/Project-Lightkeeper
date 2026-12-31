@@ -137,6 +137,42 @@ class LiftTests(unittest.TestCase):
             step.tick(None, platforms.STEP)
             self.assertEqual(self.over, over, x)
 
+    def test_descent(self):
+        quest, idx = lifts.DESCENT
+        space, script, name, _ = lifts.LIFTS[quest][0]
+        self.quests.here = lambda: space
+        steps.level = lambda n: {"lift": {**THINGS["lift"], "Edit": {"editName": name}}} if n == script else {}
+        lifts.place(self.quests, quest, [], idx)
+        node = {"Type": "TaskWaitEtsSignal", "Param": {"idx": idx}}
+        step = steps.work(quest, node)(self.quests, quest, idx, node)
+        step.later = lambda delay, what: what()
+        step.begin()
+        step.tick(None, platforms.STEP)
+        self.assertFalse(self.over)
+        self.session.position = tuple(STOPS[1])
+        self.session.combat.dead = True
+        step.tick(None, platforms.STEP)
+        self.assertFalse(self.over)
+        self.session.combat.dead = False
+        step.tick(None, platforms.STEP)
+        step.tick(None, platforms.STEP)
+        self.assertEqual(self.over, [idx])
+
+    def test_walls(self):
+        for quest, (space, script) in lifts.WALLS.items():
+            self.all.leave()
+            self.quests.here = lambda: space
+            steps.level = lambda n: {"wall": {**THINGS["lift"], "Edit": {"editName": "跳跳乐移动平台1"}}, **THINGS} if n == script else {}
+            lifts.place(self.quests, quest, [], 1)
+            wall = self.all.all[b"lift"]
+            lifts.place(self.quests, quest, [], 2)
+            self.assertIs(self.all.all[b"lift"], wall)
+            self.assertEqual(wall.key, "wall")
+            self.go(14)
+            self.assertTrue(60 < wall.pos[1] < 100)
+            self.go(20)
+            self.assertEqual((wall.at, wall.to), (1, 0))
+
     def test_updrafts(self):
         """Each is there once, with what the client has to know, and again after a travel."""
         (quest, (space, script)), = lifts.UPDRAFTS.items()

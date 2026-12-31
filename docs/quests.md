@@ -262,8 +262,14 @@ which stop, by the places of the steps; that it goes when the player stands on i
 goes along (the level script only says where it is at the beginning). The map has a floor of its own where the lift of 210304 begins, the part
 `ElevatorCube`: with it, the lift went down and the player stayed where he was. So it is hidden as soon as he is on the lift (`FLOORS`).
 Not earlier, so that he always has something to stand on while the lift is away. The quest hides it in step 4 and shows it again in step 5; when the live game hid it for the ride is not in the data, so that is ours.
-The platforms under the bosses of 20434 and the walls that go up and
-down in 20436 and 20712 (`跳跳乐移动平台`) do not move yet.
+In 20403, step 12 now waits for the lift to reach the lower landing with the player.
+A living player already within six metres of that landing also qualifies while the lift is idle.
+This covers a return to the lower level. The signal's exact condition and radius are local choices.
+
+In 20436 and 20712 the three moving walls (`跳跳乐移动平台`) swing between the two extremes
+at the average speed of each recorded path. The third point lies between them. Repeating
+the motion with the ordinary platform pause is a local choice. The platforms under the
+bosses of 20434 still do not move.
 
 In 20436 two updrafts ("上升气流", four `ParabolaLauncherPad`) throw the player up by 12 m and by 67 m. The step after them is that much higher, and there
 is no other way. They are in the level script and work like the launch pads of the missions; `lifts.py` puts them there.
