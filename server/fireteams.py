@@ -9,6 +9,7 @@ import secrets
 import time
 
 import copies
+import finder
 import friends
 import others
 import social
@@ -83,6 +84,7 @@ class Team:
             old.end_vote()
             old.end_leave()
             new.asks, old.asks = old.asks, {}
+            old.board.hand(new.board)
             for eid in list(old.wishes):
                 old.drop_wish(eid)
         self.leader = session
@@ -91,6 +93,7 @@ class Team:
         for one in self.members:
             one.strikes.fireteam.tell_leader()
             one.set_attr(one.avatar_id, [*MEMBERS, one.avatar_id.decode(), "quitTeamTag"], session.avatar_id.decode())
+        new.board.show(*self.members)
 
     def add(self, session, instead=None):
         """instead: the old session of the same player, who is back."""
@@ -98,6 +101,8 @@ class Team:
         self.numbers[session] = number
         mine = session.strikes.fireteam
         mine.team, mine.since = self, time.time()
+        if not instead:
+            mine.board.clear()  # what he has offered himself is over
         if instead:
             mine.since = instead.strikes.fireteam.since
             self.members[self.members.index(instead)] = session
@@ -112,6 +117,7 @@ class Team:
             self.lead(session)
         else:
             mine.tell_leader()
+        self.leader.strikes.fireteam.board.show(session)
         if instead:
             instead.strikes.fireteam.team = None
             for one in self.members:
@@ -136,6 +142,7 @@ class Team:
             mine.drop(one)
         mine.tell_leader()
         mine.put(session)
+        mine.board.show(session)
         session.entity_call("Team.RpcNotifyExitTeam", reason, eid=session.avatar_id)
         if len(self.members) == 1:
             last = self.members[0].strikes.fireteam
@@ -177,6 +184,7 @@ class Fireteam:
         self.bye = None  # after that: (who leaves, when)
         self.fields = {}  # what has changed in his entry since the login
         self.shown = {"online": True, "dead": False, "canRevive": False}
+        self.board, self.board_told = finder.Board(session), {}  # his code and his listing if he leads; and what his client knows of those of his leader
 
     # ---- who is in it ----
     def mates(self):
@@ -252,6 +260,7 @@ class Fireteam:
                 self.drop_wish(eid)
         self.tick_vote(now)
         self.tick_leave(now)
+        self.board.tick(now)
 
     # ---- an invitation ----
     def invite(self, uid):
@@ -292,8 +301,8 @@ class Fireteam:
         return who
 
     # ---- somebody asks to join ----
-    def ask(self, uid):
-        """He would like to join the fireteam of another player. Its leader decides."""
+    def ask(self, uid, listed=False):
+        """He would like to join the fireteam of another player. Its leader decides. listed: it is in the finder, so requests are welcome."""
         me, other = self.session, social.sessions.get(str(uid))
 
         def reply(code):
@@ -307,7 +316,7 @@ class Fireteam:
         mine, theirs = str(me.avatar["roleid"]), str(other.avatar["roleid"])
         if friends.has_blocked(theirs, mine) or friends.has_blocked(mine, theirs):
             return reply(J_BLOCKED)
-        if code := refuses(other.avatar, SETTINGS[1], mine, (J_WANTS_NONE, J_ONLY_FRIENDS)):
+        if code := not listed and refuses(other.avatar, SETTINGS[1], mine, (J_WANTS_NONE, J_ONLY_FRIENDS)):
             return reply(code)
         if self.team:
             return reply(J_IN_TEAM)
@@ -535,7 +544,7 @@ class Fireteam:
             self.team.remove(self.session, reason)
 
 
-class Handlers:
+class Handlers(finder.Handlers):
     """The client's calls about the fireteam, for GateSession."""
     def cs_Team__RequestInvitePlayer(self, eid, who, uid, *rest):
         self.strikes.fireteam.invite(uid)

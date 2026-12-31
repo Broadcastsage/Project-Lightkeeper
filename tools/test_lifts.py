@@ -176,6 +176,25 @@ class LiftTests(unittest.TestCase):
             self.go(20)
             self.assertEqual((piston.at, piston.to), (1, 0))
 
+    def test_mine_arena(self):
+        self.quests.here = lambda: 602605
+        arena = {str(i): {**THINGS["lift"], "Edit": {"editName": f"10Boss平台{i}"},
+                         "MovingEnt": {"destPositions": [{"Property": {"pos": STOPS[1]}}], "moveTotalTime": 4.0}}
+                 for i in range(1, 5)}
+        steps.level = lambda n: arena if n == "JarenQuest02_2" else {}
+        self.session.create_in_space = lambda kind, props, place: props["entityKey"].encode()
+        self.session.guids = {key.encode(): int(key) for key in arena}
+        lifts.place(self.quests, 20434, [], 501)
+        self.assertFalse(self.all.all)
+        lifts.place(self.quests, 20434, [], 601)
+        self.assertEqual([p.at for p in self.all.all.values()], [1] * 4)
+        self.go(7)
+        lifts.place(self.quests, 20434, [601], 602)
+        self.assertEqual([p.at for p in self.all.all.values()], [0] * 4)
+        self.all.leave()
+        lifts.place(self.quests, 20434, [601, 602], 603)
+        self.assertEqual([p.at for p in self.all.all.values()], [0] * 4)
+
     def test_updrafts(self):
         """Each is there once, with what the client has to know, and again after a travel."""
         (quest, (space, script)), = lifts.UPDRAFTS.items()

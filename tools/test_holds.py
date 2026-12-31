@@ -5,6 +5,7 @@ import os
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "server"))
 import gate  # noqa: E402, F401
@@ -42,7 +43,7 @@ class HoldTests(unittest.TestCase):
         mine = SimpleNamespace(session=self.session, made={}, work={}, finish=lambda quest, node: self.over.append(node))
         node = {"Type": "TaskEtsVarCheck", "Param": {"idx": idx}}
         self.assertIs(steps.work(630013, node), holds.Hold)
-        step = holds.Hold(mine, 630013, "node", node)
+        step = mine.work[630013] = holds.Hold(mine, 630013, "node", node)
         step.later = lambda seconds, what: self.timers.append(what)
         step.begin()
         return mine
@@ -56,6 +57,47 @@ class HoldTests(unittest.TestCase):
             if self.over:
                 return (number + 1) / 10
         return None
+
+    def test_carts(self):
+        vehicles = {str(i): {"Type": "MovingVehicleEntity", "Edit": {"editName": f"移动载具{i}"},
+                             "Property": {"position": [0.0, 0.0, 0.0], "charid": "cart"},
+                             "MovingEnt": {"destPositions": [{"Property": {"pos": [30.0, 0.0, 0.0]}}], "moveTotalTime": 15.0}}
+                    for i in (1, 2)}
+        steps.level = lambda name: {**THINGS, **vehicles}
+        import platforms
+        self.session.remove_entity = Mock()
+        self.session.platforms = fleet = platforms.Platforms(self.session)
+        self.session.guids = {b"point": 1}
+        self.session.crew = SimpleNamespace(here=lambda: [])
+        with patch("asyncio.get_running_loop") as loop:
+            for idx, number, loaded in ((8, "1", True), (13, "2", False), (11, "2", True)):
+                self.made.clear()
+                step = self.step(idx).work[630013]
+                kind, props, _ = self.made[1]
+                self.assertEqual((kind, props["entityKey"]), ("MovingVehicleEntity", number))
+                vehicle = fleet.all[b"point"]
+                self.assertFalse(vehicle.has(vehicle.pos))
+                self.assertIsNone(vehicle.to)
+                step.done()
+                step.leave()
+                if loaded:
+                    self.assertEqual(vehicle.to, 1)
+                    delay, remove = loop.return_value.call_later.call_args.args
+                    self.assertGreaterEqual(delay, 15)
+                    fleet.advance(vehicle)
+                    self.assertGreater(vehicle.pos[0], 0)
+                    self.assertLess(vehicle.pos[0], 30)
+                    for _ in range(round(16 / platforms.STEP)):
+                        if vehicle.to is not None:
+                            fleet.advance(vehicle)
+                    self.assertEqual(vehicle.pos, (30, 0, 0))
+                    remove()
+                    fleet.all[b"point"] = object()
+                    remove()  # a new area has a different entity
+                    self.assertIn(b"point", fleet.all)
+                    fleet.all.clear()
+                self.session.remove_entity.assert_called_once()
+                self.session.remove_entity.reset_mock()
 
     def test_the_first_one(self):
         mine = self.step(8)
