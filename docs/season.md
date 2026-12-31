@@ -35,7 +35,13 @@ Races, fishing and the like give 10 points each, a few times a day (`SeasonCasua
 
 `SeasonS4_seasonPhase`. The next one needs a level of the season (`phaseUpPhaseLevel`) and a day: `phaseUpTimeMin` for who has reached a floor
 of The Expanse, else `phaseUpTimeMax`. In the client the player does that step himself, on a page of its own. Nobody has seen the call of
-that page, so our server goes on by itself, on the later day.
+that page, so the server advances automatically when both the date and level requirements are met.
+
+The twenty `EndlessTowerLevelUp` challenges use the best cleared floor across the four character rows.
+The earlier date uses the same record and the phase's `phaseUpTowerLayer`. These checks use the saved
+room number plus ten floors per preceding tower, as for Triumphs. Rows do not add together. Direct starts
+outside those rows have no height. The event targets 34121 through 34124 link this signal to
+`ActivityPanel_PVE_DC_Abyss` in the local tables.
 
 ## The Battle Pass
 
@@ -109,3 +115,87 @@ rewards for the place in the world at the end (`S7_ItemRank1_Total_...`), the sh
 - Quests that need something the server does not have stay open.
   The same goes for the quests of the Battle Pass (Iron Bar, Adept difficulty).
 - The weekly cap of the team XP.
+
+## Event notifications and Hero Blessing
+
+In the season 7 menu, loot and Bulwark recordings, eleven calls to `GameEvent.NotifyGameEvent` each
+append the requested number to `GameEvent_notifyEvents`. Some numbers exceed 32 bits.
+Use a list append for the client listener. The menu and loot recordings also show
+`HeroBlessing.ChooseHero` followed by the same role in `HeroBlessing_heroID`.
+
+The emulator keeps these values for the season, ignores repeated notifications and
+accepts choices from the playable character list. The recordings do not establish the
+reset dates or the full eligibility rules. Choosing a hero does not grant that hero.
+The separate claim is `GameEvent.ReceiveTargetReward(event, target)`.
+
+### Hero Blessing progress
+
+In the recordings the choice initializes four counters. Ten normal or high-value
+bounty receipts complete 181102. The next login with one completion shows level 1,
+125 progress and two further receipts. The installed tasks also count successful type 46
+operations with the chosen hero and received type 2000 enchantment materials.
+The Iron Tournament counter stays at zero until actual tournament participation exists.
+Reselecting a hero keeps the counters. Run Prepare for HeroBlessingTaskData and
+HeroBlessingRewardData.
+
+The recorded first week limit is 500 and an earlier season shows 2000 late in the season.
+The local estimate is 100 points per level, with the cumulative cap increasing by 500
+every seven days from the start of Afterglow up to 20 levels. Progress at the cap pauses.
+The recordings do not confirm those intermediate thresholds or pending tasks.
+The server does not grant fragments, process purchases or claim a reward here.
+Run `python -I tools/test_blessing.py` after Prepare to check progress.
+
+## Event target claims
+
+Run Prepare for `EventActivityData`, `GameEventTargetData` and `GameEventTargetStageData`.
+In the loot recording the client notified all three events before claiming these targets.
+
+| Event | Property under GameEvent | Target | Observed result |
+|---|---|---|---|
+| 26122400002 | eventTemplateProgress | 35451 | targetRewards changes to 0 |
+| 12243602 | templateTargetData | 33711 | targetRewards changes to 0 and the player gets team XP |
+| 31401601 | eventTemplateStageTarget | 30728 | team level 57, removal from listenTargets, targetRewards changes to 1 and then 0 on claim |
+
+`server/gameevents.py` handles unconditional login and team level targets of these three events.
+The local tables have 25 such targets and 17 more that count matching activity wins and named rewards.
+These use the existing GamePlaySucceed signal, including completed Sparrow race sessions regardless
+of podium position. A win can match an activity, group, type or difficulty. A receipt must have the requested reward name.
+Another 24 targets use destination levels, lifetime chest records, bounty and cat reward sources,
+fishing and destination points. Current reputation and previously claimed chests count when the event
+opens. The seven gold chests use distinct lifetime reward controls. Other counters start on notification
+and stage unlock. A catch of several fish counts each fish and only accepted reputation points count.
+The daily dismantling goal counts each exotic or set artifact removed from inventory,
+including multiple pieces in one batch. Set pieces use the configured suit item reward.
+Ordinary dust, locked pieces and repeated identifiers do not count.
+The three [earlier Expanse](nine.md) goals require the exact tower and room named by FinishDCLevel.
+New Light 30726 counts an Iron Commander deployment once a valid team of three has paid the key
+and left. Rejected requests and collecting the team do not count.
+New Light 30752 and 30776 use the Legendary Campaign medal checks already used by Triumphs.
+We assume index 1 is silver (under 601 seconds) and index 0 is gold (under 421 seconds).
+Gold counts for both. Only notified, unlocked stages count, even on a repeat clear.
+Six join goals count arrivals in the Expanse, raids, Legendary Campaign, Bulwark and Cordon.
+Waiting guests count when they load. A resumed tower, later room or practice run earns no entry.
+The Iron qualifier is local practice and does not count for the qualifier event.
+New Light 30770 asks for an Artifact Perk effect at level 3 on any one character. We use the shared artifact skill level
+from `ArtifactS4LevelUpData` for that character's equipped pieces. Attribute and suit skills have separate levels.
+The best level reached while the event is active survives equipment changes.
+
+Thirteen New Light goals count characters meeting skill, trait, mastery, artifact or overall score
+requirements, using the Handbook rules. Once notified and unlocked, each goal keeps its highest
+observed count across equipment changes and logins. Five more goals check equipped weapons,
+three mod slots on each qualifying weapon, refinement by mod type and relic Power.
+Locally, quality is a minimum. The relic score uses only RelicScoreData contributions.
+Handbook goals for weapon, artifact and relic Power use those separate scores as well.
+A target can stay open if the activity or reward is unavailable locally.
+Claiming uses the matching reward from the installed tables.
+Daily claims use the reward day. Weekly joins and claims use the bounty reset on Monday at 04:00.
+Permanent claims survive a change of season. Neither the list of ready
+targets nor the reward comes from the request.
+
+Local assumptions include using the menu notification to activate each template. For the first event
+the season and schedule must also match. Its function unlock (2047) is unknown here. The second
+requires its chapter unlock and stops offering daily XP at the closing level. The third counts unlock
+days from server opening. The recording does not establish how to unlock later stages or claim stage
+bonuses. Other types of event objectives, stage bonuses and event shops are outside these checks.
+
+`python -I tools/test_gameevents.py` simulates the three claims, repeat requests, login, wins, bounties and daily reset.

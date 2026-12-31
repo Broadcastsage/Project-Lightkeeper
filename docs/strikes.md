@@ -110,6 +110,12 @@ immune. When and how often he does what follows the recording; with a third of h
 later 396 ("last words"), buff 1103, which shows the explosion, and 0.17 s later 50 (dead) with `dir` 4. It reaches 5 m and
 sets off others. What it costs the player is ours: nobody was hit in the recording.
 
+**Cursed Thralls** use the bomber melee skill that the local models list alongside passive 30607.
+Finishing the attack or being killed starts a single explosion. Killing one during its windup cancels the
+pending attack. The five-metre radius, fuse, damage falloff and chain reactions use the Shank rules as an
+approximation. The Shank sound and buff stay specific to that enemy. Thrall visuals and balance still need
+a client playthrough. Run `python -I tools/test_bursts.py` with prepared skills to check both families.
+
 ## The end
 
 `Dungeon.Succeed({...})` gives the result: the MVP, the time, and in `avatarInfo` the numbers of each player. They have the
@@ -194,8 +200,18 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
 - **Power cells** (`Script.fetch`, the keys `cell` and `brings`): the `InteractBuffTransportEntity` of the level script with the prefab
   `Raid1BarrierBattery`, in Lift Chase and in The Menace Above. He takes one like the orb of The Pit and holds it instead of his weapon
   (`SkillLiteTransformData` 10008). When he dies he has to get it once more.
+  The Menace Above has three rounds of two rooms each (#360). Solve a new passcode on each visit.
+  For solo play, breakers stay broken after the first visit. The cell is put down at the end of the electrified
+  corridor so the player can fight there. At the central end of the portal, pick it back up for the delivery.
+  Dying on this leg returns the player to that pickup. A waypoint counts each delivery. The final lift still
+  uses a teleport. The sequence, checkpoints and reuse of second-round spawns for round three are ours.
 - **Issakis** (the keys `weak` and `core`): eleven weak spots of `MonsterWeakSpotData`, of which one opens, by chance. Nothing else hurts him until it is
   broken. Then his energy core is open. In the raid two players see in other rooms which one it is; here he has to look for the one that glows.
+  After the reveal, hitting another one of the eleven targets drops the standing team at the arena checkpoint (#360).
+  The closed core, unidentified hits, and hits after the break are safe. The same target stays selected on retry here.
+  During each exposed core phase, jump when the Arc wave warning replaces the objective. Every 12 seconds it hits
+  grounded players below 2 metres above the arena checkpoint in round one and 5 metres in round two. The 1.25-second
+  warning, interval, heights and 150 ground damage are ours. This checks the team at once, without a moving effect.
   A hit can break the selected spot before its two-second reveal. The phase waits another 1.5 seconds after
   the break, so checking the step alone could still send OPEN after BROKEN. `tools/test_issakis.py` covers all eleven spots and the core.
 - **The bar of a boss** is at the top of the screen, as in the video (`SetMonsterHpUI`).
@@ -206,7 +222,9 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
   and every terminal (`RaidHopeOperationDesk`) has a screen of its own (`GraphicTagEntity`). In Hack the right one shows the same sign. In
   the raid each shows only a part (`halfPatternFlag`: 1 inner, 2 outer, 3 all), and the two that make the sign are right. All that is as in the video.
   `Status_state` of a screen: 4 the sign, 2 it is right (green), 3 it is wrong (red); of a terminal: 5 a blue ring, 7 a red one. The signs are
-  drawn by lot. Ours: how long a wrong terminal stays red (3 s), that the order does not matter, and that the sign stands one metre
+  drawn by lot. In the control rooms of The Menace Above a wrong terminal drops the standing team (#360).
+  The players return at the room checkpoint with any correct half retained. The teaching gate and Hack remain safe.
+  Ours: how long a wrong terminal stays red (3 s), that the order does not matter, and that the sign stands one metre
   in front of the place that the level script gives, because there the client shows it behind the big screen.
 - **Scorch Cannons** (`Acts.leave`). Where a Scorch Vandal dies his cannon lies (`InteractWeaponEntity`), as the objectives and the level scripts say.
   He takes it like the weapons of Shifting Gates (`SkillLiteTransformData` 10004, the weapon `o1027`), and one hit breaks a circuit breaker or a
@@ -229,7 +247,10 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
   buff 1000028) and the drawbridge (`RaidBuildingBridge`: 1 up, 2 down, with `changeStatusTime`) that comes down when both consoles are captured. Who
   has the key gets through the big round doors (`FilterDoor`: 1 not there, 2 closed for everybody, else open for the buff in `canPassBuffID`, which
   the level script leaves out). At the end the gate rises (`RaidHopeDoor`: as soon as it has a state). Ours: a console is captured as soon as one stands
-  on it, and he loses the key when he is over the bridge.
+  on it, and he loses the key when he is over the bridge. The three rounds (#360) each have a fresh key, a pair of Scorch
+  Vandals and one breaker, from the lowest to the highest. After the first two the team returns to the starting bank
+  automatically. Only the last round uses the two far consoles. The order, return and repeated waves are local choices.
+  A cannon breaks a core in one hit. Other weapons still work and the usual four-minute fallback applies.
 - **Fulminator, from a recording** by another player of the community (a video does not show when things happen, nor which skill is which):
   - **Trip mines** (`mines.py`, the key `mines`): ten `TripMine` of the level script around the elevator. Who touches a beam sets it off, and so does
     a shot. How long each beam is, is from the recording, and so is the radius of 7 m. What it costs is ours.

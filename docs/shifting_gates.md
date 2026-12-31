@@ -25,24 +25,31 @@ A beacon stands on the right and on the left side of the sector. Whoever starts 
 - hold a point (8). Now and then a few enemies come.
 
 Then there is another one on the same side. In the last four minutes there is a golden one as well: five spheres (20), or two points (10 each).
+Finishing the last part of a golden quest also refills the player's shield once. The client has a golden contract
+charge (buff 638) but does not give the shield value there. A full refill at completion is our choice, using the
+same shield as the cards.
 
 The names in the level scripts say this: where each thing is, "掉落块8" what lies there afterwards, "10%干扰怪" how often enemies come, and "右1" to
 "右4" and "左1" to "左4" in which order they go on.
 
 ## Detectors
 
-There is one in the middle of each sector. Whoever holds the point under it makes it work for 75 seconds, and it throws out Data every five. Enemies
-come three times. Ten seconds before the end the client says that it will soon shut down, and a minute later there is one again.
+The server adds all three detector icons to `showIcons` when their clocks start, keeps them across sector changes
+and removes them with the clocks. Only the current sector spawns a detector and drops Data.
+
+There is one in the middle of each sector. 75 seconds after the beginning all three begin to work by themselves, for 75 seconds, and throw out seven
+pieces of Data every five. Enemies come three times. In the recorded match they did not come back. During a Data Stream they do in the last part.
 
 The level script `S2_Trove_play` has the 75 and the 5 seconds, how far the Data flies (6 to 12 metres) and all places.
 
 ## Prime Anomalies and the Data Nucleus
 
-Three minutes after the beginning, when the client's clock says "Hunt the Prime Anomaly", two gates open in the Ice Field. They lead into the Shifting
-Shrine, an arena high above the sector, with a boss. A second one comes 105 seconds later in one of the other two sectors.
+Three minutes after the beginning the client's clock says "Hunt the Prime Anomaly" and shows two bosses. 30 seconds later two gates open in the Ice
+Field and in one of the other two sectors, at the same moment. They lead into the Shifting Shrine, an arena high above the sector, with a boss. The
+client's clock for them has 165 seconds. One that nobody fights is gone when the last part begins.
 
-A beaten boss leaves a Data Nucleus. Whoever picks it up has to stay alive for 60 seconds, and then it is translated: it counts for the result, and 50
-pieces of Data lie there. When he dies before, the nucleus lies there for 30 seconds. After the fight four gates lead back into the sector.
+A beaten boss leaves 120 pieces of Data and a Data Nucleus. Whoever picks it up has to stay alive for 30 seconds, and then it is translated: it counts
+for the result, but there is no Data for it. When he dies before, the nucleus lies there for 30 seconds. After the fight four gates lead back into the sector.
 
 | Sector | Bosses |
 |---|---|
@@ -81,12 +88,12 @@ beginning (`gameplayEvent`):
 | | |
 |---|---|
 | 2 Data Split | enemies leave twice as much |
-| 3 Hunting Ground | a third Prime Anomaly, 105 seconds after the second |
+| 3 Hunting Ground | a third Prime Anomaly, together with the others |
 | 4 Data Stream | the detectors throw out twice as much, and there are some in the last part, too |
 | 5 Ammo Emissary | High-Value Targets come and leave heavy ammunition |
 | 6 Super Powered | the Super comes back twice as fast |
 
-Two of the second kind come during a match and stay for a minute (`dungeonEventID` of the `TroveDataEntity`: the client says what it is):
+One of the second kind comes six seconds after the beginning (`dungeonEventID` of the `TroveDataEntity`: the client says what it is):
 
 | | |
 |---|---|
@@ -98,7 +105,7 @@ Two of the second kind come during a match and stay for a minute (`dungeonEventI
 The level script `S2_New_Trove` has all places (its folder "突发事件资源"): 58 for pools, three in each sector for the weapons, and the third
 terminals. What the rockets and the skulls do to an enemy is in `FixPerkData` (o1027, o1031).
 
-Ours: when an event comes and how long it stays, which pools are there at the same time, how far they reach and how much they hurt, how a closed
+Counterattack stays until the end, as in the recorded match. Ours: that the others stay for a minute, which pools are there at the same time, how far they reach and how much they hurt, how a closed
 sector hurts, what a blow with the sword does, and that he can keep a weapon for 40 seconds.
 
 ## Catapults
@@ -121,17 +128,18 @@ map (`tempEntrance_type` 3) calls `Task.TryTeleport`. Donovan-17 leads him throu
 6. The second terminal, and the top of the tower with the chest.
 
 Ours: which enemies stand in a group and how many (the level script has a Dreg, an Acolyte and a Knight as examples), when Donovan says which line, and
-that the nucleus takes 20 seconds and not 60. In the live game two rivals wait after the boss (his lines 22 to 24). They are not there.
+that the nucleus takes 20 seconds and not 30, and leaves 50 pieces of Data. In the live game two rivals wait after the boss (his lines 22 to 24). They are not there.
 
 ## Rewards
 
 Besides what every activity gives, the chest on the tower has the reward `trove_lv_1` to `trove_lv_5`. The level comes from points (`ConstData`): 400
 for the first place, and 50 to 550 for what one has stored (1, 101, 151, 301, 400, 501 and 701 pieces of Data). From 200 points on it is level 2, then
-400, 700 and 900. As there are no other fireteams the player is always first, so it is never less than 3.
+400, 700 and 900. In the recorded match 529 pieces of Data and the first place gave the reward of level 6; why is not known. As there are no other fireteams the player is always first, so it is never less than 3.
 
 ## Where it comes from
 
-There is no recording of a match.
+There is a recording of one match of 7000101 (December 30, 2026; six fireteams, 16 of the 18 players were bots). "Recorded" in the table is what
+happened there. What is different from match to match cannot be told from it.
 
 | What | From |
 |---|---|
@@ -143,12 +151,18 @@ There is no recording of a match.
 | how many come, how many at the same time, when a group is there again, which race is in which sector | ours |
 | High-Value Targets: who and where | `S2_Trove_monster`. One at a time, a minute between two, and 20 pieces are ours |
 | which gate of the tower leads where | ours |
-| quests: seconds to hold a point, until the next one, and when the golden ones begin; that one hit is enough for a sphere | ours |
-| that the first boss comes in the Ice Field, after 180 seconds, and is announced 30 seconds before | message ts01166, and the parts of a match in `TROVE_STAGE_DISPLAY_TIME` |
+| quests: 6.7 seconds to hold a point alone (15 % in a second), and 8 pieces of Data | recorded |
+| quests: seconds until the next one, and when the golden ones begin; that one hit is enough for a sphere | ours |
+| that one boss comes in the Ice Field | message ts01166, and recorded |
+| that two come at the same moment, 210 seconds after the beginning, announced 30 seconds before; the clock of 165 seconds; that one is gone after 180 | recorded |
 | the gates, where they lead, who the bosses are | level script `S2_Trove_play` |
-| the nucleus: 60 seconds, and that one loses it by dying | `GuideContent`, and buff 2454 (`TrovePredator`) |
-| when and where the second boss comes, what a nucleus is worth, and that a boss has a sixth of his health, because two fireteams of three fight him in the live game | ours |
-| detectors: when they are there, seconds to hold the point, two pieces at a time, and the enemies | ours |
+| the nucleus: 30 seconds, and no Data afterwards | recorded. `GuideContent` says 60, and a teammate had carried this one before: maybe half of it was done |
+| that one loses the nucleus by dying | `GuideContent`, and buff 2454 (`TrovePredator`) |
+| 120 pieces of Data from a boss | recorded. 60 more lay there four seconds before he was beaten; why is not known, and they are not here |
+| which bosses come, and in which of the other two sectors; that a boss has a sixth of his health, because two fireteams of three fight him in the live game | ours |
+| detectors: all three from 75 to 150 seconds after the beginning, without anybody holding a point, seven pieces at a time | recorded |
+| detectors: the enemies | ours |
+| that there is one event, six seconds after the beginning, and that Counterattack stays | recorded |
 
 `S2_Trove_monster` and the quests (`S2_Trove_area_1` to `3`) are in no list of the client's tables, so the server names them itself for
 `DRGATE_LEVELS` (`tools/gamedata.py`). Whoever made the files before needs them once more: without them the activity does not open.
@@ -204,8 +218,8 @@ all the same.
 ## Not there yet
 
 - The other fireteams, and so the ranking: he is always first.
-- On the big map only the gates are to be seen, although the list on the left knows the detector.
-- The shield that a golden quest gives, and the walls around a detector.
+- Verify that the big map displays all three detector markers in the client.
+- The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.
 - Three of the events for a whole match: Proliferating Echoes and Close Range Support are about other players, and for Lockdown nothing says which
   half of the map is closed. That there is less heavy ammunition elsewhere during the Ammo Emissary.

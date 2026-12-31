@@ -34,15 +34,19 @@ TABLES = {  # what the emulator has them for
     'rewards': 'ItemData ItemTypeData ItemClassData RoleTeamLevelData RewardLevelCfg DestBoxRewardData RewardDetail RewardDrop RewardControlData '
                'RoleProficiencyData ArtifactModuleLaunchData ArtifactAttrPoolLaunchData ArtifactAttrIntervalRandomData ArtifactLevelExpLaunchData '
                'ArtifactAttrLaunchData WeaponModuleData WeaponModuleSkillData WeaponModuleAttrData',
+    'guild treasure': 'GuildTreasurePointData',
+    'event targets': 'EventActivityData GameEventTargetData GameEventTargetStageData',
+    'hero blessing': 'HeroBlessingRewardData HeroBlessingTaskData',
+    'weekly gift': 'ShopProductData',
     'mentor': 'MentorTargetData',
-    'quests': 'TaskData TaskPassData TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData CommunicationData DialogData TrainingLevelData',
-    'strikes and missions': 'ActivityRuleData ActivityTierData GameplayRewardData GameRewardControlData DungeonMonstersData TimelineMovieData',
+    'quests': 'TaskData TaskPassData TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData RoleStoryCtrlData CommunicationData DialogData TrainingLevelData TrainingRewardData',
+    'strikes and missions': 'DungeonNumericalData ActivityRuleData ActivityTierData GameplayRewardData GameRewardControlData DungeonMonstersData TimelineMovieData',
     'bounties': 'BountyTypeData BountyTaskData BountyCondStringData BountyWeekRewardData BountySeasonRewardData',
     'the season': 'SeasonData SeasonQuestDataS4 SeasonQuestRewardDataS4 SeasonPhaseDataS4 SeasonLevelDataS4 SeasonCasualGamepalyData '
                   'SeasonCasualRewardData BattlePassSeasonData BattlePassRewardData BattlePassTaskData',
     'exploration': 'ExplorationEntryData ExplorationEntryTypeData BubbleExplorationData ' + ' '.join(exploration_status.TABLES),
     'the daily commissions': 'BasicDailyTaskData DailyTaskLibData',
-    'the Front Lines': 'FlashEventData FlashEventBubbleData',
+    'the Front Lines and public events': 'FlashEventData FlashEventBubbleData PublicEventData',
     'the reputation': 'PrestigeData PrestigeLevelData',
     'the Triumphs': 'AchievementData BadgeTypeData CareerAchiNumReward',
     'Iron Commander': 'DeployActionData',
@@ -62,7 +66,7 @@ TABLES = {  # what the emulator has them for
     "Morgran's Prey": 'MutatorDungeonConfData MutatorsData MutatorMonsterScoreData MutatorPlaySkillScoreData MonsterRank',
     'Bulwark Ops': 'TowerDefDungeonConfData TowerDefWaveConfigData TowerDefMonsterWaveData TowerDefMonsterConfigData TowerDefensePerkData '
                    'TowerDefensePerkGroupData TowerExternalData TowerInternalData TowerBulletData TowerShopData '
-                   'TowerDefUpgradeData TowerDefenseLevelData TowerDefenseCollectionData',
+                   'TowerDefUpgradeData TowerDefenseLevelData TowerDefenseCollectionData TowerDefProficiencyRewardData',
     'Mutated Shield': 'MutatedShieldGameplayData MutatedShieldTagData MutatedShieldSkillItemData',
     'Emanare': 'PeakBoardData PeakBoardCoreNodeData PeakBoardAttrNodeData PeakBoardRoleNodeData PeakBoardAssistRoleNodeData '
                'PeakBoardGemNodeData PeakBoardGemEffectData PeakBoardEffectData SeasonUpRoleData',

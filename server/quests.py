@@ -19,6 +19,8 @@ import hacking
 import ghostact  # noqa: F401  (its steps)
 import handbook
 import lifts
+import missions
+import mapparts
 import nine
 import prey
 import pictures  # noqa: F401  (puts itself into steps.OWN)
@@ -41,12 +43,14 @@ ACCEPTED = 2  # UConst.TaskAcceptStatus
 TASK_DIALOG, FROM_TASK = 1, 2  # UConst.InteractUIChoiceEnum, DialogFromEnum
 MISSIONS = {"M2": 601901}  # the screen of a mission (jumpToPanelID) -> DungeonData key: open without a quest too
 STRIKE = 8  # ActivityRuleData.gameplayType
+NODE_SPACE = 1  # UConst.TaskNodeSpaceType: the step has its own list of places (0: that of the quest, 2: anywhere)
+HALL = 5002  # behind the gate in Haven: the player walks in by himself (10164)
 PHASE_OVER = 2  # UConst.TaskPhaseExitType: with the end of the step
 MAPS = 1001, 1002, 1003, 1004  # the open world: Haven, Jiangshi, the Red Sea Rift, Ceres; their maps are 100101, 100201 ...
 NEAR = 4.0  # metres; ours
 TASK_CHOICE = 4  # and what the client reports for a choice with the text of a step (InteractPlayerComponent.OnReciveInteractChoiceList)
 TALK_AFTER = 1.0  # seconds until a conversation that begins by itself, after the one before; ours
-END_SUCCESS = 0  # EndTaskNodeFromServer: the step ends with its message on the screen
+END_SUCCESS = 1  # EndTaskNodeFromServer in the recordings (docs/quests.md)
 # Who stands where once a step is done: quest -> [(idx of the step, keys in NpcEtsExportData)]. The level script moves them with
 # its switches (ets_switch), which the client's copy names but does not explain; the places are those of the recording.
 SCENES = {10002: [(1, ("PQ-C0-02_rio2KyCUv8iYTQxSca3UGM", "PQ-C0-02_YxqDibh7Q2B35W99PWvd66"))]}  # Radegast and Kevarrh, inside the Archives
@@ -121,6 +125,10 @@ def place_of(node):
     space = param.get("dungeonID") or param.get("guideTargetSpaceNo") or 0
     if space <= 0:
         space = next((e["spaceno"] for e in param.get("ets_spacenos", [])), 0)
+    elif param.get("space_type") == NODE_SPACE:  # the client counts the step nowhere else (TaskNodeBase.GetTaskActiveSpaceNos). Some marks are old
+        active = [e["spaceno"] for e in param.get("ets_spacenos") or [] if e["spaceno"] > 0]
+        if active and HALL not in active and region(space) not in map(region, active):
+            space = active[0]
     return space or next((homes()[each["name"]] for each in (param.get("npc") or {}, param.get("target") or {}) if each.get("name") in homes()), 0)
 
 
@@ -145,6 +153,12 @@ def outside(space):
     return next((number for number in MAPS if spaces.get(str(number), {}).get("alias") == alias), MAPS[0])
 
 
+def signal_of(node, dungeon):
+    """Whether a step waits for the end of the mission that the player has just travelled into (20305). Its script names the open world, where the
+    client marks the way back in."""
+    return node["Type"] == "TaskWaitEtsSignal" and dungeon in missions.WRITTEN
+
+
 @functools.lru_cache(None)
 def places(quest):
     """{step: where it happens} for the steps from the first to the last. When a step does not say it, it is where the one before was."""
@@ -155,6 +169,8 @@ def places(quest):
         param, place = nodes[at]["Param"], place_of(nodes[at])
         if nodes[at]["Type"] == "TaskGamePlaySuccess" and place in missions:
             place = 0  # that is where the mission is, not the way to it
+        if signal_of(nodes[at], last):
+            place = 0
         found[at] = place or last
         if place not in missions:
             last = found[at]
@@ -249,6 +265,10 @@ def clean(switches, quest):
 
 def people_in(param):
     """The characters that a step names: keys in NpcEtsExportData."""
+    if param.get("idx") == 104 and any(r.get("name") == "AttalPreQuest" for r in param.get("wait_ets") or []):
+        return [f"AttalPreQuest_{key}" for key, t in steps.level("AttalPreQuest").items()
+                if t["Type"] == "Npc" and t["Edit"].get("editName") in ("1-4_流言1居民", "1-4_流言2居民")
+                and f"AttalPreQuest_{key}" in characters()]
     named = [param.get(name) or {} for name in ("npc", "target", "moveNpc")]
     return [key for each in named for key in (f"{each['name']}_{entity}" for entity in each.get("entity") or []) if key in characters()]
 
@@ -262,6 +282,7 @@ class Quests:
         self.people = {}  # entity id -> its key in the level script: those that are there because of a quest
         self.standing = {}  # the same for the characters that are always there (GateSession.create_character)
         self.work = {}  # quest -> what the server does for its current step (steps.Step)
+        self.parts = mapparts.Parts(session)  # of the map
         self.made = {}  # quest -> the entities that are only there for its current step
         self.wayside = wayside.Wayside(session)  # enemies that nobody has to defeat
         self.over = False  # the player has just won a mission, and leaves it
@@ -367,7 +388,8 @@ class Quests:
 
     def record(self, quest):
         saved = self.active()[str(quest)]
-        return {"taskID": quest, "taskAcceptStatus": ACCEPTED, "firstShow": True, "finishIdxs": saved["done"],
+        return {"taskID": quest, "taskAcceptStatus": ACCEPTED, "firstShow": not saved.get("clientBB", {}).get("firstShow"),
+                "clientBB": dict(saved.get("clientBB", {})), "finishIdxs": saved["done"],
                 "nodeMap": {saved["node"]: {"nodeID": saved["node"], "customData": self.custom(quest)}}}
 
     def update(self, quest):
@@ -384,6 +406,7 @@ class Quests:
         """Before the characters of a place are created: a new player gets the first quest. Its people must be known by then
         (everybody)."""
         self.people, self.standing, self.work, self.made, self.over = {}, {}, {}, {}, False
+        self.parts.reset()
         if self.away():
             return
         if not self.active() and str(FIRST) not in self.finished():
@@ -411,9 +434,11 @@ class Quests:
                 self.missing(quest)
 
     def enclose(self):
-        """In a place that is only there for a quest, the client has a button to leave it (phase: the live game's word for such a place)."""
-        inside = 0 if region(self.here()) in MAPS else next(
-            (quest for quest in map(int, self.active()) if script(quest) and self.here() in places(quest).values()), 0)
+        """In a place that is only there for a quest, the client has a button to leave it (phase: the live game's word for such a place). Several
+        quests can have the same one. It is there for the one that the player follows: in that of another quest the client does not count it when
+        he reaches a goal (TaskComponent.CheckInOtherTaskPhase)."""
+        theirs = [] if region(self.here()) in MAPS else [quest for quest in map(int, self.active()) if script(quest) and self.here() in places(quest).values()]
+        inside = next((quest for quest in (self.session.avatar.get("topTask"), self.inside) if quest in theirs), theirs[0] if theirs else 0)
         if inside != self.inside:
             self.inside = inside
             self.session.set_props(self.session.avatar_id, {"Task_phaseTaskId": inside, "Task_showPhaseExit": bool(inside)})
@@ -535,6 +560,8 @@ class Quests:
         if self.loading():
             return
         self.clear(quest)
+        self.parts.look(quest, script(quest)["NodeData"], saved["done"], node["Param"].get("idx"),
+                        lambda place: not self.away() and region(place) == region(self.here()))
         if node["Param"].get("achievementType") == LEVEL:  # a player who was at this step before there was a Handbook
             session.handbook.open()
         if node["Type"] not in steps.OTHERS or (quest, node["Param"].get("idx")) in steps.OWN:
@@ -549,10 +576,11 @@ class Quests:
                 each["Param"].get("idx"): places(quest).get(key) for key, each in script(quest)["NodeData"].items()})
         else:
             self.wayside.leave(quest)
-        if quest in self.fresh:  # the banner with its name
+        first = quest in self.fresh
+        if first:  # the banner with its name
             self.fresh.discard(quest)
             self.call("Task.AcceptTask", quest)
-        self.call("Task.StartTaskNodeFromServer", quest, saved["node"], {"customData": self.custom(quest, recover)}, recover, not recover)
+        self.call("Task.StartTaskNodeFromServer", quest, saved["node"], {"customData": self.custom(quest, recover)}, recover, first)
         session.log(f"quest {quest}: {node['Type']} {saved['node']}")
         for wait, line in () if recover or not self.runs(quest) else seen.LINES.get(saved["node"], ()):
             asyncio.get_running_loop().call_later(wait, self.remark, quest, saved["node"], line)
@@ -586,6 +614,7 @@ class Quests:
             self.session.set_props(self.session.avatar_id, {"Task_topTask": quest})
             self.call("Task.OnTopTaskChange", self.shown, quest, asked)
             self.shown = quest
+            self.enclose()
 
     def track(self, quest, asked=False):
         """The player follows another quest, or none (0). What the server does for the old one stops, and begins again later."""
@@ -652,7 +681,7 @@ class Quests:
             self.leave_node(quest, failed)
         self.pass_over(quest)
         self.show_people()
-        self.call("Task.EndTaskNodeFromServer", quest, node_id, END_SUCCESS)
+        self.call("Task.EndTaskNodeFromServer", quest, node_id, 0 if failed else END_SUCCESS)
         self.switch_character(quest, param)
         if quest != self.session.avatar.get("topTask") or not self.bring(quest):
             self.start(quest)
@@ -694,6 +723,8 @@ class Quests:
         if not again:
             session.set_attr(session.avatar_id, ["Task_finishedTaskRecord", quest], {"taskID": quest})
             exploration.finished(session, quest)
+            if session.handbook.level() and any(str(quest) in story for story in handbook.journeys()):
+                session.handbook.check()
         if quest in self.told:  # deleting what is not there is an error for the client
             session.set_attr(session.avatar_id, ["Task_taskData", quest], None)
         self.call("Task.TaskSuccess", quest)  # its line leaves the screen; the next quest would only replace it
@@ -710,6 +741,7 @@ class Quests:
         if str(quest) not in self.active():
             return
         self.clear(quest)
+        self.parts.undo(quest)
         clean(self.switches(), quest)
         del self.active()[str(quest)]
         self.fresh.discard(quest)
@@ -836,7 +868,7 @@ class Quests:
     def make(self, quest, script_name, key, thing, *choices):
         """Something that is there until the end of the step. choices: what the player can do with it, and the screen that this opens."""
         eid = self.session.create_in_space(thing["entityType"], {
-            "belongEtsName": script_name, "entityKey": key, "Interact_cfgs": [gate.interact_cfg(*choice) for choice in choices]}, thing["position"])
+            "belongEtsName": script_name, "entityKey": key, **steps.shown(script_name, key), "Interact_cfgs": [gate.interact_cfg(*choice) for choice in choices]}, thing["position"])
         self.made.setdefault(quest, []).append(eid)
         return eid
 
@@ -978,6 +1010,9 @@ class Quests:
         for quest, param in self.missions():
             if dungeon in rules(param).get("dungeonList", []):
                 self.pass_mission(quest, param)
+        for quest in map(int, list(self.active())):
+            if script(quest) and self.place(quest) == dungeon and signal_of(self.node(quest), dungeon):
+                self.finish(quest, self.active()[str(quest)]["node"])
 
     def won_strike(self, gameplay):
         """A quest wants its own strike, however hard. If the server does not have that one, any other will do. In the Realm of the Nine
@@ -1010,9 +1045,9 @@ class Quests:
     def realm_run(self, param):
         """20211 names an old Expanse tower. Any current tower of that kind counts."""
         gameplay = activity(param)
-        if self.session.nine.known(gameplay):
-            return gameplay
         kind = rules(param).get("gameplayType")
+        if (kind != nine.EXPANSE or str(gameplay) in nine.expanse()) and self.session.nine.known(gameplay):
+            return gameplay
         if kind in (nine.ORDER, nine.CHAOS, nine.EXPANSE):
             towers = nine.expanse() if kind == nine.EXPANSE else combat.table("DungeonCrawlData")
             return next((tower for tower in sorted(map(int, towers)) if nine.mode(tower) == kind and self.session.nine.known(tower)), None)
@@ -1108,6 +1143,7 @@ class Handlers:
 
     def cs_FinishCurveMotionPath(self, eid, *rest):
         """What the player follows is at the end of its way."""
+        exploration.arrived(self, eid)
         for work in list(self.quests.work.values()):
             if isinstance(work, trackers.Follow):
                 work.arrived(eid)
@@ -1126,6 +1162,21 @@ class Handlers:
     def cs_MiniGame__CancelMiniGame(self, eid, thing, *rest):
         for work in self.hacks():
             work.cancel(thing)
+
+    def cs_Task__SetTaskClientBB(self, eid, quest, key, value, *rest):
+        """The quest was shown or its animation played. The client repeats these calls (docs/quests.md)."""
+        if type(quest) is not int or key not in ("firstShow", "firstAnim") or type(value) is not int or value != 1:
+            return
+        saved = self.quests.active().get(str(quest))
+        if not saved or saved.get("clientBB", {}).get(key):
+            return
+        saved.setdefault("clientBB", {})[key] = 1
+        gate.DB.save()
+        path = ["Task_taskData", quest]
+        if key == "firstShow":
+            self.set_attr(self.avatar_id, path + ["firstShow"], 0)
+            self.quests.call("Task.OnMarkTaskRead", quest, 0)
+        self.set_attr(self.avatar_id, path + ["clientBB", key], 1)
 
     def cs_Task__SetTopTask(self, eid, quest, *rest):
         self.quests.track(quest, asked=True)

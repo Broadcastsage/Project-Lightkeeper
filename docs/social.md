@@ -97,6 +97,8 @@ Each request reads the file once. Edits take effect on the next request, even in
   know the numbers of these, so the server goes by what a question holds.
 - A letter (`MailInfo`): `mailId`, `uniqueId`, `title`, `content`, `type` (0: normal), `states`, `extra` (JSON as text), and `send_at` and `valid_time` in
   milliseconds. The client hides it when `send_at + valid_time` is over.
+- In the loot recording a single reward result carries a list of ten string mail IDs. The test
+  in `tools/test_mail.py` uses synthetic letters and repeats the claim to check that it pays once.
 - What is in it is asked for on the game server: `Mail.GetSingleMailReward`, `Mail.GetAllMailReward` → `Mail.GetMailRewardResult` with the letters,
   and then `Item.OnReceiveItems` with the source `Mail`. After that the client marks the letter as read once more, and the answer has `rewarded` too.
 - **What is in a letter** is in `extra`: `itemDict` (number of the item as text → how many), and `equipList`, `artifactFragmentList` and `moduleList` for
@@ -208,7 +210,10 @@ open world, such as Haven, is one channel for all; a mission is the player's own
 kept until the server stops, and nobody sees what a player he has blocked writes. `Chat.ReqOfficialChannelMemberUIds` to the game
 server gets `Chat.RespOfficialChannelMemberUIds(channel, uids)`.
 
-The channels of the fireteam and the clan are not there, nor is the voice chat.
+**The fireteam** has a channel of its own, `T` and a number that nobody can guess (`Chat_teamChannelId`, empty without one). It stays the same when somebody else leads, everybody sees what
+was written since he came, and it is gone with the fireteam. It is not saved, and the texts are not in the log.
+
+The channel of the clan is not there, nor is the voice chat.
 
 ### Where the numbers are
 
@@ -232,7 +237,7 @@ error, and stood in Haven. Friend invitations and private messages were subseque
 ## Not there yet
 
 - Commendations, gold medals, matches of the Crucible.
-- Fireteam and clan channels, voice; the timeline (Updates). The Mentor Handbook has its own page (`docs/mentor.md`). That somebody has blocked the player (`CmdOnUserBlocked`, its number is not known).
+- The channel of the clan, voice; the timeline (Updates). The Mentor Handbook has its own page (`docs/mentor.md`). That somebody has blocked the player (`CmdOnUserBlocked`, its number is not known).
 - What `PersonalInterface.SetRoleExpression` chooses for the poses.
 - One or a few impressions that the client has not released make it report an error if somebody owns them. We only saw that by giving a test
   character every single one.

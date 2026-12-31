@@ -1,14 +1,20 @@
 """The Front Lines (server/frontlines.py) without the game: python -I tools/test_frontlines.py. Needs your own runtime/tables and runtime/levels."""
+import asyncio
+import math
 import os
 import re
 import sys
+import types
 import unittest
+from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import combat  # noqa: E402
+import enemies  # noqa: E402
 import fights  # noqa: E402
 import frontlines  # noqa: E402
+import hotfix  # noqa: E402
 import rewards  # noqa: E402
 import steps  # noqa: E402
 import strikes  # noqa: E402
@@ -56,9 +62,9 @@ class Round(unittest.TestCase):
 
     def come(self, name, prefabs, point, yaw, arrival, props):
         class Group:
-            members = []
+            members, guests = [], []
         group = Group()
-        group.members = [type("Enemy", (), {"eid": f"enemy{next(self.numbers)}".encode(), "prefab": prefab})() for prefab in prefabs]
+        group.members = [type("Enemy", (), {"eid": f"enemy{next(self.numbers)}".encode(), "prefab": prefab, "parts": ()})() for prefab in prefabs]
         self.session.monsters.update({enemy.eid: 100.0 for enemy in group.members})
         self.session.enemies.groups.append(group)
         return group
@@ -95,6 +101,46 @@ class Round(unittest.TestCase):
             self.wait(frontlines.PAUSE + 1)
 
     # ---- the tests ----
+    def test_festival_routes(self):
+        played = 0
+        for space, route in frontlines.BLOOMING.items():
+            with self.subTest(space=space):
+                area = frontlines.bubbles()[space]
+                self.assertTrue(all(frontlines.event(n)["etsName"] in frontlines.scripts(prepare=True) for n in route))
+                if not all(steps.level(frontlines.event(n)["etsName"]) for n in route):
+                    self.assertFalse(list(frontlines.openings(route[0])))
+                    continue
+                self.assertTrue(frontlines.blooming(space))
+                played += 1
+                self.session.spaceno = space
+                self.mine.opening = dict(frontlines.openings())[route[0]]
+                self.mine.arrive()
+                for number in route:
+                    self.assertEqual(self.mine.number, number)
+                    self.go()
+                    self.assertGreater(self.win(), 0)
+                    if number != route[-1]:
+                        self.wait(frontlines.PAUSE + 1)
+                self.assertEqual(self.info["stage"], frontlines.BOSS_END)
+                eid, = [eid for eid, (number, _) in self.mine.boxes.items() if number == route[-1]]
+                self.session.avatar["items"] = {str(KEY): 1}
+                choice = "default" if space == STATION else frontlines.FREE
+                self.session.cs_SetFEReward(eid, choice)
+                self.given.clear()
+                self.mine.use(eid)
+                self.mine.use(eid)
+                self.assertEqual(self.given, [frontlines.prizes(route[-1])[choice]["rewardID"]])
+                self.assertEqual(self.session.avatar["items"].get(str(KEY), 0), int(choice == frontlines.FREE))
+                self.wait(area["advancedEventCD"] + 1)
+                self.assertEqual(self.mine.number, area["normalEventGroups"][0][0])
+        if not played:
+            self.skipTest("Prepare the festival levels first")
+
+    def test_incomplete_festival(self):
+        with patch.object(frontlines, "waves", return_value=[]):
+            self.assertFalse(list(frontlines.openings(frontlines.BLOOMING[STATION][0])))
+            self.assertTrue(list(frontlines.openings(frontlines.bubbles()[STATION]["normalEventGroups"][0][0])))
+
     def test_three_fights_and_a_boss(self):
         area = frontlines.bubbles()[STATION]
         order = []
@@ -213,6 +259,22 @@ class Round(unittest.TestCase):
         self.mine.use(eid)  # it is empty
         return self.given, self.session.avatar["items"].get(str(KEY), 0)
 
+    def test_chest_receipts(self):
+        for area, keys, choice, receipt in (
+                (100202, 1, "aoe", "shandian_key"),
+                (100202, 1, None, "Destination_flash_no_cost"),
+                (100301, 1, "aoe", "Destination2_shandian_key"),
+                (100301, 0, "aoe", "Destination2_flash_no_cost")):
+            with self.subTest(area=area, keys=keys, choice=choice):
+                self.mine.leave()
+                self.session.spaceno = area
+                self.session.conditions.unlocked = lambda number: True
+                self.mine.arrive()
+                self.session.avatar["received"] = {}
+                self.boss_chest(keys, choice)
+                self.assertEqual(self.session.avatar["received"], {receipt: 1})
+                self.assertEqual(self.session.handbook.count(120097), 1)
+
     def test_a_chest_with_a_key(self):
         self.assertEqual(self.boss_chest(2, "aoe"), (["shandian_JS_key_baozha"], 1))
 
@@ -232,6 +294,7 @@ class Round(unittest.TestCase):
                     self.multiple = number, item, owned
                     self.assertEqual(self.boss_chest(1, None), (["shandian_JS_normal"] * (number if owned else 1), 1))
                     self.assertFalse(self.session.avatar["items"].get(str(item)))
+                    self.assertEqual(self.session.avatar["received"], {"Destination_flash_no_cost": 1})
         self.setUp()
         self.multiple = 2, rewards.TIMES[2][1], 1
         self.assertEqual(self.boss_chest(1, "rof")[0], ["shandian_JS_key_gaosu"])  # only the basic one
@@ -286,11 +349,42 @@ class Round(unittest.TestCase):
                 self.assertLessEqual(sum(prefab.endswith("MiniBoss") for wave in waves for prefabs, _ in wave for prefab in prefabs), 1)
                 if "Boss" in script:
                     self.assertEqual(len(waves[-1]), 1)
-                    self.assertTrue(any(re.search(r"_Boss(_\d)?$", prefab) for prefabs, _ in waves[-1] for prefab in prefabs), waves[-1])
+                    pattern = r"_MiniBoss$" if script.endswith("_Blooming") else r"_Boss(_\d)?$"
+                    self.assertTrue(any(re.search(pattern, prefab) for prefabs, _ in waves[-1] for prefab in prefabs), waves[-1])
                     self.assertTrue(frontlines.chest(script))
+
+    def test_he_can_go_to_the_enemies(self):
+        """The enemies and the chest of each fight are where he still takes part."""
+        for space, area in frontlines.bubbles().items():
+            spring = frontlines.BLOOMING[space] if space in frontlines.BLOOMING and frontlines.blooming(space) else ()
+            for number in (*spring, *area["advancedEventIDs"], *(one for group in area["normalEventGroups"] for one in group)):
+                row = frontlines.event(number)
+                there = [place for wave in frontlines.waves(row["etsName"], enemies.RACES.get(space // 100, "Fallen")) for _, place in wave]
+                if found := frontlines.chest(row["etsName"]):
+                    there.append(frontlines.spot(row["etsName"], found[1]))
+                with self.subTest(fight=row["etsName"]):
+                    self.assertLess(max(math.dist(row["position"], place) for place in there), row["tipsRange"] + frontlines.AWAY)
+
+    def test_the_client_knows_the_real_places(self):
+        """Once, and before it shows the first fight."""
+        wrong = [number for number, row in combat.table("FlashEventData").items() if tuple(row["position"]) != tuple(frontlines.event(number)["position"])]
+        self.assertEqual({int(number) for number in wrong}, set(frontlines.places()))
+        self.assertLess(len(wrong), 5)
+        told, session = [], simfight.session()
+        session.spaceno, session.space_id = STATION, "space"
+        session.conditions.unlocked = lambda number: True
+        session.create_in_space = lambda *args, **more: told.append("world") or b"world"
+        with patch.object(hotfix, "rows", lambda new: new), patch.object(hotfix, "send", lambda who, new: told.append(new)):
+            session.frontlines.arrive()
+            session.frontlines.arrive()
+        self.assertEqual(told, [{"FlashEventData": [(number, number, {"position": place}) for number, place in frontlines.places().items()]}, "world", "world"])
 
     def test_the_rewards_exist(self):
         known = combat.table("RewardDetail")
+        for route in frontlines.BLOOMING.values():
+            for number in route:
+                self.assertIn(frontlines.event(number)["rewardID"], known)
+            self.assertTrue(all(prize["rewardID"] in known for prize in frontlines.prizes(route[-1]).values()))
         for area in frontlines.bubbles().values():
             for number in (*area["advancedEventIDs"], *(one for group in area["normalEventGroups"] for one in group)):
                 self.assertIn(frontlines.event(number)["rewardID"], known)
@@ -303,6 +397,240 @@ class Names(unittest.TestCase):
         for name, prefab, want in (("2-1", None, 2), ("刷怪笼-vex-3-2", None, 3), ("敌人第三波A", None, 3), ("怪物初始右", None, 0), ("增援1", None, 50),
                                    ("前线队长", "Destination_FlashPoint_Fallen_Captain_Rifle_MiniBoss", 90), ("boss笼", None, 90)):
             self.assertEqual(frontlines.stage(name, prefab), want, name)
+
+
+class Players(unittest.TestCase):
+    """Several players in one area, for the tests here and in test_publicevents.py."""
+    FIELD, PLACE = "frontlines", STATION
+
+    def setUp(self):
+        self.proto = types.SimpleNamespace(transport=types.SimpleNamespace(sendto=lambda *args: None), sessions={})
+        self.addCleanup(patch.stopall)
+        patch.object(enemies, "level_groups", lambda spaceno: []).start()
+        patch.object(asyncio, "get_running_loop", lambda: types.SimpleNamespace(call_later=lambda *args: None)).start()
+
+    def player(self, aid, offline=False, copy=1, opening=None):
+        one = simfight.session()
+        for name in ("entity_call", "set_props", "set_attr"):  # the real ones
+            delattr(one, name)
+        one.told, one.boxes, one.got = {}, [], []
+        one.send = lambda method, body=b"", quiet=False: None
+        real, made = one.set_attr, one.create_in_space
+
+        def set_attr(eid, path, value, oper=None):
+            if path[0] == "flashEventInfo":
+                one.told[tuple(path[1:])] = value
+            real(eid, path, value, oper)
+
+        def create_in_space(cls, props, position, eid=None):
+            eid = made(cls, props, position, eid)
+            if cls == frontlines.CHEST:
+                one.boxes.append(eid)
+            return eid
+        one.set_attr, one.create_in_space = set_attr, create_in_space
+        one.rewards.give = lambda *what, **more: one.got.extend(what)
+        one.rewards.leave = lambda *args: None
+        one.proto, one.spaceno, one.avatar["roleid"], one.avatar["name"], one.avatar_id = self.proto, self.PLACE, aid, "P" + aid, aid.encode() * 16
+        one.guids[one.avatar_id], one.offline, one.copy = int(aid), offline, copy
+        one.space_id = one.filled = "space" + aid
+        one.position, one.arrived, one.last_seen = (5000.0, 0.0, 0.0), True, simfight.clock[0]
+        one.conditions.unlocked = lambda number: True
+        one.combat.wound = lambda *args, **more: None
+        self.proto.sessions[aid] = one
+        one.enemies.arrive()
+        one.frontlines.opening = opening
+        getattr(one, self.FIELD).arrive()
+        return one
+
+    def tick(self, seconds=0.1):
+        simfight.clock[0] += seconds
+        for one in list(self.proto.sessions.values()):
+            one.last_seen = simfight.clock[0]
+            one.enemies.tick()
+            getattr(one, self.FIELD).tick(simfight.clock[0])
+
+    def go_away(self, one):
+        getattr(one, self.FIELD).leave()
+        one.camps.part()
+        del self.proto.sessions[one.avatar["roleid"]]
+
+    def foes(self, one):
+        return sorted(eid for eid, hp in one.monsters.items() if hp > 0)
+
+
+@unittest.skipUnless(READY, "FlashEventData or its level scripts are missing: run Prepare again")
+class Together(Players):
+    """The same fight for all, but a chest for each."""
+    def go(self, *who, off=0.0):
+        x, y, z = frontlines.event(who[0].frontlines.number)["position"]
+        for one in who:
+            one.position = (x + off, y, z)
+
+    def win(self, *who):
+        """They shoot by turns, until the fight is over."""
+        front = who[0].frontlines.front
+        number, turn = front.number, 0
+        for _ in range(200):
+            self.tick(1.0)
+            if front.number != number:
+                return
+            for enemy in who[0].frontlines.alive():
+                turn += 1
+                one = [one for one in who if enemy.eid in one.guids][turn % len([one for one in who if enemy.eid in one.guids])]
+                one.damage(enemy.eid, {combat.KEY_HIT_POS: [0, 0, 0]}, 1e9)
+        self.fail("the fight does not end")
+
+    def test_the_same_fight(self):
+        a, b = self.player("1"), self.player("2")
+        self.assertIs(a.frontlines.front, b.frontlines.front)
+        self.go(a, b)
+        self.tick()
+        self.tick()
+        self.assertTrue(self.foes(a))
+        self.assertEqual(self.foes(a), self.foes(b))
+        self.assertLessEqual(len(self.foes(a)), frontlines.MOST)
+
+    def test_each_has_a_chest(self):
+        a, b, c = self.player("1"), self.player("2"), self.player("3")
+        self.go(a, b)
+        self.win(a, b)
+        self.assertEqual([len(one.boxes) or len(one.got) for one in (a, b, c)], [1, 1, 0])
+        self.assertEqual({one.frontlines.progress for one in (a, b, c)}, {a.frontlines.progress})
+        self.assertEqual({one.told[("progress",)] for one in (a, b, c)}, {a.frontlines.progress})
+        self.assertFalse([one for one in (a, b, c) if one.camps.visits or one.camps.shared or self.foes(one)])
+        if a.boxes:
+            a.frontlines.use(a.boxes[0])
+            self.assertEqual((len(a.got), len(b.got)), (1, 0))
+            self.assertTrue(b.frontlines.boxes)
+
+    def test_up_to_the_boss_and_on(self):
+        a, b = self.player("1"), self.player("2")
+        for _ in range(4):
+            self.go(a, b)
+            self.win(a, b)
+            self.tick(frontlines.PAUSE + 1)
+        self.assertEqual((a.frontlines.turn, b.frontlines.turn), ({STATION: 1}, {STATION: 1}))
+        self.assertEqual(a.told[("stage",)], b.told[("stage",)])
+
+    def test_local_shortcut_keeps_shared_route(self):
+        a = self.player("1", opening=(self.PLACE, 1))
+        expected = frontlines.bubbles()[self.PLACE]["normalEventGroups"][1][0]
+        self.assertEqual(a.frontlines.number, expected)
+        b = self.player("2", opening=(self.PLACE, 0))
+        self.assertIs(b.frontlines.front, a.frontlines.front)
+        self.assertEqual(b.frontlines.number, expected)
+        self.assertIsNone(b.frontlines.opening)
+
+    def test_who_comes_during_the_fight(self):
+        a = self.player("1")
+        self.go(a)
+        self.tick()
+        self.tick()
+        hurt = self.foes(a)[0]
+        a.damage(hurt, {combat.KEY_HIT_POS: [0, 0, 0]}, 1.0)
+        b = self.player("2")
+        self.assertEqual(b.told[("events", a.frontlines.number)]["eventID"], a.frontlines.number)
+        self.go(b)
+        self.tick()
+        self.assertEqual(self.foes(a), self.foes(b))
+        self.assertEqual(a.monsters[hurt], b.monsters[hurt])
+
+    def test_who_only_watches(self):
+        """He is near enough to see it, but does not take part: the enemies are there for him, a chest is not."""
+        a, b = self.player("1"), self.player("2")
+        row = frontlines.event(a.frontlines.number)
+        self.go(a)
+        self.go(b, off=row["eventRange"] + 2)
+        self.tick()
+        self.tick()
+        self.assertEqual(self.foes(a), self.foes(b))
+        self.assertFalse(b.frontlines.joined)
+        self.win(a)
+        self.assertFalse(b.boxes or b.got)
+
+    def next_wave(self, *who):
+        """The wave is dead, and the first of them gets the next one. The others have not looked since."""
+        self.go(*who)
+        self.tick()
+        self.tick()
+        for enemy in who[0].frontlines.alive():
+            who[-1].damage(enemy.eid, {combat.KEY_HIT_POS: [0, 0, 0]}, 1e9)
+        first = who[0].frontlines
+        self.assertTrue(first.leads() and first.waiting)
+        first.tick(simfight.clock[0])
+        self.assertTrue(first.alive())
+        self.assertFalse([group for group in first.crowds if group.guests and any(who[0].monsters.get(e.eid, 0) > 0 for e in group.members)])
+        return len(first.alive())
+
+    def test_who_has_just_got_a_wave_goes(self):
+        a, b = self.player("1"), self.player("2")
+        count = self.next_wave(a, b)
+        self.go_away(a)
+        self.assertEqual(len(self.foes(b)), count)
+        self.win(b)
+        self.assertEqual(len(b.boxes) or len(b.got), 1)
+
+    def test_and_the_other_is_still_loading(self):
+        """There is nobody to take it over: it comes once more."""
+        a, b = self.player("1"), self.player("2")
+        count = self.next_wave(a, b)
+        b.filled, filled = None, b.filled
+        self.go_away(a)
+        self.assertEqual((b.frontlines.alive(), len(b.frontlines.waiting[0][0][0]) > 0), ([], True))
+        b.filled = filled
+        self.tick()
+        self.tick()
+        self.assertGreaterEqual(len(self.foes(b)), count)
+        self.win(b)
+        self.assertEqual(len(b.boxes) or len(b.got), 1)
+
+    def test_one_goes_the_other_goes_on(self):
+        for goes in (0, 1):
+            a, b = who = self.player("1"), self.player("2")
+            self.go(a, b)
+            self.tick()
+            self.tick()
+            foes, left = self.foes(a), who[1 - goes]
+            if goes:
+                who[goes].position = (5000.0, 0.0, 0.0)
+                self.tick()
+                self.assertFalse(self.foes(who[goes]) or who[goes].frontlines.joined)
+            else:
+                self.go_away(who[goes])
+                self.tick()
+            self.assertEqual(self.foes(left), foes)
+            self.win(left)
+            self.assertEqual(len(left.boxes) or len(left.got), 1)
+            for one in list(self.proto.sessions.values()):
+                self.go_away(one)
+
+    def test_all_go(self):
+        a, b = self.player("1"), self.player("2")
+        self.go(a, b)
+        self.tick()
+        self.tick()
+        number = a.frontlines.number
+        for one in (a, b):
+            one.position = (5000.0, 0.0, 0.0)
+            self.tick()
+        self.assertFalse(self.foes(a) or self.foes(b) or a.frontlines.crowds or a.frontlines.waiting)
+        self.assertEqual(a.frontlines.number, number)
+        self.go(b)
+        self.tick()
+        self.assertTrue(self.foes(b))
+        self.assertFalse(self.foes(a))
+
+    def test_while_the_first_one_is_loading(self):
+        a, b = self.player("1"), self.player("2")
+        self.go(a, b)
+        self.tick()
+        a.filled = None
+        self.win(b)
+        self.assertEqual(len(b.boxes) or len(b.got), 1)
+
+    def test_not_with_everybody(self):
+        a, b, c = self.player("1"), self.player("2", offline=True), self.player("3", copy=2)
+        self.assertEqual(len({id(one.frontlines.front) for one in (a, b, c)}), 3)
 
 
 if __name__ == "__main__":

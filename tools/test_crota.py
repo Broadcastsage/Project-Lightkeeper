@@ -1,22 +1,81 @@
-"""Three parts of the raid Crota's End (server/crota.py): python -I tools/test_crota.py [TABLES]
+"""All four parts of the raid Crota's End (server/crota.py): python -I tools/test_crota.py [TABLES]
 It needs runtime/levels, too."""
 import collections
 import os
 import sys
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight  # noqa: E402
 import crota  # noqa: E402
 import missions  # noqa: E402
 
-if not all(missions.script(one) for one in (*crota.ABYSS, *crota.CROTA, 200603, 200607)):
-    sys.exit("A level script of the Abyss, Ir Yut or Crota is not in runtime/levels: tools/gamedata.py makes it.")
+if not all(missions.script(one) for one in (*crota.ABYSS, *crota.CROSSING, *crota.CROTA, 200603, 200607)):
+    sys.exit("A level script of Crota’s End is not in runtime/levels: tools/gamedata.py makes it.")
 
 
 def check(name, got, want):
     simfight.check(name, float(got), float(want))
 
+
+for dungeon in crota.CROSSING:
+    plan, level = missions.plan(dungeon), missions.script(dungeon)
+    home, yaw = missions.begin(dungeon)
+    at = next(n for n, step in enumerate(plan) if "zone" in step)
+    held, over, after = plan[at:at + 3]
+    plate, seconds = held["zone"]
+    bridge, state = over["sets"][0]
+    far = over["at"]
+    check("start on the plate", home == tuple(missions.place(level[plate])) == held["at"], True)
+    check("the plate must be held", level[plate]["Type"] == "HiveSlateOccupyPoint" and seconds == crota.STAND, True)
+    check("bridge grows after the hold", level[bridge]["Type"] == "HiveGroupBridge" and state == crota.GROWING, True)
+    check("checkpoint changes after crossing", over["back"][0] == home and after["back"][0] == far, True)
+    check("the old spawn floor is gone", all(abs(step["floor"] - step["at"][1]) < 90 for step in plan if "go" in step), True)
+    for bank, other, part in ((home, far, plan[:at]), (far, home, plan[at + 2:])):
+        enemies = [enemy[1] for step in part for enemy in step.get("enemies", ())]
+        check("only enemies on this bank", bool(enemies) and all(crota.math.dist(pos, bank) < crota.math.dist(pos, other) for pos in enemies), True)
+    check("both banks have the whole roster", collections.Counter(e[0] for step in plan for e in step.get("enemies", ())) == missions.listed(dungeon), True)
+
+
+    fetch = next(step for step in plan if "crossing" in step)
+    knight = next(step for step in plan if any(kind == crota.BEARER + "_WithShield" for kind, *_ in step.get("enemies", ())))
+    check("sword needed through the shielded Knight", all(step.get("blade") for step in plan[plan.index(fetch) + 1:plan.index(knight) + 1]), True)
+    hero, friend = simfight.session(), simfight.session()
+    hero.dungeon, hero.strikes.data = dungeon, b"data"
+    made, timers, held, damage = [], [], [], []
+    hero.create_in_space = lambda kind, props, spot, *args: made.append((kind, spot)) or str(len(made)).encode()
+    hero.later = lambda seconds, step, call: timers.append(call)
+    hero.held = lambda: held.append(True)
+    hero.damage = lambda eid, hit, amount, **how: damage.append(amount)
+    hero.acts.begin(fetch)
+    duel = hero.acts.duel
+    shield = SimpleNamespace(prefab_id=crota.BEARER + "_WithShield")
+    hero.enemies.find = lambda eid: shield if eid == b"guard" else None
+    hero.full[b"guard"] = 100
+    with patch.object(crota.strikes, "arm", return_value=1), patch.object(crota.strikes, "disarm"):
+        for bank in (fetch["at"], far):
+            check("the Chalice is on the right bank", made[-2] == (crota.CUP, bank), True)
+            hero.acts.use(duel.sword)
+            check("he needs light", not duel.own, True)
+            hero.acts.use(duel.cup.eid)
+            for _ in range(crota.FULL):
+                timers.pop(0)()
+            hero.acts.use(duel.sword)
+            check("the player holds the sword", bool(duel.own), True)
+            if bank != far:
+                hero.acts.begin(after)
+                hero.acts.dead()
+        check("one pickup to start, no skipped fight", held == [True], True)
+        check("ordinary bullets cannot hurt the Knight", hero.acts.struck(b"guard", shield, {"hit": True}, 100), 0)
+        duel.strike(b"guard", {}, 2101, friend)
+        duel.strike(b"guard", {}, 2100, hero)
+        duel.strike(b"guard", {}, 2101, hero)
+        check("only the carrier deals light and heavy blows", damage == [25, 50], True)
+        hero.acts.gone(b"guard")
+        check("the sword goes with the Knight", not duel.own and not duel.cup.eid, True)
+        hero.acts.begin({})
+        check("no duel after the crossing", hero.acts.duel is None, True)
 
 for dungeon in crota.ABYSS:
     plan = missions.plan(dungeon)
@@ -41,6 +100,46 @@ for dungeon in crota.ABYSS:
     check("everybody is near", max(far) < 75, True)
     check("the bridge is there at the end", plan[-1]["sets"][0][1] == crota.BRIDGE and "enemies" not in plan[-1], True)
     check("places that courses.py can use as keys", all(isinstance(enemy[1], tuple) for step in plan for enemy in step.get("enemies", ())), True)
+
+    stops = [i for i, step in enumerate(plan) if "altar" in step]
+    check("the five altars", [plan[i + 1].get("lantern") for i in stops] == list(range(1, 6)), True)
+    fresh, other = simfight.session(), simfight.session()
+    fresh.dungeon, fresh.strikes.data = dungeon, b"raid"
+    timers, advances, counts, placed = [], [], [], []
+    fresh.later = lambda seconds, step, call: timers.append(call)
+    fresh.held = lambda: advances.append(True)
+    fresh.set_props = lambda eid, props: counts.append(props["afterActiveAltarNum"]) if eid == b"raid" else None
+    fresh.create_in_space = lambda kind, props, spot, *more: placed.append((kind, spot)) or b"chalice"
+    for count, i in enumerate(stops, 1):
+        fresh.acts.begin(plan[i])
+        cup = fresh.acts.altar
+        check("Chalice at the altar", placed[-1] == (crota.CUP, plan[i]["at"]), True)
+        fresh.acts.use(cup.eid, other)
+        fresh.acts.use(cup.eid)
+        check("the team has one carrier", cup.who is other and cup.light == 1, True)
+        fresh.acts.dead(other)
+        fresh.acts.use(cup.eid)
+        timers.pop(0)()
+        check("no extra light from a dead carrier", cup.who is fresh and cup.light == 1, True)
+        for _ in range(crota.FULL):
+            timers.pop(0)()
+        check("he can bring the light to the lantern", cup.lit == [fresh] and len(advances) == count, True)
+        fresh.acts.begin(plan[i + 1])
+        fresh.acts.use(cup.eid, other)
+        check("the altar waits for arrival", not timers and len(counts) == count - 1, True)
+        fresh.acts.begin({})
+        check("one point and no light left", counts == list(range(1, count + 1)) and not cup.lit and cup.eid is None, True)
+    fresh.acts.begin(plan[stops[0]])
+    fresh.acts.use(fresh.acts.altar.eid)
+    fresh.acts.begin(plan[stops[0] + 1])
+    timers.pop()()
+    fresh.acts.begin({})
+    check("a timeout cannot light a later lamp", not timers and fresh.acts.lamps == 0 and len(counts) == 5, True)
+    fresh.acts.begin(plan[stops[0]])
+    fresh.acts.use(fresh.acts.altar.eid)
+    fresh.acts.over()
+    timers.pop()()
+    check("leaving cancels a pending fill", fresh.acts.altar is None and not timers and len(advances) == 5, True)
 
 for dungeon in crota.CROTA:
     final = missions.plan(dungeon)
@@ -431,7 +530,8 @@ for dungeon in (200603, 200607):
     fight = plan[-1]
     guards = fight.get("wards", [])
     who = collections.Counter(enemy[0] for step in plan for enemy in (*step.get("enemies", ()), *(
-        enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group)))
+        enemy for _, group, *_ in (*step.get("help", ()), *step.get("wards", ())) for enemy in group), *(
+        enemy for group in step.get("song", {}).values() for enemy in group)))
     check("Ir Yut: original roster", who == collections.Counter(missions.listed(dungeon)), True)
     check("no empty fights", all(step["enemies"] for step in plan if "enemies" in step), True)
     check("four reinforcement waves", len(fight["help"]), 4)

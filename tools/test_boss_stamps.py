@@ -18,7 +18,7 @@ for name, prefab in combat.table("BasePrefab/MonsterPrefab").items():
         if skill not in blows or not combat.table("SunshineData/MonsterSkillData/" + skill):
             continue
         blow, radius = blows[skill], combat.stamps(skill)
-        enemy = SimpleNamespace(eid=b"boss", prefab_id=name, pos=(0, 0, 0), yaw=0, in_sight=True, sees_him=lambda *who: True, blows={skill: blow}, rests=0, shoots=0, again={},
+        enemy = SimpleNamespace(eid=b"boss", whom=None, prefab_id=name, pos=(0, 0, 0), yaw=0, in_sight=True, sees_him=lambda *who: True, blows={skill: blow}, rests=0, shoots=0, again={},
                                 strike=[], gun=True, parts=[])
         if skill in combat.secret(name)[1]:  # SECRET says from where
             continue

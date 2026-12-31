@@ -48,7 +48,10 @@ the name card. Calls: `Plaque.PutOnRankTitle(title)`, `PutOffRankTitle()`, `Rank
   when he opens a board.
 - For The Expanse, that the floors and times of all towers of a row are added up. How they fit into the score is the client's.
 - That the points decide within a stage of Operation Cordon. The client only shows the stage.
-- Fireteams are one player: nobody else can be with him yet.
+- Timed fireteam records save the character of each teammate. Players with the same best time
+  and roster share one row. The personal query uses each player's own best, even if a former
+  teammate has since set a faster time. Names come from the current local profiles. Older saves
+  and other kinds of boards show just the player when no roster is available.
 - Timed strike boards show the character who set the fastest time (`recordRoles` by gameplay). Ties keep the first character.
   Older times without a saved character and The Expanse still show the current one.
 

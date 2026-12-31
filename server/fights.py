@@ -33,6 +33,7 @@ FIGHTS = {
     (20106, 33): ("Tan-2_Quest02_JSC", "Fallen", ["战斗4"]),
     (20108, 28): ("Tan-2_Quest03_JSC", "Hive", ["/最终战前-表演用虫瘤"]),
     (20401, 6): ("TricksterPreQuest", "Fallen", ["^怪物/(02|05|25)", "^怪物/飞船(01|10)-飞机", "^怪物/飞船(00|05)-"]),
+    (20401, 22): ("TricksterPreQuest", "Fallen", ["^怪物/(飞船01-41|飞船02-45|48)", "^怪物/55", "^怪物/(58|99)"]),
     (20403, 10): ("TristerSubQuest01B", "Fallen", ["^控制室.*-W1", "^控制室.*-W2", "^控制室.*-W3"]),
     (20404, 2): ("TricksterSubQuest02", "Fallen", ["^Part1刷怪/"]),
     (20404, 5): ("TricksterSubQuest02", "Fallen", ["^Part2刷怪/(01|03|04|尤里克斯)"]),
@@ -87,6 +88,7 @@ FIGHTS = {
     (630014, 4): ("Camp_Bluff_Common", "Cabal", ["^A-洞窟/", "^A-机制相关/"]),  # the centurion has the core
     (630014, 11): ("Camp_Bluff_Common", "Cabal", ["^D-刷怪笼/D-(警戒|战兽|火枪)", "^D-刷怪笼/D-(狙|刀)"]),
     (630015, 1): ("Camp_Desert_Common", "Cabal", ["^A-怪物/", "^B-怪物/B-战兽"]),
+    (630015, 4): ("Camp_Desert_Common", "Cabal", ["^B-怪物/B-S1$", "^B-怪物/B-S2$", "^B-怪物/B-S3$"]),
     (630015, 5): ("Camp_Desert_Common", "Cabal", ["^C-机制相关/C-炮台"]),
 }
 # Quests whose steps name the wrong race (all the camps say Fallen)
@@ -103,6 +105,7 @@ TARGETS = {
     (20434, 402): ("JarenQuest02_2", "^4-2_开门机关", None),
     (20436, 404): ("JarenQuest03_2", "^4-4_开门机关", None),
     (20436, 503): ("JarenQuest03_2", "^5-3_开门机关", None),
+    (20710, 13): ("RossiPreQuest", "^D战斗集合/D组件-可破坏物$", None),
     (20801, 31): ("Ikora_Quest01_OldCity", "^强力摧毁", None),
     (20810, 28): ("Estela_Prequest_RSR", "符文1", None),
     (20810, 30): ("Estela_Prequest_RSR", "符文2", None),
@@ -134,12 +137,12 @@ TARGETS = {
 
 # What these look like. The client's level scripts leave the model of a Destructible out, and without one it reports an error and shows nothing.
 # (level script, name) -> model: the one of BaseModel whose name says that it is this. The others are an effect, or have a model that nothing names:
-# they are there and can be hit, and only a marker shows where
+# they are there and can be hit, and only a marker shows where. A few have an effect for certain states instead (states)
 NOTHING = "s3127"  # a model without anything to see
 LOOKS = {
+    ("RossiPreQuest", "^D组件-可破坏物$"): "s4070",  # destination destructible as a visible stand-in
     ("XuanweiQuest01", "^破坏目标"): "s5179",  # their prefab is the overload stabilizer of the Cabal, and so is the model
     ("JarenQuest0[23]_2", "升降台装置|开门机关"): "s5328",  # "JarenQuest - steam valve of the Cabal (destructible)"
-    ("TricksterSubQuest03F", "^可破坏物3-"): "e30885",  # "Trickster - ball of light of the Ghost"; the counter of the step is called "balls hit"
     ("Estela_Prequest_RSR", "蛇脊骨"): "s4893",  # "Ahamkara - spine of a snake"
     ("MaruQuest02", "^外部罐子"): "s5266",  # "Maru, canister of ether"
 }
@@ -157,10 +160,23 @@ def fits(script, thing, pattern):
     return bool(pattern) and thing["Type"] in BREAKS and bool(re.search(pattern, f"{group}/{name(thing)}" if "/" in pattern else name(thing)))
 
 
+WHOLE, BROKEN = 2, 3  # Status_state of something that can be destroyed (UConst.SceneEntityStatus)
+
+
+def states(thing):
+    """The effects that the level script gives to something for certain states, and the state in which it is whole. The client plays them only
+    if its state is that number exactly (StatusComponent.DoStateChangeLogic). It knows the list from its own level script; sending it does no harm."""
+    shows = [state["Property"] for state in (thing.get("Status") or {}).get("stateToLogicList") or () if state["Property"].get("effectID")]
+    if not shows:
+        return {"Status_state": WHOLE}
+    known = {show["logicStateID"] for show in shows}
+    return {"Status_stateToLogicList": shows, "Status_state": WHOLE if WHOLE in known else min(known)}
+
+
 def looks(script, thing):
     """What the client has to know to show something that can be destroyed."""
     model = next((model for (where, what), model in LOOKS.items() if re.fullmatch(where, script) and re.search(what, name(thing))), NOTHING)
-    return {"charid": model, **(CRYSTAL if thing["Type"] == BREAKS[1] else {}), **{key: thing["Property"][key] for key in SHOWS if thing["Property"].get(key) not in (None, "")}}
+    return {"charid": model, **states(thing), **(CRYSTAL if thing["Type"] == BREAKS[1] else {}), **{key: thing["Property"][key] for key in SHOWS if thing["Property"].get(key) not in (None, "")}}
 
 
 def targets(quest, node):

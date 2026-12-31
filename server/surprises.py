@@ -1,5 +1,5 @@
 """What makes a match of Shifting Gates different (docs/shifting_gates.md; TroveGameplayEventData). One thing holds for the whole match, such as
-more Data from enemies. And twice something happens in all sectors for a minute: only one Transmission Terminal in each is open, there are pools of
+more Data from enemies. And a few seconds after the beginning something happens in all sectors: only one Transmission Terminal in each is open, there are pools of
 plasma, special weapons lie there, or one sector is closed.
 
 Where the pools, the weapons and the third terminals are is in the level script S2_New_Trove (its folder "突发事件资源", "resources of sudden
@@ -18,7 +18,8 @@ SPLIT, HUNTING, STREAM, AMMO, SUPER = 2, 3, 4, 5, 6
 WHOLE = SPLIT, HUNTING, STREAM, AMMO, SUPER
 # For a while (type 1): Danger Zone, Counterattack, Restricted Submission, Plasma Trap
 DANGER, WEAPONS, ONE, PLASMA = 101, 102, 103, 104
-BEGIN, LASTS = (75.0, 285.0), 60.0  # when they come, and how long they stay: seconds of the match; ours
+BEGIN = 6.0  # when it comes: seconds of the match (from a recording)
+LASTS = 60.0  # how long it stays, in seconds; ours. Counterattack (WEAPONS) stays until the end, as in a recording
 WARNING, SEAL = 20.0, 0.05  # Danger Zone: seconds to get out, and how much of his health a second costs afterwards; ours
 POOL, BURN, EVERY = 3.0, 0.05, 0.5  # Plasma: how far it reaches (ours: as far as one sees it), how much of his health it costs (ours) and how often
 # (BuffInfo 1813, GapTime)
@@ -51,7 +52,7 @@ class Surprises:
 
     def begin(self, start):
         """start: time.time() of the first second of the match."""
-        self.plan = [(start + after, kind) for after, kind in zip(BEGIN, random.sample((DANGER, WEAPONS, ONE, PLASMA), len(BEGIN)))]
+        self.plan = [(start + BEGIN, random.choice((DANGER, WEAPONS, ONE, PLASMA)))]
         if self.trove.event == SUPER:
             self.quicken(2.0)
 
@@ -91,7 +92,7 @@ class Surprises:
 
     def come(self, kind):
         self.over()
-        self.kind, self.ends = kind, time.time() + LASTS
+        self.kind, self.ends = kind, math.inf if kind == WEAPONS else time.time() + LASTS
         self.session.log(f"shifting gates: event {kind}")
         self.session.set_props(self.trove.data, {"dungeonEventID": kind})
         if kind == DANGER:

@@ -123,11 +123,16 @@ class Commissions:
         state = self.state()
         state["quests"].remove(quest)
         state["done"] += 1
+        dest = str(table("DailyTaskLibData")[str(quest)]["destID"])
+        totals = self.session.avatar.setdefault("commissionTotals", {})
+        totals[dest] = totals.get(dest, 0) + 1
         return True
 
     def finished(self, quest):
         """It is paid and gone: on with the next one."""
         state, row = self.state(), table("DailyTaskLibData")[str(quest)]
+        if self.session.handbook.level():
+            self.session.handbook.check()
         self.session.season.happened("DailyTaskComplete", destID=row.get("destID"), roleID=self.session.characters.role,
                                      isSpecial=int(row.get("taskType") == SPECIAL))
         if state["quests"]:

@@ -14,6 +14,7 @@ import steps
 POINT = "OccupyPointPVE"
 READY = 2  # Status_state
 HALF = 0.5
+HOLD = 12.0  # seconds to hold a point; ours
 LOOK, HIGH = 0.1, 5.0  # seconds; metres
 # (quest, idx of the step) -> (level script, name of the point, how much of it is done before, and after)
 POINTS = {
@@ -44,7 +45,7 @@ ATTACKS = {
 
 
 class Hold(steps.Step):
-    point, before, goal, seconds = None, 0.0, 1.0, contracts.HOLD
+    point, before, goal, seconds = None, 0.0, 1.0, HOLD
 
     def where(self):
         """The level script and the key of the point, or None."""

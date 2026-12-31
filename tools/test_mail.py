@@ -135,6 +135,17 @@ with patch.object(mail, "letters", wraps=mail.letters) as reads:
     same("one file read to claim all after an edit", reads.call_count, 1)
 same("all at once", given[-1], ((), {"Mail": {(ITEM, None): 1}}))
 
+# One claim in the loot recording returned ten string ids in one reply.
+batch = ["batch-" + str(i) for i in range(10)]
+write([{"id": name, "items": {str(ITEM): 1}} for name in batch])
+sent.clear()
+given.clear()
+me.cs_Mail__GetAllMailReward(b"")
+me.cs_Mail__GetAllMailReward(b"")
+same("one payment for ten letters even on retry", given, [((), {"Mail": {(ITEM, None): 10}})])
+same("one reply for the batch", [name for name, *_ in sent], ["Mail.GetMailRewardResult"])
+same("all ten ids together", sorted(sent[0][1]), batch)
+
 # ---- the server may stop at any moment ----
 write([{"id": "d", "items": {str(ITEM): 5}}])
 ask(323, ALL)

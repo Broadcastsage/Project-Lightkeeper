@@ -13,6 +13,8 @@ import types
 
 import chat
 import gate
+import pvp
+import revive
 
 # What others may know. Role_roleData and Backpack_weaponData, with all that he owns, are not among it
 PUBLIC = ("name", "uid", "charid", "bodyType", "level", "pronoun", "voice", "hp", "maxhp", "shield", "maxshield", "camp", "Role_roleID", "Role_lastFormalRoleId",
@@ -24,6 +26,7 @@ LONG = 4000  # characters of what a client says about one thing it does; more th
 IDLE = {"activeStateKeys": ["LowerIdle", "UpperIdle"], "activeStateParams": {}, "suspendStateKeys": [], "suspendStateParams": {}}
 
 ALONE = "Loading", "Teleport", 329, 241, 61, 33  # states and commands of the arrival: nobody else has anything to do with it
+REBORN = 53  # he is alive again (UConst.StateCmdType)
 SEAT = 97, 98  # getting on a Sparrow and off it: for others, the client does that by itself when driverID changes (VehicleBase._OnSteerVehicle)
 # What the others get of his skills (LogicFlowCmd): a skill, an effect, a hit, a trigger, news of a skill, a cancel, an end. Nothing else, least of
 # all CMD_SKILL_EVENT (24), which can be meant for another entity than the one who sends it
@@ -35,6 +38,7 @@ class Others:
         self.session, self.public, self.shown, self.next = session, {}, {}, 0.0  # shown: entity id: session of the player
         self.ghost = None
         self.body = b""  # how his body moves now, from his client (PositionInfo.sextra)
+        self.revive, self.pvp = revive.Revive(session), pvp.Pvp(session)
         self.rides = {}  # entity id of a player: (that of his Sparrow, what this client knows of it)
 
     def login(self, props):
@@ -59,6 +63,7 @@ class Others:
             self.session.guids.pop(sparrow, None)
         self.shown, self.rides = {}, {}
         self.body = b""
+        self.pvp.leave()  # a match ends with the place
 
     def there(self, now):
         """The players in the same place: {entity id: session}."""
@@ -66,6 +71,7 @@ class Others:
         for one in list(getattr(me.proto, "sessions", {}).values()):
             if self.together(one, now):
                 found[one.avatar_id] = one
+        found.update({bot.avatar_id: bot for bot in me.crew.lead.crew.bots.here})
         if os.environ.get("DRGATE_GHOST"):
             self.ghost = self.ghost or ghost(me)
             found[self.ghost.avatar_id] = self.ghost
@@ -73,6 +79,8 @@ class Others:
 
     def tick(self, now):
         me = self.session
+        self.revive.tick(now)
+        me.crew.bots.tick(now)
         if not (me.avatar_id and me.settled):
             return
         if self.ghost and self.ghost.avatar_id in self.shown:
@@ -108,7 +116,7 @@ class Others:
         one = self.shown.get(owner or eid)
         if not one:
             return False
-        here = one is self.ghost or self.together(one)
+        here = one is self.ghost or one in self.session.crew.lead.crew.bots.here or self.together(one)
         if owner and here:
             self.no_sparrow(owner)
             self.sparrow(one)
@@ -149,11 +157,15 @@ class Others:
         if eid:
             self.session.remove_entity(eid)
 
-    def watching(self):
-        """Those who see this player. Between two ticks one of them may have left already."""
+    def shows(self):
+        """Those in the same place whose client has this player now, also while he is on his way to another spot in it."""
         me = self.session
         return [one for one in list(getattr(me.proto, "sessions", {}).values())
-                if one is not me and one.others.shown.get(me.avatar_id) is me and self.together(one)]
+                if one is not me and not one.over and one.others.shown.get(me.avatar_id) is me and chat.place(one) == chat.place(me)]
+
+    def watching(self):
+        """Those who see this player. Between two ticks one of them may have left already."""
+        return [one for one in self.shows() if self.together(one)]
 
     def seen(self):
         """The players that he sees."""
@@ -204,15 +216,20 @@ class Others:
         """A jump, a sprint, a shot: the client says what its player does (EntityState), and has a call for each to say it of somebody else."""
         if not isinstance(what, (int, str)) or not all(isinstance(more, (dict, type(None))) for more in rest) or len(repr((what, rest))) > LONG:
             return
-        if self.session.settled and what not in ALONE and what not in SEAT:
-            for one in self.watching():
-                one.entity_call(call, what, *rest, eid=self.session.avatar_id)
+        if what in (revive.HOLDS, revive.LETS_GO):
+            self.revive.hand(what)
+        if what == REBORN:  # he is on his way to where he comes back, so he is not `together` with anybody. Who missed it would go on seeing a dead one
+            to = self.shows()
+        else:
+            to = self.watching() if self.session.settled and what not in ALONE and what not in SEAT else ()
+        for one in to:
+            one.entity_call(call, what, *rest, eid=self.session.avatar_id)
 
     def changed(self, props):
         """The server has changed properties of this player."""
         props = {name: copy.deepcopy(value) for name, value in props.items() if name in PUBLIC}
         self.public.update(props)
-        for one in self.watching() if props else ():
+        for one in self.shows() if props else ():  # also on his way: his health is full before he is there
             one.set_props(self.session.avatar_id, props)
 
     def changed_at(self, path, value, oper):
@@ -231,11 +248,11 @@ class Others:
                 at.pop(path[-1], None)
             else:
                 at[path[-1]] = copy.deepcopy(value)
-        for one in self.watching():
+        for one in self.shows():
             one.set_attr(self.session.avatar_id, path, value, oper)
 
 
-class Handlers:
+class Handlers(revive.Handlers):
     """What the player does, for GateSession. State.Handle is in sparrow.py."""
     def cs_State__EnterState(self, eid, state, *rest):
         self.others.does("State.EnterStateFromRPC", state, *rest or ({},))

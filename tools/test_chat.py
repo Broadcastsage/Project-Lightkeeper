@@ -251,6 +251,33 @@ async def main():
     for name in chat.EVERYWHERE, here:
         await a.ask(IGC, chat.LEAVE, {"channelId": name})
 
+    # the fireteam
+    await b.ask(SAF, friends.UNBLOCK, {"target": "1"})
+    crew = types.SimpleNamespace(channel="Tteam")
+    def strikes(team, since=0.0):
+        return types.SimpleNamespace(fireteam=types.SimpleNamespace(team=team, since=since))
+    session["1"].strikes, session["2"].strikes, session["3"].strikes = strikes(crew), strikes(crew), strikes(None)
+    for who in a, b, c:
+        await who.told()
+    await say(a, "Tteam", "hello team")
+    same("the fireteam hears it, wherever they are", [await heard(who) for who in (a, b, c)], [[("1", "hello team")]] * 2 + [[]])
+    same("and nobody else gets in", (await say(c, "Tteam", "x"), await info(c, "Tteam")), (chat.NOT_IN, chat.NOT_IN))
+    same("nor in the log", [line for line in log if "hello team" in line], [])
+    chat.halls["Tteam"]["messages"][0]["ts"] -= 5000
+    session["3"].strikes = strikes(crew, chat.time.time() - 1)
+    same("nothing from before he came", (await texts(c, "Tteam"), await texts(b, "Tteam")), ([], ["hello team"]))
+    await say(b, "Tteam", "welcome")
+    same("but what comes after", (await texts(c, "Tteam"), (await info(c, "Tteam"))["channelInfo"]["latestChannelMessage"]["message"]), (["welcome"], "welcome"))
+    session["2"].strikes = strikes(None)
+    same("he has left", (await say(b, "Tteam", "x"), await info(b, "Tteam")), (chat.NOT_IN, chat.NOT_IN))
+    await c.told()
+    await say(a, "Tteam", "without him")
+    same("and hears nothing more", ("without him" in str(await b.told()), "without him" in str(await c.told())), (False, True))
+    session["1"].strikes = session["3"].strikes = strikes(None)
+    await texts(a, chat.EVERYWHERE)
+    same("the fireteam is gone, and so is what they wrote", ("Tteam" in chat.halls, "Tteam" in chat.table()), (False, False))
+    await b.ask(SAF, friends.BLOCK, {"target": "1"})
+
     # after a restart
     friends.STORE.path = None
     same("still there", await texts(b, whisper), ["hello", "one", "two", "three"])

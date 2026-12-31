@@ -16,7 +16,7 @@ its type (`ActivityRuleData.gameplayType`) is 999.
 |---|---|---|
 | 1 Prow | `Part1` | six braziers show their element for a few seconds. When enemies are dead there are crystals, and each one belongs in a brazier of its element. The player can carry one |
 | 2 Narrow Encounter | `Part3` | enemies leave motes of an element. A brazier that is full gives an orb of energy. The player picks it up and throws it at an enemy with a shield of the same element, which breaks. There are four of those |
-| 3 Cornered | `Part4` | Dadaak cannot be hurt from half of his health on, until the war beast is dead |
+| 3 Cornered | `Part4` | Dadaak cannot be hurt from half of his health on, until the war beast is dead or, in Grandmaster and Challenge, all six charges hit his matching shield |
 | 4 Endgame | `Part2` | (the harder modes have their own, below) Zau'ul cannot be hurt from two thirds on, until a crystal from the sewers is at the device, and from one third on until the six braziers burn. Meanwhile the device has to last |
 
 | From the files of the game | From [a public video](https://www.youtube.com/watch?v=DgFAxpvD4qQ) of a run in Normal Fair Play, and its description | Ours |
@@ -24,14 +24,22 @@ its type (`ActivityRuleData.gameplayType`) is 999.
 | where everything stands, who is in each group (its name says it) and in which wave (level scripts `LeviathanFlagship` and `LeviathanFlagship3`) | the rules above, and which text is on the screen when | all numbers below |
 | the texts, the messages (`MessageData` de00033 to de00039), the buffs (`BuffInfo` 3548 to 3575) | that the braziers show their element for nine seconds, with the warning after five | where the crystals lie: the scripts have all of them in one spot |
 | the counters of the motes (`fragmentNumMap`), and what a mote is (`ItemData` 9200030 to 9200032) | Leviathan's Gaze: one more every 4.5 seconds, and none near a burning brazier | what the most of it does: it costs health |
-| the four enemies with a shield (`Head…` of `Part3`), and the braziers | an enemy leaves three motes | how many a brazier needs (9) |
+| the four enemies with a shield (`Head…` of `Part3`), and the braziers | an enemy leaves three motes | how many a brazier needs outside Grandmaster and Challenge (9) |
 | | that the crystals come when the enemies are dead | the end of the last part: the video stops before the boss is dead |
 
-There is no recording of it. **The live raid is for six players, and here one has to do it alone.** So the crystals of the Prow come in three pairs,
-one for each group of enemies, he can take another one as soon as he has put one down, and there are never more than 14 enemies at the same time.
+The crystals of the Prow come in three pairs, one for each group of enemies. There are at most 14 enemies at once.
+In Grandmaster and Challenge (200901), the elements show for five seconds and a full team needs one delivery per player
+([#362](https://github.com/KIexster/Project-Lightkeeper/issues/362)). The warning still comes four seconds before the fires go out,
+a local choice. A delivery counts when the brazier lights so a disconnect before delivery leaves a usable crystal.
+With fewer than six players, or on other difficulties, each player can take another crystal after putting one down.
 
 The six braziers of the Prow are where the script has a fire at the beginning (`初火`). Those of the Endgame are the places of the six Scorpius of the
 first wave: each stands on one, and the only fire of that part that is not where it was in the Prow is there as well.
+
+In Grandmaster and Challenge Cornered (200903, #362), pick up a charge at one of the six stand positions and
+throw it at Dadaak when its element matches his shield. The team handles one throw at a time. A wrong throw
+can be picked up again and returns to its stand after 15 seconds if left alone. The positions and two charges
+per element come from the level. We shuffle the six elements since the original order is unknown.
 
 **One player's enemies do half the damage**, because they are made for a team of six (`ALONE`; ours). With more players it will be more ([live.md](live.md)).
 
@@ -55,7 +63,7 @@ from the official notes: both are said to have the full mechanics. The form in b
 5. Then there is an Arc crystal in the middle, for the other pillar. Now his shield changes between Arc and Solar, and one has to change the bubble with it.
 
 A hit does not take more from a boss than what is left of his phase (`Leviathan.hold`, ours): one blow over two phases would leave the raid without an end.
-Ten stacks of Leviathan's Gaze kill there, and a death takes them away (ours).
+When an exposed player reaches ten stacks of Leviathan's Gaze, the entire standing team falls (#362). A death clears the stacks (ours).
 A Shinka leaves its crystal where it dies, or at one of the four places if that is over an edge or in the air (ours). The bubbles do not help against it: in the video it grows inside of them.
 
 | From the level script | From the video | Ours |
@@ -77,6 +85,20 @@ stand on both pillars, the bubble is seen from inside, the key shows "Take" with
 walking to it. A script did the rest: it moved the player, killed the enemies and set the health of the boss. So nobody has yet seen whether one player can
 make the run in 37.5 seconds, or how one gets to the Shinkas and onto the pillars on foot.
 
+## Narrow Encounter in Grandmaster and Challenge
+
+Both activities use dungeon 200902. Each brazier needs 20 motes and a kill drops three of the
+weapon's element or the character's for a skill. An unknown element uses the nearest brazier.
+A full team gets one wave. When every survivor is shielded and there is no orb left, count
+the motes held by the team and still on the ground, plus the amount in each brazier separately.
+The team loses if it cannot fill any brazier for a remaining shield. These rules follow
+[the comparison in #362](https://github.com/KIexster/Project-Lightkeeper/issues/362).
+
+For fewer than six players, running out brings another group that drops the element of a remaining
+shield, so a solo player can finish with a limited loadout. This help and the precise failure check
+are local choices. Dungeons 200912 and 200922 keep the nine-mote cost, location-based drops and
+recurring groups.
+
 ## The orbs of the Narrow Encounter
 
 `server/orbs.py`. An orb is a `RaidSeductionFragment`, a thing that lies somewhere, is carried, and flies (`MissileEntity`).
@@ -93,6 +115,11 @@ only the targets of the older raid in `filterEntityTypeList`; that enemies are i
 
 Ours: there is one orb at a time, one that has not hit lies there for 15 seconds and is back at its brazier then (the client counts down), and it is back there at
 once when its carrier dies.
+
+A standing fireteam member can catch the orb. Aim at their chest. The server checks the positions reported
+during flight and gives it to the closest teammate within a metre of the ball, at least two metres from the thrower.
+Those distances are local choices. The catch replaces the flying entity so late messages from the first throw
+cannot take it away. Covered in `tools/test_leviathan.py` with simulated players. Two-client play is still unverified.
 
 ## The data entity
 
@@ -114,9 +141,8 @@ without a model that some clusters of Legacy have (`s3127`), so one sees nothing
 ## Not there yet
 
 - Others in the fireteam.
-- The stands on which the live game puts the orbs (`RaidSeductionCandlelabrum`), and throwing one to another player.
+- The stands on which the live game puts the orbs (`RaidSeductionCandlelabrum`).
 - The key (`RaidHopeKey`) and the bubbles of the Endgame in Normal and in the form in between.
-- The first three parts of Grandmaster have the rules of Normal (issue #362).
 - The scene has small blue flames on the braziers, which the live game hides. Here they are always there.
 - "Fair Play" makes everybody equally strong in the live game. Here the player keeps what he wears.
 - What the bosses do besides shooting and striking, the leaderboard, and the display of the first fireteam.

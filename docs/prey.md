@@ -4,8 +4,9 @@
 the player gets one of two mutators; they all stay until the end, make the enemies harder, and their kills worth more. In the client it is `Mutator`
 (`Addons/Mutator`), its type (`ActivityRuleData.gameplayType`) is 7.
 
-The common form is there (dungeons 310101 to 310103, activities 3000101 to 3000402). The hardest one (310105) has another data entity,
-`MutatorHighDifficultyDataEntity`, and other rules: see "The hardest form" below.
+The common form uses dungeons 310101 to 310103 and two entries on 310106 (3000401 and 3000402).
+These two share `MutatorHighDifficultyDataEntity` with the hardest form but use their own five-round
+score and time settings. Only entries with a `hardcoreConfID` use the hardest form below.
 
 ## Where what comes from
 
@@ -82,6 +83,14 @@ These do something here. "Powerful" are all but the common enemies. Some of thei
 | 1120 Lysis | powerful enemies split into three common ones: a Legionary, Dreg or Thrall (table) |
 | 1121 Broken Armor | all take 40 % more damage (table), but a single hit takes at most a quarter of the health, which is ours: the table has 18,000 for weapons and 50,000 for skills |
 
+## Ammunition boxes
+
+Each of the six routes between the lake, corridor and factory has a box (`弹药箱`) with the same
+route number as the arrival point. On 310101 through 310106 the server uses the position, model
+and three-metre range of that box. Interact once per player per attempt for a magazine of heavy
+ammo, capped at the normal reserve. A retry makes a new box. The pickup button and amount are our
+choices. With a missing route or box the old heavy ammo drop at arrival remains available.
+
 ## The hardest form
 
 `server/hardprey.py`. In the live game it was an event for fireteams from team level 71 on, nine times from September 2025 to June 2026 (activities
@@ -112,18 +121,66 @@ and the client says whose level is too low. (`GameplayComponent.ServerStartGamep
   counts in full.
 - The run ends with the first round that is lost. From two rounds on there is the chest, one and not one for each step, with the
   reward of the Heroic form and the player's wish: what was in the real ones is not in our files.
-- The task is there in every round. Task 24 has no text in our files; it counts kills with signature abilities, the kind that goes with it in the table.
+- Task 24 checks whether the player who got the kill was standing still, as the client requests.
 - For a mutator without a number of its own, that of the normal form counts.
 
 These of its mutators do something, with the numbers of the table: 3007, 3106, 3206, 3210, 3211, 3213, 3215, 3217, 3219, 3220, 3223, 3224, 3225, 3226,
 3239, 3247, 3249, 3259, 3272, 3274, 3276 (more enemies, but not smaller), 3278, 3280, 3283, 3285, 3287, 3291, 3297 (only that they take less damage),
 3299 (weakened is who burns, is weak or slow because of him) and 3305. The others can be chosen, and do nothing yet: mines (3103, 3212), missiles
-(3202, 3301), two that become one (3203), medics (3208), less health after a hit (3214), barriers (3218, 3289, 3251), fields that slow or pull (3221,
-3222), 3245, 3264, crystals (3266), thieves (3268), the fruit (3270), the duel that charges abilities (3293), and the quake (3295).
+(3202, 3301), two that become one (3203), medics (3208), barriers (3218, 3289), fields that slow or pull (3221,
+3222), 3264, crystals (3266), the fruit (3270), the duel that charges abilities (3293), and the quake (3295).
 
-**Not there yet:** the great tasks of the rounds 3, 5, 7 and 9 (`challengesSet`): nine bombs to defuse, a storm to survive, a prison to escape from, a
-barrier to guard, fleeing enemies, and others. The level script `Mutator_HardCore_Total` has their places, but not their rules; those rounds are played
-like the others. `challengeMutatorsSet`, and what "significantly higher Power" is. Dungeon 310106 (activity 3002101) is not offered.
+Phantom Thieves (3268) sends a fleeing treasure enemy along a patrol path in 3001201 and 3002101.
+One appears 3–12 seconds into each affected round. Catch it for twice the ordinary elite score. An escape gives no points.
+It leaves up to four mines, spaced at least three metres apart. Each arms after one second, lasts eight more and
+detonates within two metres. The modifier supplies the cap, half-second placement interval and damage ratio.
+The patrol, appearance timing, score multiplier, bomb marker, distances and use of maximum health for damage are local choices.
+
+With 3245, overlords and stronger enemies take 10% less damage. A player within eight metres of one takes
+20% less enemy damage. Here the protection does not stack and ends when the last nearby overlord dies.
+
+The frontal shield (3251) covers elites and stronger enemies for five hits, refreshing every eight seconds from spawn.
+The local rule counts hits from the forward half of the target, shared across the team. Side and rear attacks bypass it.
+There is no shield visual yet.
+
+Hard Anti-heal Rounds (3214) prevents health recovery for three seconds after enemy damage to the player's
+shield or health. Another hit restarts that player's timer. The modifier has no healing pickup on kills.
+Damage absorbed entirely by an overshield or barricade does not start the timer here.
+
+The scheduled challenges (`challengesSet`) can replace the kill task. Rounds 3 and 7 ask for nine Wish-wrought Bombs in
+3001101 and 3001901 (13 and 15), and in 3001401 and 3001701 (30 and 32). Use **Take** within three metres of each marker. Everyone shares the nine bombs.
+The last one adds the table bonus once, before the challenge clock or round ends. The placements on the area's
+walking paths, the model, prompt and distance are local choices. Missing paths fall back to the common task.
+
+3001101 and 3001901 have Survive the Storm (14 and 16) in rounds 5 and 9. Each of three warnings targets
+the players' current positions. Get at least four metres from each target within three seconds to
+avoid damage. At least one player must stay up. The timing, distance, damage and pulse count are local rules.
+
+3001301, 3001601 and 3001801 have Annihilator Swarms in rounds 5 and 9 (27 and 28).
+Each arena's spawn marker specifies the opponents for the round's faction. Only the challenge group counts,
+even when the ordinary wave includes the same kind of enemy. Use the two Morgran Destroyer prefabs. Two groups of three are a local choice.
+
+3001501 has deathless rounds 5 and 9 (36 and 38). Reach the score target before the bonus can be awarded.
+Deaths before this round do not count. A death by any teammate during the challenge loses the bonus.
+
+Defend the barrier (20, 22, 35, 37) and stop the escape (21, 23) use a patrol lane and the
+Defector for the current faction. Stop twelve runners, spaced two seconds apart, before they
+reach the marker. Four arrivals break the barrier. The escape challenge allows ten through,
+as in its task text. The route selection, count, timing and barrier strength are local choices.
+The barrier is represented by its marker and remaining strength.
+
+Wish Detritus (25) gives the team three marked crystals to shoot. For the prison (31 and 33), break
+three locks and have one player reach the exit. Players can move while breaking the locks. For the
+Wishing Ritual (26), defeat both Wishseekers. They only pay the challenge bonus together. The ordinary
+miniboss score would finish a solo round on the first kill. These mechanics are local interpretations
+of the task descriptions. All forty scheduled rounds across the ten activities have a task.
+
+For a fixed Hard Prey challenge use the listed number with `/1`, for example `DRGATE_ACTIVITY=3001101/1`.
+This local variant assigns the five `challengeMutatorsSet` entries in rounds 2 through 6 instead of opening a vote.
+The ordinary number keeps the two choices. The fixed sequence applies to the direct start only, with the same level check,
+tasks, score and rewards. Some modifiers still have no effect as listed above. The original activation rule is unknown.
+
+**Not there yet:** what "significantly higher Power" is. Activity 3002101 uses the hardest rules on 310106 when its tables are available.
 
 ## Not there yet
 
@@ -138,5 +195,4 @@ like the others. `challengeMutatorsSet`, and what "significantly higher Power" i
   (the client has buffs for them).
 - Walls: the enemies walk from place to place as the level script has them (`lanes`), and the client lets them through what is in between.
 - Flying from one area to the next (`ParabolaLauncherPad` "喷气机 1-2"): the player is brought there.
-- The exact ammunition box locations and interaction are unknown. For now each attempt, including retries, gets one heavy ammo pickup at the arrival point before the countdown. It uses the usual reserve cap and drop lifetime. Round cleanup removes any leftover pickup.
-- The hardest form.
+- The live ammunition box reward and interaction, and the special rounds described above.

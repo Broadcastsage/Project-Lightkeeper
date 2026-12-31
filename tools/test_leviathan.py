@@ -13,7 +13,126 @@ from leviathan import ARC, BRAZIERS, ENDGAME, FLANKS, KEY, LAST, LURKS, PLATFORM
 AWAY = 884.0, -79.0, -1850.0  # on the ground, near nothing
 
 
-class Endgame(unittest.TestCase):
+class Buff(unittest.TestCase):
+    def test_only_what_is_there_goes(self):
+        """The client reports an error when it has to take away a buff that the player does not have."""
+        session = simfight.session()
+        session.set_attr = Mock()
+        me, buff = session.avatar_id, session.leviathan.buff
+        buff(me, 7, 0)
+        session.set_attr.assert_not_called()
+        buff(me, 7)
+        session.leviathan.leave()  # another place: he still has it
+        buff(me, 7, 0)
+        self.assertEqual([call.args[2] for call in session.set_attr.call_args_list][2:], [None, None])
+        buff(me, 7, 0)
+        self.assertEqual(session.set_attr.call_count, 4)
+        buff(b"enemy", 7, 0)  # whom somebody else of the team may have given it
+        self.assertEqual(session.set_attr.call_count, 6)
+
+
+class Prow(unittest.TestCase):
+    def setUp(self):
+        self.session = simfight.session()
+        self.raid = self.session.leviathan
+        self.raid.place = leviathan.GRAND_PROW
+        self.raid.say, self.raid.burn = Mock(), Mock()
+        self.session.remove_entity = Mock()
+
+    def test_reveal(self):
+        for place, duration in ((200901, 5), (200911, 9), (200921, 9), (200904, 9)):
+            with self.subTest(place=place):
+                self.raid.place = place
+                self.raid.burn.reset_mock()
+                self.assertEqual(sum(self.raid.remember()), duration)
+                self.assertEqual(self.raid.burn.call_count, 12)
+
+    def test_full_team(self):
+        team = [self.session] + [simfight.session() for _ in range(5)]
+        self.session.crew.guests = team[1:]
+        spots = BRAZIERS[leviathan.PROW]
+        for i, player in enumerate(team):
+            player.avatar_id, player.position, player.arrived = str(i).encode(), AWAY, True
+            player.leviathan.buff, player.leviathan.calm = Mock(), Mock()
+        for i, player in enumerate(team):
+            self.raid.crystals[b"drop"] = ARC, spots[i]
+            if i:
+                team[i - 1].position = spots[i]
+                self.raid.take()
+                self.assertIn(b"drop", self.raid.crystals)
+            player.position = spots[i]
+            self.raid.take()
+            self.assertEqual(player.leviathan.held, ARC)
+            self.raid.light([ARC] * 6)
+            self.assertIsNone(player.leviathan.held)
+        self.assertEqual(len(self.raid.lit), 6)
+        self.assertEqual(len(self.raid.delivered), 6)
+        self.raid.leave()
+        self.assertFalse(self.raid.delivered)
+
+    def test_short_team_and_normal(self):
+        for place, guests in ((200901, 4), (200921, 5)):
+            with self.subTest(place=place):
+                self.raid.place = place
+                self.session.crew.guests = [Mock(arrived=False) for _ in range(guests)]
+                self.raid.delivered.add(self.session.avatar_id)
+                self.raid.buff = Mock()
+                self.session.position = AWAY
+                self.raid.crystals[b"drop"] = ARC, AWAY
+                self.raid.take()
+                self.assertEqual(self.raid.held, ARC)
+                self.raid.carry(None)
+
+
+class Pass(unittest.TestCase):
+    def setUp(self):
+        self.host, self.guest = simfight.session(), simfight.session()
+        host, guest = self.host, self.guest
+        host.position, guest.position = (0, 0, 0), (6, 0, 0)
+        host.crew.guests, guest.crew.host, guest.arrived = [guest], host, True
+        host.create_in_space = Mock(side_effect=[b"first", b"second", b"third"])
+        host.remove_entity, host.set_props = Mock(), Mock()
+        self.hit = Mock(return_value=True)
+        self.ball = host.leviathan.orb = leviathan.Fragment(host, ARC, host.position, self.hit)
+        arm = patch.object(leviathan.strikes, "arm", return_value=1)
+        disarm = patch.object(leviathan.strikes, "disarm")
+        self.arm, self.disarm = arm.start(), disarm.start()
+        self.addCleanup(arm.stop)
+        self.addCleanup(disarm.stop)
+        self.ball.take(host)
+
+    def test_catch_and_throw(self):
+        host, guest = self.host, self.guest
+        host.cs_MissileEntity__CalibrationEntityPosition(b"first", [6, 1, 0])
+        self.assertIs(self.ball.holder, guest)
+        self.assertEqual(self.ball.eid, b"second")
+        self.assertFalse(self.ball.flies)
+        self.assertIs(self.arm.call_args.args[0], guest)
+        self.assertIs(self.disarm.call_args.args[0], host)
+        host.cs_MissileEntity__OnHitEnemy(b"first", "late", [6, 1, 0])
+        self.hit.assert_not_called()
+        guest.cs_MissileEntity__CalibrationEntityPosition(b"second", [10, 1, 0])
+        guest.cs_MissileEntity__OnHitEnemy(b"second", "target", [11, 1, 0])
+        self.hit.assert_called_once_with(b"target")
+
+    def test_miss_or_dead_teammate(self):
+        self.ball.fly([6, 5, 0])
+        self.guest.combat.dead = True
+        self.ball.fly([6, 1, 0])
+        self.assertTrue(self.ball.flies)
+        self.assertIs(self.ball.holder, self.host)
+        self.ball.tick(math.inf)
+        self.assertFalse(self.ball.flies)
+        self.assertIsNone(self.ball.own)
+
+    def test_too_close_to_thrower(self):
+        self.guest.position = (1, 0, 0)
+        self.ball.fly([1, 1, 0])
+        self.assertTrue(self.ball.flies)
+        self.assertEqual(self.ball.eid, b"first")
+
+
+class Encounters(unittest.TestCase):
     def start(self, place):
         self.session = session = simfight.session()
         session.dungeon, session.position, session.arrived = place, AWAY, True
@@ -60,6 +179,124 @@ class Endgame(unittest.TestCase):
 
     def there(self, name):
         return [spot for kind, spot in self.made.values() if name in kind]
+
+    def test_cornered_charges(self):
+        self.start(200903)
+        self.hurt(0.5)
+        raid, boss = self.raid, self.boss
+        self.assertTrue(boss.immune)
+        self.assertEqual(len({tuple(c.home) for c in raid.charges}), 6)
+        self.assertCountEqual([c.element for c in raid.charges], list(leviathan.NAMES) * 2)
+
+        def throw(charge):
+            eid = charge.eid
+            raid.use(eid)
+            self.assertIs(raid.orb, charge)
+            self.session.cs_MissileEntity__CalibrationEntityPosition(eid, list(boss.pos))
+            for _ in range(2):
+                self.session.cs_MissileEntity__OnHitEnemy(eid, boss.eid.decode(), list(boss.pos))
+
+        with patch.object(leviathan.strikes, "arm", return_value=1), patch.object(leviathan.strikes, "disarm"):
+            shield = raid.shield
+            wrong = next(c for c in raid.charges if c.element != shield)
+            throw(wrong)
+            self.assertEqual(raid.shield, shield)
+            self.assertEqual(len(raid.charges), 6)
+            dropped = wrong.eid
+            wrong.tick(math.inf)
+            self.assertNotEqual(wrong.eid, dropped)
+            for remaining in reversed(range(6)):
+                self.assertTrue(boss.immune)
+                throw(next(c for c in raid.charges if c.element == raid.shield))
+                self.assertEqual(len(raid.charges), remaining)
+        self.assertFalse(boss.immune)
+        self.run_for(1)
+        self.hurt(0)
+        self.run_for(3)
+        self.session.strikes.won.assert_called_once()
+
+    def test_cornered_beast(self):
+        for place in (200913, 200923):
+            with self.subTest(place=place):
+                self.start(place)
+                self.hurt(0.5)
+                self.assertFalse(self.raid.charges)
+                self.assertTrue(self.boss.immune)
+                dog, = self.session.enemies.alive(["beast"])
+                self.session.monsters[dog.eid] = 0
+                self.run_for(1)
+                self.assertFalse(self.boss.immune)
+
+    def test_braziers(self):
+        for place, full in ((200902, 20), (200912, 9), (200922, 9)):
+            with self.subTest(place=place):
+                self.start(place)
+                self.raid.motes[ARC] = full - 1
+                self.go(leviathan.STANDS[ARC])
+                self.assertIsNone(self.raid.orb)
+                self.raid.motes[ARC] = 2
+                self.run_for(1)
+                self.assertEqual(self.raid.orb.element, ARC)
+                self.assertEqual(self.raid.filled[list(leviathan.STANDS).index(ARC)], 1)
+
+    def test_killing_element(self):
+        self.start(200902)
+        enemy = Mock(pos=leviathan.STANDS[SOLAR])
+        lay = self.session.rewards.lay = Mock()
+        with patch("gifts.element", return_value=ARC) as element:
+            self.raid.killed(enemy, "rifle")
+            element.assert_called_once_with(self.session, "rifle")
+            self.assertEqual([leviathan.MOTES[c.args[0]] for c in lay.call_args_list], [ARC] * 3)
+            self.raid.killed(enemy, 123)
+            element.assert_called_with(self.session, None)
+            self.raid.place = 200912
+            lay.reset_mock()
+            self.raid.killed(enemy, "rifle")
+            self.assertEqual([leviathan.MOTES[c.args[0]] for c in lay.call_args_list], [SOLAR] * 3)
+
+    def test_four_shields(self):
+        self.start(200902)
+        self.raid.beaten = lambda: True
+        self.raid.crowd = Mock()
+        with patch("solo.players", return_value=6):
+            for _, element in self.raid.wards.values():
+                self.raid.motes[element] += 20
+            for eid, (_, element) in list(self.raid.wards.items()):
+                self.go(leviathan.STANDS[element])
+                self.assertEqual(self.raid.orb.element, element)
+                self.assertTrue(self.raid.strike(eid))
+                self.session.monsters[eid] = 0
+            self.run_for(3)
+        self.session.strikes.won.assert_called_once()
+        self.session.strikes.lost.assert_not_called()
+        self.raid.crowd.assert_not_called()
+
+    def test_last_wave(self):
+        self.start(200902)
+        self.raid.beaten = lambda: True
+        self.raid.crowd = Mock()
+        # Count stock on the floor, carried by a player, and already in the brazier.
+        self.raid.motes[ARC] = 10
+        self.raid.filled[list(leviathan.STANDS).index(ARC)] = 9
+        self.session.rewards.ground["last"] = 9200030
+        with patch("solo.players", return_value=6):
+            self.run_for(1)
+            self.session.strikes.lost.assert_not_called()
+            self.session.rewards.ground.clear()
+            self.run_for(1)
+        self.session.strikes.lost.assert_called_once()
+        self.raid.crowd.assert_not_called()
+
+    def test_short_team_recovery(self):
+        self.start(200902)
+        self.raid.beaten = lambda: True
+        self.run_for(1)
+        self.assertIn(self.raid.resupply, leviathan.ELEMENTS)
+        self.assertTrue(self.raid.to_come)
+        self.session.strikes.lost.assert_not_called()
+        self.session.rewards.lay = Mock()
+        self.raid.killed(Mock(pos=AWAY))
+        self.assertEqual(leviathan.MOTES[self.session.rewards.lay.call_args.args[0]], self.raid.resupply)
 
     @property
     def boss(self):
@@ -252,6 +489,28 @@ class Endgame(unittest.TestCase):
             if self.fell or self.session.combat.wound.called:
                 break
         return times[2] - times[1]
+
+    def test_tenth_stack_fells_the_team(self):
+        self.start(leviathan.GRAND)
+        guest = simfight.session()
+        guest.arrived, guest.position, guest.back = True, SEWER, (SEWER, 0)
+        guest.combat.fall, guest.leviathan.buff = Mock(), Mock()
+        self.session.crew.guests = [guest]
+        guest.crew.host = self.session
+        self.raid.glows = Mock(return_value=[AWAY])
+        self.raid.gaze = guest.leviathan.gaze = 9
+        guest.position = AWAY
+        self.raid.stare(self.raid.stares)
+        self.assertEqual((self.raid.gaze, guest.leviathan.gaze), (0, 0))
+        guest.position = SEWER
+        for stack in range(1, 10):
+            self.raid.stare(self.raid.stares)
+            self.assertEqual(guest.leviathan.gaze, stack)
+            guest.combat.fall.assert_not_called()
+            self.assertFalse(self.fell)
+        self.raid.stare(self.raid.stares)
+        guest.combat.fall.assert_called_once_with(SEWER, 0)
+        self.assertEqual((self.raid.gaze, guest.leviathan.gaze, len(self.fell)), (0, 0, 1))
 
     def test_ten_stacks(self):
         """In the harder modes they kill, and one player has more time until then."""

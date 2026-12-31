@@ -66,17 +66,17 @@ class HoldTests(unittest.TestCase):
         self.assertIsNone(self.wait(5, 1.0))
         self.assertEqual(self.told["statusCode"], contracts.OCCUPYING)
         self.assertIsNone(self.wait(20, 50.0))  # what he has stays
-        self.assertAlmostEqual(self.wait(20, 1.0), contracts.HOLD - 5, delta=0.3)
+        self.assertAlmostEqual(self.wait(20, 1.0), holds.HOLD - 5, delta=0.3)
         self.assertEqual((self.over, self.told["statusCode"]), (["node"], contracts.FINISHED))
 
     def test_half_until_the_boss_comes(self):
         self.step(13)
-        self.assertAlmostEqual(self.wait(20, 100.0), contracts.HOLD / 2, delta=0.3)
+        self.assertAlmostEqual(self.wait(20, 100.0), holds.HOLD / 2, delta=0.3)
 
     def test_the_rest(self):
         self.step(11)
         self.assertEqual((self.made[0][1]["entityKey"], self.made[0][1]["CProgress_point"]), ("two", 50.0))
-        self.assertAlmostEqual(self.wait(20, 100.0), contracts.HOLD / 2, delta=0.3)
+        self.assertAlmostEqual(self.wait(20, 100.0), holds.HOLD / 2, delta=0.3)
 
     def test_not_when_he_is_dead(self):
         self.step(8)
@@ -130,12 +130,12 @@ class HoldTests(unittest.TestCase):
 
     def test_nobody_attacks(self):
         self.occupy(number=1)
-        self.assertAlmostEqual(self.wait(60, 0.0), contracts.HOLD, delta=0.3)
+        self.assertAlmostEqual(self.wait(60, 0.0), holds.HOLD, delta=0.3)
         self.assertEqual(self.came, [])
 
     def test_a_part_is_enough(self):
         self.occupy(number=1, occupyDegree=50)
-        self.assertAlmostEqual(self.wait(60, 0.0), contracts.HOLD / 2, delta=0.3)
+        self.assertAlmostEqual(self.wait(60, 0.0), holds.HOLD / 2, delta=0.3)
 
     def test_occupy_without_level_script(self):
         step = self.occupy(target={"name": "T", "entity": ["one"]})

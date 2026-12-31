@@ -97,4 +97,17 @@ see what the other one was shooting at. Now the enemies that belong to a place a
 
 Ours, not known from the live game: whoever has hurt an enemy gets loot of his own and it counts for him; and an enemy has the level of the player who
 came first, but everybody takes the share of its health, and is hit as hard, as he would be alone. Otherwise a new player next to a strong one could
-do nothing. Public events and Front Lines are not shared yet.
+do nothing.
+
+## Fights together: Front Lines and public events
+
+`frontlines.Fights` and `frontlines.Front`, tested by `tools/test_frontlines.py` and `tools/test_publicevents.py` (`Together`). What is going on in an
+area is one `Front` for all in the same copy: which fight, its waves and enemies, how far it is, its time, and who has taken the flag. Whoever is
+alone has one for himself, so nothing changes for him.
+
+- Each player has for himself: whether he takes part, the entities that show it (`WorldDataEntity`, `NewPublicEvent`), chests, choices and rewards.
+- The enemies are groups as above (`Camps.share`), only that the fight says who has them: whoever is near enough, also if he only watches.
+- One of those who take part does the thinking (`leads`). If he goes, the next one does.
+- A Front Line is given up when the last one has gone. A public event is lost then, as before.
+- Everybody who takes part when it is won gets chests of his own. When an event is lost, so does who was in it before.
+- Ours: the number of enemies does not grow with the players.

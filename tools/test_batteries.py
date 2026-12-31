@@ -5,6 +5,7 @@ import os
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "server"))
 import gate  # noqa: E402, F401
@@ -151,6 +152,55 @@ class KeysTests(CarryTests):  # with the same made-up session
         self.session.spaceno = 0
         step.begin()
         self.assertEqual((self.made, len(self.timers)), ([], 1))  # it goes on by itself
+
+
+class GeneratorTests(unittest.TestCase):
+    def setUp(self):
+        self.script = {"core": thing("CombatDestructible", "战斗可破坏物", 15),
+                       "guard": thing("Monster", "辅助士兵1", 1),
+                       "slag": dict(thing("InteractMissileEntity", "格纳库熔渣1", 2), MissileEntity={"trueBulletID": 581})}
+        self.enterContext(patch.object(steps, "level", return_value=self.script))
+        self.enterContext(patch.object(strikes, "arm", return_value="kinetic"))
+        self.disarm = self.enterContext(patch.object(strikes, "disarm"))
+        self.s = s = Mock()
+        s.combat.dead = False
+        s.create_in_space.side_effect = [b"target", b"slag", b"second", b"third"]
+        node = {"Type": "TaskEtsVarCheck", "Param": {"idx": 6}}
+        self.work = work = steps.work(630012, node)(SimpleNamespace(session=s, made={}), 630012, "step", node)
+        work.later = Mock()
+
+    def test_throw(self):
+        w = self.work
+        w.begin()
+        self.assertEqual(w.ball.home, (1, 0, 0))
+        w.used(b"slag")
+        w.ball.fly([4, 1, 0])
+        self.disarm.assert_called_once_with(self.s, "10012", "kinetic")
+        w.ball.land([7, 1, 0])
+        w.tick(None, 0.1)
+        self.assertFalse(w.enough())
+        self.assertIn(b"second", w.things)
+        w.used(b"second")
+        w.ball.fly([15, 1, 0])
+        self.assertTrue(w.enough())
+        self.assertIsNone(w.ball.eid)
+
+    def test_death_and_leave(self):
+        w = self.work
+        w.begin()
+        w.used(b"slag")
+        self.s.combat.dead = True
+        w.tick(None, 0.1)
+        self.assertIn(b"second", w.things)
+        self.assertIsNone(w.ball.own)
+        w.leave()
+        self.s.remove_entity.assert_called_with(b"second")
+
+    def test_missing_slag(self):
+        del self.script["slag"]
+        self.work.begin()
+        self.assertIsNone(self.work.ball)
+        self.assertTrue(self.work.hit(b"target"))
 
 
 if __name__ == "__main__":

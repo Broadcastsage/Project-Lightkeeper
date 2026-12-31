@@ -5,6 +5,7 @@ import os
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "server"))
 import gate  # noqa: E402, F401
@@ -140,6 +141,16 @@ class WalkerTests(unittest.TestCase):
             step.leave()
             self.assertEqual([npc["position"][0] for npc in self.made[1:]], [stands] if stands else [])
             self.assertEqual(len(self.quests.people), len(self.made) - 1)
+
+    def test_unavailable_pursuit_route(self):
+        node = {"Type": "TaskRadarMonitor", "Param": {"idx": 10, "position": [40, 0, 0],
+                                                       "moveNpc": {"name": "S", "entity": ["tank"]}}}
+        work = steps.work(10192, node)(self.quests, 10192, "tank", node)
+        work.later = Mock()
+        with patch.object(walkers.fights, "known", return_value=True):
+            work.begin()
+        self.assertIsNone(work.walker)
+        work.later.assert_called_once_with(steps.PAUSE, work.wait)
 
     def test_the_others(self):
         for key in ("tank", "nobody"):

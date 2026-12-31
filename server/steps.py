@@ -18,6 +18,7 @@ import duels
 import enemies
 import fights
 import handbook
+import missions
 import seen
 
 PAUSE = 4.0  # seconds until a step goes on that nothing more is known about
@@ -28,7 +29,7 @@ LONGEST = 240.0  # seconds: a film that the client says nothing about is over th
 FILM, VIDEO = 0, 1  # Movie_curMovie.movieType
 ALL = 1  # UConst.TaskMonsterKillNumType: all the enemies of these spots
 PEOPLE = "Npc", "AvatarNpc"
-WHOLE, BROKEN = 2, 3  # Status_state of something that can be destroyed (UConst.SceneEntityStatus)
+WHOLE, BROKEN = fights.WHOLE, fights.BROKEN
 INTERACT = 99  # InteractData: "Interact"
 TASK_INTERACT, TASK_INTERACT_EX = 2, 6  # UConst.InteractUIChoiceEnum: with the text of the step, or that of an InteractData entry
 TOLD = {"ChangeEquip", "Gachaed", "ShopBuy"}  # events that the server tells the quests (Quests.event)
@@ -50,6 +51,11 @@ def things(reference):
     """{key: {"entityType", "position"}} of all that a step names in one place: {"name": level script, "entity": [keys]}."""
     known = combat.table("Ets2Data/PyNeedEtsData").get((reference or {}).get("name"), {})
     return {key: known[key] for key in (reference or {}).get("entity") or [] if key in known}
+
+
+def shown(script, key):
+    """The state in which the client shows something that is there to be used (missions.shown)."""
+    return missions.shown(level(script).get(key, {}))
 
 
 def spot(param):
@@ -175,7 +181,9 @@ class Use(Step):
 class Deliver(Use):
     """Bring something to somebody (TaskDeliverItems). He takes it when the player talks to him."""
     def begin(self):
-        self.param = {**self.param, "target": self.param.get("npc")}
+        # Without a number the client looks up how long to press ("dur") in the step, and this kind of step does not say: the press
+        # fails if the character has no other choice. The client has a window of its own for it (TASK_DELIVER_ITEM), which is not built yet
+        self.param = {**self.param, "target": self.param.get("npc"), "interactID": self.param.get("interactID") or INTERACT}
         super().begin()
 
     def custom(self):
@@ -294,7 +302,7 @@ class Waves(Fight):
     def put(self, script, key, thing):
         eid = self.session.create_in_space("Destructible", {
             "belongEtsName": script, "entityKey": key, "instanceID": key, "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0],
-            **fights.looks(script, thing), "createTime": time.time(), "Status_state": WHOLE, "maxhp": 1.0, "hp": 1.0, "camp": 3}, fights.place(thing))
+            **fights.looks(script, thing), "createTime": time.time(), "maxhp": 1.0, "hp": 1.0, "camp": 3}, fights.place(thing))
         self.quests.made.setdefault(self.quest, []).append(eid)
         self.laid.append(eid)
         return eid
@@ -324,6 +332,12 @@ class Waves(Fight):
 
     def custom(self):
         return {}
+
+
+class Bridge(Waves):
+    """After the last patrol the player must still reach the broken bridge."""
+    def enough(self):
+        return super().enough() and self.near()
 
 
 def boss(param):
@@ -483,7 +497,7 @@ KINDS = {"TaskGroup": Group, "TaskInteract": Use, "TaskDeliverItems": Deliver, "
          "TaskCommunication": Call, "TaskOccupy": Hold, "TaskTargetListen": Listen, "TaskGuideComplete": Guide,
          "TaskGamePlaySuccess": Mission}
 
-OWN = {}  # (quest, idx) -> the class for this one step
+OWN = {(630015, 4): Bridge}  # (quest, idx) -> the class for this one step
 
 
 def work(quest, node):

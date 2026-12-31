@@ -122,6 +122,13 @@ def run(things, placed, name, steps, returns, spot):
                     for key in marks]
 
 
+@functools.lru_cache(None)
+def lessons():
+    """Lessons and trials listed in the Handbook with their own playable course."""
+    return {dungeon: row for row in combat.table("TrainingLevelData").values()
+            for dungeon in row.get("levelDungeons", []) if story(dungeon)}
+
+
 def login(session):
     """He is told what he has finished: a set of bits has a call of its own."""
     for dungeon in session.avatar.get("lessons", []):
@@ -132,12 +139,36 @@ def tell(session, dungeon):
     session.entity_call("HandBook.BitsetAutoSyncFunc", "finishedTrainDungeons", dungeon, True, eid=session.avatar_id)
 
 
+def category(row):
+    """TrainingRewardData groups inferred from the lesson and trial lists."""
+    return "4" if row.get("trial") else "2" if row.get("roleID") else "1"
+
+
 def finished(session, dungeon):
+    if dungeon not in dungeons():
+        return
     done = session.avatar.setdefault("lessons", [])
-    if dungeon in dungeons() and dungeon not in done:
+    if dungeon not in done:
         done.append(dungeon)
         gate.DB.save()
         tell(session, dungeon)
+    # A player with an older save can replay a lesson to collect missed milestones.
+    lesson = lessons().get(dungeon)
+    if not lesson:
+        return
+    group = category(lesson)
+    milestones = combat.table("TrainingRewardData").get(group, {})
+    count = sum(category(row) == group for place, row in lessons().items() if place in done)
+    for key, row in sorted(milestones.items(), key=lambda pair: pair[1]["finishNum"]):
+        if count < row["finishNum"]:
+            break
+        mark, reward = f"{group}/{key}", row.get("finishReward")
+        if mark in session.avatar.get("lessonRewards", []) or not combat.table("RewardDetail").get(reward):
+            continue
+        # Give separately because consecutive thresholds can have the same reward ID.
+        # The inventory is saved by give. Include the mark in that same save.
+        session.avatar.setdefault("lessonRewards", []).append(mark)
+        session.rewards.give(reward)
 
 
 def begin(session, dungeon):
