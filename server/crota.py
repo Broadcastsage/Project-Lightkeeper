@@ -791,6 +791,7 @@ class Duel:
         self.drop()
         if self.left:
             return
+        self.holder.triumphs.happened("CustomEnumTrigger", crotaBeakShield=1)
         session.entity_call("Behavior.RpcNotifyShieldExplode", True, 1.0, self.holder.avatar_id.decode(), eid=self.boss)
         self.ward(False)
         session.later(OPEN + max(0.0, self.free - time.monotonic()), session.step, self.rise)

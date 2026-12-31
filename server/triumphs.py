@@ -222,6 +222,15 @@ class Triumphs:
         facts = {"monsterType": look.get("race"), "monsterRank": look.get("rank"), "hitWeak": int(bool(weak))}
         if enemy:
             facts["monsterId"] = enemy.prefab_id
+            if self.session.dungeon in (200603, 200604, 200607, 200608):
+                import crota
+                import deathsingers
+                if enemy.prefab_id == crota.BEARER:
+                    self.happened("CustomEnumTrigger", crotaKillSwordman=1)
+                elif enemy.prefab_id == deathsingers.SINGER:
+                    self.happened("CustomEnumTrigger", crotaKillWizard=1)
+                elif enemy.prefab_id == crota.BOSS and self.session.dungeon in crota.CROTA:
+                    self.happened("CustomEnumTrigger", crotaFinishingKill=1)
         if self.session.sparrow.runs:
             facts["vehicleHit"] = 1
         gun = combat.table("WeaponData").get(how, {}) if isinstance(how, str) else {}

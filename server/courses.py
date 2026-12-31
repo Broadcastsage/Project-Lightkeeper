@@ -468,6 +468,8 @@ class Acts:
         elif self.altar:
             if session.strikes.data and before.get("lantern") == self.altar.count and self.altar.ready:
                 self.lamps += 1
+                for reader in self.altar.lit:
+                    reader.triumphs.happened("CustomEnumTrigger", crotaLightLamp=1)
                 session.set_props(session.strikes.data, {"afterActiveAltarNum": self.lamps})
             self.altar.leave()
             self.altar = None
