@@ -31,6 +31,7 @@ class Hard(unittest.TestCase):
             self.addCleanup(what.stop)
         self.session = session = Mock(monsters={}, full={}, places={}, avatar={}, avatar_id=b"me", landed=True)
         session.crew = Mock(members=lambda: [session], standing=lambda: [session], here=lambda: [], go=lambda *to: session.teleport(*to))
+        type(session.crew).down = property(lambda _, one=session: one.combat.dead)
         session.combat.dead, session.feats.ailing, session.feats.state = False, {}, feats.MOVING
         session.strikes.gameplay = 3001101
         session.strikes.fixed_prey = False
@@ -552,6 +553,7 @@ class Hard(unittest.TestCase):
         both = [self.session, other]
         self.session.crew = Mock(members=lambda: both, standing=lambda: [one for one in both if not one.combat.dead], here=lambda: [],
                                  go=lambda *to: [one.teleport(*to) for one in both])
+        type(self.session.crew).down = property(lambda _, one=self.session: one.combat.dead)
         # a duel: who hits it first is the one it has chosen, until he falls
         self.prey.running, self.prey.chosen = True, [hardprey.DUEL]
         numbers = prey.params(hardprey.DUEL)
@@ -579,6 +581,7 @@ class Hard(unittest.TestCase):
             one.combat.dead = False
         a.crew = Mock(members=lambda: team, standing=lambda: [one for one in team if not one.combat.dead],
                       here=lambda: [], go=lambda *to: [one.teleport(*to) for one in team])
+        type(a.crew).down = property(lambda _, one=a: one.combat.dead)
         game = self.prey
         game.running, game.chosen = True, [hardprey.DUEL]
         game.by = c
