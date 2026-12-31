@@ -8,6 +8,8 @@ Six fireteams of three collect Data for eight minutes. Whoever is alone here pla
 
 ## Against other fireteams
 
+In a three-client test with 15 bots, the client reported a missing `CancelTimer` in `ModelComponent.ClearAll` during cleanup. All three players received results and returned to Haven.
+
 `server/rivals.py`. Whoever starts 7000101 or 7000103 looks for others who want the same (`matches.py`), 18 at most. Who is in a fireteam stays with it. Everybody else is a
 team of his own as long as there are camps left (101 to 104, 115 and 116, `ActivityRuleData.teamCamp`), so two strangers are rivals.
 
