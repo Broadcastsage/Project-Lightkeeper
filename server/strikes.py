@@ -265,7 +265,10 @@ def arm(session, number, orb, data, loaded=False):
     player, form = session.avatar_id, combat.table("SkillLiteTransformData").get("Data", {}).get(number)
     if form is None:
         return None
-    own = session.slot if session.ammo else gate.NO_WEAPON  # in Haven he has none in his hands
+    # The inventory can arrive before OnSetWeapon. An empty return slot would look like a failed pickup.
+    own = session.slot if session.ammo else gate.NO_WEAPON
+    if not own:
+        own = "kinetic" if "kinetic" in session.ammo else next(iter(session.ammo))
     uid = f"{form['tmpUseWeapon']}_{next(session.combat.numbers)}"
     session.set_props(orb, {"Interact_carryOwnerID": player.decode()})
     session.set_attr(player, ["Backpack_weaponData", uid], {"weaponID": form["tmpUseWeapon"], "ammoNum": 0}, gate.PROP_AMAP)
