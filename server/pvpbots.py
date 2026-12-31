@@ -21,6 +21,7 @@ import characters
 import combat
 import gate
 import ground
+import lasting
 import medley
 import missions
 import pvp
@@ -157,12 +158,13 @@ class Side:
     """What Pvp is for a player, as far as others ask for it."""
     def __init__(self, bot):
         self.bot, self.camp, self.over, self.told, self.stays = bot, None, False, (), False
+        self.ails = lasting.Ailments(bot)
 
     def enter(self, camp, killed=None, birth=None, hurts=None):
         self.camp, self.told, self.over = camp, (killed, hurts), False
         self.bot.others.public["camp"] = camp
 
-    def hurt(self, by, amount, weapon, weak, skill=None):
+    def hurt(self, by, amount, weapon, weak, skill=None, lasts=False):
         """Somebody of the other team has hit him. As Pvp.hurt."""
         body, now, (killed, hurts) = self.bot.combat, time.monotonic(), self.told or (None, None)
         if self.over or body.dead or now < body.hurt or self.camp is None:
@@ -289,6 +291,7 @@ class Squad:
         self.learn(players)
         on = self.match.game is not None and not self.match.over
         for number, bot in enumerate(self.here):
+            bot.others.pvp.ails.tick(now)
             bot.combat.tick(now, seconds)
             if bot.combat.dead:
                 if on and not self.match.rounds and now >= bot.combat.rises and not bot.others.revive.by:
