@@ -73,6 +73,8 @@ class Match:
         self.waiting, self.since, self.ends = [], None, None  # who is there; since when; the end of the match (time.time())
         self.standing, self.gone = {}, {}  # sector -> {name: a group that is there}; {name: when it is there again}
         self.target, self.next = {}, {}  # sector -> its High-Value Target; when there is another one
+        self.deeds, self.turns, self.later = {}, {}, {}  # the quests, (sector, side) -> contracts.Deed; how many are done there; when the next one comes
+        self.covers = {}  # sector -> its weapons under a cover: [whether that is gone, keys of those that somebody has taken]
         self.piles = {}  # number of a piece on the ground -> {session: the number that it has for him}
         self.spots = {}  # one number of each piece -> (what, spot, sector, since when)
 
