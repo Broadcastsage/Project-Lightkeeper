@@ -7,7 +7,7 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 ## The Abyss (200601 and 200605)
 - **The way**: the hall above with its first fights, then down (he would fall for a kilometre), 16 lanterns (`HiveLamp`, `Hive光能灯笼1` to `16`), the
   bridge and the door at the end. A lantern lights up on arrival, and its enemies come.
-- **The five altars**. Take the Chalice at the marker and let it fill for 15 seconds, then approach the marked lantern.
+- **The five altars**. Take the Chalice at the marker and let it fill (15 seconds solo), then approach the marked lantern.
   One member can do this for everyone. Death or leaving during the fill frees it for another player. The server sends
   `afterActiveAltarNum` at the lantern. A filled Chalice counts for the team even if the carrier dies on the way.
   We chose the altar positions by lamps 1, 4, 8, 12 and 16 from eleven candidates. Each stop uses the same underground
@@ -20,7 +20,7 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 - **Darkness**. From the first lantern on, reach the next lamp within 60 seconds or the team falls back to its current
   checkpoint. Each attempt gets a fresh minute. Locally this only runs between lamps. Required fights and Chalice pickups
   have their own pacing. The last wave opens the exit door and brings up the bridge.
-- **Not done**: passing and depositing the Chalice, the Knight symbols and the darkness slowdown.
+- **Not done**: manually depositing the Chalice, the Knight symbols and the darkness slowdown.
 
 ## The Bridge (200602 and 200606)
 
@@ -157,6 +157,15 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
 - **The end** (`crota.meal`). Four Thralls float around him. Every 10 seconds, from 30 seconds on, he eats one that is still alive, which gives him 5 % of his
   health. The Thralls and their places are from the level script, that he heals himself from them is from the videos, and the numbers are ours. He has no shield there.
 - **Not as in the live game, yet:** nobody can help in a clash, and the Oversoul follows the duel instead of overlapping it.
+
+## Passing the Chalice
+
+A teammate within three metres can take a full Chalice. The outgoing carrier becomes
+Enlightened right away. A nearby teammate has five seconds to take it at full charge.
+Otherwise the automatic return still applies (15 seconds in total when alone).
+On the way to an Abyss lantern the new carrier keeps the Chalice until death, departure
+or arrival. In the other encounters the new carrier starts charging it again. Range and
+timing are local choices. The client button still needs a two-player check.
 
 ## What the client knows of it (Client/Addons/RaidHive)
 - **Countdowns and counters** at the top of the screen (`RaidHiveCrotaTopUI`), from properties of `RaidHiveCrotaDataEntity`. Only the Abyss altar counter is set here.

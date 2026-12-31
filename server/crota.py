@@ -47,6 +47,7 @@ LIGHT = 2790  # Enlightened (CrotasEndBuff, UConst.py): without it the client sh
 # take it from him: when it is full he is Enlightened, and it is back at its place
 CUP, GROWS, ENGULFED = "HiveChaliceOfLight", 2772, 2795  # its Type; the light in his hands, by stacks; "Engulfed in Light", for a full one
 FULL, BEAT, LIFT = 10, 1.5, 200  # stacks (leviathan.buff tells the client that there are 10); seconds for each; InteractData, Interact_Get_Chalice
+PASS_RANGE, PASS_TIME = 3.0, 5.0  # metres and seconds for a teammate to take a full Chalice
 INSIDE, BEARER = "克洛塔邪魔族刀剑测试内场", "CE_Hive_Knight_Cleaver_Head"
 BRIDGE = {"Status_state": 2, "enterActiveTime": 1.0, "leaveActiveTime": 0.0, "beginChangeProgress": 0.0, "maxChangeTime": 3.0}  # it has long been there
 
@@ -436,8 +437,20 @@ class Chalice:
 
     def use(self, eid, who):
         """He takes it, and its light begins to grow."""
-        if eid != self.eid or self.light:
+        if self.eid is None or eid != self.eid or who in self.lit or who.combat.dead:
             return
+        if self.light:
+            if self.light == FULL and self.near(who):
+                self.bless(self.turn, who)
+            return
+        self.take(who)
+
+    def near(self, who):
+        return (who is not self.who and who not in self.lit and who.position is not None and self.who.position is not None
+                and math.dist(who.position, self.who.position) <= PASS_RANGE)
+
+    def take(self, who):
+        eid = self.eid
         self.who = who
         self.session.set_props(eid, {"carryOwnerID": who.avatar_id.decode()})
         self.turn += 1
@@ -453,14 +466,17 @@ class Chalice:
             session.later(BEAT, session.step, functools.partial(self.grow, turn))
             return
         who.leviathan.buff(who.avatar_id, ENGULFED)  # the client says that it is full
-        session.later(BEAT, session.step, functools.partial(self.bless, turn))
+        delay = PASS_TIME if any(self.near(one) for one in session.crew.standing()) else BEAT
+        session.later(delay, session.step, functools.partial(self.bless, turn))
 
-    def bless(self, turn):
-        """He is Enlightened."""
+    def bless(self, turn, receiver=None):
+        """The outgoing carrier is Enlightened. Without a handoff it returns to its place."""
         if turn == self.turn:
             self.back()
             self.lit = [*(one for one in self.lit if one is not self.who), self.who]
             self.who.leviathan.buff(self.who.avatar_id, LIGHT)
+            if receiver:
+                self.take(receiver)
 
     def dim(self, who):
         """His light is gone."""
@@ -521,9 +537,9 @@ class Altar(Chalice):
         self.count, self.ready = count, False
         self.lay(spot)
 
-    def bless(self, turn):
-        if self.turn == turn:
-            super().bless(turn)
+    def bless(self, turn, receiver=None):
+        if self.turn == turn and not self.ready:
+            super().bless(turn, receiver)
             self.ready = True
             self.session.held()
 
