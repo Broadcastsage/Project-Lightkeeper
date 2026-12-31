@@ -208,7 +208,11 @@ class Triumphs:
             facts["monsterId"] = enemy.prefab_id
         if self.session.sparrow.runs:
             facts["vehicleHit"] = 1
-        if series := isinstance(how, str) and combat.table("WeaponData").get(how, {}).get("gunFactorySery"):
+        gun = combat.table("WeaponData").get(how, {}) if isinstance(how, str) else {}
+        if gun:
+            facts["weaponType"] = gun.get("gunType")
+            self.session.handbook.diaries.happened("CommonKill", 1, dict(weaponEnergyType=gun.get("energyType")))
+        if series := gun.get("gunFactorySery"):
             kills = self.state().setdefault("kills", {})
             kills[how] = kills.get(how, 0) + 1
             facts.update(gunSery=series, killWeaponID=how, weaponKillMonsterNum=min(kills[how], MANY))
