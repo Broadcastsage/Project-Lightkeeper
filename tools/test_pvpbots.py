@@ -21,7 +21,7 @@ import missions  # noqa: E402
 import pvpbots  # noqa: E402
 import revive  # noqa: E402
 
-CONTROL, CLASH, ELIMINATION, RUMBLE, CLONES, TAG = 1100101, 1100201, 1100301, 1100401, 1100601, 1100602
+CONTROL, CLASH, ELIMINATION, RUMBLE, CLONES, TAG, ARSENAL = 1100101, 1100201, 1100301, 1100401, 1100601, 1100602, 1100603
 
 
 @unittest.skipUnless(missions.script(400201), "needs the level scripts of the PvP maps")
@@ -68,12 +68,27 @@ class Match(test_ironbar.IronBar):
         self.assertEqual({*self.a.others.there(self.now)}, {bot.avatar_id for bot in self.squad.here})  # the client gets them
 
     def test_which_activities_have_them(self):
-        self.assertEqual([ironbar.bots(gameplay) for gameplay in (CONTROL, CLASH, ELIMINATION, RUMBLE, CLONES, TAG)], [12, 12, 6, 6, 12, 6])
+        self.assertEqual([ironbar.bots(gameplay) for gameplay in (CONTROL, CLASH, ELIMINATION, RUMBLE, CLONES, TAG, ARSENAL)], [12, 12, 6, 6, 12, 6, 12])
         party = matches.Party(self.a.strikes, [CONTROL])
         party.members.append(None)
         party.strike = CONTROL
         party.fill()
         self.assertEqual(len(party.bots), 10)  # real players first
+
+    def test_arsenal(self):
+        """The bots have the cannon as everybody, and the stations are left to the players."""
+        self.a.crew.bots.wanted = 11
+        self.start(ARSENAL, 400122)
+        self.go(1)
+        cannon = self.match.rules.cannon
+        self.assertEqual({bot.gun for bot in self.squad.here}, {cannon})
+        self.assertEqual({bot.others.public["Equip_showWeaponItems"]["kinetic"]["weaponID"] for bot in self.squad.here}, {cannon})
+        self.assertEqual([*self.match.rules.original], [self.a])
+        with patch.object(pvpbots.Side, "hurt", autospec=True, side_effect=pvpbots.Side.hurt) as hurt:
+            self.go(200)
+        self.assertTrue(any(self.match.points.values()) or any(self.match.game.points.values()))
+        self.assertEqual({call.args[3] for call in hurt.call_args_list}, {cannon})
+        self.assertFalse(self.match.rules.held)
 
     def elimination(self):
         self.a.crew.bots.wanted = 5
@@ -238,6 +253,151 @@ class Match(test_ironbar.IronBar):
                 self.assertFalse(any(call[0] == "Dungeon.Succeed" for call in a.calls))
                 self.a = self.player("1")  # for the next one
                 self.a.settled, self.a.landed, self.a.others.place, self.bar = True, True, lambda bot, speed: None, self.a.strikes.ironbar
+
+    def later(self, name="3", mates=()):
+        """Somebody who comes into the match that runs already (Strikes.bring)."""
+        c = self.player(name)
+        c.crew.host, c.crew.waiting, c.strikes.lead = self.a, None, self.a.strikes
+        c.settled, c.landed, c.others.place, c.last_seen = True, True, lambda bot, speed: None, self.now
+        self.a.crew.guests.append(c)
+        self.players.append(c)
+        c.strikes.fireteam.mates = lambda: [*mates]
+        self.bar.welcome(c)
+        return c
+
+    def test_somebody_comes_later(self):
+        """A bot makes room for him, in the team with fewer players."""
+        for gameplay, place, each in (CLONES, 400120, 6), (TAG, 400221, 1):
+            with self.subTest(gameplay):
+                b = self.two(gameplay, place)
+                self.go(10)
+                bots_before, sides = [*self.squad.here], [self.match.side(one) for one in (self.a, b)]
+                c = self.later()
+                self.assertEqual([self.match.side(one) for one in (self.a, b)], sides)
+                self.assertEqual({len(team) for team in self.match.team.values()}, {each})
+                (gone,) = [bot for bot in bots_before if bot not in self.squad.here]
+                self.assertNotIn(gone, self.match.count)
+                self.assertNotIn(gone.avatar_id, c.others.there(self.now))
+                self.assertIn(c, self.match.here())
+                self.assertFalse(c.others.pvp.over)
+                if each == 1:
+                    self.assertNotIn(self.match.side(c), sides)
+                self.go(400)  # and it goes on to its end
+                self.assertTrue(self.match.over)
+                self.assertTrue(any(call[0] == "Dungeon.Succeed" for call in c.calls))
+                self.bar.leave()
+                self.a.crew.bots.leave()
+                self.a.crew.guests = []
+
+    def test_a_friend_comes_into_the_team_of_his_fireteam(self):
+        b = self.two(CLONES, 400120)
+        d = self.later("4")
+        c = self.later(mates=[d])
+        self.assertEqual(self.match.side(c), self.match.side(d))
+        self.assertEqual({len(team) for team in self.match.team.values()}, {6})
+        self.assertIsNotNone(self.match.side(b))
+
+    def test_who_comes_back_has_his_numbers(self):
+        b = self.two(CLONES, 400120)
+        self.match.count[b]["kill"] = 4
+        self.a.crew.guests.remove(b)
+        b.others.pvp.leave()
+        self.go(1)
+        self.assertNotIn(b, self.match.here())
+        self.a.crew.guests.append(b)
+        self.bar.welcome(b)
+        self.assertEqual(self.match.count[b]["kill"], 4)
+        self.assertEqual(sum(team.count(b) for team in self.match.team.values()), 1)
+        self.assertIn(b, self.match.here())
+
+    def test_a_lost_connection(self):
+        """Who logs in again gets his old place, also in Control, and also if he was alone with bots."""
+        for alone in True, False:
+            with self.subTest(alone=alone):
+                a = self.a
+                b = None if alone else self.two()
+                if alone:
+                    a.crew.guests, self.players, a.crew.bots.wanted = [], [a], 11
+                    self.start()
+                a.strikes.data, a.dungeon, a.arrived = b"data", 400201, True
+                lost = a if alone else b
+                lost.avatar["roleid"], side = "77", self.match.side(lost)
+                self.match.seats = {"77": (lost, side)}
+                self.match.count[lost]["kill"] = 3
+                self.players = [] if alone else [a]
+                if alone:
+                    self.now += 16
+                    self.assertTrue(a.crew.silent(self.now))
+                    a.crew.abandon()
+                    self.assertFalse(a.crew.finished)
+                else:
+                    b.crew.leave()
+                self.go(5)
+                self.assertFalse(self.match.over)
+                c = self.player("9")
+                c.avatar["roleid"], c.crew.host, c.dungeon, c.settled, c.arrived = "77", None, None, True, True
+                a.proto.sessions = {1: a, 2: c}
+                c.proto, came = a.proto, []
+                with patch.object(a.strikes, "bring", came.append):
+                    c.strikes.tick(self.now)  # in Haven, where nothing else of a strike runs
+                    c.strikes.tick(self.now)  # in Haven, where nothing else of a strike runs
+                self.assertEqual(came, [c])  # once
+                c.crew.host, c.strikes.lead, c.landed, c.others.place, c.last_seen = a, a.strikes, True, lambda bot, speed: None, self.now
+                a.crew.guests.append(c)
+                self.bar.welcome(c)
+                self.assertEqual((self.match.side(c), self.match.count[c]["kill"]), (side, 3))
+                self.assertNotIn(lost, self.match.count)
+                self.assertEqual([len([one for one in self.match.everybody() if self.match.side(one) == camp]) for camp in self.match.camps], [6, 6])
+                c.strikes.ironbar.give_up()  # by the door
+                self.assertNotIn("77", self.match.seats)
+                a.crew.guests = []
+                if alone:
+                    self.assertTrue(a.crew.finished)
+                self.bar.leave()
+                a.crew.bots.leave()
+                self.a = self.player("1")
+                self.a.crew.host, self.a.settled, self.a.landed, self.a.others.place, self.bar = None, True, True, lambda bot, speed: None, self.a.strikes.ironbar
+
+    def test_a_kept_place_is_not_for_ever(self):
+        self.start()
+        self.a.dungeon, self.a.arrived = 400201, True
+        self.a.crew.abandon()
+        self.assertFalse(self.a.crew.finished)
+        self.a.last_seen -= crew.KEPT
+        self.assertTrue(self.a.crew.finished)
+
+    def test_who_looks_for_it_goes_into_the_one_that_runs(self):
+        for gameplay, place, may in (CLONES, 400120, True), (CONTROL, 400201, False):
+            for friend in True, False:
+                with self.subTest(gameplay, friend=friend):
+                    self.two(gameplay, place)
+                    host, c = self.a, self.player("3")
+                    c.crew.host, c.dungeon, c.arrived = None, None, True
+                    host.strikes.data, host.arrived, host.position = b"data", True, (0.0, 0.0, 0.0)
+                    c.strikes.fireteam.mates = lambda: [host] if friend else []
+                    c.conditions.locks.why = lambda *args: None
+                    came = []
+                    with patch.dict(matches.social.sessions, {b"a": host, b"c": c}, clear=True), patch.object(host.strikes, "bring", came.append), \
+                            patch.object(c.strikes, "mates", lambda *args: []):
+                        c.strikes.match(gameplay)
+                        self.assertEqual(came, [c] if may else [])
+                        self.assertEqual(c.strikes.plan is None, may)  # else he looks for one of his own
+                    self.bar.leave()
+                    host.crew.bots.leave()
+                    host.crew.guests = []
+
+    def test_which_matches_let_somebody_in(self):
+        for gameplay, place, may in (CONTROL, 400201, False), (CLONES, 400120, True):
+            with self.subTest(gameplay):
+                self.two(gameplay, place)
+                strike = self.a.strikes
+                strike.data, strike.over, strike.done, self.a.arrived, self.a.position = b"data", False, False, True, (0.0, 0.0, 0.0)
+                self.assertEqual(strike.open(), may)
+                self.match.over = True
+                self.assertFalse(strike.open())
+                self.bar.leave()
+                self.a.crew.bots.leave()
+                self.a.crew.guests = []
 
     def test_somebody_who_has_just_logged_in(self):
         """He has no place yet when he goes into the first one, so no `dungeon` either."""

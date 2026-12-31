@@ -95,6 +95,9 @@ class Rules:
     def begin(self):
         """The match begins."""
 
+    def joined(self, one):
+        """He has come after the beginning."""
+
     def captured(self, one):
         """He was in a zone that his team has got."""
 

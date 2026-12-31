@@ -39,7 +39,7 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
 | Not all want to leave together, or somebody does not answer | all stay. The client only says that all leave together |
 | Codes, the fireteam finder | not there yet |
 | The settings for invitations and for requests to join | "Accept Fireteam Invites" and "Accept Fireteam Requests": All (0), Friends Only (1), Off (2), as the client names them (`UserSettingData` 156, 157). What a leader has chosen counts for his fireteam; ours |
-| Joining an activity that has begun (`joinAfterStart`) | who accepts goes into it at once, if there is room and it is open to him (`Strikes.open`, `docs/crew.md`). That he is not asked first is ours. Not yet: activities with a course of their own (`strikes.GAMES`, raids among them), Operation Cordon and the Legendary Campaign. There he joins the fireteam, and comes along the next time |
+| Joining an activity that has begun (`joinAfterStart`) | who accepts goes into it at once, if there is room and it is open to him (`Strikes.open`, `docs/crew.md`). That he is not asked first is ours. PvP matches: [pvp.md](pvp.md). Not yet: the other activities with a course of their own (`strikes.GAMES`, raids among them), Operation Cordon and the Legendary Campaign. There he joins the fireteam, and comes along the next time |
 | How long a place is kept | two minutes; ours |
 
 That players come together after accepting is also in two guides ([GamingonPhone](https://gamingonphone.com/guides/destiny-rising-co-op-guide-how-to-play-with-friends): "Once accepted, all team

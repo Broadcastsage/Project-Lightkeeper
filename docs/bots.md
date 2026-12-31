@@ -112,7 +112,8 @@ first; the bots are dealt to the teams until each is full (six against six, or s
   and `bodyType`), goes for Sparks of Light, and can be the one who is wanted, with overshield and pace.
 - **The host loses the connection**: the match and the bots go on for the others (`Crew.abandon`). If he leaves by the door,
   somebody else takes over the match with its bots ([pvp.md](pvp.md)). Both played with two games and ten bots.
-- **Several real players** who did not come together are against each other, as far as that goes; bots fill up both teams.
+- **Several real players** who did not come together are against each other, as far as that goes; bots fill up both teams. A fireteam stays together.
+- **Somebody comes later**, where the mode allows it: one of the bots of his team makes room ([pvp.md](pvp.md)).
 
 In the game, one client each: Clash (400102), Rumble (400104), The Clone Warriors (400220) and Tag-Team Rumble (400221), 75 seconds of play. All bots there, with the
 right characters, kills and score; no server error, no error report. Before that Control (400101): READY (11/12), 6 against 6, all eleven with a body, kills and zones in the HUD, the player was hit and killed, the
@@ -129,7 +130,7 @@ result with the MVP. No server error and, with `position` in the right place, no
 
 ## Still to come
 
-**PvP**: Arsenal Unleashed is without bots so far. They do not throw grenades, use
+**PvP**: bots are in every mode. They do not throw grenades, use
 abilities or take weapons from a station.
 
 **The question window.** If `enableAI` is not set, or the page has no LAUNCH, the player is asked whether he wants bots, with the seconds in our own text, as the

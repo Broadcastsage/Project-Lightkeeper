@@ -145,10 +145,12 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | Where one comes back: not known | A place of the level script, near the own team and 25 metres from enemies | **Ours** |
 | A kill in Clash and Rumble: not known | 1 point | **Ours** |
 | Where one begins in a Rumble: the level script has two places only | Places to come back, far from each other | **Ours** |
-| Bots after 14 seconds | Also offline ([bots.md](bots.md)). Not in Arsenal Unleashed yet | That comes later |
+| Bots after 14 seconds | Also offline ([bots.md](bots.md)) | So that every mode can be played alone |
 | Wolf sets players on fire, too; other lasting effects | Only what hits at once hurts them | Later |
 | A team that has left altogether, or says nothing any more: not known | After 10 seconds the other one wins, with 100 points. Without a word a player counts as gone after 15 seconds | **Ours** |
 | Somebody leaves: not known | The others play on, also if it is the host: the first one who is there and connected takes over the match (`Crew.pass_on`). Only if nobody is, it is over | The match runs in the session of one player |
+| A lost connection: the place was kept, and the client logs in again by itself (`GGameController._OnAutoReconnect`). For how long is not known | Whoever logs in again while the match runs goes into it from Haven, in every mode, with his team and his numbers (`Match.seats`, `Bar.back`). If nobody else is there, the bots go on alone for up to five minutes (`crew.KEPT`). Whoever leaves by the door has no place any more. In Elimination he comes back down, for a teammate or the next round, or it would be a way to get up again | He is in Haven first for a moment |
+| Coming into a match that runs: The Clone Warriors, Tag-Team Rumble and Arsenal Unleashed allow it (`joinAfterStart`), the others do not. Whether the live server filled places by itself is not known | The same modes. Who is invited by somebody in it, or looks for the same mode while one of his fireteam is in it, goes into it at once; somebody alone also into one of strangers with bots (`Strikes.running`). He is in the team of his fireteam, else in the one with fewer players, a bot makes room, and who comes back has his numbers (`Match.welcome`) | The client has nothing for coming back. On the loading screen he sees the players, not the bots |
 | The Clone Warriors: each day of the event had its character  | The five entries of the schedule go round, one a day | So that it can be played |
 | How fast Momentum fills, how long it lasts and what it gives: not known | A zone 50, a kill 34 of 100; 10 seconds with 30% of health and shield as overshield, and 5% of the energy each second | **Ours** |
 | Everybody chooses his weapons at the beginning | He has those that he wears; the match begins after the film | The page stays black, see above |
@@ -156,5 +158,6 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | Sparks of Light: when they come, how many, and how much they give: not known | Two at once, the next one 15 seconds after one is taken; 1 point, one heavy magazine, half of the energy without the Super | **Ours** |
 | Several with the most points: not known | Nobody is wanted until one is ahead | **Ours** |
 | When a kill counts as a double one, an assist or a streak: not known | Within 5 seconds (the client counts with the same time); hurt in the last 10 seconds; from 3 in a row on | **Ours** |
+| Arsenal Unleashed: whether bots take weapons from the stations: not known | They keep to the cannon and leave the stations to the players | **Ours** |
 | Arsenal station timing and pickup distance are not known from live | Use chargeSpeed as seconds before the first spawn and after a pickup (30 or 60). Take within four metres. | **Ours** |
 | Arsenal loadout restrictions and pickup UI are not known from live | Fixed character during play, temporary cannon, standard pickup prompt and no station countdown | **Ours** |
