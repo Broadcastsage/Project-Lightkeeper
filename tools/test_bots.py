@@ -77,6 +77,14 @@ class Following(Walkers):
         self.goes(*[(500.0, 7.0 + step * 0.1, 500.0 + step) for step in range(8)])
         self.assertLess(bot.position[1], self.a.position[1])  # from now on he has the heights of the way
 
+    def test_the_player_falls_in_steps(self):
+        """As in the game: 2.3 metres down in several messages, a little to the side. The first bot went to a place in the air."""
+        self.bots.fill(1)
+        self.goes(*[(500.0 + step * 0.05, 9.0 - step * 0.6, 500.0) for step in range(5)], (500.2, 6.6, 500.0))
+        self.assertEqual([round(bot.position[1], 3) for bot in self.bots.here], [6.6])
+        self.goes(*[(500.2, 6.6, 500.0 + step) for step in range(12)])
+        self.assertEqual([round(bot.position[1], 3) for bot in self.bots.here], [6.6])
+
     def test_he_moves_as_a_player_did(self):
         self.bots.fill(1)
         bot, = self.bots.here

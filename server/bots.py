@@ -215,9 +215,13 @@ class Bots:
                 self.leader, self.last = leader, spot
                 self.gather()
             elif leader.landed and math.dist(self.last, spot) >= STEP:
+                falls = self.last[1] - spot[1] > math.dist(self.last[::2], spot[::2])  # steeper than one walks, and there is no ground yet
                 self.last = spot
                 for bot in self.here:
-                    bot.way.append(spot)
+                    if not falls:
+                        bot.way.append(spot)
+                    elif bot.way:
+                        bot.way[-1] = spot
             for number, bot in enumerate(self.here):
                 if bot.behind() > LOST:
                     bot.put(*self.beside(number + 1))
