@@ -148,11 +148,57 @@ class Event(unittest.TestCase):
             with self.subTest(space=space):
                 self.setUp()
                 self.begin(space)
+                if space == 100302:
+                    cores = self.mine.front.cores
+                    self.clock += self.mine.row["totalTime"] * 0.51
+                    for spot in cores.spots:
+                        self.session.position = spot
+                        self.wait()
+                        self.session.position = cores.socket
+                        self.wait()
+                    self.assertEqual(cores.delivered, {0, 1})
                 self.win(1.0)
                 self.assertEqual(self.ended[0][1]["isHero"], 1)
                 for box in list(self.mine.boxes):
                     self.mine.use(box)
                 self.assertRegex(" ".join(self.given), "PublicEvent_Hero .*PublicEvent_Hero_add$")
+
+    def test_one_core_keeps_a_fast_clear_normal(self):
+        self.begin(100302)
+        cores = self.mine.front.cores
+        self.wait()
+        self.assertEqual(len(self.mine.markers), 2)
+        self.session.position = cores.spots[0]
+        self.wait()
+        self.assertIn(self.mine, cores.carriers)
+        self.session.position = cores.spots[1]
+        self.wait()
+        self.assertEqual(cores.carriers[self.mine], 0)
+        self.session.position = cores.socket
+        self.wait()
+        self.wait()
+        self.assertEqual(cores.delivered, {0})
+        self.win(1)
+        self.assertEqual(self.ended[0][1]["isHero"], 0)
+        self.assertFalse(self.mine.markers)
+        self.assertIsNone(self.mine.front.cores)
+
+    def test_lost_core(self):
+        self.begin(100302)
+        cores = self.mine.front.cores
+        self.session.position = cores.spots[0]
+        self.wait()
+        self.assertIn(self.mine, cores.carriers)
+        self.session.combat.dead = True
+        self.wait()
+        self.assertFalse(cores.carriers)
+        self.assertFalse(self.mine.markers)
+        self.session.combat.dead = False
+        self.wait()
+        self.assertIn(self.mine, cores.carriers)
+        self.mine.leave()
+        self.assertFalse(cores.carriers)
+        self.assertFalse(self.mine.markers)
 
     def test_speed_target(self):
         self.begin(100203)
@@ -261,6 +307,24 @@ class Together(test_frontlines.Players):
         self.assertEqual([self.prizes(one) for one in (b, c)], [self.prizes(a), 0])
         self.assertEqual({one.publicevents.opens for one in (a, b, c)}, {a.publicevents.opens})
         self.assertEqual(len({one.publicevents.eid for one in (a, b, c)}), 3)
+
+    def test_two_couriers(self):
+        self.PLACE = 100302
+        a, b = self.player("1"), self.player("2")
+        self.go(b)
+        self.start(a)
+        cores = a.publicevents.front.cores
+        a.position = b.position = cores.spots[0]
+        self.tick()
+        self.assertEqual(len(cores.carriers), 1)
+        a.position = b.position = cores.spots[1]
+        self.tick()
+        self.assertEqual(set(cores.carriers.values()), {0, 1})
+        a.position = b.position = cores.socket
+        self.tick()
+        self.assertEqual(cores.delivered, {0, 1})
+        self.win(a, b)
+        self.assertEqual([self.prizes(s) for s in (a, b)], [2, 2])
 
     def test_three_in_the_rift(self):
         self.PLACE = 100301

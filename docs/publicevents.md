@@ -20,6 +20,18 @@ For Triumphs 11503 and 11603 the local team is everyone still joined when the ev
 Three or more count. Players outside the fight do not count. Everyone gets the same elapsed time,
 so a win in Gold Robbery in 60 seconds or less counts toward 18513.
 
+## Cabal drill (9000104)
+
+To unlock Heroic, carry two cores to the drill before defeating the last ordinary enemy.
+Walk up to a marked core, then approach the generator. A player carries only one at a time.
+Two players may split the work. Death or leaving the event returns an undelivered core to
+its patrol. After both deposits, clear the remaining enemies and the extra waves for the two chests.
+
+Issue #368 describes the two-core trigger. The level has two heroic `CabalPEBall` objects and
+one submission point. Ours uses the generator position and the core model, placing the cores
+beside the first two patrols because the level stores both high above the ground. Pickup is
+automatic within four metres. The drill accepts a core within six metres of its center. The player keeps their weapon.
+
 ## What the client wants
 
 - `NewPublicEvent`, an entity at the place, with `eventId`, `name`, `openTime`, `totalTime`, `isHero`, `exitTime` and the size of the ring in which the
@@ -44,7 +56,7 @@ enemies have that as well. So the server puts the effect of the flag there (`e19
 | Here | Live |
 |---|---|
 | the enemies come in waves by the numbers in the names of their groups, the boss last | each event had its own tasks: defend, carry orbs, follow a transport |
-| heroic for whoever wins with half of the time left | each event had its own secret task. We found no description of them for Destiny: Rising, only for Destiny 2 |
+| Two cores at the Cabal drill, otherwise heroic for whoever wins with half of the time left | Each event had its own secret task |
 | the flag is only its effect | it had a model as well |
 | the first flag comes 30 seconds after the player, the next one 4 minutes after an event | `readyTime` 300 |
 | who takes part: within 80 metres of the flag (the ring in the level scripts of the Red Sea Rift) or of a place where enemies of the event come, which can be 200 metres from the flag; whoever is away for 10 seconds has lost it | not known |
