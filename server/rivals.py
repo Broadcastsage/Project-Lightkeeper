@@ -7,6 +7,7 @@ on the ground, which belongs to whoever takes it first.
 
 From the client: `troveScore` has each camp with teamScore, preScore, ranking and blueprints (TroveDataEntity._OnTroveScoreChanged), and the reward
 counts the Data of the whole team, its place, and the rivals that the player has defeated (GetExtraRewardPlayerData)."""
+import math
 import random
 import time
 
@@ -175,6 +176,22 @@ class Match:
     def terminals(self):
         """Where one can store Data now."""
         return next(({*one.trove.terminals.values()} for one in self.members() if one.trove.terminals), set())
+
+    # ---- what holds for the whole match, and is about players (surprises.py) ----
+    def falls(self, carried):
+        """Somebody has died who carried so much Data: (how much he loses, how much lies there). Proliferating Echoes: "Lightbearers drop all Data on
+        death, and the quantity dropped is multiplied by 1.5"."""
+        import trove  # it has this module
+        if self.event != surprises.ECHOES:
+            return (min(trove.LOST, carried),) * 2
+        more = combat.table("TroveGameplayEventData").get(str(self.event), {}).get("args", {}).get("extraRatio", 0.5)
+        return carried, int(carried * (1 + more))
+
+    def close(self, one):
+        """Close Range Support: whether somebody of his team is near, player or bot. That neither may be down is ours."""
+        return (self.event == surprises.CLOSE and one.trove.sector is not None and not one.combat.dead and one.position is not None and
+                any(mate is not one and mate.trove.sector == one.trove.sector and not mate.combat.dead and math.dist(mate.position, one.position) <= surprises.ALLY
+                    for mate in [*self.here(), *self.squad.here] if self.camps[mate] == self.camps[one]))
 
     # ---- against each other ----
     def killed(self, who, by, weapon, weak, skill=None):

@@ -497,6 +497,8 @@ class Combat:
         if self.session.others.pvp.equal:  # in a match all are the same
             hp, shield = pvp.bare()
             self.full = {"hp": hp, "shield": shield}
+        else:
+            self.full["shield"] *= self.session.trove.shield
         self.life = {name: min(self.life.get(name, most), most) for name, most in self.full.items()}
         # finalValue: without it the client divides by 0 when the health changes
         return {**self.life, "maxhp": hp, "maxshield": shield, "finalValue": {"maxHP": self.full["hp"], "maxShield": self.full["shield"]}}

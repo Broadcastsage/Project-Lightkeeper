@@ -145,6 +145,7 @@ class Trove:
         self.session, self.data = session, None
         self.match = self.coming = None  # rivals.Match: the one that he is in, and the one that he is on his way into
         self.surprises = surprises.Surprises(self)
+        self.close, self.looks = False, 0.0  # Close Range Support: whether somebody of his team is near, and when that is looked up again
         self.leave()
 
     def loading(self):
@@ -188,6 +189,7 @@ class Trove:
             self.session.research.sync_cards(leaving=True)
             self.session.research.tick_cards(over=True)
             self.session.set_props(self.session.avatar_id, {"camp": 2, "Trove_areaFlag": 0})
+        self.support(False)
         self.data, self.plan, self.until, self.map = None, None, 0.0, None
         self.sector, self.ends, self.double = None, math.inf, False
         self.carried, self.stored, self.marked = 0, 0, False  # marked: the client has the buff
@@ -255,12 +257,31 @@ class Trove:
     def tick(self, now):
         if self.match:
             self.match.squad.tick(now)
+            if self.data and now >= self.looks:
+                self.looks = now + 0.5
+                self.support(self.match.close(self.session))
         if self.lesson and self.data:
             self.hunt.tick(now)
             if self.lesson.rivals:
                 self.lesson.fight(now)
         if self.plan and now >= self.until:
             self.until = now + next(self.plan, math.inf)
+
+    def support(self, close):
+        """Close Range Support begins or ends for him. His shield is as full as before: nobody gets some by going to and fro (ours)."""
+        if close != self.close:
+            self.close = close
+            self.session.feats.refit()
+
+    @property
+    def force(self):
+        """What all his hits are multiplied with."""
+        return surprises.FORCE if self.close else 1.0
+
+    @property
+    def shield(self):
+        """And how much shield he has at most."""
+        return surprises.SHIELD if self.close else 1.0
 
     def near(self, spot, metres):
         return self.session.position is not None and math.dist(self.session.position, spot) < metres
@@ -614,7 +635,7 @@ class Trove:
         self.hunt.fallen()
         self.surprises.put_down()
         if self.data and self.carried and self.session.position is not None:
-            lost = min(LOST, self.carried)
+            lost, there = self.match.falls(self.carried)
             self.carried -= lost
             self.show()
-            self.drop(lost, self.session.position)
+            self.drop(there, self.session.position)
