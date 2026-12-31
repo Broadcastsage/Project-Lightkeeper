@@ -73,8 +73,19 @@ class IronBar(unittest.TestCase):
         for one in self.players:
             one.strikes.gameplay, one.dungeon = gameplay, place
         self.bar.begin(b"data")
-        self.go(ironbar.READY + 0.2)
+        self.go(ironbar.ready(self.players[0].dungeon) + 0.2)
         self.match = self.bar.match
+
+    def test_begins_after_the_film(self):
+        """Also the usual ones: every map of theirs has a film of 11 or 14.5 seconds."""
+        for one in self.players:
+            one.strikes.gameplay, one.dungeon = CLASH, 400102
+        self.bar.begin(b"data")
+        self.go(11)
+        self.assertIsNone(self.bar.match.game)
+        self.go(2)
+        self.assertTrue(self.bar.match.game)
+        self.assertEqual((ironbar.ready(400301), ironbar.ready(400401)), (16.0, 5.0))  # the last one has none
 
     def test_clash(self):
         self.other(CLASH, 400102)
@@ -104,7 +115,7 @@ class IronBar(unittest.TestCase):
 
     def begin(self):
         self.bar.begin(b"data")
-        self.go(ironbar.READY + 0.2)
+        self.go(ironbar.ready(self.players[0].dungeon) + 0.2)
         self.match = self.bar.match
         self.red, self.blue = self.match.team.values()
 
@@ -387,7 +398,7 @@ class IronBar(unittest.TestCase):
         victim.combat.life = {"hp": 250.0, "shield": 500.0}
         self.assertFalse(victim.others.pvp.hurt(by, 5000.0, "aw16t01", False))
         self.assertTrue(self.match.feed.first)
-        self.go(ironbar.READY + 0.2)
+        self.go(ironbar.ready(self.players[0].dungeon) + 0.2)
         self.assertTrue(victim.others.pvp.hurt(by, 5000.0, "aw16t01", False))
 
     def test_a_fall_ends_a_streak(self):
