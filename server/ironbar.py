@@ -27,6 +27,7 @@ IRON_BAR, CLASH, RUMBLE = 11, 12, 14  # ActivityRuleData.gameplayType
 ZONES = {IRON_BAR: 3, CLASH: 0, RUMBLE: 0}  # so many a map of it has
 ENTITY = "DungeonPvpDataEntity"
 ENTITIES = ENTITY, *medley.KINDS  # DungeonData.dataEntity
+BOTS = ENTITY, medley.CLONES, medley.TAG  # those of them that our bots can play
 ZONE, BIRTH, DEPOT = "OccupyPointPVP", "RebornPoint", "HeavyBulletDepot"
 NEAR = 6.0  # metres to the box of ammunition, with something for the way of the news. Ours
 RADIUS, HIGH = 5.0, 4.0  # metres: of a zone. Ours, until the level script says more
@@ -125,10 +126,9 @@ def fits(gameplay, members):
 
 
 def bots(gameplay):
-    """How many bots a match can have, with everybody in it: in Control and Clash, if the live game had them there. The special modes give things that a bot
-    cannot use (medley.py), and a Rumble is still to come."""
+    """How many bots a match can have, with everybody in it, if the live game had them there."""
     places = maps(gameplay)
-    if not rule(gameplay).get("enableAI") or rule(gameplay).get("teamNum") != 2 or not places or any(medley.kind(place) in medley.KINDS for place in places):
+    if not rule(gameplay).get("enableAI") or not places or any(medley.kind(place) not in BOTS for place in places):
         return 0
     return rule(gameplay)["teamNum"] * rule(gameplay)["maxTeamAvatarNum"]
 
