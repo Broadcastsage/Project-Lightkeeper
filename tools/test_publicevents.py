@@ -637,6 +637,22 @@ class Together(test_frontlines.Players):
         one.position = (x, y, z)
         self.tick()
 
+    def test_a_sword_in_the_air(self):
+        """A Knight can die on his way down from an edge. The sword comes down to whoever stands under it, and not to others."""
+        (a, b), fight = self.hive("1", "2")
+        x, y, z = a.publicevents.row["pos"]
+        fight.drop((x, y + 9, z), 1e9)
+        a.position, b.position, a.landed, b.landed = (x + 1, y, z), (x + 10, y, z), False, True
+        self.tick(0)
+        self.assertEqual(fight.lying[0].spot[1], y + 9)
+        a.landed = True
+        self.tick(0)
+        self.tick(0)
+        self.assertEqual(fight.lying[0].spot, (x, y, z))
+        self.assertEqual(len(fight.lying[0].things), 2)
+        self.assertTrue(a.publicevents.use(fight.lying[0].things[a.publicevents]))
+        self.assertIn(a.publicevents, fight.held)
+
     def test_the_hive(self):
         """Three full circles, and the Wizard."""
         (a, b), fight = self.hive("1", "2")

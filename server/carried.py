@@ -7,6 +7,7 @@ import combat
 import strikes
 
 REACH = 5.0  # metres
+UNDER, HANGS = 3.0, 2.0  # metres from it on the map, and in height: whoever stands there makes it come down to him
 
 
 class Lying:
@@ -83,6 +84,17 @@ class Carried:
             one.session.remove_entity(eid)
         self.lying.remove(thing)
 
+    def settle(self, one):
+        """An enemy that runs down from an edge can die where the server has him in the air: his way there is only a guess. Then the thing hangs there,
+        and nobody can reach it. It comes down to the first player who stands under it."""
+        x, y, z = one.session.position
+        for thing in self.lying:
+            if one.session.landed and math.dist((x, z), (thing.spot[0], thing.spot[2])) < UNDER and abs(thing.spot[1] - y) > HANGS:
+                thing.spot = thing.spot[0], y, thing.spot[2]
+                for other, eid in thing.things.items():
+                    other.session.remove_entity(eid)
+                thing.things.clear()
+
     def rot(self, now):
         """Nobody has taken them."""
         for thing in [thing for thing in self.lying if now > thing.until]:
@@ -106,6 +118,7 @@ class Carried:
 
     def show(self, one, now):
         """What one player has of them on his screen, and in his hands."""
+        self.settle(one)
         for thing in self.lying:
             if one not in thing.things:
                 x, y, z = thing.spot

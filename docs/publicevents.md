@@ -38,7 +38,9 @@ as the clusters of the [Legacy](legacy.md) missions. Three of the 12 have `XX` i
 Ours, because the video does not show it: 30 seconds for a circle, two players in one are not faster, a group of enemies every 8 seconds where somebody
 stands and six of them at most, 40 seconds with the sword, the names of the objectives, and that the shield Knights need not die for heroic.
 
-`server/carried.py` has what this event shares with The Eyesore: something that lies there and that a player can use as a weapon for a while.
+`server/carried.py` has what this event shares with The Eyesore: something that lies there and that a player can use as a weapon for a while. An enemy that runs
+down from an edge can die where the server has it in the air, so its charge hung nine metres up in the pit of The Eyesore. Such a thing comes down to the
+first player who stands under it.
 
 ## The Eyesore: the Prime Servitor (9000102)
 
