@@ -29,10 +29,10 @@ def role(session):
 
 def lost(session):
     """The match that he was in when he lost the connection, if it still goes on: its clock runs without anybody, so he may have been alone. Who has
-    left by the door is in no match any more (Trove.leave)."""
+    left by the door is in no match any more (Trove.leave). Who loses it again on his way back is still coming."""
     match = SEATS.get(role(session))
     old = match and match.seats[role(session)]
-    if match and old is not session and old.proto is session.proto and old.trove.match is match and match.ends and time.time() < match.ends - LEFT:
+    if match and old is not session and old.proto is session.proto and match in (old.trove.match, old.trove.coming) and match.ends and time.time() < match.ends - LEFT:
         return match
 
 
@@ -129,9 +129,11 @@ class Match:
         much as if he had died, and nothing lies there. That is ours. Returns the old session."""
         old = self.seats[role(session)]
         camp, mine = self.camps[old], old.trove
-        mine.clear()
-        self.kept[session] = mine.carried - self.falls(mine.carried)[0], mine.stored, mine.beaten, old.strikes.kills, old.strikes.deaths, old.strikes.counts
-        mine.match, mine.plan = None, None
+        if mine.data:
+            mine.clear()
+        self.kept[session] = self.kept.pop(old, None) or (  # he had not even arrived again: nothing is lost twice
+            mine.carried - self.falls(mine.carried)[0], mine.stored, mine.beaten, old.strikes.kills, old.strikes.deaths, old.strikes.counts)
+        mine.match, mine.coming, mine.plan = None, None, None
         self.camps[session] = camp  # the old one stays in there: he may have done a quest
         self.teams[camp] = [session if one is old else one for one in self.teams[camp]]
         self.seats[role(session)] = session

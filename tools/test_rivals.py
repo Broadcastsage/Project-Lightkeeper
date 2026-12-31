@@ -117,14 +117,18 @@ class Rivals(unittest.TestCase):
         a.trove.carried, a.trove.stored, a.trove.beaten, a.strikes.kills = 60, 40, 2, 7
         self.players = self.players[1:]
         self.go(seconds)
+        return a, self.again(a, b"9" * 16)
+
+    def again(self, before, aid):
+        """He logs in once more."""
         c = self.player("1")
-        c.avatar_id, c.dungeon, a.over = b"9" * 16, None, True
+        c.avatar_id, c.dungeon, before.over = aid, None, True
         c.guids[c.avatar_id] = c.avatar_id
         c.trips = []
         c.enter_space = lambda *args, **more: c.trips.append((args, more))
         c.crew.later = lambda what, *args: c.trips.append((what, args))
         c.strikes.back()
-        return a, c
+        return c
 
     def test_back_after_a_lost_connection(self):
         for number in 2, 1:  # also if he was alone
@@ -156,6 +160,21 @@ class Rivals(unittest.TestCase):
                 c.trove.arrive("A1")
                 self.go(3)
                 self.assertEqual(c.trove.sector, "A")
+
+    def test_the_connection_is_lost_again_on_the_way_back(self):
+        """He has not arrived yet: what he had is still his, and he does not lose Data twice."""
+        match = self.match()
+        self.into("A1", "B1")
+        a, c = self.back(60)
+        self.assertIsNone(c.trove.match)
+        self.assertIs(c.trove.coming, match)
+        c.dungeon, c.spaceno = MAP, 4901
+        d = self.again(c, b"8" * 16)
+        self.assertEqual(len(d.trips), 2)
+        self.assertEqual((match.kept, match.beside(d), rivals.lost(d)), ({d: (60 - min(trove.LOST, 60), 40, 2, 7, a.strikes.deaths, a.strikes.counts)}, 0, None))
+        self.assertIsNone(c.trove.coming)
+        d.trove.leave()
+        self.assertEqual(match.members(), [self.players[0], d])
 
     def test_no_way_back(self):
         """By the door, and shortly before the end."""
