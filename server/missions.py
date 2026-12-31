@@ -747,6 +747,7 @@ def ending(fights, who, placed, chests):
 # Guild Campaign tasks with positions for a start and an objective but no complete set of placement markers.
 # The cart in 710012 has a guide far outside both fights. Start at the first fight, as in 710022.
 MATERIAL = 9600005  # ItemData.GuildMaterialsDrop, worth five parts
+BUNDLE = 9200011  # SpaceDrop with the same model. The client cannot create GuildMaterialsDrop in solo practice.
 GUILD_TASKS = {420101: (710001, 3, 15), 420104: (710011, 1, 15), 420105: (710010, 9, 11),
                420106: (710012, 9, 17), 420107: (710021, 1, 15), 420109: (710022, 9, 17), 420110: (710030, 17, 9)}
 
@@ -774,7 +775,9 @@ def guild_drill(dungeon):
     goal = {"go": GO, "at": there, "range": 6}
     if end.get("bb_key") == "零件总数" and end.get("cmpValue") == 20:
         drop = combat.table("ItemData").get(str(MATERIAL), {})
-        if drop.get("dropType") == "GuildMaterialsDrop" and drop.get("itemArgs", {}).get("score") == 5:
+        model = combat.table("ItemData").get(str(BUNDLE), {})
+        if (drop.get("dropType") == "GuildMaterialsDrop" and drop.get("itemArgs", {}).get("score") == 5
+                and model.get("dropType") == "SpaceDrop" and model.get("dropModel") == drop.get("dropModel")):
             goal.update(go="Collect the parts at the patrol site.", materials=end["cmpValue"])
     return [{"go": GO, "at": here, "back": (here, yaw), "range": 10},
             {"fight": FIGHT, "enemies": stand([vandal, dreg, dreg], patrol, math.degrees(yaw) + 180)},

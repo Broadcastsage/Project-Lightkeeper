@@ -1320,7 +1320,11 @@ class Routes(unittest.TestCase):
                     self.assertNotIn(old, parts.drops)
                     self.assertEqual(len(parts.drops), 4)
                     for count, uid in enumerate(list(parts.drops), 1):
-                        session.rewards.pick_up(uid)
+                        if count % 2:
+                            session.position = parts.drops[uid]
+                            parts.refresh()
+                        else:
+                            session.rewards.pick_up(uid)
                         session.rewards.pick_up(uid)
                         self.assertEqual(parts.score, count * 5)
                     self.assertIsNone(session.acts.materials)

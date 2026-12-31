@@ -218,10 +218,17 @@ class Materials:
         self.session, self.total = session, step["materials"]
         self.score = 0
         x, y, z = step["at"]
-        self.drops = {session.rewards.lay(missions.MATERIAL, spot): spot
+        self.drops = {session.rewards.lay(missions.BUNDLE, spot): spot
                       for spot in ((x + 3, y, z), (x - 3, y, z), (x, y, z + 3), (x, y, z - 3))}
         strikes.objective(session, self.node, "Guild Campaign", "Collect parts", 0, self.total)
-        session.later(1.0, session.step, self.refresh)
+        self.guide()
+        session.later(0.25, session.step, self.refresh)
+
+    def guide(self):
+        session = self.session
+        session.end_node()
+        session.start_node(prologue.NODE_TARGET_POS, session.quest, "Collect the marked parts.",
+                           **prologue.target(next(iter(self.drops.values())), 2))
 
     def refresh(self):
         if self.session.acts.materials is not self or not self.drops:
@@ -230,8 +237,13 @@ class Materials:
         for uid, spot in list(self.drops.items()):
             if uid not in rewards.ground:
                 del self.drops[uid]
-                self.drops[rewards.lay(missions.MATERIAL, spot)] = spot
-        self.session.later(1.0, self.session.step, self.refresh)
+                self.drops[rewards.lay(missions.BUNDLE, spot)] = spot
+            elif (self.session.position and not self.session.combat.dead
+                  and math.dist(self.session.position, spot) <= 2.5):
+                # Allow walking over a marked spot even if the client omits the pickup call.
+                rewards.pick_up(uid)
+        if self.drops:
+            self.session.later(0.25, self.session.step, self.refresh)
 
     def pick(self, uid):
         if uid not in self.drops:
@@ -239,7 +251,9 @@ class Materials:
         del self.drops[uid]
         self.score += 5
         strikes.progress(self.session, self.node, self.score, self.total)
-        if not self.drops:
+        if self.drops:
+            self.guide()
+        else:
             self.clear()
             self.session.held()
 

@@ -74,8 +74,10 @@ are 6010101, 6010104 and 6010107. The defense layout is 6010105. The two escort
 layouts, 6010106 and 6010109, start at the first fight. In 6010110 the last Captain
 is a miniboss. Missing or mismatched quest markers keep the route off the list.
 
-The collection drills finish with 20 parts. Walk over the four Guild Materials bundles
-where the last patrol stood. Expired bundles return until picked up.
+The collection drills finish with 20 parts. Approach the four bundles where the last patrol stood.
+They use a standard pickup with the Guild Materials model and can fly to you together.
+Walk over the marked spot if a bundle does not register.
+Expired bundles return until picked up.
 The opponents, wave order and drop positions are local approximations. These drills omit
 cart movement, guild scoring, event rewards and other players.
 
