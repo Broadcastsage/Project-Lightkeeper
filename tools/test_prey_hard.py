@@ -71,6 +71,25 @@ class Hard(unittest.TestCase):
         self.prey.play, self.prey.choose = play, Mock(side_effect=lambda: iter(()))
         list(self.hard.game())
 
+    def test_wave_fusion(self):
+        self.prey.running, self.prey.chosen = True, [3203]
+        self.session.monsters[BIG] = 70
+        self.prey.waves = [(["Elite", "Head", "Normal", "Elite", "Head"], (0, 0, 0), 0)]
+        self.prey.come = Mock(side_effect=lambda prefab, *args: [next(enemy for enemy in self.foes.values() if enemy.prefab_id == prefab)])
+        with patch.object(prey, "CROWD", 6):
+            self.prey.reinforce()
+        self.assertEqual(self.prey.come.call_count, 3)
+        self.assertEqual(self.session.full, {BIG: 150, OVERLORD: 180, SMALL: 100})
+        self.assertEqual(self.session.monsters[BIG], 120)
+        self.assertEqual(self.prey.harder(self.foes[BIG]), 1.05)
+        self.assertEqual(self.prey.harder(self.foes[SMALL]), 1)
+        self.assertFalse(self.hard.fuse("Elite"))
+        self.hard.waiting["Elite"] = BIG
+        self.session.monsters[BIG] = 0
+        self.assertFalse(self.hard.fuse("Elite"))
+        self.hard.calm()
+        self.assertFalse(self.hard.fused)
+
     def test_points_add_up(self):
         self.course([1000, 2000, 7000, 10000])
         self.assertEqual((self.hard.passed, self.hard.total), (4, 20000))

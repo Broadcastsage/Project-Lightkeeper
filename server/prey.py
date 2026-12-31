@@ -497,6 +497,7 @@ class Prey:
 
     def reinforce(self):
         number = len(self.session.enemies.alive())
+        fusion = self.hardest and self.hardest.has(hardprey.FUSION)
         while number < CROWD:
             if not self.waves:
                 if number > LEFT:
@@ -506,8 +507,14 @@ class Prey:
             if self.hardest and self.hardest.has(hardprey.TINY) and prefabs and tier(prefabs[0])[1] == "Normal":
                 prefabs = prefabs * 2  # OURS: twice as many. That they are smaller is not there
             for prefab, place, turned in missions.stand(prefabs, spot, yaw):
-                self.come(prefab, place, turned)
-            number += len(prefabs)
+                if fusion and self.hardest.fuse(prefab):
+                    continue
+                members = self.come(prefab, place, turned)
+                if fusion and members:
+                    rank = tier(prefab)[1]
+                    if rank == "Elite" or rank in hardprey.GREAT:
+                        self.hardest.waiting[rank] = members[0].eid
+                number += 1
         self.session.enemies.hunt()
 
     def come(self, prefab, place, turned, other=None):
@@ -675,6 +682,7 @@ class Prey:
             growth = self.numbers(GROWTH) if self.has(GROWTH) else {}
             grown = self.hardest.grown.get(enemy.eid, (0,))[0]
             impact = 0.9 if self.has(IMPACT) and tier(enemy.prefab_id)[1] == "Elite" else 1.0  # text of 3217
+            more *= self.hardest.fused.get(enemy.eid, 1.0)
             return more * impact * self.hardest.harder(who) * (1 + growth.get(f"damageRatio{grown}", 0.0))
         if self.rampaging(enemy):
             return more * 1.3
