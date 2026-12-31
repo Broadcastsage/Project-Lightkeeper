@@ -465,9 +465,9 @@ class Match:
                 self.down[one] = dead
                 path = ["avatarInfo", one.avatar_id.decode()]
                 self.session.set_attr(self.data, [*path, "isDead"], dead)
-                if dead:  # the client plays it with these two: the skull comes, and goes again. Without the second one it stays
+                if dead and not self.ups.get(one):  # the client plays the skull with this one, but only once. After that the place would be empty
                     self.session.set_attr(self.data, [*path, "deadNum"], self.count[one]["dead"])
-                else:
+                elif not dead:  # and with this one it goes again
                     self.ups[one] = self.ups.get(one, 0) + 1
                     self.session.set_attr(self.data, [*path, "reviveCount"], self.ups[one])
 

@@ -127,8 +127,11 @@ class Match(test_ironbar.IronBar):
             name = mate.avatar_id.decode()
             mate.others.pvp.hurt(foes[0], 5000.0, "aw16t01", False)
             self.go(12)
+            mate.others.pvp.hurt(foes[0], 5000.0, "aw16t01", False)
+            self.go(12)
         self.assertFalse(mate.combat.dead)
-        self.assertEqual([(path[2], value) for path, value in told if path[:2] == ["avatarInfo", name]], [("isDead", True), ("deadNum", 1), ("isDead", False), ("reviveCount", 1)])
+        self.assertEqual([(path[2], value) for path, value in told if path[:2] == ["avatarInfo", name]], [("isDead", True), ("deadNum", 1), ("isDead", False), ("reviveCount", 1),
+                          ("isDead", True), ("isDead", False), ("reviveCount", 2)])
 
     def test_elimination_goes_on_without_the_player(self):
         """He is down and nobody can help him: the round ends, and he stands again in the next one."""
