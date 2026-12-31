@@ -38,7 +38,7 @@ DUEL, PHASE, OFFERING, HEAL, COATING, COMBUSTION, SHOCK, WOODEN, TINY, JOINT, PR
     3210, 3211, 3225, 3226, 3239, 3247, 3249, 3274, 3276, 3278, 3283, 3287, 3297, 3299, 3305)
 RULES = "Data.MutatorHardcoreConfData"  # the client only loads it in this form: Prepare has to ask for it
 ENTRANCE, HEROIC = 30011, 3000202  # ActivityRuleData.entranceID of the hardest form; the activity whose row lies below it for the client
-FUSION, SHOCKWAVE, QUAKE = 3203, 3264, 3295
+FUSION, SHOCKWAVE, DUELIST, QUAKE = 3203, 3264, 3293, 3295
 ANTI_HEAL, CONDUCTION, FRONT, THIEF = 3214, 3245, 3251, 3268
 THIEVES = {"Cabal": "Morgran_Cabal_Psion_SniperRifle_Treasure", "Hive": "Morgran_Hive_Acolyte_SoulfireRifle_Treasure",
            "Vex": "Morgran_Vex_Hobgoblin_LineRifle_Treasure", "Fallen": "Morgran_Fallen_Vandal_Rifle_Treasure"}
@@ -433,7 +433,8 @@ class Hard:
         self.grown = {}  # enemy -> how often it has grown (3206), and its health before
         self.gravity = self.barrier = self.thief = self.contamination = self.missiles = None
         self.fronts = {}  # enemy -> interval since spawn, layers left on its frontal shield
-        self.duels = {}  # enemy -> the session of the player whom it has chosen (3210)
+        self.duels = {}  # enemy -> the session of the player whom it has chosen (3210, 3293)
+        self.duelists = {}  # last time we credited extra energy, once per player
 
     def seconds(self, number):
         return float(self.rules["roundDurationSet"].get(str(number), 60.0))
@@ -685,6 +686,8 @@ class Hard:
         return self.prey.running and mutator in self.prey.chosen
 
     def tick(self, now):
+        if self.duelists:
+            self.recharge(now)
         if self.gravity:
             self.gravity.tick(now)
         if self.missiles:
@@ -744,6 +747,29 @@ class Hard:
         self.fused[eid] = 1 + numbers[prefix + "DamageRatio"]
         return True
 
+    def recharge(self, now):
+        """Credit elapsed recharge in short steps without changing anyone's underlying slot rates."""
+        standing = self.session.crew.standing()
+        for eid, one in list(self.duels.items()):
+            if one not in standing or self.session.monsters.get(eid, 0) <= 0:
+                del self.duels[eid]
+        for one, since in list(self.duelists.items()):
+            if one not in self.duels.values():
+                del self.duelists[one]
+                continue
+            if now - since < 0.5:
+                continue
+            self.duelists[one] = now
+            skills = one.abilities
+            for kind, slot in skills.known.get("Slot_slotData", {}).items():
+                if kind not in skills.charged or skills.place(slot["skillID"]) not in ("activeSkill_1", "activeSkill_2"):
+                    continue
+                elapsed = now - max(since, skills.charged[kind][1])
+                bonus = elapsed * slot["rateData"]["base"]["rate"] * prey.params(DUELIST)["energyRatio"]
+                energy = skills.energy(kind)
+                if bonus > 0 and energy < slot["maxEnergy"]:
+                    skills.charge({"FireType": kind}, min(slot["maxEnergy"], energy + bonus))
+
     def guarded(self, enemy, now):
         """One layer per hit from the forward half of the enemy. Restore the layers every cd from spawn."""
         at = self.prey.by.position
@@ -777,10 +803,14 @@ class Hard:
                 amount *= 1 + numbers["ratio"]
             else:
                 self.phases[monster] = now
-        if not base and self.has(DUEL):  # whom it has chosen hurts it more, the others less
-            if self.duels.get(monster) not in self.session.crew.standing():  # OURS: it chooses who hits it first, and another one if he is gone
+        duelist = kind == "Head" and self.has(DUELIST)
+        if duelist or (not base and self.has(DUEL)):
+            if self.duels.get(monster) not in self.session.crew.standing():  # OURS: first attacker until that player falls
                 self.duels[monster] = self.prey.by
-            amount *= 1 + prey.params(DUEL)["incDamageRatio" if self.duels[monster] is self.prey.by else "decDamageRatio"]
+                if duelist:
+                    self.duelists.setdefault(self.prey.by, now)
+            numbers = prey.params(DUELIST if duelist else DUEL)
+            amount *= 1 + numbers["incDamageRatio" if self.duels[monster] is self.prey.by else "decDamageRatio"]
         if not base and self.has(COATING):
             numbers = prey.params(COATING)
             if hits >= numbers["level"] and now >= self.whole.get(monster, math.inf):

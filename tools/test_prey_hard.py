@@ -504,6 +504,30 @@ class Hard(unittest.TestCase):
         self.after(6)
         self.assertAlmostEqual(self.session.monsters[BIG], 40)
 
+    def test_duelist(self):
+        one, other = self.session, Mock()
+        one.crew.standing = lambda: [one, other]
+        self.prey.running, self.prey.chosen = True, [3293]
+        skills = one.abilities
+        skills.known = {"Slot_slotData": {k: {"skillID": k, "rateData": {"base": {"rate": 10}}, "maxEnergy": 100} for k in (1, 2, 3)}}
+        skills.charged = {1: (0, self.now - 1), 2: (0, self.now + 0.5), 3: (0, self.now)}
+        skills.place.side_effect = {1: "activeSkill_1", 2: "activeSkill_2", 3: "superAbility"}.get
+        skills.energy.side_effect = {1: 99, 2: 5}.get
+        self.hit(BIG)
+        self.assertFalse(self.hard.duels)
+        self.assertEqual(self.hit(OVERLORD), 10)
+        self.foes[BIG].prefab_id = "Head"
+        self.hit(BIG)
+        self.prey.by = other
+        self.assertEqual(self.hit(OVERLORD), 8.5)
+        self.hard.tick(self.now + 1)
+        self.assertEqual([call.args[1] for call in skills.charge.call_args_list], [100, 6.5])
+        other.abilities.charge.assert_not_called()
+        one.monsters[BIG] = one.monsters[OVERLORD] = 0
+        self.hard.tick(self.now + 2)
+        self.assertFalse(self.hard.duelists)
+        self.assertEqual(skills.charge.call_count, 2)
+
     def test_with_a_second_player(self):
         other = Mock(avatar={"hardest": {"3001101": 99999}})
         other.combat.dead, other.feats.state, other.feats.ailing = False, feats.STANDING, {}
