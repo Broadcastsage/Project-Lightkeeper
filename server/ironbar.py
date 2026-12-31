@@ -160,7 +160,6 @@ class Bar:
 
     def __init__(self, session):
         self.session, self.match = session, None
-        self.fresh = True  # he has just logged in
 
     def leave(self):
         if self.match and self.match.rules:
@@ -180,26 +179,13 @@ class Bar:
 
     @property
     def kept(self):
-        """The match goes on for a while without anybody: who has lost the connection can come back (`back`)."""
+        """The match goes on for a while without anybody: who has lost the connection can come back (`Strikes.back`)."""
         return bool(self.match and not self.match.over and self.match.seats)
 
     def give_up(self):
         """He leaves by the door: his place is not kept."""
         if match := self.session.crew.lead.strikes.ironbar.match:
             match.seats.pop(roleid(self.session), None)
-
-    def back(self):
-        """He has logged in again after he had lost the connection, or his game had crashed: his match still runs, and he goes into it."""
-        me = self.session
-        if not self.fresh or not me.settled:
-            return
-        self.fresh = False
-        for one in [*getattr(me.proto, "sessions", {}).values()] if not me.dungeon else ():
-            bar = one.strikes.ironbar
-            if one is not me and bar.kept and roleid(me) in bar.match.seats:
-                me.log("iron bar: back into his match")
-                one.strikes.bring(me)
-                return
 
     def heir(self):
         """Who goes on with the match if this player leaves it: he is its host, and somebody else is there. Also before it has begun, and while the

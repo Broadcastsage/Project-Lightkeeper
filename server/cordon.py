@@ -257,6 +257,14 @@ class Cordon:
         for one in self.session.crew.members():
             one.entity_call("Dungeon.SetGameTime", self.session.strikes.started, eid=one.avatar_id)
 
+    def welcome(self, one):
+        """Somebody comes back after a lost connection: with the stage and the modifiers of the run."""
+        mine, eid, data = one.cordon, one.avatar_id.decode(), self.session.strikes.data
+        mine.wish, mine.with_ = self.wish, mine.state()["modifiers"].get(str(self.wish[0]), mine.with_)
+        self.session.set_attr(data, ["realmLevel", eid], self.wish[1])
+        self.session.set_attr(data, ["realmIncAffixs", eid], mine.modifiers("incAffixs"))
+        one.entity_call("Dungeon.SetGameTime", self.session.strikes.started, eid=one.avatar_id)
+
     def whole(self):
         """What the run is worth."""
         table = combat.table("PrestigeModifierData")
