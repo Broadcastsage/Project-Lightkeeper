@@ -895,7 +895,7 @@ class Rewards:
     def put_on(self, uid, role):
         """The player takes another weapon into one of the two slots."""
         weapon = self.session.weapons.get(uid, {}).get("weaponID")
-        if weapon is None:
+        if weapon is None or self.session.others.pvp.arsenal:
             return
         if role in self.session.characters.equips:
             self.session.characters.equip(role, gate.weapon_slot(weapon), uid)

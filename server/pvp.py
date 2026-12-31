@@ -48,6 +48,7 @@ class Pvp:
     """The part of one player in it."""
     def __init__(self, session):
         self.session = session
+        self.arsenal = None  # temporary equipment, returned before leaving the space
         self.camp = None  # his side in a match, or None: he fights no players
         self.killed = None  # what a match wants to hear: killed(victim, killer, weapon, weak, skill)
         self.birth = None  # and where it has him come back: birth(victim)
@@ -59,12 +60,16 @@ class Pvp:
         self.tell(camp)
 
     def leave(self):
+        if self.arsenal:
+            self.arsenal.clear(self.session)
         if self.camp is not None:
             self.camp, self.killed, self.birth, self.hurts, self.over = None, None, None, None, False
             self.tell(NORMAL)
 
     def endless(self, weapon):
         """In a match the reserve of the primary weapons lasts forever."""
+        if self.arsenal and weapon != self.arsenal.cannon:
+            return False
         return self.camp is not None and combat.table("WeaponData").get(weapon, {}).get("ammoType", 1) != HEAVY
 
     def filled(self, weapon, loaded, reserve):

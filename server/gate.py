@@ -1079,6 +1079,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.entity_call(name, *args, eid=self.avatar_id)
 
     def cs_SuperAbility__OnExitTransform(self, eid, *rest):
+        if self.others.pvp.arsenal:
+            self.others.pvp.arsenal.drop(self)
         self.trove.surprises.put_down()
         self.crew.lead.acts.drop(self)
         self.abilities.leave()

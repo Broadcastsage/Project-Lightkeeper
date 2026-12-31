@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import simfight  # noqa: E402
+import arsenal  # noqa: E402
 import combat  # noqa: E402
 import ironbar  # noqa: E402
 import matches  # noqa: E402
@@ -26,7 +27,7 @@ class IronBar(unittest.TestCase):
     def setUp(self):
         self.proto, self.now = types.SimpleNamespace(transport=types.SimpleNamespace(sendto=lambda *args: None), sessions={}), 1000.0
         clock = types.SimpleNamespace(monotonic=lambda: self.now, time=time.time)
-        for module in ironbar, pvp, combat:
+        for module in ironbar, pvp, combat, arsenal:
             change = patch.object(module, "time", clock)
             change.start()
             self.addCleanup(change.stop)
@@ -115,7 +116,7 @@ class IronBar(unittest.TestCase):
         self.assertEqual({ironbar.draw(IRON_BAR) for _ in range(100)}, {400101, 400201})
         self.assertEqual(strikes.game(IRON_BAR), "ironbar")
         self.assertEqual((ironbar.maps(CLASH), ironbar.maps(RUMBLE)), ([400102], [400104]))
-        self.assertEqual([strikes.game(play) for play in (CLASH, RUMBLE, 1100301, 1100603)], ["ironbar", "ironbar", None, None])  # Elimination; Arsenal Unleashed
+        self.assertEqual([strikes.game(play) for play in (CLASH, RUMBLE, 1100301, 1100603)], ["ironbar", "ironbar", None, "ironbar"])  # Elimination; Arsenal Unleashed
         self.assertEqual([matches.size(play) for play in (IRON_BAR, CLASH, RUMBLE)], [12, 12, 6])
 
     def test_teams(self):
@@ -164,6 +165,103 @@ class IronBar(unittest.TestCase):
         party.members.append(self.players[1].strikes)
         self.a.offline = False
         self.assertLess(party.wait(), 60)
+
+    def arsenal(self, place):
+        self.other(1100603, place)
+        self.go(15)
+        return self.match.rules
+
+    def test_arsenal_maps_and_weapons(self):
+        self.assertEqual(set(ironbar.maps(1100603)), {400122, 400222})
+        self.assertEqual(matches.size(1100603), 12)
+        rules = self.arsenal(400122)
+        self.assertEqual(self.match.game.wins, 80)
+        self.assertEqual(len(rules.stations), 4)
+        self.assertEqual({s.form for s in rules.stations}, {"10038", "10039"})
+        self.assertTrue(all(s.eid is None for s in rules.stations))
+        for one in self.players:
+            self.assertEqual(one.ammo["kinetic"][1], "pvp1000")
+        self.go(25)
+        station = next(s for s in rules.stations if s.eid)
+        who = self.players[1]
+        who.position = station.spot
+        eid = station.eid
+        self.assertTrue(who.strikes.use(eid))
+        self.assertEqual(who.ammo[strikes.HAND][1], "pvp1002")
+        self.a.position = station.spot
+        self.assertFalse(rules.take(self.a, eid))
+        who.combat.dead = True
+        self.go(0.2)
+        self.assertNotIn(who, rules.held)
+        self.assertEqual(who.slot, "kinetic")
+        self.go(31)
+        self.assertIsNotNone(station.eid)
+        self.assertTrue(all(s.eid for s in rules.stations))
+
+    def test_arsenal_cannon_and_core(self):
+        rules = self.arsenal(400222)
+        self.go(60)
+        red, blue = (team[0] for team in self.match.team.values())
+        p = red.others.pvp
+        red.cs_Weapon__OnSetWeapon(None, "energy")
+        self.assertEqual(red.slot, "kinetic")
+        self.assertTrue(p.hit(blue.avatar_id, {}, True, None))
+        self.assertLess(blue.combat.life["shield"], blue.combat.full["shield"])
+        core = next(s for s in rules.stations if s.form == "10039")
+        red.position = core.spot
+        red.arrived = False
+        self.assertFalse(rules.take(red, core.eid))
+        red.arrived = True
+        self.assertTrue(rules.take(red, core.eid))
+        self.assertEqual(red.ammo[strikes.HAND][1:], ["pvp1003", 1, 0])
+        self.assertTrue(p.hit(blue.avatar_id, {}, True, None))
+        self.assertEqual(self.match.game.points[p.camp], 1)
+        red.cs_SuperAbility__OnExitTransform(None)
+        self.assertNotIn(strikes.HAND, red.ammo)
+
+    def test_arsenal_two_players_at_one_station(self):
+        rules = self.arsenal(400222)
+        self.go(30)
+        station = next(s for s in rules.stations if s.eid)
+        first, other = self.players[:2]
+        first.position = other.position = station.spot
+        eid = station.eid
+        self.assertTrue(rules.take(first, eid))
+        self.assertFalse(rules.take(other, eid))
+        self.go(29)
+        self.assertIsNone(station.eid)
+        self.go(2)
+        self.assertIsNotNone(station.eid)
+        self.assertFalse(rules.take(first, station.eid))
+        self.assertTrue(rules.take(other, station.eid))
+        self.assertEqual(len(rules.held), 2)
+        other.others.pvp.leave()
+        self.assertNotIn(other, rules.held)
+        self.assertIn(first, rules.held)
+        self.assertEqual(other.ammo["kinetic"][1], "aw16t01")
+
+    def test_arsenal_leave_and_finish(self):
+        old = self.a.ammo
+        rules = self.arsenal(400222)
+        self.go(60)
+        self.assertEqual({s.form for s in rules.stations}, {"10037", "10039"})
+        station = next(s for s in rules.stations if s.form == "10037")
+        self.a.position = (9999, 0, 0)
+        self.assertFalse(rules.take(self.a, station.eid))
+        self.a.position = station.spot
+        self.assertTrue(rules.take(self.a, station.eid))
+        self.a.ammo[strikes.HAND][2] = 0
+        self.go(0.2)
+        self.assertIn(self.a, rules.held)
+        self.go(1.1)
+        self.assertNotIn(self.a, rules.held)
+        guest = self.players[1]
+        guest.others.pvp.leave()
+        self.assertEqual(guest.ammo["kinetic"][1], "aw16t01")
+        self.assertNotIn(guest, rules.original)
+        self.match.finish()
+        self.assertIs(self.a.ammo, old)
+        self.assertFalse(rules.original)
 
     def test_the_beginning(self):
         self.begin()
