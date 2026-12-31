@@ -527,8 +527,16 @@ and outfit changes, weapon changes, revives and deaths. Only events with the req
 facts count. Wins for repeatable alternatives add together. Level one counts for formal
 characters because the server makes them all available. Run `python -I tools/test_diaries.py`.
 
-Still missing are full diary reward claims, team formation, individual card victories,
-some weapon, PvP and ability facts, and an end-to-end client check of the diary page.
+Entering a map counts on arrival, including on login. Super activation counts once when
+the ability is spent. Weapon kills use the weapon type and energy from WeaponData. Wins
+against a card opponent count only cards that the player actually played in that duel.
+For the weapon Power threshold, add the equipped weapons of the specified character.
+PvP defeats count on a lethal hit with a match kill handler.
+
+Team goals count once per activity won with other crew members. Any one of them can
+supply the requested role or outfit. The original moment for team credit is unknown.
+The full diary reward, progress for objectives without a playable source, and an end-to-end
+client check of the diary page remain open.
 The local client accepted the login and updates for two simulated quest completions.
 The Handbook's supported-target check is not proof that every entry can be unlocked.
 

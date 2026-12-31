@@ -79,6 +79,10 @@ class Diaries:
                 return sum(max(0, levels.get(str(slot), 1) - 1) for slot in relics.GROWING)
             slot = relics.place_of(role, need["skillId"])
             return levels.get(str(slot), 1) if slot else 0
+        if event == "ScoreRoleNum" and need.get("scoreType") == "weaponScore":
+            weapons = getattr(self.session, "weapons", {})
+            equipped = self.session.characters.equips.get(need["roleId"], {})
+            return int(sum(self.session.weaponry.power(weapons[uid]) for uid in equipped.values() if uid in weapons) >= need["score"])
         if event == "RoleDiaryUnlock":
             return count(self.records, need)
         return 0
@@ -89,8 +93,14 @@ class Diaries:
         if self.listening is None:
             return
         changed = False
+        alternatives = [facts]
+        if event in ("GamePlaySucceed", "TeamWithOther"):
+            for other in self.session.crew.others():
+                role = other.characters.role
+                dress = other.wardrobe.look(role).get("roleDress")
+                alternatives.append(dict(facts, teamTargetRole=role, teamRole=role, teamRoleDress=dress))
         for target, goal in events().get(event, ()):
-            if target not in self.listening or not season.fits(facts, goal.get("condition") or {}):
+            if target not in self.listening or not any(season.fits(one, goal.get("condition") or {}) for one in alternatives):
                 continue
             how, old = goal["handleType"], self.listening[target]
             value = max(old, number) if how in ("maxCover", "cover") else old + (number if how == "addVar" else 1)

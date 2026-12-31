@@ -129,6 +129,78 @@ class Diaries(unittest.TestCase):
         self.assertNotIn(31009, self.diary.records)
         self.assertEqual(self.diary.listening[92088], 6)
 
+    def test_teammates(self):
+        self.book.props()
+        self.s.characters.role = "h105"
+        mates = [simfight.session(), simfight.session()]
+        for mate in mates:
+            mate.characters.role = "h103"
+        self.s.crew.others = Mock(return_value=mates)
+        self.s.season.won(3500101, 20)
+        self.assertEqual(self.diary.listening[91053], 1)
+        self.assertEqual(self.diary.listening[91046], 1)
+        self.assertEqual(self.diary.listening[93097], 0)
+        mates[0].characters.role = "h308"
+        self.s.season.won(3500101, 20)
+        self.assertEqual(self.diary.listening[93097], 1)
+        self.assertIn(11504, self.diary.records)
+
+    def test_played_card(self):
+        self.book.props()
+        duel = self.s.duels
+        duel.foe, duel.against = "npc", ("hn10", 1)
+        duel.row, duel.looks = {"levelLimit": 1, "npcName": "test"}, {}
+        duel.finished = duel.call = self.s.strikes.state = Mock()
+        duel.game = Mock()
+        duel.game.score.side_effect = lambda who: int(who == duel.me)
+        duel.game.history = [(duel.foe, [10117])]
+        duel.result()
+        self.assertNotIn(30508, self.diary.records)
+        duel.game.history.append((duel.me, [10117]))
+        duel.result(gives_up=True)
+        self.assertNotIn(30508, self.diary.records)
+        duel.result()
+        self.assertIn(30508, self.diary.records)
+
+    def test_equipped_score(self):
+        self.book.props()
+        self.s.weapons = {"one": {}, "two": {}}
+        self.s.characters.equips["h303"] = {"kinetic": "one", "energy": "two"}
+        self.s.weaponry.power = Mock(return_value=7499)
+        self.diary.check()
+        self.assertNotIn(30301, self.diary.records)
+        self.s.weaponry.power.return_value = 7500
+        self.diary.check()
+        self.assertIn(30301, self.diary.records)
+
+    def test_map(self):
+        self.book.props()
+        self.s.quests.away = Mock(return_value=True)
+        self.s.quests.enclose = Mock()
+        self.s.quests.told = True
+        self.s.spaceno = 100102
+        self.s.quests.arrive()
+        self.assertNotIn(20611, self.diary.records)
+        self.s.spaceno = 100101
+        self.s.quests.arrive()
+        self.assertIn(20611, self.diary.records)
+        self.assertEqual(self.diary.listening[91045], 1)
+
+    def test_weapon(self):
+        self.book.props()
+        gun = next(k for k, row in diaries.combat.table("WeaponData").items() if row.get("energyType") == 1)
+        self.s.triumphs.killed(None, False, 1)
+        self.assertEqual(self.diary.listening[92043], 0)
+        self.s.triumphs.killed(None, False, gun)
+        self.assertEqual(self.diary.listening[92043], 1)
+
+    def test_super(self):
+        self.book.props()
+        self.s.characters.role = "h308"
+        self.s.abilities.recharge = self.s.abilities.energy = Mock(return_value=100.0)
+        self.s.abilities.spend(1781)
+        self.assertIn(20501, self.diary.records)
+
     def test_chain(self):
         self.s.avatar["diaryTimes"] = {str(page): 123 for page in range(10901, 10911) if page != 10905}
         props = self.book.props()
