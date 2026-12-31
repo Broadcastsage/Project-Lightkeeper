@@ -37,9 +37,14 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
 | An activity that is for one player here but was for more | the leader goes alone (`matches.size`) |
 | Once more: somebody says no, or nothing | all stay. Strangers come along with the host |
 | Not all want to leave together, or somebody does not answer | all stay. The client only says that all leave together |
-| Codes, the fireteam finder | not there yet |
+| How long a code counts | ten minutes; ours. The window shows the time that is left |
+| Entering a code | lets in at once, also if the leader takes no requests: he has given the code away himself. Ours |
+| A listing in the finder | ends when the leader takes it back, when the fireteam is full, when they begin an activity, and when he has lost the connection. The next leader takes it over. Ours |
+| Requests to join a listing | arrive even if the leader has switched off requests in his settings; ours |
+| Who joins a listing while he is in another fireteam | leaves that one at once, not only when he is let in; ours |
+| The earlier listings that one has looked at (`teamRecruitmentHistory`), a listing in the chat, and a whole fireteam that joins another one (`RequestRecruitmentTeam`) | not there yet |
 | The settings for invitations and for requests to join | "Accept Fireteam Invites" and "Accept Fireteam Requests": All (0), Friends Only (1), Off (2), as the client names them (`UserSettingData` 156, 157). What a leader has chosen counts for his fireteam; ours |
-| Joining an activity that has begun (`joinAfterStart`) | who accepts goes into it at once, if there is room and it is open to him (`Strikes.open`, `docs/crew.md`). That he is not asked first is ours. PvP matches: [pvp.md](pvp.md). Not yet: the other activities with a course of their own (`strikes.GAMES`, raids among them), Operation Cordon and the Legendary Campaign. There he joins the fireteam, and comes along the next time |
+| Joining an activity that has begun (`joinAfterStart`) | who accepts goes into it at once, if there is room and it is open to him (`Strikes.open`, `docs/crew.md`). That he is not asked first is ours. PvP matches: [pvp.md](pvp.md). Hunts too. The others with a course of their own (`strikes.GAMES`), the Leviathan and Operation Cordon do not have it in the table, and the Legendary Campaign is for one player. There he joins the fireteam, and comes along the next time |
 | How long a place is kept | two minutes; ours |
 
 That players come together after accepting is also in two guides ([GamingonPhone](https://gamingonphone.com/guides/destiny-rising-co-op-guide-how-to-play-with-friends): "Once accepted, all team
@@ -128,6 +133,26 @@ The codes are in `UConst.TeamConst`. Those that one needs first:
 `TEAM_SIZE_TYPE_TO_SIZE`: a fireteam is one, three or six players (`MaxTeamMember`). A request to join is valid for 180 seconds (`MaxApplyJoinTeamTime`), one
 for the lead for 10 (`MaxRequestLeaderTime`). Who rejects twice within 60 seconds is left alone for 120 (`CONSECUTIVE_REJECT_...`).
 
+## Codes and the finder
+
+`server/finder.py`. Both belong to the leader, and all in the fireteam see them. If nobody else has a listing the window says "No available Fireteam Finder listings"; nothing goes on searching.
+
+- **A code** is a number of at most 31 bits, which the window shows in base 36: `Team_teamData.teamCode` and `teamCodeValidTime` (0: none). `RequestNewTeamCode` and `RequestReleaseTeamCode` make and end it.
+  The client only takes a code from the clipboard. After `RequestJoinTeamByTeamCode(number)` it wants `Team.TeamCodeAutoJoinSucceed`, which closes the window and opens the fireteam, or
+  `RequestJoinTeamReply(26)`: not valid.
+- **A listing** is `Team_teamData.teamRecruitment`. The button POST sends `PostRecruitment` with `title`, `gameplayID`, `language`, `teamLevel`, `troveRank`, `prestigeLayer`, `prestigeModifierData` and
+  `autoJoin` ("Auto-Accept Applications"); the server adds `id` and `editTime`. The answer is `RequestPostRecruitmentReply`.
+- **The list:** `GetRecruitmentList(filters, how many)`, answered with `OnGetRecruitmentList`: `[{teamID, leaderID, teamMemberDict, teamRecruitment}]`. The client adds the player's own listing itself.
+  While the window is open changes come as `SyncUpdateRecruitment(teamID, what is new, what is gone)` and `SyncDelRecruitment(teamID)`, until `CancelSyncRecruitment`. The filters work as in
+  `GameplayUtil.UCheckRequestRecruitmentFilter`: activities by type, entrance and difficulty, language, voice and level.
+- **Joining:** `RequestRecruitment(teamID, uid of the leader, id of the listing)`. With `autoJoin` at once, else as a request to the leader. `SyncRecruitmentFull(activity)` tells all members that it is full.
+
+| Codes of `UConst.TeamConst` | |
+|---|---|
+| `RECRUITMENT_RESULT_` (`RequestRecruitmentReply`) | not there 1, full 2, conditions 4 and 5 |
+| `POST_RECRUITMENT_RESULT_` (`RequestPostRecruitmentReply`) | done 0, something is missing 1, full 2, has one 3, not the leader 4, plays 5, conditions 6, locked 7, not allowed 9, level 10 |
+| `SET_GAMEPLAY_` (`SetTargetGameplayIDReply`) | done 0, not the leader 1, not valid 2, plays 3, conditions 4 |
+
 ## Tried in the game
 
 On 2026-12-29 (Season 7, one client), with a second member who does not exist. No errors, no reports of the game.
@@ -139,4 +164,4 @@ On 2026-12-29 (Season 7, one client), with a second member who does not exist. N
 - **An invitation:** an entry in `Team_teamInviteData` (`id`, `uid`, `name`, `roleID`, `teamLevel`, `inviteTime`: it shows the newest), then `Team.BeInvitedToTeam`. Without an answer the client
   sends `Team.RejectBeInvited(id, True)` after five seconds.
 
-Not tried: a member who really exists, the page of the fireteam, the finder, codes, and going into an activity together.
+Not tried in that run: a member who really exists, the page of the fireteam, the finder, codes, and going into an activity together.

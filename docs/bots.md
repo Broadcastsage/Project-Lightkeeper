@@ -126,6 +126,7 @@ result with the MVP. No server error and, with `position` in the right place, no
 |---|---|---|---|
 | How they play | unknown, it was on the server | nearest zone, a quarter of the shots hit, 45 % where all are alone | ours |
 | Way | a map of the ground | known places, and where players have walked | the map is not in the packages; they can go through walls |
+| In a PvP fight | not known | between two bursts he runs 2 to 4.5 metres aside, where a player has walked, or a bot in this match; else he stands (`Squad.dodge`) | ours; else he is a standing target |
 | Slopes | on the ground | can be in the air while running, until a player has walked there | the same |
 | Back after | unknown for bots | 5 s | ours |
 | Weapons | unknown | one rifle, no abilities or grenades | still to come |

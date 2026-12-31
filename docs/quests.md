@@ -229,6 +229,14 @@ required and range are guesses. No spoken rumours yet. In Ikora's 20804 step 12 
 appears at the normal effect from the level. Come within four metres of the guide point to continue
 to the teleport. Without the level script both steps keep the old proximity check.
 
+**Footprints and clue trails** (`trackers.TRAILS`): 15 steps use `OfflineDynamicTrack`
+from the level scripts. This includes the three Haven clues (10164), the Cabal trail
+(10232), Tan (20104, 20108), Attal (20414), Jaren (20432), Estela (20814) and Efrideet
+(20824). Attal's path splits at two checkpoints so each leg starts near the previous goal.
+The mapping comes from names and nearby endpoints. The trails disappear with the step.
+They are visual hints. Arriving, interacting or completing a quest still uses the existing
+rules, including when the local level is missing.
+
 **Following a tracking device** (`server/trackers.py`): the rumours 202351 to 202359 (`TaskWaitEtsSignal`, 11 steps). It is the
 `DynamicGuideEntity` of the level script (`JSM_Rumor_Mission_Arrow_1` to `_9`, needs `runtime/levels`), and the client flies it by itself: it waits
 until the player is within `activeDistance` (5 m), goes on, and calls `FinishCurveMotionPath` at the end, once the player is there too. The
@@ -515,7 +523,12 @@ the void to three altars. At each he defeats those who come, and then holds the 
 - The lines are `side_char_Ikora_quest03_01` and so on.
 - From the recording: the enemies and their groups, the order of the goals with their texts, the lines, the music, and when each comes.
   From the level script: the places. Ours: how near he has to come to a goal, and where he stands again after a fall.
-- Not there: the Phoenix itself, which flies ahead, the runes that light up, and stones that only appear when he comes.
+- Each of the three crossings has a four-point Phoenix trail (`OfflineDynamicTrack`).
+  Its positions match the four successive waypoints. Reaching the fight removes that trail.
+- The first two altars each have three glowing runes. Breaking all three can end the wait early.
+  The original local waits of 18 and 9 seconds also let the story continue. The runes use
+  their scripted effects and the health of a normal Thrall. Their health and this shortcut
+  are local choices. The stones still do not appear progressively.
 
 ## Testing quest progress
 
@@ -549,7 +562,12 @@ Steps with no known signal can still use the server's proximity fallback.
   and the exit. The three waves and their order are local estimates from the group numbers and positions.
 - In 630013 the player loads Glimmersteel (`server/holds.py`): he stays at an `OccupyPointPVE` of the level script. The second one is done in two
   steps, with the boss between them (the variable is called "the capture brings the boss"). Ours: 12 s for a whole one, half of it before the
-  boss, and that what he has stays when he leaves. The carts that take it away do not drive yet.
+  boss, and that what he has stays when he leaves. At full load each cart leaves on its own vehicle route.
+  The second cart disappears during the boss fight and returns for the last half of the load.
+  The server moves each cart along the recorded stops without taking riders.
+  Speed follows the scripted travel time up to 12 m/s, and the
+  server removes each cart after the expected journey plus two seconds. These limits and the
+  departure trigger are local choices. A missing cart never blocks the objective.
 - Ours: who comes in a fight that nobody has recorded, how many at a time and where from; that a step which waits for a signal goes on
   when the player is there;
   that a place is held after 20 s; that only the followed quest brings the player somewhere; a mission that is not there counts as won; a player

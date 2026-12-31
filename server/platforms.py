@@ -48,6 +48,8 @@ class Platform:
 
     def has(self, place, more=0.0):
         """Whether somebody stands on it."""
+        if self.how == "cart":  # passes by without taking riders
+            return False
         size = self.size
         x, y, z = (a - b - c for a, b, c in zip(place, self.pos, self.middle))
         if self.radius:
@@ -134,6 +136,9 @@ class Platforms:
         self.on = self.told = None
 
     def tick(self):
+        if not self.all:
+            self.timer = None
+            return
         self.timer = asyncio.get_running_loop().call_later(STEP, self.tick)
         moved, now = [], time.monotonic()
         for platform in self.all.values():
@@ -170,8 +175,9 @@ class Platforms:
             to = near if any(math.dist(stops[near], spot) < NEAR for spot in waits) and not riders else at
         return self.send(platform, to, now + DELAY) if to != at else None
 
-    def send(self, platform, to, when):
-        platform.to, platform.wait, platform.way = to, when, list(missions.rails(self.session.mission, platform.pos, platform.stops[to]))
+    def send(self, platform, to, when, way=None):
+        platform.to, platform.wait = to, when
+        platform.way = list(way if way is not None else missions.rails(self.session.mission, platform.pos, platform.stops[to]))
         self.session.set_props(platform.eid, {"state": MOVE, "curMovingDestPos": list(platform.stops[to])})
 
     def advance(self, platform):

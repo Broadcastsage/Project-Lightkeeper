@@ -31,6 +31,41 @@ ONE = {"first": follow(2, "fight"), "fight": {**FIGHT, "Output": {"__out__": ["e
 TWO = {"first": follow(2, "fight"), "fight": FIGHT, "second": follow(4, "end"), "end": END}
 
 
+class TrailTests(unittest.TestCase):
+    def test_trail_destinations(self):
+        import math
+        if not all(steps.level(script) for script, _ in trackers.TRAILS.values()):
+            self.skipTest("Prepare quest levels first")
+        for quest, idx in trackers.TRAILS:
+            with self.subTest(quest=quest, idx=idx):
+                owner = SimpleNamespace(session=SimpleNamespace(create_in_space=lambda *args: args), made={})
+                trackers.trail(owner, quest, idx)
+                (kind, props, start), = owner.made[quest]
+                node = next(n for n in quests.script(quest)["NodeData"].values() if n["Param"].get("idx") == idx)
+                points = props["groupSingleTrackList"]
+                self.assertEqual((kind, start), ("OfflineDynamicTrack", points[0]["pos"]))
+                self.assertLess(math.dist(points[-1]["pos"], steps.spot(node["Param"])), 11)
+
+    def test_rejoining_a_later_leg(self):
+        data = [{"Property": {"pos": [n, 0, 0], "yaw": 0.0}} for n in range(15)]
+        thing = {"Type": "OfflineDynamicTrack", "Edit": {"editName": "3-4_追踪痕迹"},
+                 "Property": {"groupSingleTrackList": data, "pointNextEffectID": "light"}}
+        made = []
+        owner = SimpleNamespace(session=SimpleNamespace(create_in_space=lambda *args: made.append(args) or b"trail"), made={})
+        with patch.object(steps, "level", return_value={"path": thing}):
+            trackers.trail(owner, 20414, 304)
+            self.assertFalse(made)
+            trackers.trail(owner, 20414, 306)
+        (kind, props, position), = made
+        self.assertEqual((kind, position, props["pointNextEffectID"]), ("OfflineDynamicTrack", [5, 0, 0], "light"))
+        self.assertEqual(props["groupSingleTrackList"], [item["Property"] for item in data[5:9]])
+        self.assertEqual(owner.made, {20414: [b"trail"]})
+        self.assertEqual(len(thing["Property"]["groupSingleTrackList"]), 15)
+        with patch.object(steps, "level", return_value={}):
+            trackers.trail(owner, 20414, 307)
+        self.assertEqual(len(made), 1)
+
+
 class TrackerTests(unittest.TestCase):
     def setUp(self):
         self.real = steps.level, quests.script

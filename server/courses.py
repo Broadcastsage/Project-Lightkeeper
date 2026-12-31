@@ -437,7 +437,10 @@ class Acts:
             self.darkness.clear()
         self.darkness = crota.Darkness(self) if step.get("darkness") and session.strikes.data else None
         if self.altar and "lantern" in step:
-            self.altar.back()  # also stops a late fill if he ran out of time
+            if self.altar.ready:
+                self.altar.turn += 1  # keep the new carrier after a handoff, without charging again
+            else:
+                self.altar.back()  # stop a late fill if he ran out of time
         elif self.altar:
             if session.strikes.data and before.get("lantern") == self.altar.count and self.altar.ready:
                 self.lamps += 1
@@ -943,6 +946,7 @@ class Acts:
         for eid in self.things:
             session.remove_entity(eid)
         self.things = {}
+        self.breaks.clear()
         self.spots.clear()
         script = missions.script(session.dungeon)
         for key, cls, spot in step.get("breaks", ()):

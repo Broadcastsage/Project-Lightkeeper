@@ -1,6 +1,7 @@
 """Quest steps in which the player has to stay at a point until something is done (docs/quests.md). Their level script has an OccupyPointPVE for
 each. TaskOccupy names it; in the camp 630013 Glimmersteel is loaded there, and the second one stops at half until the boss is dead: that is the
 step between."""
+import asyncio
 import math
 import random
 import time
@@ -55,6 +56,7 @@ def place(session, script, key, thing, before=0.0):
 
 
 class Hold(steps.Step):
+    truck = None  # entity, route and travel time for a Glimmersteel cart
     point, before, goal, seconds = None, 0.0, 1.0, HOLD
 
     def where(self):
@@ -69,9 +71,31 @@ class Hold(steps.Step):
             return super().begin()
         eid = place(self.session, script, key, thing, self.before)
         self.quests.made.setdefault(self.quest, []).append(eid)
+        if self.quest == 630013:
+            import lifts
+            self.truck = lifts.cart(self.session, script, "移动载具1" if self.param["idx"] == 8 else "移动载具2")
         self.point = contracts.Point(self, eid, missions.place(thing), self.seconds)
         self.point.held = self.before * self.seconds
         self.look()
+
+    def leave(self):
+        super().leave()
+        if not self.truck:
+            return
+        vehicle, way, duration = self.truck
+        self.truck = None
+        fleet = self.session.platforms
+
+        def remove():
+            if fleet.all.get(vehicle.eid) is vehicle:
+                del fleet.all[vehicle.eid]
+                fleet.session.remove_entity(vehicle.eid)
+
+        if not self.ended or self.goal < 1.0:
+            return remove()
+        if fleet.all.get(vehicle.eid) is vehicle:
+            fleet.send(vehicle, 1, time.monotonic(), way)
+            asyncio.get_running_loop().call_later(duration + 2, remove)
 
     def near(self, spot=None, radius=None):
         """Also for contracts.Point."""
