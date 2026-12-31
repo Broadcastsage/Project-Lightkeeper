@@ -46,17 +46,21 @@ class Arsenal(medley.Rules):
             delay = props["chargeSpeed"]
             self.stations.append(Station(key, FORMS[weapon["Property"]["charid"]], missions.place(weapon), delay, now + delay))
         for one in self.match.everybody():
-            # Replace only the session's loadout. The saved role and its weapons are not touched.
-            uid = f"arsenal_{one.avatar_id.decode()}"
-            self.original[one] = one.equipped, one.ammo, one.slot, uid
-            one.others.pvp.arsenal = self
-            one.equipped, one.ammo, one.slot = {"kinetic": (uid, self.cannon)}, {}, "kinetic"
-            one.set_attr(one.avatar_id, ["Backpack_weaponData", uid], gate.weapon_record(uid, self.cannon, int(time.time())), gate.PROP_AMAP)
-            one.set_attr(one.avatar_id, ["Equip_showWeaponItems", "kinetic"], {"weaponID": self.cannon, "dyeColor": 0}, gate.PROP_AMAP)
-            one.set_attr(one.avatar_id, ["Equip_weaponUid", "kinetic"], uid)
-            one.set_attr(one.avatar_id, ["Equip_weaponUid", "energy"], "")
-            one.arm()
-            one.draw(one.slot)
+            self.joined(one)
+
+    def joined(self, one):
+        """The cannon, also for somebody who comes later."""
+        # Replace only the session's loadout. The saved role and its weapons are not touched.
+        uid = f"arsenal_{one.avatar_id.decode()}"
+        self.original[one] = one.equipped, one.ammo, one.slot, uid
+        one.others.pvp.arsenal = self
+        one.equipped, one.ammo, one.slot = {"kinetic": (uid, self.cannon)}, {}, "kinetic"
+        one.set_attr(one.avatar_id, ["Backpack_weaponData", uid], gate.weapon_record(uid, self.cannon, int(time.time())), gate.PROP_AMAP)
+        one.set_attr(one.avatar_id, ["Equip_showWeaponItems", "kinetic"], {"weaponID": self.cannon, "dyeColor": 0}, gate.PROP_AMAP)
+        one.set_attr(one.avatar_id, ["Equip_weaponUid", "kinetic"], uid)
+        one.set_attr(one.avatar_id, ["Equip_weaponUid", "energy"], "")
+        one.arm()
+        one.draw(one.slot)
 
     def tick(self, now):
         host = self.match.session

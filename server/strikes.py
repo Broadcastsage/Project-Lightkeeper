@@ -33,6 +33,7 @@ import prey
 import prologue
 import rewards
 import rivals
+import social
 import training
 import trove
 
@@ -678,6 +679,10 @@ class Strikes:
             if not found:
                 self.refuse(gameplay, next(iter(reasons.values())))
                 return
+            if host := self.running(found):
+                self.state(0, IDLE, **SEARCH)
+                host.bring(self.session)
+                return
             mates = self.mates(gameplay, found)
             if mates is not None:
                 self.plan, self.until = self.search(gameplay, found, mates), 0.0
@@ -685,6 +690,16 @@ class Strikes:
             self.state(0, IDLE, **SEARCH)
             if gameplay:
                 self.session.entity_call("Gameplay.ServerStartGameplayFail", gameplay, NOT_OPEN, {}, eid=self.session.avatar_id)
+
+    def running(self, found):
+        """One of those activities that runs already and lets him in: where one of his fireteam is, else, for somebody alone, a PvP match with bots.
+        He does not wait then. (Ours: the client has nothing for coming back, and whether the live server filled places is not known.)"""
+        me, mates = self.session, self.fireteam.mates()
+        if not me.arrived or me.dungeon or me.offline:
+            return None
+        others = mates or [one for one in social.sessions.values() if one is not me and one.crew.bots.here and game(one.strikes.gameplay) == "ironbar"]
+        hosts = [one.crew.lead.strikes for one in others if not one.offline]
+        return next((host for host in hosts if host.gameplay in found and host.open()), None)
 
     def refuse(self, gameplay, why, who=None):
         """The player may not play it. The client says so (locks.py). who: the one of his fireteam who may not."""
@@ -922,11 +937,11 @@ class Strikes:
         return more
 
     def open(self):
-        """Whether somebody can still come into this one, which has begun (ActivityRuleData.joinAfterStart). Those with a course of their own (GAMES),
-        Operation Cordon and the Legendary Campaign keep more about each player than is told to somebody who comes later: not yet."""
+        """Whether somebody can still come into this one, which has begun (ActivityRuleData.joinAfterStart). Those with a course of their own (GAMES)
+        but the PvP matches, Operation Cordon and the Legendary Campaign keep more about each player than is told to somebody who comes later: not yet."""
         crew = self.session.crew
         return bool(self.gameplay and self.data and self.session.arrived and self.session.position and not (
-            self.over or self.done or self.game or self.cordon or self.legendary or crew.host or crew.empty) and
+            self.over or self.done or self.game and not (self.game is self.ironbar and self.ironbar.open()) or self.cordon or self.legendary or crew.host or crew.empty) and
             rules(self.gameplay).get("joinAfterStart") and len(crew.members()) < matches.size(self.gameplay))
 
     def bring(self, guest):
@@ -939,6 +954,8 @@ class Strikes:
         self.session.set_attr(self.data, ["avatarInfo", guest.avatar_id.decode()], guest.strikes.player())
         self.session.set_props(self.data, {"playerAvatarCnt": len(self.session.crew.members())})
         guest.crew.later(guest.season.events.joined, self.gameplay)
+        if self.game is self.ironbar:
+            guest.crew.later(self.ironbar.welcome, guest)
         self.session.log(f"strike: {guest.avatar.get('name')} comes into it")
 
     def pass_on(self, heir):
