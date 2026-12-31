@@ -266,6 +266,19 @@ all of it comes back in dust, and above gear level 60 only 70 %.
 has, for each gear level and the average that was added so far, the price (dust, a material, half a Glimmer for each point of dust) and how many points an attribute
 gets (`randLow`, `randHigh`, `randStd`; that the middle is halfway is ours). Auto-Refactor sends the same call again and again.
 
+**Conversions** (`ComUseArtifactRandomItem`), only for exotic artifacts. One item, one try: the client shows the result, and the player keeps it or not
+(`ArtifactAttrCustomSuccessUI`); the item is gone either way. A result that he has not decided about is shown again at the next login (`CheckOpenArtifactRandomItem`).
+
+| Call | Item | Result, `[id]` in | Decision (1: keep) |
+|---|---|---|---|
+| `Artifact.AttrRandChange(id, attribute)` | 4610302, Amorphous Dice | `Artifact_attrRandChangeResult` = [this attribute, a new one] | `Artifact.ConfirmAttrRandChange(id, keep)` |
+| `Artifact.RandAttrValue(id, attribute)`, `RandAttrHighValue` | 4610304, 4610305 | `Artifact_attrValueRandResult` = [attribute, its `fixAttr`, a new one] | `Artifact.ConfirmRandAttrValue(id, keep)` |
+| `Artifact.RandSuit(id)` | 4610303 | `Artifact_suitRandResult` = [its `suitID`, a new one] | `Artifact.ConfirmRandSuit(id, keep)` |
+
+The new attribute comes from `ArtifactAttrPoolLaunchData` (all have the same weight) and has the points of the old one, as the page shows it. What the dice have shown
+(`Artifact_attrRandChangeDedup`) does not come again before all others have; that the list goes on after he has kept one is ours. So is how the points are
+drawn: like those of a new artifact, and for 4610305 at least one more than before. Not there yet: 4610301, where he chooses the new attribute (`Artifact.AttrTargetChange`).
+
 **Attribute Transfer and Point Transfer** use up another artifact with the same name and quality, and what `CostData` says (`artifact_transfer_3` to `_6`). The
 first one puts "one not-repeated attribute at random" in the place of another one, and the player decides whether he takes it. The second one gives the
 attributes the points that the other artifact has, in the order of their numbers.
@@ -365,7 +378,7 @@ for its place, of the same quality.
 | 1686 | a Summon helps with a final blow: who has helped with a kill is not kept |
 | 1960 | makes his own "Ally Damage Bonus" stronger: which effects of an ability are one is only known for some characters |
 
-What the client shows while one is active, locking by itself (`SetAutoLock`), and the items that change an attribute are not there either.
+What the client shows while one is active, locking by itself (`SetAutoLock`), and the item that puts an attribute of his choice there (4610301) are not there either.
 
 ## Weapons
 

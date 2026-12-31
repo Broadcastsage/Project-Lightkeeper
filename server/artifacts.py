@@ -33,6 +33,10 @@ SUIT_LEVELS = {2: 1, 4: 5}  # so many artifacts of a suit: the level of its skil
 # Refining: Glimmer for each point; and above this gear level only a part of the points comes back
 # (ARTIFACT_ENHANCE_GLIMMER_RATIO, ARTIFACT_ENHANCE_REVERT_LEVEL, ARTIFACT_ENHANCE_REVERT_BACK_RATE)
 GLIMMER, PRICE, FULL_REFUND, REFUND = 2000001, 0.5, 60, 0.7
+# Conversions, only for exotic artifacts (OpenArtifactCustomItem), one item each time: another attribute (Amorphous Dice), another set, other
+# points that an attribute was found with, and more of them (ConstData.ARTIFACT_RANDOM_ATTR_ITEM_ID, _RAND_SUIT_, _VALUE_, _HIGH_VALUE_)
+EXOTIC, DICE, SET_DICE, POINT_DICE, MORE_POINTS = 6, 4610302, 4610303, 4610304, 4610305
+CONVERSIONS = ATTRIBUTE, POINTS, SET = "attrRandChangeResult", "attrValueRandResult", "suitRandResult"  # where the client looks for the result
 
 
 def module(artifact):
@@ -180,7 +184,8 @@ class Artifacts:
     def login(self):
         """What the client needs to know besides."""
         wishes = {int(gameplay): {int(place): thing for place, thing in wanted.items()} for gameplay, wanted in self.wishes.items()}
-        return {**self.props(), "Artifact_launchWishDict": wishes, "Backpack_artifactTag": dict(self.tags), "Artifact_attrRandResult": dict(self.offers)}
+        return {**self.props(), "Artifact_launchWishDict": wishes, "Backpack_artifactTag": dict(self.tags), "Artifact_attrRandResult": dict(self.offers),
+                "Artifact_attrRandChangeDedup": dict(self.seen), **{"Artifact_" + kind: dict(self.results(kind)) for kind in CONVERSIONS}}
 
     def become(self):
         """The player is another character now, or this one wears something else."""
@@ -337,6 +342,81 @@ class Artifacts:
             self.change(uid, **{name: {new if attr == old else attr: number for attr, number in attributes(self.owned[uid], name).items()}
                                 for name in ("randAttr", "fixAttr")})
 
+    # ---- conversions: the player looks at the result, and keeps it or not; the item is gone either way ----
+    def results(self, kind):
+        """What he has not decided about yet: {uid: [before, after]}, for points with the attribute first."""
+        return self.session.avatar.setdefault("artifactConversions", {}).setdefault(kind, {})
+
+    @property
+    def seen(self):
+        """{uid: the attributes that the dice have shown}. They do not come again before all the others have
+        (ArtifactSelectAttrTips.SetData)."""
+        return self.session.avatar.setdefault("artifactSeen", {})
+
+    def convert(self, kind, uid, item, draw):
+        """draw(artifact) says what comes. While a result waits he gets that one again, for nothing."""
+        artifact, waiting = self.owned.get(uid), self.results(kind)
+        if not artifact or module(artifact).get("quality") != EXOTIC or uid in self.offers:
+            return
+        if uid not in waiting:
+            result = draw(artifact)
+            with gate.DB.whole():
+                if not result or not self.session.rewards.spend({item: 1}):
+                    return
+                waiting[uid] = result
+                if kind == ATTRIBUTE:
+                    seen = self.seen.get(uid, [])
+                    self.seen[uid] = [result[1]] if result[1] in seen else [*seen, result[1]]
+                gate.DB.save()
+        if kind == ATTRIBUTE:
+            self.session.set_attr(self.session.avatar_id, ["Artifact_attrRandChangeDedup", uid], self.seen.get(uid, []))
+        self.session.set_attr(self.session.avatar_id, ["Artifact_" + kind, uid], waiting[uid])
+
+    def convert_attribute(self, uid, attr):
+        """RANDOM CONVERSION: another attribute of its slot in the place of this one, which the player has chosen."""
+        def draw(artifact):
+            now = attributes(artifact)
+            pool = [data for data in rewards.entry("ArtifactAttrPoolLaunchData", module(artifact)["attrPoolID"]).values() if data["attributeID"] not in now]
+            pool = [data for data in pool if data["attributeID"] not in self.seen.get(uid, [])] or pool
+            return [attr, rewards.weighted(pool)["attributeID"]] if attr in now and pool else None
+        self.convert(ATTRIBUTE, uid, DICE, draw)
+
+    def convert_points(self, uid, attr, more=False):
+        """The points that this attribute was found with are drawn again; more: they do go up."""
+        def draw(artifact):
+            base, size = attributes(artifact, "fixAttr").get(attr, 0), combat.table("ArtifactAttrIntervalRandomData").get(str(artifact["level"]))
+            if attr not in attributes(artifact) or not size or base >= size["high"]:
+                return None
+            return [attr, base, min(max(round(random.gauss(size["mid"], size["std"])), size["low"], base + 1 if more else 0), size["high"])]
+        self.convert(POINTS, uid, MORE_POINTS if more else POINT_DICE, draw)
+
+    def convert_set(self, uid):
+        def draw(artifact):
+            sets = [data for data in rewards.entry("ArtifactS5SuitData", module(artifact)["slotID"]).values() if data["suitID"] != artifact.get("suitID")]
+            return [artifact["suitID"], rewards.weighted(sets)["suitID"]] if artifact.get("suitID") else None
+        self.convert(SET, uid, SET_DICE, draw)
+
+    def settle(self, kind, uid, keep):
+        """Kept, if the artifact is still as it was then: the new attribute has the points of the old one, also those of refactoring."""
+        result, artifact = self.results(kind).pop(uid, None), self.owned.get(uid)
+        if not result:
+            return
+        self.session.set_attr(self.session.avatar_id, ["Artifact_" + kind, uid], None)
+        what = {}
+        if keep and artifact:
+            old, new = result[0], result[-1]
+            total, base = attributes(artifact), attributes(artifact, "fixAttr")
+            if kind == SET:
+                what = {"suitID": new} if artifact.get("suitID") == old else {}
+            elif kind == POINTS and old in total and base.get(old, 0) == result[1]:
+                what = {"randAttr": {**total, old: total[old] - result[1] + new}, "fixAttr": {**base, old: new}}
+            elif kind == ATTRIBUTE and old in total and new not in total:
+                what = {name: {new if attr == old else attr: number for attr, number in numbers.items()} for name, numbers in (("randAttr", total), ("fixAttr", base))}
+        if what:
+            self.change(uid, **what)
+        else:
+            gate.DB.soon()  # if this is lost, he is asked again
+
     def other_points(self, uid, other, refined):
         """POINT TRANSFER: the points of the other one, in their order, on the attributes of this one (as
         CharacterArtifactTransferPointUI shows it). refined: also those on top of its own ones (fixAttr)."""
@@ -426,6 +506,27 @@ class Handlers:
 
     def cs_Artifact__TransferAttr(self, eid, uid, other, refined=False, *rest):
         self.artifacts.other_points(uid, other, refined)
+
+    def cs_Artifact__AttrRandChange(self, eid, uid, attr, *rest):
+        self.artifacts.convert_attribute(uid, attr)
+
+    def cs_Artifact__ConfirmAttrRandChange(self, eid, uid, keep, *rest):
+        self.artifacts.settle(ATTRIBUTE, uid, keep)
+
+    def cs_Artifact__RandAttrValue(self, eid, uid, attr, *rest):
+        self.artifacts.convert_points(uid, attr)
+
+    def cs_Artifact__RandAttrHighValue(self, eid, uid, attr, *rest):
+        self.artifacts.convert_points(uid, attr, more=True)
+
+    def cs_Artifact__ConfirmRandAttrValue(self, eid, uid, keep, *rest):
+        self.artifacts.settle(POINTS, uid, keep)
+
+    def cs_Artifact__RandSuit(self, eid, uid, *rest):
+        self.artifacts.convert_set(uid)
+
+    def cs_Artifact__ConfirmRandSuit(self, eid, uid, keep, *rest):
+        self.artifacts.settle(SET, uid, keep)
 
     def cs_Backpack__SetArtifactTag(self, eid, uid, tag, *rest):
         self.artifacts.tag(uid, tag)
