@@ -272,6 +272,27 @@ class Event(unittest.TestCase):
         self.assertEqual(self.ended[0][1]["isHero"], 1)
         self.assertFalse(self.mine.points)
 
+    def test_lenses(self):
+        import prologue
+        self.begin(100301)
+        self.clock += self.mine.row["totalTime"] * 0.51
+        self.wait()
+        shooting = self.mine.front.shooting
+        self.assertEqual(len(self.mine.targets), 3)
+        self.assertFalse(self.mine.hit(b"other"))
+        for group in shooting.groups:
+            self.assertEqual(set(self.mine.targets.values()), set(group))
+            for eid in list(self.mine.targets):
+                hit = {prologue.KEY_TARGET_ID: eid.decode(), prologue.KEY_HIT_POS: [0, 0, 0]}
+                self.session.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(self.session.avatar_id, [
+                    (self.session.avatar_id.decode(), prologue.CMD_HIT, {prologue.KEY_ID: 1, 16: [hit]})])
+                self.assertFalse(self.mine.hit(eid))
+                self.assertIn(eid, self.gone)
+        self.assertFalse(self.mine.targets)
+        self.assertEqual(len(shooting.broken), 6)
+        self.win(1)
+        self.assertEqual(self.ended[0][1]["isHero"], 1)
+
     def test_speed_target(self):
         self.begin(100203)
         self.win(1.0)
@@ -418,6 +439,21 @@ class Together(test_frontlines.Players):
         self.assertEqual(len(event.claimed), 3)
         self.tick()
         self.assertFalse(a.publicevents.points or b.publicevents.points)
+
+    def test_lenses_are_shared(self):
+        self.PLACE = 100301
+        a, b = self.player("1"), self.player("2")
+        self.go(b)
+        self.start(a)
+        target = next(iter(a.publicevents.targets))
+        self.assertTrue(a.publicevents.hit(target))
+        self.assertEqual(len(b.publicevents.targets), 2)
+        self.assertTrue(b.publicevents.hit(next(iter(b.publicevents.targets))))
+        self.assertEqual(len(a.publicevents.targets), 1)
+        self.assertTrue(a.publicevents.hit(next(iter(a.publicevents.targets))))
+        self.assertEqual(len(b.publicevents.targets), 3)
+        self.win(a, b)
+        self.assertFalse(a.publicevents.targets or b.publicevents.targets)
 
     def test_three_in_the_rift(self):
         self.PLACE = 100301
