@@ -79,7 +79,9 @@ def _install():
             number = G.Player.Seasonpass.seasonID
             if getattr(self, "lightkeeperPass", number) != number:  # another pass while the page is open
                 self._InitBackground()
-                self.curLevelIndex = self.curLevelProgress = 0
+                self.Timer.CancelTimer("addExpNum")
+                self._InitExpAndLevel()  # its XP is there at once. The page would count from that of the pass before, also below 0
+                self._UpdateExpAndLevel()
             self.lightkeeperPass = number
             if getattr(self, "lightkeeperPasses", None):
                 label(self.lightkeeperPasses[1], named(number))
