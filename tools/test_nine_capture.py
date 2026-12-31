@@ -37,7 +37,10 @@ class Capture(unittest.TestCase):
                 if "zone" in step:
                     with self.subTest(dungeon=dungeon):
                         key, seconds = step["zone"]
-                        self.assertIn(key, missions.script(dungeon))
+                        if key is None:  # a drill of the Guild Campaign (missions.guild_patrol): then the step says where it is
+                            self.assertEqual(len(step["at"]), 3)
+                        else:
+                            self.assertIn(key, missions.script(dungeon))
                         self.assertGreater(seconds, 0)
 
     def test_the_tower_makes_the_zone(self):

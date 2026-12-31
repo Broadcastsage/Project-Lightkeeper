@@ -210,6 +210,61 @@ class Script:
         return {**self.stay(text, terminals[0][0], LONG), "code": (screens, terminals, halves), "unmarked": True, **more}
 
 
+class Materials:
+    """Guild Campaign collection practice. Replace only the bundles that expired on the ground."""
+    node = "guildMaterials"
+
+    def __init__(self, session, step):
+        self.session, self.total = session, step["materials"]
+        self.score = 0
+        x, y, z = step["at"]
+        self.drops = {session.rewards.lay(missions.BUNDLE, spot): spot
+                      for spot in ((x + 3, y, z), (x - 3, y, z), (x, y, z + 3), (x, y, z - 3))}
+        strikes.objective(session, self.node, "Guild Campaign", "Collect parts", 0, self.total)
+        self.guide()
+        session.later(0.25, session.step, self.refresh)
+
+    def guide(self):
+        session = self.session
+        session.end_node()
+        session.start_node(prologue.NODE_TARGET_POS, session.quest, "Collect the marked parts.",
+                           **prologue.target(next(iter(self.drops.values())), 2))
+
+    def refresh(self):
+        if self.session.acts.materials is not self or not self.drops:
+            return
+        rewards = self.session.rewards
+        for uid, spot in list(self.drops.items()):
+            if uid not in rewards.ground:
+                del self.drops[uid]
+                self.drops[rewards.lay(missions.BUNDLE, spot)] = spot
+            elif (self.session.position and not self.session.combat.dead
+                  and math.dist(self.session.position, spot) <= 2.5):
+                # Allow walking over a marked spot even if the client omits the pickup call.
+                rewards.pick_up(uid)
+        if self.drops:
+            self.session.later(0.25, self.session.step, self.refresh)
+
+    def pick(self, uid):
+        if uid not in self.drops:
+            return
+        del self.drops[uid]
+        self.score += 5
+        strikes.progress(self.session, self.node, self.score, self.total)
+        if self.drops:
+            self.guide()
+        else:
+            self.clear()
+            self.session.held()
+
+    def clear(self):
+        for uid in self.drops:
+            self.session.rewards.remove(uid)
+        self.drops.clear()
+        self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node], None)
+        self.session.acts.materials = None
+
+
 class Acts:
     """What such a step has besides what the stories of the missions know, for a session's player."""
     def __init__(self, session):
@@ -219,6 +274,7 @@ class Acts:
         self.things = {}  # what is to be shot: its health
         self.spots = {}  # and where it is
         self.intel = None
+        self.materials = None
         self.issakis_extra = 0.0
         self.open, self.bears = None, 0.0  # the weak spot of the boss that is open, and how much more it takes until it breaks
         self.ride = None  # behind Radegast (chase.py)
@@ -245,6 +301,8 @@ class Acts:
         self.mines, self.storm = None, None  # those of the mission (mines.Mines), and its weather (storm.Storm)
 
     def begin(self, step):
+        if "ir_yut" in self.step:
+            deathsingers.clear_clock(self.session)
         if "wave" in self.step:
             import tabernacle
             tabernacle.clear_clock(self.session)
@@ -253,6 +311,10 @@ class Acts:
             if "until" in step:
                 step["until"] += self.issakis_extra
         session, before, self.step, self.guards = self.session, self.step, step, set()
+        if self.materials:
+            self.materials.clear()
+        if "materials" in step:
+            self.materials = Materials(session, step)
         if "chat" in before and session.spoken == before["chat"]:  # it took too long
             session.hush()
         if self.left in session.monsters:
@@ -358,6 +420,8 @@ class Acts:
             boss = session.fight[0]
             session.monsters[boss] = step["starts"] * session.full[boss]
             session.set_props(boss, {"hp": session.monsters[boss]})
+        if session.fight and "ir_yut" in step:
+            deathsingers.opening(self)
         if session.fight and self.wards and self.wards[0][0] >= 1:
             self.guard()
         if session.fight:
@@ -576,20 +640,31 @@ class Acts:
 
     def claim(self, key, seconds):
         """The place that he is to capture, with its mark. The client shows the bar when he is in it."""
-        eid = self.set(key, READY, unitType=3, Interact_num=1, Interact_cfgs=[], prefabShaderDataList=[], CProgress_refreshTime=time.time(),
-                       GuideUI_template="Occupation", GuideUI_avatars=[one.avatar_id.decode() for one in self.session.crew.members()], GuideUI_offset=[0, 1.0, 0],
-                       GuideUI_style=-1, GuideUI_visible=1, GuideUI_stamp=time.time())
-        self.zone = contracts.Point(self, eid, missions.place(missions.script(self.session.dungeon)[key]), seconds, self.session.crew)
+        props = dict(unitType=3, Interact_num=1, Interact_cfgs=[], prefabShaderDataList=[], CProgress_refreshTime=time.time(),
+                     GuideUI_template="Occupation", GuideUI_avatars=[one.avatar_id.decode() for one in self.session.crew.members()],
+                     GuideUI_offset=[0, 1.0, 0], GuideUI_style=-1, GuideUI_visible=1, GuideUI_stamp=time.time())
+        if key is None:  # Guild Campaign practice. Use the quest position and the same point as the Shifting Gates lesson.
+            spot = self.step["at"]
+            point = contracts.empty(dict(charid="s3127", effectRadius=contracts.RADIUS, imgIcon="icon_prg_occupy",
+                                         needOpenUI=True, prgStyle=2, shapeLayer=1))
+            eid = self.session.create_in_space("OccupyPointPVE", dict(point, **props, Status_state=READY, Status_enabled=1), spot)
+        else:
+            spot = missions.place(missions.script(self.session.dungeon)[key])
+            eid = self.set(key, READY, **props)
+        self.zone = contracts.Point(self, eid, spot, seconds, self.session.crew)
         self.session.later(0.2, self.session.step, self.hold)
 
     def consoles(self, step):
         """In Break In a solo player can leave the first console. With a team both must be occupied."""
-        crew = self.session.crew
-        standing = [one for one in crew.standing() if one.position]
-        solo = len(crew.members()) <= 1
-        return any(math.dist(one.position, step["at"]) < step["range"] and
-                   (solo or any(other is not one and math.dist(other.position, step["paired"]) < step["range"]
-                                for other in standing)) for one in standing)
+        if len(self.session.crew.members()) <= 1:
+            return self.near(step["at"], step["range"])
+        return self.together(step["at"], step["paired"], step["range"])
+
+    def together(self, first, second, radius):
+        """Two distinct standing players, one at each location."""
+        standing = [one for one in self.session.crew.standing() if one.position]
+        return any(one is not other and math.dist(one.position, first) < radius and math.dist(other.position, second) < radius
+                   for one in standing for other in standing)
 
     def near(self, spot, far):
         """Whether one of them is there."""
@@ -733,6 +808,10 @@ class Acts:
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""
         self.clear()
+        if self.materials:
+            self.materials.clear()
+        if "ir_yut" in self.step:
+            deathsingers.clear_clock(self.session)
         if "wave" in self.step:
             import tabernacle
             tabernacle.clear_clock(self.session)
@@ -942,6 +1021,8 @@ class Acts:
 
     def guard(self):
         """Others come, and protect him."""
+        if "ir_yut" in self.step:
+            deathsingers.clear_clock(self.session)
         _, others, line = self.wards.pop(0)
         self.session.strikes.protect(self.session.enemies.find(self.session.fight[0]), True)
         before = set(self.session.helpers)
@@ -974,6 +1055,8 @@ class Acts:
 
     def gone(self, monster):
         """An enemy is dead."""
+        if "ir_yut" in self.step and monster in self.session.fight[:1]:
+            deathsingers.clear_clock(self.session)
         if "wave" in self.step and monster in self.session.fight[:1]:
             import tabernacle
             tabernacle.clear_clock(self.session)
@@ -993,3 +1076,5 @@ class Acts:
             self.guards.discard(monster)
             if not self.guards and self.session.fight:
                 self.session.strikes.protect(self.session.enemies.find(self.session.fight[0]), False)
+                if "ir_yut" in self.step:
+                    deathsingers.opening(self)
