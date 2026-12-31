@@ -501,6 +501,40 @@ class Match(test_ironbar.IronBar):
         self.assertGreater(min(math.dist(a.position, b.position) for a in those for b in those if a is not b), 1.0)
         self.assertLess(max(math.dist(bot.position, spot) for bot in those), 5.0)
 
+    def test_no_standing_target(self):
+        """Between two bursts he runs aside, and is back in time for the next one."""
+        self.start()
+        bot = self.squad.here[0]
+        whom = next(one for one in self.squad.here if self.match.side(one) != self.match.side(bot))
+        def fired(walked=range(-8, 9), **more):
+            self.squad.ground.heights = {(x, z): 0.0 for x in walked for z in range(-2, 25)}
+            bot.position, whom.position, bot.whom, bot.goal, bot.route, bot.to = (0.0, 0.0, 0.0), (0.0, 0.0, 20.0), whom, None, [], None
+            self.squad.then = self.now
+            bot.shots, bot.fired, bot.again = 0, self.now, self.now + 1.5
+            for name, value in more.items():
+                setattr(bot, name, value)
+            for _ in range(14):
+                self.now += 0.1
+                self.squad.then = self.now
+                self.squad.dodge(bot, 0.1)
+            return abs(bot.position[0])
+        self.assertGreater(fired(), 1.5)
+        self.assertLess(abs(bot.position[0]), 5.0)
+        self.assertLess(abs(bot.position[2]), 0.1)
+        self.assertFalse(self.squad.dodge(bot, 0.1))  # once after each burst
+        self.assertEqual(fired(shots=3), 0.0)  # not while he shoots
+        self.assertLess(fired(walked=[0]), 0.6)  # nobody has walked there: it may be a wall
+        self.assertGreater(abs(bot.position[2]), 1.5)  # so along the way that is known
+        self.squad.trod.heights.clear()
+        self.assertEqual(fired(walked=[]) or bot.position[2], 0.0)  # nothing is known at all
+        self.squad.trod.learn((-8.0, 0.0, 0.0), (8.0, 0.0, 0.0), 1)  # but bots were there, and he is near
+        whom_near = types.SimpleNamespace(position=(0.0, 0.0, 9.0))
+        self.assertGreater(fired(walked=[], whom=whom_near), 1.0)
+        self.assertEqual(fired(walked=[]), 0.0)  # too far to know that he goes on seeing him
+        self.squad.trod.heights.clear()
+        self.assertEqual(fired(walked=range(-8, 2)) and bot.position[0] < 0, True)  # to the side that is free
+        self.assertLessEqual(fired(goal="zone", spot=(0.0, 0.0, 0.0)), pvpbots.WIDE)  # he stays in his zone
+
     def test_nobody_stops_in_the_air(self):
         self.start()
         bot = self.squad.here[0]
