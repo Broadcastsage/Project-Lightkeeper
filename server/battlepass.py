@@ -90,8 +90,18 @@ def buttons():
     """Those for another pass, for hotfix.send (server/client/passes.py). Nothing without runtime/opmap.json."""
     if not (table := hotfix.opnames()):
         return []
+    now = number()
+
+    def filled(tree):
+        """With the pass of these weeks in the place of "@"."""
+        if isinstance(tree, dict):
+            return {name: filled(value) for name, value in tree.items()}
+        if isinstance(tree, list):
+            return [filled(value) for value in tree]
+        return now if tree == "@" else tree
     with open(CLIENT, encoding="utf-8") as f:
-        return [clientcode.body(json.load(f)["mod"], table)]
+        tree = json.load(f)["mod"]
+    return [clientcode.body({**tree, "module": filled(tree["module"])}, table)]
 
 
 class BattlePass:
