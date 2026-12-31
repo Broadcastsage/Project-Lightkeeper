@@ -211,6 +211,22 @@ class Fighter(bots.Bot):
     def set_attr(self, *args):
         """He has no client."""
 
+    def wield(self, weapon):
+        """He shoots with this one from now on, and all see it in his hands."""
+        import prologue  # it has this module
+        self.gun, skill = weapon, combat.table("WeaponData")[weapon]["weaponSkillLiteID"]
+        self.ammo = {"kinetic": (weapon, weapon)}
+        item, uid = {"weaponID": weapon, "dyeColor": 0}, weapon + "_kinetic"
+        skills = {"SkillLite_skillData": {skill: {"skillID": skill, "enable": True, "button": 0, "servercid": 0, "cid": 0, "args": {}}}}
+        self.others.public.update({"Equip_showWeaponItems": {"kinetic": item}, "Equip_weaponUid": {"kinetic": uid}, **skills})
+        for one in self.seen_by():
+            one.set_props(self.avatar_id, skills)
+            # Field by field, as for a player: only then the client changes what is in his hands (EquipComponent.OnEquipDataReset)
+            one.set_attr(self.avatar_id, ["Equip_showWeaponItems", "kinetic"], item, gate.PROP_AMAP)
+            one.set_attr(self.avatar_id, ["Equip_weaponUid", "kinetic"], uid)
+            one.entity_call("State.HandleFromRPC", prologue.STATE_SWITCH, {"slot": "kinetic", "withAction": True, "sync": True, "weaponID": weapon},
+                            eid=self.avatar_id)
+
     def become(self, role):
         """He is somebody else from now on. As Characters.looks."""
         data = characters.everybody().get(role)
@@ -423,9 +439,8 @@ class Squad:
         bot.yaw = math.atan2(whom.position[0] - bot.position[0], whom.position[2] - bot.position[2])
         if now < bot.again:
             return
-        weapon = bots.WEAPONS["kinetic"]
         if self.fires(bot, whom.position, now, self.hits):
-            whom.others.pvp.hurt(bot, pvp.costs(weapon, {}, math.dist(bot.position, whom.position))[0], weapon, False)
+            whom.others.pvp.hurt(bot, pvp.costs(bot.gun, {}, math.dist(bot.position, whom.position))[0], bot.gun, False)
 
     @property
     def hits(self):
@@ -439,10 +454,9 @@ class Squad:
 
     def fires(self, bot, spot, now, share):
         """One shot, that everybody sees. Returns whether it hits."""
-        weapon = bots.WEAPONS["kinetic"]
         bot.shots = (bot.shots or random.randint(*SHOTS)) - 1
         bot.fired = now
-        bot.again = now + (combat.weapon(weapon)[0]["intervalTime"] - 0.05 if bot.shots else random.uniform(*REST))
+        bot.again = now + (combat.weapon(bot.gun)[0]["intervalTime"] - 0.05 if bot.shots else random.uniform(*REST))
         hits = random.random() < share
         self.voice.shows(bot, spot if hits else [at + random.uniform(-bots.MISS, bots.MISS) for at in spot])
         return hits
