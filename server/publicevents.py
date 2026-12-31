@@ -99,6 +99,7 @@ def chest(script, kind):
 
 
 CORE_NODE = "publicDrill"
+NO_MORE = "TID_Reward_PY_FocusBoxReward9"  # what the client says itself at such a chest (SceneTreasureBox)
 PUBLIC = 1  # TaskTypeEnum.PublicEventTask
 CORE_RADIUS, DRILL_RADIUS = 4.0, 6.0  # metres, allow room for the generator casing
 
@@ -522,6 +523,9 @@ class PublicEvents(frontlines.Fights):
         if self.front.servitor and self.front.servitor.used(self, eid):
             return True
         if eid in self.boxes:
+            if self.session.rewards.used_up(self.boxes[eid][0]):
+                self.session.entity_call("ShowTips", NO_MORE, {}, eid=self.session.avatar_id)
+                return True
             kind, _ = self.boxes.pop(eid)
             self.session.set_props(eid, {"Status_state": strikes.OPENED})
             self.session.rewards.give(kind)
