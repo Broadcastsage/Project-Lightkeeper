@@ -161,7 +161,7 @@ class Crossing(Sword):
         self.lay((x - 1, y, z))
 
     def use(self, eid, who):
-        if self.own:
+        if self.own and self.holder is who:
             return
         if eid == self.sword:
             if self.take(who) and "crossing" in self.session.acts.step:
@@ -185,6 +185,16 @@ class Crossing(Sword):
             self.lay(self.spot)
         elif who in self.cup.lit:
             self.cup.dim(who)
+
+    def turned_back(self, who, back):
+        """Until the sword reaches the checkpoint, check each player entering the far half of the bridge."""
+        if (who.combat.dead or not who.arrived or self.own and self.holder is who
+                or who in self.cup.lit or self.cup.light and self.cup.who is who):
+            return False
+        if math.dist(who.position, self.far) >= math.dist(who.position, back[0]):
+            return False
+        who.combat.fall(*back)
+        return True
 
     def across(self):
         """An attempt after a death starts beside the new checkpoint."""

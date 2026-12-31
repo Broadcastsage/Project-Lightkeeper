@@ -482,8 +482,12 @@ class Acts:
         self.totems = crota.Totems(self, step["totems"]) if "totems" in step else None
         if "crossing" in step:
             self.duel = deathsingers.Crossing(session, *step["crossing"])
-        if isinstance(self.duel, deathsingers.Crossing) and step.get("back", (None,))[0] == self.duel.far:
-            self.duel.across()
+        if isinstance(self.duel, deathsingers.Crossing):
+            if step.get("back", (None,))[0] == self.duel.far:
+                self.duel.across()
+            if self.duel.cup.light:
+                self.duel.cup.turn += 1
+                self.duel.cup.schedule()
         if self.soul:
             self.soul.leave()
             self.soul = None
