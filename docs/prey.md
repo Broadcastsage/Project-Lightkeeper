@@ -243,6 +243,14 @@ tasks, score and rewards. The original activation rule is unknown.
 
 **Not there yet:** what "significantly higher Power" is. Activity 3002101 uses the hardest rules on 310106 when its tables are available.
 
+## Checking the full score progression
+
+Run `python -I tools/test_prey_clears.py` with prepared tables and levels. Each available variant
+starts through the activity request, votes for the first offered mutator and uses lethal hits against
+the waves. The test checks combat in every round, the number of completed hard rounds and one victory
+notification. It skips travel time, the real combat clock, optional challenge play and loot.
+Use the individual mutator and hard mode tests for those mechanics.
+
 ## Not there yet
 
 - The window looks for a film for each mutator. That of 1014 (`311`) is not in our files: the client reports an error, and goes on without it.

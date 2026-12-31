@@ -10,6 +10,7 @@ import combat
 import fights
 import frontlines
 import gate
+import servitor
 import steps
 import strikes
 
@@ -98,6 +99,7 @@ def chest(script, kind):
 
 
 CORE_NODE = "publicDrill"
+PUBLIC = 1  # TaskTypeEnum.PublicEventTask
 CORE_RADIUS, DRILL_RADIUS = 4.0, 6.0  # metres, allow room for the generator casing
 
 
@@ -300,7 +302,7 @@ def targets(script):
                     pos[1] = fights.place(boss)[1] + 2.0
                     valves[key] = {**thing, "Property": {**thing["Property"], "position": pos}}
         if len(valves) == 3:
-            return Targets(script, [valves], "s4426", "Ether Valves", "Destroy all three valves for Heroic.")
+            return Targets(script, [valves], "s4426", "Ether Pumps", "Throw charges at the new shield. Destroy the 3 Ether pumps before it breaks for Heroic.")
     if script == "PE_Human":
         things = steps.level(script)
         groups = [{key: t for key, t in things.items() if t["Type"] == "Destructible" and re.fullmatch(pattern, fights.name(t))}
@@ -312,7 +314,7 @@ def targets(script):
 class Event(frontlines.Front):
     def __init__(self):
         super().__init__()
-        self.cores = self.platforms = self.detonators = self.shooting = None
+        self.cores = self.platforms = self.detonators = self.shooting = self.servitor = None
         self.state, self.hero = NOT_ACTIVE, False
         self.opens = self.ends = 0.0  # when the flag comes; when the time is over
 
@@ -335,6 +337,7 @@ class PublicEvents(frontlines.Fights):
         self.sign = None  # the effect that shows where the flag is
         self.boxes = {}
         self.core_goal, self.markers, self.rocks, self.lifts = None, [], {}, {}
+        self.followed = False  # whether his client shows the objective of the event
         self.points, self.targets = {}, {}
         self.truck = None
 
@@ -387,14 +390,19 @@ class PublicEvents(frontlines.Fights):
 
     def mark(self, text=None, spots=(), model=None, title="", count=0, total=2):
         goal = (text, tuple(spots), count) if text else None
-        if goal == self.core_goal:
+        before, self.core_goal = self.core_goal, goal
+        if goal == before:
             return
-        self.core_goal = goal
+        if goal and before and goal[:2] == before[:2]:
+            return strikes.progress(self.session, CORE_NODE, count, total)
         for eid in self.markers:
             self.session.remove_entity(eid)
         self.markers.clear()
         if text:
-            strikes.objective(self.session, CORE_NODE, title, text, count, total)
+            if before:  # the client passes over another objective for one that it has already
+                self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", CORE_NODE], None)
+            strikes.objective(self.session, CORE_NODE, title, text, count, total, total > 0, kind=PUBLIC)
+            self.follow(True)
             for spot in spots:
                 props = {"charid": model, "Interact_enable": 0, "GuideUI_visible": 1, "GuideUI_style": -1,
                          "GuideUI_avatars": [self.session.avatar_id.decode()], "GuideUI_enableAvatar": 1,
@@ -402,8 +410,23 @@ class PublicEvents(frontlines.Fights):
                 self.markers.append(self.session.create_in_space("InteractEntity", props, spot))
         else:
             self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", CORE_NODE], None)
+            self.follow(False)
+
+    def follow(self, on):
+        """In the open world the client shows the objective of an event only if that is what the player follows. Otherwise it shows his quest."""
+        if on != self.followed:
+            self.session.set_props(self.session.avatar_id, {"Task_specialTopTask": PUBLIC * on})
+            self.followed = on
+
+    def heroic(self):
+        self.hero = True
+        for one in self.front.people:
+            one.session.set_props(one.eid, {"isHero": True})
+            one.pin()
 
     def give_up(self):
+        if self.front.servitor:
+            self.front.servitor.leave(self)
         if self.front.cores:
             self.front.cores.carriers.pop(self, None)
         self.unmark()
@@ -467,10 +490,20 @@ class PublicEvents(frontlines.Fights):
                     self.session.platforms.send(self.truck, 1, time.monotonic(), way)
 
     # ---- how it goes ----
-    def hit(self, eid):
+    def cast(self, skill, number):
+        if self.front.servitor and skill == servitor.THROW:
+            self.front.servitor.thrown(self, number)
+
+    def flies(self, source, number):
+        if self.front.servitor:
+            self.front.servitor.flies(self, source, number)
+
+    def hit(self, eid, bullet=None):
+        if self.front.servitor and self.state == ACTIVE and self.takes_part() and self.front.servitor.hit(self, eid, bullet):
+            return True
         if eid not in self.targets or self.state != ACTIVE or not self.takes_part() or self.session.combat.dead:
             return False
-        shooting = self.front.shooting
+        shooting = self.front.servitor.pumps if self.front.servitor else self.front.shooting
         shooting.broken.add(self.targets[eid])
         for one in self.front.people:
             if one.takes_part() and one.there():
@@ -486,6 +519,8 @@ class PublicEvents(frontlines.Fights):
                 x, y, z = fights.place(self.front.platforms.rocks[key])
                 self.session.teleport((x, y + 4, z))
                 return True
+        if self.front.servitor and self.front.servitor.used(self, eid):
+            return True
         if eid in self.boxes:
             kind, _ = self.boxes.pop(eid)
             self.session.set_props(eid, {"Status_state": strikes.OPENED})
@@ -507,7 +542,9 @@ class PublicEvents(frontlines.Fights):
         self.front.platforms = platforms(self.row["eventID"])
         self.front.detonators = detonators(self.row["eventID"], self.front)
         self.front.shooting = targets(self.row["eventID"])
-        self.waiting = [list(wave) for wave in waves(self.row["eventID"])[0]]
+        if self.front.shooting and self.row["eventID"] == servitor.SCRIPT and (found := servitor.plan()):
+            self.front.servitor, self.front.shooting = servitor.Servitor(found, self.front, self.front.shooting), None
+        self.waiting = [] if self.front.servitor else [list(wave) for wave in waves(self.row["eventID"])[0]]
         self.session.log(f"public event: {self.row['eventID']}")
 
     def done(self):
@@ -522,10 +559,8 @@ class PublicEvents(frontlines.Fights):
         if self.front.shooting:
             heroic = heroic or len(self.front.shooting.broken) == self.front.shooting.total
         if not self.hero and heroic:
-            self.hero, more = True, [list(wave) for wave in waves(self.row["eventID"])[1]]
-            for one in self.front.people:
-                one.session.set_props(one.eid, {"isHero": True})
-                one.pin()
+            more = [list(wave) for wave in waves(self.row["eventID"])[1]]
+            self.heroic()
         self.waiting = more
         if not more:
             self.over(True)
@@ -534,7 +569,9 @@ class PublicEvents(frontlines.Fights):
         """Each of those who take part has chests of his own. When it is lost, also who was there and has gone."""
         elapsed, players = time.time() - self.opens, len(self.fighters())
         self.remove()
-        self.front.cores = self.front.platforms = self.front.detonators = self.front.shooting = None
+        for one in self.front.people if self.front.servitor else ():
+            self.front.servitor.leave(one)
+        self.front.cores = self.front.platforms = self.front.detonators = self.front.shooting = self.front.servitor = None
         for one in self.front.people:
             one.unmark()
             if one.status == JOINED or one.took and not won:
@@ -594,14 +631,24 @@ class PublicEvents(frontlines.Fights):
             self.front.detonators.tick(self, now)
         if self.front.shooting:
             self.front.shooting.tick(self)
+        if self.front.servitor:
+            self.front.servitor.look(self, now)
         if time.time() > self.ends or not self.fighters():  # nobody is here any more: it is lost
             self.over(False)
+        elif self.leads() and self.front.servitor:
+            if self.front.servitor.tick(self, now):
+                self.over(True)
         elif self.leads():
             self.fight()
 
 
 class Handlers:
     """The client's calls about the public events, for GateSession. The server sees by itself how near the player is."""
+    def cs_Task__SetSpecialTopTask(self, eid, kind, on, *rest):
+        """He follows the event, or his quest again."""
+        if kind == PUBLIC and (self.publicevents.core_goal or not on):
+            self.publicevents.follow(bool(on))
+
     def cs_PublicEvent__JoinPE(self, eid, event="", *rest):
         pass
 
