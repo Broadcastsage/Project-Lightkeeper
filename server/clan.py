@@ -214,6 +214,9 @@ class Clan:
         if told:
             session.set_props(session.avatar_id, told)
         self.own = new
+        # Completion may happen on another member's tick, so check the owner's progress here.
+        if clan and (120135 in session.handbook.told or 120136 in session.handbook.told and session.avatar.get("hunt", {}).get("finished")):
+            session.handbook.check()
         if not clan:
             self.sent = self.own = None
 
@@ -253,6 +256,7 @@ class Clan:
     def enter(self, clan, post):
         avatar, now = self.session.avatar, time.time()
         clan["members"][self.roleid()] = {"name": avatar.get("name", ""), "level": self.session.relics.team_level, "post": post, "joined": now}
+        avatar["joinedClan"] = True
         avatar["clan"] = {**{name: copy.deepcopy(clan[name]) for name in FIRST}, "seen": {}, "shared": True}
         self.session.hunt.look()
         gate.DB.save()

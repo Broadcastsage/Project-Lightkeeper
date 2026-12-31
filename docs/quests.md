@@ -428,6 +428,8 @@ event a target waits for. `server/handbook.py` follows both, so a later chapter 
 Chapter 11 counts distinct wins in activities 1210101, 1210201 and 1210301. Chapter 12 counts lessons 998030 through 998033.
 Each completed subtarget contributes once, including clears before the chapter opened. Existing ready and claimed rewards stand.
 Chapter 6 counts arrival in the Pack practice range (9982) after the level loads.
+Joining or founding a Pack counts for 120135. Completing exploration or collection in Pack Hunt counts for
+120136 even if the reward is still waiting. Sending a member out does not count. Credit survives a new week.
 Chapter 13 asks for a Heroic Strike (120094), two Heroic Morgran's Prey matches (120149) and two Heroic Legacy clears (120150).
 These targets say difficulty 3, absent for these activities. The Handbook checks difficulty 2 (Heroic, including the Pit 1300202)
 for these three targets. The client tables stay unchanged.
