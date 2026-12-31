@@ -549,7 +549,12 @@ Steps with no known signal can still use the server's proximity fallback.
   and the exit. The three waves and their order are local estimates from the group numbers and positions.
 - In 630013 the player loads Glimmersteel (`server/holds.py`): he stays at an `OccupyPointPVE` of the level script. The second one is done in two
   steps, with the boss between them (the variable is called "the capture brings the boss"). Ours: 12 s for a whole one, half of it before the
-  boss, and that what he has stays when he leaves. The carts that take it away do not drive yet.
+  boss, and that what he has stays when he leaves. At full load each cart leaves on its own vehicle route.
+  The second cart disappears during the boss fight and returns for the last half of the load.
+  The server moves each cart along the recorded stops without taking riders.
+  Speed follows the scripted travel time up to 12 m/s, and the
+  server removes each cart after the expected journey plus two seconds. These limits and the
+  departure trigger are local choices. A missing cart never blocks the objective.
 - Ours: who comes in a fight that nobody has recorded, how many at a time and where from; that a step which waits for a signal goes on
   when the player is there;
   that a place is held after 20 s; that only the followed quest brings the player somewhere; a mission that is not there counts as won; a player
