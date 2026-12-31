@@ -96,6 +96,8 @@ class Handling:
                     value = p.get(number, 0.0) * way * self.often(ammo[0], perk, p, what, now)
                     if value:
                         found[f"{what}@{'multi' if what in TIMES else 'add'}@Perk{perk}@{slot}"] = round(value, 4)
+        if self.session.dungeon == 360001:
+            found["incBaseSpeed@add@Snowball@entity"] = self.session.crew.lead.acts.gift_bonus("speedRatio")
         return self.paced(found)
 
     @staticmethod
