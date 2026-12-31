@@ -184,6 +184,9 @@ class Artifacts:
     def login(self):
         """What the client needs to know besides."""
         wishes = {int(gameplay): {int(place): thing for place, thing in wanted.items()} for gameplay, wanted in self.wishes.items()}
+        for waiting in (self.offers, self.seen, *map(self.results, CONVERSIONS)):  # what is about an artifact that he has no more
+            for uid in waiting.keys() - self.owned.keys():
+                del waiting[uid]
         return {**self.props(), "Artifact_launchWishDict": wishes, "Backpack_artifactTag": dict(self.tags), "Artifact_attrRandResult": dict(self.offers),
                 "Artifact_attrRandChangeDedup": dict(self.seen), **{"Artifact_" + kind: dict(self.results(kind)) for kind in CONVERSIONS}}
 
@@ -329,6 +332,8 @@ class Artifacts:
         """ATTRIBUTE TRANSFER. The client says "one not-repeated attribute at random": one that only the other artifact has takes the
         place of one that only this one has, and its points. The player looks at it and decides."""
         mine, theirs = [set(attributes(self.owned[each])) if each in self.owned else set() for each in (uid, other)]
+        if uid in self.results(ATTRIBUTE):  # he has to decide about that first: both could bring the same attribute
+            return
         if mine != theirs and self.use_up(uid, other):
             self.offers[uid] = [random.choice(sorted(mine - theirs)), random.choice(sorted(theirs - mine))]
             gate.DB.save()
@@ -339,6 +344,8 @@ class Artifacts:
         if offer := self.offers.pop(uid, None):
             self.session.set_attr(self.session.avatar_id, ["Artifact_attrRandResult", uid], None)
             old, new = offer if take else (0, 0)
+            if uid not in self.owned or new in attributes(self.owned[uid]):  # it is gone, or has that one by now
+                return gate.DB.soon()
             self.change(uid, **{name: {new if attr == old else attr: number for attr, number in attributes(self.owned[uid], name).items()}
                                 for name in ("randAttr", "fixAttr")})
 

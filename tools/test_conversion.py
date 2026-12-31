@@ -84,6 +84,29 @@ s.artifacts.convert_attribute("A", 210)
 check("a transfer waits: nothing happens", (s.sent, left(s)), ({}, 50))
 
 s = player()
+s.artifacts.convert_attribute("A", 210)
+new = s.sent[("Artifact_attrRandChangeResult", "A")][1]
+s.avatar["artifacts"]["B"] = {**s.avatar["artifacts"]["A"], "randAttr": {"202": 50, "208": 50, "207": 50, str(new): 50}}
+s.artifacts.other_attribute("A", "B")
+check("a conversion waits: no transfer, and the other artifact stays", (dict(s.artifacts.offers), "B" in s.avatar["artifacts"]), ({}, True))
+s.artifacts.offers["A"] = [202, new]
+s.artifacts.settle("attrRandChangeResult", "A", 1)
+s.artifacts.decide("A", 1)
+check("the same attribute from both: it does not lose one", (len(line(s)), 202 in line(s), new in line(s)), (4, True, True))
+
+s = player()
+s.artifacts.convert_attribute("A", 210)
+s.artifacts.convert_set("A")
+s.artifacts.offers["A"] = [202, 204]
+s.avatar["artifacts"].pop("A")
+s.artifacts.settle("suitRandResult", "A", 1)
+told = s.artifacts.login()
+check("of an artifact that is gone nothing waits", [told[name] for name in ("Artifact_attrRandChangeResult", "Artifact_attrRandChangeDedup", "Artifact_attrRandResult")],
+      [{}, {}, {}])
+s.artifacts.offers["A"] = [202, 204]
+s.artifacts.decide("A", 1)
+
+s = player()
 s.artifacts.convert_points("A", 210)
 attr, was, new = s.sent[("Artifact_attrValueRandResult", "A")]
 check("the points are drawn again", (attr, was, 40 <= new <= 60, left(s, POINT_DICE)), (210, 50, True, 49))
