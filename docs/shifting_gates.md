@@ -199,6 +199,9 @@ activity has `enableAI` and the live game did the same (16 of 18 players in the 
 - They walk, look and shoot as the bots of the other matches (`server/pvpbots.py`, `docs/bots.md`).
 - A bot goes from one group of enemies to the next, and to a terminal when he has enough. He takes Data from the ground after it has lain there for four
   seconds, and now and then goes through a gate to another sector. His Data counts for his fireteam in the same way as a player's.
+- Up to two rival bots within 90 metres can head to a working detector in a sector with a player.
+  They wait within 15 metres for actual drops. The ordinary four-second pickup delay still applies.
+  Deposits and nearby Data take priority. The distances and crowd limit are local choices.
 - He shoots at rivals he meets. Who defeats him gets 20 points and finds up to 25 pieces of Data; if he defeats a player, that one loses his in the same way.
 - Those in the fireteam of a player go where he goes, help him against enemies that fight already, and leave the Data on the ground to him.
 - Enemies choose between a player and the bots near him, as in a strike. If they kill a bot, some of his Data lies there.
@@ -293,7 +296,7 @@ all the same.
 
 ## Not there yet
 
-- Bots do not take part in quests, detectors and fights with the Prime Anomalies.
+- Bots do not take part in quests or fights with the Prime Anomalies.
 - Verify that the big map displays all three detector markers in the client.
 - The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.
