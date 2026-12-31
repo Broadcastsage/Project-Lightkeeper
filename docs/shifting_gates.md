@@ -30,7 +30,11 @@ well: whoever shoots the cover opens it for all, and each weapon is for whoever 
 begins anew. That rivals share them follows from the one place that all are in; the rules for a point and for an empty sector, and that "Quest complete" is
 only for the fireteam that did it, are ours.
 
-Each player still has his own Prime Anomalies: see "Not there yet".
+The Prime Anomalies are the same for everybody, too (`anomaly.Fight`). Whoever goes through a gate first has the boss and those who come with him, and the next
+ones are his guests, as with the enemies of a sector. All see the same lenses, traps and points of his arena, and anybody can shoot or hold them. If the first one
+dies or leaves, somebody else has the fight; if nobody is there, the boss keeps his wounds. The client's list says which fireteams are there (`camps` in
+`bossStatus`). One nucleus and one lot of Data lie there. Ours: the boss gets another sixth of his full health for each player who comes, up to six; the weapons
+for a fight (skulls, rocket launchers) are there once for each player; and rivals can hold the points of the Shrieker together.
 
 ## A match
 
@@ -271,8 +275,6 @@ all the same.
 ## Not there yet
 
 - Bots do not take part in quests, detectors and fights with the Prime Anomalies.
-- The fights with the Prime Anomalies are each player's own: a rival or a teammate does not see them.
-- The rule of the live game that an Anomaly tells which teams are there (`camps` in `bossStatus`): here only the own one.
 - Verify that the big map displays all three detector markers in the client.
 - The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.

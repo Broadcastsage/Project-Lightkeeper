@@ -20,7 +20,7 @@ def match(event=0):
     trove.things = {f"矿机-{sector}区域": ("key" + sector, {"Property": {"charid": "x"}}) for sector in "ABC"}
     trove.stands.return_value = [1, 2, 3]
     trove.make.side_effect = lambda name, **props: name
-    trove.match.covers = {}
+    trove.match.covers, trove.match.fights = {}, {}
     trove.draw.side_effect = lambda what: random
     return trove
 
@@ -97,7 +97,7 @@ class Course(unittest.TestCase):
         one = object.__new__(anomaly.Anomaly)
         one.trove, one.session, one.sector, one.begins, one.key, one.picture = match(), Mock(), "B", START + 210.0, "key", "picture"
         one.session.enemies.groups = []
-        one.state, one.inside, one.there, one.boss, one.trial, one.doors, one.exits = state, inside, [], None, None, {}, {}
+        one.state, one.inside, one.there, one.doors, one.exits = state, inside, [], {}, {}
         one.thing = {}
         return one
 
