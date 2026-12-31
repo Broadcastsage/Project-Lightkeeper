@@ -43,6 +43,7 @@ def player():
         session.spaceno = strikes.combat.table("DungeonData")[str(dungeon)]["spaceno"]
         session.space_id, session.in_space = "inside", {}
         session.strikes.leave()
+        session.trove.leave()
         session.position, session.yaw = place or missions.begin(dungeon) or ((0, 0, 0), 0)
 
     ids = itertools.count()  # removing a helper must not reuse a live enemy's ID in the next round
