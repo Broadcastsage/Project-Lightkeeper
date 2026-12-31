@@ -145,7 +145,9 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
 - **The way behind the portal** (`crota.Portal`). The portal, its three doors, the bridges to them, the arrival point and the runes (`HiveRuneIndexMap`) are
   from the level script and the client. Who is "Enlightened" goes in and meets four enemies with guns and the Knight. With his sword in hand the
   bridges grow, and only the right door has a marker. A wrong door, or a fall, leads back to the arrival point.
-  Ours: no clock, no pillars to light, no jumps on the way (one arrives in the arena), and the marker, which replaces those outside who see the rune.
+  The first entry starts a shared countdown. On timeout everyone still inside returns to the hall for another attempt.
+  A sword left inside is lost. A sword already outside stays with its carrier. The 90 seconds are a local choice.
+  There are still no pillars to light or jumps on the way. The marker replaces those outside who see the rune.
 - **The end** (`crota.meal`). Four Thralls float around him. Every 10 seconds, from 30 seconds on, he eats one that is still alive, which gives him 5 % of his
   health. The Thralls and their places are from the level script, that he heals himself from them is from the videos, and the numbers are ours. He has no shield there.
 - **Not as in the live game, yet:** nobody can help in a clash, and the Oversoul follows the duel instead of overlapping it.
