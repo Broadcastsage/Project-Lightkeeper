@@ -220,6 +220,8 @@ class Trove:
     def tick(self, now):
         if self.lesson and self.data:
             self.hunt.tick(now)
+            if self.lesson.rivals:
+                self.lesson.fight(now)
         if self.plan and now >= self.until:
             self.until = now + next(self.plan, math.inf)
 

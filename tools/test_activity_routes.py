@@ -1432,6 +1432,48 @@ class Routes(unittest.TestCase):
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
 
+    def test_trove_rivals(self):
+        session = player()
+        run = session.strikes
+        run.requested = 7000102
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        session.teleport = Mock()
+        run.begin()
+        lesson = session.trove.lesson
+        lesson.ambush()
+        self.assertEqual(len(lesson.rivals), 2)
+        session.others.shown = session.others.there(0)
+        session.others.place = Mock()
+        session.combat.wound = Mock()
+        session.trove.drop = Mock()
+        session.position = next(iter(lesson.rivals.values())).position
+        lesson.fight(1)
+        lesson.fight(1.1)
+        self.assertEqual(session.combat.wound.call_count, 2)
+        for eid, bot in list(lesson.rivals.items()):
+            pvp = session.others.pvp
+            self.assertIs(pvp.rival(eid), bot)
+            session.ammo[session.slot] = [0, "aw01c02"]
+            self.assertTrue(pvp.hit(eid, {}, False, None))
+            self.assertLess(bot.combat.life["shield"], bot.combat.full["shield"])
+            self.assertGreater(bot.combat.life["shield"], 0)
+            pvp.deal(bot, 10000, False, "", {})
+            self.assertTrue(bot.combat.dead)
+            self.assertIsNone(pvp.rival(eid))
+            self.assertNotIn(eid, session.others.there(2))
+        self.assertEqual(session.trove.drop.call_count, 2)
+        self.assertFalse(lesson.rivals)
+        session.position = lesson.spot("存储器B1")
+        lesson.talk = Mock(return_value=[])
+        session.trove.carried = 0
+        store = lesson.store("B1")
+        next(store)
+        session.trove.drop.assert_called_with(8, session.position)
+        session.trove.stored += 8
+        self.assertIsNone(next(store, None))
+
     def test_shifting_gates_quests(self):
         import contracts
         for sector in contracts.LEVEL:
