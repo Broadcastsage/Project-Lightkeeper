@@ -27,6 +27,22 @@ The capture bar pauses when empty. Players can cover different circles at the sa
 The script pairs each detonator with a capture point. Ours uses the 12-second quest timing.
 Completing all three unlocks Heroic even after the fast-clear cutoff. The original trigger is unknown.
 
+## Ether valves (9000102)
+
+Shoot the three blue valves by the Servitor before the ordinary waves end. In `PEC1E4`
+the active, inactive and broken valves share three sites below the arena. Here the three
+active valves start two metres above the boss spawn. Their model and collision shape
+share a pivot away from the valve, so the marker follows that offset too.
+
+## Glimmer tanks (9000103)
+
+Shoot the three marked tanks on the approach, then the four at the far end before finishing
+the ordinary waves. The tanks use the two groups in `Gold_Robbery_NEW`. Their order and
+the one-hit rule are local choices. This does not implement the moving vehicle or Glimmer drops.
+
+All participants share progress on valves and tanks. Both events still award Heroic for a
+fast clear. The live Heroic triggers are unknown.
+
 ## Cabal drill (9000104)
 
 To unlock Heroic, carry two cores to the drill before defeating the last ordinary enemy.
@@ -82,7 +98,7 @@ enemies have that as well. So the server puts the effect of the flag there (`e19
 | Here | Live |
 |---|---|
 | the enemies come in waves by the numbers in the names of their groups, the boss last | each event had its own tasks: defend, carry orbs, follow a transport |
-| Two cores at the Cabal drill, both platforms in BB3, three detonators in PE1 or six lenses in PE_Human (both also allow a fast clear), otherwise heroic for whoever wins with half of the time left | Each event had its own secret task |
+| Two cores at the Cabal drill, both platforms in BB3, three detonators in PE1, three valves in PEC1E4, seven Glimmer tanks or six lenses in PE_Human. The last four also allow a win with half the time left | Each event had its own secret task |
 | the flag is only its effect | it had a model as well |
 | the first flag comes 30 seconds after the player, the next one 4 minutes after an event | `readyTime` 300 |
 | who takes part: within 80 metres of the flag (the ring in the level scripts of the Red Sea Rift) or of a place where enemies of the event come, which can be 200 metres from the flag; whoever is away for 10 seconds has lost it | not known |
