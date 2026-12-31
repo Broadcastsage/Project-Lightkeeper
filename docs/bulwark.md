@@ -201,6 +201,13 @@ card reset signal in the TowerDefense scripts examined. The schedule used for st
 and the weekly task reset do not establish a season boundary. Keep the archive intact until
 there is evidence for when a reset happens and which fields it affects.
 
+## Wave checks
+
+Run `python -I tools/test_bulwark_waves.py` after Prepare. This longer simulation starts each available
+stage, skips the preparation timer, spawns every scheduled enemy and checks that each has a path.
+It resolves kills directly and checks that every round advances, the base keeps its health and the
+match sends one victory. This does not test actual movement, tower damage, build cost or difficulty.
+
 ## Not there yet
 
 - The original proficiency rate and the end of a season, which takes all cards away.
