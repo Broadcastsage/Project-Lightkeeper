@@ -12,6 +12,7 @@ Who plays together is not decided here (matches.py).
 If the player of the host is gone, the mission goes on: his session stays without him, as an empty host (abandon)."""
 import asyncio
 import contextlib
+import copy
 import functools
 import math
 import time
@@ -467,6 +468,7 @@ class Crew:
             setattr(new, name, getattr(me, name))
         new.rewards.ground, me.rewards.ground = me.rewards.ground, {}
         new.combat.dead, new.combat.life, new.strikes.fresh = dead, life, False
+        new.abilities.known = copy.deepcopy(me.abilities.known)  # what his client has of them, and not what it would have after a login
         new.crew.join(me)
         new.crew.waiting = None
         new.strikes.join(me.strikes)
