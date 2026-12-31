@@ -91,7 +91,6 @@ fall: Ghost, "Help!", the player's client helped him up. The other one, too far 
 
 **PvP**: `pvp.rival()` and `ironbar.Match.here()` ask for more than he has (`others.pvp.hurt(...)`, `last_seen`).
 
-
 **The question window.** If `enableAI` is not set, or the page has no LAUNCH, the player is asked whether he wants bots, with the seconds in our own text, as the
 countdown is on the button for "yes" but the answer is "no".
 
