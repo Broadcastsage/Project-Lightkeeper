@@ -83,8 +83,8 @@ That a player can go back to an old pass is ours (`BattlePass.choose`). Without 
 - When an act begins, who has the pass of the weeks goes on with the new one, and the last one is kept. Who has an older one open stays in it.
 - What the quests of the season and the triumphs count (`BPLevelUp`) is the level in the pass of these weeks, whichever is open.
 
-He switches with three buttons at the top left of the page: the pass before, the number of the open one (a tap goes back to that of these weeks), the
-next one. They are ours. `server/client/passes.py` runs inside the client, like the emotes (docs/custom_emotes.md), and adds them to
+He switches with three buttons at the top left of the page: the pass before, which one is open (a tap goes back to that of these weeks), the
+next one. The middle one says "SEASON 5 - PASS 1": `seasonID`, and its place among the passes of that season. They are ours. `server/client/passes.py` runs inside the client, like the emotes (docs/custom_emotes.md), and adds them to
 `BattlePassHomepageUI`: copies of BUY RANK, wrapped in the client's own type (`WrapperNode`, with the `_uiFile` of the original, or `ComUIButtonBase`
 fails). A tap says `Recharge.CheckRechargeValid("lightkeeper passes", {"turn": -1, 0 or 1})`; the server answers with the properties of the other pass.
 The page follows `EventSeasonIDChanged` by itself, except for its background, which is drawn anew here. Without `runtime/opmap.json` there are no buttons.
