@@ -38,6 +38,39 @@ OPENS = {1: "Chat", 2: "Friend"}  # ChildProtectFunction
 halls = {}  # id of the world or a place: its channel, as in the table
 
 
+GREETING_SECONDS = 60.0  # ours
+
+
+def pair(social, sender, target):
+    """Two online players who can greet each other."""
+    one, two = social.sessions.get(sender), social.sessions.get(target)
+    if (not one or not two or one is two or not social.online(sender) or not social.online(target)
+            or friends.has_blocked(sender, target) or friends.has_blocked(target, sender)):
+        return
+    return one, two
+
+
+def greet(social, sender, target):
+    """Two players exchange /hi in a whisper. Only their latest invitation is live."""
+    if not (players := pair(social, sender, target)):
+        return
+    one, two = players
+    now = time.monotonic()
+    whom, until = getattr(two, "greeting", (None, 0))
+    if whom != sender or now >= until:
+        one.greeting = target, now + GREETING_SECONDS
+        return
+    greeted(one, two)
+
+
+def greeted(one, two):
+    for player in (one, two):
+        player.greeting = player.say_hi = None, 0
+        player.triumphs.happened("SayHiDone")
+        if 120158 in player.handbook.told:
+            player.handbook.check()
+
+
 def place(session):
     """The channel of where a player is: a place of the open world is the same one for all in the same copy of it (copies.py), a mission is his own,
     and so is every place for somebody who plays offline."""
@@ -314,9 +347,13 @@ class Chat:
         if sender := self.social.sessions.get(self.aid):
             with gate.DB.whole():
                 sender.triumphs.happened("ChatClientSendMsg")
-                if channel["type"] == WHISPER and len(everybody) == 2 and one["message"].strip() == "/duel":
-                    import cardmatch
-                    cardmatch.invite(self.social, self.aid, next(aid for aid in everybody if aid != self.aid))
+                if channel["type"] == WHISPER and len(everybody) == 2:
+                    target = next(aid for aid in everybody if aid != self.aid)
+                    if one["message"].strip() == "/duel":
+                        import cardmatch
+                        cardmatch.invite(self.social, self.aid, target)
+                    elif one["message"].strip() == "/hi":
+                        greet(self.social, self.aid, target)
                 if channel["type"] == PACK and one["message"].strip():
                     sender.avatar["packMessages"] = sender.avatar.get("packMessages", 0) + 1
                     if 120137 in sender.handbook.told:
@@ -327,6 +364,35 @@ class Chat:
 
 class Handlers:
     """For GateSession: the client learns from the game server which channels there are."""
+    def nearby_player(self, uid):
+        import social
+        players = pair(social, str(self.avatar["roleid"]), str(uid))
+        if players and players[0] is self:
+            other = players[1]
+            if other in self.others.seen() and self in other.others.seen():
+                return other
+
+    def cs_BreakIce__ReqSayHi(self, eid, uid, emote=0, *rest):
+        import rewards
+        import wardrobe
+        if type(emote) is not int or emote and rewards.items().get(emote, [None])[0] != wardrobe.EMOTES["Emote"][1]:
+            return
+        if other := self.nearby_player(uid):
+            whom, until = getattr(self, "say_hi", (None, 0))
+            if whom == other.avatar_id and time.monotonic() < until:
+                return
+            self.say_hi = other.avatar_id, time.monotonic() + GREETING_SECONDS
+            other.entity_call("BreakIce.NotifyOnSayHi", self.avatar_id.decode(), emote, eid=other.avatar_id)
+
+    def cs_BreakIce__ReqReplySayHi(self, eid, uid, *rest):
+        if other := self.nearby_player(uid):
+            whom, until = getattr(other, "say_hi", (None, 0))
+            if whom != self.avatar_id or time.monotonic() >= until:
+                return
+            greeted(self, other)
+            other.entity_call("BreakIce.NotifySayHiDone", self.avatar_id.decode(), False, eid=other.avatar_id)
+            gate.DB.save()
+
     def chat_props(self):
         return {"Chat_officialChannels": {kind: {"subUniChannelId": name} for name, kind in OFFICIAL.items()}, **self.open_props()}
 
