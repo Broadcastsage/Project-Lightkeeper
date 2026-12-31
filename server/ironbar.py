@@ -161,6 +161,22 @@ class Bar:
             self.match.rules.left(())
         self.match = None
 
+    def heir(self):
+        """Who goes on with the match if this player leaves it: he is its host, and somebody else is there. Also before it has begun, and while the
+        result is on the screen."""
+        me, now = self.session, time.monotonic()
+        if me.crew.host or me.crew.empty or not (self.match or medley.kind(me.dungeon) in ENTITIES):
+            return None
+        return next((one for one in me.crew.here() if one.settled and now - one.last_seen < others.SILENT), None)
+
+    def pass_on(self, new):
+        """new: the Bar of somebody else."""
+        new.match, self.match = self.match, None
+        if new.match:
+            new.match.session = new.session
+            if new.match.depot:
+                new.match.depot.session = new.session
+
     def run(self):
         return {"readyTime": 0.0, "startTime": 0.0, "endTime": 0.0, "extraTime": 0, "camp2Score": {}}
 
@@ -232,7 +248,9 @@ class Match:
         self.squad = pvpbots.Squad(self, session.crew.bots.wanted if bots(gameplay) else 0)
         if self.squad.here:
             session.crew.bots.mind, session.crew.bots.here = self.squad, self.squad.here
-        self.team.update(sides([*together(session.crew.members()), *([bot] for bot in self.squad.here)], self.camps))
+        self.team.update({camp: [*those] for camp, those in sides(together(session.crew.members()), self.camps).items()})
+        for bot in self.squad.here:  # the real players are against each other, as far as their fireteams allow it, and bots fill up
+            min(self.team.values(), key=len).append(bot)
         for camp, spot in zip(self.camps, self.beginnings()):
             for number, one in enumerate(self.team[camp]):
                 self.count[one] = {"kill": 0, "dead": 0, "assist": 0}

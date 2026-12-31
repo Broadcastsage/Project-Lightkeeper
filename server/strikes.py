@@ -924,6 +924,13 @@ class Strikes:
         guest.crew.later(guest.season.events.joined, self.gameplay)
         self.session.log(f"strike: {guest.avatar.get('name')} comes into it")
 
+    def pass_on(self, heir):
+        """The player leaves a PvP match that ran in his session, and it goes on in that of another one (Crew.pass_on)."""
+        for name in "course", "level", "step", "since", "events", "things", "started", "data":
+            setattr(heir, name, getattr(self, name))
+        heir.lead, self.events, self.things, self.data = heir, [], {}, None
+        self.ironbar.pass_on(heir.ironbar)
+
     def join(self, lead):
         """The player comes along into the strike of another one."""
         self.lead, self.gameplay, self.data, self.level, self.started = lead, lead.gameplay, lead.data, lead.level, lead.started

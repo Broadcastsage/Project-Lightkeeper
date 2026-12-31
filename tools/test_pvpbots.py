@@ -12,6 +12,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.p
 import test_ironbar  # noqa: E402
 import bots  # noqa: E402
 import characters  # noqa: E402
+import crew  # noqa: E402
 import gate  # noqa: E402
 import ironbar  # noqa: E402
 import matches  # noqa: E402
@@ -44,7 +45,8 @@ class Match(test_ironbar.IronBar):
     def go(self, seconds):
         for _ in range(round(seconds * 10)):
             self.now += 0.1
-            self.a.last_seen = self.now
+            for one in self.players:
+                one.last_seen = self.now
             self.bar.tick(self.now)
             self.a.crew.bots.tick(self.now)
 
@@ -132,6 +134,75 @@ class Match(test_ironbar.IronBar):
         self.assertEqual(len(self.match.here()), 11)
         self.assertGreater(sum(count["kill"] for count in self.match.count.values()), kills + 5)
         self.assertEqual({*b.others.there(self.now)} & {bot.avatar_id for bot in self.squad.here}, {bot.avatar_id for bot in self.squad.here})
+
+    def two(self, gameplay=CONTROL, place=400201):
+        """Two players and ten bots."""
+        b = self.player("2")
+        b.crew.host, self.a.crew.guests, self.a.crew.bots.wanted = self.a, [b], ironbar.bots(gameplay) - 2
+        for name in crew.SHARED:
+            setattr(b, name, getattr(self.a, name))
+        b.strikes.lead, b.crew.waiting = self.a.strikes, None
+        b.settled, b.landed, b.others.place = True, True, lambda bot, speed: None
+        self.players = [self.a, b]
+        self.start(gameplay, place)
+        for one in self.players:
+            one.others.pvp.over = True  # nobody hurts them: they only stand there
+        return b
+
+    def test_real_players_are_against_each_other(self):
+        b = self.two()
+        self.assertNotEqual(self.match.side(self.a), self.match.side(b))
+        self.assertEqual([len(team) for team in self.match.team.values()], [6, 6])
+
+    def test_the_host_leaves_by_the_door(self):
+        """The match goes on, in the session of somebody else."""
+        for gameplay, place in (CONTROL, 400201), (TAG, 400221):
+            with self.subTest(gameplay):
+                b, a = self.two(gameplay, place), self.a
+                c = self.player("3")  # still on his way
+                c.crew.host, c.arrived, c.crew.waiting = a, False, ["missed"]
+                a.crew.guests.append(c)
+                self.go(20)
+                home, before, things = [], dict(self.match.game.points), a.crew.things
+                b.strikes.exit = lambda: home.append(b)
+                a.crew.leave()
+                a.strikes.leave()
+                a.others.pvp.leave()
+                self.assertFalse(home)
+                self.assertIsNone(a.strikes.ironbar.match)
+                self.assertEqual((a.crew.guests, a.crew.bots.here, a.crew.bots.mind), ([], [], None))
+                self.assertIs(b.strikes.ironbar.match, self.match)
+                self.assertIs(self.match.session, b)
+                self.assertEqual((b.crew.host, b.crew.guests, c.crew.host, c.crew.waiting), (None, [c], b, ["missed"]))
+                self.assertIs(b.crew.things, things)
+                self.assertIs(b.strikes.lead, b.strikes)
+                self.assertIs(c.strikes.lead, b.strikes)
+                self.assertIsNot(a.in_space, b.in_space)
+                self.assertIs(c.in_space, b.in_space)
+                self.assertTrue(all(bot.host is b and bot.crew.lead is b for bot in self.squad.here))
+                self.assertEqual({*b.others.there(self.now)} & {bot.avatar_id for bot in self.squad.here}, {bot.avatar_id for bot in self.squad.here})
+                for _ in range(1500):
+                    self.now += 0.1
+                    b.last_seen = self.now
+                    b.strikes.ironbar.tick(self.now)
+                    b.crew.bots.tick(self.now)
+                self.assertNotIn(a, self.match.here())
+                self.assertGreater(sum(self.match.game.points.values()), sum(before.values()))
+                self.match.game.over = True
+                self.match.scored(None)
+                self.assertTrue(any(call[0] == "Dungeon.Succeed" for call in b.calls))
+                self.assertFalse(any(call[0] == "Dungeon.Succeed" for call in a.calls))
+                self.a = self.player("1")  # for the next one
+                self.a.settled, self.a.landed, self.a.others.place, self.bar = True, True, lambda bot, speed: None, self.a.strikes.ironbar
+
+    def test_nobody_is_there_to_go_on(self):
+        self.start()
+        self.assertIsNone(self.bar.heir())
+        b = self.player("2")
+        b.crew.host, self.a.crew.guests, b.settled = self.a, [b], True
+        self.assertIs(self.bar.heir(), b)
+        b.last_seen = self.now - 60
+        self.assertIsNone(self.bar.heir())
 
     def test_the_clones(self):
         self.start(CLONES, 400120)
