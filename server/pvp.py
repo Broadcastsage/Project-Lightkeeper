@@ -11,6 +11,7 @@ import time
 import types
 
 import combat
+import lasting
 import prologue
 
 NORMAL = 2  # camp of a player everywhere else
@@ -55,6 +56,7 @@ class Pvp:
         self.birth = None  # and where it has him come back: birth(victim)
         self.hurts = None  # what a match counts for the assists: hurts(victim, who has hit him)
         self.over = False  # the match has not begun, or the result is on the screen: nobody is hurt
+        self.ails, self.touch = lasting.Ailments(session), lasting.Touch(session)  # what goes on hurting him, and his barriers
         self.fair, self.aims = True, False  # aims: what an effect costs a player is asked for just now
 
     def enter(self, camp, killed=None, birth=None, hurts=None, fair=True):
@@ -66,9 +68,16 @@ class Pvp:
         if self.arsenal:
             self.arsenal.clear(self.session)
         self.stays = False
+        self.ails.clear()
         if self.camp is not None:
             self.camp, self.killed, self.birth, self.hurts, self.over = None, None, None, None, False
             self.tell(NORMAL)
+
+    def tick(self, now):
+        """Ten times a second."""
+        self.ails.tick(now)
+        if self.camp is not None and not self.over:
+            self.touch.tick(now)
 
     @property
     def equal(self):
@@ -115,6 +124,8 @@ class Pvp:
                 self.aims = False
             if amount > 0:
                 self.deal(who, amount, False, me.ammo.get(me.slot, (None, ""))[1] if skill is None else "", hit, skill)
+                if skill is not None and not who.combat.dead:
+                    lasting.struck(me, who, me.abilities.spells.get(spell), skill)
         elif me.slot in me.ammo:
             weapon = me.ammo[me.slot][1]
             # From where the server has them, not from where the shooter says he has hit
@@ -123,16 +134,22 @@ class Pvp:
                 self.deal(who, amount, weak, weapon, hit)
         return True
 
-    def deal(self, who, amount, weak, weapon, hit, skill=None):
+    def wears(self, who, amount, skill):
+        """Something of his that lasts costs another one so much. It hurts wherever he is."""
+        x, y, z = who.position
+        self.deal(who, amount, False, "", {combat.KEY_HIT_POS: [x, y + combat.CHEST, z]}, skill, lasts=True)
+
+    def deal(self, who, amount, weak, weapon, hit, skill=None, lasts=False):
         me, before = self.session, sum(who.combat.life.values())
-        if not who.others.pvp.hurt(me, amount * me.trove.force, weapon, weak, skill):
+        if not who.others.pvp.hurt(me, amount * me.trove.force, weapon, weak, skill, lasts):
             return
         me.entity_call("Behavior.ShowDamageHintList", [[who.avatar_id.decode(), {
             combat.KEY_HIT_POS: hit.get(combat.KEY_HIT_POS), prologue.KEY_HIT_WEAK: weak, prologue.KEY_HIT_RATIO: 1.0, prologue.KEY_SOURCE_TYPE: 1, prologue.KEY_ELEMENT_TYPE: 0,
             prologue.KEY_IS_KILLED: who.combat.dead}, before - sum(who.combat.life.values())]], eid=me.avatar_id)
 
-    def hurt(self, by, amount, weapon, weak, skill=None):
-        """Another player has hit him. The shield catches it first, as with enemies. Returns whether it did anything."""
+    def hurt(self, by, amount, weapon, weak, skill=None, lasts=False):
+        """Another player has hit him. The shield catches it first, as with enemies. Returns whether it did anything. lasts: it is not a hit but
+        goes on by itself, so the client does not shake the screen and point to where it came from. Ours"""
         me, fight, now = self.session, self.session.combat, time.monotonic()
         if self.over or fight.dead or not fight.life or now < max(fight.hurt, me.reads):
             return False
@@ -146,7 +163,7 @@ class Pvp:
         lost = (amount - caught / combat.SHIELD_RATE) * combat.HEALTH_RATE
         rest = max(0.0, fight.life["hp"] - lost)
         killer = types.SimpleNamespace(eid=by.avatar_id, pos=by.position, prefab_id=None)
-        if rest:  # first this: the client compares it with what he has left
+        if rest and not lasts:  # first this: the client compares it with what he has left
             fight.feel(killer, caught + lost or 1.0)
         fight.show(shield=fight.life["shield"] - caught, hp=rest)
         if not rest:

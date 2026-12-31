@@ -187,6 +187,7 @@ class Squad(pvpbots.Squad):
         begun = match.ends - trove.PLAY if match.ends else math.inf
         for number, bot in enumerate(self.here):
             bot.host = bot.crew.lead = next((one for one in players if one.trove.sector == bot.trove.sector), players[0])
+            bot.others.pvp.ails.tick(now)
             bot.combat.tick(now, seconds)
             if bot.combat.dead:
                 if now >= bot.combat.rises:

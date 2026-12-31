@@ -85,6 +85,7 @@ class Others:
     def tick(self, now):
         me = self.session
         self.revive.tick(now)
+        self.pvp.tick(now)
         me.crew.bots.tick(now)
         if not (me.avatar_id and me.settled):
             return

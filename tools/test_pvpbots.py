@@ -16,6 +16,7 @@ import combat  # noqa: E402
 import crew  # noqa: E402
 import gate  # noqa: E402
 import ironbar  # noqa: E402
+import lasting  # noqa: E402
 import matches  # noqa: E402
 import medley  # noqa: E402
 import missions  # noqa: E402
@@ -90,6 +91,20 @@ class Match(test_ironbar.IronBar):
         self.assertTrue(any(self.match.points.values()) or any(self.match.game.points.values()))
         self.assertEqual({call.args[3] for call in hurt.call_args_list}, {cannon})
         self.assertFalse(self.match.rules.held)
+
+    def test_a_bot_burns(self):
+        """Lasting damage (server/lasting.py) works on them, too."""
+        self.enterContext(patch.object(lasting, "time", types.SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.now)))
+        self.start()
+        self.go(1)
+        bot = next(bot for bot in self.squad.here if bot.others.pvp.camp != self.a.others.pvp.camp)
+        self.a.others.shown = {bot.avatar_id: bot}
+        with patch.object(pvpbots.Squad, "fight", lambda *args: None):
+            bot.others.pvp.ails.add(self.a, lasting.FLAMES)
+            self.go(3)
+            self.assertAlmostEqual(sum(bot.combat.full.values()) - sum(bot.combat.life.values()), 24.0)
+            self.go(7)
+        self.assertEqual(bot.others.pvp.ails.on, {})
 
     def elimination(self):
         self.a.crew.bots.wanted = 5
