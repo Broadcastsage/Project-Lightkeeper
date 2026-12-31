@@ -73,6 +73,7 @@ TABLES = {  # what the emulator has them for
     'Relic Enchantment': 'ReliquaryEnchantModuleData',
     'Exotic weapons': 'WeaponExoticResonanceData WeaponExoticStarLevelData WeaponExoticFixStarValue WeaponExoticAffixPoolData WeaponCatalystData '
                       'WeaponCatalystNodeData',
+    'Snowball': 'SnowBallBoxData',
     'Shifting Gates': 'TroveRankData TroveSeasonLevelData TroveTaskData TroveCardData',
     'rankings and rank titles': 'RankData RankTypeData RankTitleData',
     'the profile': 'EmblemData ImpressionData',

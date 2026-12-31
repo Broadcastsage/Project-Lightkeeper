@@ -578,7 +578,7 @@ class Acts:
     def struck(self, monster, enemy, hit, amount, who=None):
         """What a hit costs a boss with such a weak spot. Without a hit it is something that kills him in any case."""
         if self.bonus and hit:
-            amount *= 1 + self.bonus * 0.25  # SnowBallBoxData.redParams.damageRatio
+            amount *= 1 + self.gift_bonus("damageRatio")
         if self.soul and monster == self.soul.boss and (who or self.session) not in self.soul.lit:
             return 0.0
         if self.duel and hit and self.duel.holds(monster):
@@ -609,6 +609,13 @@ class Acts:
     def brings(self, step, who):
         """Whether it counts that this player reaches the goal: a power cell has to be with him, if one of them carries it."""
         return "brings" not in step or not self.fell and (not self.own or self.carrier is who)
+
+    def gift_bonus(self, name):
+        """Red box effects. Older preparations lack the table."""
+        if not self.bonus:
+            return 0.0
+        row = combat.table("SnowBallBoxData").get(str(self.bonus), {})
+        return row.get("redParams", {}).get(name, self.bonus * {"damageRatio": 0.25, "speedRatio": 0.1}[name])
 
     def gifts(self, tier):
         """One tier of boxes at both bases. Tier zero removes the unclaimed ones."""
