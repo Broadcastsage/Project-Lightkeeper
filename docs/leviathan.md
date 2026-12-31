@@ -10,6 +10,15 @@ its type (`ActivityRuleData.gameplayType`) is 999.
 | 1090201 to 1090204 | 200911 to 200914 | a form in between (`GH2平衡版中等版`) |
 | 1090301 to 1090304 | 200921 to 200924 | Normal Fair Play |
 
+## Fair Play
+
+On arrival the host and guests use the same base health, shield, defence and ability strength in the
+twelve activities with power rule 3. The activity chooses a fixed level from CombatSceneData (80 in
+this copy), then RoleTeamLevelData supplies those four values. The four Endgame Challenges use
+power rule 5 even on the same maps and keep normal progression. Leaving restores the usual stats.
+This is a local interpretation of the rule. It changes combat values only. Equipment and team level
+stay on the save, and weapons, special effects and damage bonuses still differ.
+
 ## The rules, and where they come from
 
 | Part | Folder of the level script | What it asks for |
@@ -159,5 +168,5 @@ aiming a throw, or surviving enemy fire.
 - Others in the fireteam.
 - The key (`RaidHopeKey`) and the bubbles of the Endgame in Normal and in the form in between.
 - The scene has small blue flames on the braziers, which the live game hides. Here they are always there.
-- "Fair Play" makes everybody equally strong in the live game. Here the player keeps what he wears.
+- Full Fair Play weapon and effect balancing. Only the four stats above are equalized here.
 - What the bosses do besides shooting and striking, the leaderboard, and the display of the first fireteam.

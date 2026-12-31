@@ -439,6 +439,7 @@ class Combat:
         self.aims = {}  # snipers that aim: eid -> (when they shoot, the call)
         self.life, self.full, self.recovery = {}, {}, {}  # hp and shield: now, at most, back in a second
         self.mending = False  # whether his health is coming back
+        self.fair_level = None  # local to this visit to the Leviathan
         self.defence, self.skill, self.bonuses, self.more = 0, 0, collections.Counter(), 0.0  # see grow
         self.hurt = 0.0  # when the player was hit last
         self.dead, self.killer = False, None  # killer: the enemy, and its skill
@@ -474,6 +475,12 @@ class Combat:
         self.watch([])
         self.depth = table("SpaceData").get(str(self.session.spaceno), {}).get("fallDeadHeight", -math.inf)
         self.stand_up(self.session.yaw)
+        import leviathan
+        place = getattr(self.session, "dungeon", None)
+        level = leviathan.fair_level(self.session.crew.lead.strikes.gameplay, place) if place else None
+        if level != self.fair_level:
+            self.fair_level = level
+            self.session.set_props(self.session.avatar_id, self.props())
 
     def props(self):
         """The health of the player, at the login and with a new team level."""
@@ -484,7 +491,8 @@ class Combat:
     def grow(self):
         """How strong the player is now: the numbers of his team level, and what his artifacts add. Returns what the client
         shows of it."""
-        level, more = table("RoleTeamLevelData").get(str(self.session.avatar.get("teamLevel", 1)), {}), self.session.artifacts.artifact_class()
+        team = self.fair_level or self.session.avatar.get("teamLevel", 1)
+        level, more = table("RoleTeamLevelData").get(str(team), {}), self.session.artifacts.artifact_class()
         hp, shield = float(level.get("baseHp", 250)), float(level.get("baseShield", 500))
         self.bonuses, self.more = self.session.artifacts.bonuses(), more.get("addDamage", 0.0)
         self.bonuses.update(board := self.session.emanare.brings())  # gems have the same attributes as artifacts, and others
@@ -497,6 +505,9 @@ class Combat:
         if self.session.others.pvp.equal:  # in a match all are the same
             hp, shield = pvp.bare()
             self.full = {"hp": hp, "shield": shield}
+        elif self.fair_level:
+            self.full = {"hp": hp, "shield": shield}
+            self.defence, self.skill = level.get("baseDefence", 0), level.get("baseAbility", 0)
         else:
             self.full["shield"] *= self.session.trove.shield
             if getattr(self.session, "dungeon", None) == 360001:
