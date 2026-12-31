@@ -127,9 +127,14 @@ and the client says whose level is too low. (`GameplayComponent.ServerStartGamep
 
 These of its mutators do something, with the numbers of the table: 3007, 3106, 3206, 3210, 3211, 3213, 3215, 3217, 3219, 3220, 3223, 3224, 3225, 3226,
 3239, 3247, 3249, 3259, 3272, 3274, 3276 (more enemies, but not smaller), 3278, 3280, 3283, 3285, 3287, 3291, 3297 (only that they take less damage),
-3299 (weakened is who burns, is weak or slow because of him) and 3305. The others can be chosen, and do nothing yet: mines (3103, 3212), missiles
-(3202, 3301), two that become one (3203), fields that slow or pull (3221,
+3299 (weakened is who burns, is weak or slow because of him) and 3305. The others can be chosen, and do nothing yet: mines (3103, 3212), two that become one (3203), fields that slow or pull (3221,
 3222), 3264, the fruit (3270), the duel that charges abilities (3293), and the quake (3295).
+
+Missiles (3202) retaliate against hits from over ten metres on powerful enemies. When those enemies die they
+fire two missiles, three for an elite. The death-only variant (3301) fires twice for base enemies and elites,
+following the description even though the table gives zero for Normal. We mark the attacker's position and
+allow 1.5 seconds to move two metres away, then 0.4 seconds between impacts. Each hit starts at 5% (3202)
+or 10% (3301) of maximum health. The markers and timing stand in for missile flight.
 
 Contamination (3266) gives defeated enemies a chance to leave crystals straight ahead. The count comes from the
 enemy rank. We use a 25% chance and space them three metres apart. For five seconds a player within two metres
