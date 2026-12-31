@@ -106,6 +106,10 @@ class Raider(pvpbots.Fighter):
     def seen_by(self):
         return [one for one in self.trove.match.here() if one.others.shown.get(self.avatar_id) is self and one.settled]
 
+    def beaten(self):
+        """Some of his Data lies there, as when a rival has defeated him."""
+        self.trove.match.squad.fallen(self)
+
     def loading(self):
         """As Strikes.card, for the loading screen."""
         match = self.trove.match
@@ -363,8 +367,8 @@ class Squad(pvpbots.Squad):
         times = 2 if owner.trove.double else 1
         owner.trove.drop(trove.WORTH["Elite" if enemy.prefab_id.endswith("_Elite") else "Normal"] * times, enemy.pos)
 
-    def fallen(self, bot, by):
-        """A rival has defeated him: some of his Data lies there. If nobody is there to see it, the other one has it."""
+    def fallen(self, bot, by=None):
+        """A rival, or an enemy, has defeated him: some of his Data lies there. If nobody is there to see it, the other one has it."""
         import trove
         lost = min(trove.LOST, bot.trove.carried)
         bot.trove.carried -= lost

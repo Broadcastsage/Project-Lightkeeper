@@ -268,12 +268,39 @@ class Targets:
                      "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0],
                      "GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 1.0, 0],
                      "maxhp": 1.0, "hp": 1.0, "camp": 3}
-            eid = session.create_in_space("Destructible", props, fights.place(thing))
+            pos = fights.place(thing)
+            if self.script == "PEC1E4":
+                # The mesh and hit shape sit off the tank's pivot. Align both with the guide.
+                x, y, z = props["shapeOffset"]
+                props["rotation"] = [0.0, 0.0, 0.0]
+                props["GuideUI_offset"] = [x, y + 1.5, z]
+                pos = [pos[0] - x, pos[1] - y, pos[2] - z]
+            eid = session.create_in_space("Destructible", props, pos)
             one.targets[eid] = key
         one.mark(self.text, title=self.title, count=len(self.broken), total=self.total)
 
 
 def targets(script):
+    if script == "Gold_Robbery_NEW":
+        things = steps.level(script)
+        # The B tanks are on the way from the flag to the A tanks.
+        groups = [{key: t for key, t in things.items() if t["Type"] == "GlimmerTank" and re.fullmatch(pattern, fights.name(t))}
+                  for pattern in ("微光储存罐B[123]", "微光储存罐A[1234]")]
+        if [len(group) for group in groups] == [3, 4]:
+            return Targets(script, groups, "s4535", "Glimmer Robbery", "Break both groups of Glimmer tanks for Heroic.")
+    if script == "PEC1E4":
+        things = steps.level(script)
+        boss = next((t for t in things.values() if fights.name(t) == "强化魔眼Boss正式"), None)
+        valves = {}
+        if boss:
+            # The tank rises from below the arena. Put the three active valves at combat height.
+            for key, thing in things.items():
+                if thing["Type"] == "DestructiblePad" and re.fullmatch("英雄目标[123]", fights.name(thing)):
+                    pos = fights.place(thing)
+                    pos[1] = fights.place(boss)[1] + 2.0
+                    valves[key] = {**thing, "Property": {**thing["Property"], "position": pos}}
+        if len(valves) == 3:
+            return Targets(script, [valves], "s4426", "Ether Valves", "Destroy all three valves for Heroic.")
     if script == "PE_Human":
         things = steps.level(script)
         groups = [{key: t for key, t in things.items() if t["Type"] == "Destructible" and re.fullmatch(pattern, fights.name(t))}
