@@ -240,6 +240,9 @@ class Routes(unittest.TestCase):
         with patch.dict(os.environ, {"DRGATE_ACTIVITY": f"{number}/{track}"}):
             session = player()
         run, race = session.strikes, session.race
+        session.handbook.state().update(level=18, ready=[], claimed=[])
+        session.handbook.told = {120161: 0}
+        self.assertTrue(handbook.possible(120161))
         run.tick(0)
         self.assertIsNone(run.selection)
         for _ in range(10):
@@ -261,6 +264,7 @@ class Routes(unittest.TestCase):
                         race.passes(racer, i % len(race.points))
                     self.assertGreater(racer.seconds, 0)
         self.assertIn(str(track), session.avatar["tracks"])
+        self.assertEqual(session.handbook.state()["ready"], [120161])
         session.rewards.give.assert_called_once()
         self.assertTrue(any(c.args[0] == "Dungeon.Succeed" for c in session.entity_call.call_args_list))
 

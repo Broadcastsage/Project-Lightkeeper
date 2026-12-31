@@ -72,6 +72,19 @@ def scripts():
             for dungeon in rules.get("dungeonQueue") or {} for script in combat.table("DungeonData").get(str(dungeon), {}).get("startEvent", [])]
 
 
+def track(dungeon, log=None):
+    scripts = combat.table("DungeonData").get(str(dungeon), {}).get("startEvent", [])
+    try:
+        return scripts and strikes.level(scripts[0])
+    except OSError:
+        if log:
+            log(f"race {dungeon}: its level script is missing in runtime/levels (tools/gamedata.py makes it)")
+
+
+def tracks(gameplay, log=None):
+    return [dungeon for dungeon in map(int, strikes.rules(gameplay).get("dungeonQueue") or {}) if track(dungeon, log)]
+
+
 class Racer:
     """The player or a bot."""
     def __init__(self, eid, name, role, camp, item, model, level=None):
@@ -103,17 +116,13 @@ class Race:
 
     def tracks(self, gameplay):
         """The dungeons of a race, those that we have the level script of: any of them can come."""
-        return [dungeon for dungeon in map(int, strikes.rules(gameplay).get("dungeonQueue") or {}) if self.track(dungeon)]
+        return tracks(gameplay, self.session.log)
 
     def known(self, gameplay):
         return strikes.rules(gameplay).get("gameplayType") == RACE and bool(self.tracks(gameplay))
 
     def track(self, dungeon):
-        scripts = combat.table("DungeonData").get(str(dungeon), {}).get("startEvent", [])
-        try:
-            return scripts and strikes.level(scripts[0])
-        except OSError:
-            self.session.log(f"race {dungeon}: its level script is missing in runtime/levels (tools/gamedata.py makes it)")
+        return track(dungeon, self.session.log)
 
     def rule(self, name):
         return combat.table("SparrowRaceData").get(str(self.session.strikes.gameplay), {}).get(name, RULES[name])
@@ -469,6 +478,8 @@ class Race:
         session.set_attr(player, ["Gameplay_finishGameplays", gameplay], done[str(gameplay)], gate.PROP_INT)
         rank = {"sparrowRacingRank": order.index(me) + 1} if me.seconds else {}
         session.season.won(gameplay, me.seconds or math.inf, **rank)
+        if 120161 in session.handbook.told:
+            session.handbook.check()
         session.strikes.state(0, strikes.IDLE)
         session.set_props(self.data, {"isFinish": 1})
         self.go_to(OVER)

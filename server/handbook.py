@@ -143,10 +143,12 @@ def possible(target):
         return False  # the other target asks for PvP
     if want.get("listenEvent") == "GamePlaySucceed":
         import nine
+        import races
         condition = goal_condition(target)
         if condition.keys() == {"gamePlayType", "scoreStage"} and condition["gamePlayType"] == nine.ORDER:
             condition = {"gamePlayType": nine.ORDER}
-        return any(meant(int(play), condition) and (strikes.course(int(play)) or nine.Nine.known(int(play)))
+        return any(meant(int(play), condition) and (strikes.course(int(play)) or nine.Nine.known(int(play))
+                                                    or strikes.rules(int(play)).get("gameplayType") == races.RACE and races.tracks(int(play)))
                    for play in combat.table("ActivityRuleData"))
     return want.get("listenEvent") in COUNTED
 
