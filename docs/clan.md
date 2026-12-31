@@ -17,13 +17,31 @@ A clan ("Pack") with its page, the Pack Hunt and the Post Benediction. Server: `
 |---|---|---|---|
 | Founding | five supporters | at once, for 30,000 Glimmer | one player cannot get five |
 | Joining | the leader can want to be asked | everybody can join while there is room (30) | **Ours** |
-| Pack Hunt | 721 areas in 15 rings, with fights and traders | 126 areas: the start, rings 1 to 5 and a wall of mountains in ring 6 | the fights are not built yet, and they are the gates of that wall |
+| Pack Hunt | 721 areas in 15 rings, with fights and traders | 721 areas with 18 gates and five bosses | solo clears, no traders |
 | Action points | one a day, more for opened chests and for 100 Lumia Leaves each | the same, and 20 when a week begins | no table for a weekly number is known. **Ours** |
 | A leader who leaves | not known | who has been there the longest leads it | **Ours** |
 | Post Benediction | a member gives a Light Crystal to another | the same, with the limits of `GuildWishCommonData` | |
 | Practice Range | after level 2 of the hangar | open with the clan ([training.md](training.md)) | there is no hangar yet |
 
 **Not there yet:** the hangar and its levels, the shop of the clan, its chat channel, challenges, wars, home, and sending a member away.
+
+## Passing the walls
+
+Explore a gate first, then win its [Guild Treasure activity](activities.md). Use the activity launcher with the number below.
+The server checks which area was discovered when the run began. The first solo win for that area opens the way,
+credits materials to the clan and gives the winner the personal reward. The map updates for other members too.
+
+| Point | Ring | Activity |
+|---|---|---|
+| 601 through 606 | 6 and 11 | 6020101 through 6020106, in order |
+| 701 | 9 | 6020108 |
+| 702 and 703 | 13 | 6020109 and 6020110 |
+| 704 and 705 | 13 | 6020118 and 6020119 |
+
+Local rules apply. A win clears one discovered point, oldest first when they share a number. Exploration still costs
+an action point. Launching a dungeon costs nothing extra. Losing, practicing before discovery or finishing in a later
+week gives no map credit. Shared boss damage, repeat assists and starting the fight from the map are unverified.
+On older boards the inner five rings keep their layout. Six mountains become gates in ring 6, retaining exploration records.
 
 ## Two things about big saves
 

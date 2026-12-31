@@ -517,6 +517,7 @@ class Strikes:
         self.selection = int(selection) if selection.isdecimal() and len(selection) <= 10 else None
         if separator and not self.selection:
             self.requested = None
+        self.pack_target = None
         self.gameplay = None  # what he plays or wants to play (ActivityRuleData)
         self.week = of_the_week()  # what his page of the Legendary Campaign shows if he has the limits
         self.today = {}  # which of several activities some entries of the menu stand for
@@ -858,6 +859,7 @@ class Strikes:
         crew.guests = [one for one in here if one not in guests]  # only who does not come along is sent home
         for one in (self.session, *guests):
             one.set_props(one.avatar_id, {"Dungeon_dgNo": dungeon})
+        self.pack_target = self.session.hunt.target(gameplay)
         more = self.trip([self.session, *guests])
         previous_space = self.session.space_id
         self.session.enter_dungeon(dungeon, place, **more)
@@ -1084,6 +1086,9 @@ class Strikes:
             self.lost()
             return
         self.done = True
+        if self.pack_target:
+            session.hunt.victory(self.pack_target)
+            self.pack_target = None
         for enemy in session.enemies.alive():
             session.damage(enemy.eid, {}, session.monsters[enemy.eid])
         if self.course:
