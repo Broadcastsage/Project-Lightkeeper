@@ -31,6 +31,9 @@ for dungeon in crota.CROSSING:
     check("the plate must be held", level[plate]["Type"] == "HiveSlateOccupyPoint" and seconds == crota.STAND, True)
     check("bridge grows after the hold", level[bridge]["Type"] == "HiveGroupBridge" and state == crota.GROWING, True)
     check("checkpoint changes after crossing", over["back"][0] == home and after["back"][0] == far, True)
+    pairs = [step for step in plan if "totems" in step]
+    check("two pairs of totems", [len(step["totems"]) for step in pairs] == [2, 2], True)
+    check("all four totems", {k for step in pairs for k in step["totems"]} == {k for k, t in level.items() if t["Type"] == crota.TOTEM}, True)
     check("the old spawn floor is gone", all(abs(step["floor"] - step["at"][1]) < 90 for step in plan if "go" in step), True)
     for bank, other, part in ((home, far, plan[:at]), (far, home, plan[at + 2:])):
         enemies = [enemy[1] for step in part for enemy in step.get("enemies", ())]
@@ -48,6 +51,28 @@ for dungeon in crota.CROSSING:
     hero.later = lambda seconds, step, call: timers.append(call)
     hero.held = lambda: held.append(True)
     hero.damage = lambda eid, hit, amount, **how: damage.append(amount)
+    with patch.object(hero, "later"), patch.object(hero, "held") as finished, patch.object(hero.crew, "standing", return_value=[hero, friend]):
+        hero.acts.begin(pairs[0])
+        pair = hero.acts.totems
+        hero.position, friend.position = [spot for spot, seconds in pair.left.values()]
+        with patch.object(crota.time, "monotonic", side_effect=[-10, -1]):
+            pair.tick()
+            hero.position = friend.position = home
+            pair.tick()
+            check("leaving resets the holds", len(pair.since), 0)
+        hero.position, friend.position = [spot for spot, seconds in pair.left.values()]
+        with patch.object(crota.time, "monotonic", side_effect=[0, 11, 12]):
+            pair.tick()
+            pair.tick()
+            check("both players still holding", len(pair.left), 2)
+            pair.tick()
+            check("two players can finish together", finished.call_count, 1)
+        hero.acts.begin(pairs[0])
+        timed_out = hero.acts.totems
+        hero.acts.begin({})
+        timed_out.tick()
+        check("no remaining markers after timeout", len(timed_out.left), 0)
+        check("a late callback cannot skip the next step", finished.call_count, 1)
     hero.acts.begin(fetch)
     duel = hero.acts.duel
     shield = SimpleNamespace(prefab_id=crota.BEARER + "_WithShield")
@@ -64,7 +89,8 @@ for dungeon in crota.CROSSING:
             hero.acts.use(duel.sword)
             check("the player holds the sword", bool(duel.own), True)
             if bank != far:
-                hero.acts.begin(after)
+                with patch.object(hero, "later"):
+                    hero.acts.begin(after)
                 hero.acts.dead()
         check("one pickup to start, no skipped fight", held == [True], True)
         check("ordinary bullets cannot hurt the Knight", hero.acts.struck(b"guard", shield, {"hit": True}, 100), 0)

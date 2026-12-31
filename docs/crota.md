@@ -23,17 +23,23 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 
 Both versions start by the near bank's plate. The default SpaceData location lies over 1100 metres below it.
 The harder course previously put the far bank first. Each bank keeps its enemy groups, ordered here by distance
-from the crossing. After the near bank is clear, occupy the plate for 20 seconds as in the Abyss.
+from the crossing. After the near bank is clear, suppress its two Annihilation Totems. Stand within eight metres for
+12 uninterrupted seconds per totem. You can do this in either order or split the team between them.
+Leaving resets only the unfinished hold. The second pair appears at the far checkpoint. The four
+positions and 12-second countdown come from HiveAnnihilationTotems on both maps. Treating the countdown
+as a hold, the range and the three-minute fallback per bank are local choices. An isolated client
+check on 1050102 started next to each of the four totems in turn. Each hold registered. Traversal
+between them and simultaneous team holds have only been simulated.
 The bridge grows and stays up for solo play. The far checkpoint becomes active after the crossing.
 After the near waves, take the Chalice of Light and wait for Enlightened, then pick up the sword beside it.
 In a local client check starting at the Chalice on 1050102, tapping it and then the sword equipped the blade
 and marked the next waypoint. The rest of the crossing has been simulated.
-Stand on the plate, cross, and use the sword on the shielded Knight. Two heavy or four light blows defeat him.
+Stand on the plate for 20 seconds, cross, suppress the far totems and use the sword on the shielded Knight. Two heavy or four light blows defeat him.
 If the wielder dies or leaves, charge again at the current bank. Both pickups move to the far checkpoint
 when the team reaches it. The sword goes away with the Knight.
 
 The single shared sword, pickup beside the Chalice, four-minute fallback for the pickup step, order, timing,
-damage and persistent bridge are local choices. Totems, multiple sword deliveries, symbols and restrictions
+damage and persistent bridge are local choices. Multiple sword deliveries, symbols and restrictions
 on who can cross remain unimplemented.
 
 ## Ir Yut (200603 and 200607)

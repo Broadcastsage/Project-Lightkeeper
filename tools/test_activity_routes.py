@@ -1233,6 +1233,21 @@ class Routes(unittest.TestCase):
                 altar = session.acts.altar
                 self.charge(session, altar)
                 self.assertTrue(altar.ready)
+            elif "totems" in step:
+                pair = session.acts.totems
+                self.assertEqual(len(pair.left), 2)
+                for number, (key, (spot, seconds)) in enumerate(reversed(list(pair.left.items()))):
+                    self.assertEqual(seconds, 12)
+                    session.position = spot
+                    with patch("crota.time.monotonic", return_value=number * 20) as clock:
+                        pair.tick()
+                        clock.return_value += 11
+                        pair.tick()
+                        self.assertIn(key, pair.left)
+                    with patch("crota.time.monotonic", return_value=number * 20 + 12):
+                        pair.tick()
+                    self.assertNotIn(key, pair.left)
+                self.assertFalse(pair.left)
             elif "crossing" in step:
                 duel = session.acts.duel
                 session.position = step["at"]
