@@ -12,6 +12,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.p
 import test_ironbar  # noqa: E402
 import bots  # noqa: E402
 import characters  # noqa: E402
+import gate  # noqa: E402
 import ironbar  # noqa: E402
 import matches  # noqa: E402
 import medley  # noqa: E402
@@ -106,6 +107,31 @@ class Match(test_ironbar.IronBar):
                 self.bar.leave()
                 self.a.crew.bots.leave()
                 self.a.strikes.over = False
+
+    def test_the_host_loses_the_connection(self):
+        """The match and its bots go on for the others (Crew.abandon)."""
+        b = self.player("2")
+        b.crew.host, self.a.crew.guests, self.a.crew.bots.wanted = self.a, [b], 10
+        b.settled, b.landed, b.others.place = True, True, lambda bot, speed: None
+        self.players = [self.a, b]
+        self.start()
+        self.assertEqual([len(team) for team in self.match.team.values()], [6, 6])
+        b.others.pvp.over = True
+        self.go(20)
+        with patch.object(gate, "set_aside", lambda *args: None):
+            self.a.crew.abandon()
+        kills = sum(count["kill"] for count in self.match.count.values())
+        for _ in range(1200):
+            self.now += 0.1
+            b.last_seen = self.now
+            self.a.crew.carry_on()
+            self.bar.tick(self.now)
+            self.a.crew.bots.tick(self.now)
+        self.assertNotIn(self.a, self.match.here())
+        self.assertIn(b, self.match.here())
+        self.assertEqual(len(self.match.here()), 11)
+        self.assertGreater(sum(count["kill"] for count in self.match.count.values()), kills + 5)
+        self.assertEqual({*b.others.there(self.now)} & {bot.avatar_id for bot in self.squad.here}, {bot.avatar_id for bot in self.squad.here})
 
     def test_the_clones(self):
         self.start(CLONES, 400120)
