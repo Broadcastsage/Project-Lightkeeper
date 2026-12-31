@@ -222,7 +222,13 @@ two seconds on arrival. A helper within six metres then opens the chest or break
 the shared quest rules. It leaves the Data on the ground. A player can finish the same objective
 first. Leaving the sector or moving too far from the target cancels the helper's task.
 
-All of how they play is ours: the live bots were on the server. They do not start quests or go to the Prime Anomalies, and
+A helper follows its player into a Prime Anomaly fight, returning with the player on exit. It
+appears beside its player at the gate and regroups if separated by more than 20 metres.
+It can shoot visible vulnerable enemies, including the boss, without adding a player's share
+of health. The player still handles puzzle objects, collects the nucleus and takes it back.
+A boss killed by a helper leaves the usual nucleus and Data instead of ordinary enemy loot.
+
+All of how they play is ours: the live bots were on the server. They do not start quests, and
 the server knows no walls, so they can run through one.
 
 ## Where it comes from
@@ -308,7 +314,7 @@ all the same.
 
 ## Not there yet
 
-- Bots do not initiate quests or fight the Prime Anomalies. Sphere hits by helpers have no projectile.
+- Bots do not initiate quests or enter a Prime Anomaly fight on their own. Sphere hits by helpers have no projectile.
 - Verify that the big map displays all three detector markers in the client.
 - The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.
