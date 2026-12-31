@@ -65,7 +65,7 @@ TABLES = {  # what the emulator has them for
                  'ArtifactS5SuitData ArtifactS4RandomGuaranteeData',
     "Morgran's Prey": 'MutatorDungeonConfData MutatorsData MutatorMonsterScoreData MutatorPlaySkillScoreData MonsterRank',
     'Bulwark Ops': 'TowerDefDungeonConfData TowerDefWaveConfigData TowerDefMonsterWaveData TowerDefMonsterConfigData TowerDefensePerkData '
-                   'TowerDefensePerkGroupData TowerExternalData TowerInternalData TowerBulletData TowerShopData '
+                   'TowerDefensePerkGroupData TowerExternalData TowerInternalData TowerBulletData TowerShopData TowerAdvancePerkData '
                    'TowerDefUpgradeData TowerDefenseLevelData TowerDefenseCollectionData TowerDefProficiencyRewardData',
     'Mutated Shield': 'MutatedShieldGameplayData MutatedShieldTagData MutatedShieldSkillItemData',
     'Emanare': 'PeakBoardData PeakBoardCoreNodeData PeakBoardAttrNodeData PeakBoardRoleNodeData PeakBoardAssistRoleNodeData '
@@ -73,6 +73,7 @@ TABLES = {  # what the emulator has them for
     'Relic Enchantment': 'ReliquaryEnchantModuleData',
     'Exotic weapons': 'WeaponExoticResonanceData WeaponExoticStarLevelData WeaponExoticFixStarValue WeaponExoticAffixPoolData WeaponCatalystData '
                       'WeaponCatalystNodeData',
+    'Snowball': 'SnowBallBoxData',
     'Shifting Gates': 'TroveRankData TroveSeasonLevelData TroveTaskData TroveCardData',
     'rankings and rank titles': 'RankData RankTypeData RankTitleData',
     'the profile': 'EmblemData ImpressionData',

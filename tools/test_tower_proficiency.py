@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 sys.path.append(str(Path(__file__).resolve().parent))
 import simfight  # noqa: E402
 import archive  # noqa: E402
+import towers  # noqa: E402
 
 
 class Proficiency(unittest.TestCase):
@@ -27,7 +28,7 @@ class Proficiency(unittest.TestCase):
         run = self.s.bulwark
         run.set_up = run.prepare = run.attack = run.mine = run.end = run.over = Mock()
         run.ready = True
-        run.towers = {k: Mock(data={"groupID": self.group}) for k in (1, 2)}
+        run.towers = {k: towers.Tower(k, None, self.tower, (0, 0, 0)) for k in (b"1", b"2")}
         with patch("bulwark.rounds", return_value=[1]):
             run.gameplay = 3500114
             list(run.game())

@@ -17,6 +17,7 @@ import cordon  # noqa: E402
 import courses  # noqa: E402
 import crew  # noqa: E402
 import enemies  # noqa: E402
+import fireteams  # noqa: E402
 import gate  # noqa: E402
 import legacy  # noqa: E402
 import leviathan  # noqa: E402
@@ -917,6 +918,70 @@ class Gone(Players):
         self.assertEqual(self.gone(500), ["1", "2", "3"])
         self.assertTrue(self.a.crew.empty)
         self.assertEqual((self.b.crew.host, self.b.dungeon, self.b.crew.members(), self.a.crew.standing()), (self.a, PIT, [self.b], [self.b]))
+
+    def test_the_fight_ends_without_the_host(self):
+        """The next step waits for a dead player. An empty host counts as dead for good, so it waits for a guest."""
+        self.arrive()
+        later, steps = [], []
+        self.a.later, self.a.next_step = lambda *args: later.append(args), lambda: steps.append(1)
+        self.a.combat.dead = True
+        self.a.held()
+        self.assertEqual((len(later), steps), (1, []))  # he is only dead, and gets up again
+        self.gone()
+        self.assertTrue(self.a.crew.empty and self.a.combat.dead)
+        self.b.combat.dead = self.c.combat.dead = True
+        self.a.held()
+        self.assertEqual((len(later), steps), (2, []))
+        self.b.combat.dead = False
+        self.a.held()
+        self.assertEqual((len(later), steps), (2, [1]))
+
+    def test_the_host_leaves_by_the_door(self):
+        """The mission stays in his old session, and he has a new one with the same connection and the same player."""
+        self.arrive()
+        a, b = self.a, self.b
+        thing = self.thing(a)
+        for one in a, b:
+            one.settled, one.position, one.strikes.gameplay = True, SPOT, PLAY
+        team = fireteams.Team(a)
+        a.strikes.fireteam.team = team
+        team.add(b)
+        b.strikes.fireteam.invites, b.strikes.fireteam.asks = {"x": (a, 30.0), "y": (b, 30.0)}, {"x": (a, 30.0, 1)}
+        a.crew.sit()
+        a.snd_nxt, a.rcv_nxt, a.conv, a.snd_buf = 7, 5, b"conv", {6: [b"last", None, 0]}
+        a.inbuf, a.entity_id, a.avatar["login_step"] = b"rest", b"account", gate.LOGIN_STEP_DONE
+        a.walk_out()
+        self.assertEqual((a.dungeon, b.dungeon, a.crew.door), (PIT, PIT, True))  # not in the middle of a message
+        said, sends = [], type(a).send
+        with patch.object(gate, "DB", types.SimpleNamespace(avatars=lambda: {"1": a.avatar}, data={"avatars": {"1": a.avatar}}, save=lambda *args: None, due=0)), \
+                patch.object(type(a), "send", lambda one, method, body=b"", quiet=False: one.mute or said.append((one, method, body))), \
+                patch.object(gate.social, "sessions", {"1": a, "2": b}):
+            a.crew.step_out()
+        new = self.proto.sessions["1"]
+        self.assertIsNot(new, a)
+        self.assertEqual((new.avatar_id, new.guids[new.avatar_id], new.dungeon, new.spaceno), (a.avatar_id, 1, None, HAVEN))
+        self.assertEqual((new.snd_nxt, new.rcv_nxt, new.conv, new.snd_buf, new.inbuf, new.entity_id), (7, 5, b"conv", {6: [b"last", None, 0]}, b"rest", b"account"))
+        self.assertTrue(all(one is new for one, *_ in said))
+        self.assertNotIn("area_create_entity", [method for _, method, _ in said])
+        self.assertNotIn(thing[0], new.guids)
+        self.assertTrue(a.crew.empty)
+        self.assertEqual((b.dungeon, b.crew.host, a.crew.guests, b.strikes.gameplay), (PIT, a, [b], PLAY))
+        self.assertEqual((team.members, team.leader, team.numbers), ([new, b], new, {new: 1, b: 2}))
+        self.assertIs(new.strikes.fireteam.session, new)
+        self.assertIsNone(a.strikes.fireteam.team)
+        self.assertEqual((b.strikes.fireteam.invites, b.strikes.fireteam.asks), ({"x": (new, 30.0), "y": (b, 30.0)}, {"x": (new, 30.0, 1)}))
+        said.clear()
+        with patch.object(gate.social, "sessions", {"1": new}), patch.object(type(a), "send", lambda one, method, body=b"", quiet=False: said.append(one)):
+            a.box_back(a.avatar_id, "7")  # a chest that he had opened before
+        self.assertEqual(set(said), {new})
+        self.assertFalse(a.strikes.keeps(new))  # by the door there is no way back
+        b.heard.clear()
+        a.set_props(thing[0], {"hp": 2})
+        self.assertEqual(len(self.about(b, thing)), 1)
+        self.assertIn(a, self.proto.sessions.values())
+        a.position = SPOT
+        b.enter_space(HAVEN, SPOT, 0.0)
+        self.assertTrue(a.crew.finished)
 
     def test_loading_takes_longer(self):
         self.arrive()

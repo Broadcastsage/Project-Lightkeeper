@@ -8,6 +8,7 @@ import unittest
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import test_rivals  # noqa: E402
 import anomaly  # noqa: E402
+import enemies  # noqa: E402
 import gate  # noqa: E402
 import missions  # noqa: E402
 import surprises  # noqa: E402
@@ -19,9 +20,9 @@ BOSSES = [(sector, name) for sector, those in anomaly.BOSSES.items() for name in
 
 @unittest.skipUnless(missions.script(test_rivals.MAP) and trove.enemies(), "needs the level scripts of Shifting Gates")
 class Anomalies(test_rivals.Rivals):
-    def ready(self, sector, name):
+    def ready(self, sector, name, bots=0):
         """Both are in the sector, and he is there."""
-        self.sector(sector=sector)
+        self.sector(sector=sector, bots=bots)
         for one in self.players:
             one.trove.map, one.position, one.laid = test_rivals.MAP, (0.0, 0.0, 0.0), []
             one.create_in_space = types.MethodType(gate.GateSession.create_in_space, one)
@@ -42,6 +43,37 @@ class Anomalies(test_rivals.Rivals):
         found = [one.trove.hunt.all[0] for one in self.players]
         self.assertEqual({one.state for one in found}, {anomaly.ALIVE})
         return found
+
+    def test_raider(self):
+        sector, name = BOSSES[0]
+        mine, _ = self.ready(sector, name, bots=16)
+        a = self.players[0]
+        match = a.trove.match
+        squad = match.squad
+        bot = next(one for one in squad.here if one.trove.camp == a.trove.camp)
+        bot.trove.sector = sector
+        self.goes_in(mine)
+        squad.follow_arena(bot, a)
+        boss = mine.fight.boss
+        self.assertIs(bot.arena, mine.fight)
+        self.assertEqual(mine.fight.shares, {a})
+        bot.position = tuple(boss.pos)  # which of the four places his player comes to is chance, and one is too far to shoot from
+        boss.eyes[a] = enemies.IN_SIGHT
+        boss.arrival = None
+        boss.immune = True
+        self.assertNotIn((a, boss), squad.foes(bot))
+        boss.immune = False
+        self.assertIn((a, boss), squad.foes(bot))
+        a.monsters[boss.eid] = 0
+        squad.kills(bot, a, boss)
+        self.assertEqual(a.laid, [anomaly.NUCLEUS])
+        self.assertEqual(self.fell, [(a, anomaly.LEAVES)])
+        self.assertFalse(a.trove.hunt.killed(boss))
+        self.assertEqual(a.laid, [anomaly.NUCLEUS])
+        self.assertFalse(squad.foes(bot))
+        mine.out()
+        squad.follow_arena(bot, a)
+        self.assertIsNone(bot.arena)
 
     def pass_by(self, seconds):
         for _ in range(round(seconds / 0.2)):

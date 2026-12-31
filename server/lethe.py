@@ -60,7 +60,7 @@ class Room:
 
     def start(self):
         session = self.session
-        if session.combat.dead or self.runs:  # he has died while he waited: revived() begins it
+        if session.crew.down or self.runs:  # he has died while he waited: revived() begins it
             return
         self.runs, self.tries = True, self.tries + 1
         session.acts.set(self.key, {"Status_state": ACTIVE, "startTime": NOW})

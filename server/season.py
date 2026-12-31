@@ -90,7 +90,7 @@ READ = {"EndlessTowerLevelUp": lambda season, c: nine.highest(season.session.ava
         "SeasonPlaytimeAdd": lambda season, c: int(season.state()["minutes"]),
         "SeasonLevelChange": lambda season, c: season.state()["level"],
         "SeasonStageUp": lambda season, c: season.state()["stage"],
-        "BPLevelUp": lambda season, c: season.session.battlepass.level(),
+        "BPLevelUp": lambda season, c: season.session.battlepass.reached(),
         "FinishSeasonTask": lambda season, c: len(season.state()["ready"]) + len(season.state()["claimed"]),
         "RoleScoreChange": lambda season, c: strongest(season.session, c), "ScoreRoleNum": lambda season, c: handbook.strong(season.session, c),
         "EmanarePointActivation": lambda season, c: season.session.emanare.points(),

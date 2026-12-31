@@ -158,7 +158,7 @@ class Platforms:
         stops, session, at = [*map(missions.shifted, platform.stops, platform.middles)], self.session, platform.at
         if platform.how == missions.SWING:
             return self.send(platform, 1 - at, now + PAUSE)
-        if platform.how != missions.RIDE or session.combat.dead or not session.arrived or session.position is None:
+        if platform.how != missions.RIDE or session.crew.down or not session.arrived or session.position is None:
             return None
         riders = [one for one in (session, *session.crew.here()) if one.platforms.on]  # everybody who is on one
         if platform.alone or any(one.platforms.on is platform for one in riders):

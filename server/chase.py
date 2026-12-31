@@ -139,7 +139,7 @@ class Ride:
         """Five times a second: how far they are, and what comes next."""
         session = self.session
         session.later(0.2, session.step, self.tick)
-        if session.combat.dead:
+        if session.crew.down:
             self.moved = False
             return
         if not self.moved:

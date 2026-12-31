@@ -8,10 +8,22 @@ from unittest.mock import patch
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight
 import missions
+import handling
 import strikes
 
 
 class Snowball(unittest.TestCase):
+    def test_box_data(self):
+        player = simfight.session()
+        player.dungeon = 360001
+        player.acts.bonus = 2
+        with patch("courses.combat.table", return_value={"2": {"redParams": {"speedRatio": 0.12, "damageRatio": 0.3}}}):
+            self.assertEqual(player.acts.gift_bonus("speedRatio"), 0.12)
+            self.assertEqual(player.acts.gift_bonus("damageRatio"), 0.3)
+        with patch("courses.combat.table", return_value={}):
+            self.assertEqual(player.acts.gift_bonus("speedRatio"), 0.2)
+            self.assertEqual(player.acts.gift_bonus("damageRatio"), 0.5)
+
     def test_gifts(self):
         player = simfight.session()
         player.dungeon = 360001
@@ -19,6 +31,9 @@ class Snowball(unittest.TestCase):
         if not plan:
             self.skipTest("Prepare Snowball first")
         acts, enemy = player.acts, SimpleNamespace(prefab_id="test")
+        player.combat.grow()
+        base = player.combat.full["hp"]
+        player.combat.life["hp"] = base - 10
 
         def create(kind, props, pos):
             eid = str(props["entityKey"]).encode()
@@ -41,8 +56,14 @@ class Snowball(unittest.TestCase):
                 self.assertFalse(acts.presents)
                 self.assertNotIn(eid, player.guids)
             bonus = 1 if tier == 2 else tier
+            player.combat.grow()
+            self.assertAlmostEqual(player.combat.full["hp"], base * (1 + bonus / 20))
+            self.assertAlmostEqual(player.combat.life["hp"], player.combat.full["hp"] - 10)
             self.assertEqual(acts.struck(None, enemy, {"hit": 1}, 100), 100 + 25 * bonus)
             self.assertEqual(acts.struck(None, enemy, None, 100), 100)
+            pace = player.handling.wanted(0)
+            for stat in handling.PACES:
+                self.assertAlmostEqual(pace[stat + "@add@Pace@entity"], min(handling.MOST_PACE, bonus / 10))
             if tier < 5:
                 while acts.winter_wave < 3 * tier:
                     acts.begin(next(steps))
@@ -50,8 +71,11 @@ class Snowball(unittest.TestCase):
                 acts.use(eid)
                 self.assertEqual(acts.bonus, bonus)
         acts.over()
+        self.assertEqual(player.combat.full["hp"], base)
+        self.assertEqual(player.combat.life["hp"], base)
         self.assertFalse(acts.presents)
         self.assertEqual(acts.struck(None, enemy, {"hit": 1}, 100), 100)
+        self.assertNotIn("incSprintSpeed@add@Pace@entity", player.handling.wanted(0))
 
     def test_cannons(self):
         player = simfight.session()

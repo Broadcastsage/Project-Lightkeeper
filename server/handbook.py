@@ -200,6 +200,7 @@ def trained(session, condition):
 COUNTED = {"ExplorationChanged": lambda s, c: exploration.records(s.avatar).get(c["bubbleID"], {}).get("value", 0),
            "AddBuff": lambda s, c: int(nucleus(c) and s.avatar.get("nucleusPicked", False)),
            "ArriveSpace": lambda s, c: int(c == {"idValue": strikes.training.SPACE, "idType": "map"} and s.avatar.get("visitedRange", False)),
+           "SayHiDone": lambda s, c: s.triumphs.count(18006),
            "ChatClientSendMsg": lambda s, c: s.avatar.get("packMessages", 0) if c == {"chatChannelType": 2} else 0,
            "JoinGuild": lambda s, c: int(bool(s.avatar.get("clan") or s.avatar.get("joinedClan"))),
            "GuildTreasureActionFinish": lambda s, c: int(bool(s.avatar.get("hunt", {}).get("finished"))),

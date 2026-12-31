@@ -247,6 +247,56 @@ class Raiders(unittest.TestCase):
             self.squad.think(mate, self.now)
             self.assertNotEqual(mate.errand[0], "detector")
 
+    def test_helpers(self):
+        match = self.match()
+        a, = self.players
+        a.last_seen = self.now
+        mate, other = [bot for bot in self.squad.here if match.camps[bot] == match.camps[a]]
+        rival = self.rival(a)
+        self.squad.here.extend([mate, other])
+        mate.trove.sector = other.trove.sector = "A"
+        a.made = {}
+        a.create_in_space = lambda cls, props, pos, **more: test_rivals.Rivals.make(self, a, cls, props, pos)
+        a.remove_entity = a.list_append = a.list_pop = lambda *args: None
+        drops = []
+        a.trove.guard = lambda *args: None
+        a.trove.drop = lambda count, spot: drops.append(count)
+        for kind in ("chest", "spheres"):
+            with self.subTest(kind=kind):
+                plan = next(p for side in contracts.quests("A").values() for p in side if p["kind"] == kind)
+                quest = contracts.Quest(a.trove, "A", plan)
+                a.trove.quests.now["test"] = quest
+                self.assertFalse(list(self.squad.errands(mate)))
+                quest.begin()
+                drops.clear()
+                while quest.parts:
+                    eid, key = next(iter(quest.parts.items()))
+                    a.position = quest.spot(key)
+                    for bot in (mate, other):
+                        bot.put(a.position, 0.0)
+                        bot.errand = None
+                    self.assertFalse(list(self.squad.errands(rival)))
+                    quest.deed.started_by = rival.trove.camp
+                    self.assertFalse(list(self.squad.errands(mate)))
+                    quest.deed.started_by = mate.trove.camp
+                    a.position = (a.position[0] + 100, *a.position[1:])
+                    self.assertNotIn((quest, eid), self.squad.errands(mate))
+                    a.position = quest.spot(key)
+                    self.squad.think(mate, self.now)
+                    self.assertEqual(mate.errand, ("help", (quest, eid)))
+                    self.squad.think(other, self.now)
+                    self.assertNotEqual(mate.errand, other.errand)
+                    self.squad.go(mate, self.now, 0.2)
+                    self.squad.go(mate, self.now, 0.2)
+                    self.assertIn(key, quest.deed.left)
+                    self.squad.go(mate, self.now + 3, 0.2)
+                    self.assertNotIn(key, quest.deed.left)
+                    before = list(drops)
+                    self.squad.done(other, "help", (quest, eid), self.now + 4)
+                    self.assertEqual(drops, before)
+                self.assertIs(quest.deed.by, mate)
+                self.assertTrue(drops)
+
     def test_point(self):
         match = self.match()
         a, = self.players

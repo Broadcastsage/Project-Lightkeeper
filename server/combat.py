@@ -499,6 +499,8 @@ class Combat:
             self.full = {"hp": hp, "shield": shield}
         else:
             self.full["shield"] *= self.session.trove.shield
+            if getattr(self.session, "dungeon", None) == 360001:
+                self.full["hp"] *= 1 + self.session.acts.gift_bonus("maxhp")
         self.life = {name: min(self.life.get(name, most), most) for name, most in self.full.items()}
         # finalValue: without it the client divides by 0 when the health changes
         return {**self.life, "maxhp": hp, "maxshield": shield, "finalValue": {"maxHP": self.full["hp"], "maxShield": self.full["shield"]}}

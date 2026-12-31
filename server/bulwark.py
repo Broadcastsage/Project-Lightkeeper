@@ -22,7 +22,8 @@ TYPE = 37  # ActivityRuleData.gameplayType
 ENTITY = "TowerDefenseDataEntity"
 # These variants have the same map or tower sites and paths, but no wave list of their own.
 WAVE_SOURCE = {3500111: 3500110, 3500205: 3500203, 3500206: 3500204}
-PRACTICE = {3500114: "Evolution practice", 3500301: "Bulwark PvP practice", 3500111: "Early endless practice",
+EVOLUTION = 3500114
+PRACTICE = {EVOLUTION: "Evolution practice", 3500301: "Bulwark PvP practice", 3500111: "Early endless practice",
             3500205: "Squad practice", 3500206: "Squad endless practice"}
 STAGES = *PRACTICE, *range(3500101, 3500111), *range(3500201, 3500205)  # including the squad maps with waves, played solo
 PATH, PLACE = "TowerDefenseBatchSpawn", "TowerCreator"
@@ -163,6 +164,7 @@ class Bulwark:
         self.coming = []  # (when, what (TowerDefMonsterConfigData), its affix, shield tag, number of its path) for the rest of the round
         self.fight, self.now = Fight(self), 0.0
         self.tokens, self.cards, self.had = 0, [], []  # how many chips he can still have; which the shop shows, which he has
+        self.talents, self.choices = [], []
         self.sold, self.told = 0.0, 0.0  # the damage of towers that are not there any more; when he has heard of the damage last
 
     @property
@@ -217,8 +219,17 @@ class Bulwark:
         for number in range(1, len(self.waves) + 1):
             self.prepare(number)
             until = time.monotonic() + PREPARE[number > 1]
+            # On entry the loading and season pages can hide the first offer.
+            pending = number == 1 and self.evolution()
             while time.monotonic() < until and not self.ready:
+                if pending and until - time.monotonic() <= 15.0:
+                    self.offer_talents()
+                    pending = False
                 yield 0.2
+            if pending:  # skipped the first preparation before its offer
+                self.offer_talents(show=False)
+            if self.choices:
+                self.select_talent(self.choices[0])
             self.attack(number)
             while self.health > 0 and (self.coming or self.walking):
                 yield 0.2
@@ -267,10 +278,15 @@ class Bulwark:
                                                         "effectPosOffset": props.get("effectPosOffset") or [0.0, 0.0, 0.0]}
         self.tell(batchSpawnInfos=infos)
 
+    def evolution(self):
+        return self.gameplay == EVOLUTION and bool(table("TowerAdvancePerkData"))
+
     def prepare(self, number):
         self.round, self.ready = number, False
         seconds = PREPARE[number > 1]
-        if self.waves[str(number)].get("openShop"):
+        shop = self.waves[str(number)].get("openShop")
+        evolution = self.evolution()
+        if shop and not evolution:
             self.deal()  # before the client knows of the round: it opens the shop then
         signs = {}
         for path, (eid, _) in self.paths.items():
@@ -281,6 +297,8 @@ class Bulwark:
                                    "abilityList": sorted({name for one in whom for name in one.get("monsterAbility") or ()})}
         self.tell(roundDuration=0.0, battleStartTime=0.0, curRound=number, prepareSkipConfirmList=[], batchSpawnRoundInfos=signs)
         self.tell(prepareDuration=seconds, prepareTime=time.time())
+        if evolution and shop:
+            self.offer_talents()
 
     def parts(self, number, path):
         """Who comes on a path in a round (TowerDefMonsterWaveData)."""
@@ -367,7 +385,7 @@ class Bulwark:
             self.pay(math.floor(one.data["goldWeight"] * GOLD + 0.5))
             if self.now < one.golden:
                 self.drop(enemy.pos, 3 * self.fight.minted)
-            if more := one.data.get("shopGoldCnt"):  # a boss
+            if (more := one.data.get("shopGoldCnt")) and not self.evolution():  # a boss
                 self.tokens += more
                 self.mine(shopGoldCnt=self.tokens)
             self.tell(curMonsterCounts={1: len(self.coming) + len(self.walking)})
@@ -400,6 +418,30 @@ class Bulwark:
         self.session.set_props(self.session.avatar_id, {"TowerDefense_" + name: value for name, value in props.items()})
 
     # ---- the shop: "Chip Decryption" ----
+    def offer_talents(self, show=True):
+        """One free pick. Only show upgrades that apply to at least one available tower."""
+        groups = {str(tower(number)["groupID"]) for number in self.offered()}
+        elements = {table("TowerExternalData")[group]["element"] for group in groups} | {4}
+        pool = [row for row in table("TowerAdvancePerkData").values()
+                if row["isEffect"] and row["itemID"] not in self.talents and (
+                    groups.intersection(row["tagList"]) or elements.intersection(row.get("element", [])))]
+        self.choices = []
+        while pool and len(self.choices) < CARDS:
+            item = random.choices(pool, [row["weight"] for row in pool])[0]
+            pool.remove(item)
+            self.choices.append(item["itemID"])
+        if show and self.choices:
+            self.session.entity_call("TowerDefense.ShowTalentSelection", self.choices, eid=self.session.avatar_id)
+
+    def select_talent(self, number):
+        if type(number) is not int or number not in self.choices:
+            return
+        self.choices = []
+        self.talents.append(number)
+        self.fight.talent(table("TowerAdvancePerkData")[str(number)])
+        self.adjust()
+        self.session.entity_call("TowerDefense.OnTalentSelected", number, eid=self.session.avatar_id)
+
     def deal(self):
         """Other cards: which kind (shopItemPickData), and then which chip of it. Only such as are of use for his towers, and each once."""
         groups = [tower(number)["groupID"] for number in self.offered()]
@@ -548,6 +590,13 @@ class Handlers:
 
     def cs_TowerDefense__GetDamageStatisticsAll(self, eid, *rest):
         self.entity_call("TowerDefense.ServerDamageStatistics", self.bulwark.damage(99), eid=self.avatar_id)
+
+    def cs_TowerDefense__SelectTalent(self, eid, number, *rest):
+        self.bulwark.select_talent(number)
+
+    def cs_TowerDefense__ShowTalentList(self, eid, *rest):
+        if self.bulwark.evolution():
+            self.entity_call("TowerDefense.OnTalentListSync", list(self.bulwark.talents), eid=self.avatar_id)
 
     def cs_TowerDefense__BuyItem(self, eid, card, *rest):
         self.bulwark.buy(card)

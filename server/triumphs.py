@@ -110,7 +110,7 @@ def cards(session, condition):
 
 READ = {"TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1),
         "ChapterLevelChange": lambda session, c: session.handbook.level(),
-        "BPLevelUp": lambda session, c: session.battlepass.level(),
+        "BPLevelUp": lambda session, c: session.battlepass.reached(),
         "GotRoleNum": lambda session, c: len(session.relics.levels),
         "GotNewRole": lambda session, c: int(c.get("roleId") in session.relics.levels),
         "RoleProficiencyLevelChange": lambda session, c: session.avatar.get("roles", {}).get(c.get("roleID"), {}).get("proficiencyLevel", 0),

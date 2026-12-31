@@ -896,7 +896,7 @@ class Leviathan:
                 self.keeper.session.combat.fall(*self.session.back)
             for brazier in done:
                 self.burn(brazier, spots[brazier], elements[brazier], "小火")
-            while self.keeper.session.combat.dead:
+            while self.keeper.session.crew.down:
                 yield 0.4
 
     def lose(self):
@@ -959,7 +959,7 @@ class Leviathan:
 
     def won(self):
         self.finish()
-        while self.session.combat.dead:
+        while self.session.crew.down:
             yield 0.5
         yield 1.0
         self.session.strikes.won()
