@@ -46,6 +46,17 @@ def step_done(session, quest, step=None):
     return int(str(quest) in avatar.get("questsDone", {}) or step in avatar.get("quests", {}).get(str(quest), {}).get("done", []))
 
 
+@functools.lru_cache(None)
+def journeys():
+    """Each character's Journey lists its quests in process. Some characters have no Journey."""
+    return [frozenset(map(str, row["process"])) for row in combat.table("RoleStoryCtrlData").values() if row.get("process")]
+
+
+def journeys_done(session, condition):
+    done = session.avatar.get("questsDone", {}).keys()
+    return sum(story <= done for story in journeys())
+
+
 def weapons_worn(session, level=0, quality=0, role=None):
     """How many weapons of this gear level or a higher one the characters (or this one) have in their slots."""
     worn = {uid for who, equips in session.characters.equips.items() if role in (None, who) for uid in equips.values()}
@@ -88,10 +99,17 @@ def meant(play, condition):
         for name, value in condition.items() if name != "ignoreGamepaly")
 
 
+def nucleus(condition):
+    """The Shifting Gates carrier buff, with the tutorial excluded."""
+    import anomaly
+    return condition == {"buffID": anomaly.CARRIES, "gamePlayType": 20, "ignoreGamepaly": 7000102}
+
+
 def goal_condition(target):
     """These Handbook descriptions ask for Heroic. In ActivityRuleData that is difficulty 2."""
     condition = wanted(target).get("condition", {})
-    if target == 120094 and condition == {"gamePlayType": 8, "gamePlayDifficulty": 3}:
+    heroic = {120094: 8, 120149: 7, 120150: 9}
+    if target in heroic and condition == {"gamePlayType": heroic[target], "gamePlayDifficulty": 3}:
         return dict(condition, gamePlayDifficulty=2)
     return condition
 
@@ -111,6 +129,12 @@ def possible(target):
         goals = parts(want)
         return len(goals) >= want.get("targetValue", 1) and all(
             wanted(t).get("listenEvent") in COUNTED and possible(t) for t in goals)
+    if want.get("listenEvent") == "ArriveSpace":
+        return want.get("condition") == {"idValue": strikes.training.SPACE, "idType": "map"}
+    if want.get("listenEvent") == "AddBuff":
+        return nucleus(want.get("condition"))
+    if want.get("listenEvent") == "FinishRoleStory":
+        return bool(journeys())
     if want.get("listenEvent") == "CompleteDungeon":
         return want.get("condition", {}).get("dungeonId") in bootcamp.lessons()
     if want.get("listenEvent") == "CardGamePlayFinished" and want.get("condition"):
@@ -164,6 +188,9 @@ def trained(session, condition):
 
 
 COUNTED = {"ExplorationChanged": lambda s, c: exploration.records(s.avatar).get(c["bubbleID"], {}).get("value", 0),
+           "AddBuff": lambda s, c: int(nucleus(c) and s.avatar.get("nucleusPicked", False)),
+           "ArriveSpace": lambda s, c: int(c == {"idValue": strikes.training.SPACE, "idType": "map"} and s.avatar.get("visitedRange", False)),
+           "FinishRoleStory": journeys_done,
            "DailyTaskComplete": lambda s, c: s.avatar.get("commissionTotals", {}).get(str(c["destID"]), 0),
            "CompleteDungeon": lambda session, c: int(c.get("dungeonId") in session.avatar.get("lessons", [])),
            "FinishTrainingLevel": trained, "CardGamePlayFinished": duels_played,

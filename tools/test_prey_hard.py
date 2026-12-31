@@ -339,6 +339,52 @@ class Hard(unittest.TestCase):
         self.assertAlmostEqual(self.session.full[SMALL], 160)
         self.assertAlmostEqual(self.prey.harder(self.foes[SMALL]), 1.05)
 
+    def test_contaminated_ground(self):
+        s = self.session
+        s.position, s.combat.full = (0, 0, 4.5), {"hp": 1000}
+        s.create_in_space.side_effect = [b"a", b"b", b"c", b"d", b"e"]
+        self.prey.running, self.prey.chosen = True, [3266]
+        self.hard.begin(self.now)
+        field = self.hard.contamination
+        with patch.object(hardprey.random, "random", side_effect=[0.9, 0.1, 0.1]):
+            self.hard.died(self.foes[SMALL])
+            self.assertFalse(field.patches)
+            self.hard.died(self.foes[BIG])
+            self.assertEqual(len(field.patches), 2)
+            self.hard.tick(self.now)
+            self.hard.tick(self.now + 0.8)
+            s.combat.wound.assert_called_once_with(None, 100.0, None)
+            s.position = (10, 0, 5)
+            self.hard.tick(self.now + 2)
+            s.combat.wound.assert_called_once()
+            self.hard.tick(self.now + 5)
+            self.assertFalse(field.patches)
+            self.hard.died(self.foes[OVERLORD])
+            self.assertEqual(len(field.patches), 3)
+        self.hard.stop()
+        self.assertEqual(s.remove_entity.call_count, 5)
+
+    def test_medic(self):
+        game, s = self.prey, self.session
+        game.running, game.chosen = True, [3208]
+        game.medic = BIG
+        s.monsters[SMALL], s.monsters[BIG] = 10, 1
+        s.monsters[OVERLORD] = 5
+        game.treat()
+        self.assertEqual(s.monsters, {BIG: 1, SMALL: 40, OVERLORD: 5})
+        self.assertEqual(game.soon[-1][0], self.now + 1)
+        s.places[OVERLORD][0] = 12
+        game.treat()
+        self.assertEqual(s.monsters[OVERLORD], 20)
+        game.chosen = [1110]
+        game.treat()
+        self.assertEqual(s.monsters[OVERLORD], 30)
+        s.monsters[BIG] = 0
+        game.soon.clear()
+        game.treat()
+        self.assertEqual(s.monsters[OVERLORD], 30)
+        self.assertFalse(game.soon)
+
     def test_heals_below_half(self):
         self.prey.running, self.prey.chosen = True, [3226]
         self.session.monsters[BIG] = 40.0

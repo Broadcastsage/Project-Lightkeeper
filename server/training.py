@@ -70,6 +70,12 @@ class Training:
             if thing["Type"] in KINDS and UNUSED not in thing["Edit"]["editName"]:
                 self.create(level, key, thing)
 
+        if not self.session.avatar.get("visitedRange"):
+            self.session.avatar["visitedRange"] = True
+            gate.DB.save()
+            if self.session.handbook.level():
+                self.session.handbook.check()
+
     def create(self, level, key, thing):
         name, cls = thing["Edit"]["editName"], thing["Type"]
         props = {"belongEtsName": level.script, "instanceID": key, "entityKey": key, "createTime": time.time(), "rotation": list(level.turn(thing))}

@@ -484,8 +484,13 @@ class Fireteam:
         his.come()
 
     def come(self):
-        """Who has joined comes to the leader, if both are in the open world."""
+        """Who has joined comes to the leader: in the open world, or into his mission if that lets somebody in after its beginning."""
         me, leader = self.session, self.team.leader
+        host = leader.crew.lead.strikes
+        if me.arrived and not me.dungeon and not self.session.strikes.gameplay and not me.race.data and leader.arrived and leader.dungeon and host.open():
+            if not me.conditions.locks.why(host.gameplay):
+                host.bring(me)
+            return
         free = all(one.arrived and not one.dungeon and not one.strikes.gameplay and not one.race.data for one in (me, leader))
         if free and (me.spaceno, copies.number(me)) != (leader.spaceno, copies.number(leader)):
             copies.join(me, leader)
