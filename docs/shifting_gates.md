@@ -24,7 +24,13 @@ course of the match, in the same copy of the place, and `rivals.Match` has what 
 
 The page with the result counts the rivals that somebody has defeated (`trovePlayerKill`).
 
-Each player still has his own quests, weapons under a cover and Prime Anomalies: see "Not there yet".
+The quests are the same for everybody in a sector (`contracts.Deed`): spheres that one has shot are gone for all, the Data lies there once, and who comes
+later finds what is left. Points are held together by a fireteam; while rivals stand in one, too, nobody holds it. The weapons under a cover are there once as
+well: whoever shoots the cover opens it for all, and each weapon is for whoever takes it first. When the last player leaves a sector, what was begun there
+begins anew. That rivals share them follows from the one place that all are in; the rules for a point and for an empty sector, and that "Quest complete" is
+only for the fireteam that did it, are ours.
+
+Each player still has his own Prime Anomalies: see "Not there yet".
 
 ## A match
 
@@ -265,7 +271,7 @@ all the same.
 ## Not there yet
 
 - Bots do not take part in quests, detectors and fights with the Prime Anomalies.
-- The quests, the weapons of the Counterattack and the fights with the Prime Anomalies are each player's own: a rival or a teammate does not see them.
+- The fights with the Prime Anomalies are each player's own: a rival or a teammate does not see them.
 - The rule of the live game that an Anomaly tells which teams are there (`camps` in `bossStatus`): here only the own one.
 - Verify that the big map displays all three detector markers in the client.
 - The original amount and duration of a golden quest's shield, and the walls around a detector.

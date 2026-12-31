@@ -20,6 +20,7 @@ def match(event=0):
     trove.things = {f"矿机-{sector}区域": ("key" + sector, {"Property": {"charid": "x"}}) for sector in "ABC"}
     trove.stands.return_value = [1, 2, 3]
     trove.make.side_effect = lambda name, **props: name
+    trove.match.covers = {}
     trove.draw.side_effect = lambda what: random
     return trove
 
