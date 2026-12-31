@@ -12,6 +12,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.p
 import test_ironbar  # noqa: E402
 import bots  # noqa: E402
 import characters  # noqa: E402
+import combat  # noqa: E402
 import crew  # noqa: E402
 import gate  # noqa: E402
 import ironbar  # noqa: E402
@@ -113,6 +114,30 @@ class Match(test_ironbar.IronBar):
             self.go(12)
             self.assertFalse(other.combat.dead)
         self.assertEqual((self.match.game.round, self.match.game.goes), (1, {}))
+
+    def test_elimination_the_icons(self):
+        """The row over the game shows who each one is, and who is down."""
+        (mate, other), foes = self.elimination()
+        for one in self.match.everybody():
+            card = self.match.person(one)
+            self.assertIn(str(card["reliquary"]), combat.table("ReliquaryData"))
+            self.assertEqual((card["id"], card["inSpace"], card["isDead"]), (one.avatar_id.decode(), True, False))
+        told = []
+        with patch.object(pvpbots.Squad, "fight", lambda *args: None), patch.object(self.a, "set_attr", lambda eid, path, value, *more: told.append((path, value))):
+            name = mate.avatar_id.decode()
+            mate.others.pvp.hurt(foes[0], 5000.0, "aw16t01", False)
+            self.go(12)
+            mate.others.pvp.hurt(foes[0], 5000.0, "aw16t01", False)
+            self.go(12)
+        self.assertFalse(mate.combat.dead)
+        self.assertEqual([(path[2], value) for path, value in told if path[:2] == ["avatarInfo", name]], [("isDead", True), ("deadNum", 1), ("isDead", False), ("reviveCount", 1),
+                          ("isDead", True), ("deadNum", 2), ("isDead", False), ("reviveCount", 2)])
+        told.clear()
+        self.squad.here.remove(mate)  # he is gone, without having made room for anybody
+        with patch.object(self.a, "set_attr", lambda eid, path, value, *more: told.append((path, value))):
+            self.match.icons()
+            self.match.icons()
+        self.assertEqual(told, [(["avatarInfo", name, "inSpace"], False)])
 
     def test_elimination_goes_on_without_the_player(self):
         """He is down and nobody can help him: the round ends, and he stands again in the next one."""

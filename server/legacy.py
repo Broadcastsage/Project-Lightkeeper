@@ -261,7 +261,8 @@ class Legacy:
             while self.stored < self.points[-1]:
                 self.wave(LATER, GROWN)
                 if not waves and cleared and len(self.team()) == 1 and self.rule.get("difficulty") == 2:
-                    yield from self.side_room()
+                    if (yield from self.side_room()):
+                        yield from self.reward_room()
                 yield from self.collect(lambda: self.stored >= self.points[-1] or self.idle(0))
                 waves += 1
                 if waves % 2 and self.stored and self.stored < self.points[-1]:
@@ -402,15 +403,7 @@ class Legacy:
         sites = distinct
         if len(sites) < 2:
             return
-        until = time.monotonic() + OPEN
-        self.portal("M", True)
-        self.tell(stageTimeout=int(time.time() + OPEN), roomAvailable=1)
-        self.notify(ENTRY)
-        yield from self.collect(lambda: self.stored >= self.points[-1] or self.idle(0) or time.monotonic() >= until
-                                or (self in self.up() and self.near("传送门范围M", INTO)))
-        self.portal("M", False)
-        self.tell(roomAvailable=0, stageTimeout=0)
-        if self.stored >= self.points[-1] or time.monotonic() >= until or self not in self.up() or not self.near("传送门范围M", INTO):
+        if not (yield from self.offer_room()):
             return
 
         before, self.inside = session.back, True
@@ -443,6 +436,48 @@ class Legacy:
         yield from self.transmat([self], *WAY_BACK)
         if cleared:
             self.leave_there(WORTH["boss"], WAY_BACK[0], self)
+        return cleared
+
+    def offer_room(self):
+        """A limited chance to leave the square while collection continues."""
+        until = time.monotonic() + OPEN
+        self.portal("M", True)
+        self.tell(stageTimeout=int(time.time() + OPEN), roomAvailable=1)
+        self.notify(ENTRY)
+        yield from self.collect(lambda: self.stored >= self.points[-1] or self.idle(0) or time.monotonic() >= until
+                                or (self in self.up() and self.near("传送门范围M", INTO)))
+        self.portal("M", False)
+        self.tell(roomAvailable=0, stageTimeout=0)
+        if self.stored >= self.points[-1] or time.monotonic() >= until or self not in self.up() or not self.near("传送门范围M", INTO):
+            return
+        return True
+
+    def reward_room(self):
+        """SRMB. One of the three rows of reward crystals after clearing the guards."""
+        layout, session = things(self.place), self.session
+        if not all(name in layout for name in ("SMRB入场雷达", "传送门范围SRMB", *(f"传送门特效SRMB{i}" for i in range(1, 4)))):
+            return
+        rows = {}
+        for name, (kind, spot, *_) in layout.items():
+            if kind == "LegacyDestructibleCrystal" and (row := re.fullmatch(r"奖励水晶-([123])-\d+", name)):
+                rows.setdefault(row[1], {})[tuple(spot)] = [name]
+        if not rows or not (yield from self.offer_room()):
+            return
+
+        before, self.inside = session.back, True
+        session.back = self.spot("SMRB入场雷达"), math.pi
+        self.portal("SRMB", True)
+        yield from self.transmat([self], *session.back)
+        outside = set(self.clusters)
+        crystals = random.choice(list(rows.values()))
+        self.grow(crystals, len(crystals))
+        while self not in self.up() or not self.near("传送门范围SRMB", INTO):
+            yield 0.3
+        for eid in self.clusters.keys() - outside:
+            self.shatter(eid)
+        self.portal("SRMB", False)
+        self.inside, session.back = False, before
+        yield from self.transmat([self], *WAY_BACK)
 
     def portal(self, name, on):
         for number in (1, 2, 3):
@@ -469,7 +504,7 @@ class Legacy:
             # The recorded run in the first difficulty had only those without an element. That the other one has both is ours
             kinds = (LIGHT, self.kind) if self.rule.get("difficulty") == 2 else (LIGHT,)
             name = random.choice([name for name in names if name[:2] in kinds] or names)
-            idle, breaks, element = LOOKS[name[:2]]
+            idle, breaks, element = LOOKS[LIGHT if name.startswith("奖励水晶-") else name[:2]]
             health = SOFT * combat.health(who(self.place, self.race)["普通"][0], self.session.combat.scene, self.session.combat.level)
             strikes.create("LegacyDestructibleCrystal", name, Status_state=ACTIVE, maxhp=health, hp=health, camp=3, **{
                 **SHAPE, **(PURE if element is None else {"canReportIdleEffectID": idle, "customDestroyEffect": breaks})})

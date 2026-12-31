@@ -269,6 +269,7 @@ class Routes(unittest.TestCase):
                         self.winter(session)
                 else:
                     self.assertFalse(race.mines)
+                    self.assertFalse(race.snow)
                 for racer in race.racers.values():
                     for i in range(race.rule("totalCircle") * len(race.points) + 1):
                         race.passes(racer, i % len(race.points))
@@ -309,6 +310,41 @@ class Routes(unittest.TestCase):
         session.position = race.places[0][0]
         race.tick(10 + races.REFILL)
         self.assertEqual(len(race.mines), 5)
+        self.assertEqual(len(race.snow), 10)
+        player = race.racers[session.avatar_id]
+        bots = [bot for bot in race.racers.values() if bot.level is not None]
+        key, (session.position, kind) = next(iter(race.snow.items()))
+        bot = bots[0]
+        race.configure(bot, True, 1)
+        race.stage = races.COUNTDOWN
+        race.hazards(50)
+        self.assertIn(key, race.snow)
+        race.stage = races.RACING
+        race.hazards(51)
+        race.hazards(51)
+        self.assertNotIn(key, race.snow)
+        race.pick_snow(key, 51)  # a late pickup message must not count twice
+        session.entity_call.assert_any_call("AddNosPercentInRace", unittest.mock.ANY, "pickBottle", eid=session.avatar_id)
+        self.assertEqual(player.hits[kind], 1)
+        session.entity_call.assert_any_call("ForwardRPC", bot.eid.decode(), "Vehicle.ChangeVehicleConfig",
+                                            [races.SLOW + 3 * bot.level, 1], eid=session.avatar_id)
+        race.configure(bot, True, 2)
+        self.assertEqual(race.info(player)[f"itemHitCnt{kind}"], 1)
+        path = race.slowed[bots[0].eid]
+        factor, duration = races.SNOW_HITS[kind]
+        session.set_attr.assert_any_call(bots[0].eid, path, factor)
+        race.throw(races.STUN, 51)
+        self.assertEqual(set(race.slowed), {bots[0].eid, bots[1].eid})
+        race.tick(51 + duration)
+        self.assertFalse(race.slowed)
+        session.set_attr.assert_any_call(bots[0].eid, path, None)
+        session.entity_call.assert_any_call("ForwardRPC", bot.eid.decode(), "Vehicle.ChangeVehicleConfig",
+                                            [races.FAST + 3 * bot.level, 2], eid=session.avatar_id)
+        race.snowballs(1)
+        self.assertEqual(len(race.snow), 13)
+        race.throw(races.FREEZE, 60)
+        race.clear_speed()
+        self.assertFalse(race.slowed)
         race.until = 0
 
     def test_sparrow_speed_cleanup(self):
@@ -786,7 +822,7 @@ class Routes(unittest.TestCase):
         run.begin()
         self.assertEqual(game.place, 320101)
         heroic = game.rule["difficulty"] == 2
-        boss = guards = False
+        boss = guards = reward = False
         self.assertIsNotNone(next(game.plan))
         crystal = next(iter(game.clusters))
         self.assertTrue(game.hit(crystal, lambda prefab: 1e9))
@@ -804,7 +840,17 @@ class Routes(unittest.TestCase):
                 guards = True
                 session.position = game.spot("传送门范围SRMA")
             elif game.inside:
-                if game.boss and not game.near("传送门范围M", legacy.INTO):
+                if "传送门特效SRMB1" in run.things:
+                    if game.near("SMRB入场雷达", legacy.INTO):
+                        spots = {tuple(spot) for name, (_, spot, *_) in legacy.things(game.place).items() if name.startswith("奖励水晶-")}
+                        here = [eid for eid, (spot, *_) in game.clusters.items() if spot in spots]
+                        if here:
+                            self.assertEqual(len(here), 16)
+                            self.assertTrue(game.hit(here[0], lambda prefab: 1e9))
+                            self.assertNotIn(here[0], game.clusters)
+                            reward = True
+                            session.position = game.spot("传送门范围SRMB")
+                elif game.boss and not game.near("传送门范围M", legacy.INTO):
                     room = next(room for room in legacy.ROOMS if f"传送门特效{room}1" in run.things)
                     session.damage(game.boss.eid, {}, 1e9)
                     self.assertIsNone(game.boss)
@@ -819,6 +865,7 @@ class Routes(unittest.TestCase):
                     game.pick()
         self.assertTrue(boss)
         self.assertEqual(guards, heroic)
+        self.assertEqual(reward, heroic)
         self.assertEqual(game.stored, game.points[-1])
         self.assertFalse(game.inside)
         self.assertTrue(run.done)

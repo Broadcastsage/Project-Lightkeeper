@@ -21,6 +21,9 @@ course of the match, in the same copy of the place, and `rivals.Match` has what 
 - **Data on the ground.** Everybody in the sector sees it, and whoever is there first has it.
 - **Fighting each other**, once the gates are open. Players keep their own strength, because they fight enemies as well (`Pvp.enter(fair=False)`). A hit takes
   as big a share of a rival as it does in the other matches. Who is defeated loses 25 pieces of Data as always, and a nucleus, and the rivals can take them.
+- **Coming back after a lost connection** (`rivals.lost`, `Match.rejoin`). Whoever logs in again while the match has at least a minute left goes from Haven to the bottom of the tower,
+  in his old team, and through a gate again. What he has stored, the rivals he has defeated and his kills still count. Of the Data that he carried he loses as much as if he had died, but
+  nothing lies there. The clock of the match runs without anybody, so it also works for somebody who was alone. Whoever left by the door does not come back. All of that is ours.
 
 The page with the result counts the rivals that somebody has defeated (`trovePlayerKill`).
 
