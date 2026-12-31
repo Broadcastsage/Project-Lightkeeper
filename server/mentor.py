@@ -1,4 +1,4 @@
-"""The Mentor Handbook (a page of the player's profile): from New Light to Junior Mentor. docs/mentor.md.
+"""The Mentor Handbook (a page of the player's profile): from New Light to Mentor. docs/mentor.md.
 
 The client's MentorComponent has the state as properties (Mentor_...), and the page takes the rest from the name card (playercard.py).
 Saved in avatar["mentor"]: the status, since when he has had each one, and whether the client has shown the last promotion."""
@@ -7,12 +7,14 @@ import time
 import combat
 import gate
 import handbook
+import rewards
 
 NEW_LIGHT, JUNIOR = 1, 2  # UConst.MentorType: ROOKIE, INTERNSHIP. 3 is a Mentor, 4 an Expert
-DAILY = 0  # UConst.MentorTaskType
+MENTOR, NEEDED = 3, 12
+DAILY, TEST = 0, 1  # UConst.MentorTaskType
 TUTORIAL = 1
 CHANNEL = 4  # MentorTargetData.group, UConst.MentorDepartment: the Mentor channel. 1 Mentor mode, 2 drift bottles, 3 interactions
-TIMES = {NEW_LIGHT: "graduationTime", JUNIOR: "internshipTime"}
+TIMES = {NEW_LIGHT: "graduationTime", JUNIOR: "internshipTime", MENTOR: "promotionTime"}
 
 
 def tutorial(team, rules):
@@ -48,7 +50,11 @@ class Mentor:
 
     def props(self):
         self.grown()
+        self.promote(notify=False)
         state = self.state()
+        if state["status"] == JUNIOR and state.get("counts") and "daily" not in state:
+            state["daily"] = {"day": rewards.today(), "counts": dict(state["counts"])}
+            gate.DB.save()
         return {"Mentor_status": state["status"], "Mentor_effectFlag": state["shown"],
                 "Mentor_targetFinishCount": {int(target): count for target, count in state.get("counts", {}).items()},
                 **{"Mentor_" + name: state["times"].get(str(status), 0) for status, name in TIMES.items()}}
@@ -78,16 +84,52 @@ class Mentor:
         self.tell(internshipTime=state["times"][str(JUNIOR)], effectFlag=0)
         self.tell(status=JUNIOR)
 
+    def promote(self, notify=True):
+        """Junior Mentors need twelve daily points and a clear from each test group."""
+        state = self.session.avatar.get("mentor", {})
+        if state.get("status") != JUNIOR:
+            return
+        targets = combat.table("MentorTargetData")
+        points = sum(state.get("counts", {}).get(key, 0) * row["score"] for key, row in targets.items() if row["taskType"] == DAILY)
+        if points < NEEDED:
+            return
+        tests = [row["gameplayID"] for row in targets.values() if row["taskType"] == TEST]
+        done = self.session.avatar.get("finished", {})
+        rules = combat.table("ActivityRuleData")
+
+        def passed(play):
+            # The Heroic Strike test names a playlist. The result is saved against the selected course.
+            return done.get(str(play)) or any(done.get(str(child)) for child in rules.get(str(play), {}).get("gamePlayList", ()))
+
+        if len(tests) != 4 or not all(any(map(passed, choices)) for choices in tests):
+            return
+        when = state["times"][str(MENTOR)] = int(time.time())
+        state.update(status=MENTOR, shown=0)
+        gate.DB.save()
+        if notify:
+            self.tell(promotionTime=when, effectFlag=0)
+            self.tell(status=MENTOR)
+
     def did(self, group):
         """He has done something that a Daily Quest of a Junior Mentor counts."""
         state = self.state()
         if state["status"] != JUNIOR:
             return
+        day = rewards.today()
+        if state.get("daily", {}).get("day") != day:
+            state["daily"] = {"day": day, "counts": {}}
+        daily = state["daily"]["counts"]
         for target, row in combat.table("MentorTargetData").items():
-            if row.get("taskType") == DAILY and row.get("group") == group and (count := state.setdefault("counts", {}).get(target, 0)) < row["dailyLimit"]:
-                state["counts"][target] = count + 1
+            if row.get("taskType") != DAILY or row.get("group") != group:
+                continue
+            used = daily.get(target, 0)
+            if used < row["dailyLimit"]:
+                daily[target] = used + 1
+                count = state.setdefault("counts", {}).get(target, 0) + 1
+                state["counts"][target] = count
                 gate.DB.save()
-                self.session.set_attr(self.session.avatar_id, ["Mentor_targetFinishCount", int(target)], count + 1)
+                self.session.set_attr(self.session.avatar_id, ["Mentor_targetFinishCount", int(target)], count)
+                self.promote()
 
     def taught(self, status, rules):
         """One shared victory. The mentor's extra reward belongs in the activity chest."""
