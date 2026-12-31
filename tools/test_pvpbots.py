@@ -523,7 +523,15 @@ class Match(test_ironbar.IronBar):
         self.assertLess(abs(bot.position[2]), 0.1)
         self.assertFalse(self.squad.dodge(bot, 0.1))  # once after each burst
         self.assertEqual(fired(shots=3), 0.0)  # not while he shoots
-        self.assertEqual(fired(walked=[0]), 0.0)  # nobody has walked there: it may be a wall
+        self.assertLess(fired(walked=[0]), 0.6)  # nobody has walked there: it may be a wall
+        self.assertGreater(abs(bot.position[2]), 1.5)  # so along the way that is known
+        self.squad.trod.heights.clear()
+        self.assertEqual(fired(walked=[]) or bot.position[2], 0.0)  # nothing is known at all
+        self.squad.trod.learn((-8.0, 0.0, 0.0), (8.0, 0.0, 0.0), 1)  # but bots were there, and he is near
+        whom_near = types.SimpleNamespace(position=(0.0, 0.0, 9.0))
+        self.assertGreater(fired(walked=[], whom=whom_near), 1.0)
+        self.assertEqual(fired(walked=[]), 0.0)  # too far to know that he goes on seeing him
+        self.squad.trod.heights.clear()
         self.assertEqual(fired(walked=range(-8, 2)) and bot.position[0] < 0, True)  # to the side that is free
         self.assertLessEqual(fired(goal="zone", spot=(0.0, 0.0, 0.0)), pvpbots.WIDE)  # he stays in his zone
 
