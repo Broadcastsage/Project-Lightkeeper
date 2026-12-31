@@ -134,6 +134,7 @@ class Body:
         self.lose(damage * self.bot.host.combat.harder(enemy), enemy.eid.decode(), now)
         if self.dead:
             self.bot.log(f"bots: {enemy.prefab_id} has killed {self.bot.avatar['name']}")
+            self.bot.beaten()
 
     def lose(self, damage, killer, now):
         self.hurt = now
@@ -204,6 +205,9 @@ class Bot:
     def log(self, text):
         self.host.log(text)
 
+    def beaten(self):
+        """An enemy has killed him."""
+
     def entity_call(self, *args, **more):
         """He has no client."""
 
@@ -265,6 +269,15 @@ class Bots:
         self.mind = None
         self.here, self.flying, self.leader, self.last, self.then, self.asked, self.wanted = [], [], None, None, None, False, 0
 
+    def pass_on(self, new):
+        """Somebody else is the host from now on (Crew.pass_on). new: his Bots."""
+        for name in "here", "size", "asked", "wanted", "mind", "moves":
+            setattr(new, name, getattr(self, name))
+        for bot in new.here:
+            bot.host = bot.crew.lead = new.session
+        self.moves = Moves()
+        self.leave()
+
     def beside(self, number):
         import crew  # it needs this module
         one = self.leader or self.session
@@ -277,6 +290,9 @@ class Bots:
             return
         if self.mind:
             self.mind.tick(now)
+            return
+        if me.trove.match:  # its bots are those of the match (raiders.py). The enemies that this player has go for them, too
+            self.lures(now)
             return
         if not self.asked and me.arrived and me.settled and me.strikes.gameplay:
             self.asked = True
@@ -291,18 +307,24 @@ class Bots:
             self.fight(now)
 
     # ---- being hurt ----
+    @property
+    def there(self):
+        """Those whom enemies can go for."""
+        match = self.session.trove.match
+        return [bot for bot in match.squad.here if bot.trove.sector == self.session.trove.sector] if match else self.here
+
     def bait(self, enemy):
         """The bot that this enemy goes for, if it does."""
-        return next((bot for bot in self.here if bot is enemy.bait and not bot.combat.dead), None)
+        return next((bot for bot in self.there if bot is enemy.bait and not bot.combat.dead), None)
 
     def lure(self, enemy, now):
         """Whom the enemy goes for: the player that it sees, or a bot next to him. The nearest of them, and any of those who are about as near."""
         import camps  # it needs enemies, which has gate
         who = enemy.whom or self.session
-        if camps.of(enemy) or enemy.strike or enemy.led or now < enemy.picks and (self.bait(enemy) or enemy.bait is None and not who.combat.dead):
+        if camps.of(enemy) and not self.session.trove.match or enemy.strike or enemy.led or now < enemy.picks and (self.bait(enemy) or enemy.bait is None and not who.combat.dead):
             return
         before, enemy.picks = enemy.bait, now + random.uniform(*PICKS)
-        those = [bot for bot in self.here if not bot.combat.dead and math.dist(bot.position, who.position) < BESIDE] if enemy.in_sight else []
+        those = [bot for bot in self.there if not bot.combat.dead and math.dist(bot.position, who.position) < BESIDE] if enemy.in_sight else []
         those += [who] * (not who.combat.dead or not those)
         near = min(math.dist(enemy.pos, one.position) for one in those)
         one = random.choice([one for one in those if math.dist(enemy.pos, one.position) <= near * enemies.NEARER + 1.0])
@@ -310,16 +332,20 @@ class Bots:
         if enemy.bait is not before:
             self.session.set_props(enemy.eid, {"targetID": one.avatar_id.decode()})
 
-    def suffer(self, now):
-        """They are shot at, get better, and get up."""
+    def lures(self, now):
+        """Enemies choose whom they go for, and their shots arrive."""
         for group in self.session.enemies.near():
             for enemy in group.members if group.alert else ():
                 for one in (enemy, *enemy.parts):
                     self.lure(one, now)
         due, self.flying = [shot for shot in self.flying if shot[0] <= now], [shot for shot in self.flying if shot[0] > now]
         for _, enemy, bot, damage in due:
-            if bot in self.here and enemy.eid in self.session.monsters:
+            if bot in self.there and enemy.eid in self.session.monsters:
                 bot.combat.wound(enemy, damage)
+
+    def suffer(self, now):
+        """They are shot at, get better, and get up."""
+        self.lures(now)
         seconds = min(1.0, now - self.then) if self.then is not None else 0.0
         for number, bot in enumerate(self.here):
             bot.combat.tick(now, seconds)
@@ -341,7 +367,7 @@ class Bots:
 
     def near(self, enemy, costs):
         """Something goes off. costs: what it does to somebody there."""
-        for bot in self.here:
+        for bot in self.there:
             bot.combat.wound(enemy, costs(bot.position))
 
     def follow(self, now):

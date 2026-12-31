@@ -192,7 +192,7 @@ SWAPS, BLACK = 1.0, 2.0  # seconds until a thing with a button is there for sure
 #           come when the first one has less than this share of its health, and leave when the step is over; a third value is the
 #           place the first one goes to then. `guard`: while the first one lives, nothing hurts the others
 #   freezes the scene of a movie leaves the player in slow motion, which we have to end
-#   hold    seconds to go through, with the objective `text` at `at` and `waves`: (after how many seconds, enemies)
+#   hold    seconds to go through, with the objective `text` at `at` and `waves`: (after how many seconds, enemies). A fight can have `waves`, too
 # and before that, if it has them:
 #   quest   the title of the objectives from here on
 #   zev     the place the Ghost appears at
@@ -407,7 +407,7 @@ class Prologue:
         self.fight = []  # the enemies of this step
         self.helpers, self.to_come = [], []  # and the `help` that has come, and that has not
         self.back, self.floor = None, -1000.0
-        self.doors = {}  # those of the first mission: key in the level script -> entity id
+        self.doors = {}  # those of the first two missions: key in the level script -> entity id
         self.things = {}  # what lies there: key in the level script -> entity id
         self.waiting = []  # the Walker, hidden until its fight, and a skiff for its model
         self.actors = {}  # the enemies that wait behind the scenes: entity id -> where the film leaves them
@@ -561,9 +561,9 @@ class Prologue:
             if "totems" in step and len(self.crew.members()) > 1:
                 text = "Hold both totems at the same time for 12s. One player per side."
             self.start_node(NODE_TARGET_POS, self.quest, text, **target(step["at"], 1))
-            for wait, enemies in step["waves"]:
-                self.later(wait or 0.1, self.step, functools.partial(self.reinforce, enemies))
             self.later(step["hold"], self.step, self.held)
+        for wait, enemies in step.get("waves", ()):
+            self.later(wait or 0.1, self.step, functools.partial(self.reinforce, enemies))
         for wait, guide in step.get("guides", []):
             self.later(wait, self.step, functools.partial(self.explain, guide))
         if "panel" in step:
@@ -700,10 +700,11 @@ class Prologue:
             if enemy[1] in SKIFFS:
                 self.bring(enemy)
 
-    # ---- the doors and the ships of the first mission ----
+    # ---- the doors and the ships of the first two missions ----
     def set_doors(self, doors):
         for key, opened in doors.items():
-            thing = missions.script(M1).get(key)
+            things = missions.script(self.mission)
+            thing = things.get(key)
             if thing is None:  # its level script has not been saved (tools/gamedata.py)
                 continue
             shut, up = (strikes.SHUT, strikes.OPEN) if thing["Type"] == "EffectDoor" else (SHUTTER_DOWN, SHUTTER_UP)
@@ -712,7 +713,7 @@ class Prologue:
                 self.set_props(self.doors[key], {"Status_state": state})
             else:
                 self.doors[key] = self.create_in_space(thing["Type"], {
-                    **missions.ids(missions.script(M1), key), "charid": thing["Property"]["charid"], "Status_state": state}, thing["Property"]["position"])
+                    **missions.ids(things, key), "charid": thing["Property"]["charid"], "Status_state": state}, thing["Property"]["position"])
 
     def ship(self, cls, prefab_id, key, position, yaw=None, **more):
         """A ship of the Fallen. Nobody can hurt it."""
@@ -1512,7 +1513,7 @@ class Prologue:
                         pass
                     elif self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
-                    elif self.crew.lead.mutated.hit(monster):
+                    elif self.publicevents.hit(monster) or self.crew.lead.mutated.hit(monster):
                         pass
                     elif self.crew.lead.prey.hit(monster) or self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
                             monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None, self):

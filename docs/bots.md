@@ -110,8 +110,9 @@ first; the bots are dealt to the teams until each is full (six against six, or s
 - **The Clone Warriors**: he is the character of the day, as everybody, and his Momentum gives him an overshield.
 - **Tag-Team Rumble**: he is somebody else after each death (`Fighter.become`: the client only needs `Role_roleID`, `Reliquary_nowReliquaryID`, `charid`
   and `bodyType`), goes for Sparks of Light, and can be the one who is wanted, with overshield and pace.
-- **The host loses the connection**: the match and the bots go on for the others (`Crew.abandon`). Tested without the game. If he leaves by the door, the match
-  is over for all, as in a strike; that is to change.
+- **The host loses the connection**: the match and the bots go on for the others (`Crew.abandon`). If he leaves by the door,
+  somebody else takes over the match with its bots ([pvp.md](pvp.md)). Both played with two games and ten bots.
+- **Several real players** who did not come together are against each other, as far as that goes; bots fill up both teams.
 
 In the game, one client each: Clash (400102), Rumble (400104), The Clone Warriors (400220) and Tag-Team Rumble (400221), 75 seconds of play. All bots there, with the
 right characters, kills and score; no server error, no error report. Before that Control (400101): READY (11/12), 6 against 6, all eleven with a body, kills and zones in the HUD, the player was hit and killed, the
