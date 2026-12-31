@@ -79,10 +79,19 @@ These do something here. "Powerful" are all but the common enemies. Some of thei
 | 1110 Medic | one extra elite treats the nearby ally missing the largest share of its health |
 | 1115 Anti-heal Rounds | a hit keeps him from healing for a while; a kill heals him |
 | 1117 Quantum Entanglement | all take 2.5 times less damage, but the others within 8 metres take it, too |
-| 1118 Sound the Alarm | dying enemies heal the others within 10 metres a second later (in the live game that is a shield on top) |
+| 1118 Sound the Alarm | a second after a death, surviving neighbours within 10 metres gain a shield worth 25% of maximum health. Refresh it on another death, without stacking or regeneration. Top up existing elemental shields to their cap and leave Shinka weak spots alone. The amount and timing are local choices. |
 | 1119 Chameleon | a hit makes powerful enemies immune to its element, until 5 seconds later another element hits them |
 | 1120 Lysis | powerful enemies split into three common ones: a Legionary, Dreg or Thrall (table) |
 | 1121 Broken Armor | all take 40 % more damage (table), but a single hit takes at most a quarter of the health, which is ours: the table has 18,000 for weapons and 50,000 for skills |
+
+## Flights between areas
+
+After the mutator choice, the team goes to the launch pad for the next area. The client flies each player
+along the level's trajectory. Allow five seconds beyond the scripted flight for position updates, then
+move anyone still more than 15 metres away to the checkpoint. Round time excludes travel.
+
+The first arrival and retries use the checkpoint directly. So do transitions without a matching pad
+or with an endpoint more than 12 metres from the checkpoint, including some hard mode routes.
 
 ## Ammunition boxes
 
@@ -245,5 +254,4 @@ tasks, score and rewards. The original activation rule is unknown.
 - The other mutators, among them all that need shields, things on the ground or special enemies, and what the mutators above look like on an enemy
   (the client has buffs for them).
 - Walls: the enemies walk from place to place as the level script has them (`lanes`), and the client lets them through what is in between.
-- Flying from one area to the next (`ParabolaLauncherPad` "喷气机 1-2"): the player is brought there.
 - The live ammunition box reward and interaction, and the special rounds described above.

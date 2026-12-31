@@ -2,6 +2,7 @@
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -11,6 +12,47 @@ import strikes
 
 
 class Snowball(unittest.TestCase):
+    def test_gifts(self):
+        player = simfight.session()
+        player.dungeon = 360001
+        plan = missions.plan(player.dungeon, drill=True)
+        if not plan:
+            self.skipTest("Prepare Snowball first")
+        acts, enemy = player.acts, SimpleNamespace(prefab_id="test")
+
+        def create(kind, props, pos):
+            eid = str(props["entityKey"]).encode()
+            player.guids[eid] = 1
+            return eid
+
+        player.create_in_space = create
+        player.remove_entity = player.guids.pop
+        steps = iter(plan)
+        acts.begin(next(steps))
+        for tier, count in enumerate([8, 10, 8, 10, 8], 1):
+            self.assertEqual(len(acts.presents), count)
+            eid, spot = next(iter(acts.presents.items()))
+            player.position = (2000, 0, 0)
+            acts.use(eid)
+            self.assertIn(eid, acts.presents)
+            player.position = spot
+            if tier != 2:  # skip one set
+                acts.use(eid)
+                self.assertFalse(acts.presents)
+                self.assertNotIn(eid, player.guids)
+            bonus = 1 if tier == 2 else tier
+            self.assertEqual(acts.struck(None, enemy, {"hit": 1}, 100), 100 + 25 * bonus)
+            self.assertEqual(acts.struck(None, enemy, None, 100), 100)
+            if tier < 5:
+                while acts.winter_wave < 3 * tier:
+                    acts.begin(next(steps))
+                self.assertNotIn(eid, player.guids)
+                acts.use(eid)
+                self.assertEqual(acts.bonus, bonus)
+        acts.over()
+        self.assertFalse(acts.presents)
+        self.assertEqual(acts.struck(None, enemy, {"hit": 1}, 100), 100)
+
     def test_cannons(self):
         player = simfight.session()
         player.dungeon = 360001
@@ -34,9 +76,28 @@ class Snowball(unittest.TestCase):
         key, arm = acts.cannons[first]
         self.assertEqual(made[first][1]["sunshinePrefabID"], "xueqiupao")
         self.assertEqual(made[first][2], missions.place(missions.script(player.dungeon)[key]))
+        self.assertEqual(len(acts.snow), 26)
+        pile, player.position = next(iter(acts.snow.items()))
+        player.remove_entity = lambda eid: made.pop(eid)
+        acts.use(pile)
+        self.assertIn(pile, acts.snow)
         acts.use(first)
         self.assertEqual(acts.cannon, first)
         self.assertEqual(player.ammo[strikes.HAND][1:], ["o3961", 5, 0])
+        acts.use(pile)
+        self.assertIn(pile, acts.snow)
+        player.ammo[strikes.HAND][2] = 2
+        player.position = (2000, 0, 0)
+        acts.use(pile)
+        self.assertIn(pile, acts.snow)
+        player.position = acts.snow[pile]
+        acts.use(pile)
+        self.assertNotIn(pile, acts.snow)
+        self.assertNotIn(pile, made)
+        self.assertEqual(player.ammo[strikes.HAND][2:], [5, 0])
+        player.ammo[strikes.HAND][2] = 4
+        acts.use(pile)
+        self.assertEqual(player.ammo[strikes.HAND][2:], [4, 0])
         acts.use(second)
         acts.begin(plan[1])
         self.assertEqual(acts.cannon, first)
@@ -52,6 +113,7 @@ class Snowball(unittest.TestCase):
         self.assertEqual(acts.cannon, second)
         acts.over()
         self.assertFalse(acts.cannons)
+        self.assertFalse(acts.snow)
         self.assertEqual(player.ammo, {"kinetic": ["test", "own", 4, 5]})
         self.assertEqual(player.slot, "kinetic")
 
