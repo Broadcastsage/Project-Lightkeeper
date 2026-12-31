@@ -389,9 +389,9 @@ class Acts:
                 for key, thing in script.items():
                     if thing["Type"] == WEAPON and thing.get("PrefabID") == SNOW_CANNON:
                         self.weapon(script, key, SNOW_CANNON, missions.place(thing))
-                guns = [missions.place(script[key]) for key, _ in self.cannons.values()]
+                barrels = [missions.place(script[key]) for key, _ in self.cannons.values()]
                 for key, thing in script.items():
-                    if thing["Type"] == "SnowBallPile" and any(math.dist(missions.place(thing), gun) <= 10 for gun in guns):
+                    if thing["Type"] == "SnowBallPile" and any(math.dist(missions.place(thing), gun) <= 10 for gun in barrels):
                         spot = missions.place(thing)
                         eid = session.create_in_space("InteractEntity", {
                             **missions.ids(script, key), "charid": thing["Property"]["charid"],
