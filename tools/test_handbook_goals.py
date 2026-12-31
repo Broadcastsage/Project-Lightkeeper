@@ -117,6 +117,32 @@ class Goals(unittest.TestCase):
         self.s.avatar["questsDone"] = {task: 1 for story in stories for task in story}
         self.assertEqual(handbook.journeys_done(self.s, {}), len(stories))
 
+    def test_nucleus(self):
+        import anomaly
+        s, book = self.s, self.book
+        book.state()["level"] = 18
+        book.told = {120160: 0}
+        s.research.nucleus = Mock()
+        s.trove.data = b"game"
+        s.strikes.gameplay = 7000102
+        s.trove.pick(anomaly.NUCLEUS)
+        book.check()
+        self.assertEqual(book.state()["ready"], [])
+        s.trove.hunt.carry(False)
+        s.strikes.gameplay = 7000103
+        s.trove.pick(anomaly.NUCLEUS)
+        s.trove.pick(anomaly.NUCLEUS)
+        self.assertEqual(book.state()["ready"], [120160])
+        self.assertEqual(s.trove.hunt.count, 0)
+        s.trove.hunt.carry(False)
+        self.assertEqual(book.count(120160), 1)
+        self.assertFalse(handbook.nucleus({"buffID": 999}))
+        s.avatar.pop("nucleusPicked")
+        s.strikes.gameplay = 7000101
+        s.trove.pick(anomaly.NUCLEUS)
+        self.assertEqual(book.count(120160), 1)
+        self.assertEqual(book.state()["ready"], [120160])
+
     def test_existing_rewards(self):
         self.book.state().update(ready=[120087], claimed=[120084])
         props = self.book.props()

@@ -218,6 +218,11 @@ class Hunt:
         if self.trove.data and self.until is None:
             self.carry(True)
             self.session.research.nucleus()
+            if not self.trove.lesson and self.session.strikes.gameplay in (7000101, 7000103) and not self.session.avatar.get("nucleusPicked"):
+                self.session.avatar["nucleusPicked"] = True
+                gate.DB.save()
+                if self.session.handbook.level():
+                    self.session.handbook.check()
 
     def fallen(self):
         """He has died, and leaves it there."""
