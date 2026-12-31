@@ -113,7 +113,9 @@ in the map (`M10_10_Giant1`, ...; upper and lower case count).
 ## The end of M11: Zauul, his sword and the rooms below
 
 `server/lethe.py`, tests `tools/test_lethe.py` and `tools/test_lethe_rooms.py`. From a recording of the live game (30 December 2026, client
-1.3.61482375, one player). Not yet played with the client in this form.
+1.3.61482375, one player). Played with the client from Zauul's fight to the way out on 30 December 2026, one player, who was put from place to
+place and hurt Zauul through the server: the swords, the film, every hall, the shaft, the button, the small room (lost, and broken), the bridges
+and the return to Haven. Not played: the way there on foot, and two players.
 
 **The sword** is not a boss of its own: it comes while Zauul lives, and nothing hurts him until it is broken.
 
@@ -149,6 +151,9 @@ and so are the walls of the small room: `10_final_c_01_small02` and `10_final_c_
 - The small room runs in the client. If the player does not get out, it says `MovingWallResult(False)` 24 s after `startTime`, again and again: the state
   becomes 4, he dies 1.1 s later, and comes back to a new room that begins after 2 s. After the third blow it says `True` (21 s in the recording):
   the state becomes 3, and 1.5 s later the small parts are hidden, and `10_final_c_02_large` and `_03_out` are shown.
+- He gets out with three punches of 3.5 s each. The client shows the button only within reach of the mark before the wall, and if he faces it. After
+  the third failure we let him out (ours): the client then needs 8 s to show how the walls break, and says `True`. The walls have to stay until then.
+- `M11MovingWall.Destroy` reports "expired IObject" when he leaves the map, since the walls were hidden before. The client catches it.
 - 10 s after that the large room sinks, for 10 s; then come the island and the first bridge. The second and third grow when he gets to their triggers.
 - The mission is won 42 s after he got out of the small room, behind the last launch pad.
 - What moves there (`MovingLevelEntity`, `MovingPlatformEntity`) gets `MovingEnt_state` 1 and `MovingEnt_curMovingDestPos`, and its place ten times a
