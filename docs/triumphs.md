@@ -45,6 +45,13 @@ Count an accepted send once for its author. A whisper echoed only to its author 
 so the progress display cannot reveal a block. Rejected sends and failed channel writes do not count.
 Older messages are not backfilled because history is limited and public channels are temporary.
 
+## Crota's End
+
+The Enlightened reader at a completed altar gets the lantern credit. The player killing a Swordbearer
+or a member of the Deathsinger choir gets the corresponding kill. The second winning sword breaks
+the shield and gives its wielder the shield credit. Locally the finishing kill means the final blow
+on Crota. Reaching half health or defeating the Oversoul does not count.
+
 ## Bulwark Ops
 
 A paid upgrade to tower level four counts for 12905. Complete wave 15 in both the solo and squad
