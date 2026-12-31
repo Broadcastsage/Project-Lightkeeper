@@ -2,10 +2,9 @@
 
 The aim: where the live game filled a team with bots, ours does it too. `server/bots.py`, tested by `tools/test_bots.py`.
 
-## What there is: step 1
+## What there is
 
-They come, follow and leave. They do not shoot yet, enemies do not see them, and nobody gets one while playing: the search does not use them.
-`DRGATE_BOTS=2` fills a strike up with so many, for tests.
+They come, follow, shoot at enemies and leave. Enemies do not see them yet. `DRGATE_BOTS=2` fills any strike up with so many, for tests.
 
 - A bot is no session, only something that belongs to the mission (`Crew.bots` of the host). So he can never be the host, and if only the player of
   the host goes, he stays with the others.
@@ -16,19 +15,18 @@ They come, follow and leave. They do not shoot yet, enemies do not see them, and
 - He has the parts of a player that others ask for (`avatar_id`, `avatar`, `position`, `arrived`, `combat.dead`, `combat.life`). What PvP needs is
   still to come.
 
-Seen in the game (strike 1300201, one player): two bots stood there, moved on at 6.8 m/s, came along on a teleport, and one of them left. The way was
-given to them by a script, since nobody was at the controls; following a player who walks himself is only tested without the game. Not tried with two
-games.
-
-**They glide**: in the pictures a bot on its way stands as one that waits. The client takes the animation of another player from that player's client
-(`PositionInfo.sextra`, `AvatarBehavior.CanUseGraphSync`; docs/others.md), and a bot has none. An idea, not tried: what the client of the player
-has said last while he ran, and while he stood, is good for the bot, too.
+Seen in the game (strike 1300201, one player): two bots stood there, ran after a player who really ran, 2.5 to 4.7 m behind him, came along on a teleport,
+and one of them left. Not tried with two games.
 
 | | Live | Here | Why |
 |---|---|---|---|
 | How he moves | by the behavior tree of a live server | along the way of the player | the tree is not in the client |
 | Names, looks, weapons | not known for strikes | those of the bots in our races, under our names | they are complete, and known to work there |
-| What a bot's kill counts for (step 2) | not known | the same as that of a real teammate | **Ours**: with bots it is worth the same as with people |
+| What a bot's kill counts for | not known | the same as that of a real teammate | **Ours**: with bots it is worth the same as with people |
+| How he fights | each of 15 characters has a behaviour of its own (`RobotPrefab`: `BT_RobotCommonCombat_102` and others) | all alike: bursts at the nearest enemy who sees somebody of the team | the behaviours are not in the client |
+| How far he sees and shoots | he sees 80 m all around, and likes to be at most 30 m away, some of them at least 10 m (`RobotPrefab`) | he shoots up to 45 m, from where he stands | **Ours** |
+| How well he hits | not known | 4 of 10 shots, 5 to 9 shots in a burst, 0.8 to 1.8 s in between | **Ours** |
+| Being hit, falling, being helped | not known | not possible yet | still to come |
 | Distances and speeds in catching up | not known | ours; only the 6.8 m/s are from `RobotPrefab` | |
 
 ## What is known of the live bots
@@ -49,44 +47,40 @@ Looked up on 2026-12-30. The official patch notes name them four times:
 - **Not known**: whether they revived anybody, used abilities, how well they hit, how much they had of health, and whether one could do without them.
   Nothing found in English, Korean and Chinese.
 
-## Plan for step 2: moving their legs, and shooting
+## How he moves and shoots
 
-Nothing of this is built. What is a guess is marked.
-
-**1. The animation** is written (`bots.Moves`), the last run of it is still to come. Known from a run of 2026-12-30 with a player who really runs in circles:
-- The client of a player sends how his body moves (`sextra`) ten times a second while he runs, and in it one number goes up evenly for about 2.1 seconds
-  and then begins anew: how far he is in his steps. So a stretch of that length is kept and repeated. The seam is not quite exact.
+**The animation** (`bots.Moves`). The client takes that of another player from that player's client (`PositionInfo.sextra`, `AvatarBehavior.CanUseGraphSync`;
+docs/others.md), and a bot has none. So he does what a player of the team has done. Known from runs of 2026-12-30:
+- While a player runs, his client sends how his body moves ten times a second, and in it one number goes up evenly for about 2.1 seconds and then begins
+  anew: how far he is in his steps. So a stretch of that length is kept and repeated. The seam is not quite exact.
 - When he stands, it comes a few times and then no more: the last one is enough.
 - `PositionInfo` never says how fast he is (field 6 is not there). The speed comes from his places.
-- The player was h308, as one of the bots; the other bot was h102. In the picture both stand close together and at least one of them runs. Whether the
-  movement of h308 fits h102 is for the next run.
-- They stayed about 3 and 4 metres behind him for 14 seconds.
+- What an h308 has done fits an h102 as well (seen).
+- **Aiming**: after a shot one byte in it goes from 0 to 99 within 0.1 to 0.2 seconds, and down again after about 0.25: how far the weapon is up. The last moment
+  of a shot is therefore no good, and the bots held their rifles low. Kept is one from 0.13 s after the first shot to 0.25 s after the last one: in the recording
+  all 19 of those have 93 to 99. As long as nobody of the team has shot, a bot shoots with his weapon low.
 
-**2. Whom he shoots at.** The server decides, as there is no client: the enemy that the player has hit last, else the nearest one that sees somebody of
-the team. Only what `Enemies` has as alive, not cloaked and not closed, within the range of his weapon. Whether there is a wall in between the server
-does not know; an enemy who sees the player he stands next to is the best guess.
+**The shots.** The server decides whom he shoots at: the nearest enemy who fights and sees somebody of the team. Whether there is a wall in between it does not
+know. The damage is that of his rifle at the level of the player's weapon, taken by `Bots.hit` and not by `Prologue.damage`: that is all about the player whose
+session it is, his perks, feats, bounties and ammunition. What both need when an enemy dies is in `Prologue.enemy_dies`. The client shows a shot
+(`State.HandleFromRPC` 316 and 317, `SkillLite.HandleTotalSkillLiteEventFromRPC`) only if the bot has the skill of the weapon, 100001, in `SkillLite_skillData`.
 
-**3. What it does.** A hit chance and a pause between bursts, both numbers of the bot (ours). The damage is that of his weapon (`combat.weapon`), taken from
-the enemy with `damage` in the session of the host. Not through `Prologue.shoot`: that uses the perks, skills and ammunition of the player.
-What a bot kills counts for the players exactly as the kill of a real teammate does (decided by claude-1).
+**The search** (`matches.Party.fill`). START MATCHING: bots for the places that are still empty if `enableAI` is set, and they are in the window with READY.
+LAUNCH: none. None either in a mode with rules of its own (`strikes.GAMES`, Operation Cordon, PvP).
 
-Found while reading: `Prologue.damage` is no way either, as it is all about the player whose session it is: his perks, feats and bounties, the numbers on his
-screen, a brick of ammunition and `strikes.kills`. Of a real teammate's kill the others get none of that, only what is of the whole mission
-(`lead.beaten`, the health, shields and stops of a boss, `to_come`). That part has to be taken out of `damage`, so that both use it. The weapons of `WEAPONS` are a grenade
-launcher and a rocket launcher, from the races: a bot who shoots needs a rifle.
+Seen in the game (strike 1300201, one player, two bots): three Dregs killed by the bots, the first one before the player had fired; a flash at the rifle of a
+bot. The filled search is only tested without the game.
 
-**4. How it looks.** The calls of a recorded shot, with the bot as the owner (`State.HandleFromRPC` 316, 170 and so on, and
-`SkillLite.HandleTotalSkillLiteEventFromRPC`). For a real other player they work. In our replay for a `Robot` came `KeyError 'skillID'`; whether that is
-so for an `Avatar` is not known.
+## Still to come
 
-**5. Being hit, falling, being helped.** Later than the shooting, but these are known already:
+**Being hit, falling, being helped.** Known already:
 - `revive.connected()` asks for `proto`, which a bot does not have: helping him up would fail there.
 - `pvp.rival()` reads `others.pvp`, which a bot does not have either. He gets `camp` and `hurt(...)` once the PvP is in `main`.
 - `ironbar.Match.here()` asks for `last_seen`, for a bot always now.
 - Enemies choose among `Crew.standing()`, which is only for sessions.
 
-**6. The search.** Only when he can do all this. LAUNCH: no bots. START MATCHING: bots for the empty places if `enableAI` is set. If it is not, or the page has
-no LAUNCH, the question window, with the seconds in our own text, as the countdown is on the button for "yes" but the answer is "no".
+**The question window.** If `enableAI` is not set, or the page has no LAUNCH, the player is asked whether he wants bots, with the seconds in our own text, as the
+countdown is on the button for "yes" but the answer is "no".
 
 ## In the client
 
