@@ -248,6 +248,95 @@ class Event(unittest.TestCase):
         self.assertFalse(self.mine.rocks)
         self.assertFalse(self.mine.markers)
 
+    def test_three_detonators_after_speed_cutoff(self):
+        self.begin()
+        event = self.mine.front.detonators
+        self.wait()
+        self.assertEqual(len(self.mine.points), 3)
+        self.clock += self.mine.row["totalTime"] * 0.51
+        for key, point in list(self.mine.points.items()):
+            self.session.position = point.spot
+            self.wait()
+            self.wait(4)
+            self.session.position = self.mine.row["pos"]
+            self.wait()
+            self.assertNotIn(key, event.claimed)
+            self.wait(10)
+            self.assertNotIn(key, event.claimed)
+            self.session.position = point.spot
+            self.wait()
+            self.wait(8)
+            self.assertIn(key, event.claimed)
+            self.assertIn(point.eid, self.gone)
+        self.win(1)
+        self.assertEqual(self.ended[0][1]["isHero"], 1)
+        self.assertFalse(self.mine.points)
+
+    def test_valves(self):
+        import prologue
+        self.begin(100202)
+        self.clock += self.mine.row["totalTime"] * 0.51
+        self.wait()
+        self.assertEqual(len(self.mine.targets), 3)
+        for eid, key in list(self.mine.targets.items()):
+            self.assertEqual(self.props[eid]["charid"], "s4426")
+            valve = self.mine.front.shooting.groups[0][key]
+            self.assertGreater(publicevents.fights.place(valve)[1], self.mine.row["pos"][1])
+            self.assertLess(publicevents.fights.place(steps.level("PEC1E4")[key])[1], self.mine.row["pos"][1])
+            hit = {prologue.KEY_TARGET_ID: eid.decode(), prologue.KEY_HIT_POS: [0, 0, 0]}
+            self.session.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(self.session.avatar_id, [
+                (self.session.avatar_id.decode(), prologue.CMD_HIT, {prologue.KEY_ID: 1, 16: [hit]})])
+            self.assertIn(eid, self.gone)
+        self.assertFalse(self.mine.targets)
+        self.win(1)
+        self.assertEqual(self.ended[0][1]["isHero"], 1)
+
+    def test_valve_timeout(self):
+        self.begin(100202)
+        self.wait()
+        valves = set(self.mine.targets)
+        self.assertTrue(self.mine.hit(next(iter(valves))))
+        self.wait(self.mine.row["totalTime"])
+        self.assertTrue(valves.issubset(self.gone))
+        self.assertIsNone(self.mine.front.shooting)
+
+    def test_lenses(self):
+        import prologue
+        self.begin(100301)
+        self.clock += self.mine.row["totalTime"] * 0.51
+        self.wait()
+        shooting = self.mine.front.shooting
+        self.assertEqual(len(self.mine.targets), 3)
+        self.assertFalse(self.mine.hit(b"other"))
+        for group in shooting.groups:
+            self.assertEqual(set(self.mine.targets.values()), set(group))
+            for eid in list(self.mine.targets):
+                hit = {prologue.KEY_TARGET_ID: eid.decode(), prologue.KEY_HIT_POS: [0, 0, 0]}
+                self.session.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(self.session.avatar_id, [
+                    (self.session.avatar_id.decode(), prologue.CMD_HIT, {prologue.KEY_ID: 1, 16: [hit]})])
+                self.assertFalse(self.mine.hit(eid))
+                self.assertIn(eid, self.gone)
+        self.assertFalse(self.mine.targets)
+        self.assertEqual(len(shooting.broken), 6)
+        self.win(1)
+        self.assertEqual(self.ended[0][1]["isHero"], 1)
+
+    def test_glimmer_tanks(self):
+        self.begin(100203)
+        self.clock += self.mine.row["totalTime"] * 0.51
+        self.wait()
+        for group, count in zip(self.mine.front.shooting.groups, (3, 4)):
+            self.assertEqual(len(self.mine.targets), count)
+            self.assertEqual(set(self.mine.targets.values()), set(group))
+            for eid, key in list(self.mine.targets.items()):
+                self.session.position = tuple(publicevents.fights.place(group[key]))
+                self.wait(publicevents.LEAVE + 1)
+                self.assertEqual(self.props[eid]["charid"], "s4535")
+                self.assertTrue(self.mine.hit(eid))
+        self.assertFalse(self.mine.targets)
+        self.win(1)
+        self.assertEqual(self.ended[0][1]["isHero"], 1)
+
     def test_speed_target(self):
         self.begin(100203)
         self.win(1.0)
@@ -373,6 +462,42 @@ class Together(test_frontlines.Players):
         self.assertEqual(cores.delivered, {0, 1})
         self.win(a, b)
         self.assertEqual([self.prizes(s) for s in (a, b)], [2, 2])
+
+    def test_detonators_can_be_split(self):
+        a, b = self.player("1"), self.player("2")
+        self.go(b)
+        self.start(a)
+        event = a.publicevents.front.detonators
+        first, second, third = a.publicevents.points.values()
+        a.position, b.position = first.spot, second.spot
+        self.tick()
+        self.tick(6)
+        self.assertFalse(event.claimed)
+        self.tick(7)
+        self.assertEqual(len(event.claimed), 2)
+        a.position = b.position = third.spot
+        self.tick()
+        self.tick(7)
+        self.assertEqual(len(event.claimed), 2)
+        self.tick(6)
+        self.assertEqual(len(event.claimed), 3)
+        self.tick()
+        self.assertFalse(a.publicevents.points or b.publicevents.points)
+
+    def test_lenses_are_shared(self):
+        self.PLACE = 100301
+        a, b = self.player("1"), self.player("2")
+        self.go(b)
+        self.start(a)
+        target = next(iter(a.publicevents.targets))
+        self.assertTrue(a.publicevents.hit(target))
+        self.assertEqual(len(b.publicevents.targets), 2)
+        self.assertTrue(b.publicevents.hit(next(iter(b.publicevents.targets))))
+        self.assertEqual(len(a.publicevents.targets), 1)
+        self.assertTrue(a.publicevents.hit(next(iter(a.publicevents.targets))))
+        self.assertEqual(len(b.publicevents.targets), 3)
+        self.win(a, b)
+        self.assertFalse(a.publicevents.targets or b.publicevents.targets)
 
     def test_three_in_the_rift(self):
         self.PLACE = 100301

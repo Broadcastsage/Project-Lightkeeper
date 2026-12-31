@@ -167,6 +167,8 @@ class Crew:
     def leave(self):
         """This player goes somewhere else. Without the host the mission is over for all. To be called before anything of the place is thrown away:
         a guest must not do that to what belongs to the host."""
+        if heir := self.session.strikes.ironbar.heir():
+            self.pass_on(heir)
         host, guests = self.host, self.guests
         for one in [self.session] if host else [guest for guest in guests if guest.crew.host is self.session]:  # what he carries stays there
             acts = (host or self.session).acts
@@ -198,6 +200,31 @@ class Crew:
         for guest in guests:
             guest.log("crew: the host has left")
             guest.crew.home()
+
+    def pass_on(self, heir):
+        """The host leaves a PvP match, and it goes on: from now on it runs in the session of this guest. What all have stays the same for the clients.
+        A match has no enemies and no story, so there is not more to it than this; a strike has much more, so there it is over for all."""
+        me, new = self.session, heir.crew
+        me.log(f"crew: {heir.avatar.get('name')} takes over the match")
+        rest = [one for one in self.guests if one is not heir]
+        new.host, new.guests, new.waiting, new.empty, new.waits = None, rest, [], False, (None, 0.0)
+        new.things, new.journal, new.since = self.things, self.journal, self.since
+        heir.enemies, heir.prey = type(me.enemies)(heir), type(me.prey)(heir)
+        self.bots.pass_on(new.bots)
+        me.strikes.pass_on(heir.strikes)
+        for one in rest:
+            waiting = one.crew.waiting  # who is still loading keeps what he has missed
+            one.crew.join(heir)
+            one.crew.waiting = waiting
+            one.strikes.lead = heir.strikes
+        for name in SHARED:  # they belong to the others now
+            setattr(me, name, {})
+        for name in OF_SHIELDS:
+            setattr(me.shields, name, type(getattr(me.shields, name))())
+        me.combat.bullets = {}
+        for eid in self.things.values():
+            me.guids.pop(eid, None)
+        self.guests, self.things, self.journal = [], {}, Journal()
 
     def home(self):
         """The host has left: this guest goes to Haven, as with Strikes.exit."""
