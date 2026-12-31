@@ -56,10 +56,12 @@ value. Otherwise it goes on showing the quest that the player follows (`TaskSide
 
 ## How many rewards a day
 
-`RewardControlData` allows 160 a day: row 450 the normal and golden chests of both destinations together, rows 63 and 417 the purple ones. That is what
-`server/rewards.py` does. The player in the video of 9 May 2026 tried it out: after 10 heroic events the golden chest stayed locked ("claimed the maximum"),
-the purple one still opened. So the server of live had another number for the golden one than the table of the client. We found no patch note about it.
-Ours stays with the table.
+**10 golden chests**, both destinations together, as on live: the player in the video of 9 May 2026 tried it out. After 10 heroic events the golden chest
+stayed locked and the game said that the maximum was reached; the purple one next to it still opened. The table (`RewardControlData`, row 450) has 160, so
+the server of live had another number (`rewards.LIVE`). We found no patch note about it. The row is also that of the chest for a usual win, so that one counts
+as well: whether it did on live is not known. The purple ones of the heroic form keep the 160 of the table (rows 63 and 417).
+
+A chest above the limit stays closed, and the client shows its own text for that (`TID_Reward_PY_FocusBoxReward9`). A day begins at 4:00.
 
 ## Glimmer tanks (9000103)
 
@@ -131,7 +133,7 @@ enemies have that as well. So the server puts the effect of the flag there (`e19
 | Two cores at the Cabal drill, both platforms in BB3, three detonators in PE1, seven Glimmer tanks or six lenses in PE_Human. The last three also allow a win with half the time left | Each event had its own secret task |
 | The Eyesore: the numbers named above; the beams between the small Servitors and the big one are missing | the videos do not show the numbers |
 | the enemies are as strong for one player as for six | not known |
-| 160 golden chests a day | 10 (see above) |
+| the chest of a usual win counts with the golden ones, 10 a day together | 10 golden ones; the usual one not known |
 | the flag is only its effect | it had a model as well |
 | the first flag comes 30 seconds after the player, the next one 4 minutes after an event | `readyTime` 300 |
 | who takes part: within 80 metres of the flag (the ring in the level scripts of the Red Sea Rift) or of a place where enemies of the event come, which can be 200 metres from the flag; whoever is away for 10 seconds has lost it | not known |

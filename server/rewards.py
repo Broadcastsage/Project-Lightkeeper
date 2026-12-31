@@ -158,11 +158,14 @@ def lumia(gameplay, reward, times=1.0):
     return {reward: collections.Counter({(LEAF, None): int(number * times + 0.5)})} if number and reward else {}
 
 
+LIVE = {450: 10}  # RewardControlData -> what live allowed where that was not the number of the table: golden chests of public events (docs/publicevents.md)
+
+
 def limit(reward):
     """(controlId, how often, RewardRefreshType) of a reward; None if a player can always have it."""
     for control, rewards in gate.game_table("RewardControlData").items():
         if reward in rewards:
-            return int(control), rewards[reward]["limit"], rewards[reward]["refreshType"]
+            return int(control), LIVE.get(int(control), rewards[reward]["limit"]), rewards[reward]["refreshType"]
 
 
 def today():
@@ -569,6 +572,14 @@ class Rewards:
             else:
                 session.entity_call("Item.OnReceiveItems", got, eid=session.avatar_id)
         return got
+
+    def used_up(self, reward):
+        """Whether the player has had a reward as often as he can. Does not count it."""
+        control, most, refresh = limit(reward) or (None, 0, None)
+        if kind := COUNTS.get(refresh):
+            self.new_day()
+            return self.counts(kind).get(str(control), (0,))[0] >= most
+        return False
 
     def allowed(self, reward):
         """Count a reward that has a limit; False when the player has had it too often."""

@@ -82,6 +82,25 @@ class Event(unittest.TestCase):
                 self.session.monsters[enemy.eid] = 0
         self.fail("it does not end")
 
+    def test_ten_golden_chests_a_day(self):
+        """The next one stays closed until the next day, and the client is told why. The purple one still opens."""
+        rewards, day = self.session.rewards, [1]
+        calls = []
+        self.session.entity_call = lambda name, *args, **more: calls.append((name, *args))
+        rewards.give = lambda reward, **more: rewards.allowed(reward) and self.given.append(reward)
+        golden, purple = "Destination_PublicEvent_Hero", "Destination_PublicEvent_Hero_add"
+        with patch.object(sys.modules["rewards"], "today", lambda: day[0]):
+            for number in range(10):
+                self.mine.boxes[number] = golden if number % 2 else "Destination2_PublicEvent_Hero", 0.0
+                self.assertTrue(self.mine.use(number))
+            self.assertEqual((len(self.given), self.mine.boxes, calls), (10, {}, []))
+            self.mine.boxes.update({"g": (golden, 0.0), "p": (purple, 0.0)})
+            self.assertTrue(self.mine.use("g") and self.mine.use("p"))
+            self.assertEqual((self.given[10:], list(self.mine.boxes), calls), ([purple], ["g"], [("ShowTips", publicevents.NO_MORE, {})]))
+            day[0] = 2
+            self.mine.use("g")
+            self.assertEqual((self.given[11:], self.mine.boxes), ([golden], {}))
+
     def test_the_flag_can_be_seen(self):
         looks = lambda: [props["charid"] for eid, props in self.props.items() if eid.startswith(b"SceneModelEffect") and eid not in self.gone]  # noqa: E731
         self.arrive()
