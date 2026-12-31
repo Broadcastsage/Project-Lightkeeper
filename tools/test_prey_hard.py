@@ -339,6 +339,51 @@ class Hard(unittest.TestCase):
         self.assertAlmostEqual(self.session.full[SMALL], 160)
         self.assertAlmostEqual(self.prey.harder(self.foes[SMALL]), 1.05)
 
+    def test_missile_hits(self):
+        s, game = self.session, self.prey
+        s.position, s.combat.full = (0, 0, 10), {"hp": 1000}
+        s.create_in_space.side_effect = [b"first", b"last"]
+        game.running, game.chosen = True, [3202]
+        self.hard.begin(self.now)
+        game.struck(BIG, 10, "gun")
+        s.position = (0, 0, 11)
+        game.struck(BIG, 0, "gun")
+        game.struck(SMALL, 10, "gun")
+        s.create_in_space.assert_not_called()
+        game.struck(BIG, 10, "gun")
+        self.hard.tick(self.now + 1.4)
+        s.combat.wound.assert_not_called()
+        self.hard.tick(self.now + 1.5)
+        s.combat.wound.assert_called_once_with(None, 50.0, None)
+        s.monsters[BIG] = 0
+        self.hard.died(self.foes[BIG])
+        game.struck(BIG, 10, "gun")
+        self.assertEqual(self.hard.missiles.salvos[b"last"][2], 3)
+        s.position = (5, 0, 11)
+        for delay in (1.6, 2.1, 2.6):
+            self.hard.tick(self.now + delay)
+        s.combat.wound.assert_called_once()
+        self.assertFalse(self.hard.missiles.salvos)
+
+    def test_death_volley(self):
+        s, game = self.session, self.prey
+        s.position, s.combat.full = (20, 0, 0), {"hp": 1000}
+        s.create_in_space.side_effect = [b"a", b"b"]
+        game.running, game.chosen = True, [3301]
+        self.hard.begin(self.now)
+        game.struck(BIG, 10, "gun")
+        self.hard.died(self.foes[OVERLORD])
+        s.create_in_space.assert_not_called()
+        self.hard.died(self.foes[SMALL])
+        self.hard.tick(self.now + 1.5)
+        self.hard.tick(self.now + 2)
+        self.assertEqual(s.combat.wound.call_count, 2)
+        s.combat.wound.assert_called_with(None, 100.0, None)
+        self.hard.died(self.foes[BIG])
+        self.hard.stop()
+        self.assertEqual(s.remove_entity.call_count, 2)
+        self.assertIsNone(self.hard.missiles)
+
     def test_contaminated_ground(self):
         s = self.session
         s.position, s.combat.full = (0, 0, 4.5), {"hp": 1000}

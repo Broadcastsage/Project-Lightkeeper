@@ -223,7 +223,55 @@ class Runners:
         session.end_node()
 
 
-CONTAMINATION = 3266
+MISSILES, VOLLEY, CONTAMINATION = 3202, 3301, 3266
+
+
+class Missiles:
+    """Mark where each salvo will land. It can be dodged by leaving the target area."""
+    def __init__(self, game, modifier):
+        self.game, self.modifier, self.numbers = game, modifier, prey.params(modifier)
+        self.salvos = {}
+
+    def fire(self, enemy, killed):
+        player = self.game.by
+        if player.position is None or player.combat.dead:
+            return
+        rank = prey.tier(enemy.prefab_id)[1]
+        if self.modifier == VOLLEY:
+            if not killed or rank not in ("Normal", "Elite"):
+                return
+            count = self.numbers["Elite"]  # the description includes base combatants too
+        elif rank == "Normal":
+            return
+        elif killed:
+            count = self.numbers["Elite" if rank == "Elite" else "Normal"]
+        elif math.dist(player.position, enemy.pos) > 10:
+            count = 1
+        else:
+            return
+        spot = tuple(player.position)
+        props = {"charid": "s4850", "Interact_enable": 0, "GuideUI_visible": 1, "GuideUI_style": 1}
+        eid = self.game.session.create_in_space("InteractEntity", props, spot)
+        self.salvos[eid] = spot, time.monotonic() + 1.5, count
+
+    def tick(self, now):
+        session = self.game.session
+        for eid, (spot, when, count) in list(self.salvos.items()):
+            if now < when:
+                continue
+            for one in session.crew.standing():
+                if one.position and math.dist(spot, one.position) <= 2:
+                    one.combat.wound(None, one.combat.full["hp"] * self.numbers["damageRatio"], None)
+            if count > 1:
+                self.salvos[eid] = spot, now + 0.4, count - 1
+            else:
+                session.remove_entity(eid)
+                del self.salvos[eid]
+
+    def clear(self):
+        for eid in self.salvos:
+            self.game.session.remove_entity(eid)
+        self.salvos.clear()
 
 
 class Contamination:
@@ -359,7 +407,7 @@ class Hard:
         self.hits, self.whole = {}, {}  # enemy -> hits (3239, 3247, 3287), when its shields are whole again (3239)
         self.phases, self.healed = {}, {}  # enemy -> since when nothing hurts it (3211), when it has healed itself (3226)
         self.grown = {}  # enemy -> how often it has grown (3206), and its health before
-        self.barrier = self.thief = self.contamination = None
+        self.barrier = self.thief = self.contamination = self.missiles = None
         self.fronts = {}  # enemy -> interval since spawn, layers left on its frontal shield
         self.duels = {}  # enemy -> the session of the player whom it has chosen (3210)
 
@@ -407,6 +455,10 @@ class Hard:
     # ---- the extra task ----
     def begin(self, now, area=None):
         """Use the scheduled task when supported, otherwise the common kill task."""
+        for modifier in (MISSILES, VOLLEY):
+            if self.has(modifier):
+                self.missiles = Missiles(self.prey, modifier)
+                break
         if self.has(CONTAMINATION):
             self.contamination = Contamination(self.session)
         shield = next((n for n in (3289, 3218) if self.has(n)), None)
@@ -564,6 +616,9 @@ class Hard:
 
     def stop(self):
         """The round is over."""
+        if self.missiles:
+            self.missiles.clear()
+            self.missiles = None
         if self.contamination:
             self.contamination.clear()
             self.contamination = None
@@ -601,6 +656,8 @@ class Hard:
         return self.prey.running and mutator in self.prey.chosen
 
     def tick(self, now):
+        if self.missiles:
+            self.missiles.tick(now)
         if self.contamination:
             self.contamination.tick(now)
         if self.barrier and self.session.monsters.get(self.barrier.enemy.eid, 0) <= 0:
@@ -708,7 +765,9 @@ class Hard:
         self.hits[monster] = hits + 1
         return amount
 
-    def struck(self, monster, enemy):
+    def struck(self, monster, enemy, amount):
+        if self.missiles and enemy and amount > 0 and self.session.monsters.get(monster, 0) > 0:
+            self.missiles.fire(enemy, False)
         numbers = prey.params(COMBUSTION) if self.has(COMBUSTION) and enemy and great(enemy) else None
         if numbers and self.hits.get(monster, 0) % numbers["cntTimes"] == 0:  # it hurts everybody there
             harm = numbers["damageRatio"] * self.session.full[monster]
@@ -729,6 +788,8 @@ class Hard:
         return more
 
     def died(self, enemy):
+        if self.missiles:
+            self.missiles.fire(enemy, True)
         if self.contamination:
             self.contamination.shed(enemy, time.monotonic())
         if enemy.eid in self.targets and time.monotonic() >= self.ends:

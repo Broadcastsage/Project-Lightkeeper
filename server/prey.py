@@ -639,7 +639,7 @@ class Prey:
             now, before = time.monotonic(), self.struck_at.get(monster, -math.inf)
             self.struck_at[monster], enemy = now, self.session.enemies.find(monster)
             if self.hardest:
-                self.hardest.struck(monster, enemy)
+                self.hardest.struck(monster, enemy, amount)
             if self.has(ENTANGLED):
                 self.session.nine.gifts.blast(self.session.places[monster], 8.0, amount, monster)
             if self.has(PULSE) and enemy and self.base(enemy) and now - before > 1:
