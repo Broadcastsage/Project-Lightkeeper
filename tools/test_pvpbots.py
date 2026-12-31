@@ -132,6 +132,12 @@ class Match(test_ironbar.IronBar):
         self.assertFalse(mate.combat.dead)
         self.assertEqual([(path[2], value) for path, value in told if path[:2] == ["avatarInfo", name]], [("isDead", True), ("deadNum", 1), ("isDead", False), ("reviveCount", 1),
                           ("isDead", True), ("deadNum", 2), ("isDead", False), ("reviveCount", 2)])
+        told.clear()
+        self.squad.here.remove(mate)  # he is gone, without having made room for anybody
+        with patch.object(self.a, "set_attr", lambda eid, path, value, *more: told.append((path, value))):
+            self.match.icons()
+            self.match.icons()
+        self.assertEqual(told, [(["avatarInfo", name, "inSpace"], False)])
 
     def test_elimination_goes_on_without_the_player(self):
         """He is down and nobody can help him: the round ends, and he stands again in the next one."""

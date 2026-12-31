@@ -446,7 +446,12 @@ class Match:
 
     def icons(self):
         """Who is down now, and who is up again. The client also says from it who is the last one of a team (PVPMainUIBase._LastPlayerInfo)."""
-        for one in self.everybody():
+        there = self.everybody()
+        for one in [one for one in self.down if one not in there]:  # he has left. If he comes back, his whole entry comes anew (welcome)
+            del self.down[one]
+            if one in self.count:  # else it is gone already: a bot that has made room, or he has logged in again
+                self.session.set_attr(self.data, ["avatarInfo", one.avatar_id.decode(), "inSpace"], False)
+        for one in there:
             if self.down.get(one) != (dead := bool(one.combat.dead)):
                 self.down[one] = dead
                 path = ["avatarInfo", one.avatar_id.decode()]
