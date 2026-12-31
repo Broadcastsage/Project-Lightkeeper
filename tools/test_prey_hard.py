@@ -1,4 +1,5 @@
 """The hardest form of Morgran's Prey. python -I tools/test_prey_hard.py. Needs your own runtime/tables, see simfight.py."""
+import math
 import os
 import sys
 import unittest
@@ -32,6 +33,7 @@ class Hard(unittest.TestCase):
         session.crew = Mock(members=lambda: [session], standing=lambda: [session], here=lambda: [], go=lambda *to: session.teleport(*to))
         session.combat.dead, session.feats.ailing, session.feats.state = False, {}, feats.MOVING
         session.strikes.gameplay = 3001101
+        session.strikes.fixed_prey = False
         self.foes = {}
         session.enemies.find = self.foes.get
         session.enemies.alive = lambda: [foe for foe in self.foes.values() if session.monsters[foe.eid] > 0]
@@ -92,6 +94,180 @@ class Hard(unittest.TestCase):
             self.prey.round = number
             self.assertEqual(self.prey.seconds, seconds)
 
+    def bombs(self, task):
+        self.prey.running, self.prey.round = True, 3
+        self.hard.rules = {**RULES, "challengesSet": {"3": task}}
+        self.session.back = (0, 0, 0), 0
+        self.session.create_in_space.side_effect = [str(i).encode() for i in range(9)]
+        with patch.object(prey, "lanes", return_value=[((i * 6, 0, 0), (i * 6 + 1, 0, 0)) for i in range(9)]):
+            self.hard.begin(self.now, "lake")
+        self.assertEqual(self.told("roundChallenge"), task)
+        self.assertEqual(self.told("challengeTargetValue"), 9)
+        self.assertEqual(self.hard.killed(True, "gun"), 0)
+        return list(self.hard.bombs.items())
+
+    def test_bombs(self):
+        bombs = self.bombs(13)
+        other = Mock()
+        other.combat.dead = False
+        self.session.position = (100, 0, 0)
+        self.assertTrue(self.prey.use(bombs[0][0], self.session))
+        self.session.position, self.session.combat.dead = bombs[0][1], True
+        self.prey.use(bombs[0][0], self.session)
+        self.assertEqual(len(self.hard.bombs), 9)
+        self.session.combat.dead = False
+        for i, (eid, spot) in enumerate(bombs):
+            member = self.session if i % 2 else other
+            member.position = spot
+            self.assertEqual(self.prey.score, 0)
+            self.assertTrue(self.prey.use(eid, member))
+            self.assertFalse(self.prey.use(eid, member))
+            self.assertEqual(self.told("challengeCurValue"), i + 1)
+        self.assertEqual(self.told("challengeState"), hardprey.DONE)
+        self.assertEqual(self.told("curScore"), 3000)
+        self.assertEqual(self.session.remove_entity.call_count, 9)
+
+    def test_bombs_expire(self):
+        self.bombs(15)
+        self.after(91)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+        self.assertFalse(self.hard.bombs)
+        self.assertEqual(self.session.remove_entity.call_count, 9)
+        self.assertEqual(self.prey.score, 0)
+
+    def test_bombs_round_ends(self):
+        self.bombs(13)
+        self.hard.stop()
+        self.assertFalse(self.hard.bombs)
+        self.assertEqual(self.session.remove_entity.call_count, 9)
+
+    def storm(self, task):
+        self.prey.running, self.prey.round = True, 5
+        self.session.position = [0, 0, 0]
+        self.hard.rules = {**RULES, "challengesSet": {"5": task}}
+        self.hard.begin(self.now)
+        self.assertEqual(self.told("roundChallenge"), task)
+        self.assertEqual(self.told("challengeState"), hardprey.DOING)
+
+    def test_evade_storm(self):
+        self.storm(14)
+        for n in range(3):
+            self.after(6.2)
+            self.assertTrue(self.hard.storm)
+            self.assertEqual(self.hard.killed(True, "gun"), 0)
+            self.session.position[0] += 5
+            self.after(3.2)
+            self.assertEqual(self.told("challengeCurValue"), n + 1)
+        self.session.combat.wound.assert_not_called()
+        self.assertEqual(self.told("challengeState"), hardprey.DONE)
+        self.assertEqual(self.prey.score, 3000)
+        self.after(10)
+        self.assertEqual(self.prey.score, 3000)
+
+    def test_storm_wipe(self):
+        self.storm(16)
+        self.session.crew.standing = lambda: [] if self.session.combat.wound.called else [self.session]
+        self.after(10)
+        self.session.combat.wound.assert_called_once_with(None, hardprey.DAMAGE, None)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+        self.assertIsNone(self.hard.storm)
+        self.assertEqual(self.prey.score, 0)
+
+    def test_storm_round_ends(self):
+        self.storm(14)
+        self.after(7)
+        self.hard.stop()
+        self.assertIsNone(self.hard.storm)
+        self.assertIsNone(self.session.set_attr.call_args.args[2])
+        self.after(5)
+        self.session.combat.wound.assert_not_called()
+
+    def scheduled(self, task):
+        self.prey.running, self.prey.round, self.prey.race = True, 5, "Hive"
+        self.hard.rules = {**RULES, "challengesSet": {"5": task}}
+        self.session.dungeon = 310105
+        self.hard.begin(self.now, "lake")
+        self.assertEqual(self.told("roundChallenge"), task)
+
+    def test_runner_cleanup(self):
+        self.session.back = (0, 0, 0), 0
+        self.prey.come = Mock(side_effect=[[self.foes[SMALL]], [self.foes[BIG]]])
+        with patch.object(hardprey, "route", return_value=[[0, 0, 0], [30, 0, 0]]):
+            self.scheduled(20)
+        self.hard.tick(self.now)
+        self.hard.tick(self.now + hardprey.INTERVAL)
+        self.assertEqual(len(self.hard.runners.live), 2)
+        self.hard.stop()
+        self.assertEqual(self.session.enemies.vanish.call_count, 2)
+        self.assertIsNone(self.hard.runners)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+
+    def test_swarms(self):
+        self.prey.come = Mock(side_effect=[[Mock(eid=str(i).encode())] for i in range(6)])
+        with patch.object(hardprey, "swarm_at", return_value=("gladiator", (1, 2, 3), 0)):
+            self.scheduled(27)
+        self.hard.died(self.foes[BIG])
+        self.assertEqual(self.hard.count, 0)
+        for wave in range(2):
+            self.assertEqual(len(self.hard.targets), 3)
+            for eid in list(self.hard.targets):
+                enemy = Mock(eid=eid)
+                self.hard.died(enemy)
+                self.hard.died(enemy)
+            self.assertEqual(self.hard.count, (wave + 1) * 3)
+            self.after(1)
+        self.assertEqual(self.told("challengeState"), hardprey.DONE)
+        self.assertEqual(self.prey.score, 3000)
+        self.assertEqual(self.prey.come.call_count, 6)
+
+    def test_swarms_expire(self):
+        self.prey.come = Mock(side_effect=[[Mock(eid=str(i).encode())] for i in range(3)])
+        with patch.object(hardprey, "swarm_at", return_value=("knight", (1, 2, 3), 0)):
+            self.scheduled(28)
+        self.hard.tick(self.hard.ends)
+        self.assertFalse(self.hard.targets)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+        self.assertEqual(self.prey.score, 0)
+
+    def test_flawless(self):
+        self.prey.most = self.prey.score = 5000
+        self.session.strikes.deaths = 2
+        self.scheduled(36)
+        self.hard.stop()
+        self.hard.stop()
+        self.assertEqual(self.prey.score, 8000)
+        self.assertEqual(self.told("challengeState"), hardprey.DONE)
+
+    def test_flawless_team(self):
+        guest = Mock()
+        guest.strikes.deaths, guest.combat.dead = 0, False
+        self.session.crew.members = lambda: [self.session, guest]
+        self.prey.most = self.prey.score = 5000
+        self.scheduled(38)
+        guest.strikes.deaths = 1
+        self.after(0.2)
+        self.hard.stop()
+        self.assertEqual(self.prey.score, 5000)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+
+    def test_flawless_needs_a_clear(self):
+        self.prey.most, self.prey.score = 5000, 4000
+        self.scheduled(36)
+        self.hard.stop()
+        self.assertEqual(self.prey.score, 4000)
+        self.assertEqual(self.told("challengeState"), hardprey.FAILED)
+
+    def test_stationary(self):
+        self.prey.running = True
+        self.hard.rules = {**RULES, "highDifficultyChallenges": [24]}
+        self.hard.begin(self.now)
+        self.after(6)
+        self.hard.killed(True, "gun")
+        self.assertEqual(self.hard.count, 0)
+        self.session.feats.state = feats.STANDING
+        self.hard.killed(False, "gun")
+        self.assertEqual(self.hard.count, 1)
+
     def test_task_done(self):
         self.prey.running = True
         self.hard.begin(self.now)
@@ -116,6 +292,34 @@ class Hard(unittest.TestCase):
             self.prey.chosen, self.hard.hits = [mutator], {}
             with self.subTest(mutator=mutator, eid=eid, how=how):
                 self.assertAlmostEqual(self.hit(eid, weak, how), left)
+
+    def test_overlord_resistance(self):
+        self.prey.running, self.prey.chosen = True, [3245]
+        self.assertAlmostEqual(self.hit(OVERLORD), 9)
+        self.assertEqual(self.hit(BIG), 10)
+        guest = Mock(position=(42, 0, 0))
+        self.session.position = (41.9, 0, 0)
+        self.assertEqual(self.prey.harder(self.foes[BIG]), 1)
+        self.assertAlmostEqual(self.prey.harder(self.foes[BIG], guest), 0.8)
+        self.session.monsters[OVERLORD] = 0
+        self.assertEqual(self.prey.harder(self.foes[BIG], guest), 1)
+
+    def test_front_shield(self):
+        self.prey.running, self.prey.chosen = True, [3251]
+        self.session.position = (0, 0, 5)
+        self.assertEqual(self.hit(SMALL), 10)
+        self.assertEqual(self.hit(OVERLORD), 0)
+        self.assertEqual([self.hit(BIG) for _ in range(3)], [0, 0, 0])
+        self.prey.by = Mock(position=(0, 0, -1))
+        self.assertEqual(self.hit(BIG), 10)
+        self.foes[BIG].yaw = math.pi
+        self.assertEqual([self.hit(BIG) for _ in range(3)], [0, 0, 10])
+        self.now += 7.9
+        self.assertEqual(self.hit(BIG), 10)
+        self.now += 0.1
+        self.assertEqual(self.hit(BIG), 0)
+        self.hard.calm()
+        self.assertFalse(self.hard.fronts)
 
     def test_shell_and_phase(self):
         self.prey.running, self.prey.chosen = True, [3287]
@@ -192,6 +396,48 @@ class Hard(unittest.TestCase):
         game.running = False
         self.course([20000, 0, 0, 0])
         self.assertEqual([one.avatar["hardest"]["3001101"] for one in team], [20000] * 3)
+
+    def test_healing_returns_after_three_seconds(self):
+        self.enterContext(patch.object(simfight.combat.time, "monotonic", lambda: self.now))
+        s = simfight.session()
+        s.combat.props()
+        s.combat.life = dict(s.combat.full)
+        s.combat.life["shield"] = s.reads = 0
+        s.combat.hurt = 0
+        s.prey.running, s.prey.chosen = True, [3214]
+        s.prey.hardest = hardprey.Hard(s.prey)
+        enemy = self.foes[SMALL]
+        s.combat.harder = Mock(return_value=1.0)
+        s.combat.wound(enemy, 100.0, 1)
+        hp = s.combat.life["hp"]
+        self.assertLess(hp, s.combat.full["hp"])
+        self.now += 2.9
+        s.combat.heal(20.0)
+        self.assertEqual(s.combat.life["hp"], hp)
+        self.now += 0.2
+        s.combat.heal(20.0)
+        self.assertGreater(s.combat.life["hp"], hp)
+
+    def test_temporary_anti_heal(self):
+        game, other = self.prey, Mock()
+        game.running, game.chosen = True, [3214]
+        game.harder(self.foes[BIG], other)
+        self.assertEqual(game.ill(other), 0)
+        game.wounded(other)
+        self.assertEqual(game.ill(other), self.now + 3)
+        self.assertEqual(game.ill(self.session), 0)
+        self.now += 2
+        game.wounded(other)
+        self.assertEqual(game.ill(other), self.now + 3)
+        game.by = other
+        game.ends(self.foes[BIG])
+        other.combat.heal.assert_not_called()
+        self.assertEqual(game.ill(other), self.now + 3)
+        game.calm()
+        self.assertEqual(game.ill(other), 0)
+        game.running = False
+        game.wounded(other)
+        self.assertEqual(game.ill(other), 0)
 
     def test_standing_or_moving(self):
         self.prey.running, self.prey.chosen = True, [3274]

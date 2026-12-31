@@ -75,6 +75,7 @@ import haven
 import highs
 import hotfix
 import hunt
+import ironbar
 import keys
 import legacy
 import leviathan
@@ -328,7 +329,7 @@ OFFLINE = "192.0.2.1"  # the address of "Offline" in the list of servers (drserv
 class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.Handlers, battlepass.Handlers, cordon.Handlers, nine.Handlers,
                   commander.Handlers, strikes.Handlers, football.Handlers, haven.Handlers, bounties.Handlers, reputation.Handlers, frontlines.Handlers, publicevents.Handlers, rewards.Handlers, fishing.Handlers, rankings.Handlers,
                   training.Handlers, chase.Handlers, coliseum.Handlers,
-                  sparrow.Handlers, races.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
+                  sparrow.Handlers, races.Handlers, ironbar.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
                   enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers, mentor.Handlers, clan.Handlers, hunt.Handlers, wish.Handlers,
                   mail.Handlers, commissions.Handlers, wardrobe.Handlers, triumphs.Handlers, chat.Handlers, others.Handlers, friends.Handlers):

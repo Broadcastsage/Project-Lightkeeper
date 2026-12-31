@@ -12,8 +12,10 @@ server knows. The story waits for the chapters (quests.py), so a target that a c
 nothing for yet, such as a mode that is missing, is done when its chapter begins (the log says which)."""
 import functools
 
+import artifacts
 import bootcamp
 import combat
+import exploration
 import gate
 import relics
 import rewards
@@ -42,6 +44,17 @@ def step_done(session, quest, step=None):
     """Quests that are over do not keep their steps."""
     avatar = session.avatar
     return int(str(quest) in avatar.get("questsDone", {}) or step in avatar.get("quests", {}).get(str(quest), {}).get("done", []))
+
+
+@functools.lru_cache(None)
+def journeys():
+    """Each character's Journey lists its quests in process. Some characters have no Journey."""
+    return [frozenset(map(str, row["process"])) for row in combat.table("RoleStoryCtrlData").values() if row.get("process")]
+
+
+def journeys_done(session, condition):
+    done = session.avatar.get("questsDone", {}).keys()
+    return sum(story <= done for story in journeys())
 
 
 def weapons_worn(session, level=0, quality=0, role=None):
@@ -86,17 +99,38 @@ def meant(play, condition):
         for name, value in condition.items() if name != "ignoreGamepaly")
 
 
+def goal_condition(target):
+    """These Handbook descriptions ask for Heroic. In ActivityRuleData that is difficulty 2."""
+    condition = wanted(target).get("condition", {})
+    if target == 120094 and condition == {"gamePlayType": 8, "gamePlayDifficulty": 3}:
+        return dict(condition, gamePlayDifficulty=2)
+    return condition
+
+
+def parts(want):
+    """The Handbook's grouped goals give one point per distinct completed target."""
+    if want.get("handleType") == "addSubTargetValue":
+        return [int(t) for t, value in want.get("subTargets", {}).items() if value == 1]
+    return []
+
+
 @functools.lru_cache(None)
 def possible(target):
     """Whether the server has what a target waits for."""
     want = wanted(target)
+    if want.get("handleType") == "addSubTargetValue":
+        goals = parts(want)
+        return len(goals) >= want.get("targetValue", 1) and all(
+            wanted(t).get("listenEvent") in COUNTED and possible(t) for t in goals)
+    if want.get("listenEvent") == "FinishRoleStory":
+        return bool(journeys())
     if want.get("listenEvent") == "CompleteDungeon":
         return want.get("condition", {}).get("dungeonId") in bootcamp.lessons()
     if want.get("listenEvent") == "CardGamePlayFinished" and want.get("condition"):
         return False  # the other target asks for PvP
     if want.get("listenEvent") == "GamePlaySucceed":
         import nine
-        condition = want.get("condition", {})
+        condition = goal_condition(target)
         if condition.keys() == {"gamePlayType", "scoreStage"} and condition["gamePlayType"] == nine.ORDER:
             condition = {"gamePlayType": nine.ORDER}
         return any(meant(int(play), condition) and (strikes.course(int(play)) or nine.Nine.known(int(play)))
@@ -142,7 +176,10 @@ def trained(session, condition):
     return sum(bootcamp.category(row) == "2" for dungeon, row in bootcamp.lessons().items() if dungeon in done)
 
 
-COUNTED = {"CompleteDungeon": lambda session, c: int(c.get("dungeonId") in session.avatar.get("lessons", [])),
+COUNTED = {"ExplorationChanged": lambda s, c: exploration.records(s.avatar).get(c["bubbleID"], {}).get("value", 0),
+           "FinishRoleStory": journeys_done,
+           "DailyTaskComplete": lambda s, c: s.avatar.get("commissionTotals", {}).get(str(c["destID"]), 0),
+           "CompleteDungeon": lambda session, c: int(c.get("dungeonId") in session.avatar.get("lessons", [])),
            "FinishTrainingLevel": trained, "CardGamePlayFinished": duels_played,
            "FishFishingFinish": lambda session, c: sum(fish["historyCount"] for fish in session.avatar.get("fishing", {}).get("fish", {}).values()),
            "PublicEventEnd": lambda session, c: int(session.avatar.get("publicEventWon", False)),
@@ -152,6 +189,8 @@ COUNTED = {"CompleteDungeon": lambda session, c: int(c.get("dungeonId") in sessi
            "SkillLevelUp": grown,
            "PrestigeLevelChange": lambda session, c: session.reputation.level(c["destId"]),
            "EquipCondArtifactRoleNum": dressed,
+           "ArtifactFeatureLevelChange": lambda s, c: max((artifacts.perk_level(s.artifacts.worn(role))
+                                                          for role in s.relics.levels), default=0),
            "SkillLevelRoleNum": lambda session, c: roles(session, lambda role, levels: max(levels[place] for place in relics.GROWING) >= c["skillLevel"]),
            "UnlockSpecialRoleNum": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.TRAITS) >= c["specialNum"]),
            "UnlockReliquaryPassiveSkill2": lambda session, c: roles(session, lambda role, _: session.relics.number(role, relics.MASTERY) > 0),
@@ -190,9 +229,12 @@ class Handbook:
     def count(self, target):
         """At most as often as the target wants it."""
         want = wanted(target)
+        if want.get("handleType") == "addSubTargetValue" and possible(target):
+            done = sum(self.count(t) >= wanted(t).get("targetValue", 1) for t in parts(want))
+            return min(done, want.get("targetValue", 1))
         if want.get("listenEvent") not in COUNTED:
             return 0
-        return min(COUNTED[want["listenEvent"]](self.session, want.get("condition", {})), want.get("targetValue", 1))
+        return min(COUNTED[want["listenEvent"]](self.session, goal_condition(target)), want.get("targetValue", 1))
 
     def tell(self, **props):
         self.session.set_props(self.session.avatar_id, {"HandBook_" + name: value for name, value in props.items()})

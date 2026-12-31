@@ -14,6 +14,7 @@ import time
 import combat
 import enemies
 import gate
+import gifts
 import ground
 import missions
 import prey
@@ -30,6 +31,8 @@ WORTH = {"Normal": 1, "Elite": 6, "boss": 10, "thief": 5, "cluster": 3, "element
 WAIT, FEW = 3.2, 5  # so many seconds after no more than so many enemies are left, others come. Once the portal was open: after the last one
 SOLDIERS, LEADERS, LATER, GUARDS = 8, 1, 4, 3  # in a wave, with one of them a sniper; the elites in it, later on, and in a room
 FIRST, NEW, GROWN = 2, 2, 4  # clusters at first, with each wave, and with each once the portal was open; in a room all of its places have one
+POOL = "SRMA毒池雷达"
+RADIUS, DEPTH, BURN, PERIOD = 20, 0.75, 75.0, 1.0  # local metres, damage and seconds
 OPEN = 75.0  # seconds that the portal is open
 THIEVES, LOOT = 2, (9.5, 15.0)  # so many at a time. While they are there two more clusters come, after so many seconds
 STEALS = 1.5  # seconds until a thief has taken one more; ours
@@ -54,6 +57,7 @@ RACES = {"fallen": "Fallen", "cabal": "Cabal", "hive": "Hive"}  # ActivityRuleDa
 ELEMENTS = {"arc": "电弧", "solar": "烈日", "void": "虚空"}
 LIGHT = "光能"
 SORTS = "普通", "狙击", "精英", "头目"  # kinds of groups
+BLAST, SHARE = 6.0, 0.5  # local metres and fraction of a soldier's health
 SOFT = 0.1  # a cluster has so much of the health of a soldier
 
 
@@ -161,6 +165,7 @@ class Legacy:
         self.clusters = {}  # entity -> [spot, element, health]
         self.kind = LIGHT  # that of the clusters with an element
         self.boss, self.halved, self.inside = None, False, False
+        self.guards = set()  # the guards still to defeat in the side room
         self.thieves = {}  # who steals -> [the area where, when he takes more (None: he is not there yet)]
         self.stolen, self.loot, self.quiet = 0, [], None  # loot: when a cluster comes; quiet: since when there are few enemies
 
@@ -417,15 +422,27 @@ class Legacy:
         for index, (_, spot, turn) in enumerate(sites[1:SOLDIERS + 1]):
             prefab = random.choice(kinds["精英" if index < GUARDS else "普通"])
             guards.extend(session.enemies.come("legacy", [prefab], spot, math.radians(turn), None, {}).members)
+        self.guards = {enemy.eid for enemy in guards}
+        pool = self.spot(POOL) if POOL in layout else None
+        next_hit = 0.0
         while self not in self.up() or not self.near("传送门范围SRMA", INTO):
             session.enemies.hunt()
+            pos, now = session.position, time.monotonic()
+            if (pool and pos and now >= next_hit and self in self.up() and abs(pos[1] - pool[1]) <= DEPTH
+                    and math.dist(pos[::2], pool[::2]) <= RADIUS):
+                session.combat.wound(None, BURN, None)
+                next_hit = now + PERIOD
             yield 0.3
+        cleared = bool(guards) and not self.guards
+        self.guards.clear()
         for enemy in guards:
             if session.monsters.get(enemy.eid, 0) > 0:
                 session.enemies.vanish(enemy)
         self.portal("SRMA", False)
         self.inside, session.back = False, before
         yield from self.transmat([self], *WAY_BACK)
+        if cleared:
+            self.leave_there(WORTH["boss"], WAY_BACK[0], self)
 
     def portal(self, name, on):
         for number in (1, 2, 3):
@@ -461,17 +478,23 @@ class Legacy:
     def hit(self, eid, damage):
         return self.lead.struck(eid, damage, self)
 
-    def struck(self, eid, damage, who):
+    def struck(self, eid, damage, collector):
         """Whether the player has hit a cluster. Everything breaks one with an element, too, and it leaves the same (docs/legacy.md). damage: a
         function; None: it was an ability, and that is enough."""
         if eid not in self.clusters:
             return False
         cluster = self.clusters[eid]
         spot, element, health = cluster
-        cluster[2] = health = health - damage(who(self.place, self.race)["普通"][0]) if damage else 0.0
+        prefab = who(self.place, self.race)["普通"][0]
+        cluster[2] = health = health - damage(prefab) if damage else 0.0
         if health <= 0:
-            self.leave_there(WORTH["element" if element else "cluster"], spot, who)
+            self.leave_there(WORTH["element" if element else "cluster"], spot, collector)
             self.shatter(eid)
+            player = collector.session
+            weapon = player.ammo.get(player.slot)
+            if element is None or element == gifts.element(player, weapon[1] if damage and weapon else None):
+                soldier = combat.health(prefab, player.combat.scene, player.combat.level)
+                player.nine.gifts.blast(spot, BLAST, SHARE * soldier)
         else:
             self.session.set_props(eid, {"hp": health})
         return True
@@ -548,6 +571,7 @@ class Legacy:
     def dies(self, enemy, who):
         if self.data is None or self.stage not in (BEFORE, COLLECTING):
             return
+        self.guards.discard(enemy.eid)
         if enemy is self.boss:
             self.leave_there(WORTH["boss"] * (1 if self.halved else 2), enemy.pos, who)
             self.boss = None

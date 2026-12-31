@@ -200,10 +200,18 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
 - **Power cells** (`Script.fetch`, the keys `cell` and `brings`): the `InteractBuffTransportEntity` of the level script with the prefab
   `Raid1BarrierBattery`, in Lift Chase and in The Menace Above. He takes one like the orb of The Pit and holds it instead of his weapon
   (`SkillLiteTransformData` 10008). When he dies he has to get it once more.
+  The Menace Above has three rounds of two rooms each (#360). Solve a new passcode on each visit.
+  For solo play, breakers stay broken after the first visit. The cell is put down at the end of the electrified
+  corridor so the player can fight there. At the central end of the portal, pick it back up for the delivery.
+  Dying on this leg returns the player to that pickup. A waypoint counts each delivery. The final lift still
+  uses a teleport. The sequence, checkpoints and reuse of second-round spawns for round three are ours.
 - **Issakis** (the keys `weak` and `core`): eleven weak spots of `MonsterWeakSpotData`, of which one opens, by chance. Nothing else hurts him until it is
   broken. Then his energy core is open. In the raid two players see in other rooms which one it is; here he has to look for the one that glows.
   After the reveal, hitting another one of the eleven targets drops the standing team at the arena checkpoint (#360).
   The closed core, unidentified hits, and hits after the break are safe. The same target stays selected on retry here.
+  During each exposed core phase, jump when the Arc wave warning replaces the objective. Every 12 seconds it hits
+  grounded players below 2 metres above the arena checkpoint in round one and 5 metres in round two. The 1.25-second
+  warning, interval, heights and 150 ground damage are ours. This checks the team at once, without a moving effect.
   A hit can break the selected spot before its two-second reveal. The phase waits another 1.5 seconds after
   the break, so checking the step alone could still send OPEN after BROKEN. `tools/test_issakis.py` covers all eleven spots and the core.
 - **The bar of a boss** is at the top of the screen, as in the video (`SetMonsterHpUI`).
@@ -239,7 +247,10 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
   buff 1000028) and the drawbridge (`RaidBuildingBridge`: 1 up, 2 down, with `changeStatusTime`) that comes down when both consoles are captured. Who
   has the key gets through the big round doors (`FilterDoor`: 1 not there, 2 closed for everybody, else open for the buff in `canPassBuffID`, which
   the level script leaves out). At the end the gate rises (`RaidHopeDoor`: as soon as it has a state). Ours: a console is captured as soon as one stands
-  on it, and he loses the key when he is over the bridge.
+  on it, and he loses the key when he is over the bridge. The three rounds (#360) each have a fresh key, a pair of Scorch
+  Vandals and one breaker, from the lowest to the highest. After the first two the team returns to the starting bank
+  automatically. Only the last round uses the two far consoles. The order, return and repeated waves are local choices.
+  A cannon breaks a core in one hit. Other weapons still work and the usual four-minute fallback applies.
 - **Fulminator, from a recording** by another player of the community (a video does not show when things happen, nor which skill is which):
   - **Trip mines** (`mines.py`, the key `mines`): ten `TripMine` of the level script around the elevator. Who touches a beam sets it off, and so does
     a shot. How long each beam is, is from the recording, and so is the radius of 7 m. What it costs is ours.

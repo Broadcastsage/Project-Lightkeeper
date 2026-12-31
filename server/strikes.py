@@ -532,6 +532,7 @@ class Strikes:
             if self.node:
                 self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node], None)
             self.session.mutated.leave()
+        self.fixed_prey = False
         self.course, self.level = None, None
         self.ironbar.leave()
         self.step, self.since = -1, 0.0  # since: when this step began
@@ -794,13 +795,14 @@ class Strikes:
                 if one.strikes.party is party:
                     one.strikes.stop_looking(True)
 
-    def start(self, strike, others=None):
+    def start(self, strike, others=None, *, fixed_prey=False):
         self.state(strike, STARTING, confirmTime=-1.0)
         yield 1.0
         party, self.party = self.party, None
         if self.voting and rules(strike).get("gameplayType") == cordon.TYPE:
             self.session.cordon.agree([one.cordon for one in others or ()])
         self.enter(strike, others if others is None else [one for one in others if not party or one.strikes in party.members])
+        self.fixed_prey = fixed_prey
         if party:
             party.off = True
         self.state(strike, PLAYING, **SEARCH)
@@ -814,20 +816,26 @@ class Strikes:
         self.state(gameplay, PLAYING, **SEARCH)
 
     def once_more(self, mates):
-        """The leader starts it again, with those of his fireteam who want to, and with the strangers if he is the host."""
+        """The leader starts it again, with those of his fireteam who are here, and with the strangers if he is the host."""
         if self.gameplay:
             crew = self.session.crew
             strangers = [one for one in crew.guests if one not in self.fireteam.mates()]
             self.plan, self.until = self.start(self.gameplay, [*mates, *strangers]), 0.0
 
-    def again(self, match=False):
-        """The player starts his strike once more, after its end or in the middle of it."""
-        if self.session.nine.known(self.gameplay):
+    def again(self, match=False, door=False):
+        """The player starts his strike once more, after its end or in the middle of it (door)."""
+        if self.game is self.ironbar and not self.over:
+            self.session.log("strike: nobody starts a match again while it is running")
+        elif self.session.nine.known(self.gameplay):
             self.match(self.gameplay)
-        elif self.gameplay and not self.fireteam.leads and self.fireteam.together():
-            self.session.log("strike: only the leader of the fireteam can start it again")
         elif self.gameplay and self.fireteam.together():
-            self.fireteam.ask_again(match)
+            leader = self.fireteam.team.leader
+            if leader not in (self.session, *self.fireteam.together()):
+                self.session.log("strike: the leader of the fireteam is not here, and only he can start it again")
+            elif door:
+                leader.strikes.fireteam.ask_leave(self.session)
+            elif leader is self.session:  # on the result only the leader has the button, and his window takes no answer (PlayAgainSidePopUI)
+                self.fireteam.ask_again(match)
         elif self.gameplay:
             race = self.session.race
             self.plan, self.until = (race.search if race.known(self.gameplay) else self.start)(self.gameplay), 0.0
@@ -888,6 +896,8 @@ class Strikes:
 
     def exit(self):
         """The player goes back to Haven."""
+        if self.gameplay is None and not self.session.dungeon:
+            return  # he is on his way: the client can ask twice, when the time is up while he presses the button
         legendary = self.over_and_out()
         self.session.entity_call("Dungeon.LeaveDungeon", self.session.dungeon, eid=self.session.avatar_id)
         self.session.set_props(self.session.avatar_id, {"Dungeon_dgNo": 0})
@@ -1337,6 +1347,8 @@ class Strikes:
     def use(self, eid):
         """The player has used something. Says whether it was a thing of the strike."""
         lead = self.lead
+        if lead.game is lead.session.prey and lead.game.use(eid, self.session):
+            return True
         name = next((name for name, thing in {**lead.things, **self.things}.items() if thing == eid), None)
         if name in lead.orbs and not self.carried:
             if not any(one.carried == name for one in lead.team):
@@ -1478,13 +1490,15 @@ class Strikes:
         import duels
         import fishing
         import frontlines
+        import hardprey
         import publicevents
         gameplay, self.requested = self.requested, None
         selection, self.selection = self.selection, None
         is_cordon = rules(gameplay).get("gameplayType") == cordon.TYPE
-        if (selection and gameplay not in (fishing.ACTIVITY, duels.GAMEPLAY) and not is_cordon
+        fixed = selection == 1 and game(gameplay) == "prey" and bool(hardprey.schedule(gameplay))
+        if (selection and gameplay not in (fishing.ACTIVITY, duels.GAMEPLAY) and not is_cordon and not fixed
                 and not (self.session.race.known(gameplay) and selection in self.session.race.tracks(gameplay))):
-            self.session.log(f"activity {gameplay}: unavailable race track")
+            self.session.log(f"activity {gameplay}: unavailable selection {selection}")
             return
         # Arena queues and the Iron final can have several maps. Accept a stage number
         # only when its parent activity names that map, and check the parent's locks.
@@ -1575,7 +1589,7 @@ class Strikes:
                     self.session.log(f"activity {gameplay}: unavailable Cordon stage")
                     return
                 self.voting = False
-            self.plan = self.start(gameplay)
+            self.plan = self.start(gameplay, fixed_prey=fixed)
         else:
             self.session.log(f"activity {gameplay}: no local course")
             return
@@ -1679,4 +1693,4 @@ class Handlers(fireteams.Handlers):
         elif self.mission and not self.strikes.gameplay:
             self.enter_dungeon(self.mission)
         else:
-            self.strikes.again()
+            self.strikes.again(door=True)

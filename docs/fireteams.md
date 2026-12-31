@@ -14,8 +14,11 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
   is not for so many players is left out of a playlist (`Strikes.mates`). If one of them stops looking or presses REJECT, it is over for the whole
   fireteam; if a stranger does, they look again together. Nobody else online: it does not wait for the time of the bots. If one of them is in another mission, still loading,
   or may not play it, the leader hears who. Who has lost the connection stays behind.
-- **Afterwards** they are still a fireteam. Only the leader can start the activity once more, and the others are asked first: `Gameplay_againConfirm` (`{entity id: 0 not yet, 1 yes, 2 no}`),
-  then `Gameplay_againTime`, at which the client opens the window. They answer with `Gameplay.PlayAgainConfirm`; at the end comes `Gameplay.AllPlayerConfirm`.
+- **Once more.** It begins when all have agreed (the client's text: "once all members agree in the vote"); the leader's session starts it, so he has to be there.
+  *On the result* only the leader can ask (`EnterPlayAgainProcess`; his own window counts him as confirmed): `Gameplay.TryPlayAgain`, then `Gameplay_againConfirm` (`{entity id: 0 not yet, 1 yes, 2 no}`) and `Gameplay_againTime`, at which the client opens the window (`PlayAgainSidePopUI`). They answer
+  with `Gameplay.PlayAgainConfirm`; at the end comes `Gameplay.AllPlayerConfirm`. *In the middle of it* anybody can, by the door: `Gameplay.TryExitDungeon(True)`, and all is as with "All leave together" below, with
+  `Gameplay_exitPlayAgain` 1 and `Gameplay_voteStarter`, whose name is in the title.
+- **How long a question is open:** 10 seconds (`ConstData.VOTE_TIME`, measured at the bar of the window), and it closes 2 seconds later.
 - **Asking to join, and asking for the lead.** The leader decides, whoever of them was asked. `teamJoinList` has no listener of its own: the client looks at it when an entry in
   `teamMemberDict` changes, so his own entry is sent again after it.
 - **The way out of an activity.** The client has two (`UConst.ExitDungeonType`): `EXIT_DUNGEON_OWN` (1) is out of the activity *and* the fireteam (its text is
@@ -23,7 +26,7 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
 - **All leave together.** The client offers this only to the member whose id is the `quitTeamTag` of the entries in `teamMemberDict`, the leader of the fireteam (`IsTeamLeaderByQuitTag`), and only with
   another one who has the same. It counts only entries with an `aid` (`GetAllTeamRealMembersID`); without it everybody sees the window for a player on his own. In the window he ticks "Leave as Fireteam"; the others
   can only leave the activity and the fireteam. It calls `Gameplay.TryExitDungeon(False)`. The others are asked with `Gameplay_againConfirm`, `Gameplay_voteStarter` and then `Gameplay_exitTime`, at which the
-  window opens (12 seconds). They answer with `Gameplay.ExitDungeonConfirm(True or False)`; a no turns the window red ("One or more teammates refused."). If all want to, `Gameplay.AllPlayerConfirmExit` shows a countdown of three seconds.
+  window opens. They answer with `Gameplay.ExitDungeonConfirm(True or False)`; a no turns the window red ("One or more teammates refused."). If all want to, `Gameplay.AllPlayerConfirmExit` shows a countdown of three seconds.
 - **Chat.** Each fireteam has a channel of its own (`server/chat.py`, `docs/social.md`). Who joins sees what is written from then on.
 - **A lost connection.** After 15 seconds of silence the others see him as "reconnecting", and his place is kept for two minutes. If he logs in again within that time he has a new session
   and a new entity id, and gets his place, his number and the lead back.
@@ -32,9 +35,8 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
 |---|---|
 | Who can invite | any member. The client does not look; there is a code for "not the leader" and one for "a member has accepted" |
 | An activity that is for one player here but was for more | the leader goes alone (`matches.size`) |
-| How long the others can say that they play once more | 30 seconds. Who says no or nothing is sent home when the leader is the host, else he stays; strangers come along with the host as before |
+| Once more: somebody says no, or nothing | all stay. Strangers come along with the host |
 | Not all want to leave together, or somebody does not answer | all stay. The client only says that all leave together |
-| Who can ask for "Challenge again", and who has to agree | only the leader, and who says no does not come along. The client's text is that the fireteam starts again "once all members agree in the vote", and it shows the button to everybody |
 | Codes, the fireteam finder, "no invitations" in the settings | not there yet |
 | Joining an activity that has begun (`joinAfterStart`) | not there yet: he joins the fireteam, and comes along the next time |
 | How long a place is kept | two minutes; ours |

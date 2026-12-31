@@ -58,6 +58,8 @@ class Control:
     def worth(self, camp):
         """Points for a kill: more with most of the zones, and still more with all."""
         held = self.held(camp)
+        if not self.zones:
+            return 1
         return 3 if held == len(self.zones) else 2 if held * 2 > len(self.zones) else 1
 
     def score(self, camp, points):
@@ -81,7 +83,7 @@ class Control:
                 taken.append((name, camp))
                 self.score(camp, CLAIM)
         if not self.over and now >= self.ends:
-            if self.winner or self.longer:
+            if self.winner or self.longer or not self.extra:
                 self.over = True
             else:
                 self.longer, self.ends = True, self.ends + self.extra

@@ -1,0 +1,135 @@
+"""Grouped Handbook goals. Run python -I tools/test_handbook_goals.py with prepared tables."""
+import os
+import sys
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import simfight
+import handbook
+import exploration
+import commissions
+
+
+class Goals(unittest.TestCase):
+    def setUp(self):
+        self.s = s = simfight.session()
+        self.book = s.handbook
+        s.log, s.set_attr, s.list_append = Mock(), Mock(), Mock()
+        s.conditions.check, s.season.check = Mock(), Mock()
+        s.avatar.update(finished={}, lessons=[], handbook=dict(level=12, ready=[], claimed=[], score=0))
+        if not handbook.chapters():
+            self.skipTest("Prepare Handbook tables")
+        self.book.props()
+        self.book.told = {120087: 0, 120084: 0}
+
+    def test_distinct_clears(self):
+        s, book = self.s, self.book
+        book.check()
+        self.assertEqual(book.state()["ready"], [])
+        s.avatar["finished"] = {"1210101": 3, "1210201": 1}
+        s.avatar["lessons"] = [998030, 998030, 998031, 998032]
+        book.check()
+        self.assertEqual(book.told, {120087: 2, 120084: 3})
+        s.avatar["finished"]["1210301"] = 1
+        s.avatar["lessons"].append(998033)
+        book.check()
+        book.check()
+        self.assertEqual(book.state()["ready"], [120087, 120084])
+        self.assertEqual(s.list_append.call_count, 2)
+
+    def test_area_progress(self):
+        s, book = self.s, self.book
+        book.state()["level"] = 15
+        book.told = {120144: 0, 120179: 0}
+        s.avatar.update(sights=[], areaChests=[], questsDone={})
+        for area, target in [(100203, 120144), (100301, 120179)]:
+            finds = [n for n, row in exploration.chests().items() if row["bubbleID"] == area]
+            if not finds:
+                self.skipTest("Prepare area chests")
+            s.avatar["areaChests"].extend([finds[0]] * 10)
+            book.check()
+            self.assertEqual(book.told[target], 10)
+            s.avatar["areaChests"].extend(finds)
+            s.avatar["sights"].extend(n for n, row in exploration.sights().items() if row["bubbleID"] == area)
+            exploration.progress(s, area)
+            self.assertIn(target, book.state()["ready"])
+
+    def test_paid_commissions_by_destination(self):
+        s, book = self.s, self.book
+        s.rewards.give = Mock()
+        rows = commissions.table("DailyTaskLibData")
+        if not rows:
+            self.skipTest("Prepare commissions")
+        for area, expected in [(1002, 0), (1003, 1)]:
+            quest = next(int(q) for q, row in rows.items() if row["destID"] == area)
+            s.commissions.state()["quests"] = [quest]
+            self.assertTrue(s.commissions.pay(quest))
+            s.commissions.state()["day"] = -1
+            self.assertEqual(s.commissions.state()["done"], 0)
+            self.assertEqual(book.count(120178), expected)
+
+    def test_heroic_strike(self):
+        book = self.book
+        book.state()["level"] = 13
+        book.told = {120094: 0}
+        won = self.s.avatar["finished"]
+        won.update({"1300201": 1, "3000202": 1, "1400301": 1})
+        book.check()
+        self.assertEqual(book.state()["ready"], [])
+        won["1300202"] = 1
+        book.check()
+        self.assertEqual(book.state()["ready"], [120094])
+        self.assertEqual(handbook.wanted(120094)["condition"]["gamePlayDifficulty"], 3)
+
+    def test_sparrow_participation(self):
+        self.book.state()["level"] = 18
+        self.book.told = {120161: 0}
+        self.s.avatar["finished"]["2200101"] = 1
+        self.book.check()
+        self.assertEqual(self.book.state()["ready"], [120161])
+
+    def test_journey(self):
+        s, book = self.s, self.book
+        with patch.object(handbook, "journeys", return_value=[frozenset(("20411", "20412", "20413")), frozenset(("20801", "20802"))]):
+            s.avatar["questsDone"] = {"20413": 1, "20411": 1, "20801": 1}
+            book.told = {120147: 0}
+            book.check()
+            self.assertEqual(book.state()["ready"], [])
+            s.quests.active()["20412"] = {}
+            s.quests.look, s.quests.track = Mock(), Mock()
+            s.quests.complete(20412)
+            self.assertEqual(book.state()["ready"], [120147])
+            self.assertEqual(book.count(120147), 1)
+
+    def test_prepared_journeys(self):
+        stories = handbook.journeys()
+        if not stories:
+            self.skipTest("Prepare character Journeys")
+        self.s.avatar["questsDone"] = {}
+        self.assertEqual(handbook.journeys_done(self.s, {}), 0)
+        for story in stories:
+            self.assertTrue(story)
+            self.s.avatar["questsDone"] = {task: 1 for task in story}
+            self.assertEqual(self.book.count(120147), 1)
+            self.s.avatar["questsDone"].pop(next(iter(story)))
+            self.assertEqual(self.book.count(120147), 0)
+        self.s.avatar["questsDone"] = {task: 1 for story in stories for task in story}
+        self.assertEqual(handbook.journeys_done(self.s, {}), len(stories))
+
+    def test_existing_rewards(self):
+        self.book.state().update(ready=[120087], claimed=[120084])
+        props = self.book.props()
+        self.assertEqual(props["HandBook_targetRewardData"], [120087])
+        self.assertFalse({120084, 120087}.intersection(self.book.told))
+
+    def test_missing_lesson_keeps_story_fallback(self):
+        self.addCleanup(handbook.possible.cache_clear)
+        handbook.possible.cache_clear()
+        with patch.object(handbook.bootcamp, "lessons", return_value={}):
+            self.book.check()
+            self.assertEqual(self.book.state()["ready"], [120084])
+
+
+if __name__ == "__main__":
+    unittest.main()

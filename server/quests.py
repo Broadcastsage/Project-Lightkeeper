@@ -723,6 +723,8 @@ class Quests:
         if not again:
             session.set_attr(session.avatar_id, ["Task_finishedTaskRecord", quest], {"taskID": quest})
             exploration.finished(session, quest)
+            if session.handbook.level() and any(str(quest) in story for story in handbook.journeys()):
+                session.handbook.check()
         if quest in self.told:  # deleting what is not there is an error for the client
             session.set_attr(session.avatar_id, ["Task_taskData", quest], None)
         self.call("Task.TaskSuccess", quest)  # its line leaves the screen; the next quest would only replace it

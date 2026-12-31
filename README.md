@@ -45,7 +45,7 @@ What works in M5. Many missions and activities are worked out from their level s
 | Side games | [Sparrow races](docs/races.md) against five bots, [card duels](docs/duels.md) against the characters |
 | Season and profile | the season and the Battle Pass ([notes](docs/season.md)), [Triumphs](docs/triumphs.md), the [reputation](docs/reputation.md) of the destinations, [rankings](docs/rankings.md); the profile, mail, friends and chat ([notes](docs/social.md)); shops and draws |
 
-**Not there yet:** fireteams, matches against other players, clans, and what is special about many bosses.
+**Not there yet:** fireteams, matches against other players, much of the clans, and what is special about many bosses.
 
 Details, findings and decisions: [`docs/port.md`](docs/port.md) and [`docs/network.md`](docs/network.md).
 

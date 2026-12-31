@@ -182,6 +182,21 @@ def tier(prefab):
     return number, combat.table("MonsterRank").get(str(number), {}).get("Property", {}).get("rank", "Normal")
 
 
+def supply_at(place, arrival):
+    """The box with the same pair of numbers as the arrival point. Older scripts may lack it."""
+    if not isinstance(place, int):
+        return None
+    things = missions.script(place)
+    for point in things.values():
+        if point["Type"] != "ProcessRebornPoint" or tuple(missions.place(point)) != tuple(arrival):
+            continue
+        route = re.sub("[^0-9-]", "", point["Edit"].get("editName") or "")
+        if re.fullmatch("[123]-[123]", route):
+            for key, item in things.items():
+                if item["Type"] == "InteractEntity" and item["Edit"].get("editName") == "弹药箱" + route:
+                    return key, item
+
+
 def way_in(place, area, before):
     """Where he comes to an area from another one: (position, direction). The points are called "复活点 1-2": 1 is the lake, 2 the corridor,
     3 the factory."""
@@ -215,6 +230,7 @@ class Prey:
         self.gameplay, self.data, self.plan, self.until = None, None, None, 0.0
         self.round, self.score, self.most, self.chosen, self.offer = 0, 0, 0, [], []
         self.special, self.streak, self.last, self.running = AIRBORNE, 0, 0.0, False
+        self.supply, self.supplied = None, set()  # one magazine for each player per attempt
         self.hardest = None  # hardprey.Hard, in the hardest form
         self.by = self.session  # who has hit or killed an enemy just now
         self.votes, self.agreed = {}, []  # session -> what he has tapped in the window; those who have confirmed it
@@ -389,6 +405,37 @@ class Prey:
             one.combat.wake()
         self.session.crew.go(position, yaw)
 
+    def ammunition(self, arrival):
+        """A shared box. A missing box leaves the original heavy ammunition pickup at the checkpoint."""
+        found = supply_at(self.session.dungeon, arrival)
+        if not found:
+            return [(one, one.rewards.supply(arrival)) for one in self.session.crew.members()]
+        import strikes
+        key, item = found
+        where = tuple(missions.place(item))
+        props = {**missions.ids(missions.script(self.session.dungeon), key), "charid": item["Property"]["charid"],
+                 "GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 1.5, 0], **strikes.usable(84, 0, None)}
+        eid = self.session.create_in_space(item["Type"], props, where)
+        self.supply = eid, where, item["Interact"]["radarRange"]
+        self.supplied.clear()
+        return []
+
+    def hit(self, eid):
+        return bool(self.hardest and self.hardest.crystals and self.hardest.crystals.hit(eid))
+
+    def use(self, eid, who):
+        if self.hardest and self.hardest.defuse(eid, who):
+            return True
+        if not self.supply or self.supply[0] != eid:
+            return False
+        _, spot, radius = self.supply
+        if who.avatar_id not in self.supplied and not who.combat.dead and who.position and math.dist(who.position, spot) <= radius:
+            self.supplied.add(who.avatar_id)
+            who.more_ammo(3)
+            with who.crew.only():
+                who.set_props(eid, {"Interact_num": 0, "GuideUI_visible": 0})
+        return True
+
     def play(self, area, boss, spot):
         """One round. In the live game he flies to the area; here he is brought there."""
         self.score, self.most, self.streak = self.before, self.goal, 0
@@ -400,19 +447,21 @@ class Prey:
             one.back = spot
         self.together(*spot)
         self.prepare(area, boss)
-        # Stand-in for the ammunition box until its placement and interaction are known.
-        supplies = [(one, one.rewards.supply(spot[0])) for one in self.session.crew.members()]
+        supplies = self.ammunition(spot[0])
         yield READY
         self.tell(roundStartTime=time.time())
         end, self.running = time.monotonic() + self.seconds, True
         if self.hardest:
-            self.hardest.begin(time.monotonic())
+            self.hardest.begin(time.monotonic(), area)
         while self.score < self.most and time.monotonic() < end:
             self.reinforce()
             yield 0.5
         if self.hardest:
             self.hardest.stop()
         self.running, self.waves = False, []
+        if self.supply:
+            self.session.remove_entity(self.supply[0])
+            self.supply = None
         for one, supply in supplies:
             one.rewards.remove(supply)
         self.calm()
@@ -431,6 +480,7 @@ class Prey:
                 self.session.enemies.ground.learn(a, b, 1)
         kinds = list(found)
         race, style = random.choices(kinds, [STYLES[style] for _, style in kinds])[0]
+        self.race = race
         places = list(found[race, style].values())
         self.waves = [group for number in range(len(ORDER)) for place in places for group in place[number]]
         if boss:
@@ -571,6 +621,11 @@ class Prey:
         """Until when nothing heals this player."""
         return self.sick.get(who, 0.0)
 
+    def wounded(self, who):
+        """Hard anti-heal applies to the player hurt, never to a hit on a barricade."""
+        if self.hardest and self.has(hardprey.ANTI_HEAL):
+            self.sick[who] = time.monotonic() + params(hardprey.ANTI_HEAL)["duration"]
+
     def harder(self, enemy, who=None):
         """How much more an enemy hurts this player."""
         who = who or self.session
@@ -652,6 +707,10 @@ class Prey:
         """The player has killed an enemy."""
         if not self.running:
             return
+        if self.hardest and self.hardest.task == hardprey.RITUAL and enemy.prefab_id in hardprey.KEEPERS:
+            # The normal MiniBoss score would end a solo round before the second keeper died.
+            self.ends(enemy)
+            return
         if enemy.eid in self.risen:  # he has had the points for it
             self.ends(enemy)
             return
@@ -660,6 +719,9 @@ class Prey:
         points = combat.table("MutatorMonsterScoreData")[str(data["monsterScoreConfID"])]["rankScores"].get(rank, 50)
         if self.hardest:  # no more points for special kills (banPlaySkill), but there is the task
             self.score += self.hardest.killed(weak, how)
+            if self.hardest.thief and self.hardest.thief.enemy is enemy:
+                self.hardest.thief.enemy = None
+                points *= 2
         elif self.specially(weak, how):
             special = combat.table("MutatorPlaySkillScoreData")[str(self.special)]
             self.streak = self.streak + 1 if now - self.last < STREAK else 1

@@ -379,6 +379,13 @@ class Hunt:
             self.session.entity_call("Item.OnReceiveItems", {"ShopCenter": {1: {POINT: number}}}, eid=self.session.avatar_id)
         self.session.entity_call("ShopCenter.BuyResult", PRODUCT, number, not wrong, wrong or 0, eid=self.session.avatar_id)
 
+    def sold(self, product, number):
+        """Whether what he buys on a page of the shop is action points (rewards.cs_ShopCenter__OnBuy has everything else)."""
+        if product != PRODUCT:
+            return False
+        self.buy(number)
+        return True
+
     def told(self):
         gate.DB.save()
         self.session.clan.tell_all()
@@ -507,11 +514,6 @@ class Handlers:
         """The window "Currency Exchange" of the + next to the action points. It says what he pays, not how many he gets."""
         if product == PRODUCT and type(leaves) is int and not silver:
             self.hunt.buy(leaves // PRICE, leaves)
-
-    def cs_ShopCenter__OnBuy(self, eid, product=0, number=1, *rest):
-        """The same from a page of the shop. The server sells nothing else there."""
-        if product == PRODUCT:
-            self.hunt.buy(number)
 
     def cs_GuildTreasure__ReqGainActionFinishItems(self, eid, *rest):
         if self.hunt.take():

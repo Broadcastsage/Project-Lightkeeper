@@ -425,6 +425,14 @@ has done. It leaves out the names of somebody whom a quest needs in his usual pl
 `HandBookChapterData` has the 23 chapters: their targets, the rewards of each target and of the chapter. `TargetListenData` says which
 event a target waits for. `server/handbook.py` follows both, so a later chapter works without new code if its events are known
 (`COUNTED`: levels, weapons with their stars and mods, artifacts, upgrades of the characters, won missions, rewards of the bounties).
+Chapter 11 counts distinct wins in activities 1210101, 1210201 and 1210301. Chapter 12 counts lessons 998030 through 998033.
+Each completed subtarget contributes once, including clears before the chapter opened. Existing ready and claimed rewards stand.
+Chapter 13 target 120094 asks for a Heroic Strike in the client. Its condition says difficulty 3, absent for Strikes.
+The Handbook checks difficulty 2 (Heroic, including the Pit 1300202) for this target. The client tables stay unchanged.
+The chapter 12 Journey target counts a character once every quest listed in `RoleStoryCtrlData.process` is finished.
+The order does not matter. A character with no listed quests gives no credit. Run Prepare for this table on older installations.
+Area targets read the same points as the destination map. Daily commissions count by destination after payment, across daily
+resets. Earlier saves have no destination breakdown for past commissions, so these count from the next completion.
 The story waits for the chapters, so a target that a chapter cannot do without (`mustTargets`) and that nothing counts yet, such as a
 mode that is missing, is done when its chapter begins. That is ours; the log says "nothing counts yet for targets".
 
@@ -488,6 +496,18 @@ the void to three altars. At each he defeats those who come, and then holds the 
 - From the recording: the enemies and their groups, the order of the goals with their texts, the lines, the music, and when each comes.
   From the level script: the places. Ours: how near he has to come to a goal, and where he stands again after a fall.
 - Not there: the Phoenix itself, which flies ahead, the runes that light up, and stones that only appear when he comes.
+
+## Testing quest progress
+
+After Prepare, run `python -I tools/test_quest_progress.py` for the first success path of each
+prepared formal quest and the two Realm exceptions. Run `python -I tools/test_exploration.py` for
+the separate area quests. Together these covered 242 and 46 paths respectively in the local build.
+
+The first test starts each quest independently. It sends simulated client responses, places
+the player at objectives, advances timers and supplies Handbook levels, enemy deaths and mission wins.
+It checks that each quest reaches the finished record and leaves the active list. This does not check
+the order in which quests unlock, alternative dialogue branches, real navigation or rewards.
+Steps with no known signal can still use the server's proximity fallback.
 
 ## What is ours, and what is missing
 

@@ -217,6 +217,7 @@ class Acts:
         self.shock = {}  # player -> when high voltage hurts him again
         self.arena = None  # the fight in the Coliseum
         self.altar, self.lamps = None, 0  # the Chalice in the Abyss and its completed stops
+        self.soul = None
         self.duel = None  # that with Crota
         self.swords = {}  # who has a sword of the step (wields): session -> its form, its entity, the slot of his own weapon
         self.data = None  # the entity that says which parts of the map are there
@@ -354,6 +355,11 @@ class Acts:
             self.duel = deathsingers.Crossing(session, *step["crossing"])
         if isinstance(self.duel, deathsingers.Crossing) and step.get("back", (None,))[0] == self.duel.far:
             self.duel.across()
+        if self.soul:
+            self.soul.leave()
+            self.soul = None
+        if "oversoul" in step:
+            self.soul = crota.Oversoul(session, step["oversoul"])
         if "song" in step and not self.duel:
             self.duel = deathsingers.Song(session, step["song"])
         if "swords" in step:
@@ -372,6 +378,9 @@ class Acts:
                     session.set_attr(boss, ["WeakSpot_weakSpotData", self.open, "state"], walker.OPEN)
 
             session.later(2.0, session.step, reveal)
+            if "wave" in step:
+                import tabernacle
+                tabernacle.waves(self, boss)
 
     def bar(self, boss):
         """His health is at the top of the screen. The client must know him first."""
@@ -423,8 +432,10 @@ class Acts:
             return combat.shut(enemy.prefab_id) if enemy else ()
         return combat.weak_spots(self.session.enemies.find(monster).prefab_id).keys() - {self.open}
 
-    def struck(self, monster, enemy, hit, amount):
+    def struck(self, monster, enemy, hit, amount, who=None):
         """What a hit costs a boss with such a weak spot. Without a hit it is something that kills him in any case."""
+        if self.soul and monster == self.soul.boss and (who or self.session) not in self.soul.lit:
+            return 0.0
         if self.duel and hit and self.duel.holds(monster):
             return 0.0
         if self.arena and monster == self.arena.beast and hit:
@@ -469,6 +480,8 @@ class Acts:
             self.altar.use(eid, who)
         if self.duel:
             self.duel.use(eid, who)
+        if self.soul:
+            self.soul.use(eid, who)
         if self.key and eid == self.key:
             self.take()
             session.held()
@@ -678,6 +691,9 @@ class Acts:
         if self.altar:
             self.altar.leave()
             self.altar = None
+        if self.soul:
+            self.soul.leave()
+            self.soul = None
         if self.duel:
             self.duel.leave()
             self.duel = None
@@ -699,6 +715,8 @@ class Acts:
             self.altar.dead(who)
         if self.duel:
             self.duel.dead(who)
+        if self.soul:
+            self.soul.dead(who)
         if self.gun and self.gun.holder is who:
             self.gun.rise()
         for one in self.slag:

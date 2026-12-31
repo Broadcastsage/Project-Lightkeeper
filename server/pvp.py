@@ -14,6 +14,7 @@ import combat
 import prologue
 
 NORMAL = 2  # camp of a player everywhere else
+HEAVY, ENDLESS = 3, 1000  # WeaponData.ammoType; the client shows a reserve of more than 999 as endless (CombatWeaponMUI._UpdateBulletNum)
 HEAD = "head"  # in the name of the bone that was hit
 
 
@@ -50,16 +51,25 @@ class Pvp:
         self.camp = None  # his side in a match, or None: he fights no players
         self.killed = None  # what a match wants to hear: killed(victim, killer, weapon, weak, skill)
         self.birth = None  # and where it has him come back: birth(victim)
-        self.over = False  # the result is on the screen: nobody is hurt any more
+        self.hurts = None  # what a match counts for the assists: hurts(victim, who has hit him)
+        self.over = False  # the match has not begun, or the result is on the screen: nobody is hurt
 
-    def enter(self, camp, killed=None, birth=None):
-        self.camp, self.killed, self.birth, self.over = camp, killed, birth, False
+    def enter(self, camp, killed=None, birth=None, hurts=None):
+        self.camp, self.killed, self.birth, self.hurts, self.over = camp, killed, birth, hurts, False
         self.tell(camp)
 
     def leave(self):
         if self.camp is not None:
-            self.camp, self.killed, self.birth, self.over = None, None, None, False
+            self.camp, self.killed, self.birth, self.hurts, self.over = None, None, None, None, False
             self.tell(NORMAL)
+
+    def endless(self, weapon):
+        """In a match the reserve of the primary weapons lasts forever."""
+        return self.camp is not None and combat.table("WeaponData").get(weapon, {}).get("ammoType", 1) != HEAVY
+
+    def filled(self, weapon, loaded, reserve):
+        """What he has of it in a new life: in a match one magazine for a heavy weapon and nothing in reserve, as in the live game (docs/pvp.md)."""
+        return (loaded, reserve) if self.camp is None else (loaded, ENDLESS if self.endless(weapon) else 0)
 
     def tell(self, camp):
         me = self.session
@@ -107,6 +117,8 @@ class Pvp:
         if self.over or fight.dead or not fight.life or now < max(fight.hurt, me.reads):
             return False
         fight.hurt = now
+        if self.hurts:
+            self.hurts(me, by)
         amount = me.overshield.catch(amount * me.abilities.guard * combat.SHIELD_RATE) / combat.SHIELD_RATE
         caught = min(fight.life["shield"], amount * combat.SHIELD_RATE)
         lost = (amount - caught / combat.SHIELD_RATE) * combat.HEALTH_RATE

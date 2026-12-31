@@ -12,7 +12,7 @@ import menace
 class Passcode(unittest.TestCase):
     def test_rooms(self):
         steps = [step for step in menace.story(200201) if "code" in step]
-        self.assertEqual(len(steps), 3)
+        self.assertEqual(len(steps), 7)
         for index, step in enumerate(steps):
             with self.subTest(room=index):
                 host, guest, dead = [simfight.session() for _ in range(3)]
