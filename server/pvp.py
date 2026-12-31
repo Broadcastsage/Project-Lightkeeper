@@ -53,9 +53,11 @@ class Pvp:
         self.birth = None  # and where it has him come back: birth(victim)
         self.hurts = None  # what a match counts for the assists: hurts(victim, who has hit him)
         self.over = False  # the match has not begun, or the result is on the screen: nobody is hurt
+        self.fair, self.aims = True, False  # aims: what an effect costs a player is asked for just now
 
-    def enter(self, camp, killed=None, birth=None, hurts=None):
-        self.camp, self.killed, self.birth, self.hurts, self.over = camp, killed, birth, hurts, False
+    def enter(self, camp, killed=None, birth=None, hurts=None, fair=True):
+        """fair: all are as strong as each other. In Shifting Gates they are not, because they fight enemies as well."""
+        self.camp, self.killed, self.birth, self.hurts, self.over, self.fair = camp, killed, birth, hurts, False, fair
         self.tell(camp)
 
     def leave(self):
@@ -63,13 +65,18 @@ class Pvp:
             self.camp, self.killed, self.birth, self.hurts, self.over = None, None, None, None, False
             self.tell(NORMAL)
 
+    @property
+    def equal(self):
+        """Whether the numbers for a match between players count for him, and not his own."""
+        return self.camp is not None and self.fair or self.aims
+
     def endless(self, weapon):
         """In a match the reserve of the primary weapons lasts forever."""
-        return self.camp is not None and combat.table("WeaponData").get(weapon, {}).get("ammoType", 1) != HEAVY
+        return self.equal and combat.table("WeaponData").get(weapon, {}).get("ammoType", 1) != HEAVY
 
     def filled(self, weapon, loaded, reserve):
         """What he has of it in a new life: in a match one magazine for a heavy weapon and nothing in reserve, as in the live game (docs/pvp.md)."""
-        return (loaded, reserve) if self.camp is None else (loaded, ENDLESS if self.endless(weapon) else 0)
+        return (loaded, reserve) if not self.equal else (loaded, ENDLESS if self.endless(weapon) else 0)
 
     def tell(self, camp):
         me = self.session
@@ -92,7 +99,11 @@ class Pvp:
         if not who or me.combat.dead or not me.arrived or not who.arrived:
             return True
         if spell is not None:
-            amount, skill = me.abilities.against(spell, eid)
+            self.aims = True
+            try:
+                amount, skill = me.abilities.against(spell, eid)
+            finally:
+                self.aims = False
             if amount > 0:
                 self.deal(who, amount, False, me.ammo.get(me.slot, (None, ""))[1] if skill is None else "", hit, skill)
         elif me.slot in me.ammo:
@@ -119,6 +130,8 @@ class Pvp:
         fight.hurt = now
         if self.hurts:
             self.hurts(me, by)
+        if not self.fair:  # it takes as big a share of him as in a fair match. Ours
+            amount *= sum(fight.full.values()) / sum(bare())
         amount = me.overshield.catch(amount * me.abilities.guard * combat.SHIELD_RATE) / combat.SHIELD_RATE
         caught = min(fight.life["shield"], amount * combat.SHIELD_RATE)
         lost = (amount - caught / combat.SHIELD_RATE) * combat.HEALTH_RATE

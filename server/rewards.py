@@ -878,7 +878,8 @@ class Rewards:
         return item
 
     def pick_up(self, uid):
-        item = self.remove(uid)
+        if item := self.remove(uid):
+            self.session.trove.took(uid)
         if item == HEAVY_AMMO:
             self.session.more_ammo(3)
         elif item == legacy.ITEM:

@@ -36,7 +36,7 @@ class Lesson:
         return tuple(missions.place(self.trove.things[name][1]))
 
     def yaw(self, name):
-        return math.radians(missions.turn(missions.script(self.trove.place), self.trove.things[name][1]))
+        return math.radians(missions.turn(missions.script(self.trove.map), self.trove.things[name][1]))
 
     def at(self, name, metres):
         return self.trove.near(self.spot(name), metres)

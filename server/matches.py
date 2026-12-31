@@ -10,6 +10,7 @@ import cordon
 import ironbar
 import missions
 import prey
+import rivals
 import social
 import strikes
 
@@ -26,6 +27,8 @@ def size(strike):
         return 1
     if strikes.game(strike) == "ironbar":
         return rules["maxTeamAvatarNum"] * rules["teamNum"]
+    if strikes.game(strike) == "trove":
+        return rivals.size(strike)
     if strikes.game(strike) in ("prey", "leviathan", "legacy"):
         return rules.get("maxTeamAvatarNum") or 1
     if strikes.game(strike) or dungeon not in strikes.COURSES and any(
@@ -88,6 +91,12 @@ def same(one, other):
         strikes.rules(strike).get("gameplayType") == cordon.TYPE for strike in other.party.wanted))
 
 
+def fits(strike, sessions):
+    """Whether they can be teams without taking a fireteam apart."""
+    rules = {"ironbar": ironbar.fits, "trove": rivals.fits}.get(strikes.game(strike))
+    return not rules or rules(strike, sessions)
+
+
 def join(one, wanted, mates=()):
     """The party for somebody who begins to look: one that fits, or his own. mates: those of his fireteam, who come along."""
     if not one.session.offline:
@@ -95,8 +104,7 @@ def join(one, wanted, mates=()):
             party = other.strikes.party
             if not party or not party.open or one in party.members or other.offline or not same(one, other.strikes) or not social.online(str(other.avatar["roleid"])):
                 continue
-            both = [strike for strike in party.wanted if strike in wanted and (strikes.game(strike) != "ironbar" or ironbar.fits(
-                strike, [member.session for member in [*party.members, one, *mates]]))]
+            both = [strike for strike in party.wanted if strike in wanted and fits(strike, [member.session for member in [*party.members, one, *mates]])]
             if both and len(party.members) + len(mates) < min(map(size, both)):
                 party.wanted = both
                 party.members += [one, *mates]

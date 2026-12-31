@@ -1,4 +1,5 @@
 """Run with python -I tools/test_gates.py. The course of a match of Shifting Gates: detectors, Prime Anomalies and events. Synthetic things only."""
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -19,6 +20,7 @@ def match(event=0):
     trove.things = {f"矿机-{sector}区域": ("key" + sector, {"Property": {"charid": "x"}}) for sector in "ABC"}
     trove.stands.return_value = [1, 2, 3]
     trove.make.side_effect = lambda name, **props: name
+    trove.draw.side_effect = lambda what: random
     return trove
 
 
