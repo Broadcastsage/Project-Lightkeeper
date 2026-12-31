@@ -882,7 +882,8 @@ class Strikes:
     def enter_gates(self, dungeon, place, sessions):
         """Into Shifting Gates: each has his own course of the match, in the same copy of the place (rivals.py). The teams stand beside each other
         at the beginning."""
-        match, (spot, yaw) = rivals.Match(self.gameplay, sessions), place
+        match, (spot, yaw) = rivals.Match(self.gameplay, sessions, rivals.bots(self.gameplay, len(sessions))), place
+        match.squad.line_up(spot, yaw)
         for one in sessions:
             one.trove.coming = match
         for number, one in enumerate(sessions):
@@ -901,7 +902,8 @@ class Strikes:
         # Some clients have the level but no match loading card (ActivityUIHelper.GetComGamePlayData).
         if rules(gameplay).get("gameplayType") not in missions.SOLO_ROUTES:
             more.update(gameplayID=gameplay, isMatchEnter=True, matchData={"gameplayID": gameplay, "avatarData": {
-                one.avatar_id.decode(): one.strikes.card(gameplay) for one in sessions}})
+                **{one.avatar_id.decode(): one.strikes.card(gameplay) for one in sessions},
+                **{bot.avatar_id.decode(): bot.loading() for bot in (self.session.trove.coming.squad.here if game(gameplay) == "trove" else ())}}})
         return more
 
     def open(self):
@@ -936,7 +938,7 @@ class Strikes:
     def players(self):
         """The strikes of all whom the client lists: in Shifting Gates those of the other teams, too."""
         match = self.session.trove.match if self.game is self.session.trove else None
-        return [one.strikes for one in match.members()] if match else self.lead.team
+        return [one.strikes for one in (*match.members(), *match.squad.here)] if match else self.lead.team
 
     @property
     def guests(self):
@@ -1104,7 +1106,9 @@ class Strikes:
                 "camp": self.session.trove.camp if self.game is self.session.trove else 2, "guildId": "", "guildBriefName": "",
                 "score": float(self.kills), "killNum": self.kills, "deadNum": self.deaths,
                 "assistNum": 0, "plaqueID": 0, "talentNum": 1, "roleDressID": 0, "stickersData": {}, "skinColor": {},
-                "reliquaryDressID": 0, **more}
+                "reliquaryDressID": 0,
+                # Without these the pages with the teams of Shifting Gates stay empty (TroveScorePopResProxy.setTeamInfo)
+                **({"id": self.session.avatar_id.decode(), "inSpace": True, "level": avatar.get("teamLevel", 1)} if self.game is self.session.trove else {}), **more}
 
     def dealt(self, enemy, damage):
         """The player has hurt an enemy."""

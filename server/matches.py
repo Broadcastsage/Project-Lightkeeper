@@ -12,6 +12,7 @@ import ironbar
 import missions
 import pvpbots
 import prey
+import raiders
 import rivals
 import social
 import strikes
@@ -70,6 +71,8 @@ class Party:
         rules = strikes.rules(self.strike)
         if strikes.game(self.strike) == "ironbar":
             self.bots = pvpbots.names(max(0, ironbar.bots(self.strike) - len(self.members)))
+        elif strikes.game(self.strike) == "trove":
+            self.bots = raiders.names(rivals.bots(self.strike, len(self.members)))
         elif self.members[0].voting and rules.get("enableAI") and not strikes.game(self.strike) and rules.get("gameplayType") != cordon.TYPE:
             self.bots = bots.names(max(0, size(self.strike) - len(self.members)))
 

@@ -47,15 +47,26 @@ def fits(gameplay, sessions):
     return teams(together(sessions), rule(gameplay).get("teamCamp") or CAMPS, rule(gameplay).get("maxTeamAvatarNum") or 1) is not None
 
 
+def bots(gameplay, players):
+    """How many bots come into a match with so many players: they take all empty places, if the live game had them there."""
+    return max(0, size(gameplay) - players) if rule(gameplay).get("enableAI") else 0
+
+
 class Match:
-    def __init__(self, gameplay, sessions):
+    def __init__(self, gameplay, sessions, bots=0):
+        import raiders  # it needs the bots, and they have this module
+        self.first = sessions[0]
         camps, most = rule(gameplay).get("teamCamp") or CAMPS, rule(gameplay).get("maxTeamAvatarNum") or 1
-        placed = teams(together(sessions), camps, most) or {camps[0]: [*sessions]}
-        self.teams = {camp: those for camp, those in placed.items() if those}
-        self.camps = {one: camp for camp, those in self.teams.items() for one in those}  # also of those who have left
-        self.many, self.contest = len(sessions) > 1, len(self.teams) > 1  # several players; several teams
         self.seed = random.random()
         self.event = self.draw("event").choice(surprises.WHOLE)  # TroveGameplayEventData: what holds for the whole match
+        self.squad = raiders.Squad(self, bots, next(iter(rule(gameplay).get("dungeonList") or []), None))
+        placed = teams([*together(sessions), *([bot] for bot in self.squad.here)], camps, most) or {camps[0]: [*sessions]}
+        self.teams = {camp: those for camp, those in placed.items() if those}
+        self.camps = {one: camp for camp, those in self.teams.items() for one in those}  # also of those who have left
+        for bot in self.squad.here:
+            bot.trove.camp = self.camps[bot]
+            bot.others.pvp.enter(self.camps[bot], self.killed)
+        self.many, self.contest = len(sessions) > 1, len(self.teams) > 1  # several players; several teams
         self.stored, self.nuclei = dict.fromkeys(self.teams, 0), dict.fromkeys(self.teams, 0)
         self.reached = {camp: number for number, camp in enumerate(self.teams)}  # when each came to its score: the first one is ahead
         self.told = {camp: self.score(camp) for camp in self.teams}
@@ -63,6 +74,7 @@ class Match:
         self.standing, self.gone = {}, {}  # sector -> {name: a group that is there}; {name: when it is there again}
         self.target, self.next = {}, {}  # sector -> its High-Value Target; when there is another one
         self.piles = {}  # number of a piece on the ground -> {session: the number that it has for him}
+        self.spots = {}  # one number of each piece -> (what, spot, sector, since when)
 
     def draw(self, what):
         """Chance, but the same for all players: a random.Random that depends on the match and on what it is for."""
@@ -70,8 +82,8 @@ class Match:
 
     # ---- who is in it ----
     def members(self):
-        """Those who have not left."""
-        return [one for one in self.camps if one.trove.match is self and not one.over]
+        """The players who have not left."""
+        return [one for one in self.camps if not getattr(one, "bot", False) and one.trove.match is self and not one.over]
 
     def here(self):
         now = time.monotonic()
@@ -129,19 +141,44 @@ class Match:
     def lay(self, session, item, spot):
         """Everybody in the sector sees it."""
         pile = {one: one.rewards.lay(item, spot) for one in dict.fromkeys([session, *self.inside(session.trove.sector)])}
-        if len(pile) > 1:
-            for uid in pile.values():
-                self.piles[uid] = pile
+        for uid in pile.values():
+            self.piles[uid] = pile
+        self.spots[pile[session]] = item, tuple(spot), session.trove.sector, time.monotonic()
 
     def took(self, session, uid):
         """He has taken it: for the others it is gone."""
         for one, number in self.piles.get(uid, {}).items():
             self.piles.pop(number, None)
+            self.spots.pop(number, None)
             if one is not session and one.trove.match is self:
                 one.rewards.remove(number)
+
+    def lying(self):
+        """The Data on the ground: {number: (spot, sector, since when)}"""
+        import trove  # it has this module
+        for uid in [uid for uid in self.spots if not any(number in one.rewards.ground for one, number in self.piles.get(uid, {}).items())]:
+            del self.spots[uid]  # it has been there too long
+        return {uid: found for uid, (item, *found) in self.spots.items() if item in trove.DATA}
+
+    def take(self, uid):
+        """A bot takes a piece. Returns what it was."""
+        item, pile = self.spots.pop(uid, (None,))[0], self.piles.get(uid, {})
+        for one, number in pile.items():
+            self.piles.pop(number, None)
+            if one.trove.match is self:
+                one.rewards.remove(number)
+        return item
+
+    def terminals(self):
+        """Where one can store Data now."""
+        return next(({*one.trove.terminals.values()} for one in self.members() if one.trove.terminals), set())
 
     # ---- against each other ----
     def killed(self, who, by, weapon, weak, skill=None):
         """pvp.py: a player has defeated a rival. What that one carried lies there (Trove.fallen)."""
         by.trove.beaten += 1
+        if who in self.squad.here:
+            self.squad.fallen(who, by)
+            if by in self.squad.here:
+                return
         by.log(f"shifting gates: defeated {who.avatar.get('name')}")
