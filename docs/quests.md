@@ -507,6 +507,31 @@ The level scripts also begin lines without a conversation: somebody talks while 
 not have them. Those of Ikora's quests are from a recording (`LINES` in `server/seen.py`): the step, how many seconds after
 its start, and the name of the line. A line is only said if the quest is still at that step.
 
+## Character diaries
+
+A Diary entry can now contribute to chapter 7 of the Handbook and to Triumphs.
+`server/diaries.py` reads the order of `RoleStoryCtrlData.diary` and matches it to
+`TargetListenData`. The first target is 90000 plus ten times the numeric part of the role ID.
+For h310 it is 92080 instead. Those targets refer to that character's quests and default Ghost.
+Two recorded logins have the same split of 51 unlocked and 99 pending entries. This mapping
+accounts for all 150 with no overlaps. Applying the pattern to the other characters is inferred.
+
+`RoleStory_diaryRecord` marks each unlocked entry with 1. `RoleStory_diaryFinishTime` holds
+its time and `RoleStory_listenTargets` the progress of unfinished goals. Keep the imported
+properties intact and add local progress separately. Completion times for entries inferred
+from earlier progress are the time the server first recognized them.
+
+Quest completion, proficiency, skill levels and prior entries count from the save. Other
+goals use new events, including activity wins, daily tasks, public events, fishing, Ghost
+and outfit changes, weapon changes, revives and deaths. Only events with the required
+facts count. Wins for repeatable alternatives add together. Level one counts for formal
+characters because the server makes them all available. Run `python -I tools/test_diaries.py`.
+
+Still missing are full diary reward claims, team formation, individual card victories,
+some weapon, PvP and ability facts, and an end-to-end client check of the diary page.
+The local client accepted the login and updates for two simulated quest completions.
+The Handbook's supported-target check is not proof that every entry can be unlocked.
+
 ## Ikora's story
 
 The quests 20802 to 20806. One player's run through them was recorded, and compared with ours: the order of the steps is the one that

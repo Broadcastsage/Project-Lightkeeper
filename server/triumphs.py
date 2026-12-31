@@ -108,7 +108,8 @@ def cards(session, condition):
     return len(session.duels.owned().keys() - {*duels.starting()})
 
 
-READ = {"TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1),
+READ = {"RoleDiaryUnlock": handbook.COUNTED["RoleDiaryUnlock"],
+        "TeamLevelChange": lambda session, c: session.avatar.get("teamLevel", 1),
         "ChapterLevelChange": lambda session, c: session.handbook.level(),
         "BPLevelUp": lambda session, c: session.battlepass.reached(),
         "GotRoleNum": lambda session, c: len(session.relics.levels),
@@ -178,6 +179,7 @@ class Triumphs:
 
     def happened(self, event, number=1, **facts):
         """Something that Triumphs may wait for."""
+        self.session.handbook.diaries.happened(event, number, facts)
         state, new = self.state(), False
         for target in listening().get(event, ()):
             want, key = handbook.wanted(target), str(target)
