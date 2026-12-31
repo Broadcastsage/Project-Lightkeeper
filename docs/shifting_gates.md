@@ -127,7 +127,7 @@ beginning (`gameplayEvent`):
 | 2 Data Split | enemies leave twice as much |
 | 3 Hunting Ground | a third Prime Anomaly, together with the others |
 | 4 Data Stream | the detectors throw out twice as much, and there are some in the last part, too |
-| 5 Ammo Emissary | High-Value Targets come and leave heavy ammunition |
+| 5 Ammo Emissary | High-Value Targets guarantee heavy ammunition. The normal heavy ammo roll is half as likely during the event (local fraction). The tutorial keeps the ordinary rates. |
 | 6 Super Powered | the Super comes back twice as fast |
 | 8 Close Range Support | 50% more shield and 10% more damage within 15 metres of somebody of his team |
 
@@ -298,7 +298,6 @@ all the same.
 - The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.
 - Lockdown: nothing says which half of the map is closed, and the client has it switched off.
-- That there is less heavy ammunition elsewhere during the Ammo Emissary.
 - The server now sends the selected deck's passive `TroveCardData.addSkills` records during ordinary matches.
   It removes them on exit or deck changes and leaves weapon slots alone. The client effects still need verification,
   including whether they stack with the existing server effects.
