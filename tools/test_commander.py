@@ -44,6 +44,30 @@ class Collection(unittest.TestCase):
         self.teams.append(dict(gameplay=1, end=0, share=1.1))
         self.commander.finish(len(self.teams) - 1)
 
+    def test_season_duration(self):
+        self.tables["SeasonLevelDataS4"] = {"150": dict(effect=[9]), "100": dict(effect=[8]),
+                                             "200": dict(effect=[10]), "6": dict(effect=[7]), "20": {}}
+        self.tables["SeasonFeatureDataS4"] = {str(i): dict(feature="DeployTimeChange", number=n, level=i - 7)
+                                              for i, n in ((8, 75), (9, 50), (10, 25))}
+        self.tables["SeasonFeatureDataS4"]["7"] = dict(feature="Other", number=1, level=4)
+        for rank, minutes in [(0, 120), (99, 120), (100, 90), (149, 90), (150, 60), (199, 60), (200, 30), (250, 30)]:
+            self.assertEqual(commander.duration(120, rank), minutes * 60)
+        self.tables["SeasonFeatureDataS4"].clear()
+        self.assertEqual(commander.duration(120, 250), 7200)
+
+    def test_duration_at_departure(self):
+        self.tables["SeasonLevelDataS4"] = {"5": dict(effect=[12])}
+        self.tables["SeasonFeatureDataS4"] = {"12": dict(feature="DeployTimeChange", number=50, level=1)}
+        self.tables["DeployActionData"]["1"].update(totalTime=10, unlockTeamLevel=1, deployKeyItem=42)
+        self.session.relics.levels = list("abcdef")
+        self.session.avatar["finished"] = {"1": True}
+        with patch.object(self.commander, "share", return_value=1), patch.object(commander.time, "time", return_value=100):
+            self.session.season.state.return_value = {"level": 4}
+            self.commander.start(1, list("abc"))
+            self.session.season.state.return_value = {"level": 5}
+            self.commander.start(1, list("def"))
+        self.assertEqual([team["finishTime"] for team in self.commander.teams()], [700, 400])
+
     def test_batch(self):
         self.teams.extend(dict(gameplay=1, end=end, share=1.1) for end in (0, float("inf"), 0))
         self.commander.finish(0, 0, 1, 2, -1, 9)
