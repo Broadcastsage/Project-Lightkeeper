@@ -314,6 +314,9 @@ class Chat:
         if sender := self.social.sessions.get(self.aid):
             with gate.DB.whole():
                 sender.triumphs.happened("ChatClientSendMsg")
+                if channel["type"] == WHISPER and len(everybody) == 2 and one["message"].strip() == "/duel":
+                    import cardmatch
+                    cardmatch.invite(self.social, self.aid, next(aid for aid in everybody if aid != self.aid))
                 if channel["type"] == PACK and one["message"].strip():
                     sender.avatar["packMessages"] = sender.avatar.get("packMessages", 0) + 1
                     if 120137 in sender.handbook.told:

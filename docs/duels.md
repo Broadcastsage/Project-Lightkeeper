@@ -93,6 +93,21 @@ against a character of level 1. Whether a lost duel gives anything is not known;
 
 With the mod of Osiris there is one card more, 10300. It is ours; see `osiris.md`.
 
+## Private duels
+
+With both players online on the same local server, out of activities and with Shadowshaper unlocked,
+open a private chat. Send `/duel`. The other player replies with `/duel` within one minute.
+These are ordinary chat messages visible in that conversation. Only the last invitation counts.
+Both players need a legal 15-card deck selected. Blocked, expired and one-sided requests do nothing.
+
+The two clients share one table, take turns and see one result. A completed match counts toward
+Handbook 120157 and the season event for playing another person. There is no NPC unlock, card drop
+or PvP XP. Surrender displays a result without completion credit. Leaving or losing the connection
+ends the game for both. Exchange fresh invitations for another game.
+
+Ours uses a mutual chat invitation and the same turn timing as the NPC game. The tables and
+Handbook distinguish the two-player mode. A recording of the native player invitation is missing.
+
 ## Not there yet
 
-Duels against other players, at the tables, and of the events; the pictures for cards. Not every one of the 129 cards has been looked at in the game.
+Native invitations, table and event duels, and matchmaking; the pictures for cards. Not every one of the 129 cards has been looked at in the game.
