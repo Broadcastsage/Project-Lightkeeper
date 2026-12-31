@@ -3,12 +3,13 @@ import json
 import os
 import sys
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight
 import diaries
 import handbook
+import haven
 import rewards
 import wardrobe
 
@@ -61,6 +62,26 @@ class Diaries(unittest.TestCase):
         self.assertIn(10205, self.diary.records)
         self.assertIn(10209, self.diary.records)
         self.assertNotIn(10201, self.diary.records)
+
+    def test_cat(self):
+        s = self.s
+        self.book.props()
+        fishes = haven.combat.table("ClanFishData")
+        s.haven.used[1] = s.haven.used[2] = dict(succDresses=[1], failDresses=[2])
+        bag = s.avatar["items"] = {fish: 10 for fish in fishes}
+        s.rewards.props({"Backpack_weaponData": {}, "Role_roleData": {}})
+        for day in range(1, 6):
+            with patch.object(rewards, "today", return_value=day):
+                before = sum(bag[fish] for fish in fishes)
+                s.cs_CommitFish(1, 0)
+                for fish in fishes:
+                    s.cs_CommitFish(1, int(fish))
+                    if s.avatar.get("catFed") == day:
+                        break
+                self.assertEqual(s.avatar.get("catFed"), day)
+                s.cs_CommitFish(2, int(fish))
+                self.assertEqual(sum(bag[key] for key in fishes), before - 1)
+                self.assertEqual(31007 in self.diary.records, day == 5)
 
     def test_activity(self):
         self.s.avatar["kept"] = {"RoleStory_listenTargets": {"91021": 8}}
