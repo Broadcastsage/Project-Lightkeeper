@@ -1039,6 +1039,8 @@ class Quests:
             self.session.enter_dungeon(MISSIONS[panel])
 
     def pass_mission(self, quest, param):
+        for place in rules(param).get("dungeonList") or []:
+            missions.lacks(f"mission {place}, which quest {quest} counts as won", tuple(missions.names(place)))
         if reward := reward_of(param):
             self.session.rewards.give(reward)
         self.finish(quest, self.active()[str(quest)]["node"])

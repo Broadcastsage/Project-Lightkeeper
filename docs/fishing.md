@@ -92,4 +92,4 @@ From the tables, the client's texts and `ClanFishCommonData`:
 - The abilities do what their texts say. Of two for the same thing, the better one counts (`GetFishSkillBuffValueById`).
 
 Ours, because the client has nothing about it: the weight of a fish within its `sizeRange` (who does it well gets a bigger one: the client sends a score with each
-pull), how near to the water one has to be, and where the floats land in Jiangshi and in the Red Sea Rift: those places in the water are measured by eye.
+pull), how near to the water one has to be (8 metres from the edge of a landing place, just enough for the marker of each pond on the map), and where the floats land in Jiangshi and in the Red Sea Rift: those places in the water are measured by eye.

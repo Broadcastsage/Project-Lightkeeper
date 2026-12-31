@@ -53,12 +53,15 @@ TOP, BOX = "出生点主塔2", "宝箱1"  # where the player is at the end, on t
 
 
 def dungeon(gameplay):
-    """That of an activity, if we have its level scripts."""
+    """That of an activity, if we have all its level scripts: without one of them the clock would start, and no gate would open."""
     rule = combat.table("ActivityRuleData").get(str(gameplay), {})
     place = next(iter(rule.get("dungeonList") or []), None) if rule.get("gameplayType") == TYPE else None
-    if not place or lesson.SCRIPT in missions.names(place):
-        return place if place and missions.script(place) else None
-    return place if missions.script(place) and enemies() else None
+    if not place:
+        return None
+    needed = missions.names(place)
+    if lesson.SCRIPT not in needed:
+        needed = [*needed, ENEMIES]
+    return place if not missions.lacks(f"Shifting Gates {place}", tuple(needed)) and missions.script(place) else None
 
 
 def scripts():

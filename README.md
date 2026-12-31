@@ -43,7 +43,7 @@ What works in M5. Many missions and activities are worked out from their level s
 | Strikes and raids | strikes, operations, raids and the Legendary Campaign ([notes](docs/strikes.md)), [Showdown on the Leviathan](docs/leviathan.md), the [shields](docs/shields.md) of the enemies |
 | Activities | [Morgran's Prey](docs/prey.md), [Legacy](docs/legacy.md), [Realm of the Nine](docs/nine.md), [Operation Cordon](docs/cordon.md), [Mutated Shield](docs/mutated.md), [Shifting Gates](docs/shifting_gates.md) and [Bulwark Ops](docs/bulwark.md) for one player, [Iron Commander](docs/commander.md), [Training Ground](docs/training.md) |
 | Side games | [Sparrow races](docs/races.md) against five bots, [card duels](docs/duels.md) against the characters |
-| Season and profile | the season and the Battle Pass ([notes](docs/season.md)), [Triumphs](docs/triumphs.md), the [reputation](docs/reputation.md) of the destinations, [rankings](docs/rankings.md); the profile, mail, friends and chat ([notes](docs/social.md)); shops and draws |
+| Season and profile | the season and the Battle Pass ([notes](docs/season.md)), [Triumphs](docs/triumphs.md), the [reputation](docs/reputation.md) of the destinations, [rankings](docs/rankings.md); the profile, mail, friends and chat ([notes](docs/social.md)); shops and draws; the [Download center and the ranks of the Black Market](docs/bonuses.md) |
 
 **Not there yet:** fireteams, matches against other players, much of the clans, and what is special about many bosses.
 
