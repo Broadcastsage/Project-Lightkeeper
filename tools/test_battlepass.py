@@ -93,6 +93,11 @@ class Passes(unittest.TestCase):
         for one in NOW, NOW + 1, 0, "5", None:
             self.assertFalse(self.bp.choose(one))
 
+    def test_the_buttons(self):
+        for way, then in ((-1, NOW - 1), (1, NOW), (1, 1), (1, 2), (0, NOW), (5, NOW), (None, NOW)):
+            self.s.cs_Recharge__CheckRechargeValid(None, battlepass.OURS, json.dumps({"turn": way}), 0)
+            self.assertEqual(self.bp.state()["id"], then)
+
 
 if __name__ == "__main__":
     unittest.main()

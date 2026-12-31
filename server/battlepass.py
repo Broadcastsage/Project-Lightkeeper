@@ -8,9 +8,12 @@ been, for good. A weekly quest begins anew each time it is finished (weekTaskRec
 A player can open the passes of earlier acts again (BattlePass.choose): each keeps its own level and rewards, and the XP goes to the one that is open.
 The premium row was sold for money: here it costs Lumia Leaves (PRICES). See season.py for what the server does not have yet; quests that wait for it stay open."""
 import functools
+import json
+import os
 import time
 
 import bounties
+import clientcode
 import combat
 import draws
 import emotes
@@ -27,6 +30,8 @@ NORMAL, ADV, S_ADV = 0, 1, 2  # UConst.BattlePassState: no premium pass, the pre
 UPGRADE = "upgrade"  # from the premium pass to the collection
 PRICES = {ADV: 500, S_ADV: 1000, UPGRADE: 500}  # in Lumia Leaves. Ours. What is not in here is not for sale
 SELLS = {"premiumSell": ADV, "collectionSell": S_ADV, "diffSell": UPGRADE}  # BattlePassSeasonData: what the client calls them when it buys
+OURS = "lightkeeper passes"  # how the buttons on the page mark what they say (cs_Recharge__CheckRechargeValid)
+CLIENT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "client", "passes.json")
 LACK_MONEY, BUY_LIMIT, OFF_SALE = 4, 7, 8  # UConst.ShopCenterErrorEnum
 
 
@@ -81,6 +86,14 @@ def fresh():
     return dict(exp=0, poster=False, free=[], full=0, adv=NORMAL, paid=[], more=0, shown=False, screen=NORMAL)
 
 
+def buttons():
+    """Those for another pass, for hotfix.send (server/client/passes.py). Nothing without runtime/opmap.json."""
+    if not (table := hotfix.opnames()):
+        return []
+    with open(CLIENT, encoding="utf-8") as f:
+        return [clientcode.body(json.load(f)["mod"], table)]
+
+
 class BattlePass:
     """That of a session's player. Saved in avatar["pass"]: its number (id), his XP (exp) and that of the weekly quests (gained), whether he has seen
     the poster, how far his quests are (counts), how often their rewards can be claimed (ready) and were claimed this week (rounds), and the
@@ -123,6 +136,21 @@ class BattlePass:
         self.session.log(f"battle pass: he opens pass {one}")
         self.session.set_props(self.session.avatar_id, self.props())
         return True
+
+    def turn(self, way):
+        """A tap on one of the buttons: the pass before (-1), the next one (1), or that of these weeks (0). After the last comes the first."""
+        all_, now = passes(), self.state()["id"]
+        if way == 0 or now not in all_:
+            return self.choose(number())
+        return way in (-1, 1) and self.choose(all_[(all_.index(now) + way) % len(all_)])
+
+    def answered(self, text):
+        """What the buttons say."""
+        said = json.loads(text)
+        if "turn" in said:
+            self.turn(said["turn"])
+        if said.get("error"):
+            self.session.log(f"battle pass: inside the game: {said['error']}")
 
     def level(self):
         return self.state()["exp"] // XP
@@ -347,3 +375,5 @@ class Handlers:
             self.battlepass.buy(str(key))
         elif key == emotes.OURS:  # our own half in the client says something, with a call that it knows
             self.wardrobe.own.answered(rest[0])
+        elif key == OURS:
+            self.battlepass.answered(rest[0])

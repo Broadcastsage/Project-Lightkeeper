@@ -1498,7 +1498,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             hotfix.send(self, hotfix.load(hardprey.RULES), self.entity_id)  # so that tools/gamedata.py can save it
         # and these before he has a FishComponent
         hotfix.send(self, [*hotfix.fishing_last(), *hotfix.mouse_in_films(), *hotfix.peaceful_places(), *hotfix.no_aim_in_supers(),
-                           *hotfix.range_on_map(),
+                           *hotfix.range_on_map(), *battlepass.buttons(),
                            *hotfix.lumia(rewards.leaves())], self.entity_id)
         DB.offer_character()
         self.entity_call("GameDBAvatarsRet", self.free_characters(), "local")
