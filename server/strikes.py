@@ -26,6 +26,7 @@ import ironbar
 import legacy
 import leviathan
 import matches
+import medley
 import missions
 import prey
 import prologue
@@ -517,6 +518,7 @@ class Strikes:
         self.selection = int(selection) if selection.isdecimal() and len(selection) <= 10 else None
         if separator and not self.selection:
             self.requested = None
+        self.pack_target = None
         self.gameplay = None  # what he plays or wants to play (ActivityRuleData)
         self.week = of_the_week()  # what his page of the Legendary Campaign shows if he has the limits
         self.today = {}  # which of several activities some entries of the menu stand for
@@ -545,6 +547,7 @@ class Strikes:
         self.counts = collections.Counter()  # damage and healing (combat.DEALT, HEALED, TAKEN)
         self.orbs, self.filled = {}, 0  # orb -> the terminal it belongs in; how many are there
         self.slips = None, 0  # a step of the mission, and the revives that falls have cost there
+        self.tutorial_team, self.mentor_reward = {}, None
         self.revives, self.over, self.done = 0, False, False  # how often he can still come back, in the Legendary Campaign; it is lost; it is won
         self.boss, self.data = None, None  # data: the entity with the state of the strike
         self.found, self.box = None, None  # what is in the chest, and its name in the level script
@@ -861,11 +864,8 @@ class Strikes:
         crew.guests = [one for one in here if one not in guests]  # only who does not come along is sent home
         for one in (self.session, *guests):
             one.set_props(one.avatar_id, {"Dungeon_dgNo": dungeon})
-        more = {"exitSpaceNo": HAVEN}
-        # Some clients have the level but no match loading card (ActivityUIHelper.GetComGamePlayData).
-        if rules(gameplay).get("gameplayType") not in missions.SOLO_ROUTES:
-            more.update(gameplayID=gameplay, isMatchEnter=True, matchData={"gameplayID": gameplay, "avatarData": {
-                one.avatar_id.decode(): one.strikes.card(gameplay) for one in (self.session, *guests)}})
+        self.pack_target = self.session.hunt.target(gameplay)
+        more = self.trip([self.session, *guests])
         previous_space = self.session.space_id
         self.session.enter_dungeon(dungeon, place, **more)
         if self.game is self.ironbar:
@@ -875,6 +875,35 @@ class Strikes:
         # RealmStrike reads the data entity while finishing the teleport, before arrive() (#363).
         if not guests and self.cordon and self.session.space_id != previous_space and self.session.dungeon == dungeon:
             self.create_run(time.time())
+
+    def trip(self, sessions):
+        """What the client gets with the way into it. sessions: whom the loading screen shows."""
+        gameplay, more = self.gameplay, {"exitSpaceNo": HAVEN}
+        # Some clients have the level but no match loading card (ActivityUIHelper.GetComGamePlayData).
+        if rules(gameplay).get("gameplayType") not in missions.SOLO_ROUTES:
+            more.update(gameplayID=gameplay, isMatchEnter=True, matchData={"gameplayID": gameplay, "avatarData": {
+                one.avatar_id.decode(): one.strikes.card(gameplay) for one in sessions}})
+        return more
+
+    def open(self):
+        """Whether somebody can still come into this one, which has begun (ActivityRuleData.joinAfterStart). Those with a course of their own (GAMES),
+        Operation Cordon and the Legendary Campaign keep more about each player than is told to somebody who comes later: not yet."""
+        crew = self.session.crew
+        return bool(self.gameplay and self.data and self.session.arrived and self.session.position and not (
+            self.over or self.done or self.game or self.cordon or self.legendary or crew.host or crew.empty) and
+            rules(self.gameplay).get("joinAfterStart") and len(crew.members()) < matches.size(self.gameplay))
+
+    def bring(self, guest):
+        """Somebody comes into the strike of this host after its beginning."""
+        dungeon = self.session.dungeon
+        guest.combat.wake()
+        guest.set_props(guest.avatar_id, {"Dungeon_dgNo": dungeon})
+        self.session.crew.late(guest, {"dungeon": dungeon, **self.trip([*self.session.crew.members(), guest])})
+        guest.strikes.join(self)
+        self.session.set_attr(self.data, ["avatarInfo", guest.avatar_id.decode()], guest.strikes.player())
+        self.session.set_props(self.data, {"playerAvatarCnt": len(self.session.crew.members())})
+        guest.crew.later(guest.season.events.joined, self.gameplay)
+        self.session.log(f"strike: {guest.avatar.get('name')} comes into it")
 
     def join(self, lead):
         """The player comes along into the strike of another one."""
@@ -934,6 +963,8 @@ class Strikes:
 
     def hand_out(self, box=None):
         more = [*self.game.extra()] if self.game is self.session.trove else []
+        if self.mentor_reward:
+            more.append(self.mentor_reward)
         for turn in range(self.session.rewards.multiplied(box, self.way)):  # each time a better one, as long as he has some left
             if turn:
                 more.append(self.reward())
@@ -946,7 +977,8 @@ class Strikes:
 
     def create_run(self, now):
         """Send the state of the run. Its clock and the start movie still wait for arrival."""
-        kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else self.game.entity if self.game is self.session.prey else GAMES[game(self.gameplay)].ENTITY if self.game else
+        kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else self.game.entity if self.game is self.session.prey else medley.kind(self.session.dungeon) if self.game is self.ironbar else
+                GAMES[game(self.gameplay)].ENTITY if self.game else
                 "RaidHiveCrotaDataEntity" if self.session.dungeon in CROTAS_END else "DungeonStrikeDataEntity")
         if rules(self.gameplay).get("gameplayType") in missions.SOLO_ROUTES:
             kind = combat.table("DungeonData")[str(self.session.dungeon)]["dataEntity"]
@@ -964,6 +996,9 @@ class Strikes:
             return
         self.course, now = COURSES.get(self.session.dungeon), time.time()
         self.level = level(self.course["script"] if self.course else missions.names(self.session.dungeon)[0])
+        import mentor
+        rule = rules(self.gameplay)
+        self.tutorial_team = mentor.tutorial(self.team, rule)
         self.revives, self.slips = REVIVES, (None, 0)
         if self.data not in self.session.in_space:
             self.create_run(now)
@@ -1061,13 +1096,22 @@ class Strikes:
             self.lost()
             return
         self.done = True
+        if self.pack_target:
+            session.hunt.victory(self.pack_target)
+            self.pack_target = None
         for enemy in session.enemies.alive():
             session.damage(enemy.eid, {}, session.monsters[enemy.eid])
         if self.course:
             self.play(self.course["music"], "play_strike2_section_12")
         session.set_props(self.data, {"isFinish": 1})
         solo_route = self.gameplay in bulwark.PRACTICE or rules(self.gameplay).get("gameplayType") in missions.SOLO_ROUTES
+        taught = {}
+        if self.tutorial_team:
+            import mentor
+            taught = mentor.tutorial([one for one in team if one in self.tutorial_team], rules(self.gameplay))
         for one in team:
+            if one in taught:
+                one.mentor_reward = one.session.mentor.taught(taught[one], rules(self.gameplay))
             if not solo_route:
                 one.found = one.reward()
             if one.legendary:
@@ -1645,6 +1689,11 @@ class Handlers(fireteams.Handlers):
         self.strikes.match(gameplay, look is None or bool(look))
 
     cs_Gameplay__SetGamePlayWithRecruitment = cs_Gameplay__SetGamePlay
+
+    def cs_MovingWallResult(self, eid, out, *rest):
+        """Whether he got out of the small room of M11 (lethe.Room)."""
+        if self.acts.room:
+            self.acts.room.result(out)
 
     def cs_CrotaQTEStart(self, eid, *rest):
         """The screen of the clash with Crota is open (crota.Duel)."""

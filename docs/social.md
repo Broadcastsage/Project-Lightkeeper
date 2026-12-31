@@ -213,7 +213,9 @@ server gets `Chat.RespOfficialChannelMemberUIds(channel, uids)`.
 **The fireteam** has a channel of its own, `T` and a number that nobody can guess (`Chat_teamChannelId`, empty without one). It stays the same when somebody else leads, everybody sees what
 was written since he came, and it is gone with the fireteam. It is not saved, and the texts are not in the log.
 
-The channel of the clan is not there, nor is the voice chat.
+**Pack chat** uses `Chat_guildChannelId`. Each request checks current clan membership. History is held in memory,
+filtered by join time and blocks. Leaving clears the property and removes access. Loopback tests exercise the social
+service, including stale channel ids. The client tab still needs a visual check. Voice chat is unavailable.
 
 ### Where the numbers are
 

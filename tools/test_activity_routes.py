@@ -21,6 +21,7 @@ import nine
 import duels
 import fishing
 import handbook
+import hunt
 import publicevents
 import races
 import frontlines
@@ -239,6 +240,9 @@ class Routes(unittest.TestCase):
         with patch.dict(os.environ, {"DRGATE_ACTIVITY": f"{number}/{track}"}):
             session = player()
         run, race = session.strikes, session.race
+        session.handbook.state().update(level=18, ready=[], claimed=[])
+        session.handbook.told = {120161: 0}
+        self.assertTrue(handbook.possible(120161))
         run.tick(0)
         self.assertIsNone(run.selection)
         for _ in range(10):
@@ -260,6 +264,7 @@ class Routes(unittest.TestCase):
                         race.passes(racer, i % len(race.points))
                     self.assertGreater(racer.seconds, 0)
         self.assertIn(str(track), session.avatar["tracks"])
+        self.assertEqual(session.handbook.state()["ready"], [120161])
         session.rewards.give.assert_called_once()
         self.assertTrue(any(c.args[0] == "Dungeon.Succeed" for c in session.entity_call.call_args_list))
 
@@ -348,6 +353,11 @@ class Routes(unittest.TestCase):
         session.strikes.tick(0)
         self.assertEqual(session.enter_space.call_args.args[0], strikes.training.SPACE)
         self.assertEqual(session.enter_space.call_args.args[-1]["exitSpaceNo"], strikes.HAVEN)
+        self.assertEqual(session.handbook.count(120138), 0)
+        session.spaceno = strikes.training.SPACE
+        session.training.arrive()
+        self.assertTrue(session.training.data)
+        self.assertEqual(session.handbook.count(120138), 1)
 
     def lesson(self, number):
         session = player()
@@ -387,9 +397,30 @@ class Routes(unittest.TestCase):
         run.exit()
         self.assertEqual(session.enter_space.call_args.args[0], strikes.HAVEN)
 
-    def run_activity(self, number):
+    def test_pack_hunt(self):
+        points = strikes.combat.table("GuildTreasurePointData")
+        available = {n for n, _, _ in activities.routes(player())}
+        if not points or not available.intersection(hunt.FIGHTS):
+            self.skipTest("Prepare Guild Treasure routes and points.")
+        for number, point in hunt.FIGHTS.items():
+            if number not in available:
+                continue
+            with self.subTest(gameplay=number):
+                self.assertEqual(points[str(point)]["gamePlayId"], number)
+                clan = {"id": "local", "members": {"1": {}}}
+                board = hunt.look(clan)
+                cell = next(c for c, n in board["points"].items() if n == point)
+                board["explored"][cell] = {"who": 1, "time": 0}
+                self.run_activity(number, clan)
+                self.assertTrue(hunt.passed(board, cell))
+                self.assertEqual(len(board["used"]), 1)
+
+    def run_activity(self, number, clan=None):
         with patch.dict(os.environ, {"DRGATE_ACTIVITY": str(number)}):
             session = player()
+        if clan:
+            session.clan.state = lambda: clan
+            session.clan.tell_all = Mock()
         run = session.strikes
         session.settled = False
         run.tick(0)
@@ -857,6 +888,175 @@ class Routes(unittest.TestCase):
             task.stop()
             self.assertFalse(task.targets or task.crystals or task.bombs or task.runners or task.storm)
 
+    def test_prey_torrent(self):
+        import prey
+        if not prey.dungeon(3001501):
+            self.skipTest("Prepare Prey first.")
+        asyncio.run(self.torrent())
+
+    async def torrent(self):
+        import prey
+        s = player()
+        s.avatar["teamLevel"] = 71
+        run, game = s.strikes, s.prey
+        run.requested = 3001501
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        game.begin(run.data)
+        game.round, game.running, game.chosen = 4, True, [3297]
+        x, y, z = s.position
+        first, near, far = [game.come(prey.MEDICS["Hive"], (x + dx, y, z), 0)[0] for dx in (0, 6, 12)]
+        s.combat.full, s.combat.wound = {'hp': 1000}, Mock()
+        s.guids[first.eid] = 1001  # the test player skips the client spawn acknowledgement
+        s.enemies.put(first, first.pos)
+        s.enemies.put(first, (x + 1, y, z), advancing=True)
+        self.assertFalse(game.hardest.torrents)
+        s.enemies.put(first, (x + 2, y, z))
+        s.enemies.put(first, (x + 3, y, z))
+        s.combat.wound.assert_called_once_with(None, 50.0, None)
+        for enemy, left in ((first, 0.95), (near, 0.95), (far, 1.0)):
+            self.assertAlmostEqual(s.monsters[enemy.eid] / s.full[enemy.eid], left)
+
+    def test_prey_medics(self):
+        import prey
+        for number, modifier in ((3000101, 1110), (3001301, 3208)):
+            if not prey.dungeon(number):
+                self.skipTest("Prepare Prey first.")
+            for race in prey.KINDS:
+                with self.subTest(number=number, race=race):
+                    asyncio.run(self.medic(number, modifier, race))
+
+    async def medic(self, number, modifier, race):
+        import prey
+        s = player()
+        s.avatar["teamLevel"] = 71
+        run, game = s.strikes, s.prey
+        run.requested = number
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        game.begin(run.data)
+        game.round, game.running, game.race, game.chosen = 2, True, race, [modifier]
+        game.waves = [([], s.position, 0)]
+        game.send_medic()
+        self.assertEqual(s.enemies.find(game.medic).prefab_id, prey.MEDICS[race])
+        ally, = game.come(prey.MEDICS[race], s.position, 0)
+        s.monsters[ally.eid] = s.full[ally.eid] * 0.1
+        game.treat()
+        expected = 0.25 if modifier == 1110 else 0.3
+        self.assertAlmostEqual(s.monsters[ally.eid], s.full[ally.eid] * expected)
+        game.calm()
+        self.assertIsNone(game.medic)
+        self.assertFalse(game.soon)
+
+    def test_prey_barriers(self):
+        import hardprey
+        import prey
+        for number, modifier, radius in ((3001201, 3218, 8), (3002101, 3218, 8), (3001401, 3289, 10)):
+            if not prey.dungeon(number) or not hardprey.rules(number):
+                self.skipTest("Prepare Hard Prey first.")
+            for area in prey.AREAS:
+                for race in prey.KINDS:
+                    with self.subTest(number=number, area=area, race=race):
+                        asyncio.run(self.barrier(number, area, race, modifier, radius))
+
+    async def barrier(self, number, area, race, modifier, radius):
+        import prey
+        s = player()
+        s.avatar["teamLevel"] = 71
+        run, game = s.strikes, s.prey
+        run.requested = number
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        game.begin(run.data)
+        game.round, game.running, game.race, game.chosen = 6, True, race, [modifier]
+        s.back = prey.way_in(s.dungeon, area, next(one for one in prey.AREAS if one != area))
+        task = game.hardest
+        task.begin(0, area)
+        foe = task.barrier.enemy
+        x, y, z = foe.pos
+        s.position = (x + radius + 1, y, z)
+        self.assertTrue(game.blocked(s.position, (x - radius - 1, y, z)))
+        self.assertFalse(game.blocked(s.position, (x + radius + 1, y, z + 1)))
+        self.assertEqual(game.taken(foe.eid, foe, 10, False, "gun"), 0)
+        self.assertEqual(game.taken(foe.eid, foe, 10, False, 1), 10)
+        s.combat.wound = Mock()
+        s.combat.bullets[1] = foe, 10, 1
+        s.combat.hit(1)
+        s.combat.wound.assert_not_called()
+        s.position = (x + radius - 1, y, z)
+        self.assertEqual(game.taken(foe.eid, foe, 10, False, "gun"), 10)
+        s.combat.bullets[2] = foe, 10, 1
+        s.combat.hit(2)
+        s.combat.wound.assert_called_once()
+        s.damage(foe.eid, {}, 1e9)
+        task.tick(1)
+        self.assertIsNone(task.barrier)
+        task.stop()
+
+    def test_treasure_thieves(self):
+        import hardprey
+        import prey
+        for number in (3001201, 3002101):
+            if not prey.dungeon(number) or not hardprey.rules(number):
+                self.skipTest("Prepare Hard Prey first.")
+            for area in prey.AREAS:
+                for race in hardprey.THIEVES:
+                    with self.subTest(number=number, area=area, race=race):
+                        asyncio.run(self.thief(number, area, race))
+
+    async def thief(self, number, area, race):
+        import prey
+        s = player()
+        s.avatar["teamLevel"] = 71
+        run, game = s.strikes, s.prey
+        run.requested = number
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        game.begin(run.data)
+        game.round, game.running, game.race, game.chosen = 6, True, race, [3268]
+        s.back = prey.way_in(s.dungeon, area, next(one for one in prey.AREAS if one != area))
+        task = game.hardest
+        task.begin(0, area)
+        thief = task.thief
+        task.tick(0)
+        self.assertIsNone(thief.enemy)
+        task.tick(13)
+        enemy = thief.enemy
+        self.assertTrue(enemy.way and enemy.led)
+        s.position = tuple(enemy.pos)
+        s.combat.wound = Mock()
+        s.combat.full = {"hp": 1000}
+        task.tick(13.5)
+        s.combat.wound.assert_not_called()
+        task.tick(14)
+        s.combat.wound.assert_called_once_with(None, 100, None)
+        self.assertFalse(thief.mines)
+        enemy.pos = [(x + y) / 2 for x, y in zip(s.position, enemy.way[-1])]
+        task.tick(14.5)
+        mine, = thief.mines
+        enemy.pos = list(enemy.way[-1])
+        if area == "lake":
+            task.tick(15)
+            self.assertEqual(game.score, 0)
+        else:
+            s.damage(enemy.eid, {}, 1e9)
+            self.assertEqual(game.score, 1600)
+        task.tick(18)
+        self.assertIsNone(thief.enemy)
+        self.assertIn(mine, thief.mines)
+        s.remove_entity = Mock()
+        if area == "corridor":
+            s.position = thief.mines[mine][0]
+            task.tick(24)
+            s.combat.wound.assert_called_once()
+        task.stop()
+        s.remove_entity.assert_any_call(mine)
+        self.assertFalse(thief.mines)
+
     def test_prey_runners(self):
         import hardprey
         import prey
@@ -1059,6 +1259,21 @@ class Routes(unittest.TestCase):
                 altar = session.acts.altar
                 self.charge(session, altar)
                 self.assertTrue(altar.ready)
+            elif "totems" in step:
+                pair = session.acts.totems
+                self.assertEqual(len(pair.left), 2)
+                for number, (key, (spot, seconds)) in enumerate(reversed(list(pair.left.items()))):
+                    self.assertEqual(seconds, 12)
+                    session.position = spot
+                    with patch("crota.time.monotonic", return_value=number * 20) as clock:
+                        pair.tick()
+                        clock.return_value += 11
+                        pair.tick()
+                        self.assertIn(key, pair.left)
+                    with patch("crota.time.monotonic", return_value=number * 20 + 12):
+                        pair.tick()
+                    self.assertNotIn(key, pair.left)
+                self.assertFalse(pair.left)
             elif "crossing" in step:
                 duel = session.acts.duel
                 session.position = step["at"]

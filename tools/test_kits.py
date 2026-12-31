@@ -451,6 +451,17 @@ s = seen("h204", (4,), kind=kits.BLADE)
 s.kit.stack("lit", 5.0)
 check("204: swings faster", s.traits.hands()["SwingSpeedUpRatio@add@Kit@kinetic"], value("204_t4_01"))
 
+# The client ends her Super with its dome, and finds her only by the Summon component of the dome. Other barriers do without.
+for role, skill, row, owned in ("h204", 229, 1, True), ("h202", 1774, 48, False):
+    s = seen(role)
+    cast(s, skill)
+    told(s, skill, (1.0, 0.0, 5.0))
+    wait(s, 2.0)
+    props = [one[1] for one in s.sent if one[0] == "SummonedShieldEntity"]
+    check(f"{role[1:]}: one barrier", [one["skillShieldID"] for one in props] == [row], 1)
+    check(f"{role[1:]}: its owner", props[0].get("Summon_ownerID") == (s.avatar_id.decode() if owned else None), 1)
+wait(s, 30.0)
+
 # Supers whose attacks cost less
 XUAN = next(skill for skill in abilities.of("h205") if abilities.form(skill))
 for role, skill, attack, talent in ("h305", 1728, 1745, 5), ("h205", XUAN, abilities.form(XUAN)["ReplaceSkills"][0], 4):

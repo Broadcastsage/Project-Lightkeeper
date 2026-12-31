@@ -134,6 +134,46 @@ def crota(plan, things):
     return [*steps, last]
 
 
+TOTEM = "HiveAnnihilationTotems"
+
+
+class Totems:
+    """Either order, one hold per side. Teammates can stand at the two places together."""
+    def __init__(self, acts, keys):
+        self.acts, self.session = acts, acts.session
+        self.left, self.since = {}, {}
+        things = missions.script(self.session.dungeon)
+        for key in keys:
+            self.left[key] = tuple(missions.place(things[key])), things[key]["Property"]["countdown"]
+            acts.set(key, {"GuideUI_visible": 1, "GuideUI_style": 1})
+        self.session.later(0.25, self.session.step, self.tick)
+
+    def tick(self):
+        if not self.left:
+            return
+        now, session = time.monotonic(), self.session
+        for key, (spot, seconds) in list(self.left.items()):
+            if not self.acts.near(spot, 8):
+                self.since.pop(key, None)
+            elif now - self.since.setdefault(key, now) >= seconds:
+                self.acts.set(key, GONE)
+                del self.left[key]
+                if self.left:
+                    next_spot, duration = next(iter(self.left.values()))
+                    session.end_node()
+                    session.start_node(prologue.NODE_TARGET_POS, session.quest, f"Hold the last totem for {duration:g}s.",
+                                       **prologue.target(next_spot, 8))
+        if self.left:
+            session.later(0.25, session.step, self.tick)
+        else:
+            session.held()
+
+    def clear(self):
+        for key in self.left:
+            self.acts.set(key, GONE)
+        self.left.clear()
+
+
 def crossing(plan, things):
     """The Bridge. SpaceData starts over a kilometre below the plate. On hard the general course visits the far bank first."""
     plate, bridge = (next(key for key, thing in things.items() if thing["Type"] == kind)
@@ -155,9 +195,17 @@ def crossing(plan, things):
             yield way
             yield fight
 
+    def totems(bank):
+        keys = sorted((key for key, thing in things.items() if thing["Type"] == TOTEM and
+                       min(banks, key=lambda pos: math.dist(pos, missions.place(thing))) == bank), key=lambda key: missions.place(things[key])[2])
+        if len(keys) != 2:
+            return []
+        return [{"hold": 180, "at": tuple(missions.place(things[keys[0]])), "text": "Hold both marked totems for 12s each.",
+                 "totems": keys, "waves": [], "back": (bank, yaw), "floor": bank[1] - missions.FALL}]
+
     start = {"go": missions.GO, "at": home, "range": NEAR, "back": (home, yaw), "floor": home[1] - missions.FALL}
     across = {**start, "at": far, "sets": [(bridge, GROWING)]}
-    other = list(fights(far))
+    other = [*totems(far), *fights(far)]
     if other:
         other[0]["back"] = (far, yaw)
     cup = next(key for key, thing in things.items() if thing["Type"] == CUP and name(thing) == "圣杯")
@@ -171,7 +219,7 @@ def crossing(plan, things):
         if any(kind == BEARER + "_WithShield" for kind, *_ in step.get("enemies", ())):
             step["fight"] = "Defeat the shielded Knight with the sword."
             break
-    return [start, *fights(home), fetch, return_to_plate,
+    return [start, *fights(home), *totems(home), fetch, return_to_plate,
             {"hold": 10 * STAND, "text": missions.GO, "at": home, "waves": [], "lines": (), "unmarked": True, "zone": (plate, STAND), "blade": True},
             across, *other]
 
@@ -211,10 +259,42 @@ def abyss(plan, things, dungeon):
             steps.append({"hold": 240, "text": f"Take the Chalice of Light and let it fill ({count}/5).",
                           "at": altars[f"Hive光能领奖台{n}"], "waves": [], "altar": (cup, count), "back": way["back"], "floor": way["floor"]})
             way.update(go="Bring the Light to the lantern.", range=5.0, lantern=count)
+        if n > 1:
+            way["darkness"] = True
         steps += [way, {**fight, "enemies": who[n], "sets": [(key, LIT)]}]
     bridge, door = (next((key, tuple(missions.place(thing))) for key, thing in things.items() if name(thing) == label)
                     for label in ("Hive组合超灵桥-结尾", "Hive克洛塔第一关关底大门"))
-    return [*steps, {**steps[-2], "at": (door[1][0] - NEAR, *door[1][1:]), "back": (points[20], math.pi / 2), "sets": [(bridge[0], BRIDGE)]}]
+    steps[-1]["sets"].append((door[0], {"Status_state": 1}))
+    return [*steps, {"go": "Cross the bridge to the exit.", "at": (door[1][0] - NEAR, *door[1][1:]), "range": 5.0,
+                     "floor": door[1][1] - 40, "back": (points[20], math.pi / 2), "sets": [(bridge[0], BRIDGE), (door[0], OPENED)]}]
+
+
+DARK_SECONDS = 60
+
+
+class Darkness:
+    """A minute to reach the next lantern. Combat and Chalice stops are untimed locally."""
+    def __init__(self, acts):
+        self.acts, self.session = acts, acts.session
+        self.start()
+
+    def start(self):
+        session = self.session
+        session.set_props(session.strikes.data, {"darknessWipeOutConfCountDown": DARK_SECONDS, "darknessWipeOutStartTime": time.time()})
+        session.later(DARK_SECONDS, session.step, self.expire)
+
+    def expire(self):
+        if self.acts.darkness is self:
+            self.session.crew.wipe()
+            if self.acts.darkness is self:
+                self.start()
+
+    def clear(self):
+        if self.session.strikes.data:
+            self.session.set_props(self.session.strikes.data, {"darknessWipeOutStartTime": 0.0, "darknessWipeOutConfCountDown": 0})
+
+
+RETURN_SECONDS, RETURN_NODE = 90, "crotaReturn"  # local window shared by the players behind the portal
 
 
 class Portal:
@@ -226,6 +306,7 @@ class Portal:
         self.keys = {name(thing): key for key, thing in script.items() if name(thing) == OUTER or DOOR.match(name(thing)) or SPAN.match(name(thing))}
         self.doors = sorted(label for label in self.keys if DOOR.match(label))
         self.spots = {label: tuple(missions.place(script[key])) for label, key in self.keys.items()}
+        self.deadline, self.remaining = None, 0
         self.inside, self.right, self.there = [], None, []  # the players inside; the door that leads out, once there are doors; the enemies inside
         session.later(0.3, session.step, functools.partial(self.tick, session.step))
 
@@ -234,6 +315,17 @@ class Portal:
         session, acts, duel = self.session, self.session.acts, self.duel
         if acts.duel is not duel or duel.portal is not self:
             return
+        if self.inside:
+            remaining = math.ceil(self.deadline - time.monotonic())
+            if remaining <= 0:
+                # A sword already carried back into the hall belongs to the player outside.
+                if duel.sword and (not duel.own or duel.holder in self.inside):
+                    duel.drop()
+                self.empty()
+            elif remaining != self.remaining:
+                self.remaining = remaining
+                for who in self.inside:
+                    strikes.progress(who, RETURN_NODE, remaining, RETURN_SECONDS)
         opened = bool(self.inside or duel.cup.lit and not duel.own)
         if opened != (self.keys[OUTER] in acts.scene):
             acts.set(self.keys[OUTER], OPENED if opened else GONE)
@@ -263,7 +355,10 @@ class Portal:
 
     def enter(self, who):
         """The enemies are there from the first player on."""
+        if not self.inside:
+            self.deadline, self.remaining = time.monotonic() + RETURN_SECONDS, RETURN_SECONDS
         self.inside.append(who)
+        strikes.objective(who, RETURN_NODE, "Return through the portal", "Seconds left", self.remaining, RETURN_SECONDS)
         self.begin(who)
         if len(self.inside) == 1:
             before = set(self.session.helpers)
@@ -289,6 +384,7 @@ class Portal:
 
     def gone(self, who):
         """He is not inside any more."""
+        who.set_attr(who.avatar_id, ["Task_taskUIControlNodes", RETURN_NODE], None)
         self.inside.remove(who)
         if not self.inside:
             self.shut()
@@ -300,6 +396,9 @@ class Portal:
 
     def shut(self):
         """Nothing is left inside."""
+        for who in self.inside:
+            who.set_attr(who.avatar_id, ["Task_taskUIControlNodes", RETURN_NODE], None)
+        self.deadline, self.remaining = None, 0
         session, self.inside, self.right = self.session, [], None
         for label, key in self.keys.items():
             session.acts.set(key, GONE)

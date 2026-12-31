@@ -44,6 +44,9 @@ The level script `S2_Trove_play` has the 75 and the 5 seconds, how far the Data 
 
 ## Prime Anomalies and the Data Nucleus
 
+Handbook target 120160 listens for the carrier buff (2454). The first pickup in 7000101 or 7000103 counts,
+even if the player drops it later. The tutorial is excluded. Translation and its rewards still require the full carry.
+
 Three minutes after the beginning the client's clock says "Hunt the Prime Anomaly" and shows two bosses. 30 seconds later two gates open in the Ice
 Field and in one of the other two sectors, at the same moment. They lead into the Shifting Shrine, an arena high above the sector, with a boss. The
 client's clock for them has 165 seconds. One that nobody fights is gone when the last part begins.

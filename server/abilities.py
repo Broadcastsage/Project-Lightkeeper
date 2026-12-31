@@ -316,6 +316,14 @@ class Abilities:
             one = conf.get("useEnergy") or conf["maxEnergy"]
             self.recharge(skill, min(slot["maxEnergy"], self.energy(conf["FireType"]) + share * one))
 
+    def faster(self, share):
+        """All that he has used get so much of their energy back, but not the Super."""
+        slots = self.known.get("Slot_slotData", {})
+        for kind in [kind for kind in self.charged if kind != SUPER_ENERGY and kind in slots]:
+            most = slots[kind]["maxEnergy"]
+            if (energy := self.energy(kind)) < most:
+                self.charge({"FireType": kind}, min(most, energy + share * most))
+
     def recharge(self, skill, energy):
         """The same for the one that shares its uses with it."""
         for one in {skill, kits.TWINS.get(skill, skill)}:

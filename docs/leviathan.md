@@ -99,6 +99,14 @@ shield, so a solo player can finish with a limited loadout. This help and the pr
 are local choices. Dungeons 200912 and 200922 keep the nine-mote cost, location-based drops and
 recurring groups.
 
+## The stands
+
+Narrow Encounter uses the three fixed elemental stands and the fourth stand that matches the
+random element. Grandmaster Cornered uses all six stands for the charges. Each is a
+`RaidSeductionCandlelabrum` at its level-script position, using the model in RaidCandlelabrum.
+A fragment at home names its stand in `candlelabrumID`. Picking up the fragment still uses
+its own button. A dropped fragment has no stand until it returns home.
+
 ## The orbs of the Narrow Encounter
 
 `server/orbs.py`. An orb is a `RaidSeductionFragment`, a thing that lies somewhere, is carried, and flies (`MissileEntity`).
@@ -141,7 +149,6 @@ without a model that some clusters of Legacy have (`s3127`), so one sees nothing
 ## Not there yet
 
 - Others in the fireteam.
-- The stands on which the live game puts the orbs (`RaidSeductionCandlelabrum`).
 - The key (`RaidHopeKey`) and the bubbles of the Endgame in Normal and in the form in between.
 - The scene has small blue flames on the braziers, which the live game hides. Here they are always there.
 - "Fair Play" makes everybody equally strong in the live game. Here the player keeps what he wears.
