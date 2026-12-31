@@ -533,6 +533,7 @@ class Strikes:
             if self.node:
                 self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node], None)
             self.session.mutated.leave()
+        self.fixed_prey = False
         self.course, self.level = None, None
         self.ironbar.leave()
         self.step, self.since = -1, 0.0  # since: when this step began
@@ -797,13 +798,14 @@ class Strikes:
                 if one.strikes.party is party:
                     one.strikes.stop_looking(True)
 
-    def start(self, strike, others=None):
+    def start(self, strike, others=None, *, fixed_prey=False):
         self.state(strike, STARTING, confirmTime=-1.0)
         yield 1.0
         party, self.party = self.party, None
         if self.voting and rules(strike).get("gameplayType") == cordon.TYPE:
             self.session.cordon.agree([one.cordon for one in others or ()])
         self.enter(strike, others if others is None else [one for one in others if not party or one.strikes in party.members])
+        self.fixed_prey = fixed_prey
         if party:
             party.off = True
             self.session.crew.bots.wanted = len(party.bots)
@@ -1492,13 +1494,15 @@ class Strikes:
         import duels
         import fishing
         import frontlines
+        import hardprey
         import publicevents
         gameplay, self.requested = self.requested, None
         selection, self.selection = self.selection, None
         is_cordon = rules(gameplay).get("gameplayType") == cordon.TYPE
-        if (selection and gameplay not in (fishing.ACTIVITY, duels.GAMEPLAY) and not is_cordon
+        fixed = selection == 1 and game(gameplay) == "prey" and bool(hardprey.schedule(gameplay))
+        if (selection and gameplay not in (fishing.ACTIVITY, duels.GAMEPLAY) and not is_cordon and not fixed
                 and not (self.session.race.known(gameplay) and selection in self.session.race.tracks(gameplay))):
-            self.session.log(f"activity {gameplay}: unavailable race track")
+            self.session.log(f"activity {gameplay}: unavailable selection {selection}")
             return
         # Arena queues and the Iron final can have several maps. Accept a stage number
         # only when its parent activity names that map, and check the parent's locks.
@@ -1589,7 +1593,7 @@ class Strikes:
                     self.session.log(f"activity {gameplay}: unavailable Cordon stage")
                     return
                 self.voting = False
-            self.plan = self.start(gameplay)
+            self.plan = self.start(gameplay, fixed_prey=fixed)
         else:
             self.session.log(f"activity {gameplay}: no local course")
             return

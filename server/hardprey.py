@@ -38,6 +38,7 @@ DUEL, PHASE, OFFERING, HEAL, COATING, COMBUSTION, SHOCK, WOODEN, TINY, JOINT, PR
     3210, 3211, 3225, 3226, 3239, 3247, 3249, 3274, 3276, 3278, 3283, 3287, 3297, 3299, 3305)
 RULES = "Data.MutatorHardcoreConfData"  # the client only loads it in this form: Prepare has to ask for it
 ENTRANCE, HEROIC = 30011, 3000202  # ActivityRuleData.entranceID of the hardest form; the activity whose row lies below it for the client
+ANTI_HEAL = 3214
 HEALS = 0.5  # seconds between two parts of the healing of 3226: 2 % each time (table), and how often is ours
 GREAT = "Head", "Boss", "MiniBoss"  # MonsterRank: overlords and stronger ones
 
@@ -50,6 +51,16 @@ def rows(name):
 def rules(gameplay):
     """The row of an activity in MutatorHardcoreConfData."""
     return rows("MutatorHardcoreConfData").get(str(prey.conf(gameplay).get("hardcoreConfID")), {})
+
+
+def schedule(gameplay):
+    """The optional, fixed sequence. Decline it if a round or modifier is missing."""
+    row = rules(gameplay)
+    fixed = row.get("challengeMutatorsSet") or {}
+    if fixed and fixed.keys() == row.get("roundMutatorsSet", {}).keys() and all(
+            str(number) in combat.table("MutatorsData") for number in fixed.values()):
+        return fixed
+    return {}
 
 
 def opened(week):
@@ -214,6 +225,7 @@ class Hard:
     """What is different in this run. prey: the Prey of the session."""
     def __init__(self, game):
         self.prey, self.session, self.rules = game, game.session, rules(game.gameplay)
+        self.fixed = schedule(game.gameplay) if self.session.strikes.fixed_prey else {}
         self.total, self.passed = 0, 0
         self.crystals = self.runners = None
         self.swarm, self.targets = None, set()
@@ -244,7 +256,11 @@ class Hard:
         for game.round in range(1, rounds + 1):
             before, area = area, random.choice([one for one in prey.AREAS if one != area])
             game.offer = list(self.rules["roundMutatorsSet"].get(str(game.round), ()))
-            if game.offer:
+            if choice := self.fixed.get(str(game.round)):
+                game.offer = []
+                game.tell(curRound=game.round, curScore=game.before, maxScore=game.goal)
+                yield from game.chose(choice)
+            elif game.offer:
                 yield from game.choose()
             self.calm()
             yield from game.play(area, False, prey.way_in(place, area, before))

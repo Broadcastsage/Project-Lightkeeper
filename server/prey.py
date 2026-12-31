@@ -621,6 +621,11 @@ class Prey:
         """Until when nothing heals this player."""
         return self.sick.get(who, 0.0)
 
+    def wounded(self, who):
+        """Hard anti-heal applies to the player hurt, never to a hit on a barricade."""
+        if self.hardest and self.has(hardprey.ANTI_HEAL):
+            self.sick[who] = time.monotonic() + params(hardprey.ANTI_HEAL)["duration"]
+
     def harder(self, enemy, who=None):
         """How much more an enemy hurts this player."""
         who = who or self.session
