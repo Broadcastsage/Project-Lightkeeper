@@ -429,6 +429,7 @@ class Hard:
         self.hits, self.whole = {}, {}  # enemy -> hits (3239, 3247, 3287), when its shields are whole again (3239)
         self.phases, self.healed = {}, {}  # enemy -> since when nothing hurts it (3211), when it has healed itself (3226)
         self.fruit = {}  # enemy -> when it can grow another fruit, infinity while marked
+        self.torrents = {}  # last blast per displaced enemy
         self.quakes = {}  # last knockback per source
         self.waiting, self.fused = {}, {}  # first living wave enemy per rank and damage factors for completed pairs
         self.grown = {}  # enemy -> how often it has grown (3206), and its health before
@@ -866,6 +867,22 @@ class Hard:
                 amount *= 1 + numbers["damageRatio"]
         self.hits[monster] = hits + 1
         return amount
+
+    def displaced(self, enemy):
+        """Toppling Torrent hits everyone in eight metres, once per cooldown even for a multi-step pull."""
+        if not self.has(TORRENT):
+            return
+        now, numbers = time.monotonic(), prey.params(TORRENT)
+        if now < self.torrents.get(enemy.eid, -math.inf) + numbers["cd"] or self.session.monsters.get(enemy.eid, 0) <= 0:
+            return
+        self.torrents[enemy.eid] = now
+        ratio, spot = numbers["damageRatio"], tuple(enemy.pos)
+        for one in self.session.crew.standing():
+            if one.position and math.dist(spot, one.position) <= 8:
+                one.combat.wound(None, one.combat.full["hp"] * ratio, None)
+        gifts = self.session.nine.gifts
+        for eid in gifts.near(spot, 8):
+            gifts.hurt(eid, self.session.full[eid] * ratio)
 
     def knockback(self, enemy):
         """Push nearby free combatants up to three metres along known ground."""

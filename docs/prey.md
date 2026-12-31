@@ -126,8 +126,13 @@ and the client says whose level is too low. (`GameplayComponent.ServerStartGamep
 - For a mutator without a number of its own, that of the normal form counts.
 
 These of its mutators do something, with the numbers of the table: 3007, 3106, 3206, 3210, 3211, 3213, 3215, 3217, 3219, 3220, 3223, 3224, 3225, 3226,
-3239, 3247, 3249, 3259, 3272, 3274, 3276 (more enemies, but not smaller), 3278, 3280, 3283, 3285, 3287, 3291, 3297 (only that they take less damage),
+3239, 3247, 3249, 3259, 3272, 3274, 3276 (more enemies, but not smaller), 3278, 3280, 3283, 3285, 3287, 3291, 3297,
 3299 (weakened is who burns, is weak or slow because of him) and 3305.
+
+Toppling Torrent (3297) adds an eight-metre blast to server-directed enemy displacement such as a pull
+or knockback. It hits players and enemies for 5% of each target's maximum health before mitigation,
+including the displaced enemy. Each source has an eight-second cooldown. Ordinary movement and client
+animation reports do not trigger it. There is no separate explosion effect.
 
 Apple-Shot (3270) marks overlords and stronger enemies after eight seconds. They take half damage until
 a precision weapon hit deals triple damage and removes the marker for eight seconds. We use the enemy's
