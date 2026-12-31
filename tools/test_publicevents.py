@@ -613,7 +613,7 @@ class Together(test_frontlines.Players):
         (a, b), fight = self.servitor("1", "2")
         first = fight.boss
         b.publicevents.there = lambda: False
-        b.camps.quit(b.publicevents.field)
+        b.camps.follow([], b.publicevents.field)
         a.publicevents.leave()
         del b.publicevents.there
         self.tick()
