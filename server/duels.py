@@ -368,6 +368,9 @@ class Duels:
                           "name": session.avatar.get("name", ""), "icon": EMBLEM + "_s", "portrait": role.get("roleCardPortrait", ""),
                           "cardImg": EMBLEM + "_l"}}})
         session.strikes.state(GAMEPLAY, ENDED)
+        if won == WIN and not self.lesson:
+            for card in {card for player, played in game.history if player == self.me for card in played}:
+                session.handbook.diaries.happened("CardGameDefeatNPC", 1, dict(mapDataID=place, cardID=card))
         self.finished(LESSON if self.lesson else AGAINST_NPC, won, f"{place}_{difficulty}")
         gate.DB.save()
 

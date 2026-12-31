@@ -117,6 +117,7 @@ class Wardrobe:
                 whole = False
                 continue
             item = item or plain(role)[slot]
+            old = self.dresses[role].get(slot) or plain(role)[slot]
             changed |= item != (self.dresses[role].get(slot) or 0)
             if slot == VEHICLE:
                 self.session.sparrow.choose(item, role)
@@ -124,6 +125,8 @@ class Wardrobe:
             else:
                 self.dresses[role][slot] = self.saved(role).setdefault("dresses", {})[slot] = item
                 self.tell(role, "dresses", slot, value=item)
+            if old != item and slot in (DRESS, GHOST):
+                self.session.handbook.diaries.happened("SwitchDress", 1, dict(roleID=role, dressSlot=slot, oldDress=old))
         outfit = outfit if whole else NONE
         if self.worn(role) != outfit and (changed or outfit != NONE):
             self.saved(role)["outfit"] = outfit

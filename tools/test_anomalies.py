@@ -57,6 +57,7 @@ class Anomalies(test_rivals.Rivals):
         boss = mine.fight.boss
         self.assertIs(bot.arena, mine.fight)
         self.assertEqual(mine.fight.shares, {a})
+        bot.position = tuple(boss.pos)  # which of the four places his player comes to is chance, and one is too far to shoot from
         boss.eyes[a] = enemies.IN_SIGHT
         boss.arrival = None
         boss.immune = True
