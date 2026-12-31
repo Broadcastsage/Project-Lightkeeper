@@ -195,6 +195,15 @@ class Fireteam:
         """Whether he decides what is played. Alone he does."""
         return not self.team or self.team.leader is self.session
 
+    def move(self, new):
+        """The same player has another session now, and nothing changes for anybody (Crew.step_out)."""
+        me, team, self.session, self.board.session = self.session, self.team, new, new
+        new.strikes.fireteam, me.strikes.fireteam = self, Fireteam(me)
+        if team:
+            team.members[team.members.index(me)], team.numbers[new] = new, team.numbers.pop(me)
+            if team.leader is me:
+                team.leader = new
+
     def together(self):
         """Those of the fireteam who are in the same mission as he is now."""
         match = self.session.trove.match  # there each has his own course of it (rivals.py)
