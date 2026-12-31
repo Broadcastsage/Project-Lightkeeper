@@ -62,7 +62,7 @@ TABLES = {  # what the emulator has them for
                 'PerkItemData PerkProData ParamReviseData AttributeData ItemComposeData ComposeMaterialData PanelJumpLogic',
     'weapons that get better': 'WeaponStarData WeaponLevelData GunTypeData WeaponModuleRefiningCostData',
     'artifacts': 'ArtifactStarLevelUpData ArtifactS4LevelUpData ArtifactS4AttrLevelUpData ArtifactS4ClassLevelExpData ArtifactGildExpData '
-                 'ArtifactS5SuitData',
+                 'ArtifactS5SuitData ArtifactS4RandomGuaranteeData',
     "Morgran's Prey": 'MutatorDungeonConfData MutatorsData MutatorMonsterScoreData MutatorPlaySkillScoreData MonsterRank',
     'Bulwark Ops': 'TowerDefDungeonConfData TowerDefWaveConfigData TowerDefMonsterWaveData TowerDefMonsterConfigData TowerDefensePerkData '
                    'TowerDefensePerkGroupData TowerExternalData TowerInternalData TowerBulletData TowerShopData '

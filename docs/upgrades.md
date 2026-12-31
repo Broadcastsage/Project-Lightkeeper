@@ -260,6 +260,12 @@ point (`EquipUtils.GetArtifactEnhanceResult`): from gear level 60 on, up to thre
 (`ArtifactStarLevelUpData`). What is too much for the last star comes back as `ArtifactEquipLevelOver`. When a star is taken back, or the artifact is dismantled,
 all of it comes back in dust, and above gear level 60 only 70 %.
 
+**Artifact Refactor** (`polish` in the code), from gear level 80 on. The client shows an attribute as two numbers: what the artifact was found with (`fixAttr`, up to
+`high` of `ArtifactAttrIntervalRandomData`) and what refactoring has added (`randAttr` minus that, up to `refinedMax`). At gear level 100 that is 60+90.
+`Artifact.AttributeRandom(id, [locked attributes], {item: how many})` is answered with the new `randAttr` and `Artifact.AttributeRandomRes(id)`. `ArtifactS4RandomGuaranteeData`
+has, for each gear level and the average that was added so far, the price (dust, a material, half a Glimmer for each point of dust) and how many points an attribute
+gets (`randLow`, `randHigh`, `randStd`; that the middle is halfway is ours). Auto-Refactor sends the same call again and again.
+
 **Attribute Transfer and Point Transfer** use up another artifact with the same name and quality, and what `CostData` says (`artifact_transfer_3` to `_6`). The
 first one puts "one not-repeated attribute at random" in the place of another one, and the player decides whether he takes it. The second one gives the
 attributes the points that the other artifact has, in the order of their numbers.
@@ -359,8 +365,7 @@ for its place, of the same quality.
 | 1686 | a Summon helps with a final blow: who has helped with a kill is not kept |
 | 1960 | makes his own "Ally Damage Bonus" stronger: which effects of an ability are one is only known for some characters |
 
-What the client shows while one is active, Refactor (from gear level 80 on), locking by itself (`SetAutoLock`), and the items that choose an attribute are not
-there either.
+What the client shows while one is active, locking by itself (`SetAutoLock`), and the items that change an attribute are not there either.
 
 ## Weapons
 

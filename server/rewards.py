@@ -242,7 +242,7 @@ def new_artifact(item, gear):
         value = round(random.gauss(size["mid"], size["std"]))
         attrs.setdefault(weighted(pool)["attributeID"], min(max(value, size["low"]), size["high"]))
     return {"id": data["id"], "exp": 0, "level": gear, "enExp": 0, "enLevel": 0, "isNew": True, "lockFlag": False,
-            "randAttr": attrs, "fixAttr": {}, "gotTime": int(time.time()),
+            "randAttr": attrs, "fixAttr": dict(attrs), "gotTime": int(time.time()),
             "suitID": 0 if item == data["itemID"] else weighted(list(entry("ArtifactS5SuitData", data["slotID"]).values()))["suitID"]}
 
 
@@ -415,6 +415,8 @@ class Rewards:
                  "TeamLevel_level": avatar.get("teamLevel", 1), "TeamLevel_exp": avatar.get("teamExp", 0),
                  "TeamLevel_freeReward": list(self.pending_levels()),
                  "TeamLevel_openLevel": max(team_levels(), default=1), "Reward_rewardLevel": self.rank}
+        for artifact in avatar.get("artifacts", {}).values():  # the first ones did not say what they were found with (artifacts.refactor)
+            artifact["fixAttr"] = artifact.get("fixAttr") or dict(artifact["randAttr"])
         for saved, name, bag, _ in RECORDS.values():
             records = {**(weapons if saved == "weapons" else {}), **avatar.get(saved, {})}
             # the client looks for the perks of resonancePerk by their names, which are texts: "395"

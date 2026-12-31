@@ -8,7 +8,7 @@ what (artifactDict in Role_roleData) and tells the client what it comes to for t
 Tables: ArtifactModuleLaunchData (what an artifact is), ArtifactAttrLaunchData (the attributes), ArtifactLevelExpLaunchData
 (what a gear level counts for the Power), ArtifactStarLevelUpData (refining), ArtifactS5SuitData, and those which say what many
 points together bring, for the highest gear level that he wears: ArtifactS4LevelUpData for the skills of the artifacts,
-ArtifactS4AttrLevelUpData for those of the attributes, ArtifactS4ClassLevelExpData for the artifact class."""
+ArtifactS4AttrLevelUpData for those of the attributes, ArtifactS4ClassLevelExpData for the artifact class. ArtifactS4RandomGuaranteeData: refactoring."""
 import collections
 import math
 import random
@@ -29,6 +29,7 @@ HEALING, TOUGH, FAR, CLOSE = 1285, 1281, 1337, 1339
 LOCKED = 1  # ArtifactTools.ArtifactTagEnum
 WISHED = 0.5  # how often an artifact becomes the one that he has wished for its place; ours, the client does not say it
 SUIT_LEVELS = {2: 1, 4: 5}  # so many artifacts of a suit: the level of its skill (UConst.ArtifactSuitSkillLevel)
+# An attribute has two parts, which the client shows as "60+90": what it was found with (fixAttr), and what refactoring has added. randAttr is both together
 # Refining: Glimmer for each point; and above this gear level only a part of the points comes back
 # (ARTIFACT_ENHANCE_GLIMMER_RATIO, ARTIFACT_ENHANCE_REVERT_LEVEL, ARTIFACT_ENHANCE_REVERT_BACK_RATE)
 GLIMMER, PRICE, FULL_REFUND, REFUND = 2000001, 0.5, 60, 0.7
@@ -272,6 +273,36 @@ class Artifacts:
             self.session.rewards.give(ArtifactRevertRefine=rewards.dust(rewards.rounded(exp)))
             self.session.entity_call("Artifact.RevertRefineCB", uid, eid=self.session.avatar_id)
 
+    # ---- refactoring ----
+    def refactor(self, uid, locked, things):
+        """ARTIFACT REFACTOR: for dust and other materials the attributes get more points, each of them so many from randLow to randHigh, up
+        to refinedMax. The price goes by the points that refactoring has added so far (ArtifactTools.GetArtifactPolishingConfig). The table
+        has no middle value for the draw: halfway is ours. Auto-Refactor is the client's, which asks again and again."""
+        artifact, sizes = self.owned.get(uid), {item: size for size, item in rewards.dust_sizes()}
+        if not artifact:
+            return
+        now, base, gear = attributes(artifact), attributes(artifact, "fixAttr"), str(artifact["level"])
+        added = {attr: number - base.get(attr, 0) for attr, number in now.items()}
+        most = combat.table("ArtifactAttrIntervalRandomData").get(gear, {}).get("refinedMax", 0)
+        open_ones = [attr for attr, number in added.items() if number < most and attr not in locked]
+        average = sum(added.values()) // max(len(added), 1)
+        steps = combat.table("ArtifactS4RandomGuaranteeData").get(gear, {})
+        step = steps.get(str(max((int(least) for least in steps if int(least) <= average), default="")))
+        dust = {item: number for item, number in things.items() if item in sizes and number > 0}
+        exp = sum(sizes[item] * number for item, number in dust.items())
+        if not step or not open_ones or exp < step["exp"]:
+            return
+        material, needed = step.get("additionalMaterials", (None, 0))
+        with gate.DB.whole():
+            if not self.session.rewards.spend({**dust, **({material: needed} if needed else {}), GLIMMER: math.ceil(exp * PRICE)}):
+                return
+            low, high = step["randLow"], step["randHigh"]
+            for attr in open_ones:
+                more = min(max(round(random.gauss((low + high) / 2, step["randStd"])), low), high)
+                now[attr] = base.get(attr, 0) + min(added[attr] + int(more), most)
+            self.change(uid, randAttr=now)
+        self.session.entity_call("Artifact.AttributeRandomRes", uid, eid=self.session.avatar_id)
+
     # ---- transfers: they use up another artifact, of the same kind and just as rare ----
     @property
     def offers(self):
@@ -383,6 +414,9 @@ class Handlers:
 
     def cs_Artifact__RevertRefine(self, eid, uid, *rest):
         self.artifacts.unrefine(uid)
+
+    def cs_Artifact__AttributeRandom(self, eid, uid, locked, things, *rest):
+        self.artifacts.refactor(uid, locked or (), things)
 
     def cs_Artifact__RandAttrID(self, eid, uid, other, *rest):
         self.artifacts.other_attribute(uid, other)
