@@ -58,6 +58,9 @@ def routes(session, all_modes=False):
                 detail = " ".join(f"{number}/{level}" for level in levels)
                 yield number, NAMES[kind], detail + (" or higher" if levels[-1] > strikes.cordon.STAGES else "")
             continue
+        if number == 7000102 and kind == 20 and session.strikes.known(number):
+            yield number, "Shifting Gates tutorial", "Campus to Ice Field"
+            continue
         if kind == 22 and session.race.known(number):
             yield number, NAMES[kind], " ".join(f"{number}/{track}" for track in session.race.tracks(number))
             continue

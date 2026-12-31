@@ -30,6 +30,32 @@ class Passcode(unittest.TestCase):
             self.assertFalse(timers)
             self.assertEqual(host.set_props.call_args.args[1]["MovingEnt_state"], courses.STANDS)
 
+    def test_partial_code_expires(self):
+        host = simfight.session()
+        host.dungeon = 200201
+        host.later, host.set_props, host.set_attr = Mock(), Mock(), Mock()
+        host.create_in_space = Mock(side_effect=[str(i).encode() for i in range(10)])
+        step = next(step for step in menace.story(host.dungeon) if step.get("lethal"))
+        host.acts.begin(step)
+        code = host.acts.code
+        first, last = code.right
+        code.use(first)
+        wait, _, expire = host.later.call_args.args
+        self.assertEqual(wait, host.set_attr.call_args.args[2]["startDataJs"]["timeLimit"])
+        self.assertGreater(wait, 0)
+        expire()
+        self.assertEqual(code.right, {first, last})
+        self.assertFalse(code.taken)
+        self.assertIsNone(host.set_attr.call_args.args[2])
+        self.assertFalse(code.use(last))
+        again = host.later.call_args.args[-1]
+        expire()
+        self.assertEqual(code.right, {first})
+        self.assertTrue(code.use(first))
+        again()
+        self.assertFalse(code.right)
+        self.assertIsNone(code.timer)
+
     def test_rooms(self):
         steps = [step for step in menace.story(200201) if "code" in step]
         self.assertEqual(len(steps), 7)
@@ -51,6 +77,7 @@ class Passcode(unittest.TestCase):
                 wrong = next(iter(code.terminals.keys() - code.right))
                 self.assertFalse(code.use(first))
                 self.assertFalse(code.use(first))
+                self.assertEqual(code.timer is not None, bool(index))
                 self.assertFalse(code.use(b"unrelated"))
                 host.combat.fall.assert_not_called()
                 self.assertFalse(code.use(wrong))

@@ -79,6 +79,8 @@ class Pvp:
     def rival(self, eid):
         """The session of the player with this entity id, if the two fight each other."""
         me, who = self.session, self.session.others.shown.get(eid)
+        if who and me.trove.lesson and me.trove.lesson.rivals.get(eid) is who:
+            return who
         if not who or who is me or who is me.others.ghost or self.camp is None or who.others.pvp.camp in (None, self.camp):
             return None
         return who if who.space_id == me.space_id else None

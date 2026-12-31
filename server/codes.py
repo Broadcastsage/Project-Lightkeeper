@@ -16,6 +16,7 @@ DARK, BRIGHT = 0, 11  # halfFlag of the big screen: which of the two parts shine
 INTERACT = 99  # InteractData: "Interact"
 NEARER = 1.0  # metres: where the level script puts it, the sign is behind the big screen; ours
 MISMATCH = "gt01206"  # MessageData: only the raid has one
+WINDOW, NODE = 30.0, "controlRoomCode"  # local interval between the two correct halves in The Menace Above
 AGAIN = 3.0  # seconds until a terminal that was wrong can be used again; ours
 
 
@@ -23,6 +24,7 @@ class Code:
     """One that is still to be entered. screens: the names of the big one and of the sign on it, terminals: (its name, that of its own
     screen) of each. halves: every terminal shows only a part, and two of them make the sign."""
     def __init__(self, session, screens, terminals, halves=False, *, lethal=False):
+        self.timer = None
         self.lethal = lethal  # the two control rooms of The Menace Above
         self.session, self.halves, self.things = session, halves, missions.script(session.dungeon)
         self.by = {thing["Edit"].get("editName"): key for key, thing in self.things.items()}
@@ -73,7 +75,14 @@ class Code:
             self.taken.add(eid)
             session.set_props(screen, {"Status_state": RIGHT, "acceptCounts": 2})
             self.done = not self.right
+            if self.lethal and self.halves and not self.done:
+                self.timer = object()
+                for player in session.crew.members():
+                    strikes.objective(player, NODE, "Control room", "Match the other half before the code resets.",
+                                      1, 2, seconds=WINDOW)
+                session.later(WINDOW, session.step, lambda token=self.timer: self.expire(token))
             if self.done:
+                self.stop()
                 session.set_props(self.back, {"Status_state": RIGHT})
                 session.set_props(self.sign, {"Status_state": RIGHT, "halfFlag": BRIGHT, "acceptCounts": 2})
         elif eid not in self.wrong and eid not in self.taken:
@@ -93,7 +102,24 @@ class Code:
             self.session.set_props(screen, {"Status_state": WAITS})
             self.session.set_props(eid, {"Status_state": IDENTIFYING})
 
+    def stop(self):
+        if self.timer is not None:
+            self.timer = None
+            for player in self.session.crew.members():
+                player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", NODE], None)
+
+    def expire(self, token):
+        """An incomplete pair has to be entered again. The teaching gate has no clock."""
+        if self.timer is not token or self.session.acts.code is not self:
+            return
+        self.stop()
+        for eid in self.taken:
+            self.session.set_props(self.terminals[eid], {"Status_state": WAITS, "acceptCounts": 0})
+        self.right.update(self.taken)
+        self.taken.clear()
+
     def remove(self):
+        self.stop()
         for eid in self.all:
             if eid in self.session.guids:
                 self.session.remove_entity(eid)

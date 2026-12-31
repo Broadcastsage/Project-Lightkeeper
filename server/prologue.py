@@ -537,7 +537,11 @@ class Prologue:
             self.hush()
             self.say(VOICE + step["talk"])
         elif "go" in step:
-            self.start_node(NODE_TARGET_POS, self.quest, step["go"], **target(step["at"], step.get("range", 4)))
+            text = step["go"]
+            if "paired" in step and len(self.crew.members()) > 1:
+                text = "Hold both consoles together. Leave one player at the first console."
+                self.later(0.2, self.step, self.there)  # the two may already be in place
+            self.start_node(NODE_TARGET_POS, self.quest, text, **target(step["at"], step.get("range", 4)))
         elif "fight" in step:
             self.fight = self.act(step["enemies"]) or (
                 self.wake if "loads" in self.story[self.step - 1] else self.enter)(step["enemies"])
@@ -936,7 +940,8 @@ class Prologue:
 
     def there(self):
         """The player is where he is to go. Once is enough, also if he has to wait for Zev."""
-        if "both" in self.story[self.step] and self.zev.points:
+        step = self.story[self.step]
+        if ("both" in step and self.zev.points) or ("paired" in step and not self.acts.consoles(step)):
             if not self.meets:
                 self.meets = True
                 self.later(0.1, self.step, self.met)
