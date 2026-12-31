@@ -19,6 +19,20 @@ player like one on an enemy: `CMD_HIT` with the entity id of the other one.
 - **Abilities, the fist and swords** have theirs, too: `PVPVal` in `SkillLiteParamData`, without levels (`CalcSkillParamNum` with `isInPvP`), and
   `maxChargedDamageRatio` for the heavy blow of a sword (`…PVE` is against enemies). `TrovePVPVal` is for Shifting Gates.
 
+## Lasting damage
+
+`server/lasting.py`; tests in `tools/test_pvp.py` and `tools/test_pvpbots.py`. It hangs on the player who suffers from it: it goes on when the other one is dead, and ends when he
+himself falls, one of the two leaves or changes sides, or the match is over. All numbers are `PVPVal` of `SkillLiteParamData`:
+
+| Whose | When | What it costs | Names |
+|---|---|---|---|
+| Wolf | his flames hit | 8 a second, 8 seconds (18 against enemies) | `308_a2_05`, `_04` |
+| Finnala: Scorched | a hit of her Super, 1 stack; at her barrier, 2 stacks every 2 seconds | 3 for each stack every 0.5 seconds, 9 seconds, up to 6 stacks. Funerary Flames takes the rest at once | `207_b1_01` to `_04`, `207_s1_07` |
+| Helhest: Arc residue | a rocket hits while her boost drone is there | 7 a second for each stack, 3 seconds, up to 4 stacks | `309_a2_10`, `_07`, `_11` |
+| Both Kabrs, Maru | whoever touches the barrier | 22, 14 and 16 every 0.5 seconds | `202_a1_04`, `211_a1_04`, `206_a1_05` |
+
+The client shows it with the buffs 1002, 1988 and 2183 (`BuffLite_syncBuffData` and `BuffLite_detailBuffData` of the player who has it).
+
 ## Iron Bar
 
 `ActivityRuleData` 1100101: two teams of six, maps 400101 (Meltdown) and 400201 (Vostok). `DungeonData` has 100 points to win, 300 seconds and 30 more.
@@ -152,7 +166,12 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | A kill in Clash and Rumble: not known | 1 point | **Ours** |
 | Where one begins in a Rumble: the level script has two places only | Places to come back, far from each other | **Ours** |
 | Bots after 14 seconds | Also offline ([bots.md](bots.md)) | So that every mode can be played alone |
-| Wolf sets players on fire, too; other lasting effects | Only what hits at once hurts them | Later |
+| Lasting damage: the numbers are in the tables; how often a barrier hurts whoever stands at it, and how near that is, partly not | The numbers of the tables; 2 metres, Maru's every 0.5 seconds, Finnala's 2 stacks every 2 seconds, as for enemies | **Ours** |
+| Two players set the same one on fire: not known | Both burn him | **Ours** |
+| Whether lasting damage shakes the screen as a hit does: not known | Only the bars go down | **Ours** |
+| The auto rifle `aw07s02` sets on fire: 50% of a hit every 0.25 seconds for 5 seconds, says its text. No table has a number against players | It does not burn players | With that number one bullet kills: 112 + 20 × 56 against 500 shield and 250 health, which count twice |
+| Finnala's shots through her barrier scorch (Weapon Mastery) | Not against players | Fair Play has no such bonus |
+| Zones and helpers that shoot by themselves (Efrideet's storm, the drones of Helhest, Illusions) | They do not hurt players | Later |
 | A team that has left altogether, or says nothing any more: not known | After 10 seconds the other one wins, with 100 points. Without a word a player counts as gone after 15 seconds | **Ours** |
 | Somebody leaves: not known | The others play on, also if it is the host: the first one who is there and connected takes over the match (`Crew.pass_on`). Only if nobody is, it is over | The match runs in the session of one player |
 | A lost connection: the place was kept, and the client logs in again by itself (`GGameController._OnAutoReconnect`). For how long is not known | Whoever logs in again while the match runs goes into it from Haven, in every mode, with his team and his numbers (`Match.seats`, `Bar.back`). If nobody else is there, the bots go on alone for up to five minutes (`crew.KEPT`). Whoever leaves by the door has no place any more. In Elimination he comes back down, for a teammate or the next round, or it would be a way to get up again | He is in Haven first for a moment |

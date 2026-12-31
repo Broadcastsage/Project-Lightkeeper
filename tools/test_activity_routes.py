@@ -7,6 +7,7 @@ import itertools
 import math
 import os
 import sys
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -17,6 +18,7 @@ import breakin
 import matches
 import menace
 import missions
+import lasting
 import nine
 import duels
 import fishing
@@ -1686,6 +1688,10 @@ class Routes(unittest.TestCase):
             self.assertTrue(pvp.hit(eid, {}, False, None))
             self.assertLess(bot.combat.life["shield"], bot.combat.full["shield"])
             self.assertGreater(bot.combat.life["shield"], 0)
+            before = sum(bot.combat.life.values())
+            bot.others.pvp.ails.add(session, lasting.FLAMES)  # what goes on hurting works on them, too
+            bot.others.pvp.ails.tick(time.monotonic() + 1.05)
+            self.assertAlmostEqual(before - sum(bot.combat.life.values()), 8.0)
             pvp.deal(bot, 10000, False, "", {})
             self.assertTrue(bot.combat.dead)
             self.assertIsNone(pvp.rival(eid))

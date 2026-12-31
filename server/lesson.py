@@ -9,6 +9,7 @@ import time
 import anomaly
 import combat
 import contracts
+import lasting
 import missions
 import strikes
 
@@ -28,11 +29,11 @@ class Rival:
     camp = 102
 
     def __init__(self, lesson, bot):
-        self.lesson, self.bot = lesson, bot
+        self.lesson, self.bot, self.over, self.ails = lesson, bot, False, lasting.Ailments(bot)
         bot.others.pvp = self
         bot.others.public["camp"] = self.camp
 
-    def hurt(self, by, amount, weapon, weak, skill=None):
+    def hurt(self, by, amount, weapon, weak, skill=None, lasts=False):
         bot, life = self.bot, self.bot.combat.life
         if bot.combat.dead or by is not self.lesson.session or amount <= 0:
             return False
@@ -110,7 +111,10 @@ class Lesson:
 
     def fight(self, now):
         session, shots = self.session, self.session.crew.bots
-        for bot in self.rivals.values():
+        for bot in list(self.rivals.values()):
+            bot.others.pvp.ails.tick(now)
+            if bot.combat.dead:
+                continue
             if bot.flies:
                 shots.lands(bot)
             if (now < bot.again or session.combat.dead or not session.position or not self.trove.near(bot.position, 25.0)
