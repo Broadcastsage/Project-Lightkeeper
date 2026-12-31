@@ -1599,6 +1599,13 @@ class Strikes:
                 if missions.read(training.scripts()):
                     self.session.training.enter()
                 return
+            if gameplay in missions.PRACTICE:
+                if route := missions.practice(gameplay):
+                    self.session.next_practice = gameplay
+                    self.session.enter_dungeon(gameplay, next(step["back"] for step in route if "back" in step))
+                else:
+                    self.session.log(f"practice {gameplay}: missing character course")
+                return
             if gameplay in bootcamp.dungeons():
                 lesson = bootcamp.lessons().get(gameplay)
                 conditions = self.session.conditions
