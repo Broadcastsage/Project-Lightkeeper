@@ -127,7 +127,11 @@ and the client says whose level is too low. (`GameplayComponent.ServerStartGamep
 
 These of its mutators do something, with the numbers of the table: 3007, 3106, 3206, 3210, 3211, 3213, 3215, 3217, 3219, 3220, 3223, 3224, 3225, 3226,
 3239, 3247, 3249, 3259, 3272, 3274, 3276 (more enemies, but not smaller), 3278, 3280, 3283, 3285, 3287, 3291, 3297 (only that they take less damage),
-3299 (weakened is who burns, is weak or slow because of him) and 3305. The others can be chosen, and do nothing yet: the fruit (3270) and the duel that charges abilities (3293).
+3299 (weakened is who burns, is weak or slow because of him) and 3305. Apple-Shot (3270) still has no effect.
+
+Duelist (3293) lets each overlord choose its first attacker until that player falls or leaves. Other
+players deal 15% less damage to that overlord. Its opponent charges the two active abilities 30% faster.
+We credit extra energy about twice a second. This does not stack or affect the Super.
 
 Gravity fields (3222) mark a random grounded player's position every 15 seconds, the interval from
 MutatorGravityGenerator. After 1.5 seconds, grounded players within six metres are pulled to that point
