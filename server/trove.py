@@ -46,9 +46,10 @@ CROWD, SEES, CLEAR, GONE, AGAIN = 16, 90.0, 16.0, 130.0, 25.0  # so many enemies
 TARGET = 60.0  # seconds between two High-Value Targets; ours
 INTO, HAND = 3.5, 9.0  # metres: into a gate, and from a terminal; ours
 FILM = "iec_trove02_intro"  # the client shows it by itself in the first match of a player, and never again
-# How good a match was (ConstData): what so much stored Data is worth (TROVE_BLOCK_TO_REWARD), and the first place (TROVE_RANKING_TO_REWARD); from
-# so much on he gets the reward of a level (TROVE_SCORE_TO_LEVEL)
-STORED, PLACES, KILL = ((1, 50), (101, 200), (151, 300), (301, 400), (400, 451), (501, 501), (701, 550)), {1: 400, 2: 300, 3: 200, 4: 150, 5: 100, 6: 50}, 0
+# How good a match was (ConstData): what so much stored Data is worth (TROVE_BLOCK_TO_REWARD), the place (TROVE_RANKING_TO_REWARD) and each rival that he has
+# defeated (TROVE_KILL_TO_REWARD); from so much on he gets the reward of a level (TROVE_SCORE_TO_LEVEL)
+STORED = (1, 50), (101, 200), (151, 300), (301, 400), (400, 451), (501, 501), (701, 550)
+PLACES, KILL = {1: 400, 2: 300, 3: 200, 4: 100, 5: 0, 6: 0}, 20
 LEVELS = (0, 1), (200, 2), (400, 3), (700, 4), (900, 5)
 TOP, BOX = "出生点主塔2", "宝箱1"  # where the player is at the end, on top of the tower, and the chest there
 

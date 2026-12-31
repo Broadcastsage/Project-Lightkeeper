@@ -124,6 +124,19 @@ class Rivals(unittest.TestCase):
         self.assertEqual((a.props[b"data"]["troveScore", 101, "ranking"], b.props[b"data"]["troveScore", 102, "ranking"]), (2, 1))
         self.assertEqual(a.trove.more(), {"campRanking": {101: 2, 102: 1}, "teamRanking": 2})
 
+    def test_reward(self):
+        """The place, the Data of the team, and 20 points for each rival (TroveDataEntity.GetExtraRewardPlayerData)."""
+        match = self.match()
+        a, b = self.players
+        match.store(101, 160)
+        match.store(102, 200)
+        levels = {f"trove_lv_{level}": {"rewardID": level} for level in range(1, 6)}
+        table = rivals.combat.table
+        with patch.object(trove.combat, "table", lambda name: {str(GATES): {"Normal": levels}} if name == "GameplayRewardData" else table(name)):
+            self.assertEqual((a.trove.extra(), b.trove.extra()), ([3], [4]))  # 300 + 300, 400 + 300
+            a.trove.beaten = 5
+            self.assertEqual(a.trove.extra(), [4])
+
     def test_the_same_enemies(self):
         match = self.match()
         self.into("A1", "A1")
