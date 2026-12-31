@@ -5,6 +5,13 @@ Run `python -I tools/activities.py` in a prepared checkout for the new routes, o
 It counts start numbers, including difficulty variants and individual tournament maps. It omits test entries
 and activities that need a linked quest sequence.
 
+Character practice uses five quest maps that have no activity queue. Enter 602404 for
+Antonio's labyrinth, 602405 for Tariq's labyrinth, or 602706, 604602 and 300502 for
+Tariq's three combat routes. Prepare loads their level scripts. Only courses with a start
+and a fight appear. The server builds the patrols and objectives from the level markers.
+Finishing practice leaves through the map exit without reporting a quest victory.
+Ordinary quest travel to the same places keeps its own steps.
+
 For the [Shifting Gates tutorial](shifting_gates.md#the-tutorial), enter 7000102.
 Start at the Aeronautic Campus, bank Data, cross to the Ice Field, defeat the Ogre
 and carry the nucleus until translation finishes. Bank Data again at B1 to return
