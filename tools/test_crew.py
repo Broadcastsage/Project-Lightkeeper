@@ -825,6 +825,24 @@ class Late(Players):
         self.c.strikes.back()
         self.assertIsNone(self.c.crew.host)
 
+    def test_his_place_is_held_for_a_while(self):
+        """Nobody else gets it for five minutes. After that somebody may have it, and then there is no way back."""
+        self.lost(3000102)  # three players
+        a, b, c = self.a, self.b, self.c
+        a.prey.data, a.prey.plan, b.last_seen = a.strikes.data, iter(()), crew.time.monotonic()
+        b.crew.leave()
+        self.assertEqual(a.crew.held(), [b])
+        self.assertTrue(a.strikes.open())
+        third = self.player("4")
+        self.late(third)
+        self.assertEqual(len(a.crew.members()), 2)
+        self.assertFalse(a.strikes.open())  # the third place is his
+        self.assertTrue(a.strikes.keeps(c))
+        b.last_seen = crew.time.monotonic() - crew.KEPT
+        self.assertTrue(a.strikes.open())
+        self.late(self.player("5"))
+        self.assertFalse(a.strikes.keeps(c))
+
     def test_nothing_is_kept_when_it_is_over(self):
         self.lost(3000102)
         self.a.strikes.done = True

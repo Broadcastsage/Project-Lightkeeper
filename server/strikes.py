@@ -944,14 +944,16 @@ class Strikes:
         crew = self.session.crew
         return bool(self.gameplay and self.data and self.session.arrived and self.session.position and not (
             self.over or self.done or self.game and not (self.game in (self.ironbar, self.session.prey) and self.game.open()) or self.cordon or self.legendary or crew.host or crew.empty) and
-            rules(self.gameplay).get("joinAfterStart") and len(crew.members()) < matches.size(self.gameplay))
+            rules(self.gameplay).get("joinAfterStart") and len(crew.members()) + len(crew.held()) < matches.size(self.gameplay))
 
     def keeps(self, who):
         """Whether this host's activity runs, and has a place for somebody who had lost the connection: whatever joinAfterStart says, he was in it.
         Shifting Gates has a course for each player, which is not here."""
         if self.game is self.ironbar:
             return self.ironbar.kept and crew.role(who) in self.ironbar.match.seats
-        return bool(crew.role(who) in self.session.crew.seats and self.gameplay and self.data and self.session.dungeon and self.session.position
+        old, mine = self.session.crew.seats.get(crew.role(who)), self.session.crew
+        taken = [one for one in {*mine.members(), *mine.held()} if one is not old]  # his own place may have been given away after some time
+        return bool(old and len(taken) < matches.size(self.gameplay) and self.gameplay and self.data and self.session.dungeon and self.session.position
                     and not (self.over or self.done or self.game is self.session.trove)
                     and any(not fireteams.gone(one) for one in self.session.crew.members()))
 

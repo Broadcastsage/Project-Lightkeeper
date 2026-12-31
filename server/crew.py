@@ -29,7 +29,7 @@ APART = 1.2  # metres between two players when all are taken somewhere
 CALLS = "Audio.PlayAudioByBank", "Task.StartEtsTaskNode", "Task.EndEtsTaskNode", "SetMonsterHpUI", "ScreenNotify"  # what the mission tells the player of the host, and is for all
 PROPS = "Task_taskUIControlNodes", "Movie_curMovie"
 KNOWN = 1.5  # seconds until the client knows a boss, before his health can be on the screen
-KEPT = 300.0  # so long a PvP match goes on without any player, for one who may come back: a match takes about that long, and starting the game again 80 seconds (ours)
+KEPT = 300.0  # so long a place is held (held), and a PvP match goes on without any player, for one who may come back: a match takes about that long, and starting the game again 80 seconds (ours)
 WAIT = 60.0  # seconds that a mission waits for somebody who is still loading. Ours
 LOADS = 60.0  # seconds without a word from a host who is still loading until he counts as gone; else others.SILENT. Ours
 LINE = 6.0  # seconds for a line that only the player of the host would have heard. Ours
@@ -173,6 +173,11 @@ class Crew:
     def sit(self):
         for one in self.members():
             self.seats[role(one)] = one
+
+    def held(self):
+        """Those who have lost the connection and are not back yet: for a while nobody else gets their place."""
+        now, there = time.monotonic(), self.members()
+        return [one for one in self.seats.values() if one not in there and now - one.last_seen < KEPT]
 
     def bar(self, args):
         """The health of a boss who was there before this guest. The client must know him first (courses.Acts.bar)."""
