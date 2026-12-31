@@ -3,6 +3,7 @@ import math
 import os
 import random
 import sys
+import tempfile
 import types
 import unittest
 from unittest.mock import patch
@@ -28,6 +29,8 @@ class Match(test_ironbar.IronBar):
             change = patch.object(module, "time", types.SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.now))
             change.start()
             self.addCleanup(change.stop)
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(pvpbots, "file", lambda place: os.path.join(folder, "walked", f"{place}.json")))
         for one in self.players[1:]:
             one.crew.host = None
         self.players, self.a.crew.guests = [self.a], []
@@ -125,6 +128,33 @@ class Match(test_ironbar.IronBar):
         self.go(pvpbots.BACK + 0.5)
         self.assertFalse(foe.combat.dead)
         self.assertEqual(foe.combat.life, foe.combat.full)
+
+    def test_a_dead_mate_has_a_place(self):
+        """Without it the client says KeyError 'position'."""
+        self.start()
+        dead = self.squad.here[0]
+        self.assertEqual(self.match.card(dead)["position"], [*dead.position])
+
+    def test_the_net_goes_everywhere(self):
+        for place in 400101, 400201:
+            links = pvpbots.net(place)
+            self.assertGreater(len(links), 15)
+            for (one, _), (two, _) in [ironbar.ends(place)]:
+                way = pvpbots.along(place, one, two)
+                self.assertEqual(way[-1], tuple(two))
+                self.assertGreater(len(way), 3)
+                self.assertLess(max(math.dist(a, b) for a, b in zip(way, way[1:])), 70.0)
+        self.assertEqual(pvpbots.along(1, (0.0, 0.0, 0.0), (1.0, 2.0, 3.0)), [(1.0, 2.0, 3.0)])  # nothing known
+
+    def test_the_next_match_knows_the_ways(self):
+        self.start()
+        self.assertFalse(self.squad.ground.heights)
+        for step in range(10):
+            self.a.position = (500.0 + step, 1.5, 0.0)
+            self.squad.learn([self.a])
+        self.match.finish()
+        self.assertTrue(pvpbots.known(400201).knows((500.0, 1.5, 0.0), (509.0, 1.5, 0.0)))
+        self.assertFalse(pvpbots.known(400101).heights)
 
     def test_a_wall_in_between(self):
         self.start()

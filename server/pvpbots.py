@@ -6,14 +6,21 @@ session of the host. How they play is ours: the live behaviours were on the serv
 
 The server knows no walls. A bot walks where a player of the match has walked before, if that leads there, and straight on if not. He shoots at an opponent
 who is near, or farther away if somebody has walked straight from one to the other: then there is no wall."""
+import collections
+import functools
+import heapq
+import json
 import math
+import os
 import random
 import time
 import types
 
 import bots
 import combat
+import gate
 import ground
+import missions
 import pvp
 
 RUN = 5.5  # metres per second
@@ -26,12 +33,75 @@ AGAIN = (6.0, 12.0)  # seconds until he thinks about where to go
 CROWD = 20.0  # metres that a zone seems farther away for each one of his team who is on his way there
 WIDE = 3.0  # metres around the middle of a zone where they stand
 CLOSE = 1.0  # metres: he is there
+STAND = {"RebornPoint", "BornPoint", "OccupyPointPVP", "HeavyBulletDepot", "PVPWeaponStation"}  # things of a level script that stand on the ground
+LINKS = 3  # so many ways go from each of these places to the nearest others
 MORE = [("[Bot]" + name, *look) for name, look in zip(("Juno", "Calder", "Wren", "Bastian", "Odile", "Fintan", "Mireille", "Sorrel"),
                                                       (("h308", "a803"), ("h102", "a203")) * 4)]
 
 
 def names(count):
     return (bots.names(99) + MORE)[:count]
+
+
+def spots(place):
+    """Places of a map where one can stand: what its level scripts have there, also those of the other modes on the same map."""
+    space = combat.table("DungeonData").get(str(place), {}).get("spaceno")
+    found = set()
+    for other, data in combat.table("DungeonData").items():
+        if space and data.get("spaceno") == space:
+            things = missions.script(int(other)) or {}
+            found |= {tuple(missions.place(thing)) for thing in things.values() if thing["Type"] in STAND and missions.place(thing)}
+    return sorted(found)
+
+
+@functools.lru_cache(None)
+def net(place):
+    """{spot: [(metres, spot)]}: from each to the nearest ones, and so far that one gets everywhere. Whether there is a wall in between is not known."""
+    those, links = spots(place), collections.defaultdict(dict)
+    for one in those:
+        near = sorted((steep(one, other), other) for other in those if other != one)
+        for far, other in near[:LINKS]:
+            links[one][other] = links[other][one] = far
+    while True:  # two parts without a way between them get the shortest one there is
+        part, open_ = set(), those[:1]
+        while open_:
+            one = open_.pop()
+            part.add(one)
+            open_ += [other for other in links[one] if other not in part]
+        rest = [one for one in those if one not in part]
+        if not rest:
+            return {one: [(far, other) for other, far in links[one].items()] for one in those}
+        far, one, other = min((steep(one, other), one, other) for one in part for other in rest)
+        links[one][other] = links[other][one] = far
+
+
+def steep(a, b):
+    """Metres from one to the other; up and down count more, as there are stairs somewhere else."""
+    return math.dist(a, b) + 2.0 * abs(a[1] - b[1])
+
+
+def along(place, a, b):
+    """The spots on the way from a to b, and b."""
+    links = net(place)
+    if not links:
+        return [tuple(b)]
+    start, end = (min(links, key=lambda spot: steep(spot, at)) for at in (a, b))
+    cost, came, open_ = {start: 0.0}, {start: None}, [(0.0, start)]
+    while open_:
+        far, here = heapq.heappop(open_)
+        if here == end:
+            break
+        for more, other in links[here] if far <= cost[here] else ():
+            if far + more < cost.get(other, math.inf):
+                cost[other], came[other] = far + more, here
+                heapq.heappush(open_, (far + more, other))
+    way = [end]
+    while came[way[-1]]:
+        way.append(came[way[-1]])
+    way.reverse()
+    if len(way) > 1 and math.dist(a, way[1]) < math.dist(way[0], way[1]):  # not back first
+        way.pop(0)
+    return [*way, tuple(b)] if steep(a, b) > steep(a, way[0]) else [tuple(b)]
 
 
 class Side:
@@ -88,10 +158,35 @@ class Fighter(bots.Bot):
                 "talentNum": 1, "roleDressID": 0, "stickersData": {}, "skinColor": {}, "reliquaryDressID": 0, **more}
 
 
+def file(place):
+    return os.path.join(os.path.dirname(os.path.abspath(gate.DB.path)), "walked", f"{place}.json")
+
+
+def known(place):
+    """Where players have walked on this map in earlier matches (runtime/walked, only on this computer)."""
+    found = ground.Ground()
+    try:
+        with open(file(place), encoding="utf-8") as f:
+            found.heights.update({(int(x), int(z)): float(y) for x, z, y in json.load(f)})
+    except (OSError, ValueError, TypeError):
+        pass  # nobody yet
+    return found
+
+
+def keep(place, what):
+    if not what.heights:
+        return
+    path = file(place)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        json.dump([[x, z, round(y, 2)] for (x, z), y in what.heights.items()], f)
+    os.replace(path + ".new", path)
+
+
 class Squad:
     """All bots of a match. In Crew.bots of the host as `mind`, so that the others see them (others.py)."""
     def __init__(self, match, count):
-        self.match, self.then, self.ground = match, None, ground.Ground()
+        self.match, self.then, self.ground = match, None, known(match.place)
         self.here = [Fighter(match.session, *one) for one in names(count)]
         self.trail = {}  # where each player was
 
@@ -164,7 +259,7 @@ class Squad:
             if not those:
                 return
             bot.goal, spot = None, tuple(min(those, key=lambda one: math.dist(one.position, bot.position)).position)
-        bot.spot, bot.route = spot, [tuple(step) for step in self.ground.way(bot.position, spot) or [spot]]
+        bot.spot, bot.route = spot, [tuple(step) for step in self.ground.way(bot.position, spot) or along(self.match.place, bot.position, spot)]
 
     def go(self, bot, now, seconds):
         zone = self.match.game.zones.get(bot.goal)

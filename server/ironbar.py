@@ -404,7 +404,8 @@ class Match:
         return {uid: {**one.weapons.get(uid, {}), "weaponID": weapon} for uid, weapon, *_ in one.ammo.values()}
 
     def card(self, one):
-        return {"id": one.avatar_id.decode(), "name": one.avatar.get("name", ""), "camp": self.side(one), "level": one.avatar.get("teamLevel", 1)}
+        return {"id": one.avatar_id.decode(), "name": one.avatar.get("name", ""), "camp": self.side(one), "level": one.avatar.get("teamLevel", 1),
+                "position": [*map(float, one.position or (0.0, 0.0, 0.0))]}  # where a mate has died is shown (PVPMainUI._ShowTeammateDeadUI)
 
     def prize(self, one):
         """Only the modes that were open on the live servers have any (GameplayRewardData). The board after the result lists what it was."""
@@ -434,3 +435,5 @@ class Match:
             one.strikes.ended()
             one.strikes.over = one.others.pvp.over = True
         self.tell(isFinish=1)
+        if self.squad.here:
+            pvpbots.keep(self.place, self.squad.ground)
