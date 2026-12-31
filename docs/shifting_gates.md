@@ -168,7 +168,8 @@ happened there. What is different from match to match cannot be told from it.
 | that there is one event, six seconds after the beginning, and that Counterattack stays | recorded |
 
 `S2_Trove_monster` and the quests (`S2_Trove_area_1` to `3`) are in no list of the client's tables, so the server names them itself for
-`DRGATE_LEVELS` (`tools/gamedata.py`). Whoever made the files before needs them once more: without them the activity does not open.
+`DRGATE_LEVELS` (`tools/gamedata.py`). Whoever made the files before needs them once more: without them, or without one of `S2_New_Trove`,
+`S2_Born_Trove` and `S2_Trove_play`, the activity does not open, and the log names the missing file.
 
 ## What the client wants
 
