@@ -248,6 +248,30 @@ class Event(unittest.TestCase):
         self.assertFalse(self.mine.rocks)
         self.assertFalse(self.mine.markers)
 
+    def test_three_detonators_after_speed_cutoff(self):
+        self.begin()
+        event = self.mine.front.detonators
+        self.wait()
+        self.assertEqual(len(self.mine.points), 3)
+        self.clock += self.mine.row["totalTime"] * 0.51
+        for key, point in list(self.mine.points.items()):
+            self.session.position = point.spot
+            self.wait()
+            self.wait(4)
+            self.session.position = self.mine.row["pos"]
+            self.wait()
+            self.assertNotIn(key, event.claimed)
+            self.wait(10)
+            self.assertNotIn(key, event.claimed)
+            self.session.position = point.spot
+            self.wait()
+            self.wait(8)
+            self.assertIn(key, event.claimed)
+            self.assertIn(point.eid, self.gone)
+        self.win(1)
+        self.assertEqual(self.ended[0][1]["isHero"], 1)
+        self.assertFalse(self.mine.points)
+
     def test_speed_target(self):
         self.begin(100203)
         self.win(1.0)
@@ -373,6 +397,27 @@ class Together(test_frontlines.Players):
         self.assertEqual(cores.delivered, {0, 1})
         self.win(a, b)
         self.assertEqual([self.prizes(s) for s in (a, b)], [2, 2])
+
+    def test_detonators_can_be_split(self):
+        a, b = self.player("1"), self.player("2")
+        self.go(b)
+        self.start(a)
+        event = a.publicevents.front.detonators
+        first, second, third = a.publicevents.points.values()
+        a.position, b.position = first.spot, second.spot
+        self.tick()
+        self.tick(6)
+        self.assertFalse(event.claimed)
+        self.tick(7)
+        self.assertEqual(len(event.claimed), 2)
+        a.position = b.position = third.spot
+        self.tick()
+        self.tick(7)
+        self.assertEqual(len(event.claimed), 2)
+        self.tick(6)
+        self.assertEqual(len(event.claimed), 3)
+        self.tick()
+        self.assertFalse(a.publicevents.points or b.publicevents.points)
 
     def test_three_in_the_rift(self):
         self.PLACE = 100301
