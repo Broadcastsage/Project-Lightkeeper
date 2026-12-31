@@ -257,7 +257,13 @@ def abyss(plan, things, dungeon):
                    {"go": missions.GO, "at": launch[1], "range": 5.0, "sets": [(first[0], GROWING)], **top}], None
     cup = next(key for key, thing in things.items() if thing["Type"] == CUP and missions.place(thing)[1] < DEEP)
     altars = {name(thing): tuple(missions.place(thing)) for thing in things.values() if thing["Type"] == "HiveLightAltar"}
-    stops = (1, 4, 8, 12, 16)  # the client counts five altars. Our choice among the eleven
+    guardian = next((thing.get("PrefabID") for thing in things.values() if name(thing) == "圣杯守护者"), None)
+    runes = collections.defaultdict(list)
+    for key, thing in things.items():
+        if thing["Type"] == "HiveRuneDestructible" and (match := re.fullmatch(r"Hive符文可破坏物(\d+)-\d+", name(thing))):
+            runes[int(match[1])].append(key)
+    # Five altars. On hard, use the last group with five runes in place of the last lamp.
+    stops = (1, 4, 8, 12, 14 if runes[14] and "Hive光能领奖台14" in altars else 16)
     for n, (key, spot) in sorted(lanterns.items()):
         back = points.get(n) or back
         way = {"go": missions.GO, "at": spot, "range": NEAR, "back": (back, math.atan2(spot[0] - back[0], spot[2] - back[2])), "floor": spot[1] - 40}
@@ -265,8 +271,16 @@ def abyss(plan, things, dungeon):
             steps.append({**way, "at": back, "take": way["back"], "sets": [(other, DARK) for other, _ in lanterns.values()]})
         if n in stops:
             count = stops.index(n) + 1
-            steps.append({"hold": 240, "text": f"Take the Chalice of Light and let it fill ({count}/5).",
-                          "at": altars[f"Hive光能领奖台{n}"], "waves": [], "altar": (cup, count), "back": way["back"], "floor": way["floor"]})
+            text = "Charge the Chalice and shoot the marked runes" if runes[n] else "Take the Chalice of Light and let it fill"
+            steps.append({"hold": 240, "text": f"{text} ({count}/5).",
+                          "at": altars[f"Hive光能领奖台{n}"], "waves": [], "altar": (cup, count), "runes": runes[n],
+                          "back": way["back"], "floor": way["floor"]})
+            if guardian and runes[n]:
+                for key, (label, position) in groups.items():
+                    if label == f"刷怪笼-锁台怪{n}":
+                        steps[-1]["guardian"] = guardian, position, missions.turn(things, things[key])
+                        steps[-1]["text"] = f"Charge the Chalice, shoot the marked runes and defeat the Knight ({count}/5)."
+                        break
             way.update(go="Bring the Light to the lantern.", range=5.0, lantern=count)
         if n > 1:
             way["darkness"] = True
@@ -536,18 +550,91 @@ class Oversoul(Chalice):
             self.arm()
 
 
+RUNE_MODEL = "s3127"
+
+
+def show_rune(acts, key, rune, right):
+    """The level has no model here. The client needs an invisible one (BaseModel) to show the rune."""
+    return acts.set(key, {"charid": RUNE_MODEL, "runeIndex": rune, "Status_state": 2, "maxhp": 1.0, "hp": 1.0, "camp": 3,
+                          "GuideUI_visible": int(right)})
+
+
 class Altar(Chalice):
     """Abyss. One player fills the Chalice for the team, then the lantern can be lit."""
     def __init__(self, session, key, count, spot):
         super().__init__(session, key)
         self.count, self.ready = count, False
+        self.shots = {}
+        self.guardian = None
         self.lay(spot)
 
     def bless(self, turn, receiver=None):
-        if self.turn == turn and not self.ready:
-            super().bless(turn, receiver)
-            self.ready = True
-            self.session.held()
+        if self.turn != turn or self.ready or self.shots:
+            return
+        super().bless(turn, receiver)
+        acts = self.session.acts
+        keys = acts.step.get("runes", ())
+        if not keys:
+            self.complete()
+            return
+        self.turn += 1  # a teammate who took the Chalice keeps it without charging again
+        if guard := acts.step.get("guardian"):
+            before = set(self.session.helpers)
+            self.session.reinforce([guard])
+            for eid in set(self.session.helpers) - before:
+                if (enemy := self.session.enemies.find(eid)) and enemy.prefab_id == guard[0]:
+                    self.guardian = eid
+                    self.session.strikes.protect(enemy, True)
+                    break
+        right = random.sample(keys, max(1, len(keys) - 2))
+        reader = self.lit[0]
+        together = any(one is not reader for one in self.session.crew.standing())
+        for key, rune in zip(keys, random.sample(RUNES, len(keys))):
+            eid = show_rune(acts, key, rune, key in right and not together)
+            self.shots[eid] = key, key in right
+            if together and key in right:
+                with reader.crew.only():
+                    reader.set_props(eid, {"GuideUI_visible": 1})
+
+    def dead(self, who):
+        reader = who in self.lit
+        super().dead(who)
+        if reader:  # the remaining players must still be able to see the clues
+            for eid, (_, right) in self.shots.items():
+                if right:
+                    self.session.set_props(eid, {"GuideUI_visible": 1})
+
+    def shot(self, eid, who):
+        if eid not in self.shots:
+            return False
+        key, right = self.shots[eid]
+        if not right or who in self.lit and any(one is not who for one in self.session.crew.standing()):
+            self.session.entity_call("RuneHitFailure", eid=eid)
+            return True
+        del self.shots[eid]
+        self.session.acts.set(key, GONE)
+        if not any(marked for _, marked in self.shots.values()):
+            if self.guardian and (enemy := self.session.enemies.find(self.guardian)):
+                self.hide()
+                self.session.strikes.protect(enemy, False)
+                self.session.set_props(self.guardian, {"GuideUI_visible": 1})
+            else:
+                self.complete()
+        return True
+
+    def hide(self):
+        for key, _ in self.shots.values():
+            self.session.acts.set(key, GONE)
+        self.shots.clear()
+
+    def complete(self):
+        self.hide()
+        self.ready = True
+        self.session.held()
+
+    def leave(self):
+        self.hide()
+        super().leave()
 
 
 class Duel:

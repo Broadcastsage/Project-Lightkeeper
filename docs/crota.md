@@ -10,17 +10,25 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 - **The five altars**. Take the Chalice at the marker and let it fill (15 seconds solo), then approach the marked lantern.
   One member can do this for everyone. Death or leaving during the fill frees it for another player. The server sends
   `afterActiveAltarNum` at the lantern. A filled Chalice counts for the team even if the carrier dies on the way.
-  We chose the altar positions by lamps 1, 4, 8, 12 and 16 from eleven candidates. Each stop uses the same underground
-  Chalice at a new position. After four minutes the course can proceed without a pickup for that stop, with no point sent.
+  We chose lamps 1, 4, 8, 12 and 16 on normal. On hard the fifth stop is at 14, the site with five rune targets.
+  Each stop uses the same underground Chalice at a new position. After four minutes the course can proceed without
+  finishing that stop, with no point sent.
+- **Hard rune targets**. Starting at the second altar, charge the Chalice and shoot the marked runes. If another
+  player is standing, the Enlightened player leaves the shooting to them. A lone survivor can do both jobs.
+  The hard map supplies the groups of three, three, four and five targets. Locally each group has two decoys.
+  Only the Enlightened reader gets the marks until they fall or leave. A wrong shot is safe to retry. Each puzzle uses the
+  map's Chalice Guardian at the matching numbered spawn. Break all marked runes to take away the Knight's
+  immunity, then kill it to advance. Which sites to use and the order of charge, runes and fight are local choices.
 - **From the client**: the places of the lanterns and the respawn points, the groups (`刷怪笼N-...` belongs to lantern N, the others to the last one),
   and how many of each kind there are. The general plan left out 134 normal and 10 elite Thralls, because no group says that they are in it.
 - **Ours**: how the Thralls are divided among the lanterns, that a lantern lights up at once, that he is put down there, and that the bridge is
   there when everybody is dead.
 - **The first hall**: who stands on the plate for 20 seconds (ours) lets the bridge grow, and at its end a pad throws him into the shaft.
 - **Darkness**. From the first lantern on, reach the next lamp within 60 seconds or the team falls back to its current
-  checkpoint. Each attempt gets a fresh minute. Locally this only runs between lamps. Required fights and Chalice pickups
+  checkpoint. Each attempt gets a fresh minute. Weight of Darkness slows walking and sprinting between lamps.
+  A 20% penalty is our choice. The client gets it separately from equipment bonuses. Required fights and Chalice pickups
   have their own pacing. The last wave opens the exit door and brings up the bridge.
-- **Not done**: manually depositing the Chalice, the Knight symbols and the darkness slowdown.
+- **Not done**: manually depositing the Chalice and suppressing abilities in darkness.
 
 ## The Bridge (200602 and 200606)
 
