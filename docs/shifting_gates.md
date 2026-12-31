@@ -212,7 +212,7 @@ activity has `enableAI` and the live game did the same (16 of 18 players in the 
 - A match goes on, with its bots, when its first player leaves.
 - Whoever is still down three seconds after the end is revived: on the map with REVIVE the client never opens the result.
 
-All of how they play is ours: the live bots were on the server. They do not go to the quests, detectors and Prime Anomalies, and
+All of how they play is ours: the live bots were on the server. They do not go to the quests and Prime Anomalies, and
 the server knows no walls, so they can run through one.
 
 ## Where it comes from
@@ -298,7 +298,7 @@ all the same.
 
 ## Not there yet
 
-- Bots do not take part in quests or fights with the Prime Anomalies.
+- Bots do not take part in quests and fights with the Prime Anomalies.
 - Verify that the big map displays all three detector markers in the client.
 - The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.
