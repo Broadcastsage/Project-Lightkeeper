@@ -50,8 +50,10 @@ on who can cross remain unimplemented.
 - Both level scripts place two phantoms to her left and right. Only the harder roster (200607) includes
   two `Wizard_Hive_Incarnation` enemies. The general plan put them in an earlier fight with two Knights.
 - On hard, the Knights stay there and the two phantoms appear at their original positions when Ir Yut reaches
-  half health. A hit cannot take her below half until both are dead. The other four waves do not protect her.
-  The health threshold and immunity are our solo rules. Normal mode keeps its original encounters.
+  half health or the first 120 seconds expire. Both phantoms must die before damage can resume.
+  The second 120 seconds start when the last phantom dies. Ir Yut keeps her remaining health.
+  If she survives, the team loses the encounter. The other four waves do not protect her.
+  The timing, threshold and immunity are local rules. Normal mode keeps its original encounters.
 - The phantom phase has been simulated, but sight lines and movement still need a playthrough.
 
 ### The runes, the locks and the choir (200607, `server/deathsingers.py`)

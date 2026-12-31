@@ -301,6 +301,8 @@ class Acts:
         self.mines, self.storm = None, None  # those of the mission (mines.Mines), and its weather (storm.Storm)
 
     def begin(self, step):
+        if "ir_yut" in self.step:
+            deathsingers.clear_clock(self.session)
         if "wave" in self.step:
             import tabernacle
             tabernacle.clear_clock(self.session)
@@ -418,6 +420,8 @@ class Acts:
             boss = session.fight[0]
             session.monsters[boss] = step["starts"] * session.full[boss]
             session.set_props(boss, {"hp": session.monsters[boss]})
+        if session.fight and "ir_yut" in step:
+            deathsingers.opening(self)
         if session.fight and self.wards and self.wards[0][0] >= 1:
             self.guard()
         if session.fight:
@@ -806,6 +810,8 @@ class Acts:
         self.clear()
         if self.materials:
             self.materials.clear()
+        if "ir_yut" in self.step:
+            deathsingers.clear_clock(self.session)
         if "wave" in self.step:
             import tabernacle
             tabernacle.clear_clock(self.session)
@@ -1015,6 +1021,8 @@ class Acts:
 
     def guard(self):
         """Others come, and protect him."""
+        if "ir_yut" in self.step:
+            deathsingers.clear_clock(self.session)
         _, others, line = self.wards.pop(0)
         self.session.strikes.protect(self.session.enemies.find(self.session.fight[0]), True)
         before = set(self.session.helpers)
@@ -1047,6 +1055,8 @@ class Acts:
 
     def gone(self, monster):
         """An enemy is dead."""
+        if "ir_yut" in self.step and monster in self.session.fight[:1]:
+            deathsingers.clear_clock(self.session)
         if "wave" in self.step and monster in self.session.fight[:1]:
             import tabernacle
             tabernacle.clear_clock(self.session)
@@ -1066,3 +1076,5 @@ class Acts:
             self.guards.discard(monster)
             if not self.guards and self.session.fight:
                 self.session.strikes.protect(self.session.enemies.find(self.session.fight[0]), False)
+                if "ir_yut" in self.step:
+                    deathsingers.opening(self)
