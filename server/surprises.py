@@ -12,16 +12,18 @@ import time
 import missions
 import strikes
 
-# For a whole match (TroveGameplayEventData, type 0). Not here: 7, Lockdown. The client's table has it switched off ("enable"), and nothing says which half
-# of the map is closed
+# For a whole match (TroveGameplayEventData, type 0; the live game called them Emergency Modifiers). Not here: 7, Lockdown: nothing says which half of the map
+# is closed
 ECHOES, SPLIT, HUNTING, STREAM, AMMO, SUPER, CLOSE = 1, 2, 3, 4, 5, 6, 8
-WHOLE = ECHOES, SPLIT, HUNTING, STREAM, AMMO, SUPER, CLOSE
+# Those that a match can have: "enable" in the table, and the same five are in the notice of the live game (docs/shifting_gates.md). So SPLIT and SUPER never come
+WHOLE = ECHOES, HUNTING, STREAM, AMMO, CLOSE
 # Close Range Support, from its text: "Lightbearers gain +50% shield and +10% damage bonus when within 15m of an ally."
 ALLY, SHIELD, FORCE = 15.0, 1.5, 1.1
-# For a while (type 1): Danger Zone, Counterattack, Restricted Submission, Plasma Trap
+# A few seconds after the beginning (type 1; the live game called them Emergencies): Danger Zone, Counterattack, Restricted Submission, Plasma Trap
 DANGER, WEAPONS, ONE, PLASMA = 101, 102, 103, 104
+SUDDEN = WEAPONS, ONE, PLASMA  # and of these it can have
 BEGIN = 6.0  # when it comes: seconds of the match (from a recording)
-LASTS = 60.0  # how long it stays, in seconds; ours. Counterattack (WEAPONS) stays until the end, as in a recording
+LASTS = 60.0  # how long Danger Zone stays, in seconds; ours. The others stay until the end of the match (official notes of 6 November 2025)
 WARNING, SEAL = 20.0, 0.05  # Danger Zone: seconds to get out, and how much of his health a second costs afterwards; ours
 POOL, BURN, EVERY = 3.0, 0.05, 0.5  # Plasma: how far it reaches (ours: as far as one sees it), how much of his health it costs (ours) and how often
 # (BuffInfo 1813, GapTime)
@@ -54,7 +56,7 @@ class Surprises:
 
     def begin(self, start):
         """start: time.time() of the first second of the match."""
-        self.plan = [(start + BEGIN, self.trove.draw("surprise").choice((DANGER, WEAPONS, ONE, PLASMA)))]
+        self.plan = [(start + BEGIN, self.trove.draw("surprise").choice(SUDDEN))]
         if self.trove.event == SUPER:
             self.quicken(2.0)
 
@@ -96,7 +98,7 @@ class Surprises:
 
     def come(self, kind):
         self.over()
-        self.kind, self.ends = kind, math.inf if kind == WEAPONS else time.time() + LASTS
+        self.kind, self.ends = kind, time.time() + LASTS if kind == DANGER else math.inf
         self.session.log(f"shifting gates: event {kind}")
         self.session.set_props(self.trove.data, {"dungeonEventID": kind})
         if kind == DANGER:

@@ -132,7 +132,14 @@ beginning (`gameplayEvent`):
 multiplied by 1.5"; "Lightbearers gain +50% shield and +10% damage bonus when within 15m of an ally"). Ours: that the shield stays as full as it was when the
 bonus comes or goes, so nobody gains by going to and fro; that an ally who is down does not count; and that the 10% count on top of cards and artifacts.
 
-7, Lockdown ("half of the map will be locked down"), is not here. The client's table has it switched off (`enable`), as it has 2, 6 and 101, which we do have.
+7, Lockdown ("half of the map will be locked down"), is not here: nothing says which half.
+
+What the live game says about them. The [notice of 3 November 2025](https://www.playdestinyrising.com/news/20251103/41118_1268688.html) for the season "Vex
+Incursion" lists them all by name: five Emergency Modifiers, chosen while the match is made (1, 3, 4, 5 and 8), and three Emergencies (102, 103 and 104). These eight
+are the ones with `enable` in the client's table, so only they are drawn here. 2, 6 and 101 work, but never come. Of 1 it says "Lightbearers will drop all of their
+Data upon being defeated", of 8 "additional shield and damage bonus while within 15m of an ally", without numbers. The
+[notes of 6 November 2025](https://www.playdestinyrising.com/patches/20251106/41119_1269429.html): an Emergency will "last for the entire match". No guide or video
+that we found shows the two in a match.
 
 One of the second kind comes six seconds after the beginning (`dungeonEventID` of the `TroveDataEntity`: the client says what it is):
 
@@ -146,7 +153,7 @@ One of the second kind comes six seconds after the beginning (`dungeonEventID` o
 The level script `S2_New_Trove` has all places (its folder "突发事件资源"): 58 for pools, three in each sector for the weapons, and the third
 terminals. What the rockets and the skulls do to an enemy is in `FixPerkData` (o1027, o1031).
 
-Counterattack stays until the end, as in the recorded match. Ours: that the others stay for a minute, which pools are there at the same time, how far they reach and how much they hurt, how a closed
+They stay until the end of the match, as the notes say; only 101 goes after a minute. Ours: which pools are there at the same time, how far they reach and how much they hurt, how a closed
 sector hurts, what a blow with the sword does, and that he can keep a weapon for 40 seconds.
 
 ## Catapults
