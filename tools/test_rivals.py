@@ -250,6 +250,24 @@ class Rivals(unittest.TestCase):
         b.trove.clear()  # nobody is there any more
         self.assertNotIn(mine.deed, a.trove.match.deeds.values())
 
+    def test_events_that_live_had(self):
+        """Those that the client has switched on, and they stay until the end."""
+        rows = surprises.strikes.combat.table("TroveGameplayEventData")
+        if rows:
+            self.assertEqual({*surprises.WHOLE, *surprises.SUDDEN}, {int(key) for key, row in rows.items() if row["enable"]})
+        self.match()
+        self.into("A1", "B1")
+        self.go(surprises.BEGIN)
+        a, b = self.players
+        self.assertIn(a.trove.surprises.kind, surprises.SUDDEN)
+        for kind in surprises.SUDDEN:
+            a.trove.surprises.come(kind)
+            self.go(80)
+            self.assertEqual(a.trove.surprises.kind, kind)
+        a.trove.surprises.come(surprises.DANGER)
+        self.go(surprises.LASTS + 1)
+        self.assertIsNone(a.trove.surprises.kind)
+
     def test_weapons_under_a_cover(self):
         self.sector()
         a, b = self.players
