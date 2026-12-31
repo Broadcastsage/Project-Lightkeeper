@@ -592,6 +592,7 @@ class Quests:
         elif self.there(quest):
             if self.runs(quest):
                 lifts.place(self, quest, saved["done"], node["Param"].get("idx"))
+                trackers.trail(self, quest, node["Param"].get("idx"))
             self.show_things(quest, node)
             self.offer()
             if not self.runs(quest):
