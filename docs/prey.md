@@ -84,6 +84,15 @@ These do something here. "Powerful" are all but the common enemies. Some of thei
 | 1120 Lysis | powerful enemies split into three common ones: a Legionary, Dreg or Thrall (table) |
 | 1121 Broken Armor | all take 40 % more damage (table), but a single hit takes at most a quarter of the health, which is ours: the table has 18,000 for weapons and 50,000 for skills |
 
+## Flights between areas
+
+After the mutator choice, the team goes to the launch pad for the next area. The client flies each player
+along the level's trajectory. Allow five seconds beyond the scripted flight for position updates, then
+move anyone still more than 15 metres away to the checkpoint. Round time excludes travel.
+
+The first arrival and retries use the checkpoint directly. So do transitions without a matching pad
+or with an endpoint more than 12 metres from the checkpoint, including some hard mode routes.
+
 ## Ammunition boxes
 
 Each of the six routes between the lake, corridor and factory has a box (`弹药箱`) with the same
@@ -245,5 +254,4 @@ tasks, score and rewards. The original activation rule is unknown.
 - The other mutators, among them all that need shields, things on the ground or special enemies, and what the mutators above look like on an enemy
   (the client has buffs for them).
 - Walls: the enemies walk from place to place as the level script has them (`lanes`), and the client lets them through what is in between.
-- Flying from one area to the next (`ParabolaLauncherPad` "喷气机 1-2"): the player is brought there.
 - The live ammunition box reward and interaction, and the special rounds described above.
