@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import test_rivals  # noqa: E402
+import enemies  # noqa: E402
 import matches  # noqa: E402
 import missions  # noqa: E402
 import raiders  # noqa: E402
@@ -171,6 +172,41 @@ class Raiders(unittest.TestCase):
         self.go(trove.PLAY / 20)
         self.assertGreaterEqual(bot.trove.carried + bot.trove.stored, 10)
         self.assertFalse(a.rewards.ground or match.lying())
+
+    def test_enemies_go_for_him(self):
+        """An enemy chooses between the player and a bot next to him. Its shots hurt the bot, and some of his Data lies there when it has killed him."""
+        self.match()
+        a, = self.players
+        bot = self.rival(a)
+        bot.others.pvp.over, a.enemies.groups = True, []
+        bot.position = a.position[0] + 3.0, *a.position[1:]
+        group = a.trove.come("test", "trove", [trove.who("fallen", False)[0]], [a.position[0] + 8.0, a.position[1], a.position[2] + 8.0], 0.0)
+        enemy, = group.members
+        group.alert, enemy.sees, voice, chosen = True, enemies.IN_SIGHT, a.crew.bots, set()
+        for _ in range(200):
+            self.now += 9.0
+            voice.lures(self.now)
+            chosen.add(a.enemies.target(enemy))
+        self.assertEqual(chosen, {a, bot})
+        while voice.bait(enemy) is not bot:
+            self.now += 9.0
+            voice.lures(self.now)
+        self.now += 5.0
+        bot.trove.carried, bot.combat.hurt = 40, 0.0
+        for _ in range(100):
+            voice.shot_at(enemy, 200.0)
+            self.now += 2.0
+            a.last_seen = self.now
+            voice.lures(self.now)
+            enemy.bait = bot
+            if bot.combat.dead:
+                break
+        self.assertTrue(bot.combat.dead)
+        self.assertEqual(bot.trove.carried, 40 - trove.LOST)
+        self.assertEqual(sum(trove.DATA[item] for item, *_ in self.gates.spots.values()), trove.LOST)
+        self.assertIsNone(voice.bait(enemy))
+        bot.trove.sector = "B"
+        self.assertEqual(voice.there, [])
 
     def test_the_first_player_goes(self):
         """Nobody is the host here: the match goes on for the others, with all bots, and those of his fireteam play for themselves."""
