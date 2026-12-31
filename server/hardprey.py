@@ -223,6 +223,42 @@ class Runners:
         session.end_node()
 
 
+CONTAMINATION = 3266
+
+
+class Contamination:
+    """Temporary patches left by the crystals of defeated enemies."""
+    def __init__(self, session):
+        self.session, self.patches, self.pulse = session, {}, 0.0
+
+    def shed(self, enemy, now):
+        if random.random() >= 0.25:
+            return
+        rank = prey.tier(enemy.prefab_id)[1]
+        count = prey.params(CONTAMINATION).get("Head" if rank == "MiniBoss" else rank, 1)
+        x, y, z = enemy.pos
+        for i in range(1, count + 1):
+            spot = x + 3 * i * math.sin(enemy.yaw), y, z + 3 * i * math.cos(enemy.yaw)
+            eid = self.session.create_in_space("InteractEntity", {"charid": "s4389", "Interact_enable": 0}, spot)
+            self.patches[eid] = spot, now + 5
+
+    def tick(self, now):
+        for eid, (_, end) in list(self.patches.items()):
+            if now >= end:
+                self.session.remove_entity(eid)
+                del self.patches[eid]
+        if self.patches and now >= self.pulse:
+            self.pulse = now + 1
+            for one in self.session.crew.standing():
+                if one.position and any(math.dist(one.position, spot) <= 2 for spot, _ in self.patches.values()):
+                    one.combat.wound(None, 0.1 * one.combat.full["hp"], None)
+
+    def clear(self):
+        for eid in self.patches:
+            self.session.remove_entity(eid)
+        self.patches.clear()
+
+
 class Barrier:
     """A marked enemy carries a spherical barrier. Projectiles cannot cross its surface."""
     NODE = "preyBarrier"
@@ -323,7 +359,7 @@ class Hard:
         self.hits, self.whole = {}, {}  # enemy -> hits (3239, 3247, 3287), when its shields are whole again (3239)
         self.phases, self.healed = {}, {}  # enemy -> since when nothing hurts it (3211), when it has healed itself (3226)
         self.grown = {}  # enemy -> how often it has grown (3206), and its health before
-        self.barrier = self.thief = None
+        self.barrier = self.thief = self.contamination = None
         self.fronts = {}  # enemy -> interval since spawn, layers left on its frontal shield
         self.duels = {}  # enemy -> the session of the player whom it has chosen (3210)
 
@@ -371,6 +407,8 @@ class Hard:
     # ---- the extra task ----
     def begin(self, now, area=None):
         """Use the scheduled task when supported, otherwise the common kill task."""
+        if self.has(CONTAMINATION):
+            self.contamination = Contamination(self.session)
         shield = next((n for n in (3289, 3218) if self.has(n)), None)
         if area and shield:
             groups = prey.groups(area, barriers=True)
@@ -526,6 +564,9 @@ class Hard:
 
     def stop(self):
         """The round is over."""
+        if self.contamination:
+            self.contamination.clear()
+            self.contamination = None
         if self.barrier:
             self.barrier.clear()
             self.barrier = None
@@ -560,6 +601,8 @@ class Hard:
         return self.prey.running and mutator in self.prey.chosen
 
     def tick(self, now):
+        if self.contamination:
+            self.contamination.tick(now)
         if self.barrier and self.session.monsters.get(self.barrier.enemy.eid, 0) <= 0:
             self.barrier.clear()
             self.barrier = None
@@ -686,6 +729,8 @@ class Hard:
         return more
 
     def died(self, enemy):
+        if self.contamination:
+            self.contamination.shed(enemy, time.monotonic())
         if enemy.eid in self.targets and time.monotonic() >= self.ends:
             self.over(FAILED)
         elif enemy.eid in self.targets:
