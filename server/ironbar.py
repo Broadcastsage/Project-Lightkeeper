@@ -162,6 +162,31 @@ class Bar:
             self.match.rules.left(())
         self.match = None
 
+    def open(self):
+        """Whether somebody can still come into the match (Strikes.open asks for joinAfterStart, too)."""
+        return bool(self.match and not self.match.over)
+
+    def welcome(self, one):
+        """He has loaded. Who was the host then may have passed on the match."""
+        if match := one.crew.lead.strikes.ironbar.match:
+            match.welcome(one)
+
+    def heir(self):
+        """Who goes on with the match if this player leaves it: he is its host, and somebody else is there. Also before it has begun, and while the
+        result is on the screen."""
+        me, now = self.session, time.monotonic()
+        if me.crew.host or me.crew.empty or not me.crew.guests or not (self.match or medley.kind(me.dungeon) in ENTITIES):  # without guests first: before his first place he has no dungeon
+            return None
+        return next((one for one in me.crew.here() if one.settled and now - one.last_seen < others.SILENT), None)
+
+    def pass_on(self, new):
+        """new: the Bar of somebody else."""
+        new.match, self.match = self.match, None
+        if new.match:
+            new.match.session = new.session
+            if new.match.depot:
+                new.match.depot.session = new.session
+
     def run(self):
         return {"readyTime": 0.0, "startTime": 0.0, "endTime": 0.0, "extraTime": 0, "camp2Score": {},
                 **({"curRound": 0, "bornLimit": True} if elimination.plays(self.session.dungeon) else {})}
@@ -237,7 +262,9 @@ class Match:
         self.squad = pvpbots.Squad(self, session.crew.bots.wanted if bots(gameplay) else 0)
         if self.squad.here:
             session.crew.bots.mind, session.crew.bots.here = self.squad, self.squad.here
-        self.team.update(sides([*together(session.crew.members()), *([bot] for bot in self.squad.here)], self.camps))
+        self.team.update({camp: [*those] for camp, those in sides(together(session.crew.members()), self.camps).items()})
+        for bot in self.squad.here:  # the real players are against each other, as far as their fireteams allow it, and bots fill up
+            min(self.team.values(), key=len).append(bot)
         for camp, spot in zip(self.camps, self.beginnings()):
             for number, one in enumerate(self.team[camp]):
                 self.count[one] = {"kill": 0, "dead": 0, "assist": 0}
@@ -250,6 +277,47 @@ class Match:
         wait = medley.film(self.place) if self.rules else READY
         self.begins = time.monotonic() + wait
         self.tell(readyTime=time.time() + wait, camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
+
+    def place_for(self, one):
+        """The team of somebody who comes later: that of his fireteam, else the one with the fewest players. A bot makes room. None: there is no room."""
+        real = {camp: [other for other in self.session.crew.members() if other is not one and self.side(other) == camp] for camp in self.camps}
+        free = [camp for camp in self.camps if len(real[camp]) < rule(self.gameplay)["maxTeamAvatarNum"]]
+        mates = one.strikes.fireteam.mates()
+        return min(free, key=lambda camp: (not any(mate in real[camp] for mate in mates), len(real[camp])), default=None)
+
+    def welcome(self, one):
+        """Somebody comes into the match after its beginning, or comes back: then he still has his numbers."""
+        camp = self.place_for(one)
+        if self.over or camp is None:
+            one.strikes.exit()
+            return
+        bots = [bot for bot in self.squad.here if self.side(bot) == camp]
+        if bots and sum(self.side(other) == camp for other in self.everybody()) >= rule(self.gameplay)["maxTeamAvatarNum"]:
+            self.dismiss(bots[-1])
+        self.count.setdefault(one, {"kill": 0, "dead": 0, "assist": 0})
+        self.team[camp] = [other for other in self.team[camp] if other is not one] + [one]
+        one.others.pvp.enter(camp, self.killed, self.birth, self.feed.hurt)
+        one.others.pvp.over = self.game is None  # until it begins
+        if one.ammo:
+            one.arm()
+        if self.rules and self.game:
+            self.rules.joined(one)
+        one.back = self.birth(one)
+        one.teleport(*one.back)
+        self.session.set_attr(self.data, ["avatarInfo", one.avatar_id.decode()], self.person(one))
+        self.session.log(f"iron bar: {one.avatar.get('name')} comes into it, camp {camp}")
+
+    def dismiss(self, bot):
+        """A bot makes room for a player."""
+        self.squad.here.remove(bot)
+        self.count.pop(bot, None)
+        for team in self.team.values():
+            if bot in team:
+                team.remove(bot)
+        if self.rules:
+            self.rules.left(self.everybody())
+        self.session.set_attr(self.data, ["avatarInfo", bot.avatar_id.decode()], None)
+        self.session.log(f"iron bar: {bot.avatar['name']} makes room")
 
     def beginnings(self):
         """For two teams the level script says it. In a Rumble the places to come back are for the beginning, too (ours), far from each other."""
