@@ -108,7 +108,8 @@ def nucleus(condition):
 def goal_condition(target):
     """These Handbook descriptions ask for Heroic. In ActivityRuleData that is difficulty 2."""
     condition = wanted(target).get("condition", {})
-    if target == 120094 and condition == {"gamePlayType": 8, "gamePlayDifficulty": 3}:
+    heroic = {120094: 8, 120149: 7, 120150: 9}
+    if target in heroic and condition == {"gamePlayType": heroic[target], "gamePlayDifficulty": 3}:
         return dict(condition, gamePlayDifficulty=2)
     return condition
 
@@ -128,6 +129,8 @@ def possible(target):
         goals = parts(want)
         return len(goals) >= want.get("targetValue", 1) and all(
             wanted(t).get("listenEvent") in COUNTED and possible(t) for t in goals)
+    if want.get("listenEvent") == "ArriveSpace":
+        return want.get("condition") == {"idValue": strikes.training.SPACE, "idType": "map"}
     if want.get("listenEvent") == "AddBuff":
         return nucleus(want.get("condition"))
     if want.get("listenEvent") == "FinishRoleStory":
@@ -186,6 +189,7 @@ def trained(session, condition):
 
 COUNTED = {"ExplorationChanged": lambda s, c: exploration.records(s.avatar).get(c["bubbleID"], {}).get("value", 0),
            "AddBuff": lambda s, c: int(nucleus(c) and s.avatar.get("nucleusPicked", False)),
+           "ArriveSpace": lambda s, c: int(c == {"idValue": strikes.training.SPACE, "idType": "map"} and s.avatar.get("visitedRange", False)),
            "FinishRoleStory": journeys_done,
            "DailyTaskComplete": lambda s, c: s.avatar.get("commissionTotals", {}).get(str(c["destID"]), 0),
            "CompleteDungeon": lambda session, c: int(c.get("dungeonId") in session.avatar.get("lessons", [])),

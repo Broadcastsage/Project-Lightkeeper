@@ -348,6 +348,11 @@ class Routes(unittest.TestCase):
         session.strikes.tick(0)
         self.assertEqual(session.enter_space.call_args.args[0], strikes.training.SPACE)
         self.assertEqual(session.enter_space.call_args.args[-1]["exitSpaceNo"], strikes.HAVEN)
+        self.assertEqual(session.handbook.count(120138), 0)
+        session.spaceno = strikes.training.SPACE
+        session.training.arrive()
+        self.assertTrue(session.training.data)
+        self.assertEqual(session.handbook.count(120138), 1)
 
     def lesson(self, number):
         session = player()
