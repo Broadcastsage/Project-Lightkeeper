@@ -84,7 +84,9 @@ One player is the **host**: the mission runs in his session, as it does for a si
 - **Somebody comes later** (`Crew.late`). The session of the host writes down what all have been told (`Journal`): each thing that is there, its properties, and where it is.
   A new value takes the place of the one before it, but a change inside of a list or a deleted entry stays, with all that comes before it, because the client needs them in that order. Things that are gone are left out,
   and so are calls to a thing, which are for a moment. Who comes gets all of that as what he has missed on the way, with the objective on the screen and the music, and stands beside the first one who is alive.
-  Not there: the health bar of a boss that is on the screen already, and films that are running.
+  The health bar of a boss follows after 1.5 seconds, when the client knows him. Not there: films that are running.
+- **Which ones let somebody in** (`joinAfterStart`): of the raids 13 of 39 activities (`gameplayType` 6), but none of the Leviathan (999); of the hunts (`prey.py`) 8 of 18; not Operation
+  Cordon. The Legendary Campaign is for one player (`maxTeamAvatarNum` 1). So the live table says no for most raids, and here it is the same.
 - **Help for a small team** (`solo.py`) follows the number of players: with three the numbers are the live ones.
 
 ## Not done yet

@@ -10,6 +10,7 @@ other as in the open world (others.py), and they have the same things and enemie
 Who plays together is not decided here (matches.py).
 
 If the player of the host is gone, the mission goes on: his session stays without him, as an empty host (abandon)."""
+import asyncio
 import contextlib
 import functools
 import math
@@ -27,6 +28,7 @@ OWN = b"Avatar", b"PlayerAvatar", b"SparrowVehicle"  # classes that others.py sh
 APART = 1.2  # metres between two players when all are taken somewhere
 CALLS = "Audio.PlayAudioByBank", "Task.StartEtsTaskNode", "Task.EndEtsTaskNode", "SetMonsterHpUI", "ScreenNotify"  # what the mission tells the player of the host, and is for all
 PROPS = "Task_taskUIControlNodes", "Movie_curMovie"
+KNOWN = 1.5  # seconds until the client knows a boss, before his health can be on the screen
 KEPT = 300.0  # so long a PvP match goes on without any player, for one who may come back: a match takes about that long, and starting the game again 80 seconds (ours)
 WAIT = 60.0  # seconds that a mission waits for somebody who is still loading. Ours
 LOADS = 60.0  # seconds without a word from a host who is still loading until he counts as gone; else others.SILENT. Ours
@@ -41,7 +43,7 @@ class Journal:
     def __init__(self):
         self.made, self.said, self.spots = {}, {}, {}  # by guid: how it came, [(path, whether it is a step, PropItem)] since then, where it is
         self.nodes, self.calls = {}, {}  # the objective on the screen: {node: [(path, value, oper)]}, {node: arguments of StartEtsTaskNode}
-        self.music = None
+        self.music, self.bars = None, {}  # bars: {whose health the client shows, by entity id: arguments of SetMonsterHpUI}
 
     def props(self, guid, body):
         said = self.said.setdefault(guid, [])
@@ -67,6 +69,8 @@ class Journal:
             self.calls.pop(args[0], None)
         elif name == "Audio.PlayAudioByBank":
             self.music = args
+        elif name == "SetMonsterHpUI":
+            self.bars[tuple(args[3])] = args
 
     def node(self, path, value, oper):
         if len(path) == 2 and value is None:
@@ -86,6 +90,8 @@ class Journal:
                 guest.crew.later(guest.send, "update_aoi_info", gate.pb_field(1, self.spots[guid]))
         for name, args in [*([("Audio.PlayAudioByBank", self.music)] if self.music else []), *(("Task.StartEtsTaskNode", args) for args in self.calls.values())]:
             guest.crew.later(functools.partial(guest.entity_call, name, *args, eid=guest.avatar_id))
+        for args in self.bars.values():
+            guest.crew.later(guest.crew.bar, args)
         for changes in self.nodes.values():
             for path, value, oper in changes:
                 guest.crew.later(guest.set_attr, guest.avatar_id, path, value, oper)
@@ -154,6 +160,11 @@ class Crew:
         self.guests.append(guest)
         guest.guids.update({eid: guid for guid, eid in self.things.items()})
         self.journal.tell(guest)
+
+    def bar(self, args):
+        """The health of a boss who was there before this guest. The client must know him first (courses.Acts.bar)."""
+        me = self.session
+        asyncio.get_running_loop().call_later(KNOWN, lambda: all(eid.encode() in me.guids for eid in args[3]) and me.entity_call("SetMonsterHpUI", *args, eid=me.avatar_id))
 
     def join(self, host):
         guest, self.host, self.waiting = self.session, host, []

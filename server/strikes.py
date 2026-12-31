@@ -937,11 +937,11 @@ class Strikes:
         return more
 
     def open(self):
-        """Whether somebody can still come into this one, which has begun (ActivityRuleData.joinAfterStart). Those with a course of their own (GAMES)
-        but the PvP matches, Operation Cordon and the Legendary Campaign keep more about each player than is told to somebody who comes later: not yet."""
+        """Whether somebody can still come into this one, which has begun (ActivityRuleData.joinAfterStart). Of those with a course of their own (GAMES)
+        only the PvP matches and the hunts have it, and Operation Cordon has not. The Legendary Campaign is for one player."""
         crew = self.session.crew
         return bool(self.gameplay and self.data and self.session.arrived and self.session.position and not (
-            self.over or self.done or self.game and not (self.game is self.ironbar and self.ironbar.open()) or self.cordon or self.legendary or crew.host or crew.empty) and
+            self.over or self.done or self.game and not (self.game in (self.ironbar, self.session.prey) and self.game.open()) or self.cordon or self.legendary or crew.host or crew.empty) and
             rules(self.gameplay).get("joinAfterStart") and len(crew.members()) < matches.size(self.gameplay))
 
     def bring(self, guest):
@@ -954,8 +954,8 @@ class Strikes:
         self.session.set_attr(self.data, ["avatarInfo", guest.avatar_id.decode()], guest.strikes.player())
         self.session.set_props(self.data, {"playerAvatarCnt": len(self.session.crew.members())})
         guest.crew.later(guest.season.events.joined, self.gameplay)
-        if self.game is self.ironbar:
-            guest.crew.later(self.ironbar.welcome, guest)
+        if self.game:
+            guest.crew.later(self.game.welcome, guest)
         self.session.log(f"strike: {guest.avatar.get('name')} comes into it")
 
     def pass_on(self, heir):

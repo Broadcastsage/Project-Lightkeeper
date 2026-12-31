@@ -761,6 +761,36 @@ class Late(Players):
         self.assertEqual([call for call in calls if "TaskNode" in call[0]], [("Task.StartEtsTaskNode", ("new",))])
         self.assertEqual(attrs, [(["n"], {"x": 1}), (["n", "bbValueList"], [2])])
 
+    def test_the_health_of_a_boss(self):
+        """Its bar is on the screen of somebody who comes later, too, if the boss is still there, and as it was said last."""
+        there, gone = self.thing(self.a), self.thing(self.a)
+        for mode, thing in (2, there), (2, gone), (3, there), (2, there):
+            self.a.entity_call("SetMonsterHpUI", mode, 0, [1], [thing[0].decode()], eid=self.a.avatar_id)
+        self.a.remove_entity(gone[0])
+        calls = []
+        with patch.object(self.b, "entity_call", lambda name, *args, eid=None: calls.append((name, *args))), patch("asyncio.get_running_loop") as loop:
+            loop.return_value.call_later = lambda seconds, what: what()
+            self.late()
+        self.assertEqual([call for call in calls if call[0] == "SetMonsterHpUI"], [("SetMonsterHpUI", 2, 0, [1], [there[0].decode()])])
+
+    def test_a_hunt_that_runs(self):
+        """Hunts let somebody in (joinAfterStart), those who come get what the others have, and come back where the round is."""
+        strike, hunt = self.a.strikes, self.a.prey
+        self.assertFalse(hunt.open())
+        strike.gameplay = 3000102
+        self.assertIs(strike.game, hunt)
+        strike.data = hunt.data = self.thing(self.a)[0]
+        self.a.settled, self.a.position, hunt.plan, hunt.at = True, SPOT, iter(()), (SPOT, 1.0)
+        self.assertTrue(strike.open())
+        props = []
+        with patch.object(self.b, "set_props", lambda eid, news: props.append(news)):
+            hunt.welcome(self.b)
+        self.assertEqual((self.b.back, props), ((SPOT, 1.0), [{"Mutator_playSkillScoreID": hunt.special}]))
+        strike.over = True
+        self.assertFalse(strike.open())
+        hunt.leave()
+        self.assertFalse(hunt.open())
+
     def test_from_then_on_he_hears_all(self):
         thing = self.thing(self.a)
         self.a.crew.late(self.b, {"dungeon": PIT})
