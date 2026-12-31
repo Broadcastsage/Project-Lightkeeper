@@ -33,6 +33,8 @@ def takes(dungeon):
 
 
 def connected(one):
+    if getattr(one, "bot", False):
+        return not one.over
     return not one.over and one in getattr(one.proto, "sessions", {}).values() and time.monotonic() - one.last_seen < others.SILENT
 
 

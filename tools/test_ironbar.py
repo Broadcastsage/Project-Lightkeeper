@@ -226,7 +226,9 @@ class IronBar(unittest.TestCase):
         first, other = self.players[:2]
         first.position = other.position = station.spot
         eid = station.eid
-        self.assertTrue(rules.take(first, eid))
+        with patch.object(self.match.session, "set_props", wraps=self.match.session.set_props) as told:
+            self.assertTrue(rules.take(first, eid))
+        self.assertTrue(any(call.args[0] == eid and call.args[1].get("visible") is False for call in told.call_args_list))  # it does not float there any more
         self.assertFalse(rules.take(other, eid))
         self.go(29)
         self.assertIsNone(station.eid)

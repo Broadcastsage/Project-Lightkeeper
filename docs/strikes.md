@@ -211,10 +211,14 @@ same course (`missions.STRIKES`) and their own level script, so where that puts 
   The Menace Above has three rounds of two rooms each (#360). Solve a new passcode on each visit.
   For solo play, breakers stay broken after the first visit. The cell is put down at the end of the electrified
   corridor so the player can fight there. At the central end of the portal, pick it back up for the delivery.
-  Dying on this leg returns the player to that pickup. A waypoint counts each delivery. The final lift still
-  uses a teleport. The sequence, checkpoints and reuse of second-round spawns for round three are ours.
+  Dying on this leg returns the player to that pickup. The active portal and its effect disappear after crossing.
+  A waypoint counts each delivery. After six deliveries, board the central lift. It follows the level's 20-second
+  ascent. The team regroups at the upper checkpoint by teleport after the ride, including anyone left behind.
+  The sequence, checkpoints, activation range and reuse of second-round spawns for round three are ours.
 - **Issakis** (the keys `weak` and `core`): eleven weak spots of `MonsterWeakSpotData`, of which one opens, by chance. Nothing else hurts him until it is
-  broken. Then his energy core is open. In the raid two players see in other rooms which one it is; here he has to look for the one that glows.
+  broken. Then his energy core is open. A portal takes the group to the control room. The server chooses a weak
+  spot there, shows its label to the team, and opens that same spot on return. The extra objective stands in for
+  reading the original monitor. Use the glow on the boss to confirm the target.
   After the reveal, hitting another one of the eleven targets drops the standing team at the arena checkpoint (#360).
   The closed core, unidentified hits, and hits after the break are safe. The same target stays selected on retry here.
   During each exposed core phase, jump when the Arc wave warning replaces the objective. Every 12 seconds it hits

@@ -199,9 +199,28 @@ def maps(rules):
     return places
 
 
+# Character quest spaces outside the ordinary activity queues. Only explicit practice starts use the generated course.
+PRACTICE = {602404: "Antonio_Quest3_Labyrinth", 602405: "TariqPreQuest_Labyrinth", 602706: "TariqQuest01_M9",
+            604602: "TariqQuest02_M11", 300502: "TariqQuest03_Strike3"}
+
+
+def practice(dungeon):
+    if dungeon not in PRACTICE or names(dungeon) != [PRACTICE[dungeon]]:
+        return []
+    data = combat.table("DungeonData")[str(dungeon)]
+    space = combat.table("SpaceData").get(str(data.get("spaceno")), {})
+    if space.get("notPublished") or not space.get("location") or dungeon in dungeons():
+        return []
+    route = plan(dungeon, drill=True)
+    if any("back" in step for step in route) and any("fight" in step for step in route):
+        return route
+    return []
+
+
 def scripts(kinds=KINDS + TEAMS + SOLO_ROUTES + EVENTS):
     """The level scripts of all of them."""
-    return [name for dungeon in sorted(dungeons(kinds)) for name in names(dungeon)]
+    return [name for dungeon in sorted(dungeons(kinds)) for name in names(dungeon)] + [
+        name for dungeon, name in PRACTICE.items() if names(dungeon) == [name]]
 
 
 def kinds():
@@ -825,7 +844,7 @@ def arena(things):
 
 
 @functools.lru_cache(None)
-def plan(dungeon):
+def plan(dungeon, *, drill=False):
     """The story of a mission, as prologue.Prologue runs it, or [] if it is none or we have no level script of it."""
     if dungeon in dungeons(IRON_GAMES):
         import legacy
@@ -838,7 +857,7 @@ def plan(dungeon):
         return importlib.import_module(WRITTEN[dungeon]).story()
     if dungeon in STRIKES:  # each form has its own level script: in a harder one some of the enemies are others
         return importlib.import_module(STRIKES[dungeon]).story(dungeon)
-    things, data = script(dungeon) if dungeon in dungeons() else {}, combat.table("DungeonData").get(str(dungeon), {})
+    things, data = script(dungeon) if drill or dungeon in dungeons() else {}, combat.table("DungeonData").get(str(dungeon), {})
     space = combat.table("SpaceData").get(str(data.get("spaceno")), {})  # enableCallVehicle: there he can call his Sparrow
     where = space.get("location")
     if not things or not where:
@@ -853,7 +872,7 @@ def plan(dungeon):
     fighters = {key: about[key] for key in placed if not ACTORS.search(labels[key] + about[key][1]) and (
         things[key]["Type"] == "BatchSpawn" or things[key]["Type"] == "Monster" and things[key].get("PrefabID") in known
         and not EXTRAS.search(things[key]["PrefabID"]))}
-    team = dungeon not in dungeons(KINDS)
+    team = not drill and dungeon not in dungeons(KINDS)
     bosses = {key for key in fighters if is_boss([things[key].get("PrefabID")])} if team else set()
     homes = [spot for _, folder, spot in fighters.values() if folder]
     if len(homes) > MANY * len(fighters):  # who stands far away from all others, and in no folder, was only forgotten there

@@ -1,10 +1,30 @@
 # Shifting Gates
 
-`server/trove.py`, with the quests in `contracts.py`, the detectors in `detectors.py`, the Prime Anomalies in `anomaly.py` and `trials.py`, and the
+`server/trove.py`, with what the players of a match have together in `rivals.py`, the quests in `contracts.py`, the detectors in `detectors.py`, the Prime Anomalies in `anomaly.py` and `trials.py`, and the
 events in `surprises.py`. The tutorial is `lesson.py`. Activities > Season, 7000103 (and 7000101 for high ranks), dungeon 490101. In the client it
 is "Trove", `gameplayType` 20.
 
-Six fireteams of three collect Data for eight minutes. **Here is one player and nobody else**, so he plays against the clock.
+Six fireteams of three collect Data for eight minutes. Whoever is alone here plays against the clock.
+
+## Against other fireteams
+
+`server/rivals.py`. Whoever starts 7000101 or 7000103 looks for others who want the same (`matches.py`), 18 at most. Who is in a fireteam stays with it. Everybody else is a
+team of his own as long as there are camps left (101 to 104, 115 and 116, `ActivityRuleData.teamCamp`), so two strangers are rivals.
+
+The teams are spread over three sectors. So this is not as in a strike, where everything runs in the session of one player (`crew.py`): each has his own
+course of the match, in the same copy of the place, and `rivals.Match` has what is the same for all:
+
+- **The clock.** It starts when everybody is there, or after a minute.
+- **What chance decides**: the event of the match, the surprise, which bosses come and where, the closed sector, the pools of plasma (`Match.draw`).
+- **The score of each team**, with its place. Everybody hears all of them. `preScore` is what the whole team carries.
+- **The enemies.** The first one who comes near a group has it, and the others are its guests, as in the open world (`camps.py`). If he goes to another sector it goes on with them.
+- **Data on the ground.** Everybody in the sector sees it, and whoever is there first has it.
+- **Fighting each other**, once the gates are open. Players keep their own strength, because they fight enemies as well (`Pvp.enter(fair=False)`). A hit takes
+  as big a share of a rival as it does in the other matches. Who is defeated loses 25 pieces of Data as always, and a nucleus, and the rivals can take them.
+
+The page with the result counts the rivals that somebody has defeated (`trovePlayerKill`).
+
+Each player still has his own quests, weapons under a cover and Prime Anomalies: see "Not there yet".
 
 ## A match
 
@@ -131,13 +151,18 @@ map (`tempEntrance_type` 3) calls `Task.TryTeleport`. Donovan-17 leads him throu
 6. The second terminal, and the top of the tower with the chest.
 
 Ours: which enemies stand in a group and how many (the level script has a Dreg, an Acolyte and a Knight as examples), when Donovan says which line, and
-that the nucleus takes 20 seconds and not 30, and leaves 50 pieces of Data. In the live game two rivals wait after the boss (his lines 22 to 24). They are not there.
+that the nucleus takes 20 seconds and not 30, and leaves 50 pieces of Data. Two rivals wait on the return from the Ogre. The tutorial uses the two Robot roles at the
+kill reward markers, with the fireteam bot models and weapon effects. They stand still, shoot within 25 metres every two seconds for 25 damage,
+and drop eight Data each. These are local rules. The player can also run past them and bank at B1. If the ambush costs the last Data,
+the tutorial drops a replacement at the terminal.
 
 ## Rewards
 
-Besides what every activity gives, the chest on the tower has the reward `trove_lv_1` to `trove_lv_5`. The level comes from points (`ConstData`): 400
-for the first place, and 50 to 550 for what one has stored (1, 101, 151, 301, 400, 501 and 701 pieces of Data). From 200 points on it is level 2, then
-400, 700 and 900. In the recorded match 529 pieces of Data and the first place gave the reward of level 6; why is not known. As there are no other fireteams the player is always first, so it is never less than 3.
+Besides what every activity gives, the chest on the tower has the reward `trove_lv_1` to `trove_lv_5`. The level comes from points (`ConstData`, read from the
+running game): 400, 300, 200 and 100 for the first four places, 20 for each defeated rival, and 50 to 550 for what the team has stored (1, 101, 151, 301, 400, 501 and 701 pieces of
+Data). The client counts in the same way (`TroveDataEntity.GetExtraRewardPlayerData`). From 200 points on it is level 2, then
+400, 700 and 900. In the recorded match 529 pieces of Data and the first place gave the reward of level 6; why is not known. Who is alone
+is always first, so for him it is never less than 3.
 
 ## Where it comes from
 
@@ -221,7 +246,9 @@ all the same.
 
 ## Not there yet
 
-- The other fireteams, and so the ranking: he is always first.
+- Bots in the empty places. Without other players he is always first.
+- The quests, the weapons of the Counterattack and the fights with the Prime Anomalies are each player's own: a rival or a teammate does not see them.
+- The rule of the live game that an Anomaly tells which teams are there (`camps` in `bossStatus`): here only the own one.
 - Verify that the big map displays all three detector markers in the client.
 - The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.

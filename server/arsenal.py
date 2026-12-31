@@ -92,7 +92,7 @@ class Arsenal(medley.Rules):
             return False
         self.held[one] = eid, station.form, old
         station.eid, station.ready = None, time.monotonic() + station.delay
-        self.match.session.set_props(eid, {"Interact_num": 0, "GuideUI_visible": 0})
+        self.match.session.set_props(eid, {"Interact_num": 0, "GuideUI_visible": 0, "visible": False})  # else it still floats there
         return True
 
     def drop(self, one):

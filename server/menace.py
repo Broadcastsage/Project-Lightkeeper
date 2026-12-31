@@ -1,5 +1,7 @@
 """The second part of the raid "Gauntlet: Onslaught", "The Menace Above" (dungeon 200201): power cells for the elevator, out of two control rooms.
 Read off a video like fulminator.py (docs/missions.md). There six players shared the tasks; here one does all of them, one after the other."""
+import math
+
 import courses
 
 # Texts by their number, as in rescue.py
@@ -81,7 +83,10 @@ def story(dungeon):
         pickup = c.fetch(CELL, f"{r}囚室电池", back(3), take=middle)
         pickup["at"] = middle[0]
         pickup["cell"] = (*pickup["cell"][:2], middle[0])
-        return [*steps, pickup, c.way(f"Charge the elevator ({count}/6).", "充能装置", 6, back(3), brings=True, around=around(
+        c.crossing(steps, 0, portal, "传送特效-左侧" if r == "A" else "传送特效-右侧")
+        steps.append(pickup)
+        c.crossing(steps, len(steps) - 2, f"{r}房间关底传送雷达（NEW）", f"{r}房关底传送特效01")
+        return [*steps, c.way(f"Charge the elevator ({count}/6).", "充能装置", 6, back(3), brings=True, around=around(
             (f"Z4-{r}囚室抱电池阻挠怪1-第{turn}轮", VANDAL, VANDAL), (f"Z4-{r}囚室抱电池阻挠怪2-第{turn}轮", BLADE, WRETCH), ("初始塞球区域怪", DREG, DREG)))]
     start = [
         c.way(PASSCODE, back(1), 9, back(0)),
@@ -97,5 +102,14 @@ def story(dungeon):
                      ("A左通道雷达2", "AL左通道后雷达4", "2-A左通道精英3", "2-A左通道狙击4"), number))
         rounds.extend(room("B", AGAIN, "中场右侧传送台-初始", ("中场显示屏魔眼-右", ("第一轮完成之后右侧精英", OFFICER), ("第一轮完成后小怪右近战", WRETCH, WRETCH), ("右侧魔眼小弟", SHANK, SHANK)),
                       ("B左通道雷达2", "BL左通道后雷达", "2-B左通道精英怪3", "2-B左通道狙击怪4"), number))
-    return [*start, *rounds, c.stay(INSERT, "中央电梯开关", 4, message="gt01216"),
-            c.way(INSERT, "通关复活点 (阶段4)", 14, "通关复活点 (阶段4)", take=c.back("通关复活点 (阶段4)"))]
+    # Have a floor under the team while charging. After the sixth cell, wait for a player to board.
+    lift, switch, exit_ = "中央电梯", "中央电梯开关", "通关复活点 (阶段4)"
+    path = c.by[lift]["MovingEnt"]
+    end, seconds = path["destPositions"][-1]["Property"]["pos"], path["moveTotalTime"]
+    speed = math.dist(c.spot(lift), end) / seconds
+    start[-1]["sets"] = c.sets(**{lift: {"MovingEnt_speed": speed, "MovingEnt_curRot": [0.0, 0.0, 0.0], "MovingEnt_needSyncRotate": 0}})
+    effects = [f"电梯上升特效{n}" for n in range(1, 6)]
+    return [*start, *rounds, c.way("Board the elevator.", switch, 5, back(3), message="gt01216"),
+            c.stay("Ride the elevator to the top.", switch, seconds + 1, unmarked=True,
+                   moves=c.sets(**{lift: None}), sets=c.sets(**dict.fromkeys(effects))),
+            c.way(INSERT, exit_, 14, exit_, take=c.back(exit_), sets=c.sets(**dict.fromkeys(effects, courses.GONE)))]

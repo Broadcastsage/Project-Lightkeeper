@@ -9,7 +9,7 @@ import trials
 
 player = session()
 boss = SimpleNamespace(eid=b"B" * 16, prefab_id="test", immune=False)
-fight = SimpleNamespace(session=player, trove=SimpleNamespace(place=None), boss=boss, name="欧哥")
+fight = SimpleNamespace(session=player, trove=SimpleNamespace(map=None), boss=boss, name="欧哥")
 updates = []
 player.set_props = lambda eid, props: updates.append(props["protectedParts"]["all"])
 player.full[boss.eid] = 100

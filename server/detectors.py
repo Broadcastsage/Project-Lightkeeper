@@ -94,9 +94,10 @@ class Detector:
             self.session.set_props(self.there[miner], {"nextDropTime": self.drops})
             x, y, z = missions.place(self.things[miner][1])
             number = YIELD * (2 if self.trove.double else 1) * (2 if self.trove.event == surprises.STREAM else 1)
-            self.trove.drop(number, (x, y, z), AROUND)
+            if self.trove.leads:
+                self.trove.drop(number, (x, y, z), AROUND)
             self.session.research.happened("AddDrop", number, itemID=self.trove.PIECE, reason="TroveMiner")  # that he picks it up is not checked
         if self.waves and now >= self.waves[0]:
             self.waves.pop(0)
-            for spot in random.sample(self.trove.stands(re.compile(rf"{self.trove.sector}-矿机-(基础|额外)-\d")), 2):
+            for spot in () if not self.trove.leads else random.sample(self.trove.stands(re.compile(rf"{self.trove.sector}-矿机-(基础|额外)-\d")), 2):
                 self.trove.guard(spot, NUMBER)

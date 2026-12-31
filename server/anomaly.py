@@ -51,7 +51,7 @@ class Anomaly:
     """One of a match. trove: the match (trove.Trove); begins: when it comes (time.time())."""
     def __init__(self, trove, sector, begins):
         self.trove, self.session, self.sector, self.begins = trove, trove.session, sector, begins
-        self.name = random.choice([*BOSSES[sector]])
+        self.name = trove.draw("boss " + sector).choice([*BOSSES[sector]])
         self.prefab, self.picture = BOSSES[sector][self.name]
         self.things = trove.things
         self.key, self.thing = next(entry for entry in self.things.values() if entry[1].get("PrefabID") == self.prefab)
@@ -91,7 +91,7 @@ class Anomaly:
         session, at = self.session, tuple(missions.place(self.thing))
         spot = random.choice(spots)
         if not self.boss:
-            script = missions.script(self.trove.place)
+            script = missions.script(self.trove.map)
             self.boss = enemy(session, self.prefab, at, math.radians(missions.turn(script, self.thing)), spots, missions.ids(script, self.key))
             self.trial = trials.KINDS[self.name](self) if self.name in trials.KINDS else None
         self.inside = True
@@ -107,7 +107,7 @@ class Anomaly:
             return False
         self.tell(DEAD)
         self.end()
-        self.session.rewards.lay(NUCLEUS, enemy.pos)
+        self.trove.lay(NUCLEUS, enemy.pos)
         self.session.rewards.lay(rewards.HEAVY_AMMO, enemy.pos)
         self.trove.drop(LEAVES * (2 if self.trove.double else 1), enemy.pos)
         self.exits = self.gates("传出-" + self.name + r"传送门\d")
@@ -172,7 +172,7 @@ class Hunt:
     def begin(self):
         """The match has begun."""
         start = self.trove.ends - self.trove.PLAY
-        sectors = ["B", *random.sample("AC", 2 if self.trove.event == surprises.HUNTING else 1)]
+        sectors = ["B", *self.trove.draw("sectors").sample("AC", 2 if self.trove.event == surprises.HUNTING else 1)]
         self.all = [Anomaly(self.trove, sector, start + BEGIN) for sector in sectors]
 
     def finish(self):
@@ -198,7 +198,8 @@ class Hunt:
             self.session.entity_call("Trove.OnBlueprintSuccess", me.decode(), self.trove.area, eid=me)
             if self.trove.lesson:
                 self.trove.drop(WORTH, self.session.position)
-            self.trove.tell_score()
+            self.trove.match.nuclei[self.trove.camp] += 1
+            self.trove.match.tell()
 
     def killed(self, enemy):
         return any([one.killed(enemy) for one in self.all])
@@ -228,7 +229,7 @@ class Hunt:
         """He has died, and leaves it there."""
         if self.until is not None:
             self.carry(False)
-            self.session.rewards.lay(NUCLEUS, self.session.position)
+            self.trove.lay(NUCLEUS, self.session.position)
 
     def carry(self, has, seconds=TRANSLATION):
         if has == (self.until is not None):

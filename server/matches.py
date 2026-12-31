@@ -6,10 +6,12 @@ together: the first one is the host (crew.py). If nobody else is online, or some
 import math
 import time
 
+import bots
 import cordon
 import ironbar
 import missions
 import prey
+import rivals
 import social
 import strikes
 
@@ -26,6 +28,8 @@ def size(strike):
         return 1
     if strikes.game(strike) == "ironbar":
         return rules["maxTeamAvatarNum"] * rules["teamNum"]
+    if strikes.game(strike) == "trove":
+        return rivals.size(strike)
     if strikes.game(strike) in ("prey", "leviathan", "legacy"):
         return rules.get("maxTeamAvatarNum") or 1
     if strikes.game(strike) or dungeon not in strikes.COURSES and any(
@@ -41,6 +45,7 @@ class Party:
         self.since = time.monotonic()
         self.strike, self.gone, self.off = None, False, False  # what they play, from when they are found; somebody has said no; they travel
         self.no = None  # who has said no
+        self.bots = []  # those who take the empty places (races.BOTS)
 
     @property
     def open(self):
@@ -56,6 +61,13 @@ class Party:
         if lead.offline or not lead.strikes.voting or size(self.wanted[0]) < 2 or not others and all(one.session in team for one in self.members):
             return ALONE
         return max(ALONE, strikes.rules(self.wanted[0]).get("enableBotTime", 14))
+
+    def fill(self):
+        """What they play is chosen: bots take the empty places, if the activity had them on the live server (enableAI) and they have looked for others.
+        Not where a mode has rules of its own: there they do not know what to do."""
+        rules = strikes.rules(self.strike)
+        if self.members[0].voting and rules.get("enableAI") and not strikes.game(self.strike) and rules.get("gameplayType") != cordon.TYPE:
+            self.bots = bots.names(max(0, size(self.strike) - len(self.members)))
 
     def everybody(self, what):
         for one in self.members:
@@ -88,6 +100,12 @@ def same(one, other):
         strikes.rules(strike).get("gameplayType") == cordon.TYPE for strike in other.party.wanted))
 
 
+def fits(strike, sessions):
+    """Whether they can be teams without taking a fireteam apart."""
+    rules = {"ironbar": ironbar.fits, "trove": rivals.fits}.get(strikes.game(strike))
+    return not rules or rules(strike, sessions)
+
+
 def join(one, wanted, mates=()):
     """The party for somebody who begins to look: one that fits, or his own. mates: those of his fireteam, who come along."""
     if not one.session.offline:
@@ -95,8 +113,7 @@ def join(one, wanted, mates=()):
             party = other.strikes.party
             if not party or not party.open or one in party.members or other.offline or not same(one, other.strikes) or not social.online(str(other.avatar["roleid"])):
                 continue
-            both = [strike for strike in party.wanted if strike in wanted and (strikes.game(strike) != "ironbar" or ironbar.fits(
-                strike, [member.session for member in [*party.members, one, *mates]]))]
+            both = [strike for strike in party.wanted if strike in wanted and fits(strike, [member.session for member in [*party.members, one, *mates]])]
             if both and len(party.members) + len(mates) < min(map(size, both)):
                 party.wanted = both
                 party.members += [one, *mates]

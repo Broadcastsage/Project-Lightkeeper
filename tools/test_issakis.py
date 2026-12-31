@@ -11,6 +11,7 @@ import tabernacle
 import walker
 
 s = session()
+s.dungeon = 200301
 prefab = next(row["PrefabID"] for row in missions.script(200301).values()
               if row.get("Edit", {}).get("editName") == "至高监狱长")
 spots = combat.weak_spots(prefab)
@@ -59,12 +60,22 @@ rounds = [step for step in tabernacle.story(200301) if "weak" in step]
 check("two weak phases", len(rounds), 2)
 for step in rounds:
     falls.clear()
+    notes, orders = [], []
+    s.show_fight = orders.append
+    s.set_attr = lambda eid, path, value, *args: notes.append((path, value))
+    guest.set_attr = lambda eid, path, value, *args: notes.append((path, value))
+    s.acts.begin({"intel": tabernacle.SPOTS})
+    clue = s.acts.intel
+    check("both see the same control room target", len(notes) == 2 and all(clue in value["startDataJs"]["bbList"][0]["nodeDesc"]
+                                                                         for path, value in notes), True)
     s.back = step["back"]
     s.acts.begin(step)
     right = s.acts.open
+    check("the same spot lights in the arena", right == clue, True)
     wrong = next(name for name in tabernacle.SPOTS if name != right)
     hit(wrong, 10)
     pending.pop()()
+    check("the combat objective repeats the clue", len(orders) == 1 and right in orders[0], True)
     hit(tabernacle.CORE, 10)
     hit(wrong, 0)
     s.acts.struck(boss, enemy, {combat.KEY_HIT_PART: "unknown"}, 10)
