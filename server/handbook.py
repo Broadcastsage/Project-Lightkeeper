@@ -15,6 +15,7 @@ import functools
 import artifacts
 import bootcamp
 import combat
+import diaries
 import exploration
 import gate
 import relics
@@ -200,6 +201,7 @@ def trained(session, condition):
 COUNTED = {"ExplorationChanged": lambda s, c: exploration.records(s.avatar).get(c["bubbleID"], {}).get("value", 0),
            "AddBuff": lambda s, c: int(nucleus(c) and s.avatar.get("nucleusPicked", False)),
            "ArriveSpace": lambda s, c: int(c == {"idValue": strikes.training.SPACE, "idType": "map"} and s.avatar.get("visitedRange", False)),
+           "RoleDiaryUnlock": lambda s, c: diaries.count(s.handbook.diaries.records, c),
            "SayHiDone": lambda s, c: s.triumphs.count(18006),
            "ChatClientSendMsg": lambda s, c: s.avatar.get("packMessages", 0) if c == {"chatChannelType": 2} else 0,
            "JoinGuild": lambda s, c: int(bool(s.avatar.get("clan") or s.avatar.get("joinedClan"))),
@@ -239,6 +241,7 @@ class Handbook:
     yet), the targets whose reward waits for him (ready) and those he has claimed, and his New Light XP (score)."""
     def __init__(self, session):
         self.session = session
+        self.diaries = diaries.Diaries(session)
         self.told = {}  # HandBook_listenTargets, as the client has it
         self.season = True  # whether the client has the season open
 
@@ -273,7 +276,7 @@ class Handbook:
         state, self.season = self.state(), True
         self.told = {t: 0 for level in chapters() for t in targets(level) if t not in state["ready"] + state["claimed"]}
         # 1 from the start, as in recordings: pages that name a chapter fail with 0
-        return {"HandBook_chapterLevel": max(1, state["level"]), "HandBook_listenTargets": dict(self.told), "HandBook_trainingScore": state["score"],
+        return {**self.diaries.props(), "HandBook_chapterLevel": max(1, state["level"]), "HandBook_listenTargets": dict(self.told), "HandBook_trainingScore": state["score"],
                 "HandBook_targetRewardData": list(state["ready"]), "HandBook_chapterRewardData": []}
 
     def functions(self):
@@ -300,6 +303,7 @@ class Handbook:
 
     def check(self):
         """Something has changed that targets may wait for."""
+        self.diaries.check()
         state, me, ready = self.state(), self.session.avatar_id, []
         must = [t for level in range(1, self.level() + 1) for t in targets(level, ("mustTargets",)) if t in self.told and not possible(t)]
         if must:
