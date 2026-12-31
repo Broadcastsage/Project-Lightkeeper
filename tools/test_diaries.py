@@ -63,6 +63,19 @@ class Diaries(unittest.TestCase):
         self.assertIn(10209, self.diary.records)
         self.assertNotIn(10201, self.diary.records)
 
+    def test_high_bounty(self):
+        s = self.s
+        self.book.props()
+        s.rewards.props({"Backpack_weaponData": {}, "Role_roleData": {}})
+        s.space_id = "haven"
+        s.empty_map = s.list_pop = s.characters.practise = Mock()
+        for number in range(4):
+            key = f"1_0_{number}_101_1"
+            s.bounties.state()["ready"].append(key)
+            s.cs_Bounty__ReceiveTargetReward(s.avatar_id, key)
+            s.cs_Bounty__ReceiveTargetReward(s.avatar_id, key)
+            self.assertEqual(30306 in self.diary.records, number == 3)
+
     def test_cat(self):
         s = self.s
         self.book.props()
