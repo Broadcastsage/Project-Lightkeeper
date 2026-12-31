@@ -9,9 +9,11 @@ def _install():
     import cc
     import Game.Game as G
     import NewGUI.GUIView.BattlePassUI.BattlePassHomepageUI as Module
+    from Core.UI.CUIWidget import CUIWidget
+    from Core.UI.CustomLayout.LayoutTools import WrapperNode
     page = Module.BattlePassHomepageUI
     olds = page.__dict__.get("lightkeeper") or {name: getattr(page, name) for name in ("Init", "_InitBackground", "_UpdateBattlePassInfo")}
-    SCALE, LEFT, WIDE, DOWN = 0.68, 0.075, 0.12, 0.16  # of the button, and where they are, in parts of the screen
+    SCALE, STEP, LEFT, DOWN = 0.68, 1.05, 24, 90  # of the button; from one to the next, in widths; and from the edges of the page
 
     def say(what):
         """To the server, with a call that it knows (battlepass.cs_Recharge__CheckRechargeValid)."""
@@ -24,16 +26,24 @@ def _install():
                 widget.setStringEx(text)
 
     def add(self):
-        model = self.levelAreaWidget["*NodeBtn"]
-        parent, screen, found = model.getParent(), cc.Director.getInstance().getVisibleSize(), []
+        model, whole, found = self.levelAreaWidget["*NodeBtn"], self.getContentSize(), []
         for n, way in enumerate((-1, 0, 1)):
             node = model.clone()
-            parent.addChild(node)
-            node.setScale(SCALE)
+            size = node.getContentSize()
+            self.addChild(node)
+            node.setVisible(True)
             node.setAnchorPoint(cc.Vec2(0.5, 0.5))
-            node.setPosition(parent.convertToNodeSpace(cc.Vec2(screen.width * (LEFT + n * WIDE), screen.height * (1 - DOWN))))
+            node.setScale(SCALE)
             node.setLocalZOrder(50)
-            found.append(self.CreateCommonWidget(Module.ComUIWidgetEnum.NewButton, node, cb=lambda *more, way=way: say({"turn": way})))
+            edges = node.getComponent("__ui_layout")
+            if edges:  # it has the rules of the button that it was copied from
+                edges.setPositionPercentXEnabled(False)
+                edges.setPositionPercentYEnabled(False)
+            node.setPosition(cc.Vec2(LEFT + size.width * SCALE * (0.5 + n * STEP), whole.height - DOWN - size.height * SCALE / 2))
+            if edges:  # it stays at the top left, whatever size the page gets
+                edges.setHorizontalEdge(1)
+                edges.setVerticalEdge(2)
+            found.append(self.CreateCommonWidget(Module.ComUIWidgetEnum.NewButton, WrapperNode(self, node, CUIWidget), cb=lambda *more, way=way: say({"turn": way})))
         label(found[0], "<")
         label(found[2], ">")
         self.lightkeeperPasses = found
