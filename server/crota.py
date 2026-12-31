@@ -265,6 +265,9 @@ def abyss(plan, things, dungeon):
     return [*steps, {**steps[-2], "at": (door[1][0] - NEAR, *door[1][1:]), "back": (points[20], math.pi / 2), "sets": [(bridge[0], BRIDGE)]}]
 
 
+RETURN_SECONDS, RETURN_NODE = 90, "crotaReturn"  # local window shared by the players behind the portal
+
+
 class Portal:
     """The way behind the large portal, for the team of a session: in with the light, the Knight with the sword, and out through one of three doors.
     beyond: where one arrives, and who is there (crota)."""
@@ -274,6 +277,7 @@ class Portal:
         self.keys = {name(thing): key for key, thing in script.items() if name(thing) == OUTER or DOOR.match(name(thing)) or SPAN.match(name(thing))}
         self.doors = sorted(label for label in self.keys if DOOR.match(label))
         self.spots = {label: tuple(missions.place(script[key])) for label, key in self.keys.items()}
+        self.deadline, self.remaining = None, 0
         self.inside, self.right, self.there = [], None, []  # the players inside; the door that leads out, once there are doors; the enemies inside
         session.later(0.3, session.step, functools.partial(self.tick, session.step))
 
@@ -282,6 +286,17 @@ class Portal:
         session, acts, duel = self.session, self.session.acts, self.duel
         if acts.duel is not duel or duel.portal is not self:
             return
+        if self.inside:
+            remaining = math.ceil(self.deadline - time.monotonic())
+            if remaining <= 0:
+                # A sword already carried back into the hall belongs to the player outside.
+                if duel.sword and (not duel.own or duel.holder in self.inside):
+                    duel.drop()
+                self.empty()
+            elif remaining != self.remaining:
+                self.remaining = remaining
+                for who in self.inside:
+                    strikes.progress(who, RETURN_NODE, remaining, RETURN_SECONDS)
         opened = bool(self.inside or duel.cup.lit and not duel.own)
         if opened != (self.keys[OUTER] in acts.scene):
             acts.set(self.keys[OUTER], OPENED if opened else GONE)
@@ -311,7 +326,10 @@ class Portal:
 
     def enter(self, who):
         """The enemies are there from the first player on."""
+        if not self.inside:
+            self.deadline, self.remaining = time.monotonic() + RETURN_SECONDS, RETURN_SECONDS
         self.inside.append(who)
+        strikes.objective(who, RETURN_NODE, "Return through the portal", "Seconds left", self.remaining, RETURN_SECONDS)
         self.begin(who)
         if len(self.inside) == 1:
             before = set(self.session.helpers)
@@ -337,6 +355,7 @@ class Portal:
 
     def gone(self, who):
         """He is not inside any more."""
+        who.set_attr(who.avatar_id, ["Task_taskUIControlNodes", RETURN_NODE], None)
         self.inside.remove(who)
         if not self.inside:
             self.shut()
@@ -348,6 +367,9 @@ class Portal:
 
     def shut(self):
         """Nothing is left inside."""
+        for who in self.inside:
+            who.set_attr(who.avatar_id, ["Task_taskUIControlNodes", RETURN_NODE], None)
+        self.deadline, self.remaining = None, 0
         session, self.inside, self.right = self.session, [], None
         for label, key in self.keys.items():
             session.acts.set(key, GONE)
