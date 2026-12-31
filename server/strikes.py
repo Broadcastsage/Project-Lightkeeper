@@ -515,6 +515,7 @@ class Strikes:
     """The strike that a session's player is in, if he is in one."""
     def __init__(self, session):
         self.session = session
+        self.fresh = True  # he has just logged in (back)
         # Optional solo launch for activities omitted from the current menu (docs/activities.md).
         wanted, separator, selection = os.environ.get("DRGATE_ACTIVITY", "").partition("/")
         self.requested = int(wanted) if wanted.isdecimal() and len(wanted) <= 10 else None
@@ -944,18 +945,49 @@ class Strikes:
             self.over or self.done or self.game and not (self.game in (self.ironbar, self.session.prey) and self.game.open()) or self.cordon or self.legendary or crew.host or crew.empty) and
             rules(self.gameplay).get("joinAfterStart") and len(crew.members()) < matches.size(self.gameplay))
 
+    def keeps(self, who):
+        """Whether this host's activity runs, and has a place for somebody who had lost the connection: whatever joinAfterStart says, he was in it.
+        Shifting Gates has a course for each player, which is not here."""
+        if self.game is self.ironbar:
+            return self.ironbar.kept and crew.role(who) in self.ironbar.match.seats
+        return bool(crew.role(who) in self.session.crew.seats and self.gameplay and self.data and self.session.dungeon and self.session.position
+                    and not (self.over or self.done or self.game is self.session.trove)
+                    and any(not fireteams.gone(one) for one in self.session.crew.members()))
+
+    def back(self):
+        """He has logged in again after he had lost the connection, or his game had crashed: what he was in still runs, and he goes into it. While all
+        of the others are down he waits: that is over soon, or they begin again."""
+        me = self.session
+        if not me.settled:
+            return
+        host = next((one for one in getattr(me.proto, "sessions", {}).values() if one is not me and not one.crew.host and one.strikes.keeps(me)), None) if not me.dungeon else None
+        if host and host.strikes.game is not host.strikes.ironbar and not any(not one.combat.dead for one in host.crew.members()):
+            return
+        self.fresh = False
+        if host:
+            me.log(f"strike: back into {host.dungeon}")
+            host.strikes.bring(me)
+
     def bring(self, guest):
-        """Somebody comes into the strike of this host after its beginning."""
-        dungeon = self.session.dungeon
+        """Somebody comes into the strike of this host after its beginning, or comes back."""
+        dungeon, old = self.session.dungeon, self.session.crew.seats.get(crew.role(guest))
+        old = None if old is guest else old
         guest.combat.wake()
         guest.set_props(guest.avatar_id, {"Dungeon_dgNo": dungeon})
         self.session.crew.late(guest, {"dungeon": dungeon, **self.trip([*self.session.crew.members(), guest])})
         guest.strikes.join(self)
+        guest.back = self.session.back
+        if old and self.game is not self.ironbar:  # he has logged in again. A match does this itself (Match.welcome)
+            for name in "kills", "deaths", "counts":
+                setattr(guest.strikes, name, getattr(old.strikes, name))
+            self.session.set_attr(self.data, ["avatarInfo", old.avatar_id.decode()], None)
         self.session.set_attr(self.data, ["avatarInfo", guest.avatar_id.decode()], guest.strikes.player())
         self.session.set_props(self.data, {"playerAvatarCnt": len(self.session.crew.members())})
         guest.crew.later(guest.season.events.joined, self.gameplay)
-        if self.game:
+        if hasattr(self.game, "welcome"):
             guest.crew.later(self.game.welcome, guest)
+        elif self.cordon:
+            guest.crew.later(self.session.cordon.welcome, guest)
         self.session.log(f"strike: {guest.avatar.get('name')} comes into it")
 
     def pass_on(self, heir):
@@ -997,6 +1029,7 @@ class Strikes:
         if self.gameplay is None and not self.session.dungeon:
             return  # he is on his way: the client can ask twice, when the time is up while he presses the button
         self.ironbar.give_up()
+        self.session.crew.lead.crew.seats.pop(crew.role(self.session), None)
         legendary = self.over_and_out()
         self.session.entity_call("Dungeon.LeaveDungeon", self.session.dungeon, eid=self.session.avatar_id)
         self.session.set_props(self.session.avatar_id, {"Dungeon_dgNo": 0})
@@ -1731,8 +1764,8 @@ class Strikes:
     def tick(self, now):
         """Ten times a second."""
         self.fireteam.tick(now)
-        if self.ironbar.fresh:
-            self.ironbar.back()
+        if self.fresh:
+            self.back()
         if self.requested and self.session.arrived and self.session.settled and self.session.spaceno == HAVEN and not self.session.dungeon:
             self.launch()
         if self.plan and now >= self.until:

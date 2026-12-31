@@ -107,6 +107,11 @@ def beside(position, yaw, number):
     return x + away * math.cos(yaw), y, z - away * math.sin(yaw)
 
 
+def role(session):
+    """Whose session it is, also after another login."""
+    return str(session.avatar.get("roleid"))
+
+
 class Crew:
     """The part of one session in it."""
     def __init__(self, session):
@@ -118,6 +123,7 @@ class Crew:
         self.alone, self.since = False, 0.0
         self.step = None  # of a guest: the step of the mission that he has heard of
         self.empty = False  # of the host: his player is gone, and the mission goes on for the guests
+        self.seats = {}  # of the host: whose place is kept if he loses the connection, {role id: his session}. Who leaves by the door has none (Strikes.exit)
         self.film = None  # of a guest: the film that his client has finished with
         self.bots = bots.Bots(session)  # of the host: they take the empty places
         self.waits = None, 0.0  # of an empty host: the film or the line that is on, and since when
@@ -150,6 +156,7 @@ class Crew:
         for number, guest in enumerate(guests, 1):
             guest.enter_space(host.spaceno, beside(position, yaw, number), yaw, ex_data, space_id=host.space_id)
             guest.crew.join(host)
+        self.sit()
 
     def late(self, guest, gameplay_data):
         """The mission has begun, and somebody comes into it: beside the first one who is there, with all as it is now."""
@@ -158,8 +165,13 @@ class Crew:
         guest.enter_space(host.spaceno, beside(one.position, one.yaw, len(self.members())), one.yaw, gameplay_data, space_id=host.space_id)
         guest.crew.join(host)
         self.guests.append(guest)
+        self.sit()
         guest.guids.update({eid: guid for guid, eid in self.things.items()})
         self.journal.tell(guest)
+
+    def sit(self):
+        for one in self.members():
+            self.seats[role(one)] = one
 
     def bar(self, args):
         """The health of a boss who was there before this guest. The client must know him first (courses.Acts.bar)."""
@@ -195,7 +207,7 @@ class Crew:
                 me.set_attr(me.avatar_id, ["Task_taskUIControlNodes", host.strikes.node], None)
             if host.node:
                 me.entity_call("Task.EndEtsTaskNode", host.node, True, eid=me.avatar_id)
-        self.host, self.guests, self.waiting = None, [], []
+        self.host, self.guests, self.waiting, self.seats = None, [], [], {}
         self.bots.leave()
         if host:
             guest, fresh = self.session, type(self.session.enemies)(self.session)
@@ -220,7 +232,7 @@ class Crew:
         me.log(f"crew: {heir.avatar.get('name')} takes over the match")
         rest = [one for one in self.guests if one is not heir]
         new.host, new.guests, new.waiting, new.empty, new.waits = None, rest, [], False, (None, 0.0)
-        new.things, new.journal, new.since = self.things, self.journal, self.since
+        new.things, new.journal, new.since, new.seats = self.things, self.journal, self.since, self.seats
         heir.enemies, heir.prey = type(me.enemies)(heir), type(me.prey)(heir)
         self.bots.pass_on(new.bots)
         me.strikes.pass_on(heir.strikes)
@@ -236,7 +248,7 @@ class Crew:
         me.combat.bullets = {}
         for eid in self.things.values():
             me.guids.pop(eid, None)
-        self.guests, self.things, self.journal = [], {}, Journal()
+        self.guests, self.things, self.journal, self.seats = [], {}, Journal(), {}
 
     def home(self):
         """The host has left: this guest goes to Haven, as with Strikes.exit."""
