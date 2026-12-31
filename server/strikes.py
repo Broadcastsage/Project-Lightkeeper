@@ -546,6 +546,7 @@ class Strikes:
         self.counts = collections.Counter()  # damage and healing (combat.DEALT, HEALED, TAKEN)
         self.orbs, self.filled = {}, 0  # orb -> the terminal it belongs in; how many are there
         self.slips = None, 0  # a step of the mission, and the revives that falls have cost there
+        self.tutorial_team, self.mentor_reward = {}, None
         self.revives, self.over, self.done = 0, False, False  # how often he can still come back, in the Legendary Campaign; it is lost; it is won
         self.boss, self.data = None, None  # data: the entity with the state of the strike
         self.found, self.box = None, None  # what is in the chest, and its name in the level script
@@ -958,6 +959,8 @@ class Strikes:
 
     def hand_out(self, box=None):
         more = [*self.game.extra()] if self.game is self.session.trove else []
+        if self.mentor_reward:
+            more.append(self.mentor_reward)
         for turn in range(self.session.rewards.multiplied(box, self.way)):  # each time a better one, as long as he has some left
             if turn:
                 more.append(self.reward())
@@ -989,6 +992,9 @@ class Strikes:
             return
         self.course, now = COURSES.get(self.session.dungeon), time.time()
         self.level = level(self.course["script"] if self.course else missions.names(self.session.dungeon)[0])
+        import mentor
+        rule = rules(self.gameplay)
+        self.tutorial_team = mentor.tutorial(self.team, rule)
         self.revives, self.slips = REVIVES, (None, 0)
         if self.data not in self.session.in_space:
             self.create_run(now)
@@ -1095,7 +1101,13 @@ class Strikes:
             self.play(self.course["music"], "play_strike2_section_12")
         session.set_props(self.data, {"isFinish": 1})
         solo_route = self.gameplay in bulwark.PRACTICE or rules(self.gameplay).get("gameplayType") in missions.SOLO_ROUTES
+        taught = {}
+        if self.tutorial_team:
+            import mentor
+            taught = mentor.tutorial([one for one in team if one in self.tutorial_team], rules(self.gameplay))
         for one in team:
+            if one in taught:
+                one.mentor_reward = one.session.mentor.taught(taught[one], rules(self.gameplay))
             if not solo_route:
                 one.found = one.reward()
             if one.legendary:

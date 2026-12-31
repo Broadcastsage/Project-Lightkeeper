@@ -260,6 +260,30 @@ class Crew(Players):
         foes.choose(foe, group)
         self.assertIs(foes.target(foe), self.a)
 
+    def test_mentor_strike(self):
+        self.arrive()
+        for one in (self.a, self.b):
+            one.landed, one.damage = True, lambda *args: None
+            one.characters.equips.setdefault(one.characters.role, {})
+            one.avatar["handbook"] = {"level": 17, "ready": [], "claimed": [], "score": 0}
+            one.handbook.told = {120159: 0}
+        self.b.mentor.state()["status"] = 2
+        lead, guest = self.a.strikes, self.b.strikes
+        lead.gameplay = PLAY
+        lead.arrive()
+        self.assertEqual(len(lead.tutorial_team), 2)
+        lead.won()
+        lead.won()
+        for one in (self.a, self.b):
+            self.assertEqual(one.mentor.state()["tutorials"], 1)
+            self.assertIn(120159, one.handbook.state()["ready"])
+        self.assertFalse(lead.mentor_reward)
+        self.assertEqual(guest.mentor_reward, "daoshi_per")
+        self.assertEqual(self.b.mentor.state()["counts"]["210001"], 1)
+        with patch.object(self.b.rewards, "won") as won:
+            guest.hand_out()
+            self.assertEqual(won.call_args.args[-1].count("daoshi_per"), 1)
+
     def test_both_win(self):
         self.arrive()
         for one in (self.a, self.b):
