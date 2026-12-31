@@ -862,6 +862,36 @@ class Routes(unittest.TestCase):
             task.stop()
             self.assertFalse(task.targets or task.crystals or task.bombs or task.runners or task.storm)
 
+    def test_prey_torrent(self):
+        import prey
+        if not prey.dungeon(3001501):
+            self.skipTest("Prepare Prey first.")
+        asyncio.run(self.torrent())
+
+    async def torrent(self):
+        import prey
+        s = player()
+        s.avatar["teamLevel"] = 71
+        run, game = s.strikes, s.prey
+        run.requested = 3001501
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        game.begin(run.data)
+        game.round, game.running, game.chosen = 4, True, [3297]
+        x, y, z = s.position
+        first, near, far = [game.come(prey.MEDICS["Hive"], (x + dx, y, z), 0)[0] for dx in (0, 6, 12)]
+        s.combat.full, s.combat.wound = {'hp': 1000}, Mock()
+        s.guids[first.eid] = 1001  # the test player skips the client spawn acknowledgement
+        s.enemies.put(first, first.pos)
+        s.enemies.put(first, (x + 1, y, z), advancing=True)
+        self.assertFalse(game.hardest.torrents)
+        s.enemies.put(first, (x + 2, y, z))
+        s.enemies.put(first, (x + 3, y, z))
+        s.combat.wound.assert_called_once_with(None, 50.0, None)
+        for enemy, left in ((first, 0.95), (near, 0.95), (far, 1.0)):
+            self.assertAlmostEqual(s.monsters[enemy.eid] / s.full[enemy.eid], left)
+
     def test_prey_medics(self):
         import prey
         for number, modifier in ((3000101, 1110), (3001301, 3208)):

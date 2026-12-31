@@ -825,9 +825,13 @@ class Enemies:
         """A skill has taken an enemy to another place."""
         if self.session.bulwark.data and not advancing:
             self.session.bulwark.displaced(enemy, pos)
+        hard = self.session.prey.hardest
+        displaced = hard and not advancing and math.dist(enemy.pos, pos) > 0
         enemy.home = enemy.pos = self.session.places[enemy.eid] = list(pos)
         info = position_info(self.session.guids[enemy.eid], enemy.pos, enemy.yaw, 0.0)
         self.session.call("update_aoi_info", gate.pb_field(1, info), quiet=True)
+        if displaced:
+            hard.displaced(enemy)
 
     def advance(self, enemy, alert):
         """One step on its way; returns the PositionInfo."""
