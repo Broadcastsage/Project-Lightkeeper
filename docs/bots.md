@@ -59,6 +59,10 @@ docs/others.md), and a bot has none. So he does what a player of the team has do
 - **Aiming**: after a shot one byte in it goes from 0 to 99 within 0.1 to 0.2 seconds, and down again after about 0.25: how far the weapon is up. The last moment
   of a shot is therefore no good, and the bots held their rifles low. Kept is one from 0.13 s after the first shot to 0.25 s after the last one: in the recording
   all 19 of those have 93 to 99. As long as nobody of the team has shot, a bot shoots with his weapon low.
+  Seen in six pictures of a fight: the h308 bot aims in all of them, the h102 bot in three; in the others his rifle is low. **Why is not known**: both get the
+  same pose, which came from an h308.
+- **Falling**: after a teleport the player falls the last metres, and his client does not say that he is in the air. A way that goes down more steeply than 45
+  degrees is therefore none for the bots; one of them stayed in the air there.
 
 **The shots.** The server decides whom he shoots at: the nearest enemy who fights and sees somebody of the team. Whether there is a wall in between it does not
 know. The damage is that of his rifle at the level of the player's weapon, taken by `Bots.hit` and not by `Prologue.damage`: that is all about the player whose
