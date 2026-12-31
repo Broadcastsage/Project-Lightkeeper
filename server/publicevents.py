@@ -97,9 +97,103 @@ def chest(script, kind):
                  if thing["Type"] == frontlines.CHEST and re.search(CHESTS[kind], fights.name(thing))), None)
 
 
+CORE_NODE = "publicDrill"
+CORE_RADIUS, DRILL_RADIUS = 4.0, 6.0  # metres, allow room for the generator casing
+
+
+def drill(script):
+    """Two heroic charges and the drill's generator. The balls are parked above the map.
+    Put one by each of the first two patrols so that a player on foot can reach them."""
+    if script != "PE_Cabal":
+        return
+    things = steps.level(script)
+    balls = [x for x in things.values() if x.get("PrefabID") == "CabalPEBall" and fights.name(x).startswith("H")]
+    sockets = [x for x in things.values() if x["Type"] == "InteractSubmitorEntity"]
+    patrols = waves(script)[0][:2]
+    if len(balls) == 2 and len(sockets) == 1 and len(patrols) == 2 and all(patrols):
+        return Cores([wave[0][1] for wave in patrols], fights.place(sockets[0]), balls[0]["Property"]["charid"])
+
+
+class Cores:
+    """One charge per carrier. A lost charge goes back to its patrol."""
+    def __init__(self, spots, socket, model):
+        self.spots, self.socket, self.model = spots, socket, model
+        self.carriers, self.delivered = {}, set()
+
+    def tick(self, one):
+        session = one.session
+        if not one.takes_part() or session.combat.dead:
+            self.carriers.pop(one, None)
+            one.mark_cores()
+            return
+        if one in self.carriers:
+            if math.dist(session.position, self.socket) <= DRILL_RADIUS:
+                self.delivered.add(self.carriers.pop(one))
+        else:
+            for index, spot in enumerate(self.spots):
+                if (index not in self.delivered and index not in self.carriers.values()
+                        and math.dist(session.position, spot) <= CORE_RADIUS):
+                    self.carriers[one] = index
+                    break
+        if len(self.delivered) == 2:
+            one.mark_cores()
+        elif one in self.carriers:
+            one.mark_cores("Bring the core to the drill.", [self.socket], "s3127")
+        else:
+            free = [spot for i, spot in enumerate(self.spots) if i not in self.delivered and i not in self.carriers.values()]
+            one.mark_cores("Collect a marked core for Heroic." if free else "Protect the core carriers.", free, self.model)
+
+
+class Platforms:
+    """The two named platforms at the BB3 drill site, shared by the participants."""
+    def __init__(self, rocks):
+        self.rocks = rocks
+        self.claimed = set()
+
+    def tick(self, one):
+        import missions
+        import prologue
+        session = one.session
+        if not one.takes_part():
+            one.unmark()
+            return
+        for key, rock in self.rocks.items():
+            spot = missions.place(rock)
+            if key not in one.rocks:
+                props = {name: rock["Property"][name] for name in prologue.ROCK_KNOWS if name in rock["Property"]}
+                one.rocks[key] = session.create_in_space(missions.SINKING, {**missions.ids(self.rocks, key), **props}, spot)
+            if key not in self.claimed and key not in one.lifts:
+                ground = min((p for p in way(one.row) if abs(p[1] - one.row["pos"][1]) <= 2),
+                             key=lambda p: math.dist(spot, p))
+                props = {"charid": "s4850", "GuideUI_visible": 1, "GuideUI_style": 1,
+                         "GuideUI_offset": [0, 1.5, 0], **strikes.usable(10028, 0, None)}
+                one.lifts[key] = session.create_in_space("InteractEntity", props, ground), ground
+            if session.arrived and not session.combat.dead and session.landed:
+                x, y, z = session.position
+                if 0 <= y - spot[1] <= 6 and math.hypot(x - spot[0], z - spot[2]) <= 4:
+                    self.claimed.add(key)
+        for key in self.claimed:
+            if key in one.lifts:
+                session.remove_entity(one.lifts.pop(key)[0])
+        left = [spot for _, spot in one.lifts.values()]
+        if left:
+            one.mark("Use the lifts and land on both platforms.", left, "s3127", "Floating Platforms", len(self.claimed))
+        else:
+            one.mark()
+
+
+def platforms(script):
+    if script == "PE_BB3":
+        import missions
+        rocks = missions.sinking((script,))
+        if len(rocks) == 2:
+            return Platforms(rocks)
+
+
 class Event(frontlines.Front):
     def __init__(self):
         super().__init__()
+        self.cores = self.platforms = None
         self.state, self.hero = NOT_ACTIVE, False
         self.opens = self.ends = 0.0  # when the flag comes; when the time is over
 
@@ -121,6 +215,7 @@ class PublicEvents(frontlines.Fights):
         self.status, self.took = NONE, False  # took: he has been in the event that is going on
         self.sign = None  # the effect that shows where the flag is
         self.boxes = {}
+        self.core_goal, self.markers, self.rocks, self.lifts = None, [], {}, {}
 
     def arrive(self):
         self.clear()
@@ -142,7 +237,40 @@ class PublicEvents(frontlines.Fights):
     def takes_part(self):
         return self.status == JOINED
 
+    def unmark(self):
+        self.mark()
+        for eid in self.rocks.values():
+            self.session.remove_entity(eid)
+        self.rocks.clear()
+        for eid, _ in self.lifts.values():
+            self.session.remove_entity(eid)
+        self.lifts.clear()
+
+    def mark_cores(self, text=None, spots=(), model=None):
+        self.mark(text, spots, model, "Cabal Drill", len(self.front.cores.delivered))
+
+    def mark(self, text=None, spots=(), model=None, title="", count=0):
+        goal = (text, tuple(spots), count) if text else None
+        if goal == self.core_goal:
+            return
+        self.core_goal = goal
+        for eid in self.markers:
+            self.session.remove_entity(eid)
+        self.markers.clear()
+        if text:
+            strikes.objective(self.session, CORE_NODE, title, text, count, 2)
+            for spot in spots:
+                props = {"charid": model, "Interact_enable": 0, "GuideUI_visible": 1, "GuideUI_style": -1,
+                         "GuideUI_avatars": [self.session.avatar_id.decode()], "GuideUI_enableAvatar": 1,
+                         "GuideUI_template": "Occupation", "GuideUI_stamp": time.time(), "GuideUI_offset": [0, 1.5, 0]}
+                self.markers.append(self.session.create_in_space("InteractEntity", props, spot))
+        else:
+            self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", CORE_NODE], None)
+
     def give_up(self):
+        if self.front.cores:
+            self.front.cores.carriers.pop(self, None)
+        self.unmark()
         self.status = NONE
         if not self.fighters():
             self.remove()
@@ -197,6 +325,13 @@ class PublicEvents(frontlines.Fights):
     # ---- how it goes ----
     def use(self, eid):
         """He takes the flag, or what is in a chest. Says whether it was one of them."""
+        for key, (lift, ground) in self.lifts.items():
+            if eid == lift and key not in self.front.platforms.claimed:
+                if not self.takes_part() or self.session.combat.dead or math.dist(self.session.position, ground) > 5:
+                    return False
+                x, y, z = fights.place(self.front.platforms.rocks[key])
+                self.session.teleport((x, y + 4, z))
+                return True
         if eid in self.boxes:
             kind, _ = self.boxes.pop(eid)
             self.session.set_props(eid, {"Status_state": strikes.OPENED})
@@ -214,13 +349,19 @@ class PublicEvents(frontlines.Fights):
             one.session.set_props(one.eid, {"openTime": self.opens})
         self.become(ACTIVE)
         self.join(JOINED)
+        self.front.cores = drill(self.row["eventID"])
+        self.front.platforms = platforms(self.row["eventID"])
         self.waiting = [list(wave) for wave in waves(self.row["eventID"])[0]]
         self.session.log(f"public event: {self.row['eventID']}")
 
     def done(self):
-        """Nobody is left. Whoever was fast has it heroic now, and more enemies come if the script has some for that."""
+        """Both cores or both platforms in the Rift. Elsewhere a fast clear triggers the heroic waves."""
         more = []
-        if not self.hero and self.ends - time.time() > HEROIC * self.row["totalTime"]:
+        cores = self.front.cores
+        heroic = len(cores.delivered) == 2 if cores else self.ends - time.time() > HEROIC * self.row["totalTime"]
+        if self.front.platforms:
+            heroic = len(self.front.platforms.claimed) == 2
+        if not self.hero and heroic:
             self.hero, more = True, [list(wave) for wave in waves(self.row["eventID"])[1]]
             for one in self.front.people:
                 one.session.set_props(one.eid, {"isHero": True})
@@ -233,7 +374,9 @@ class PublicEvents(frontlines.Fights):
         """Each of those who take part has chests of his own. When it is lost, also who was there and has gone."""
         elapsed, players = time.time() - self.opens, len(self.fighters())
         self.remove()
+        self.front.cores = self.front.platforms = None
         for one in self.front.people:
+            one.unmark()
             if one.status == JOINED or one.took and not won:
                 one.earn(won, elapsed, players)
         self.become(BROKEN)
@@ -283,6 +426,10 @@ class PublicEvents(frontlines.Fights):
         if math.dist(self.session.position, nearest) < RANGE:
             self.away = now
         self.join(JOINED if now - self.away < LEAVE else NONE)
+        if self.front.cores:
+            self.front.cores.tick(self)
+        if self.front.platforms:
+            self.front.platforms.tick(self)
         if time.time() > self.ends or not self.fighters():  # nobody is here any more: it is lost
             self.over(False)
         elif self.leads():

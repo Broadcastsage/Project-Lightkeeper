@@ -253,6 +253,8 @@ class Trove:
         self.plan, self.until = self.lesson.course() if self.lesson else self.game(), time.monotonic() + 1.0
 
     def tick(self, now):
+        if self.match:
+            self.match.squad.tick(now)
         if self.lesson and self.data:
             self.hunt.tick(now)
             if self.lesson.rivals:
@@ -321,8 +323,10 @@ class Trove:
                     session.research.counted(1, "TroveSurvivalInBossArea")
             yield 0.4
         self.finish()
-        while session.combat.dead:
-            yield 0.5
+        for _ in range(6):
+            if session.combat.dead:  # he can still press REVIVE on the map
+                yield 0.5
+        session.combat.revive()  # else he would never see the result: the client closes that map when it comes (TroveDataEntity.Succeed)
         session.back = born(self.map, TOP)
         session.teleport(*session.back)
         yield 2.0

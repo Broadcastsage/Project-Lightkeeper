@@ -289,7 +289,7 @@ class Bots:
             return
         if not self.asked and me.arrived and me.settled and me.strikes.gameplay:
             self.asked = True
-            if me.strikes.game is me.strikes.ironbar:  # the match has its own
+            if me.strikes.game in (me.strikes.ironbar, me.trove):  # the match has its own
                 return
             self.fill(int(os.environ.get("DRGATE_BOTS") or self.wanted), matches.size(me.strikes.gameplay))
         while self.here and self.empty() < 0:  # a player has come: a bot makes room for him

@@ -13,6 +13,7 @@ import chat
 import duels
 import friends
 import gate
+import social
 
 
 def player(number):
@@ -54,6 +55,62 @@ class Pair(unittest.TestCase):
         self.say("2")
         self.assertIsNotNone(self.a.game)
         self.assertIs(self.a.game, self.b.game)
+
+    def queue(self, both):
+        self.enterContext(patch.object(social, "sessions", self.sessions))
+        self.enterContext(patch.object(social, "online", lambda aid: True))
+        players = list(self.sessions.values())[:2 if both else 1]
+        for s in players:
+            s.set_map = Mock()
+            s.strikes.match(duels.GAMEPLAY)
+            self.assertIsNotNone(s.strikes.plan)
+            next(s.strikes.plan)
+        party = self.a.session.strikes.party
+        self.assertEqual(len(party.members), len(players))
+        party.since -= 30
+        for _ in range(15):
+            for s in players:
+                if s.strikes.plan:
+                    next(s.strikes.plan, None)
+                s.strikes.ready = True
+        for s in players:
+            self.assertIsNone(s.strikes.party)
+            self.assertIsNone(s.strikes.plan)
+
+    def test_queue(self):
+        self.queue(True)
+        self.assertIsNotNone(self.a.game)
+        self.assertIs(self.a.game, self.b.game)
+        self.assertIsNone(self.a.match.bot)
+
+    def test_block_before_confirmation(self):
+        self.blocked.return_value = True
+        self.queue(True)
+        self.assertIsNone(self.a.game)
+        self.assertIsNone(self.b.game)
+
+    def test_queue_bot(self):
+        self.queue(False)
+        self.assertTrue(self.a.match.bot)
+        self.assertIsNone(self.b.game)
+        self.assertEqual(self.a.what, "table")
+
+    def test_bot_route(self):
+        s = self.a.session
+        s.strikes.requested, s.strikes.selection = duels.GAMEPLAY, 1
+        s.strikes.launch()
+        d = self.a
+        self.assertTrue(d.match.bot)
+        for _ in range(160):
+            if d.what == "over":
+                break
+            d.tick(d.latest + 0.1)
+        self.assertEqual(d.what, "over")
+        self.assertTrue(any(cards for player, cards in d.game.history if player == d.foe))
+        self.assertEqual(d.saved.get("pvp"), 1)
+        self.assertEqual(d.saved["won"], [])
+        d.stand_up()
+        self.assertIsNone(d.game)
 
     def test_invitation(self):
         self.say("1")

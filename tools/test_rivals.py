@@ -124,6 +124,18 @@ class Rivals(unittest.TestCase):
         self.assertEqual((a.props[b"data"]["troveScore", 101, "ranking"], b.props[b"data"]["troveScore", 102, "ranking"]), (2, 1))
         self.assertEqual(a.trove.more(), {"campRanking": {101: 2, 102: 1}, "teamRanking": 2})
 
+    def test_the_end_for_somebody_who_lies_there(self):
+        """He has not pressed REVIVE when the time is over: he has the result all the same."""
+        self.match()
+        self.into("A1", "B1")
+        a, b = self.players
+        with patch.object(type(a.strikes), "won", lambda strikes: strikes.session.calls.append(("won",))):
+            a.combat.dead, a.combat.back = True, ((0.0, 0.0, 0.0), 0.0)
+            self.go(trove.PLAY + 8)
+            self.assertFalse(a.combat.dead)
+            for one in (a, b):
+                self.assertIn(("won",), one.calls)
+
     def test_reward(self):
         """The place, the Data of the team, and 20 points for each rival (TroveDataEntity.GetExtraRewardPlayerData)."""
         match = self.match()

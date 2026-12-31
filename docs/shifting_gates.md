@@ -161,8 +161,25 @@ the tutorial drops a replacement at the terminal.
 Besides what every activity gives, the chest on the tower has the reward `trove_lv_1` to `trove_lv_5`. The level comes from points (`ConstData`, read from the
 running game): 400, 300, 200 and 100 for the first four places, 20 for each defeated rival, and 50 to 550 for what the team has stored (1, 101, 151, 301, 400, 501 and 701 pieces of
 Data). The client counts in the same way (`TroveDataEntity.GetExtraRewardPlayerData`). From 200 points on it is level 2, then
-400, 700 and 900. In the recorded match 529 pieces of Data and the first place gave the reward of level 6; why is not known. Who is alone
-is always first, so for him it is never less than 3.
+400, 700 and 900. In the recorded match 529 pieces of Data and the first place gave the reward of level 6; why is not known.
+
+## Bots
+
+`server/raiders.py`, tested by `tools/test_raiders.py`. Bots take all empty places of the six fireteams, 17 of them if one player is alone, because the
+activity has `enableAI` and the live game did the same (16 of 18 players in the recording). Players come first.
+
+- They walk, look and shoot as the bots of the other matches (`server/pvpbots.py`, `docs/bots.md`).
+- A bot goes from one group of enemies to the next, and to a terminal when he has enough. He takes Data from the ground after it has lain there for four
+  seconds, and now and then goes through a gate to another sector. His Data counts for his fireteam in the same way as a player's.
+- He shoots at rivals he meets. Who defeats him gets 20 points and finds up to 25 pieces of Data; if he defeats a player, that one loses his in the same way.
+- Those in the fireteam of a player go where he goes, help him against enemies that fight already, and leave the Data on the ground to him.
+- Where no player is there are no enemies. There a bot waits as long as a fight would take, and has the Data that such a group is worth.
+- In matches without the game (`test_a_whole_match`, four times) the fireteams of bots stored between 150 and 330 pieces.
+- A match goes on, with its bots, when its first player leaves.
+- Whoever is still down three seconds after the end is revived: on the map with REVIVE the client never opens the result.
+
+All of how they play is ours: the live bots were on the server. They do not go to the quests, detectors and Prime Anomalies, enemies do not go for them, and
+the server knows no walls, so they can run through one.
 
 ## Where it comes from
 
@@ -205,6 +222,7 @@ happened there. What is different from match to match cannot be told from it.
 | `TroveDataEntity.troveScore` | `{camp: {campID, teamScore, preScore, ranking, blueprints}}`. `preScore` is what he carries |
 | `TroveDataEntity.showIcons`, `hideIcons` | what the map shows, by the keys of `Ets2Data/TroveMapIconData`. Gates and terminals need nothing, and `hideIcons` takes one away. `showIcons` (`{key: 1}`) is for what comes and goes, the quests and the detectors: with a gate or a terminal in it the client fails, and shows none of the others either |
 | `Trove_areaFlag` of the player | 1 Arcology, 2 Ice Field, 3 Aeronautic Campus: opens the list on the left |
+| `avatarInfo` of the `TroveDataEntity` | besides what every strike has: `id`, `inSpace` and `level`; without `inSpace` the page with the teams shows only empty places (`TroveScorePopResProxy.setTeamInfo`) |
 | `camp` of the player | 101, the first of `ActivityRuleData.teamCamp`. After the match it is 2 again |
 | buff 1718 | its stacks are the Data that he carries |
 | `OccupyPointPVE` | `statusCode` (`UConst.OccupyStatus`), `entityIDList` with the player, and `CProgress_point`, `_rate` (per second) and `_refreshTime`: the client counts on by itself |
@@ -246,7 +264,7 @@ all the same.
 
 ## Not there yet
 
-- Bots in the empty places. Without other players he is always first.
+- Bots do not take part in quests, detectors and fights with the Prime Anomalies.
 - The quests, the weapons of the Counterattack and the fights with the Prime Anomalies are each player's own: a rival or a teammate does not see them.
 - The rule of the live game that an Anomaly tells which teams are there (`camps` in `bossStatus`): here only the own one.
 - Verify that the big map displays all three detector markers in the client.
