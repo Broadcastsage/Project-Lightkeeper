@@ -725,6 +725,8 @@ class Acts:
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""
         self.clear()
+        if self.code:
+            self.code.stop()
         if self.intel:
             import tabernacle
             tabernacle.intel(self.session, None)
