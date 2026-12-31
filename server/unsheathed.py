@@ -27,9 +27,10 @@ def says(*lines):
 # The doors, by their keys in the level script: that behind the Servitor, the two of the room above the plant, a gate high up in it, and a vent
 SEWER, FIRST, SECOND, HATCH, VENT = (
     "NNTFmue7WJnasvfJE9mxRN", "jPTy4ooNx7FodqNKy2GyQJ", "cMcQCeUMxanLadc88yt7mi", "wVqeS8oJEzM3FV7PbZxwu4", "Rzr2RHnMDoPXGgLgLkHz9k")
-# Where the Fallen land on the three platforms, and the Skiffs above these places
-RIGHT, MIDDLE, LEFT = (-328.3, -37.2, -381.6), (-320.3, -36.6, -389.3), (-327.7, -37.2, -396.0)
-FAR, NEAR, BEYOND, BEFORE = (-324.6, -35.6, -365.8), (-287.1, -35.1, -365.8), (-304.6, -36.1, -408.0), (-281.2, -35.6, -397.8)
+# Where the Fallen land on the three platforms, and the Skiffs above these places. The heights are those of the ground, measured in the game. The right
+# and the left one are where they land in the recording: nearer to Zev are rocks, and some of them stood 2 m deep in these
+RIGHT, MIDDLE, LEFT = (-313.8, -37.4, -376.5), (-320.3, -36.7, -389.3), (-317.2, -37.6, -404.2)
+FAR, NEAR, BEYOND, BEFORE = (-324.6, -35.8, -365.8), (-287.1, -35.3, -365.8), (-304.6, -36.7, -408.0), (-281.2, -36.7, -397.8)
 SKIFFS = [("gwwAShwWGePSJER9guNEcE", RIGHT), ("8oZiCLvKT9wD99RG4affw7", MIDDLE), ("q4NRiJLFk7s5zmGRbB9NZZ", LEFT),
           ("j5hhxSRFYba5oE45dRkmfh", FAR), ("zWVAmamFsWX4rRMXrY8AJY", NEAR), ("8JfP43BYizxpdqDQGMWdWc", BEYOND), ("CKydKAoQA2NbnxhzcmzCSK", BEFORE)]
 
@@ -109,13 +110,14 @@ STORY = [
      "waves": [(0, [(WRETCH, (-331.7, -37.0, -393.2), -90), (WRETCH, (-329.0, -37.1, -390.8), -90), (WRETCH, (-328.9, -37.0, -387.6), -90),
                     (WRETCH, (-332.2, -36.9, -384.9), -90)]),
                (8.7, [*crew(RIGHT, 3, 1), *crew(LEFT, 3, 1)]),
-               (10.2, [*some(2, WRETCH, (-314.0, -36.8, -380.5), -90), *some(2, WRETCH, (-314.0, -36.8, -396.5), -90)]),
-               (13.2, [*some(2, WRETCH, (-314.0, -36.8, -380.5), -90), *some(2, WRETCH, (-314.0, -36.8, -396.5), -90)])],
+               (10.2, [*some(2, WRETCH, (-310.0, -37.7, -382.5), -90), *some(2, WRETCH, (-314.0, -37.3, -396.5), -90)]),
+               (13.2, [*some(2, WRETCH, (-310.0, -37.7, -382.5), -90), *some(2, WRETCH, (-314.0, -37.3, -396.5), -90)])],
      "help": [
          (0.66, [*crew(FAR, 3), *crew(NEAR, 3), *some(4, VANDAL, (-307.0, -34.5, -355.0), 183), *some(4, SHANK, (-297.0, -33.8, -370.5), 206),
                  *some(2, WRETCH, (-328.0, -35.8, -357.5), 183), *some(2, WRETCH, (-287.5, -35.1, -361.5), 186)], (-307.4, -34.5, -356.5)),
          (0.33, [*crew(BEYOND, 3), *crew(BEFORE, 3), *some(4, VANDAL, (-291.0, -35.0, -413.0), -37), *some(4, SHANK, (-294.2, -34.5, -401.0), -37),
                  *some(2, WRETCH, (-307.0, -36.7, -413.0), 0), *some(2, WRETCH, (-279.0, -36.7, -393.5), -45)], (-291.0, -35.0, -410.0))]},
     {"quest": "Unsheathed", "movie": "iec_m2_outro_new"},
-    {"hold": 7, "text": "Mission Complete", "at": (-291.0, -35.0, -410.0), "waves": [], **says((0.3, "80"))},  # it takes 11 s; he leaves 5 s later
+    # The line takes 11 s. He leaves 5 s after this step: 19 s after the line has begun, as in the recording
+    {"hold": 14, "text": "Mission Complete", "at": (-291.0, -35.0, -410.0), "waves": [], **says((0.3, "80"))},
 ]

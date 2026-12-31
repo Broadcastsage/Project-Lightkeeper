@@ -323,6 +323,7 @@ instead of "Check on the wounded guerrilla.".
 **Surrounded, from a recording of the traffic** of one run (Season 7):
 
 - The Prime Servitor is protected at 60 % of his health until one support Servitor is dead, and at 30 % until three are ("7-BOSS伴生魔眼1" to "3").
+  It ends in the moment the last of them dies, while a Wretch is still alive: only the Servitors count (`keeper`), not the Dregs that come with the first.
   The bar in the video had looked like 78 % and 42 %. When the others come to help him is ours.
 - Sixteen `TripMine` are there from when he goes to the bridge. `rescue.MINES` has them by key, because many have the same name, with the length of each
   beam (from `infaredEndpoint`). The live server gives them a `delayExplodeTime` of 0.5; ours is that of the strike, 0.3. Fourteen explosions
@@ -330,7 +331,11 @@ instead of "Check on the wounded guerrilla.".
 - The Vandal beside the first Captain, that in front of the station and that of the first Skiff there are elite ones, and two Servitors come with the last Captain.
 - The line `camp_ch01_M3_05` is heard right before `06`.
 
-`tools/test_live_missions.py` checks it without the game; nobody has played it with these changes yet.
+`tools/test_live_missions.py` checks it without the game. It was also played in the game from the first film to the return to Haven, by teleport from place to
+place, with most enemies killed from the server and the player healed by it. Seen there: the mines and their beams at the round gate, under the bridge
+and at the door after it, which go off when one walks into the beam (one costs about half of health and shield) or shoots at the mine; the way
+through all three on foot; the Solar shield of the elite Vandals and the Servitors; the boss who flees at 60 % and is protected twice. Not tried: a fight
+won with weapons alone, how hard it is, and two players. Who runs straight through the door sets off three mines; by the damage counted, that leaves hardly any health.
 
 Still missing in these missions:
 

@@ -20,6 +20,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   until   a fight that is over when the first enemy has only this share left: he flees
   wards   (share, enemies, DialogData key or None): when the first one has no more than this, others come, and nothing hurts him until
           they are dead. With a share of 1 they are there from the start
+  keeper  a word in the names of those among them who protect him. The others only come along. Without it, all of them do
   weak    names of his weak spots (MonsterWeakSpotData): one of them, by chance, is open. Until it breaks, nothing else hurts him. Goes with until
   core    the name of the one that is open for the whole step
   cries   (share, DialogData key): what one hears then
@@ -1034,7 +1035,8 @@ class Acts:
         self.session.strikes.protect(self.session.enemies.find(self.session.fight[0]), True)
         before = set(self.session.helpers)
         self.session.reinforce(others)
-        self.guards = set(self.session.helpers) - before
+        self.guards = {one for one in set(self.session.helpers) - before
+                       if "keeper" not in self.step or self.step["keeper"] in self.session.enemies.find(one).prefab_id}
         for one in self.guards if "forms" in self.step else ():
             self.form(one, *self.step["forms"].get(self.session.enemies.find(one).prefab_id, ((), None)))
         if line:

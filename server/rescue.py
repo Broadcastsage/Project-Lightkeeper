@@ -15,6 +15,7 @@ DREG, WRETCH, VANDAL, MARKSMAN, CAPTAIN, SHANK, SERVITOR = (
     "Common_Fallen_Vandal_WireRifle_Normal", "Common_Fallen_Captain_MoltenWelder_Elite", "Common_Fallen_Shank_Exploder_Normal",
     "Common_Fallen_Servitor_Default_Elite")
 ELITE = "Common_Fallen_Vandal_Rifle_Elite"
+KEEPER = "Servitor_Head_Support"  # they protect the boss; the Dregs that come with the first one do not (the recording: it ends as the last Servitor dies)
 FLEES, AGAIN, NEARLY = 0.6, 0.3, 0.15  # the health of the boss when he flees, is protected once more, and "It's almost down!" (that is from the video)
 MINES = [  # (key of the level script: many have the same name, how long the beam is)
     ("FQQyMcVpGaNX83yexs9FGY", 8.2), ("hjaWmSWHq568dD3FDHQbYK", 11.6), ("S5oyUWLkvuiRrdVLt7a5ng", 6.6), ("kyrX2GMN5MFmDuuisncftf", 7.0),
@@ -67,7 +68,8 @@ def story():
     c.title = EYE
     third = [
         c.fight(DEFEAT, "究极乙太魔眼", back=c.back("8-车站复活点"), lines=says((1.0, "14")), until=FLEES),
-        c.fight(DEFEAT, ("M3_强化魔眼", "M3_Fallen_PrimeServitor_Boss"), back=c.back("8-车站复活点"), starts=FLEES, lines=says((0.3, "19"), (8.0, "71")),
+        c.fight(DEFEAT, ("M3_强化魔眼", "M3_Fallen_PrimeServitor_Boss"), back=c.back("8-车站复活点"), starts=FLEES, keeper=KEEPER,
+                lines=says((0.3, "19"), (8.0, "71")),
                 wards=[(1, c.group("7-第一个BOSS伴生魔眼1") + c.group("6-boss逃离后刷怪", DREG, DREG, DREG) + c.group("6-第二波怪物左", DREG, DREG), None),
                        (AGAIN, c.group("7-BOSS伴生魔眼1") + c.group("7-BOSS伴生魔眼2") + c.group("7-BOSS伴生魔眼3"), "camp_ch01_M3_18")],
                 cries=[(NEARLY, "camp_ch01_M3_26")], help=[(0.5, c.group("7-第一波远程1", DREG, DREG, VANDAL)),

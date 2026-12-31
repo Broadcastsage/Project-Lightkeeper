@@ -93,6 +93,9 @@ check("the doors and the Skiffs are in the level script", all(key in things for 
     *(key for step in STORY for key in step.get("doors", ())), *(key for key, _ in unsheathed.SKIFFS)]), True)
 check("a Skiff is above the place where its crew lands", all(
     math.dist(missions.place(things[key])[::2], spot[::2]) < 12 and missions.place(things[key])[1] > spot[1] + 10 for key, spot in unsheathed.SKIFFS), True)
+GROUND = {"RIGHT": -37.43, "MIDDLE": -36.75, "LEFT": -37.6, "FAR": -35.78, "NEAR": -35.35, "BEYOND": -36.67, "BEFORE": -36.67}  # measured in the game
+check("they land on the ground", all(abs(getattr(unsheathed, name)[1] - high) < 0.2 for name, high in GROUND.items()), True)
+check("he hears the last line to its end", STORY[-1]["hold"] + 5 > STORY[-1]["lines"][0][0] + 11.4, True)
 
 # the doors
 s = player(UNSHEATHED)
@@ -101,7 +104,7 @@ s.next_step(1)
 check("five doors are shut", sorted(s.props[eid]["Status_state"] for eid in s.doors.values()) == [0, 0, 16, 16, 16], True)
 s.next_step(step_with(STORY, "guard") + 1)
 check("that behind the Servitor opens", s.props[s.doors[unsheathed.SEWER]]["Status_state"], 1)
-above = next(number for number, step in enumerate(STORY) if step.get("hold") == 14)
+above = next(number for number, step in enumerate(STORY) if step.get("hold") == 14 and number < len(STORY) - 1)
 s.next_step(above - 2)
 s.next_step(above)
 check("the way down is still shut", (s.props[s.doors[unsheathed.FIRST]]["Status_state"], s.props[s.doors[unsheathed.SECOND]]["Status_state"]) == (32, 16), True)
@@ -164,6 +167,7 @@ s.next_step(step_with(STORY, "fight", "Defeat Sabikis, the Patroller."))
 wait(1)
 check("four Wretches are with him", kinds(s, s.helpers) == {unsheathed.WRETCH: 4}, True)
 wait(15)
+check("only the crews of the Skiffs come with one", len(ghosts(s)), 2)
 check("then two Skiffs and more of them", kinds(s, s.helpers) == {unsheathed.WRETCH: 12, unsheathed.DREG: 6, unsheathed.CAPTAIN: 2}, True)
 sabikis = s.fight[0]
 for number, line in enumerate(("74", "77")):
@@ -184,10 +188,13 @@ s.next_step(last)
 boss = s.fight[0]
 check("he is back with as much", s.monsters[boss] / s.full[boss], 0.6)
 check("one Servitor protects him, with others about", s.enemies.find(boss).immune and kinds(s, s.helpers)["M3_Fallen_Servitor_Head_Support_Elite"] == 1, True)
-for eid in list(s.helpers):
+for one in ("Pistol", "Servitor"):  # the Dregs do not protect him
+    if one == "Servitor":
+        check("he is still protected without a Dreg", s.enemies.find(boss).immune, True)
+    eid = next(eid for eid in s.helpers if one in s.enemies.find(eid).prefab_id)
     s.monsters[eid] = 0
     s.acts.gone(eid)
-check("then he can be hurt", s.enemies.find(boss).immune, False)
+check("with the Servitor dead he can be hurt, whatever Dregs are left", s.enemies.find(boss).immune, False)
 before = set(s.helpers)
 check("until he has 30 %", s.acts.hurt(boss, 0.1 * s.full[boss]) / s.full[boss], 0.3)
 check("then three of them protect him", s.enemies.find(boss).immune and kinds(s, set(s.helpers) - before) == {"M3_Fallen_Servitor_Head_Support_Elite": 3}, True)

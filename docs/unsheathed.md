@@ -85,5 +85,9 @@ only shown and does not hurt.
 - The lesson about the Solar shields of the Captains, and the short scenes of the Ghost and of Fallen at work (`cj_m2_ghostsaomiao_001` and others).
 - The platform `sPaBHYqHJ9uojvBhTHswtK` in the plant, which moves in the live game.
 - Zev cannot be hurt in the defence.
-- What is new here since the recording of the traffic was read has only been tried without the game (`tools/test_live_missions.py`).
+- What is new here since the recording of the traffic was read was played in the game once, from the start to the return to Haven, by teleport from
+  place to place, with the enemies killed from the server and the player healed by it. The places where the Skiffs' crews land were then measured on
+  the ground and corrected, and looked at once more in the fight against Sabikis. Not tried: a fight won with weapons alone, how hard it is, and two
+  players.
+- If the group of the second Captain is dead before 12 s, the three Wretches that come then never do.
 - The choice to leave at the end; the player goes after 5 seconds. Who leaves in the middle starts again.
