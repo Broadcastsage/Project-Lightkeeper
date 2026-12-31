@@ -41,6 +41,8 @@ for a fight (skulls, rocket launchers) are there once for each player; and rival
 
 ## A match
 
+0. The loading screen draws the event of the match like a wheel. That takes 5 seconds after everything is loaded; then the client says 100 (`Match.SyncMatchLoadingProgress`), and only then the
+   server closes it (`Strikes.loaded`), after 10 seconds at the latest.
 1. He begins at the bottom of the tower. In his first match the client shows Donovan's film (`iec_trove02_intro`) by itself.
 2. The lift takes him to the top. 30 seconds after the beginning (and the film) the six gates there open. Each leads into another sector.
 3. Enemies leave Data. He picks it up, not more than 100, and stores all of it at a Transmission Terminal.

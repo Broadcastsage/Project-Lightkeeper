@@ -409,6 +409,7 @@ LEGENDARY, LAST_LEGEND = 27, 15102
 CORE, CORES_A_WEEK = 4500004, 12  # the item; ConstData.LEGEND_WEEKLY_LIMIT_NUM
 CROTAS_END = range(200601, 200609)  # the raid whose data entity has the clash with Crota (docs/crota.md)
 DOWN = 10.0  # seconds that somebody who comes back waits while all of the others are down. Ours
+WHEEL = 10.0  # seconds that Shifting Gates waits for a client whose loading screen does not say that it has shown the event. Ours
 REVIVES = 2  # so often one comes back there (DungeonNumericalData 35, wipeOutLimit). After that the mission is lost
 FAST = {421: "Legend_Gold_first", 601: "Legend_Silver_first"}  # seconds: the reward (LegendMissonTaskData)
 UNDONE, REWARDED = 0, -2  # UConst.LMTaskState; without a state the client takes it as done
@@ -516,6 +517,7 @@ class Strikes:
     """The strike that a session's player is in, if he is in one."""
     def __init__(self, session):
         self.session = session
+        self.percent = None  # how far the loading screen of a match is
         self.fresh, self.waits = True, None  # he has just logged in (back); until when he waits because all of the others are down
         # Optional solo launch for activities omitted from the current menu (docs/activities.md).
         wanted, separator, selection = os.environ.get("DRGATE_ACTIVITY", "").partition("/")
@@ -943,7 +945,9 @@ class Strikes:
         """What the client gets with the way into it. sessions: whom the loading screen shows."""
         gameplay, more = self.gameplay, {"exitSpaceNo": HAVEN}
         # Some clients have the level but no match loading card (ActivityUIHelper.GetComGamePlayData).
+        self.percent = None
         if rules(gameplay).get("gameplayType") not in missions.SOLO_ROUTES:
+            self.percent = 0
             more.update(gameplayID=gameplay, isMatchEnter=True, matchData={"gameplayID": gameplay, "avatarData": {
                 **{one.avatar_id.decode(): one.strikes.card(gameplay) for one in sessions},
                 **{bot.avatar_id.decode(): bot.loading() for bot in (self.session.trove.coming.squad.here if game(gameplay) == "trove" else ())}}})
@@ -1136,8 +1140,18 @@ class Strikes:
                 one.session.crew.later(one.session.set_props, one.session.avatar_id, {"Movie_curMovie": {"movieType": 0, "movieID": film["id"]}})
         for one in (self, *self.guests):  # himself, too, if he is an empty host: Crew.carry_on ends it for him
             one.film = film["id"] if shown else None
+        if self.game is self.session.trove:
+            return self.loaded()
         self.later(FILM if shown else 1.5, "begin")
         self.session.entity_call("Match.MatchLoaded", eid=self.session.avatar_id)  # the loading screen closes
+
+    def loaded(self):
+        """Shifting Gates: when everything is there the loading screen draws the event of the match like a wheel, and says 100 five seconds later
+        (MatchPVELoadingProxy._OnEventResourceLoadProgress). If it is closed before that, its timers go on without it and the client reports errors."""
+        if self.percent is not None and self.percent < 100 and time.monotonic() < self.since + WHEEL:
+            return self.later(0.2, "loaded")
+        self.later(1.5, "begin")
+        self.session.entity_call("Match.MatchLoaded", eid=self.session.avatar_id)
 
     def film_over(self, film):
         """The film at the start has ended, or the player has skipped it."""
@@ -1860,7 +1874,7 @@ class Handlers(fireteams.Handlers):
 
     def cs_Match__SyncMatchLoadingProgress(self, eid, percent, *rest):
         """The loading screen shows how far everybody is."""
-        self.race.loaded = percent
+        self.race.loaded = self.strikes.percent = percent
         for one in self.crew.others():
             one.entity_call("Match.SyncMatchLoadingProgress", {self.avatar_id.decode(): percent}, eid=one.avatar_id)
         self.entity_call("Match.SyncMatchLoadingProgress", {
