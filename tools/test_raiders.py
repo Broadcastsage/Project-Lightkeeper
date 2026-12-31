@@ -15,6 +15,7 @@ import matches  # noqa: E402
 import missions  # noqa: E402
 import raiders  # noqa: E402
 import rivals  # noqa: E402
+import surprises  # noqa: E402
 import trove  # noqa: E402
 
 GATES, TUTORIAL, MAP = test_rivals.GATES, test_rivals.TUTORIAL, test_rivals.MAP
@@ -31,6 +32,7 @@ class Raiders(unittest.TestCase):
     def match(self, players=1):
         self.players = [self.player(aid) for aid in "123456"[:players]]
         self.gates = rivals.Match(GATES, self.players, rivals.bots(GATES, players))
+        self.gates.event = surprises.STREAM
         self.squad = self.gates.squad
         for one in self.players:
             one.dungeon, one.spaceno, one.strikes.gameplay = MAP, 4901, GATES
@@ -149,6 +151,70 @@ class Raiders(unittest.TestCase):
         self.go(6)
         self.assertFalse(bot.combat.dead)
         self.assertGreater(math.dist(bot.position, a.position), 20.0)
+
+    def test_echoes(self):
+        """Proliferating Echoes: all of it, half as much again."""
+        match = self.match()
+        match.event = surprises.ECHOES
+        a, = self.players
+        pair = self.squad.here[-2:]
+        bot = self.rival(a)
+        bot.trove.carried, a.trove.carried = 41, 60
+        self.now += 1
+        bot.others.pvp.hurt(a, 1e6, "aw01c02", False)
+        self.assertEqual((bot.trove.carried, sum(trove.DATA[item] for item in a.rewards.ground.values())), (0, 61))
+        with patch.object(a.trove, "drop") as drop:
+            a.trove.fallen()
+        self.assertEqual((a.trove.carried, drop.call_args.args[0]), (0, 90))
+        one, other = self.squad.here[:] = pair
+        one.trove.sector = other.trove.sector = next(sector for sector in "ABC" if sector != a.trove.sector)
+        one.trove.carried, other.trove.carried = 90, 0
+        self.squad.fallen(one, other)  # nobody sees it: the other one has it, but no more than one can carry
+        self.assertEqual((one.trove.carried, other.trove.carried), (0, trove.MOST))
+
+    def test_close_range_support(self):
+        match = self.match()
+        match.event = surprises.CLOSE
+        a, = self.players
+        self.enters(a, "A1")
+        mate, stranger = (next(bot for bot in self.squad.here if (match.camps[bot] == match.camps[a]) is same) for same in (True, False))
+        full, bots_full = dict(a.combat.full), dict(mate.combat.full)
+        for bot in (mate, stranger):
+            bot.trove.sector, bot.position = "A", tuple(a.position)
+
+        def look():
+            for one in (a, mate, stranger):
+                close = match.close(one)
+                (one.trove if one is a else one).support(close)
+            return a.trove.close, mate.trove.close, stranger.trove.close
+
+        a.combat.life["shield"] = full["shield"] / 2
+        self.assertEqual(look(), (True, True, False))
+        self.assertAlmostEqual(a.combat.full["shield"], 1.5 * full["shield"])
+        self.assertAlmostEqual(a.combat.life["shield"], 0.75 * full["shield"])  # as full as before
+        self.assertEqual(a.combat.full["hp"], full["hp"])
+        self.assertAlmostEqual(mate.combat.full["shield"], 1.5 * bots_full["shield"])
+        before = sum(stranger.combat.life.values())
+        self.now += 1
+        a.others.pvp.deal(stranger, 10.0, False, "aw01c02", {})
+        near = before - sum(stranger.combat.life.values())
+        x, y, z = a.position
+        mate.position = x + 15.5, y, z
+        self.assertEqual(look(), (False, False, False))
+        self.assertEqual((a.combat.full, mate.combat.full), (full, bots_full))
+        self.assertAlmostEqual(a.combat.life["shield"], full["shield"] / 2)
+        before = sum(stranger.combat.life.values())
+        self.now += 1
+        a.others.pvp.deal(stranger, 10.0, False, "aw01c02", {})
+        self.assertAlmostEqual(near / (before - sum(stranger.combat.life.values())), 1.1)
+        mate.position = x + 14.5, y, z
+        self.assertEqual(look(), (True, True, False))
+        mate.combat.dead = True
+        self.assertEqual(look(), (False, False, False))
+        mate.combat.dead = False
+        look()
+        a.trove.leave()  # nothing stays
+        self.assertEqual((a.trove.close, a.combat.full), (False, full))
 
     def test_one_shoots_at_a_player(self):
         self.match()
