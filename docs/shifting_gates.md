@@ -175,6 +175,8 @@ activity has `enableAI` and the live game did the same (16 of 18 players in the 
 - Those in the fireteam of a player go where he goes, help him against enemies that fight already, and leave the Data on the ground to him.
 - Where no player is there are no enemies. There a bot waits as long as a fight would take, and has the Data that such a group is worth.
 - In matches without the game (`test_a_whole_match`, four times) the fireteams of bots stored between 150 and 330 pieces.
+- A match goes on, with its bots, when its first player leaves.
+- Whoever is still down three seconds after the end is revived: on the map with REVIVE the client never opens the result.
 
 All of how they play is ours: the live bots were on the server. They do not go to the quests, detectors and Prime Anomalies, enemies do not go for them, and
 the server knows no walls, so they can run through one.
