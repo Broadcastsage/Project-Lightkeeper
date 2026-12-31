@@ -744,7 +744,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                     props["AvatarLogin_isM1VideoEnd"] = True  # not the narrated intro again
             props.update(self.rewards.props(props), **self.combat.props(), **self.shops.props(), **self.draws.props(), **self.quests.props(),
                          **self.handbook.props(), **self.weaponry.props())
-            eid = there or base64.b64encode(object_id())
+            eid = there or entity(avatar)
             props.update(strikes.team(eid.decode(), avatar, role))
             self.weapons = props["Backpack_weaponData"]
             if not mission:
@@ -1538,6 +1538,14 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         taken = {str(one.avatar.get("roleid")) for one in self.proto.sessions.values()
                  if one is not self and not one.over and getattr(one, "avatar", None) and now - one.last_seen < others.SILENT}
         return {roleid: one for roleid, one in DB.avatars().items() if roleid not in taken} or DB.avatars()
+
+
+def entity(avatar):
+    """The id of a character's entity, the same one for ever: by it the client keeps who has seen Donovan's film (TroveS2IECPlayed_)."""
+    if "entity" not in avatar:
+        avatar["entity"] = base64.b64encode(object_id()).decode()
+        DB.save()
+    return avatar["entity"].encode()
 
 
 def set_aside(roleid, avatar):

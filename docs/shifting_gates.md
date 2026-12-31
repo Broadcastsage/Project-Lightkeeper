@@ -8,6 +8,8 @@ Six fireteams of three collect Data for eight minutes. Whoever is alone here pla
 
 ## Against other fireteams
 
+In a three-client test with 15 bots, the client reported a missing `CancelTimer` in `ModelComponent.ClearAll` during cleanup. All three players received results and returned to Haven.
+
 `server/rivals.py`. Whoever starts 7000101 or 7000103 looks for others who want the same (`matches.py`), 18 at most. Who is in a fireteam stays with it. Everybody else is a
 team of his own as long as there are camps left (101 to 104, 115 and 116, `ActivityRuleData.teamCamp`), so two strangers are rivals.
 
@@ -44,6 +46,8 @@ for a fight (skulls, rocket launchers) are there once for each player; and rival
 0. The loading screen draws the event of the match like a wheel. That takes 5 seconds after everything is loaded; then the client says 100 (`Match.SyncMatchLoadingProgress`), and only then the
    server closes it (`Strikes.loaded`), after 10 seconds at the latest.
 1. He begins at the bottom of the tower. In his first match the client shows Donovan's film (`iec_trove02_intro`) by itself.
+   It keeps `TroveS2IECPlayed_<id of his entity>` in its own settings (`TroveDataEntity.ShowTroveRandomEventTip`), so a character has the same id at every login
+   (`gate.entity`). With a new one each time the film came again after a lost connection, and the server did not wait for it.
 2. The lift takes him to the top. 30 seconds after the beginning (and the film) the six gates there open. Each leads into another sector.
 3. Enemies leave Data. He picks it up, not more than 100, and stores all of it at a Transmission Terminal.
 4. Two gates in each sector lead to the other two. They go only one way, and the level script says where in their names, "A1(→B1)".
