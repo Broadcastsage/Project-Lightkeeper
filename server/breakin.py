@@ -46,6 +46,7 @@ def story(dungeon):
         c.way(CONSOLE, "祭坛1复活点 (特殊)", 5, back(10), around=around(("A3针对祭坛怪物（左）高压2人", WELDER, VANDAL), ("A3针对祭坛怪物（左）低压", SHANK, SHANK))),
         c.way(CONSOLE, "祭坛3复活点 (特殊)", 5, back(10), around=around(("A3针对祭坛怪物（右）高压2人", WELDER, VANDAL), ("A3针对祭坛怪物（右）低压", SHANK, SHANK)),
               message=ACTIVE, sets=c.sets(**{"祭坛-本岸左": OPEN}))]
+    shore[-1]["paired"] = shore[-2]["at"]
     c.title = BARRIER
     shore += [c.way(BRIDGE, "扫描门-对岸", 8, back(10), message=ACTIVE, sets=c.sets(**{"祭坛-本岸右": OPEN, "卷帘桥": OPEN}),
                     around=around(("A4密钥后近战怪物（左）2人", BLADE, WRETCH), ("A4密钥后近战怪物（右）2人", BLADE, WRETCH)))]
@@ -61,6 +62,7 @@ def story(dungeon):
         c.way(CONSOLE, "祭坛5复活点 (特殊)", 5, back(13), around=around(("B3针对祭坛怪物（左侧）低压", SHANK, SHANK), ("B3祭坛初始怪物（左侧）Elite", WELDER))),
         c.way(CONSOLE, "祭坛4复活点 (特殊)", 5, back(13), around=around(("B3针对祭坛怪物（右侧）低压", SHANK, SHANK), ("B3祭坛初始怪物（右侧）Elite", WELDER)),
               message=ACTIVE, sets=c.sets(**{"祭坛-对岸左": OPEN}))]
+    outpost[-1]["paired"] = outpost[-2]["at"]
     c.title = BREAKER
     rounds = []
     for index, core in enumerate(("能量核心01", "能量核心02", "能量核心03")):

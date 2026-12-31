@@ -1521,6 +1521,27 @@ class Routes(unittest.TestCase):
                 asyncio.run(self.clear_course(session))
                 self.assertFalse(session.acts.own)
 
+    def test_console_team(self):
+        session, guest = player(), player()
+        session.begin_mission(200101)
+        if not session.story:
+            self.skipTest("Prepare Break In")
+        session.step = next(i for i, step in enumerate(session.story) if "paired" in step)
+        step = session.story[session.step]
+        session.next_step, session.later = Mock(), Mock()
+        session.position, guest.position = step["at"], step["at"]
+        session.crew.guests = [guest]
+        session.there()
+        session.next_step.assert_not_called()
+        guest.position, guest.combat.dead = step["paired"], True
+        session.later.call_args.args[-1]()
+        session.next_step.assert_not_called()
+        guest.combat.dead = False
+        session.later.call_args.args[-1]()
+        session.next_step.assert_called_once()
+        session.crew.guests = []
+        self.assertTrue(session.acts.consoles(step))
+
     def test_break_in(self):
         for number in (1010101, 1030101, 1070101):
             with self.subTest(number=number):
@@ -1534,6 +1555,7 @@ class Routes(unittest.TestCase):
                 self.assertEqual(sum("key" in step for step in story), 3)
                 self.assertEqual(sum(step.get("go") == breakin.BRIDGE for step in story), 3)
                 self.assertEqual(sum(step.get("go") == breakin.CONSOLE for step in story), 8)
+                self.assertEqual(sum("paired" in step for step in story), 4)
                 self.assertEqual(sum("take" in step for step in story), 2)
                 cores = [step["breaks"][0][0] for step in story if "breaks" in step]
                 self.assertEqual(len(set(cores)), 3)

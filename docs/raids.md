@@ -8,7 +8,7 @@ way for one player, which should help less the more players there are. How the p
 
 | Part | Live | Missing here |
 |---|---|---|
-| Break In | three rounds: two consoles lower the bridge, two players cross with the key, take a Scorch Cannon and break one circuit breaker. In the third the other side has a console, too | one player can carry the key for everybody. The team returns automatically after the first two breakers. The original time limits and simultaneous console holds are missing |
+| Break In | three rounds: two consoles lower the bridge, two players cross with the key, take a Scorch Cannon and break one circuit breaker. In the third the other side has a console, too | one player can carry the key for everybody. The team returns automatically after the first two breakers. Teams must occupy both consoles together in all four pairs. Solo players can activate them in sequence. The original time limits are missing |
 | The Menace Above | six power cells in three rounds. In each, two players go to control rooms through portals, and a passcode brings the others after them. A wrong passcode kills | time limits and splitting the team. Here one player steps into each active portal for the group. Six cells in three A/B rounds power a moving elevator. A wrong answer drops the standing team in either control room. The teaching gate is safe here |
 | Issakis's Tabernacle | break the circuit breakers left and right, then two players see in other rooms which weak spot it is, and the others shoot it. Hitting a wrong limb kills the team. After two failed tries the team dies | the limit of two tries and the original screen graphics. The whole team receives a control room clue and the matching spot glows. The Arc wave uses a warning and a height check |
 
