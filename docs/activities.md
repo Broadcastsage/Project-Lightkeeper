@@ -101,6 +101,7 @@ server starts the selected activity once per session. Choose an existing charact
 the prologue. The normal character locks still apply. To stop automatic starts, close
 the server, run `Remove-Item Env:DRGATE_ACTIVITY` and start the server again.
 
+Use `8000101/1` for a Shadowshaper match with a bot using the starter deck.
 For a private [Shadowshaper duel](duels.md#private-duels), both players send `/duel` in the same private chat.
 For Shadowshaper Duels against a character use `8000101` to visit Wu Ming or append the opponent number from
 the list, for example `8000101/2070`. The number is the numeric part of the NPC prefab ID.

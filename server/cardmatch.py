@@ -1,9 +1,11 @@
-"""Local Shadowshaper matches by mutual invitation in a private conversation. See docs/duels.md."""
+"""Local Shadowshaper matches by private invitation or matchmaking. See docs/duels.md."""
 import math
 import random
 import time
 
+import bots
 import cards
+import combat
 import duels
 import fireteams
 import friends
@@ -37,23 +39,62 @@ def invite(social, sender, target):
         a.invited, a.expires = b.me, now + EXPIRES
         return
     a.invited = b.invited = None
-    decks = {}
-    for side in (a, b):
-        group = side.cards_of(side.saved["decks"].get(str(side.saved["using"]), {}))
-        if len(group) != cards.DECK or len(side.valid(group)) != cards.DECK:
+    begin(a, b)
+
+
+def confirm(party):
+    """End the search for both players together. Nobody changes maps."""
+    party.off = True
+    sessions = [one.session for one in party.members]
+    for one in party.members:
+        one.plan = one.party = None
+        one.state(0, strikes.IDLE, **strikes.SEARCH)
+    if (party.gone or len(sessions) not in (1, 2) or not all(one.ready for one in party.members)
+            or not all(available(s) for s in sessions)):
+        return
+    if len(sessions) == 2:
+        a, b = (str(s.avatar["roleid"]) for s in sessions)
+        if friends.has_blocked(a, b) or friends.has_blocked(b, a):
             return
-        decks[side.me] = list(group)
+    begin(*(s.duels for s in sessions))
+
+
+def deck(side):
+    group = side.cards_of(side.saved["decks"].get(str(side.saved["using"]), {}))
+    if len(group) == cards.DECK and len(side.valid(group)) == cards.DECK:
+        return list(group)
+
+
+def begin(a, b=None):
+    """A confirmed pair or a single player with the queue's AI opponent."""
+    decks = {}
+    for side in ((a, b) if b else (a,)):
+        decks[side.me] = deck(side)
+        if not decks[side.me]:
+            return False
+    if not b:
+        if not strikes.rules(duels.GAMEPLAY).get("enableAI") or len(duels.starting()) != cards.DECK:
+            return False
+        decks[gate.base64.b64encode(gate.object_id()).decode()] = list(duels.starting())
     Match(a, b, decks)
+    return True
 
 
 class Match:
     """One shared table and one turn clock. Both clients acknowledge the same effects."""
     def __init__(self, a, b, decks):
-        self.sides = a, b
+        self.sides = (a, b) if b else (a,)
+        self.bot = None
+        if not b:
+            name, role, _ = bots.names(1)[0]
+            self.bot = {"name": name, "icon": duels.EMBLEM + "_s", "cardImg": duels.EMBLEM + "_l", "level": 1,
+                        "portrait": combat.table("RoleData").get(role, {}).get("roleCardPortrait", ""), "npcMapID": "",
+                        "prefabID": "", "roleID": role, "deckInfo": {"deckCover": 0, "deckBack": 0, "deckFace": {}}}
         players = random.sample(list(decks), 2)
         self.game = cards.Table(duels.table("Data"), players, decks)
         uid = gate.base64.b64encode(gate.object_id()).decode()
         for side in self.sides:
+            side.invited = None
             side.match, side.game, side.id, side.first = self, self.game, uid, players[0]
             side.foe = self.game.other(side.me)
             side.index = side.shown = 0
@@ -88,15 +129,27 @@ class Match:
         elif side.what == "fight":
             game.fight(game.turn)
             side.show()
-            self.stage("wait", duels.TURN)
+            if self.bot and game.turn == side.foe:
+                self.stage("play", patience=duels.PATIENCE["fight"])
+            else:
+                self.stage("wait", duels.TURN)
+        elif side.what == "play":
+            move = game.think(game.turn, 2)
+            if move:
+                game.play(game.turn, *move)
+                side.show()
+                self.stage("play", duels.PAUSE, duels.PATIENCE["fight"])
+            else:
+                self.end()
         elif side.what == "wait":
             self.end()
 
     def end(self):
-        active = next(s for s in self.sides if s.me == self.game.turn)
-        active.call("OnRoundFightingChanged")
-        self.game.end(active.me)
-        active.show()
+        for side in self.sides:
+            if side.me == self.game.turn:
+                side.call("OnRoundFightingChanged")
+        self.game.end(self.game.turn)
+        self.sides[0].show()
         if self.game.over:
             self.result()
         else:
@@ -115,6 +168,10 @@ class Match:
             look = side.player()
             data[side.me] = {key: look[key] for key in ("name", "level", "icon", "portrait", "cardImg")}
             data[side.me].update(result=won, score=mine, opponentID=side.foe, uid=int(side.session.avatar["roleid"]))
+        if self.bot:
+            side = self.sides[0]
+            result = {duels.WIN: duels.LOSE, duels.LOSE: duels.WIN}.get(data[side.me]["result"], duels.DRAW)
+            data[side.foe] = dict(self.bot, uid=0, score=self.game.score(side.foe), result=result, opponentID=side.me)
         for side in self.sides:
             side.call("OnResult", dict(gameID=side.id, gameType=PVP, firstPlayerID=side.first,
                                        surrenderPlayerID=surrender, playerData=data))

@@ -22,6 +22,9 @@ import strikes
 import weaponry
 
 RANKS = {"Elite": 0.4, "Head": 0.182}  # MonsterPrefab.rank of who has a shield, and which share of the health it is
+MISSIONS = {  # DungeonData key -> {prefab: which share of the health}. Theirs is Solar whatever ActivityRuleData says: recordings of these missions
+    601901: {"M2_Fallen_Captain_Rifle_Elite_Hp1.5": 165 / 522},
+    601301: {"Common_Fallen_Servitor_Default_Elite": 0.2, "Common_Fallen_Vandal_Rifle_Elite": 0.2}}
 NAMES = {"arc": 1, "solar": 2, "void": 3}  # UConst.ElementType, for shieldType
 TAGS = "Principal", "Vice"  # the first of the two elements of an activity, and the second one
 WAVE = 3.0  # seconds: who comes together has the same element. That it is so is from the recording; which one the groups have is ours
@@ -183,6 +186,9 @@ class Shields:
         if prefab.get("shinkaShieldType"):
             full = Shinka(prefab_id, health).full
             return {"shield": full, "maxshield": full, "finalValue": {"maxHP": health, "maxShield": full}}
+        if share := MISSIONS.get(self.session.dungeon, {}).get(prefab_id):
+            full = share * health
+            return {"shieldType": NAMES["solar"], "shieldTag": TAGS[0], "shield": full, "maxshield": full, "finalValue": {"maxHP": health, "maxShield": full}}
         share = RANKS.get(prefab.get("Property", {}).get("rank"))
         if not (share and prefab.get("shieldModifierAvaliable") and prefab.get("shieldEffects") and (found := self.elements())):
             return {}

@@ -198,7 +198,7 @@ class Duels:
         """The table as it is. again: the client has lost it."""
         game, me = self.game, self.player()
         if self.match:
-            foe = next(side.player() for side in self.match.sides if side is not self)
+            foe = self.match.bot or next(side.player() for side in self.match.sides if side is not self)
         else:
             foe = {"name": self.row["npcName"], "icon": self.looks.get("npcHeadIcon", ""), "portrait": self.looks.get("npcPortrait", ""),
                    "cardImg": self.looks.get("npcCardImg", ""), "level": self.row["levelLimit"], "npcMapID": self.against[0],

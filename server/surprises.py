@@ -78,6 +78,8 @@ class Surprises:
             self.over()
         if self.carried and now >= self.drop:
             self.put_down()
+        if self.kind == WEAPONS and self.trove.sector:
+            self.look()
         if self.kind == PLASMA:
             if now >= self.moves:
                 self.spill(now)
@@ -158,14 +160,15 @@ class Surprises:
         things = missions.script(self.trove.map)
         key = self.trove.draw("weapons " + self.trove.sector).choice([key for key, thing in things.items() if thing["Type"] == "Destructible"
                              and (name := SHELL.match(thing["Edit"].get("editName") or "")) and name[1] == self.trove.sector])
-        known = things[key]["Property"]
-        self.shell = self.put(things, key, charid=NOTHING, Status_state=READY, maxhp=100.0, hp=100.0, camp=3,
+        known, (gone, taken) = things[key]["Property"], self.trove.match.covers.setdefault(self.trove.sector, [False, set()])
+        self.shell = None if gone else self.put(things, key, charid=NOTHING, Status_state=READY, maxhp=100.0, hp=100.0, camp=3,
                               **{name: known[name] for name in ("shapeType", "shapeArgs", "shapeOffset") if name in known})
-        self.there.append(self.shell)
+        self.there += [self.shell] if self.shell else []
         for child, thing in things.items():
             if thing["Edit"].get("parent") == key:
                 if thing["Type"] == "InteractWeaponEntity":
-                    self.arms[self.weapon(things, child, False)] = child
+                    if child not in taken:
+                        self.arms[self.weapon(things, child, gone)] = child
                 else:
                     self.there.append(self.put(things, child))
 
@@ -179,16 +182,29 @@ class Surprises:
         return self.put(things, key, sunshinePrefabID=prefab, **(strikes.usable(number, 0, None, pickUpLiteTransformID=int(form)) if free else {}))
 
     def hit(self, eid):
-        """Whether the player has hit the cover. Then it is gone."""
+        """Whether the player has hit the cover. Then it is gone, for everybody."""
         if eid != self.shell or not eid:
             return False
-        self.shell, things = None, missions.script(self.trove.map)
+        self.trove.match.covers[self.trove.sector][0] = True
+        self.uncover()
+        return True
+
+    def look(self):
+        """What others have done with it."""
+        gone, taken = self.trove.match.covers.get(self.trove.sector, (False, ()))
+        if gone and self.shell:
+            self.uncover()
+        for eid in [eid for eid, key in self.arms.items() if key in taken and eid != self.carried]:
+            del self.arms[eid]
+            self.session.remove_entity(eid)
+
+    def uncover(self):
+        eid, self.shell, things = self.shell, None, missions.script(self.trove.map)
         self.session.set_props(eid, {"hp": 0.0, "Status_state": BROKEN})
         arms, self.arms = self.arms, {}
         for eid, key in arms.items():
             self.session.remove_entity(eid)
             self.arms[self.weapon(things, key, True)] = key
-        return True
 
     def lay(self, key):
         """A weapon of the fight with a boss lies there. key: of the level script."""
@@ -206,10 +222,14 @@ class Surprises:
         if not (eid in self.arms and not self.shell or eid in self.others) or self.carried:
             return
         key, things = self.arms.get(eid) or self.others[eid], missions.script(self.trove.map)
+        taken = self.trove.match.covers[self.trove.sector][1] if eid in self.arms else set()
+        if key in taken:
+            return  # somebody was faster
         form = ARMS[things[key]["PrefabID"]][0]
         self.own = strikes.arm(self.session, form, eid, {"belongEtsName": things[key]["script"], "entityType": "InteractWeaponEntity",
                                                     "entityKey": key}, loaded=True)
         if self.own:
+            taken.add(key)
             self.carried, self.form, self.drop = eid, form, time.monotonic() + CARRY
             self.session.set_props(eid, {"visible": False})
 

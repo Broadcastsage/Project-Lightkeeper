@@ -463,7 +463,11 @@ class Trove:
                 for name in [name for name, one in self.standing.items() if one is group]:
                     del self.standing[name]
         if not self.lesson and not any(one is not self.session for one in self.match.inside(self.sector)):
-            self.match.gone.pop(self.sector, None)
+            match = self.match  # nobody is there any more
+            match.gone.pop(self.sector, None)
+            match.covers.pop(self.sector, None)
+            match.deeds = {place: deed for place, deed in match.deeds.items() if place[0] != self.sector or deed.over is not None}
+            match.later = {place: when for place, when in match.later.items() if place[0] != self.sector}
         self.target = None
 
     @property
