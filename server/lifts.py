@@ -23,7 +23,7 @@ LIFTS = {
 # quest -> (the place, its level script): the updrafts there throw the player up, 12 m and 67 m. There is no other way
 UPDRAFTS, WINDS = {20436: (300603, "JarenQuest03_2")}, "^上升气流"
 ALONE = "08平台"  # the platforms of 20434 come when the console is destroyed, whether he stands on them or not
-WALLS = {20436: (300603, "JarenQuest03_2"), 20712: (3006, "RossiQuest02")}
+PISTONS = {20436: (300603, "JarenQuest03_2"), 20712: (3006, "RossiQuest02")}
 DESCENT = (20403, 12)
 RIDES = {DESCENT, (210304, 8), (210304, 21)}  # steps that are over when the lift is there; the others say themselves where the player has to get
 # The map has a floor of its own where this lift begins (mapparts.py). While it is there, the lift goes down without the player. The quest hides it in
@@ -74,8 +74,8 @@ def place(quests, quest, done, idx):
             platform = all_.put(things, key, missions.RIDE, points, len(all_.all) + 1, stop(goals, done, None))
             platform.speed, platform.alone = speed, name.startswith(ALONE)
         platform.goal = stop(goals, done, idx)
-    if quest in WALLS and quests.here() == WALLS[quest][0]:
-        script = WALLS[quest][1]
+    if quest in PISTONS and quests.here() == PISTONS[quest][0]:
+        script = PISTONS[quest][1]
         things = {key: {**thing, "script": script} for key, thing in steps.level(script).items()}
         present = {platform.key for platform in all_.all.values()}
         for key, thing in things.items():
@@ -83,8 +83,12 @@ def place(quests, quest, done, idx):
                 continue
             points, speed = stops(thing)
             if len(points) >= 2:  # the third point is a rest position between the extremes
-                wall = all_.put(things, key, missions.SWING, points[:2], len(all_.all) + 1)
-                wall.speed = speed
+                piston = all_.put(things, key, missions.SWING, points[:2], len(all_.all) + 1)
+                piston.speed = speed
+                # The map describes the shaft. The player stands on the round disk at its foot.
+                piston.radius = 5.0
+                piston.middles = [(0.0, 0.0, 0.0)] * 2
+                piston.middle = piston.middles[0]
     space, script = UPDRAFTS.get(quest, (None, None))
     if space and quests.here() == space and not all_.blows:
         things = {key: {**thing, "script": script} for key, thing in steps.level(script).items()}

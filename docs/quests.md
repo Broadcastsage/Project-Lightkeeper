@@ -266,9 +266,11 @@ In 20403, step 12 now waits for the lift to reach the lower landing with the pla
 A living player already within six metres of that landing also qualifies while the lift is idle.
 This covers a return to the lower level. The signal's exact condition and radius are local choices.
 
-In 20436 and 20712 the three moving walls (`跳跳乐移动平台`) swing between the two extremes
+In 20436 and 20712 the three round piston platforms (`跳跳乐移动平台`) swing between the two extremes
 at the average speed of each recorded path. The third point lies between them. Repeating
-the motion with the ordinary platform pause is a local choice. The platforms under the
+the motion with the ordinary platform pause is a local choice. The map bounds describe
+the shaft. We use a five-metre boarding radius around the disk at its foot. The local
+client boarded about 4.3 metres from its centre in Rossi's quest area. The platforms under the
 bosses of 20434 still do not move.
 
 In 20436 two updrafts ("上升气流", four `ParabolaLauncherPad`) throw the player up by 12 m and by 67 m. The step after them is that much higher, and there

@@ -158,20 +158,23 @@ class LiftTests(unittest.TestCase):
         step.tick(None, platforms.STEP)
         self.assertEqual(self.over, [idx])
 
-    def test_walls(self):
-        for quest, (space, script) in lifts.WALLS.items():
+    def test_pistons(self):
+        for quest, (space, script) in lifts.PISTONS.items():
             self.all.leave()
             self.quests.here = lambda: space
-            steps.level = lambda n: {"wall": {**THINGS["lift"], "Edit": {"editName": "跳跳乐移动平台1"}}, **THINGS} if n == script else {}
+            steps.level = lambda n: {"piston": {**THINGS["lift"], "Edit": {"editName": "跳跳乐移动平台1"}}, **THINGS} if n == script else {}
             lifts.place(self.quests, quest, [], 1)
-            wall = self.all.all[b"lift"]
+            piston = self.all.all[b"lift"]
             lifts.place(self.quests, quest, [], 2)
-            self.assertIs(self.all.all[b"lift"], wall)
-            self.assertEqual(wall.key, "wall")
+            self.assertIs(self.all.all[b"lift"], piston)
+            self.assertEqual(piston.key, "piston")
+            self.assertTrue(piston.has((0.19, 101.0, -4.31)))
+            self.assertFalse(piston.has((4.0, 101.0, 4.0)))
+            self.assertFalse(piston.has((0.0, 110.0, 0.0)))
             self.go(14)
-            self.assertTrue(60 < wall.pos[1] < 100)
+            self.assertTrue(60 < piston.pos[1] < 100)
             self.go(20)
-            self.assertEqual((wall.at, wall.to), (1, 0))
+            self.assertEqual((piston.at, piston.to), (1, 0))
 
     def test_updrafts(self):
         """Each is there once, with what the client has to know, and again after a travel."""
