@@ -164,6 +164,7 @@ class Match(test_ironbar.IronBar):
                 a.crew.guests.append(c)
                 self.go(20)
                 home, before, things = [], dict(self.match.game.points), a.crew.things
+                b.props = a.props  # what the clients have is the same for all
                 b.strikes.exit = lambda: home.append(b)
                 a.crew.leave()
                 a.strikes.leave()
@@ -189,7 +190,7 @@ class Match(test_ironbar.IronBar):
                 self.assertNotIn(a, self.match.here())
                 self.assertGreater(sum(self.match.game.points.values()), sum(before.values()))
                 self.match.game.over = True
-                self.match.scored(None)
+                self.match.scored({})
                 self.assertTrue(any(call[0] == "Dungeon.Succeed" for call in b.calls))
                 self.assertFalse(any(call[0] == "Dungeon.Succeed" for call in a.calls))
                 self.a = self.player("1")  # for the next one
