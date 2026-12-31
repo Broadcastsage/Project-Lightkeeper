@@ -91,6 +91,18 @@ class Point:
         self.trove, self.session, self.eid, self.spot, self.seconds = trove, trove.session, eid, spot, seconds
         self.held, self.since = 0.0, None  # seconds before; when he has come
 
+    def screens(self):
+        """[(session, entity)]: whose clients show it."""
+        return [(self.session, self.eid)]
+
+    def say(self, props):
+        for session, eid in self.screens():
+            session.set_props(eid, props)
+
+    def change(self, what, value):
+        for session, eid in self.screens():
+            getattr(session, what)(eid, "entityIDList", value)
+
     def tick(self, now):
         """Whether he has it now."""
         if self.crew:
@@ -102,15 +114,15 @@ class Point:
         if self.since is not None and (full or not inside):
             self.held, self.since = self.held + now - self.since, None
             self.among([])
-            self.session.set_props(self.eid, {"statusCode": FINISHED if full else NOBODY, "CProgress_rate": 0.0,
-                                              "CProgress_point": min(100.0, 100.0 * self.held / self.seconds)})
+            self.say({"statusCode": FINISHED if full else NOBODY, "CProgress_rate": 0.0,
+                      "CProgress_point": min(100.0, 100.0 * self.held / self.seconds)})
         elif inside and self.since is None:
             self.since = now
             # In this order: the client shows how far he is when the status says that he is among those
             self.among(those)
             for props in ({"CProgress_refreshTime": time.time(), "CProgress_point": 100.0 * self.held / self.seconds},
                           {"CProgress_rate": 100.0 / self.seconds}, {"statusCode": OCCUPYING}):
-                self.session.set_props(self.eid, props)
+                self.say(props)
         elif inside and those != self.listed:
             self.among(those)
         return full
@@ -123,16 +135,16 @@ class Point:
         """Somebody has it, maybe a player whose own clock was a moment ahead."""
         self.held, self.since = self.seconds, None
         self.among([])
-        self.session.set_props(self.eid, {"statusCode": FINISHED, "CProgress_rate": 0.0, "CProgress_point": 100.0})
+        self.say({"statusCode": FINISHED, "CProgress_rate": 0.0, "CProgress_point": 100.0})
 
     def among(self, those):
         for one in self.listed:
             if one not in those:
-                self.session.list_pop(self.eid, "entityIDList", self.listed.index(one))
+                self.change("list_pop", self.listed.index(one))
                 self.listed = [other for other in self.listed if other is not one]
         for one in those:
             if one not in self.listed:
-                self.session.list_append(self.eid, "entityIDList", one.avatar_id.decode())
+                self.change("list_append", one.avatar_id.decode())
                 self.listed = [*self.listed, one]
 
 

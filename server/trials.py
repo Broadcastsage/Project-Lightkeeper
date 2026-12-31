@@ -38,16 +38,27 @@ def folder(place, name):
 
 
 class Trial:
-    """The fight with one boss. anomaly: the boss (anomaly.Anomaly)."""
+    """What is special about the fight with one boss. anomaly: that fight (anomaly.Fight). All who are there see the same things of it, but each client
+    has entities of its own (copies)."""
     AT = 0.6,  # when something happens: so much of his health is left; ours
 
     def __init__(self, anomaly):
-        self.anomaly, self.trove, self.session = anomaly, anomaly.trove, anomaly.session
+        self.anomaly = anomaly
         self.script = missions.script(self.trove.map)
         area = FOLDERS[anomaly.name]
         self.known = folder(self.trove.map, area) if area else {}
-        self.left, self.there, self.foes = [*self.AT], {}, {}  # there: key -> entity; foes: entity of an enemy -> its key
+        self.left, self.there, self.foes = [*self.AT], {}, {}  # there: key -> its properties; foes: entity of an enemy -> its key
+        self.copies, self.arms = {}, []  # session -> {key: entity}; keys of the weapons that lie there, one for each player
         self.groups = []  # all who have come
+
+    @property
+    def session(self):
+        """Who has the fight now."""
+        return self.anomaly.session
+
+    @property
+    def trove(self):
+        return self.anomaly.trove
 
     @property
     def boss(self):
@@ -63,25 +74,68 @@ class Trial:
         return tuple(missions.place(self.script[key]))
 
     def make(self, key, **props):
+        self.there[key] = props
+        for session in self.anomaly.sessions:
+            self.put(session, key)
+
+    def put(self, session, key):
         thing = self.script[key]
-        self.there[key] = self.session.create_in_space(thing["Type"], {**missions.ids(self.script, key), **props}, missions.place(thing))
-        return self.there[key]
+        self.copies.setdefault(session, {})[key] = session.create_in_space(
+            thing["Type"], {**missions.ids(self.script, key), **self.there[key]}, missions.place(thing))
+
+    def set(self, key, props):
+        self.there[key].update(props)
+        for session, those in self.copies.items():
+            if key in those:
+                session.set_props(those[key], props)
 
     def gone(self, *keys):
         for key in keys:
-            if key in self.there:
-                self.session.remove_entity(self.there.pop(key))
+            self.there.pop(key, None)
+            for session, those in self.copies.items():
+                if key in those:
+                    session.remove_entity(those.pop(key))
+
+    def key(self, eid):
+        """Which thing it is, whoever's client has it."""
+        return next((key for those in self.copies.values() for key, one in those.items() if eid and one == eid), None)
+
+    def lay(self, key):
+        """A weapon lies there, for everybody."""
+        self.arms.append(key)
+        for session in self.anomaly.sessions:
+            session.trove.surprises.lay(key)
+
+    def join(self, session):
+        """Somebody comes: he gets everything as it is now."""
+        if session not in self.copies:
+            self.copies[session] = {}
+            for key in self.there:
+                self.put(session, key)
+            for key in self.arms:
+                session.trove.surprises.lay(key)
+
+    def part(self, session):
+        """Somebody goes, and others go on."""
+        for eid in self.copies.pop(session, {}).values():
+            session.remove_entity(eid)
+        session.trove.surprises.tidy()
 
     def foe(self, key, prefab=None):
         """An enemy comes whom the player has to beat. key: where; prefab: if the level script does not say who."""
         turn = math.radians(missions.turn(self.script, self.script[key]))
         prefab = prefab or self.script[key]["PrefabID"]
-        self.groups.append(self.session.enemies.come("anomaly", [prefab], self.spot(key), turn, None, missions.ids(self.script, key)))
+        self.come([prefab], key, turn, missions.ids(self.script, key))
         self.foes[self.groups[-1].members[0].eid] = key
 
     def crowd(self, key, prefab, number):
         """A few more, whom he does not have to beat."""
-        self.groups.append(self.session.enemies.come("anomaly", [prefab] * number, self.spot(key), 0.0, None, {}))
+        self.come([prefab] * number, key, 0.0, {})
+
+    def come(self, prefabs, key, turn, props):
+        self.groups.append(self.session.enemies.come("anomaly", prefabs, self.spot(key), turn, None, props))
+        if self.trove.shared:
+            self.session.camps.share(self.groups[-1], "anomaly")
 
     def nearest(self, key, others):
         return min(others, key=lambda other: math.dist(self.spot(other), self.spot(key)))
@@ -112,17 +166,18 @@ class Trial:
         if not self.foes:
             self.ward(False)
 
-    def hit(self, eid):
-        """Whether the player has hit a thing of the fight."""
+    def hit(self, eid, who):
+        """Whether a player has hit a thing of the fight."""
         return False
 
     def finish(self):
         """The boss is dead, or the match is over."""
-        self.gone(*self.there)
+        self.gone(*[*self.there])
         self.foes = {}
         for group in self.groups:
-            if group in self.session.enemies.groups:
-                self.trove.remove(group)
+            owner = group.owner or self.session
+            if group in owner.enemies.groups:
+                owner.trove.remove(group)
         self.groups = []
 
 
@@ -172,7 +227,7 @@ class Wizard(Trial):
 
     def __init__(self, anomaly):
         super().__init__(anomaly)
-        self.next, self.caught, self.since, self.hurts = 0.0, None, 0.0, 0.0
+        self.next, self.caught = 0.0, {}  # caught: key of a trap -> [who is in it, since when, when it hurts him again]
 
     def part(self, element, what):
         return next(key for key in self.keys("C区 - 女巫Boss - " + element) if self.known[key].endswith(what))
@@ -208,31 +263,56 @@ class Wizard(Trial):
         if now >= self.next and not self.caught:
             self.next = now + 3 * LONG
             self.gone(*traps)
-            for key in random.sample([key for key in traps if not self.trove.near(self.spot(key), CATCH + 1.0)], SNARES):
+            for key in random.sample([key for key in traps if not any(
+                    one.trove.near(self.spot(key), CATCH + 1.0) for one in self.anomaly.sessions)], SNARES):
                 self.make(key, charid=NOTHING, Status_state=READY, maxhp=100.0, hp=100.0, camp=3)
-        if self.caught:
-            if now > self.since + LONG:
-                self.free()
-            elif now >= self.hurts:
-                self.hurts = now + 1.0
-                self.trove.surprises.hurt(0.0, SQUEEZE)
-        else:
-            for key in traps:
-                if key in self.there and self.trove.near(self.spot(key), CATCH):
-                    self.caught, self.since, self.hurts = key, now, now + PULL
-                    self.session.set_props(self.there[key], {"Status_state": ACTIVE, "trapAvatarID": self.session.avatar_id.decode()})
-                    break
+        for key, (who, since, hurts) in [*self.caught.items()]:
+            if now > since + LONG or who not in self.anomaly.sessions:
+                self.free(key)
+            elif now >= hurts:
+                self.caught[key][2] = now + 1.0
+                who.trove.surprises.hurt(0.0, SQUEEZE)
+        for who in self.anomaly.sessions:
+            if not any(one is who for one, *_ in self.caught.values()):
+                for key in traps:
+                    if key in self.there and key not in self.caught and who.trove.near(self.spot(key), CATCH):
+                        self.caught[key] = [who, now, now + PULL]
+                        self.set(key, {"Status_state": ACTIVE, "trapAvatarID": who.avatar_id.decode()})
+                        break
 
-    def free(self):
-        eid, self.caught = self.there.pop(self.caught), None
-        self.session.set_props(eid, {"Status_state": BROKEN, "trapAvatarID": ""})
-        asyncio.get_running_loop().call_later(2.0, self.session.remove_entity, eid)
+    def free(self, key):
+        del self.caught[key]
+        self.set(key, {"Status_state": BROKEN, "trapAvatarID": ""})
+        del self.there[key]
+        for session, those in self.copies.items():
+            if key in those:
+                asyncio.get_running_loop().call_later(2.0, session.remove_entity, those.pop(key))
 
-    def hit(self, eid):
-        if self.caught and eid == self.there.get(self.caught):
-            self.free()
+    def hit(self, eid, who):
+        key = self.key(eid)
+        if key in self.caught:
+            self.free(key)
             return True
         return False
+
+
+class Point(contracts.Point):
+    """A point that several players hold together, whoever's fireteam they are of; that is ours."""
+    def __init__(self, trial, key):
+        self.trial, self.key = trial, key
+        super().__init__(trial.trove, None, trial.spot(key), HOLD, self)
+
+    def standing(self):
+        return [one for one in self.trial.anomaly.sessions if not one.combat.dead]
+
+    def say(self, props):
+        self.trial.set(self.key, props)
+
+    def change(self, what, value):
+        listed = self.trial.there[self.key]["entityIDList"]
+        listed.pop(value) if what == "list_pop" else listed.append(value)
+        for session, those in self.trial.copies.items():
+            getattr(session, what)(those[self.key], "entityIDList", value)
 
 
 class Shrieker(Trial):
@@ -246,8 +326,8 @@ class Shrieker(Trial):
     def happens(self):
         self.ward(True)
         for key in [key for side in "左中右" for key in self.keys(side + "-", "OccupyPointPVE")]:
-            eid = self.make(key, **contracts.empty(self.script[key]["Property"]))
-            self.points[key] = contracts.Point(self.trove, eid, self.spot(key), HOLD)
+            self.make(key, **contracts.empty(self.script[key]["Property"]))
+            self.points[key] = Point(self, key)
             for ray in self.rays(key):
                 self.make(ray)
             for place in self.keys("刷怪笼" + self.known[key][0], "BatchSpawn")[:1]:
@@ -281,10 +361,11 @@ class Hydra(Trial):
             self.foe(key)
 
     def beaten(self, key):
-        self.trove.surprises.lay(self.nearest(key, self.keys("电弧颅骨")))
+        self.lay(self.nearest(key, self.keys("电弧颅骨")))
 
-    def hit(self, eid):
-        if self.rays and eid == self.boss.eid and self.trove.surprises.form == surprises.ARMS["LaserPrism"][0] and self.trove.surprises.carried:
+    def hit(self, eid, who):
+        arms = who.trove.surprises
+        if self.rays and eid == self.boss.eid and arms.form == surprises.ARMS["LaserPrism"][0] and arms.carried:
             self.rays -= 1
             if not self.rays:
                 self.ward(False)
@@ -306,10 +387,10 @@ class Minotaur(Trial):
     def beaten(self, key):
         pass
 
-    def hit(self, eid):
-        key = next((key for key in self.keys("透镜", "Destructible") if eid and self.there.get(key) == eid), None)
+    def hit(self, eid, who):
+        key = next((key for key in self.keys("透镜", "Destructible") if key == self.key(eid)), None)
         if key:
-            self.session.set_props(eid, {"hp": 0.0, "Status_state": BROKEN})
+            self.set(key, {"hp": 0.0, "Status_state": BROKEN})
             self.gone(key)
             if not any(other in self.there for other in self.keys("透镜", "Destructible")):
                 self.gone(*self.keys("Boss锁定特效"))
@@ -338,7 +419,7 @@ class Walker(Trial):
             for key in self.keys("场景模型特效", "SceneModelEffect"):
                 self.make(key)
             for key in self.keys("raid1火箭筒"):
-                self.trove.surprises.lay(key)
+                self.lay(key)
         for key in [key for key in self.keys("堕落者侦察机", "Monster")
                     if self.known.get(self.script[key]["Edit"]["parent"], "").startswith("二阶段" if self.left else "三阶段")]:
             self.foe(key)
@@ -353,7 +434,7 @@ class Captain(Trial):
 
     def __init__(self, anomaly):
         super().__init__(anomaly)
-        self.turn, self.next, self.state, self.again = 0, 0.0, READY, 0.0  # again: when a ray can hurt him once more
+        self.turn, self.next, self.state, self.again = 0, 0.0, READY, {}  # again: session -> when a ray can hurt him once more
 
     def tick(self, now):
         super().tick(now)
@@ -367,17 +448,17 @@ class Captain(Trial):
             self.state, self.next = COMES, now + WARNED
         elif self.state == COMES:
             for key in rays:
-                self.session.set_props(self.there[key], {"Status_state": ACTIVE})
+                self.set(key, {"Status_state": ACTIVE})
             self.state, self.next = ACTIVE, now + SWEEPS
         else:
             self.gone(*rays)
             self.state, self.next, self.turn = READY, now + STILL, self.turn + 1
 
-    def touched(self, eid):
+    def touched(self, eid, who):
         now = time.monotonic()
-        if eid in self.there.values() and self.state == ACTIVE and now >= self.again:  # the client says it several times
-            self.again = now + 1.0
-            self.trove.surprises.hurt(0.0, TOUCH)
+        if self.key(eid) and self.state == ACTIVE and now >= self.again.get(who, 0.0):  # the client says it several times
+            self.again[who] = now + 1.0
+            who.trove.surprises.hurt(0.0, TOUCH)
 
 
 KINDS = {"欧哥": TimedWard, "队长": Captain, "蜘蛛": Walker, "九头蛇": Hydra, "死灵": Shrieker, "女妖": Harpy, "魔眼": Servitor, "女巫": Wizard, "米诺陶": Minotaur}

@@ -30,16 +30,21 @@ ACTIVE, INTO = 2, 3.0  # Status_state of a gate; metres
 NUCLEUS, CARRIES, TRANSLATION = 9200008, 2454, 30.0  # ItemData; BuffInfo "TrovePredator"; seconds from picking it up on (from a recording)
 LEAVES, WORTH = 120, 50  # Data that a beaten boss leaves (from a recording), and that of a nucleus in the tutorial (ours)
 ARENA = 32  # metres around the boss; ours
-TEAMS = 6  # players that fight him in the live game, two fireteams of three (its message ts01217). He has a sixth of his health for one
+TEAMS = 6  # players that fight him in the live game, two fireteams of three (its message ts01217). He has a sixth of his health for each
 
 
-def enemy(session, prefab, at, yaw, spots, props=None):
-    """The boss comes. spots: where the player comes in, on the same floor."""
-    floor = [at, *spots]
+def floor(session, at, spots):
+    """The floor around the boss. spots: where the player comes in, on the same one."""
+    known = [at, *spots]
     for east in range(-ARENA, ARENA + 1):
         for north in range(-ARENA, ARENA + 1):
             x, z = round(at[0] + east), round(at[2] + north)
-            session.enemies.ground.heights[x, z] = min(floor, key=lambda one: math.dist((x, z), one[::2]))[1]
+            session.enemies.ground.heights[x, z] = min(known, key=lambda one: math.dist((x, z), one[::2]))[1]
+
+
+def enemy(session, prefab, at, yaw, spots, props=None):
+    """The boss comes."""
+    floor(session, at, spots)
     boss = session.enemies.come("anomaly", [prefab], at, yaw, None, props or {}).members[0]
     health = session.monsters[boss.eid] / TEAMS
     session.monsters[boss.eid] = session.full[boss.eid] = health
@@ -47,24 +52,139 @@ def enemy(session, prefab, at, yaw, spots, props=None):
     return boss
 
 
+class Fight:
+    """The fight with one of them, the same for all players of the match who go there (rivals.Match.fights). Its enemies are shared as those of the
+    sectors are (camps.py): one player has them, the others are his guests. If he goes, somebody else has them."""
+    def __init__(self, first, spots):
+        self.keeper, self.here = first, []  # here: the Anomaly of each player who is there. keeper: who has all of it while nobody is
+        self.name, self.over = first.name, False
+        self.at = tuple(missions.place(first.thing))
+        script, session = missions.script(first.trove.map), first.session
+        self.boss = enemy(session, first.prefab, self.at, math.radians(missions.turn(script, first.thing)), spots, missions.ids(script, first.key))
+        self.group = next(group for group in session.enemies.groups if self.boss in group.members)
+        if first.trove.shared:
+            session.camps.share(self.group, "anomaly")
+        self.part, self.shares = session.monsters[self.boss.eid], {session}  # for each player; who has made him stronger
+        self.trial = trials.KINDS[self.name](self) if self.name in trials.KINDS else None  # what is special about him
+
+    @property
+    def host(self):
+        return self.here[0] if self.here else self.keeper
+
+    @property
+    def session(self):
+        return self.host.session
+
+    @property
+    def trove(self):
+        return self.host.trove
+
+    @property
+    def sessions(self):
+        """Who sees it."""
+        return [one.session for one in self.here or [self.keeper]]
+
+    @property
+    def groups(self):
+        return [self.group, *(self.trial.groups if self.trial else [])]
+
+    def join(self, one, spots):
+        session, before = one.session, self.sessions
+        floor(session, self.at, spots)
+        self.here.append(one)
+        self.share(one)
+        if session not in self.shares and len(self.shares) < TEAMS and session.monsters.get(self.boss.eid, 0) > 0:
+            self.shares.add(session)
+            for other in self.sessions:
+                if self.boss.eid in other.monsters:
+                    other.monsters[self.boss.eid] += self.part
+                    other.full[self.boss.eid] += self.part
+            full = session.full[self.boss.eid]
+            session.set_props(self.boss.eid, {"maxhp": full, "hp": session.monsters[self.boss.eid], "finalValue": {"maxHP": full}})
+        if self.trial:
+            self.trial.join(session)
+            for other in before:
+                if other not in self.sessions:  # he was the last one here
+                    self.trial.part(other)
+
+    def leave(self, one):
+        self.here.remove(one)
+        self.keeper = one
+        if self.here:
+            if self.trial:
+                self.trial.part(one.session)
+            self.share(one)
+
+    def share(self, one):
+        """Which of the enemies a player has."""
+        if one.trove.shared:
+            one.session.camps.follow(self.groups if one in self.here else [], "anomaly")
+            for group in self.groups:
+                if self.here and group.guests and group.owner not in self.sessions:
+                    group.owner.camps.hand_over(group)
+
+    def tick(self, one):
+        """Once in each tick of somebody who is here."""
+        for other in [other for other in self.here if other.trove.match is not one.trove.match or other.session.over]:  # he has left the match
+            self.here.remove(other)
+            if self.trial:
+                self.trial.copies.pop(other.session, None)
+        self.share(one)
+        if one is self.host and self.trial and not self.over:
+            self.trial.tick(time.monotonic())
+
+    def end(self):
+        """The fight is over."""
+        if self.trial:
+            sessions = self.sessions
+            self.trial.finish()
+            for session in sessions:
+                session.trove.surprises.tidy()
+        self.trial = None
+
+    def remove(self):
+        self.end()
+        owner = self.group.owner or self.session
+        if self.group in owner.enemies.groups:
+            owner.trove.remove(self.group)
+
+
 class Anomaly:
-    """One of a match. trove: the match (trove.Trove); begins: when it comes (time.time())."""
+    """One of a match, as a player knows it. trove: his match (trove.Trove); begins: when it comes (time.time())."""
+    said = None  # what his client knows: the state, and which fireteams are there
+
     def __init__(self, trove, sector, begins):
         self.trove, self.session, self.sector, self.begins = trove, trove.session, sector, begins
         self.name = trove.draw("boss " + sector).choice([*BOSSES[sector]])
         self.prefab, self.picture = BOSSES[sector][self.name]
         self.things = trove.things
         self.key, self.thing = next(entry for entry in self.things.values() if entry[1].get("PrefabID") == self.prefab)
-        self.state, self.there, self.boss, self.inside = UNKNOWN, [], None, False
+        self.state, self.there, self.inside = UNKNOWN, [], False
         self.doors, self.exits = {}, {}  # spot -> where it leads
-        self.trial = None  # what is special about him
+
+    @property
+    def fight(self):
+        """None if nobody has been there. It is lost with the player who had it, if nobody else is there."""
+        fight = self.trove.match.fights.get(self.sector)
+        if fight and not fight.here and (fight.keeper.trove.match is not self.trove.match or fight.keeper.session.over):
+            fight = self.trove.match.fights.pop(self.sector) and None
+        return fight
+
+    @property
+    def boss(self):
+        return self.fight.boss if self.fight else None
+
+    @property
+    def trial(self):
+        return self.fight.trial if self.fight else None
 
     def tell(self, state, until=0.0):
         """The client's list and map. until: a clock."""
-        self.state = state
+        self.state, camps = state, sorted({one.trove.camp for one in self.fight.here}) if self.fight else []
+        self.said = state, camps
         self.session.set_attr(self.trove.data, ["bossStatus", self.key], {
             "bossID": self.key, "bossIcon": self.picture, "bossState": state, "countdownTime": until,
-            "camps": [self.trove.camp] if self.inside else []}, gate.PROP_AMAP)
+            "camps": camps}, gate.PROP_AMAP)
 
     def say(self, message):
         self.session.entity_call("ShowTipsByMessageID", message, eid=self.session.avatar_id)
@@ -88,12 +208,10 @@ class Anomaly:
         self.say(HERE)
 
     def enter(self, spots):
-        session, at = self.session, tuple(missions.place(self.thing))
-        spot = random.choice(spots)
-        if not self.boss:
-            script = missions.script(self.trove.map)
-            self.boss = enemy(session, self.prefab, at, math.radians(missions.turn(script, self.thing)), spots, missions.ids(script, self.key))
-            self.trial = trials.KINDS[self.name](self) if self.name in trials.KINDS else None
+        session, at, spot = self.session, tuple(missions.place(self.thing)), random.choice(spots)
+        if not self.fight:
+            self.trove.match.fights[self.sector] = Fight(self, spots)
+        self.fight.join(self, spots)
         self.inside = True
         session.back = spot, math.atan2(at[0] - spot[0], at[2] - spot[2])
         session.teleport(*session.back)
@@ -101,17 +219,33 @@ class Anomaly:
 
     def killed(self, enemy):
         """Whether it was this one."""
-        if self.trial and self.state != DEAD:
-            self.trial.killed(enemy)
-        if enemy is not self.boss or self.state == DEAD:
+        fight = self.fight
+        if not fight or fight.over:
             return False
-        self.tell(DEAD)
-        self.end()
+        if fight.trial:
+            fight.trial.killed(enemy)
+        if enemy is not fight.boss:
+            return False
+        fight.over = True
+        fight.end()
         self.trove.lay(NUCLEUS, enemy.pos)
         self.session.rewards.lay(rewards.HEAVY_AMMO, enemy.pos)
         self.trove.drop(LEAVES * (2 if self.trove.double else 1), enemy.pos)
-        self.exits = self.gates("传出-" + self.name + r"传送门\d")
+        self.look()
         return True
+
+    def look(self):
+        """What has happened there, also what others have done."""
+        fight = self.fight
+        if not fight:
+            return
+        if fight.over and self.state in (ALIVE, FIGHT):
+            self.tell(DEAD)
+        if fight.over and self.inside and not self.exits:
+            self.exits = self.gates("传出-" + self.name + r"传送门\d")
+        state = (FIGHT if fight.here else ALIVE) if self.state in (ALIVE, FIGHT) else self.state
+        if self.state in (ALIVE, FIGHT, DEAD) and self.said != (state, sorted({one.trove.camp for one in fight.here})):
+            self.tell(state, 0.0 if state == DEAD else self.begins + OPEN)
 
     def tick(self):
         now, trove = time.time(), self.trove
@@ -122,13 +256,12 @@ class Anomaly:
         elif self.state == COMES and now >= self.begins:
             self.appear()
         elif self.inside and trove.near(missions.place(self.thing), 90.0):
-            if self.trial and self.state == FIGHT:
-                self.trial.tick(time.monotonic())
+            if self.fight:
+                self.fight.tick(self)
             self.leave(self.exits)
         elif self.inside:  # he has come back to life in the sector
-            self.inside = False
-            self.tell(*(DEAD,) if self.state == DEAD else (ALIVE, self.begins + OPEN))
-        elif self.state in (ALIVE, FIGHT) and now >= self.begins + STAYS:
+            self.out()
+        elif self.state in (ALIVE, FIGHT) and now >= self.begins + STAYS and not (self.fight and self.fight.here):
             self.remove()
             self.state = GONE
         elif self.state in (ALIVE, FIGHT) and trove.sector == self.sector:
@@ -136,26 +269,24 @@ class Anomaly:
                 if trove.near(spot, INTO):
                     self.enter(spots)
                     break
+        self.look()
+
+    def out(self):
+        """He is not there any more."""
+        self.inside = False
+        if self.fight and self in self.fight.here:
+            self.fight.leave(self)
 
     def leave(self, ways):
         for spot, spots in ways.items():
             if self.trove.near(spot, INTO):
-                self.inside = False
+                self.out()
                 self.session.teleport(random.choice(spots), self.session.yaw)
-                self.tell(self.state)
                 break
 
-    def end(self):
-        """The fight is over."""
-        if self.trial:
-            self.trial.finish()
-            self.session.trove.surprises.tidy()
-        self.trial = None
-
     def remove(self):
-        self.end()
-        for group in [group for group in self.session.enemies.groups if self.boss in group.members]:
-            self.trove.remove(group)
+        if self.fight:
+            self.trove.match.fights.pop(self.sector).remove()
         for eid in self.there:
             self.session.remove_entity(eid)
         self.there = []
@@ -206,13 +337,13 @@ class Hunt:
 
     def hit(self, eid):
         """Whether the player has hit a thing of the fight with a boss."""
-        return any([one.trial.hit(eid) for one in self.all if one.trial])
+        return any([one.trial.hit(eid, self.session) for one in self.all if one.trial])
 
     def touched(self, eid):
         """He has touched the ray of a trap."""
         for one in self.all:
             if isinstance(one.trial, trials.Captain):
-                one.trial.touched(eid)
+                one.trial.touched(eid, self.session)
 
     def pick(self):
         """He has picked up a nucleus."""
