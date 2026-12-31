@@ -788,7 +788,10 @@ class Late(Players):
         a.proto.sessions.pop(2)
         c.proto = a.proto
 
-    def test_he_comes_back_after_a_lost_connection(self):
+    def test_all_of_the_others_are_down(self):
+        self.test_he_comes_back_after_a_lost_connection(True)
+
+    def test_he_comes_back_after_a_lost_connection(self, late=False):
         """Into his own place, also where nobody may come in after the beginning."""
         shut = next(int(g) for g, rule in strikes.combat.table("ActivityRuleData").items() if rule.get("gameplayType") == 6 and not rule.get("joinAfterStart"))
         self.lost(shut)
@@ -800,8 +803,13 @@ class Late(Players):
             a.combat.dead = True  # all are down: not yet
             c.strikes.back()
             self.assertIsNone(c.crew.host)
-            a.combat.dead = False
+            if late:  # nobody gets up: he may be the one who helps
+                c.strikes.waits -= strikes.DOWN
+            a.combat.dead = late
+            a.back, a.position = (SPOT, 1.0), (900.0, 0.0, 0.0) if late else SPOT
             c.strikes.back()
+        if late:
+            self.assertLess(math.dist(c.position, SPOT), 3)  # not where the other one lies
         self.assertIs(c.crew.host, a)
         self.assertEqual((c.strikes.gameplay, c.strikes.kills, c.strikes.deaths, c.back), (shut, 7, 2, (SPOT, 1.0)))
         self.assertIn((["avatarInfo", b.avatar_id.decode()], None), said)

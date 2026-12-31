@@ -87,7 +87,7 @@ One player is the **host**: the mission runs in his session, as it does for a si
   The health bar of a boss follows after 1.5 seconds, when the client knows him. Not there: films that are running.
 - **Coming back after a lost connection** (`Strikes.back`), whatever `joinAfterStart` says: the host's session keeps a place for each player (`Crew.seats`, by the role id). Whoever
   logs in again and has a place in something that still runs goes from Haven into it, beside the first one who is alive, with his kills and deaths. The place is gone when he leaves by the door,
-  when it is over, or when nobody is there any more. While all of the others are down he waits. What he carried stays where it was. In Shifting Gates, where each has a course of his own,
+  when it is over, or when nobody is there any more. While all of the others are down he waits, ten seconds at most, and then stands where they come back: he may be the one who can help them up. What he carried stays where it was. In Shifting Gates, where each has a course of his own,
   and for somebody who was alone, it is not there yet; PvP matches have their own rules ([pvp.md](pvp.md)). All of that is ours: what live did is only known from the client's side.
 - **Which ones let somebody in** (`joinAfterStart`): of the raids 13 of 39 activities (`gameplayType` 6), but none of the Leviathan (999); of the hunts (`prey.py`) 8 of 18; not Operation
   Cordon. The Legendary Campaign is for one player (`maxTeamAvatarNum` 1). So the live table says no for most raids, and here it is the same.

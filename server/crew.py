@@ -161,8 +161,9 @@ class Crew:
     def late(self, guest, gameplay_data):
         """The mission has begun, and somebody comes into it: beside the first one who is there, with all as it is now."""
         host = self.session
-        one = next((one for one in self.members() if one.position and not one.combat.dead), host)
-        guest.enter_space(host.spaceno, beside(one.position, one.yaw, len(self.members())), one.yaw, gameplay_data, space_id=host.space_id)
+        one = next((one for one in self.members() if one.position and not one.combat.dead), None)
+        spot, yaw = (one.position, one.yaw) if one else host.back or (host.position, host.yaw)  # if all are down: where they come back
+        guest.enter_space(host.spaceno, beside(spot, yaw, len(self.members())), yaw, gameplay_data, space_id=host.space_id)
         guest.crew.join(host)
         self.guests.append(guest)
         self.sit()

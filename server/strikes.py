@@ -408,6 +408,7 @@ def team(me, avatar, role):
 LEGENDARY, LAST_LEGEND = 27, 15102
 CORE, CORES_A_WEEK = 4500004, 12  # the item; ConstData.LEGEND_WEEKLY_LIMIT_NUM
 CROTAS_END = range(200601, 200609)  # the raid whose data entity has the clash with Crota (docs/crota.md)
+DOWN = 10.0  # seconds that somebody who comes back waits while all of the others are down. Ours
 REVIVES = 2  # so often one comes back there (DungeonNumericalData 35, wipeOutLimit). After that the mission is lost
 FAST = {421: "Legend_Gold_first", 601: "Legend_Silver_first"}  # seconds: the reward (LegendMissonTaskData)
 UNDONE, REWARDED = 0, -2  # UConst.LMTaskState; without a state the client takes it as done
@@ -515,7 +516,7 @@ class Strikes:
     """The strike that a session's player is in, if he is in one."""
     def __init__(self, session):
         self.session = session
-        self.fresh = True  # he has just logged in (back)
+        self.fresh, self.waits = True, None  # he has just logged in (back); until when he waits because all of the others are down
         # Optional solo launch for activities omitted from the current menu (docs/activities.md).
         wanted, separator, selection = os.environ.get("DRGATE_ACTIVITY", "").partition("/")
         self.requested = int(wanted) if wanted.isdecimal() and len(wanted) <= 10 else None
@@ -956,13 +957,15 @@ class Strikes:
 
     def back(self):
         """He has logged in again after he had lost the connection, or his game had crashed: what he was in still runs, and he goes into it. While all
-        of the others are down he waits: that is over soon, or they begin again."""
+        of the others are down he waits a moment, because they may begin again just then. Not for longer: he may be the one who can help them up."""
         me = self.session
         if not me.settled:
             return
         host = next((one for one in getattr(me.proto, "sessions", {}).values() if one is not me and not one.crew.host and one.strikes.keeps(me)), None) if not me.dungeon else None
-        if host and host.strikes.game is not host.strikes.ironbar and not any(not one.combat.dead for one in host.crew.members()):
-            return
+        if host and host.strikes.game is not host.strikes.ironbar and all(one.combat.dead for one in host.crew.members()):
+            self.waits = self.waits or time.monotonic() + DOWN
+            if time.monotonic() < self.waits:
+                return
         self.fresh = False
         if host:
             me.log(f"strike: back into {host.dungeon}")
