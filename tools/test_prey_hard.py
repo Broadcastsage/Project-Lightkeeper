@@ -358,6 +358,32 @@ class Hard(unittest.TestCase):
         self.assertAlmostEqual(self.session.full[SMALL], 160)
         self.assertAlmostEqual(self.prey.harder(self.foes[SMALL]), 1.05)
 
+    def test_knockback(self):
+        self.prey.running, self.prey.chosen = True, [3295]
+        foes = self.session.enemies
+        source, target = self.foes[OVERLORD], self.foes[SMALL]
+        source.pos = self.session.places[OVERLORD] = [1, 0, 0]
+        target.led = target.walker = target.hosted = False
+        foes.ground.heights = {(5, 0): 0.25}
+        foes.ground.knows.side_effect = lambda start, end: end[0] <= 5
+        self.hard.struck(BIG, self.foes[BIG], 10)
+        self.hard.struck(OVERLORD, source, 0)
+        foes.put.assert_not_called()
+        self.hard.struck(OVERLORD, source, 10)
+        self.hard.struck(OVERLORD, source, 10)
+        foes.put.assert_called_once_with(target, [5, 0.25, 0])
+        self.now += 8
+        self.hard.struck(OVERLORD, source, 10)
+        self.assertEqual(foes.put.call_count, 2)
+        self.hard.calm()
+        self.assertFalse(self.hard.quakes)
+        self.prey.chosen = [3264]
+        with patch.object(hardprey.random, "random", side_effect=[0.9, 0.1]):
+            self.hard.struck(BIG, self.foes[BIG], 10)
+            self.assertEqual(foes.put.call_count, 2)
+            self.hard.struck(BIG, self.foes[BIG], 10)
+            self.assertEqual(foes.put.call_count, 3)
+
     def test_missile_hits(self):
         s, game = self.session, self.prey
         s.position, s.combat.full = (0, 0, 10), {"hp": 1000}
