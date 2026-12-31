@@ -21,7 +21,7 @@ P_UNKNOWN, P_FULL, P_LISTED, P_NOT_LEADER, P_PLAYING, P_LOCKED = 1, 2, 3, 4, 5, 
 FOR_ANOTHER = 16  # QUIT_TEAM_REASON_QUIT_REQUEST_RECRUITMENT
 T_OK, T_NOT_LEADER, T_UNKNOWN, T_PLAYING = 0, 1, 2, 3  # SET_GAMEPLAY_
 # What a listing says besides its activity (UConst.RecruitmentKey): the kind of value, and the longest text or list
-ALL, ANY = 0, 0  # the activity of "All Activities", and a filter or a wish that is not set
+ALL, ANY = 0, -1  # the activity of "All Activities", and a filter or a wish that is not set
 KEYS = {"title": str, "comments": str, "language": int, "templateID": int, "teamLevel": int, "troveRank": int, "chapterLevel": int, "pvpRank": int,
         "prestigeStrikeRank": int, "prestigeLayer": int, "prestigeModifierData": dict, "needVoice": bool, "autoJoin": bool, "tagList": list}
 LONGEST, MOST = 200, 50
