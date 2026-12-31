@@ -87,12 +87,13 @@ def play(first, args):
         except FileNotFoundError: return False
     port = free_port()
     env = {name: value for name, value in os.environ.items() if not name.startswith('DRGATE_')}
-    env.update(DRGATE_DB=save, **({'DRGATE_LEVELS': '1'} if first == SECOND else {}))
+    env.update(DRGATE_DB=save, DRGATE_PREPARE='1', **({'DRGATE_LEVELS': '1'} if first == SECOND else {}))
     server = game = None
     try:
         step(first, 'start')
         with open(os.path.join(WORK, 'server.out.txt'), 'wb') as out:
-            server = subprocess.Popen([sys.executable, '-I', os.path.join(NEXT, 'server', 'drserver.py'), '--port', str(port), '--log', log, '--root', ROOT],
+            server = subprocess.Popen([sys.executable, '-I', os.path.join(NEXT, 'server', 'drserver.py'), '--port', str(port), '--log', log,
+                                       '--root', ROOT, '--dump', args.dump],
                                       cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=QUIET)
         wait('the emulator', 60, lambda: ready(port), server)
         dump = args.dump
@@ -221,6 +222,7 @@ def main():
     ap.add_argument('--fresh', action='store_true', help='make all of it again, even if the files in use are whole')
     ap.add_argument('--show', action='store_true', help='show the window of the game, to see where it stops')
     args = ap.parse_args()
+    args.dump, args.loader = os.path.abspath(args.dump), os.path.abspath(args.loader)
     try:
         with alone(): end = prepare(args)
     except (Failed, OSError) as e:

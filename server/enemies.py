@@ -37,6 +37,7 @@ import leviathan
 import missions
 import nine
 import prey
+import publicevents
 import races
 import training
 import trove
@@ -264,7 +265,7 @@ class Enemies:
                 *(script for script, things in combat.table("Ets2Data/PyNeedEtsData").items()
                   if any(thing["entityType"] == "Monster" for thing in things.values())), *missions.scripts(), *nine.scripts(), *prey.scripts(),
                 *legacy.scripts(), *bulwark.scripts(), *leviathan.scripts(), *trove.scripts(), *exploration.scripts(),
-                *training.scripts(), *bootcamp.scripts(), *frontlines.scripts(), *self.session.quests.needs()]),
+                *training.scripts(), *bootcamp.scripts(), *frontlines.scripts(prepare=True), *publicevents.scripts(), *self.session.quests.needs()]),
                 *(quests[at:at + 10] for at in range(0, len(quests), 10)), CONVERSATIONS]
             self.asked = {name for name in self.scripts if isinstance(name, str)}
 
@@ -542,7 +543,7 @@ class Enemies:
     def flying(self):
         """What a ship needs so that the client flies it (NonPlayerCurveMotionComponent): it puts a MonsterShip into its place in every
         picture. With our positions it stood still for up to 0.4 s and then jumped."""
-        me = self.session.avatar_id.decode()
+        me = (self.session.crew.empty and self.session.crew.speaker() or self.session).avatar_id.decode()
         return {"Hosting_hostingAvtID": me, "Hosting_candidate": [me], "Hosting_hostingData": {
             "defaultSpeed": SHIP, "minSpeed": SHIP, "maxSpeed": SHIP, "isPause": 0, "pathID": "", "route": [], "storylineName": "",
             "isServerCtrlDir": 0, "enablePitch": 0, "mode": STEADY}}
@@ -633,6 +634,7 @@ class Enemies:
                     self.session.camps.died(group)
                 if group.once:
                     self.groups.remove(group)
+                    camps.Camps.over(group)
             group.members = here
             if group.once:
                 pass
@@ -685,6 +687,10 @@ class Enemies:
                 elif group.patrol:
                     x, y, z = random.choice(group.points)
                     self.walk(e, [[x + random.uniform(-2, 2), y, z + random.uniform(-2, 2)]])
+        for group in self.session.camps.visits.values():
+            if group.once:  # of a fight, which says who has it
+                self.session.camps.look(group)
+                hidden = hidden and not group.alert and math.dist(player, group.points[0]) > UNSEEN / 2
         if hidden and not self.session.combat.dead:
             self.safe = player
         if changed:
@@ -699,7 +705,7 @@ class Enemies:
         self.trail.clear()
         for group in self.groups:
             for e in group.members:
-                if e.group and e.whom:  # that one stands where he was
+                if e.group and e.whom or e.eid not in self.session.monsters:  # that one stands where he was, or is gone
                     continue
                 e.sure = now + 2 * LAG
                 if group.alert and e.way and not e.post:

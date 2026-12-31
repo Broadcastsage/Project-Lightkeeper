@@ -47,6 +47,7 @@ class PersonalBests(unittest.TestCase):
         self.session.characters.role = "one"
         self.game = self.session.cordon = cordon.Cordon(self.session)
         self.session.crew = Mock(lead=self.session, members=lambda: [self.session])
+        cordon.gate.SEASON = 7
         cordon.period = Mock(return_value=1)
         cordon.grades = Mock(return_value=[100, 200, 300])
         cordon.combat.table.return_value = {}
@@ -56,6 +57,33 @@ class PersonalBests(unittest.TestCase):
         self.game.wish = tower, level
         self.game.count = Mock(return_value=score)
         return self.game.won()
+
+    def test_next_cycle_opens_stages_without_awarding_a_clear(self):
+        state = self.game.state()
+        del state["season"]  # older saves
+        state["paid"] = [1]
+        state["towers"]["1"].update(passed=22, open=23, first=[1], roles={"one": 22}, stars={"one": 22})
+        state["towers"]["2"].update(passed=3, open=7)
+        levels = {"1": {"11": {"periodSettleLevel": 5}}, "2": {"3": {"periodSettleLevel": 2}}}
+        cordon.period.return_value = 2
+        with patch.object(cordon.combat, "table", side_effect=lambda name: levels if name == "RealmStrikeLevelData" else {}):
+            new = self.game.state()
+        self.assertEqual(new["paid"], [])
+        for tower, start in (("1", 5), ("2", 2)):
+            self.assertEqual(new["towers"][tower], {"open": start, "passed": 0, "first": [], "roles": {}, "stars": {}})
+        self.session.avatar = json.loads(json.dumps(self.session.avatar))
+        self.assertEqual(self.game.state()["towers"]["1"]["open"], 5)
+
+    def test_season_and_missed_cycle(self):
+        state = self.game.state()
+        state["towers"]["1"].update(passed=9, open=10)
+        state["towers"]["2"]["open"] = 6
+        with patch.object(cordon, "stage", return_value={"periodSettleLevel": 5, "seasonSettleLevel": 1}):
+            self.assertEqual(cordon.opening(state, 1, 2), 5)
+            self.assertEqual(cordon.opening(state, 2, 2), 1)
+            self.assertEqual(cordon.opening(state, 1, 3), 1)
+            with patch.object(cordon.gate, "SEASON", 8):
+                self.assertEqual(cordon.opening(state, 1, 2), 1)
 
     def test_existing_save_and_relogin(self):
         tower = self.game.state()["towers"]["1"]

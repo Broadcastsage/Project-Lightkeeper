@@ -23,7 +23,7 @@ START, OPEN = 1016, 61  # InteractData: that of a quest ("Trove合约"), and of 
 DONE = "ts01122"  # MessageData: "Quest complete. Data rewards dropped!"
 BEACON, SCAN, OPENING = "e31311", "e31312", "e31319"  # effects: it stands there, twice, and somebody has started it
 AGAIN, GOLDEN = 15.0, 240.0  # seconds until the next one on the same side, and before the first golden one; ours
-HOLD, RADIUS = 12.0, 5.5  # seconds to hold a point (ours), and how near one has to be (effectRadius)
+HOLD, RADIUS = 100 / 15, 5.5  # seconds to hold a point alone (CProgress_rate 15 in a recording), and how near one has to be (effectRadius)
 GUARDS = 0.1, 3  # the level script calls the group at a point "10%干扰怪"; how many there are is ours
 OCCUPYING, NOBODY, FINISHED = 1, 0, 4  # UConst.OccupyStatus
 READY, BROKEN = 0, 3  # Status_state of a sphere
@@ -71,7 +71,7 @@ def quests(sector):
             drops = {key: int(worth[1]) for key in by.get("ItemDropEntity", ())
                      if (worth := re.search(r"掉落块(?:\d-)?(\d+)$", things[key]["Edit"]["editName"]))}
             sides.setdefault(side, []).append({
-                "kind": kind, "start": by["InteractEntity"][0], "icon": near.pop("icon"), "effects": near, "drops": drops,
+                "kind": kind, "golden": side == "金", "start": by["InteractEntity"][0], "icon": near.pop("icon"), "effects": near, "drops": drops,
                 "parts": by.get({"spheres": "Destructible", "chest": "TreasureBoxBase", "point": "OccupyPointPVE"}[kind], []),
                 "guards": by.get("BatchSpawn", [])})
     return sides
@@ -241,6 +241,8 @@ class Quest:
         for drop in spots if not self.parts else spots[:1] if len(spots) > 1 else ():
             self.trove.drop(self.drops.pop(drop) * (2 if self.trove.double else 1), self.spot(drop))
         if not self.parts:
+            if self.plan.get("golden"):
+                self.session.research.shield(1.0)  # our stand-in for the extra shield, as for cards
             self.session.entity_call("ShowTipsByMessageID", DONE, eid=self.session.avatar_id)
 
     def tick(self, now):

@@ -94,7 +94,7 @@ Haven is empty, and there are no enemies. The launcher takes them from the game 
    again: now it also gets the places and the skills of the enemies.
 3. Close both. From now on start them as always (`$env:DRGATE_LEVELS = ""` in that terminal).
 
-Useful options: `--touch-keys` (WASD, Space, E... press the touch buttons, see `docs/window.md`), `--mouse` (the game's own mouse and keyboard controls, see `docs/mouse.md`), `--upscale MODE` (draws the world at a lower size and scales it with SGSR, FSR 1 or FSR 3.1, see `docs/upscaling.md`), `--run-seconds N`, `--capture-frame N`, `--tap SEC,X,Y`, `--log-level 3`, `--debug`.
+Useful options: `--touch-keys` (WASD, Space, E... press the touch buttons, see `docs/window.md`), `--mouse` (the game's own mouse and keyboard controls, see `docs/mouse.md`), `--upscale MODE` (draws the world at a lower size and scales it with SGSR, FSR 1 or FSR 3.1, see `docs/upscaling.md`), `--run-seconds N`, `--capture-frame N`, `--tap SEC,X,Y`, `--drag SEC,X1,Y1,X2,Y2`, `--log-level 3`, `--debug`.
 Do not press **"Repair Game"** in the launcher: it would delete the game's resources.
 
 ## Contributing

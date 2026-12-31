@@ -23,7 +23,7 @@ import zones
 
 # UConst.GameplayType: "Singularity: Order", twelve towers; "Singularity: Chaos", of which each run is another one; "The Expanse", four rows of
 # twelve towers (DCRoleTowerData), each harder than the one before it
-ORDER, CHAOS, EXPANSE = 2, 3, 4
+ORDER, CHAOS, EXPANSE, HALLOWEEN = 2, 3, 4, 39
 NOW = "101"  # AbyssTowerData, by the time from which on: the towers of The Expanse that the client shows (DCHelper.GetAbyssTowerData)
 ANY = 9991  # the pool of the rooms that are not fixed there (AbyssChallengeEnvData.customLevel)
 DATA = "LabyrinthDataEntity"  # what has the state of a run
@@ -74,11 +74,21 @@ def height(gameplay, room):
     return 0
 
 
+def highest(avatar):
+    """Best cleared floor across the character towers. Earlier towers have no height in these rows."""
+    records = avatar.get("nine", {}).get("expanse", {})
+    return max((height(int(tower), level) for tower, (level, _) in records.items() if level), default=0)
+
+
 def mode(gameplay):
-    """Which of the three it is. None: none, or we do not have it."""
+    """Which set of room rules to use. Halloween follows Order, without the seasonal extras."""
     found = combat.table("ActivityRuleData").get(str(gameplay), {}).get("gameplayType")
+    if found == HALLOWEEN:  # fixed groups and perk pools, like Order
+        return ORDER
     if found == EXPANSE:
-        return EXPANSE if str(gameplay) in expanse() and combat.table("AbyssChallengeEnvData") else None
+        row = configuration(gameplay)
+        envs = row.get("challengeEnvs")
+        return EXPANSE if envs and str(envs[0]) in combat.table("AbyssChallengeEnvData") else None
     return found if found in (ORDER, CHAOS) else None
 
 
@@ -86,13 +96,23 @@ def expanse():
     return combat.table("AbyssTowerData").get(NOW, {})
 
 
+def configuration(gameplay):
+    """Keep the current four rows on the client page. Direct starts can also use the introductory and last old towers."""
+    key = str(gameplay)
+    if key in expanse():
+        return expanse()[key]
+    tables = combat.table("AbyssTowerData")
+    return tables.get("0", {}).get(key) or tables.get("12", {}).get(key, {})
+
+
 @functools.lru_cache(None)
 def tower(gameplay):
     """What the tables say about a tower. For The Expanse with what is different there: AbyssTowerData, and its row of AbyssChallengeEnvData."""
     data = combat.table("DungeonCrawlData").get(str(gameplay))
-    if mode(gameplay) != EXPANSE:
-        return data if mode(gameplay) else None
-    more = expanse()[str(gameplay)]
+    kind = mode(gameplay)
+    if not data or kind != EXPANSE:
+        return data if kind else None
+    more = configuration(gameplay)
     env = combat.table("AbyssChallengeEnvData")[str(more["challengeEnvs"][0])]
     fixed = {one["customLevel"]: one["customLevelPool"] for one in env["customLevel"]}
     perks = iter(env["perkpool"])  # one for each level but those with a fixed room
@@ -191,7 +211,7 @@ def plan(room):
         return []
     floor = min(y for _, y, _ in placed.values()) - SOLID
     if row["levelType"] in CAPTURES and zones.points(room):
-        return [{"go": missions.GO, "at": start[0], "range": 30, "back": start, "floor": floor}, {"zone": room}]
+        return [{"go": missions.GO, "at": start[0], "range": 30, "back": start, "floor": floor}, {"capture": room}]
     story = [{"go": missions.GO, "at": start[0], "range": 30, "back": start, "floor": floor}]
     fights = [people for number in sorted(waves) for people in parted(waves[number])]
     if not fights:
@@ -243,6 +263,8 @@ class Nine:
         self.zone = None  # what he captures in this room (zones.Zone)
         # Chaos: he is in the hall after a room; the portal to the boss is there; he has begun again
         self.halt, self.boss, self.again = False, True, False
+        self.credited = False
+        self.fresh = False
         self.chests, self.doors = {}, {}  # entity -> what is in it; entity -> its class
         self.trader, self.circle = None, None  # the entities in a hall of Chaos, as long as there is something to do with them
         self.used = {}  # what he has done there: TRADER, UPGRADE or CIRCLE -> the last hall
@@ -279,7 +301,8 @@ class Nine:
     def tell(self, **props):
         self.session.set_props(self.session.avatar_id, {"DungeonCrawl_" + name: value for name, value in props.items()})
 
-    def known(self, gameplay):
+    @staticmethod
+    def known(gameplay):
         """Whether we have what is needed for a tower."""
         return bool(tower(gameplay)) and all(any(plan(int(room)) for room in rooms(pool)) for pool in pools(gameplay))
 
@@ -316,10 +339,12 @@ class Nine:
             for pool in data.get("startPerkpool", []):
                 self.perks.update({root: root for root in combat.table("DungeonCrawlPerkData").get(str(pool), {})})
         before = self.saved("progress").pop(str(gameplay), None) if again else None
+        self.fresh = not before
         if before:
             self.rooms, self.perks = [tuple(one) for one in before["rooms"]], dict(before["perks"])
             self.total, self.deaths, self.revives = before["total"], before["deaths"], before["revives"]
             self.again = before.get("again", False)
+            self.credited = before.get("credited", False)
             self.used = dict(before.get("used", {TRADER: before.get("traded", 0)}))  # traded: saves from before the other two
         self.forget(gameplay)
         self.tell(hasPerks=self.perks, chosePerks={}, perkChoseTime=0.0)
@@ -330,7 +355,7 @@ class Nine:
         if self.tower and self.level <= len(self.rooms):
             self.saved("progress")[str(self.tower)] = {"level": self.level, "rooms": self.rooms, "perks": self.perks, "total": self.total,
                                                        "deaths": self.deaths, "revives": self.revives, "halt": self.halt, "again": self.again,
-                                                       "used": self.used}
+                                                       "used": self.used, "credited": self.credited}
             gate.DB.save()
             self.tell(syncProgress=self.progress())
 
@@ -368,12 +393,16 @@ class Nine:
             "chaosLevel": self.level, "chaosDifficulty": degree(self.tower) + 1 if chaos(self.tower) else 0,
             "stage": FIGHTING, "startTime": 0.0, "endTime": time.time() + 1e6, "isDungeonStart": True, "playerAvatarCnt": 1,
             "avatarInfo": {self.session.avatar_id.decode(): self.session.strikes.player()}}, self.session.position)
-        if any("zone" in step for step in plan(self.room)):
+        if any("capture" in step for step in plan(self.room)):
             self.zone = zones.Zone(self, self.room, zones.phases(self.room, lambda: crew(self.room), wave))
         last = self.halt and self.level == end and chaos(self.tower)
         self.furnish(last, inside)
         self.tell(teleportState=INSIDE, perkDamageRatio=self.gifts.ratio())
         self.session.entity_call("Match.MatchLoaded", eid=self.session.avatar_id)  # the loading screen closes
+        if self.fresh:
+            self.fresh = False
+            if mode(self.tower) == EXPANSE:
+                self.session.season.events.joined(self.tower)
         if not inside or last:
             self.won()
         elif self.halt and mode(self.tower) == EXPANSE:
@@ -439,12 +468,17 @@ class Nine:
         self.session.set_props(self.data, {"endTime": now})
         self.session.set_props(self.data, {"stage": CLEARED})
         if mode(self.tower) == EXPANSE:
-            self.session.triumphs.climbed(height(self.tower, self.level), self.deaths, self.total)
+            if not self.halt and 1 <= self.level <= len(self.rooms):
+                self.session.season.happened("FinishDCLevel", gamePlayType=EXPANSE, gamePlayId=self.tower, level=self.level)
+            if floor := height(self.tower, self.level):
+                self.session.triumphs.climbed(floor, self.deaths, self.total)
             level, seconds = self.saved("expanse").get(str(self.tower), (0, math.inf))
             if self.level > level or self.level == level and self.total < seconds:
                 self.saved("expanse")[str(self.tower)] = [self.level, self.total]
                 gate.DB.save()
                 self.tell(abyssRecord=self.climbed())
+                if floor and self.level > level:
+                    self.session.season.check()
         if self.portal:
             self.session.set_props(self.portal, {"isEnable": OPEN})
         else:
@@ -670,7 +704,13 @@ class Nine:
         session = self.session
         session.set_props(self.data, {"stage": CLEARED, "isFinish": 1})
         self.chest(DEGREES[degree(self.tower)] if self.halt else "", "Normal", ways["Normal"]["default"]["rewardID"], READY)
-        if self.halt:
+        if self.halt and not self.credited:
+            # This hall settles Chaos. There is no strikes.result call, even if the boss portal opens.
+            self.credited = True
+            done = session.avatar.setdefault("finished", {})
+            done[str(self.tower)] = done.get(str(self.tower), 0) + 1
+            gate.DB.save()
+            session.set_attr(session.avatar_id, ["Gameplay_finishGameplays", self.tower], done[str(self.tower)], gate.PROP_INT)
             session.log(f"realm of the nine: tower {self.tower} won in {self.total:.0f} s")
             session.season.won(self.tower, self.total)
             session.quests.won_strike(self.tower)
@@ -679,6 +719,7 @@ class Nine:
         """He begins again, with other rooms. The game says: with the abilities that he has, there are no more gifts of the Nine, and the enemies
         do not become stronger."""
         if self.tower and chaos(self.tower) and (self.halt or self.level > len(self.rooms)):
+            self.credited = False
             self.rooms, self.again, self.total, self.used = draw(self.tower), True, 0.0, {}
             self.go(1)
 

@@ -2,7 +2,7 @@
 
 `server/nine.py`. In the client it is `DungeonCrawl` (`Client/Addons/Labyrinth`), dungeon type 14. One player goes from room to room and chooses
 a perk after most of them. There are four kinds (`ActivityRuleData.gameplayType`): 2 "Singularity: Order", 3 "Singularity: Chaos", 4 "The
-Expanse" and 39, an event for Halloween. The first three work: Order with its twelve towers, `2000107` to `2000118`; Chaos, `2000301` (Normal),
+Expanse" and 39, an event for Halloween. Halloween uses the [solo route](activities.md) with the rooms of the event and the progression rules of Order. The first three work as follows: Order with its twelve towers, `2000107` to `2000118`; Chaos, `2000301` (Normal),
 `2000305` (Heroic) and `2000306` to `2000309` (Adept); and the Expanse, `2000501` to `2000548`, four rows of twelve towers.
 
 | Table | |
@@ -17,6 +17,15 @@ Expanse" and 39, an event for Halloween. The first three work: Order with its tw
 A room is a dungeon of its own with a level script (`500427_08H_S`): a `BornPoint`, groups of enemies (`BatchSpawn`) whose names begin with the
 number of their wave, the boss (`Monster`), and a `DungeonCrawlPortal`. Who is there is in `DungeonMonstersData`; who stands in which group is
 worked out as in the missions (`docs/missions.md`).
+
+## Handbook progress
+
+An installed Order or Chaos tower can satisfy the corresponding Handbook requirement.
+Order uses the saved best finish score for the two medal targets. Gold also qualifies
+for silver locally. Normal Chaos counts one completion on reaching the last hall before
+the optional boss, where the quest and season already get their win. A saved hall keeps
+that completion flag. Choosing to run again starts a new attempt. Old saves have no
+count of previous Chaos clears, so earlier runs cannot be reconstructed.
 
 ## A run
 
@@ -108,6 +117,16 @@ and Heroic (three rooms each), and from `ActivityRuleData.combatSceneId` for Ade
 Ten rooms. After the third, the sixth and the ninth there is a hall (`500205`) with a chest, and after the last one another (`500204`). `groupList`
 is a list of `[pool, dungeon]` here, one for each room. `DungeonCrawl_abyssRecord` `{tower: [rooms done, ?, seconds]}` has the towers that are
 open: the first one of each row, and each one behind a tower that he has done. `DungeonCrawl_abyssEnvDict` is `{tower: env}`.
+
+### Earlier Expanse towers
+
+Direct starts 2000291 and 2000292 use introductory configuration 0. For 2000201 through 2000206
+we use configuration 12, the last one with these six IDs. Each uses the first listed environment
+and the same room, perk, revive and chest rules as the other Expanse towers. The current page still lists
+configuration 101. Clearing an older tower does not increase the height of a current character tower.
+
+After notification and unlock, New Light checks room 10 of 2000291 for 30764 and rooms 5 and 10
+of 2000292 for 30773 and 30777. Entry, hall visits and other towers do not satisfy these checks.
 
 ## The perks
 

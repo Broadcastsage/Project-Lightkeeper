@@ -25,6 +25,7 @@ TOOLS = 'prepare.py', 'generation.py', 'gamedata.py', 'pydump.py', 'tables.py', 
 PACKAGE = 'com.netease.g108na'
 FIRST, SECOND = 1, 3  # the two times that the game runs, by the number of their first step
 CORE = 'tables/SpaceData.json', 'tables/BasePrefab/NpcPrefab.json', 'tables/BasePrefab/MonsterPrefab.json', 'rpc_names.json', 'opmap.json'
+CHANGED = 'tables/ActivityRuleData.json', 'tables/FlashEventData.json'  # the server changes rows of these in the running client (hotfix.rows)
 LEAST = {'levels/': 100, 'tables/taskData_': gamedata.FEW, f'tables/{gamedata.SKILLS}/': 1}  # so many files with such a name
 
 
@@ -105,6 +106,15 @@ def is_json(path):
     except (OSError, ValueError, RecursionError): return False
 
 
+def is_whole(path):
+    """Until 2026-12-30, Prepare could read a table that the server had just changed in the client: one row was gone, with nonsense in its place."""
+    try:
+        with open(path, encoding='utf-8') as f: rows = json.load(f)
+    except FileNotFoundError: return True  # that is said elsewhere
+    except (OSError, ValueError, RecursionError): return False
+    return isinstance(rows, dict) and bool(rows) and all(isinstance(row, dict) for row in rows.values())
+
+
 def lost(folder, marks):
     """The files that are not as they were."""
     def fine(path, text):
@@ -122,16 +132,19 @@ def problems(folder, until=SECOND):
         for start, least in LEAST.items():
             if (count := sum(path.startswith(start) for path in there)) < least:
                 found.append(f'{group_of(start)}: only {count}, at least {least} are needed')
-    return found + [f'{path} is not whole' for path in sorted(there) if not is_json(os.path.join(folder, path))]
+    return found + [f'{path} is not whole' for path in sorted(there) if not is_json(os.path.join(folder, path))] + [
+        f'{path} has a row that is not one' for path in CHANGED if path in there and not is_whole(os.path.join(folder, path))]
 
 
-def record(folder, copy):
-    """What RECORD says of these files. `absent`: the names that this copy did not bring, so that nobody looks for them again and again."""
+def record(folder, copy, unchanged=True):
+    """What RECORD says of these files. `absent`: the names that this copy did not bring, so that nobody looks for them again and again.
+    unchanged: the client had its own tables (DRGATE_PREPARE), so what is absent is really not there."""
     marks, groups = measure(folder), {}
     for path, group in wanted().items(): groups.setdefault(group, []).extend([] if path in marks else [path])
     groups.setdefault('scripts of the quests', [])
     return {'format': FORMAT, 'made': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'game': copy, 'tool': tool(),
             'groups': {group: 'complete' if not missing else 'without ' + ', '.join(missing) for group, missing in groups.items()},
+            'unchanged': unchanged,
             'absent': sorted(path for path in wanted() if path not in marks), 'files': marks}
 
 
@@ -162,8 +175,11 @@ def usable(made, copy): return bool(made) and same(made['game'], copy) and made[
 
 def missing(runtime, made):
     """What the generation in use lacks: files that are gone or changed, and names that these tools want and those that made it did not know."""
-    known = {*made['files'], *made.get('absent', ())}
-    return sorted({*lost(runtime, made['files']), *(path for path in wanted() if path not in known)})
+    # before `unchanged`, a changed table could also end tables.py, and those after it were absent: they are looked for once more
+    absent = [path for path in made.get('absent', ()) if made.get('unchanged') or time_of(path) != FIRST]
+    known = {*made['files'], *absent}
+    return sorted({*lost(runtime, made['files']), *(path for path in wanted() if path not in known),
+                   *(path for path in CHANGED if path in made['files'] and not is_whole(os.path.join(runtime, path)))})
 
 
 def refresh(runtime, dump):
@@ -172,7 +188,7 @@ def refresh(runtime, dump):
     if not made: return
     try: copy = game(dump)
     except (OSError, zipfile.BadZipFile): copy = None
-    if usable(made, copy) and all(is_json(os.path.join(runtime, path)) for path in files(runtime)): write(os.path.join(runtime, RECORD), record(runtime, copy))
+    if usable(made, copy) and all(is_json(os.path.join(runtime, path)) for path in files(runtime)): write(os.path.join(runtime, RECORD), record(runtime, copy, bool(made.get('unchanged'))))
     else: os.remove(os.path.join(runtime, RECORD))  # of two games, or not whole: Prepare makes all of it again
 
 

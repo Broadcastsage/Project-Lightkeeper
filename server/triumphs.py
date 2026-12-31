@@ -93,8 +93,7 @@ def highest(session, condition):
     """The highest level of The Expanse that he has cleared. Whether that was fast, or without a death, is not saved."""
     if {*condition} != {"abyssLevel"}:
         return handbook.won(session, condition)
-    towers = session.avatar.get("nine", {}).get("expanse", {})
-    return int(max((nine.height(int(tower), level) for tower, (level, _) in towers.items() if level), default=0) >= condition["abyssLevel"])
+    return int(nine.highest(session.avatar) >= condition["abyssLevel"])
 
 
 def full(session, condition):
@@ -236,6 +235,7 @@ class Triumphs:
         self.happened("ReceiveReward", rewardNo=reward, spaceNo=self.session.spaceno)
         for source in {row.get("source") for row in rewards.entry("RewardDetail", reward).values() if isinstance(row, dict)} - {None}:
             self.happened("ReceiveReward", source=source, spaceNo=self.session.spaceno)
+            self.session.season.events.happened("ReceiveReward", {"source": source})
 
     def check(self):
         """Something has changed that Triumphs may wait for. What was finished before the client knows of any (told) comes with the login."""

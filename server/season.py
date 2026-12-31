@@ -13,11 +13,15 @@ import functools
 import operator
 import time
 
+import blessing
 import bounties
+import characters
 import combat
 import gate
+import gameevents
 import handbook
 import missions
+import nine
 import rewards
 
 KINDS = {1: "active", 2: "challenge", 3: "experience", 4: "cultivate"}  # UConst.SeasonQuestType, and what their properties are called
@@ -25,7 +29,8 @@ ADVENTURES, CASUAL = 1, 5  # gamePlayGroup: strikes and what is like them; the r
 FISHING = 33  # the gameplayType that the casual points know it under
 COMPARE = {"==": operator.eq, "!=": operator.ne, ">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt}
 MINUTE = 60.0
-MOST, BUT = ("ghTime", "totalTime", "troveRanking"), "ignoreGamepaly"  # conditions: at most so much; not this activity (the client writes it like that)
+LIMITS = {**dict.fromkeys(("ghTime", "totalTime", "useTime", "troveRanking"), operator.le), "teamMemMinNum": operator.ge}
+BUT = "ignoreGamepaly"  # not this activity (the client writes it like that)
 
 
 @functools.lru_cache(None)
@@ -57,20 +62,13 @@ def group(gameplay):
 
 
 def fits(facts, condition):
-    """Whether something that has happened is what a quest waits for. ghTime, totalTime: in so many seconds. troveRanking: at least this place.
+    """Whether something that has happened is what a quest waits for. ghTime, totalTime, useTime: in so many seconds. troveRanking: at least this place.
     customEnum: name -> what to compare it by, and with what."""
     return all(name in facts and COMPARE[how](facts[name], value) for name, (how, value) in condition.get("customEnum", {}).items()) and all(
-        name in facts and (facts[name] <= value if name in MOST else facts[name] in (value if isinstance(value, list) else [value]))
+        name in facts and (LIMITS[name](facts[name], value) if name in LIMITS
+                           else facts[name] in (value if isinstance(value, list) else [value]))
         for name, value in condition.items() if name not in ("customEnum", BUT)) and (
         BUT not in condition or facts.get("gamePlayId") != condition[BUT])
-
-
-def strong(session, condition):
-    """How many characters have, or once had, so much Power, or have it from their weapons or artifacts."""
-    part = {"weaponScore": lambda role: sum(session.weaponry.power(session.weapons[uid]) for uid in session.characters.equips.get(role, {}).values()
-                                            if uid in session.weapons),
-            "artifactScore": session.artifacts.power}.get(condition.get("scoreType"), lambda role: session.relics.saved(role).get("maxScore", 0))
-    return sum(part(role) >= condition["score"] for role in session.relics.levels)
 
 
 def strongest(session, condition):
@@ -85,13 +83,15 @@ def different(session, condition):
 
 
 # ---- what they wait for: read from what there is, or counted ----
-READ = {"SeasonLoginPassDay": lambda season, c: season.state()["days"],
+READ = {"EndlessTowerLevelUp": lambda season, c: nine.highest(season.session.avatar) if not c else 0,
+        "RSLevelCheckMultiPeriod": lambda season, c: int(c.keys() == {"level"} and season.session.cordon.cleared() >= c["level"]),
+        "SeasonLoginPassDay": lambda season, c: season.state()["days"],
         "SeasonPlaytimeAdd": lambda season, c: int(season.state()["minutes"]),
         "SeasonLevelChange": lambda season, c: season.state()["level"],
         "SeasonStageUp": lambda season, c: season.state()["stage"],
         "BPLevelUp": lambda season, c: season.session.battlepass.level(),
         "FinishSeasonTask": lambda season, c: len(season.state()["ready"]) + len(season.state()["claimed"]),
-        "RoleScoreChange": lambda season, c: strongest(season.session, c), "ScoreRoleNum": lambda season, c: strong(season.session, c),
+        "RoleScoreChange": lambda season, c: strongest(season.session, c), "ScoreRoleNum": lambda season, c: handbook.strong(season.session, c),
         "EmanarePointActivation": lambda season, c: season.session.emanare.points(),
         "SpecificScoreEmanareRoleCount": lambda season, c: season.session.emanare.stationed(c.get("score", 0)),
         "ExoticResonanceStarUp": lambda season, c: season.session.resonance.tiers(c.get("slotType"), c.get("starLevel", 1)),
@@ -113,6 +113,7 @@ class Season:
     this week (fun), and the rewards for those that he has had."""
     def __init__(self, session):
         self.session, self.since = session, 0.0
+        self.events = gameevents.Targets(session)
         self.told = {}  # SeasonS4_questListenTargets, as the client has it
 
     def state(self):
@@ -132,6 +133,12 @@ class Season:
         state = self.state()
         casual = {"Season_casualDailyValue": {int(kind): points for kind, points in state["casual"].items()}, "Season_casualValue": state["fun"],
                   "Season_casualReward": list(state["had"])}
+        casual.update(self.events.props())
+        casual.update(blessing.props(state))
+        if state.get("notified"):
+            casual["GameEvent_notifyEvents"] = list(state["notified"])
+        if state.get("blessingHero"):
+            casual["HeroBlessing_heroID"] = state["blessingHero"]
         if not quests():
             return casual
         self.told = {quest: self.count(quest) for quest in self.open()}
@@ -169,6 +176,9 @@ class Season:
 
     def happened(self, event, number=1, **facts):
         """Something that quests may wait for, those of the battle pass too, and Triumphs."""
+        if event in ("ReceiveReward", "GamePlaySucceed"):
+            blessing.count(self.session, event, number, **facts)
+        self.events.happened(event, facts, number)
         self.session.battlepass.happened(event, number, **facts)
         if event not in ("KillMonster", "ReceiveReward"):  # those the Triumphs hear of with more to say about them (killed, rewarded)
             self.session.triumphs.happened(event, number, **facts)
@@ -183,15 +193,21 @@ class Season:
         """He has finished an activity. facts: what there is to say about it besides."""
         row = combat.table("ActivityRuleData").get(str(gameplay), {})
         kind = row.get("gameplayType")
-        role = combat.table("RoleData").get(self.session.characters.role, {})
+        roles, player = combat.table("RoleData"), self.session.characters.role
+        role = roles.get(player, {})
+        element = role.get("elementType")
+        others = self.session.crew.others()
+        same = sum(roles.get(one.characters.role, {}).get("elementType") == element for one in others) if element else 0
         self.happened("GamePlaySucceed", gamePlayId=gameplay, gamePlayType=kind, gamePlayGroup=group(gameplay), ghTime=seconds,
-                      totalTime=seconds, gamePlayDifficulty=row.get("difficulty"), roleID=self.session.characters.role, teamNum=1,
-                      roleType=role.get("roleType"), roleElementType=role.get("elementType"), **facts)
+                      totalTime=seconds, gamePlayDifficulty=row.get("difficulty"), roleId=player,
+                      ignoreTempRole=int(bool(role) and not role.get("temporaryRoleFlag")), teamNum=1 + len(others), sameElementNum=same,
+                      roleType=role.get("roleType"), roleElementType=element, **facts)
         self.happened("CompleteDungeon", gameplayId=gameplay)
         self.play(kind)
 
     def check(self):
         """Something has changed that quests may wait for."""
+        self.events.update()
         if self.session.triumphs.told is not None:
             self.session.triumphs.check()
         if not quests():
@@ -209,10 +225,12 @@ class Season:
                     self.session.set_attr(me, ["SeasonS4_questListenTargets", quest], count, gate.PROP_INT)
 
     def go_on(self):
-        """The next stage. It needs a level, and a day: the later one of two, because the earlier one asks for a place that we do not have. The
-        client has a page for it where the player does that himself; nobody has seen its call yet, so here it comes by itself."""
+        """Advance automatically at the season level and date. Clearing the required Expanse floor unlocks the earlier date."""
         state, row = self.state(), stage(self.state()["stage"])
-        if "phaseUpTimeMax" in row and state["level"] >= row["phaseUpPhaseLevel"] and time.time() >= moment(row["phaseUpTimeMax"]):
+        when = row.get("phaseUpTimeMax")
+        if when and row.get("phaseUpTowerLayer") and nine.highest(self.session.avatar) >= row["phaseUpTowerLayer"]:
+            when = row.get("phaseUpTimeMin") or when
+        if when and state["level"] >= row["phaseUpPhaseLevel"] and time.time() >= moment(when):
             state["stage"] += 1
             gate.DB.save()
             self.session.log(f"season: stage {state['stage']}")
@@ -311,6 +329,35 @@ class Season:
 
 class Handlers:
     """The client's calls about the season, for GateSession."""
+    def cs_GameEvent__NotifyGameEvent(self, eid, event=None, *rest):
+        """Append the event ID once, including IDs larger than 32 bits (docs/season.md)."""
+        if type(event) is not int or not 0 < event < 1 << 63:
+            return
+        seen = self.season.state().setdefault("notified", [])
+        if event not in seen:
+            seen.append(event)
+            gate.DB.save()
+            self.list_append(self.avatar_id, "GameEvent_notifyEvents", event)
+        if event in gameevents.FIELDS:
+            self.season.events.update()
+
+    def cs_GameEvent__ReceiveTargetReward(self, eid, event=None, target=None, *rest):
+        self.season.events.claim(event, target)
+
+    def cs_HeroBlessing__ChooseHero(self, eid, role=None, *rest):
+        """The choice on the event page does not change the active character."""
+        if not isinstance(role, str) or role not in characters.everybody():
+            return
+        state = self.season.state()
+        if state.get("blessingHero") != role:
+            first = not state.get("blessingHero")
+            state["blessingHero"] = role
+            gate.DB.save()
+            self.set_attr(self.avatar_id, ["HeroBlessing_heroID"], role)
+            if first and blessing.period():
+                for target in blessing.TASKS:
+                    self.set_attr(self.avatar_id, ["HeroBlessing_targetData", target], 0)
+
     def cs_Season__GiveAllCasualReward(self, eid, *rest):
         self.season.claim_casual()
 

@@ -14,6 +14,7 @@ import time
 import combat
 import enemies
 import gate
+import gifts
 import ground
 import missions
 import prey
@@ -30,6 +31,8 @@ WORTH = {"Normal": 1, "Elite": 6, "boss": 10, "thief": 5, "cluster": 3, "element
 WAIT, FEW = 3.2, 5  # so many seconds after no more than so many enemies are left, others come. Once the portal was open: after the last one
 SOLDIERS, LEADERS, LATER, GUARDS = 8, 1, 4, 3  # in a wave, with one of them a sniper; the elites in it, later on, and in a room
 FIRST, NEW, GROWN = 2, 2, 4  # clusters at first, with each wave, and with each once the portal was open; in a room all of its places have one
+POOL = "SRMA毒池雷达"
+RADIUS, DEPTH, BURN, PERIOD = 20, 0.75, 75.0, 1.0  # local metres, damage and seconds
 OPEN = 75.0  # seconds that the portal is open
 THIEVES, LOOT = 2, (9.5, 15.0)  # so many at a time. While they are there two more clusters come, after so many seconds
 STEALS = 1.5  # seconds until a thief has taken one more; ours
@@ -54,6 +57,7 @@ RACES = {"fallen": "Fallen", "cabal": "Cabal", "hive": "Hive"}  # ActivityRuleDa
 ELEMENTS = {"arc": "电弧", "solar": "烈日", "void": "虚空"}
 LIGHT = "光能"
 SORTS = "普通", "狙击", "精英", "头目"  # kinds of groups
+BLAST, SHARE = 6.0, 0.5  # local metres and fraction of a soldier's health
 SOFT = 0.1  # a cluster has so much of the health of a soldier
 
 
@@ -119,6 +123,35 @@ def start(place):
     return next((tuple(spot), math.radians(turn)) for kind, spot, turn, *_ in things(place).values() if kind == missions.BORN)
 
 
+def practice(dungeon):
+    """Iron Games and qualifier solo drills. Both use the Legacy square and its entrance."""
+    places = combat.table("DungeonData")
+    data, source = places.get(str(dungeon), {}), places.get("320101", {})
+    order = {"IronGamesDataEntity": ("Fallen", "L", "R"), "IronTournamentDataEntity": ("Cabal", "R", "L")}
+    if data.get("dataEntity") not in order or not data.get("spaceno") or data["spaceno"] != source.get("spaceno"):
+        return []
+    origin = source.get("bornPos", {}).get("1")
+    markers = things(320101)
+    if not origin or origin not in (data.get("bornPos") or {}).values() or CAMP not in markers or STORE not in markers:
+        return []
+    race, first, last = order[data["dataEntity"]]
+    models = who(320101, race)
+    steps = [{"go": missions.GO, "at": markers[CAMP][1], "range": 14, "back": (origin[:3], origin[3])}]
+    for side, leader in ((first, "精英"), (last, "头目")):
+        positions, wave = groups(320101, race, side), []
+        for sort, count in (("普通", 3), ("狙击", 1), (leader, 1)):
+            if not positions[sort] or not models[sort]:
+                return []
+            spot, yaw = min(positions[sort])
+            crew = [models[sort][i % len(models[sort])] for i in range(count)]
+            if not set(crew) <= combat.table("BasePrefab/MonsterPrefab").keys():
+                return []
+            wave.extend(missions.stand(crew, spot, yaw))
+        steps.extend([{"go": missions.GO, "at": wave[0][1], "range": 24},
+                      {"fight": missions.FIGHT, "enemies": wave}])
+    return steps + [{"go": missions.GO, "at": markers[STORE][1], "range": 8}]
+
+
 class Legacy:
     """The run of a session's player. If there are several (crew.py) it is that of the host; what one carries, and whether he is in the room, is his own."""
     def __init__(self, session):
@@ -132,6 +165,7 @@ class Legacy:
         self.clusters = {}  # entity -> [spot, element, health]
         self.kind = LIGHT  # that of the clusters with an element
         self.boss, self.halved, self.inside = None, False, False
+        self.guards = set()  # the guards still to defeat in the side room
         self.thieves = {}  # who steals -> [the area where, when he takes more (None: he is not there yet)]
         self.stolen, self.loot, self.quiet = 0, [], None  # loot: when a cluster comes; quiet: since when there are few enemies
 
@@ -222,10 +256,12 @@ class Legacy:
         yield from self.collect(lambda: self.stored >= self.points[0], FEW, LEADERS, NEW)
         if self.stored < self.points[-1]:
             yield 1.4
-            yield from self.visit(random.choice(ROOMS))
+            cleared = yield from self.visit(random.choice(ROOMS))
             waves = 0
             while self.stored < self.points[-1]:
                 self.wave(LATER, GROWN)
+                if not waves and cleared and len(self.team()) == 1 and self.rule.get("difficulty") == 2:
+                    yield from self.side_room()
                 yield from self.collect(lambda: self.stored >= self.points[-1] or self.idle(0))
                 waves += 1
                 if waves % 2 and self.stored and self.stored < self.points[-1]:
@@ -343,10 +379,70 @@ class Legacy:
         self.tell(roomAvailable=0)
         self.portal("M", False)
         self.portal(room, False)
+        cleared = self.boss is None
         self.boss = None
         for one in self.team():
             one.inside, one.session.back = False, before
         self.clear()
+        return cleared
+
+    def side_room(self):
+        """Optional after the Heroic boss. The square keeps running until the player takes the portal."""
+        layout, session = things(self.place), self.session
+        if not all(name in layout for name in ("传送门范围SRMA", *(f"传送门特效SRMA{i}" for i in range(1, 4)))):
+            return
+        gate_at = self.spot("传送门范围SRMA")
+        sites = sorted((math.dist(spot, gate_at), tuple(spot), turn) for name, (kind, spot, turn, *_) in layout.items()
+                       if kind == "BatchSpawn" and name.startswith("特殊房-") and math.dist(spot, gate_at) > INTO)
+        # Alternate wave markers can share the same position. Keep the landing clear.
+        distinct = []
+        for site in sites:
+            if all(math.dist(site[1], other[1]) > INTO for other in distinct):
+                distinct.append(site)
+        sites = distinct
+        if len(sites) < 2:
+            return
+        until = time.monotonic() + OPEN
+        self.portal("M", True)
+        self.tell(stageTimeout=int(time.time() + OPEN), roomAvailable=1)
+        self.notify(ENTRY)
+        yield from self.collect(lambda: self.stored >= self.points[-1] or self.idle(0) or time.monotonic() >= until
+                                or (self in self.up() and self.near("传送门范围M", INTO)))
+        self.portal("M", False)
+        self.tell(roomAvailable=0, stageTimeout=0)
+        if self.stored >= self.points[-1] or time.monotonic() >= until or self not in self.up() or not self.near("传送门范围M", INTO):
+            return
+
+        before, self.inside = session.back, True
+        session.back = sites[0][1], math.radians(sites[0][2])
+        self.portal("SRMA", True)
+        yield from self.transmat([self], *session.back)
+        kinds = who(self.place, self.race)
+        guards = []
+        for index, (_, spot, turn) in enumerate(sites[1:SOLDIERS + 1]):
+            prefab = random.choice(kinds["精英" if index < GUARDS else "普通"])
+            guards.extend(session.enemies.come("legacy", [prefab], spot, math.radians(turn), None, {}).members)
+        self.guards = {enemy.eid for enemy in guards}
+        pool = self.spot(POOL) if POOL in layout else None
+        next_hit = 0.0
+        while self not in self.up() or not self.near("传送门范围SRMA", INTO):
+            session.enemies.hunt()
+            pos, now = session.position, time.monotonic()
+            if (pool and pos and now >= next_hit and self in self.up() and abs(pos[1] - pool[1]) <= DEPTH
+                    and math.dist(pos[::2], pool[::2]) <= RADIUS):
+                session.combat.wound(None, BURN, None)
+                next_hit = now + PERIOD
+            yield 0.3
+        cleared = bool(guards) and not self.guards
+        self.guards.clear()
+        for enemy in guards:
+            if session.monsters.get(enemy.eid, 0) > 0:
+                session.enemies.vanish(enemy)
+        self.portal("SRMA", False)
+        self.inside, session.back = False, before
+        yield from self.transmat([self], *WAY_BACK)
+        if cleared:
+            self.leave_there(WORTH["boss"], WAY_BACK[0], self)
 
     def portal(self, name, on):
         for number in (1, 2, 3):
@@ -382,17 +478,23 @@ class Legacy:
     def hit(self, eid, damage):
         return self.lead.struck(eid, damage, self)
 
-    def struck(self, eid, damage, who):
+    def struck(self, eid, damage, collector):
         """Whether the player has hit a cluster. Everything breaks one with an element, too, and it leaves the same (docs/legacy.md). damage: a
         function; None: it was an ability, and that is enough."""
         if eid not in self.clusters:
             return False
         cluster = self.clusters[eid]
         spot, element, health = cluster
-        cluster[2] = health = health - damage(who(self.place, self.race)["普通"][0]) if damage else 0.0
+        prefab = who(self.place, self.race)["普通"][0]
+        cluster[2] = health = health - damage(prefab) if damage else 0.0
         if health <= 0:
-            self.leave_there(WORTH["element" if element else "cluster"], spot, who)
+            self.leave_there(WORTH["element" if element else "cluster"], spot, collector)
             self.shatter(eid)
+            player = collector.session
+            weapon = player.ammo.get(player.slot)
+            if element is None or element == gifts.element(player, weapon[1] if damage and weapon else None):
+                soldier = combat.health(prefab, player.combat.scene, player.combat.level)
+                player.nine.gifts.blast(spot, BLAST, SHARE * soldier)
         else:
             self.session.set_props(eid, {"hp": health})
         return True
@@ -469,6 +571,7 @@ class Legacy:
     def dies(self, enemy, who):
         if self.data is None or self.stage not in (BEFORE, COLLECTING):
             return
+        self.guards.discard(enemy.eid)
         if enemy is self.boss:
             self.leave_there(WORTH["boss"] * (1 if self.halved else 2), enemy.pos, who)
             self.boss = None

@@ -7,7 +7,7 @@ Saved with the friends: "channels": {id: {"type", "name", "owner", "extra", "mad
 "out": [aid, who was sent away]}}.
 Times are in milliseconds.
 
-The world and the places have no list of members: who is there is in them. Their ids are properties that the game server sends (Handlers), and
+The world, the places and the fireteams have no list of members: who is there is in them. Their ids are properties that the game server sends (Handlers), and
 their messages are not saved."""
 import json
 import secrets
@@ -28,7 +28,8 @@ KEPT, MANY, LONG = 200, 100, 16000  # messages of a channel, players of a group,
 
 
 WORLD, PLACE, TUTOR = 12, 4, 15  # UConst.ChatChannelType: RELAXATION_OFFICIAL_CHAT, SIMPLE_CHAT, TUTOR_OFFICIAL_CHAT (the Mentor channel)
-HALLS = WORLD, PLACE, TUTOR
+TEAM = "team"  # TEAM_CHAT is 3 there, but so is GROUP above. The client never gets this one
+HALLS = WORLD, PLACE, TUTOR, TEAM
 EVERYWHERE = "Wworld"  # W: ChatComponent marks what one has said oneself as read, but not in the channels of the world
 MENTORS = "Wmentor"
 OFFICIAL = {EVERYWHERE: WORLD, MENTORS: TUTOR}  # the channels that are the same for all
@@ -43,6 +44,17 @@ def place(session):
         return f"S{getattr(session, 'spaceno', 0)}_{session.space_id}"
     copy = getattr(session, "copy", 1)
     return f"S{getattr(session, 'spaceno', 0)}" + (f"_{copy}" if copy > 1 else "")
+
+
+def team(session):
+    """His fireteam (fireteams.py), or None. Each has a channel as long as there is one."""
+    return getattr(getattr(getattr(session, "strikes", None), "fireteam", None), "team", None)
+
+
+def rooms(session):
+    """The channels without a list of members that he is in now."""
+    his = team(session)
+    return (*OFFICIAL, place(session), *([his.channel] if his else []))
 
 
 def table():
@@ -76,22 +88,24 @@ class Chat:
         self.social.push(aid, self.social.MODULES["igc"], command, payload)
 
     def hall(self, name):
-        """The world, the Mentor channel, or where he is now. Who is in it is looked up each time: people come and go."""
+        """The world, the Mentor channel, where he is now, or his fireteam. Who is in it is looked up each time: people come and go."""
         sessions = self.social.sessions
-        if self.aid not in sessions or name not in (*OFFICIAL, place(sessions[self.aid])):
+        if self.aid not in sessions or name not in rooms(sessions[self.aid]):
             return None
+        his = team(sessions[self.aid])
         mine = key(sessions[self.aid], name)
-        channel = halls.setdefault(mine, {"type": OFFICIAL.get(name, PLACE), "name": "", "owner": "", "extra": {}, "made": now(),
+        channel = halls.setdefault(mine, {"type": TEAM if his and name == his.channel else OFFICIAL.get(name, PLACE), "name": "", "owner": "", "extra": {}, "made": now(),
                                           "members": {}, "messages": []})
-        here = [aid for aid, one in sessions.items() if aid in self.social.connections and mine in [key(one, there) for there in (*OFFICIAL, place(one))]]
+        here = [aid for aid, one in sessions.items() if aid in self.social.connections and mine in [key(one, there) for there in rooms(one)]]
         channel["members"] = {aid: channel["members"].get(aid) or {"joined": now(channel), "read": last(channel)} for aid in {self.aid: 0, **dict.fromkeys(here)}}
-        for other in [one for one in halls if one != mine and one not in {*OFFICIAL, *(key(who, there) for who in sessions.values() for there in (*OFFICIAL, place(who)))}]:
+        for other in [one for one in halls if one != mine and one not in {*OFFICIAL, *(key(who, there) for who in sessions.values() for there in rooms(who))}]:
             del halls[other]  # nobody is there any more
         return channel
 
     def seen(self, channel):
-        if channel["type"] in HALLS:  # also from before he came, but not from whom he has blocked
-            return [one for one in channel["messages"] if not friends.has_blocked(self.aid, one["poster"])]
+        if channel["type"] in HALLS:  # also from before he came (but not in a fireteam), and not from whom he has blocked
+            since = self.social.sessions[self.aid].strikes.fireteam.since * 1000 - 1 if channel["type"] == TEAM else 0
+            return [one for one in channel["messages"] if one["ts"] >= since and not friends.has_blocked(self.aid, one["poster"])]
         return seen(channel, self.aid)
 
     def mine(self, name):

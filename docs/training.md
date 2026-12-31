@@ -81,7 +81,18 @@ names say who comes and when: "W2A手枪4N" is four normal Dregs in the second w
 - `HandBook.StartTrainingFaild()` is the answer when there is no level script. Who prepared the game before this has to do it once more.
 - What he has finished is a set of bits (`HandBook.BitsetAutoSyncFunc("finishedTrainDungeons", dungeon, True)`).
 - **Ours:** in the practice the enemies only have to be beaten. The live server asked for an ability at a time, and what it said is not in the client.
-- **Not there yet:** the rewards of the lessons (`TrainingRewardData`), the friendly robots, and the first lesson's lift. That one only has its marks to jump to.
+- **Not there yet:** the friendly robots and the first lesson's lift. That one only has its marks to jump to.
+
+### Lesson rewards
+
+Prepare includes `TrainingRewardData`. The server awards milestones automatically on completion.
+Replaying a lesson on an old save collects outstanding milestones of its category. Repeats of the
+same dungeon count once. If reward data is absent the completion still counts.
+
+The category mapping is inferred from the Handbook lists and thresholds. Group 1 covers common
+lessons, 2 covers character lessons and 4 covers trials. The local copy has 38 listed character
+lessons, so the 40-lesson milestone stays locked. The original reward claim UI is unverified.
+Run `python -I tools/test_training_rewards.py` for replay and migration checks.
 
 The videos of the abilities on the page of a character are not in the game's packages: the client downloads each one from NetEase when somebody
 looks at it for the first time (`VideoTools.DownloadVideo`), which the loader does not let it. Only those that were seen on the device before are there.

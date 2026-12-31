@@ -43,8 +43,8 @@ when their runs are playable. The client marks both as unreleased (`Formal` is 0
 reward, so finishing the quest gives nothing extra beyond what the activity itself pays.
 
 Following the mission step starts the matching tower. 20211 names 2000201, outside the current Expanse rotation.
-We use the first playable tower in that rotation (2000501 in the tested tables). Otherwise the server would skip
-the mission as missing. `tools/test_realm_quests.py` simulates the three quests, including client step completions.
+We keep the first playable tower in that rotation (2000501 in the tested tables) for the quest.
+The older tower is also available as a direct start. `tools/test_realm_quests.py` simulates the three quests, including client step completions.
 
 20820, the first of Efrideet's eight quests, has no `autoGet`: what gave it to the player is not known. Here it comes to who has her after step 35 of
 10191, the one that the quests of Jaren and Maru wait for (`quests.GIVEN`, ours). The seven after it follow by themselves.
@@ -65,7 +65,7 @@ Crota. It has the condition of `10301` (80052), the quest that opens Season 3. H
 | A quest is over | `Task.TaskSuccess(id)`; without it its line stays on the screen until another quest takes its place |
 | "Primary Quest Start" | `Task.AcceptTask(id)` |
 | Who is where, for the marks on the map | `RadarMap.RefreshNpcData(place, {level script: {entity: {taskID, pos}}})`, when the client asks with `Task.GetNpcPosData(place)` |
-| A step begins, changes, ends | `Task.StartTaskNodeFromServer(id, node, {customData}, isRecover, firstRun)`, `UpdateTaskNodeFromServer(id, node, {customData})`, `EndTaskNodeFromServer(id, node, 0)` |
+| A step begins, changes, ends | `Task.StartTaskNodeFromServer(id, node, {customData}, isRecover, firstRun)`, `UpdateTaskNodeFromServer(id, node, {customData})`, `EndTaskNodeFromServer(id, node, result)` |
 
 `finishIdxs` holds the `idx` of the finished steps. After a login or a travel, the server starts the current step again with
 `isRecover`. The client reports with `Task.TryFinishTaskNode(id, node, data)`; the server believes it only for the kinds that the
@@ -74,6 +74,24 @@ client is meant to report.
 Nothing of this may come while the client loads another place. The line of a quest that begins then stays on the screen for good, below
 that of the next one, and a character who is created then never works: error reports until the game is closed. So a quest that begins
 on the way waits until the player has arrived (`Quests.loading`).
+
+### Starting and ending a step
+
+Across seven recordings (Fei, Ikora, Jiangshi, two Kabr and two Tan), the 21 starts with
+`firstRun` set match the 21 `AcceptTask` calls in order by quest. The 275 ordinary advances
+have both flags clear. The 437 recoveries have only `isRecover` set. Use the same pending
+announcement that sends the banner to decide when to set `firstRun`.
+
+All 319 observed ends had integer result 1. Send 1 for a completed step. The recordings do
+not identify the result of a timeout, so leave the old value 0 on the failure path.
+
+### Remembering which quests the player has seen
+
+In the Fei, Kabr and Tan recordings, the client sends `Task.SetTaskClientBB(id, "firstShow", 1)` repeatedly.
+For example, in quest 20503 the server clears `firstShow`, calls `Task.OnMarkTaskRead(id, 0)` and sets
+`clientBB.firstShow` to 1 before the first `FirstShowTask(id, 0)` call. The animation has a separate
+`firstAnim` flag. Save both flags with the active quest so later steps and reconnects keep them.
+An older save without these flags starts unread. Ignore repeated calls and calls after the quest ends.
 
 ## The steps
 
@@ -94,7 +112,7 @@ on the way waits until the player has arrived (`Quests.loading`).
 | `TaskNewbie` | 28 | `achievementType` 1: the player has reached chapter `num` of the Handbook (below); otherwise his team level is `num`. `customData.TaskNewbie_value` is how far he is |
 | `TaskTargetListen` | 25 | the event of `TargetListenData[targetID]` has happened often enough, such as `ChangeEquip` with a certain item. The server counts (`customData.targetProcess`); with `waitHud` 1 the client reports back at the main screen |
 | `TaskOccupy` | 18 | the player has held the place: `customData.TaskOccupy_degree`, 0 to 100. With level scripts its `OccupyPointPVE` is there (`server/holds.py`) |
-| `TaskDeliverItems` | 12 | he has brought the items to somebody |
+| `TaskDeliverItems` | 12 | he has brought the items to somebody. The client has a window for it (choice `TASK_DELIVER_ITEM`, `TaskDeliverItemUIProxy`), which is not built: the server offers "Interact" (`InteractData` 99). As `TASK_INTERACT` it cannot be pressed if it is the only choice of that character: the client then takes the time from `dur` of the step, which only `TaskInteract` has. With more choices (Kevarrh) there is a list, which does not ask for it |
 | `TaskItemNum` | 9 | the client reports that he has so many of an item |
 | `TaskGuideComplete` | 8 | the client reports that its lesson is over |
 | `TaskGroup` | 3 | `groupNum` of the steps in `childNodeList` are done; the client shows those that are not in `invisibleNodes`. Only the one of 10165 works: three runs of Morgran's Prey, of which one is enough ([prey.md](prey.md)). That any run counts, also a harder one, is ours |
@@ -138,12 +156,25 @@ The camps 630011 and 630012 have lenses (one at the entrance, five around the bo
 `CombatDestructible` in the script and are shown by an effect (`customShowEffect`), which the client only plays if `createTime` is new. Ours:
 all five lenses have to go, any weapon does it (the live game wants the laser prism and an overcharged battery), and which generator belongs
 to which step: from their places.
+In 630012, steps 6, 11 and 13 also have throwable slag. All three missiles use bullet 581 in the installed level,
+as in the Foundry. The pickup starts at the corresponding support soldier and comes back after a miss or death.
+The pairing is local. Shooting still works while the throw awaits a client check.
 The client's scripts leave out what a `Destructible` looks like, and without a `charid` it reports an error and shows nothing. `fights.LOOKS` has
 the models that `BaseModel` names after the thing ("JarenQuest - steam valve of the Cabal", "Maru, canister of ether", the overload
-stabilizer, the spine of the Ahamkara). The runes and lenses are effects. For 10201, 10232, 20106 and 20801 no model has a fitting name:
-there the thing can be hit, but is not to be seen.
+stabilizer, the spine of the Ahamkara). The runes and lenses are effects. For 10201 and 20801 no model has a fitting name: there the thing can be
+hit, but is not to be seen.
+Three have their look in the level script after all, in `Status.stateToLogicList`: an effect for each state (`fights.states`). 10232 has the hint
+that the Eye of Malice can be shot, 20106 a current while the core is whole and an explosion when it breaks, 20405 a rift. The client plays them only
+if the state of the thing is that number exactly (`StatusComponent.DoStateChangeLogic`): 0 in 10232 and 20405, 2 in 20106. It knows the list from its
+own level script: in the game all three look the same if the server leaves the list out.
+
+It is the same with what one uses (`TaskInteract`): 17 things have a look only for another state than 0, mostly `1 << 20`, "it can be used"
+(`steps.shown`). Without it the start of the sparrow races and the floating box of 10182 were not to be seen, because their model is the empty
+`s3127`, and the disguised communicator of 10232 was a plain rock. `tools/test_quest_things.py` checks all of them.
 In 10213 Zaul and eleven tentacles fight at the same time, six of them at once at most. The tentacles stand and are only there to be shot:
-what they do in the live game is not known here. The thing to destroy in the fight of 20710 (`D组件-可破坏物`) is not made.
+what they do in the live game is not known here. In 20710, step 13 waits for the three Cabal waves and the destructible in the same folder
+(`D组件-可破坏物`). It uses the position and hit shape from the level and the generic destination destructible for visibility.
+The model and the one-hit rule are local choices. The nearby electric barrier is still absent.
 Folders that did not fit any step for sure were left out (10192, 20822 and others).
 
 **Enemies along the way** (`server/wayside.py`): 126 groups in 22 quests have names like `沿途` (on the way), `通道` (corridor), `过渡` (in between) or
@@ -155,14 +186,20 @@ new login at the same step.
 **Camps** (630000 to 630015, daily commissions): their steps say that the race is Fallen, also where the text and the names say Hive or Cabal
 (`fights.RACES`). The boss of a camp is a `Monster` in the level script, with its model. Its step names a `BatchSpawn` with the same name and the
 word for "cage" behind it, so whoever has the name comes out of it (`fights.caged`): Umbrix-8, Ramagoth, Helix. In 630000 and 630002 the step
-before that also speaks of the boss; there only the others of its folder fight, because he belongs to the next step. The batteries and barriers of 630010
-to 630013 are not there yet.
+before that also speaks of the boss; there only the others of its folder fight, because he belongs to the next step. In 630015 step 4 the player must reach the broken bridge.
+The three remaining B groups (S1 to S3) run along that approach, between the war beasts and the C turrets.
+We use them as successive patrols before the bridge marker counts. The order and the Cabal roster are inferred.
 
 The other kinds (`TaskWaitEtsSignal` 209, `TaskEtsVarCheck`, `TaskRadarMonitor`, `TaskMonitorHp` ...) wait for
 something that happens in a level script, and so do the other `TaskEntityAttrCheck`s. The client has the names of these signals, but not what sets them off. They go on when the
 player has been near the place of the step for a moment; that is ours.
 
-**Somebody goes ahead** (`server/walkers.py`): 14 of the 16 `TaskRadarMonitor` steps, in 10181, 10192, 210301, 210302, 210304 and 210401.
+In 10211 step 302 the guide targets a portal. Use it to advance to the mission objective.
+In 20108 steps 27, 62 and 64 the player follows the trail to footprint radars 3, 4 and 5.
+The six metre radius and interaction timing are local choices. With missing marker data
+the usual proximity fallback still applies.
+
+**Somebody goes ahead** (`server/walkers.py`): 16 `TaskRadarMonitor` steps, in 10181, 10192, 20906, 210301, 210302, 210304 and 210401.
 `monitorType` is 4 (`NPC_MOVE`), `moveNpc` says who it is, and `position` where the way ends. The step is over when they are there. The ways are
 in the level script (`MonsterAIPath`), without a word about whose they are: it is the one that ends nearest to `position`. They go like Zev in the
 first mission, a few metres ahead, and wait for the player. Attal and Gwynn are `AvatarNpc` in the script; the server makes the ordinary character
@@ -170,7 +207,11 @@ first mission, a few metres ahead, and wait for the player. Attal and Gwynn are 
 that Finnala runs where the way is meant for a vehicle. Eight steps that wait for a signal have somebody ahead as well, without saying who
 (`walkers.LEADS`): the boy Bubbak in 20432, Kris in 20702, Estela in 20810, Zev in 210401 and the Wolf in 210404. Bubbak also leads in two
 steps of 20432 that are over when the player is at a place (`walkers.GUIDES`); the client ends those, not he.
-The Ghost Ophiuchus does the same in six steps of 20801, and Saladin in seven of 20822. If the player is there first, they stand at the end of the way; ours. The tank in 10192 and the boss who flees in 20906 still go on by themselves.
+The Ghost Ophiuchus does the same in six steps of 20801, and Saladin in seven of 20822. If the player is there first, they stand at the end of the way; ours.
+The tank in 10192 follows the six tank paths A0 through D. The fleeing boss in 20906 follows its cave escape path.
+The server connects the path segments with straight lines and uses the same speed and waiting rules as for a guide.
+Neither actor can be damaged during the pursuit. The step also ends if the player gets to the monitor first.
+The level paths and movement are checked on the server. Client animation and clearance along the route are unverified.
 
 **Rides against the clock** (`server/rides.py`): 202312, 202319, 202320, 202411, 202460, 202469 and 202479 (the script of 202319, `Vehicle_Icefield`,
 is one that we do not have; that quest was not released). The step counts `num` up to its
@@ -182,6 +223,12 @@ also between two looks, because a Sparrow is fast), as the scripts give the rada
 that nobody checks that the player sits on the Sparrow. The client has no clock on the screen for this kind of step that we know of:
 `GenClientData` gives a duration of 0.
 
+**Two signals in the open world.** Attal's quest 20411 step 104 places two residents. Approach
+any of the three rumour radars within five metres, even the one without a named resident. The number
+required and range are guesses. No spoken rumours yet. In Ikora's 20804 step 12 the Icefield portal
+appears at the normal effect from the level. Come within four metres of the guide point to continue
+to the teleport. Without the level script both steps keep the old proximity check.
+
 **Following a tracking device** (`server/trackers.py`): the rumours 202351 to 202359 (`TaskWaitEtsSignal`, 11 steps). It is the
 `DynamicGuideEntity` of the level script (`JSM_Rumor_Mission_Arrow_1` to `_9`, needs `runtime/levels`), and the client flies it by itself: it waits
 until the player is within `activeDistance` (5 m), goes on, and calls `FinishCurveMotionPath` at the end, once the player is there too. The
@@ -192,8 +239,11 @@ The drone of 20712, the mine carts of 20713 and 210402, the lights of the strang
 in 20405 are such guides as well (`trackers.GUIDES`, eight steps). Which one belongs to which step is put together from the places, and the models of
 the lights and the Ghost are ours. A cart is a `MovingVehicleEntity` that goes along with its guide in the live game; here the guide looks like
 the cart. The way in 210402 begins at its other end and comes back; ours: that the cart sets off where it stands. The other guides of 20405 and those
-of M13 are not used yet. The carts of 10182 and 20713 (steps 7 and 26) still go on by themselves: they are only `MovingVehicleEntity`, with a
-beginning and an end (`positionNavEnd`). The live server found the way between them itself, and we do not know it.
+of M13 are not used yet. The other two carts (10182 steps 21 and 23, 20713 steps 7 and 26) have a beginning and an end
+(`positionNavEnd`). Their routes are local approximations using nearby roads in other Red Sea quest scripts.
+Each first leg ends at the intervening fight. The second starts there. As with the other cart, a guide
+uses the cart model. Reaching the destination within eight metres also ends the step if the guide stalls.
+Without the level paths the previous wait applies. Client movement through the terrain is unverified.
 
 **Lenses in the right order** (`server/sequences.py`): the Vex portal in 20820, three steps. Each has four lenses (`VEX透镜1-1` to `1-4`) and four hint
 effects at the same places, numbered differently: the hints give the order. Ours: a hint lights up every second, again and again, and a wrong
@@ -209,7 +259,10 @@ a guess: puzzle 7 has three parts and no other place, so each terminal has one o
 20434 (one, and five platforms that come when the console is destroyed). The level script has them, their stops and how long the whole way takes
 (`MovingEnt.destPositions`, `moveTotalTime`). They move like those of the missions (`server/platforms.py`). Ours: from which step on one has to be at
 which stop, by the places of the steps; that it goes when the player stands on it and comes back to a stop where he waits; and that the button of 210304
-goes along (the level script only says where it is at the beginning). The platforms under the bosses of 20434 and the walls that go up and
+goes along (the level script only says where it is at the beginning). The map has a floor of its own where the lift of 210304 begins, the part
+`ElevatorCube`: with it, the lift went down and the player stayed where he was. So it is hidden as soon as he is on the lift (`FLOORS`).
+Not earlier, so that he always has something to stand on while the lift is away. The quest hides it in step 4 and shows it again in step 5; when the live game hid it for the ride is not in the data, so that is ours.
+The platforms under the bosses of 20434 and the walls that go up and
 down in 20436 and 20712 (`跳跳乐移动平台`) do not move yet.
 
 In 20436 two updrafts ("上升气流", four `ParabolaLauncherPad`) throw the player up by 12 m and by 67 m. The step after them is that much higher, and there
@@ -240,11 +293,13 @@ name it; it is the only one in all level scripts, at the place of the step.
 the gate (`e30716`) and its end (`e32482`) are in the level script `PQ-D9-01-bb3`. In the live game only some abilities could light them
 (`effectSkillList`); here every hit does. That the step ends four seconds after the second one is ours.
 
-**Tried without success: the parts of a map.** Some steps show or hide a part of the map (`TaskSceneLevelChangeComponent`, `ex_sceneLevel_*`), for example
-the light in 20403 or `pq_gwynn` in 210301. The client has a property for that, `Weather_sceneLevels`: `{space: {part: {"levelName", "load",
-"onlyPhysic"}}}`, read in `PlayerWeatherComponent._CheckSceneLevel`. Three ways to set it (an entry, the whole property, both with `load` on and off)
-changed nothing that could be seen: the pictures before and after differ no more than two pictures without a change, in 20403, 210304 and 210301. There
-are no errors either. Open: whether the client had the part loaded at all, and whether it wants another call besides the property.
+**Parts of the map** (`server/mapparts.py`). 19 quests have steps that show or hide a part of the map (`TaskSceneLevelChangeComponent`, `ex_sceneLevel_*`:
+the place, the name of the part, and 1 to hide or 2 to show it). The client does nothing with that by itself. It wants an entry in
+`SceneLevelVisibleData` of a `DungeonDataEntity`, as in the missions ([missions.md](missions.md), "Parts of a map that come later"). The property
+`Weather_sceneLevels`, which we tried first, changed nothing that could be seen. Each player has an entity of his own, so others in the same place see no
+difference. A part stays as the last step has left it. After a login, or when he comes back, the client is told how it is after all of the steps that are over.
+For the client a part is there as long as nobody says otherwise (`ModifyLevelDefaultData`). Ours: what a quest has hidden comes back when the player
+gives the quest up; after the last step it stays as it is until he goes somewhere else. No part belongs to two quests.
 
 **The quest that the player follows.** Films, fights, journeys and conversations that begin by themselves only go on for this one, or
 in steps with `ex_stillRun`. Things to use, calls and missions also count for the others. That is ours too: otherwise a side quest
@@ -370,6 +425,14 @@ has done. It leaves out the names of somebody whom a quest needs in his usual pl
 `HandBookChapterData` has the 23 chapters: their targets, the rewards of each target and of the chapter. `TargetListenData` says which
 event a target waits for. `server/handbook.py` follows both, so a later chapter works without new code if its events are known
 (`COUNTED`: levels, weapons with their stars and mods, artifacts, upgrades of the characters, won missions, rewards of the bounties).
+Chapter 11 counts distinct wins in activities 1210101, 1210201 and 1210301. Chapter 12 counts lessons 998030 through 998033.
+Each completed subtarget contributes once, including clears before the chapter opened. Existing ready and claimed rewards stand.
+Chapter 13 target 120094 asks for a Heroic Strike in the client. Its condition says difficulty 3, absent for Strikes.
+The Handbook checks difficulty 2 (Heroic, including the Pit 1300202) for this target. The client tables stay unchanged.
+The chapter 12 Journey target counts a character once every quest listed in `RoleStoryCtrlData.process` is finished.
+The order does not matter. A character with no listed quests gives no credit. Run Prepare for this table on older installations.
+Area targets read the same points as the destination map. Daily commissions count by destination after payment, across daily
+resets. Earlier saves have no destination breakdown for past commissions, so these count from the next completion.
 The story waits for the chapters, so a target that a chapter cannot do without (`mustTargets`) and that nothing counts yet, such as a
 mode that is missing, is done when its chapter begins. That is ours; the log says "nothing counts yet for targets".
 
@@ -388,6 +451,13 @@ chapter of `HandBook_chapterLevel` as "New chapter unlocked".
 The prologue has two targets: 120051, the second conversation of this quest, and 120167, a weapon of Gear Lv.5 in use. One that is
 already in use counts at once. The Ghost menu shows the card of the Handbook only while the season (function 2049) is locked, so the
 server locks it during `TaskNewbie`.
+
+The Handbook reads completed training dungeons from the saved lessons. Target 120053 waits for
+998002 when that lesson is installed. With no playable script the mandatory fallback still applies.
+The other basic lessons are 998001 and 998004. Character goals count distinct character lessons,
+excluding trials. The optional activity goals use recorded fish, the first public event win
+and five completed card games. NPC duels do not satisfy the PvP goal. Older saves retain
+their lesson, fish and card records. Public event wins count from the first win with this change.
 
 **Lists.** The client's listeners of a list property do not run when the whole list is sent again, so the CLAIM button stayed. They do
 when an element is added or taken away. From the native code (the switch at `libGame.so+0x3012ff6`), the `oper` of a change in a list:
@@ -427,6 +497,18 @@ the void to three altars. At each he defeats those who come, and then holds the 
   From the level script: the places. Ours: how near he has to come to a goal, and where he stands again after a fall.
 - Not there: the Phoenix itself, which flies ahead, the runes that light up, and stones that only appear when he comes.
 
+## Testing quest progress
+
+After Prepare, run `python -I tools/test_quest_progress.py` for the first success path of each
+prepared formal quest and the two Realm exceptions. Run `python -I tools/test_exploration.py` for
+the separate area quests. Together these covered 242 and 46 paths respectively in the local build.
+
+The first test starts each quest independently. It sends simulated client responses, places
+the player at objectives, advances timers and supplies Handbook levels, enemy deaths and mission wins.
+It checks that each quest reaches the finished record and leaves the active list. This does not check
+the order in which quests unlock, alternative dialogue branches, real navigation or rewards.
+Steps with no known signal can still use the server's proximity fallback.
+
 ## What is ours, and what is missing
 
 - The point of a `TaskOccupy` can be seen, and it is attacked (`holds.ATTACKS`, 8 of the 11 steps): the names of the groups say "guard the
@@ -443,6 +525,8 @@ the void to three altars. At each he defeats those who come, and then holds the 
 - The two warheads of 201003 want two keys each: the step counts to 2 (`cmpValue` of the variable "stored balls"), and the level script has four of the
   same cores and a machine at each warhead (`batteries.KEYS`). Ours: that a key lies where the group of its centurion was, and that all of them lie there
   when the fight is won.
+- Quest 20401 step 22 ends with the tunnel fight. Six groups in TricksterPreQuest cover the entrance, the Heavy Shank
+  and the exit. The three waves and their order are local estimates from the group numbers and positions.
 - In 630013 the player loads Glimmersteel (`server/holds.py`): he stays at an `OccupyPointPVE` of the level script. The second one is done in two
   steps, with the boss between them (the variable is called "the capture brings the boss"). Ours: 12 s for a whole one, half of it before the
   boss, and that what he has stays when he leaves. The carts that take it away do not drive yet.

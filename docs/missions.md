@@ -51,6 +51,23 @@ separate from that function. Shadowing it stopped all 84 generated courses in th
    three groups (`MonsterWeakSpotData`, `M11_Machete_S1` to `S3`). There are also four small "shards" (`M11_Cabal_Gladiator_Cleaver_P1` to
    `P4`), and three platforms in the arena that can fall (`DestructibleFallingPlatform`). We do not have those yet.
    `server/lethe.py` makes its real course of that, from a recording (below).
+   **The end of M13** (604701, `server/foretold.py`), the last mission of the main story. The names in the level script tell the order: in the arena
+   Njorun's puppet with six groups of soldiers, left and right in turn; a portal into the Chalice; a first dream with something to take at its end; a second
+   one with Harrow, eight more puppets and something to take; a way out with four groups; and in the arena the circle that is to bring Njorun
+   back, which can be shot. **Ours:** at what health of the puppet the soldiers come, which film belongs where in the dreams (two of them leave the player looking south,
+   as the dreams do), and that Njorun's phantom and the eight puppets only stand there. At the circle the player has the sword of M13
+   (`SkillLiteTransformData` 10031): the circle names its skills 1874 and 1875 as those that hurt it. Ours: that he has it only there, and that shots hurt the
+   circle, too. In the second of these films he pulls the sword out by pressing a button again and again, under a
+   bar "Njorun's Revival Ritual": the client does that by itself (`MovieComponent.M13QTEAppearance`). What is said (`camp_ch03_M13_01` to `35`) goes by the numbers and by triggers whose names
+   tell of a talk; where a line has none, its place is ours. The film of Zau'ul's wish comes at the trigger "Zau'ul's speech", in front of the arena.
+   A wall of magic bars the corridor behind the music until it is shot: a target of 7 × 10 m. The model of the level script for the wall is
+   an empty one; what one sees belongs to the target (`Status.stateToLogicList`: in state 0 the effect `e32124`). The client plays it only if the
+   state of the target is exactly that number (`StatusComponent.DoStateChangeLogic`; step key `glows`). The server sends the list along as well; three
+   quest targets do not need that (docs/quests.md), here it has not been tried without.
+   **Missing:** the second one (`可破坏物-幻影墙2`, `e32125`), which lies flat on a
+   grate at height 122, 22 m above the baths (it can be shot away, but the grate holds the player also without it, measured at nine places, z 165-187;
+   how one gets up there and on is not known, so it must not be a step yet); Harrow's shield (the client has a form for the player with a shield as well, 10032), the blow the shield helps against, and the phantom's
+   attacks. If a part of the level script is missing, the mission keeps its general course, so that it can always be finished.
 5. **Films** (`films()`, `show()`). A place has also the films of other missions that lead there. The names tell whose a film is:
    `iec_m7_outro_new`, `iec_tan2_intro_new`, `iec_jaren_quest003`. The first one comes at the start, those with "outro" at the end,
    one with "boss" when the player gets to the boss. Some leave him at a certain place (`endPos`), where the next part begins, and a
@@ -197,6 +214,21 @@ from the start (`isStartEntity`), so in the live game something must have switch
   Both end in the call with the index 1773534942 and the name of the page, for example `M3`.
 - The door on the right of the screen: `Dungeon.OnPlayerExitDungeon` and `Gameplay.TryExitDungeon`.
 
+### Things to use that the worked out courses leave out
+
+These missions have a course that is worked out, and their level scripts have things to use (`InteractEntity`) that our server does not build.
+Nobody gets stuck: the player walks past the place and goes on. Steps with buttons are missing there. What they did on the live server is not known;
+the names are those of the level scripts, translated.
+
+| Mission | Level script | Things to use |
+|---|---|---|
+| 603601 (quest 210310) | `Gwynn_Mission2` | one without a name at (1031, 127, 313), "1-JSM thing", "4-altar", "5-after success" |
+| 603701 (in no quest) | `Estela_Mission` | the end of memory 2, the birthday present and the wooden door of memory 3, the snakeskin (twice), breaking the snake bones |
+| 219801 (in no quest) | `NPQ-D3-CHECK` | "berth 1", "berth 2", "platform 5", "platform 7" |
+
+More than half of them have a look only for the state `1 << 20`, so whoever builds them needs `glows` (`courses.py`). The Front Lines are the same:
+the devices in `JSM_Frontline_icefield_05`, `_station_01`, `_station_05`, `_campus_04` and `_campus_Boss_01` are not built.
+
 ## A course of its own for a mission
 
 A mission that somebody has recorded or filmed gets one: a module with a `story()` that makes the list of steps, and a line in
@@ -210,7 +242,7 @@ has the places, the things and the people, and the client has 23 lines for it. T
 the birthday, and the choice. The words of the objectives are ours.
 
 **Its dream house is missing**: the things and the people are at their places, but the building around them is not. It is probably a part of
-the map `Mission_Estela` that the server has to switch on (`Weather_sceneLevels`, as quests do with theirs), but we do not know a name for it. There
+the map `Mission_Estela` that the server has to switch on (`SceneLevelVisibleData`, as quests do with theirs), but we do not know a name for it. There
 is none in the tables or the level script, and a search of the running game's memory only found the name of the map itself. Not worth another search without a recording.
 
 It brought two kinds of steps:
@@ -233,6 +265,7 @@ It brought two kinds of steps:
 | Desperado (602701) | `desperado.py` | a video |
 | Armageddon (602901) | `armageddon.py` | a video |
 | Final Choice (603702) | `finalchoice.py` | nothing: the order is inferred from the level script and the lines, see below |
+| Back Again (602202) | `library.py` | nothing: the order is inferred from the level script, see below |
 | Strike Fulminator (300205, 300206, 300208) | `fulminator.py` | a video, and a recording for what is in [strikes.md](strikes.md) |
 | Strike Nexus Interface (300501) | `nexus.py` | a video |
 | Strike The Foundry (300601, 300602) | `foundry.py` | a video |
@@ -240,6 +273,16 @@ It brought two kinds of steps:
 | Gauntlet: Blitz, Hack (210201) | `hack.py` | a video |
 | Gauntlet: Blitz, Lift Chase (210301) | `lift.py` | a video |
 | Gauntlet: Onslaught, Break In, The Menace Above, Issakis's Tabernacle (200101, 200201, 200301) | `breakin.py`, `menace.py`, `tabernacle.py` | a video |
+
+**Back Again** (602202, side quest 20305, from level 8) has no source either: a list on Game8 has the quest, but nobody describes it. Its level script `SQ-Oldcity-M1` has the places, the
+things, Zev at three of them and the groups of enemies, and `DungeonMonstersData` has the number of each enemy: the groups in `library.py` come to
+exactly those. The order is inferred from the names, the folders and the map: the first fight, the bookshelf, the corridor, the data thief (a
+Servitor), the terminal, the download, the Captain with three places of his own, the room behind the hall. Ours are the words, who of the
+enemies without a named place stands where, the 40 seconds of the download, and that the Captain falls back at two thirds and one third of his health.
+No line and no film is known. The level script also has five doors without a look and danger ground, which are not built.
+
+The quest travels into it by itself (`TaskTeleport`) and then waits for a signal (`TaskWaitEtsSignal`), whose script names the open world.
+`quests.signal_of` counts that step as part of the mission: its end is the signal, and who has left it gets back in by a tap on the quest.
 
 **The ride of Trespassers** (`chase.py`). The player sits behind Radegast, looks back and shoots. The client does nearly all of it:
 

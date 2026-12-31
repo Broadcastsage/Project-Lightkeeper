@@ -23,6 +23,7 @@ import camps
 import emanare
 import gate
 import prologue
+import pvp
 
 STATE_DIE, STATE_REBORN, STATE_SHOOT, STATE_STRIKE, STATE_STRUCK, STATE_LAST_WORDS = 50, 53, 220, 222, 223, 396  # UConst.StateCmdType
 KEY_ID, KEY_HIT_PART, KEY_HIT_POS = 1, 26, 27  # USkillLiteContextKey.LogicContextKeyCode
@@ -114,9 +115,9 @@ STORMS = {"MS_Captain_Strike1_04": (3.94, 7.0, 120.0)}
 SILENT = "Quest_Cabal_GoliathTank_Default_MiniBoss_PQ6_Child_MainCannon"  # one shot of it is death: the live server knew when. Here it never shoots
 RARELY, SELDOM, SOON = 9.0, 4.0, 3.0  # seconds until it does the same again, and until another one of these; and one that has nothing else
 STAND = re.compile("Walker|Shrieker|Tentacle|GoliathTank|Ahamkara")  # in the names of the prefabs: they stay where they are. That is ours
-# An enemy with this passive skill blows itself up. How far that reaches and how long after the last hit it happens is from a
-# recording, but nobody was hurt there: that it costs as much as a heavy blow, and half of it at the edge, is ours
-BURSTS = {"passiveskill_s15101": "MS_Shank_Exploder_00"}
+# The recording gives the Shank's reach and fuse. Using those for Cursed Thralls and the damage for both are ours.
+SHANK = "passiveskill_s15101"
+BURSTS = {SHANK: "MS_Shank_Exploder_00", "passiveskill_s30607": "MS_Thrall_Bomber_00"}
 BLAST, BLAST_DAMAGE, FUSE = 5.0, 150.0, 0.17  # metres; seconds
 BLAST_BUFF, BLAST_CID, BLAST_SOUND, BLAST_SHAKE = 1103, 1, 400093, 2000  # what it looks and sounds like (BuffInfo, BoomCamEffect)
 SERVER_ONLY = 2  # UConst.WorkFlowDataEventType
@@ -293,7 +294,8 @@ def named(prefab_id):
     burst = [BURSTS[name] for name in skill.get("passiveSkills") or [] if name in BURSTS]
     gun, more = secret(prefab_id)
     shoots = skill.get("shootSkillID") or [gun] * bool(gun) if prefab_id != SILENT else ()
-    attacks = (*(skill.get("meleeSkills") or []), *burst, *MORE.get(prefab_id, []), *more)
+    melee = skill.get("meleeSkills") or []  # the Cursed Thrall already has its explosion here
+    attacks = (*melee, *(name for name in burst if name not in melee), *MORE.get(prefab_id, []), *more)
     return (*attacks, *(name for name in extras(prefab_id) if name not in attacks and name not in shoots)), tuple(shoots)
 
 
@@ -422,6 +424,7 @@ class Combat:
         self.hurt = 0.0  # when the player was hit last
         self.dead, self.killer = False, None  # killer: the enemy, and its skill
         self.back = None  # where the player comes back: position, yaw
+        self.ghost = None  # where his Ghost waits while he is dead, and a teammate can help him (revive.py)
         self.depth = -math.inf  # below it the player has fallen out of the place
 
     @property
@@ -472,6 +475,9 @@ class Combat:
         self.full = dict(zip(("hp", "shield"), self.session.feats.full(
             (hp + more.get("addHp", 0) + board[emanare.HEALTH]) * (1 + self.bonuses[artifacts.HEALTH]),
             (shield + more.get("addShield", 0) + board[emanare.SHIELD]) * (1 + self.bonuses[artifacts.SHIELD]))))
+        if self.session.others.pvp.camp is not None:  # in a match all are the same
+            hp, shield = pvp.bare()
+            self.full = {"hp": hp, "shield": shield}
         self.life = {name: min(self.life.get(name, most), most) for name, most in self.full.items()}
         # finalValue: without it the client divides by 0 when the health changes
         return {**self.life, "maxhp": hp, "maxshield": shield, "finalValue": {"maxHP": self.full["hp"], "maxShield": self.full["shield"]}}
@@ -612,7 +618,7 @@ class Combat:
         for begin, frame in blow.areas:
             if blow.damage.get(frame["frameId"]):
                 enemy.strike.append((now + begin, self.around, enemy, skill, frame))
-        if skill in BURSTS.values():
+        if skill in BURSTS.values() and BURSTS.get(enemy.bursts) == skill:
             enemy.strike.append((now + blow.seconds, self.burst, enemy))
         enemy.strike.sort(key=lambda call: call[0])
 
@@ -665,7 +671,7 @@ class Combat:
                 self.session.entity_call(what, *args, eid=enemy.eid)
 
     def burst(self, enemy):
-        """An exploding Shank goes off, because it is at the player or because he has shot it."""
+        """An Exploder Shank or Cursed Thrall goes off when it reaches the player or is killed."""
         eid, end = enemy.eid, {"type": 0, "dir": 0, "zone": "", "elementType": 0, "pos": list(enemy.pos)}
         if enemy.strike:
             enemy.strike.clear()
@@ -673,9 +679,10 @@ class Combat:
         self.session.monsters[eid] = 0.0
         self.session.set_props(eid, {"hp": 0.0})
         self.session.entity_call("State.Handle", STATE_LAST_WORDS, end, eid=eid)
-        self.session.entity_call("Audio.PlaySkillEventByServer", BLAST_SOUND, eid=eid)
-        self.session.set_attr(eid, ["BuffLite_syncBuffData", BLAST_CID], {
-            "buffID": BLAST_BUFF, "stackNum": 1, "casterID": eid.decode(), "cid": BLAST_CID, "buffLevel": 1}, gate.PROP_AMAP)
+        if enemy.bursts == SHANK:  # the recorded sound and buff belong to the Shank
+            self.session.entity_call("Audio.PlaySkillEventByServer", BLAST_SOUND, eid=eid)
+            self.session.set_attr(eid, ["BuffLite_syncBuffData", BLAST_CID], {
+                "buffID": BLAST_BUFF, "stackNum": 1, "casterID": eid.decode(), "cid": BLAST_CID, "buffLevel": 1}, gate.PROP_AMAP)
         asyncio.get_running_loop().call_later(FUSE, self.blast, enemy, end)
         self.session.beaten(eid)
 
@@ -768,6 +775,8 @@ class Combat:
             self.session.perks.broken()
             self.session.feats.broken()
         if enemy:
+            if caught or left > 0:
+                self.session.prey.wounded(self.session)
             self.session.perks.hurt((caught + left * HEALTH_RATE) / max(1.0, self.full["shield"] + self.full["hp"]))
         rest = max(0.0, self.life["hp"] - left * HEALTH_RATE)
         if not rest and (risen := self.session.abilities.osiris.rise()):
@@ -846,6 +855,7 @@ class Combat:
 
     def die(self, killer, back, fallen=False):
         self.dead, self.killer, self.back = True, killer, back
+        self.ghost = tuple(back[0] if fallen else self.session.position if self.session.landed else self.session.took_off or self.session.position)
         self.session.triumphs.died(killer and killer[1], fallen)
         self.session.perks.died()
         self.session.feats.died()
@@ -862,9 +872,11 @@ class Combat:
         self.session.sparrow.send_away()
         self.session.pick(prologue.DYING)
         # DieActionInfoKey: without type, dir, zone and elementType DeadState fails. The client loads the surroundings
-        # of rebornPosition while it counts down
+        # of rebornPosition while it counts down. Without ghostUseServerPos each client has its own idea of where the Ghost is after a fall
+        # (GhostComponent.SetGhostDiePos): in Crota's hall they were 400 metres apart
         self.session.entity_call("State.Handle", STATE_DIE, {
             "fromEntityID": killer[0].eid.decode() if killer else "", "fallDead": killer is None, "rebornPosition": list(back[0]),
+            "ghostUseServerPos": list(self.ghost),
             "type": 0, "dir": 0, "zone": "", "elementType": 0}, eid=self.session.avatar_id)
 
     def report(self):

@@ -15,6 +15,11 @@ start, counts the checkpoints, fills the nitro of the player, tells the bots whe
 | 2200101, 2200201 | 340201, 340202, 340301, 340302 | `race_02`, `race_02_charge`, `race_01rain`, `race_01rain_crush` |
 | 2200301 | 340501 | `race_snowball` |
 
+In the [solo launcher](activities.md), enter the activity alone for the ordinary weighted draw,
+or add a slash and a track number to race on that course, for example `2200101/340202`.
+An unavailable track or a track from another queue leaves the player in Haven. The choice
+is used once. The menu and repeat races keep the normal draw.
+
 All five are built alike:
 
 | In the level script | |
@@ -83,6 +88,8 @@ rides his own; the server keeps it in `runtime/gate_db.json` (`sparrows`), and i
 ## Ours
 
 The names of the bots, the row of bottles and the Goblins on the other tracks, and that nothing hurts the player or his Sparrow during a race. A checkpoint
-counts if he has not left out more than three.
+counts if he has not left out more than three and the race clock is still running.
+A timeout still counts as participation. A racer who misses the finish gets the losing payout
+and no season rank or new time record, even if nobody else finishes.
 
 Not there yet: the snowballs and items of the winter race, other players, and the ranked race with its seasons.

@@ -2,17 +2,39 @@
 
 One dungeon for each part, 200605 to 200608 are the harder form ("Another Calamity"). We have no recording of the traffic, but videos exist: the list is in
 [issue 358](https://github.com/KIexster/Project-Lightkeeper/issues/358). The server runs each as a list of fights
-(`missions.plan`); the Abyss and Crota have a course of their own (`server/crota.py`). Raids are for a team, and one player can do it alone (docs/crew.md has the team).
+(`missions.plan`); the Abyss, the Bridge and Crota have a course of their own (`server/crota.py`). Raids are for a team, and one player can do it alone (docs/crew.md has the team).
 
-## The Abyss (200601)
+## The Abyss (200601 and 200605)
 - **The way**: the hall above with its first fights, then down (he would fall for a kilometre), 16 lanterns (`HiveLamp`, `Hive光能灯笼1` to `16`), the
-  bridge and the door at the end. A lantern lights up when he is there, and its enemies come.
+  bridge and the door at the end. A lantern lights up on arrival, and its enemies come.
+- **The five altars**. Take the Chalice at the marker and let it fill for 15 seconds, then approach the marked lantern.
+  One member can do this for everyone. Death or leaving during the fill frees it for another player. The server sends
+  `afterActiveAltarNum` at the lantern. A filled Chalice counts for the team even if the carrier dies on the way.
+  We chose the altar positions by lamps 1, 4, 8, 12 and 16 from eleven candidates. Each stop uses the same underground
+  Chalice at a new position. After four minutes the course can proceed without a pickup for that stop, with no point sent.
 - **From the client**: the places of the lanterns and the respawn points, the groups (`刷怪笼N-...` belongs to lantern N, the others to the last one),
   and how many of each kind there are. The general plan left out 134 normal and 10 elite Thralls, because no group says that they are in it.
 - **Ours**: how the Thralls are divided among the lanterns, that a lantern lights up at once, that he is put down there, and that the bridge is
   there when everybody is dead.
 - **The first hall**: who stands on the plate for 20 seconds (ours) lets the bridge grow, and at its end a pad throws him into the shaft.
-- **Not done**: the Chalice of Light and what it does here, the darkness that slows a player down, the door.
+- **Not done**: passing and depositing the Chalice, the Knight symbols, the darkness clock and slowdown, and the door.
+
+## The Bridge (200602 and 200606)
+
+Both versions start by the near bank's plate. The default SpaceData location lies over 1100 metres below it.
+The harder course previously put the far bank first. Each bank keeps its enemy groups, ordered here by distance
+from the crossing. After the near bank is clear, occupy the plate for 20 seconds as in the Abyss.
+The bridge grows and stays up for solo play. The far checkpoint becomes active after the crossing.
+After the near waves, take the Chalice of Light and wait for Enlightened, then pick up the sword beside it.
+In a local client check starting at the Chalice on 1050102, tapping it and then the sword equipped the blade
+and marked the next waypoint. The rest of the crossing has been simulated.
+Stand on the plate, cross, and use the sword on the shielded Knight. Two heavy or four light blows defeat him.
+If the wielder dies or leaves, charge again at the current bank. Both pickups move to the far checkpoint
+when the team reaches it. The sword goes away with the Knight.
+
+The single shared sword, pickup beside the Chalice, four-minute fallback for the pickup step, order, timing,
+damage and persistent bridge are local choices. Totems, multiple sword deliveries, symbols and restrictions
+on who can cross remain unimplemented.
 
 ## Ir Yut (200603 and 200607)
 - Both level scripts place two phantoms to her left and right. Only the harder roster (200607) includes
@@ -47,7 +69,9 @@ played in the game on 2026-12-30: the Chalice, the swords and the blows with rea
 - **Ours**: that he goes at half of his health and comes back with it, and that the player is put into the inner arena.
 - **The way inside is not done.** Of the eight points at least three have no ground ((-87,203,249), (-77,207,324) and (-84,206,340), measured in the
   game): what one walks on there, or what carries one across, is not there yet. So the player is put at the last one, beside the arena.
-- Not done: what the Oversoul does (the client has no skill for it).
+- The Oversoul gets its own phase after the first duel. Take the Chalice again and charge it.
+  Only Enlightened players can hurt the Oversoul. If it survives for 60 seconds (our estimate),
+  the standing team falls and can try again from the checkpoint. Dying costs the player their light.
 
 ### His shield and the swords (`crota.Duel`)
 What we have are two videos of the live game, read by their automatic subtitles (2026-12-29), and a fan
@@ -118,10 +142,10 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
   Ours: no clock, no pillars to light, no jumps on the way (one arrives in the arena), and the marker, which replaces those outside who see the rune.
 - **The end** (`crota.meal`). Four Thralls float around him. Every 10 seconds, from 30 seconds on, he eats one that is still alive, which gives him 5 % of his
   health. The Thralls and their places are from the level script, that he heals himself from them is from the videos, and the numbers are ours. He has no shield there.
-- **Not as in the live game, yet:** nobody can help in a clash, and the Oversoul does not kill.
+- **Not as in the live game, yet:** nobody can help in a clash, and the Oversoul follows the duel instead of overlapping it.
 
 ## What the client knows of it (Client/Addons/RaidHive)
-- **Countdowns and counters** at the top of the screen (`RaidHiveCrotaTopUI`), from properties of `RaidHiveCrotaDataEntity`. We do not set them yet:
+- **Countdowns and counters** at the top of the screen (`RaidHiveCrotaTopUI`), from properties of `RaidHiveCrotaDataEntity`. Only the Abyss altar counter is set here.
   - the Abyss: until the darkness kills (`darknessWipeOutStartTime`, `darknessWipeOutConfCountDown`), and five points for `afterActiveAltarNum`
   - the Bridge: `UpdateDungeon2CountDown`; the Deathsingers: `UpdateDungeon3LogicInfo`
   - Crota: the runes of the doors in the ping menu (`dungeon4AllRuneIndexList`). We have found nothing there for the Oversoul, which has a class of its own

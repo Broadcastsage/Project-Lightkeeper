@@ -1,7 +1,48 @@
-# Fireteams: what the client expects
+# Fireteams
 
-There are no fireteams yet (#183). This page says how the client talks about them, for whoever builds them. Unless it says otherwise, it is
-read from the client's own code (`Client/Component/AvatarComponent/TeamComponent.py`, Season 7), not from a recording.
+Server: `server/fireteams.py`; tests: `tools/test_fireteams.py`. The first part says what works, the rest how the client talks about fireteams. Unless
+it says otherwise, that is read from the client's own code (`Client/Component/AvatarComponent/TeamComponent.py`, Season 7), not from a recording.
+
+## What works
+
+- **Inviting, accepting, saying no, leaving, throwing somebody out, handing over the lead.** The first one is the leader; when he goes, it is the one who came
+  next. Up to six. A fireteam lives in the memory of the server and ends with it.
+- **Coming to the leader.** Who accepts is brought to the leader's place and copy of it, if both are in the open world. Later, whoever comes to a place where
+  one of his fireteam is gets into the same copy, if there is room (`copies.choose`). Nobody is taken out of a mission.
+- **Into an activity together.** The leader presses START (only the fireteam goes) or MATCHING (strangers can fill the places that are free); that is the second
+  argument of `Gameplay.SetGamePlay`. All look together, as one block: a party that has not enough places for all is not joined, and what
+  is not for so many players is left out of a playlist (`Strikes.mates`). If one of them stops looking or presses REJECT, it is over for the whole
+  fireteam; if a stranger does, they look again together. Nobody else online: it does not wait for the time of the bots. If one of them is in another mission, still loading,
+  or may not play it, the leader hears who. Who has lost the connection stays behind.
+- **Once more.** It begins when all have agreed (the client's text: "once all members agree in the vote"); the leader's session starts it, so he has to be there.
+  *On the result* only the leader can ask (`EnterPlayAgainProcess`; his own window counts him as confirmed): `Gameplay.TryPlayAgain`, then `Gameplay_againConfirm` (`{entity id: 0 not yet, 1 yes, 2 no}`) and `Gameplay_againTime`, at which the client opens the window (`PlayAgainSidePopUI`). They answer
+  with `Gameplay.PlayAgainConfirm`; at the end comes `Gameplay.AllPlayerConfirm`. *In the middle of it* anybody can, by the door: `Gameplay.TryExitDungeon(True)`, and all is as with "All leave together" below, with
+  `Gameplay_exitPlayAgain` 1 and `Gameplay_voteStarter`, whose name is in the title.
+- **How long a question is open:** 10 seconds (`ConstData.VOTE_TIME`, measured at the bar of the window), and it closes 2 seconds later.
+- **Asking to join, and asking for the lead.** The leader decides, whoever of them was asked. `teamJoinList` has no listener of its own: the client looks at it when an entry in
+  `teamMemberDict` changes, so his own entry is sent again after it.
+- **The way out of an activity.** The client has two (`UConst.ExitDungeonType`): `EXIT_DUNGEON_OWN` (1) is out of the activity *and* the fireteam (its text is
+  `..._Exit_Dunegon_And_Team`), `EXIT_DUNGEON_OWN_IN_TEAM` (5) only out of the activity.
+- **All leave together.** The client offers this only to the member whose id is the `quitTeamTag` of the entries in `teamMemberDict`, the leader of the fireteam (`IsTeamLeaderByQuitTag`), and only with
+  another one who has the same. It counts only entries with an `aid` (`GetAllTeamRealMembersID`); without it everybody sees the window for a player on his own. In the window he ticks "Leave as Fireteam"; the others
+  can only leave the activity and the fireteam. It calls `Gameplay.TryExitDungeon(False)`. The others are asked with `Gameplay_againConfirm`, `Gameplay_voteStarter` and then `Gameplay_exitTime`, at which the
+  window opens. They answer with `Gameplay.ExitDungeonConfirm(True or False)`; a no turns the window red ("One or more teammates refused."). If all want to, `Gameplay.AllPlayerConfirmExit` shows a countdown of three seconds.
+- **Chat.** Each fireteam has a channel of its own (`server/chat.py`, `docs/social.md`). Who joins sees what is written from then on.
+- **A lost connection.** After 15 seconds of silence the others see him as "reconnecting", and his place is kept for two minutes. If he logs in again within that time he has a new session
+  and a new entity id, and gets his place, his number and the lead back.
+
+| Different from live, or not known | Here |
+|---|---|
+| Who can invite | any member. The client does not look; there is a code for "not the leader" and one for "a member has accepted" |
+| An activity that is for one player here but was for more | the leader goes alone (`matches.size`) |
+| Once more: somebody says no, or nothing | all stay. Strangers come along with the host |
+| Not all want to leave together, or somebody does not answer | all stay. The client only says that all leave together |
+| Codes, the fireteam finder, "no invitations" in the settings | not there yet |
+| Joining an activity that has begun (`joinAfterStart`) | not there yet: he joins the fireteam, and comes along the next time |
+| How long a place is kept | two minutes; ours |
+
+That players come together after accepting is also in two guides ([GamingonPhone](https://gamingonphone.com/guides/destiny-rising-co-op-guide-how-to-play-with-friends): "Once accepted, all team
+members spawn together", [FdayTalk](https://www.fdaytalk.com/how-to-play-destiny-rising-with-friends/)). Neither says what happens when somebody leaves.
 
 ## The properties
 
@@ -10,6 +51,7 @@ They belong to the player's entity. A player on his own has a fireteam of one, a
 | Property | What |
 |---|---|
 | `Team_teamID` | `"0_"` and the entity id of the leader |
+| `Team_teamData.teamSize` | how many fit. With that many the client does not invite any more (`IsTeamFull`); 6 here |
 | `Team_teamData.leaderID` | entity id. Whoever has it sees the buttons of a leader |
 | `Team_teamData.teamMemberDict` | `{entity id: member}`. The number of members is the length of this map, the player included |
 | `Team_teamData.teamJoinList` | who wants to join. Only the leader gets a mark for it |
@@ -93,7 +135,7 @@ On 2026-12-29 (Season 7, one client), with a second member who does not exist. N
   not have to be sent again as a whole, and nobody has to log in anew.
 - **Another leader:** the same with `["Team_teamData", "leaderID"]`.
 - **Somebody goes:** the entry is set to `None`, then `Team.OnMemberExitTeam(name, 0)`. The client shows "Fireteam disbanded" when only the player is left.
-- **An invitation:** an entry in `Team_teamInviteData` (`id`, `uid`, `name`, `roleID`, `teamLevel`), then `Team.BeInvitedToTeam`. Without an answer the client
+- **An invitation:** an entry in `Team_teamInviteData` (`id`, `uid`, `name`, `roleID`, `teamLevel`, `inviteTime`: it shows the newest), then `Team.BeInvitedToTeam`. Without an answer the client
   sends `Team.RejectBeInvited(id, True)` after five seconds.
 
 Not tried: a member who really exists, the page of the fireteam, the finder, codes, and going into an activity together.

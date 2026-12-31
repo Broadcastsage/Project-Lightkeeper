@@ -18,12 +18,21 @@ import re
 import statistics
 
 import combat
+import rifts
 import seen
 
 LEVELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "levels")
 FIGHT, GO = "TID_ReusableTerms_a4", "TID_ReusableTerms_wn"  # "Defeat the combatants.", "Go to the indicated location.", in every language
 KINDS = 17, 29, 30  # ActivityRuleData.gameplayType: of the story; of the characters
+# Solo courses made from the player's levels, without the event-specific objectives (docs/activities.md).
+SOLO_ROUTES = 32, 45, 49, 50  # Guild Treasure, Weekly Ordeal, Daily Ordeal, Rifts
 TEAMS = 1, 5, 6, 8, 18, 27, 34, 35, 38, 42, 46  # the same: strikes, operations, raids, their hard forms, and hard missions
+STRIKE_VARIANT, SNOWBALL, IRON_FINAL = 18, 40, 48
+GUILD_CAMPAIGN = 26
+ARENAS = 11, 12, 13, 14
+IRON_GAMES = 44, 47
+STAGE_EVENTS = (*ARENAS, IRON_FINAL)
+EVENTS = STRIKE_VARIANT, SNOWBALL, GUILD_CAMPAIGN, *IRON_GAMES, *STAGE_EVENTS  # solo combat practice on event maps
 CORDON = 42  # Operation Cordon. Its map changes with the weeks (RealmStrikePeriodData)
 CELL = 5.0  # metres: of the things that stand closer together only one counts for the way
 HOP = 90.0  # metres: a level has something every few metres; where there is nothing for so long, there is no way
@@ -58,11 +67,11 @@ THROWS = PAD, "CabalManCannonPad"
 MOVING = "MovingPlatformEntity", "DynamicPlatformEntity"
 # Those that somebody has recorded or filmed: the module with the story() of each (courses.py)
 WRITTEN = {604201: "ikora", 601301: "rescue", 602001: "revelations", 601401: "bounty", 601801: "trespassers", 601601: "chase", 602601: "minerescue",
-           602401: "labyrinth", 602701: "desperado", 602901: "armageddon", 603702: "finalchoice"}
+           602401: "labyrinth", 602701: "desperado", 602901: "armageddon", 603702: "finalchoice", 602202: "library"}
 STRIKES = {200101: "breakin", 200201: "menace", 200301: "tabernacle", 210101: "powercut", 210201: "hack", 210301: "lift", 300205: "fulminator",
            300206: "fulminator", 300208: "fulminator", 300501: "nexus", 300601: "foundry", 300602: "foundry"}
-ENDS = {604601: "lethe", 998501: "coliseum", 300701: "apadana", 210401: "track", 210501: "compactor", 210601: "monitor", 210701: "collapse", 210801: "torches", 200601: "crota", 200604: "crota",
-        200605: "crota", 200607: "deathsingers", 200608: "crota", 200503: "ahamkara", 200506: "ahamkara", 210901: "train"}  # made from their level scripts, but with bosses of their own
+ENDS = {604601: "lethe", 604701: "foretold", 998501: "coliseum", 300701: "apadana", 210401: "track", 210501: "compactor", 210601: "monitor", 210701: "collapse", 210801: "torches", 200601: "crota", 200602: "crota", 200604: "crota",
+        200605: "crota", 200606: "crota", 200607: "deathsingers", 200608: "crota", 200503: "ahamkara", 200506: "ahamkara", 210901: "train"}  # made from their level scripts, but with bosses of their own
 RIDE, SWING, STAY = "ride", "swing", "stay"  # what a platform does: it carries him, it goes to and fro, or it only has to be there
 RAIL = re.compile("轨道")
 FORM = re.compile(r"(.+_Boss)_([A-D])$")  # one boss in stages
@@ -118,6 +127,14 @@ def place(thing):
     return thing.get("Property", {}).get("position") or thing["Edit"].get("localPosition")
 
 
+def shown(thing):
+    """The state in which the client shows something that is there to be used: the first one for which the level script has a look (Status.stateToLogicList),
+    mostly 1 << 20, "it can be used". Without a look, or with one for 0, it needs none."""
+    looks = (thing.get("Status") or {}).get("stateToLogicList") or ()
+    first = min((look["Property"]["logicStateID"] for look in looks), default=0)
+    return {"Status_state": first} if first else {}
+
+
 def turn(things, thing):
     """Degrees. Directions are relative to the parent."""
     yaw = 0.0
@@ -150,17 +167,28 @@ def read(scripts):
 
 
 @functools.lru_cache(None)
-def dungeons(kinds=KINDS + TEAMS):
+def dungeons(kinds=KINDS + TEAMS + SOLO_ROUTES + EVENTS):
     """Those of the missions of the story and of the characters, and of the strikes and what is like them. The client's tables have
     a few more, but their map was never published."""
     places, spaces = combat.table("DungeonData"), combat.table("SpaceData")
     return {dungeon for rules in combat.table("ActivityRuleData").values() if rules.get("gameplayType") in kinds
-            for dungeon in rules.get("dungeonList", []) + ([tower["ID"] for cycle in combat.table("RealmStrikePeriodData").values()
-                                                            for tower in cycle.values()] if rules["gameplayType"] == CORDON else [])
+            for dungeon in maps(rules)
             if not spaces.get(str(places.get(str(dungeon), {}).get("spaceno")), {}).get("notPublished")}
 
 
-def scripts(kinds=KINDS + TEAMS):
+def maps(rules):
+    """The tournament groups stages by round. Arena queues give a weight for each map."""
+    if rules.get("gameplayType") in (*ARENAS, *IRON_GAMES):
+        return [int(key) for key in rules.get("dungeonQueue") or {}]
+    if rules.get("gameplayType") == IRON_FINAL:
+        return [d for group in rules.get("interrelatedDungeon") or [] for d in group]
+    places = rules.get("dungeonList") or []
+    if rules.get("gameplayType") == CORDON:
+        return places + [tower["ID"] for cycle in combat.table("RealmStrikePeriodData").values() for tower in cycle.values()]
+    return places
+
+
+def scripts(kinds=KINDS + TEAMS + SOLO_ROUTES + EVENTS):
     """The level scripts of all of them."""
     return [name for dungeon in sorted(dungeons(kinds)) for name in names(dungeon)]
 
@@ -569,6 +597,13 @@ def cast(dungeon, things, groups, alone, names):
     known = combat.table("BasePrefab/MonsterPrefab")
     kinds = collections.Counter({kind: number_ for kind, number_ in listed(dungeon).items() if kind in known and not EXTRAS.search(kind)})
     unknown = not kinds
+    # A borrowed roster can omit the boss named by both the treasure point and its map.
+    if dungeon in dungeons((32,)):
+        placed = {things[key]["PrefabID"] for key in alone}
+        for point in combat.table("GuildTreasurePointData").values():
+            boss = point.get("bossPrefabId")
+            if dungeon in (point.get("dungeonNos") or ()) and boss in placed and boss in known:
+                kinds.setdefault(boss, 1)
     who = {key: crew for key in groups if (crew := seen.crew(key))}  # those that somebody has recorded
     kinds = collections.Counter({kind: number_ for kind, number_ in (kinds - collections.Counter(itertools.chain(*who.values()))).items()})
     groups = [key for key in groups if key not in who]
@@ -578,6 +613,14 @@ def cast(dungeon, things, groups, alone, names):
             who[key] = [kind]
             kinds[kind] -= 1
     left = {kind: number_ for kind, number_ in kinds.items() if number_ > 0}
+    # Strike7new moved spaces and has its own bosses and solo placements, but no list for its groups.
+    if unknown and groups and combat.table("DungeonData").get(str(dungeon), {}).get("startEvent") == ["Strike7new"]:
+        original = combat.table("DungeonMonstersData").get("300901", {}).get("monsters", {})
+        placed = collections.Counter(itertools.chain.from_iterable(who.values()))
+        boss = "Strike7_Hive_Knight_Cleaver_Boss"
+        if boss in placed and boss in original:
+            left = {kind: count - placed[kind] for kind, count in original.items()
+                    if count > placed[kind] and kind in known and "Boss" not in kind and not EXTRAS.search(kind) and not is_boss([kind])}
     if groups:
         who.update(spread({kind: number_ for kind, number_ in left.items() if not is_boss([kind])}, {key: names[key] for key in groups}))
     # Bosses without a place of their own wait in the last groups, one in each. The one with the shortest name is the real one, the others are
@@ -586,6 +629,25 @@ def cast(dungeon, things, groups, alone, names):
     for kind, key in zip(sorted({kind for kind in left if is_boss([kind])} - there, key=lambda kind: (-len(kind), kind))[::-1], groups[::-1]):
         who[key].insert(0, kind)
     return {key: people for key, people in who.items() if people}
+
+
+def walker_order(course, back, labels, about, who):
+    """The crossing to the boss room projects both L3 wings onto the same stretch. Finish the right wing
+    before the centre and left. The ghosts have the same rank as Virlashin, who comes last."""
+    third = next((i for i, key in enumerate(back, 1) if labels[key].startswith("L3")), len(back))
+    early, right, rest, boss = [], [], [], []
+    for entry in course:
+        part, wave_, far, behind, key = entry
+        name, folder, _ = about[key]
+        if "Strike7_Hive_Knight_Cleaver_Boss" in who.get(key, ()):
+            boss.append(entry)
+        elif folder == "右刷怪" or name == "右骑士":
+            right.append((part, wave_, far, third, key))
+        elif behind < third:
+            early.append(entry)
+        else:
+            rest.append(entry)
+    return early + right + rest + boss
 
 
 def staged(course, who, placed):
@@ -652,9 +714,115 @@ def ending(fights, who, placed, chests):
     return [fight for fight in fights if fight is not greatest[at]] + [{**greatest[at], "behind": max(fight["behind"] for fight in fights)}]
 
 
+# Guild Campaign tasks with positions for a start and an objective but no complete set of placement markers.
+# The cart in 710012 has a guide far outside both fights. Start at the first fight, as in 710022.
+GUILD_TASKS = {420101: (710001, 3, 15), 420104: (710011, 1, 15), 420105: (710010, 9, 11),
+               420106: (710012, 9, 17), 420107: (710021, 1, 15), 420109: (710022, 9, 17), 420110: (710030, 17, 9)}
+
+
+def guild_drill(dungeon):
+    """Two patrols at the quest markers. The opponents are local choices as in guild_patrol."""
+    import quests
+    import steps
+
+    quest, first, last = GUILD_TASKS[dungeon]
+    nodes = {node["Param"].get("idx"): node["Param"] for node in quests.script(quest).get("NodeData", {}).values()}
+    start, end = nodes.get(first, {}), nodes.get(last, {})
+    refs = [*start.get("wait_ets", []), start.get("entSpawn"), start.get("target")]
+    if not any(ref and ref.get("name") in names(dungeon) for ref in refs):
+        return []
+    here, there = steps.spot(start), steps.spot(end)
+    if not here or not there or len(here) != 3 or len(there) != 3 or not 3 < math.dist(here, there) < 130:
+        return []
+    captain = "Common_Fallen_Captain_Rifle_MiniBoss" if dungeon == 420110 else "Common_Fallen_Captain_Rifle_Elite"
+    dreg, vandal = "Common_Fallen_Dreg_Pistol_Normal", "Common_Fallen_Vandal_Rifle_Normal"
+    if not {dreg, vandal, captain} <= combat.table("BasePrefab/MonsterPrefab").keys():
+        return []
+    yaw = math.atan2(there[0] - here[0], there[2] - here[2])
+    patrol = (here[0] + 4 * math.sin(yaw), here[1], here[2] + 4 * math.cos(yaw))
+    return [{"go": GO, "at": here, "back": (here, yaw), "range": 10},
+            {"fight": FIGHT, "enemies": stand([vandal, dreg, dreg], patrol, math.degrees(yaw) + 180)},
+            {"go": GO, "at": there, "range": 20},
+            {"fight": FIGHT, "enemies": stand([captain, vandal, dreg, dreg], there, math.degrees(yaw) + 180)},
+            {"go": GO, "at": there, "range": 6}]
+
+
+def guild_patrol(dungeon):
+    """Guild Campaign practice from the markers in PyNeedEtsData. The patrols and their order are ours."""
+    points = collections.defaultdict(list)
+    for name in names(dungeon):
+        for marker in combat.table("Ets2Data/PyNeedEtsData").get(name, {}).values():
+            if marker.get("position") and len(marker["position"]) == 3:
+                points[marker["entityType"]].append(marker["position"])
+    groups, zones, carts = points["BatchSpawn"], points["OccupyPointPVE"], points["MovingMultiRBEntity"]
+    if len(points["InteractEntity"]) != 1 or len(groups) < 2:
+        return guild_drill(dungeon) if dungeon in GUILD_TASKS else []
+    start = points["InteractEntity"][0]
+    dreg, vandal, captain = "Common_Fallen_Dreg_Pistol_Normal", "Common_Fallen_Vandal_Rifle_Normal", "Common_Fallen_Captain_Rifle_Elite"
+    if not {dreg, vandal, captain} <= combat.table("BasePrefab/MonsterPrefab").keys():
+        return []
+    steps = [{"go": GO, "at": start, "range": 20, "back": (start, 0.0)}]
+    if len(zones) == 2 and len(points["Monster"]) == 1:
+        # Defend the first point, then take the other from both groups.
+        end = max(zones, key=lambda p: math.dist(start, p))
+        steps += [{"fight": FIGHT, "enemies": stand([captain, dreg, dreg], points["Monster"][0], 0.0)},
+                  {"go": GO, "at": end, "range": 22},
+                  {"fight": FIGHT, "enemies": [enemy for p in groups for enemy in stand([vandal, dreg, dreg], p, 0.0)]}]
+    elif len(carts) == 1:
+        # The cart is a fixed destination. Nearby groups defend one stretch together.
+        end = carts[0]
+        while groups:
+            near = min(groups, key=lambda p: math.dist(p, start))
+            wave = [p for p in groups if math.dist(p, near) < 10]
+            groups = [p for p in groups if p not in wave]
+            steps.append({"fight": FIGHT, "enemies": [enemy for p in wave for enemy in stand([vandal, dreg], p, 0.0)]})
+    else:
+        return []
+    return steps + [{"go": GO, "at": end, "range": 8}]
+
+
+def arena(things):
+    """Solo drill. Visit three sites and take each from a small Fallen patrol."""
+    def points(*types):
+        return [thing for thing in things.values() if thing["Type"] in types and place(thing)]
+
+    starts = points(BORN)
+    dreg, vandal = "Common_Fallen_Dreg_Pistol_Normal", "Common_Fallen_Vandal_Rifle_Normal"
+    models = combat.table("BasePrefab/MonsterPrefab")
+    if not starts or dreg not in models or vandal not in models:
+        return []
+    start = place(starts[0])
+    steps = [{"go": GO, "at": start, "range": 30, "back": (start, math.radians(turn(things, starts[0])))}]
+    visited = [start]
+    # Prefer the objectives. On maps with fewer than three, use player respawns too.
+    for group in (points("OccupyPointPVP", "PVPWeaponStation"), points("RebornPoint")):
+        while group:
+            site = min(group, key=lambda item: math.dist(place(item), visited[-1]))
+            group.remove(site)
+            at = place(site)
+            if any(math.dist(at, prev) < 18 for prev in visited):
+                continue
+            yaw = turn(things, site)
+            crew = [dreg, dreg] + [vandal] * (len(visited) - 1)
+            steps.extend([{"go": GO, "at": at, "range": 18},
+                          {"fight": FIGHT, "enemies": stand(crew, at, yaw)},
+                          {"go": GO, "at": at, "range": 6, "back": (at, math.radians(yaw))}])
+            visited.append(at)
+            if len(visited) == 4:
+                return steps
+    return []
+
+
 @functools.lru_cache(None)
 def plan(dungeon):
     """The story of a mission, as prologue.Prologue runs it, or [] if it is none or we have no level script of it."""
+    if dungeon in dungeons(IRON_GAMES):
+        import legacy
+        return legacy.practice(dungeon)
+    if dungeon in dungeons((GUILD_CAMPAIGN,)):
+        return guild_patrol(dungeon)
+    if dungeon in dungeons(ARENAS):
+        return arena(script(dungeon))
     if dungeon in WRITTEN:
         return importlib.import_module(WRITTEN[dungeon]).story()
     if dungeon in STRIKES:  # each form has its own level script: in a harder one some of the enemies are others
@@ -687,6 +855,9 @@ def plan(dungeon):
         for pair in itertools.pairwise(map(shifted, stops, middles(things[key], stops)))])
     start, yaw = origin(things, placed, labels, data.get("bornPos", {}).get("2", where[0]))
     back = route(start, returns, team)
+    walker = data.get("startEvent") == ["Strike7new"]
+    if walker:  # L2, L2 ... 1, L2 ... 2, L2 ... 3, L3, L3 ... 1, then the two boss rooms
+        back.sort(key=lambda key: (1, len(labels[key])) if labels[key].startswith("BOSS") else (0, labels[key]))
     course = order(fighters, [start, *(placed[key] for key in back)], bosses if team else None)
     if any(stage(labels[key]) is not None for key in fighters):  # the return points belong to the parts as well
         beside = {key: min(course, key=lambda group: math.dist(placed[group[-1]], placed[key]))[0] for key in back}
@@ -695,12 +866,20 @@ def plan(dungeon):
                   for part, wave_, far, behind, group in course]
     who = cast(dungeon, things, [key for *_, key in course if things[key]["Type"] == "BatchSpawn"],
                [key for *_, key in course if things[key]["Type"] == "Monster"], labels)
+    if walker:
+        course = walker_order(course, back, labels, about, who)
+    rift = dungeon in (rifts.STATION, rifts.STARS) and not listed(dungeon)
+    if rift:
+        course, back = rifts.route(dungeon, fighters, returns, who, start)
+        if not course:
+            return []
     course, fights = staged(course, who, placed), []
     for part, number_, _, behind, key in course:
         if key not in who:
             continue
         last = fights[-1] if fights else None
         if last and last["when"] == (part, number_) and math.dist(placed[last["keys"][0]], placed[key]) < TOGETHER and (
+                not rift or all(placed[other] != placed[key] for other in last["keys"])) and (
                 sum(len(who[other]) for other in last["keys"]) + len(who[key]) <= MOST) and (
                 sum(is_boss(who[other]) for other in (*last["keys"], key)) < 2):  # one boss after the other
             last["keys"].append(key)
@@ -727,7 +906,12 @@ def plan(dungeon):
             since += math.dist(at, placed[key])
             if since > APART and math.dist(placed[key], to) > 8:
                 spot = placed[key], math.radians(turn(things, things[key]))
-                story += stretch(ground, start, at, {"go": GO, "at": spot[0], "range": 9, "back": spot})
+                goal = {"go": GO, "at": spot[0], "range": 9, "back": spot}
+                if rift:  # locked doors and disconnected platforms between sections
+                    goal["take"] = spot
+                    story.append(goal)
+                else:
+                    story += stretch(ground, start, at, goal)
                 at, since = placed[key], 0.0
         enemies = crowd(fight)
         to = enemies[0][1]

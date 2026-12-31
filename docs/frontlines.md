@@ -18,6 +18,14 @@ Sources for this: the tables below, and for the live game a [guide to the New Li
 [NamuWiki](https://en.namu.wiki/w/데스티니%20라이징) says that the chest needs a key for the proper reward, and that there are six keys a week; the
 page itself could not be opened.
 
+## Boss chest progress
+
+The Handbook (120097) and New Light challenge (30731) use a pair of generic reward
+names per destination. The chest grants the actual selected loot and records one
+matching receipt. Jiangshi counts for the Handbook. The Red Sea Rift counts for both.
+A key choice without a key records the free receipt, as that is the reward granted.
+Multipliers give extra loot and still count as one chest.
+
 ## What the tables say
 
 | Table | What |
@@ -26,9 +34,23 @@ page itself could not be opened.
 | `FlashEventData` | for each fight: `etsName` (its level script), `position`, `eventRange` and `tipsRange` (metres), `eventType` 1 or 2 (boss), `rewardID` |
 | `GameplayRewardData` | for each boss: `rof`, `aoe`, `pen`, `imp` (a keycode each, team level 46) and `no_cost` |
 
+Three fights have a wrong `position`: `JSM_Frontline_station_03`, `JSM_Frontline_campus_01` and `JSM_Frontline_campus_02`. The numbers are round, about
+twice as large as those of the enemies, the chest and the sign (`闪点定位点`) in the level script, and lie 330 to 630 metres away from them. The client
+puts its marks there as well. So the server takes the place from the level script and tells the client (`frontlines.places`, `hotfix.rows`). We do not
+know what the live server did with them. In `JSM_Frontline_station_05` and `JSM_Frontline_icefield_03` one group stands more than 100 metres away from
+all others, and the chest of `JSM_Frontline_icefield_05` lies 200 metres under the ground: here they come in the middle of the fight.
+
 The rewards bring 5 points of [reputation](reputation.md) for a small fight and 35 for a boss.
 
-51 fights are in `FlashEventData`. Nine of them (`..._Blooming`) belonged to a spring festival, and no area names them.
+51 fights are in `FlashEventData`. Nine of them (`..._Blooming`) belonged to a spring festival. No area names
+them in its regular rotation. Prepare requests their scripts too. The [activity shortcuts](activities.md)
+offer each complete set of two small fights and a boss as a separate round. The order follows the event
+numbers within each area, a local choice since we have no festival schedule. The boss needs two wins here.
+The festival boss is an Ogre with a MiniBoss prefab. Its chest has a free option and one paid option
+for a single key. After the cooldown the first regular group opens. A player joining an occupied area follows its current round.
+
+All three rounds reached the chest and resumed regular play in simulation. A local client starting 10020208
+entered area 100202 and reported entering event range. The complete rounds still need a client playthrough.
 
 ## The level scripts
 
@@ -64,4 +86,4 @@ Without a keycode there are buttons for the basic reward two or three times (`Ne
 | the boss is there at the beginning, and the waves come to his help; he dies, and it is over | not known |
 | the reward of a small fight of the Red Sea Rift comes at once, its script has no chest | not known |
 | the next small fight begins after 5 seconds | not known |
-| each player has his own round | everybody in the area shared it |
+| everybody in the area shares a round, however many | everybody in the area shared it |

@@ -16,7 +16,7 @@ prefab = next(row["PrefabID"] for row in missions.script(200301).values()
 spots = combat.weak_spots(prefab)
 check("eleven targets and the core", set(spots) == {*tabernacle.SPOTS, tabernacle.CORE}, True)
 boss = b"boss"
-enemy = SimpleNamespace(eid=boss, prefab_id=prefab)
+enemy = SimpleNamespace(eid=boss, prefab_id=prefab, walker=None)
 s.fight, s.full[boss], s.monsters[boss], s.guids[boss] = [boss], 10000, 10000, 1
 s.enemies.find = lambda eid: enemy
 pending, states = [], []
@@ -49,4 +49,59 @@ pending.pop()()
 check("core opens", states == [walker.OPEN], True)
 check("exposed core bonus", hit(tabernacle.CORE, 10), 10 * (1 + spots[tabernacle.CORE]["hitRatio"]))
 check("leg now deals ordinary damage", hit(tabernacle.SPOTS[0], 10), 10)
+falls = []
+guest = session()
+guest.arrived, guest.position = True, (1, 2, 3)
+s.crew.guests = [guest]
+s.combat.fall = lambda *back: falls.append(("host", back))
+guest.combat.fall = lambda *back: falls.append(("guest", back))
+rounds = [step for step in tabernacle.story(200301) if "weak" in step]
+check("two weak phases", len(rounds), 2)
+for step in rounds:
+    falls.clear()
+    s.back = step["back"]
+    s.acts.begin(step)
+    right = s.acts.open
+    wrong = next(name for name in tabernacle.SPOTS if name != right)
+    hit(wrong, 10)
+    pending.pop()()
+    hit(tabernacle.CORE, 10)
+    hit(wrong, 0)
+    s.acts.struck(boss, enemy, {combat.KEY_HIT_PART: "unknown"}, 10)
+    check("no penalty before reveal or for unrelated hits", len(falls), 0)
+    check("wrong target cannot hurt the boss", hit(wrong, 10), 0)
+    check("both players fall at the arena", falls == [("host", tuple(s.back)), ("guest", tuple(s.back))], True)
+    hit(right, 10000)
+    hit(wrong, 10)
+    check("late hit after the break is harmless", len(falls), 2)
+cores = [step for step in tabernacle.story(200301) if "core" in step]
+warnings, wounds = [], []
+s.show_fight = warnings.append
+s.combat.wound = lambda *args: wounds.append("host")
+guest.combat.wound = lambda *args: wounds.append("guest")
+for i, step in enumerate(cores):
+    pending.clear()
+    wounds.clear()
+    warnings.clear()
+    s.position = step["back"][0]
+    guest.position = (s.position[0], s.position[1] + 3, s.position[2])
+    s.landed, guest.landed = False, True
+    s.acts.begin(step)
+    # Run the wave timer independently of the boss bar and weak spot timers.
+    warn = pending.pop()
+    pending.clear()
+    warn()
+    check("warn first", warnings == [tabernacle.JUMP] and not wounds, True)
+    pending.pop(0)()
+    check("a jump is safe, a low platform only in round one", wounds == (["guest"] if i else []), True)
+    check("restore the core objective", warnings[-1] == step["fight"], True)
+    s.landed, guest.landed = True, False
+    pending.pop(0)()
+    pending.pop(0)()
+    check("the next wave hits the grounded player", wounds[-1] == "host", True)
+    pending.pop(0)()
+    s.acts.begin({})
+    before = list(wounds)
+    pending.pop(0)()
+    check("no wave after the phase ends", wounds == before and not pending, True)
 done()

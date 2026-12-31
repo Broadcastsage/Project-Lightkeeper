@@ -7,6 +7,7 @@ import asyncio
 import math
 
 import enemies
+import fights
 import missions
 import steps
 import zev
@@ -160,6 +161,63 @@ class Walk(steps.Step):
             self.away(self.walker.eid)
 
 
+PURSUITS = {(10192, 10): ("CompositeMonster", ["坦克路径" + part for part in ("A0", "A1", "A2", "B", "C", "D")]),
+            (20906, 10): ("Monster", ["BOSS洞穴逃跑路径"])}
+
+
+class MovingEnemy(Walker):
+    def fly(self, on):
+        """Change movement state without NPC posture and facing properties."""
+        self.flies, self.speed = on, 0.0
+        self.session.entity_call("State.HandleFromRPC", enemies.MOVE_NORMAL if on else enemies.IDLE,
+                                 {"exArgs": {"path": self.points}, "moveMode": "Chase"} if on else {}, eid=self.eid)
+
+
+class Pursuit(steps.Step):
+    """Follow the tank or the fleeing boss. During this step neither is a combat target."""
+    walker, there = None, False
+
+    def begin(self):
+        kind, names = PURSUITS[self.quest, self.param["idx"]]
+        named = self.param.get("moveNpc") or {}
+        things = steps.level(named["name"]) if named.get("name") else {}
+        key = next(iter(named.get("entity") or []), None)
+        actor = things.get(key, {})
+        paths = {fights.name(things[k]): path for k, path in ways(things).items()}
+        self.end = steps.spot(self.param)
+        if (actor.get("Type") != kind or not fights.known(actor.get("PrefabID")) or not missions.place(actor)
+                or not self.end or not all(name in paths for name in names)):
+            return super().begin()
+        points = [missions.place(actor)]
+        for name in names:
+            for point in paths[name]:
+                if math.dist(points[-1], point) > 0.5:
+                    points.append(point)
+        if len(points) < 2 or math.dist(points[-1], self.end) > END:
+            return super().begin()
+        if math.dist(points[-1], self.end) > 0.5:
+            points.append(self.end)
+        session = self.session
+        eid = session.create_monster(actor["PrefabID"], points[0], math.degrees(enemies.direction(*points[:2])),
+                                     cls=kind, entityKey=key, instanceID=key, belongEtsName=named["name"])
+        # As for a ship in the prologue, the client needs the Alive state without a fight.
+        for group in (session.monsters, session.full, session.places):
+            group.pop(eid, None)
+        session.ships.add(eid)
+        self.quests.made.setdefault(self.quest, []).append(eid)
+        self.walker = MovingEnemy(session, eid, points[0])
+        self.walker.lead(points)
+
+    def tick(self, player, step):
+        if not self.walker or self.there:
+            return []
+        moved = self.walker.tick(player, step)
+        if not self.walker.points or math.dist(player, self.end) <= (self.param.get("guideCircleRadius") or AGAIN):
+            self.there = True
+            self.later(0.1, self.done)
+        return moved
+
+
 class Guide(Walk):
     """The client says when the player is there: whoever leads him does not end the step."""
     def alone(self):
@@ -177,4 +235,4 @@ class Guide(Walk):
 
 
 steps.KINDS["TaskRadarMonitor"] = Walk
-steps.OWN.update({**dict.fromkeys(LEADS, Walk), **dict.fromkeys(GUIDES, Guide)})
+steps.OWN.update({**dict.fromkeys(PURSUITS, Pursuit), **dict.fromkeys(LEADS, Walk), **dict.fromkeys(GUIDES, Guide)})

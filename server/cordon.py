@@ -62,6 +62,24 @@ def stage(tower, level):
     return {**row, **combat.table("RealmStrikeDiffcultyData").get(row.get("levelDifficulty"), {})}
 
 
+def stages(gameplay):
+    """Stages of this difficulty. Diffusion repeats the final row for higher stages."""
+    tower = tower_of(gameplay)
+    if not tower:
+        return []
+    return [level for level in range(1, STAGES + 2) if stage(tower, level).get("gameplayID") == gameplay]
+
+
+def opening(state, tower, cycle):
+    """The last clear can open a stage in the next cycle. An unlock alone does not count."""
+    passed = state.get("towers", {}).get(str(tower), {}).get("passed", 0)
+    if not passed or not cycle or state.get("period") != cycle - 1:
+        return 1
+    field = "periodSettleLevel" if state.get("season", gate.SEASON) == gate.SEASON else "seasonSettleLevel"
+    level = stage(tower, passed).get(field)
+    return level if isinstance(level, int) and 1 <= level <= STAGES else 1
+
+
 def penalty(tower, seconds):
     """What he has lost after so long."""
     steps = sorted((int(start), rate) for start, rate in conf(tower).get("TimePenalty", {}).items())
@@ -99,12 +117,22 @@ class Cordon:
     def team(self):
         return [one.cordon for one in self.session.crew.members()]
 
+    def cleared(self):
+        """Highest actual clear in this season, including records made before the first reset."""
+        state = self.session.avatar.get("cordon", {})
+        if state.get("season", gate.SEASON) != gate.SEASON:
+            return 0
+        return max([state.get("seasonBest", 0), *(tower.get("passed", 0) for tower in state.get("towers", {}).values())])
+
     def state(self):
         state = self.session.avatar.setdefault("cordon", {})
-        if state.get("period") != period():
+        cycle = period()
+        if state.get("period") != cycle or state.get("season", gate.SEASON) != gate.SEASON:
+            towers = {str(tower): {"open": opening(state, tower, cycle), "passed": 0, "first": [], "roles": {}, "stars": {}}
+                      for tower in (DIFFUSION, CONTAINMENT)}
+            best = self.cleared()
             state.clear()
-            state.update(period=period(), seen=False, paid=[], towers={str(tower): {"open": 1, "passed": 0, "first": [], "roles": {}, "stars": {}}
-                                                                       for tower in (DIFFUSION, CONTAINMENT)},
+            state.update(period=cycle, season=gate.SEASON, seasonBest=best, seen=False, paid=[], towers=towers,
                          modifiers={str(tower): {name: [0] * number for name, number in SLOTS.items()} for tower in (DIFFUSION, CONTAINMENT)})
         return state
 
@@ -167,6 +195,23 @@ class Cordon:
             self.session.rewards.give(*found)
 
     # ---- the modifiers ----
+    def solo(self, gameplay, level):
+        """Apply the same stage limit and saved modifiers as LAUNCH in the tower."""
+        tower = tower_of(gameplay)
+        if level is None:
+            level = next(iter(stages(gameplay)), None)
+        if not tower or not level or not 1 <= level <= last(tower) or stage(tower, level).get("gameplayID") != gameplay:
+            return False
+        state = self.state()
+        if level > state["towers"][str(tower)]["open"]:
+            return False
+        self.wish, self.with_ = (tower, level), state["modifiers"][str(tower)]
+        # The launcher has no gear vote. Use the menu's default preset if a clean
+        # run with these modifiers cannot even reach B. Keep the player's choices.
+        if self.whole() < grades(tower, level)[0]:
+            self.preset(1)
+        return True
+
     def choose(self, tower, kind, modifiers):
         """He takes modifiers for his runs."""
         chosen = self.state()["modifiers"].get(str(tower), {})
@@ -280,6 +325,8 @@ class Cordon:
             if far.get("starRecord"):
                 it["stars"][role] = max(it["stars"].get(role, 0), level)
             gate.DB.save()
+            if first:
+                self.session.season.check()
         self.tell(isFirstPass=first and grade != "C", addLevel=it["open"] - before, maxStarNum=self.stars())
         self.session.set_attr(self.session.avatar_id, ["RealmStrike_realmLevelData", tower], self.levels()[tower], gate.PROP_AMAP)
 

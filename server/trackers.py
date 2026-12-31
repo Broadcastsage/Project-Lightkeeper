@@ -72,6 +72,104 @@ def parts(nodes, node_id, things):
     return points[:nearest + 1]
 
 
+def road(script, path, start, end):
+    """The part of a nearby Red Sea route between the closest points, in either direction."""
+    points = way(steps.level(script), path)
+    if not points:
+        return []
+    first, last = [min(range(len(points)), key=lambda i: math.dist(points[i], spot)) for spot in (start, end)]
+    return points[first:last + 1] if first <= last else points[last:first + 1][::-1]
+
+
+def escort(quest, idx, nodes):
+    """The carts with only a positionNavEnd. Use roads of other quests and stop at the ambush."""
+    crate, fight = ("新版移动载具矿车", 22) if quest == 10182 else ("新版自走矿车A", 25)
+    script = "PQ-D5-02-Destination" if quest == 10182 else "RossiQuest03"
+    cart = next((t for t in steps.level(script).values() if t["Type"] == "MovingVehicleEntity"
+                 and t["Edit"].get("editName") == crate and t["Property"].get("charid") == CART), None)
+    params = {n["Param"]["idx"]: n["Param"] for n in nodes.values() if "idx" in (n.get("Param") or {})}
+    if not cart or fight not in params:
+        return []
+    start, end = missions.place(cart), cart["Property"].get("positionNavEnd")
+    middle = params[fight].get("guideCirclePosition") if quest == 10182 else steps.spot(params[fight])
+    if not start or not end or not middle or not any(middle):
+        return []
+    if idx == 21:
+        route = [start, *road("Estela_Prequest_RSR", "AI路径-埃斯黛拉引路离开-正式", start, middle), middle]
+    elif idx == 23:
+        route = [middle, *road("MaruPreQuest", "移动路径1", middle, end), end]
+    elif idx == 7:
+        # Return through the previous fight and the approach road to the mine.
+        previous = [steps.spot(params.get(i, {})) for i in (23, 5)]
+        if not all(previous):
+            return []
+        route = [start, *previous, *road("Antonio_Quest3_RedSea", "[P]萨拉丁载具", previous[-1], middle), middle]
+    else:
+        turn = way(steps.level(script), "第二段矿车路径")
+        if not turn:
+            return []
+        route = [middle, *road(script, "第二段矿车路径", middle, turn[-1]), *road("MaruPreQuest", "移动路径", turn[-1], end), end]
+    if len(route) < 3 or any(math.dist(a, b) > 65 for a, b in zip(route, route[1:])):
+        return []
+    return route
+
+
+FOOTSTEPS = {27: 3, 62: 4, 64: 5}
+
+
+class Rumours(steps.Step):
+    """In the search circle, approach one of the three groups of residents."""
+    def begin(self):
+        self.marks = [missions.place(t) for t in steps.level("AttalPreQuest").values()
+                      if t["Type"] == "SpaceRadar" and re.fullmatch("1-4_流言[123]", t["Edit"].get("editName", ""))]
+        if len(self.marks) != 3 or not all(self.marks):
+            self.marks = []
+            return super().begin()
+        self.later(0.1, self.wait)
+
+    def ready(self):
+        return any(math.dist(self.session.position, pos) <= 5.0 for pos in self.marks) if self.marks else super().ready()
+
+
+steps.OWN[20411, 104] = Rumours
+
+
+class Footsteps(steps.Step):
+    """On the trail in Jiangshi. The next signal is a radar at the next set of prints."""
+    def begin(self):
+        idx = self.param["idx"]
+        name = f"雷达-脚步1-{FOOTSTEPS[idx]}"
+        things = steps.level("Tan-2_Quest03_JSC")
+        self.mark = next((missions.place(thing) for thing in things.values()
+                          if thing["Type"] == "SpaceRadar" and thing["Edit"].get("editName") == name), None)
+        if not self.mark:
+            return super().begin()
+        self.later(0.1, self.wait)
+
+    def ready(self):
+        return math.dist(self.session.position, self.mark) <= 6.0 if self.mark else super().ready()
+
+
+steps.OWN.update(dict.fromkeys(((20108, idx) for idx in FOOTSTEPS), Footsteps))
+
+
+def guide(session, name, key, thing, model, points):
+    me = session.avatar_id.decode()
+    return session.create_in_space("DynamicGuideEntity", {
+        **({"belongEtsName": name, "entityKey": key, "instanceID": key} if key else {}),
+        "charid": model, "createTime": time.time(),
+        "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0], "Status_state": ACTIVE | WAITS, "maxhp": 1.0, "hp": 1.0, "camp": 3,
+        **{field: thing["Property"][field] for field in KEPT if thing["Property"].get(field) not in (None, "")},
+        "Hosting_hostingAvtID": me, "Hosting_candidate": [me], "Hosting_hostingData": {
+            "defaultSpeed": -1.0, "minSpeed": -1.0, "maxSpeed": -1.0, "isPause": 0, "pathID": "", "route": [], "storylineName": name,
+            "isServerCtrlDir": 0, "enablePitch": 0, "mode": STEADY}}, points[0])
+
+
+def fly(session, eid, points):
+    session.set_props(eid, {"Status_state": ACTIVE | FLIES})
+    session.set_attr(eid, ["Hosting_hostingData", "route"], points)
+
+
 class Follow(steps.Step):
     def begin(self):
         import quests
@@ -83,20 +181,12 @@ class Follow(steps.Step):
             points = points[min(range(len(points)), key=lambda number: math.dist(points[number], missions.place(things[key]))):]
         if len(points) < 2:  # another kind of signal, or no level script (runtime/levels)
             return super().begin()
-        thing, me = things[key], self.session.avatar_id.decode()
-        self.guide = self.session.create_in_space("DynamicGuideEntity", {
-            "belongEtsName": name, "entityKey": key, "instanceID": key, "charid": model, "createTime": time.time(),
-            "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0], "Status_state": ACTIVE | WAITS, "maxhp": 1.0, "hp": 1.0, "camp": 3,
-            **{field: thing["Property"][field] for field in KEPT if thing["Property"].get(field) not in (None, "")},
-            "Hosting_hostingAvtID": me, "Hosting_candidate": [me], "Hosting_hostingData": {
-                "defaultSpeed": -1.0, "minSpeed": -1.0, "maxSpeed": -1.0, "isPause": 0, "pathID": "", "route": [], "storylineName": name,
-                "isServerCtrlDir": 0, "enablePitch": 0, "mode": STEADY}}, points[0])
-        self.quests.made.setdefault(self.quest, []).append(self.guide)
-        self.later(READY, lambda: self.fly(points))
+        self.send(name, key, things[key], model, points)
 
-    def fly(self, points):
-        self.session.set_props(self.guide, {"Status_state": ACTIVE | FLIES})
-        self.session.set_attr(self.guide, ["Hosting_hostingData", "route"], points)
+    def send(self, name, key, thing, model, points):
+        self.guide = guide(self.session, name, key, thing, model, points)
+        self.quests.made.setdefault(self.quest, []).append(self.guide)
+        self.later(READY, lambda: fly(self.session, self.guide, points))
 
     def arrived(self, eid):
         """The client says that it is at the end, and the player with it."""
@@ -104,4 +194,29 @@ class Follow(steps.Step):
             self.done()
 
 
+class Escort(Follow):
+    end = None
+
+    def begin(self):
+        import quests
+        points = escort(self.quest, self.param["idx"], quests.script(self.quest)["NodeData"])
+        if not points:
+            return steps.Step.begin(self)
+        self.end = points[-1]
+        # A standalone guide with the other Rossi cart's speed and activation distance.
+        self.send("", None, {"Edit": {}, "Property": {"activeDistance": 12.0, "curveMotionSpeed": 6.0}}, CART, points)
+
+    def arrived(self, eid):
+        if self.end and eid == self.guide:
+            self.end = None
+            self.done()
+
+    def tick(self, player, step):
+        if self.end and math.dist(self.end, player) <= 8:
+            self.end = None
+            self.later(0.1, self.done)
+        return []
+
+
+steps.OWN.update(dict.fromkeys(((10182, 21), (10182, 23), (20713, 7), (20713, 26)), Escort))
 steps.KINDS["TaskWaitEtsSignal"] = Follow

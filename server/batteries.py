@@ -4,6 +4,7 @@ import time
 
 import fights
 import missions
+import orbs
 import steps
 import strikes
 
@@ -137,4 +138,41 @@ class Keys(Carry, steps.Waves):
                 self.session.set_props(eid, {"Status_state": strikes.DONE, "Interact_open": 0})
 
 
-steps.OWN.update({**dict.fromkeys(CORES, Carry), **dict.fromkeys(KEYS, Keys)})
+class Generator(steps.Waves):
+    """The three shield generators in camp 630012. The nearby support soldier leaves slag."""
+    ball = None
+
+    def begin(self):
+        super().begin()
+        if len(self.targets) != 1:
+            return
+        script = steps.level("Camp_CabalM10_Common")
+        number = {6: 1, 11: 2, 13: 3}[self.param["idx"]]
+        source = next((v for v in script.values() if fights.name(v) == f"辅助士兵{number}"), None)
+        if not source or not any(v["Type"] == "InteractMissileEntity" and fights.name(v) == f"格纳库熔渣{number}"
+                                 and v.get("MissileEntity", {}).get("trueBulletID") == 581 for v in script.values()):
+            return
+        self.ball = orbs.Slag(self.session, 0, tuple(fights.place(source)), self.hit)
+        self.ball.spots = {eid: fights.place(script[key]) for eid, key in self.targets.items()}
+        self.things = {self.ball.eid: "slag"}
+
+    def used(self, eid):
+        if self.ball and self.targets and self.ball.eid == eid:
+            self.ball.take()
+
+    def tick(self, player, step):
+        if self.ball and self.ball.eid and self.targets:
+            if self.ball.own and self.session.combat.dead:
+                self.ball.lie(self.ball.home)
+            self.ball.tick(time.monotonic())
+            self.things = {self.ball.eid: "slag"}
+        return []
+
+    def leave(self):
+        if self.ball:
+            self.ball.remove()
+        super().leave()
+
+
+steps.OWN.update({**dict.fromkeys(CORES, Carry), **dict.fromkeys(KEYS, Keys),
+                  **dict.fromkeys(((630012, 6), (630012, 11), (630012, 13)), Generator)})

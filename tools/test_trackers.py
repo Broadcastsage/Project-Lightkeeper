@@ -5,6 +5,7 @@ import os
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "server"))
 import gate  # noqa: E402, F401
@@ -108,6 +109,31 @@ class TrackerTests(unittest.TestCase):
         step.later = lambda seconds, what: self.timers.append(what)
         step.begin()
         self.assertEqual((self.made, len(self.timers)), ([], 1))  # it goes on by itself
+
+    def test_cart_arrival(self):
+        for callback in (True, False):
+            self.over.clear()
+            mine = SimpleNamespace(session=self.session, made={}, work={}, finish=lambda quest, node: self.over.append(node))
+            node = follow(7, "end", "RossiQuest03")
+            quests.script = lambda quest: {"NodeData": {"first": node}}
+            work = mine.work[20713] = steps.work(20713, node)(mine, 20713, "first", node)
+            work.later = lambda seconds, what: self.timers.append(what)
+            with patch.object(trackers, "escort", return_value=WAY):
+                work.begin()
+            self.timers.pop()()
+            self.assertEqual(self.made[-1][1]["charid"], trackers.CART)
+            self.assertEqual(self.told[-1], (b"tracker", ["Hosting_hostingData", "route"], WAY))
+            work.tick(WAY[1], 0.1)
+            work.arrived(b"another")
+            self.assertFalse(self.over)
+            if callback:
+                work.arrived(b"tracker")
+            work.tick(WAY[-1], 0.1)
+            work.arrived(b"tracker")
+            for timer in self.timers:
+                timer()
+            self.timers.clear()
+            self.assertEqual(self.over, ["first"])
 
     def test_other_signals(self):
         mine, step = self.step({"first": follow(2, "end", "PQDataCenter"), "end": END}, "first")

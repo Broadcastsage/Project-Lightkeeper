@@ -307,6 +307,29 @@ def no_aim_in_supers():
     return [replace(table, "PlayerWeaponComponent", "PlayerWeaponComponent", "CmdOpenScope", aim, "Component.PlayerAvatarComponent", more=(False,))]
 
 
+RANGE = "hn14"  # DestinationMapData: the Training Ground on the map of Haven, MapUITool.SHOOTING_TARGETS
+
+
+def range_on_map():
+    """The map of Haven shows the way to the Training Ground only to who is in a clan, and there are no clans here. RadarMapComponent.GetEntranceArgs,
+    what the map asks about such a place:
+
+        def entrance(self, target, old):
+            found = old(self, target)
+            if target == RANGE:
+                found["visible"] = True
+            return found"""
+    table = opnames()
+    if not table:
+        return []
+    entrance = function(
+        table, "entrance", ("self", "target", "old"), ("RESUME", 0), ("PUSH_NULL", 0), ("LOAD_FAST", "old"), ("LOAD_FAST", "self"),
+        ("LOAD_FAST", "target"), ("PRECALL", 2), ("CALL", 2), ("STORE_FAST", "found"), ("LOAD_FAST", "target"), ("LOAD_CONST", RANGE),
+        ("COMPARE_OP", "=="), ("POP_JUMP_FORWARD_IF_FALSE", "end"), ("LOAD_CONST", True), ("LOAD_FAST", "found"), ("LOAD_CONST", "visible"),
+        ("STORE_SUBSCR", 0), "end", ("LOAD_FAST", "found"), ("RETURN_VALUE", 0), values=("found",))
+    return [replace(table, "RadarMapComponent", "RadarMapComponent", "GetEntranceArgs", entrance, "Component.PlayerAvatarComponent")]
+
+
 LUMIA_ROW, LEAF = 1000, 2200001  # the number of the row, after all others
 
 
@@ -792,6 +815,10 @@ def osiris_draws(table, picture):
             replace(table, "GachaRewardUI", "GachaSSRItemUI", "SetData", place(("self", "data"), "", [("LOAD_FAST", "self"), ("LOAD_ATTR", "roleID")]))]
 
 
+def preparing():
+    return os.environ.get("DRGATE_PREPARE") == "1"
+
+
 def rows(new):
     """More rows in the client's tables: {table: [(key of the row it is like, its own key, what is different)]}. The client's own way for it:
 
@@ -799,9 +826,11 @@ def rows(new):
         table.Data[key] = {**table.Data[like], **row}
         table.roleToFragment[row["roleId"]] = key  # only RoleFragmentData, which has its rows a second time, by character
         CAReleaseUtils.AfterHotfix(table)  # forget which rows are published, as it was found out before
-        CommonUtil.AfterHotfixData()"""
+        CommonUtil.AfterHotfixData()
+
+    Not while tools/prepare.py reads the tables (DRGATE_PREPARE=1): a changed row is not where the others are, and it would read nonsense."""
     table = opnames()
-    if not table:
+    if not table or preparing():
         return []
 
     def module(package, name):
@@ -842,7 +871,7 @@ def load(module):
 
 def send(session, bodies, eid=None):
     """eid: the account, for what the client has to know before there is a player."""
-    if not bodies:
+    if not bodies and not preparing():
         session.log("runtime/opmap.json is missing (tools/opmap.py makes it): the client keeps its own text")
     for body in bodies:  # one by one: one that fails does not stop the others
         session.entity_call("Hotfix", [[base64.b64encode(bytes(16) + body).decode()]], eid=eid or session.avatar_id)
