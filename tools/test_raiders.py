@@ -183,6 +183,7 @@ class Raiders(unittest.TestCase):
             self.assertEqual({one.player()["camp"] for one in people}, {*match.teams})
             for one in people:
                 self.assertIn("isRobot", one.numbers())
+                self.assertEqual((one.player()["id"], one.player()["inSpace"]), (one.session.avatar_id.decode(), True))  # else the client shows nobody
             self.assertIn(a.strikes.best(), people)
 
 

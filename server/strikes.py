@@ -1106,7 +1106,9 @@ class Strikes:
                 "camp": self.session.trove.camp if self.game is self.session.trove else 2, "guildId": "", "guildBriefName": "",
                 "score": float(self.kills), "killNum": self.kills, "deadNum": self.deaths,
                 "assistNum": 0, "plaqueID": 0, "talentNum": 1, "roleDressID": 0, "stickersData": {}, "skinColor": {},
-                "reliquaryDressID": 0, **more}
+                "reliquaryDressID": 0,
+                # Without these the pages with the teams of Shifting Gates stay empty (TroveScorePopResProxy.setTeamInfo)
+                **({"id": self.session.avatar_id.decode(), "inSpace": True, "level": int(self.session.combat.level or 1)} if self.game is self.session.trove else {}), **more}
 
     def dealt(self, enemy, damage):
         """The player has hurt an enemy."""

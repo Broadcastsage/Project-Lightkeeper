@@ -161,7 +161,7 @@ the tutorial drops a replacement at the terminal.
 Besides what every activity gives, the chest on the tower has the reward `trove_lv_1` to `trove_lv_5`. The level comes from points (`ConstData`, read from the
 running game): 400, 300, 200 and 100 for the first four places, 20 for each defeated rival, and 50 to 550 for what the team has stored (1, 101, 151, 301, 400, 501 and 701 pieces of
 Data). The client counts in the same way (`TroveDataEntity.GetExtraRewardPlayerData`). From 200 points on it is level 2, then
-400, 700 and 900. In the recorded match 529 pieces of Data and the first place gave the reward of level 6; why is not known. 
+400, 700 and 900. In the recorded match 529 pieces of Data and the first place gave the reward of level 6; why is not known.
 
 ## Bots
 
@@ -174,7 +174,7 @@ activity has `enableAI` and the live game did the same (16 of 18 players in the 
 - He shoots at rivals he meets. Who defeats him gets 20 points and finds up to 25 pieces of Data; if he defeats a player, that one loses his in the same way.
 - Those in the fireteam of a player go where he goes, help him against enemies that fight already, and leave the Data on the ground to him.
 - Where no player is there are no enemies. There a bot waits as long as a fight would take, and has the Data that such a group is worth.
-- In a match without the game (`test_a_whole_match`) the fireteams of bots store between 130 and 360 pieces.
+- In matches without the game (`test_a_whole_match`, four times) the fireteams of bots stored between 150 and 330 pieces.
 
 All of how they play is ours: the live bots were on the server. They do not go to the quests, detectors and Prime Anomalies, enemies do not go for them, and
 the server knows no walls, so they can run through one.
@@ -220,6 +220,7 @@ happened there. What is different from match to match cannot be told from it.
 | `TroveDataEntity.troveScore` | `{camp: {campID, teamScore, preScore, ranking, blueprints}}`. `preScore` is what he carries |
 | `TroveDataEntity.showIcons`, `hideIcons` | what the map shows, by the keys of `Ets2Data/TroveMapIconData`. Gates and terminals need nothing, and `hideIcons` takes one away. `showIcons` (`{key: 1}`) is for what comes and goes, the quests and the detectors: with a gate or a terminal in it the client fails, and shows none of the others either |
 | `Trove_areaFlag` of the player | 1 Arcology, 2 Ice Field, 3 Aeronautic Campus: opens the list on the left |
+| `avatarInfo` of the `TroveDataEntity` | besides what every strike has: `id`, `inSpace` and `level`; without `inSpace` the page with the teams shows only empty places (`TroveScorePopResProxy.setTeamInfo`) |
 | `camp` of the player | 101, the first of `ActivityRuleData.teamCamp`. After the match it is 2 again |
 | buff 1718 | its stacks are the Data that he carries |
 | `OccupyPointPVE` | `statusCode` (`UConst.OccupyStatus`), `entityIDList` with the player, and `CProgress_point`, `_rate` (per second) and `_refreshTime`: the client counts on by itself |

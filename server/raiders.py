@@ -114,7 +114,7 @@ class Raider(pvpbots.Fighter):
                 "troveRank": 1, "gameplayEvent": match.event}
 
     def card(self, **more):
-        return super().card(**{"camp": self.trove.camp, "score": 0.0, "killNum": self.strikes.kills, "deadNum": self.strikes.deaths, **more})
+        return super().card(**{"id": self.avatar_id.decode(), "inSpace": True, "level": 1, "camp": self.trove.camp, "score": 0.0, "killNum": self.strikes.kills, "deadNum": self.strikes.deaths, **more})
 
     def numbers(self):
         """As Strikes.numbers, for the result."""
