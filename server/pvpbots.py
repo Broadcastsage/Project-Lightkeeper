@@ -61,7 +61,11 @@ def spots(place):
 @functools.lru_cache(None)
 def net(place):
     """{spot: [(metres, spot)]}: from each to the nearest ones, and so far that one gets everywhere. Whether there is a wall in between is not known."""
-    those, links = spots(place), collections.defaultdict(dict)
+    return mesh(spots(place))
+
+
+def mesh(those):
+    links = collections.defaultdict(dict)
     for one in those:
         near = sorted((steep(one, other), other) for other in those if other != one)
         for far, other in near[:LINKS]:
@@ -86,7 +90,10 @@ def steep(a, b):
 
 def along(place, a, b):
     """The spots on the way from a to b, and b."""
-    links = net(place)
+    return through(net(place), a, b)
+
+
+def through(links, a, b):
     if not links:
         return [tuple(b)]
     start, end = (min(links, key=lambda spot: steep(spot, at)) for at in (a, b))
@@ -302,7 +309,7 @@ class Squad:
         if bot.speed > bots.STILL:
             bot.stepped = now
         doing = bots.RUNS if now - bot.stepped < bots.PACE else bots.AIMS if bot.shots or now - bot.fired < bots.LOWERS else bots.STANDS
-        bot.others.body = self.match.session.crew.bots.moves.body(doing, now + number * bots.STRETCH / 3)
+        bot.others.body = self.voice.moves.body(doing, now + number * bots.STRETCH / 3)
 
     # ---- where he goes ----
     def opponents(self, bot):
@@ -344,6 +351,10 @@ class Squad:
         zone = self.match.game.zones.get(bot.goal)
         if now >= bot.thinks or not bot.spot or not (bot.goal or bot.route) or zone and zone.owner == bot.others.pvp.camp:
             self.think(bot, now)
+        self.step(bot, seconds)
+
+    def step(self, bot, seconds):
+        """On along his way."""
         room = RUN * bot.traits.pace * seconds
         while room > 0 and bot.route:
             to = bot.route[0]
@@ -388,9 +399,8 @@ class Squad:
         return away < FEELS or away < SEES and self.ground.knows(bot.position, one.position)
 
     def fight(self, bot, now):
-        back = self.match.session.crew.bots
         if bot.flies:
-            back.lands(bot)
+            self.voice.lands(bot)
         those = [one for one in self.opponents(bot) if self.sees(bot, one)]
         whom = bot.whom if bot.whom in those else min(those, key=lambda one: math.dist(one.position, bot.position), default=None)
         if whom is not bot.whom:
@@ -402,10 +412,25 @@ class Squad:
         if now < bot.again:
             return
         weapon = bots.WEAPONS["kinetic"]
+        if self.fires(bot, whom.position, now, self.hits):
+            whom.others.pvp.hurt(bot, pvp.costs(weapon, {}, math.dist(bot.position, whom.position))[0], weapon, False)
+
+    @property
+    def hits(self):
+        """The share of his shots at an opponent that hit."""
+        return HITS if len(self.match.camps) == 2 else ALONE
+
+    @property
+    def voice(self):
+        """How the others see a shot (bots.Bots)."""
+        return self.match.session.crew.bots
+
+    def fires(self, bot, spot, now, share):
+        """One shot, that everybody sees. Returns whether it hits."""
+        weapon = bots.WEAPONS["kinetic"]
         bot.shots = (bot.shots or random.randint(*SHOTS)) - 1
         bot.fired = now
         bot.again = now + (combat.weapon(weapon)[0]["intervalTime"] - 0.05 if bot.shots else random.uniform(*REST))
-        hits = random.random() < (HITS if len(self.match.camps) == 2 else ALONE)
-        back.shows(bot, whom.position if hits else [at + random.uniform(-bots.MISS, bots.MISS) for at in whom.position])
-        if hits:
-            whom.others.pvp.hurt(bot, pvp.costs(weapon, {}, math.dist(bot.position, whom.position))[0], weapon, False)
+        hits = random.random() < share
+        self.voice.shows(bot, spot if hits else [at + random.uniform(-bots.MISS, bots.MISS) for at in spot])
+        return hits
