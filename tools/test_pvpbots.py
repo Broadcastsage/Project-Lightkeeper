@@ -137,6 +137,17 @@ class Match(test_ironbar.IronBar):
         news = [call[1] for call in self.a.calls if call[0] == "Dungeon.SyncKillInfo"][-1]
         self.assertEqual(news["position"], [*dead.position])
 
+    def test_they_do_not_stand_in_each_other(self):
+        self.start()
+        spot, those = tuple(ironbar.births(400201)[0][0]), self.squad.here[:4]
+        for bot in those:
+            bot.position = spot
+        for _ in range(30):
+            for number, bot in enumerate(those):
+                self.squad.aside(bot, number, 0.1)
+        self.assertGreater(min(math.dist(a.position, b.position) for a in those for b in those if a is not b), 1.0)
+        self.assertLess(max(math.dist(bot.position, spot) for bot in those), 5.0)
+
     def test_nobody_stops_in_the_air(self):
         self.start()
         bot = self.squad.here[0]

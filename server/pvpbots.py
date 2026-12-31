@@ -34,6 +34,7 @@ CROWD = 20.0  # metres that a zone seems farther away for each one of his team w
 WIDE = 3.0  # metres around the middle of a zone where they stand
 CLOSE = 1.0  # metres: he is there
 STAND = {"RebornPoint", "BornPoint", "OccupyPointPVP", "HeavyBulletDepot", "PVPWeaponStation"}  # things of a level script that stand on the ground
+APART = 1.8  # metres between two who shoot; they step aside until then
 LEVEL, NEAR = 0.6, 2.5  # metres up or down, and to the side, for a height that is right
 LINKS = 3  # so many ways go from each of these places to the nearest others
 MORE = [("[Bot]" + name, *look) for name, look in zip(("Juno", "Calder", "Wren", "Bastian", "Odile", "Fintan", "Mireille", "Sorrel"),
@@ -206,6 +207,8 @@ class Squad:
             if on:
                 if self.firm(bot):
                     self.fight(bot, now)
+                    if bot.whom:
+                        self.aside(bot, number, seconds)
                 else:
                     bot.whom, bot.shots = None, 0  # first to where he does not stand in the air
                 if not bot.whom:
@@ -298,6 +301,23 @@ class Squad:
             bot.speed = RUN
             if step == away:
                 bot.route.pop(0)
+
+    def aside(self, bot, number, seconds):
+        """Not two at the same place."""
+        others = [one for one in self.here if one is not bot and not one.combat.dead and math.dist(one.position, bot.position) < APART]
+        if not others or not seconds:
+            return
+        x, z = (sum(bot.position[axis] - one.position[axis] for one in others) for axis in (0, 2))
+        far = math.hypot(x, z)
+        if far < 0.1:  # the very same place: each to another side
+            turn = math.tau * number / len(self.here)
+            x, z, far = math.sin(turn), math.cos(turn), 1.0
+        step, before = RUN / 2 * seconds, bot.position
+        bot.position = before[0] + x / far * step, before[1], before[2] + z / far * step
+        if self.firm(bot):
+            bot.speed = RUN / 2
+        else:
+            bot.position = before
 
     # ---- shooting ----
     def sees(self, bot, one):
