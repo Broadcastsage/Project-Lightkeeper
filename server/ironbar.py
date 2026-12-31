@@ -194,7 +194,7 @@ class Bar:
         if not self.fresh or not me.settled:
             return
         self.fresh = False
-        for one in [*me.proto.sessions.values()] if not me.dungeon else ():
+        for one in [*getattr(me.proto, "sessions", {}).values()] if not me.dungeon else ():
             bar = one.strikes.ironbar
             if one is not me and bar.kept and roleid(me) in bar.match.seats:
                 me.log("iron bar: back into his match")
