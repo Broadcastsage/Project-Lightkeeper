@@ -35,8 +35,9 @@ SPECIAL = 0.01  # so often it is no fish
 NUDGES, PACE = (1, 3), (1.5, 2.0)  # so often the float moves before one can pull, and how many seconds each time takes
 FEED, FED, MORE = 5850001, 1200, {"30": 3.69, "40": 2.46, "50": 1.83, "60": 0.198}  # for a baiting spot: what it takes, how long, what it does
 AFTER_LAST = 10000, "Fishing_Level_Reward_loop"  # above the last level: a reward each time he has so much experience
-# How near to the water one can fish, and the seconds until he can cast again after a catch: ours
-NEAR, SHOWN = 12.0, 1.0
+# How near to a landing place one can fish, and the seconds until he can cast again after a catch: ours. The markers of the ponds on the map, where
+# the client's table puts the player, are up to 7.7 metres away, that in Haven 4.8
+NEAR, SHOWN = 8.0, 1.0
 # Where a float can land: pond -> how high the water is, places (x, z), and how far around each. The client takes the nearest place.
 # None of that is in the level scripts: for Haven it is in a recording of the live game, the others are measured
 WATER = {
