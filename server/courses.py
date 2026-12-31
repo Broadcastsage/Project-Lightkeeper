@@ -622,10 +622,18 @@ class Acts:
 
     def claim(self, key, seconds):
         """The place that he is to capture, with its mark. The client shows the bar when he is in it."""
-        eid = self.set(key, READY, unitType=3, Interact_num=1, Interact_cfgs=[], prefabShaderDataList=[], CProgress_refreshTime=time.time(),
-                       GuideUI_template="Occupation", GuideUI_avatars=[one.avatar_id.decode() for one in self.session.crew.members()], GuideUI_offset=[0, 1.0, 0],
-                       GuideUI_style=-1, GuideUI_visible=1, GuideUI_stamp=time.time())
-        self.zone = contracts.Point(self, eid, missions.place(missions.script(self.session.dungeon)[key]), seconds, self.session.crew)
+        props = dict(unitType=3, Interact_num=1, Interact_cfgs=[], prefabShaderDataList=[], CProgress_refreshTime=time.time(),
+                     GuideUI_template="Occupation", GuideUI_avatars=[one.avatar_id.decode() for one in self.session.crew.members()],
+                     GuideUI_offset=[0, 1.0, 0], GuideUI_style=-1, GuideUI_visible=1, GuideUI_stamp=time.time())
+        if key is None:  # Guild Campaign practice. Use the quest position and the same point as the Shifting Gates lesson.
+            spot = self.step["at"]
+            point = contracts.empty(dict(charid="s3127", effectRadius=contracts.RADIUS, imgIcon="icon_prg_occupy",
+                                         needOpenUI=True, prgStyle=2, shapeLayer=1))
+            eid = self.session.create_in_space("OccupyPointPVE", dict(point, **props, Status_state=READY, Status_enabled=1), spot)
+        else:
+            spot = missions.place(missions.script(self.session.dungeon)[key])
+            eid = self.set(key, READY, **props)
+        self.zone = contracts.Point(self, eid, spot, seconds, self.session.crew)
         self.session.later(0.2, self.session.step, self.hold)
 
     def consoles(self, step):

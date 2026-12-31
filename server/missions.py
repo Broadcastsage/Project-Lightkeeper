@@ -784,6 +784,28 @@ def guild_drill(dungeon):
 
 
 def guild_patrol(dungeon):
+    """On defense routes secure both sites. Some levels have no placement table, but the quest names both points."""
+    route = guild_waves(dungeon)
+    quest = {420102: 710000, 420105: 710010, 420108: 710020}.get(dungeon)
+    if not quest or len(route) != 5:
+        return route
+    import contracts
+    import quests
+    import steps
+
+    points = [steps.spot(node["Param"]) for node in quests.script(quest).get("NodeData", {}).values()
+              if node["Type"] == "TaskOccupy" and node["Param"].get("occupyDegree") == 100]
+    if len(points) != 2 or not all(p and len(p) == 3 for p in points):
+        return route
+    points.sort(key=lambda p: math.dist(p, route[0]["at"]))
+    if math.dist(points[0], route[0]["at"]) > 5 or not 10 < math.dist(*points) < 130:
+        return route
+    first, last = ({"go": "Hold the defense point.", "at": p, "range": contracts.RADIUS,
+                    "zone": (None, contracts.HOLD)} for p in points)
+    return [*route[:2], first, *route[2:4], last]
+
+
+def guild_waves(dungeon):
     """Guild Campaign practice from the markers in PyNeedEtsData. The patrols and their order are ours."""
     points = collections.defaultdict(list)
     for name in names(dungeon):
