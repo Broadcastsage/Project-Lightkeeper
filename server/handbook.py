@@ -99,6 +99,12 @@ def meant(play, condition):
         for name, value in condition.items() if name != "ignoreGamepaly")
 
 
+def nucleus(condition):
+    """The Shifting Gates carrier buff, with the tutorial excluded."""
+    import anomaly
+    return condition == {"buffID": anomaly.CARRIES, "gamePlayType": 20, "ignoreGamepaly": 7000102}
+
+
 def goal_condition(target):
     """These Handbook descriptions ask for Heroic. In ActivityRuleData that is difficulty 2."""
     condition = wanted(target).get("condition", {})
@@ -122,6 +128,8 @@ def possible(target):
         goals = parts(want)
         return len(goals) >= want.get("targetValue", 1) and all(
             wanted(t).get("listenEvent") in COUNTED and possible(t) for t in goals)
+    if want.get("listenEvent") == "AddBuff":
+        return nucleus(want.get("condition"))
     if want.get("listenEvent") == "FinishRoleStory":
         return bool(journeys())
     if want.get("listenEvent") == "CompleteDungeon":
@@ -177,6 +185,7 @@ def trained(session, condition):
 
 
 COUNTED = {"ExplorationChanged": lambda s, c: exploration.records(s.avatar).get(c["bubbleID"], {}).get("value", 0),
+           "AddBuff": lambda s, c: int(nucleus(c) and s.avatar.get("nucleusPicked", False)),
            "FinishRoleStory": journeys_done,
            "DailyTaskComplete": lambda s, c: s.avatar.get("commissionTotals", {}).get(str(c["destID"]), 0),
            "CompleteDungeon": lambda session, c: int(c.get("dungeonId") in session.avatar.get("lessons", [])),
