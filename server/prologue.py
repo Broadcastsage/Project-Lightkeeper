@@ -946,6 +946,8 @@ class Prologue:
     def there(self):
         """The player is where he is to go. Once is enough, also if he has to wait for Zev."""
         step = self.story[self.step]
+        if "materials" in step or "zone" in step:
+            return  # the final pickup or capture advances the drill
         if ("both" in step and self.zev.points) or ("paired" in step and not self.acts.consoles(step)):
             if not self.meets:
                 self.meets = True
@@ -1228,6 +1230,8 @@ class Prologue:
     def cs_Weapon__OnSetWeapon(self, eid, slot, *rest):
         if strikes.HAND in self.ammo:  # he still has a weapon in his hands that he has found (strikes.arm)
             slot = strikes.HAND
+        elif self.others.pvp.arsenal:
+            slot = "kinetic"
         self.slot = slot
         self.set_props(self.avatar_id, {"Weapon_usingSlot": slot})  # what he has in his hands again after a Super
         self.perks.swap(slot)

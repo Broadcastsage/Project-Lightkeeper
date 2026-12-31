@@ -1292,6 +1292,44 @@ class Routes(unittest.TestCase):
             if "go" in step:
                 session.position = step["at"]
                 session.gets_somewhere()
+                if "zone" in step:
+                    self.assertEqual(session.step, index)
+                    zone = session.acts.zone
+                    with patch("courses.time.monotonic", return_value=10) as now:
+                        session.acts.hold()
+                        session.position = (0, 0, 0)
+                        now.return_value = 12
+                        session.acts.hold()
+                        self.assertEqual(zone.held, 2)
+                        session.position = step["at"]
+                        now.return_value = 50
+                        session.acts.hold()
+                        self.assertIs(session.acts.zone, zone)
+                        now.return_value += zone.seconds - 1.9
+                        session.acts.hold()
+                    self.assertIsNone(session.acts.zone)
+                    self.assertEqual(session.later.call_args.args[-1], session.held)
+                    session.held()
+                if "materials" in step:
+                    self.assertEqual(index, session.step)
+                    parts = session.acts.materials
+                    self.assertEqual(len(parts.drops), 4)
+                    old = next(iter(parts.drops))
+                    session.rewards.remove(old)
+                    parts.refresh()
+                    self.assertNotIn(old, parts.drops)
+                    self.assertEqual(len(parts.drops), 4)
+                    for count, uid in enumerate(list(parts.drops), 1):
+                        if count % 2:
+                            session.position = parts.drops[uid]
+                            parts.refresh()
+                        else:
+                            session.rewards.pick_up(uid)
+                        session.rewards.pick_up(uid)
+                        self.assertEqual(parts.score, count * 5)
+                    self.assertIsNone(session.acts.materials)
+                    parts.refresh()
+                    self.assertFalse(parts.drops)
             elif "code" in step:
                 for terminal in list(session.acts.code.right):
                     session.acts.use(terminal)
@@ -1929,12 +1967,30 @@ class Routes(unittest.TestCase):
                 self.assertEqual([len(step["enemies"]) for step in route if "fight" in step], [3, 4])
                 self.assertEqual(route[0]["back"][0], route[0]["at"])
                 self.assertEqual(route[2]["at"], route[-1]["at"])
+                if dungeon in (420101, 420104, 420107):
+                    self.assertEqual(route[-1]["materials"], 20)
+                else:
+                    self.assertNotIn("materials", route[-1])
                 self.assertGreater(math.dist(route[0]["at"], route[1]["enemies"][0][1]), 3)
                 self.assertEqual(route[3]["enemies"][0][0].endswith("_MiniBoss"), dungeon == 420110)
                 with patch.object(missions, "names", return_value=["another_script"]):
                     self.assertFalse(missions.guild_drill(dungeon))
                 with patch.object(quests, "script", return_value={}):
                     self.assertFalse(missions.guild_drill(dungeon))
+
+    def test_guild_defense_sites(self):
+        import quests
+        for dungeon, quest in ((420102, 710000), (420105, 710010), (420108, 710020)):
+            with self.subTest(dungeon=dungeon):
+                if not quests.script(quest) or not missions.guild_waves(dungeon):
+                    continue
+                route = missions.guild_patrol(dungeon)
+                zones = [step for step in route if "zone" in step]
+                self.assertEqual(len(zones), 2)
+                self.assertLess(math.dist(zones[0]["at"], route[0]["at"]), 5)
+                self.assertGreater(math.dist(zones[0]["at"], zones[1]["at"]), 10)
+                with patch.object(quests, "script", return_value={}):
+                    self.assertFalse(any("zone" in step for step in missions.guild_patrol(dungeon)))
 
     def test_guild_campaign_needs_a_route(self):
         models = {"Common_Fallen_Dreg_Pistol_Normal": {}, "Common_Fallen_Vandal_Rifle_Normal": {},

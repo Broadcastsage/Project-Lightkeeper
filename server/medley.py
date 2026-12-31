@@ -22,7 +22,8 @@ import missions
 import pvp
 
 CLONES, TAG = "PvpCloneOccupyDataEntity", "PvpRumbleDataEntity"  # DungeonData.dataEntity
-KINDS = CLONES, TAG
+ARSENAL = "PvpDeathMatchDataEntity"
+KINDS = CLONES, TAG, ARSENAL
 SCHEDULE, CROWD = 401005, 401006  # ScheduleMultipleData: `extra` has the character, or {map: the characters}
 KILL, CAPTURE = 0.34, 0.5  # how much of the Momentum they are. Ours
 BAR, MOMENTUM, FULL = 2600, 2766, 100  # PVPStrengthUI: STRENGTH_BUFF_COUTER, STRENGTH_BUFF, STRENGTH_COUNT_FULL
@@ -72,7 +73,7 @@ def anybody(place, but=None, day=None):
 
 def bound(place):
     """Whether nobody can choose who he is on this map."""
-    return kind(place) == CLONES and bool(heroes()) or kind(place) == TAG and bool(crowds(place))
+    return kind(place) == ARSENAL or kind(place) == CLONES and bool(heroes()) or kind(place) == TAG and bool(crowds(place))
 
 
 def hero(place, day=None):
@@ -261,4 +262,7 @@ class Hunt(Rules):
 def rules(match):
     """Those of a match, or None if it is none of these."""
     of = kind(match.place)
+    if of == ARSENAL:
+        from arsenal import Arsenal
+        return Arsenal(match)
     return Momentum() if of == CLONES else Hunt(match) if of == TAG else None
