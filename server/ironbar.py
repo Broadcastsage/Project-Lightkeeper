@@ -227,8 +227,7 @@ class Match:
                     one.arm()  # he has other ammunition now
                 one.back = spot
                 one.teleport(crew.beside(*spot, number), spot[1])
-        wait = medley.film(self.place) + medley.CHOOSE if self.momentum else READY
-        self.choosing = False
+        wait = medley.film(self.place) if self.momentum else READY
         self.begins = time.monotonic() + wait
         self.tell(readyTime=time.time() + wait, camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
 
@@ -285,10 +284,6 @@ class Match:
         if self.over:
             return
         if self.game is None:
-            if self.momentum and not self.choosing and now >= self.begins - medley.CHOOSE:  # after the film the client opens its window for the weapons
-                self.choosing = True
-                for one in self.everybody():
-                    one.set_props(one.avatar_id, {"Gameplay_pvpWeaponChoseEndTime": time.time() + medley.CHOOSE})
             if now >= self.begins:
                 self.begin()
             return

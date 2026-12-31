@@ -1,10 +1,10 @@
 """Iron Medley (docs/pvp.md): the matches of Iron Bar with rules of their own, one of them each day. The rules in words are in the patch notes of 27 November
 2025: https://www.playdestinyrising.com/patches/20251127/41119_1273481.html
 
-The Clone Warriors: everybody is the same character, that of the day, and chooses his weapons at the beginning. Momentum: capturing a zone and defeating
+The Clone Warriors: everybody is the same character, that of the day. Momentum: capturing a zone and defeating
 others fill it, and then there is an overshield and the abilities come back faster.
 
-From the client: which character it was on which day (ScheduleMultipleData 401005), the window for the weapons (PvpCloneOccupyDataEntity),
+From the client: which character it was on which day (ScheduleMultipleData 401005)
 and the bar of the Momentum: it shows two buffs of the player (PVPStrengthUI)."""
 import datetime
 import functools
@@ -15,7 +15,6 @@ import combat
 
 CLONES = "PvpCloneOccupyDataEntity"  # DungeonData.dataEntity
 SCHEDULE = 401005  # ScheduleMultipleData: `extra` has the character
-CHOOSE = 15.0  # seconds that the window for the weapons stays open. Ours
 KILL, CAPTURE = 0.34, 0.5  # how much of the Momentum they are. Ours
 BAR, MOMENTUM, FULL = 2600, 2766, 100  # PVPStrengthUI: STRENGTH_BUFF_COUTER, STRENGTH_BUFF, STRENGTH_COUNT_FULL
 LASTS, SHIELD, FASTER = 10.0, 0.3, 0.05  # seconds, the overshield as a share of health and shield, and the energy of the abilities each second. Ours

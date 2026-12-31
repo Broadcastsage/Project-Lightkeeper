@@ -38,20 +38,16 @@ class Clones(test_ironbar.IronBar):
         self.assertTrue(set(names) <= set(characters.everybody()))
         self.assertIsNone(medley.hero(400201))
 
-    def test_weapons_first(self):
+    def test_begins_after_the_film(self):
         self.begin()
         self.go(medley.film(MAP) - 0.5)  # the film still runs
-        self.assertNotIn("Gameplay_pvpWeaponChoseEndTime", self.a.props[self.a.avatar_id])
-        self.go(1)
-        self.assertGreater(self.a.props[self.a.avatar_id]["Gameplay_pvpWeaponChoseEndTime"], 0)
-        self.go(medley.CHOOSE - 1)
         self.assertIsNone(self.match.game)
-        self.go(1.2)
+        self.go(1)
         self.assertTrue(self.match.game)
 
     def test_momentum(self):
         self.begin()
-        self.go(medley.film(MAP) + medley.CHOOSE + 0.2)
+        self.go(medley.film(MAP) + 0.2)
         one, energy = self.red[0], []
         one.abilities.faster = energy.append
         for _ in range(2):
@@ -70,7 +66,7 @@ class Clones(test_ironbar.IronBar):
 
     def test_a_zone_counts_for_those_in_it(self):
         self.begin()
-        self.go(medley.film(MAP) + medley.CHOOSE + 0.2)
+        self.go(medley.film(MAP) + 0.2)
         _, spot = next(iter(ironbar.zones(MAP).values()))
         for one in self.players:
             one.position = 900.0, 0.0, 900.0
