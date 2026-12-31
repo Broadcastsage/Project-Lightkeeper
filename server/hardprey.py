@@ -38,7 +38,9 @@ DUEL, PHASE, OFFERING, HEAL, COATING, COMBUSTION, SHOCK, WOODEN, TINY, JOINT, PR
     3210, 3211, 3225, 3226, 3239, 3247, 3249, 3274, 3276, 3278, 3283, 3287, 3297, 3299, 3305)
 RULES = "Data.MutatorHardcoreConfData"  # the client only loads it in this form: Prepare has to ask for it
 ENTRANCE, HEROIC = 30011, 3000202  # ActivityRuleData.entranceID of the hardest form; the activity whose row lies below it for the client
-ANTI_HEAL, CONDUCTION, FRONT = 3214, 3245, 3251
+ANTI_HEAL, CONDUCTION, FRONT, THIEF = 3214, 3245, 3251, 3268
+THIEVES = {"Cabal": "Morgran_Cabal_Psion_SniperRifle_Treasure", "Hive": "Morgran_Hive_Acolyte_SoulfireRifle_Treasure",
+           "Vex": "Morgran_Vex_Hobgoblin_LineRifle_Treasure", "Fallen": "Morgran_Fallen_Vandal_Rifle_Treasure"}
 HEALS = 0.5  # seconds between two parts of the healing of 3226: 2 % each time (table), and how often is ours
 GREAT = "Head", "Boss", "MiniBoss"  # MonsterRank: overlords and stronger ones
 
@@ -221,6 +223,60 @@ class Runners:
         session.end_node()
 
 
+class Thief:
+    """One fleeing enemy on a patrol path. Local timing and scoring, see docs/prey.md."""
+    def __init__(self, game, path, now):
+        self.game, self.path = game, path
+        self.next = now + random.uniform(3, 12)
+        self.enemy, self.sent, self.last = None, False, None
+        self.mines = {}
+        self.numbers = prey.params(THIEF)
+
+    def tick(self, now):
+        import enemies
+        session = self.game.session
+        if not self.sent and now >= self.next:
+            self.sent = True
+            yaw = math.degrees(enemies.direction(self.path[0], self.path[1]))
+            group = self.game.come(THIEVES[self.game.race], tuple(self.path[0]), yaw)
+            if group:
+                self.enemy = group[0]
+                self.enemy.led = True
+                session.enemies.walk(self.enemy, self.path[1:], enemies.RUN)
+        enemy = self.enemy
+        if enemy:
+            if session.monsters.get(enemy.eid, 0) <= 0:
+                self.enemy = None
+            elif math.dist(enemy.pos, self.path[-1]) < 2:
+                self.enemy = None
+                session.enemies.vanish(enemy)
+            else:
+                if not enemy.way:
+                    session.enemies.walk(enemy, [self.path[-1]], enemies.RUN)
+                if now >= self.next and len(self.mines) < self.numbers["limit"]:
+                    spot = tuple(enemy.pos)
+                    if self.last is None or math.dist(spot, self.last) >= 3:
+                        self.last = spot
+                        props = {"charid": "s4850", "Interact_enable": 0, "GuideUI_visible": 1, "GuideUI_style": 1}
+                        eid = session.create_in_space("InteractEntity", props, spot)
+                        self.mines[eid] = spot, now + 1
+                    self.next = now + self.numbers["interval"]
+        for eid, (spot, armed) in list(self.mines.items()):
+            if now < armed:
+                continue
+            caught = [] if now >= armed + 8 else [one for one in session.crew.standing() if one.position and math.dist(spot, one.position) <= 2]
+            if caught or now >= armed + 8:
+                session.remove_entity(eid)
+                del self.mines[eid]
+                for one in caught:
+                    one.combat.wound(None, one.combat.full["hp"] * self.numbers["damageRatio"], None)
+
+    def clear(self):
+        for eid in self.mines:
+            self.game.session.remove_entity(eid)
+        self.mines.clear()
+
+
 class Hard:
     """What is different in this run. prey: the Prey of the session."""
     def __init__(self, game):
@@ -238,6 +294,7 @@ class Hard:
         self.hits, self.whole = {}, {}  # enemy -> hits (3239, 3247, 3287), when its shields are whole again (3239)
         self.phases, self.healed = {}, {}  # enemy -> since when nothing hurts it (3211), when it has healed itself (3226)
         self.grown = {}  # enemy -> how often it has grown (3206), and its health before
+        self.thief = None
         self.fronts = {}  # enemy -> interval since spawn, layers left on its frontal shield
         self.duels = {}  # enemy -> the session of the player whom it has chosen (3210)
 
@@ -285,6 +342,9 @@ class Hard:
     # ---- the extra task ----
     def begin(self, now, area=None):
         """Use the scheduled task when supported, otherwise the common kill task."""
+        if area and self.has(THIEF) and THIEVES.get(self.prey.race) in combat.table("BasePrefab/MonsterPrefab"):
+            if lane := route(area, self.session.back[0]):
+                self.thief = Thief(self.prey, lane[::-1], now)
         scheduled = self.rules.get("challengesSet", {}).get(str(self.prey.round))
         table = rows("MutatorChallengeConfData")
         if str(scheduled) not in table:
@@ -428,6 +488,9 @@ class Hard:
 
     def stop(self):
         """The round is over."""
+        if self.thief:
+            self.thief.clear()
+            self.thief = None
         if self.ends < math.inf:
             if self.task in FLAWLESS and self.prey.score >= self.prey.most and self.unbroken():
                 self.prey.tell(challengeCurValue=1)
@@ -456,6 +519,8 @@ class Hard:
         return self.prey.running and mutator in self.prey.chosen
 
     def tick(self, now):
+        if self.thief:
+            self.thief.tick(now)
         if now >= self.ends:
             self.over(FAILED)
         elif self.ends < math.inf and self.task in FLAWLESS and not self.unbroken():
