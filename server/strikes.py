@@ -25,6 +25,7 @@ import ironbar
 import legacy
 import leviathan
 import matches
+import medley
 import missions
 import prey
 import prologue
@@ -967,7 +968,8 @@ class Strikes:
 
     def create_run(self, now):
         """Send the state of the run. Its clock and the start movie still wait for arrival."""
-        kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else self.game.entity if self.game is self.session.prey else GAMES[game(self.gameplay)].ENTITY if self.game else
+        kind = ("DungeonLegendaryCampaignDataEntity" if self.legendary else self.game.entity if self.game is self.session.prey else medley.kind(self.session.dungeon) if self.game is self.ironbar else
+                GAMES[game(self.gameplay)].ENTITY if self.game else
                 "RaidHiveCrotaDataEntity" if self.session.dungeon in CROTAS_END else "DungeonStrikeDataEntity")
         if rules(self.gameplay).get("gameplayType") in missions.SOLO_ROUTES:
             kind = combat.table("DungeonData")[str(self.session.dungeon)]["dataEntity"]
