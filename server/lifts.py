@@ -74,6 +74,16 @@ def place(quests, quest, done, idx):
             platform = all_.put(things, key, missions.RIDE, points, len(all_.all) + 1, stop(goals, done, None))
             platform.speed, platform.alone = speed, name.startswith(ALONE)
         platform.goal = stop(goals, done, idx)
+    if quest == 20434 and quests.here() == 602605 and idx in (601, 602, 603, 701, 702, 703):
+        # At the mine overlook the arena rises. Keep it up for the boss and on re-entry.
+        for number in range(1, 5):
+            things, key = lift("JarenQuest02_2", f"10Boss平台{number}")
+            if not key or any(platform.key == key for platform in all_.all.values()):
+                continue
+            points, speed = stops(things[key])
+            if len(points) == 2:
+                platform = all_.put(things, key, missions.RIDE, points, len(all_.all) + 1, 1 if idx == 601 else 0)
+                platform.alone, platform.goal, platform.speed = True, 0, speed
     if quest in PISTONS and quests.here() == PISTONS[quest][0]:
         script = PISTONS[quest][1]
         things = {key: {**thing, "script": script} for key, thing in steps.level(script).items()}
