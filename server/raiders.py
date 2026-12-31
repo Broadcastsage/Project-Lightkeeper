@@ -304,10 +304,10 @@ class Squad(pvpbots.Squad):
         bot.route = [tuple(step) for step in found or pvpbots.through(net(bot.trove.sector), bot.position, spot)]
 
     def go(self, bot, now, seconds):
+        if bot.errand and bot.errand[0] == "detector" and (self.lead(bot) or self.detector(bot) != bot.errand[1] or self.lying(bot, now)):
+            bot.errand = None
         what = bot.errand[0] if bot.errand else None
         if what in (None, "follow"):
-            self.think(bot, now)
-        elif what == "detector" and (self.lead(bot) or self.detector(bot) != bot.errand[1] or self.lying(bot, now)):
             self.think(bot, now)
         elif what in ("hunt", "gate") and bot.route and self.gates.spots and self.lying(bot, now) and not self.lead(bot):
             self.think(bot, now)  # he sees Data on his way

@@ -193,6 +193,28 @@ class Rivals(unittest.TestCase):
         self.go(trove.READY + trove.PLAY + 10)
         won.assert_called_once()
 
+    def test_the_loading_screen_shows_the_event(self):
+        """It closes when the client says that it has done so, or after a while."""
+        self.match(1)
+        a = self.players[0]
+        run, closed = a.strikes, ("Match.MatchLoaded",)
+        for says in True, False:
+            with self.subTest(says):
+                run.events, run.since = [], self.now
+                a.calls.clear()
+                run.percent = 99
+                run.loaded()
+                self.assertEqual([event[1] for event in run.events], ["loaded"])
+                self.assertNotIn(closed, a.calls)
+                if says:
+                    a.cs_Match__SyncMatchLoadingProgress(a.avatar_id, 100)
+                else:
+                    self.now += strikes.WHEEL
+                run.events = []
+                run.loaded()
+                self.assertEqual([event[1] for event in run.events], ["begin"])
+                self.assertIn(closed, a.calls)
+
     def test_score_and_place(self):
         match = self.match()
         self.into("A1", "B1")
