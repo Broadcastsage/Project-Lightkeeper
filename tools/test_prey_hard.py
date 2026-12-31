@@ -1,4 +1,5 @@
 """The hardest form of Morgran's Prey. python -I tools/test_prey_hard.py. Needs your own runtime/tables, see simfight.py."""
+import math
 import os
 import sys
 import unittest
@@ -32,6 +33,7 @@ class Hard(unittest.TestCase):
         session.crew = Mock(members=lambda: [session], standing=lambda: [session], here=lambda: [], go=lambda *to: session.teleport(*to))
         session.combat.dead, session.feats.ailing, session.feats.state = False, {}, feats.MOVING
         session.strikes.gameplay = 3001101
+        session.strikes.fixed_prey = False
         self.foes = {}
         session.enemies.find = self.foes.get
         session.enemies.alive = lambda: [foe for foe in self.foes.values() if session.monsters[foe.eid] > 0]
@@ -291,6 +293,34 @@ class Hard(unittest.TestCase):
             with self.subTest(mutator=mutator, eid=eid, how=how):
                 self.assertAlmostEqual(self.hit(eid, weak, how), left)
 
+    def test_overlord_resistance(self):
+        self.prey.running, self.prey.chosen = True, [3245]
+        self.assertAlmostEqual(self.hit(OVERLORD), 9)
+        self.assertEqual(self.hit(BIG), 10)
+        guest = Mock(position=(42, 0, 0))
+        self.session.position = (41.9, 0, 0)
+        self.assertEqual(self.prey.harder(self.foes[BIG]), 1)
+        self.assertAlmostEqual(self.prey.harder(self.foes[BIG], guest), 0.8)
+        self.session.monsters[OVERLORD] = 0
+        self.assertEqual(self.prey.harder(self.foes[BIG], guest), 1)
+
+    def test_front_shield(self):
+        self.prey.running, self.prey.chosen = True, [3251]
+        self.session.position = (0, 0, 5)
+        self.assertEqual(self.hit(SMALL), 10)
+        self.assertEqual(self.hit(OVERLORD), 0)
+        self.assertEqual([self.hit(BIG) for _ in range(3)], [0, 0, 0])
+        self.prey.by = Mock(position=(0, 0, -1))
+        self.assertEqual(self.hit(BIG), 10)
+        self.foes[BIG].yaw = math.pi
+        self.assertEqual([self.hit(BIG) for _ in range(3)], [0, 0, 10])
+        self.now += 7.9
+        self.assertEqual(self.hit(BIG), 10)
+        self.now += 0.1
+        self.assertEqual(self.hit(BIG), 0)
+        self.hard.calm()
+        self.assertFalse(self.hard.fronts)
+
     def test_shell_and_phase(self):
         self.prey.running, self.prey.chosen = True, [3287]
         self.assertEqual([round(self.hit(SMALL), 2) for _ in range(5)], [10, 9.5, 9, 8.5, 8.5])
@@ -366,6 +396,48 @@ class Hard(unittest.TestCase):
         game.running = False
         self.course([20000, 0, 0, 0])
         self.assertEqual([one.avatar["hardest"]["3001101"] for one in team], [20000] * 3)
+
+    def test_healing_returns_after_three_seconds(self):
+        self.enterContext(patch.object(simfight.combat.time, "monotonic", lambda: self.now))
+        s = simfight.session()
+        s.combat.props()
+        s.combat.life = dict(s.combat.full)
+        s.combat.life["shield"] = s.reads = 0
+        s.combat.hurt = 0
+        s.prey.running, s.prey.chosen = True, [3214]
+        s.prey.hardest = hardprey.Hard(s.prey)
+        enemy = self.foes[SMALL]
+        s.combat.harder = Mock(return_value=1.0)
+        s.combat.wound(enemy, 100.0, 1)
+        hp = s.combat.life["hp"]
+        self.assertLess(hp, s.combat.full["hp"])
+        self.now += 2.9
+        s.combat.heal(20.0)
+        self.assertEqual(s.combat.life["hp"], hp)
+        self.now += 0.2
+        s.combat.heal(20.0)
+        self.assertGreater(s.combat.life["hp"], hp)
+
+    def test_temporary_anti_heal(self):
+        game, other = self.prey, Mock()
+        game.running, game.chosen = True, [3214]
+        game.harder(self.foes[BIG], other)
+        self.assertEqual(game.ill(other), 0)
+        game.wounded(other)
+        self.assertEqual(game.ill(other), self.now + 3)
+        self.assertEqual(game.ill(self.session), 0)
+        self.now += 2
+        game.wounded(other)
+        self.assertEqual(game.ill(other), self.now + 3)
+        game.by = other
+        game.ends(self.foes[BIG])
+        other.combat.heal.assert_not_called()
+        self.assertEqual(game.ill(other), self.now + 3)
+        game.calm()
+        self.assertEqual(game.ill(other), 0)
+        game.running = False
+        game.wounded(other)
+        self.assertEqual(game.ill(other), 0)
 
     def test_standing_or_moving(self):
         self.prey.running, self.prey.chosen = True, [3274]

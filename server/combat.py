@@ -775,6 +775,8 @@ class Combat:
             self.session.perks.broken()
             self.session.feats.broken()
         if enemy:
+            if caught or left > 0:
+                self.session.prey.wounded(self.session)
             self.session.perks.hurt((caught + left * HEALTH_RATE) / max(1.0, self.full["shield"] + self.full["hp"]))
         rest = max(0.0, self.life["hp"] - left * HEALTH_RATE)
         if not rest and (risen := self.session.abilities.osiris.rise()):
