@@ -83,6 +83,8 @@ def owned(session, condition):
 
 def won(session, condition):
     """How often he has won a mission of this number, or of one of these kinds. Some of these targets ask for more than that."""
+    if condition == {"isMentorTutorial": 1}:
+        return session.avatar.get("mentor", {}).get("tutorials", 0)
     if condition.keys() == {"gamePlayType", "scoreStage"} and condition["gamePlayType"] == 2:
         records = session.avatar.get("nine", {}).get("records", {})
         return sum(record.get("finishScore", 0) >= condition["scoreStage"] for play, record in records.items()
@@ -145,6 +147,8 @@ def possible(target):
         import nine
         import races
         condition = goal_condition(target)
+        if condition == {"isMentorTutorial": 1}:
+            return any(rule.get("mentorTutorial") and strikes.course(int(play)) for play, rule in combat.table("ActivityRuleData").items())
         if condition.keys() == {"gamePlayType", "scoreStage"} and condition["gamePlayType"] == nine.ORDER:
             condition = {"gamePlayType": nine.ORDER}
         return any(meant(int(play), condition) and (strikes.course(int(play)) or nine.Nine.known(int(play))

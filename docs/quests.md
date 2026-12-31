@@ -431,6 +431,7 @@ Chapter 6 counts arrival in the Pack practice range (9982) after the level loads
 Joining or founding a Pack counts for 120135. Completing exploration or collection in Pack Hunt counts for
 120136 even if the reward is still waiting. Sending a member out does not count. Credit survives a new week.
 120137 counts ten nonempty messages sent to the player's own Pack channel.
+Chapter 17 counts a [Mentor run](mentor.md#mentor-runs) for 120159.
 Chapter 18 checks Sparrow participation (120161) at race settlement. A locally available track counts even without a strike course.
 Chapter 13 asks for a Heroic Strike (120094), two Heroic Morgran's Prey matches (120149) and two Heroic Legacy clears (120150).
 These targets say difficulty 3, absent for these activities. The Handbook checks difficulty 2 (Heroic, including the Pit 1300202)

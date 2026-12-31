@@ -38,11 +38,20 @@ message of a Junior Mentor counts for the Daily Quest "Orator" (`Mentor_targetFi
 Ours: the count does not begin again the next day. The page compares the same numbers with the 3 of a day and the 12 of all, so with a new count each day all
 12 would have to be done on one day. What the live server did is not known.
 
+## Mentor runs
+
+The local server enables Mentor mode automatically when a New Light and a Junior Mentor or higher
+start together on a course with `ActivityRuleData.mentorTutorial`. Both roles must still be playing
+at victory. Late arrivals do not qualify. The Chapter 17 Handbook goal 120159 counts for both players.
+Junior Mentors earn progress on the first daily task. The mentor's chest includes the course's
+`mentorReward` once, even when the regular reward is multiplied. Solo practice gives no Mentor credit.
+The client mode selector, optional buffs and extra revives remain unverified.
+
 ## Not there yet
 
 - From Junior Mentor to Mentor. Test Quests: four activities, which the client counts itself from `Gameplay_finishGameplays`. Daily Quests: 12 points
   (`targetFinishCount`, `MentorTargetData`), at most three a day for each of: an activity with New Lights in Mentor mode, an answer to a drift bottle,
-  an interaction with a New Light, a message in the Mentor channel. Only the last one is counted, so nobody gets to 12 yet.
+  an interaction with a New Light, a message in the Mentor channel. The first and last count here.
 - After that: the four departments (`MentorDepartmentData`) and their rewards (`Mentor.ReceiveExpertReward`), the tasks of an Adept Mentor
   (`Mentor.ReceiveExpertTaskReward`) and the titles (`Mentor.EquipMentorTitle`).
 - `ROOKIE_OUT`: when somebody stops being a New Light without the Handbook is not known.

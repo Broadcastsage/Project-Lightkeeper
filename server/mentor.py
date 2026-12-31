@@ -10,8 +10,19 @@ import handbook
 
 NEW_LIGHT, JUNIOR = 1, 2  # UConst.MentorType: ROOKIE, INTERNSHIP. 3 is a Mentor, 4 an Expert
 DAILY = 0  # UConst.MentorTaskType
+TUTORIAL = 1
 CHANNEL = 4  # MentorTargetData.group, UConst.MentorDepartment: the Mentor channel. 1 Mentor mode, 2 drift bottles, 3 interactions
 TIMES = {NEW_LIGHT: "graduationTime", JUNIOR: "internshipTime"}
+
+
+def tutorial(team, rules):
+    """Local Mentor mode. Both roles must play together in an eligible activity."""
+    if not rules.get("mentorTutorial"):
+        return {}
+    roles = {one: status for one in team if (status := one.session.avatar.get("mentor", {}).get("status", NEW_LIGHT)) in (NEW_LIGHT, JUNIOR, 3, 4)}
+    if NEW_LIGHT in roles.values() and any(role != NEW_LIGHT for role in roles.values()):
+        return roles
+    return {}
 
 
 class Mentor:
@@ -77,6 +88,17 @@ class Mentor:
                 state["counts"][target] = count + 1
                 gate.DB.save()
                 self.session.set_attr(self.session.avatar_id, ["Mentor_targetFinishCount", int(target)], count + 1)
+
+    def taught(self, status, rules):
+        """One shared victory. The mentor's extra reward belongs in the activity chest."""
+        state = self.state()
+        state["tutorials"] = state.get("tutorials", 0) + 1
+        if 120159 in self.session.handbook.told:
+            self.session.handbook.check()
+        gate.DB.save()
+        if status != NEW_LIGHT:
+            self.did(TUTORIAL)
+            return rules["mentorTutorial"].get("mentorReward")
 
     def seen(self):
         """The client has shown the promotion."""
