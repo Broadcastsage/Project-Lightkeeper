@@ -788,8 +788,8 @@ class Prey:
         if base and self.has(3103, 3212) and random.random() < 0.25:
             drop_mine(session, self.webs, tuple(session.places[monster]), time.monotonic())
         if self.has(ALARM):
-            for other in self.near(monster, 10.0):  # in the live game they get a shield
-                self.soon.append((time.monotonic() + 1.0, self.mend, other, 0.25))
+            for other in self.near(monster, 10.0):
+                self.soon.append((time.monotonic() + 1.0, session.shields.alarm, other))
         if self.has(SICK):  # in the live game they leave something that heals him
             self.sick.pop(self.by, None)
             self.by.combat.heal(0.1 * self.by.combat.full["hp"])
