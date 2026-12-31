@@ -746,6 +746,8 @@ class Combat:
     def hit(self, number, whom=None):
         """A bullet of an enemy has hit the player. whom: or his Sparrow, or a barrier (scenery.Shelter)."""
         if bullet := self.caught(number):
+            if whom is None and self.session.prey.blocked(bullet[0].pos, self.session.position):
+                return
             (whom or self).wound(*bullet)
 
     def harder(self, enemy):
