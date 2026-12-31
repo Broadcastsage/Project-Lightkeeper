@@ -139,6 +139,8 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | A kill gives 1 point, and 2 with two zones; taking a zone gives 1 ([video](https://www.youtube.com/watch?v=xR5QS8zaN78), the score every two seconds) | The same, and 3 with all three zones | Three zones are not in the video: from Control in Destiny 2 (https://www.destinypedia.com/Control) |
 | Open at weekends only ([BlueStacks](https://www.bluestacks.com/blog/game-guides/destiny-rising/desr-pvp-guide-en.html)) | Always open | So that it can be played |
 | A zone takes about 4 to 6 seconds at the beginning ([video](https://www.youtube.com/watch?v=xR5QS8zaN78); how many stood in it cannot be seen) | 8 seconds, faster with two or three | **Ours** |
+| Elimination: what is known are the numbers of the table and what the client can show | Who falls stays down, helping up, a round for the team that is left, the zone after 90 seconds: as in Destiny 2 | **Ours** where the client says nothing |
+| Elimination: nobody has got the zone in the extra time: not known | The team with more on their feet has the round, else nobody | **Ours** |
 | How big a zone is: not in the level script | 5 metres | **Ours** |
 | Where one comes back: not known | A place of the level script, near the own team and 25 metres from enemies | **Ours** |
 | A kill in Clash and Rumble: not known | 1 point | **Ours** |
