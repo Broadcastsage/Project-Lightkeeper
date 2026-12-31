@@ -157,6 +157,10 @@ class Trove:
     def event(self):
         return self.match.event if self.match else surprises.AMMO
 
+    def scarce_ammo(self):
+        """Only the regular match has Ammo Emissary. The tutorial also reports its event number."""
+        return bool(self.match and self.data and self.sector and not self.lesson and self.event == surprises.AMMO and time.time() < self.ends)
+
     @property
     def camp(self):
         """That of his team."""

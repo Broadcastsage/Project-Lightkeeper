@@ -1062,7 +1062,7 @@ class Prologue:
 
     def pad(self, things, key, at):
         """One of the launch pads. The client does the rest."""
-        self.create_in_space(things[key]["Type"], {
+        return self.create_in_space(things[key]["Type"], {
             **missions.ids(things, key), **{name: things[key]["Property"][name] for name in PAD_KNOWS if name in things[key]["Property"]},
             "Status_state": PAD_WORKS}, at)
 

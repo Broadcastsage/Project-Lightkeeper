@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import test_rivals  # noqa: E402
+import contracts  # noqa: E402
 import enemies  # noqa: E402
 import matches  # noqa: E402
 import missions  # noqa: E402
@@ -228,6 +229,93 @@ class Raiders(unittest.TestCase):
             self.go(60)
         self.assertTrue(a.combat.dead)
         self.assertEqual((bot.trove.beaten, a.trove.carried), (1, 5))
+
+    def test_detector_crowd(self):
+        match = self.match()
+        a, = self.players
+        self.enters(a, "A1")
+        a.last_seen = self.now
+        others = [bot for bot in self.squad.here if match.camps[bot] != match.camps[a]][:3]
+        mate = next(bot for bot in self.squad.here if match.camps[bot] == match.camps[a])
+        with patch.object(a.trove.detector, "spots", return_value=[list(a.position)]):
+            for bot in [*others, mate]:
+                bot.trove.sector = "A"
+                bot.put(a.position, 0.0)
+                self.squad.think(bot, self.now)
+            self.assertEqual([bot.errand[0] == "detector" for bot in others], [True, True, False])
+            others[0].errand = None
+            self.squad.think(mate, self.now)
+            self.assertNotEqual(mate.errand[0], "detector")
+
+    def test_point(self):
+        match = self.match()
+        a, = self.players
+        a.last_seen = self.now
+        mate = next(bot for bot in self.squad.here if match.camps[bot] == match.camps[a])
+        rival = self.rival(a)
+        self.squad.here.append(mate)
+        mate.trove.sector = "A"
+        plan = next((p for side in contracts.quests("A").values() for p in side if p["kind"] == "point" and len(p["parts"]) == 1), None)
+        if not plan:
+            self.skipTest("No point in sector A")
+        a.made = {}
+        a.create_in_space = lambda cls, props, pos, **more: test_rivals.Rivals.make(self, a, cls, props, pos)
+        a.remove_entity = a.list_append = a.list_pop = lambda *args: None
+        a.trove.guard = a.trove.drop = lambda *args: None
+        quest = contracts.Quest(a.trove, "A", dict(plan, golden=True))
+        quest.begin()
+        a.trove.quests.now["test"] = quest
+        point, = quest.points.values()
+        a.position = point.spot
+        rival.put((a.position[0] + 10, *a.position[1:]), 0.0)
+        self.squad.think(rival, self.now)
+        self.assertEqual(rival.errand, ("point", point.spot))
+        mate.put(a.position, 0.0)
+        rival.put(a.position, 0.0)
+        self.assertEqual(point.crew.standing(), [])
+        rival.combat.dead = True
+        self.assertEqual(point.crew.standing(), [a, mate])
+        mate.trove.sector = "B"
+        self.assertEqual(point.crew.standing(), [a])
+        a.position = (10000, 0, 0)
+        rival.combat.dead = False
+        rival.combat.life["shield"] = 0
+        self.assertEqual(point.crew.standing(), [rival])
+        quest.tick(self.now)
+        quest.tick(self.now + contracts.HOLD + 1)
+        self.assertIs(quest.deed.by, rival)
+        self.assertFalse(list(self.squad.points(rival, None)))
+        self.assertEqual(rival.combat.life["shield"], rival.combat.full["shield"])
+
+    def test_detector(self):
+        match = self.match()
+        a, = self.players
+        bot = self.rival(a)
+        a.combat.dead, a.last_seen = True, self.now
+        squad, detector = self.squad, a.trove.detector
+        x, y, z = bot.position
+        site = (x + 40, y, z)
+        with patch.object(detector, "spots", return_value=[site]) as spots:
+            squad.think(bot, self.now)
+            self.assertEqual(bot.errand, ("detector", site))
+            spots.return_value = []
+            squad.go(bot, self.now, 0.1)
+            self.assertNotEqual(bot.errand[0], "detector")
+            spots.return_value = [site]
+            bot.put(site, 0.0)
+            squad.think(bot, self.now)
+            self.assertEqual(bot.errand, ("detector", site))
+            self.go(2)
+            self.assertEqual(bot.trove.carried, 0)
+            a.trove.drop(1, site)
+            self.go(3)
+            self.assertEqual(bot.trove.carried, 0)
+            self.go(4)
+            self.assertEqual(bot.trove.carried, 1)
+            self.assertFalse(match.lying())
+            bot.trove.carried = bot.limit
+            squad.think(bot, self.now)
+            self.assertEqual(bot.errand[0], "store")
 
     def test_one_takes_data(self):
         match = self.match()

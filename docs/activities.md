@@ -59,7 +59,16 @@ tables give the cannon and its magazine. All nine are available from the start l
 Each lasts until it is emptied, dropped or the course ends. Use a snow pile near a
 launcher before firing the last shot to refill the cannon. The 26 piles within ten
 metres of launcher sites each give one full refill. The range, amount and availability
-are local rules. Team scoring, tournament rounds and event payouts remain open. The launcher omits maps without a start or enemy encounters.
+are local rules.
+
+In Snowball practice, open one gift at either base to increase direct hit damage for the
+rest of the course. Each new tier replaces the previous offer after three more waves,
+up to tier five after twelve waves. Missing an offer does not block later ones.
+The level supplies 44 red and blue team box sites across the five tiers. The bonus
+uses the red damage ratios in SnowBallBoxData (25% per tier, up to 125%, replacing the
+previous bonus). The wave schedule and one shared claim per tier are practice rules.
+The six temporary boxes, speed, health and drop effects, team scoring, tournament
+rounds and event payouts remain open. The launcher omits maps without a start or enemy encounters.
 
 Iron Games (1120101) and the qualifier (1120201) share the Legacy square
 and its entrance. In these solo drills, clear the two sides of the square and
