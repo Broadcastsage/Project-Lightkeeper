@@ -319,9 +319,11 @@ class Rivals(unittest.TestCase):
         if rows:
             self.assertEqual({*surprises.WHOLE, *surprises.SUDDEN}, {int(key) for key, row in rows.items() if row["enable"]})
         self.match()
+        a, b = self.players
+        for one in self.players:
+            one.combat.wound = lambda *args, **more: None  # while somebody lies there the events wait
         self.into("A1", "B1")
         self.go(surprises.BEGIN)
-        a, b = self.players
         self.assertIn(a.trove.surprises.kind, surprises.SUDDEN)
         for kind in surprises.SUDDEN:
             a.trove.surprises.come(kind)
