@@ -267,7 +267,10 @@ has, for each gear level and the average that was added so far, the price (dust,
 gets (`randLow`, `randHigh`, `randStd`; that the middle is halfway is ours). Auto-Refactor sends the same call again and again.
 
 **Conversions** (`ComUseArtifactRandomItem`), only for exotic artifacts. One item, one try: the client shows the result, and the player keeps it or not
-(`ArtifactAttrCustomSuccessUI`); the item is gone either way. A result that he has not decided about is shown again at the next login (`CheckOpenArtifactRandomItem`).
+(`ArtifactAttrCustomSuccessUI`); the item is gone either way. A result that he has not decided about is shown again at the next login (`CheckOpenArtifactRandomItem`). That goes for the attribute;
+one about points or the set comes back when he uses the item on that artifact again, and does not cost another one. While a new attribute waits, Attribute Transfer
+does nothing for that artifact: both could bring the same one. After a change of the set the client hides the rows of the page (`UpdateSuitChange`) and does not show them
+again for the other items until it is started anew; that is the client's own fault.
 
 | Call | Item | Result, `[id]` in | Decision (1: keep) |
 |---|---|---|---|
