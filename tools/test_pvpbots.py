@@ -252,6 +252,26 @@ class Match(test_ironbar.IronBar):
         self.assertEqual(sum(team.count(b) for team in self.match.team.values()), 1)
         self.assertIn(b, self.match.here())
 
+    def test_who_looks_for_it_goes_into_the_one_that_runs(self):
+        for gameplay, place, may in (CLONES, 400120, True), (CONTROL, 400201, False):
+            for friend in True, False:
+                with self.subTest(gameplay, friend=friend):
+                    self.two(gameplay, place)
+                    host, c = self.a, self.player("3")
+                    c.crew.host, c.dungeon, c.arrived = None, None, True
+                    host.strikes.data, host.arrived, host.position = b"data", True, (0.0, 0.0, 0.0)
+                    c.strikes.fireteam.mates = lambda: [host] if friend else []
+                    c.conditions.locks.why = lambda *args: None
+                    came = []
+                    with patch.dict(matches.social.sessions, {b"a": host, b"c": c}, clear=True), patch.object(host.strikes, "bring", came.append), \
+                            patch.object(c.strikes, "mates", lambda *args: []):
+                        c.strikes.match(gameplay)
+                        self.assertEqual(came, [c] if may else [])
+                        self.assertEqual(c.strikes.plan is None, may)  # else he looks for one of his own
+                    self.bar.leave()
+                    host.crew.bots.leave()
+                    host.crew.guests = []
+
     def test_which_matches_let_somebody_in(self):
         for gameplay, place, may in (CONTROL, 400201, False), (CLONES, 400120, True):
             with self.subTest(gameplay):

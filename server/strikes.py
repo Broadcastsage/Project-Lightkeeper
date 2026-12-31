@@ -33,6 +33,7 @@ import prey
 import prologue
 import rewards
 import rivals
+import social
 import training
 import trove
 
@@ -667,6 +668,10 @@ class Strikes:
             if not found:
                 self.refuse(gameplay, next(iter(reasons.values())))
                 return
+            if host := self.running(found):
+                self.state(0, IDLE, **SEARCH)
+                host.bring(self.session)
+                return
             mates = self.mates(gameplay, found)
             if mates is not None:
                 self.plan, self.until = self.search(gameplay, found, mates), 0.0
@@ -674,6 +679,16 @@ class Strikes:
             self.state(0, IDLE, **SEARCH)
             if gameplay:
                 self.session.entity_call("Gameplay.ServerStartGameplayFail", gameplay, NOT_OPEN, {}, eid=self.session.avatar_id)
+
+    def running(self, found):
+        """One of those activities that runs already and lets him in: where one of his fireteam is, else, for somebody alone, a PvP match with bots.
+        He does not wait then. (Ours: the client has nothing for coming back, and whether the live server filled places is not known.)"""
+        me, mates = self.session, self.fireteam.mates()
+        if not me.arrived or me.dungeon or me.offline:
+            return None
+        others = mates or [one for one in social.sessions.values() if one is not me and one.crew.bots.here and game(one.strikes.gameplay) == "ironbar"]
+        hosts = [one.crew.lead.strikes for one in others if not one.offline]
+        return next((host for host in hosts if host.gameplay in found and host.open()), None)
 
     def refuse(self, gameplay, why, who=None):
         """The player may not play it. The client says so (locks.py). who: the one of his fireteam who may not."""
