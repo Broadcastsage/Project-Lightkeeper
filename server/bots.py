@@ -131,16 +131,20 @@ class Body:
         now = time.monotonic()
         if self.dead or now < self.hurt or damage <= 0:
             return
-        self.hurt, damage = now, damage * self.bot.host.combat.harder(enemy)
+        self.lose(damage * self.bot.host.combat.harder(enemy), enemy.eid.decode(), now)
+        if self.dead:
+            self.bot.log(f"bots: {enemy.prefab_id} has killed {self.bot.avatar['name']}")
+
+    def lose(self, damage, killer, now):
+        self.hurt = now
         caught = min(self.life["shield"], damage * combat.SHIELD_RATE)
         self.show(shield=self.life["shield"] - caught, hp=max(0.0, self.life["hp"] - (damage - caught / combat.SHIELD_RATE) * combat.HEALTH_RATE))
         if self.life["hp"] <= 0:
-            self.dead, self.ghost, self.rises, self.killer = True, self.bot.position, now + RISES, enemy.eid.decode()
+            self.dead, self.ghost, self.rises, self.killer = True, self.bot.position, now + self.bot.sleeps, killer
             self.told.clear()
             self.bot.strikes.deaths += 1
             self.bot.shots, self.bot.speed = 0, 0.0
             self.bot.way.clear()
-            self.bot.log(f"bots: {enemy.prefab_id} has killed {self.bot.avatar['name']}")
 
     def tick(self, now, seconds):
         if self.dead:
@@ -168,6 +172,7 @@ class Body:
 class Bot:
     """Has what the server asks of a player who is seen by others, and what a match needs of him."""
     bot, over, arrived, settled, landed = True, False, True, True, True
+    sleeps = RISES
     snd_nxt, snd_buf = 0, ()  # who helps him waits until both have acknowledged it (revive.py): he has no connection
 
     def __init__(self, host, name, role, body, position, yaw):
@@ -241,6 +246,7 @@ class Bots:
         self.session, self.here, self.size = session, [], SIZE
         self.leader, self.last, self.then = None, None, None  # whom they follow, his last place, and when that was
         self.asked, self.wanted = False, 0  # whether those who were to come have come, and how many the search has found
+        self.mind = None  # those of a PvP match, who play for themselves (pvpbots.Squad)
         self.flying = []  # shots at bots: when they arrive, the enemy, the bot, what it costs
         self.moves = Moves()  # kept from one mission to the next
 
@@ -256,6 +262,7 @@ class Bots:
 
     def leave(self):
         """The mission is over, or the host is on his way to another one."""
+        self.mind = None
         self.here, self.flying, self.leader, self.last, self.then, self.asked, self.wanted = [], [], None, None, None, False, 0
 
     def beside(self, number):
@@ -268,8 +275,13 @@ class Bots:
         me = self.session
         if me.crew.host or not getattr(me, "dungeon", None):  # it has none at all until he is in his first place
             return
+        if self.mind:
+            self.mind.tick(now)
+            return
         if not self.asked and me.arrived and me.settled and me.strikes.gameplay:
             self.asked = True
+            if me.strikes.game is me.strikes.ironbar:  # the match has its own
+                return
             self.fill(int(os.environ.get("DRGATE_BOTS") or self.wanted), matches.size(me.strikes.gameplay))
         while self.here and self.empty() < 0:  # a player has come: a bot makes room for him
             self.session.log(f"bots: {self.here.pop().avatar['name']} makes room")

@@ -1,0 +1,154 @@
+"""Bots in Control and Clash (server/pvpbots.py) without the game: python -I tools/test_pvpbots.py. Needs your own runtime/tables and runtime/levels, see simfight.py."""
+import math
+import os
+import random
+import sys
+import types
+import unittest
+from unittest.mock import patch
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
+import test_ironbar  # noqa: E402
+import bots  # noqa: E402
+import ironbar  # noqa: E402
+import matches  # noqa: E402
+import missions  # noqa: E402
+import pvpbots  # noqa: E402
+
+CONTROL, CLASH, RUMBLE, CLONES = 1100101, 1100201, 1100401, 1100601
+
+
+@unittest.skipUnless(missions.script(400201), "needs the level scripts of the PvP maps")
+class Match(test_ironbar.IronBar):
+    """One player, and bots in all other places."""
+    def setUp(self):
+        super().setUp()
+        random.seed(5)
+        for module in bots, pvpbots:
+            change = patch.object(module, "time", types.SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.now))
+            change.start()
+            self.addCleanup(change.stop)
+        for one in self.players[1:]:
+            one.crew.host = None
+        self.players, self.a.crew.guests = [self.a], []
+        self.a.settled, self.a.landed, self.a.others.shown = True, True, {}
+        self.a.crew.bots.wanted = 11
+        self.a.others.place = lambda bot, speed: None
+
+    def go(self, seconds):
+        for _ in range(round(seconds * 10)):
+            self.now += 0.1
+            self.a.last_seen = self.now
+            self.bar.tick(self.now)
+            self.a.crew.bots.tick(self.now)
+
+    def start(self, gameplay=CONTROL, place=400201):
+        self.other(gameplay, place)
+        self.squad = self.match.squad
+
+    def test_both_teams_are_full(self):
+        self.start()
+        self.assertEqual([len(team) for team in self.match.team.values()], [6, 6])
+        self.assertEqual(len({bot.avatar["name"] for bot in self.squad.here}), 11)
+        for camp, team in self.match.team.items():
+            self.assertEqual({one.others.pvp.camp for one in team}, {camp})
+            self.assertEqual({one.others.public["camp"] for one in team if one is not self.a}, {camp})
+        self.assertEqual(len(self.a.props[b"data"]["avatarInfo"]), 12)
+        self.assertEqual({*self.a.others.there(self.now)}, {bot.avatar_id for bot in self.squad.here})  # the client gets them
+
+    def test_which_activities_have_them(self):
+        self.assertEqual([ironbar.bots(gameplay) for gameplay in (CONTROL, CLASH, RUMBLE, CLONES)], [12, 12, 0, 0])
+        party = matches.Party(self.a.strikes, [CONTROL])
+        party.members.append(None)
+        party.strike = CONTROL
+        party.fill()
+        self.assertEqual(len(party.bots), 10)  # real players first
+
+    def test_nobody_moves_before_it_begins(self):
+        self.a.strikes.gameplay, self.a.dungeon = CONTROL, 400201
+        self.bar.begin(b"data")
+        before = [bot.position for bot in self.bar.match.squad.here]
+        self.go(ironbar.READY - 1)
+        self.assertEqual([bot.position for bot in self.bar.match.squad.here], before)
+
+    def test_they_take_zones(self):
+        self.start()
+        self.a.position = (0.0, 500.0, 0.0)
+        with patch.object(pvpbots.Squad, "sees", lambda *args: False):
+            self.go(5)
+            for camp in self.match.camps:  # not all of them go to the same one
+                self.assertGreater(len({bot.goal for bot in self.squad.here if bot.others.pvp.camp == camp}), 1)
+            self.go(60)
+        self.assertTrue(any(zone.owner for zone in self.match.game.zones.values()))
+        self.assertGreater(sum(self.match.game.points.values()), 0)
+
+    def test_a_whole_match(self):
+        """They fight each other, fall, come back, and somebody wins."""
+        for gameplay, place in (CONTROL, 400201), (CLASH, 400102):
+            with self.subTest(gameplay):
+                self.start(gameplay, place)
+                self.a.others.pvp.over = True  # nobody hurts the player: he only stands there
+                self.go(400)
+                self.assertTrue(self.match.over)
+                kills, deaths = (sum(count[what] for count in self.match.count.values()) for what in ("kill", "dead"))
+                self.assertGreater(kills, 10)
+                self.assertEqual(kills, deaths)
+                result = next(call[1] for call in reversed(self.a.calls) if call[0] == "Dungeon.Succeed")
+                self.assertEqual(sum(info["isRobot"] for info in result["avatarInfo"].values()), 11)
+                self.bar.leave()
+                self.a.crew.bots.leave()
+                self.a.crew.bots.wanted, self.a.strikes.over = 11, False
+
+    def test_a_bot_and_the_player(self):
+        self.start()
+        foe = next(bot for bot in self.squad.here if bot.others.pvp.camp != self.a.others.pvp.camp)
+        mate = next(bot for bot in self.squad.here if bot.others.pvp.camp == self.a.others.pvp.camp)
+        self.a.others.shown = {bot.avatar_id: bot for bot in self.squad.here}
+        self.assertIs(self.a.others.pvp.rival(foe.avatar_id), foe)
+        self.assertIsNone(self.a.others.pvp.rival(mate.avatar_id))
+        for bot in self.squad.here:
+            bot.position = (0.0, 900.0, 0.0)
+        foe.position = self.a.position = (0.0, 0.0, 0.0)
+        with patch.object(pvpbots, "HITS", 1.0), patch.object(pvpbots.Squad, "go", lambda *args: None):
+            full = sum(self.a.combat.life.values())
+            self.go(3)
+            self.assertLess(sum(self.a.combat.life.values()), full)
+            self.go(30)
+        self.assertTrue(self.a.combat.dead)
+        self.assertEqual((self.match.count[self.a]["dead"], self.match.count[foe]["kill"]), (1, 1))
+        self.a.combat.dead = False
+        self.now += 5
+        foe.others.pvp.hurt(self.a, 5000.0, "aw16t01", False)
+        self.assertTrue(foe.combat.dead)
+        self.assertEqual(self.match.count[self.a]["kill"], 1)
+        self.a.others.pvp.over = True
+        self.go(pvpbots.BACK + 0.5)
+        self.assertFalse(foe.combat.dead)
+        self.assertEqual(foe.combat.life, foe.combat.full)
+
+    def test_a_wall_in_between(self):
+        self.start()
+        a, b = self.squad.here[:2]
+        a.position, b.position = (0.0, 0.0, 0.0), (0.0, 0.0, 20.0)
+        self.assertFalse(self.squad.sees(a, b))
+        self.squad.ground.learn((0.0, 0.0, 0.0), (0.0, 0.0, 20.0), 1)
+        self.assertTrue(self.squad.sees(a, b))
+        b.position = (0.0, 0.0, 6.0)
+        self.assertTrue(self.squad.sees(a, b))
+
+    def test_he_goes_where_a_player_has_walked(self):
+        self.start()
+        for spot in [(500.0 + step, 0.0, 0.0) for step in range(10)] + [(509.0, 0.0, float(step)) for step in range(10)]:
+            self.a.position = spot
+            self.squad.learn([self.a])
+        way = self.squad.ground.way((500.0, 0.0, 0.0), (509.0, 0.0, 9.0))
+        self.assertGreater(len(way), 1)  # around the corner
+        self.assertLess(min(math.dist(step, (509.0, 0.0, 0.0)) for step in way), 3.0)
+
+
+for name in [name for name in dir(test_ironbar.IronBar) if name.startswith("test_") and name not in vars(Match)]:
+    setattr(Match, name, None)  # those are for players only
+
+
+if __name__ == "__main__":
+    unittest.main()

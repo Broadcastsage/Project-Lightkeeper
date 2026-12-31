@@ -712,7 +712,7 @@ class Strikes:
         dungeon = course(gameplay)
         try:
             if kind := game(gameplay):
-                return kind != "ironbar" or not self.session.offline  # there is nobody to play against, until there are bots
+                return kind != "ironbar" or not self.session.offline or ironbar.bots(gameplay) > 0  # offline there are only bots to play against
             if rules(gameplay).get("gameplayType") in missions.SOLO_ROUTES:
                 return bool(dungeon and missions.names(dungeon) and level(missions.names(dungeon)[0])
                             and missions.begin(dungeon) and any(step.get("enemies") for step in missions.plan(dungeon)))

@@ -10,6 +10,7 @@ import bots
 import cordon
 import ironbar
 import missions
+import pvpbots
 import prey
 import social
 import strikes
@@ -52,7 +53,8 @@ class Party:
         """Seconds until it goes without the empty places."""
         lead = self.members[0].session
         if strikes.game(self.wanted[0]) == "ironbar" and not ironbar.opponents(self.wanted[0], [one.session for one in self.members]):
-            return math.inf  # nobody to play against, until there are bots
+            if not ironbar.bots(self.wanted[0]):
+                return math.inf  # nobody to play against
         team = [lead, *lead.strikes.fireteam.mates()]
         others = [one for one in social.sessions.values() if one not in team and social.online(str(one.avatar["roleid"]))]
         if lead.offline or not lead.strikes.voting or size(self.wanted[0]) < 2 or not others and all(one.session in team for one in self.members):
@@ -63,7 +65,9 @@ class Party:
         """What they play is chosen: bots take the empty places, if the activity had them on the live server (enableAI) and they have looked for others.
         Not where a mode has rules of its own: there they do not know what to do."""
         rules = strikes.rules(self.strike)
-        if self.members[0].voting and rules.get("enableAI") and not strikes.game(self.strike) and rules.get("gameplayType") != cordon.TYPE:
+        if strikes.game(self.strike) == "ironbar":
+            self.bots = pvpbots.names(max(0, ironbar.bots(self.strike) - len(self.members)))
+        elif self.members[0].voting and rules.get("enableAI") and not strikes.game(self.strike) and rules.get("gameplayType") != cordon.TYPE:
             self.bots = bots.names(max(0, size(self.strike) - len(self.members)))
 
     def everybody(self, what):
