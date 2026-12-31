@@ -53,7 +53,7 @@ class Camps:
 
     # ---- what an enemy is like now ----
     def made(self, eid, cls, props):
-        if cls in ENEMIES and not self.session.dungeon:
+        if cls in ENEMIES and (not self.session.dungeon or self.session.trove.shared):
             self.notes[eid] = cls, dict(props), {}
 
     def props(self, eid, props):

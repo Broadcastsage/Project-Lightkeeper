@@ -494,7 +494,7 @@ class Combat:
         self.full = dict(zip(("hp", "shield"), self.session.feats.full(
             (hp + more.get("addHp", 0) + board[emanare.HEALTH]) * (1 + self.bonuses[artifacts.HEALTH]),
             (shield + more.get("addShield", 0) + board[emanare.SHIELD]) * (1 + self.bonuses[artifacts.SHIELD]))))
-        if self.session.others.pvp.camp is not None:  # in a match all are the same
+        if self.session.others.pvp.equal:  # in a match all are the same
             hp, shield = pvp.bare()
             self.full = {"hp": hp, "shield": shield}
         self.life = {name: min(self.life.get(name, most), most) for name, most in self.full.items()}

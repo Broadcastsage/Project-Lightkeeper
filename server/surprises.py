@@ -52,7 +52,7 @@ class Surprises:
 
     def begin(self, start):
         """start: time.time() of the first second of the match."""
-        self.plan = [(start + BEGIN, random.choice((DANGER, WEAPONS, ONE, PLASMA)))]
+        self.plan = [(start + BEGIN, self.trove.draw("surprise").choice((DANGER, WEAPONS, ONE, PLASMA)))]
         if self.trove.event == SUPER:
             self.quicken(2.0)
 
@@ -96,7 +96,7 @@ class Surprises:
         self.session.log(f"shifting gates: event {kind}")
         self.session.set_props(self.trove.data, {"dungeonEventID": kind})
         if kind == DANGER:
-            self.sector = random.choice("ABC")
+            self.sector = self.trove.draw("closed").choice("ABC")
             self.session.set_props(self.trove.data, {"destructArea": self.trove.SECTORS[self.sector]})
         elif kind == ONE:
             self.trove.banks(third=True)
@@ -137,12 +137,14 @@ class Surprises:
     # ---- plasma ----
     def spill(self, now):
         self.clear()
-        self.moves = now + MOVE
-        things = missions.script(self.trove.place)
+        turn = int(time.time() // MOVE)  # the same pools for all players
+        self.moves = now + (turn + 1) * MOVE - time.time()
+        things = missions.script(self.trove.map)
         places = [key for key, thing in things.items() if thing["Type"] == "BuffAreaMachine"
                   and things.get(thing["Edit"].get("parent"), {}).get("Edit", {}).get("editName") == POOLS[self.trove.sector]]
-        far = [key for key in places if not self.trove.near(missions.place(things[key]), POOL + 2.0)]  # none appears under his feet
-        for key in random.sample(far, min(len(far), int(len(places) * SHARE))):
+        for key in self.trove.draw(f"pools {self.trove.sector} {turn}").sample(places, int(len(places) * SHARE)):
+            if self.trove.near(missions.place(things[key]), POOL + 2.0):  # none appears under his feet
+                continue
             known = things[key]["Property"]
             self.there.append(self.session.create_in_space("BuffAreaMachine", {
                 **missions.ids(things, key), "Status_state": ACTIVE,
@@ -153,8 +155,8 @@ class Surprises:
     # ---- weapons ----
     def supply(self):
         """Three weapons under a cover, at one of three places."""
-        things = missions.script(self.trove.place)
-        key = random.choice([key for key, thing in things.items() if thing["Type"] == "Destructible"
+        things = missions.script(self.trove.map)
+        key = self.trove.draw("weapons " + self.trove.sector).choice([key for key, thing in things.items() if thing["Type"] == "Destructible"
                              and (name := SHELL.match(thing["Edit"].get("editName") or "")) and name[1] == self.trove.sector])
         known = things[key]["Property"]
         self.shell = self.put(things, key, charid=NOTHING, Status_state=READY, maxhp=100.0, hp=100.0, camp=3,
@@ -180,7 +182,7 @@ class Surprises:
         """Whether the player has hit the cover. Then it is gone."""
         if eid != self.shell or not eid:
             return False
-        self.shell, things = None, missions.script(self.trove.place)
+        self.shell, things = None, missions.script(self.trove.map)
         self.session.set_props(eid, {"hp": 0.0, "Status_state": BROKEN})
         arms, self.arms = self.arms, {}
         for eid, key in arms.items():
@@ -190,7 +192,7 @@ class Surprises:
 
     def lay(self, key):
         """A weapon of the fight with a boss lies there. key: of the level script."""
-        self.others[self.weapon(missions.script(self.trove.place), key, True)] = key
+        self.others[self.weapon(missions.script(self.trove.map), key, True)] = key
 
     def tidy(self):
         """That fight is over."""
@@ -203,7 +205,7 @@ class Surprises:
         """He takes one."""
         if not (eid in self.arms and not self.shell or eid in self.others) or self.carried:
             return
-        key, things = self.arms.get(eid) or self.others[eid], missions.script(self.trove.place)
+        key, things = self.arms.get(eid) or self.others[eid], missions.script(self.trove.map)
         form = ARMS[things[key]["PrefabID"]][0]
         self.own = strikes.arm(self.session, form, eid, {"belongEtsName": things[key]["script"], "entityType": "InteractWeaponEntity",
                                                     "entityKey": key}, loaded=True)

@@ -199,7 +199,7 @@ class Abilities:
 
     def number(self, name):
         """The same, at the level of the ability that it belongs to (relics.py). In a match all have the number that is meant against players."""
-        if self.session.others.pvp.camp is not None and isinstance(name, str):
+        if self.session.others.pvp.equal and isinstance(name, str):
             return combat.table("SkillLiteParamData").get(name[1:], {}).get("PVPVal", 0.0)
         skill = isinstance(name, str) and combat.table("SkillLiteParamData").get(name[1:], {}).get("skillID")
         return number(name, self.session.relics.level(skill) if skill else 1)
@@ -419,7 +419,7 @@ class Abilities:
         full = now - self.swung > number(parry["cd"])
         arm, _ = combat.weapon(self.session.ammo[self.session.slot][1])
         name = "maxChargedDamageRatio" if full else "maxNonChargedDamageRatio"
-        self.swung, self.blow = now, arm.get(name + "PVE" if self.session.others.pvp.camp is None else name, 1.0)
+        self.swung, self.blow = now, arm.get(name + "PVE" if not self.session.others.pvp.equal else name, 1.0)
         self.session.perks.swing(full)
         self.charge(parry, 0.0)
 
