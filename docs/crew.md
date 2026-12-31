@@ -89,6 +89,9 @@ One player is the **host**: the mission runs in his session, as it does for a si
   logs in again and has a place in something that still runs goes from Haven into it, beside the first one who is alive, with his kills and deaths. For five minutes nobody else gets his place (`Crew.held`); after that it can be taken. The place is gone when he leaves by the door,
   when it is over, or when nobody is there any more. While all of the others are down he waits, ten seconds at most, and then stands where they come back: he may be the one who can help them up. What he carried stays where it was. In Shifting Gates, where each has a course of his own,
   and for somebody who was alone, it is not there yet; PvP matches have their own rules ([pvp.md](pvp.md)). All of that is ours: what live did is only known from the client's side.
+  A short search of the web (30 December 2026) found nothing about it, and neither do the four official weekly notes read for it say anything:
+  [11 September](https://www.playdestinyrising.com/patches/20250911/41119_1258778.html) and [30 October 2025](https://www.playdestinyrising.com/patches/20251030/41119_1268048.html),
+  [25 June](https://www.playdestinyrising.com/news/20260624/41118_1305480.html) and [9 July 2026](https://www.playdestinyrising.com/news/20260708/41118_1306950.html).
 - **Which ones let somebody in** (`joinAfterStart`): of the raids 13 of 39 activities (`gameplayType` 6), but none of the Leviathan (999); of the hunts (`prey.py`) 8 of 18; not Operation
   Cordon. The Legendary Campaign is for one player (`maxTeamAvatarNum` 1). So the live table says no for most raids, and here it is the same.
 - **Help for a small team** (`solo.py`) follows the number of players: with three the numbers are the live ones.
