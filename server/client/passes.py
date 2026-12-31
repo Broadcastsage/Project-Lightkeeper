@@ -69,10 +69,31 @@ def _install():
             say({"error": traceback.format_exc()[-1500:]})
         return result
 
+    def backdrop(self):
+        """The page only has the backgrounds from season 3 on. Before that: the picture that the pass had in its shop, which the game still has."""
+        mine = getattr(self, "lightkeeperBackdrop", None)
+        if mine:
+            mine.removeFromParent()
+            self.lightkeeperBackdrop = None
+        row, root = Module.BattlePassSeasonData.Data[G.Player.Seasonpass.seasonID], self["PanelRootBg"]
+        there = {node.getName(): node for node in list(root.getChildren())}
+        if row.get("mainBgImg") in there or not row.get("shopBg"):
+            return
+        mine = there["PanelMove04A"].getChildByName("ImgBg").clone()
+        root.addChild(mine)
+        mine.setVisible(True)
+        LOAD_UI_TEXTURE(mine, row["shopBg"])  # noqa: F821  the client has it everywhere, like a builtin
+        self.lightkeeperBackdrop = mine
+
     def _InitBackground(self):
         for name in ("PanelDecS3", "PanelDecS3B", "PanelDecS4A"):  # the game only puts away those of the pass before when it has none of its own
             self[name].setVisible(False)
-        return olds["_InitBackground"](self)
+        result = olds["_InitBackground"](self)
+        try:
+            backdrop(self)
+        except BaseException:  # noqa: BLE001  black is no reason not to open
+            say({"error": traceback.format_exc()[-1500:]})
+        return result
 
     def _UpdateBattlePassInfo(self, *more, **others):
         try:

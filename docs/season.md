@@ -90,6 +90,11 @@ fails). A tap says `Recharge.CheckRechargeValid("lightkeeper passes", {"turn": -
 The page follows `EventSeasonIDChanged` by itself, except for its background, which is drawn anew here. Without `runtime/opmap.json` there are no buttons.
 Tried in the game with real taps: 13, 12, 1 to 6 and back.
 
+The layout of the page only holds the backgrounds `PanelMove03A`, `03B` and `04A`. The table also names `01A`, `01B` and `02A` for passes 1 to 4, but
+they were taken out, and the page is black there. What the game still has of these passes: their pictures in the shop (`shopBg`), the opening
+screens (`firstScreenCsb`) and, of pass 1, the placard behind them (`secondScreenCsb`; that of pass 3 is empty). The page gets the picture from the
+shop: gold, a green swamp, and a red desert for season 2. That it is this one is ours. How it looked back then is not known; we found no video.
+
 The client also has a second pass beside the normal one (component `ExtraSeasonpass`, page `BattlePassExtraMainSwitchUIProxy`). It opens too
 (tried: 3 and 12), but nothing here uses it.
 
