@@ -239,6 +239,25 @@ def timeline(data):
     return parts, start + times.get(phase, 2.0)
 
 
+def reaches(enemy, frame, spot):
+    """Whether somebody there is hurt by a blow around the enemy, or before it (shape 2)."""
+    away, turn = math.dist(enemy.pos[::2], spot[::2]), math.atan2(spot[0] - enemy.pos[0], spot[2] - enemy.pos[2]) - enemy.yaw
+    turn = math.degrees(math.remainder(turn, math.tau))
+    far, near = frame.get("radius", 0), frame.get("minRadius", 0)  # some have a near one that is farther: that means nothing
+    return near * (near < far) <= away <= far and abs(spot[1] - enemy.pos[1]) <= frame.get("height", 30) and (
+        frame.get("shape") != 2 or frame["startDir"] <= turn <= frame["endDir"])
+
+
+def shake(data, away):
+    """How much of its damage a grenade (BulletData) does so far away from it: 0 to 1."""
+    far = data.get("boomRange") or 0.0
+    if not far or away > far:
+        return 0.0
+    begin, end = data.get("EXPLODE_BEGIN_DECAY_DIS", 0.4), data.get("EXPLODE_END_DECAY_DIS", 1.0)
+    lost = min(1.0, max(0.0, (away / far - begin) / max(end - begin, 0.01)))
+    return 1 - lost * (1 - data.get("EXPLODE_MIN_DECAY_DAMAGE_RATIO", 0.5))
+
+
 class Blow:
     """How an enemy strikes, or does something else that takes a while."""
     def __init__(self, prefab, scene, level, data):
@@ -530,8 +549,9 @@ class Combat:
                 return
         enemy.shot += 1
         enemy.shoots = now + (random.uniform(*gun.interval) if enemy.shot < enemy.shots else gun.interval[1] + gun.pause)
-        number = self.show_shot(enemy, gun, (enemy.whom or self.session).avatar_id.decode(), enemy.warns)
+        number = self.show_shot(enemy, gun, self.session.enemies.target(enemy).avatar_id.decode(), enemy.warns)
         self.loose(number, enemy, gun.damage, gun.skill)
+        self.session.crew.bots.shot_at(enemy, gun.damage)
 
     def loose(self, number, enemy, damage, skill):
         """A shot is on its way. Everybody who has this enemy can be hit by it."""
@@ -578,7 +598,7 @@ class Combat:
 
     def strike(self, enemy, skill, now, to=None, up=0.0):
         """An enemy strikes at the player. to: where a skill takes it, so far above this point."""
-        whom = enemy.whom or self.session
+        whom = self.session.enemies.target(enemy)
         blow, number, player, stamp = enemy.blows[skill], str(next(self.numbers)), whom.avatar_id.decode(), time.time()
         if to is None and skill in secret(enemy.prefab_id)[1] and any(frame["Type"] == GOES for _, frame in blow.parts):
             away = max(math.dist(enemy.pos, whom.position), REACH)  # beside the player: from there he can strike
@@ -615,6 +635,7 @@ class Combat:
                 enemy.strike.append((start + frame["duration"], "Skill.RpcSkillTimelineAction", {**call, "isEnd": True}))
             if what == GOES and to:
                 enemy.strike.append((start + frame["duration"], self.session.enemies.put, enemy, above["targetPos"]))
+        self.session.crew.bots.struck(enemy, blow)
         for begin, frame in blow.areas:
             if blow.damage.get(frame["frameId"]):
                 enemy.strike.append((now + begin, self.around, enemy, skill, frame))
@@ -625,10 +646,12 @@ class Combat:
     def fire(self, enemy, skill, call, damage, thrown=None):
         """A bullet of a skill. thrown: the number of a grenade (BulletData). The client shows how it goes off, but reports nothing: that was the
         live server's. How fast it flies and how far it reaches is from the table; that it lands where the player is now is ours."""
-        whom = enemy.whom or self.session
+        whom = self.session.enemies.target(enemy)
         number, player = next(self.numbers), whom.avatar_id.decode()
         if thrown or skill not in extras(enemy.prefab_id) or stamps(skill):
             self.loose(number, enemy, damage, skill)
+        if not thrown:
+            self.session.crew.bots.shot_at(enemy, damage)
         self.session.entity_call("Skill.RpcSkillTimelineAction", {
             **call, "cidList": [{KEY_ID: number}], "maxCount": 1, "curCount": 1, "isWarnFire": False, "entityIDList": [player],
             "entitiesInfo": {player: {"visible": True}}}, eid=enemy.eid)
@@ -643,16 +666,14 @@ class Combat:
         bullet = next(filter(None, found), None)  # none: it has hit somebody in the air
         for one in self.session.enemies.standing(camps.of(enemy)) if bullet else ():
             one.combat.shaken(bullet, spot, data)
+        if bullet:
+            self.session.crew.bots.near(enemy, lambda at: bullet[1] * shake(data, math.dist(spot, at)))
 
     def shaken(self, bullet, spot, data):
-        far, away = data.get("boomRange") or 0.0, math.dist(spot, self.session.position or spot)
-        if not far or away > far:
-            return
-        begin, end = data.get("EXPLODE_BEGIN_DECAY_DIS", 0.4), data.get("EXPLODE_END_DECAY_DIS", 1.0)
-        lost = min(1.0, max(0.0, (away / far - begin) / max(end - begin, 0.01)))
         enemy, damage, skill = bullet
-        whom = self.session.sparrow if self.session.sparrow.ridden else self
-        whom.wound(enemy, damage * (1 - lost * (1 - data.get("EXPLODE_MIN_DECAY_DAMAGE_RATIO", 0.5))), skill)
+        if share := shake(data, math.dist(spot, self.session.position or spot)):
+            whom = self.session.sparrow if self.session.sparrow.ridden else self
+            whom.wound(enemy, damage * share, skill)
 
     def interrupt(self, enemy):
         """An enemy breaks off its blow."""
@@ -697,25 +718,25 @@ class Combat:
             if other.bursts and math.dist(other.pos, enemy.pos) < BLAST:
                 self.session.damage(other.eid, {}, self.session.monsters[other.eid])
         prefab = table("BasePrefab/MonsterPrefab").get(enemy.prefab_id, {})
+        def costs(at):
+            away = math.dist(at, enemy.pos)
+            return BLAST_DAMAGE * (1 - away / BLAST / 2) * strength(prefab, self.scene, self.level) if away < BLAST else 0.0
+
         for one in self.session.enemies.standing(camps.of(enemy)):
-            away = math.dist(one.position, enemy.pos)
-            if away < BLAST and enemy.sees_him(one, self.session):
-                one.combat.wound(enemy, BLAST_DAMAGE * (1 - away / BLAST / 2) * strength(prefab, self.scene, self.level), enemy.bursts)
+            if (cost := costs(one.position)) and enemy.sees_him(one, self.session):
+                one.combat.wound(enemy, cost, enemy.bursts)
+        self.session.crew.bots.near(enemy, costs)
 
     def around(self, enemy, skill, frame):
         """A blow that hurts whoever stands around the enemy, or before it (shape 2). No recording shows one: that it has to see him is ours."""
         for one in self.session.enemies.standing(camps.of(enemy)):
             if one.position and enemy.sees_him(one, self.session):
                 one.combat.beside(enemy, skill, frame)
+        self.session.crew.bots.near(enemy, lambda at: enemy.blows[skill].damage[frame["frameId"]] * reaches(enemy, frame, at))
 
     def beside(self, enemy, skill, frame):
         """That blow, for one of them."""
-        player = self.session.position
-        away, turn = math.dist(enemy.pos[::2], player[::2]), math.atan2(player[0] - enemy.pos[0], player[2] - enemy.pos[2]) - enemy.yaw
-        turn = math.degrees(math.remainder(turn, math.tau))
-        far, near = frame.get("radius", 0), frame.get("minRadius", 0)  # some have a near one that is farther: that means nothing
-        if near * (near < far) <= away <= far and abs(player[1] - enemy.pos[1]) <= frame.get("height", 30) and (
-                frame.get("shape") != 2 or frame["startDir"] <= turn <= frame["endDir"]):
+        if reaches(enemy, frame, self.session.position):
             whom = self.session.sparrow if self.session.sparrow.ridden else self
             whom.wound(enemy, enemy.blows[skill].damage[frame["frameId"]], skill)
 

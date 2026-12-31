@@ -4,7 +4,7 @@ The aim: where the live game filled a team with bots, ours does it too. `server/
 
 ## What there is
 
-They come, follow, shoot at enemies and leave. Enemies do not see them yet. `DRGATE_BOTS=2` fills any strike up with so many, for tests.
+They come, follow, shoot at enemies, are shot at, fall, get up again and leave. `DRGATE_BOTS=2` fills any strike up with so many, for tests.
 
 - A bot is no session, only something that belongs to the mission (`Crew.bots` of the host). So he can never be the host, and if only the player of
   the host goes, he stays with the others.
@@ -26,7 +26,11 @@ and one of them left. Not tried with two games.
 | How he fights | each of 15 characters has a behaviour of its own (`RobotPrefab`: `BT_RobotCommonCombat_102` and others) | all alike: bursts at the nearest enemy who sees somebody of the team | the behaviours are not in the client |
 | How far he sees and shoots | he sees 80 m all around, and likes to be at most 30 m away, some of them at least 10 m (`RobotPrefab`) | he shoots up to 45 m, from where he stands | **Ours** |
 | How well he hits | not known | 4 of 10 shots, 5 to 9 shots in a burst, 0.8 to 1.8 s in between | **Ours** |
-| Being hit, falling, being helped | not known | not possible yet | still to come |
+| Whom enemies go for | not known | the player they see or a bot within 15 m of him: one of the nearest, chosen again every 4 to 8 seconds | **Ours** |
+| How often a bot is hit | not known | 35 of 100 shots at him; grenades, blasts and blows as they would reach a player | he has no client to report a hit. **Ours** |
+| His health | 250 and a shield of 500 for bots in races | the same; comes back as a player's does | not known for strikes |
+| Falling | not known | a player can help him up; if nobody does, he gets up by himself after 20 seconds, next to the player | **Ours** |
+| Whether bots help players up | not known | they do not | |
 | Distances and speeds in catching up | not known | ours; only the 6.8 m/s are from `RobotPrefab` | |
 
 ## What is known of the live bots
@@ -75,13 +79,17 @@ LAUNCH: none. None either in a mode with rules of its own (`strikes.GAMES`, Oper
 Seen in the game (strike 1300201, one player, two bots): three Dregs killed by the bots, the first one before the player had fired; a flash at the rifle of a
 bot. With START MATCHING both were in the window with READY, each with a green tick, and came along into the strike.
 
+**Being hit** (`bots.Body`, `Bots.lure`). `Enemies.target` is a bot when the enemy has chosen one. An enemy sees a bot if it sees the player next to him: the clients say
+what enemies see, and only of their own player. When he falls, the others get what the client of a player says of himself: `State.HandleFromRPC` 50, and 53 when he is
+back. That is enough for the client: it shows his Ghost with "Help!", and begins to help him by itself as with a player (`Revive.BeginReviveOther`). `revive.py` treats him as
+somebody who has acknowledged everything at once.
+
+Seen in the game (strike 1300201, one player, two bots, 12 seconds of fight): the enemies had a bot as their target in 61 of 86 looks, and hit them ten times. A script then let one
+fall: Ghost, "Help!", the player's client helped him up. The other one, too far away, got up by himself after 20 seconds.
+
 ## Still to come
 
-**Being hit, falling, being helped.** Known already:
-- `revive.connected()` asks for `proto`, which a bot does not have: helping him up would fail there.
-- `pvp.rival()` reads `others.pvp`, which a bot does not have either. He gets `camp` and `hurt(...)` once the PvP is in `main`.
-- `ironbar.Match.here()` asks for `last_seen`, for a bot always now.
-- Enemies choose among `Crew.standing()`, which is only for sessions.
+**PvP**: `pvp.rival()` and `ironbar.Match.here()` ask for more than he has (`others.pvp.hurt(...)`, `last_seen`).
 
 **The question window.** If `enableAI` is not set, or the page has no LAUNCH, the player is asked whether he wants bots, with the seconds in our own text, as the
 countdown is on the button for "yes" but the answer is "no".
