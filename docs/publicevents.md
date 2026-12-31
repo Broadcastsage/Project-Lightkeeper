@@ -32,6 +32,18 @@ one submission point. Ours uses the generator position and the core model, placi
 beside the first two patrols because the level stores both high above the ground. Pickup is
 automatic within four metres. The drill accepts a core within six metres of its center. The player keeps their weapon.
 
+## Floating platforms (9000106)
+
+Stand on both platforms before defeating the last ordinary enemy. The two landings can
+be in either order and can come from different players. The first player to land on a
+platform claims it for everyone taking part. Both are needed for the extra waves.
+
+The two-platform goal comes from issue #368. Ours uses the named A and B rocks in
+`PE_BB3` and the same models as the mission. Use the lift at the flag and the other
+about 16 metres away, near the patrol. The lifts are local shortcuts to the elevated platforms.
+Each sends the player four metres above the rock and disappears when someone claims it.
+An airborne player or someone walking underneath does not count.
+
 ## What the client wants
 
 - `NewPublicEvent`, an entity at the place, with `eventId`, `name`, `openTime`, `totalTime`, `isHero`, `exitTime` and the size of the ring in which the
@@ -56,7 +68,7 @@ enemies have that as well. So the server puts the effect of the flag there (`e19
 | Here | Live |
 |---|---|
 | the enemies come in waves by the numbers in the names of their groups, the boss last | each event had its own tasks: defend, carry orbs, follow a transport |
-| Two cores at the Cabal drill, otherwise heroic for whoever wins with half of the time left | Each event had its own secret task |
+| Two cores at the Cabal drill, both platforms in BB3, otherwise heroic for whoever wins with half of the time left | Each event had its own secret task |
 | the flag is only its effect | it had a model as well |
 | the first flag comes 30 seconds after the player, the next one 4 minutes after an event | `readyTime` 300 |
 | who takes part: within 80 metres of the flag (the ring in the level scripts of the Red Sea Rift) or of a place where enemies of the event come, which can be 200 metres from the flag; whoever is away for 10 seconds has lost it | not known |

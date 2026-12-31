@@ -157,6 +157,13 @@ class Event(unittest.TestCase):
                         self.session.position = cores.socket
                         self.wait()
                     self.assertEqual(cores.delivered, {0, 1})
+                elif space == 100303:
+                    self.session.arrived = True
+                    for rock in self.mine.front.platforms.rocks.values():
+                        x, y, z = publicevents.fights.place(rock)
+                        self.session.position = (x, y + 2, z)
+                        self.wait()
+                    self.assertEqual(len(self.mine.front.platforms.claimed), 2)
                 self.win(1.0)
                 self.assertEqual(self.ended[0][1]["isHero"], 1)
                 for box in list(self.mine.boxes):
@@ -198,6 +205,47 @@ class Event(unittest.TestCase):
         self.assertIn(self.mine, cores.carriers)
         self.mine.leave()
         self.assertFalse(cores.carriers)
+        self.assertFalse(self.mine.markers)
+
+    def test_lifts(self):
+        self.begin(100303)
+        self.wait()
+        self.assertEqual(len(self.mine.lifts), 2)
+        for key, (eid, spot) in list(self.mine.lifts.items()):
+            self.session.position = (0, 0, 0)
+            self.assertFalse(self.mine.use(eid))
+            self.session.position = spot
+            self.assertTrue(self.mine.use(eid))
+            self.wait()
+            self.assertNotIn(key, self.mine.front.platforms.claimed)
+            self.session.arrived = True
+            self.wait()
+            self.assertIn(key, self.mine.front.platforms.claimed)
+            self.assertIn(eid, self.gone)
+            self.assertFalse(self.mine.use(eid))
+        self.assertFalse(self.mine.lifts)
+
+    def test_rock_needs_a_landing(self):
+        self.begin(100303)
+        self.wait()
+        self.session.arrived = True
+        rocks = self.mine.front.platforms
+        self.assertEqual(len(self.mine.rocks), 2)
+        x, y, z = publicevents.fights.place(next(iter(rocks.rocks.values())))
+        self.session.position = (x, y + 2, z)
+        self.session.landed = False
+        self.wait()
+        self.session.position = (x, y - 8, z)
+        self.session.landed = True
+        self.wait()
+        self.assertFalse(rocks.claimed)
+        self.session.position = (x, y + 2, z)
+        self.wait()
+        self.wait()
+        self.assertEqual(len(rocks.claimed), 1)
+        self.win(1.0)
+        self.assertEqual(self.ended[0][1]["isHero"], 0)
+        self.assertFalse(self.mine.rocks)
         self.assertFalse(self.mine.markers)
 
     def test_speed_target(self):
