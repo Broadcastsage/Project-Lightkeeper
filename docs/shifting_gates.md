@@ -129,7 +129,7 @@ beginning (`gameplayEvent`):
 | 2 Data Split | enemies leave twice as much |
 | 3 Hunting Ground | a third Prime Anomaly, together with the others |
 | 4 Data Stream | the detectors throw out twice as much, and there are some in the last part, too |
-| 5 Ammo Emissary | High-Value Targets come and leave heavy ammunition |
+| 5 Ammo Emissary | High-Value Targets guarantee heavy ammunition. The normal heavy ammo roll is half as likely during the event (local fraction). The tutorial keeps the ordinary rates. |
 | 6 Super Powered | the Super comes back twice as fast |
 | 8 Close Range Support | 50% more shield and 10% more damage within 15 metres of somebody of his team |
 
@@ -201,6 +201,9 @@ activity has `enableAI` and the live game did the same (16 of 18 players in the 
 - They walk, look and shoot as the bots of the other matches (`server/pvpbots.py`, `docs/bots.md`).
 - A bot goes from one group of enemies to the next, and to a terminal when he has enough. He takes Data from the ground after it has lain there for four
   seconds, and now and then goes through a gate to another sector. His Data counts for his fireteam in the same way as a player's.
+- Up to two rival bots within 90 metres can head to a working detector in a sector with a player.
+  They wait within 15 metres for actual drops. The ordinary four-second pickup delay still applies.
+  Deposits and nearby Data take priority. The distances and crowd limit are local choices.
 - He shoots at rivals he meets. Who defeats him gets 20 points and finds up to 25 pieces of Data; if he defeats a player, that one loses his in the same way.
 - Those in the fireteam of a player go where he goes, help him against enemies that fight already, and leave the Data on the ground to him.
 - Enemies choose between a player and the bots near him, as in a strike. If they kill a bot, some of his Data lies there.
@@ -295,12 +298,11 @@ all the same.
 
 ## Not there yet
 
-- Bots do not take part in quests, detectors and fights with the Prime Anomalies.
+- Bots do not take part in quests or fights with the Prime Anomalies.
 - Verify that the big map displays all three detector markers in the client.
 - The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.
 - Lockdown: nothing says which half of the map is closed, and the client has it switched off.
-- That there is less heavy ammunition elsewhere during the Ammo Emissary.
 - The server now sends the selected deck's passive `TroveCardData.addSkills` records during ordinary matches.
   It removes them on exit or deck changes and leaves weapon slots alone. The client effects still need verification,
   including whether they stack with the existing server effects.
