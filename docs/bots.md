@@ -128,7 +128,7 @@ result with the MVP. No server error and, with `position` in the right place, no
 
 ## Still to come
 
-**PvP**: Arsenal Unleashed is without bots so far. They do not throw grenades, use
+**PvP**: bots are in every mode. They do not throw grenades, use
 abilities or take weapons from a station.
 
 **The question window.** If `enableAI` is not set, or the page has no LAUNCH, the player is asked whether he wants bots, with the seconds in our own text, as the

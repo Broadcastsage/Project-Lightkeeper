@@ -185,6 +185,8 @@ class IronBar(unittest.TestCase):
         self.assertTrue(all(s.eid is None for s in rules.stations))
         for one in self.players:
             self.assertEqual(one.ammo["kinetic"][1], "pvp1000")
+            self.assertIn(210010, one.abilities.known["SkillLite_skillData"])  # its own shot (WeaponData.weaponSkillLiteID): else the fire button does nothing
+            self.assertEqual(one.abilities.known["Slot_slotData"][0]["skillID"], 210010)
         self.go(25)
         station = next(s for s in rules.stations if s.eid)
         who = self.players[1]
@@ -264,6 +266,7 @@ class IronBar(unittest.TestCase):
         guest = self.players[1]
         guest.others.pvp.leave()
         self.assertEqual(guest.ammo["kinetic"][1], "aw16t01")
+        self.assertNotIn(210010, guest.abilities.known["SkillLite_skillData"])
         self.assertNotIn(guest, rules.original)
         self.match.finish()
         self.assertIs(self.a.ammo, old)

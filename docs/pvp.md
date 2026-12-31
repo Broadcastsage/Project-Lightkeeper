@@ -145,7 +145,7 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | Where one comes back: not known | A place of the level script, near the own team and 25 metres from enemies | **Ours** |
 | A kill in Clash and Rumble: not known | 1 point | **Ours** |
 | Where one begins in a Rumble: the level script has two places only | Places to come back, far from each other | **Ours** |
-| Bots after 14 seconds | Also offline ([bots.md](bots.md)). Not in Arsenal Unleashed yet | That comes later |
+| Bots after 14 seconds | Also offline ([bots.md](bots.md)) | So that every mode can be played alone |
 | Wolf sets players on fire, too; other lasting effects | Only what hits at once hurts them | Later |
 | A team that has left altogether, or says nothing any more: not known | After 10 seconds the other one wins, with 100 points. Without a word a player counts as gone after 15 seconds | **Ours** |
 | Somebody leaves: not known | The others play on. If it is the host, the match is over for all | Later: another one takes over |
@@ -156,5 +156,6 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | Sparks of Light: when they come, how many, and how much they give: not known | Two at once, the next one 15 seconds after one is taken; 1 point, one heavy magazine, half of the energy without the Super | **Ours** |
 | Several with the most points: not known | Nobody is wanted until one is ahead | **Ours** |
 | When a kill counts as a double one, an assist or a streak: not known | Within 5 seconds (the client counts with the same time); hurt in the last 10 seconds; from 3 in a row on | **Ours** |
+| Arsenal Unleashed: whether bots take weapons from the stations: not known | They keep to the cannon and leave the stations to the players | **Ours** |
 | Arsenal station timing and pickup distance are not known from live | Use chargeSpeed as seconds before the first spawn and after a pickup (30 or 60). Take within four metres. | **Ours** |
 | Arsenal loadout restrictions and pickup UI are not known from live | Fixed character during play, temporary cannon, standard pickup prompt and no station countdown | **Ours** |

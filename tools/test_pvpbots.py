@@ -20,7 +20,7 @@ import missions  # noqa: E402
 import pvpbots  # noqa: E402
 import revive  # noqa: E402
 
-CONTROL, CLASH, ELIMINATION, RUMBLE, CLONES, TAG = 1100101, 1100201, 1100301, 1100401, 1100601, 1100602
+CONTROL, CLASH, ELIMINATION, RUMBLE, CLONES, TAG, ARSENAL = 1100101, 1100201, 1100301, 1100401, 1100601, 1100602, 1100603
 
 
 @unittest.skipUnless(missions.script(400201), "needs the level scripts of the PvP maps")
@@ -66,12 +66,27 @@ class Match(test_ironbar.IronBar):
         self.assertEqual({*self.a.others.there(self.now)}, {bot.avatar_id for bot in self.squad.here})  # the client gets them
 
     def test_which_activities_have_them(self):
-        self.assertEqual([ironbar.bots(gameplay) for gameplay in (CONTROL, CLASH, ELIMINATION, RUMBLE, CLONES, TAG)], [12, 12, 6, 6, 12, 6])
+        self.assertEqual([ironbar.bots(gameplay) for gameplay in (CONTROL, CLASH, ELIMINATION, RUMBLE, CLONES, TAG, ARSENAL)], [12, 12, 6, 6, 12, 6, 12])
         party = matches.Party(self.a.strikes, [CONTROL])
         party.members.append(None)
         party.strike = CONTROL
         party.fill()
         self.assertEqual(len(party.bots), 10)  # real players first
+
+    def test_arsenal(self):
+        """The bots have the cannon as everybody, and the stations are left to the players."""
+        self.a.crew.bots.wanted = 11
+        self.start(ARSENAL, 400122)
+        self.go(1)
+        cannon = self.match.rules.cannon
+        self.assertEqual({bot.gun for bot in self.squad.here}, {cannon})
+        self.assertEqual({bot.others.public["Equip_showWeaponItems"]["kinetic"]["weaponID"] for bot in self.squad.here}, {cannon})
+        self.assertEqual([*self.match.rules.original], [self.a])
+        with patch.object(pvpbots.Side, "hurt", autospec=True, side_effect=pvpbots.Side.hurt) as hurt:
+            self.go(200)
+        self.assertTrue(any(self.match.points.values()) or any(self.match.game.points.values()))
+        self.assertEqual({call.args[3] for call in hurt.call_args_list}, {cannon})
+        self.assertFalse(self.match.rules.held)
 
     def elimination(self):
         self.a.crew.bots.wanted = 5

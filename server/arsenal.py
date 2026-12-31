@@ -45,7 +45,11 @@ class Arsenal(medley.Rules):
             weapon = script[key]
             delay = props["chargeSpeed"]
             self.stations.append(Station(key, FORMS[weapon["Property"]["charid"]], missions.place(weapon), delay, now + delay))
+        for bot in self.match.squad.here:  # they keep to the cannon and leave the stations to the players. Ours
+            bot.wield(self.cannon)
         for one in self.match.everybody():
+            if one in self.match.squad.here:
+                continue
             # Replace only the session's loadout. The saved role and its weapons are not touched.
             uid = f"arsenal_{one.avatar_id.decode()}"
             self.original[one] = one.equipped, one.ammo, one.slot, uid
@@ -57,6 +61,7 @@ class Arsenal(medley.Rules):
             one.set_attr(one.avatar_id, ["Equip_weaponUid", "energy"], "")
             one.arm()
             one.draw(one.slot)
+            one.abilities.hold(self.cannon)  # else the fire button has the skill of the weapon before, and does nothing
 
     def tick(self, now):
         host = self.match.session
@@ -127,3 +132,4 @@ class Arsenal(medley.Rules):
         one.set_attr(one.avatar_id, ["Backpack_weaponData", uid], None)
         if one.slot in one.ammo:
             one.draw(one.slot)
+            one.abilities.hold(one.ammo[one.slot][1])
