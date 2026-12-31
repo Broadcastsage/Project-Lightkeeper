@@ -30,6 +30,10 @@ same element it breaks one of 24,589 and takes 6,444 health. The rates of skills
 Some activities have more of it, and `GameplayModifierData` has the numbers: with `eleResist` (the higher stages of Operation Cordon) a hit of another
 element takes a quarter less from a shield. With `…Surge` characters of an element do 25 % more damage, or weapons of a kind 50 % more.
 
+**Missions.** In two missions of the story recordings show Solar shields although no table names an element for them: the Captains of 601901 have
+165 on 522 health, and the elite Servitors and Vandals of 601301 have 0.2 of their health (one of the three Vandals had none; here all have it). They are
+in `shields.MISSIONS`.
+
 ## Shinkas
 
 22 prefabs with `_Shinka_` in their name have a shield of another kind (`shinkaShieldType`). No recording has one. What the game's own texts say about them:

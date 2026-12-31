@@ -20,6 +20,37 @@ For Triumphs 11503 and 11603 the local team is everyone still joined when the ev
 Three or more count. Players outside the fight do not count. Everyone gets the same elapsed time,
 so a win in Gold Robbery in 60 seconds or less counts toward 18513.
 
+## Hive detonators (9000101)
+
+Hold the three circles next to the detonators in any order before clearing the last wave.
+The capture bar pauses when empty. Players can cover different circles at the same time.
+The script pairs each detonator with a capture point. Ours uses the 12-second quest timing.
+Completing all three unlocks Heroic even after the fast-clear cutoff. The original trigger is unknown.
+
+## Cabal drill (9000104)
+
+To unlock Heroic, carry two cores to the drill before defeating the last ordinary enemy.
+Walk up to a marked core, then approach the generator. A player carries only one at a time.
+Two players may split the work. Death or leaving the event returns an undelivered core to
+its patrol. After both deposits, clear the remaining enemies and the extra waves for the two chests.
+
+Issue #368 describes the two-core trigger. The level has two heroic `CabalPEBall` objects and
+one submission point. Ours uses the generator position and the core model, placing the cores
+beside the first two patrols because the level stores both high above the ground. Pickup is
+automatic within four metres. The drill accepts a core within six metres of its center. The player keeps their weapon.
+
+## Floating platforms (9000106)
+
+Stand on both platforms before defeating the last ordinary enemy. The two landings can
+be in either order and can come from different players. The first player to land on a
+platform claims it for everyone taking part. Both are needed for the extra waves.
+
+The two-platform goal comes from issue #368. Ours uses the named A and B rocks in
+`PE_BB3` and the same models as the mission. Use the lift at the flag and the other
+about 16 metres away, near the patrol. The lifts are local shortcuts to the elevated platforms.
+Each sends the player four metres above the rock and disappears when someone claims it.
+An airborne player or someone walking underneath does not count.
+
 ## What the client wants
 
 - `NewPublicEvent`, an entity at the place, with `eventId`, `name`, `openTime`, `totalTime`, `isHero`, `exitTime` and the size of the ring in which the
@@ -44,7 +75,7 @@ enemies have that as well. So the server puts the effect of the flag there (`e19
 | Here | Live |
 |---|---|
 | the enemies come in waves by the numbers in the names of their groups, the boss last | each event had its own tasks: defend, carry orbs, follow a transport |
-| heroic for whoever wins with half of the time left | each event had its own secret task. We found no description of them for Destiny: Rising, only for Destiny 2 |
+| Two cores at the Cabal drill, both platforms in BB3, three detonators or a fast clear in PE1, otherwise heroic for whoever wins with half of the time left | Each event had its own secret task |
 | the flag is only its effect | it had a model as well |
 | the first flag comes 30 seconds after the player, the next one 4 minutes after an event | `readyTime` 300 |
 | who takes part: within 80 metres of the flag (the ring in the level scripts of the Red Sea Rift) or of a place where enemies of the event come, which can be 200 metres from the flag; whoever is away for 10 seconds has lost it | not known |

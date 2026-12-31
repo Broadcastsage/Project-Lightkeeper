@@ -652,6 +652,17 @@ class Strikes:
         if not again and (why := self.session.conditions.locks.why(self.today.get(gameplay, gameplay))):
             self.refuse(gameplay, why)
             return
+        if rules(gameplay).get("gameplayType") == 28 and rules(gameplay).get("enableMatch"):
+            import cardmatch
+            import duels
+            if (gameplay == duels.GAMEPLAY and cardmatch.available(self.session)
+                    and cardmatch.deck(self.session.duels) and not self.fireteam.mates()):
+                self.voting = True
+                self.plan, self.until = self.search(gameplay, [gameplay]), 0.0
+            else:
+                self.state(0, IDLE, **SEARCH)
+                self.session.entity_call("Gameplay.ServerStartGameplayFail", gameplay, NOT_OPEN, {}, eid=self.session.avatar_id)
+            return
         if self.session.race.known(gameplay):
             self.plan, self.until = self.session.race.search(gameplay), 0.0
             return
@@ -760,6 +771,10 @@ class Strikes:
             yield from self.search_again(gameplay, wanted, party)
             return
         yield 1.0
+        if rules(strike).get("gameplayType") == 28:
+            import cardmatch
+            cardmatch.confirm(party)
+            return
         if party.members[0] is self:
             yield from self.start(strike, [one.session for one in party.members[1:]])
             return
@@ -925,6 +940,13 @@ class Strikes:
         self.session.set_props(self.data, {"playerAvatarCnt": len(self.session.crew.members())})
         guest.crew.later(guest.season.events.joined, self.gameplay)
         self.session.log(f"strike: {guest.avatar.get('name')} comes into it")
+
+    def pass_on(self, heir):
+        """The player leaves a PvP match that ran in his session, and it goes on in that of another one (Crew.pass_on)."""
+        for name in "course", "level", "step", "since", "events", "things", "started", "data":
+            setattr(heir, name, getattr(self, name))
+        heir.lead, self.events, self.things, self.data = heir, [], {}, None
+        self.ironbar.pass_on(heir.ironbar)
 
     def join(self, lead):
         """The player comes along into the strike of another one."""
@@ -1593,6 +1615,11 @@ class Strikes:
             self.session.log(f"activity {gameplay}: busy or locked")
             return
         if gameplay == duels.GAMEPLAY and rules(gameplay).get("gameplayType") == 28:
+            if selection == 1:
+                import cardmatch
+                if not cardmatch.available(self.session) or not cardmatch.begin(self.session.duels):
+                    self.session.log("Shadowshaper practice: locked, busy or missing a deck")
+                return
             players = duels.opponents()
             if selection is None:
                 selection = next((key for key, (pin, _, _) in players.items() if f"{pin}_1" == duels.TEACHER), None)
