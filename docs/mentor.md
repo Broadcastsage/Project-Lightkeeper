@@ -38,7 +38,9 @@ message of a Junior Mentor counts for the Daily Quest "Orator" (`Mentor_targetFi
 
 Earn 12 points across days and finish one activity from each of the four test groups in `MentorTargetData`.
 The Heroic Strike playlist counts when a listed course is cleared. Prior clears count. A Junior Mentor can earn
-three points a day in the Mentor channel and three more by finishing eligible runs with New Lights.
+three points a day in each of the Mentor channel, eligible runs with New Lights and new friendships
+with New Lights. For the friendship task, both players must be online when either accepts. Each
+New Light counts at most once that day. This is a local interpretation of the interaction task.
 At 04:00 the earning limits reset. The client still receives cumulative counts, so its daily labels may show
 totals. Older saves retain their points. The first day treats those points as already earned.
 
@@ -57,7 +59,7 @@ The client mode selector, optional buffs and extra revives remain unverified.
 
 ## Not there yet
 
-- Drift bottle answers and interactions with New Lights as additional daily sources.
+- Drift bottle answers as an additional daily source.
 - After that: the four departments (`MentorDepartmentData`) and their rewards (`Mentor.ReceiveExpertReward`), the tasks of an Adept Mentor
   (`Mentor.ReceiveExpertTaskReward`) and the titles (`Mentor.EquipMentorTitle`).
 - `ROOKIE_OUT`: when somebody stops being a New Light without the Handbook is not known.

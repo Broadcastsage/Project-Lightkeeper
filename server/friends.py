@@ -213,6 +213,10 @@ class Friends:
         if accept:
             self.push(other, ADDED, {"user": {**self.user(self.aid, other), "type": 0}})
             self.push(self.aid, ADDED, {"user": {**self.user(other), "type": 0}})
+            first, second = self.social.sessions.get(self.aid), self.social.sessions.get(other)
+            if first and second:
+                first.mentor.befriended(second)
+                second.mentor.befriended(first)
         return one
 
     def part_with(self, target, blocked=False):
