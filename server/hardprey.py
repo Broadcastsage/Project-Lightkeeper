@@ -31,7 +31,7 @@ DEFUSE, NEAR = 9, 3.0  # the number in the task text; the interaction distance i
 SPECIAL = {3: prey.SIGNATURE, 24: "standing", 29: prey.AIRBORNE, 34: prey.PRECISE, 39: prey.PRECISE}  # the kills that a task asks for.
 
 # Those of its mutators that are one of the normal form, with numbers of their own
-ALIKE = {3007: prey.HELMET, 3106: prey.NUKE, 3213: prey.NUKE, 3272: prey.NUKE, 3206: prey.GROWTH, 3215: prey.REBUILT, 3291: prey.REBUILT,
+ALIKE = {3208: prey.MEDIC, 3007: prey.HELMET, 3106: prey.NUKE, 3213: prey.NUKE, 3272: prey.NUKE, 3206: prey.GROWTH, 3215: prey.REBUILT, 3291: prey.REBUILT,
          3217: prey.IMPACT, 3219: prey.GENES, 3220: prey.SAFEGUARD, 3223: prey.ENTANGLED, 3285: prey.ENTANGLED, 3224: prey.ARMOR,
          3259: prey.SWEET, 3280: prey.LYSIS}
 DUEL, PHASE, OFFERING, HEAL, COATING, COMBUSTION, SHOCK, WOODEN, TINY, JOINT, PROTECTED, SHELL, TORRENT, AFFINITY, WARRIOR = (
