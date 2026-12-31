@@ -27,6 +27,8 @@ MISSED = 4  # so many checkpoints on, one still counts. That is ours
 AIR = 1.55  # so many seconds in the air fill the nitro
 NITRO = {"perfectStart": 20, "pickBottle": 23, "perfectTurn": 25, "stayAir": 20, "killMonster": 18}  # percent: VehicleParams, those of v1020
 BOOST, BOOST_BUFF, BOOST_SECONDS = 0.4, 1100155, 1.0  # what a belt on the track does: how much faster one is, BuffInfo, and for how long
+MINE_RADIUS = 10.0  # Fallendilei.explodeRange
+MINE_SLOW, MINE_BUFF, MINE_SECONDS = -0.3, 2646, 2.0  # BuffInfo's race slowdown, our strength and duration
 CAMP, PLAYER_CAMP, CAMPS = 2, 115, (116, 101, 103, 102, 104)  # of the player elsewhere; in a race everybody is against everybody
 TOGETHER = 116  # the camp of all of them while they choose their Sparrows
 SLOW, FAST = 11, 12  # VehicleConfig of a bot of level 0, without and with nitro. That of the next level is 3 higher
@@ -103,6 +105,7 @@ class Race:
     def leave(self):
         """He travels: the client drops everything of the old place by itself."""
         if getattr(self, "mine", None):
+            self.clear_speed()
             self.session.set_props(self.session.avatar_id, {"camp": CAMP, "Vehicle_summonVehicleID": "", "Vehicle_steerVehicleID": ""})
             self.session.combat.hurt = time.monotonic()
         self.plan, self.until = None, 0.0
@@ -112,6 +115,7 @@ class Race:
         self.ready, self.loaded = None, 0  # whether he has chosen his Sparrow, None: he is not asked; percent
         self.flew, self.back = 0.0, None  # since when he flies; the last point where he would come back
         self.corner = self.clean = False  # he is in a corner, and has made no mistake yet
+        self.mines, self.effects = {}, {}  # armed mines by entity; speed changes by buff instance
         self.taken, self.later = {}, []  # group of bottles -> those that are gone; (when, what, its arguments)
 
     def tracks(self, gameplay):
@@ -284,6 +288,9 @@ class Race:
             self.create(key, index=number)
         for key, group in self.all("NitrogenBottleGroup").items():
             self.create(key, pickBottle=[], bottleGroup=[{"bottlePos": list(place), "resetCD": REFILL} for place in self.bottles(group)])
+        if self.session.dungeon == 340501:
+            for key in self.all("DeadBombMine"):
+                self.arm(key)
         for key, fan in self.all("LaserEntity").items():
             self.create(key, MovingEnt_curRot=list(self.level.turn(fan)), MovingEnt_rotationBeginTime=time.time(), MovingEnt_speed=1.0,
                         MovingEnt_rotationPerSecond=ROUND if fan["Property"].get("activeLaserList") else IDLE, MovingEnt_needSyncRotate=0,
@@ -315,6 +322,8 @@ class Race:
         self.session.entity_call("ForwardRPC", bot.eid.decode(), what, list(args), eid=self.session.avatar_id)
 
     def go_to(self, stage):
+        if stage == EVERYBODY:
+            self.clear_speed()
         self.stage = stage
         self.session.set_props(self.data, {"gameStage": stage})
 
@@ -365,16 +374,48 @@ class Race:
 
     def boost(self, key):
         """He drives over a belt."""
+        self.speed(BOOST_BUFF, BOOST, BOOST_SECONDS)
+
+    def arm(self, key):
+        eid = self.create(key, charid="s3027", prefabID="Fallendilei", hp=100, maxhp=100, camp=3, Status_state=0)
+        self.mines[eid] = self.level.place(self.level.things[key])
+
+    def hazards(self, now):
+        """A winter mine slows the player once. Passing another during the penalty cannot stack it."""
+        if self.stage not in (RACING, FIRST) or self.racers[self.session.avatar_id].seconds:
+            return
+        for eid, place in list(self.mines.items()):
+            if math.dist(self.session.position, place) <= MINE_RADIUS:
+                del self.mines[eid]
+                self.session.set_props(eid, {"Status_state": 2})
+                self.later.append((now + MINE_SECONDS, self.session.remove_entity, (eid,)))
+                self.later.append((now + REFILL, self.arm, (self.things.pop(eid),)))
+                if not any(buff == MINE_BUFF for buff, paths in self.effects.values()):
+                    self.speed(MINE_BUFF, MINE_SLOW, MINE_SECONDS)
+
+    def speed(self, buff, factor, duration):
         me, number, now = self.session.avatar_id, next(self.session.combat.numbers), time.time()
+        paths = []
+        self.effects[number] = buff, paths
         for path, value, oper in (
                 (["BuffLite_syncBuffData", number], {
-                    "cid": number, "buffID": BOOST_BUFF, "buffLevel": 1, "stackNum": 1, "casterID": me.decode()}, gate.PROP_AMAP),
+                    "cid": number, "buffID": buff, "buffLevel": 1, "stackNum": 1, "casterID": me.decode()}, gate.PROP_AMAP),
                 (["BuffLite_detailBuffData", number], {
-                    "cid": number, "maxStackNum": 1, "startTime": now, "endTime": now + BOOST_SECONDS, "duration": BOOST_SECONDS, "cancelType": 0,
+                    "cid": number, "maxStackNum": 1, "startTime": now, "endTime": now + duration, "duration": duration, "cancelType": 0,
                     "effectInterval": 0.0, "casterCamp": PLAYER_CAMP, "KeepMaxDuration": 0, "targetID": me.decode()}, gate.PROP_AMAP),
-                (["Attribute_attrSyncValueDict", f"vehicleExSpeedFactor@extra@Buff{BOOST_BUFF}_{number}_1_{me.decode()}@entity"], BOOST, None)):
+                (["Attribute_attrSyncValueDict", f"vehicleExSpeedFactor@extra@Buff{buff}_{number}_1_{me.decode()}@entity"], factor, None)):
             self.session.set_attr(me, path, value, oper)
-            self.later.append((time.monotonic() + BOOST_SECONDS, self.session.set_attr, (me, path, None)))
+            paths.append(path)
+        self.later.append((time.monotonic() + duration, self.expire_speed, (number,)))
+
+    def expire_speed(self, number):
+        if effect := self.effects.pop(number, None):
+            for path in effect[1]:
+                self.session.set_attr(self.session.avatar_id, path, None)
+
+    def clear_speed(self):
+        for number in list(self.effects):
+            self.expire_speed(number)
 
     def fly(self, on):
         """He is in the air, or has landed."""
@@ -444,6 +485,8 @@ class Race:
                 self.finish(racer, now)
 
     def finish(self, racer, now):
+        if racer.eid == self.session.avatar_id:
+            self.clear_speed()
         racer.seconds = now - self.since
         if not self.first:
             self.first = now
@@ -500,6 +543,8 @@ class Race:
             self.later.remove(job)
             _, what, args = job
             what(*args)
+        if self.mines:
+            self.hazards(now)
 
 
 class Handlers:
@@ -551,7 +596,7 @@ class Handlers:
         self.set_props(self.avatar_id, {"SparrowRace_launchStart": 0})
 
     def cs_OnPickUp(self, eid, who, number, *rest):
-        if eid in self.race.things:
+        if (key := self.race.things.get(eid)) and self.race.level.things[key]["Type"] == "NitrogenBottleGroup":
             self.race.pick(eid, who, number)
 
 
