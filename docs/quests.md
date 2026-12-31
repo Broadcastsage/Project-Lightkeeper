@@ -270,8 +270,13 @@ In 20436 and 20712 the three round piston platforms (`跳跳乐移动平台`) sw
 at the average speed of each recorded path. The third point lies between them. Repeating
 the motion with the ordinary platform pause is a local choice. The map bounds describe
 the shaft. We use a five-metre boarding radius around the disk at its foot. The local
-client boarded about 4.3 metres from its centre in Rossi's quest area. The platforms under the
-bosses of 20434 still do not move.
+client boarded about 4.3 metres from its centre in Rossi's quest area.
+
+In 20434, the four platforms of the mine arena rise as the player reaches step 601.
+The upper stop of the second platform lines up with the boss spawn. All four stay up
+through the fight, including when returning at a later step. Each follows the level's
+route in reverse at the speed given by its travel time. The trigger and direction are
+local choices.
 
 In 20436 two updrafts ("上升气流", four `ParabolaLauncherPad`) throw the player up by 12 m and by 67 m. The step after them is that much higher, and there
 is no other way. They are in the level script and work like the launch pads of the missions; `lifts.py` puts them there.
