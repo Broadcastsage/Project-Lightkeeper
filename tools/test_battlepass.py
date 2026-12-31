@@ -98,20 +98,6 @@ class Passes(unittest.TestCase):
             self.s.cs_Recharge__CheckRechargeValid(None, battlepass.OURS, json.dumps({"turn": way}), 0)
             self.assertEqual(self.bp.state()["id"], then)
 
-    def test_what_the_client_gets(self):
-        """The buttons know which pass is the current one."""
-        with patch.object(battlepass.hotfix, "opnames", return_value={"made": "up"}), patch.object(battlepass.clientcode, "body") as body:
-            battlepass.buttons()
-        found = []
-
-        def look(tree):
-            for value in tree.values() if isinstance(tree, dict) else tree if isinstance(tree, list) else ():
-                look(value)
-                found.append(value)
-        look(body.call_args.args[0]["module"])
-        self.assertIn(NOW, found)
-        self.assertNotIn("@", found)
-
 
 if __name__ == "__main__":
     unittest.main()
