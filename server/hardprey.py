@@ -38,7 +38,7 @@ DUEL, PHASE, OFFERING, HEAL, COATING, COMBUSTION, SHOCK, WOODEN, TINY, JOINT, PR
     3210, 3211, 3225, 3226, 3239, 3247, 3249, 3274, 3276, 3278, 3283, 3287, 3297, 3299, 3305)
 RULES = "Data.MutatorHardcoreConfData"  # the client only loads it in this form: Prepare has to ask for it
 ENTRANCE, HEROIC = 30011, 3000202  # ActivityRuleData.entranceID of the hardest form; the activity whose row lies below it for the client
-FUSION, SHOCKWAVE, DUELIST, QUAKE = 3203, 3264, 3293, 3295
+FUSION, SHOCKWAVE, APPLE, DUELIST, QUAKE = 3203, 3264, 3270, 3293, 3295
 ANTI_HEAL, CONDUCTION, FRONT, THIEF = 3214, 3245, 3251, 3268
 THIEVES = {"Cabal": "Morgran_Cabal_Psion_SniperRifle_Treasure", "Hive": "Morgran_Hive_Acolyte_SoulfireRifle_Treasure",
            "Vex": "Morgran_Vex_Hobgoblin_LineRifle_Treasure", "Fallen": "Morgran_Fallen_Vandal_Rifle_Treasure"}
@@ -428,6 +428,7 @@ class Hard:
     def calm(self):
         self.hits, self.whole = {}, {}  # enemy -> hits (3239, 3247, 3287), when its shields are whole again (3239)
         self.phases, self.healed = {}, {}  # enemy -> since when nothing hurts it (3211), when it has healed itself (3226)
+        self.fruit = {}  # enemy -> when it can grow another fruit, infinity while marked
         self.quakes = {}  # last knockback per source
         self.waiting, self.fused = {}, {}  # first living wave enemy per rank and damage factors for completed pairs
         self.grown = {}  # enemy -> how often it has grown (3206), and its health before
@@ -686,6 +687,8 @@ class Hard:
         return self.prey.running and mutator in self.prey.chosen
 
     def tick(self, now):
+        if self.has(APPLE):
+            self.ripen(now)
         if self.duelists:
             self.recharge(now)
         if self.gravity:
@@ -746,6 +749,15 @@ class Hard:
         self.session.set_props(eid, {"maxhp": new, "finalValue": {"maxHP": new}, "hp": hp + new - most})
         self.fused[eid] = 1 + numbers[prefix + "DamageRatio"]
         return True
+
+    def ripen(self, now):
+        """Mark a precision target above each overlord or boss eight seconds after spawn or the last hit."""
+        interval = prey.params(APPLE)["cd"]
+        for enemy in self.session.enemies.alive():
+            eid = enemy.eid
+            if great(enemy) and now >= self.fruit.get(eid, self.prey.born.get(eid, now) + interval):
+                self.fruit[eid] = math.inf
+                self.session.set_props(eid, {"GuideUI_visible": 1, "GuideUI_style": 1, "GuideUI_offset": [0, 2.5, 0]})
 
     def recharge(self, now):
         """Credit elapsed recharge in short steps without changing anyone's underlying slot rates."""
@@ -818,6 +830,17 @@ class Hard:
             amount *= 1 - numbers["ratio"] * max(0, numbers["level"] - hits)
             if hits + 1 == numbers["level"]:
                 self.whole[monster] = now + numbers["cd"]
+        if amount > 0 and self.fruit.get(monster) == math.inf:
+            numbers = prey.params(APPLE)
+            if gun and weak:
+                self.fruit[monster] = now + numbers["cd"]
+                if self.barrier and self.barrier.enemy is enemy:
+                    self.session.set_props(monster, {"GuideUI_offset": [0, 2.0, 0]})
+                else:
+                    self.session.set_props(monster, {"GuideUI_visible": 0})
+                amount *= numbers["boomRatio"]
+            else:
+                amount *= 1 - numbers["decRatio"]
         if self.has(SHOCK):
             amount *= 1 + prey.params(SHOCK)["ratioWeapon" if gun else "ratioSkill"]
         if big and self.has(CONDUCTION):
@@ -898,6 +921,7 @@ class Hard:
         return more
 
     def died(self, enemy):
+        self.fruit.pop(enemy.eid, None)
         if self.missiles:
             self.missiles.fire(enemy, True)
         if self.contamination:
