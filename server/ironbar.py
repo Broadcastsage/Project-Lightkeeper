@@ -21,6 +21,7 @@ import medley
 import missions
 import others
 import pvp
+import pvpbots
 
 IRON_BAR, CLASH, RUMBLE = 11, 12, 14  # ActivityRuleData.gameplayType
 ZONES = {IRON_BAR: 3, CLASH: 0, RUMBLE: 0}  # so many a map of it has
@@ -123,6 +124,15 @@ def fits(gameplay, members):
     return max(map(len, sides(together(members), (1, 2)).values())) <= rule(gameplay)["maxTeamAvatarNum"]
 
 
+def bots(gameplay):
+    """How many bots a match can have, with everybody in it: in Control and Clash, if the live game had them there. The special modes give things that a bot
+    cannot use (medley.py), and a Rumble is still to come."""
+    places = maps(gameplay)
+    if not rule(gameplay).get("enableAI") or rule(gameplay).get("teamNum") != 2 or not places or any(medley.kind(place) in medley.KINDS for place in places):
+        return 0
+    return rule(gameplay)["teamNum"] * rule(gameplay)["maxTeamAvatarNum"]
+
+
 def opponents(gameplay, members):
     """Whether there is somebody to play against."""
     return len(members if rule(gameplay).get("teamNum") != 2 else together(members)) > 1
@@ -219,7 +229,10 @@ class Match:
         self.feed, self.depot = killfeed.Feed(), None
         self.rules = medley.rules(self)
         self.over, self.alone = False, None  # alone: since when only one of the teams is there
-        self.team.update(sides(together(session.crew.members()), self.camps))
+        self.squad = pvpbots.Squad(self, session.crew.bots.wanted if bots(gameplay) else 0)
+        if self.squad.here:
+            session.crew.bots.mind, session.crew.bots.here = self.squad, self.squad.here
+        self.team.update(sides([*together(session.crew.members()), *([bot] for bot in self.squad.here)], self.camps))
         for camp, spot in zip(self.camps, self.beginnings()):
             for number, one in enumerate(self.team[camp]):
                 self.count[one] = {"kill": 0, "dead": 0, "assist": 0}
@@ -250,7 +263,7 @@ class Match:
 
     def everybody(self):
         """Those who have not left, also who has lost the connection and may come back."""
-        return [one for one in self.session.crew.members() if one in self.count and self.side(one) is not None]
+        return [one for one in (*self.session.crew.members(), *self.squad.here) if one in self.count and self.side(one) is not None]
 
     def here(self):
         """Those who play now."""
@@ -364,6 +377,7 @@ class Match:
         self.count[by]["kill"] += 1
         special, helpers, revenge, row = self.feed.killed(who, by)
         news = {"killerInfo": self.card(by), "killedInfo": self.card(who), "weaponID": weapon, "weakPart": weak, "killNum": 1,
+                "position": [*map(float, who.position or (0.0, 0.0, 0.0))],  # where a mate has died is shown (PVPMainUI._ShowTeammateDeadUI)
                 **({"skillID": skill} if skill else {})}
         for one in self.everybody():
             one.entity_call("Dungeon.SyncKillInfo", news, eid=one.avatar_id)
@@ -407,12 +421,13 @@ class Match:
         for one in sorted(people, key=lambda one: (self.count[one]["kill"], -self.count[one]["dead"])):
             best[self.side(one)] = one.avatar_id.decode()
         self.session.log(f"iron bar: {self.game.points}, won by {winner}")
-        info = {one.avatar_id.decode(): self.person(one, isRobot=False, weapons=self.arms(one), bondData={}, curRankTitle={}, entryTypeDict={},
+        info = {one.avatar_id.decode(): self.person(one, isRobot=one in self.squad.here, weapons=self.arms(one), bondData={}, curRankTitle={}, entryTypeDict={},
                                                     roleSettleEmoteSlots=one.wardrobe.result_emotes(one.characters.role)) for one in people}
         for one in people:
             if self.rules:
                 self.rules.clear(one)
-            self.prize(one)
+            if one not in self.squad.here:
+                self.prize(one)
             one.entity_call("Dungeon.Succeed", {
                 "mvp": [*best.values()], "isSucceed": True, "gameplayID": self.gameplay, "logicEndTime": time.time(), "finishTime": time.time(), "totalTime": self.seconds,
                 "leaveTime": LEAVE, "delayResultUI": 0, "hightRewrad": False, "taskFlag": False, "recordResultData": {},
@@ -420,3 +435,5 @@ class Match:
             one.strikes.ended()
             one.strikes.over = one.others.pvp.over = True
         self.tell(isFinish=1)
+        if self.squad.here:
+            pvpbots.keep(self.place, self.squad.ground)
