@@ -122,7 +122,7 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | Bots after 14 seconds | Also offline ([bots.md](bots.md)). Not in Arsenal Unleashed yet | That comes later |
 | Wolf sets players on fire, too; other lasting effects | Only what hits at once hurts them | Later |
 | A team that has left altogether, or says nothing any more: not known | After 10 seconds the other one wins, with 100 points. Without a word a player counts as gone after 15 seconds | **Ours** |
-| Somebody leaves: not known | The others play on. If it is the host, the match is over for all | Later: another one takes over |
+| Somebody leaves: not known | The others play on, also if it is the host: the first one who is there and connected takes over the match (`Crew.pass_on`). Only if nobody is, it is over | The match runs in the session of one player |
 | The Clone Warriors: each day of the event had its character  | The five entries of the schedule go round, one a day | So that it can be played |
 | How fast Momentum fills, how long it lasts and what it gives: not known | A zone 50, a kill 34 of 100; 10 seconds with 30% of health and shield as overshield, and 5% of the energy each second | **Ours** |
 | Everybody chooses his weapons at the beginning | He has those that he wears; the match begins after the film | The page stays black, see above |
