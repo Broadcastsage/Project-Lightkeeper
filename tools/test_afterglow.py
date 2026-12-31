@@ -48,6 +48,16 @@ class Star(unittest.TestCase):
             self.star.claim()
         self.session.rewards.give.assert_not_called()
 
+    def test_its_event_is_open(self):
+        found = {"70": {"schedule": 7}, "71": {"schedule": 8}, "72": {"schedule": 7, "deprecated": True}, "73": {"schedule": 7, "isInternal": 1}}
+        with patch("combat.table", side_effect={"ScheduleData": SCHEDULE, "EventActivityData": found}.get):
+            self.assertEqual(self.star.props()["GameEvent_gameEventData"], {70: 0})
+            self.star.told = None  # it opens while he is there
+            self.star.tell(self.star.state())
+            self.assertEqual(self.session.set_props.call_args.args[1]["GameEvent_gameEventData"], {70: 0})
+            self.day(16)
+            self.assertEqual(self.star.props(), {})
+
     def test_quests_bring_points(self):
         self.star.props()
         self.assertEqual(self.star.earned(2), {"ICRScoreReward": {(afterglow.STARS, None): 100, (afterglow.POINTS, None): 100}})

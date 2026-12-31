@@ -104,6 +104,10 @@ the place in it. `ScheduleData` (class `ItemConsumeRank`) says when it is open: 
 | `ItemRank_Branch_1` to `16` (`RewardDetail`) | the reward for each place in the room. Its points (item 1440101) count for `worldScore`, but not for the day |
 | `ICRScoreReward` | comes together with the reward of a quest of the season: 50 points (1440101) and 50 of what one can spend (2700032) |
 
+The page is under "Events" ("Special offers"). The client lists there what `GameEvent_gameEventData` has: `{number of the event: when it ends}`, 0 for no
+date of its own. The number comes from `EventActivityData` (the row with this schedule); without that table the page says "No Events". Seen in
+the game: the page with its rewards, the points, and "Claim reward" in the "Sub-district ranking", which works once.
+
 From recordings of December 27 and 30, 2026. Ours: nobody else is there, so the player is always first; that every quest of the season is worth
 50 points (two of them were); and 1 in `lastRewardClaimed` for a reward that waits. Not there: the list of the players in the room and in the world, the
 rewards for the place in the world at the end (`S7_ItemRank1_Total_...`), the shop for 2700032, and the ten points for a match of the Iron Championship.

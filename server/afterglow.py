@@ -28,6 +28,13 @@ def current():
     return None
 
 
+def events(schedule):
+    """GameEvent_gameEventData: the event of the "Events" page that shows it, from EventActivityData. 0: no date for its end, the client
+    takes that from the schedule. Without an event in this property the client says "No Events"."""
+    return {int(number): 0 for number, row in combat.table("EventActivityData").items()
+            if row.get("schedule") == schedule and not row.get("deprecated") and not row.get("isInternal")}
+
+
 class Afterglow:
     """That of a session's player. Saved in avatar["afterglow"]: the number of its schedule (id), the day of it (epoch) with the points of
     this day (score), all points (total), and the last day with points before this one (last), until its reward is claimed (waits)."""
@@ -60,13 +67,19 @@ class Afterglow:
         """For the login."""
         state = self.state()
         self.told = self.data(state) if state else None
-        return {"ItemConsumeRank_icrData": dict(self.told)} if state else {}
+        return self.new(state) if state else {}
+
+    def new(self, state):
+        """The properties of somebody who does not have them yet."""
+        found = events(state["id"])
+        return {"ItemConsumeRank_icrData": dict(self.told), **({"GameEvent_gameEventData": found} if found else {})}
 
     def tell(self, state):
         """What is new. Somebody who was there when it opened does not have the property yet."""
         new, me = self.data(state), self.session.avatar_id
         if self.told is None:
-            self.session.set_props(me, {"ItemConsumeRank_icrData": dict(new)})
+            self.told = new
+            self.session.set_props(me, self.new(state))
         else:
             for name, value in new.items():
                 if value != self.told[name]:
