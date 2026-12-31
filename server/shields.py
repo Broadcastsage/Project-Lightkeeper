@@ -215,6 +215,30 @@ class Shields:
         self.shinkas.pop(eid, None)
         self.session.mutated.remove(eid)
 
+    def alarm(self, eid):
+        """Prey 1118. Restore an elemental shield or give a non-regenerating shield, without healing."""
+        session = self.session
+        if session.monsters.get(eid, 0) <= 0 or eid in self.shinkas:
+            return
+        health = session.full[eid]
+        amount = health * 0.25
+        shield = self.on.get(eid)
+        if shield and shield.element is not None:
+            shield.now = min(shield.full, shield.now + amount)
+            session.set_props(eid, {"shield": shield.now})
+        else:
+            self.on[eid] = Shield(None, amount)
+            session.set_props(eid, {"shield": amount, "maxshield": amount, "finalValue": {"maxHP": health, "maxShield": amount}})
+
+    def absorb(self, eid, shield, amount):
+        """A hit on an Alarm shield has no elemental multiplier or burst."""
+        caught = min(shield.now, amount)
+        shield.now -= caught
+        self.session.set_props(eid, {"shield": shield.now})
+        if not shield.now:
+            del self.on[eid]
+        return caught
+
     def tower_shield(self, eid, rank, tag):
         """Bulwark waves specify the element. Use scaled HP and the leader share for bosses."""
         element = NAMES.get(tag.lower())
@@ -236,6 +260,9 @@ class Shields:
         shield = self.on.get(eid)
         if not shield:
             return amount, {}
+        if shield.element is None:
+            caught = self.absorb(eid, shield, amount)
+            return amount - caught, {KEY_ON_SHIELD: True, KEY_CAUGHT: caught}
         element = tower_element
         if element is None:
             element = gifts.element(self.session, how if isinstance(how, str) else None) or 0
@@ -262,6 +289,8 @@ class Shields:
         shield = self.on.get(eid)
         if not shield:
             return amount
+        if shield.element is None:
+            return amount - self.absorb(eid, shield, amount)
         rates = combat.table("DamageHPShieldData").get(str(WEAPON[False]), {}).get("rate") or PLAIN
         health, rate = (rates[at] for at in OTHER)
         shield.hit = time.monotonic()
@@ -352,7 +381,7 @@ class Shields:
             if not self.session.camps.guest(eid):
                 self.mend(eid, shield, now)
         for eid, shield in self.on.items():
-            if self.session.camps.guest(eid):  # its owner does that
+            if shield.element is None or self.session.camps.guest(eid):  # Alarm never regenerates. A guest shield has another owner.
                 continue
             quiet = now - shield.hit - QUIET
             if shield.now < shield.full and quiet > (0.0 if shield.now else EMPTY):

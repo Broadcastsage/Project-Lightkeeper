@@ -2,6 +2,7 @@
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -11,6 +12,47 @@ import strikes
 
 
 class Snowball(unittest.TestCase):
+    def test_gifts(self):
+        player = simfight.session()
+        player.dungeon = 360001
+        plan = missions.plan(player.dungeon, drill=True)
+        if not plan:
+            self.skipTest("Prepare Snowball first")
+        acts, enemy = player.acts, SimpleNamespace(prefab_id="test")
+
+        def create(kind, props, pos):
+            eid = str(props["entityKey"]).encode()
+            player.guids[eid] = 1
+            return eid
+
+        player.create_in_space = create
+        player.remove_entity = player.guids.pop
+        steps = iter(plan)
+        acts.begin(next(steps))
+        for tier, count in enumerate([8, 10, 8, 10, 8], 1):
+            self.assertEqual(len(acts.presents), count)
+            eid, spot = next(iter(acts.presents.items()))
+            player.position = (2000, 0, 0)
+            acts.use(eid)
+            self.assertIn(eid, acts.presents)
+            player.position = spot
+            if tier != 2:  # skip one set
+                acts.use(eid)
+                self.assertFalse(acts.presents)
+                self.assertNotIn(eid, player.guids)
+            bonus = 1 if tier == 2 else tier
+            self.assertEqual(acts.struck(None, enemy, {"hit": 1}, 100), 100 + 25 * bonus)
+            self.assertEqual(acts.struck(None, enemy, None, 100), 100)
+            if tier < 5:
+                while acts.winter_wave < 3 * tier:
+                    acts.begin(next(steps))
+                self.assertNotIn(eid, player.guids)
+                acts.use(eid)
+                self.assertEqual(acts.bonus, bonus)
+        acts.over()
+        self.assertFalse(acts.presents)
+        self.assertEqual(acts.struck(None, enemy, {"hit": 1}, 100), 100)
+
     def test_cannons(self):
         player = simfight.session()
         player.dungeon = 360001

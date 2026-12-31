@@ -16,6 +16,7 @@ import types
 
 import bots
 import combat
+import contracts
 import missions
 import pvpbots
 import surprises
@@ -257,6 +258,18 @@ class Squad(pvpbots.Squad):
         """Whether a player is so near."""
         return any(one.trove.sector == bot.trove.sector and one.position and math.dist(one.position, bot.position) < metres for one in players or self.gates.here())
 
+    def points(self, bot, lead):
+        """Nearby points in quests a player has started. Helpers stay close to their player."""
+        for one in self.gates.inside(bot.trove.sector):
+            for quest in one.trove.quests.now.values():
+                for eid, point in quest.points.items():
+                    if quest.parts[eid] in quest.deed.left and (not lead or math.dist(point.spot, lead.position) < AWAY):
+                        yield point.spot
+
+    def detector(self, bot):
+        """A working detector in a sector with a player. Without a player there are no drops to collect."""
+        return next((spot for one in self.gates.inside(bot.trove.sector) for spot in one.trove.detector.spots()), None)
+
     def think(self, bot, now):
         """What he does next."""
         mine, sector = bot.trove, bot.trove.sector
@@ -270,6 +283,21 @@ class Squad(pvpbots.Squad):
         pile = None if lead else min(self.lying(bot, now), key=lambda one: math.dist(one[1], bot.position), default=None)
         if pile:
             return self.set_out(bot, ("loot", pile[0]), pile[1])
+        if not late:
+            point = min(self.points(bot, lead), key=lambda spot: math.dist(spot, bot.position), default=None)
+            if point and math.dist(point, bot.position) < AWAY:
+                if math.dist(point, bot.position) < contracts.RADIUS:
+                    bot.errand, bot.busy, bot.route = ("point", point), now + 1.0, []
+                    return
+                return self.set_out(bot, ("point", point), point)
+        if not lead and not late:
+            spot = self.detector(bot)
+            if spot and math.dist(spot, bot.position) < 3 * SPOTS and sum(
+                    one is not bot and one.errand == ("detector", spot) for one in self.here) < 2:
+                if math.dist(bot.position, spot) < SPOTS / 2:
+                    bot.errand, bot.busy, bot.route = ("detector", spot), now + 1.0, []
+                    return
+                return self.set_out(bot, ("detector", spot), spot)
         if gates and not lead and not late and random.random() < MOVES_ON:
             way = min(gates, key=lambda way: math.dist(gates[way], bot.position))
             return self.set_out(bot, ("gate", way), gates[way])
@@ -292,6 +320,10 @@ class Squad(pvpbots.Squad):
         bot.route = [tuple(step) for step in found or pvpbots.through(net(bot.trove.sector), bot.position, spot)]
 
     def go(self, bot, now, seconds):
+        if bot.errand and bot.errand[0] == "point" and bot.errand[1] not in self.points(bot, self.lead(bot)):
+            bot.errand = None
+        if bot.errand and bot.errand[0] == "detector" and (self.lead(bot) or self.detector(bot) != bot.errand[1] or self.lying(bot, now)):
+            bot.errand = None
         what = bot.errand[0] if bot.errand else None
         if what in (None, "follow"):
             self.think(bot, now)

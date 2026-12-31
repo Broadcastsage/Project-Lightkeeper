@@ -10,6 +10,8 @@ import gate  # noqa: E402, F401
 import anomaly  # noqa: E402
 import detectors  # noqa: E402
 import surprises  # noqa: E402
+import rewards  # noqa: E402
+import trove  # noqa: E402
 
 START = 1000.0
 
@@ -23,6 +25,37 @@ def match(event=0):
     trove.match.covers, trove.match.fights = {}, {}
     trove.draw.side_effect = lambda what: random
     return trove
+
+
+class Ammo(unittest.TestCase):
+    def test_emissary(self):
+        session = Mock()
+        game = session.trove = trove.Trove(session)
+        game.match = Mock(event=surprises.AMMO)
+        game.data, game.sector, game.ends = b"match", "A", START + 480
+        drops = session.rewards = rewards.Rewards(session)
+        drops.lay = Mock()
+        pos = (0, 0, 0)
+        table = {"1": {"itemID": rewards.HEAVY_AMMO, "weight": 0.1}}
+        with patch.object(rewards, "entry", return_value=table), patch.object(trove.time, "time", return_value=START), \
+                patch.object(rewards.random, "random", return_value=0.08) as roll:
+            drops.leave_ammo("Normal", pos)
+            drops.lay.assert_not_called()
+            roll.return_value = 0.04
+            drops.leave_ammo("Normal", pos)
+            drops.lay.assert_called_once_with(rewards.HEAVY_AMMO, pos)
+            roll.return_value = 0.08
+            for field, value in (("match", Mock(event=surprises.STREAM)), ("lesson", True), ("ends", START), ("match", None), ("data", None)):
+                with self.subTest(field=field), patch.object(game, field, value):
+                    drops.lay.reset_mock()
+                    drops.leave_ammo("Normal", pos)
+                    drops.lay.assert_called_once_with(rewards.HEAVY_AMMO, pos)
+            drops.lay.reset_mock()
+            game.hunt.killed = Mock(return_value=False)
+            game.drop = Mock()
+            target = game.match.target = {"A": Mock(pos=pos)}
+            game.killed(target["A"])
+            drops.lay.assert_called_once_with(rewards.HEAVY_AMMO, pos)
 
 
 class Course(unittest.TestCase):

@@ -491,7 +491,7 @@ class Perks:
     def matches(self, monster):
         """Whether the enemy has a shield of the element of the weapon in his hands."""
         shield, uid = self.session.shields.on.get(monster), self.hand
-        return bool(shield and shield.now > 0 and combat.table("WeaponData").get(
+        return bool(shield and shield.element is not None and shield.now > 0 and combat.table("WeaponData").get(
             self.session.weapons[uid]["weaponID"], {}).get("elementType") == shield.element)
 
     def bursting(self, how):
