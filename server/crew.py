@@ -12,6 +12,7 @@ Who plays together is not decided here (matches.py).
 If the player of the host is gone, the mission goes on: his session stays without him, as an empty host (abandon)."""
 import asyncio
 import contextlib
+import copy
 import functools
 import math
 import time
@@ -20,6 +21,7 @@ import traceback
 import bots
 import gate
 import others
+import social
 
 HAVEN = 100101
 SHARED = "monsters", "full", "places", "parts", "in_space"
@@ -127,6 +129,7 @@ class Crew:
         self.film = None  # of a guest: the film that his client has finished with
         self.bots = bots.Bots(session)  # of the host: they take the empty places
         self.waits = None, 0.0  # of an empty host: the film or the line that is on, and since when
+        self.door = False  # of the host: he leaves, and the others go on. With the next tick (step_out)
 
     # ---- who is in it ----
     @property
@@ -422,13 +425,54 @@ class Crew:
                 me.log(f"crew: error {type(e).__name__}: {e}\n{traceback.format_exc()}")
         # Silent from now on, also if he has logged in again. Not longer than that: a fireteam keeps his place for a while
         self.empty, me.last_seen = True, min(me.last_seen, time.monotonic() - others.SILENT)
-        me.snd_buf.clear()
+        me.snd_buf = {}  # not clear(): step_out still needs what is in it
         me.combat.dead = True
         gate.set_aside(str(me.avatar.get("roleid")), me.avatar)
         for group in me.enemies.groups:
             for enemy in group.members:
                 if enemy.wait == math.inf and not enemy.waits:  # it waited for a word of his client
                     me.enemies.ready(enemy.eid)
+
+    def goes_on(self):
+        """Whether the mission can go on when the host leaves by the door. A PvP match does it in its own way (pass_on), and in Shifting Gates each
+        has his own course."""
+        me = self.session
+        return bool(self.guests and me.dungeon and me.strikes.gameplay and not self.empty and me.arrived and me.settled
+                    and not me.avatar.get("lent") and me.strikes.game not in (me.strikes.ironbar, me.trove))
+
+    def step_out(self):
+        """The host leaves by the door. The mission stays in his session as if he had lost the connection (abandon), and he gets a new one, as if he had
+        logged in again, only that his client does not notice: it keeps its connection and its player. For it he is a guest who leaves. Only between
+        two messages of his client (GateProtocol.ticker), because the new session goes on reading where the old one has stopped."""
+        me, self.door = self.session, False
+        if not self.goes_on():
+            return me.strikes.exit()
+        for part in me.perks, me.feats, me.abilities.osiris, me.abilities.corruption, me.traits:  # what the client shows of them goes
+            part.reset()
+        unread, dead, life = me.snd_buf, me.combat.dead, dict(me.combat.life)
+        self.abandon()
+        new = type(me)(me.proto, me.addr, me.prefix)
+        for name in gate.LINK:
+            setattr(new, name, getattr(me, name))
+        new.snd_buf, new.guids = unread, dict(me.guids)
+        keys = me.proto.sessions
+        key = next(key for key, one in keys.items() if one is me)
+        keys[key], keys[key, "mission", id(me)] = new, me
+        new.mute = True
+        new.avatar_login(int(me.avatar["roleid"]), me.avatar_id)
+        new.mute = False
+        for aid in [aid for aid, one in social.sessions.items() if one is me]:
+            social.sessions[aid] = new
+        me.strikes.fireteam.move(new)
+        for name in "spaceno", "space_id", "copy", "dungeon", "position", "yaw", "scripts", "people", "free", "landed", "arrived", "settled":
+            setattr(new, name, getattr(me, name))
+        new.rewards.ground, me.rewards.ground = me.rewards.ground, {}
+        new.combat.dead, new.combat.life, new.strikes.fresh = dead, life, False
+        new.abilities.known = copy.deepcopy(me.abilities.known)  # what his client has of them, and not what it would have after a login
+        new.crew.join(me)
+        new.crew.waiting = None
+        new.strikes.join(me.strikes)
+        new.strikes.exit()
 
     @property
     def finished(self):

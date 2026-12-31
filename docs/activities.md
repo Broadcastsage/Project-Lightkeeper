@@ -65,9 +65,11 @@ In Snowball practice, open one gift at either base to increase direct hit damage
 rest of the course. Each new tier replaces the previous offer after three more waves,
 up to tier five after twelve waves. Missing an offer does not block later ones.
 The level supplies 44 red and blue team box sites across the five tiers. The bonus
-uses the red damage ratios in SnowBallBoxData (25% per tier, up to 125%, replacing the
-previous bonus). The wave schedule and one shared claim per tier are practice rules.
-The six temporary boxes, speed, health and drop effects, team scoring, tournament
+uses the red damage and speed ratios in SnowBallBoxData, replacing the previous bonus.
+Damage rises by 25% per tier up to 125%. Speed rises by 10% per tier and shares the
+40% movement cap with equipment bonuses. Older preparations use the same ratios.
+The wave schedule and one shared claim per tier are practice rules.
+The six temporary boxes, health and drop effects, team scoring, tournament
 rounds and event payouts remain open. The launcher omits maps without a start or enemy encounters.
 
 Iron Games (1120101) and the qualifier (1120201) share the Legacy square
@@ -157,9 +159,13 @@ each objective, deals lethal damage to the enemies and checks that the server ad
 with films or other scripted actions still skip to settlement. This does not test pathfinding,
 client UI, damage balance or whether a player can finish every fight.
 
-Run `python -I tools/test_extended_launch.py` for the additional `--all` entries. It simulates a high-level player,
-starts each route, advances tower rooms and checks the return to Haven for active matches. Most fights stop at entry.
-It does not verify unlock requirements or rewards.
+Run `python -I tools/test_extended_launch.py` for the additional `--all` entries. It simulates a high-level player
+and checks the return to Haven for active matches. For mission-based strikes, operations, raids and Legendary
+Campaign it advances the objectives, including destructibles, timed holds, capture zones and the train cannon.
+For The Pit it follows the area triggers, carries both orbs and fights through the floor collapse and guard rings.
+Both paths check for one victory notification. The test uses instant movement, simulated time and lethal damage.
+It also advances tower rooms. Separate game modes such as Prey and Leviathan still stop at entry in this test.
+It does not verify pathfinding, client controls, unlock requirements or rewards.
 
 In the client check, Rift 4500101 failed on the match loading screen with a missing
 entry in `ActivityUIHelper.GetComGamePlayData`. Using the ordinary mission transfer instead

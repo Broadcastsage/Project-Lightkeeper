@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import test_rivals  # noqa: E402
+import contracts  # noqa: E402
 import enemies  # noqa: E402
 import matches  # noqa: E402
 import missions  # noqa: E402
@@ -245,6 +246,46 @@ class Raiders(unittest.TestCase):
             others[0].errand = None
             self.squad.think(mate, self.now)
             self.assertNotEqual(mate.errand[0], "detector")
+
+    def test_point(self):
+        match = self.match()
+        a, = self.players
+        a.last_seen = self.now
+        mate = next(bot for bot in self.squad.here if match.camps[bot] == match.camps[a])
+        rival = self.rival(a)
+        self.squad.here.append(mate)
+        mate.trove.sector = "A"
+        plan = next((p for side in contracts.quests("A").values() for p in side if p["kind"] == "point" and len(p["parts"]) == 1), None)
+        if not plan:
+            self.skipTest("No point in sector A")
+        a.made = {}
+        a.create_in_space = lambda cls, props, pos, **more: test_rivals.Rivals.make(self, a, cls, props, pos)
+        a.remove_entity = a.list_append = a.list_pop = lambda *args: None
+        a.trove.guard = a.trove.drop = lambda *args: None
+        quest = contracts.Quest(a.trove, "A", dict(plan, golden=True))
+        quest.begin()
+        a.trove.quests.now["test"] = quest
+        point, = quest.points.values()
+        a.position = point.spot
+        rival.put((a.position[0] + 10, *a.position[1:]), 0.0)
+        self.squad.think(rival, self.now)
+        self.assertEqual(rival.errand, ("point", point.spot))
+        mate.put(a.position, 0.0)
+        rival.put(a.position, 0.0)
+        self.assertEqual(point.crew.standing(), [])
+        rival.combat.dead = True
+        self.assertEqual(point.crew.standing(), [a, mate])
+        mate.trove.sector = "B"
+        self.assertEqual(point.crew.standing(), [a])
+        a.position = (10000, 0, 0)
+        rival.combat.dead = False
+        rival.combat.life["shield"] = 0
+        self.assertEqual(point.crew.standing(), [rival])
+        quest.tick(self.now)
+        quest.tick(self.now + contracts.HOLD + 1)
+        self.assertIs(quest.deed.by, rival)
+        self.assertFalse(list(self.squad.points(rival, None)))
+        self.assertEqual(rival.combat.life["shield"], rival.combat.full["shield"])
 
     def test_detector(self):
         match = self.match()
