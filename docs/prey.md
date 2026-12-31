@@ -127,8 +127,15 @@ and the client says whose level is too low. (`GameplayComponent.ServerStartGamep
 These of its mutators do something, with the numbers of the table: 3007, 3106, 3206, 3210, 3211, 3213, 3215, 3217, 3219, 3220, 3223, 3224, 3225, 3226,
 3239, 3247, 3249, 3259, 3272, 3274, 3276 (more enemies, but not smaller), 3278, 3280, 3283, 3285, 3287, 3291, 3297 (only that they take less damage),
 3299 (weakened is who burns, is weak or slow because of him) and 3305. The others can be chosen, and do nothing yet: mines (3103, 3212), missiles
-(3202, 3301), two that become one (3203), medics (3208), barriers (3218, 3289, 3251), fields that slow or pull (3221,
-3222), 3245, 3264, crystals (3266), thieves (3268), the fruit (3270), the duel that charges abilities (3293), and the quake (3295).
+(3202, 3301), two that become one (3203), medics (3208), barriers (3218, 3289), fields that slow or pull (3221,
+3222), 3264, crystals (3266), thieves (3268), the fruit (3270), the duel that charges abilities (3293), and the quake (3295).
+
+With 3245, overlords and stronger enemies take 10% less damage. A player within eight metres of one takes
+20% less enemy damage. Here the protection does not stack and ends when the last nearby overlord dies.
+
+The frontal shield (3251) covers elites and stronger enemies for five hits, refreshing every eight seconds from spawn.
+The local rule counts hits from the forward half of the target, shared across the team. Side and rear attacks bypass it.
+There is no shield visual yet.
 
 Hard Anti-heal Rounds (3214) prevents health recovery for three seconds after enemy damage to the player's
 shield or health. Another hit restarts that player's timer. The modifier has no healing pickup on kills.
