@@ -26,6 +26,8 @@ def size(strike):
     """How many can play an activity together here. Those with rules of their own (strikes.GAMES) and those in which somebody has to
     carry something that crew.py does not know are for one player still."""
     rules, dungeon = strikes.rules(strike), strikes.course(strike)
+    if rules.get("gameplayType") == 28 and rules.get("enableMatch"):  # Shadowshaper
+        return rules["teamNum"]
     if rules.get("gameplayType") in missions.SOLO_ROUTES:
         return 1
     if strikes.game(strike) == "ironbar":
