@@ -69,6 +69,16 @@ for _ in range(5):
 check("messages in the Mentor channel count, three at most", sent, [(["Mentor_targetFinishCount", TARGET], n) for n in (1, 2, 3)])
 check("and are there at the next login", new.mentor.props()["Mentor_targetFinishCount"], {TARGET: 3})
 
+rookie = player(LAST - 1)
+eligible = {"mentorTutorial": {"mentorReward": "test"}}
+check("a lone mentor is practice", mentor.tutorial([new.strikes], eligible), {})
+check("two New Lights", mentor.tutorial([rookie.strikes, player(1).strikes], eligible), {})
+pair = [new.strikes, rookie.strikes]
+check("a course without Mentor settings", mentor.tutorial(pair, {}), {})
+check("one eligible mixed team", mentor.tutorial(pair, eligible), {new.strikes: mentor.JUNIOR, rookie.strikes: mentor.NEW_LIGHT})
+rookie.mentor.state()["status"] = -1
+check("a former rookie cannot fill the New Light slot", mentor.tutorial(pair, eligible), {})
+
 old = player(LAST)
 check("a save from before: the time of its next login", old.seen["Mentor_graduationTime"] > 0, True)
 old.set_attr = None
