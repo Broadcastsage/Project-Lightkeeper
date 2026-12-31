@@ -10,6 +10,7 @@ import publicevents
 import frontlines
 import strikes
 import nine
+import hardprey
 
 NAMES = {1: "Strikes", 2: "Order", 3: "Chaos", 4: "The Expanse", 5: "Operations", 6: "Raids",
          7: "Morgran's Prey", 8: "Strikes", 9: "Legacy", **dict.fromkeys(strikes.missions.ARENAS, "Arena practice"),
@@ -80,7 +81,10 @@ def routes(session, all_modes=False):
         elif session.strikes.known(number):
             dungeon = strikes.course(number)
             names = strikes.missions.names(dungeon)
-            yield number, strikes.bulwark.PRACTICE.get(number, NAMES[kind]), names[0] if names else str(dungeon)
+            detail = names[0] if names else str(dungeon)
+            if kind == 7 and hardprey.schedule(number):
+                detail = f"{detail}   {number}/1 fixed challenge"
+            yield number, strikes.bulwark.PRACTICE.get(number, NAMES[kind]), detail
 
 
 if __name__ == "__main__":

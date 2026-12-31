@@ -162,7 +162,12 @@ Wishing Ritual (26), defeat both Wishseekers. They only pay the challenge bonus 
 miniboss score would finish a solo round on the first kill. These mechanics are local interpretations
 of the task descriptions. All forty scheduled rounds across the ten activities have a task.
 
-**Not there yet:** `challengeMutatorsSet` and what "significantly higher Power" is. Activity 3002101 uses the hardest rules on 310106 when its tables are available.
+For a fixed Hard Prey challenge use the listed number with `/1`, for example `DRGATE_ACTIVITY=3001101/1`.
+This local variant assigns the five `challengeMutatorsSet` entries in rounds 2 through 6 instead of opening a vote.
+The ordinary number keeps the two choices. The fixed sequence applies to the direct start only, with the same level check,
+tasks, score and rewards. Some modifiers still have no effect as listed above. The original activation rule is unknown.
+
+**Not there yet:** what "significantly higher Power" is. Activity 3002101 uses the hardest rules on 310106 when its tables are available.
 
 ## Not there yet
 
