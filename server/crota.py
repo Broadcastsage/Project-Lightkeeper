@@ -259,10 +259,39 @@ def abyss(plan, things, dungeon):
             steps.append({"hold": 240, "text": f"Take the Chalice of Light and let it fill ({count}/5).",
                           "at": altars[f"Hive光能领奖台{n}"], "waves": [], "altar": (cup, count), "back": way["back"], "floor": way["floor"]})
             way.update(go="Bring the Light to the lantern.", range=5.0, lantern=count)
+        if n > 1:
+            way["darkness"] = True
         steps += [way, {**fight, "enemies": who[n], "sets": [(key, LIT)]}]
     bridge, door = (next((key, tuple(missions.place(thing))) for key, thing in things.items() if name(thing) == label)
                     for label in ("Hive组合超灵桥-结尾", "Hive克洛塔第一关关底大门"))
-    return [*steps, {**steps[-2], "at": (door[1][0] - NEAR, *door[1][1:]), "back": (points[20], math.pi / 2), "sets": [(bridge[0], BRIDGE)]}]
+    steps[-1]["sets"].append((door[0], {"Status_state": 1}))
+    return [*steps, {"go": "Cross the bridge to the exit.", "at": (door[1][0] - NEAR, *door[1][1:]), "range": 5.0,
+                     "floor": door[1][1] - 40, "back": (points[20], math.pi / 2), "sets": [(bridge[0], BRIDGE), (door[0], OPENED)]}]
+
+
+DARK_SECONDS = 60
+
+
+class Darkness:
+    """A minute to reach the next lantern. Combat and Chalice stops are untimed locally."""
+    def __init__(self, acts):
+        self.acts, self.session = acts, acts.session
+        self.start()
+
+    def start(self):
+        session = self.session
+        session.set_props(session.strikes.data, {"darknessWipeOutConfCountDown": DARK_SECONDS, "darknessWipeOutStartTime": time.time()})
+        session.later(DARK_SECONDS, session.step, self.expire)
+
+    def expire(self):
+        if self.acts.darkness is self:
+            self.session.crew.wipe()
+            if self.acts.darkness is self:
+                self.start()
+
+    def clear(self):
+        if self.session.strikes.data:
+            self.session.set_props(self.session.strikes.data, {"darknessWipeOutStartTime": 0.0, "darknessWipeOutConfCountDown": 0})
 
 
 RETURN_SECONDS, RETURN_NODE = 90, "crotaReturn"  # local window shared by the players behind the portal

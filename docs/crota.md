@@ -17,7 +17,10 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 - **Ours**: how the Thralls are divided among the lanterns, that a lantern lights up at once, that he is put down there, and that the bridge is
   there when everybody is dead.
 - **The first hall**: who stands on the plate for 20 seconds (ours) lets the bridge grow, and at its end a pad throws him into the shaft.
-- **Not done**: passing and depositing the Chalice, the Knight symbols, the darkness clock and slowdown, and the door.
+- **Darkness**. From the first lantern on, reach the next lamp within 60 seconds or the team falls back to its current
+  checkpoint. Each attempt gets a fresh minute. Locally this only runs between lamps. Required fights and Chalice pickups
+  have their own pacing. The last wave opens the exit door and brings up the bridge.
+- **Not done**: passing and depositing the Chalice, the Knight symbols and the darkness slowdown.
 
 ## The Bridge (200602 and 200606)
 
