@@ -68,13 +68,17 @@ and 30 more if it is even; Rumble (1100401, map 400104) is six players, each a t
 `DungeonPvpDataEntity`, as Iron Bar does. In a Rumble the members of a fireteam are opponents, too. Both were played with two
 games. The client shows only the best player of the own team (`DungeonPvpDataEntity.ShowMVPResult`), so in a Rumble everybody sees himself.
 
-Elimination (1100301) has rounds and `DungeonEliminationDataEntity`; the variants 1100602 and 1100603 have data entities of their own. Not here yet.
+Elimination (1100301) has rounds and `DungeonEliminationDataEntity`; so has the variant 1100603 (Arsenal Unleashed). Not here yet.
 
-## Iron Medley: The Clone Warriors
+## Iron Medley
 
 Iron Medley was an event from 27 November to 11 December 2025 with three modes, another one each day: The Clone Warriors (1100601), Tag-Team Rumble (1100602)
-and Arsenal Unleashed (1100603). The rules in words are in the [patch notes](https://www.playdestinyrising.com/patches/20251127/41119_1273481.html). The first one is
-here (`medley.py`). It is Control on the maps 400120 and 400220, which have the zones, places and boxes of Meltdown and Vostok, and:
+and Arsenal Unleashed (1100603). The rules in words are in the [patch notes](https://www.playdestinyrising.com/patches/20251127/41119_1273481.html). The first two are
+here (`medley.py`).
+
+### The Clone Warriors
+
+It is Control on the maps 400120 and 400220, which have the zones, places and boxes of Meltdown and Vostok, and:
 
 - **Everybody is the character of the day.** `ScheduleMultipleData` 401005 says who that was (`pvp308` is `h308`, Wolf). `Characters.lend` gives him to the players for the
   match and takes him back afterwards. Nobody can switch.
@@ -84,6 +88,17 @@ here (`medley.py`). It is Control on the maps 400120 and 400220, which have the 
   death "Switch Weapon" opens the same page; that has not been tried.
 - **Momentum.** Zones and kills fill it. Then there is an overshield, and the abilities come back faster. The client has a bar for it (`PVPStrengthUI`), which shows
   two buffs of the player: 2600 with 0 to 100 stacks, and 2766 with the time that is left. The numbers of the two are globals of that module, read from the running game with `tools/livetable.py`.
+
+### Tag-Team Rumble
+
+Up to six players, everybody on his own, on the maps 400121 and 400221: 20 points or 300 seconds (`DungeonData`).
+
+- **Somebody else after each death**, by chance. `ScheduleMultipleData` 401006 has six characters for each map and day. The server changes him while he is dead, as
+  when a player does it himself.
+- **Wanted.** From the middle of the match on the one with the most points has the buff 2944 (its picture is `buff_pvp_wanted`; the client writes "Wanted Poster" under the score), an
+  overshield, and is faster (`incBaseSpeed`). Who defeats him gets more points. Whether the others see it on him has not been found: in a picture of the other player nothing is to be seen.
+- **Sparks of Light.** The level scripts have five and six `OccupyPointPVP` with the charid `s3127` and no settings. The client draws a Spark when the `name` of such a zone is `SPARK`
+  (`OccupyPointPVP._PlayOccupyEffect`). A Spark gives a point, a magazine for the heavy weapon, and energy for the abilities.
 
 The page of the event, where one started these modes, is not here: the event is over. The server starts a match for these activities as for the others.
 
@@ -111,4 +126,7 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | The Clone Warriors: each day of the event had its character  | The five entries of the schedule go round, one a day | So that it can be played |
 | How fast Momentum fills, how long it lasts and what it gives: not known | A zone 50, a kill 34 of 100; 10 seconds with 30% of health and shield as overshield, and 5% of the energy each second | **Ours** |
 | Everybody chooses his weapons at the beginning | He has those that he wears; the match begins after the film | The page stays black, see above |
+| Tag-Team Rumble: how much the wanted one gets, and who defeats him: not known | 30% of health and shield as overshield, 15% faster; 2 points more | **Ours** |
+| Sparks of Light: when they come, how many, and how much they give: not known | Two at once, the next one 15 seconds after one is taken; 1 point, one heavy magazine, half of the energy without the Super | **Ours** |
+| Several with the most points: not known | Nobody is wanted until one is ahead | **Ours** |
 | When a kill counts as a double one, an assist or a streak: not known | Within 5 seconds (the client counts with the same time); hurt in the last 10 seconds; from 3 in a row on | **Ours** |

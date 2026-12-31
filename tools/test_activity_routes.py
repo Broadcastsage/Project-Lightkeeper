@@ -259,6 +259,11 @@ class Routes(unittest.TestCase):
                 race.since -= 100
                 self.assertEqual(len(race.racers), 6)
                 self.assertTrue(race.points)
+                if track == 340501:
+                    with patch.object(session, "set_attr"), patch.object(session, "remove_entity"):
+                        self.winter(session)
+                else:
+                    self.assertFalse(race.mines)
                 for racer in race.racers.values():
                     for i in range(race.rule("totalCircle") * len(race.points) + 1):
                         race.passes(racer, i % len(race.points))
@@ -267,6 +272,55 @@ class Routes(unittest.TestCase):
         self.assertEqual(session.handbook.state()["ready"], [120161])
         session.rewards.give.assert_called_once()
         self.assertTrue(any(c.args[0] == "Dungeon.Succeed" for c in session.entity_call.call_args_list))
+
+    def winter(self, session):
+        race = session.race
+        self.assertEqual(len(race.mines), 5)
+        eid, place = next(iter(race.mines.items()))
+        session.position = place
+        race.stage = races.COUNTDOWN
+        race.hazards(0)
+        self.assertFalse(race.effects)
+        race.stage = races.RACING
+        session.position = tuple(x + 100 for x in place)
+        race.hazards(0)
+        self.assertFalse(race.effects)
+        session.position = place
+        with patch.object(races.time, "monotonic", return_value=10):
+            race.boost(None)
+            race.hazards(10)
+            race.hazards(10)
+        self.assertNotIn(eid, race.mines)
+        self.assertEqual(len(race.effects), 2)
+        speed = session.set_attr.call_args.args[1]
+        self.assertEqual(session.set_attr.call_args.args[2], races.MINE_SLOW)
+        race.until = float("inf")
+        race.tick(10 + races.BOOST_SECONDS)
+        self.assertEqual(len(race.effects), 1)
+        race.tick(10 + races.MINE_SECONDS)
+        self.assertFalse(race.effects)
+        session.set_attr.assert_any_call(session.avatar_id, speed, None)
+        session.remove_entity.assert_called_once_with(eid)
+        session.position = race.places[0][0]
+        race.tick(10 + races.REFILL)
+        self.assertEqual(len(race.mines), 5)
+        race.until = 0
+
+    def test_sparrow_speed_cleanup(self):
+        for leave in (True, False):
+            with self.subTest(leave=leave):
+                session = player()
+                session.set_attr = Mock()
+                race = session.race
+                race.mine, race.data = b"sparrow", b"race"
+                race.speed(races.MINE_BUFF, races.MINE_SLOW, races.MINE_SECONDS)
+                path = session.set_attr.call_args.args[1]
+                if leave:
+                    race.leave()
+                else:
+                    race.go_to(races.EVERYBODY)
+                self.assertFalse(race.effects)
+                session.set_attr.assert_any_call(session.avatar_id, path, None)
 
     def test_sparrow_timeout_and_podium(self):
         for number in (2200101, 2200201, 2200301):
@@ -1250,7 +1304,7 @@ class Routes(unittest.TestCase):
                 self.assertFalse(session.acts.things)
                 self.assertEqual(session.later.call_args.args[-1], session.held)
                 session.held()
-            elif "hold" in step and step.get("text") in (breakin.PREPARE, menace.INSERT):
+            elif "hold" in step and step.get("text") in (breakin.PREPARE, menace.INSERT, "Ride the elevator to the top."):
                 session.held()
             elif "song" in step:
                 self.choir(session)
@@ -1321,6 +1375,12 @@ class Routes(unittest.TestCase):
                 for monster in session.fight:
                     duel = session.acts.duel
                     if "weak" in step or "core" in step:
+                        if session.dungeon == 200301:
+                            if "weak" in step:
+                                self.assertIn(session.acts.intel, step["weak"])
+                                self.assertEqual(session.acts.intel, session.acts.open)
+                            else:
+                                self.assertIsNone(session.acts.intel)
                         import combat
                         enemy = session.enemies.find(monster)
                         spot = combat.weak_spots(enemy.prefab_id)[session.acts.open]
@@ -1402,6 +1462,26 @@ class Routes(unittest.TestCase):
                 self.assertEqual(sum("core" in step for step in session.story), 2)
                 asyncio.run(self.clear_course(session))
 
+    def test_tabernacle(self):
+        for number in (1010301, 1030301, 1070103):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                things = missions.script(session.dungeon)
+                pads = [i for i, step in enumerate(session.story) if "go" in step and any(
+                    things[key]["Type"] == "UniversalPortal" for key, _ in step.get("sets", ()))]
+                self.assertEqual(len(pads), 2)
+                for i in pads:
+                    room = session.story[i + 1]
+                    self.assertIn("take", room)
+                    for key, _ in session.story[i]["sets"]:
+                        self.assertIn((key, menace.courses.GONE), room["sets"])
+                asyncio.run(self.clear_course(session))
+
     def test_menace(self):
         for number in (1010201, 1030201, 1070102):
             with self.subTest(number=number):
@@ -1415,8 +1495,52 @@ class Routes(unittest.TestCase):
                 self.assertEqual([step["go"] for step in deliveries], [f"Charge the elevator ({n}/6)." for n in range(1, 7)])
                 self.assertTrue(all(step["brings"] for step in deliveries))
                 self.assertEqual(sum("breaks" in step for step in session.story), 4)
+                things = missions.script(session.dungeon)
+                pads = []
+                for index, step in enumerate(session.story):
+                    for key, state in step.get("sets", ()):
+                        if things[key]["Type"] != "UniversalPortal" or state == menace.courses.GONE:
+                            continue
+                        pads.append(key)
+                        self.assertEqual(tuple(missions.place(things[key])), step["at"])
+                        self.assertEqual(state["Status_state"], menace.LIVE)
+                        after = session.story[index + 1]
+                        self.assertIn("take", after)
+                        self.assertIn((key, menace.courses.GONE), after["sets"])
+                        effect = next(k for k, _ in step["sets"] if things[k]["Type"] == "SceneEffect")
+                        self.assertIn((effect, menace.courses.GONE), after["sets"])
+                self.assertEqual(len(set(pads)), 4)
+                self.assertEqual(pads, pads[:4] * 3)
+                board, ride, top = session.story[-3:]
+                self.assertEqual(board["go"], "Board the elevator.")
+                lift, = ride["moves"]
+                path = things[lift[0]]["MovingEnt"]
+                self.assertEqual(ride["hold"], path["moveTotalTime"] + 1)
+                self.assertLess(math.dist(path["destPositions"][-1]["Property"]["pos"], top["at"]), 25)
+                self.assertEqual(len(ride["sets"]), 5)
                 asyncio.run(self.clear_course(session))
                 self.assertFalse(session.acts.own)
+
+    def test_console_team(self):
+        session, guest = player(), player()
+        session.begin_mission(200101)
+        if not session.story:
+            self.skipTest("Prepare Break In")
+        session.step = next(i for i, step in enumerate(session.story) if "paired" in step)
+        step = session.story[session.step]
+        session.next_step, session.later = Mock(), Mock()
+        session.position, guest.position = step["at"], step["at"]
+        session.crew.guests = [guest]
+        session.there()
+        session.next_step.assert_not_called()
+        guest.position, guest.combat.dead = step["paired"], True
+        session.later.call_args.args[-1]()
+        session.next_step.assert_not_called()
+        guest.combat.dead = False
+        session.later.call_args.args[-1]()
+        session.next_step.assert_called_once()
+        session.crew.guests = []
+        self.assertTrue(session.acts.consoles(step))
 
     def test_break_in(self):
         for number in (1010101, 1030101, 1070101):
@@ -1431,6 +1555,7 @@ class Routes(unittest.TestCase):
                 self.assertEqual(sum("key" in step for step in story), 3)
                 self.assertEqual(sum(step.get("go") == breakin.BRIDGE for step in story), 3)
                 self.assertEqual(sum(step.get("go") == breakin.CONSOLE for step in story), 8)
+                self.assertEqual(sum("paired" in step for step in story), 4)
                 self.assertEqual(sum("take" in step for step in story), 2)
                 cores = [step["breaks"][0][0] for step in story if "breaks" in step]
                 self.assertEqual(len(set(cores)), 3)

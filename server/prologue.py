@@ -426,7 +426,7 @@ class Prologue:
         self.slot, self.ammo = "", {}  # the weapon in the hands; slot -> [uid, weapon, bullets loaded, in reserve]
         self.shells = {}  # slot -> how many bullets were left when he began to put in one cartridge after the other
         self.weapons = {}  # those the player owns: uid -> record
-        self.shot = 0  # the number of the player's last shot
+        self.shot, self.fired = 0, 0.0  # the number of the player's last shot, and when that was
         self.equipped = {}  # slot -> (uid, weapon)
 
     @property
@@ -537,7 +537,11 @@ class Prologue:
             self.hush()
             self.say(VOICE + step["talk"])
         elif "go" in step:
-            self.start_node(NODE_TARGET_POS, self.quest, step["go"], **target(step["at"], step.get("range", 4)))
+            text = step["go"]
+            if "paired" in step and len(self.crew.members()) > 1:
+                text = "Hold both consoles together. Leave one player at the first console."
+                self.later(0.2, self.step, self.there)  # the two may already be in place
+            self.start_node(NODE_TARGET_POS, self.quest, text, **target(step["at"], step.get("range", 4)))
         elif "fight" in step:
             self.fight = self.act(step["enemies"]) or (
                 self.wake if "loads" in self.story[self.step - 1] else self.enter)(step["enemies"])
@@ -936,7 +940,8 @@ class Prologue:
 
     def there(self):
         """The player is where he is to go. Once is enough, also if he has to wait for Zev."""
-        if "both" in self.story[self.step] and self.zev.points:
+        step = self.story[self.step]
+        if ("both" in step and self.zev.points) or ("paired" in step and not self.acts.consoles(step)):
             if not self.meets:
                 self.meets = True
                 self.later(0.1, self.step, self.met)
@@ -1467,7 +1472,7 @@ class Prologue:
             if command == CMD_EFFECT and (data.get(KEY_BULLET) == GRENADE or combat.explodes(data.get(KEY_BULLET))):
                 self.grenades.add(data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
-                self.shot = data[KEY_SHOT]
+                self.shot, self.fired = data[KEY_SHOT], time.monotonic()
                 self.shells.pop(self.slot, None)
                 self.perks.fire(self.slot)
                 self.ammo[self.slot][2] = max(0, self.ammo[self.slot][2] - 1)
@@ -1606,13 +1611,7 @@ class Prologue:
             self.entity_call("Behavior.ShowDamageHintList", hints, eid=self.avatar_id)
         if enemy and hit and how is not None:
             self.traits.dealt(monster, whole, how)
-        while monster in lead.fight[:1] and lead.to_come and 0 < hp < lead.to_come[0][0] * self.full[monster]:
-            _, others, *place = lead.to_come.pop(0)
-            lead.reinforce(others)
-            if place:
-                boss = self.enemies.find(monster)
-                boss.post = list(place[0])
-                self.enemies.walk(boss, [boss.post], enemies.RUN)
+        lead.half_dead(monster, hp)
         if hp <= 0:
             if not self.beginner and enemy:
                 self.more_ammo(1)
@@ -1638,22 +1637,37 @@ class Prologue:
                 self.drop_ammo(monster, enemy)
             if camps.of(enemy):
                 self.camps.killed(enemy)
-            if enemy and enemy.bursts:
-                # The owner advances the wave and runs the fuse even if the shooter leaves.
-                (enemy.group.owner if camps.of(enemy) else lead).combat.burst(enemy)
-            else:
-                if enemy and enemy.walker:
-                    enemy.walker.dies()
-                # DieActionInfoKey: without type, dir, zone and elementType DeadState.NormalDead fails
-                for one in (*self.parts_of(monster), monster):
-                    self.entity_call("State.Handle", STATE_DIE, {"fromEntityID": self.avatar_id.decode(), "type": 0, "dir": 0,
-                                                                 "zone": "", "elementType": 0}, eid=one)
-                asyncio.get_running_loop().call_later(walker.LIES if enemy and enemy.walker else 6, *(
-                    (self.camps.bury, enemy, enemy.group) if camps.of(enemy) else (self.remove_entity, monster)))
-                lead.beaten(monster)
+            self.enemy_dies(monster, enemy, self.avatar_id)
         if enemy:
             self.nine.gifts.struck(monster, amount, weak, how)
             self.prey.struck(monster, amount, how)
+
+    def half_dead(self, monster, hp):
+        """Others come to help a boss who has lost so much of his health. In the session of the host."""
+        while monster in self.fight[:1] and self.to_come and 0 < hp < self.to_come[0][0] * self.full[monster]:
+            _, others, *place = self.to_come.pop(0)
+            self.reinforce(others)
+            if place:
+                boss = self.enemies.find(monster)
+                boss.post = list(place[0])
+                self.enemies.walk(boss, [boss.post], enemies.RUN)
+
+    def enemy_dies(self, monster, enemy, by):
+        """An enemy dies. by: the entity id of who has done it."""
+        lead = self.crew.lead
+        if enemy and enemy.bursts:
+            # The owner advances the wave and runs the fuse even if the shooter leaves.
+            (enemy.group.owner if camps.of(enemy) else lead).combat.burst(enemy)
+        else:
+            if enemy and enemy.walker:
+                enemy.walker.dies()
+            # DieActionInfoKey: without type, dir, zone and elementType DeadState.NormalDead fails
+            for one in (*self.parts_of(monster), monster):
+                self.entity_call("State.Handle", STATE_DIE, {"fromEntityID": by.decode(), "type": 0, "dir": 0,
+                                                             "zone": "", "elementType": 0}, eid=one)
+            asyncio.get_running_loop().call_later(walker.LIES if enemy and enemy.walker else 6, *(
+                (self.camps.bury, enemy, enemy.group) if camps.of(enemy) else (self.remove_entity, monster)))
+            lead.beaten(monster)
 
     def drop_ammo(self, monster, enemy):
         """In the first mission the enemies leave grenades from when the player has something to shoot them with. The very first one does in

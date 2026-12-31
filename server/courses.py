@@ -24,6 +24,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   core    the name of the one that is open for the whole step
   cries   (share, DialogData key): what one hears then
   code    a passcode that he is to enter (Script.enter, codes.py)
+  paired  position of the first console, which a teammate must still hold at the second
   unmarked  the objective has no mark in the world
   sets    things of the level script that are there from here on, or change: (key, Status_state, None, GONE or properties) of each (Script.sets)
   bursts  what one sees when something is broken: {its key: (key of an effect,)}, or (key of a warning, key of the hot ground that is there
@@ -180,6 +181,13 @@ class Script:
         """For the key `sets`. states: {name: Status_state, None if it has none, GONE, or a dict with other properties}."""
         return [(self.keys[name], state) for name, state in states.items()]
 
+    def crossing(self, steps, index, pad, effect, radius=4):
+        """Only the active pad is lit. Walking into it takes the team to the next step."""
+        step, after = steps[index:index + 2]
+        step["range"] = radius
+        step.setdefault("sets", []).extend(self.sets(**{pad: {"Status_state": THERE, "GuideUI_visible": 1}, effect: None}))
+        after.setdefault("sets", []).extend(self.sets(**{pad: GONE, effect: GONE}))
+
     def about(self, words, name, near):
         """For `sets`, too: all effects near a place whose names begin so. Many have the same name."""
         return [(key, None) for key, thing in self.things.items() if thing["Type"] == "SceneEffect" and
@@ -210,6 +218,7 @@ class Acts:
         self.left = None  # who has fled
         self.things = {}  # what is to be shot: its health
         self.spots = {}  # and where it is
+        self.intel = None
         self.open, self.bears = None, 0.0  # the weak spot of the boss that is open, and how much more it takes until it breaks
         self.ride = None  # behind Radegast (chase.py)
         self.code = None  # the passcode that he is to enter (codes.py)
@@ -386,7 +395,13 @@ class Acts:
             if session.fight and session.enemies.find(session.fight[0]).prefab_id == crota.BOSS:
                 self.duel.face(session.fight[0])
         self.revealed = False
-        self.open = random.choice(step["weak"]) if "weak" in step else step.get("core")
+        if "intel" in step or self.intel and "weak" not in step:
+            import tabernacle
+            self.intel = random.choice(step["intel"]) if "intel" in step else None
+            tabernacle.intel(session, self.intel)
+        self.open = step.get("core")
+        if "weak" in step:
+            self.open = self.intel if self.intel in step["weak"] else random.choice(step["weak"])
         if self.open and session.fight:
             boss = session.fight[0]
             self.bears = combat.weak_spots(session.enemies.find(boss).prefab_id)[self.open]["healthRate"] * session.full[boss]
@@ -394,6 +409,9 @@ class Acts:
             def reveal():
                 if boss in session.guids and self.step is step and ("core" in step or self.bears > 0):
                     self.revealed = True
+                    if self.intel:
+                        import tabernacle
+                        session.show_fight(f"Hit the glowing weak spot on the {tabernacle.POSITIONS[self.intel]} ({self.intel}).")
                     session.set_attr(boss, ["WeakSpot_weakSpotData", self.open, "state"], walker.OPEN)
 
             session.later(2.0, session.step, reveal)
@@ -556,6 +574,15 @@ class Acts:
         self.zone = contracts.Point(self, eid, missions.place(missions.script(self.session.dungeon)[key]), seconds, self.session.crew)
         self.session.later(0.2, self.session.step, self.hold)
 
+    def consoles(self, step):
+        """In Break In a solo player can leave the first console. With a team both must be occupied."""
+        crew = self.session.crew
+        standing = [one for one in crew.standing() if one.position]
+        solo = len(crew.members()) <= 1
+        return any(math.dist(one.position, step["at"]) < step["range"] and
+                   (solo or any(other is not one and math.dist(other.position, step["paired"]) < step["range"]
+                                for other in standing)) for one in standing)
+
     def near(self, spot, far):
         """Whether one of them is there."""
         return any(one.position and math.dist(one.position, spot) < far for one in self.session.crew.standing())
@@ -698,6 +725,12 @@ class Acts:
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""
         self.clear()
+        if self.code:
+            self.code.stop()
+        if self.intel:
+            import tabernacle
+            tabernacle.intel(self.session, None)
+            self.intel = None
         if self.darkness:
             self.darkness.clear()
             self.darkness = None

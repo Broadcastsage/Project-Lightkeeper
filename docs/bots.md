@@ -2,10 +2,9 @@
 
 The aim: where the live game filled a team with bots, ours does it too. `server/bots.py`, tested by `tools/test_bots.py`.
 
-## What there is: step 1
+## What there is
 
-They come, follow and leave. They do not shoot yet, enemies do not see them, and nobody gets one while playing: the search does not use them.
-`DRGATE_BOTS=2` fills a strike up with so many, for tests.
+They come, follow, shoot at enemies and leave. Enemies do not see them yet. `DRGATE_BOTS=2` fills any strike up with so many, for tests.
 
 - A bot is no session, only something that belongs to the mission (`Crew.bots` of the host). So he can never be the host, and if only the player of
   the host goes, he stays with the others.
@@ -16,19 +15,76 @@ They come, follow and leave. They do not shoot yet, enemies do not see them, and
 - He has the parts of a player that others ask for (`avatar_id`, `avatar`, `position`, `arrived`, `combat.dead`, `combat.life`). What PvP needs is
   still to come.
 
-Seen in the game (strike 1300201, one player): two bots stood there, moved on at 6.8 m/s, came along on a teleport, and one of them left. The way was
-given to them by a script, since nobody was at the controls; following a player who walks himself is only tested without the game. Not tried with two
-games.
-
-**They glide**: in the pictures a bot on its way stands as one that waits. The client takes the animation of another player from that player's client
-(`PositionInfo.sextra`, `AvatarBehavior.CanUseGraphSync`; docs/others.md), and a bot has none. An idea, not tried: what the client of the player
-has said last while he ran, and while he stood, is good for the bot, too.
+Seen in the game (strike 1300201, one player): two bots stood there, ran after a player who really ran, 2.5 to 4.7 m behind him, came along on a teleport,
+and one of them left. Not tried with two games.
 
 | | Live | Here | Why |
 |---|---|---|---|
 | How he moves | by the behavior tree of a live server | along the way of the player | the tree is not in the client |
 | Names, looks, weapons | not known for strikes | those of the bots in our races, under our names | they are complete, and known to work there |
+| What a bot's kill counts for | not known | the same as that of a real teammate | **Ours**: with bots it is worth the same as with people |
+| How he fights | each of 15 characters has a behaviour of its own (`RobotPrefab`: `BT_RobotCommonCombat_102` and others) | all alike: bursts at the nearest enemy who sees somebody of the team | the behaviours are not in the client |
+| How far he sees and shoots | he sees 80 m all around, and likes to be at most 30 m away, some of them at least 10 m (`RobotPrefab`) | he shoots up to 45 m, from where he stands | **Ours** |
+| How well he hits | not known | 4 of 10 shots, 5 to 9 shots in a burst, 0.8 to 1.8 s in between | **Ours** |
+| Being hit, falling, being helped | not known | not possible yet | still to come |
 | Distances and speeds in catching up | not known | ours; only the 6.8 m/s are from `RobotPrefab` | |
+
+## What is known of the live bots
+
+Looked up on 2026-12-30. The official patch notes name them four times:
+
+| When | What | Source |
+|---|---|---|
+| March 2026 | The Iron Games: bots fill the match after 2 minutes if there are 4 fireteams, after 5 minutes if there are 2 | [0312](https://www.playdestinyrising.com/news/20260311/41118_1290660.html) |
+| April 2026 | Strikes: they no longer get stuck near the places where a Malevolent Dome or Shinkas come | [0423](https://www.playdestinyrising.com/news/20260422/41118_1297251.html) |
+| July 2026 | PvP: bots in Iron Bar, The Clone Warriors, Tag-Team Rumble "and other modes" | [0709](https://www.playdestinyrising.com/news/20260708/41118_1306950.html) |
+| August 2026 | Operation Cordon: its bots fight better | [0820](https://www.playdestinyrising.com/news/20260819/41118_1311693.html) |
+
+- They fill a team of three when the search takes too long ([TheGamer](https://www.thegamer.com/destiny-rising-multiplayer-modes-battle-pass-explained-guide/)).
+  Somebody who played the closed alpha calls them "somewhat decent"
+  ([The Nerd Stash](https://thenerdstash.com/bungie-should-take-a-page-out-of-netease-games-book-with-this-destiny-rising-feature)).
+- So they did fight, and walked by themselves: one that only follows would not get stuck at a place where enemies come. That is our conclusion.
+- **Not known**: whether they revived anybody, used abilities, how well they hit, how much they had of health, and whether one could do without them.
+  Nothing found in English, Korean and Chinese.
+
+## How he moves and shoots
+
+**The animation** (`bots.Moves`). The client takes that of another player from that player's client (`PositionInfo.sextra`, `AvatarBehavior.CanUseGraphSync`;
+docs/others.md), and a bot has none. So he does what a player of the team has done. Known from runs of 2026-12-30:
+- While a player runs, his client sends how his body moves ten times a second, and in it one number goes up evenly for about 2.1 seconds and then begins
+  anew: how far he is in his steps. So a stretch of that length is kept and repeated. The seam is not quite exact.
+- When he stands, it comes a few times and then no more: the last one is enough.
+- `PositionInfo` never says how fast he is (field 6 is not there). The speed comes from his places.
+- What an h308 has done fits an h102 as well (seen).
+- **Aiming**: after a shot one byte in it goes from 0 to 99 within 0.1 to 0.2 seconds, and down again after about 0.25: how far the weapon is up. The last moment
+  of a shot is therefore no good, and the bots held their rifles low. Kept is one from 0.13 s after the first shot to 0.25 s after the last one: in the recording
+  all 19 of those have 93 to 99. As long as nobody of the team has shot, a bot shoots with his weapon low.
+  Seen in six pictures of a fight: the h308 bot aims in all of them, the h102 bot in three; in the others his rifle is low. **Why is not known**: both get the
+  same pose, which came from an h308.
+- **Falling**: after a teleport the player falls the last metres, and his client does not say that he is in the air. A way that goes down more steeply than 45
+  degrees is therefore none for the bots; one of them stayed in the air there.
+
+**The shots.** The server decides whom he shoots at: the nearest enemy who fights and sees somebody of the team. Whether there is a wall in between it does not
+know. The damage is that of his rifle at the level of the player's weapon, taken by `Bots.hit` and not by `Prologue.damage`: that is all about the player whose
+session it is, his perks, feats, bounties and ammunition. What both need when an enemy dies is in `Prologue.enemy_dies`. The client shows a shot
+(`State.HandleFromRPC` 316 and 317, `SkillLite.HandleTotalSkillLiteEventFromRPC`) only if the bot has the skill of the weapon, 100001, in `SkillLite_skillData`.
+
+**The search** (`matches.Party.fill`). START MATCHING: bots for the places that are still empty if `enableAI` is set, and they are in the window with READY.
+LAUNCH: none. None either in a mode with rules of its own (`strikes.GAMES`, Operation Cordon, PvP).
+
+Seen in the game (strike 1300201, one player, two bots): three Dregs killed by the bots, the first one before the player had fired; a flash at the rifle of a
+bot. With START MATCHING both were in the window with READY, each with a green tick, and came along into the strike.
+
+## Still to come
+
+**Being hit, falling, being helped.** Known already:
+- `revive.connected()` asks for `proto`, which a bot does not have: helping him up would fail there.
+- `pvp.rival()` reads `others.pvp`, which a bot does not have either. He gets `camp` and `hurt(...)` once the PvP is in `main`.
+- `ironbar.Match.here()` asks for `last_seen`, for a bot always now.
+- Enemies choose among `Crew.standing()`, which is only for sessions.
+
+**The question window.** If `enableAI` is not set, or the page has no LAUNCH, the player is asked whether he wants bots, with the seconds in our own text, as the
+countdown is on the button for "yes" but the answer is "no".
 
 ## In the client
 
