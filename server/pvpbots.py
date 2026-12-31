@@ -37,6 +37,7 @@ WIDE = 3.0  # metres around the middle of a zone where they stand
 CLOSE = 1.0  # metres: he is there
 HELPS = 2.0  # metres: so near he can help a teammate up (elimination.py)
 STAND = {"RebornPoint", "BornPoint", "OccupyPointPVP", "HeavyBulletDepot", "PVPWeaponStation"}  # things of a level script that stand on the ground
+DODGE, READY = (2.0, 4.5), 0.35  # metres to the side between two bursts, and so many seconds before the next one he has turned back (ours)
 APART = 1.8  # metres between two who shoot; they step aside until then
 LEVEL, NEAR = 0.6, 2.5  # metres up or down, and to the side, for a height that is right
 LINKS = 3  # so many ways go from each of these places to the nearest others
@@ -197,6 +198,7 @@ class Fighter(bots.Bot):
         self.strikes = types.SimpleNamespace(deaths=0, over=False, player=self.card, ended=lambda: None)
         self.goal, self.spot, self.thinks = None, None, 0.0  # the zone he goes to (its key), or none; the very place; when he thinks again
         self.route = []
+        self.dodged, self.to = -9.0, None  # the shot after which he last ran aside, and where to
 
     @property
     def last_seen(self):
@@ -404,8 +406,38 @@ class Squad:
             if step == away:
                 bot.route.pop(0)
 
+    def dodge(self, bot, seconds):
+        """Between two bursts he runs to one side, so that he is no standing target. Only where somebody has walked, and where he goes on seeing whom he
+        fights: so not through a wall, nor over an edge. Who holds a zone stays in it."""
+        if bot.fired != bot.dodged:  # a new burst: once after each
+            if bot.shots:
+                return False
+            bot.dodged, bot.to = bot.fired, None
+            x, y, z = bot.position
+            dx, dz = bot.whom.position[0] - x, bot.whom.position[2] - z
+            far, out = math.hypot(dx, dz) or 1.0, random.uniform(*DODGE) * random.choice((-1, 1))
+            for out in (out, -out):
+                spot = x - dz / far * out, z + dx / far * out
+                height = self.ground.heights.get((round(spot[0]), round(spot[1])))
+                if height is None or bot.goal and not bot.route and math.dist(spot, bot.spot[::2]) > WIDE:
+                    continue
+                spot = spot[0], height, spot[1]
+                if self.ground.knows(bot.position, spot) and self.ground.knows(spot, bot.whom.position):
+                    bot.to = spot
+                    if bot.route and not self.ground.knows(spot, bot.route[0]):
+                        bot.route.insert(0, bot.position)  # back the same way, and then on
+                    break
+        if not bot.to or self.then > bot.again - READY:
+            return False
+        way, bot.route = bot.route, [bot.to]
+        self.step(bot, seconds)
+        bot.to, bot.route = bot.route[0] if bot.route else None, way
+        return True
+
     def aside(self, bot, number, seconds):
         """Not two at the same place."""
+        if self.dodge(bot, seconds):
+            return
         others = [one for one in self.here if one is not bot and not one.combat.dead and math.dist(one.position, bot.position) < APART]
         if not others or not seconds:
             return
@@ -432,7 +464,7 @@ class Squad:
         those = [one for one in self.opponents(bot) if self.sees(bot, one)]
         whom = bot.whom if bot.whom in those else min(those, key=lambda one: math.dist(one.position, bot.position), default=None)
         if whom is not bot.whom:
-            bot.whom, bot.shots = whom, 0
+            bot.whom, bot.shots, bot.to = whom, 0, None
             bot.again = max(bot.again, now + random.uniform(*WAKES))
         if not whom:
             return
