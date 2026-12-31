@@ -919,6 +919,23 @@ class Gone(Players):
         self.assertTrue(self.a.crew.empty)
         self.assertEqual((self.b.crew.host, self.b.dungeon, self.b.crew.members(), self.a.crew.standing()), (self.a, PIT, [self.b], [self.b]))
 
+    def test_the_fight_ends_without_the_host(self):
+        """The next step waits for a dead player. An empty host counts as dead for good, so it waits for a guest."""
+        self.arrive()
+        later, steps = [], []
+        self.a.later, self.a.next_step = lambda *args: later.append(args), lambda: steps.append(1)
+        self.a.combat.dead = True
+        self.a.held()
+        self.assertEqual((len(later), steps), (1, []))  # he is only dead, and gets up again
+        self.gone()
+        self.assertTrue(self.a.crew.empty and self.a.combat.dead)
+        self.b.combat.dead = self.c.combat.dead = True
+        self.a.held()
+        self.assertEqual((len(later), steps), (2, []))
+        self.b.combat.dead = False
+        self.a.held()
+        self.assertEqual((len(later), steps), (2, [1]))
+
     def test_the_host_leaves_by_the_door(self):
         """The mission stays in his old session, and he has a new one with the same connection and the same player."""
         self.arrive()

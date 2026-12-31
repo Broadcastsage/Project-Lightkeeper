@@ -142,6 +142,7 @@ class Fight:
         self.bulwark, self.session = bulwark, bulwark.session
         self.chips = []  # the perks that he has
         self.fields = []
+        self.bonuses = {}  # Evolution stats by tower group
 
     @property
     def now(self):
@@ -161,6 +162,25 @@ class Fight:
         return max((one.star for one in self.bulwark.towers.values() if one.group == group and
                     math.dist(one.place, place) <= AROUND * (1.5 if group == 406 and one.star >= 4 else 1.0)), default=0)
 
+    def talent(self, item):
+        """Apply an Evolution choice to current and future towers of the matching groups."""
+        perk = item["perkList"][0]
+        if perk in ("tdn093", "tdn094", "tdn095"):
+            stat = item["element"][0]  # Element Impact: only damage of that element
+        elif perk in ("tdn084", "tdn087", "tdn090"):
+            stat = "power"
+        elif perk in ("tdn085", "tdn088", "tdn091"):
+            stat = "speed"
+        elif perk in ("tdn086", "tdn089", "tdn092"):
+            stat = "range"
+        else:
+            return
+        elements = item.get("element", [])
+        for group, row in table("TowerExternalData").items():
+            if group in item["tagList"] or 4 in elements or row["element"] in elements:
+                bonus = self.bonuses.setdefault(int(group), {})
+                bonus[stat] = bonus.get(stat, 0.0) + item["rate"]
+
     def adjust(self, one):
         """What chips and auras make of a tower. The client needs to know its range and its pace."""
         base, near = one.data["targetRange"], lambda group: self.aura(group, one.place)
@@ -170,6 +190,9 @@ class Fight:
         wider = (8.0 if otter >= 4 else 5.0 if otter >= 2 else 0.0) + base * (
             self.has("tdn044") + (0.3 if otter and "tdn078" in self.chips else 0.0) + (0.15 if stone >= 2 else 0.0) + (
                 0.3 if one.group == 104 and "tdn063" in self.chips else 0.0))
+        bonus = self.bonuses.get(one.group, {})
+        wider += base * bonus.get("range", 0.0)
+        faster += bonus.get("speed", 0.0)
         one.reach, one.pace = base + wider, 1.0 + faster
         return {name: value for name, value in {"targetRangeInc": wider, "fireSpeedPct": faster}.items() if value}
 
@@ -190,7 +213,8 @@ class Fight:
         """How much stronger something is that comes from a tower."""
         near = lambda group: self.aura(group, one.place)  # noqa: E731
         final = {2: 0.1, 3: 0.1, 4: 0.16}.get(near(203), 0.0) + (0.2 if near(203) and "tdn070" in self.chips else 0.0)
-        own = 0.15 if near(406) >= 2 else 0.0
+        bonus = self.bonuses.get(one.group, {})
+        own = bonus.get("power", 0.0) + bonus.get(element, 0.0) + (0.15 if near(406) >= 2 else 0.0)
         if element == ARC:
             own += self.has("tdn047") + (0.0 if near(105) < 2 else 0.5 if "tdn064" in self.chips else 0.2)
         elif element == SOLAR:

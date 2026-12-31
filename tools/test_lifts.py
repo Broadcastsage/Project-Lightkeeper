@@ -30,7 +30,7 @@ class LiftTests(unittest.TestCase):
         platforms.time = SimpleNamespace(monotonic=lambda: self.now)
         platforms.asyncio = SimpleNamespace(get_running_loop=lambda: SimpleNamespace(call_later=lambda *args: SimpleNamespace(cancel=lambda: None)))
         self.session = SimpleNamespace(
-            crew=SimpleNamespace(here=lambda: []), avatar_id=b"me", position=(0.0, 100.0, 0.0), arrived=True, combat=SimpleNamespace(dead=False), story=[], step=-1, mission=0,
+            crew=SimpleNamespace(here=lambda: [], down=False), avatar_id=b"me", position=(0.0, 100.0, 0.0), arrived=True, combat=SimpleNamespace(dead=False), story=[], step=-1, mission=0,
             trove=SimpleNamespace(goal=None), guids={b"lift": 7}, create_in_space=self.create, set_props=lambda *args: None, set_attr=lambda *args: None,
             entity_call=lambda *args, **more: None, call=lambda *args, **more: None, log=lambda *args: None, gets_somewhere=lambda: None)
         self.session.platforms = self.all = platforms.Platforms(self.session)

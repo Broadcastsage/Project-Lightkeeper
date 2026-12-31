@@ -396,6 +396,7 @@ class Abilities:
         conf = info(skill)
         if not self.form and self.place(skill) == "superAbility":
             self.session.bounties.super = 0
+            self.session.handbook.diaries.happened("SuperAbility", 1, {})
             if self.session.trove.data:
                 self.session.research.happened("SkillUse", fireType=3)
         if not self.form:  # the attacks in a Super are not another one

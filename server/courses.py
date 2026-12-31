@@ -243,7 +243,7 @@ class Materials:
             if uid not in rewards.ground:
                 del self.drops[uid]
                 self.drops[rewards.lay(missions.BUNDLE, spot)] = spot
-            elif (self.session.position and not self.session.combat.dead
+            elif (self.session.position and not self.session.crew.down
                   and math.dist(self.session.position, spot) <= 2.5):
                 # Allow walking over a marked spot even if the client omits the pickup call.
                 rewards.pick_up(uid)
@@ -611,11 +611,26 @@ class Acts:
         return "brings" not in step or not self.fell and (not self.own or self.carrier is who)
 
     def gift_bonus(self, name):
-        """Red box effects. Older preparations lack the table."""
+        """Red and green box effects. Older preparations lack the table."""
         if not self.bonus:
             return 0.0
         row = combat.table("SnowBallBoxData").get(str(self.bonus), {})
+        if name == "maxhp":
+            return row.get("greenParams", {}).get(name, self.bonus * 0.05)
         return row.get("redParams", {}).get(name, self.bonus * {"damageRatio": 0.25, "speedRatio": 0.1}[name])
+
+    def gift_tier(self, tier):
+        """Keep existing damage when the health cap rises. Clamp on exit."""
+        if tier == self.bonus:
+            return
+        session = self.session
+        before = session.combat.full["hp"]
+        self.bonus = tier
+        props = session.combat.grow()
+        if tier and not session.combat.dead:
+            session.combat.life["hp"] += max(0.0, session.combat.full["hp"] - before)
+            props["hp"] = session.combat.life["hp"]
+        session.set_props(session.avatar_id, props)
 
     def gifts(self, tier):
         """One tier of boxes at both bases. Tier zero removes the unclaimed ones."""
@@ -663,7 +678,7 @@ class Acts:
                 session.held()
         if eid in self.presents:
             if not who.combat.dead and who.position and math.dist(who.position, self.presents[eid]) <= 4:
-                self.bonus = min(5, 1 + self.winter_wave // 3)
+                self.gift_tier(min(5, 1 + self.winter_wave // 3))
                 self.gifts(0)
             return
         if eid in self.snow:
@@ -890,7 +905,8 @@ class Acts:
                 self.session.remove_entity(eid)
         self.snow.clear()
         self.gifts(0)
-        self.winter_wave = self.bonus = 0
+        self.winter_wave = 0
+        self.gift_tier(0)
 
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""

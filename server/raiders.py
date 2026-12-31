@@ -101,6 +101,7 @@ class Raider(pvpbots.Fighter):
         self.trove = types.SimpleNamespace(match=match, camp=None, carried=0, stored=0, beaten=0, sector=None, data=None, close=False)  # as trove.Trove
         self.strikes = types.SimpleNamespace(session=self, kills=0, deaths=0, counts=collections.Counter(),
                                              over=False, player=self.card, numbers=self.numbers, ended=lambda: None)
+        self.arena = None  # Prime Anomaly fight of the player he follows
         self.errand, self.limit, self.busy = None, random.randint(*FULL), None  # (what, about what) he is on his way for; when he has enough; until when he is at it
         self.enters = random.uniform(*ENTERS)
         self.duel, self.peace = None, 0.0  # since when he shoots at another bot, and until when he does not
@@ -212,6 +213,7 @@ class Squad(pvpbots.Squad):
             elif now >= bot.busy:
                 self.enter(bot)
             return
+        self.follow_arena(bot, lead)
         self.fight(bot, now)
         if bot.whom not in self.here:
             bot.duel = None
@@ -221,8 +223,21 @@ class Squad(pvpbots.Squad):
             bot.whom, bot.shots, bot.duel, bot.peace = None, 0, None, now + random.uniform(*PEACE)
         if bot.whom:
             self.aside(bot, number, seconds)
-        else:
+        elif not bot.arena:
             self.go(bot, now, seconds)
+
+    def follow_arena(self, bot, lead):
+        """Follow a teammate through the portal. Stay near him until the return trip."""
+        fight = next((one.fight for one in lead.trove.hunt.all if one.inside), None) if lead else None
+        if fight is bot.arena and (not fight or math.dist(bot.position, lead.position) <= SHOOTS / 2):
+            return
+        bot.arena = fight
+        bot.errand, bot.route, bot.busy, bot.whom = None, [], None, None
+        if lead:
+            import crew
+            bot.put(crew.beside(lead.position, lead.yaw, 1 + self.gates.beside(bot)), lead.yaw)
+        else:
+            self.enter(bot)  # his player has left the match
 
     def lead(self, bot):
         """The player whom he goes with, if there is one in his fireteam."""
@@ -250,6 +265,7 @@ class Squad(pvpbots.Squad):
     def arrive(self, bot, way):
         import crew
         spot, yaw = self.born(way)
+        bot.arena = None
         bot.trove.sector, bot.errand, bot.busy, bot.whom, bot.route = way[0], None, None, None, []
         bot.put(crew.beside(spot, yaw, 1 + self.gates.beside(bot)), yaw)
 
@@ -409,6 +425,13 @@ class Squad(pvpbots.Squad):
 
     def foes(self, bot):
         """The enemies near him that fight already: [(who runs them, enemy)]"""
+        if bot.arena:
+            fight = bot.arena
+            if fight.over:
+                return []
+            owner = fight.session
+            return [(owner, enemy) for group in fight.groups for enemy in group.members
+                    if math.dist(enemy.pos, bot.position) < SHOOTS and owner.crew.bots.open(enemy)]
         found = []
         for group in [*self.gates.standing.get(bot.trove.sector, {}).values()]:
             owner = group.owner or bot.host
@@ -436,6 +459,10 @@ class Squad(pvpbots.Squad):
         """What the enemy leaves lies there for everybody."""
         import trove
         bot.strikes.kills += 1
+        if bot.arena:
+            owner.trove.hunt.killed(enemy)
+            if enemy is bot.arena.boss:
+                return  # the boss drops a nucleus and Data of his own
         times = 2 if owner.trove.double else 1
         owner.trove.drop(trove.WORTH["Elite" if enemy.prefab_id.endswith("_Elite") else "Normal"] * times, enemy.pos)
 
@@ -458,5 +485,6 @@ class Squad(pvpbots.Squad):
         spots = [tuple(missions.place(thing)) for name, (_, thing) in trove.names(self.match.place).items()
                  if thing["Type"] == "TroveRebornPoint" and name[0] == bot.trove.sector and "团灭" not in name]
         far = [spot for spot in spots if math.dist(spot, bot.position) > 25.0] or spots or [bot.position]
+        bot.arena = None
         bot.put(min(far, key=lambda spot: math.dist(spot, bot.position)), bot.yaw)
         bot.combat.stand_up(bot.yaw)

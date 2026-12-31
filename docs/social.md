@@ -226,6 +226,24 @@ number of its `CmdOn…` + 1: `CmdOnRecvMessage` is 131, the message comes as 13
 With Season 7 (2026-12-26), one client: the client asked for its friends, groups, the unread, the world and Haven, took all answers without an
 error, and stood in Haven. Friend invitations and private messages were subsequently tested in two windows on 2026-12-27.
 
+## Greetings
+
+The client's BreakIce component sends a character ID and an emote for a greeting and a
+character ID for a reply. Both players must see each other. The recipient gets
+`NotifyOnSayHi` with the sender's entity ID. A reply to an active greeting sends
+`NotifySayHiDone` back. There is no additional engagement bonus. This exchange has
+been checked with two simulated players and still needs a two-client check.
+
+Two online players can also send `/hi` to each other in a private conversation within one minute.
+The messages are ordinary whispers. Repeating the command from one side does not count.
+A block in either direction prevents the exchange. Only the latest outgoing invitation waits
+for a reply. Both players get one `SayHiDone` when a reply arrives. The Handbook target
+120158 in chapter 17 reads the same ten exchanges as Triumph 18006.
+
+The command, time limit and credit to both sides are local choices. This does not claim
+that either player belongs to a particular guild. Run `tools/test_chat.py` and
+`tools/test_handbook_goals.py` for the whisper and chapter checks.
+
 ## Rankings
 
 `xyq-rank`, and the second tab of the titles: `docs/rankings.md`.
