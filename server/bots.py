@@ -430,9 +430,10 @@ class Bots:
         """What the client of a player says of a shot, recorded on 2026-12-30: the flash, the sound and the bullet. The numbers are those of
         USkillLiteContextKey: 1 the number of the shot, and the next one is that of the bullet; 33 where it goes."""
         me, bot.bullet, bot.flies, gun = bot.avatar_id.decode(), bot.bullet + 2, True, combat.table("WeaponData").get(bot.gun, {})
-        shot = bot.bullet
-        self.tells(bot, "State.HandleFromRPC", FIRE, {"fireType": 0, "skillID": gun.get("weaponSkillLiteID", TRIGGER), "prepareTime": 0.0})
-        self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", [[me, 1, {1: shot}], [5, {57: 1, 1: shot}]])
+        shot, skill = bot.bullet, gun.get("weaponSkillLiteID", TRIGGER)
+        begins = {1: shot} if skill == TRIGGER else {10: skill, 1: shot, 202: True}  # recorded with the cannon of Arsenal Unleashed
+        self.tells(bot, "State.HandleFromRPC", FIRE, {"fireType": 0, "skillID": skill, "prepareTime": 0.0})
+        self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", [[me, 1, begins], [5, {57: 1, 1: shot}]])
         self.tells(bot, "SkillLite.HandleTotalSkillLiteEventFromRPC", [[me, 5, {210: 2, 247: 1, 57: 3, 1: shot}], [
             2, {14: gun.get("bulletID", 1003), 3: shot, 1: shot + 1, 207: {33: [spot[0], spot[1] + 1.0, spot[2]]}}]])
 

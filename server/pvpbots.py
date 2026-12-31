@@ -213,6 +213,7 @@ class Fighter(bots.Bot):
 
     def wield(self, weapon):
         """He shoots with this one from now on, and all see it in his hands."""
+        import prologue  # it has this module
         self.gun, skill = weapon, combat.table("WeaponData")[weapon]["weaponSkillLiteID"]
         self.ammo = {"kinetic": (weapon, weapon)}
         looks = {"Equip_showWeaponItems": {"kinetic": {"weaponID": weapon, "dyeColor": 0}}, "Equip_weaponUid": {"kinetic": weapon + "_kinetic"},
@@ -220,6 +221,8 @@ class Fighter(bots.Bot):
         self.others.public.update(looks)
         for one in self.seen_by():
             one.set_props(self.avatar_id, looks)
+            one.entity_call("State.HandleFromRPC", prologue.STATE_SWITCH, {"slot": "kinetic", "withAction": True, "sync": True, "weaponID": weapon},
+                            eid=self.avatar_id)
 
     def become(self, role):
         """He is somebody else from now on. As Characters.looks."""
