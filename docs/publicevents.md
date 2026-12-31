@@ -26,7 +26,8 @@ Code: `server/hive.py`. The course is that of live as the [guide of 9 May 2026](
 
 1. There are three circles to hold, in any order. Players can split up. A circle keeps what it has when nobody stands there.
 2. At 40 percent of a circle a Knight with a sword comes (`克洛塔之刃_1-3`), and one with a shield (`克洛塔之盾A/B/C`).
-3. The sword stays when its Knight is dead. Only a blow with it breaks the shield of the other one; after that everything hurts him.
+3. The sword stays when its Knight is dead. Only a blow with it breaks the shield of the other one; after that everything hurts him. If nobody has taken the sword in
+   time, another one lies there as long as a shield is up (ours).
 4. For heroic: leave a circle at 40 percent and go on to the next. All three sword Knights dead, and crystals show up (`水晶3` to `水晶12`). All of them
    shot before the last circle is full: heroic. A fast win is not enough any more.
 5. The Wizard comes at the end, and for heroic with three more sword Knights. The event is won when it is dead.
