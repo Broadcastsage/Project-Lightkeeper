@@ -99,6 +99,7 @@ def chest(script, kind):
 
 
 CORE_NODE = "publicDrill"
+PUBLIC = 1  # TaskTypeEnum.PublicEventTask
 CORE_RADIUS, DRILL_RADIUS = 4.0, 6.0  # metres, allow room for the generator casing
 
 
@@ -301,7 +302,7 @@ def targets(script):
                     pos[1] = fights.place(boss)[1] + 2.0
                     valves[key] = {**thing, "Property": {**thing["Property"], "position": pos}}
         if len(valves) == 3:
-            return Targets(script, [valves], "s4426", "Ether Pumps", "Destroy 3 Ether pumps before the shield is broken.")
+            return Targets(script, [valves], "s4426", "Ether Pumps", "Throw charges at the new shield. Destroy the 3 Ether pumps before it breaks for Heroic.")
     if script == "PE_Human":
         things = steps.level(script)
         groups = [{key: t for key, t in things.items() if t["Type"] == "Destructible" and re.fullmatch(pattern, fights.name(t))}
@@ -336,6 +337,7 @@ class PublicEvents(frontlines.Fights):
         self.sign = None  # the effect that shows where the flag is
         self.boxes = {}
         self.core_goal, self.markers, self.rocks, self.lifts = None, [], {}, {}
+        self.followed = False  # whether his client shows the objective of the event
         self.points, self.targets = {}, {}
         self.truck = None
 
@@ -395,7 +397,8 @@ class PublicEvents(frontlines.Fights):
             self.session.remove_entity(eid)
         self.markers.clear()
         if text:
-            strikes.objective(self.session, CORE_NODE, title, text, count, total)
+            strikes.objective(self.session, CORE_NODE, title, text, count, total, total > 0, kind=PUBLIC)
+            self.follow(True)
             for spot in spots:
                 props = {"charid": model, "Interact_enable": 0, "GuideUI_visible": 1, "GuideUI_style": -1,
                          "GuideUI_avatars": [self.session.avatar_id.decode()], "GuideUI_enableAvatar": 1,
@@ -403,6 +406,14 @@ class PublicEvents(frontlines.Fights):
                 self.markers.append(self.session.create_in_space("InteractEntity", props, spot))
         else:
             self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", CORE_NODE], None)
+            self.follow(False)
+
+    def follow(self, on):
+        """In the open world the client shows the objective of an event only if that is what the player follows. Otherwise it shows his quest."""
+        if on != self.followed:
+            self.session.set_props(self.session.avatar_id, {"Task_specialTopTask": PUBLIC * on})
+            self.session.entity_call("Task.OnSpecialTopTaskChange", PUBLIC * self.followed, PUBLIC * on, eid=self.session.avatar_id)
+            self.followed = on
 
     def heroic(self):
         self.hero = True
@@ -476,8 +487,12 @@ class PublicEvents(frontlines.Fights):
                     self.session.platforms.send(self.truck, 1, time.monotonic(), way)
 
     # ---- how it goes ----
-    def hit(self, eid):
-        if self.front.servitor and self.state == ACTIVE and self.takes_part() and self.front.servitor.hit(self, eid):
+    def thrown(self, kind, bullet):
+        if self.front.servitor and kind == servitor.BALL:
+            self.front.servitor.thrown(self, bullet)
+
+    def hit(self, eid, bullet=None):
+        if self.front.servitor and self.state == ACTIVE and self.takes_part() and self.front.servitor.hit(self, eid, bullet):
             return True
         if eid not in self.targets or self.state != ACTIVE or not self.takes_part() or self.session.combat.dead:
             return False
@@ -622,6 +637,11 @@ class PublicEvents(frontlines.Fights):
 
 class Handlers:
     """The client's calls about the public events, for GateSession. The server sees by itself how near the player is."""
+    def cs_Task__SetSpecialTopTask(self, eid, kind, on, *rest):
+        """He follows the event, or his quest again."""
+        if kind == PUBLIC and (self.publicevents.core_goal or not on):
+            self.publicevents.follow(bool(on))
+
     def cs_PublicEvent__JoinPE(self, eid, event="", *rest):
         pass
 

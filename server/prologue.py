@@ -1490,6 +1490,8 @@ class Prologue:
                 self.strike(data[KEY_FROM], data[KEY_DIRECTION], SWORD_REACH, SWORD_WIDTH, SWORD_DAMAGE)
             if command == CMD_EFFECT and (data.get(KEY_BULLET) == GRENADE or combat.explodes(data.get(KEY_BULLET))):
                 self.grenades.add(data.get(KEY_ID))
+            if command == CMD_EFFECT:
+                self.publicevents.thrown(data.get(KEY_BULLET), data.get(KEY_ID))
             if command == CMD_SKILL and KEY_SHOT in data and self.slot in self.ammo:
                 self.shot, self.fired = data[KEY_SHOT], time.monotonic()
                 self.shells.pop(self.slot, None)
@@ -1513,7 +1515,7 @@ class Prologue:
                         pass
                     elif self.legacy.hit(monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None):
                         pass
-                    elif self.publicevents.hit(monster) or self.crew.lead.mutated.hit(monster):
+                    elif self.publicevents.hit(monster, data.get(KEY_ID)) or self.crew.lead.mutated.hit(monster):
                         pass
                     elif self.crew.lead.prey.hit(monster) or self.trove.hit(monster) or self.quests.hit(monster) or self.crew.lead.acts.hit(
                             monster, self.crack(hit, grenade) if data.get(KEY_ID) not in self.abilities.spells else None, self):

@@ -518,7 +518,19 @@ class Together(test_frontlines.Players):
 
     def throw(self, one, fight, enemy):
         self.charge(one, fight)
-        self.assertTrue(one.publicevents.hit(enemy.eid))
+        self.turn = getattr(self, "turn", 0) + 1
+        one.publicevents.hit(enemy.eid, 1000 + self.turn)  # a shot from before
+        one.publicevents.thrown(servitor.BALL + 1, 2000 + self.turn)  # his grenade
+        one.publicevents.hit(enemy.eid, 2000 + self.turn)
+        self.assertNotIn(one.publicevents, fight.flying)
+        one.publicevents.thrown(servitor.BALL, self.turn)
+        before = fight.stage, fight.hits, enemy.immune
+        for _ in range(2):  # it counts once
+            self.assertTrue(one.publicevents.hit(enemy.eid, self.turn) or not enemy.immune)
+        self.assertNotEqual((fight.stage, fight.hits, enemy.immune), before)
+        if fight.stage == before[0] and fight.stage != servitor.HEROIC:
+            self.assertEqual(fight.hits, before[1] + 1)
+        self.tick(servitor.LEAVES + 0.1)
         self.assertNotIn(one.publicevents, fight.held)
         self.assertNotIn(strikes.HAND, one.ammo)
 
@@ -573,11 +585,42 @@ class Together(test_frontlines.Players):
             self.throw(b, fight, small)
             self.shoot(b, small)
             self.assertLessEqual(fight.health(group)[0], 0)
+        for group in fight.small:
+            group.members.clear()  # as some time after they are dead
+        self.tick()
         self.tick()
         self.assertEqual(fight.stage, servitor.LAST)
         self.shoot(b, boss)
         self.tick()
         self.assertEqual((self.prizes(a), self.prizes(b)), (2, 2))
+
+    def test_what_he_follows(self):
+        """The client shows the objective of the event instead of his quest only while it has one."""
+        (a, b), fight = self.servitor("1", "2")
+        self.assertTrue(a.publicevents.followed and b.publicevents.followed)
+        a.cs_Task__SetSpecialTopTask(a.avatar_id, publicevents.PUBLIC, False)
+        self.tick()
+        self.assertFalse(a.publicevents.followed)
+        a.cs_Task__SetSpecialTopTask(a.avatar_id, publicevents.PUBLIC, True)
+        self.assertTrue(a.publicevents.followed)
+        a.publicevents.over(False)
+        self.assertFalse(a.publicevents.followed or b.publicevents.followed)
+        a.cs_Task__SetSpecialTopTask(a.avatar_id, publicevents.PUBLIC, True)
+        self.assertFalse(a.publicevents.followed)  # there is none
+
+    def test_it_begins_again(self):
+        """Who had the enemies on his screen goes while the other one still loads: that is no victory."""
+        (a, b), fight = self.servitor("1", "2")
+        first = fight.boss
+        b.publicevents.there = lambda: False
+        b.camps.quit(b.publicevents.field)
+        a.publicevents.leave()
+        del b.publicevents.there
+        self.tick()
+        self.assertIs(b.publicevents.front.servitor, fight)
+        self.assertEqual((b.publicevents.state, fight.stage), (publicevents.ACTIVE, servitor.SHIELD))
+        self.assertIsNot(fight.boss, first)
+        self.assertFalse(b.boxes if hasattr(b, "boxes") else b.publicevents.boxes)
 
     def test_charges(self):
         """Only one has it. Death, a miss, or too long, and his own weapon is back. Nobody takes two."""
@@ -591,10 +634,12 @@ class Together(test_frontlines.Players):
                     self.tick()
                     a.combat.dead = False
                 elif end == "missed":
-                    a.ammo[strikes.HAND][2] = 0
+                    a.publicevents.thrown(servitor.BALL, 1)
                     self.tick()
-                    self.assertIn(a.publicevents, fight.held)  # it still flies
+                    self.assertIn(a.publicevents, fight.held)
                     self.tick(servitor.FLIES + 0.5)
+                    self.tick()
+                    a.publicevents.hit(fight.boss.members[0].eid, 1)  # too late
                 elif end == "late":
                     self.tick(servitor.HOLDS / 2)
                     self.tick(servitor.HOLDS / 2 + 1)

@@ -19,6 +19,7 @@ SHIELD, OPEN, SECOND, HEROIC, LAST = range(5)  # what they do: charges at the sh
 BOSS, CARRIERS, SMALL = "强化魔眼Boss正式", "持球暴徒", "白盾小魔眼"
 HELPERS = "附带Dreg"
 # All of this is ours: the videos do not show the numbers
+BALL = 573  # the bullet that the client makes of it
 HITS = 3  # charges that break a shield
 FLEES = 0.5  # how much of its health it has when it flees
 LINKED = 2  # smaller ones that hold its shield in the heroic form
@@ -26,10 +27,9 @@ AT_ONCE, AGAIN = 2, 4.0  # Vandals with a charge at the same time, and seconds u
 LIES = 45.0  # seconds that a charge stays there
 HOLDS = 30.0  # seconds that somebody can hold one
 REACH = 5.0  # metres
-FLIES = 2.0  # seconds after the throw in which a hit still counts
+LEAVES, FLIES = 1.0, 3.0  # seconds after the throw: his own weapon is back; a hit does not count any more
 TITLE = "The Eyesore"
 TEXTS = {SHIELD: "Defeat the Vandals and throw their charges at the Prime Servitor.", OPEN: "Destroy the Prime Servitor.",
-         SECOND: "Break the shield of the Prime Servitor. Destroy the three Ether pumps before that for Heroic.",
          HEROIC: "Throw charges at the small Servitors that hold the shield.", LAST: "Destroy the Prime Servitor."}
 
 
@@ -55,9 +55,8 @@ class Servitor:
         self.found, self.front, self.pumps = found, front, pumps  # pumps: publicevents.Targets
         self.stage, self.hits = SHIELD, 0
         self.boss, self.small, self.carriers = None, [], []  # the group of the boss, those of the small ones and of the Vandals
-        self.charges, self.held = [], {}  # held: PublicEvents -> (entity, slot of his own weapon, until when, when he has thrown it)
+        self.charges, self.held, self.flying = [], {}, {}  # held: PublicEvents -> (entity, slot of his own weapon, until when); flying: -> (bullet, since when)
         self.turn, self.next = 0, 0.0
-        self.shown = {}  # PublicEvents -> what his client shows as the task
         self.known = set()  # the enemies that have left their charge
 
     # ---- enemies ----
@@ -72,7 +71,9 @@ class Servitor:
 
     @staticmethod
     def health(group):
-        """(how much it has, how much of that is all)"""
+        """(how much it has, how much of that is all). Some time after its death it is not in the group any more."""
+        if not group.members:
+            return 0, 1.0
         enemy, owner = group.members[0], group.owner
         return owner.monsters.get(enemy.eid, 0), max(1.0, owner.full.get(enemy.eid) or 1.0)
 
@@ -88,7 +89,7 @@ class Servitor:
         """The groups that a charge can hit now."""
         if self.stage in (SHIELD, SECOND):
             return [self.boss]
-        return [group for group in self.small if group.members[0].immune and self.health(group)[0] > 0] if self.stage == HEROIC else []
+        return [group for group in self.small if self.health(group)[0] > 0 and group.members[0].immune] if self.stage == HEROIC else []
 
     def to(self, one, stage):
         self.stage, self.hits = stage, 0
@@ -113,7 +114,8 @@ class Servitor:
         own = strikes.arm(session, FORM, eid, {"belongEtsName": SCRIPT, "entityType": "InteractWeaponEntity", "entityKey": ""}, loaded=True)
         if own is None:
             return True
-        self.held[one] = eid, own, time.monotonic() + HOLDS, None
+        self.held[one] = eid, own, time.monotonic() + HOLDS
+        self.flying.pop(one, None)
         session.set_props(eid, {"Interact_num": 0, "GuideUI_visible": 0, "visible": False})
         charge.things.pop(one)
         self.away(charge)
@@ -128,7 +130,7 @@ class Servitor:
         """His own weapon again."""
         if one not in self.held:
             return
-        session, (eid, own, *_) = one.session, self.held.pop(one)
+        session, (eid, own, _) = one.session, self.held.pop(one)
         weapon = session.ammo.get(strikes.HAND)
         strikes.disarm(session, FORM, own)
         if weapon:
@@ -136,14 +138,18 @@ class Servitor:
                 session.set_attr(session.avatar_id, path, value)
         session.remove_entity(eid)
 
-    def hit(self, one, eid):
-        """A shot of a player has hit something. Returns whether that is the business of this event only: nothing else hurts who has a shield."""
+    def thrown(self, one, bullet):
+        if one in self.held and one not in self.flying:
+            self.flying[one] = bullet, time.monotonic()
+
+    def hit(self, one, eid, bullet=None):
+        """Something of a player has hit something. Returns whether that is the business of this event only: nothing but a charge gets through a shield."""
         group = next((group for group in [self.boss, *self.small] if group and any(eid in (enemy.eid, *(part.eid for part in enemy.parts)) for enemy in group.members)), None)
         if group is None:
             return False
-        if one in self.held:
+        if bullet is not None and self.flying.get(one, (None,))[0] == bullet:
             if group in self.shielded:
-                self.put_down(one)
+                self.flying[one] = None, self.flying[one][1]  # it has done its work
                 self.struck(one, group)
             return True
         return group.members[0].immune
@@ -159,6 +165,8 @@ class Servitor:
     # ---- how it goes ----
     def tick(self, one, now):
         """For all, by the one who leads. Returns whether the event is won."""
+        if self.front.waiting:  # the last one who had them on his screen has gone (Fights.pass_on): for the others it begins again
+            self.boss, self.small, self.carriers, self.front.waiting = None, [], [], []
         if not self.boss:
             self.boss = self.come(one, BOSS, 0)
             self.to(one, SHIELD)
@@ -199,30 +207,22 @@ class Servitor:
                     "sunshinePrefabID": "PublicEventThrowBall", "belongEtsName": SCRIPT, "createTime": time.time(), "GuideUI_visible": 1,
                     **strikes.usable(PICK_UP, 0, None, pickUpLiteTransformID=int(FORM))}, (x, y + 0.5, z))
         if one in self.held:
-            eid, own, until, thrown = self.held[one]
-            weapon = one.session.ammo.get(strikes.HAND)
-            if not thrown and weapon and weapon[2] <= 0:
-                thrown = now
-                self.held[one] = eid, own, until, thrown
-            if one.session.combat.dead or not weapon or now > until or thrown and now > thrown + FLIES:
+            if one.session.combat.dead or strikes.HAND not in one.session.ammo or now > self.held[one][2] or one in self.flying and now > self.flying[one][1] + LEAVES:
                 self.put_down(one)
+        elif one in self.flying and now > self.flying[one][1] + FLIES:
+            del self.flying[one]
         if self.stage == SECOND:
-            self.pumps.tick(one)
-        elif one.targets:
-            for eid in one.targets:
-                one.session.remove_entity(eid)
-            one.targets.clear()
-            one.mark()
-        count, total = (self.hits, HITS) if self.stage in (SHIELD, SECOND) else (LINKED - sum(self.health(group)[0] > 0 for group in self.small), LINKED) if self.stage == HEROIC else (0, 0)
-        if self.shown.get(one) != (now_shown := (self.stage, count)):
-            self.shown[one] = now_shown
-            strikes.objective(one.session, "publicServitor", TITLE, TEXTS[self.stage], count, total, bool(total))
+            return self.pumps.tick(one)
+        for eid in one.targets:
+            one.session.remove_entity(eid)
+        one.targets.clear()
+        count, total = (self.hits, HITS) if self.stage == SHIELD else (LINKED - sum(self.health(group)[0] > 0 for group in self.small), LINKED) if self.stage == HEROIC else (0, 0)
+        one.mark(TEXTS[self.stage], title=TITLE, count=count, total=total)
 
     def leave(self, one):
         """He does not take part any more."""
         self.put_down(one)
+        self.flying.pop(one, None)
         for charge in self.charges:
             if eid := charge.things.pop(one, None):
                 one.session.remove_entity(eid)
-        if self.shown.pop(one, None):
-            one.session.set_attr(one.session.avatar_id, ["Task_taskUIControlNodes", "publicServitor"], None)
