@@ -56,10 +56,10 @@ def _install():
         self.lightkeeperPasses = found
 
     def named(number):
-        """SEASON 5 PASS 1: the season, and which of its passes."""
+        """SEASON 5 - PASS 1: the season, and which of its passes."""
         rows = Module.BattlePassSeasonData.Data
         season = rows[number]["seasonID"]
-        return "SEASON " + str(season) + " PASS " + str(len([key for key, row in rows.items() if row["seasonID"] == season and key <= number]))
+        return "SEASON " + str(season) + " - PASS " + str(len([key for key, row in rows.items() if row["seasonID"] == season and key <= number]))
 
     def Init(self, *more, **others):
         result = olds["Init"](self, *more, **others)
