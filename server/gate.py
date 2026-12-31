@@ -46,6 +46,7 @@ import catalysts
 import chase
 import characters
 import chat
+import clan
 import combat
 import coliseum
 import commander
@@ -73,6 +74,7 @@ import hardprey
 import haven
 import highs
 import hotfix
+import hunt
 import ironbar
 import keys
 import legacy
@@ -115,6 +117,7 @@ import triumphs
 import trove
 import wardrobe
 import weaponry
+import wish
 
 LOGF = print  # replaced by drserver.log
 
@@ -314,6 +317,7 @@ KEEPALIVE = float(os.environ.get("DRGATE_KEEPALIVE", "1.0"))  # seconds of silen
 HS_STEPS = (b"\xff\x00", b"\x00\x01", b"\x00\x02", b"\x00\x03", b"\x00\x04")
 PUSH, ACK, ACKLIST, ACK2 = 0x51, 0x56, 0x55, 0x52
 MSS = 960
+PIECES = 64  # segments of one message at most
 
 
 def now_ms():
@@ -328,7 +332,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                   training.Handlers, chase.Handlers, coliseum.Handlers,
                   sparrow.Handlers, races.Handlers, ironbar.Handlers, relics.Handlers, artifacts.Handlers, weaponry.Handlers, prey.Handlers, bulwark.Handlers,
                   archive.Handlers, duels.Handlers, mutated.Handlers, research.Handlers, emanare.Handlers,
-                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers, mentor.Handlers,
+                  enchant.Handlers, resonance.Handlers, catalysts.Handlers, synthesis.Handlers, social.Handlers, playercard.Handlers, mentor.Handlers, clan.Handlers, hunt.Handlers, wish.Handlers,
                   mail.Handlers, commissions.Handlers, wardrobe.Handlers, triumphs.Handlers, chat.Handlers, others.Handlers, friends.Handlers):
     def __init__(self, proto, addr, prefix):
         self.proto, self.addr, self.prefix = proto, addr, prefix
@@ -383,6 +387,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.catalysts, self.synthesis = catalysts.Catalysts(self), synthesis.Synthesis(self)
         self.playercard = playercard.PlayerCard(self)
         self.mentor = mentor.Mentor(self)
+        self.clan, self.hunt, self.wish = clan.Clan(self), hunt.Hunt(self), wish.Wish(self)
         self.archive = archive.Archive(self)
         self.strikes = strikes.Strikes(self)
         self.shields, self.mutated = shields.Shields(self), mutated.Mutated(self)
@@ -544,6 +549,12 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.send_raw(out)
 
     def send_message(self, msg):
+        """The client cannot put a message together that has more segments than its receive window (128): it waits for ever, as at the
+        login with 4,204 artifacts (155). The channel is one stream, so a long message goes as several."""
+        for i in range(0, len(msg) or 1, MSS * PIECES):
+            self.send_piece(msg[i:i + MSS * PIECES])
+
+    def send_piece(self, msg):
         parts = [msg[i:i + MSS] for i in range(0, len(msg), MSS)] or [b""]
         for k, p in enumerate(parts):
             sn = self.snd_nxt
@@ -740,7 +751,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                               **self.playercard.props(), **self.mentor.props(), **self.commissions.props(), **self.triumphs.props(),
                               "Gameplay_highRewardDict": self.highs.all(),
                               "Gameplay_mutatorWish": {int(k): wish for k, wish in avatar.get("wishes", {}).items()}})
-            props.update(self.chat_props())
+            props.update({**self.chat_props(), **(self.clan.props(eid.decode()) if not mission else {})})
             # Bare hands are a weapon too, in a slot of their own. The client shows the player when he has a weapon in his hands.
             # In Haven, and before the first weapon in the first mission, it takes these
             props["Backpack_tempWeaponData"] = {BARE_HANDS: dict(weapon_record(BARE_HANDS, BARE_HANDS, int(time.time())),
@@ -756,6 +767,8 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
             self.entity_call("ServerOpenTimestamp", OPENED, SERVER_ZONE, "", eid=eid)  # first: the client remembers what is open
             self.shops.open()
             self.draws.open()
+            if not mission:
+                self.clan.open()
             spaceno = int(os.environ.get("DRGATE_SPACENO", "100101"))
             if mission:
                 reached = avatar.get("prologue_step")
@@ -1378,8 +1391,9 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         if name == "Account" and os.environ.get("DRGATE_LOGIN", "1") == "1":
             self.account_login()
 
-    def area_create(self, cls, props=None, eid=None):
-        """Create a client entity of class cls with initial properties props; returns its id."""
+    def area_create(self, cls, props=None, eid=None, player=True):
+        """Create a client entity of class cls with initial properties props; returns its id. player: the account and the character.
+        The client takes the last one of these for whoever stands in a place, and drops what is there if that one is nowhere."""
         # Entity ids are text: a BSON ObjectId in base64 (16 characters), like the clientid the client
         # sends in connect_server; the client decodes ids as UTF-8.
         eid = eid or base64.b64encode(object_id())
@@ -1387,7 +1401,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         # type CT_GLOBAL (1): CT_ENTITY needs a loaded space (area manager lambda at
         # libGame.so+0x349c6f0); a global entity goes straight to the class lookup (+0x33d6660).
         body = (pb_field(1, cls.encode()) + pb_field(2, eid) + pb_field(3, guid) +
-                pb_field(4, 1) + pb_field(11, 1))  # nospace
+                pb_field(4, 1 if player else 0) + pb_field(11, 1))  # nospace
         if props and os.environ.get("DRGATE_PROPS_IN", "aoi") == "param":
             body += pb_field(5, prop_item(props))
         elif props:
@@ -1811,6 +1825,7 @@ class GateDb:
         if os.path.exists(path):
             self.data = json.load(open(path, encoding="utf-8"))
         self.held, self.wanted = 0, False  # inside whole(); something in there wanted to save
+        self.due = None  # when what may wait is saved
 
     @contextlib.contextmanager
     def whole(self):
@@ -1829,7 +1844,14 @@ class GateDb:
         if not self.held:
             self.write()
 
+    def soon(self):
+        """For what is no loss if the server stops now, and comes by the hundred: one save a second later for all of it. The client says of
+        every new artifact that he has seen it; with a save for each (70 ms with 4,204 artifacts) its pings waited behind them for
+        half a minute, and it said "Network unstable" (error 11250)."""
+        self.due = self.due or time.monotonic() + 1
+
     def write(self):
+        self.due = None
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.data, f, indent=1)
@@ -1945,6 +1967,8 @@ class GateUdp(asyncio.DatagramProtocol):
         while True:
             await asyncio.sleep(0.1)
             t = time.monotonic()
+            if DB.due and t > DB.due:
+                DB.save()
             for key, s in list(self.sessions.items()):
                 try:
                     if s.crew.silent(t):
@@ -1984,6 +2008,7 @@ class GateUdp(asyncio.DatagramProtocol):
                     s.training.tick(time.monotonic())
                     s.nine.tick(time.monotonic())
                     s.season.tick(time.monotonic())
+                    s.clan.tick(time.monotonic())
                     s.race.tick(time.monotonic())
                     s.combat.tick(time.monotonic())
                     s.abilities.tick(time.monotonic())
