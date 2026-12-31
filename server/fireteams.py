@@ -22,6 +22,9 @@ OFFLINE, WAITING, INVITED, FULL, NO_ANSWER, REJECTED, ACCEPTED, IN_IT, BLOCKED =
 HAS_ONE, TOO_LATE, NOT_INVITED, NO_ROOM, BEGUN, IS_BLOCKED = 1, 2, 3, 4, 7, 22  # ACCEPT_INVITE_RESULT_
 J_FULL, J_IN_TEAM, J_WAITING, J_ASKED, J_REJECTED, J_NO_ANSWER, J_ACCEPTED, J_OFFLINE, J_BLOCKED = 2, 4, 5, 6, 7, 8, 20, 23, 31  # JOIN_RESULT_
 L_TOO_LATE, L_FULL, L_OTHER, L_OFFLINE = 2, 4, 5, 13  # ACCEPT_JOIN_RESULT_, for the leader
+ANYONE, FRIENDS, NOBODY = 0, 1, 2  # UserSettingData 156 and 157: who may invite him, and who may ask to join him
+WANTS_NONE, ONLY_FRIENDS, J_WANTS_NONE, J_ONLY_FRIENDS = 25, 29, 28, 29  # INVITE_RESULT_, JOIN_RESULT_
+SETTINGS = "Team_banInvite", "Team_banJoin"
 JOINING, LEADING = 180.0, 10.0  # MaxApplyJoinTeamTime, MaxRequestLeaderTime: seconds that the leader has for an answer
 VOTE, BYE = 12.0, 3.0  # seconds: a question to all is open for 10 (ConstData.VOTE_TIME, measured) and is closed after 2 more; the countdown after it (AllPlayerConfirmExit)
 PREPARE, YES, NO = 0, 1, 2  # UConst.ConfirmState
@@ -32,6 +35,28 @@ MEMBERS = "Team_teamData", "teamMemberDict"
 
 def name(session):
     return session.avatar.get("name", "")
+
+
+def settings(avatar):
+    """What he has chosen in the settings. At the login the client sets its own ones to this."""
+    return {name: avatar.get(name, ANYONE) for name in SETTINGS}
+
+
+def choose(session, name, value):
+    import gate  # it has this module
+    if type(value) is int and value in (ANYONE, FRIENDS, NOBODY) and session.avatar.get(name, ANYONE) != value:
+        session.avatar[name] = value
+        session.set_props(session.avatar_id, {name: value})
+        gate.DB.save()
+
+
+def refuses(avatar, name, who, codes):
+    """Why he does not want to hear from this player, if so. codes: from nobody, and only from friends."""
+    choice = avatar.get(name, ANYONE)
+    if choice == NOBODY:
+        return codes[0]
+    if choice == FRIENDS and str(who) not in friends.of(str(avatar["roleid"])):
+        return codes[1]
 
 
 def gone(session, now=None):
@@ -242,6 +267,8 @@ class Fireteam:
         mine, theirs = str(me.avatar["roleid"]), str(uid)
         if friends.has_blocked(theirs, mine) or friends.has_blocked(mine, theirs):
             return reply(BLOCKED)
+        if code := refuses(other.avatar, SETTINGS[0], mine, (WANTS_NONE, ONLY_FRIENDS)):
+            return reply(code)
         if other in self.mates():
             return reply(IN_IT)
         if self.team and len(self.team.members) >= SIZE:
@@ -280,6 +307,8 @@ class Fireteam:
         mine, theirs = str(me.avatar["roleid"]), str(other.avatar["roleid"])
         if friends.has_blocked(theirs, mine) or friends.has_blocked(mine, theirs):
             return reply(J_BLOCKED)
+        if code := refuses(other.avatar, SETTINGS[1], mine, (J_WANTS_NONE, J_ONLY_FRIENDS)):
+            return reply(code)
         if self.team:
             return reply(J_IN_TEAM)
         his, eid = other.strikes.fireteam, me.avatar_id.decode()
@@ -516,6 +545,12 @@ class Handlers:
 
     def cs_Team__RejectBeInvited(self, eid, who, late=False, *rest):
         self.strikes.fireteam.reject(who, late)
+
+    def cs_Team__BanInviteOption(self, eid, value, *rest):
+        choose(self, SETTINGS[0], value)
+
+    def cs_Team__BanJoinOption(self, eid, value, *rest):
+        choose(self, SETTINGS[1], value)
 
     def cs_Team__RequestQuitTeamFromRPC(self, eid, *rest):
         self.strikes.fireteam.quit()
