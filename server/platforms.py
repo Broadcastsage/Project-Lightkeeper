@@ -38,6 +38,7 @@ class Platform:
         self.way = []  # the points on its way there
         self.came = 0  # which way it has brought the player (1 or -1), as long as he stands on it
         self.key = self.goal = self.speed = None  # its key in the level script; for a lift of a quest (lifts.py): the stop to go to, metres a second
+        self.radius = None  # a circular platform, in metres
         self.alone = False  # it goes there without him as well
 
     def world(self, x, y, z):
@@ -49,6 +50,8 @@ class Platform:
         """Whether somebody stands on it."""
         size = self.size
         x, y, z = (a - b - c for a, b, c in zip(place, self.pos, self.middle))
+        if self.radius:
+            return math.hypot(x, z) < self.radius + more and -1.5 < y < ABOVE + more
         sin, cos = math.sin(self.yaw), math.cos(self.yaw)
         x, z = x * cos - z * sin, x * sin + z * cos
         return abs(x) < size[0] / 2 + more and abs(z) < size[2] / 2 + more and BELOW < y < size[1] / 2 + ABOVE + more
