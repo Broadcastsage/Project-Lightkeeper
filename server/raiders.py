@@ -257,6 +257,10 @@ class Squad(pvpbots.Squad):
         """Whether a player is so near."""
         return any(one.trove.sector == bot.trove.sector and one.position and math.dist(one.position, bot.position) < metres for one in players or self.gates.here())
 
+    def detector(self, bot):
+        """A working detector in a sector with a player. Without a player there are no drops to collect."""
+        return next((spot for one in self.gates.inside(bot.trove.sector) for spot in one.trove.detector.spots()), None)
+
     def think(self, bot, now):
         """What he does next."""
         mine, sector = bot.trove, bot.trove.sector
@@ -270,6 +274,14 @@ class Squad(pvpbots.Squad):
         pile = None if lead else min(self.lying(bot, now), key=lambda one: math.dist(one[1], bot.position), default=None)
         if pile:
             return self.set_out(bot, ("loot", pile[0]), pile[1])
+        if not lead and not late:
+            spot = self.detector(bot)
+            if spot and math.dist(spot, bot.position) < 3 * SPOTS and sum(
+                    one is not bot and one.errand == ("detector", spot) for one in self.here) < 2:
+                if math.dist(bot.position, spot) < SPOTS / 2:
+                    bot.errand, bot.busy, bot.route = ("detector", spot), now + 1.0, []
+                    return
+                return self.set_out(bot, ("detector", spot), spot)
         if gates and not lead and not late and random.random() < MOVES_ON:
             way = min(gates, key=lambda way: math.dist(gates[way], bot.position))
             return self.set_out(bot, ("gate", way), gates[way])
@@ -294,6 +306,8 @@ class Squad(pvpbots.Squad):
     def go(self, bot, now, seconds):
         what = bot.errand[0] if bot.errand else None
         if what in (None, "follow"):
+            self.think(bot, now)
+        elif what == "detector" and (self.lead(bot) or self.detector(bot) != bot.errand[1] or self.lying(bot, now)):
             self.think(bot, now)
         elif what in ("hunt", "gate") and bot.route and self.gates.spots and self.lying(bot, now) and not self.lead(bot):
             self.think(bot, now)  # he sees Data on his way
