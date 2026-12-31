@@ -1,6 +1,7 @@
 """The last part of the raid "Gauntlet: Onslaught", "Issakis's Tabernacle" (dungeon 200301): Issakis, a Walker, and two rooms from where one sees
 what he is about to do. Read off a video like fulminator.py (docs/missions.md). Six players shared the tasks there; here one does all of them."""
 import courses
+import strikes
 
 # Texts by their number, as in rescue.py
 OPENING, RIOT, INFILTRATE, INTEL, DISCERN, TABERNACLE = "1142505571", "2808974878", "848305048", "2579764925", "2099092910", "211062060"  # the titles
@@ -13,6 +14,20 @@ DREG, SHANK, SNIPER, VANDAL, STRONG, WELDER, SERVITOR, BLADE = (
 HALF = 0.44  # so much of the bar of Issakis was left after his first weakness
 SPOT = 0.05  # so much of it is the hit on his weak spot
 SPOTS = "LF", "LM", "LB", "RF", "RM", "RB", "LC", "RC", "TOP", "LT", "RT"  # MonsterWeakSpotData: those of his legs and his body
+POSITIONS = dict(zip(SPOTS, ("left front leg", "left middle leg", "left rear leg", "right front leg", "right middle leg",
+                             "right rear leg", "left side", "right side", "top", "upper left", "upper right")))
+NODE = "issakisIntel"
+
+
+def intel(session, target):
+    """Relay the control room reading to everyone. Keep the clue through the return trip."""
+    for player in session.crew.members():
+        if target:
+            strikes.objective(player, NODE, "Issakis", f"Locate the weak spot on the {POSITIONS[target]} ({target}).", 0, 1, False)
+        else:
+            player.set_attr(player.avatar_id, ["Task_taskUIControlNodes", NODE], None)
+
+
 CORE = "neck"  # his energy core
 CRYSTAL = "s4389"  # BaseModel: that of the crystals of the raid
 
@@ -82,8 +97,12 @@ def story(dungeon):
         steps += [
             c.fight(OVERSEERS, *(f"上场{room}房间监视眼0{n}" for n in (1, 2)), take=there, back=there),
             c.fight(MINIONS, boss, (f"{room}房间常驻怪-左", VANDAL, VANDAL), (f"{room}房间常驻怪-右", VANDAL, VANDAL), back=there)]
+        c.crossing(steps, 4, side, "左-传送台特效" if number == 1 else "右-传送台特效", radius=5)
+        monitor = "Raid显示屏-左边" if number == 1 else "Raid显示屏-右边"
+        steps[-1].update(intel=SPOTS, sets=c.sets(**{monitor: courses.THERE}))
         c.title = DISCERN
-        steps += [c.fight(WEAK, issakis, take=arena, back=arena, starts=top, until=top - SPOT, weak=SPOTS)]
+        steps += [c.fight(WEAK, issakis, take=arena, back=arena, starts=top, until=top - SPOT, weak=SPOTS,
+                          sets=c.sets(**{monitor: courses.GONE}))]
         c.title = TABERNACLE
         return [*steps, c.fight(FOCUS, issakis, back=arena, starts=top - SPOT, core=CORE, wave=2.0 if number == 1 else 5.0,
                                 message="gt01310", **({"until": HALF} if number == 1 else {}))]

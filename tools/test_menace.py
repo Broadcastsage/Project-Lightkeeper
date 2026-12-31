@@ -2,7 +2,7 @@
 import os
 import sys
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import simfight
@@ -10,6 +10,26 @@ import menace
 
 
 class Passcode(unittest.TestCase):
+    def test_lift(self):
+        host, timers = simfight.session(), []
+        host.dungeon = 200201
+        host.set_props, host.call = Mock(), Mock()
+        host.guids[b"lift"] = 1
+        steps = menace.story(host.dungeon)
+        ride, courses = steps[-2], menace.courses
+        key = ride["moves"][0][0]
+        host.acts.scene[key] = b"lift"
+        loop = Mock()
+        loop.call_later.side_effect = lambda wait, callback: timers.append(callback)
+        with patch.object(courses.asyncio, "get_running_loop", return_value=loop), patch.object(courses.time, "monotonic", side_effect=[0, 0, 10, 20]):
+            host.acts.move(key)
+            self.assertEqual(host.set_props.call_args.args[1]["MovingEnt_state"], courses.MOVES)
+            timers.pop()()
+            self.assertEqual(host.call.call_count, 2)
+            timers.pop()()
+            self.assertFalse(timers)
+            self.assertEqual(host.set_props.call_args.args[1]["MovingEnt_state"], courses.STANDS)
+
     def test_rooms(self):
         steps = [step for step in menace.story(200201) if "code" in step]
         self.assertEqual(len(steps), 7)
