@@ -10,6 +10,7 @@ other as in the open world (others.py), and they have the same things and enemie
 Who plays together is not decided here (matches.py).
 
 If the player of the host is gone, the mission goes on: his session stays without him, as an empty host (abandon)."""
+import asyncio
 import contextlib
 import functools
 import math
@@ -27,7 +28,8 @@ OWN = b"Avatar", b"PlayerAvatar", b"SparrowVehicle"  # classes that others.py sh
 APART = 1.2  # metres between two players when all are taken somewhere
 CALLS = "Audio.PlayAudioByBank", "Task.StartEtsTaskNode", "Task.EndEtsTaskNode", "SetMonsterHpUI", "ScreenNotify"  # what the mission tells the player of the host, and is for all
 PROPS = "Task_taskUIControlNodes", "Movie_curMovie"
-KEPT = 300.0  # so long a PvP match goes on without any player, for one who may come back: a match takes about that long, and starting the game again 80 seconds (ours)
+KNOWN = 1.5  # seconds until the client knows a boss, before his health can be on the screen
+KEPT = 300.0  # so long a place is held (held), and a PvP match goes on without any player, for one who may come back: a match takes about that long, and starting the game again 80 seconds (ours)
 WAIT = 60.0  # seconds that a mission waits for somebody who is still loading. Ours
 LOADS = 60.0  # seconds without a word from a host who is still loading until he counts as gone; else others.SILENT. Ours
 LINE = 6.0  # seconds for a line that only the player of the host would have heard. Ours
@@ -41,7 +43,7 @@ class Journal:
     def __init__(self):
         self.made, self.said, self.spots = {}, {}, {}  # by guid: how it came, [(path, whether it is a step, PropItem)] since then, where it is
         self.nodes, self.calls = {}, {}  # the objective on the screen: {node: [(path, value, oper)]}, {node: arguments of StartEtsTaskNode}
-        self.music = None
+        self.music, self.bars = None, {}  # bars: {whose health the client shows, by entity id: arguments of SetMonsterHpUI}
 
     def props(self, guid, body):
         said = self.said.setdefault(guid, [])
@@ -67,6 +69,8 @@ class Journal:
             self.calls.pop(args[0], None)
         elif name == "Audio.PlayAudioByBank":
             self.music = args
+        elif name == "SetMonsterHpUI":
+            self.bars[tuple(args[3])] = args
 
     def node(self, path, value, oper):
         if len(path) == 2 and value is None:
@@ -86,6 +90,8 @@ class Journal:
                 guest.crew.later(guest.send, "update_aoi_info", gate.pb_field(1, self.spots[guid]))
         for name, args in [*([("Audio.PlayAudioByBank", self.music)] if self.music else []), *(("Task.StartEtsTaskNode", args) for args in self.calls.values())]:
             guest.crew.later(functools.partial(guest.entity_call, name, *args, eid=guest.avatar_id))
+        for args in self.bars.values():
+            guest.crew.later(guest.crew.bar, args)
         for changes in self.nodes.values():
             for path, value, oper in changes:
                 guest.crew.later(guest.set_attr, guest.avatar_id, path, value, oper)
@@ -101,6 +107,11 @@ def beside(position, yaw, number):
     return x + away * math.cos(yaw), y, z - away * math.sin(yaw)
 
 
+def role(session):
+    """Whose session it is, also after another login."""
+    return str(session.avatar.get("roleid"))
+
+
 class Crew:
     """The part of one session in it."""
     def __init__(self, session):
@@ -112,6 +123,7 @@ class Crew:
         self.alone, self.since = False, 0.0
         self.step = None  # of a guest: the step of the mission that he has heard of
         self.empty = False  # of the host: his player is gone, and the mission goes on for the guests
+        self.seats = {}  # of the host: whose place is kept if he loses the connection, {role id: his session}. Who leaves by the door has none (Strikes.exit)
         self.film = None  # of a guest: the film that his client has finished with
         self.bots = bots.Bots(session)  # of the host: they take the empty places
         self.waits = None, 0.0  # of an empty host: the film or the line that is on, and since when
@@ -144,16 +156,33 @@ class Crew:
         for number, guest in enumerate(guests, 1):
             guest.enter_space(host.spaceno, beside(position, yaw, number), yaw, ex_data, space_id=host.space_id)
             guest.crew.join(host)
+        self.sit()
 
     def late(self, guest, gameplay_data):
         """The mission has begun, and somebody comes into it: beside the first one who is there, with all as it is now."""
         host = self.session
-        one = next((one for one in self.members() if one.position and not one.combat.dead), host)
-        guest.enter_space(host.spaceno, beside(one.position, one.yaw, len(self.members())), one.yaw, gameplay_data, space_id=host.space_id)
+        one = next((one for one in self.members() if one.position and not one.combat.dead), None)
+        spot, yaw = (one.position, one.yaw) if one else host.back or (host.position, host.yaw)  # if all are down: where they come back
+        guest.enter_space(host.spaceno, beside(spot, yaw, len(self.members())), yaw, gameplay_data, space_id=host.space_id)
         guest.crew.join(host)
         self.guests.append(guest)
+        self.sit()
         guest.guids.update({eid: guid for guid, eid in self.things.items()})
         self.journal.tell(guest)
+
+    def sit(self):
+        for one in self.members():
+            self.seats[role(one)] = one
+
+    def held(self):
+        """Those who have lost the connection and are not back yet: for a while nobody else gets their place."""
+        now, there = time.monotonic(), self.members()
+        return [one for one in self.seats.values() if one not in there and now - one.last_seen < KEPT]
+
+    def bar(self, args):
+        """The health of a boss who was there before this guest. The client must know him first (courses.Acts.bar)."""
+        me = self.session
+        asyncio.get_running_loop().call_later(KNOWN, lambda: all(eid.encode() in me.guids for eid in args[3]) and me.entity_call("SetMonsterHpUI", *args, eid=me.avatar_id))
 
     def join(self, host):
         guest, self.host, self.waiting = self.session, host, []
@@ -184,7 +213,7 @@ class Crew:
                 me.set_attr(me.avatar_id, ["Task_taskUIControlNodes", host.strikes.node], None)
             if host.node:
                 me.entity_call("Task.EndEtsTaskNode", host.node, True, eid=me.avatar_id)
-        self.host, self.guests, self.waiting = None, [], []
+        self.host, self.guests, self.waiting, self.seats = None, [], [], {}
         self.bots.leave()
         if host:
             guest, fresh = self.session, type(self.session.enemies)(self.session)
@@ -209,7 +238,7 @@ class Crew:
         me.log(f"crew: {heir.avatar.get('name')} takes over the match")
         rest = [one for one in self.guests if one is not heir]
         new.host, new.guests, new.waiting, new.empty, new.waits = None, rest, [], False, (None, 0.0)
-        new.things, new.journal, new.since = self.things, self.journal, self.since
+        new.things, new.journal, new.since, new.seats = self.things, self.journal, self.since, self.seats
         heir.enemies, heir.prey = type(me.enemies)(heir), type(me.prey)(heir)
         self.bots.pass_on(new.bots)
         me.strikes.pass_on(heir.strikes)
@@ -225,7 +254,7 @@ class Crew:
         me.combat.bullets = {}
         for eid in self.things.values():
             me.guids.pop(eid, None)
-        self.guests, self.things, self.journal = [], {}, Journal()
+        self.guests, self.things, self.journal, self.seats = [], {}, Journal(), {}
 
     def home(self):
         """The host has left: this guest goes to Haven, as with Strikes.exit."""

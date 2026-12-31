@@ -64,7 +64,8 @@ class Event(unittest.TestCase):
         self.session.position = tuple(self.mine.row["pos"])
         self.wait(publicevents.FIRST + 1)
         self.assertEqual(self.mine.state, publicevents.PRE_ACTIVE)
-        self.assertTrue(self.mine.use(self.mine.eid))
+        with patch("asyncio.get_running_loop"):
+            self.assertTrue(self.mine.use(self.mine.eid))
 
     def win(self, seconds):
         """Defeats whoever comes, one round after the other, each so long."""
@@ -320,6 +321,28 @@ class Event(unittest.TestCase):
         self.assertEqual(len(shooting.broken), 6)
         self.win(1)
         self.assertEqual(self.ended[0][1]["isHero"], 1)
+
+    def test_vehicle(self):
+        self.begin(100203)
+        fleet, first = self.session.platforms, self.mine.truck
+        self.assertEqual(self.props[first.eid]["charid"], "s4360")
+        self.assertEqual(len(first.way), 25)
+        self.assertFalse(first.has(first.pos))
+        self.assertEqual(first.to, 1)
+        self.mine.join(publicevents.NONE)
+        self.assertNotIn(first.eid, fleet.all)
+        self.assertIn(first.eid, self.gone)
+        self.clock += 10
+        with patch("asyncio.get_running_loop"):
+            self.mine.join(publicevents.JOINED)
+        second = self.mine.truck
+        self.assertAlmostEqual(publicevents.math.dist(first.pos, second.pos), first.speed * 10)
+        self.assertEqual(first.way[-1], second.way[-1])
+        self.mine.join(publicevents.NONE)
+        self.clock += 60
+        self.mine.join(publicevents.JOINED)
+        self.assertIsNone(self.mine.truck)
+        self.assertFalse(fleet.all)
 
     def test_glimmer_tanks(self):
         self.begin(100203)

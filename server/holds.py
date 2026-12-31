@@ -55,22 +55,6 @@ def place(session, script, key, thing, before=0.0):
         "GuideUI_style": -1, "GuideUI_visible": 1, "GuideUI_stamp": time.time()}, missions.place(thing))
 
 
-def cart(session, script, number):
-    """A loaded Glimmersteel cart. Use the vehicle's route without requiring a rider."""
-    import lifts
-    things = {key: {**thing, "script": script} for key, thing in steps.level(script).items()}
-    for key, thing in things.items():
-        if thing["Type"] != "MovingVehicleEntity" or fights.name(thing) != f"移动载具{number}":
-            continue
-        points, speed = lifts.stops(thing)
-        if not thing["Property"].get("charid") or not speed or len(points) < 2:
-            return
-        fleet = session.platforms
-        vehicle = fleet.put(things, key, "cart", [points[0], points[-1]], len(fleet.all) + 1)
-        vehicle.speed = min(speed, 12.0)
-        return vehicle, points[1:], sum(map(math.dist, points, points[1:])) / vehicle.speed
-
-
 class Hold(steps.Step):
     truck = None  # entity, route and travel time for a Glimmersteel cart
     point, before, goal, seconds = None, 0.0, 1.0, HOLD
@@ -88,7 +72,8 @@ class Hold(steps.Step):
         eid = place(self.session, script, key, thing, self.before)
         self.quests.made.setdefault(self.quest, []).append(eid)
         if self.quest == 630013:
-            self.truck = cart(self.session, script, 1 if self.param["idx"] == 8 else 2)
+            import lifts
+            self.truck = lifts.cart(self.session, script, "移动载具1" if self.param["idx"] == 8 else "移动载具2")
         self.point = contracts.Point(self, eid, missions.place(thing), self.seconds)
         self.point.held = self.before * self.seconds
         self.look()

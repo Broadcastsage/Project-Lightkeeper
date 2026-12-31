@@ -21,7 +21,7 @@ class Finder(unittest.TestCase):
     def setUp(self):
         self.setUp_()
         tables = {"ActivityRuleData": RULES, "ActivityTierData": {"2001": {"childNode": [8, 42]}}}
-        self.enterContext(unittest.mock.patch.object(finder.combat, "table", lambda name: tables[name]))
+        self.enterContext(unittest.mock.patch.object(finder.combat, "table", lambda name: tables.get(name, {})))
         clock = types.SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.now)
         self.enterContext(unittest.mock.patch.object(finder, "time", clock))
         self.locked = set()

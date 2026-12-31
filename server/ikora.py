@@ -3,7 +3,10 @@ player over stones above the void, and on tomb ships, to three altars. At each h
 
 The places are those of the client's level script `Ikora_Quest03_AR`, by name; who comes is in seen.py. What a step can have
 is in courses.py."""
+import math
+
 import courses
+import missions
 
 MISSION = 604201
 TEXT = "TID_ETS_Ikora_Quest03_AR_NOD.{}.Data.nodeDesc"
@@ -27,7 +30,7 @@ def story():
     c = courses.Script(MISSION, TITLE)
     if not c.things:
         return []
-    return [
+    steps = [
         c.way(PHOENIX, "[R]初见", 6, "出生点 1017", lines=says((0.5, 28), (6.8, 8)), tune=tune(2)),
         c.way(FOLLOW, "[R]凤凰1", 8, "复活-0", lines=says((0.3, 9))),
         c.way(LEAP, "复活-1", 9, lines=says((0.5, 11), (3.5, 12))),  # over the edge: from here he leaps from stone to stone
@@ -53,4 +56,22 @@ def story():
         c.way(FINAL, "[R]目标点指引", 5, lines=says((0.5, 21))),
         c.stay(BARRIER, "[R]目标点指引", 8, *says((1.6, 29), (2.7, 22))),
         c.stay(TALK, "[R]目标点指引", 30, *says((0.3, 23)), tune=tune(5))]
+    for number, start in enumerate((1, 8, 15), 1):
+        key = c.keys.get(f"奥西里斯的凤凰引路{number}")
+        if not key:
+            continue
+        track = c.things[key]
+        points = [item["Property"] for item in track["Property"].get("groupSingleTrackList", [])]
+        if track["Type"] == "OfflineDynamicTrack" and len(points) == 4:
+            steps[start]["sets"] = [(key, {"groupSingleTrackList": points, "Status_state": courses.THERE})]
+            steps[start + len(points)]["sets"] = [(key, courses.GONE)]
+    for index in (7, 14):
+        altar = steps[index]
+        # The two altars reuse the same three names. Keep the original wait as a fallback.
+        runes = [(key, "Destructible", missions.place(thing)) for key, thing in c.things.items()
+                 if thing["Type"] == "Destructible" and thing["Edit"].get("editName") in ("符文1", "符文2", "符文3")
+                 and math.dist(altar["at"], missions.place(thing)) < 12]
+        if len(runes) == 3:
+            altar.update(breaks=runes, kind="Common_Hive_Thrall_Default_Normal", look="s3127", glows=True)
+    return steps
 

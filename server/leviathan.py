@@ -274,6 +274,11 @@ class Leviathan:
             part(self.place)]()
         self.until = time.monotonic() + 1.0
 
+    def welcome(self, one):
+        """Somebody comes back after a lost connection, with nothing in his hands."""
+        one.back = start(self.place)
+        self.session.set_attr(self.data, ["avatarFragmentData", one.avatar_id.decode()], {"fragmentNumMap": dict.fromkeys(ELEMENTS, 0)})
+
     def tick(self, now):
         if self.charges:
             for charge in self.charges:
