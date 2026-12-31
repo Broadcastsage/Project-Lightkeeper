@@ -20,6 +20,7 @@ BEGINS, AGAIN = 5.0, 2.0  # seconds until the walls move: the first time, and af
 DARK, CRACKS = 9.1, 12.1  # after that something looks at him, and he is told to break out
 OUT, DIES = 1.5, 1.1  # seconds from what the client says to what follows
 TRIES = 3  # ours: nobody gets stuck here
+FREED = 12.0  # ours: let out like that, he sees how the walls break, and then the client says that he is out. That took it 8 seconds
 SILENT = 30.0  # ours: the walls need 24 for all of it. If the client has said nothing by then, he goes on
 DEEP, LONG = 25.0, 240.0
 NOW, GONE = "now", -1  # courses.Acts.set puts the time there; it is not there any more
@@ -53,6 +54,7 @@ class Room:
     """The small room with the walls, for a session's player. The step is over when he is out."""
     def __init__(self, session, key, eye):
         self.session, self.key, self.eye, self.runs, self.tries = session, key, eye, False, 0
+        self.freed = False  # he is let out, and the client still shows it
         session.acts.set(key, None)
         session.later(BEGINS, session.step, self.start)
 
@@ -76,12 +78,18 @@ class Room:
 
     def result(self, out):
         """The client says how it went. When the time is up it does so many times a second."""
+        session = self.session
+        if self.freed and out:
+            self.freed = False
+            session.later(OUT, session.step, session.held)
         if not self.runs:
             return
-        self.runs, session = False, self.session
-        session.acts.set(self.key, {"Status_state": WON if out else LOST})
-        if out or self.tries >= TRIES:
+        self.runs, self.freed = False, not out and self.tries >= TRIES
+        session.acts.set(self.key, {"Status_state": WON if out or self.freed else LOST})
+        if out:
             session.later(OUT, session.step, session.held)
+        elif self.freed:
+            session.later(FREED, session.step, session.held)
         else:
             session.later(DIES, session.step, lambda: session.combat.die(None, session.back))
 
@@ -185,19 +193,19 @@ def story(plan, things):
             (2.0, {"moves": sets(None, *floors, *scenery)}), (10.0, {"sets": sets(512, "M11动画雕像_10_c")}),
             (22.1, {"sets": sets(None, "场景特效_10_e1", "场景特效_10_e面片")})]),
         stay(LONG, third, text=AWAKE, at=at("交互物_10_保持清醒"), gathers=(TOUCH, [named["交互物_10_保持清醒"][0]]), sets=sets(None, "M11大房间环境控制器")),
-        stay(10.0, third, text=AWAKE, hides=["10_final_c_behind"], lines=says((2.2, "59")),
+        stay(10.0, third, text=AWAKE, veils=["10_final_c_behind"], lines=says((2.2, "59")),
              sets=sets({"Status_state": ACTIVE, "startTime": NOW}, "M11大房间环境控制器") + sets(None, "场景特效_10_e2")),
-        stay(LONG, small, text=BREAK, take=small, levels=SMALL, hides=AROUND, sets=sets(None, "指引Entity"),
+        stay(LONG, small, text=BREAK, take=small, levels=SMALL, veils=AROUND, sets=sets(None, "指引Entity"),
              walls=(named["M11封闭小空间控制器_10"][0], named["场景特效_10_e黑眼"][0])),
         # and is a large one, whose walls sink
-        stay(21.0, hall, text=LEAVE, levels=["10_final_c_02_large", "10_final_c_03_out"], hides=SMALL, lines=says((2.0, "62_1"), (20.1, "62_1_1")),
+        stay(21.0, hall, text=LEAVE, levels=["10_final_c_02_large", "10_final_c_03_out"], veils=SMALL, lines=says((2.0, "62_1"), (20.1, "62_1_1")),
              sets=mover(island, "Island") + mover(large, "large") + sets(ACTIVE, "分段抛物线弹射板_10_f"), soon=[
                  (10.0, {"moves": sets(None, large), "sets": sets(None, "场景特效_10_f_水花")}),
-                 (20.1, {"moves": sets(None, island), "levels": ["10_final_c_03_island"], "hides": ["10_final_c_02_large"],
+                 (20.1, {"moves": sets(None, island), "levels": ["10_final_c_03_island"], "veils": ["10_final_c_02_large"],
                          "sets": sets(ACTIVE, "M11水晶桥_10_A") + sets(None, "场景特效_10_f_传送门")})]),
         way(at("触发器_10_结晶桥B"), 8, hall, go=LEAVE),
         way(at("触发器_10_结晶桥C"), 8, hall, go=LEAVE, sets=sets(ACTIVE, "M11水晶桥_10_B")),
         way(at("触发器_10_f_离开传送球 "), 8, hall, go=LEAVE, sets=sets(ACTIVE, "M11水晶桥_10_C"), lines=says((7.3, "62_2")))]
-    films = [{**step, **({"levels": [f"10_final_{part}" for part in "abc"], "hides": ["10_final_c_03_out", *SMALL[:1], "10_final_c_02_large"]}
+    films = [{**step, **({"levels": [f"10_final_{part}" for part in "abc"], "veils": ["10_final_c_03_out", *SMALL[:1], "10_final_c_02_large"]}
                          if not number else {})} for number, step in enumerate(plan[films:])]
     return duel(plan[:len(plan) - len(films)], things) + films + end

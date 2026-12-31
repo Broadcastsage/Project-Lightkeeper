@@ -11,9 +11,9 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   stands  the same, but they do nothing: they see nobody
   levels  parts of the map that the client keeps hidden until it is told to show them. That takes it some seconds: so name them a step
           before he goes there
-  hides   and those that it is to hide again
+  veils   and those that it is to hide again
   moves   things of `sets` that go where the level script says, in the time it says: (key, None) of each (lethe.py)
-  soon    what of `sets`, `levels`, `hides` and `moves` comes later in the step: [(seconds, {key: ...})]
+  soon    what of `sets`, `levels`, `veils` and `moves` comes later in the step: [(seconds, {key: ...})]
   breaks  things of the level script that are to be shot (Script.smash): with the last one the step is over, or after its time
   glows   they look as the level script says (Status.stateToLogicList: an effect that belongs to a certain state)
   starts  the share of its health that the first enemy of a fight begins with
@@ -312,7 +312,7 @@ class Acts:
             self.here = [eid for npc in step["people"] if (eid := session.create_character(npc, True))]
         if self.data is None and any("levels" in step for step in session.story):  # long before the first part: else it stays hidden
             self.data = session.create_in_space("DungeonDataEntity", {"dungeonNo": session.dungeon}, session.position)
-        self.change({key: step[key] for key in ("levels", "hides", "moves") if key in step})
+        self.change({key: step[key] for key in ("levels", "veils", "moves") if key in step})
         for wait, what in step.get("soon", ()):
             session.later(wait, session.step, functools.partial(self.change, what))
         self.lay(step)
@@ -765,6 +765,7 @@ class Acts:
             session.later(wait, session.step, functools.partial(self.look, monster, state))
         if opens:
             session.later(opens[0], session.step, functools.partial(self.unlock, monster, opens[1]))
+
     def wield(self, who):
         """He has the sword of the step in his hands."""
         if who in self.swords or who.combat.dead or "wields" not in self.step:
@@ -857,7 +858,7 @@ class Acts:
         for key, state in what.get("sets", ()):
             self.set(key, state)
         self.show(what.get("levels", ()))
-        self.show(what.get("hides", ()), HIDE)
+        self.show(what.get("veils", ()), HIDE)
         for key, _ in what.get("moves", ()):
             self.move(key)
 

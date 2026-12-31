@@ -30,7 +30,7 @@ check("and is not taken for fallen where he should be", all(step["floor"] < min(
 check("three bridges grow", sum(things[key]["Type"] == "M11CrystalBridge" for step in parts for key, _ in step.get("sets", ())) == 3)
 walls = next(number for number, step in enumerate(end) if "walls" in step)
 check("the map gets the walls with the small room, and loses them after it",
-      end[walls]["levels"] == lethe.SMALL and end[walls + 1]["hides"] == lethe.SMALL)
+      end[walls]["levels"] == lethe.SMALL and end[walls + 1]["veils"] == lethe.SMALL)
 there = set()
 for step in end:
     for what in (step, *(what for _, what in step.get("soon", ()))):
@@ -105,8 +105,15 @@ for number in range(lethe.TRIES):
     if number < lethe.TRIES - 1:
         session.acts.revived()
         run(session, lethe.AGAIN)
+check("the third time he gets out in any case", session.props[-1][1]["Status_state"] == lethe.WON and len(session.dies) == lethe.TRIES - 1)
+session.cs_MovingWallResult(b"room", False)
 run(session, lethe.OUT)
-check("the third time he gets out in any case", len(session.over) == 1 and len(session.dies) == lethe.TRIES - 1)
+check("but not before the client has shown it: it still needs the walls", not session.over)
+session.cs_MovingWallResult(b"room", True)
+session.cs_MovingWallResult(b"room", True)
+run(session, lethe.OUT)
+check("then it goes on, once", len(session.over) == 1)
+check("also if the client never says so", [wait for wait, _ in session.waits].count(lethe.FREED) == 1)
 
 session = session_()
 room = session.acts.room = lethe.Room(session, *end[walls]["walls"])
@@ -157,6 +164,12 @@ now[0] += 11
 timers.pop()()
 check("and then it stands", session.props[-1][1] == {"MovingEnt_curMovingDestPos": [], "MovingEnt_state": courses.STANDS} and not timers)
 session.acts.data = b"data"
-session.acts.change({"levels": ["one"], "hides": ["two"]})
+session.acts.change({"levels": ["one"], "veils": ["two"]})
 check("parts of the map come and go", [(path[1], value["state"]) for path, value in session.attrs] == [("one", courses.SHOW), ("two", courses.HIDE)])
+# a step with a key that means something else to the prologue did not begin: the last film never came
+session, waits = simfight.session(), []
+session.later = lambda wait, step, what: waits.append(wait)
+for step in (film, *end):
+    session.place_zev(step)
+check("what the map hides is not taken for the Ghost", film["veils"] and not waits)
 simfight.done()
