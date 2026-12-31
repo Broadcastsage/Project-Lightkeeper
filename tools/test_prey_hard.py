@@ -384,6 +384,26 @@ class Hard(unittest.TestCase):
             self.hard.struck(BIG, self.foes[BIG], 10)
             self.assertEqual(foes.put.call_count, 3)
 
+    def test_gravity(self):
+        s = self.session
+        s.position, s.yaw, s.arrived = (0, 0, 0), 1.0, True
+        self.prey.running, self.prey.chosen = True, [3222]
+        self.hard.begin(self.now)
+        self.hard.tick(self.now + 14)
+        s.create_in_space.assert_not_called()
+        for start, distance, known in [(15, 7, True), (30, 3, False), (45, 4, True)]:
+            s.position = (0, 0, 0)
+            self.hard.tick(self.now + start)
+            s.teleport.assert_not_called()
+            s.position = (distance, 0, 0)
+            s.enemies.ground.knows.return_value = known
+            self.hard.tick(self.now + start + 1.5)
+        s.teleport.assert_called_once_with((0, 0, 0), 1.0)
+        self.hard.tick(self.now + 60)
+        self.hard.stop()
+        self.assertEqual(s.remove_entity.call_count, 4)
+        self.assertIsNone(self.hard.gravity)
+
     def test_missile_hits(self):
         s, game = self.session, self.prey
         s.position, s.combat.full = (0, 0, 10), {"hp": 1000}

@@ -227,6 +227,36 @@ class Runners:
 MISSILES, VOLLEY, CONTAMINATION = 3202, 3301, 3266
 
 
+class Gravity:
+    """Mark one grounded player's position, then pull nearby players back once."""
+    def __init__(self, session, now):
+        self.session, self.marker = session, None
+        self.next = now + 15  # MutatorGravityGenerator.refreshTime
+
+    def tick(self, now):
+        if now < self.next:
+            return
+        players = [one for one in self.session.crew.standing() if one.position and one.arrived and one.landed]
+        if self.marker is None:
+            if not players:
+                return
+            self.spot = tuple(random.choice(players).position)
+            props = {"charid": "s4850", "Interact_enable": 0, "GuideUI_visible": 1, "GuideUI_style": 1}
+            self.marker = self.session.create_in_space("InteractEntity", props, self.spot)
+            self.next = now + 1.5
+        else:
+            self.clear()
+            self.next = now + 13.5
+            for one in players:
+                if 0.5 < math.dist(one.position, self.spot) <= 6 and self.session.enemies.ground.knows(one.position, self.spot):
+                    one.teleport(self.spot, one.yaw)
+
+    def clear(self):
+        if self.marker is not None:
+            self.session.remove_entity(self.marker)
+            self.marker = None
+
+
 class Missiles:
     """Mark where each salvo will land. It can be dodged by leaving the target area."""
     def __init__(self, game, modifier):
@@ -401,7 +431,7 @@ class Hard:
         self.quakes = {}  # last knockback per source
         self.waiting, self.fused = {}, {}  # first living wave enemy per rank and damage factors for completed pairs
         self.grown = {}  # enemy -> how often it has grown (3206), and its health before
-        self.barrier = self.thief = self.contamination = self.missiles = None
+        self.gravity = self.barrier = self.thief = self.contamination = self.missiles = None
         self.fronts = {}  # enemy -> interval since spawn, layers left on its frontal shield
         self.duels = {}  # enemy -> the session of the player whom it has chosen (3210)
 
@@ -449,6 +479,8 @@ class Hard:
     # ---- the extra task ----
     def begin(self, now, area=None):
         """Use the scheduled task when supported, otherwise the common kill task."""
+        if self.has(3222):
+            self.gravity = Gravity(self.session, now)
         for modifier in (MISSILES, VOLLEY):
             if self.has(modifier):
                 self.missiles = Missiles(self.prey, modifier)
@@ -610,6 +642,9 @@ class Hard:
 
     def stop(self):
         """The round is over."""
+        if self.gravity:
+            self.gravity.clear()
+            self.gravity = None
         if self.missiles:
             self.missiles.clear()
             self.missiles = None
@@ -650,6 +685,8 @@ class Hard:
         return self.prey.running and mutator in self.prey.chosen
 
     def tick(self, now):
+        if self.gravity:
+            self.gravity.tick(now)
         if self.missiles:
             self.missiles.tick(now)
         if self.contamination:
