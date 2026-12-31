@@ -216,6 +216,12 @@ activity has `enableAI` and the live game did the same (16 of 18 players in the 
 - A match goes on, with its bots, when its first player leaves.
 - Whoever is still down three seconds after the end is revived: on the map with REVIVE the client never opens the result.
 
+After a player starts a chest or sphere quest, helpers in that camp can take a nearby objective.
+Both the helper and its player must be within 45 metres to set out. Helpers split up and wait
+two seconds on arrival. A helper within six metres then opens the chest or breaks the sphere through
+the shared quest rules. It leaves the Data on the ground. A player can finish the same objective
+first. Leaving the sector or moving too far from the target cancels the helper's task.
+
 All of how they play is ours: the live bots were on the server. They do not start quests or go to the Prime Anomalies, and
 the server knows no walls, so they can run through one.
 
@@ -302,7 +308,7 @@ all the same.
 
 ## Not there yet
 
-- Bots do not initiate quests, open quest chests, shoot quest spheres or fight the Prime Anomalies.
+- Bots do not initiate quests or fight the Prime Anomalies. Sphere hits by helpers have no projectile.
 - Verify that the big map displays all three detector markers in the client.
 - The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.
