@@ -17,7 +17,10 @@ One dungeon for each part, 200605 to 200608 are the harder form ("Another Calami
 - **Ours**: how the Thralls are divided among the lanterns, that a lantern lights up at once, that he is put down there, and that the bridge is
   there when everybody is dead.
 - **The first hall**: who stands on the plate for 20 seconds (ours) lets the bridge grow, and at its end a pad throws him into the shaft.
-- **Not done**: passing and depositing the Chalice, the Knight symbols, the darkness clock and slowdown, and the door.
+- **Darkness**. From the first lantern on, reach the next lamp within 60 seconds or the team falls back to its current
+  checkpoint. Each attempt gets a fresh minute. Locally this only runs between lamps. Required fights and Chalice pickups
+  have their own pacing. The last wave opens the exit door and brings up the bridge.
+- **Not done**: passing and depositing the Chalice, the Knight symbols and the darkness slowdown.
 
 ## The Bridge (200602 and 200606)
 
@@ -145,7 +148,9 @@ In *Destiny 2* ([Shacknews](https://www.shacknews.com/article/136793/crotas-end-
 - **The way behind the portal** (`crota.Portal`). The portal, its three doors, the bridges to them, the arrival point and the runes (`HiveRuneIndexMap`) are
   from the level script and the client. Who is "Enlightened" goes in and meets four enemies with guns and the Knight. With his sword in hand the
   bridges grow, and only the right door has a marker. A wrong door, or a fall, leads back to the arrival point.
-  Ours: no clock, no pillars to light, no jumps on the way (one arrives in the arena), and the marker, which replaces those outside who see the rune.
+  The first entry starts a shared countdown. On timeout everyone still inside returns to the hall for another attempt.
+  A sword left inside is lost. A sword already outside stays with its carrier. The 90 seconds are a local choice.
+  There are still no pillars to light or jumps on the way. The marker replaces those outside who see the rune.
 - **The end** (`crota.meal`). Four Thralls float around him. Every 10 seconds, from 30 seconds on, he eats one that is still alive, which gives him 5 % of his
   health. The Thralls and their places are from the level script, that he heals himself from them is from the videos, and the numbers are ours. He has no shield there.
 - **Not as in the live game, yet:** nobody can help in a clash, and the Oversoul follows the duel instead of overlapping it.

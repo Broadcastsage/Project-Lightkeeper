@@ -2,8 +2,8 @@
 
 A map has the start in the middle and 15 rings around it. An area can be explored when one next to it is open. What an area holds, how many there are
 in which rings, what everything costs and gives is from the client's tables (GuildTreasurePointData, ...TaskData, ...ActionValueData, ...CommonData).
-Ring 6 is full of mountains and fights there: a wall, and the fights are its gates. We have no fights, so mountains are in their place, and the map
-is 126 areas for now: the start, rings 1 to 5 and the wall. Traders (investments, the fish market) are left out as well.
+Rings 6 and 11 are mountain walls. A win in the matching Guild Treasure dungeon opens a discovered gate in a wall.
+Traders (investments, the fish market) are left out.
 
 Ours, because no table says it: a mountain opens nothing behind it; what is left of the action points stays when a week begins; what belongs
 to an area is only told when somebody has explored it (UNKNOWN until then).
@@ -42,21 +42,42 @@ PLAIN, MOUNTAIN, GIFT, MINE = 20, 10, 30, 50  # GuildTreasurePointType
 Point = collections.namedtuple("Point", "kind found places reward yields times buff", defaults=((), None, {}, 1, None))
 # GuildTreasurePointData: what the clan gets when it is explored; (from ring, to ring, how many); what one gets for collecting, and the clan;
 # how often; the bonus for the clan (GuildTreasureBuffData): (which, for what, how much)
+OUTER = ((7, 10, 10), (12, 15, 10))
+GIFTS = ((1, 5, 10), (7, 10, 20), (12, 15, 30))
+GATE, BOSS, CHAMPION = 60, 70, 71
+FIGHTS = {6020100 + i: 600 + i for i in range(1, 7)}
+FIGHTS.update({6020108: 701, 6020109: 702, 6020110: 703, 6020118: 704, 6020119: 705})
 POINTS = {
     201: Point(PLAIN, {FUNDS: 500}),
-    101: Point(MOUNTAIN, {FUNDS: 500}, ((6, 6, 18),)),
-    102: Point(MOUNTAIN, {FUNDS: 500}, ((6, 6, 12),)),
-    301: Point(GIFT, {FUNDS: 1000}, ((1, 5, 10),), "Guild_Treasure_Reward_01", buff=(1, "", 0.05)),
-    302: Point(GIFT, {FUNDS: 1000}, ((1, 5, 10),), "Guild_Treasure_Reward_02", buff=(2, "", 0.05)),
+    101: Point(MOUNTAIN, {FUNDS: 500}, ((6, 6, 18), (11, 11, 36))),
+    102: Point(MOUNTAIN, {FUNDS: 500}, ((6, 6, 12), (11, 11, 18))),
+    301: Point(GIFT, {FUNDS: 1000}, GIFTS, "Guild_Treasure_Reward_01", buff=(1, "", 0.05)),
+    302: Point(GIFT, {FUNDS: 1000}, GIFTS, "Guild_Treasure_Reward_02", buff=(2, "", 0.05)),
     501: Point(MINE, {STONE: 40}, ((1, 5, 6),), "Guild_Treasure_Reward_04", {STONE: 40}, 5),
     504: Point(MINE, {WOOD: 40}, ((1, 5, 6),), "Guild_Treasure_Reward_04", {WOOD: 40}, 5),
-    509: Point(MINE, {POLYMER: 5}, ((2, 4, 5),), "Guild_Treasure_Reward_06", {POLYMER: 5}, 3),
+    509: Point(MINE, {POLYMER: 5}, ((2, 4, 5), (7, 9, 10)), "Guild_Treasure_Reward_06", {POLYMER: 5}, 3),
 }
+for number, item, reward in ((303, WOOD, 3), (304, STONE, 1), (305, ORE, 2), (306, POLYMER, 3)):
+    POINTS[number] = Point(GIFT, {FUNDS: 1000}, OUTER, f"Guild_Treasure_Reward_0{reward}", buff=(3, item, 0.05))
+for number, item, amount, reward, count in ((502, STONE, 50, 5, 15), (503, STONE, 60, 6, 20), (505, WOOD, 50, 5, 15),
+                                            (506, WOOD, 60, 6, 20), (507, ORE, 50, 4, 15), (508, ORE, 60, 5, 15), (510, POLYMER, 6, 6, 15)):
+    band = (7, 10, count) if amount == 50 else (12, 15, count)
+    POINTS[number] = Point(MINE, {item: amount}, (band,), f"Guild_Treasure_Reward_0{reward}", {item: amount}, 3 if item == POLYMER else 5)
+MATERIALS = (STONE, ORE, WOOD)
+for number in range(601, 607):
+    POINTS[number] = Point(GATE, dict.fromkeys(MATERIALS, 50), ((6, 6, 1), (11, 11, 2)),
+                           "Guild_Treasure_Reward_07" if number % 2 else "Guild_Treasure_Reward_08", dict.fromkeys(MATERIALS, 100))
+for number, reward in enumerate((11, 12, 12, 16, 16), 701):
+    distance = 9 if number == 701 else 13
+    POINTS[number] = Point(BOSS if number < 704 else CHAMPION, dict.fromkeys(MATERIALS, 100), ((distance, distance, 1),),
+                           f"Guild_Treasure_Reward_{reward}", {POLYMER: 100})
 ROUND = 60.0  # collectRoundTime: seconds for each time that one collects, without a bonus
 FASTER, BUSIER = 1, 2  # the bonuses: for the ways, and for collecting (the client shows 50 seconds for a round with 20 %)
 HIGHEST = 3.0  # buffMaxValue of both
 EXPLORING, COLLECTING = 1, 2  # GuildTreasureTaskData: areas explored, times collected, by the whole clan. 3 and 4 are fights
-STAGES = {EXPLORING: ((40, "01"), (80, "02"), (120, "03"), (160, "04"), (200, "05")),
+FIGHTING, SLAYING = 3, 4
+STAGES = {FIGHTING: ((2, "01"), (4, "02"), (6, "03"), (8, "04"), (10, "05")), SLAYING: ((1, "06"), (2, "07"), (3, "08")),
+          EXPLORING: ((40, "01"), (80, "02"), (120, "03"), (160, "04"), (200, "05")),
           COLLECTING: ((4, "21"), (8, "22"), (12, "23"), (16, "24"), (20, "25"))}
 NOTHING = {"pointId": 0, "pointUId": 0, "isExplore": False, "time": 0.0, "selfRewards": {}, "guildItems": {}, "beAssistAvatarUIds": []}
 
@@ -102,8 +123,7 @@ def new_map(number):
         for cell in chance.sample([cell for each in range(first, last + 1) for cell in free.get(each, ()) if cell not in found and cell != START],
                                   number):
             found[cell] = point
-    rest = [cell for cell in free[WALL] if cell not in found]
-    return {**found, **{cell: 101 for cell in rest}}  # where the live server has the fights
+    return found
 
 
 def look(clan):
@@ -113,6 +133,10 @@ def look(clan):
         last = {"week": hunt["week"], "done": done(hunt)} if hunt else {"week": 0, "done": {}}
         hunt = clan["hunt"] = {"week": week(), "points": new_map(week()), "explored": {START: None}, "used": {}, "marks": {}, "last": last}
         gate.DB.save()
+    elif not any(number in FIGHTS.values() for number in hunt["points"].values()):
+        # The old map ended at ring six. Keep everything inside, including work in progress.
+        hunt["points"].update({cell: point for cell, point in new_map(hunt["week"]).items() if ring(*place(cell)) >= WALL})
+        gate.DB.save()
     return hunt
 
 
@@ -120,15 +144,22 @@ def point_of(hunt, cell):
     return hunt["points"].get(cell, 201)
 
 
+def passed(hunt, cell):
+    point = point_of(hunt, cell)
+    return point not in FIGHTS.values() or cell in hunt["used"]
+
+
 def state_of(hunt, cell):
     if cell in hunt["explored"]:
         return EXPLORED
-    return OPEN if any(one in hunt["explored"] and POINTS[point_of(hunt, one)].kind != MOUNTAIN for one in around(cell)) else CLOSED
+    return OPEN if any(one in hunt["explored"] and POINTS[point_of(hunt, one)].kind != MOUNTAIN and passed(hunt, one) for one in around(cell)) else CLOSED
 
 
 def done(hunt):
     """How far the clan is with each of its goals."""
-    return {EXPLORING: len(hunt["explored"]) - 1, COLLECTING: sum(sum(one["times"].values()) for cell, one in hunt["used"].items()
+    victories = collections.Counter(POINTS[point_of(hunt, cell)].kind for cell in hunt["used"])
+    return {FIGHTING: victories[GATE], SLAYING: victories[BOSS] + victories[CHAMPION],
+            EXPLORING: len(hunt["explored"]) - 1, COLLECTING: sum(sum(one["times"].values()) for cell, one in hunt["used"].items()
                                                                  if POINTS[point_of(hunt, cell)].kind == MINE)}
 
 
@@ -192,6 +223,7 @@ def work(clan, hunt, roleid, mine, way):
     cell, times, when = way["cell"], way["times"], way["since"] + way["far"] + way["work"]
     number = point_of(hunt, cell)
     point, way["did"] = POINTS[number], True
+    mine["finished"] = True  # first completed action, independent of collecting the reward
     if way["what"] == "explore":
         hunt["explored"][cell] = {"who": int(roleid), "time": when}
         hunt["marks"].pop(cell, None)
@@ -200,7 +232,9 @@ def work(clan, hunt, roleid, mine, way):
         used = hunt["used"].setdefault(cell, {"times": {}, "time": {}})
         used["times"][roleid] = used["times"].get(roleid, 0) + times
         used["time"][roleid] = when
-        name, items = point.reward, {item: count * times for item, count in point.yields.items()}
+        boosts = bonus(hunt)
+        name = point.reward
+        items = {item: int(count * times * (1 + boosts[3, item]) + 1e-8) for item, count in point.yields.items()}
     got = collections.Counter()
     for _ in range(times):
         for (item, _), count in rewards.roll(name, mine.get("rank", 1)).items():
@@ -235,7 +269,7 @@ def entity(clan):
         which, by = point_of(hunt, cell), hunt["explored"][cell]
         point, used = POINTS[which], hunt["used"].get(cell, {"times": {}, "time": {}})
         areas_[cell].update(pointUid=number, exploredRecord={"uid": by["who"], "time": by["time"], "count": 1, "pointId": which})
-        points[number] = {"uid": number, "id": which, "cellIds": [cell], "iconNo": 0, "passed": True,
+        points[number] = {"uid": number, "id": which, "cellIds": [cell], "iconNo": 0, "passed": passed(hunt, cell),
                           "remainCount": point.times - sum(used["times"].values()) if point.reward else -1,
                           "preSubCounts": {}, "records": {int(who): {"uid": int(who), "time": used["time"][who], "count": count, "pointId": which}
                                                           for who, count in used["times"].items()}}
@@ -281,6 +315,37 @@ class Hunt:
     def __init__(self, session):
         self.session = session
 
+    def target(self, gameplay):
+        """Bind an already discovered fight to this run. A practice run cannot claim a later discovery."""
+        if gameplay not in FIGHTS or not (clan := self.session.clan.state()):
+            return None
+        advance(clan)
+        hunt = clan["hunt"]
+        for cell in hunt["explored"]:
+            if point_of(hunt, cell) == FIGHTS[gameplay] and not passed(hunt, cell):
+                return clan["id"], hunt["week"], cell
+
+    def victory(self, target):
+        """A local solo clear passes one area once, even when another member is fighting there too."""
+        clan = self.session.clan.state()
+        identity, number, cell = target
+        if not clan or clan["id"] != identity or week() != number:
+            return
+        hunt = look(clan)
+        if cell not in hunt["explored"] or passed(hunt, cell):
+            return
+        point, who = POINTS[point_of(hunt, cell)], self.session.clan.roleid()
+        with gate.DB.whole():
+            hunt["used"][cell] = {"times": {who: 1}, "time": {who: time.time()}}
+            bag = clan.setdefault("bag", {})
+            for item, amount in point.yields.items():
+                bag[str(item)] = bag.get(str(item), 0) + amount
+            mine = self.mine()
+            mine["finished"] = True
+            mine["brought"] = mine.get("brought", 0) + sum(point.yields.values())
+            self.session.rewards.give(point.reward)
+            self.told()
+
     def mine(self):
         """His part of this week. What he has left behind in the one before is kept in it until he gets it: see left_behind."""
         avatar, now = self.session.avatar, week()
@@ -288,7 +353,7 @@ class Hunt:
         if not mine or mine["week"] != now:
             before = mine or {}
             avatar["hunt"] = mine = {"week": now, "action": 0, "day": before.get("day", 0), "chests": 0, "claimed": [], "goals": {},
-                                     "way": None, "found": None, "ways": before.get("ways", 0),
+                                     "way": None, "found": None, "ways": before.get("ways", 0), "finished": before.get("finished", False),
                                      "before": {name: before[name] for name in ("week", "goals", "found")} if before else None}
         return mine
 

@@ -109,11 +109,12 @@ the fishing quest unlock and travels to the pond marker. Use Fish there to cast.
 Guild Treasure uses `GuildTreasurePointData` to keep the boss when both the point
 and a monster in the level identify it. In 6020119 the borrowed enemy list leaves out
 the Gladiator. The local course now ends with that boss. The courtyard entries have
-a place instead of a monster in the same field.
+a place instead of a monster in the same field. Wins at a discovered [Pack Hunt](clan.md#passing-the-walls)
+gate or boss now count toward the clan map.
 
 The first four use the data entity named by the dungeon, the mission planner for objectives,
 and the standard completion screen. No strike chest is substituted for missing event rewards.
-Special mechanics, guild accounting, leaderboards, seasonal rewards and team rules remain open.
+Special mechanics, guild assists, leaderboards, seasonal rewards and team rules remain open.
 
 `python -I tools/test_activity_routes.py` runs the default entries through a simulated session.
 It tests server launch and settlement, each tower transition and the wave schedules. In the

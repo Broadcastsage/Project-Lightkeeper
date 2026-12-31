@@ -186,6 +186,9 @@ class Encounters(unittest.TestCase):
         raid, boss = self.raid, self.boss
         self.assertTrue(boss.immune)
         self.assertEqual(len({tuple(c.home) for c in raid.charges}), 6)
+        stands = set(raid.stands)
+        self.assertEqual(len(stands), 6)
+        self.assertEqual([c.stand for c in raid.charges], raid.stands)
         self.assertCountEqual([c.element for c in raid.charges], list(leviathan.NAMES) * 2)
 
         def throw(charge):
@@ -214,6 +217,8 @@ class Encounters(unittest.TestCase):
         self.hurt(0)
         self.run_for(3)
         self.session.strikes.won.assert_called_once()
+        self.assertFalse(raid.stands)
+        self.assertTrue(stands.isdisjoint(self.made))
 
     def test_cornered_beast(self):
         for place in (200913, 200923):
@@ -221,6 +226,7 @@ class Encounters(unittest.TestCase):
                 self.start(place)
                 self.hurt(0.5)
                 self.assertFalse(self.raid.charges)
+                self.assertFalse(self.raid.stands)
                 self.assertTrue(self.boss.immune)
                 dog, = self.session.enemies.alive(["beast"])
                 self.session.monsters[dog.eid] = 0
@@ -237,6 +243,10 @@ class Encounters(unittest.TestCase):
                 self.raid.motes[ARC] = 2
                 self.run_for(1)
                 self.assertEqual(self.raid.orb.element, ARC)
+                self.assertEqual(len(set(self.raid.stands)), 4)
+                stand = self.raid.stands[list(leviathan.STANDS).index(ARC)]
+                self.assertEqual(self.raid.orb.props(False)["candlelabrumID"], stand.decode())
+                self.assertNotIn("candlelabrumID", self.raid.orb.props(True))
                 self.assertEqual(self.raid.filled[list(leviathan.STANDS).index(ARC)], 1)
 
     def test_killing_element(self):

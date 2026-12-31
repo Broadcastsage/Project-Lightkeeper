@@ -97,6 +97,7 @@ class Clans(unittest.TestCase):
                 at[path[-1]] = value
         who.set_attr = set_attr
         who.area_create = lambda cls, props, eid, player=True: who.known.__setitem__(eid, dict(props))
+        who.handbook = types.SimpleNamespace(told={}, check=lambda: None)
         who.clan, who.hunt, who.wish = clan.Clan(who), hunt.Hunt(who), wish.Wish(who)
         self.proto.sessions[roleid] = who
         return who
@@ -131,7 +132,9 @@ class Clans(unittest.TestCase):
         known = first.known[state["id"].encode()]
         self.assertEqual({one["name"] for one in known["members"].values()}, {"P1", "P2"})  # his client has heard of the new one
         self.assertEqual(known["avatarCnt"], 2)
+        self.assertEqual(first.known[first.avatar_id]["Chat_guildChannelId"], second.clan.channel())
         first.clan.leave()  # the other one leads it now
+        self.assertEqual(first.known[first.avatar_id]["Chat_guildChannelId"], "")
         self.assertTrue(second.clan.leads())
         self.assertIsNone(first.clan.state())
         second.clan.leave()
@@ -176,6 +179,26 @@ class Clans(unittest.TestCase):
         gate.GateSession.cs_ShopCenter__OnBuy(who, None, 5, 1)
         self.assertEqual(got, [(5, 1)])
 
+    def test_handbook(self):
+        one, other = self.two()
+        checked = []
+        one.handbook.told = {120135: 0, 120136: 0}
+        one.handbook.check = lambda: checked.append(True)
+        one.clan.sync()
+        self.assertEqual(len(checked), 1)
+        self.assertTrue(one.avatar["joinedClan"] and other.avatar["joinedClan"])
+        del one.handbook.told[120135]
+        one.hunt.explore("1&0")
+        one.clan.sync()
+        self.assertEqual(len(checked), 1)
+        self.now += 60
+        hunt.advance(other.clan.state())
+        one.clan.sync()
+        self.assertEqual(len(checked), 2)
+        self.assertFalse(other.hunt.mine()["finished"])
+        self.week += 1
+        self.assertTrue(one.hunt.mine()["finished"])
+
     def test_explore(self):
         one = self.player(1)
         one.clan.create(*NAMES, None)
@@ -214,7 +237,79 @@ class Clans(unittest.TestCase):
         found = hunt.new_map(7)
         self.assertEqual(found, hunt.new_map(7))  # the same for every clan
         self.assertNotIn(hunt.START, found)
-        self.assertTrue(all(hunt.POINTS[found[cell]].kind == hunt.MOUNTAIN for cell in cells if hunt.ring(*hunt.place(cell)) == hunt.WALL))
+        for ring, gates in ((6, 6), (11, 12)):
+            kinds = collections.Counter(hunt.POINTS[found[cell]].kind for cell in cells if hunt.ring(*hunt.place(cell)) == ring)
+            self.assertEqual(kinds, {hunt.MOUNTAIN: ring * 6 - gates, hunt.GATE: gates})
+
+    def test_reachable(self):
+        for week in range(20):
+            board = {"points": hunt.new_map(week), "explored": {hunt.START: None}, "used": {}}
+            visit = [hunt.START]
+            while visit:
+                for cell in hunt.around(visit.pop()):
+                    if hunt.state_of(board, cell) == hunt.OPEN:
+                        board["explored"][cell] = {}
+                        if not hunt.passed(board, cell):
+                            board["used"][cell] = {}
+                        visit.append(cell)
+            self.assertEqual(len(board["explored"]), 721)
+            self.assertEqual(len(board["used"]), 23)
+
+    def test_gate(self):
+        one, two = self.two()
+        clan = one.clan.state()
+        board = hunt.look(clan)
+        self.assertIsNone(one.hunt.target(6020101))
+        cell = next(c for c, n in board["points"].items() if n == 601 and hunt.ring(*hunt.place(c)) == 6)
+        beyond = next(c for c in hunt.around(cell) if hunt.ring(*hunt.place(c)) == 7)
+        board["explored"][cell] = {"who": 1, "time": self.now}
+        self.assertIsNone(one.hunt.target(6020102))
+        target = one.hunt.target(6020101)
+        self.assertEqual(target, two.hunt.target(6020101))
+        self.assertEqual(hunt.state_of(board, beyond), hunt.CLOSED)
+        self.assertFalse(hunt.entity(clan)["GuildTreasure_points"][hunt.areas()[cell]]["passed"])
+        one.hunt.victory(target)
+        two.hunt.victory(target)
+        self.assertIsNone(two.hunt.target(6020101))
+        self.assertEqual(hunt.state_of(board, beyond), hunt.OPEN)
+        self.assertEqual(hunt.done(board)[hunt.FIGHTING], 1)
+        self.assertEqual(clan["bag"][str(hunt.ORE)], 100)
+        self.assertEqual(one.rewards.given["Guild_Treasure_Reward_07"], 1)
+        self.assertFalse(two.rewards.given)
+        self.assertEqual(one.hunt.mine()["action"], hunt.A_WEEK)
+
+    def test_boss(self):
+        one, two = self.two()
+        clan = one.clan.state()
+        board = hunt.look(clan)
+        for gameplay, point in hunt.FIGHTS.items():
+            if point < 700:
+                continue
+            cell = next(c for c, n in board["points"].items() if n == point)
+            board["explored"][cell] = {"who": 1, "time": self.now}
+            one.hunt.victory(one.hunt.target(gameplay))
+        self.assertEqual(hunt.done(board)[hunt.SLAYING], 5)
+        self.assertEqual(clan["bag"][str(hunt.POLYMER)], 500)
+        two.hunt.goal(hunt.SLAYING)
+        two.hunt.goal(hunt.SLAYING)
+        self.assertEqual(two.rewards.given["Guild_Treasure_Target_08"], 1)
+
+    def test_old_wall(self):
+        one, two = self.two()
+        clan = one.clan.state()
+        board = hunt.look(clan)
+        board["points"] = {"1&0": 501, **{c: 101 for c in hunt.areas() if hunt.ring(*hunt.place(c)) == 6}}
+        board["explored"]["1&0"] = {"who": 1, "time": self.now}
+        board["used"]["1&0"] = {"times": {"1": 2}, "time": {"1": self.now}}
+        hunt.look(clan)
+        self.assertEqual(hunt.left(clan, "1&0"), 3)
+        self.assertEqual(hunt.state_of(board, "1&0"), hunt.EXPLORED)
+        gate_cell = next(c for c, n in board["points"].items() if n == 601)
+        board["explored"][gate_cell] = {"who": 1, "time": self.now}
+        target = one.hunt.target(6020101)
+        self.week += 1
+        one.hunt.victory(target)
+        self.assertFalse(one.rewards.given)
 
     def test_benediction(self):
         first, second = self.two()

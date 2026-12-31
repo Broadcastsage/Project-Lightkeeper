@@ -227,7 +227,7 @@ class Acts:
         self.arena = None  # the fight in the Coliseum
         self.altar, self.lamps = None, 0  # the Chalice in the Abyss and its completed stops
         self.soul = None
-        self.totems = None
+        self.totems = self.darkness = None
         self.duel = None  # that with Crota
         self.room = None  # the one whose walls come closer
         self.swords = {}  # who has a sword of the step (wields): session -> its form, its entity, the slot of his own weapon
@@ -349,6 +349,9 @@ class Acts:
         if self.room:
             self.room.stop()
         self.room = lethe.Room(session, *step["walls"]) if "walls" in step else None
+        if self.darkness:
+            self.darkness.clear()
+        self.darkness = crota.Darkness(self) if step.get("darkness") and session.strikes.data else None
         if self.altar and "lantern" in step:
             self.altar.back()  # also stops a late fill if he ran out of time
         elif self.altar:
@@ -695,6 +698,9 @@ class Acts:
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""
         self.clear()
+        if self.darkness:
+            self.darkness.clear()
+            self.darkness = None
         if self.storm:
             self.storm.over()
             self.storm = None

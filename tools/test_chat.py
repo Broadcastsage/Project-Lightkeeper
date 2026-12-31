@@ -251,6 +251,32 @@ async def main():
     for name in chat.EVERYWHERE, here:
         await a.ask(IGC, chat.LEAVE, {"channelId": name})
 
+    # Clan chat follows membership, even if a client keeps using the old channel id.
+    await b.ask(SAF, friends.UNBLOCK, {"target": "1"})
+    for who in a, b, c:
+        await who.told()
+    members = {"1": {"joined": 1}, "2": {"joined": 1}}
+    gate.DB.data.setdefault("clans", {})["owls"] = {"id": "owls", "members": members}
+    for aid in "123":
+        session[aid].avatar["clan"] = {"id": "owls"}
+    pack = session["1"].clan.channel()
+    await say(a, pack, "hello pack")
+    same("only current members", [await heard(who) for who in (a, b, c)], [[("1", "hello pack")]] * 2 + [[]])
+    same("outsider with a stale id", (await say(c, pack, "x"), await info(c, pack)), (chat.NOT_IN, chat.NOT_IN))
+    same("credit only for the sender", [session[i].avatar.get("packMessages", 0) for i in "123"], [1, 0, 0])
+    members["3"] = {"joined": chat.time.time()}
+    same("no earlier messages", await texts(c, pack), [])
+    del members["2"]
+    await say(a, pack, "welcome")
+    same("new member sees later messages", await texts(c, pack), ["welcome"])
+    same("former member loses access", (await heard(b), await info(b, pack)), ([], chat.NOT_IN))
+    same("clan messages stay in memory", pack in chat.table(), False)
+    for aid in "123":
+        session[aid].avatar.pop("clan")
+    gate.DB.data["clans"].pop("owls")
+    await texts(a, chat.EVERYWHERE)
+    same("empty channel removed", pack in chat.halls, False)
+
     # the fireteam
     await b.ask(SAF, friends.UNBLOCK, {"target": "1"})
     crew = types.SimpleNamespace(channel="Tteam")

@@ -30,6 +30,41 @@ class LightCard(unittest.TestCase):
         self.game.begin()
         self.path = ["Task_taskUIControlNodes", "lightcard"]
 
+    def test_cage(self):
+        self.tables["MutatedShieldGameplayData"]["2"]["mutatedShieldParams"][0]["perkID"] = mutated.CAGE
+        self.tables["GameplayModifierData"] = {mutated.CAGE: {"params": {"cd": 15, "duration": 20}}}
+        s, game = self.session, self.game
+        s.position, s.yaw, s.landed = (0, 0, 0), 0, True
+        s.monsters, s.places, s.guids = {5: 100}, {5: (30, 0, 0)}, {b"lock": 1}
+        s.create_in_space.return_value = b"lock"
+        other = Mock(position=(60, 0, 0), landed=True)
+        s.crew.standing = lambda: [s, other]
+        game.on[5] = [100, 100]
+        with patch.dict(sys.modules, {"fights": Mock(CRYSTAL={}), "combat": mutated.combat}):
+            game.tick(1)
+            game.tick(16)
+            s.create_in_space.assert_not_called()
+            s.places[5] = (10, 0, 0)
+            game.tick(17)
+            self.assertEqual(s.create_in_space.call_args.args[2], (0, 1, 3))
+            self.assertEqual([call.args[2] for call in s.set_attr.call_args_list[-3:]], [-0.85] * 3)
+            other.set_attr.assert_not_called()
+            self.assertFalse(game.hit(b"other"))
+            self.assertTrue(game.hit(b"lock"))
+            self.assertFalse(game.hit(b"lock"))
+            self.assertEqual([call.args[2] for call in s.set_attr.call_args_list[-3:]], [None] * 3)
+            game.tick(31)
+            self.assertFalse(game.cage)
+            game.tick(32)
+            game.tick(51)
+            self.assertTrue(game.cage)
+            game.tick(52)
+            self.assertFalse(game.cage)
+            game.tick(67)
+            game.remove(5)
+            self.assertFalse(game.cage)
+            self.assertEqual(s.remove_entity.call_count, 3)
+
     def test_second_shield(self):
         rows = self.tables["MutatedShieldGameplayData"]["2"]["mutatedShieldParams"]
         rows.append({"shieldType": 2, "shieldValue": 600})

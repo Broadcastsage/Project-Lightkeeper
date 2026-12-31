@@ -94,6 +94,10 @@ class Clan:
         mine = self.session.avatar.get("clan")
         return clans().get(mine["id"]) if mine else None
 
+    def channel(self):
+        clan = self.state()
+        return "G" + clan["id"] if clan and self.roleid() in clan["members"] else ""
+
     def leads(self):
         return bool(clan := self.state()) and leader(clan) == self.roleid()
 
@@ -148,14 +152,14 @@ class Clan:
     def mine(self, me):
         clan, here = self.state(), self.here()
         if not clan:
-            return dict(NOBODY)
+            return {**NOBODY, "Chat_guildChannelId": ""}
         one, first = clan["members"][self.roleid()], leader(clan)
         own = {"id": clan["id"], "uid": clan["uid"], "name": clan["name"], "brief": clan["brief"], "level": 1, "joinTime": one["joined"],
                "leaderId": me if first == self.roleid() else here[first].avatar_id.decode() if first in here else away(first),
                "post": one["post"], "isCreator": one["post"] == LEADER,
                "clientSettingData": {int(key): value for key, value in self.session.avatar["clan"].get("seen", {}).items()}}
         return {**{"Guild_" + name: value for name, value in own.items()}, "GuildChallenge_selfChallenges": CHALLENGES,
-                **self.session.hunt.props(), **self.session.wish.props()}
+                "Chat_guildChannelId": self.channel(), **self.session.hunt.props(), **self.session.wish.props()}
 
     def members(self, clan, here):
         """{the id of his character: member}."""
@@ -214,6 +218,9 @@ class Clan:
         if told:
             session.set_props(session.avatar_id, told)
         self.own = new
+        # Completion may happen on another member's tick, so check the owner's progress here.
+        if clan and (120135 in session.handbook.told or 120136 in session.handbook.told and session.avatar.get("hunt", {}).get("finished")):
+            session.handbook.check()
         if not clan:
             self.sent = self.own = None
 
@@ -253,6 +260,7 @@ class Clan:
     def enter(self, clan, post):
         avatar, now = self.session.avatar, time.time()
         clan["members"][self.roleid()] = {"name": avatar.get("name", ""), "level": self.session.relics.team_level, "post": post, "joined": now}
+        avatar["joinedClan"] = True
         avatar["clan"] = {**{name: copy.deepcopy(clan[name]) for name in FIRST}, "seen": {}, "shared": True}
         self.session.hunt.look()
         gate.DB.save()

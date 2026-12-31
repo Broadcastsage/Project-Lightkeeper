@@ -109,7 +109,7 @@ for dungeon in crota.ABYSS:
     check("everybody of the game's list, and nobody else", who == collections.Counter(missions.listed(dungeon)), True)
     lit = [step for step in plan if any(state == crota.LIT for _, state in step.get("sets", ()))]
     check("16 lanterns", len(lit), 16)
-    check("each lights up once", len({key for step in lit for key, _ in step["sets"]}), 16)
+    check("each lights up once", len({key for step in lit for key, state in step["sets"] if state == crota.LIT}), 16)
     check("somebody waits at each", all(step["enemies"] for step in lit), True)
     first = next(step for step in plan if "take" in step)
     held, over = plan[plan.index(first) - 2:plan.index(first)]
@@ -125,6 +125,9 @@ for dungeon in crota.ABYSS:
     print(f"the farthest enemy is {max(far):.0f} m from the lantern")
     check("everybody is near", max(far) < 75, True)
     check("the bridge is there at the end", plan[-1]["sets"][0][1] == crota.BRIDGE and "enemies" not in plan[-1], True)
+    door = next(key for key, thing in missions.script(dungeon).items() if thing["Type"] == "HiveDungeon1AnimationDoor")
+    check("the last fight opens the exit", (door, {"Status_state": 1}) in plan[-2]["sets"] and (door, crota.OPENED) in plan[-1]["sets"], True)
+    check("no more lantern at the exit", "lantern" not in plan[-1] and not plan[-1].get("darkness"), True)
     check("places that courses.py can use as keys", all(isinstance(enemy[1], tuple) for step in plan for enemy in step.get("enemies", ())), True)
 
     stops = [i for i, step in enumerate(plan) if "altar" in step]
@@ -134,7 +137,17 @@ for dungeon in crota.ABYSS:
     timers, advances, counts, placed = [], [], [], []
     fresh.later = lambda seconds, step, call: timers.append(call)
     fresh.held = lambda: advances.append(True)
-    fresh.set_props = lambda eid, props: counts.append(props["afterActiveAltarNum"]) if eid == b"raid" else None
+    clocks, wipes = [], []
+    fresh.crew.wipe = lambda: wipes.append(True)
+
+    def show(eid, props):
+        if eid == b"raid":
+            if "afterActiveAltarNum" in props:
+                counts.append(props["afterActiveAltarNum"])
+            else:
+                clocks.append(props["darknessWipeOutConfCountDown"])
+
+    fresh.set_props = show
     fresh.create_in_space = lambda kind, props, spot, *more: placed.append((kind, spot)) or b"chalice"
     for count, i in enumerate(stops, 1):
         fresh.acts.begin(plan[i])
@@ -152,8 +165,11 @@ for dungeon in crota.ABYSS:
         check("he can bring the light to the lantern", cup.lit == [fresh] and len(advances) == count, True)
         fresh.acts.begin(plan[i + 1])
         fresh.acts.use(cup.eid, other)
-        check("the altar waits for arrival", not timers and len(counts) == count - 1, True)
+        check("the altar waits for arrival", len(timers) == int(count > 1) and len(counts) == count - 1, True)
         fresh.acts.begin({})
+        if timers:
+            timers.pop()()
+            check("arrival cancels the timer", clocks[-2:] == [60, 0] and not wipes, True)
         check("one point and no light left", counts == list(range(1, count + 1)) and not cup.lit and cup.eid is None, True)
     fresh.acts.begin(plan[stops[0]])
     fresh.acts.use(fresh.acts.altar.eid)
@@ -166,6 +182,14 @@ for dungeon in crota.ABYSS:
     fresh.acts.over()
     timers.pop()()
     check("leaving cancels a pending fill", fresh.acts.altar is None and not timers and len(advances) == 5, True)
+    timed = [step for step in plan if step.get("darkness")]
+    check("fifteen crossings in darkness", len(timed), 15)
+    fresh.acts.begin(timed[0])
+    timers.pop()()
+    check("a missed lantern resets the clock after a wipe", len(wipes) == 1 and clocks[-2:] == [60, 60], True)
+    fresh.acts.over()
+    timers.pop()()
+    check("no darkness after leaving", len(wipes) == 1 and not timers and clocks[-1] == 0, True)
 
 for dungeon in crota.CROTA:
     final = missions.plan(dungeon)
@@ -403,6 +427,23 @@ session.position = portal.spots[crota.OUTER]
 look()
 duel.dead(session)
 check("he dies inside: nobody is there any more, and he is not stuck", not portal.inside and portal.there == [], True)
+for stage in ("knight", "loose", "held"):
+    cup.lit = [session]
+    session.position = portal.spots[crota.OUTER]
+    look()
+    check("a fresh window " + stage, portal.remaining, crota.RETURN_SECONDS)
+    portal.deadline = crota.time.monotonic() + 4.5
+    look()
+    check("countdown " + stage, portal.remaining, 5)
+    if stage != "knight":
+        duel.gone(next(foes[eid] for eid in portal.there if foes[eid].prefab_id == crota.BEARER))
+    if stage == "held":
+        duel.use(duel.sword, session)
+        check("armed before the timeout", bool(duel.own), True)
+    portal.deadline = crota.time.monotonic()
+    look()
+    check("returned on timeout " + stage, not portal.inside and not portal.there and portal.deadline is None, True)
+    check("no sword or shield credit " + stage, (duel.sword, duel.own, duel.left) == (None, None, crota.HOLDS - 1), True)
 fetch()
 session.position = (2.0, 2.0, 3.0)
 duel.calm = 0.0
@@ -507,10 +548,25 @@ duel.dead(friend)
 check("a friend dies outside: the sword inside stays", duel.sword is not None and portal.inside == [session], True)
 duel.dead(session)
 check("the last one inside dies: it is gone, and they begin again", duel.sword is None and not portal.inside and portal.there == [], True)
+cup.lit = [session, friend]
+portal.enter(friend)
+deadline = portal.deadline
+portal.enter(session)
+check("joining does not renew the timer", portal.deadline == deadline, True)
+duel.gone(next(foes[eid] for eid in portal.there if foes[eid].prefab_id == crota.BEARER))
+duel.use(duel.sword, friend)
+friend.position = portal.spots[portal.right]
+look()
+portal.deadline = crota.time.monotonic()
+look()
+check("a sword already outside stays with its holder", not portal.inside and duel.holder is friend and bool(duel.own), True)
+duel.drop()
 third = simfight.session()
 third.position, third.teleport = (0.0, 0.0, 0.0), lambda spot, yaw=0.0: setattr(third, "position", tuple(spot))
 there.append(third)
-portal.inside, portal.right = [*there], portal.doors[0]
+for one in there:
+    portal.enter(one)
+portal.right = portal.doors[0]
 for one in there:
     one.position = portal.spots[portal.right]
 look()

@@ -21,6 +21,7 @@ import nine
 import duels
 import fishing
 import handbook
+import hunt
 import publicevents
 import races
 import frontlines
@@ -239,6 +240,9 @@ class Routes(unittest.TestCase):
         with patch.dict(os.environ, {"DRGATE_ACTIVITY": f"{number}/{track}"}):
             session = player()
         run, race = session.strikes, session.race
+        session.handbook.state().update(level=18, ready=[], claimed=[])
+        session.handbook.told = {120161: 0}
+        self.assertTrue(handbook.possible(120161))
         run.tick(0)
         self.assertIsNone(run.selection)
         for _ in range(10):
@@ -260,6 +264,7 @@ class Routes(unittest.TestCase):
                         race.passes(racer, i % len(race.points))
                     self.assertGreater(racer.seconds, 0)
         self.assertIn(str(track), session.avatar["tracks"])
+        self.assertEqual(session.handbook.state()["ready"], [120161])
         session.rewards.give.assert_called_once()
         self.assertTrue(any(c.args[0] == "Dungeon.Succeed" for c in session.entity_call.call_args_list))
 
@@ -392,9 +397,30 @@ class Routes(unittest.TestCase):
         run.exit()
         self.assertEqual(session.enter_space.call_args.args[0], strikes.HAVEN)
 
-    def run_activity(self, number):
+    def test_pack_hunt(self):
+        points = strikes.combat.table("GuildTreasurePointData")
+        available = {n for n, _, _ in activities.routes(player())}
+        if not points or not available.intersection(hunt.FIGHTS):
+            self.skipTest("Prepare Guild Treasure routes and points.")
+        for number, point in hunt.FIGHTS.items():
+            if number not in available:
+                continue
+            with self.subTest(gameplay=number):
+                self.assertEqual(points[str(point)]["gamePlayId"], number)
+                clan = {"id": "local", "members": {"1": {}}}
+                board = hunt.look(clan)
+                cell = next(c for c, n in board["points"].items() if n == point)
+                board["explored"][cell] = {"who": 1, "time": 0}
+                self.run_activity(number, clan)
+                self.assertTrue(hunt.passed(board, cell))
+                self.assertEqual(len(board["used"]), 1)
+
+    def run_activity(self, number, clan=None):
         with patch.dict(os.environ, {"DRGATE_ACTIVITY": str(number)}):
             session = player()
+        if clan:
+            session.clan.state = lambda: clan
+            session.clan.tell_all = Mock()
         run = session.strikes
         session.settled = False
         run.tick(0)

@@ -171,6 +171,16 @@ class Fragment(orbs.Orb):
     CATCH = 1.0  # metres from the chest, ours
     CLEAR = 2.0  # leave the thrower's hands before checking for a catch
 
+    def __init__(self, session, element, home, hit, stand=None):
+        self.stand = stand
+        super().__init__(session, element, home, hit)
+
+    def props(self, away):
+        props = super().props(away)
+        if self.stand and not away:
+            props["candlelabrumID"] = self.stand.decode()
+        return props
+
     def fly(self, spot):
         super().fly(spot)
         if not self.flies or self.holder.position is None or math.dist(spot, self.holder.position) < self.CLEAR:
@@ -212,6 +222,7 @@ class Leviathan:
         self.motes, self.filled = {}, {}  # those that he carries; those in a brazier of the Narrow Encounter
         self.resupply = None  # a missing element for a short team after the original enemies are gone
         self.orb = None  # the Narrow orb or the current throw in Cornered
+        self.stands = []  # pedestals for the orbs of Narrow and Cornered
         self.charges = []  # the unused charges in Cornered
         self.to_come, self.quiet = [], 0.0  # enemies that wait until he is near; since when nobody has been there
         self.tasks, self.device, self.health, self.wears = [], None, 100, math.inf
@@ -512,6 +523,12 @@ class Leviathan:
         return any(self.filled[i] + spare[element] >= GRAND_FULL for i, element in elements.items()
                    if any(shield == element for _, shield in self.wards.values()))
 
+    def stand(self, name):
+        """The level places the stand. The fragment keeps its own pickup button."""
+        stand = self.make(name, charid="s3115", Interact_enable=0, immediatelySubmit=True)
+        self.stands.append(stand)
+        return stand
+
     def narrow(self):
         """Enemies leave motes. A brazier that is full of them gives the energy that breaks the shield of one of four enemies."""
         self.tell(ORBS)
@@ -521,6 +538,8 @@ class Leviathan:
         elements = {number: element or extra for number, element in enumerate(STANDS)}
         spots = [*STANDS.values()]
         for number, element in elements.items():
+            name = NAMES[element]
+            self.stand(f"机制/{name}系/{name}球台1" if number < 3 else f"机制/随机{name}系/s{name}球台1")
             self.burn(number, spots[number], element, "初火")
             self.lit[number], self.filled[number] = element, 0
         self.stares = time.monotonic() + GAZES
@@ -556,7 +575,7 @@ class Leviathan:
                     if self.filled[number] >= full and not self.orb and any(shield == element for _, shield in self.wards.values()):
                         self.filled[number] -= full
                         self.burn(number, spots[number], element, "大火")
-                        self.orb = Fragment(self.session, element, spots[number], self.strike)
+                        self.orb = Fragment(self.session, element, spots[number], self.strike, self.stands[number])
                         if not told:
                             told = True
                             self.tell(ORBS, BREAK)
@@ -630,7 +649,7 @@ class Leviathan:
 
     def volley(self, boss, stands):
         """Match the shield of Dadaak six times. A wrong throw leaves the charge available."""
-        order = [element for element, _ in stands]
+        order = [element for element, _, _ in stands]
         random.shuffle(order)
 
         def hit(eid):
@@ -642,7 +661,7 @@ class Leviathan:
             self.guard(boss, order[-1] if order else None)
             return True
 
-        self.charges = [Fragment(self.session, element, spot, hit) for element, spot in stands]
+        self.charges = [Fragment(self.session, element, spot, hit, self.stand(name)) for element, spot, name in stands]
         self.guard(boss, order[-1])
         self.tell(BREAK, at=boss.pos)
         while order:
@@ -670,7 +689,7 @@ class Leviathan:
                 for suffix in ("", "1"):
                     _, thing = paths(self.place).get(f"战斗/Part4/机制/{name}球台{suffix}", (None, {}))
                     if thing.get("Type") == "RaidSeductionCandlelabrum" and (spot := missions.place(thing)):
-                        stands.append((element, spot))
+                        stands.append((element, spot, f"机制/{name}球台{suffix}"))
         if len(stands) == 6:
             yield from self.volley(boss, stands)
         else:
@@ -926,6 +945,9 @@ class Leviathan:
         for charge in self.charges:
             charge.remove()
         self.charges.clear()
+        for eid in self.stands:
+            self.session.remove_entity(eid)
+        self.stands.clear()
         for one in self.team():
             one.carry(None)
             one.calm()
