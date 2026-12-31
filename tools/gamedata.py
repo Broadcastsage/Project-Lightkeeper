@@ -42,7 +42,7 @@ TABLES = {  # what the emulator has them for
     'quests': 'TaskData TaskPassData TargetListenData Ets2Data/PyNeedEtsData HandBookChapterData RoleStoryCtrlData CommunicationData DialogData TrainingLevelData TrainingRewardData',
     'strikes and missions': 'DungeonNumericalData ActivityRuleData ActivityTierData GameplayRewardData GameRewardControlData DungeonMonstersData TimelineMovieData',
     'bounties': 'BountyTypeData BountyTaskData BountyCondStringData BountyWeekRewardData BountySeasonRewardData',
-    'the season': 'SeasonData SeasonQuestDataS4 SeasonQuestRewardDataS4 SeasonPhaseDataS4 SeasonLevelDataS4 SeasonCasualGamepalyData '
+    'the season': 'SeasonData SeasonQuestDataS4 SeasonQuestRewardDataS4 SeasonPhaseDataS4 SeasonLevelDataS4 SeasonFeatureDataS4 SeasonCasualGamepalyData '
                   'SeasonCasualRewardData BattlePassSeasonData BattlePassRewardData BattlePassTaskData',
     'exploration': 'ExplorationEntryData ExplorationEntryTypeData BubbleExplorationData ' + ' '.join(exploration_status.TABLES),
     'the daily commissions': 'BasicDailyTaskData DailyTaskLibData',

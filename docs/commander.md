@@ -1,6 +1,6 @@
 # Iron Commander
 
-`server/commander.py`. Three characters go on an operation without the player, and he collects what they bring two hours later. In the client it
+`server/commander.py`. Three characters go on an operation without the player, and he collects what they bring up to two hours later. In the client it
 is `Deploy` (`DeployComponent`, `DispatchMainUI`); the page is behind the button in Activities > Adventures.
 
 `DeployActionData[operation]`:
@@ -27,6 +27,12 @@ Properties: `Deploy_curDeployData` `[{gameplayID, members: "h303_h308_h309", sta
 today}`, `Deploy_maxEnergyNum`. The page only looks at the list again when an element comes or goes (`list_append`, `list_pop`), not when the
 whole list is replaced.
 
+At departure, follow the unlocked `SeasonLevelDataS4.effect` entries to `SeasonFeatureDataS4`.
+Use the highest `DeployTimeChange` tier. Ours interprets `number` as the percentage of time remaining.
+At ranks 100, 150 and 200 a two-hour operation takes 90, 60 and 30 minutes respectively.
+Earlier departures keep their saved finish times. Without the feature table, operations take
+their usual time. Run Prepare to obtain the table from the installed client.
+
 The keys are in the Seasonal Shop (`VendorItem` `10000` to `10002`).
 
 At collection, the server checks the final activity's shared allowance (see [strikes](strikes.md)).
@@ -38,5 +44,4 @@ Sharing the allowance with played activities and checking it at collection are a
 ## Not there yet
 
 - Verify how strikes and Gauntlet: Blitz send wishes. Fixed and rotating playlists now accept the existing Morgran's Prey choices when their reward rows exist. An explicit choice takes precedence over the ordinary default.
-- The Season Rank, which makes the operations shorter.
 - `ExchangeDeployKey`, which the client has but does not use on this page.
