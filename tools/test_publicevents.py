@@ -10,11 +10,15 @@ import combat  # noqa: E402
 import frontlines  # noqa: E402
 import publicevents  # noqa: E402
 import season  # noqa: E402
+import servitor  # noqa: E402
 import test_frontlines  # noqa: E402
 import steps  # noqa: E402
 import strikes  # noqa: E402
 
 READY = bool(publicevents.scripts()) and all(steps.level(script) for script in publicevents.scripts())
+
+
+WAVES = {space: row for space, row in publicevents.events().items() if row["eventID"] != servitor.SCRIPT}  # that one is in test_the_servitor...
 
 
 @unittest.skipUnless(READY, "PublicEventData or its level scripts are missing: run Prepare again")
@@ -45,7 +49,8 @@ class Event(unittest.TestCase):
     def come(self, name, prefabs, point, yaw, arrival, props):
         group = type("Group", (), {})()
         group.guests = []
-        group.members = [type("Enemy", (), {"eid": f"{prefab}{len(self.told)}/{i}", "parts": ()})() for i, prefab in enumerate(prefabs)]
+        group.owner = self.session
+        group.members = [type("Enemy", (), {"eid": f"{prefab}{len(self.told)}/{i}", "parts": (), "prefab_id": prefab, "pos": list(point), "immune": False})() for i, prefab in enumerate(prefabs)]
         self.told.append(prefabs)
         self.session.monsters.update({enemy.eid: 100.0 for enemy in group.members})
         self.session.enemies.groups.append(group)
@@ -128,7 +133,7 @@ class Event(unittest.TestCase):
         self.assertTrue(self.told)
 
     def test_won(self):
-        for space, row in publicevents.events().items():
+        for space, row in WAVES.items():
             with self.subTest(event=row["eventID"]):
                 self.setUp()
                 self.begin(space)
@@ -145,7 +150,7 @@ class Event(unittest.TestCase):
                 self.assertEqual(self.mine.state, publicevents.NOT_ACTIVE)  # the next one is announced
 
     def test_heroic(self):
-        for space in publicevents.events():
+        for space in WAVES:
             with self.subTest(space=space):
                 self.setUp()
                 self.begin(space)
@@ -272,34 +277,6 @@ class Event(unittest.TestCase):
         self.win(1)
         self.assertEqual(self.ended[0][1]["isHero"], 1)
         self.assertFalse(self.mine.points)
-
-    def test_valves(self):
-        import prologue
-        self.begin(100202)
-        self.clock += self.mine.row["totalTime"] * 0.51
-        self.wait()
-        self.assertEqual(len(self.mine.targets), 3)
-        for eid, key in list(self.mine.targets.items()):
-            self.assertEqual(self.props[eid]["charid"], "s4426")
-            valve = self.mine.front.shooting.groups[0][key]
-            self.assertGreater(publicevents.fights.place(valve)[1], self.mine.row["pos"][1])
-            self.assertLess(publicevents.fights.place(steps.level("PEC1E4")[key])[1], self.mine.row["pos"][1])
-            hit = {prologue.KEY_TARGET_ID: eid.decode(), prologue.KEY_HIT_POS: [0, 0, 0]}
-            self.session.cs_SkillLite__HandleTotalSkillLiteEventFromRPC(self.session.avatar_id, [
-                (self.session.avatar_id.decode(), prologue.CMD_HIT, {prologue.KEY_ID: 1, 16: [hit]})])
-            self.assertIn(eid, self.gone)
-        self.assertFalse(self.mine.targets)
-        self.win(1)
-        self.assertEqual(self.ended[0][1]["isHero"], 1)
-
-    def test_valve_timeout(self):
-        self.begin(100202)
-        self.wait()
-        valves = set(self.mine.targets)
-        self.assertTrue(self.mine.hit(next(iter(valves))))
-        self.wait(self.mine.row["totalTime"])
-        self.assertTrue(valves.issubset(self.gone))
-        self.assertIsNone(self.mine.front.shooting)
 
     def test_lenses(self):
         import prologue
@@ -506,6 +483,126 @@ class Together(test_frontlines.Players):
         self.assertEqual(len(event.claimed), 3)
         self.tick()
         self.assertFalse(a.publicevents.points or b.publicevents.points)
+
+    # ---- the Prime Servitor ----
+    def servitor(self, *who):
+        """The event has begun, and all of them take part."""
+        self.PLACE = 100202
+        players = [self.player(name) for name in who]
+        for one in players:
+            one.ammo, one.slot, one.combat.dead = {}, "kinetic", False
+        self.go(*players)
+        self.start(players[0])
+        fight = players[0].publicevents.front.servitor
+        self.assertEqual(fight.stage, servitor.SHIELD)
+        return players, fight
+
+    def shoot(self, one, enemy, amount=1e9):
+        """As Session does it with a hit of his weapon: the event first."""
+        if not one.publicevents.hit(enemy.eid):
+            one.damage(enemy.eid, {combat.KEY_HIT_POS: [0, 0, 0]}, amount)
+
+    def charge(self, one, fight):
+        """He defeats a Vandal, and takes what it leaves."""
+        for _ in range(40):
+            if fight.charges:
+                break
+            for group in fight.carriers:
+                self.shoot(one, group.members[0])
+            self.tick(0.5)
+        self.tick()
+        charge = fight.charges[0]
+        one.position = charge.spot
+        self.assertTrue(one.publicevents.use(charge.things[one.publicevents]))
+        self.assertIn(one.publicevents, fight.held)
+
+    def throw(self, one, fight, enemy):
+        self.charge(one, fight)
+        self.assertTrue(one.publicevents.hit(enemy.eid))
+        self.assertNotIn(one.publicevents, fight.held)
+        self.assertNotIn(strikes.HAND, one.ammo)
+
+    def test_the_servitor(self):
+        """Without the pumps: charges, half of its health, charges, the rest."""
+        (a, b), fight = self.servitor("1", "2")
+        boss = fight.boss.members[0]
+        full = fight.health(fight.boss)[0]
+        self.shoot(a, boss)
+        self.assertEqual(fight.health(fight.boss)[0], full)  # its shield
+        for number in range(servitor.HITS):
+            self.throw((a, b)[number % 2], fight, boss)
+        self.assertEqual(fight.stage, servitor.OPEN)
+        self.assertFalse(a.publicevents.targets)
+        self.shoot(b, boss)
+        self.assertAlmostEqual(fight.health(fight.boss)[0], full * servitor.FLEES, delta=1.0)  # it flees, however hard the hit was
+        self.tick()
+        self.assertEqual(fight.stage, servitor.SECOND)
+        self.tick()
+        self.assertEqual((len(a.publicevents.targets), len(b.publicevents.targets)), (3, 3))
+        self.shoot(a, boss)
+        self.assertGreater(fight.health(fight.boss)[0], 1.0)
+        for _ in range(servitor.HITS):
+            self.throw(a, fight, boss)
+        self.tick()
+        self.assertEqual((fight.stage, len(a.publicevents.targets)), (servitor.LAST, 0))
+        self.shoot(a, boss)
+        self.tick()
+        self.assertFalse(a.publicevents.hero)
+        self.assertEqual((self.prizes(a), self.prizes(b)), (1, 1))
+        self.assertIsNone(a.publicevents.front.servitor)
+
+    def test_the_heroic_servitor(self):
+        """All three pumps before the second shield is broken. Then others hold it."""
+        (a, b), fight = self.servitor("1", "2")
+        boss = fight.boss.members[0]
+        for _ in range(servitor.HITS):
+            self.throw(a, fight, boss)
+        self.shoot(a, boss)
+        self.tick()
+        self.tick()
+        for one in (a, b, a):
+            self.assertTrue(one.publicevents.hit(next(iter(one.publicevents.targets))))
+        self.tick()
+        self.assertEqual((fight.stage, a.publicevents.hero), (servitor.HEROIC, True))
+        self.tick()
+        self.assertFalse(a.publicevents.targets or b.publicevents.targets)
+        for group in fight.small:
+            small = group.members[0]
+            self.shoot(b, small)
+            self.assertGreater(fight.health(group)[0], 0)
+            self.throw(b, fight, small)
+            self.shoot(b, small)
+            self.assertLessEqual(fight.health(group)[0], 0)
+        self.tick()
+        self.assertEqual(fight.stage, servitor.LAST)
+        self.shoot(b, boss)
+        self.tick()
+        self.assertEqual((self.prizes(a), self.prizes(b)), (2, 2))
+
+    def test_charges(self):
+        """Only one has it. Death, a miss, or too long, and his own weapon is back. Nobody takes two."""
+        (a, b), fight = self.servitor("1", "2")
+        for end in "dead", "missed", "late", "gone":
+            with self.subTest(end=end):
+                self.charge(a, fight)
+                self.assertFalse([charge for charge in fight.charges if a.publicevents in charge.things and b.publicevents not in charge.things])
+                if end == "dead":
+                    a.combat.dead = True
+                    self.tick()
+                    a.combat.dead = False
+                elif end == "missed":
+                    a.ammo[strikes.HAND][2] = 0
+                    self.tick()
+                    self.assertIn(a.publicevents, fight.held)  # it still flies
+                    self.tick(servitor.FLIES + 0.5)
+                elif end == "late":
+                    self.tick(servitor.HOLDS / 2)
+                    self.tick(servitor.HOLDS / 2 + 1)
+                else:
+                    a.publicevents.leave()
+                self.assertNotIn(a.publicevents, fight.held)
+                self.assertNotIn(strikes.HAND, a.ammo)
+        self.assertEqual(fight.stage, servitor.SHIELD)
 
     def test_lenses_are_shared(self):
         self.PLACE = 100301

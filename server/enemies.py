@@ -122,6 +122,7 @@ class Enemy:
         self.bursts = next((name for name in passive if name in combat.BURSTS), None)  # the skill with which it blows itself up
         self.walker = None  # the legs and the core of the one that has them (walker.py)
         self.dazed = 0.0  # until then it does nothing (shields.py)
+        self.least = 0.0  # no hit takes more than what is above that (servitor.py)
         self.immune, self.led = False, False  # nothing hurts it; it only does what the boss's part says (strikes.py)
         self.marches = False  # it goes on, whoever it sees (bulwark.py)
         self.hosted = False  # the player's client moves it (chase.py)

@@ -10,6 +10,7 @@ import combat
 import fights
 import frontlines
 import gate
+import servitor
 import steps
 import strikes
 
@@ -300,7 +301,7 @@ def targets(script):
                     pos[1] = fights.place(boss)[1] + 2.0
                     valves[key] = {**thing, "Property": {**thing["Property"], "position": pos}}
         if len(valves) == 3:
-            return Targets(script, [valves], "s4426", "Ether Valves", "Destroy all three valves for Heroic.")
+            return Targets(script, [valves], "s4426", "Ether Pumps", "Destroy 3 Ether pumps before the shield is broken.")
     if script == "PE_Human":
         things = steps.level(script)
         groups = [{key: t for key, t in things.items() if t["Type"] == "Destructible" and re.fullmatch(pattern, fights.name(t))}
@@ -312,7 +313,7 @@ def targets(script):
 class Event(frontlines.Front):
     def __init__(self):
         super().__init__()
-        self.cores = self.platforms = self.detonators = self.shooting = None
+        self.cores = self.platforms = self.detonators = self.shooting = self.servitor = None
         self.state, self.hero = NOT_ACTIVE, False
         self.opens = self.ends = 0.0  # when the flag comes; when the time is over
 
@@ -403,7 +404,15 @@ class PublicEvents(frontlines.Fights):
         else:
             self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", CORE_NODE], None)
 
+    def heroic(self):
+        self.hero = True
+        for one in self.front.people:
+            one.session.set_props(one.eid, {"isHero": True})
+            one.pin()
+
     def give_up(self):
+        if self.front.servitor:
+            self.front.servitor.leave(self)
         if self.front.cores:
             self.front.cores.carriers.pop(self, None)
         self.unmark()
@@ -468,9 +477,11 @@ class PublicEvents(frontlines.Fights):
 
     # ---- how it goes ----
     def hit(self, eid):
+        if self.front.servitor and self.state == ACTIVE and self.takes_part() and self.front.servitor.hit(self, eid):
+            return True
         if eid not in self.targets or self.state != ACTIVE or not self.takes_part() or self.session.combat.dead:
             return False
-        shooting = self.front.shooting
+        shooting = self.front.servitor.pumps if self.front.servitor else self.front.shooting
         shooting.broken.add(self.targets[eid])
         for one in self.front.people:
             if one.takes_part() and one.there():
@@ -486,6 +497,8 @@ class PublicEvents(frontlines.Fights):
                 x, y, z = fights.place(self.front.platforms.rocks[key])
                 self.session.teleport((x, y + 4, z))
                 return True
+        if self.front.servitor and self.front.servitor.used(self, eid):
+            return True
         if eid in self.boxes:
             kind, _ = self.boxes.pop(eid)
             self.session.set_props(eid, {"Status_state": strikes.OPENED})
@@ -507,7 +520,9 @@ class PublicEvents(frontlines.Fights):
         self.front.platforms = platforms(self.row["eventID"])
         self.front.detonators = detonators(self.row["eventID"], self.front)
         self.front.shooting = targets(self.row["eventID"])
-        self.waiting = [list(wave) for wave in waves(self.row["eventID"])[0]]
+        if self.front.shooting and self.row["eventID"] == servitor.SCRIPT and (found := servitor.plan()):
+            self.front.servitor, self.front.shooting = servitor.Servitor(found, self.front, self.front.shooting), None
+        self.waiting = [] if self.front.servitor else [list(wave) for wave in waves(self.row["eventID"])[0]]
         self.session.log(f"public event: {self.row['eventID']}")
 
     def done(self):
@@ -522,10 +537,8 @@ class PublicEvents(frontlines.Fights):
         if self.front.shooting:
             heroic = heroic or len(self.front.shooting.broken) == self.front.shooting.total
         if not self.hero and heroic:
-            self.hero, more = True, [list(wave) for wave in waves(self.row["eventID"])[1]]
-            for one in self.front.people:
-                one.session.set_props(one.eid, {"isHero": True})
-                one.pin()
+            more = [list(wave) for wave in waves(self.row["eventID"])[1]]
+            self.heroic()
         self.waiting = more
         if not more:
             self.over(True)
@@ -534,7 +547,9 @@ class PublicEvents(frontlines.Fights):
         """Each of those who take part has chests of his own. When it is lost, also who was there and has gone."""
         elapsed, players = time.time() - self.opens, len(self.fighters())
         self.remove()
-        self.front.cores = self.front.platforms = self.front.detonators = self.front.shooting = None
+        for one in self.front.people if self.front.servitor else ():
+            self.front.servitor.leave(one)
+        self.front.cores = self.front.platforms = self.front.detonators = self.front.shooting = self.front.servitor = None
         for one in self.front.people:
             one.unmark()
             if one.status == JOINED or one.took and not won:
@@ -594,8 +609,13 @@ class PublicEvents(frontlines.Fights):
             self.front.detonators.tick(self, now)
         if self.front.shooting:
             self.front.shooting.tick(self)
+        if self.front.servitor:
+            self.front.servitor.look(self, now)
         if time.time() > self.ends or not self.fighters():  # nobody is here any more: it is lost
             self.over(False)
+        elif self.leads() and self.front.servitor:
+            if self.front.servitor.tick(self, now):
+                self.over(True)
         elif self.leads():
             self.fight()
 

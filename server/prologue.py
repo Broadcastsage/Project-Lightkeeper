@@ -1607,6 +1607,7 @@ class Prologue:
             if whole > 0 and camps.of(enemy):
                 enemy.by.add(self)
             amount = self.prey.fatal(monster, enemy, hp, amount + shown.get(shields.KEY_BURST, 0.0))
+            amount = min(amount, max(0.0, hp - enemy.least))
             left = lead.acts.hurt(monster, max(0.0, hp - lead.leviathan.spare(monster, hp, amount)))
             amount = max(0.0, hp - left)  # some bosses stop at a certain health: that is no kill
             self.strikes.dealt(enemy, min(hp, amount))
