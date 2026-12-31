@@ -55,6 +55,7 @@ class Arrival(unittest.TestCase):
 
     def test_group_waits_for_arrival(self):
         guest = Mock(avatar_id=b"guest")
+        guest.strikes.session = guest
         self.session.crew.members.return_value = [self.session, guest]
         self.run_state.enter(42, [guest])
         self.session.crew.take.assert_called_once()

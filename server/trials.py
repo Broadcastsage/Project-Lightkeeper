@@ -43,9 +43,9 @@ class Trial:
 
     def __init__(self, anomaly):
         self.anomaly, self.trove, self.session = anomaly, anomaly.trove, anomaly.session
-        self.script = missions.script(self.trove.place)
+        self.script = missions.script(self.trove.map)
         area = FOLDERS[anomaly.name]
-        self.known = folder(self.trove.place, area) if area else {}
+        self.known = folder(self.trove.map, area) if area else {}
         self.left, self.there, self.foes = [*self.AT], {}, {}  # there: key -> entity; foes: entity of an enemy -> its key
         self.groups = []  # all who have come
 
