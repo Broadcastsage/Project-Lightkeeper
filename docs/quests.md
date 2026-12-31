@@ -229,6 +229,14 @@ required and range are guesses. No spoken rumours yet. In Ikora's 20804 step 12 
 appears at the normal effect from the level. Come within four metres of the guide point to continue
 to the teleport. Without the level script both steps keep the old proximity check.
 
+**Footprints and clue trails** (`trackers.TRAILS`): 15 steps use `OfflineDynamicTrack`
+from the level scripts. This includes the three Haven clues (10164), the Cabal trail
+(10232), Tan (20104, 20108), Attal (20414), Jaren (20432), Estela (20814) and Efrideet
+(20824). Attal's path splits at two checkpoints so each leg starts near the previous goal.
+The mapping comes from names and nearby endpoints. The trails disappear with the step.
+They are visual hints. Arriving, interacting or completing a quest still uses the existing
+rules, including when the local level is missing.
+
 **Following a tracking device** (`server/trackers.py`): the rumours 202351 to 202359 (`TaskWaitEtsSignal`, 11 steps). It is the
 `DynamicGuideEntity` of the level script (`JSM_Rumor_Mission_Arrow_1` to `_9`, needs `runtime/levels`), and the client flies it by itself: it waits
 until the player is within `activeDistance` (5 m), goes on, and calls `FinishCurveMotionPath` at the end, once the player is there too. The
