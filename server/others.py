@@ -73,6 +73,8 @@ class Others:
             if self.together(one, now):
                 found[one.avatar_id] = one
         found.update({bot.avatar_id: bot for bot in me.crew.lead.crew.bots.here})
+        if me.trove.match:
+            found.update({bot.avatar_id: bot for bot in me.trove.match.squad.seen(me)})
         if me.trove.lesson:
             found.update(me.trove.lesson.rivals)
         if os.environ.get("DRGATE_GHOST"):
@@ -119,7 +121,7 @@ class Others:
         one = self.shown.get(owner or eid)
         if not one:
             return False
-        here = one is self.ghost or one in self.session.crew.lead.crew.bots.here or self.together(one)
+        here = one is self.ghost or getattr(one, "bot", False) or self.together(one)
         if owner and here:
             self.no_sparrow(owner)
             self.sparrow(one)

@@ -253,6 +253,8 @@ class Trove:
         self.plan, self.until = self.lesson.course() if self.lesson else self.game(), time.monotonic() + 1.0
 
     def tick(self, now):
+        if self.match:
+            self.match.squad.tick(now)
         if self.lesson and self.data:
             self.hunt.tick(now)
             if self.lesson.rivals:

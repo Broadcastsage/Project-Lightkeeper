@@ -882,7 +882,8 @@ class Strikes:
     def enter_gates(self, dungeon, place, sessions):
         """Into Shifting Gates: each has his own course of the match, in the same copy of the place (rivals.py). The teams stand beside each other
         at the beginning."""
-        match, (spot, yaw) = rivals.Match(self.gameplay, sessions), place
+        match, (spot, yaw) = rivals.Match(self.gameplay, sessions, rivals.bots(self.gameplay, len(sessions))), place
+        match.squad.line_up(spot, yaw)
         for one in sessions:
             one.trove.coming = match
         for number, one in enumerate(sessions):
@@ -901,7 +902,8 @@ class Strikes:
         # Some clients have the level but no match loading card (ActivityUIHelper.GetComGamePlayData).
         if rules(gameplay).get("gameplayType") not in missions.SOLO_ROUTES:
             more.update(gameplayID=gameplay, isMatchEnter=True, matchData={"gameplayID": gameplay, "avatarData": {
-                one.avatar_id.decode(): one.strikes.card(gameplay) for one in sessions}})
+                **{one.avatar_id.decode(): one.strikes.card(gameplay) for one in sessions},
+                **{bot.avatar_id.decode(): bot.loading() for bot in (self.session.trove.coming.squad.here if self.session.trove.coming else ())}}})
         return more
 
     def open(self):
@@ -936,7 +938,7 @@ class Strikes:
     def players(self):
         """The strikes of all whom the client lists: in Shifting Gates those of the other teams, too."""
         match = self.session.trove.match if self.game is self.session.trove else None
-        return [one.strikes for one in match.members()] if match else self.lead.team
+        return [one.strikes for one in (*match.members(), *match.squad.here)] if match else self.lead.team
 
     @property
     def guests(self):

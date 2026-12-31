@@ -1,0 +1,190 @@
+"""Bots in Shifting Gates (server/raiders.py) without the game: python -I tools/test_raiders.py. Needs your own runtime/tables and runtime/levels, see
+simfight.py."""
+import math
+import os
+import random
+import sys
+import time
+import unittest
+from unittest.mock import patch
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
+import test_rivals  # noqa: E402
+import matches  # noqa: E402
+import missions  # noqa: E402
+import raiders  # noqa: E402
+import rivals  # noqa: E402
+import trove  # noqa: E402
+
+GATES, TUTORIAL, MAP = test_rivals.GATES, test_rivals.TUTORIAL, test_rivals.MAP
+
+
+@unittest.skipUnless(missions.script(MAP) and trove.enemies(), "needs the level scripts of Shifting Gates")
+class Raiders(unittest.TestCase):
+    setUp_, player = test_rivals.Rivals.setUp, test_rivals.Rivals.player
+
+    def setUp(self):
+        self.setUp_()
+        random.seed(3)
+
+    def match(self, players=1):
+        self.players = [self.player(aid) for aid in "123456"[:players]]
+        self.gates = rivals.Match(GATES, self.players, rivals.bots(GATES, players))
+        self.squad = self.gates.squad
+        for one in self.players:
+            one.dungeon, one.spaceno, one.strikes.gameplay = MAP, 4901, GATES
+            one.trove.match, one.trove.map, one.trove.data = self.gates, MAP, b"data"
+            one.landed, one.fired, one.offline = True, -9.0, False
+            one.others.shown, one.combat.life = {}, {}
+            one.combat.grow()
+            one.others.pvp.enter(self.gates.camps[one], self.gates.killed, fair=False)
+            one.others.place = lambda bot, speed: None
+        self.squad.line_up(*trove.start(MAP))
+        for one in self.players:
+            one.position = trove.start(MAP)[0]
+        self.gates.ends = self.now + 1e9 + trove.PLAY
+        return self.gates
+
+    def go(self, seconds, step=0.1):
+        for _ in range(round(seconds / step)):
+            self.now += step
+            for one in self.players:
+                one.last_seen = self.now
+                one.others.shown = {bot.avatar_id: bot for bot in self.squad.seen(one)}
+            self.squad.tick(self.now)
+
+    def enters(self, one, way):
+        one.trove.sector, (one.position, _) = way[0], trove.born(MAP, "出生点" + way)
+
+    def test_six_full_teams(self):
+        match = self.match()
+        self.assertEqual([len(team) for team in match.teams.values()], [3] * 6)
+        self.assertEqual(len({bot.avatar["name"] for bot in self.squad.here}), 17)
+        self.assertEqual({bot.others.public["camp"] for bot in self.squad.here}, {*match.teams})
+        self.assertEqual((match.many, match.contest, match.members()), (False, True, self.players))
+
+    def test_players_first(self):
+        match = self.match(4)
+        self.assertEqual((len(self.squad.here), [len(team) for team in match.teams.values()]), (14, [3] * 6))
+        self.assertEqual(rivals.bots(TUTORIAL, 1), 0)
+
+    def test_the_window_shows_them(self):
+        one = self.player("1")
+        party = matches.Party(one.strikes, [GATES])
+        party.strike = GATES
+        party.fill()
+        self.assertEqual(len(party.bots), 17)
+
+    def test_the_sectors(self):
+        for sector in "ABC":
+            groups, terminals, gates, spots = raiders.things(sector)
+            self.assertGreater(len(groups), 5, sector)
+            self.assertEqual(len(terminals), 3, sector)
+            self.assertTrue(gates, sector)
+            self.assertTrue(all(way[0] != sector for way in gates))
+            links = raiders.net(sector)
+            way = raiders.pvpbots.through(links, spots[0], spots[-1])
+            self.assertEqual(way[-1], spots[-1])
+
+    def test_a_whole_match(self):
+        """All teams store Data, and nobody has more than he can carry."""
+        match = self.match()
+        a, = self.players
+        self.go(1)
+        self.assertEqual(len(self.squad.seen(a)), 17)  # at the tower
+        self.enters(a, "A1")
+        begun, sectors = time.perf_counter(), {}
+        while self.now + 1e9 < match.ends:
+            self.go(5)
+            for bot in self.squad.here:
+                self.assertLessEqual(bot.trove.carried, 200)
+                sectors.setdefault(bot, set()).add(bot.trove.sector)
+        print({camp: match.stored[camp] for camp in match.teams}, "beaten", sum(bot.trove.beaten for bot in self.squad.here),
+              "deaths", sum(bot.strikes.deaths for bot in self.squad.here), f"{time.perf_counter() - begun:.1f} s for {trove.PLAY:.0f}")
+        self.assertGreater(min(match.stored[camp] for camp in match.teams if camp != match.camps[a]), 50)
+        self.assertTrue(any(len(those) > 2 for those in sectors.values()))
+        self.assertEqual(sum(bot.trove.stored for bot in self.squad.here), sum(match.stored.values()))
+        self.assertEqual(self.squad.seen(a), [])
+
+    def test_mates_come_along(self):
+        match = self.match()
+        a, = self.players
+        mates = [bot for bot in self.squad.here if match.camps[bot] == match.camps[a]]
+        self.go(12)
+        self.assertEqual([bot.trove.sector for bot in mates], [None, None])  # they wait for him
+        self.enters(a, "B1")
+        self.go(1)
+        self.assertEqual([bot.trove.sector for bot in mates], ["B", "B"])
+        self.enters(a, "C2")
+        self.go(7)
+        self.assertEqual([bot.trove.sector for bot in mates], ["C", "C"])
+        self.go(20)
+        for bot in mates:
+            self.assertLess(math.dist(bot.position, a.position), 80.0)
+
+    def rival(self, a):
+        """One next to the player, who does nothing by himself."""
+        bot = next(bot for bot in self.squad.here if self.gates.camps[bot] != self.gates.camps[a])
+        self.squad.here = [bot]
+        self.enters(a, "A1")
+        bot.trove.sector = "A"
+        x, y, z = a.position
+        bot.put((x + 6.0, y, z), 0.0)
+        a.others.shown = {bot.avatar_id: bot}
+        return bot
+
+    def test_a_player_defeats_one(self):
+        match = self.match()
+        a, = self.players
+        bot = self.rival(a)
+        bot.trove.carried = 40
+        self.assertIs(a.others.pvp.rival(bot.avatar_id), bot)
+        self.now += 1
+        bot.others.pvp.hurt(a, 1e6, "aw01c02", False)
+        self.assertTrue(bot.combat.dead)
+        self.assertEqual((a.trove.beaten, bot.trove.carried), (1, 15))
+        self.assertEqual(sum(trove.DATA[item] for item in a.rewards.ground.values()), 25)
+        self.assertEqual(len(match.lying()), len(a.rewards.ground))
+        self.go(6)
+        self.assertFalse(bot.combat.dead)
+        self.assertGreater(math.dist(bot.position, a.position), 20.0)
+
+    def test_one_shoots_at_a_player(self):
+        self.match()
+        a, = self.players
+        bot = self.rival(a)
+        full, a.trove.carried, a.reads = sum(a.combat.life.values()), 30, 0.0
+        self.go(4)
+        self.assertLess(sum(a.combat.life.values()), full)
+        self.assertIn("SkillLite.HandleTotalSkillLiteEventFromRPC", {name for name, *_ in a.calls})
+        with patch.object(a.combat, "die", lambda *args: (setattr(a.combat, "dead", True), a.trove.fallen())):
+            self.go(60)
+        self.assertTrue(a.combat.dead)
+        self.assertEqual((bot.trove.beaten, a.trove.carried), (1, 5))
+
+    def test_one_takes_data(self):
+        match = self.match()
+        a, = self.players
+        bot = self.rival(a)
+        a.combat.dead = True  # so that they do not fight
+        a.trove.drop(10, (bot.position[0] + 5.0, bot.position[1], bot.position[2]))
+        self.go(trove.PLAY / 20)
+        self.assertGreaterEqual(bot.trove.carried + bot.trove.stored, 10)
+        self.assertFalse(a.rewards.ground or match.lying())
+
+    def test_the_result(self):
+        match = self.match()
+        a, = self.players
+        a.trove.match = match
+        with patch.object(type(a.strikes), "game", a.trove):
+            a.characters.equips.setdefault(a.characters.role, {})
+            people = a.strikes.players()
+            self.assertEqual(len(people), 18)
+            self.assertEqual({one.player()["camp"] for one in people}, {*match.teams})
+            for one in people:
+                self.assertIn("isRobot", one.numbers())
+            self.assertIn(a.strikes.best(), people)
+
+
+if __name__ == "__main__":
+    unittest.main()
