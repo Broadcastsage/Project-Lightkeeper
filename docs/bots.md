@@ -73,7 +73,7 @@ session it is, his perks, feats, bounties and ammunition. What both need when an
 LAUNCH: none. None either in a mode with rules of its own (`strikes.GAMES`, Operation Cordon, PvP).
 
 Seen in the game (strike 1300201, one player, two bots): three Dregs killed by the bots, the first one before the player had fired; a flash at the rifle of a
-bot. The filled search is only tested without the game.
+bot. With START MATCHING both were in the window with READY, each with a green tick, and came along into the strike.
 
 ## Still to come
 
