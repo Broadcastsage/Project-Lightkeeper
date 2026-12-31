@@ -114,6 +114,47 @@ def escort(quest, idx, nodes):
     return route
 
 
+# Match the end of each trail to its quest destination. Attal's three legs share one path.
+TRAILS = {
+    (10164, 8): ("NPQ-D2-04", "第一块碎片解密"),
+    (10164, 13): ("NPQ-D2-04", "第二块碎片解密"),
+    (10164, 14): ("NPQ-D2-04", "第三块碎片解密"),
+    (10232, 1): ("PQ_C8-2", "卡巴尔脚印痕迹"),
+    (20104, 24): ("Tan-2_Quest01_JSC", "痕迹1"),
+    (20108, 26): ("Tan-2_Quest03_JSC", "脚步1-1"),
+    (20108, 15): ("Tan-2_Quest03_JSC", "脚步1-2"),
+    (20108, 63): ("Tan-2_Quest03_JSC", "脚步1-3"),
+    (20108, 65): ("Tan-2_Quest03_JSC", "脚步1-4"),
+    (20432, 203): ("JarenQuest01", "2-3_男孩脚印"),
+    (20814, 38): ("Estela_Quest02_RSR", "足迹"),
+    (20824, 31): ("Efrideet_Quest02_HAV", "脚印"),
+    **{(20414, idx): ("AttalQuest02", "3-4_追踪痕迹") for idx in (305, 306, 307)},
+}
+LEGS = {(20414, 305): (0, 6), (20414, 306): (5, 9), (20414, 307): (8, 15)}
+
+
+def trail(quests, quest, idx):
+    """The client lights the next prints as the player walks. The quest still checks its own destination."""
+    if (quest, idx) not in TRAILS:
+        return
+    script, name = TRAILS[quest, idx]
+    things = steps.level(script)
+    for key, thing in things.items():
+        if thing["Type"] != "OfflineDynamicTrack" or thing["Edit"].get("editName") != name:
+            continue
+        own = thing["Property"]
+        points = [p["Property"] for p in own.get("groupSingleTrackList", []) if p.get("Property", {}).get("pos")]
+        start, end = LEGS.get((quest, idx), (0, len(points)))
+        if end > len(points) or end - start < 2:
+            return
+        props = {k: v for k, v in own.items() if v not in (None, "", [], {}) and k not in ("position", "translation")}
+        props.update(missions.ids({**things, key: {**thing, "script": script}}, key))
+        props.update(groupSingleTrackList=points[start:end], Status_state=ACTIVE)
+        eid = quests.session.create_in_space(thing["Type"], props, points[start]["pos"])
+        quests.made.setdefault(quest, []).append(eid)
+        return
+
+
 FOOTSTEPS = {27: 3, 62: 4, 64: 5}
 
 
