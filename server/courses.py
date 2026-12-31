@@ -463,6 +463,7 @@ class Acts:
             if self.altar.ready:
                 self.altar.turn += 1  # keep the new carrier after a handoff, without charging again
             else:
+                self.altar.hide()
                 self.altar.back()  # stop a late fill if he ran out of time
         elif self.altar:
             if session.strikes.data and before.get("lantern") == self.altar.count and self.altar.ready:
@@ -667,7 +668,7 @@ class Acts:
         if self.gun:
             if not self.busy(who):
                 self.gun.use(eid, who)
-        if self.altar and not self.altar.ready and "altar" in self.step:
+        if self.altar and not self.altar.ready and not self.altar.shots and not self.altar.guardian and "altar" in self.step:
             self.altar.use(eid, who)
         if self.duel:
             self.duel.use(eid, who)
@@ -1063,6 +1064,8 @@ class Acts:
 
     def hit(self, thing, damage, who=None):
         """Whether the player has hit such a thing. damage: a function, or None for an ability: that is enough."""
+        if self.altar and self.altar.shot(thing, who or self.session):
+            return True
         if self.mines and self.mines.explode(thing) or isinstance(self.duel, deathsingers.Song) and self.duel.shot(thing):
             return True
         if thing not in self.things:
@@ -1172,6 +1175,10 @@ class Acts:
         if self.arena:
             self.arena.gone(monster)
         enemy = self.session.enemies.find(monster)
+        if self.altar and monster == self.altar.guardian and "altar" in self.step:
+            self.altar.guardian = None
+            if not self.altar.shots:
+                self.session.later(1.5, self.session.step, self.altar.complete)
         if self.duel and enemy:
             self.duel.gone(enemy)
         for arm in ARMS:

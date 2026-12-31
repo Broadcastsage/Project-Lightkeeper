@@ -226,6 +226,7 @@ for dungeon in crota.ABYSS:
     fresh.held = lambda: advances.append(True)
     clocks, wipes = [], []
     fresh.crew.wipe = lambda: wipes.append(True)
+    fresh.reinforce = lambda enemies: None  # puzzle fallback when no guardian comes
 
     def show(eid, props):
         if eid == b"raid":
@@ -235,7 +236,9 @@ for dungeon in crota.ABYSS:
                 clocks.append(props["darknessWipeOutConfCountDown"])
 
     fresh.set_props = show
-    fresh.create_in_space = lambda kind, props, spot, *more: placed.append((kind, spot)) or b"chalice"
+    fresh.create_in_space = lambda kind, props, spot, *more: placed.append((kind, spot)) or str(len(placed)).encode()
+    groups = [len(plan[i]["runes"]) for i in stops]
+    check("rune targets follow the hard level", groups == ([0, 3, 3, 4, 5] if dungeon == 200605 else [0] * 5), True)
     for count, i in enumerate(stops, 1):
         fresh.acts.begin(plan[i])
         cup = fresh.acts.altar
@@ -249,6 +252,23 @@ for dungeon in crota.ABYSS:
         check("no extra light from a dead carrier", cup.who is fresh and cup.light == 1, True)
         for _ in range(crota.FULL):
             timers.pop(0)()
+        if plan[i]["runes"]:
+            good = [eid for eid, (_, right) in cup.shots.items() if right]
+            wrong = next(eid for eid, (_, right) in cup.shots.items() if not right)
+            check("two decoys", len(good), len(plan[i]["runes"]) - 2)
+            fresh.acts.hit(wrong, None)
+            with patch.object(fresh.crew, "standing", return_value=[fresh, other]):
+                fresh.acts.hit(good[0], None, fresh)
+                check("the reader needs the other player", len(cup.shots), len(good) + 2)
+                for eid in good[:-1]:
+                    fresh.acts.hit(eid, None, other)
+                    check("used rune cannot count twice", fresh.acts.hit(eid, None, other), False)
+                check("one more marked rune needed", cup.ready, False)
+                if count != 5:
+                    fresh.acts.hit(good[-1], None, other)
+            if count == 5:
+                fresh.acts.hit(good[-1], None, fresh)
+            check("the last hit clears decoys", cup.ready and not cup.shots, True)
         check("he can bring the light to the lantern", cup.lit == [fresh] and len(advances) == count, True)
         fresh.acts.begin(plan[i + 1])
         fresh.acts.use(cup.eid, other)
@@ -258,6 +278,32 @@ for dungeon in crota.ABYSS:
             timers.pop()()
             check("arrival cancels the timer", clocks[-2:] == [60, 0] and not wipes, True)
         check("one point and no light left", counts == list(range(1, count + 1)) and not cup.lit and cup.eid is None, True)
+    if dungeon == 200605:
+        fresh.acts.begin(plan[stops[1]])
+        cup = fresh.acts.altar
+        marks = []
+        with patch.object(fresh.crew, "standing", return_value=[fresh, other]), patch.object(
+                other, "set_props", side_effect=lambda eid, props: marks.append((eid, other.crew.alone, props))):
+            fresh.acts.use(cup.eid, other)
+            for _ in range(crota.FULL):
+                timers.pop(0)()
+            target = next(eid for eid, (_, right) in cup.shots.items() if right)
+            check("only the guest reader gets the clue", marks == [(target, True, {"GuideUI_visible": 1})], True)
+            with patch.object(fresh, "set_props") as shared:
+                fresh.acts.dead(other)
+                shared.assert_any_call(target, {"GuideUI_visible": 1})
+        fresh.acts.begin({})
+        fresh.acts.begin(plan[stops[-1]])
+        cup = fresh.acts.altar
+        fresh.acts.use(cup.eid)
+        for _ in range(crota.FULL):
+            timers.pop(0)()
+        late = next(iter(cup.shots))
+        fresh.acts.begin(plan[stops[-1] + 1])
+        check("no late rune after timeout", not cup.shots and not fresh.acts.hit(late, None), True)
+        fresh.acts.begin({})
+        timers.pop()()
+        check("a partial altar earns nothing", len(counts), 5)
     fresh.acts.begin(plan[stops[0]])
     fresh.acts.use(fresh.acts.altar.eid)
     fresh.acts.begin(plan[stops[0] + 1])
@@ -284,11 +330,22 @@ for dungeon in crota.ABYSS:
     check("handoff lights one lamp and clears both buffs", len(advances) == 6 and counts[-1] == 1 and not cup.lit and not cup.light, True)
     timed = [step for step in plan if step.get("darkness")]
     check("fifteen crossings in darkness", len(timed), 15)
+    other.dungeon, other.crew.host = dungeon, fresh
+    fresh.acts.begin(timed[0])
+    for player in (fresh, other):
+        pace = player.handling.wanted(0)
+        check("the whole team feels the darkness", pace.get("incSprintSpeed@add@Darkness@entity") == -0.2
+              and pace.get("incFlexibleSpeed@add@Darkness@entity") == -0.2, True)
+    fresh.acts.begin({})
+    timers.pop()()
+    check("arrival removes the penalty", all(not any("@Darkness@" in key for key in player.handling.wanted(0))
+                                              for player in (fresh, other)), True)
     fresh.acts.begin(timed[0])
     timers.pop()()
     check("a missed lantern resets the clock after a wipe", len(wipes) == 1 and clocks[-2:] == [60, 60], True)
     fresh.acts.over()
     timers.pop()()
+    check("leaving clears the speed penalty", not any("@Darkness@" in key for key in other.handling.wanted(0)), True)
     check("no darkness after leaving", len(wipes) == 1 and not timers and clocks[-1] == 0, True)
 
 for dungeon in crota.CROTA:

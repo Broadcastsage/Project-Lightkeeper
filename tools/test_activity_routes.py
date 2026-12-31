@@ -1461,6 +1461,21 @@ class Routes(unittest.TestCase):
                 session.position = step["at"]
                 altar = session.acts.altar
                 self.charge(session, altar)
+                guardian = altar.guardian
+                if step["runes"]:
+                    self.assertTrue(guardian)
+                    health = session.monsters[guardian]
+                    session.damage(guardian, {}, 1e9)
+                    self.assertEqual(session.monsters[guardian], health)
+                for eid, (_, right) in list(altar.shots.items()):
+                    if right:
+                        self.assertTrue(session.acts.hit(eid, None, session))
+                if guardian:
+                    self.assertFalse(altar.ready)
+                    self.assertFalse(session.enemies.find(guardian).immune)
+                    session.damage(guardian, {}, 1e9)
+                    self.assertEqual(session.later.call_args.args[-1], altar.complete)
+                    session.later.call_args.args[-1]()
                 self.assertTrue(altar.ready)
             elif "totems" in step:
                 pair = session.acts.totems

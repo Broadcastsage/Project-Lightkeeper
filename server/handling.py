@@ -98,6 +98,10 @@ class Handling:
                         found[f"{what}@{'multi' if what in TIMES else 'add'}@Perk{perk}@{slot}"] = round(value, 4)
         if self.session.dungeon == 360001:
             found["incBaseSpeed@add@Snowball@entity"] = self.session.crew.lead.acts.gift_bonus("speedRatio")
+        if self.session.dungeon in (200601, 200605) and self.session.crew.lead.acts.darkness:
+            # Weight of Darkness. Our penalty between lanterns, separate from bonuses and their cap.
+            for pace in ("incSprintSpeed", "incFlexibleSpeed"):
+                found[f"{pace}@add@Darkness@entity"] = -0.2
         return self.paced(found)
 
     @staticmethod
