@@ -180,6 +180,13 @@ class Script:
         """For the key `sets`. states: {name: Status_state, None if it has none, GONE, or a dict with other properties}."""
         return [(self.keys[name], state) for name, state in states.items()]
 
+    def crossing(self, steps, index, pad, effect, radius=4):
+        """Only the active pad is lit. Walking into it takes the team to the next step."""
+        step, after = steps[index:index + 2]
+        step["range"] = radius
+        step.setdefault("sets", []).extend(self.sets(**{pad: {"Status_state": THERE, "GuideUI_visible": 1}, effect: None}))
+        after.setdefault("sets", []).extend(self.sets(**{pad: GONE, effect: GONE}))
+
     def about(self, words, name, near):
         """For `sets`, too: all effects near a place whose names begin so. Many have the same name."""
         return [(key, None) for key, thing in self.things.items() if thing["Type"] == "SceneEffect" and
@@ -210,6 +217,7 @@ class Acts:
         self.left = None  # who has fled
         self.things = {}  # what is to be shot: its health
         self.spots = {}  # and where it is
+        self.intel = None
         self.open, self.bears = None, 0.0  # the weak spot of the boss that is open, and how much more it takes until it breaks
         self.ride = None  # behind Radegast (chase.py)
         self.code = None  # the passcode that he is to enter (codes.py)
@@ -386,7 +394,13 @@ class Acts:
             if session.fight and session.enemies.find(session.fight[0]).prefab_id == crota.BOSS:
                 self.duel.face(session.fight[0])
         self.revealed = False
-        self.open = random.choice(step["weak"]) if "weak" in step else step.get("core")
+        if "intel" in step or self.intel and "weak" not in step:
+            import tabernacle
+            self.intel = random.choice(step["intel"]) if "intel" in step else None
+            tabernacle.intel(session, self.intel)
+        self.open = step.get("core")
+        if "weak" in step:
+            self.open = self.intel if self.intel in step["weak"] else random.choice(step["weak"])
         if self.open and session.fight:
             boss = session.fight[0]
             self.bears = combat.weak_spots(session.enemies.find(boss).prefab_id)[self.open]["healthRate"] * session.full[boss]
@@ -394,6 +408,9 @@ class Acts:
             def reveal():
                 if boss in session.guids and self.step is step and ("core" in step or self.bears > 0):
                     self.revealed = True
+                    if self.intel:
+                        import tabernacle
+                        session.show_fight(f"Hit the glowing weak spot on the {tabernacle.POSITIONS[self.intel]} ({self.intel}).")
                     session.set_attr(boss, ["WeakSpot_weakSpotData", self.open, "state"], walker.OPEN)
 
             session.later(2.0, session.step, reveal)
@@ -698,6 +715,10 @@ class Acts:
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""
         self.clear()
+        if self.intel:
+            import tabernacle
+            tabernacle.intel(self.session, None)
+            self.intel = None
         if self.darkness:
             self.darkness.clear()
             self.darkness = None
