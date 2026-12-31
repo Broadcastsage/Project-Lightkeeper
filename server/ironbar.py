@@ -223,13 +223,12 @@ class Match:
                 self.count[one] = {"kill": 0, "dead": 0, "assist": 0}
                 one.others.pvp.enter(camp, self.killed, self.birth, self.feed.hurt)
                 one.others.pvp.over = True  # until it begins
-                if self.momentum:  # the client opens its window for the weapons
-                    one.set_props(one.avatar_id, {"Gameplay_pvpWeaponChoseEndTime": time.time() + medley.CHOOSE})
                 if one.ammo:
                     one.arm()  # he has other ammunition now
                 one.back = spot
                 one.teleport(crew.beside(*spot, number), spot[1])
-        wait = medley.CHOOSE if self.momentum else READY
+        wait = medley.film(self.place) + medley.CHOOSE if self.momentum else READY
+        self.choosing = False
         self.begins = time.monotonic() + wait
         self.tell(readyTime=time.time() + wait, camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
 
@@ -286,6 +285,10 @@ class Match:
         if self.over:
             return
         if self.game is None:
+            if self.momentum and not self.choosing and now >= self.begins - medley.CHOOSE:  # after the film the client opens its window for the weapons
+                self.choosing = True
+                for one in self.everybody():
+                    one.set_props(one.avatar_id, {"Gameplay_pvpWeaponChoseEndTime": time.time() + medley.CHOOSE})
             if now >= self.begins:
                 self.begin()
             return
@@ -407,6 +410,8 @@ class Match:
         info = {one.avatar_id.decode(): self.person(one, isRobot=False, weapons=self.arms(one), bondData={}, curRankTitle={}, entryTypeDict={},
                                                     roleSettleEmoteSlots=one.wardrobe.result_emotes(one.characters.role)) for one in people}
         for one in people:
+            if self.momentum:
+                self.momentum.died(one)
             self.prize(one)
             one.entity_call("Dungeon.Succeed", {
                 "mvp": [*best.values()], "isSucceed": True, "gameplayID": self.gameplay, "logicEndTime": time.time(), "finishTime": time.time(), "totalTime": self.seconds,
