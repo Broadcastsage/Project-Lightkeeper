@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.py is not the dis of Python
 import simfight  # noqa: E402
+import contracts  # noqa: E402
 import gate  # noqa: E402
 import matches  # noqa: E402
 import missions  # noqa: E402
@@ -123,6 +124,167 @@ class Rivals(unittest.TestCase):
         self.assertEqual(a.props[b"data"]["troveScore", 102, "teamScore"], 60)
         self.assertEqual((a.props[b"data"]["troveScore", 101, "ranking"], b.props[b"data"]["troveScore", 102, "ranking"]), (2, 1))
         self.assertEqual(a.trove.more(), {"campRanking": {101: 2, 102: 1}, "teamRanking": 2})
+
+    # ---- quests and weapons, the same for everybody ----
+    def sector(self, number=2, sector="A"):
+        """All players are in a sector, far from each other's teams or not: nothing else happens."""
+        match = self.match(number)
+        match.ends = self.now + 1e9 + 480.0
+        for one in self.players:
+            one.trove.ends, one.trove.sector = match.ends, sector
+            one.made, one.removed = {}, []
+            one.create_in_space = lambda cls, props, spot, one=one, **more: self.make(one, cls, props, spot)
+            one.remove_entity = one.removed.append
+            one.list_append = one.list_pop = lambda *args: None
+            one.trove.drop, one.trove.guard = lambda number, spot, *more, one=one: self.fell.append((one, number)), lambda *args: None
+        self.fell = []
+        return match
+
+    def make(self, one, cls, props, spot):
+        eid = f"{one.avatar['roleid']} {len(one.made)}".encode()
+        one.made[eid] = cls, props, spot
+        return eid
+
+    def turn(self, seconds=0.4):
+        self.now += seconds
+        for one in self.players:
+            one.last_seen = self.now
+            one.trove.quests.tick(self.now)
+
+    def quest(self, kind):
+        """Both see a quest of this kind. Returns that of each."""
+        for sector in "ABC":
+            for side, those in contracts.quests(sector).items():
+                for turn, plan in enumerate(those):
+                    if plan["kind"] == kind and side != "金":
+                        match = self.sector(sector=sector)
+                        match.turns[sector, side] = turn
+                        self.turn()
+                        return [one.trove.quests.now[side] for one in self.players]
+        self.skipTest("no " + kind)
+
+    def test_a_quest_is_the_same_for_everybody(self):
+        mine, theirs = self.quest("spheres")
+        self.assertIs(mine.deed, theirs.deed)
+        self.players[0].trove.use(mine.beacon[0])
+        self.turn()
+        self.assertTrue(theirs.begun)
+        self.assertEqual({*mine.parts.values()}, {*theirs.parts.values()})
+        shot, *rest = [*mine.parts]
+        key = mine.parts[shot]
+        other = next(eid for eid, one in theirs.parts.items() if one == key)
+        self.assertTrue(mine.hit(shot))
+        self.assertTrue(theirs.hit(other))  # at the same moment: it counts once
+        self.assertEqual(len(mine.deed.left), len(rest))
+        self.turn()
+        self.assertEqual(self.players[1].props[other]["Status_state"], contracts.BROKEN)
+        for eid in rest:
+            mine.hit(eid)
+        self.turn()
+        self.assertFalse(theirs.parts)
+        self.assertEqual(sum(number for _, number in self.fell), sum(mine.plan["drops"].values()))  # once, for whoever takes it
+        self.assertEqual({one for one, _ in self.fell}, {self.players[0]})
+        self.assertIn(("ShowTipsByMessageID", contracts.DONE), self.players[0].calls)
+        self.assertNotIn(("ShowTipsByMessageID", contracts.DONE), self.players[1].calls)  # a rival
+        self.turn(contracts.STAYS + 1.0)
+        self.assertFalse(any(one in quests.trove.quests.now.values() for one, quests in zip((mine, theirs), self.players)))
+        self.turn(contracts.AGAIN + 1.0)
+        again = [next(one for one in player.trove.quests.now.values() if one.plan in contracts.quests(player.trove.sector)[self.side(mine)])
+                 for player in self.players]
+        self.assertIs(again[0].deed, again[1].deed)
+        self.assertIsNot(again[0].plan, mine.plan)
+
+    def side(self, quest):
+        return next(side for side, those in contracts.quests(self.players[0].trove.sector).items() if any(one is quest.plan for one in those))
+
+    def test_only_one_opens_the_chest(self):
+        mine, theirs = self.quest("chest")
+        mine.use(mine.beacon[0])
+        self.turn()
+        for one in (mine, theirs):
+            eid, key = next(iter(one.parts.items()))
+            one.session.position = one.spot(key)
+            one.use(eid)
+        self.turn()
+        self.assertEqual(sum(number for _, number in self.fell), sum(mine.plan["drops"].values()))
+        self.assertFalse(theirs.parts)
+
+    def test_nobody_holds_a_point_with_a_rival_in_it(self):
+        mine, theirs = self.quest("point")
+        a, b = self.players
+        mine.use(mine.beacon[0])
+        self.turn()
+        spot = mine.spot(next(iter(mine.parts.values())))
+        a.position, b.position = spot, (spot[0] + 100.0, *spot[1:])
+        for _ in range(8):
+            self.turn()
+        half = max(mine.deed.held.values())
+        self.assertGreater(half, 2.0)
+        b.position = spot
+        for _ in range(30):
+            self.turn()
+        self.assertLess(max(mine.deed.held.values()), half + 0.9)
+        self.assertTrue(mine.deed.left)
+        a.position = (spot[0] + 100.0, *spot[1:])  # he goes, and the rival does the rest
+        for _ in range(int((contracts.HOLD - half) / 0.4) + 3):
+            self.turn()
+        self.assertFalse(mine.deed.left)
+        self.assertIs(mine.deed.by, b)
+        self.assertFalse(mine.parts)
+
+    def test_who_comes_later_finds_what_is_left(self):
+        mine, theirs = self.quest("spheres")
+        a, b = self.players
+        b.trove.quests.clear()
+        b.trove.sector = None
+        mine.use(mine.beacon[0])
+        mine.hit(next(iter(mine.parts)))
+        b.trove.sector = a.trove.sector
+        self.turn()
+        found = b.trove.quests.now[self.side(mine)]
+        self.assertTrue(found.begun)
+        self.assertEqual({*found.parts.values()}, {*mine.parts.values()})
+        a.trove.clear()  # he goes: for the other one it stays
+        self.assertIn(mine.deed, a.trove.match.deeds.values())
+        a.trove.sector = None
+        b.trove.clear()  # nobody is there any more
+        self.assertNotIn(mine.deed, a.trove.match.deeds.values())
+
+    def test_weapons_under_a_cover(self):
+        self.sector()
+        a, b = self.players
+        for one in self.players:
+            one.trove.surprises.come(surprises.WEAPONS)
+        self.assertTrue(a.trove.surprises.shell and b.trove.surprises.shell)
+        self.assertEqual([*a.trove.surprises.arms.values()], [*b.trove.surprises.arms.values()])
+        self.assertTrue(a.trove.surprises.hit(a.trove.surprises.shell))
+        b.trove.surprises.tick(self.now)
+        self.assertIsNone(b.trove.surprises.shell)
+        eid, key = next(iter(a.trove.surprises.arms.items()))
+        theirs = next(eid for eid, one in b.trove.surprises.arms.items() if one == key)
+        with patch.object(strikes, "arm", return_value=1) as arm, patch.object(strikes, "disarm"):
+            a.trove.surprises.use(eid)
+            b.trove.surprises.use(theirs)  # too late
+            self.assertEqual(arm.call_count, 1)
+            b.trove.surprises.tick(self.now)
+            self.assertIn(theirs, b.removed)
+            self.assertNotIn(key, b.trove.surprises.arms.values())
+            b.trove.surprises.arrive()  # he goes and comes back
+            self.assertIsNone(b.trove.surprises.shell)
+            self.assertNotIn(key, b.trove.surprises.arms.values())
+            a.trove.surprises.put_down()
+
+    def test_the_end_for_somebody_who_lies_there(self):
+        """He has not pressed REVIVE when the time is over: he has the result all the same."""
+        self.match()
+        self.into("A1", "B1")
+        a, b = self.players
+        with patch.object(type(a.strikes), "won", lambda strikes: strikes.session.calls.append(("won",))):
+            a.combat.dead, a.combat.back = True, ((0.0, 0.0, 0.0), 0.0)
+            self.go(trove.PLAY + 8)
+            self.assertFalse(a.combat.dead)
+            for one in (a, b):
+                self.assertIn(("won",), one.calls)
 
     def test_reward(self):
         """The place, the Data of the team, and 20 points for each rival (TroveDataEntity.GetExtraRewardPlayerData)."""

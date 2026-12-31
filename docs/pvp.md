@@ -68,7 +68,20 @@ and 30 more if it is even; Rumble (1100401, map 400104) is six players, each a t
 `DungeonPvpDataEntity`, as Iron Bar does. In a Rumble the members of a fireteam are opponents, too. Both were played with two
 games. The client shows only the best player of the own team (`DungeonPvpDataEntity.ShowMVPResult`), so in a Rumble everybody sees himself.
 
-Elimination (1100301) uses rounds and `DungeonEliminationDataEntity` and is still missing.
+Elimination (1100301) has rounds: see below.
+
+## Elimination
+
+Three against three on DungeonData 400103 (`server/elimination.py`, `DungeonEliminationDataEntity`). `camp2Score` are the rounds that a team has won. The
+table has the numbers: 4 rounds win (`winScore`), at most 10 (`maxRound`), 90 seconds each (`roundTime`), 30 more (`roundExtraTimeLimit`), the result
+after 5 seconds (`roundDelayResultTime`) for 6 seconds (`roundresultTime`).
+
+- Who falls stays down: `bornLimit` hides the button in the client, and the server does not take the tap either. A teammate can help him up
+  (`revive.py`); of the bots the nearest one goes there and does it (`Rounds.care`).
+- A team that is all down has lost the round. A kill is no point.
+- After 90 seconds the zone in the middle opens, and who gets it has won the round. If nobody does, the team with more on their feet, else nobody.
+- Then `ShowBattleResultIcon` with `isRound` on the data entity opens PVPRoundScoreUI, and `TurnBasedResult` closes it. All are at their start again,
+  with full health and magazines, and `curRound` goes up ("Round 2").
 
 ## Iron Medley
 
@@ -126,6 +139,8 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | A kill gives 1 point, and 2 with two zones; taking a zone gives 1 ([video](https://www.youtube.com/watch?v=xR5QS8zaN78), the score every two seconds) | The same, and 3 with all three zones | Three zones are not in the video: from Control in Destiny 2 (https://www.destinypedia.com/Control) |
 | Open at weekends only ([BlueStacks](https://www.bluestacks.com/blog/game-guides/destiny-rising/desr-pvp-guide-en.html)) | Always open | So that it can be played |
 | A zone takes about 4 to 6 seconds at the beginning ([video](https://www.youtube.com/watch?v=xR5QS8zaN78); how many stood in it cannot be seen) | 8 seconds, faster with two or three | **Ours** |
+| Elimination: what is known are the numbers of the table and what the client can show | Who falls stays down, helping up, a round for the team that is left, the zone after 90 seconds: as in Destiny 2 | **Ours** where the client says nothing |
+| Elimination: nobody has got the zone in the extra time: not known | The team with more on their feet has the round, else nobody | **Ours** |
 | How big a zone is: not in the level script | 5 metres | **Ours** |
 | Where one comes back: not known | A place of the level script, near the own team and 25 metres from enemies | **Ours** |
 | A kill in Clash and Rumble: not known | 1 point | **Ours** |
@@ -134,7 +149,7 @@ and assists, a line when somebody kills several in a row, and the lines of an an
 | Wolf sets players on fire, too; other lasting effects | Only what hits at once hurts them | Later |
 | A team that has left altogether, or says nothing any more: not known | After 10 seconds the other one wins, with 100 points. Without a word a player counts as gone after 15 seconds | **Ours** |
 | Somebody leaves: not known | The others play on, also if it is the host: the first one who is there and connected takes over the match (`Crew.pass_on`). Only if nobody is, it is over | The match runs in the session of one player |
-| A lost connection: the place was kept, and the client logs in again by itself (`GGameController._OnAutoReconnect`). For how long is not known | Whoever logs in again while the match runs goes into it from Haven, in every mode, with his team and his numbers (`Match.seats`, `Bar.back`). If nobody else is there, the bots go on alone for up to five minutes (`crew.KEPT`). Whoever leaves by the door has no place any more | He is in Haven first for a moment |
+| A lost connection: the place was kept, and the client logs in again by itself (`GGameController._OnAutoReconnect`). For how long is not known | Whoever logs in again while the match runs goes into it from Haven, in every mode, with his team and his numbers (`Match.seats`, `Bar.back`). If nobody else is there, the bots go on alone for up to five minutes (`crew.KEPT`). Whoever leaves by the door has no place any more. In Elimination he comes back down, for a teammate or the next round, or it would be a way to get up again | He is in Haven first for a moment |
 | Coming into a match that runs: The Clone Warriors, Tag-Team Rumble and Arsenal Unleashed allow it (`joinAfterStart`), the others do not. Whether the live server filled places by itself is not known | The same modes. Who is invited by somebody in it, or looks for the same mode while one of his fireteam is in it, goes into it at once; somebody alone also into one of strangers with bots (`Strikes.running`). He is in the team of his fireteam, else in the one with fewer players, a bot makes room, and who comes back has his numbers (`Match.welcome`) | The client has nothing for coming back. On the loading screen he sees the players, not the bots |
 | The Clone Warriors: each day of the event had its character  | The five entries of the schedule go round, one a day | So that it can be played |
 | How fast Momentum fills, how long it lasts and what it gives: not known | A zone 50, a kill 34 of 100; 10 seconds with 30% of health and shield as overshield, and 5% of the energy each second | **Ours** |

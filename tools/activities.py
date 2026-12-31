@@ -43,9 +43,12 @@ def routes(session, all_modes=False):
                 yield number, NAMES[kind] + " playlist", detail
             continue
         if number == duels.GAMEPLAY and kind == 28:
-            if people := duels.opponents():
-                detail = " ".join(f"{number}/{key} (Lv {level})" for key, (_, level, _) in sorted(people.items(), key=lambda p: p[1][1]))
-                yield number, "Shadowshaper Duels", detail
+            people = duels.opponents()
+            choices = [f"{number}/{key} (Lv {level})" for key, (_, level, _) in sorted(people.items(), key=lambda p: p[1][1])]
+            if row.get("enableAI") and len(duels.starting()) == duels.cards.DECK:
+                choices.insert(0, f"{number}/1 (AI)")
+            if choices:
+                yield number, "Shadowshaper Duels", " ".join(choices)
             continue
         if number == fishing.ACTIVITY and kind == 33:
             if ponds := fishing.landings():
