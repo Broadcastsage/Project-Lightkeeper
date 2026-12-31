@@ -37,4 +37,4 @@ So every day has its cat (chance decides which).
 `failDresses` are for a cat that does not like the fish ([fishing.md](fishing.md)). What it wants "changes from day to day", says the client's help: one of
 the types of `ClanFishData` (`tagBodyType`, `tagColorType`, `tagPlaceType`; a fish can be of up to three). When it is the wrong fish, `type` tells the player
 which one the cat wants, and he keeps his fish. For the right one there is a present (`Treasure_cat_fish`). After that he can only pet the cat
-(`Destination_catExtraItemObtained`), until the next day: that is ours.
+(`Destination_catExtraItemObtained`), until the next day: that is ours. Even at another cat a repeated offer keeps the fish and gives no second diary credit.

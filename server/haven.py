@@ -127,13 +127,20 @@ class Haven:
         """He gives the cat a fish. Every day it likes another type; the client says which one when it is the wrong fish, and he has that
         one back. For the right one there is a present, once a day."""
         session, me, fishes = self.session, self.session.avatar_id, combat.table("ClanFishData")
-        want = random.Random(rewards.today()).choice(sorted({data[like] for data in fishes.values() for like in LIKES if data.get(like)}))
+        day = rewards.today()
+        if session.avatar.get("catFed") == day:
+            session.set_props(me, {"Destination_catExtraItemObtained": True})
+            return self.pet(eid)
+        choices = sorted({data[like] for data in fishes.values() for like in LIKES if data.get(like)})
+        if not choices:
+            return self.pet(eid)
+        want = random.Random(day).choice(choices)
         likes = want in [fishes.get(str(fish), {}).get(like) for like in LIKES] and session.rewards.pay(fish, 1)
         session.entity_call("Destination.CommitFishResult", likes, fish, want, eid=me)
         session.set_props(eid, {"index": random.choice(self.used[eid]["succDresses" if likes else "failDresses"])})
         if likes:
             session.rewards.tell()
-            session.avatar["catFed"] = rewards.today()
+            session.avatar["catFed"] = day
             session.set_props(me, {"Destination_catExtraItemObtained": True})
             session.rewards.give(THANKS)
 
