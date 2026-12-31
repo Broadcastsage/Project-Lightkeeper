@@ -652,7 +652,10 @@ class Together(test_frontlines.Players):
                     self.tick()
                     a.combat.dead = False
                 elif end == "missed":
-                    a.publicevents.cast(servitor.THROW, 1)
+                    a.publicevents.cast(servitor.THROW, 5)
+                    self.tick(servitor.FLIES + 0.5)  # he aims
+                    self.assertIn(a.publicevents, fight.held)
+                    a.publicevents.flies(5, 1)
                     self.tick()
                     self.assertIn(a.publicevents, fight.held)
                     self.tick(servitor.FLIES + 0.5)

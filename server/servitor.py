@@ -55,7 +55,7 @@ class Servitor:
         self.found, self.front, self.pumps = found, front, pumps  # pumps: publicevents.Targets
         self.stage, self.hits = SHIELD, 0
         self.boss, self.small, self.carriers = None, [], []  # the group of the boss, those of the small ones and of the Vandals
-        self.charges, self.held, self.flying = [], {}, {}  # held: PublicEvents -> (entity, slot of his own weapon, until when); flying: -> (numbers of the throw and of its bullets, since when)
+        self.charges, self.held, self.flying = [], {}, {}  # held: PublicEvents -> (entity, slot of his own weapon, until when); flying: -> (numbers of the throw and of its bullets, since when the first one flies)
         self.turn, self.next = 0, 0.0
         self.known = set()  # the enemies that have left their charge
 
@@ -140,12 +140,12 @@ class Servitor:
 
     def thrown(self, one, number):
         if one in self.held and one not in self.flying:
-            self.flying[one] = {number}, time.monotonic()
+            self.flying[one] = {number}, math.inf  # he can still aim
 
     def flies(self, one, source, number):
         """Something flies that comes from there. A charge has two bullets: itself, and its explosion."""
         if one in self.flying and source in self.flying[one][0]:
-            self.flying[one][0].add(number)
+            self.flying[one] = {*self.flying[one][0], number}, min(self.flying[one][1], time.monotonic())
 
     def hit(self, one, eid, bullet=None):
         """Something of a player has hit something. Returns whether that is the business of this event only: nothing but a charge gets through a shield."""
