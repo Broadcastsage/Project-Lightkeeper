@@ -1889,6 +1889,9 @@ class Handlers(fireteams.Handlers):
         self.walk_out()
 
     def walk_out(self):
+        if self.crew.goes_on():
+            self.crew.door = True
+            return
         self.go_out() if self.mission and not self.strikes.gameplay else self.strikes.exit()
 
     def cs_Gameplay__TryPlayAgain(self, eid, match=False, *rest):

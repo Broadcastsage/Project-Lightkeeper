@@ -5,11 +5,15 @@ BattlePassTaskData (the quests: weekly ones, and those of the whole act) and Tar
 
 The client works out the level from the XP, a hundred for each. Property taskData says how often a quest's reward can be claimed; -1: it has
 been, for good. A weekly quest begins anew each time it is finished (weekTaskRecived: how often it was claimed this week).
+A player can open the passes of earlier acts again (BattlePass.choose): each keeps its own level and rewards, and the XP goes to the one that is open.
 The premium row was sold for money: here it costs Lumia Leaves (PRICES). See season.py for what the server does not have yet; quests that wait for it stay open."""
 import functools
+import json
+import os
 import time
 
 import bounties
+import clientcode
 import combat
 import draws
 import emotes
@@ -26,6 +30,8 @@ NORMAL, ADV, S_ADV = 0, 1, 2  # UConst.BattlePassState: no premium pass, the pre
 UPGRADE = "upgrade"  # from the premium pass to the collection
 PRICES = {ADV: 500, S_ADV: 1000, UPGRADE: 500}  # in Lumia Leaves. Ours. What is not in here is not for sale
 SELLS = {"premiumSell": ADV, "collectionSell": S_ADV, "diffSell": UPGRADE}  # BattlePassSeasonData: what the client calls them when it buys
+OURS = "lightkeeper passes"  # how the buttons on the page mark what they say (cs_Recharge__CheckRechargeValid)
+CLIENT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "client", "passes.json")
 LACK_MONEY, BUY_LIMIT, OFF_SALE = 4, 7, 8  # UConst.ShopCenterErrorEnum
 
 
@@ -44,6 +50,11 @@ def number():
     return act()[0]
 
 
+def passes():
+    """All that the client has, the oldest first. Those that have not begun yet are not for playing."""
+    return [one for one in sorted(int(key) for key in combat.table("BattlePassRewardData") if key in combat.table("BattlePassSeasonData")) if one <= number()]
+
+
 def limit():
     """How much XP the weekly quests can have given in this act by now."""
     return WEEK_XP * max(1, bounties.week() - (int(act()[1] - 4 * 3600) // 86400 - 4) // 7 + 1)
@@ -54,13 +65,13 @@ def quests():
     return {int(quest): row for quest, row in combat.table("BattlePassTaskData").items()}
 
 
-def levels():
-    return combat.table("BattlePassRewardData").get(str(number()), {})
+def levels(one):
+    return combat.table("BattlePassRewardData").get(str(one), {})
 
 
-def goods():
+def goods(one):
     """What is sold of this pass: {the client's number for it: ADV, S_ADV or UPGRADE}."""
-    row = combat.table("BattlePassSeasonData").get(str(number()), {})
+    row = combat.table("BattlePassSeasonData").get(str(one), {})
     return {row[name]: kind for name, kind in SELLS.items() if name in row}
 
 
@@ -70,30 +81,85 @@ def level_cost():
         return int(cost["currency"]), cost["currencyNum"]
 
 
+def fresh():
+    """A pass that he has not played yet: what each of them has for itself. The quests are the same for all."""
+    return dict(exp=0, poster=False, free=[], full=0, adv=NORMAL, paid=[], more=0, shown=False, screen=NORMAL)
+
+
+def buttons():
+    """Those for another pass, for hotfix.send (server/client/passes.py). Nothing without runtime/opmap.json."""
+    if not (table := hotfix.opnames()):
+        return []
+    with open(CLIENT, encoding="utf-8") as f:
+        return [clientcode.body(json.load(f)["mod"], table)]
+
+
 class BattlePass:
     """That of a session's player. Saved in avatar["pass"]: its number (id), his XP (exp) and that of the weekly quests (gained), whether he has seen
     the poster, how far his quests are (counts), how often their rewards can be claimed (ready) and were claimed this week (rounds), and the
     levels whose reward waits for him (free); full: the chests for levels above the last one. The premium pass: which one he has (adv), the levels
     whose reward waits (paid), its own chests (more), and what the client has shown him of it: that the row is
-    open (shown), and the screen for the pass that he has (screen)."""
+    open (shown), and the screen for the pass that he has (screen). act: the pass of the weeks that the quests belong to. The other passes that he
+    has played are in avatar["passes"], by their number (fresh)."""
     def __init__(self, session):
         self.session = session
         self.priced = False  # the client knows our prices
 
     def state(self):
-        state = self.session.avatar.setdefault("pass", {})
-        if state.get("id") != number():
-            state.clear()
-            state.update(id=number(), exp=0, gained=0, week=bounties.week(), poster=False, counts={}, ready={}, rounds={}, free=[], full=0)
-        for name, value in dict(adv=NORMAL, paid=[], more=0, shown=False, screen=NORMAL).items():  # not in what was saved before it was for sale
+        state, now = self.session.avatar.setdefault("pass", {}), number()
+        before = state.setdefault("act", state.get("id"))
+        if before != now:  # another act: its quests begin. Who plays an older pass stays in it
+            state.update(act=now, gained=0, week=bounties.week(), counts={}, ready={}, rounds={})
+            if state.get("id") in (None, before):
+                self.put_in(now)
+        for name, value in fresh().items():  # not in what was saved before it was for sale
             state.setdefault(name, value)
         if state["week"] != bounties.week():  # what can be claimed stays; that is ours
             weekly = {str(quest) for quest, row in quests().items() if row["type"] == WEEKLY}
             state.update(week=bounties.week(), rounds={}, counts={quest: n for quest, n in state["counts"].items() if quest not in weekly})
         return state
 
+    def put_in(self, one):
+        """Another pass takes the place of the one that is open, which keeps what it has."""
+        state, others = self.session.avatar["pass"], self.session.avatar.setdefault("passes", {})
+        if state.get("id") is not None:
+            others[str(state["id"])] = {name: state[name] for name in fresh() if name in state}
+        state.update({**fresh(), **others.pop(str(one), {})}, id=one)
+
+    def choose(self, one):
+        """He opens the pass of an earlier act, or that of these weeks again. That one can do so is ours."""
+        if one not in passes() or one == self.state()["id"]:
+            return False
+        self.put_in(one)
+        self.priced = False  # another pass can have other goods
+        gate.DB.save()
+        self.session.log(f"battle pass: he opens pass {one}")
+        self.session.set_props(self.session.avatar_id, self.props())
+        return True
+
+    def turn(self, way):
+        """A tap on one of the buttons: the pass before (-1), the next one (1), or that of these weeks (0). After the last comes the first."""
+        all_, now = passes(), self.state()["id"]
+        if way == 0 or now not in all_:
+            return self.choose(number())
+        return way in (-1, 1) and self.choose(all_[(all_.index(now) + way) % len(all_)])
+
+    def answered(self, text):
+        """What the buttons say."""
+        said = json.loads(text)
+        if "turn" in said:
+            self.turn(said["turn"])
+        if said.get("error"):
+            self.session.log(f"battle pass: inside the game: {said['error']}")
+
     def level(self):
         return self.state()["exp"] // XP
+
+    def reached(self):
+        """The level in the pass of these weeks, whichever is open: what the quests of the season and the triumphs count."""
+        state = self.state()
+        own = state if state["id"] == state["act"] else self.session.avatar.get("passes", {}).get(str(state["act"]), {})
+        return own.get("exp", 0) // XP
 
     def props(self):
         """For the login, and when a new week or a new pass begins."""
@@ -117,11 +183,11 @@ class BattlePass:
         """Now and then: a week or an act can end while he plays."""
         if not self.priced:
             self.priced = True
-            hotfix.send(self.session, hotfix.prices({key: PRICES[kind] for key, kind in goods().items() if kind in PRICES}))
+            hotfix.send(self.session, hotfix.prices({key: PRICES[kind] for key, kind in goods(self.state()["id"]).items() if kind in PRICES}))
         before = self.session.avatar.get("pass", {})
-        before = before.get("id"), before.get("week")
+        before = before.get("id"), before.get("act"), before.get("week")
         state = self.state()
-        if before != (state["id"], state["week"]):
+        if before != (state["id"], state["act"], state["week"]):
             gate.DB.save()
             self.session.set_props(self.session.avatar_id, self.props())
 
@@ -176,12 +242,12 @@ class BattlePass:
         state = self.state()
         before, chests, more_chests = self.level(), state["full"], state["more"]
         state["exp"] += more
-        now = self.level()
+        now, rows = self.level(), levels(state["id"])
         for level in range(before + 1, now + 1):
-            if "FreeReward" in levels().get(str(level), {}):
+            if "FreeReward" in rows.get(str(level), {}):
                 state["free"].append(level)
                 self.session.list_append(self.session.avatar_id, "Seasonpass_freeReward", level)
-            elif level > len(levels()):
+            elif level > len(rows):
                 state["full"] += 1
         if state["adv"]:
             self.paid_row(before + 1, now)
@@ -194,18 +260,20 @@ class BattlePass:
     def paid_row(self, first, last):
         """He has reached these levels, and has the premium pass."""
         state = self.state()
+        rows = levels(state["id"])
         for level in range(first, last + 1):
-            if "UpgradeReward" in levels().get(str(level), {}):
+            if "UpgradeReward" in rows.get(str(level), {}):
                 state["paid"].append(level)
                 self.session.list_append(self.session.avatar_id, "Seasonpass_advReward", level)
-            elif level > len(levels()):
+            elif level > len(rows):
                 state["more"] += 1
 
     def claim_levels(self, *, chests_only=False):
-        state, row = self.state(), combat.table("BattlePassSeasonData")[str(number())]
+        state = self.state()
+        row, rows = combat.table("BattlePassSeasonData")[str(state["id"])], levels(state["id"])
         found = [row["seasonChestRewards"]] * state["full"] + [row.get("advSeasonChestRewards")] * state["more"]
         for name, prop, reward in () if chests_only else (("free", "freeReward", "FreeReward"), ("paid", "advReward", "UpgradeReward")):
-            found += [levels()[str(level)][reward] for level in state[name]]
+            found += [rows[str(level)][reward] for level in state[name]]
             while state[name]:
                 state[name].pop()
                 self.session.list_pop(self.session.avatar_id, "Seasonpass_" + prop, len(state[name]))
@@ -226,7 +294,8 @@ class BattlePass:
     # ---- the premium pass ----
     def buy(self, key):
         """He buys it with Lumia Leaves. The levels that he has reached already give their premium reward as well; that is ours."""
-        state, kind = self.state(), goods()[key]
+        state = self.state()
+        kind = goods(state["id"])[key]
         price, wrong = PRICES.get(kind), None
         if state["adv"] != (ADV if kind == UPGRADE else NORMAL):
             wrong = BUY_LIMIT
@@ -251,7 +320,7 @@ class BattlePass:
     def buy_levels(self, number):
         """BUY RANK: so many levels more, up to the last one of the table. The XP for them does not count for the week."""
         cost, wrong = level_cost(), None
-        if not isinstance(number, int) or not 0 < number <= len(levels()) - self.level():
+        if not isinstance(number, int) or not 0 < number <= len(levels(self.state()["id"])) - self.level():
             wrong = BUY_LIMIT
         elif not cost:
             wrong = OFF_SALE
@@ -302,7 +371,9 @@ class Handlers:
     def cs_Recharge__CheckRechargeValid(self, eid, key, *rest):
         """The client asks this before it opens the payment (RechargeComponent._SendPaymentRequest), and goes on only after RechargeValidBack.
         That never comes here: nothing is sold for money."""
-        if str(key) in goods():
+        if str(key) in goods(self.battlepass.state()["id"]):
             self.battlepass.buy(str(key))
         elif key == emotes.OURS:  # our own half in the client says something, with a call that it knows
             self.wardrobe.own.answered(rest[0])
+        elif key == OURS:
+            self.battlepass.answered(rest[0])
