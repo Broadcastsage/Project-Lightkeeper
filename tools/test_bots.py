@@ -13,6 +13,7 @@ import bots  # noqa: E402
 import enemies  # noqa: E402
 import gate  # noqa: E402
 import others  # noqa: E402
+import revive  # noqa: E402
 
 TICK = 0.1
 
@@ -211,7 +212,7 @@ class Following(Walkers):
 crew_width = 1.3  # he begins next to the player, not behind him
 del test_crew.Players  # its own tests are those of test_crew.py
 
-class Shooting(Walkers):
+class Foes(Walkers):
     """The enemies stand still, and only what a bot asks of them is here."""
     def setUp(self):
         super().setUp()
@@ -229,7 +230,8 @@ class Shooting(Walkers):
 
     def enemy(self, eid, away):
         x, y, z = self.bot.position
-        one = types.SimpleNamespace(eid=eid, prefab_id="x", pos=[x + away, y, z], eyes={None: enemies.IN_SIGHT}, immune=False, arrival=None, walker=None)
+        one = types.SimpleNamespace(eid=eid, prefab_id="x", pos=[x + away, y, z], eyes={None: enemies.IN_SIGHT}, immune=False, arrival=None, walker=None,
+                                    whom=None, group=None, parts=[], strike=[], led=False, bait=None, picks=0.0, in_sight=True)
         self.group.members.append(one)
         self.a.monsters[eid] = self.a.full[eid] = 1000.0
         self.a.guids[eid] = 77
@@ -238,6 +240,8 @@ class Shooting(Walkers):
     def lost(self, one):
         return 1000.0 - self.a.monsters[one.eid]
 
+
+class Shooting(Foes):
     def shoots(self, seconds=6):
         with patch.object(bots, "HITS", 1.0):
             self.tick(round(seconds / TICK))
@@ -307,6 +311,110 @@ class Shooting(Walkers):
             self.bots.hit(self.bot, self.near, 5.0)
         self.assertEqual(shield.now, 0)
         self.assertGreater(self.lost(self.near), 0)
+
+
+class Suffering(Foes):
+    """Enemies go for the bots, too."""
+    clock = 5000.0
+
+    def setUp(self):
+        super().setUp()
+        self.group.members.remove(self.far)
+        del self.a.monsters[self.far.eid]
+        self.heard = []
+        self.a.entity_call = lambda name, *args, eid=None: self.heard.append((name, args, eid))
+        self.now = self.bots.then = self.clock  # the server asks the clock itself here and there
+        self.bot.again = 0.0
+        for change in (patch.object(bots.time, "monotonic", lambda: self.clock),
+                       patch.object(revive, "time", types.SimpleNamespace(monotonic=lambda: self.clock, time=time.time)), patch.object(bots, "HITS", 0.0), patch.object(self.a.combat, "harder", lambda enemy: 1.0)):
+            change.start()
+            self.addCleanup(change.stop)
+
+    def tick(self, times=1):
+        for _ in range(times):
+            self.clock += TICK
+            super().tick()
+
+    def said(self, command):
+        return [args[1] for name, args, eid in self.heard if name == "State.HandleFromRPC" and args[0] == command and eid == self.bot.avatar_id]
+
+    def dies(self):
+        self.bot.combat.hurt = 0.0
+        self.bot.combat.wound(self.near, 1e6)
+
+    def test_he_is_one_of_those_they_go_for(self):
+        chosen = set()
+        for _ in range(60):
+            self.near.picks = 0.0
+            self.bots.lure(self.near, self.now)
+            chosen.add(self.a.enemies.target(self.near))
+        self.assertEqual(chosen, {self.a, self.bot})
+        self.near.in_sight = False
+        self.near.picks = 0.0
+        self.bots.lure(self.near, self.now)
+        self.assertIs(self.a.enemies.target(self.near), self.a)
+
+    def test_only_who_is_there(self):
+        self.near.bait = self.bot
+        self.assertIs(self.a.enemies.target(self.near), self.bot)
+        self.dies()
+        self.assertIs(self.a.enemies.target(self.near), self.a)
+        self.bots.lure(self.near, self.now)
+        self.assertIsNone(self.near.bait)
+        self.near.bait = self.bot
+        self.bots.leave()
+        self.assertIs(self.a.enemies.target(self.near), self.a)
+
+    def test_the_shield_first(self):
+        body = self.bot.combat
+        body.wound(self.near, 100.0)
+        self.assertEqual((body.life["shield"], body.life["hp"]), (400.0, 250.0))
+        body.hurt = 0.0
+        body.wound(self.near, 500.0)
+        self.assertEqual((body.life["shield"], body.life["hp"]), (0.0, 200.0))
+        with patch.object(self.bots, "lure"), patch.object(self.bots, "fight"):
+            self.tick(100)
+        self.assertEqual(body.life, body.full)
+
+    def test_a_shot_needs_its_time(self):
+        self.near.bait, self.near.picks = self.bot, self.now + 1e6
+        with patch.object(bots, "AT_HIM", 1.0):
+            self.bots.shot_at(self.near, 50.0)
+        self.assertEqual(self.bot.combat.life["shield"], 500.0)
+        self.tick(10)
+        self.assertEqual(self.bot.combat.life["shield"], 450.0)
+        self.near.bait = None
+        with patch.object(bots, "AT_HIM", 1.0):
+            self.bots.shot_at(self.near, 50.0)
+        self.assertEqual(self.bots.flying, [])
+
+    def test_he_falls_and_gets_up_by_himself(self):
+        self.dies()
+        self.tick(3)
+        died, = self.said(bots.combat.STATE_DIE)  # once, also if it goes on
+        self.assertEqual(died["fromEntityID"], self.near.eid.decode())
+        self.assertEqual(self.bot.shots, 0)
+        spot = self.bot.position
+        self.goes(*[(self.a.position[0] + step, *self.a.position[1:]) for step in range(5)])
+        self.assertEqual(self.bot.position, spot)
+        self.tick(round(bots.RISES / TICK) + 2)
+        self.assertFalse(self.bot.combat.dead)
+        self.assertEqual(len(self.said(bots.combat.STATE_REBORN)), 1)
+        self.assertLess(math.dist(self.bot.position, self.a.position), 5.0)
+        self.assertEqual(self.bot.combat.life, self.bot.combat.full)
+
+    def test_a_player_helps_him(self):
+        self.a.others.shown[self.bot.avatar_id] = self.bot
+        self.dies()
+        self.a.position = self.bot.position
+        helper = self.a.others.revive
+        helper.begin(self.bot.avatar_id.decode())
+        self.assertIs(self.bot.others.revive.by, self.a)
+        for _ in range(30):
+            self.a.snd_buf.clear()  # his client has acknowledged it
+            self.tick()
+        self.assertFalse(self.bot.combat.dead)
+        self.assertIsNone(self.bot.others.revive.by)
 
 
 class Moving(unittest.TestCase):

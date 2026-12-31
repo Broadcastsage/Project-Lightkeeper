@@ -104,7 +104,7 @@ class Lesson:
             if body:
                 spot = self.spot(marker)
                 x, _, z = self.spot("传出-bossB1")
-                bot = bots.Bot(f"[Bot] Rival {index}", hero, body, spot, math.atan2(x - spot[0], z - spot[2]))
+                bot = bots.Bot(self.session, f"[Bot] Rival {index}", hero, body, spot, math.atan2(x - spot[0], z - spot[2]))
                 Rival(self, bot)
                 self.rivals[bot.avatar_id] = bot
 
