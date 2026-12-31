@@ -943,6 +943,7 @@ class Acts:
         for eid in self.things:
             session.remove_entity(eid)
         self.things = {}
+        self.breaks.clear()
         self.spots.clear()
         script = missions.script(session.dungeon)
         for key, cls, spot in step.get("breaks", ()):
