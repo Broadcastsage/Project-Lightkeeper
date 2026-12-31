@@ -79,12 +79,16 @@ One player is the **host**: the mission runs in his session, as it does for a si
   finish loading, reach a place, and end a film when a guest has seen it, or a line after six seconds (the guests do not hear those). About the enemies the mission
   listens to that guest then (`Crew.speaks`). It is over when the last guest leaves. His save is set aside at that moment (`gate.set_aside`): he keeps what he had,
   and what the mission still earns is only for those who are there. Ours: he counts as gone after 15 seconds without a word, or 60 while he is loading.
-  Live, somebody without a connection stays in the mission, marked as `isAFK`, and can come back (`UpdateReconnectkey`); here he begins in Haven. And with
+  Live, somebody without a connection stays in the mission, marked as `isAFK`, and can come back (`UpdateReconnectkey`); here he comes back through Haven (below). And with
   `joinAfterStart`, which 547 of 676 activities have, others can come into a mission that is running. Whether an empty place is filled that way by itself is not known.
 - **Somebody comes later** (`Crew.late`). The session of the host writes down what all have been told (`Journal`): each thing that is there, its properties, and where it is.
   A new value takes the place of the one before it, but a change inside of a list or a deleted entry stays, with all that comes before it, because the client needs them in that order. Things that are gone are left out,
   and so are calls to a thing, which are for a moment. Who comes gets all of that as what he has missed on the way, with the objective on the screen and the music, and stands beside the first one who is alive.
   The health bar of a boss follows after 1.5 seconds, when the client knows him. Not there: films that are running.
+- **Coming back after a lost connection** (`Strikes.back`), whatever `joinAfterStart` says: the host's session keeps a place for each player (`Crew.seats`, by the role id). Whoever
+  logs in again and has a place in something that still runs goes from Haven into it, beside the first one who is alive, with his kills and deaths. The place is gone when he leaves by the door,
+  when it is over, or when nobody is there any more. While all of the others are down he waits. What he carried stays where it was. In Shifting Gates, where each has a course of his own,
+  and for somebody who was alone, it is not there yet; PvP matches have their own rules ([pvp.md](pvp.md)). All of that is ours: what live did is only known from the client's side.
 - **Which ones let somebody in** (`joinAfterStart`): of the raids 13 of 39 activities (`gameplayType` 6), but none of the Leviathan (999); of the hunts (`prey.py`) 8 of 18; not Operation
   Cordon. The Legendary Campaign is for one player (`maxTeamAvatarNum` 1). So the live table says no for most raids, and here it is the same.
 - **Help for a small team** (`solo.py`) follows the number of players: with three the numbers are the live ones.
