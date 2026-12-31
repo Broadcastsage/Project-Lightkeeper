@@ -390,13 +390,17 @@ class PublicEvents(frontlines.Fights):
 
     def mark(self, text=None, spots=(), model=None, title="", count=0, total=2):
         goal = (text, tuple(spots), count) if text else None
-        if goal == self.core_goal:
+        before, self.core_goal = self.core_goal, goal
+        if goal == before:
             return
-        self.core_goal = goal
+        if goal and before and goal[:2] == before[:2]:
+            return strikes.progress(self.session, CORE_NODE, count, total)
         for eid in self.markers:
             self.session.remove_entity(eid)
         self.markers.clear()
         if text:
+            if before:  # the client passes over another objective for one that it has already
+                self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", CORE_NODE], None)
             strikes.objective(self.session, CORE_NODE, title, text, count, total, total > 0, kind=PUBLIC)
             self.follow(True)
             for spot in spots:
@@ -412,7 +416,6 @@ class PublicEvents(frontlines.Fights):
         """In the open world the client shows the objective of an event only if that is what the player follows. Otherwise it shows his quest."""
         if on != self.followed:
             self.session.set_props(self.session.avatar_id, {"Task_specialTopTask": PUBLIC * on})
-            self.session.entity_call("Task.OnSpecialTopTaskChange", PUBLIC * self.followed, PUBLIC * on, eid=self.session.avatar_id)
             self.followed = on
 
     def heroic(self):
@@ -487,9 +490,13 @@ class PublicEvents(frontlines.Fights):
                     self.session.platforms.send(self.truck, 1, time.monotonic(), way)
 
     # ---- how it goes ----
-    def thrown(self, kind, bullet):
-        if self.front.servitor and kind == servitor.BALL:
-            self.front.servitor.thrown(self, bullet)
+    def cast(self, skill, number):
+        if self.front.servitor and skill == servitor.THROW:
+            self.front.servitor.thrown(self, number)
+
+    def flies(self, source, number):
+        if self.front.servitor:
+            self.front.servitor.flies(self, source, number)
 
     def hit(self, eid, bullet=None):
         if self.front.servitor and self.state == ACTIVE and self.takes_part() and self.front.servitor.hit(self, eid, bullet):

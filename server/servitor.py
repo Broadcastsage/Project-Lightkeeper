@@ -19,7 +19,7 @@ SHIELD, OPEN, SECOND, HEROIC, LAST = range(5)  # what they do: charges at the sh
 BOSS, CARRIERS, SMALL = "强化魔眼Boss正式", "持球暴徒", "白盾小魔眼"
 HELPERS = "附带Dreg"
 # All of this is ours: the videos do not show the numbers
-BALL = 573  # the bullet that the client makes of it
+THROW = 210004  # the skill of that form
 HITS = 3  # charges that break a shield
 FLEES = 0.5  # how much of its health it has when it flees
 LINKED = 2  # smaller ones that hold its shield in the heroic form
@@ -55,7 +55,7 @@ class Servitor:
         self.found, self.front, self.pumps = found, front, pumps  # pumps: publicevents.Targets
         self.stage, self.hits = SHIELD, 0
         self.boss, self.small, self.carriers = None, [], []  # the group of the boss, those of the small ones and of the Vandals
-        self.charges, self.held, self.flying = [], {}, {}  # held: PublicEvents -> (entity, slot of his own weapon, until when); flying: -> (bullet, since when)
+        self.charges, self.held, self.flying = [], {}, {}  # held: PublicEvents -> (entity, slot of his own weapon, until when); flying: -> (numbers of the throw and of its bullets, since when)
         self.turn, self.next = 0, 0.0
         self.known = set()  # the enemies that have left their charge
 
@@ -138,18 +138,23 @@ class Servitor:
                 session.set_attr(session.avatar_id, path, value)
         session.remove_entity(eid)
 
-    def thrown(self, one, bullet):
+    def thrown(self, one, number):
         if one in self.held and one not in self.flying:
-            self.flying[one] = bullet, time.monotonic()
+            self.flying[one] = {number}, time.monotonic()
+
+    def flies(self, one, source, number):
+        """Something flies that comes from there. A charge has two bullets: itself, and its explosion."""
+        if one in self.flying and source in self.flying[one][0]:
+            self.flying[one][0].add(number)
 
     def hit(self, one, eid, bullet=None):
         """Something of a player has hit something. Returns whether that is the business of this event only: nothing but a charge gets through a shield."""
         group = next((group for group in [self.boss, *self.small] if group and any(eid in (enemy.eid, *(part.eid for part in enemy.parts)) for enemy in group.members)), None)
         if group is None:
             return False
-        if bullet is not None and self.flying.get(one, (None,))[0] == bullet:
+        if one in self.flying and bullet in self.flying[one][0]:
             if group in self.shielded:
-                self.flying[one] = None, self.flying[one][1]  # it has done its work
+                self.flying[one][0].clear()  # it has done its work
                 self.struck(one, group)
             return True
         return group.members[0].immune

@@ -38,9 +38,9 @@ public events) and [28 August 2025](https://www.youtube.com/watch?v=rflsR10pdKY)
 4. Heroic: smaller Servitors (`白盾小魔眼`) hold the shield. Each has one of its own, which a charge breaks. Without them the big one can be shot again.
 5. The event is won when it is dead.
 
-A charge is the form `10002` of `SkillLiteTransformData` (skill 210004, bullet 573): a weapon with one shot, as the bomb of Arsenal Unleashed. The client
-does **not** count it as a shot (no `210` in the event of the skill). It tells of the bullet (command 2, with its number), and a hit repeats the number: so
-the server knows that it was the charge, and not a grenade. Nobody can have two, and who is first takes it away from the others.
+A charge is the form `10002` of `SkillLiteTransformData` (skill 210004): a weapon with one shot, as the bomb of Arsenal Unleashed. The client
+does **not** count it as a shot (no `210` in the event of the skill). It tells of the skill (command 1, with a number), of what flies (command 2:
+`3` is the number of the skill), and a hit repeats the number of what flies: so the server knows that it was the charge, and not a grenade. Nobody can have two, and who is first takes it away from the others.
 
 In `PEC1E4` the active, inactive and broken pumps share three sites below the arena. Here the three active ones start two metres above the place of the
 boss. Their model and collision shape share a pivot away from the pump, so the marker follows that offset too.
@@ -52,7 +52,7 @@ Neither video shows these numbers. They are ours: three charges for a shield, th
 
 In the open world the client shows the objective of an event only if its type is `TaskTypeEnum.PublicEventTask` (1) and `Task_specialTopTask` has the same
 value. Otherwise it goes on showing the quest that the player follows (`TaskSidebarNewUIProxy`). When he chooses for himself, the client asks with
-`Task.SetSpecialTopTask`.
+`Task.SetSpecialTopTask`. It passes over a new objective for a node that it has already: the old one has to go first. Numbers change with `bbValueList`.
 
 ## How many rewards a day
 

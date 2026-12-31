@@ -520,10 +520,12 @@ class Together(test_frontlines.Players):
         self.charge(one, fight)
         self.turn = getattr(self, "turn", 0) + 1
         one.publicevents.hit(enemy.eid, 1000 + self.turn)  # a shot from before
-        one.publicevents.thrown(servitor.BALL + 1, 2000 + self.turn)  # his grenade
+        one.publicevents.cast(servitor.THROW + 1, 3000 + self.turn)  # his grenade
+        one.publicevents.flies(3000 + self.turn, 2000 + self.turn)
         one.publicevents.hit(enemy.eid, 2000 + self.turn)
         self.assertNotIn(one.publicevents, fight.flying)
-        one.publicevents.thrown(servitor.BALL, self.turn)
+        one.publicevents.cast(servitor.THROW, 4000 + self.turn)
+        one.publicevents.flies(4000 + self.turn, self.turn)
         before = fight.stage, fight.hits, enemy.immune
         for _ in range(2):  # it counts once
             self.assertTrue(one.publicevents.hit(enemy.eid, self.turn) or not enemy.immune)
@@ -608,6 +610,22 @@ class Together(test_frontlines.Players):
         a.cs_Task__SetSpecialTopTask(a.avatar_id, publicevents.PUBLIC, True)
         self.assertFalse(a.publicevents.followed)  # there is none
 
+    def test_the_text_changes(self):
+        """The client takes a new text only if the old one has gone, and a new number only in the list of numbers."""
+        (a, b), fight = self.servitor("1", "2")
+        told = []
+        a.set_attr = lambda eid, path, value, *rest: told.append((path[1:], value)) if path[0] == "Task_taskUIControlNodes" else None
+        fight.hits = 1
+        self.tick()
+        self.assertIn(([publicevents.CORE_NODE, "bbValueList"], [1.0]), told)
+        self.assertNotIn(([publicevents.CORE_NODE], None), told)
+        told.clear()
+        fight.to(a.publicevents, servitor.OPEN)
+        self.tick()
+        self.assertEqual(told[0], ([publicevents.CORE_NODE], None))
+        self.assertEqual(told[1][1]["startDataJs"]["bbList"][0]["nodeDesc"], servitor.TEXTS[servitor.OPEN])
+        self.assertEqual(told[1][1]["startDataJs"]["taskType"], publicevents.PUBLIC)
+
     def test_it_begins_again(self):
         """Who had the enemies on his screen goes while the other one still loads: that is no victory."""
         (a, b), fight = self.servitor("1", "2")
@@ -634,7 +652,7 @@ class Together(test_frontlines.Players):
                     self.tick()
                     a.combat.dead = False
                 elif end == "missed":
-                    a.publicevents.thrown(servitor.BALL, 1)
+                    a.publicevents.cast(servitor.THROW, 1)
                     self.tick()
                     self.assertIn(a.publicevents, fight.held)
                     self.tick(servitor.FLIES + 0.5)
