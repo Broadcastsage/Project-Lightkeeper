@@ -91,7 +91,9 @@ SHAPE = ("translation", "position", "rotation", "direction")  # what create_in_s
 # What some enemies leave for that: so their prefabs are called -> (the form, what it is while it lies there, what the button says (InteractData),
 # its mark, how many hits break a thing). The Scorch Cannon, and the prism of the Nexus. The last number is ours; in the video each of the lenses
 # cost about as many. The marks are as there: the one of GuideIconData for a rocket launcher, and a green one (with a hand in it there)
-ARMS = {"Vandal_Cannon": ("10004", "raid1huojiantong(kezhudongtuichu)", 1014, {"GuideUI_template": "Raidrocket"}, 1),
+SNOW_CANNON = "xueqiupao"
+ARMS = {SNOW_CANNON: ("102", SNOW_CANNON, 41, {"GuideUI_style": 1, "GuideUI_offset": [0, 1.5, 0]}, 1),
+        "Vandal_Cannon": ("10004", "raid1huojiantong(kezhudongtuichu)", 1014, {"GuideUI_template": "Raidrocket"}, 1),
         "Strike3_Vex_Minotaur": ("10009", "LaserPrism", 70, {"GuideUI_style": 1, "GuideUI_offset": [0, 2.4, 0]}, 8)}
 SPIN = [0.0, 0.0, 45.0]  # degrees a second: the beams in the tunnel of the Nexus, as in the video
 GONE = -1  # for the key `sets`: it is not there any more
@@ -283,6 +285,7 @@ class Acts:
         self.ride = None  # behind Radegast (chase.py)
         self.code = None  # the passcode that he is to enter (codes.py)
         self.cell, self.own, self.fell = None, None, False  # the power cell; the slot of the weapon he had; he died with it in his hands
+        self.snow = {}  # piles near the Snowball cannons, one refill apiece
         self.cannons, self.cannon, self.mine = {}, None, None  # entity -> (key of the script, name in ARMS); the one he has, its slot
         self.scene, self.key = {}, None  # what `sets` has put there: key of the script -> entity; the Access Key that lies there
         self.zone = None  # what he captures (contracts.Point)
@@ -380,7 +383,21 @@ class Acts:
         self.code = codes.Code(session, *step["code"], lethal=step.get("lethal", False)) if "code" in step else None
         if self.cell and "brings" not in step:
             self.put_down()
-        if "breaks" not in step:  # they are there for that. What the script gives him for some time he keeps
+        if session.dungeon == 360001:  # Snowball practice: the cannons stay between waves
+            if not before:
+                script = missions.script(session.dungeon)
+                for key, thing in script.items():
+                    if thing["Type"] == WEAPON and thing.get("PrefabID") == SNOW_CANNON:
+                        self.weapon(script, key, SNOW_CANNON, missions.place(thing))
+                guns = [missions.place(script[key]) for key, _ in self.cannons.values()]
+                for key, thing in script.items():
+                    if thing["Type"] == "SnowBallPile" and any(math.dist(missions.place(thing), gun) <= 10 for gun in guns):
+                        spot = missions.place(thing)
+                        eid = session.create_in_space("InteractEntity", {
+                            **missions.ids(script, key), "charid": thing["Property"]["charid"],
+                            "Interact_enable": 1, **strikes.usable(41, 0, None)}, spot)
+                        self.snow[eid] = spot
+        elif "breaks" not in step:  # they are there for that. What the script gives him for some time he keeps
             self.clear(keep=self.cannon and self.lasts(self.cannon) > 0)
         if "cell" in step:
             key, cls, spot = step["cell"]
@@ -609,6 +626,17 @@ class Acts:
             self.set(self.gathers.pop(eid), GONE)
             if not self.gathers:
                 session.held()
+        if eid in self.snow:
+            if (self.cannon and self.gunner is who and self.cannons[self.cannon][1] == SNOW_CANNON
+                    and not who.combat.dead and who.position and math.dist(who.position, self.snow[eid]) <= 4):
+                ammo = who.ammo[strikes.HAND]
+                size = prologue.magazine(ammo[1])[0]
+                if 0 < ammo[2] < size:
+                    ammo[2] = size
+                    who.show_ammo(strikes.HAND)
+                    del self.snow[eid]
+                    session.remove_entity(eid)
+            return
         if eid in self.cannons and not self.cannon and not self.busy(who):  # one of them at a time; ours
             key, arm = self.cannons[eid]
             self.gunner = who
@@ -773,13 +801,15 @@ class Acts:
         script = missions.script(session.dungeon) if session.dungeon else {}
         keys = [key for key, thing in script.items() if thing["Type"] == WEAPON]
         if keys:
-            form, looks, number, mark, _ = ARMS[arm]
             taken = {key for key, _ in self.cannons.values()}
             key = next((key for key in keys if key not in taken), keys[0])
-            self.cannons[session.create_in_space(WEAPON, {
-                **missions.ids(script, key), "sunshinePrefabID": looks,
-                "GuideUI_visible": 1, **mark, **strikes.usable(number, 0, None, pickUpLiteTransformID=int(form))},
-                session.enemies.find(monster).pos)] = key, arm
+            self.weapon(script, key, arm, session.enemies.find(monster).pos)
+
+    def weapon(self, script, key, arm, spot):
+        form, looks, number, mark, _ = ARMS[arm]
+        self.cannons[self.session.create_in_space(WEAPON, {
+            **missions.ids(script, key), "sunshinePrefabID": looks,
+            "GuideUI_visible": 1, **mark, **strikes.usable(number, 0, None, pickUpLiteTransformID=int(form))}, spot)] = key, arm
 
     def lasts(self, eid):
         """For how many seconds he can keep such a weapon, as the level script says, or -1."""
@@ -815,6 +845,10 @@ class Acts:
             if eid in self.session.guids:
                 self.session.remove_entity(eid)
         self.cannons = mine
+        for eid in self.snow:
+            if eid in self.session.guids:
+                self.session.remove_entity(eid)
+        self.snow.clear()
 
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""

@@ -58,6 +58,23 @@ class SideRoom(unittest.TestCase):
         self.assertEqual(s.position, legacy.WAY_BACK[0])
         self.assertEqual(game.portal.call_args_list, [call("M", True), call("M", False), call("SRMA", True), call("SRMA", False)])
 
+    def test_rewards(self):
+        s, game = self.session, self.run
+        before = s.back
+        game.clusters[b"outside"] = [(0, 0, 0), None, 1]
+        s.strikes.create = lambda kind, name, **values: s.strikes.things.update({name: name.encode()})
+        visit = game.reward_room()
+        self.assertEqual([next(visit) for _ in range(3)], [0.5, 1.5, 0.3])
+        self.assertEqual(s.position, game.spot("SMRB入场雷达"))
+        self.assertEqual(len(game.clusters), 17)
+        self.assertEqual(len({key.decode().split("-")[1] for key in game.clusters if key != b"outside"}), 1)
+        s.position = game.spot("传送门范围SRMB")
+        with patch("asyncio.get_running_loop"), patch.object(s, "set_props"):
+            self.assertEqual(list(visit), [0.5, 1.5])
+        self.assertEqual(list(game.clusters), [b"outside"])
+        self.assertEqual(s.back, before)
+        self.assertFalse(game.inside)
+
     def test_poison(self):
         s, game = self.session, self.run
         visit = game.side_room()

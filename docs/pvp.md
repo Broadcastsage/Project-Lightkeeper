@@ -83,6 +83,12 @@ after 5 seconds (`roundDelayResultTime`) for 6 seconds (`roundresultTime`).
 - Then `ShowBattleResultIcon` with `isRound` on the data entity opens PVPRoundScoreUI, and `TurnBasedResult` closes it. All are at their start again,
   with full health and magazines, and `curRound` goes up ("Round 2").
 
+The row of icons beside the score (`PVPPlayerMainSkillInfo.RefreshIconState`) comes from `avatarInfo` of the data entity: `id` (whose it is, for the marker
+under one's own), `reliquary` (his Super; without it the client reports an error), `inSpace` and `isDead`. The server sends `isDead` when somebody falls or
+gets up (`Match.icons`), and from that the client also knows who is the last one of a team. The skull is played with `deadNum`, and
+goes away with `reviveCount`. The client plays it once for each player in a match (`playDeadVX`, which only `Init` and `Reset` clear); after that `deadNum`
+takes it to frame 55, where neither is seen: whoever falls again has an empty place. Without `deadNum` he would look as if he was up. `inSuperPower` is there, too, and not sent yet: the icon does not show that somebody is using his Super.
+
 ## Iron Medley
 
 Iron Medley was an event from 27 November to 11 December 2025 with three modes, another one each day: The Clone Warriors (1100601), Tag-Team Rumble (1100602)

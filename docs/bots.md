@@ -89,7 +89,10 @@ fall: Ghost, "Help!", the player's client helped him up. The other one, too far 
 
 ## In PvP
 
-Control, Clash, Rumble, Tag-Team Rumble and The Clone Warriors.
+Control, Clash, Rumble, Elimination, Tag-Team Rumble, The Clone Warriors and Arsenal Unleashed.
+
+The live game had them, too: the [notes of 9 July 2026](https://www.playdestinyrising.com/news/20260708/41118_1306950.html) say that bots were added to
+Iron Bar, The Clone Warriors, Tag-Team Rumble and other modes. That is one line. It does not say after how long they came, or how well they played.
 
 `server/pvpbots.py`. `ironbar.Match` makes a `Squad` in the session of the host when the search has left places empty (`crew.bots.wanted`). Real players come
 first; the bots are dealt to the teams until each is full (six against six, or six who are each on their own). Offline there are only bots.
