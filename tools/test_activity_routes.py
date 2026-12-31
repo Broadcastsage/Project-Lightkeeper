@@ -857,6 +857,38 @@ class Routes(unittest.TestCase):
             task.stop()
             self.assertFalse(task.targets or task.crystals or task.bombs or task.runners or task.storm)
 
+    def test_prey_medics(self):
+        import prey
+        for number, modifier in ((3000101, 1110), (3001301, 3208)):
+            if not prey.dungeon(number):
+                self.skipTest("Prepare Prey first.")
+            for race in prey.KINDS:
+                with self.subTest(number=number, race=race):
+                    asyncio.run(self.medic(number, modifier, race))
+
+    async def medic(self, number, modifier, race):
+        import prey
+        s = player()
+        s.avatar["teamLevel"] = 71
+        run, game = s.strikes, s.prey
+        run.requested = number
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        game.begin(run.data)
+        game.round, game.running, game.race, game.chosen = 2, True, race, [modifier]
+        game.waves = [([], s.position, 0)]
+        game.send_medic()
+        self.assertEqual(s.enemies.find(game.medic).prefab_id, prey.MEDICS[race])
+        ally, = game.come(prey.MEDICS[race], s.position, 0)
+        s.monsters[ally.eid] = s.full[ally.eid] * 0.1
+        game.treat()
+        expected = 0.25 if modifier == 1110 else 0.3
+        self.assertAlmostEqual(s.monsters[ally.eid], s.full[ally.eid] * expected)
+        game.calm()
+        self.assertIsNone(game.medic)
+        self.assertFalse(game.soon)
+
     def test_prey_barriers(self):
         import hardprey
         import prey

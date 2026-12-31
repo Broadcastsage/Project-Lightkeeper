@@ -339,6 +339,27 @@ class Hard(unittest.TestCase):
         self.assertAlmostEqual(self.session.full[SMALL], 160)
         self.assertAlmostEqual(self.prey.harder(self.foes[SMALL]), 1.05)
 
+    def test_medic(self):
+        game, s = self.prey, self.session
+        game.running, game.chosen = True, [3208]
+        game.medic = BIG
+        s.monsters[SMALL], s.monsters[BIG] = 10, 1
+        s.monsters[OVERLORD] = 5
+        game.treat()
+        self.assertEqual(s.monsters, {BIG: 1, SMALL: 40, OVERLORD: 5})
+        self.assertEqual(game.soon[-1][0], self.now + 1)
+        s.places[OVERLORD][0] = 12
+        game.treat()
+        self.assertEqual(s.monsters[OVERLORD], 20)
+        game.chosen = [1110]
+        game.treat()
+        self.assertEqual(s.monsters[OVERLORD], 30)
+        s.monsters[BIG] = 0
+        game.soon.clear()
+        game.treat()
+        self.assertEqual(s.monsters[OVERLORD], 30)
+        self.assertFalse(game.soon)
+
     def test_heals_below_half(self):
         self.prey.running, self.prey.chosen = True, [3226]
         self.session.monsters[BIG] = 40.0
