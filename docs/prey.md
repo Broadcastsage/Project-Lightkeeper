@@ -126,10 +126,50 @@ and the client says whose level is too low. (`GameplayComponent.ServerStartGamep
 - For a mutator without a number of its own, that of the normal form counts.
 
 These of its mutators do something, with the numbers of the table: 3007, 3106, 3206, 3210, 3211, 3213, 3215, 3217, 3219, 3220, 3223, 3224, 3225, 3226,
-3239, 3247, 3249, 3259, 3272, 3274, 3276 (more enemies, but not smaller), 3278, 3280, 3283, 3285, 3287, 3291, 3297 (only that they take less damage),
-3299 (weakened is who burns, is weak or slow because of him) and 3305. The others can be chosen, and do nothing yet: mines (3103, 3212), missiles
-(3202, 3301), two that become one (3203), fields that slow or pull (3221,
-3222), 3264, crystals (3266), the fruit (3270), the duel that charges abilities (3293), and the quake (3295).
+3239, 3247, 3249, 3259, 3272, 3274, 3276 (more enemies, but not smaller), 3278, 3280, 3283, 3285, 3287, 3291, 3297,
+3299 (weakened is who burns, is weak or slow because of him) and 3305.
+
+Toppling Torrent (3297) adds an eight-metre blast to server-directed enemy displacement such as a pull
+or knockback. It hits players and enemies for 5% of each target's maximum health before mitigation,
+including the displaced enemy. Each source has an eight-second cooldown. Ordinary movement and client
+animation reports do not trigger it. There is no separate explosion effect.
+
+Apple-Shot (3270) marks overlords and stronger enemies after eight seconds. They take half damage until
+a precision weapon hit deals triple damage and removes the marker for eight seconds. We use the enemy's
+weak point and a guide marker in place of a separate fruit and explosion.
+
+Duelist (3293) lets each overlord choose its first attacker until that player falls or leaves. Other
+players deal 15% less damage to that overlord. Its opponent charges the two active abilities 30% faster.
+We credit extra energy about twice a second. This does not stack or affect the Super.
+
+Gravity fields (3222) mark a random grounded player's position every 15 seconds, the interval from
+MutatorGravityGenerator. After 1.5 seconds, grounded players within six metres are pulled to that point
+once if the ground is known between them. The warning, distances and use of a single teleport are local.
+
+Web mines (3103 and 3212) have a 25% chance to drop from a defeated common enemy. They use the thief's
+mine marker, timing and trigger radius. They slow players for three seconds. Slowing fields (3221) apply
+within eight metres of a living overlord or stronger enemy. Both send a single 35% movement penalty for
+walking, running and crouching. Distances, chance, timing and strength are local. Fields have no visible boundary.
+
+Earthquake (3295) pushes nearby combatants away when an overlord or stronger combatant takes damage, once
+every eight seconds per source. Shockwave (3264) uses a local 20% chance on any rank and the same cooldown.
+Both move enemies within eight metres up to three metres across known ground. Distances are local. Vehicles,
+scripted runners and players stay put.
+
+Fusion (3203) pairs regular wave enemies by rank in spawn order. The second spawn instead adds 5% damage
+and extra maximum and current health to the first living partner, preserving damage taken. As for Growth,
+we use the boss amount (80%) for overlords and stronger enemies and 50% for elites. Special spawns stay separate.
+
+Missiles (3202) retaliate against hits from over ten metres on powerful enemies. When those enemies die they
+fire two missiles, three for an elite. The death-only variant (3301) fires twice for base enemies and elites,
+following the description even though the table gives zero for Normal. We mark the attacker's position and
+allow 1.5 seconds to move two metres away, then 0.4 seconds between impacts. Each hit starts at 5% (3202)
+or 10% (3301) of maximum health. The markers and timing stand in for missile flight.
+
+Contamination (3266) gives defeated enemies a chance to leave crystals straight ahead. The count comes from the
+enemy rank. We use a 25% chance and space them three metres apart. For five seconds a player within two metres
+takes a hit worth 10% of maximum health before mitigation, at most once per second even in overlapping patches.
+Timing, distance, probability and damage are local choices.
 
 Medics (1110 and 3208) heal once per second. On ordinary runs they restore 25% of a common enemy's
 maximum health, 15% for an elite and 10% for overlords and stronger enemies. In Hard Prey those amounts
@@ -190,7 +230,7 @@ of the task descriptions. All forty scheduled rounds across the ten activities h
 For a fixed Hard Prey challenge use the listed number with `/1`, for example `DRGATE_ACTIVITY=3001101/1`.
 This local variant assigns the five `challengeMutatorsSet` entries in rounds 2 through 6 instead of opening a vote.
 The ordinary number keeps the two choices. The fixed sequence applies to the direct start only, with the same level check,
-tasks, score and rewards. Some modifiers still have no effect as listed above. The original activation rule is unknown.
+tasks, score and rewards. The original activation rule is unknown.
 
 **Not there yet:** what "significantly higher Power" is. Activity 3002101 uses the hardest rules on 310106 when its tables are available.
 

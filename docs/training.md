@@ -7,7 +7,7 @@ he does to them. Server: `server/training.py`. One visit was recorded, of about 
 
 | Live | Here |
 |---|---|
-| The members of a clan that has the building go there from the map or a page of the clan. The client calls `Guild.ReqEnterGuildRange()`, and the server brings him to (-57, -11, -124) with `exitSpaceNo` 100101 | There are no clans yet, so the client does not offer that. Bazinet in the Armory has one more choice (`InteractData` 145). The call works as well |
+| The members of a clan that has the building go there from the map or a page of the clan. The client calls `Guild.ReqEnterGuildRange()`, and the server brings him to (-57, -11, -124) with `exitSpaceNo` 100101 | The same for whoever has a clan ([clan.md](clan.md)): the building is there from the start. Bazinet in the Armory has one more choice (`InteractData` 145), also without a clan |
 
 He leaves by the map.
 
@@ -19,7 +19,8 @@ What one can do with it is from the recording:
 | Class | What | How |
 |---|---|---|
 | `InteractEntity` | the console | choice 133, opens the page `ClanMonsterMainUIProxy` |
-| `SupplyPoint` | ammunition for the heavy weapon | choice 144, then `Weapon.OnAmmoAdd(weapon, number, 2)` |
+| `SupplyPoint` | ammunition: live for the heavy weapon, here for all | choice 144, then `Weapon.OnAmmoAdd(weapon, number, 2)` |
+| `GuildRangeChargeSpiling` | pillars that charge the abilities and the Super | choice 99 (a thing without choices) |
 | `TrackBall` | four targets over the water | `mechanicsTemplate` `UnlimitedHP_Destructible`: 1,682,500 health, and they never break |
 | `GuildRangeSpiling` | the statues of the best players of the clan, by `rankList` | empty |
 | `InteractDressEntity` | chairs | as in Haven ([haven.md](haven.md)) |
@@ -31,8 +32,9 @@ PLACE on the page calls a method of the data entity whose name we do not know (i
 
     #1265259860({activity: {spot: MonsterPrefab}}, 1, 0, False)
 
-There are five spots, 0 to 4, and one can mix the enemies of several activities. The activity (`ActivityRuleData`) says how strong they are:
-its `combatSceneId`, and there the fixed `level`, or `maxMonsterLevel`. The recorded player had the highest level.
+There are five spots, 0 to 4, and one can mix the enemies of several activities. The other three are the settings behind the gear beside PLACE: where they
+come (1 closer, 2 farther), their level (0: "Dynamic Level", else 1 to 90) and whether they have unlimited health. The activity (`ActivityRuleData`) says
+how strong they are with the dynamic level: its `combatSceneId`, and there the fixed `level`, or that of the player between `minMonsterLevel` and `maxMonsterLevel`.
 
 The server answers with:
 
@@ -61,12 +63,13 @@ history. An empty list is sent with oper 1; with the oper of a map the client do
 
 ## What is ours, and what is missing
 
-- Ours: the way in; how much a target over the water takes from a weapon (as an ordinary Dreg does); that abilities do nothing to those targets.
+- Ours: the choice of Bazinet; how much a target over the water takes from a weapon (as an ordinary Dreg does) and from an ability (its number, without what
+  depends on an enemy); where "farther" is (on the other side of the round floor); that the enemies stand still and do nothing; that primary weapons have endless
+  ammunition; that a pillar charges everything at once, but not while a Super lasts.
 - The health of the enemies follows our rule for all enemies (`combat.health`), which leaves out a factor. In the recording they had about a quarter
   less.
-- The settings of the page (the gear beside PLACE). Their numbers are probably the other three parameters: the recorded player never changed them.
 - What the three calls do is worked out from their names and the texts of the page; nobody used them in the recording.
-- The statues, trying the character of another player, and the pillars that charge the Super (`GuildRangeChargeSpiling`): these need a clan.
+- The statues, and trying the character of another player.
 - Other players: each has the hall for himself.
 
 # The lessons and the trials

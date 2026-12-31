@@ -13,6 +13,7 @@ import functools
 import operator
 import time
 
+import afterglow
 import blessing
 import bounties
 import characters
@@ -113,6 +114,7 @@ class Season:
     this week (fun), and the rewards for those that he has had."""
     def __init__(self, session):
         self.session, self.since = session, 0.0
+        self.afterglow = afterglow.Afterglow(session)
         self.events = gameevents.Targets(session)
         self.told = {}  # SeasonS4_questListenTargets, as the client has it
 
@@ -133,6 +135,7 @@ class Season:
         state = self.state()
         casual = {"Season_casualDailyValue": {int(kind): points for kind, points in state["casual"].items()}, "Season_casualValue": state["fun"],
                   "Season_casualReward": list(state["had"])}
+        casual.update(self.afterglow.props())
         casual.update(self.events.props())
         casual.update(blessing.props(state))
         if state.get("notified"):
@@ -310,7 +313,7 @@ class Season:
             self.tell(**{KINDS[row["questTypeID"]] + "Scale": state["points"][kind]})
         if wishes:
             gate.DB.save()
-            self.session.rewards.give(*(quests()[quest]["rewardID"] for quest in wishes))
+            self.session.rewards.give(*(quests()[quest]["rewardID"] for quest in wishes), **self.afterglow.earned(len(wishes)))
         return wishes
 
     def claim_steps(self, *wishes):
@@ -329,6 +332,8 @@ class Season:
 
 class Handlers:
     """The client's calls about the season, for GateSession."""
+    def cs_ItemConsumeRank__ClaimDailyReward(self, eid, *rest):
+        self.season.afterglow.claim()
     def cs_GameEvent__NotifyGameEvent(self, eid, event=None, *rest):
         """Append the event ID once, including IDs larger than 32 bits (docs/season.md)."""
         if type(event) is not int or not 0 < event < 1 << 63:

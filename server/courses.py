@@ -227,6 +227,7 @@ class Acts:
         self.arena = None  # the fight in the Coliseum
         self.altar, self.lamps = None, 0  # the Chalice in the Abyss and its completed stops
         self.soul = None
+        self.totems = None
         self.duel = None  # that with Crota
         self.room = None  # the one whose walls come closer
         self.swords = {}  # who has a sword of the step (wields): session -> its form, its entity, the slot of his own weapon
@@ -363,6 +364,9 @@ class Acts:
         if self.duel and not step.keys() & {"swords", "song", "blade"}:
             self.duel.leave()
             self.duel = None
+        if self.totems:
+            self.totems.clear()
+        self.totems = crota.Totems(self, step["totems"]) if "totems" in step else None
         if "crossing" in step:
             self.duel = deathsingers.Crossing(session, *step["crossing"])
         if isinstance(self.duel, deathsingers.Crossing) and step.get("back", (None,))[0] == self.duel.far:
