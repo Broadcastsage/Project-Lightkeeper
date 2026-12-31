@@ -87,6 +87,12 @@ class Ailments:
             if count and before != (count, until):
                 now = time.time()
                 ends = now + until - time.monotonic()
+                if before:  # a whole new entry for a buff that is there changes nothing on the screen
+                    viewer.set_attr(eid, ["BuffLite_syncBuffData", kind.buff, "stackNum"], count)
+                    for name, value in ("startTime", now), ("duration", ends - now), ("endTime", ends):
+                        viewer.set_attr(eid, ["BuffLite_detailBuffData", kind.buff, name], value)
+                    told[viewer.avatar_id] = viewer, (count, until)
+                    continue
                 viewer.set_attr(eid, ["BuffLite_syncBuffData", kind.buff], {
                     "cid": kind.buff, "buffID": kind.buff, "buffLevel": 1, "stackNum": count, "casterID": mine[0][0].avatar_id.decode()})
                 viewer.set_attr(eid, ["BuffLite_detailBuffData", kind.buff], {

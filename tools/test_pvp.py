@@ -136,6 +136,13 @@ class Pvp(Players):
 
 class Lasting(Players):
     """What goes on hurting another player (server/lasting.py)."""
+    def keep(self, sent, path, value):
+        """As the client does it: a new entry for a buff that it has already changes nothing, only its fields do."""
+        if path[1].startswith("BuffLite_") and len(path) == 4:
+            sent[path[:3]][path[3]] = value
+        elif not (path[1].startswith("BuffLite_") and value and sent.get(path)):
+            sent[path] = value
+
     def setUp(self):
         super().setUp()
         self.now = time.monotonic()
@@ -146,7 +153,7 @@ class Lasting(Players):
         for one in (self.a, self.b, self.c):
             one.sent = {}
             one.guids = {other.avatar_id: n for n, other in enumerate((self.a, self.b, self.c))}
-            one.set_attr = lambda eid, path, value, oper=None, one=one: one.sent.__setitem__((eid, *path), value)
+            one.set_attr = lambda eid, path, value, oper=None, one=one: self.keep(one.sent, (eid, *path), value)
             one.others.shows = lambda one=one: [other for other in (self.a, self.b, self.c) if other is not one]
 
     def go(self, seconds):
