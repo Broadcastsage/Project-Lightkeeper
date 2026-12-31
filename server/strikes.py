@@ -928,6 +928,17 @@ class Strikes:
                 one.combat.wake()
                 one.enter_space(self.session.spaceno, [*crew.beside(spot, yaw, number)], yaw, {"dungeon": dungeon, **more}, space_id=self.session.space_id)
 
+    def back_to_gates(self, match):
+        """Into Shifting Gates again after a lost connection. He begins at the bottom of the tower, as everybody did."""
+        me, old = self.session, match.rejoin(self.session)
+        me.log(f"strike: back into {old.dungeon}")
+        spot, yaw = trove.start(old.dungeon)
+        me.trove.coming, self.gameplay, self.pack_target = match, match.gameplay, None
+        me.combat.wake()
+        me.set_props(me.avatar_id, {"Dungeon_dgNo": old.dungeon})
+        me.enter_space(old.spaceno, [*crew.beside(spot, yaw, 0)], yaw, {"dungeon": old.dungeon, **self.trip([*match.members(), me])}, space_id=old.space_id)
+        me.crew.later(match.welcome, me, old)
+
     def trip(self, sessions):
         """What the client gets with the way into it. sessions: whom the loading screen shows."""
         gameplay, more = self.gameplay, {"exitSpaceNo": HAVEN}
@@ -948,7 +959,7 @@ class Strikes:
 
     def keeps(self, who):
         """Whether this host's activity runs, and has a place for somebody who had lost the connection: whatever joinAfterStart says, he was in it.
-        Shifting Gates has a course for each player, which is not here."""
+        Shifting Gates has a course for each player: rivals.lost."""
         if self.game is self.ironbar:
             return self.ironbar.kept and crew.role(who) in self.ironbar.match.seats
         old, mine = self.session.crew.seats.get(crew.role(who)), self.session.crew
@@ -963,6 +974,9 @@ class Strikes:
         me = self.session
         if not me.settled:
             return
+        if not me.dungeon and (match := rivals.lost(me)):
+            self.fresh = False
+            return self.back_to_gates(match)
         host = next((one for one in getattr(me.proto, "sessions", {}).values() if one is not me and not one.crew.host and one.strikes.keeps(me)), None) if not me.dungeon else None
         if host and host.strikes.game is not host.strikes.ironbar and all(one.combat.dead for one in host.crew.members()):
             self.waits = self.waits or time.monotonic() + DOWN
