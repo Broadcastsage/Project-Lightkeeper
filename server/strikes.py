@@ -14,6 +14,7 @@ import random
 import time
 
 import bootcamp
+import bots
 import bounties
 import bulwark
 import combat
@@ -732,14 +733,16 @@ class Strikes:
         while party.strike is None:
             if party.members[0] is self and (time.monotonic() > party.since + party.wait() or len(party.members) > 1 and not party.open):
                 party.strike = random.choice(party.wanted)
+                party.fill()
             else:
                 yield 0.2
         strike = party.strike
         self.session.entity_call("Match.MatchSuccess", eid=player)
         self.state(strike, FOUND, confirmTime=0.0, matchCount=0)
         yield 1.0
-        self.session.set_map(player, "Match_avatarState", {one.session.avatar_id.decode(): 0 for one in party.members})
-        self.session.set_map(player, "Match_confirmDict", {one.session.avatar_id.decode(): one.introduced(strike, one is self) for one in party.members})
+        self.session.set_map(player, "Match_avatarState", {**{one.session.avatar_id.decode(): 0 for one in party.members}, **{name: 1 for name, *_ in party.bots}})
+        self.session.set_map(player, "Match_confirmDict", {
+            **{one.session.avatar_id.decode(): one.introduced(strike, one is self) for one in party.members}, **{name: bots.ready(name) for name, *_ in party.bots}})
         self.state(strike, CONFIRMING, confirmTime=time.time(), isMatchStart=int(self.voting))
         start = time.monotonic()
         while not self.ready and not party.gone and time.monotonic() < start + CONFIRM:
@@ -808,6 +811,7 @@ class Strikes:
         self.fixed_prey = fixed_prey
         if party:
             party.off = True
+            self.session.crew.bots.wanted = len(party.bots)
         self.state(strike, PLAYING, **SEARCH)
 
     def climb(self, gameplay, again):

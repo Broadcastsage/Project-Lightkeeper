@@ -251,6 +251,22 @@ class Shields:
                     shown[KEY_BURST] = BURST * shield.full * self.session.perks.bursting(how)
         return left, {**shown, KEY_CAUGHT: caught}
 
+    def wear(self, eid, amount):
+        """The same for a shot without an element of somebody who is no player (bots.py). Returns what is left for the health."""
+        shield = self.on.get(eid)
+        if not shield:
+            return amount
+        rates = combat.table("DamageHPShieldData").get(str(WEAPON[False]), {}).get("rate") or PLAIN
+        health, rate = (rates[at] for at in OTHER)
+        shield.hit = time.monotonic()
+        caught = min(shield.now, amount * rate)
+        if caught:
+            shield.now -= caught
+            self.session.set_props(eid, {"shield": shield.now})
+            if shield.now <= 0:
+                self.session.entity_call("Behavior.RpcNotifyShieldExplode", False, 1.0, "", eid=eid)
+        return (amount - caught / rate) * health
+
     # ---- Shinkas ----
     def chip(self, eid, shield, amount, how, hit):
         """The same for a Shinka. Until its shield is broken nothing reaches the health."""

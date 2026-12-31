@@ -6,6 +6,7 @@ together: the first one is the host (crew.py). If nobody else is online, or some
 import math
 import time
 
+import bots
 import cordon
 import ironbar
 import missions
@@ -41,6 +42,7 @@ class Party:
         self.since = time.monotonic()
         self.strike, self.gone, self.off = None, False, False  # what they play, from when they are found; somebody has said no; they travel
         self.no = None  # who has said no
+        self.bots = []  # those who take the empty places (races.BOTS)
 
     @property
     def open(self):
@@ -56,6 +58,13 @@ class Party:
         if lead.offline or not lead.strikes.voting or size(self.wanted[0]) < 2 or not others and all(one.session in team for one in self.members):
             return ALONE
         return max(ALONE, strikes.rules(self.wanted[0]).get("enableBotTime", 14))
+
+    def fill(self):
+        """What they play is chosen: bots take the empty places, if the activity had them on the live server (enableAI) and they have looked for others.
+        Not where a mode has rules of its own: there they do not know what to do."""
+        rules = strikes.rules(self.strike)
+        if self.members[0].voting and rules.get("enableAI") and not strikes.game(self.strike) and rules.get("gameplayType") != cordon.TYPE:
+            self.bots = bots.names(max(0, size(self.strike) - len(self.members)))
 
     def everybody(self, what):
         for one in self.members:
