@@ -952,6 +952,12 @@ class Handlers:
         if type(product) is int and type(times) is int and 0 < product < 1 << 63 and 0 < times < 1 << 31 and not self.hunt.sold(product, times):
             self.shops.gift(product, times)
 
+    def cs_Space__TakeDownloadReward(self, eid, *rest):
+        self.bonuses.download()
+
+    def cs_BlackMarketer__ReceiveAffectionLevelRewardList(self, eid, levels=(), *rest):
+        self.bonuses.ranks(levels)
+
     def cs_TeamLevel__GiveAllReward(self, eid, *rest):
         pending = self.rewards.pending_levels()
         if pending:

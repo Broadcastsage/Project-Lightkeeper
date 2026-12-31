@@ -1250,7 +1250,7 @@ class Routes(unittest.TestCase):
                 self.assertFalse(session.acts.things)
                 self.assertEqual(session.later.call_args.args[-1], session.held)
                 session.held()
-            elif "hold" in step and step.get("text") in (breakin.PREPARE, menace.INSERT):
+            elif "hold" in step and step.get("text") in (breakin.PREPARE, menace.INSERT, "Ride the elevator to the top."):
                 session.held()
             elif "song" in step:
                 self.choir(session)
@@ -1321,6 +1321,12 @@ class Routes(unittest.TestCase):
                 for monster in session.fight:
                     duel = session.acts.duel
                     if "weak" in step or "core" in step:
+                        if session.dungeon == 200301:
+                            if "weak" in step:
+                                self.assertIn(session.acts.intel, step["weak"])
+                                self.assertEqual(session.acts.intel, session.acts.open)
+                            else:
+                                self.assertIsNone(session.acts.intel)
                         import combat
                         enemy = session.enemies.find(monster)
                         spot = combat.weak_spots(enemy.prefab_id)[session.acts.open]
@@ -1402,6 +1408,26 @@ class Routes(unittest.TestCase):
                 self.assertEqual(sum("core" in step for step in session.story), 2)
                 asyncio.run(self.clear_course(session))
 
+    def test_tabernacle(self):
+        for number in (1010301, 1030301, 1070103):
+            with self.subTest(number=number):
+                session = player()
+                run = session.strikes
+                run.requested = number
+                run.tick(0)
+                list(run.plan)
+                run.arrive()
+                things = missions.script(session.dungeon)
+                pads = [i for i, step in enumerate(session.story) if "go" in step and any(
+                    things[key]["Type"] == "UniversalPortal" for key, _ in step.get("sets", ()))]
+                self.assertEqual(len(pads), 2)
+                for i in pads:
+                    room = session.story[i + 1]
+                    self.assertIn("take", room)
+                    for key, _ in session.story[i]["sets"]:
+                        self.assertIn((key, menace.courses.GONE), room["sets"])
+                asyncio.run(self.clear_course(session))
+
     def test_menace(self):
         for number in (1010201, 1030201, 1070102):
             with self.subTest(number=number):
@@ -1415,6 +1441,29 @@ class Routes(unittest.TestCase):
                 self.assertEqual([step["go"] for step in deliveries], [f"Charge the elevator ({n}/6)." for n in range(1, 7)])
                 self.assertTrue(all(step["brings"] for step in deliveries))
                 self.assertEqual(sum("breaks" in step for step in session.story), 4)
+                things = missions.script(session.dungeon)
+                pads = []
+                for index, step in enumerate(session.story):
+                    for key, state in step.get("sets", ()):
+                        if things[key]["Type"] != "UniversalPortal" or state == menace.courses.GONE:
+                            continue
+                        pads.append(key)
+                        self.assertEqual(tuple(missions.place(things[key])), step["at"])
+                        self.assertEqual(state["Status_state"], menace.LIVE)
+                        after = session.story[index + 1]
+                        self.assertIn("take", after)
+                        self.assertIn((key, menace.courses.GONE), after["sets"])
+                        effect = next(k for k, _ in step["sets"] if things[k]["Type"] == "SceneEffect")
+                        self.assertIn((effect, menace.courses.GONE), after["sets"])
+                self.assertEqual(len(set(pads)), 4)
+                self.assertEqual(pads, pads[:4] * 3)
+                board, ride, top = session.story[-3:]
+                self.assertEqual(board["go"], "Board the elevator.")
+                lift, = ride["moves"]
+                path = things[lift[0]]["MovingEnt"]
+                self.assertEqual(ride["hold"], path["moveTotalTime"] + 1)
+                self.assertLess(math.dist(path["destPositions"][-1]["Property"]["pos"], top["at"]), 25)
+                self.assertEqual(len(ride["sets"]), 5)
                 asyncio.run(self.clear_course(session))
                 self.assertFalse(session.acts.own)
 

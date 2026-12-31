@@ -39,6 +39,7 @@ import abilities
 import archive
 import artifacts
 import battlepass
+import bonuses
 import bounties
 import bulwark
 import camps
@@ -365,6 +366,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
         self.characters = characters.Characters(self)
         self.rewards = rewards.Rewards(self)
         self.shops = shops.Shops(self)
+        self.bonuses = bonuses.Bonuses(self)
         self.draws = draws.Draws(self)
         self.quests = quests.Quests(self)
         self.handbook = handbook.Handbook(self)
@@ -748,7 +750,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
                              **self.enchant.props(), **self.resonance.props(), **self.catalysts.props(), **self.synthesis.props())
                 props.update(self.season.props())  # after all that its quests can ask for
                 props.update({**self.battlepass.props(), **self.cordon.props(), **self.nine.props(), **self.commander.props(), **self.archive.props(),
-                              **self.playercard.props(), **self.mentor.props(), **self.commissions.props(), **self.triumphs.props(),
+                              **self.playercard.props(), **self.mentor.props(), **self.commissions.props(), **self.triumphs.props(), **self.bonuses.props(),
                               "Gameplay_highRewardDict": self.highs.all(),
                               "Gameplay_mutatorWish": {int(k): wish for k, wish in avatar.get("wishes", {}).items()}})
             props.update({**self.chat_props(), **(self.clan.props(eid.decode()) if not mission else {})})
@@ -1083,7 +1085,7 @@ class GateSession(prologue.Prologue, quests.Handlers, handbook.Handlers, season.
 
     def cs_Role__SwitchRole(self, eid, role, *rest):
         """CHARACTERS -> SELECT."""
-        if self.dungeon and (medley.hero(self.dungeon) or self.quests.lead(self.dungeon)) == self.characters.role:
+        if self.dungeon and (medley.bound(self.dungeon) or self.quests.lead(self.dungeon) == self.characters.role):
             self.log(f"mission {self.dungeon}: he has to be {self.characters.role}")  # the client asks when he is dead
             return
         self.avatar.pop("lent", None)
