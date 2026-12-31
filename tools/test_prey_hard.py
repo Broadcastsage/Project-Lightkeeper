@@ -32,6 +32,7 @@ class Hard(unittest.TestCase):
         session.crew = Mock(members=lambda: [session], standing=lambda: [session], here=lambda: [], go=lambda *to: session.teleport(*to))
         session.combat.dead, session.feats.ailing, session.feats.state = False, {}, feats.MOVING
         session.strikes.gameplay = 3001101
+        session.strikes.fixed_prey = False
         self.foes = {}
         session.enemies.find = self.foes.get
         session.enemies.alive = lambda: [foe for foe in self.foes.values() if session.monsters[foe.eid] > 0]

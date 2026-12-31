@@ -53,6 +53,16 @@ def rules(gameplay):
     return rows("MutatorHardcoreConfData").get(str(prey.conf(gameplay).get("hardcoreConfID")), {})
 
 
+def schedule(gameplay):
+    """The optional, fixed sequence. Decline it if a round or modifier is missing."""
+    row = rules(gameplay)
+    fixed = row.get("challengeMutatorsSet") or {}
+    if fixed and fixed.keys() == row.get("roundMutatorsSet", {}).keys() and all(
+            str(number) in combat.table("MutatorsData") for number in fixed.values()):
+        return fixed
+    return {}
+
+
 def opened(week):
     """For hotfix.rows: the hardest form was an event, nine times until June 2026. OURS: one of the nine is open each week, all year. Its row
     without the dates (schIDList, eventID), and with those things of the Heroic form that the client asks a single player for."""
@@ -215,6 +225,7 @@ class Hard:
     """What is different in this run. prey: the Prey of the session."""
     def __init__(self, game):
         self.prey, self.session, self.rules = game, game.session, rules(game.gameplay)
+        self.fixed = schedule(game.gameplay) if self.session.strikes.fixed_prey else {}
         self.total, self.passed = 0, 0
         self.crystals = self.runners = None
         self.swarm, self.targets = None, set()
@@ -245,7 +256,11 @@ class Hard:
         for game.round in range(1, rounds + 1):
             before, area = area, random.choice([one for one in prey.AREAS if one != area])
             game.offer = list(self.rules["roundMutatorsSet"].get(str(game.round), ()))
-            if game.offer:
+            if choice := self.fixed.get(str(game.round)):
+                game.offer = []
+                game.tell(curRound=game.round, curScore=game.before, maxScore=game.goal)
+                yield from game.chose(choice)
+            elif game.offer:
                 yield from game.choose()
             self.calm()
             yield from game.play(area, False, prey.way_in(place, area, before))
