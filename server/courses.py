@@ -652,12 +652,15 @@ class Acts:
 
     def consoles(self, step):
         """In Break In a solo player can leave the first console. With a team both must be occupied."""
-        crew = self.session.crew
-        standing = [one for one in crew.standing() if one.position]
-        solo = len(crew.members()) <= 1
-        return any(math.dist(one.position, step["at"]) < step["range"] and
-                   (solo or any(other is not one and math.dist(other.position, step["paired"]) < step["range"]
-                                for other in standing)) for one in standing)
+        if len(self.session.crew.members()) <= 1:
+            return self.near(step["at"], step["range"])
+        return self.together(step["at"], step["paired"], step["range"])
+
+    def together(self, first, second, radius):
+        """Two distinct standing players, one at each location."""
+        standing = [one for one in self.session.crew.standing() if one.position]
+        return any(one is not other and math.dist(one.position, first) < radius and math.dist(other.position, second) < radius
+                   for one in standing for other in standing)
 
     def near(self, spot, far):
         """Whether one of them is there."""
