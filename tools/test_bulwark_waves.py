@@ -53,6 +53,9 @@ class Waves(unittest.TestCase):
             self.assertEqual(defense.health, health)
         next(defense.plan)
         self.assertIsNone(next(defense.plan, None))
+        if number == bulwark.EVOLUTION and bulwark.table("TowerAdvancePerkData"):
+            self.assertEqual(len(set(defense.talents)), 1 + sum(bool(row.get("openShop")) for row in defense.waves.values()))
+            self.assertFalse(defense.choices)
         self.assertTrue(run.done)
         self.assertEqual(sum(call.args[0] == "Dungeon.Succeed" for call in session.entity_call.call_args_list), 1)
 
