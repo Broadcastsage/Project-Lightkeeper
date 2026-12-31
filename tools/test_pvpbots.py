@@ -252,6 +252,62 @@ class Match(test_ironbar.IronBar):
         self.assertEqual(sum(team.count(b) for team in self.match.team.values()), 1)
         self.assertIn(b, self.match.here())
 
+    def test_a_lost_connection(self):
+        """Who logs in again gets his old place, also in Control, and also if he was alone with bots."""
+        for alone in True, False:
+            with self.subTest(alone=alone):
+                a = self.a
+                b = None if alone else self.two()
+                if alone:
+                    a.crew.guests, self.players, a.crew.bots.wanted = [], [a], 11
+                    self.start()
+                a.strikes.data, a.dungeon, a.arrived = b"data", 400201, True
+                lost = a if alone else b
+                lost.avatar["roleid"], side = "77", self.match.side(lost)
+                self.match.seats = {"77": (lost, side)}
+                self.match.count[lost]["kill"] = 3
+                self.players = [] if alone else [a]
+                if alone:
+                    self.now += 16
+                    self.assertTrue(a.crew.silent(self.now))
+                    a.crew.abandon()
+                    self.assertFalse(a.crew.finished)
+                else:
+                    b.crew.leave()
+                self.go(5)
+                self.assertFalse(self.match.over)
+                c = self.player("9")
+                c.avatar["roleid"], c.crew.host, c.dungeon, c.settled, c.arrived = "77", None, None, True, True
+                a.proto.sessions = {1: a, 2: c}
+                c.proto, came = a.proto, []
+                with patch.object(a.strikes, "bring", came.append):
+                    c.strikes.tick(self.now)  # in Haven, where nothing else of a strike runs
+                    c.strikes.tick(self.now)  # in Haven, where nothing else of a strike runs
+                self.assertEqual(came, [c])  # once
+                c.crew.host, c.strikes.lead, c.landed, c.others.place, c.last_seen = a, a.strikes, True, lambda bot, speed: None, self.now
+                a.crew.guests.append(c)
+                self.bar.welcome(c)
+                self.assertEqual((self.match.side(c), self.match.count[c]["kill"]), (side, 3))
+                self.assertNotIn(lost, self.match.count)
+                self.assertEqual([len([one for one in self.match.everybody() if self.match.side(one) == camp]) for camp in self.match.camps], [6, 6])
+                c.strikes.ironbar.give_up()  # by the door
+                self.assertNotIn("77", self.match.seats)
+                a.crew.guests = []
+                if alone:
+                    self.assertTrue(a.crew.finished)
+                self.bar.leave()
+                a.crew.bots.leave()
+                self.a = self.player("1")
+                self.a.crew.host, self.a.settled, self.a.landed, self.a.others.place, self.bar = None, True, True, lambda bot, speed: None, self.a.strikes.ironbar
+
+    def test_a_kept_place_is_not_for_ever(self):
+        self.start()
+        self.a.dungeon, self.a.arrived = 400201, True
+        self.a.crew.abandon()
+        self.assertFalse(self.a.crew.finished)
+        self.a.last_seen -= crew.KEPT
+        self.assertTrue(self.a.crew.finished)
+
     def test_who_looks_for_it_goes_into_the_one_that_runs(self):
         for gameplay, place, may in (CLONES, 400120, True), (CONTROL, 400201, False):
             for friend in True, False:
