@@ -134,6 +134,46 @@ def crota(plan, things):
     return [*steps, last]
 
 
+TOTEM = "HiveAnnihilationTotems"
+
+
+class Totems:
+    """Either order, one hold per side. Teammates can stand at the two places together."""
+    def __init__(self, acts, keys):
+        self.acts, self.session = acts, acts.session
+        self.left, self.since = {}, {}
+        things = missions.script(self.session.dungeon)
+        for key in keys:
+            self.left[key] = tuple(missions.place(things[key])), things[key]["Property"]["countdown"]
+            acts.set(key, {"GuideUI_visible": 1, "GuideUI_style": 1})
+        self.session.later(0.25, self.session.step, self.tick)
+
+    def tick(self):
+        if not self.left:
+            return
+        now, session = time.monotonic(), self.session
+        for key, (spot, seconds) in list(self.left.items()):
+            if not self.acts.near(spot, 8):
+                self.since.pop(key, None)
+            elif now - self.since.setdefault(key, now) >= seconds:
+                self.acts.set(key, GONE)
+                del self.left[key]
+                if self.left:
+                    next_spot, duration = next(iter(self.left.values()))
+                    session.end_node()
+                    session.start_node(prologue.NODE_TARGET_POS, session.quest, f"Hold the last totem for {duration:g}s.",
+                                       **prologue.target(next_spot, 8))
+        if self.left:
+            session.later(0.25, session.step, self.tick)
+        else:
+            session.held()
+
+    def clear(self):
+        for key in self.left:
+            self.acts.set(key, GONE)
+        self.left.clear()
+
+
 def crossing(plan, things):
     """The Bridge. SpaceData starts over a kilometre below the plate. On hard the general course visits the far bank first."""
     plate, bridge = (next(key for key, thing in things.items() if thing["Type"] == kind)
@@ -155,9 +195,17 @@ def crossing(plan, things):
             yield way
             yield fight
 
+    def totems(bank):
+        keys = sorted((key for key, thing in things.items() if thing["Type"] == TOTEM and
+                       min(banks, key=lambda pos: math.dist(pos, missions.place(thing))) == bank), key=lambda key: missions.place(things[key])[2])
+        if len(keys) != 2:
+            return []
+        return [{"hold": 180, "at": tuple(missions.place(things[keys[0]])), "text": "Hold both marked totems for 12s each.",
+                 "totems": keys, "waves": [], "back": (bank, yaw), "floor": bank[1] - missions.FALL}]
+
     start = {"go": missions.GO, "at": home, "range": NEAR, "back": (home, yaw), "floor": home[1] - missions.FALL}
     across = {**start, "at": far, "sets": [(bridge, GROWING)]}
-    other = list(fights(far))
+    other = [*totems(far), *fights(far)]
     if other:
         other[0]["back"] = (far, yaw)
     cup = next(key for key, thing in things.items() if thing["Type"] == CUP and name(thing) == "圣杯")
@@ -171,7 +219,7 @@ def crossing(plan, things):
         if any(kind == BEARER + "_WithShield" for kind, *_ in step.get("enemies", ())):
             step["fight"] = "Defeat the shielded Knight with the sword."
             break
-    return [start, *fights(home), fetch, return_to_plate,
+    return [start, *fights(home), *totems(home), fetch, return_to_plate,
             {"hold": 10 * STAND, "text": missions.GO, "at": home, "waves": [], "lines": (), "unmarked": True, "zone": (plate, STAND), "blade": True},
             across, *other]
 
