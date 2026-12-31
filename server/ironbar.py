@@ -165,7 +165,7 @@ class Bar:
         """Who goes on with the match if this player leaves it: he is its host, and somebody else is there. Also before it has begun, and while the
         result is on the screen."""
         me, now = self.session, time.monotonic()
-        if me.crew.host or me.crew.empty or not (self.match or medley.kind(me.dungeon) in ENTITIES):
+        if me.crew.host or me.crew.empty or not me.crew.guests or not (self.match or medley.kind(me.dungeon) in ENTITIES):  # without guests first: before his first place he has no dungeon
             return None
         return next((one for one in me.crew.here() if one.settled and now - one.last_seen < others.SILENT), None)
 

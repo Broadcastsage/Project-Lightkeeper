@@ -196,6 +196,13 @@ class Match(test_ironbar.IronBar):
                 self.a = self.player("1")  # for the next one
                 self.a.settled, self.a.landed, self.a.others.place, self.bar = True, True, lambda bot, speed: None, self.a.strikes.ironbar
 
+    def test_somebody_who_has_just_logged_in(self):
+        """He has no place yet when he goes into the first one, so no `dungeon` either."""
+        fresh = gate.GateSession(self.proto, ("127.0.0.1", 1), bytes(6))
+        self.assertFalse(hasattr(fresh, "dungeon"))
+        self.assertIsNone(fresh.strikes.ironbar.heir())
+        fresh.crew.leave()
+
     def test_nobody_is_there_to_go_on(self):
         self.start()
         self.assertIsNone(self.bar.heir())
