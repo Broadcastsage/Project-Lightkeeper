@@ -281,8 +281,7 @@ class Bots:
     # ---- being hurt ----
     def bait(self, enemy):
         """The bot that this enemy goes for, if it does."""
-        bot = enemy.bait
-        return bot if bot and bot in self.here and not bot.combat.dead else None
+        return next((bot for bot in self.here if bot is enemy.bait and not bot.combat.dead), None)
 
     def lure(self, enemy, now):
         """Whom the enemy goes for: the player that it sees, or a bot next to him. The nearest of them, and any of those who are about as near."""
