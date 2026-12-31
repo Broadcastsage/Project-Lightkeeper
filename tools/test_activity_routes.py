@@ -259,6 +259,11 @@ class Routes(unittest.TestCase):
                 race.since -= 100
                 self.assertEqual(len(race.racers), 6)
                 self.assertTrue(race.points)
+                if track == 340501:
+                    with patch.object(session, "set_attr"), patch.object(session, "remove_entity"):
+                        self.winter(session)
+                else:
+                    self.assertFalse(race.mines)
                 for racer in race.racers.values():
                     for i in range(race.rule("totalCircle") * len(race.points) + 1):
                         race.passes(racer, i % len(race.points))
@@ -267,6 +272,55 @@ class Routes(unittest.TestCase):
         self.assertEqual(session.handbook.state()["ready"], [120161])
         session.rewards.give.assert_called_once()
         self.assertTrue(any(c.args[0] == "Dungeon.Succeed" for c in session.entity_call.call_args_list))
+
+    def winter(self, session):
+        race = session.race
+        self.assertEqual(len(race.mines), 5)
+        eid, place = next(iter(race.mines.items()))
+        session.position = place
+        race.stage = races.COUNTDOWN
+        race.hazards(0)
+        self.assertFalse(race.effects)
+        race.stage = races.RACING
+        session.position = tuple(x + 100 for x in place)
+        race.hazards(0)
+        self.assertFalse(race.effects)
+        session.position = place
+        with patch.object(races.time, "monotonic", return_value=10):
+            race.boost(None)
+            race.hazards(10)
+            race.hazards(10)
+        self.assertNotIn(eid, race.mines)
+        self.assertEqual(len(race.effects), 2)
+        speed = session.set_attr.call_args.args[1]
+        self.assertEqual(session.set_attr.call_args.args[2], races.MINE_SLOW)
+        race.until = float("inf")
+        race.tick(10 + races.BOOST_SECONDS)
+        self.assertEqual(len(race.effects), 1)
+        race.tick(10 + races.MINE_SECONDS)
+        self.assertFalse(race.effects)
+        session.set_attr.assert_any_call(session.avatar_id, speed, None)
+        session.remove_entity.assert_called_once_with(eid)
+        session.position = race.places[0][0]
+        race.tick(10 + races.REFILL)
+        self.assertEqual(len(race.mines), 5)
+        race.until = 0
+
+    def test_sparrow_speed_cleanup(self):
+        for leave in (True, False):
+            with self.subTest(leave=leave):
+                session = player()
+                session.set_attr = Mock()
+                race = session.race
+                race.mine, race.data = b"sparrow", b"race"
+                race.speed(races.MINE_BUFF, races.MINE_SLOW, races.MINE_SECONDS)
+                path = session.set_attr.call_args.args[1]
+                if leave:
+                    race.leave()
+                else:
+                    race.go_to(races.EVERYBODY)
+                self.assertFalse(race.effects)
+                session.set_attr.assert_any_call(session.avatar_id, path, None)
 
     def test_sparrow_timeout_and_podium(self):
         for number in (2200101, 2200201, 2200301):
