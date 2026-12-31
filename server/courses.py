@@ -210,6 +210,47 @@ class Script:
         return {**self.stay(text, terminals[0][0], LONG), "code": (screens, terminals, halves), "unmarked": True, **more}
 
 
+class Materials:
+    """Guild Campaign collection practice. Replace only the bundles that expired on the ground."""
+    node = "guildMaterials"
+
+    def __init__(self, session, step):
+        self.session, self.total = session, step["materials"]
+        self.score = 0
+        x, y, z = step["at"]
+        self.drops = {session.rewards.lay(missions.MATERIAL, spot): spot
+                      for spot in ((x + 3, y, z), (x - 3, y, z), (x, y, z + 3), (x, y, z - 3))}
+        strikes.objective(session, self.node, "Guild Campaign", "Collect parts", 0, self.total)
+        session.later(1.0, session.step, self.refresh)
+
+    def refresh(self):
+        if self.session.acts.materials is not self or not self.drops:
+            return
+        rewards = self.session.rewards
+        for uid, spot in list(self.drops.items()):
+            if uid not in rewards.ground:
+                del self.drops[uid]
+                self.drops[rewards.lay(missions.MATERIAL, spot)] = spot
+        self.session.later(1.0, self.session.step, self.refresh)
+
+    def pick(self, uid):
+        if uid not in self.drops:
+            return
+        del self.drops[uid]
+        self.score += 5
+        strikes.progress(self.session, self.node, self.score, self.total)
+        if not self.drops:
+            self.clear()
+            self.session.held()
+
+    def clear(self):
+        for uid in self.drops:
+            self.session.rewards.remove(uid)
+        self.drops.clear()
+        self.session.set_attr(self.session.avatar_id, ["Task_taskUIControlNodes", self.node], None)
+        self.session.acts.materials = None
+
+
 class Acts:
     """What such a step has besides what the stories of the missions know, for a session's player."""
     def __init__(self, session):
@@ -219,6 +260,7 @@ class Acts:
         self.things = {}  # what is to be shot: its health
         self.spots = {}  # and where it is
         self.intel = None
+        self.materials = None
         self.issakis_extra = 0.0
         self.open, self.bears = None, 0.0  # the weak spot of the boss that is open, and how much more it takes until it breaks
         self.ride = None  # behind Radegast (chase.py)
@@ -253,6 +295,10 @@ class Acts:
             if "until" in step:
                 step["until"] += self.issakis_extra
         session, before, self.step, self.guards = self.session, self.step, step, set()
+        if self.materials:
+            self.materials.clear()
+        if "materials" in step:
+            self.materials = Materials(session, step)
         if "chat" in before and session.spoken == before["chat"]:  # it took too long
             session.hush()
         if self.left in session.monsters:
@@ -733,6 +779,8 @@ class Acts:
     def over(self):
         """He leaves the mission: with his own weapon, and without what he has found."""
         self.clear()
+        if self.materials:
+            self.materials.clear()
         if "wave" in self.step:
             import tabernacle
             tabernacle.clear_clock(self.session)

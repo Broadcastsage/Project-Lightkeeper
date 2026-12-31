@@ -72,7 +72,9 @@ are 6010101, 6010104 and 6010107. The defense layout is 6010105. The two escort
 layouts, 6010106 and 6010109, start at the first fight. In 6010110 the last Captain
 is a miniboss. Missing or mismatched quest markers keep the route off the list.
 
-The opponents and wave order are local approximations. These drills omit collection,
+The collection drills finish with 20 parts. Walk over the four Guild Materials bundles
+where the last patrol stood. Expired bundles return until picked up.
+The opponents, wave order and drop positions are local approximations. These drills omit
 cart movement, guild scoring, event rewards and other players.
 
 Arena practice uses the dungeon number from a local queue, for example `400201`.

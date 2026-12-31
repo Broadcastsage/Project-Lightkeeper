@@ -1292,6 +1292,22 @@ class Routes(unittest.TestCase):
             if "go" in step:
                 session.position = step["at"]
                 session.gets_somewhere()
+                if "materials" in step:
+                    self.assertEqual(index, session.step)
+                    parts = session.acts.materials
+                    self.assertEqual(len(parts.drops), 4)
+                    old = next(iter(parts.drops))
+                    session.rewards.remove(old)
+                    parts.refresh()
+                    self.assertNotIn(old, parts.drops)
+                    self.assertEqual(len(parts.drops), 4)
+                    for count, uid in enumerate(list(parts.drops), 1):
+                        session.rewards.pick_up(uid)
+                        session.rewards.pick_up(uid)
+                        self.assertEqual(parts.score, count * 5)
+                    self.assertIsNone(session.acts.materials)
+                    parts.refresh()
+                    self.assertFalse(parts.drops)
             elif "code" in step:
                 for terminal in list(session.acts.code.right):
                     session.acts.use(terminal)
@@ -1929,6 +1945,10 @@ class Routes(unittest.TestCase):
                 self.assertEqual([len(step["enemies"]) for step in route if "fight" in step], [3, 4])
                 self.assertEqual(route[0]["back"][0], route[0]["at"])
                 self.assertEqual(route[2]["at"], route[-1]["at"])
+                if dungeon in (420101, 420104, 420107):
+                    self.assertEqual(route[-1]["materials"], 20)
+                else:
+                    self.assertNotIn("materials", route[-1])
                 self.assertGreater(math.dist(route[0]["at"], route[1]["enemies"][0][1]), 3)
                 self.assertEqual(route[3]["enemies"][0][0].endswith("_MiniBoss"), dungeon == 420110)
                 with patch.object(missions, "names", return_value=["another_script"]):

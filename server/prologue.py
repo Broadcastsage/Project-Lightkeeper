@@ -946,6 +946,8 @@ class Prologue:
     def there(self):
         """The player is where he is to go. Once is enough, also if he has to wait for Zev."""
         step = self.story[self.step]
+        if "materials" in step:
+            return  # the final pickup advances the drill
         if ("both" in step and self.zev.points) or ("paired" in step and not self.acts.consoles(step)):
             if not self.meets:
                 self.meets = True
