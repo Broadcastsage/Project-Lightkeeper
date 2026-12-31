@@ -46,6 +46,7 @@ of its own, which prologue.Prologue runs. Besides what that knows, a step can ha
   mines   mines with a laser, until he leaves the mission: (key, how long the beam is) (mines.Mines)
   storm   it rains and thunders until the last step is over (storm.Storm)
   skiff   (key of a SpawnShip, the height and the x of the ground below it): the `help` that the level script puts on its deck comes with it
+  skiffs  [(key of a SpawnShip, a place on the ground below it)]: who is to appear there in this step comes with it, all at once
   roars   (skill, after how many seconds, ...): what the first one of `stands` does meanwhile
   flees   (after how many seconds, points): and then he runs away
 """
@@ -103,6 +104,7 @@ LEAN = "MovingLevelEntity", "MovingPlatformEntity", "AttachEntityMgrEntity"  # t
 FLAGS = ("playSoundEffect", "is3DSoundEffect", "forceNotHLOD", "customSoundEffectType", "delayHide", "onlyPhysic", "selfIsTransitionLevel",
          "coverMaterialCategory", "needVexWarning")
 DECK = 8.0  # metres around a skiff: who is to appear there comes with it; ours
+BELOW = 4.0  # metres around the place below a skiff (`skiffs`): who is to land there comes with it; ours
 AFTER = 0.4  # seconds between two who jump down; ours
 DEEP = 25.0  # so far below the lower end of a stretch he has fallen
 
@@ -518,6 +520,11 @@ class Acts:
     def carry(self, others):
         """Those of them who are to appear on the deck of the skiff come with it. Returns the others."""
         session = self.session
+        for key, spot in self.step.get("skiffs", ()):
+            crew = [enemy for enemy in others if math.dist(enemy[1], spot) < BELOW]
+            above = missions.script(session.dungeon).get(key, {}).get("Property", {}).get("position")
+            if crew and above and session.bring_all(key, above, [enemy[:3] for enemy in crew]):
+                others = [enemy for enemy in others if enemy not in crew]
         if "skiff" not in self.step:
             return others
         key, x, ground = self.step["skiff"]

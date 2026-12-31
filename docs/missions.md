@@ -260,7 +260,7 @@ It brought two kinds of steps:
 | Mission | Module | From |
 |---|---|---|
 | Conspiracy (604201) | `ikora.py` | a recording of the traffic ([quests.md](quests.md)) |
-| Surrounded (601301) | `rescue.py` | a video |
+| Surrounded (601301) | `rescue.py` | a video, and a recording of the traffic for the boss, the mines and the shields, see below |
 | Revelations (602001) | `revelations.py` | a video |
 | Forgotten Bounty (601401) | `bounty.py` | a video |
 | Trespassers, inside (601801) | `trespassers.py` | a video |
@@ -319,6 +319,18 @@ damage are those of our rules. Those who fight at the player's side stand there,
 
 The video is from September 2025, and a few texts have changed since. Then the client's text of today stands there: "Check up on the guerrilla."
 instead of "Check on the wounded guerrilla.".
+
+**Surrounded, from a recording of the traffic** of one run (Season 7):
+
+- The Prime Servitor is protected at 60 % of his health until one support Servitor is dead, and at 30 % until three are ("7-BOSS伴生魔眼1" to "3").
+  The bar in the video had looked like 78 % and 42 %. When the others come to help him is ours.
+- Sixteen `TripMine` are there from when he goes to the bridge. `rescue.MINES` has them by key, because many have the same name, with the length of each
+  beam (from `infaredEndpoint`). The live server gives them a `delayExplodeTime` of 0.5; ours is that of the strike, 0.3. Fourteen explosions
+  (`BuffAreaMachine` "M3baozhadian") on the way are not built.
+- The Vandal beside the first Captain, that in front of the station and that of the first Skiff there are elite ones, and two Servitors come with the last Captain.
+- The line `camp_ch01_M3_05` is heard right before `06`.
+
+`tools/test_live_missions.py` checks it without the game; nobody has played it with these changes yet.
 
 Still missing in these missions:
 
