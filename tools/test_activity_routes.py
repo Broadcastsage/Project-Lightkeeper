@@ -786,7 +786,7 @@ class Routes(unittest.TestCase):
         run.begin()
         self.assertEqual(game.place, 320101)
         heroic = game.rule["difficulty"] == 2
-        boss = guards = False
+        boss = guards = reward = False
         self.assertIsNotNone(next(game.plan))
         crystal = next(iter(game.clusters))
         self.assertTrue(game.hit(crystal, lambda prefab: 1e9))
@@ -804,7 +804,17 @@ class Routes(unittest.TestCase):
                 guards = True
                 session.position = game.spot("传送门范围SRMA")
             elif game.inside:
-                if game.boss and not game.near("传送门范围M", legacy.INTO):
+                if "传送门特效SRMB1" in run.things:
+                    if game.near("SMRB入场雷达", legacy.INTO):
+                        spots = {tuple(spot) for name, (_, spot, *_) in legacy.things(game.place).items() if name.startswith("奖励水晶-")}
+                        here = [eid for eid, (spot, *_) in game.clusters.items() if spot in spots]
+                        if here:
+                            self.assertEqual(len(here), 16)
+                            self.assertTrue(game.hit(here[0], lambda prefab: 1e9))
+                            self.assertNotIn(here[0], game.clusters)
+                            reward = True
+                            session.position = game.spot("传送门范围SRMB")
+                elif game.boss and not game.near("传送门范围M", legacy.INTO):
                     room = next(room for room in legacy.ROOMS if f"传送门特效{room}1" in run.things)
                     session.damage(game.boss.eid, {}, 1e9)
                     self.assertIsNone(game.boss)
@@ -819,6 +829,7 @@ class Routes(unittest.TestCase):
                     game.pick()
         self.assertTrue(boss)
         self.assertEqual(guards, heroic)
+        self.assertEqual(reward, heroic)
         self.assertEqual(game.stored, game.points[-1])
         self.assertFalse(game.inside)
         self.assertTrue(run.done)
