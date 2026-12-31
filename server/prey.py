@@ -719,6 +719,9 @@ class Prey:
         points = combat.table("MutatorMonsterScoreData")[str(data["monsterScoreConfID"])]["rankScores"].get(rank, 50)
         if self.hardest:  # no more points for special kills (banPlaySkill), but there is the task
             self.score += self.hardest.killed(weak, how)
+            if self.hardest.thief and self.hardest.thief.enemy is enemy:
+                self.hardest.thief.enemy = None
+                points *= 2
         elif self.specially(weak, how):
             special = combat.table("MutatorPlaySkillScoreData")[str(self.special)]
             self.streak = self.streak + 1 if now - self.last < STREAK else 1
