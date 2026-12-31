@@ -18,8 +18,9 @@ import matches  # noqa: E402
 import medley  # noqa: E402
 import missions  # noqa: E402
 import pvpbots  # noqa: E402
+import revive  # noqa: E402
 
-CONTROL, CLASH, RUMBLE, CLONES, TAG = 1100101, 1100201, 1100401, 1100601, 1100602
+CONTROL, CLASH, ELIMINATION, RUMBLE, CLONES, TAG = 1100101, 1100201, 1100301, 1100401, 1100601, 1100602
 
 
 @unittest.skipUnless(missions.script(400201), "needs the level scripts of the PvP maps")
@@ -28,7 +29,7 @@ class Match(test_ironbar.IronBar):
     def setUp(self):
         super().setUp()
         random.seed(5)
-        for module in bots, medley, pvpbots:
+        for module in bots, medley, pvpbots, revive:
             change = patch.object(module, "time", types.SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.now))
             change.start()
             self.addCleanup(change.stop)
@@ -65,12 +66,54 @@ class Match(test_ironbar.IronBar):
         self.assertEqual({*self.a.others.there(self.now)}, {bot.avatar_id for bot in self.squad.here})  # the client gets them
 
     def test_which_activities_have_them(self):
-        self.assertEqual([ironbar.bots(gameplay) for gameplay in (CONTROL, CLASH, RUMBLE, CLONES, TAG)], [12, 12, 6, 12, 6])
+        self.assertEqual([ironbar.bots(gameplay) for gameplay in (CONTROL, CLASH, ELIMINATION, RUMBLE, CLONES, TAG)], [12, 12, 6, 6, 12, 6])
         party = matches.Party(self.a.strikes, [CONTROL])
         party.members.append(None)
         party.strike = CONTROL
         party.fill()
         self.assertEqual(len(party.bots), 10)  # real players first
+
+    def elimination(self):
+        self.a.crew.bots.wanted = 5
+        self.start(ELIMINATION, 400103)
+        mine = self.match.side(self.a)
+        mates, foes = ([bot for bot in self.squad.here if (self.match.side(bot) == mine) is same] for same in (True, False))
+        for number, bot in enumerate(foes):  # far away, so that nobody shoots
+            bot.position = (900.0 + number, 0.0, 900.0)
+        self.go(3)
+        return mates, foes
+
+    def test_elimination_a_bot_helps(self):
+        (mate, other), foes = self.elimination()
+        with patch.object(pvpbots.Squad, "fight", lambda *args: None):
+            self.a.others.pvp.hurt(foes[0], 5000.0, "aw16t01", False)
+            self.assertTrue(self.a.combat.dead)
+            self.a.combat.revive()
+            self.assertTrue(self.a.combat.dead)
+            self.go(12)
+            self.assertFalse(self.a.combat.dead)
+            other.others.pvp.hurt(foes[0], 5000.0, "aw16t01", False)
+            self.go(12)
+            self.assertFalse(other.combat.dead)
+        self.assertEqual((self.match.game.round, self.match.game.goes), (1, {}))
+
+    def test_elimination_goes_on_without_the_player(self):
+        """He is down and nobody can help him: the round ends, and he stands again in the next one."""
+        mates, foes = self.elimination()
+        for one in (*mates, self.a):
+            one.others.pvp.hurt(foes[0], 5000.0, "aw16t01", False)
+        self.go(0.2)
+        self.assertEqual(self.match.game.points[self.match.side(foes[0])], 1)
+        self.go(12)
+        self.assertEqual((self.match.game.round, [one.combat.dead for one in self.match.here()]), (2, [False] * 6))
+
+    def test_elimination_a_whole_match(self):
+        self.elimination()
+        for _ in range(1300):
+            if self.match.over:
+                break
+            self.go(1)
+        self.assertTrue(self.match.over)
 
     def test_nobody_moves_before_it_begins(self):
         self.a.strikes.gameplay, self.a.dungeon = CONTROL, 400201

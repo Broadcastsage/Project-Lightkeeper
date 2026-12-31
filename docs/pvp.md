@@ -68,7 +68,20 @@ and 30 more if it is even; Rumble (1100401, map 400104) is six players, each a t
 `DungeonPvpDataEntity`, as Iron Bar does. In a Rumble the members of a fireteam are opponents, too. Both were played with two
 games. The client shows only the best player of the own team (`DungeonPvpDataEntity.ShowMVPResult`), so in a Rumble everybody sees himself.
 
-Elimination (1100301) uses rounds and `DungeonEliminationDataEntity` and is still missing.
+Elimination (1100301) has rounds: see below.
+
+## Elimination
+
+Three against three on DungeonData 400103 (`server/elimination.py`, `DungeonEliminationDataEntity`). `camp2Score` are the rounds that a team has won. The
+table has the numbers: 4 rounds win (`winScore`), at most 10 (`maxRound`), 90 seconds each (`roundTime`), 30 more (`roundExtraTimeLimit`), the result
+after 5 seconds (`roundDelayResultTime`) for 6 seconds (`roundresultTime`).
+
+- Who falls stays down: `bornLimit` hides the button in the client, and the server does not take the tap either. A teammate can help him up
+  (`revive.py`); of the bots the nearest one goes there and does it (`Rounds.care`).
+- A team that is all down has lost the round. A kill is no point.
+- After 90 seconds the zone in the middle opens, and who gets it has won the round. If nobody does, the team with more on their feet, else nobody.
+- Then `ShowBattleResultIcon` with `isRound` on the data entity opens PVPRoundScoreUI, and `TurnBasedResult` closes it. All are at their start again,
+  with full health and magazines, and `curRound` goes up ("Round 2").
 
 ## Iron Medley
 

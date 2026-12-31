@@ -35,6 +35,7 @@ AGAIN = (6.0, 12.0)  # seconds until he thinks about where to go
 CROWD = 20.0  # metres that a zone seems farther away for each one of his team who is on his way there
 WIDE = 3.0  # metres around the middle of a zone where they stand
 CLOSE = 1.0  # metres: he is there
+HELPS = 2.0  # metres: so near he can help a teammate up (elimination.py)
 STAND = {"RebornPoint", "BornPoint", "OccupyPointPVP", "HeavyBulletDepot", "PVPWeaponStation"}  # things of a level script that stand on the ground
 APART = 1.8  # metres between two who shoot; they step aside until then
 LEVEL, NEAR = 0.6, 2.5  # metres up or down, and to the side, for a height that is right
@@ -316,9 +317,15 @@ class Squad:
     def think(self, bot, now):
         """The nearest zone that is not theirs, but not all to the same one. If they have all of them, or there are none: to an opponent."""
         import ironbar  # it has this module
-        bot.thinks, zones = now + random.uniform(*AGAIN), ironbar.zones(self.match.place) if self.match.game.zones else {}
+        bot.thinks, rounds = now + random.uniform(*AGAIN), self.match.rounds and self.match.game
+        zones = ironbar.zones(self.match.place) if self.match.game.zones and (not rounds or rounds.longer) else {}
         wanted = {key: spot for key, (_, spot) in zones.items() if self.match.game.zones[key].owner != bot.others.pvp.camp}
-        if wanted:
+        if rounds and bot in rounds.goes:  # to a teammate who is down
+            bot.goal, spot = None, rounds.goes[bot].combat.ghost
+            if math.dist(bot.position, spot) < HELPS:
+                bot.spot, bot.route = spot, []
+                return
+        elif wanted:
             def far(key):
                 mates = sum(one.goal == key for one in self.here if one is not bot and not one.combat.dead and one.others.pvp.camp == bot.others.pvp.camp)
                 return math.dist(bot.position, wanted[key]) + CROWD * mates
