@@ -127,8 +127,13 @@ and the client says whose level is too low. (`GameplayComponent.ServerStartGamep
 
 These of its mutators do something, with the numbers of the table: 3007, 3106, 3206, 3210, 3211, 3213, 3215, 3217, 3219, 3220, 3223, 3224, 3225, 3226,
 3239, 3247, 3249, 3259, 3272, 3274, 3276 (more enemies, but not smaller), 3278, 3280, 3283, 3285, 3287, 3291, 3297 (only that they take less damage),
-3299 (weakened is who burns, is weak or slow because of him) and 3305. The others can be chosen, and do nothing yet: mines (3103, 3212), fields that slow or pull (3221,
-3222), the fruit (3270) and the duel that charges abilities (3293).
+3299 (weakened is who burns, is weak or slow because of him) and 3305. The others can be chosen, and do nothing yet: gravity fields (3222),
+the fruit (3270) and the duel that charges abilities (3293).
+
+Web mines (3103 and 3212) have a 25% chance to drop from a defeated common enemy. They use the thief's
+mine marker, timing and trigger radius. They slow players for three seconds. Slowing fields (3221) apply
+within eight metres of a living overlord or stronger enemy. Both send a single 35% movement penalty for
+walking, running and crouching. Distances, chance, timing and strength are local. Fields have no visible boundary.
 
 Earthquake (3295) pushes nearby combatants away when an overlord or stronger combatant takes damage, once
 every eight seconds per source. Shockwave (3264) uses a local 20% chance on any rank and the same cooldown.

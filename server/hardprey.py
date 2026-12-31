@@ -371,19 +371,10 @@ class Thief:
                     spot = tuple(enemy.pos)
                     if self.last is None or math.dist(spot, self.last) >= 3:
                         self.last = spot
-                        props = {"charid": "s4850", "Interact_enable": 0, "GuideUI_visible": 1, "GuideUI_style": 1}
-                        eid = session.create_in_space("InteractEntity", props, spot)
-                        self.mines[eid] = spot, now + 1
+                        prey.drop_mine(session, self.mines, spot, now)
                     self.next = now + self.numbers["interval"]
-        for eid, (spot, armed) in list(self.mines.items()):
-            if now < armed:
-                continue
-            caught = [] if now >= armed + 8 else [one for one in session.crew.standing() if one.position and math.dist(spot, one.position) <= 2]
-            if caught or now >= armed + 8:
-                session.remove_entity(eid)
-                del self.mines[eid]
-                for one in caught:
-                    one.combat.wound(None, one.combat.full["hp"] * self.numbers["damageRatio"], None)
+        for one in prey.triggered(session, self.mines, now):
+            one.combat.wound(None, one.combat.full["hp"] * self.numbers["damageRatio"], None)
 
     def clear(self):
         for eid in self.mines:
