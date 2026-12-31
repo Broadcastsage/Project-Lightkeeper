@@ -621,6 +621,11 @@ class Prey:
         """Until when nothing heals this player."""
         return self.sick.get(who, 0.0)
 
+    def wounded(self, who):
+        """Hard anti-heal applies to the player hurt, never to a hit on a barricade."""
+        if self.hardest and self.has(hardprey.ANTI_HEAL):
+            self.sick[who] = time.monotonic() + params(hardprey.ANTI_HEAL)["duration"]
+
     def harder(self, enemy, who=None):
         """How much more an enemy hurts this player."""
         who = who or self.session
@@ -714,6 +719,9 @@ class Prey:
         points = combat.table("MutatorMonsterScoreData")[str(data["monsterScoreConfID"])]["rankScores"].get(rank, 50)
         if self.hardest:  # no more points for special kills (banPlaySkill), but there is the task
             self.score += self.hardest.killed(weak, how)
+            if self.hardest.thief and self.hardest.thief.enemy is enemy:
+                self.hardest.thief.enemy = None
+                points *= 2
         elif self.specially(weak, how):
             special = combat.table("MutatorPlaySkillScoreData")[str(self.special)]
             self.streak = self.streak + 1 if now - self.last < STREAK else 1

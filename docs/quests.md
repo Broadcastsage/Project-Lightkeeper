@@ -429,6 +429,8 @@ Chapter 11 counts distinct wins in activities 1210101, 1210201 and 1210301. Chap
 Each completed subtarget contributes once, including clears before the chapter opened. Existing ready and claimed rewards stand.
 Chapter 13 target 120094 asks for a Heroic Strike in the client. Its condition says difficulty 3, absent for Strikes.
 The Handbook checks difficulty 2 (Heroic, including the Pit 1300202) for this target. The client tables stay unchanged.
+The chapter 12 Journey target counts a character once every quest listed in `RoleStoryCtrlData.process` is finished.
+The order does not matter. A character with no listed quests gives no credit. Run Prepare for this table on older installations.
 Area targets read the same points as the destination map. Daily commissions count by destination after payment, across daily
 resets. Earlier saves have no destination breakdown for past commissions, so these count from the next completion.
 The story waits for the chapters, so a target that a chapter cannot do without (`mustTargets`) and that nothing counts yet, such as a
