@@ -116,7 +116,7 @@ class IronBar(unittest.TestCase):
         self.assertEqual({ironbar.draw(IRON_BAR) for _ in range(100)}, {400101, 400201})
         self.assertEqual(strikes.game(IRON_BAR), "ironbar")
         self.assertEqual((ironbar.maps(CLASH), ironbar.maps(RUMBLE)), ([400102], [400104]))
-        self.assertEqual([strikes.game(play) for play in (CLASH, RUMBLE, 1100301, 1100603)], ["ironbar", "ironbar", None, "ironbar"])  # Elimination; Arsenal Unleashed
+        self.assertEqual([strikes.game(play) for play in (CLASH, RUMBLE, 1100301, 1100603)], ["ironbar"] * 4)  # Elimination; Arsenal Unleashed
         self.assertEqual([matches.size(play) for play in (IRON_BAR, CLASH, RUMBLE)], [12, 12, 6])
 
     def test_teams(self):

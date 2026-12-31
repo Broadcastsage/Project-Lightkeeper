@@ -910,7 +910,7 @@ class Combat:
 
     def revive(self):
         """The player has tapped the screen: back on his feet."""
-        if self.dead and not self.session.strikes.over:
+        if self.dead and not self.session.strikes.over and not self.session.others.pvp.stays:
             position, yaw = self.back
             self.session.teleport(position, yaw)
             self.stand_up(yaw)
