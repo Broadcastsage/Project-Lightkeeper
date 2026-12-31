@@ -39,12 +39,16 @@ After the near waves, take the Chalice of Light and wait for Enlightened, then p
 In a local client check starting at the Chalice on 1050102, tapping it and then the sword equipped the blade
 and marked the next waypoint. The rest of the crossing has been simulated.
 Stand on the plate for 20 seconds and bring the sword to the far checkpoint. A teammate arriving without the sword cannot advance the crossing. Suppress the far totems and use the sword on the shielded Knight. Two heavy or four light blows defeat him.
+During the crossing each player needs the sword, the Chalice or Enlightened to enter the far half.
+An unprotected player falls back to the near checkpoint. The midpoint between checkpoints is a local
+boundary. Once the carrier reaches the far checkpoint the rest of the team can catch up freely.
+Another teammate can charge the Chalice while the sword is held. A change of step starts the next
+timer again without losing or adding a stack. Both difficulties have simulated guest movement checks.
 If the wielder dies or leaves, charge again at the current bank. Both pickups move to the far checkpoint
 when the team reaches it. The sword goes away with the Knight.
 
 The single shared sword, pickup beside the Chalice, four-minute fallback for the pickup step, order, timing,
-damage and persistent bridge are local choices. Multiple sword deliveries, symbols and restrictions
-on who can cross remain unimplemented.
+damage and persistent bridge are local choices. Multiple sword deliveries and symbols remain unimplemented.
 
 ## Ir Yut (200603 and 200607)
 - Both level scripts place two phantoms to her left and right. Only the harder roster (200607) includes

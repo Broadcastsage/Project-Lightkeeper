@@ -140,11 +140,36 @@ for dungeon in crota.CROSSING:
             check("the player holds the sword", bool(duel.own), True)
             if bank != far:
                 hero.mission, hero.step = dungeon, plan.index(over)
+                friend.crew.host, friend.arrived = hero, True
+                friend.position = far
+                duel.use(duel.cup.eid, friend)
+                check("a teammate may charge while the sword is held", duel.cup.light, 1)
+                stale = timers.pop()
+                hero.acts.begin(over)
+                stale()
+                check("the old step cannot add a stack", duel.cup.light, 1)
+                with patch.object(friend, "bring_back"), patch.object(friend.combat, "fall") as fall, patch.object(friend.crew, "moved") as moved:
+                    friend.gets_somewhere()
+                    check("the Chalice crosses safely", moved.call_count, 1)
+                    for _ in range(crota.FULL):
+                        timers.pop(0)()
+                    check("the charge continues on the new step", friend in duel.cup.lit, True)
+                    friend.gets_somewhere()
+                    check("Enlightened crosses safely", moved.call_count, 2)
+                    duel.cup.dim(friend)
+                    friend.gets_somewhere()
+                    fall.assert_called_once_with(*over["back"])
+                    check("an early crossing cannot advance", moved.call_count, 2)
+                    friend.position = home
+                    friend.gets_somewhere()
+                    check("the near bank is safe", moved.call_count, 3)
+                friend.crew.host = None
                 hero.position, friend.position = home, far
                 with patch.object(hero, "next_step") as advance:
                     hero.there()
                     check("a teammate cannot cross for the carrier", advance.call_count, 0)
-                    hero.position = far
+                    hero.position, hero.arrived = far, True
+                    check("the sword crosses safely", duel.turned_back(hero, over["back"]), False)
                     hero.combat.dead = True
                     hero.there()
                     check("a dead carrier cannot move the checkpoint", advance.call_count, 0)

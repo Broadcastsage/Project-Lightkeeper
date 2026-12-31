@@ -221,7 +221,7 @@ def crossing(plan, things):
     relic = next(key for key, thing in things.items() if thing.get("PrefabID") == RELIC and name(thing) == "邪魔族刀剑1")
     fetch = {"hold": 240, "text": "Charge the Chalice, then take the sword.", "at": tuple(missions.place(things[cup])),
              "waves": [], "crossing": (cup, relic, far), "floor": start["floor"], "back": start["back"]}
-    across.update(go="Cross the bridge with the sword.", sword_crossing=True)
+    across.update(go="Cross with the sword, the Chalice or Enlightened. Bring the sword to the checkpoint.", sword_crossing=True)
     return_to_plate = dict(start)
     for step in [return_to_plate, across, *other]:
         step["blade"] = True
@@ -457,17 +457,23 @@ class Chalice:
         self.grow(self.turn)
 
     def grow(self, turn):
-        session, who = self.session, self.who
+        who = self.who
         if turn != self.turn:
             return
         self.light += 1
         who.leviathan.buff(who.avatar_id, GROWS, self.light)
+        if self.light == FULL:
+            who.leviathan.buff(who.avatar_id, ENGULFED)  # the client says that it is full
+        self.schedule()
+
+    def schedule(self):
+        """Timers belong to one mission step. Continue a handoff on the next step without adding a stack."""
+        session = self.session
         if self.light < FULL:
-            session.later(BEAT, session.step, functools.partial(self.grow, turn))
+            session.later(BEAT, session.step, functools.partial(self.grow, self.turn))
             return
-        who.leviathan.buff(who.avatar_id, ENGULFED)  # the client says that it is full
         delay = PASS_TIME if any(self.near(one) for one in session.crew.standing()) else BEAT
-        session.later(delay, session.step, functools.partial(self.bless, turn))
+        session.later(delay, session.step, functools.partial(self.bless, self.turn))
 
     def bless(self, turn, receiver=None):
         """The outgoing carrier is Enlightened. Without a handoff it returns to its place."""
