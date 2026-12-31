@@ -32,6 +32,7 @@ import enchant
 import gate
 import legacy
 import leviathan
+import missions
 import osiris
 import playercard
 import reputation
@@ -882,7 +883,9 @@ class Rewards:
     def pick_up(self, uid):
         if item := self.remove(uid):
             self.session.trove.took(uid)
-        if item == HEAVY_AMMO:
+        if item == missions.BUNDLE and self.session.acts.materials and uid in self.session.acts.materials.drops:
+            self.session.acts.materials.pick(uid)
+        elif item == HEAVY_AMMO:
             self.session.more_ammo(3)
         elif item == legacy.ITEM:
             self.session.legacy.pick()

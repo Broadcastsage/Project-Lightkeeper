@@ -746,6 +746,8 @@ def ending(fights, who, placed, chests):
 
 # Guild Campaign tasks with positions for a start and an objective but no complete set of placement markers.
 # The cart in 710012 has a guide far outside both fights. Start at the first fight, as in 710022.
+MATERIAL = 9600005  # ItemData.GuildMaterialsDrop, worth five parts
+BUNDLE = 9200011  # SpaceDrop with the same model. The client cannot create GuildMaterialsDrop in solo practice.
 GUILD_TASKS = {420101: (710001, 3, 15), 420104: (710011, 1, 15), 420105: (710010, 9, 11),
                420106: (710012, 9, 17), 420107: (710021, 1, 15), 420109: (710022, 9, 17), 420110: (710030, 17, 9)}
 
@@ -770,14 +772,43 @@ def guild_drill(dungeon):
         return []
     yaw = math.atan2(there[0] - here[0], there[2] - here[2])
     patrol = (here[0] + 4 * math.sin(yaw), here[1], here[2] + 4 * math.cos(yaw))
+    goal = {"go": GO, "at": there, "range": 6}
+    if end.get("bb_key") == "零件总数" and end.get("cmpValue") == 20:
+        drop = combat.table("ItemData").get(str(MATERIAL), {})
+        model = combat.table("ItemData").get(str(BUNDLE), {})
+        if (drop.get("dropType") == "GuildMaterialsDrop" and drop.get("itemArgs", {}).get("score") == 5
+                and model.get("dropType") == "SpaceDrop" and model.get("dropModel") == drop.get("dropModel")):
+            goal.update(go="Collect the parts at the patrol site.", materials=end["cmpValue"])
     return [{"go": GO, "at": here, "back": (here, yaw), "range": 10},
             {"fight": FIGHT, "enemies": stand([vandal, dreg, dreg], patrol, math.degrees(yaw) + 180)},
             {"go": GO, "at": there, "range": 20},
             {"fight": FIGHT, "enemies": stand([captain, vandal, dreg, dreg], there, math.degrees(yaw) + 180)},
-            {"go": GO, "at": there, "range": 6}]
+            goal]
 
 
 def guild_patrol(dungeon):
+    """On defense routes secure both sites. Some levels have no placement table, but the quest names both points."""
+    route = guild_waves(dungeon)
+    quest = {420102: 710000, 420105: 710010, 420108: 710020}.get(dungeon)
+    if not quest or len(route) != 5:
+        return route
+    import contracts
+    import quests
+    import steps
+
+    points = [steps.spot(node["Param"]) for node in quests.script(quest).get("NodeData", {}).values()
+              if node["Type"] == "TaskOccupy" and node["Param"].get("occupyDegree") == 100]
+    if len(points) != 2 or not all(p and len(p) == 3 for p in points):
+        return route
+    points.sort(key=lambda p: math.dist(p, route[0]["at"]))
+    if math.dist(points[0], route[0]["at"]) > 5 or not 10 < math.dist(*points) < 130:
+        return route
+    first, last = ({"go": "Hold the defense point.", "at": p, "range": contracts.RADIUS,
+                    "zone": (None, contracts.HOLD)} for p in points)
+    return [*route[:2], first, *route[2:4], last]
+
+
+def guild_waves(dungeon):
     """Guild Campaign practice from the markers in PyNeedEtsData. The patrols and their order are ours."""
     points = collections.defaultdict(list)
     for name in names(dungeon):
