@@ -44,6 +44,16 @@ ATTACKS = {
 }
 
 
+def place(session, script, key, thing, before=0.0):
+    """A capture circle shared by quest steps and public events."""
+    return session.create_in_space(POINT, {
+        "belongEtsName": script, "entityKey": key, "instanceID": key, "createTime": time.time(), "Status_state": READY,
+        "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0], "Interact_num": 1, "Interact_cfgs": [], "prefabShaderDataList": [],
+        **contracts.empty(thing["Property"]), "CProgress_point": 100.0 * before, "CProgress_refreshTime": time.time(),
+        "GuideUI_template": "Occupation", "GuideUI_avatars": [session.avatar_id.decode()], "GuideUI_offset": [0, 1.0, 0],
+        "GuideUI_style": -1, "GuideUI_visible": 1, "GuideUI_stamp": time.time()}, missions.place(thing))
+
+
 class Hold(steps.Step):
     point, before, goal, seconds = None, 0.0, 1.0, HOLD
 
@@ -57,12 +67,7 @@ class Hold(steps.Step):
         thing = steps.level(script).get(key) if script else None
         if not thing or thing["Type"] != POINT:  # no level script (runtime/levels)
             return super().begin()
-        eid = self.session.create_in_space(POINT, {
-            "belongEtsName": script, "entityKey": key, "instanceID": key, "createTime": time.time(), "Status_state": READY,
-            "rotation": thing["Edit"].get("localDirection") or [0.0, 0.0, 0.0], "Interact_num": 1, "Interact_cfgs": [], "prefabShaderDataList": [],
-            **contracts.empty(thing["Property"]), "CProgress_point": 100.0 * self.before, "CProgress_refreshTime": time.time(),
-            "GuideUI_template": "Occupation", "GuideUI_avatars": [self.session.avatar_id.decode()], "GuideUI_offset": [0, 1.0, 0],
-            "GuideUI_style": -1, "GuideUI_visible": 1, "GuideUI_stamp": time.time()}, missions.place(thing))
+        eid = place(self.session, script, key, thing, self.before)
         self.quests.made.setdefault(self.quest, []).append(eid)
         self.point = contracts.Point(self, eid, missions.place(thing), self.seconds)
         self.point.held = self.before * self.seconds

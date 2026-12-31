@@ -190,10 +190,58 @@ def platforms(script):
             return Platforms(rocks)
 
 
+class Detonators:
+    """At each detonator a capture circle. Keep one shared total even if several players stand there."""
+    def __init__(self, sites, front):
+        self.sites, self.front = sites, front
+        self.progress, self.claimed = {}, set()
+
+    def standing(self):
+        return [one.session for one in self.front.people if one.takes_part() and not one.session.combat.dead]
+
+    def tick(self, one, now):
+        import contracts
+        import holds
+        session = one.session
+        if not one.takes_part():
+            one.unmark()
+            return
+        for key, thing in self.sites.items():
+            if key in self.claimed:
+                if key in one.points:
+                    session.remove_entity(one.points.pop(key).eid)
+                continue
+            if key not in one.points:
+                point = one.points[key] = contracts.Point(one, holds.place(session, "PE1", key, thing),
+                                                          fights.place(thing), holds.HOLD, self)
+                point.held = self.progress.get(key, 0.0)
+            point = one.points[key]
+            if point.tick(now):
+                self.claimed.add(key)
+                session.remove_entity(one.points.pop(key).eid)
+            else:
+                elapsed = now - point.since if point.since is not None else 0
+                self.progress[key] = max(self.progress.get(key, 0.0), point.held + elapsed)
+        if one.points:
+            one.mark("Hold the three detonators for Heroic.", title="Hive Detonators", count=len(self.claimed), total=len(self.sites))
+        else:
+            one.mark()
+
+
+def detonators(script, front):
+    if script == "PE1":
+        things = steps.level(script)
+        charges = [fights.place(t) for t in things.values() if t["Type"] == "DetonatorEntity"]
+        sites = {key: t for key, t in things.items() if t["Type"] == "OccupyPointPVE"
+                 and any(math.dist(fights.place(t), pos) < 1 for pos in charges)}
+        if len(sites) == 3:
+            return Detonators(sites, front)
+
+
 class Event(frontlines.Front):
     def __init__(self):
         super().__init__()
-        self.cores = self.platforms = None
+        self.cores = self.platforms = self.detonators = None
         self.state, self.hero = NOT_ACTIVE, False
         self.opens = self.ends = 0.0  # when the flag comes; when the time is over
 
@@ -216,6 +264,7 @@ class PublicEvents(frontlines.Fights):
         self.sign = None  # the effect that shows where the flag is
         self.boxes = {}
         self.core_goal, self.markers, self.rocks, self.lifts = None, [], {}, {}
+        self.points = {}
 
     def arrive(self):
         self.clear()
@@ -245,11 +294,14 @@ class PublicEvents(frontlines.Fights):
         for eid, _ in self.lifts.values():
             self.session.remove_entity(eid)
         self.lifts.clear()
+        for point in self.points.values():
+            self.session.remove_entity(point.eid)
+        self.points.clear()
 
     def mark_cores(self, text=None, spots=(), model=None):
         self.mark(text, spots, model, "Cabal Drill", len(self.front.cores.delivered))
 
-    def mark(self, text=None, spots=(), model=None, title="", count=0):
+    def mark(self, text=None, spots=(), model=None, title="", count=0, total=2):
         goal = (text, tuple(spots), count) if text else None
         if goal == self.core_goal:
             return
@@ -258,7 +310,7 @@ class PublicEvents(frontlines.Fights):
             self.session.remove_entity(eid)
         self.markers.clear()
         if text:
-            strikes.objective(self.session, CORE_NODE, title, text, count, 2)
+            strikes.objective(self.session, CORE_NODE, title, text, count, total)
             for spot in spots:
                 props = {"charid": model, "Interact_enable": 0, "GuideUI_visible": 1, "GuideUI_style": -1,
                          "GuideUI_avatars": [self.session.avatar_id.decode()], "GuideUI_enableAvatar": 1,
@@ -351,6 +403,7 @@ class PublicEvents(frontlines.Fights):
         self.join(JOINED)
         self.front.cores = drill(self.row["eventID"])
         self.front.platforms = platforms(self.row["eventID"])
+        self.front.detonators = detonators(self.row["eventID"], self.front)
         self.waiting = [list(wave) for wave in waves(self.row["eventID"])[0]]
         self.session.log(f"public event: {self.row['eventID']}")
 
@@ -361,6 +414,8 @@ class PublicEvents(frontlines.Fights):
         heroic = len(cores.delivered) == 2 if cores else self.ends - time.time() > HEROIC * self.row["totalTime"]
         if self.front.platforms:
             heroic = len(self.front.platforms.claimed) == 2
+        if self.front.detonators:
+            heroic = heroic or len(self.front.detonators.claimed) == 3
         if not self.hero and heroic:
             self.hero, more = True, [list(wave) for wave in waves(self.row["eventID"])[1]]
             for one in self.front.people:
@@ -374,7 +429,7 @@ class PublicEvents(frontlines.Fights):
         """Each of those who take part has chests of his own. When it is lost, also who was there and has gone."""
         elapsed, players = time.time() - self.opens, len(self.fighters())
         self.remove()
-        self.front.cores = self.front.platforms = None
+        self.front.cores = self.front.platforms = self.front.detonators = None
         for one in self.front.people:
             one.unmark()
             if one.status == JOINED or one.took and not won:
@@ -430,6 +485,8 @@ class PublicEvents(frontlines.Fights):
             self.front.cores.tick(self)
         if self.front.platforms:
             self.front.platforms.tick(self)
+        if self.front.detonators:
+            self.front.detonators.tick(self, now)
         if time.time() > self.ends or not self.fighters():  # nobody is here any more: it is lost
             self.over(False)
         elif self.leads():

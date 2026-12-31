@@ -20,6 +20,13 @@ For Triumphs 11503 and 11603 the local team is everyone still joined when the ev
 Three or more count. Players outside the fight do not count. Everyone gets the same elapsed time,
 so a win in Gold Robbery in 60 seconds or less counts toward 18513.
 
+## Hive detonators (9000101)
+
+Hold the three circles next to the detonators in any order before clearing the last wave.
+The capture bar pauses when empty. Players can cover different circles at the same time.
+The script pairs each detonator with a capture point. Ours uses the 12-second quest timing.
+Completing all three unlocks Heroic even after the fast-clear cutoff. The original trigger is unknown.
+
 ## Cabal drill (9000104)
 
 To unlock Heroic, carry two cores to the drill before defeating the last ordinary enemy.
@@ -68,7 +75,7 @@ enemies have that as well. So the server puts the effect of the flag there (`e19
 | Here | Live |
 |---|---|
 | the enemies come in waves by the numbers in the names of their groups, the boss last | each event had its own tasks: defend, carry orbs, follow a transport |
-| Two cores at the Cabal drill, both platforms in BB3, otherwise heroic for whoever wins with half of the time left | Each event had its own secret task |
+| Two cores at the Cabal drill, both platforms in BB3, three detonators or a fast clear in PE1, otherwise heroic for whoever wins with half of the time left | Each event had its own secret task |
 | the flag is only its effect | it had a model as well |
 | the first flag comes 30 seconds after the player, the next one 4 minutes after an event | `readyTime` 300 |
 | who takes part: within 80 metres of the flag (the ring in the level scripts of the Red Sea Rift) or of a place where enemies of the event come, which can be 200 metres from the flag; whoever is away for 10 seconds has lost it | not known |
