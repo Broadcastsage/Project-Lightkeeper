@@ -32,7 +32,7 @@ BOTS = ENTITY, elimination.ENTITY, medley.CLONES, medley.TAG, medley.ARSENAL  # 
 ZONE, BIRTH, DEPOT = "OccupyPointPVP", "RebornPoint", "HeavyBulletDepot"
 NEAR = 6.0  # metres to the box of ammunition, with something for the way of the news. Ours
 RADIUS, HIGH = 5.0, 4.0  # metres: of a zone. Ours, until the level script says more
-READY = 5.0  # seconds before it begins. Ours
+READY = 5.0  # seconds before it begins, on a map without a film. Ours
 SAFE = 25.0  # metres: nobody comes back with an enemy so near, if there is another place. Ours
 GONE = 10.0  # seconds until a team wins if nobody is left of the other one. Ours
 LEAVE = 30.0  # seconds that the result stays
@@ -45,6 +45,11 @@ def rule(gameplay):
 def dungeon(gameplay):
     """A map of the activity, or None if it is not one of these. Which one a match gets: draw."""
     return next(iter(maps(gameplay)), None)
+
+
+def ready(place):
+    """Seconds before a match begins: as long as the film of its map takes (11 or 14.5)."""
+    return max(READY, medley.film(place))
 
 
 def maps(gameplay):
@@ -294,7 +299,7 @@ class Match:
                     one.arm()  # he has other ammunition now
                 one.back = spot
                 one.teleport(crew.beside(*spot, number), spot[1])
-        wait = medley.film(self.place) if self.rules else READY
+        wait = ready(self.place)
         self.begins = time.monotonic() + wait
         self.tell(readyTime=time.time() + wait, camp2Score=dict.fromkeys(self.camps, 0), avatarInfo=self.people())
 

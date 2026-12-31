@@ -55,8 +55,6 @@ class Match(test_ironbar.IronBar):
 
     def start(self, gameplay=CONTROL, place=400201):
         self.other(gameplay, place)
-        if medley.kind(place) in medley.KINDS:
-            self.go(medley.film(place))
         self.squad = self.match.squad
 
     def test_both_teams_are_full(self):
@@ -176,7 +174,7 @@ class Match(test_ironbar.IronBar):
         self.a.strikes.gameplay, self.a.dungeon = CONTROL, 400201
         self.bar.begin(b"data")
         before = [bot.position for bot in self.bar.match.squad.here]
-        self.go(ironbar.READY - 1)
+        self.go(ironbar.ready(self.a.dungeon) - 1)
         self.assertEqual([bot.position for bot in self.bar.match.squad.here], before)
 
     def test_they_take_zones(self):
