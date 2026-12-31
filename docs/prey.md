@@ -129,7 +129,12 @@ These of its mutators do something, with the numbers of the table: 3007, 3106, 3
 3239, 3247, 3249, 3259, 3272, 3274, 3276 (more enemies, but not smaller), 3278, 3280, 3283, 3285, 3287, 3291, 3297 (only that they take less damage),
 3299 (weakened is who burns, is weak or slow because of him) and 3305. The others can be chosen, and do nothing yet: mines (3103, 3212), missiles
 (3202, 3301), two that become one (3203), fields that slow or pull (3221,
-3222), 3264, crystals (3266), the fruit (3270), the duel that charges abilities (3293), and the quake (3295).
+3222), 3264, the fruit (3270), the duel that charges abilities (3293), and the quake (3295).
+
+Contamination (3266) gives defeated enemies a chance to leave crystals straight ahead. The count comes from the
+enemy rank. We use a 25% chance and space them three metres apart. For five seconds a player within two metres
+takes a hit worth 10% of maximum health before mitigation, at most once per second even in overlapping patches.
+Timing, distance, probability and damage are local choices.
 
 Medics (1110 and 3208) heal once per second. On ordinary runs they restore 25% of a common enemy's
 maximum health, 15% for an elite and 10% for overlords and stronger enemies. In Hard Prey those amounts
