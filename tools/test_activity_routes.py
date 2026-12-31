@@ -80,6 +80,8 @@ class Routes(unittest.TestCase):
                             self.cordon(number, level)
                 elif rule.get("gameplayType") == publicevents.TYPE:
                     self.flag(number)
+                elif name == "Shifting Gates tutorial":
+                    self.trove_tutorial(number)
                 elif rule.get("gameplayType") == 22:
                     for track in player().race.tracks(number):
                         with self.subTest(track=track):
@@ -1431,6 +1433,80 @@ class Routes(unittest.TestCase):
         self.assertEqual(session.step, len(session.story))
         if not session.strikes.gameplay:
             self.assertEqual(session.later.call_args.args[-1], session.leave_mission)
+
+    def trove_tutorial(self, number):
+        import anomaly
+        import trove
+        session = player()
+        run, game = session.strikes, session.trove
+        run.requested = number
+        run.tick(0)
+        list(run.plan)
+        run.arrive()
+        session.teleport, session.quests.say = Mock(), Mock()
+        session.rewards.lay, session.rewards.leave = Mock(), Mock()
+        run.begin()
+        lesson = game.lesson
+
+        def advance(count=1):
+            for _ in range(count):
+                next(game.plan)
+
+        def move(name):
+            session.position = lesson.spot(name)
+
+        def clear():
+            for eid in session.monsters:
+                session.monsters[eid] = 0
+
+        def bank(name):
+            move("存储器" + name)
+            game.use(next(eid for eid, spot in game.terminals.items() if game.near(spot, 5)))
+
+        advance(3)  # tower, campus, first wave
+        clear()
+        advance()
+        game.pick(trove.PIECE)
+        advance()
+        self.assertIsNotNone(game.target)
+        clear()
+        advance()
+        move("航占点5-交互物")
+        advance()
+        game.use(lesson.beacon)
+        advance()
+        move("航占点5-占点")
+        advance()
+        lesson.point.since -= lesson.point.seconds + 1
+        advance()
+        bank("A1")
+        self.assertEqual(game.stored, 1)
+        advance()
+        move("单向传送门-A1(→B1)")
+        advance(2)
+        move("弹射器-B1新")
+        advance()
+        move("传入-欧哥传送门")
+        advance(2)
+        clear()
+        advance()
+        session.rewards.lay.assert_called_with(anomaly.NUCLEUS, unittest.mock.ANY)
+        game.pick(anomaly.NUCLEUS)
+        advance()
+        game.hunt.tick(game.hunt.until + 1)
+        self.assertEqual(game.hunt.count, 1)
+        game.pick(trove.LARGE)
+        advance()
+        move("传出-欧哥传送门")
+        advance(2)
+        self.assertEqual(len(lesson.rivals), 2)
+        bank("B1")
+        advance()
+        self.assertFalse(lesson.rivals)
+        self.assertIsNone(next(game.plan, None))
+        self.assertEqual(run.counts[game.SCORE], 11)
+        self.assertTrue(run.done)
+        self.assertTrue(any(c.args[0] == "Dungeon.Succeed" for c in session.entity_call.call_args_list))
 
     def test_trove_rivals(self):
         session = player()
