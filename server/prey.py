@@ -19,6 +19,7 @@ import time
 import combat
 import gate
 import ground
+import handling
 import missions
 import solo
 
@@ -221,15 +222,39 @@ def offers(chosen):
     return [found[0], found[-1]] if len(found) > 1 else []
 
 
+def drop_mine(session, mines, spot, now):
+    props = {"charid": "s4850", "Interact_enable": 0, "GuideUI_visible": 1, "GuideUI_style": 1}
+    eid = session.create_in_space("InteractEntity", props, spot)
+    mines[eid] = spot, now + 1
+
+
+def triggered(session, mines, now):
+    for eid, (spot, armed) in list(mines.items()):
+        if now < armed:
+            continue
+        caught = [] if now >= armed + 8 else [one for one in session.crew.standing() if one.position and math.dist(spot, one.position) <= 2]
+        if caught or now >= armed + 8:
+            session.remove_entity(eid)
+            del mines[eid]
+            yield from caught
+
+
+def slow(one, value):
+    for pace in handling.PACES:
+        one.set_attr(one.avatar_id, [handling.ATTR, f"{pace}@add@Prey@entity"], value)
+
+
 class Prey:
     """The run of a session's player. If there are several (crew.py), it is that of the host, and the others have the same one."""
     box = BOX
 
     def __init__(self, session):
         self.session = session
+        self.webs, self.slowed = {}, {}
         self.leave()
 
     def leave(self):
+        self.webs.clear()  # the space and its entities have gone
         self.gameplay, self.data, self.plan, self.until = None, None, None, 0.0
         self.round, self.score, self.most, self.chosen, self.offer = 0, 0, 0, [], []
         self.special, self.streak, self.last, self.running = AIRBORNE, 0, 0.0, False
@@ -243,6 +268,12 @@ class Prey:
 
     def calm(self):
         """Nothing goes on that a mutator has begun."""
+        for eid in self.webs:
+            self.session.remove_entity(eid)
+        self.webs.clear()
+        for one in self.slowed:
+            slow(one, None)
+        self.slowed.clear()
         self.soon = []  # (when, what, *with what)
         self.born, self.struck_at, self.dizzy = {}, {}, set()  # enemy -> since when, when it was hit last; those that a blow has hit
         self.colours = {}  # enemy -> (the element that does not hurt it, since when)
@@ -317,6 +348,8 @@ class Prey:
         for event in [event for event in self.soon if event[0] <= now]:
             self.soon.remove(event)
             event[1](*event[2:])
+        if self.running and (self.webs or self.slowed or self.has(3221)):
+            self.snares(now)
         if self.hardest and self.running:
             self.hardest.tick(now)
         if GENES in self.chosen and now > self.healed + 0.5:
@@ -527,6 +560,23 @@ class Prey:
         return members
 
     # ---- the mutators ----
+    def snares(self, now):
+        """Web mines and overlord fields share one movement penalty, even where they overlap."""
+        caught = {one: now + 3 for one in triggered(self.session, self.webs, now)}
+        if self.has(3221):
+            sources = [enemy.pos for enemy in self.session.enemies.alive() if hardprey.great(enemy)]
+            for one in self.session.crew.standing():
+                if one.position and any(math.dist(one.position, pos) <= 8 for pos in sources):
+                    caught.setdefault(one, now)
+        for one, until in caught.items():
+            if one not in self.slowed:
+                slow(one, -0.35)
+            self.slowed[one] = max(until, self.slowed.get(one, now))
+        for one, until in list(self.slowed.items()):
+            if one not in caught and now >= until:
+                slow(one, None)
+                del self.slowed[one]
+
     def send_medic(self):
         """One extra elite near the first wave. Our choice of carrier for the medic passive."""
         prefab = MEDICS.get(self.race)
@@ -696,6 +746,8 @@ class Prey:
         monster, base, session = enemy.eid, self.base(enemy), self.session
         if self.hardest:
             self.hardest.died(enemy)
+        if base and self.has(3103, 3212) and random.random() < 0.25:
+            drop_mine(session, self.webs, tuple(session.places[monster]), time.monotonic())
         if self.has(ALARM):
             for other in self.near(monster, 10.0):  # in the live game they get a shield
                 self.soon.append((time.monotonic() + 1.0, self.mend, other, 0.25))
