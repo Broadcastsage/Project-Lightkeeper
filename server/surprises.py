@@ -12,10 +12,12 @@ import time
 import missions
 import strikes
 
-# For a whole match (TroveGameplayEventData, type 0). The others are about other players, or half of the map: Proliferating Echoes, Lockdown,
-# Close Range Support
-SPLIT, HUNTING, STREAM, AMMO, SUPER = 2, 3, 4, 5, 6
-WHOLE = SPLIT, HUNTING, STREAM, AMMO, SUPER
+# For a whole match (TroveGameplayEventData, type 0). Not here: 7, Lockdown. The client's table has it switched off ("enable"), and nothing says which half
+# of the map is closed
+ECHOES, SPLIT, HUNTING, STREAM, AMMO, SUPER, CLOSE = 1, 2, 3, 4, 5, 6, 8
+WHOLE = ECHOES, SPLIT, HUNTING, STREAM, AMMO, SUPER, CLOSE
+# Close Range Support, from its text: "Lightbearers gain +50% shield and +10% damage bonus when within 15m of an ally."
+ALLY, SHIELD, FORCE = 15.0, 1.5, 1.1
 # For a while (type 1): Danger Zone, Counterattack, Restricted Submission, Plasma Trap
 DANGER, WEAPONS, ONE, PLASMA = 101, 102, 103, 104
 BEGIN = 6.0  # when it comes: seconds of the match (from a recording)

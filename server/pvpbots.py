@@ -182,6 +182,7 @@ class Side:
 class Fighter(bots.Bot):
     """One of them. He has what ironbar.Match asks of a session."""
     sleeps = BACK
+    force = 1.0  # what his hits are multiplied with
 
     def __init__(self, host, name, role, body):
         super().__init__(host, name, role, body, host.position, 0.0)
@@ -481,7 +482,7 @@ class Squad:
         if now < bot.again:
             return
         if self.fires(bot, whom.position, now, self.hits):
-            whom.others.pvp.hurt(bot, pvp.costs(bot.gun, {}, math.dist(bot.position, whom.position))[0], bot.gun, False)
+            whom.others.pvp.hurt(bot, pvp.costs(bot.gun, {}, math.dist(bot.position, whom.position))[0] * bot.force, bot.gun, False)
 
     @property
     def hits(self):

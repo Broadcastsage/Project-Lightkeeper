@@ -125,7 +125,7 @@ class Pvp:
 
     def deal(self, who, amount, weak, weapon, hit, skill=None):
         me, before = self.session, sum(who.combat.life.values())
-        if not who.others.pvp.hurt(me, amount, weapon, weak, skill):
+        if not who.others.pvp.hurt(me, amount * me.trove.force, weapon, weak, skill):
             return
         me.entity_call("Behavior.ShowDamageHintList", [[who.avatar_id.decode(), {
             combat.KEY_HIT_POS: hit.get(combat.KEY_HIT_POS), prologue.KEY_HIT_WEAK: weak, prologue.KEY_HIT_RATIO: 1.0, prologue.KEY_SOURCE_TYPE: 1, prologue.KEY_ELEMENT_TYPE: 0,

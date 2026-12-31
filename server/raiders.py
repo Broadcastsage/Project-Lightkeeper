@@ -18,6 +18,7 @@ import bots
 import combat
 import missions
 import pvpbots
+import surprises
 
 MORE = [("[Bot]" + name, *look) for name, look in zip(("Isolde", "Marek", "Tamsin", "Orrin", "Petra", "Lucan", "Yara", "Dorian", "Senna", "Emeric", "Nadia", "Corwin"),
                                                       (("h308", "a803"), ("h102", "a203")) * 6)]
@@ -96,12 +97,27 @@ class Voice(bots.Bots):
 class Raider(pvpbots.Fighter):
     def __init__(self, match, name, role, body):
         super().__init__(match.first, name, role, body)
-        self.trove = types.SimpleNamespace(match=match, camp=None, carried=0, stored=0, beaten=0, sector=None, data=None)  # as trove.Trove
+        self.trove = types.SimpleNamespace(match=match, camp=None, carried=0, stored=0, beaten=0, sector=None, data=None, close=False)  # as trove.Trove
         self.strikes = types.SimpleNamespace(session=self, kills=0, deaths=0, counts=collections.Counter(),
                                              over=False, player=self.card, numbers=self.numbers, ended=lambda: None)
         self.errand, self.limit, self.busy = None, random.randint(*FULL), None  # (what, about what) he is on his way for; when he has enough; until when he is at it
         self.enters = random.uniform(*ENTERS)
         self.duel, self.peace = None, 0.0  # since when he shoots at another bot, and until when he does not
+
+    @property
+    def force(self):
+        return surprises.FORCE if self.trove.close else 1.0
+
+    def support(self, close):
+        """As Trove.support."""
+        if close != self.trove.close:
+            self.trove.close, body = close, self.combat
+            times = surprises.SHIELD if close else 1 / surprises.SHIELD
+            body.full["shield"] *= times
+            self.others.public["maxshield"] = body.full["shield"]
+            for one in self.seen_by():
+                one.set_props(self.avatar_id, {"maxshield": body.full["shield"]})
+            body.show(shield=body.life["shield"] * times)
 
     def seen_by(self):
         return [one for one in self.trove.match.here() if one.others.shown.get(self.avatar_id) is self and one.settled]
@@ -175,6 +191,7 @@ class Squad(pvpbots.Squad):
                     self.rise(bot)
                 continue
             bot.speed = 0.0
+            bot.support(match.close(bot))
             if begun <= time.time() < match.ends:
                 if bot.trove.sector:
                     self.act(bot, number, now, seconds)
@@ -356,7 +373,7 @@ class Squad(pvpbots.Squad):
             bot.yaw = math.atan2(enemy.pos[0] - bot.position[0], enemy.pos[2] - bot.position[2])
         hits = self.fires(bot, enemy.pos, now, bots.HITS)
         if hits:
-            owner.crew.bots.hit(bot, enemy, owner.crew.bots.strength(bot, enemy))
+            owner.crew.bots.hit(bot, enemy, owner.crew.bots.strength(bot, enemy) * bot.force)
             if owner.monsters.get(enemy.eid, 0) <= 0:
                 self.kills(bot, owner, enemy)
 
@@ -370,14 +387,14 @@ class Squad(pvpbots.Squad):
     def fallen(self, bot, by=None):
         """A rival, or an enemy, has defeated him: some of his Data lies there. If nobody is there to see it, the other one has it."""
         import trove
-        lost = min(trove.LOST, bot.trove.carried)
+        lost, there = self.gates.falls(bot.trove.carried)
         bot.trove.carried -= lost
         bot.errand, bot.route, bot.busy, bot.whom = None, [], None, None
         those = self.gates.inside(bot.trove.sector)
         if those:
-            those[0].trove.drop(lost, bot.position)
+            those[0].trove.drop(there, bot.position)
         elif by in self.here:
-            by.trove.carried += lost
+            self.gets(by, there)
         self.gates.tell()
 
     def rise(self, bot):

@@ -120,11 +120,19 @@ beginning (`gameplayEvent`):
 
 | | |
 |---|---|
+| 1 Proliferating Echoes | who dies loses all of the Data that he carries, not only 25, and half as much again lies there (`extraRatio` 0.5) |
 | 2 Data Split | enemies leave twice as much |
 | 3 Hunting Ground | a third Prime Anomaly, together with the others |
 | 4 Data Stream | the detectors throw out twice as much, and there are some in the last part, too |
 | 5 Ammo Emissary | High-Value Targets come and leave heavy ammunition |
 | 6 Super Powered | the Super comes back twice as fast |
+| 8 Close Range Support | 50% more shield and 10% more damage within 15 metres of somebody of his team |
+
+1 and 8 count for players and bots alike. Their numbers are from the texts of the client ("Lightbearers drop all Data on death, and the quantity dropped is
+multiplied by 1.5"; "Lightbearers gain +50% shield and +10% damage bonus when within 15m of an ally"). Ours: that the shield stays as full as it was when the
+bonus comes or goes, so nobody gains by going to and fro; that an ally who is down does not count; and that the 10% count on top of cards and artifacts.
+
+7, Lockdown ("half of the map will be locked down"), is not here. The client's table has it switched off (`enable`), as it has 2, 6 and 101, which we do have.
 
 One of the second kind comes six seconds after the beginning (`dungeonEventID` of the `TroveDataEntity`: the client says what it is):
 
@@ -279,8 +287,8 @@ all the same.
 - Verify that the big map displays all three detector markers in the client.
 - The original amount and duration of a golden quest's shield, and the walls around a detector.
 - Whether the four distant balls belong to the Ogre fight and how they were used.
-- Three of the events for a whole match: Proliferating Echoes and Close Range Support are about other players, and for Lockdown nothing says which
-  half of the map is closed. That there is less heavy ammunition elsewhere during the Ammo Emissary.
+- Lockdown: nothing says which half of the map is closed, and the client has it switched off.
+- That there is less heavy ammunition elsewhere during the Ammo Emissary.
 - The server now sends the selected deck's passive `TroveCardData.addSkills` records during ordinary matches.
   It removes them on exit or deck changes and leaves weapon slots alone. The client effects still need verification,
   including whether they stack with the existing server effects.
