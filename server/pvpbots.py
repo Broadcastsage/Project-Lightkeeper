@@ -34,6 +34,7 @@ CROWD = 20.0  # metres that a zone seems farther away for each one of his team w
 WIDE = 3.0  # metres around the middle of a zone where they stand
 CLOSE = 1.0  # metres: he is there
 STAND = {"RebornPoint", "BornPoint", "OccupyPointPVP", "HeavyBulletDepot", "PVPWeaponStation"}  # things of a level script that stand on the ground
+LEVEL, NEAR = 0.6, 2.5  # metres up or down, and to the side, for a height that is right
 LINKS = 3  # so many ways go from each of these places to the nearest others
 MORE = [("[Bot]" + name, *look) for name, look in zip(("Juno", "Calder", "Wren", "Bastian", "Odile", "Fintan", "Mireille", "Sorrel"),
                                                       (("h308", "a803"), ("h102", "a203")) * 4)]
@@ -203,7 +204,10 @@ class Squad:
                 continue
             bot.speed = 0.0
             if on:
-                self.fight(bot, now)
+                if self.firm(bot):
+                    self.fight(bot, now)
+                else:
+                    bot.whom, bot.shots = None, 0  # first to where he does not stand in the air
                 if not bot.whom:
                     self.go(bot, now, seconds)
             self.pose(bot, number, now)
@@ -261,6 +265,15 @@ class Squad:
             bot.goal, spot = None, tuple(min(those, key=lambda one: math.dist(one.position, bot.position)).position)
         bot.spot, bot.route = spot, [tuple(step) for step in self.ground.way(bot.position, spot) or along(self.match.place, bot.position, spot)]
 
+    def firm(self, bot):
+        """Whether the height at which he is can be right: where a player has walked, near a place of the level scripts, or on a level way. The client puts
+        enemies on the ground, but not players."""
+        x, y, z = bot.position
+        height = self.ground.heights.get((round(x), round(z)))
+        if height is not None and abs(height - y) < 0.5 or bot.route and abs(bot.route[0][1] - y) < LEVEL:
+            return True
+        return any(abs(spot[1] - y) < LEVEL and math.dist((spot[0], spot[2]), (x, z)) < NEAR for spot in (*net(self.match.place), *([bot.spot] if bot.spot else [])))
+
     def go(self, bot, now, seconds):
         zone = self.match.game.zones.get(bot.goal)
         if now >= bot.thinks or not bot.spot or zone and zone.owner == bot.others.pvp.camp:
@@ -278,6 +291,9 @@ class Squad:
             step = min(room, away)
             bot.yaw = math.atan2(to[0] - bot.position[0], to[2] - bot.position[2])
             bot.position = tuple(a + (b - a) * step / away for a, b in zip(bot.position, to))
+            height = self.ground.heights.get((round(bot.position[0]), round(bot.position[2])))
+            if height is not None and abs(height - bot.position[1]) < ground.STEP:
+                bot.position = bot.position[0], height, bot.position[2]
             room -= step
             bot.speed = RUN
             if step == away:

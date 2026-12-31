@@ -377,6 +377,7 @@ class Match:
         self.count[by]["kill"] += 1
         special, helpers, revenge, row = self.feed.killed(who, by)
         news = {"killerInfo": self.card(by), "killedInfo": self.card(who), "weaponID": weapon, "weakPart": weak, "killNum": 1,
+                "position": [*map(float, who.position or (0.0, 0.0, 0.0))],  # where a mate has died is shown (PVPMainUI._ShowTeammateDeadUI)
                 **({"skillID": skill} if skill else {})}
         for one in self.everybody():
             one.entity_call("Dungeon.SyncKillInfo", news, eid=one.avatar_id)
@@ -404,8 +405,7 @@ class Match:
         return {uid: {**one.weapons.get(uid, {}), "weaponID": weapon} for uid, weapon, *_ in one.ammo.values()}
 
     def card(self, one):
-        return {"id": one.avatar_id.decode(), "name": one.avatar.get("name", ""), "camp": self.side(one), "level": one.avatar.get("teamLevel", 1),
-                "position": [*map(float, one.position or (0.0, 0.0, 0.0))]}  # where a mate has died is shown (PVPMainUI._ShowTeammateDeadUI)
+        return {"id": one.avatar_id.decode(), "name": one.avatar.get("name", ""), "camp": self.side(one), "level": one.avatar.get("teamLevel", 1)}
 
     def prize(self, one):
         """Only the modes that were open on the live servers have any (GameplayRewardData). The board after the result lists what it was."""

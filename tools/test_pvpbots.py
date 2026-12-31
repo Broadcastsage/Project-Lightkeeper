@@ -111,7 +111,7 @@ class Match(test_ironbar.IronBar):
         self.assertIsNone(self.a.others.pvp.rival(mate.avatar_id))
         for bot in self.squad.here:
             bot.position = (0.0, 900.0, 0.0)
-        foe.position = self.a.position = (0.0, 0.0, 0.0)
+        foe.position = self.a.position = tuple(ironbar.births(400201)[0][0])  # on the ground, not in the air
         with patch.object(pvpbots, "HITS", 1.0), patch.object(pvpbots.Squad, "go", lambda *args: None):
             full = sum(self.a.combat.life.values())
             self.go(3)
@@ -132,8 +132,25 @@ class Match(test_ironbar.IronBar):
     def test_a_dead_mate_has_a_place(self):
         """Without it the client says KeyError 'position'."""
         self.start()
-        dead = self.squad.here[0]
-        self.assertEqual(self.match.card(dead)["position"], [*dead.position])
+        dead, by = self.squad.here[:2]
+        self.match.killed(dead, by, "aw16t01", False)
+        news = [call[1] for call in self.a.calls if call[0] == "Dungeon.SyncKillInfo"][-1]
+        self.assertEqual(news["position"], [*dead.position])
+
+    def test_nobody_stops_in_the_air(self):
+        self.start()
+        bot = self.squad.here[0]
+        bot.position, bot.route, bot.spot = (500.0, 5.0, 0.0), [(520.0, 10.0, 0.0)], (520.0, 10.0, 0.0)
+        self.assertFalse(self.squad.firm(bot))  # half way up
+        self.squad.ground.heights[500, 0] = 5.0  # a player was there
+        self.assertTrue(self.squad.firm(bot))
+        self.squad.ground.heights.clear()
+        bot.route = [(520.0, 5.2, 0.0)]
+        self.assertTrue(self.squad.firm(bot))
+        self.squad.ground.heights.update({(501, 0): 4.0, (500, 0): 4.0})  # he takes the height of the ground
+        bot.thinks = math.inf
+        self.squad.go(bot, self.now, 0.1)
+        self.assertEqual(bot.position[1], 4.0)
 
     def test_the_net_goes_everywhere(self):
         for place in 400101, 400201:
