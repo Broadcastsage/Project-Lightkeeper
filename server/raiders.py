@@ -132,11 +132,11 @@ class Squad(pvpbots.Squad):
         super().__init__(Field(match, place), 0)
         self.gates = match
         self.here = [Raider(match, *one) for one in names(count)]
-        self.voice_, self.free, self.ways = Voice(match.first), {}, {}  # free: (sector, name of a group) -> when a bot can find enemies there again; ways: camp -> its first gate
+        self.free, self.ways = {}, {}  # (sector, name of a group) -> when a bot can find enemies there again; camp -> its first gate
 
-    @property
+    @functools.cached_property
     def voice(self):
-        return self.voice_
+        return Voice(self.gates.first)
 
     def line_up(self, spot, yaw):
         """At the bottom of the tower, beside the players."""
@@ -271,8 +271,11 @@ class Squad(pvpbots.Squad):
         bot.route = [tuple(step) for step in found or pvpbots.through(net(bot.trove.sector), bot.position, spot)]
 
     def go(self, bot, now, seconds):
-        if not bot.errand or bot.errand[0] == "follow" or bot.errand[0] in ("hunt", "gate") and bot.route and self.gates.spots and self.lying(bot, now) and not self.lead(bot):
+        what = bot.errand[0] if bot.errand else None
+        if what in (None, "follow"):
             self.think(bot, now)
+        elif what in ("hunt", "gate") and bot.route and self.gates.spots and self.lying(bot, now) and not self.lead(bot):
+            self.think(bot, now)  # he sees Data on his way
         if bot.route:
             self.step(bot, seconds)
             return
