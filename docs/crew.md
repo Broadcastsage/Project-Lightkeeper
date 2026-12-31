@@ -71,8 +71,11 @@ One player is the **host**: the mission runs in his session, as it does for a si
   same one at once: the second one waits up to ten seconds and takes over when the first one stops (ours; the client could show several). The Ghost is where he lies, or on the last firm ground if he was in the air, or where he comes back if he fell into
   an abyss (`Combat.ghost`). The server says that with the death (`ghostUseServerPos`), because otherwise each client has its own idea of it. Not there: that a raid team can
   only do it so often (`teamInitReviveOtherCnt`, six in most raids), and that some perks make it faster (`reviveOperRatio`).
-- **Leaving.** When a guest leaves, the others go on. When the host leaves by the door, or travels, all go back to Haven: that is ours, live the
-  mission was the server's and went on.
+- **Leaving.** When a guest leaves, the others go on. When the host leaves by the door, they go on, too, as live, where the
+  mission was the server's (`Crew.step_out`): it stays in his session with nobody in it (`abandon`, below), and he gets a new session on the same connection
+  (`gate.LINK`), as if he had logged in again, only that his client is told nothing of it: same entity, same fireteam (`Fireteam.move`). For the mission he is then
+  a guest who leaves. That happens between two messages of his client, in the ticker. All still go back to Haven when the host travels or begins something else,
+  when he had to play somebody else there (`lent`), and while he is still loading: ours.
 - **The host loses the connection**, closes the game or logs in again: the mission goes on (`Crew.abandon`). It stays in his session, with everything
   that belongs to it, and nobody is in it (`Crew.empty`): his client is sent nothing and not listened to, he counts as dead, and not as one of them. What he
   carried is back at its place. Ten times a second (`Crew.carry_on`) he is put where the first guest is who is alive and has loaded (`Crew.speaker`), and does what his client would have done: arrive,
@@ -104,4 +107,3 @@ One player is the **host**: the mission runs in his session, as it does for a si
 - Missions with something that one player has to hold (`matches.HANDS`: a duel, a ride). There the search
   still takes one player only.
 - Bots in the place of missing players.
-- The host leaving without ending it for the others.
