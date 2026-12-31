@@ -477,6 +477,8 @@ class FrontLines(Fights):
         self.session.set_props(eid, {"Status_state": strikes.OPENED})
         self.session.rewards.give(*[prize] * times)
         if receipt and times:
+            if receipt != prize:  # rewards.give already reports the actual prize
+                self.session.handbook.diaries.happened("ReceiveReward", 1, dict(rewardNo=receipt))
             self.session.handbook.receive(receipt)  # one chest, even with the reward multiplier
         self.session.later(5.0, self.session.step, functools.partial(self.gone, eid, self.session.space_id))
 
@@ -524,7 +526,7 @@ class FrontLines(Fights):
         self.see(row.get("position"), row.get("tipsRange", 0.0) + AWAY)
 
 
-# TargetListenData 120097 and 30731 use the older names for the two kinds of boss chest.
+# TargetListenData 120097, 30731 and 93037 use the older names for the two kinds of boss chest.
 RECEIPTS = {1002: ("Destination_flash_no_cost", "shandian_key"),
             1003: ("Destination2_flash_no_cost", "Destination2_shandian_key")}
 

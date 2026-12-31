@@ -22,7 +22,7 @@ page itself could not be opened.
 
 The Handbook (120097) and New Light challenge (30731) use a pair of generic reward
 names per destination. The chest grants the actual selected loot and records one
-matching receipt. Jiangshi counts for the Handbook. The Red Sea Rift counts for both.
+matching receipt. Jiangshi counts for the Handbook. The Red Sea Rift counts for both and for diary entry 30308 (target 93037, three chests).
 A key choice without a key records the free receipt, as that is the reward granted.
 Multipliers give extra loot and still count as one chest.
 
