@@ -8,6 +8,8 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # last: tools/dis.p
 import test_fireteams  # noqa: E402
 import finder  # noqa: E402
 import fireteams  # noqa: E402
+import gate  # noqa: E402
+import strikes  # noqa: E402
 
 PIT, OTHER = test_fireteams.PIT, test_fireteams.OTHER
 RULES = {str(PIT): {"gameplayType": 8, "entranceID": 13002, "difficulty": 1, "maxTeamAvatarNum": 3},
@@ -42,6 +44,35 @@ class Finder(unittest.TestCase):
 
     def data(self, one):
         return one.has["Team_teamData"]
+
+    # ---- his earlier listings ----
+    def test_history(self):
+        past = lambda: self.a.avatar["listings"]
+        with unittest.mock.patch.object(gate.DB, "save") as save:
+            self.assertEqual(self.post(self.a, title="First", autoJoin=True), finder.OK)
+            save.assert_called()
+            first = next(iter(past()))
+            self.assertEqual(self.a.has[finder.HISTORY][first]["title"], "First")
+            self.a.cs_Team__EditRecruitment(self.a.avatar_id, {"title": "Better", "gameplayID": PIT})
+            self.assertEqual([one["title"] for one in past().values()], ["Better"])  # still the same one
+            self.a.cs_Team__CancelRecruitment(self.a.avatar_id)
+            self.now += 5
+            self.a.cs_Team__PostRecruitment(self.a.avatar_id, {"templateID": first})  # post again
+            self.assertEqual(self.heard(self.a, "Team.RequestPostRecruitmentReply")[-1][0], finder.OK)
+            again = self.a.strikes.fireteam.board.listing
+            self.assertEqual((again["title"], again["gameplayID"], again["id"] == first), ("Better", PIT, False))
+            self.assertEqual([*past()], [again["id"]])  # it says the same: only once in the list
+            self.assertIsNone(self.a.has[finder.HISTORY].get(first))
+            for number in range(finder.KEPT + 3):
+                self.a.cs_Team__CancelRecruitment(self.a.avatar_id)
+                self.now += 5
+                self.post(self.a, title=str(number))
+            self.assertEqual([one["title"] for one in past().values()], [str(number) for number in range(3, finder.KEPT + 3)])
+            self.a.cs_Team__CancelRecruitment(self.a.avatar_id)
+            for wrong in ({"templateID": "nothing"}, {"templateID": [1]}, {}):
+                self.a.cs_Team__PostRecruitment(self.a.avatar_id, wrong)
+                self.assertEqual(self.heard(self.a, "Team.RequestPostRecruitmentReply")[-1][0], finder.P_UNKNOWN)
+        self.assertEqual(strikes.team("me", self.a.avatar, "h101")[finder.HISTORY], past())  # at the next login
 
     # ---- codes ----
     def test_a_code(self):

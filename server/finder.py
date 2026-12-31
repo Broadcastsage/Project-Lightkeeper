@@ -25,6 +25,7 @@ ALL, ANY = 0, -1  # the activity of "All Activities", and a filter or a wish tha
 KEYS = {"title": str, "comments": str, "language": int, "templateID": int, "teamLevel": int, "troveRank": int, "chapterLevel": int, "pvpRank": int,
         "prestigeStrikeRank": int, "prestigeLayer": int, "prestigeModifierData": dict, "needVoice": bool, "autoJoin": bool, "tagList": list}
 LONGEST, MOST = 200, 50
+HISTORY, KEPT = "Team_teamRecruitmentHistory", 10  # his own earlier listings, {id: listing}, and how many of them (ours). Saved in avatar["listings"]
 
 
 def rules(gameplay):
@@ -134,6 +135,8 @@ class Board:
         def reply(code):
             me.entity_call("Team.RequestPostRecruitmentReply", code, {}, eid=me.avatar_id)
         data = data if isinstance(data, dict) else {}
+        if "gameplayID" not in data and not edit:  # "Post again" in the history sends only the id of the earlier one
+            data = me.avatar.get("listings", {}).get(str(data.get("templateID")), {})
         gameplay = data.get("gameplayID") if type(data.get("gameplayID")) is int else -1
         if not self.team.leads:
             return reply(P_NOT_LEADER)
@@ -154,7 +157,25 @@ class Board:
         now = time.time()
         self.listing = {**said, "gameplayID": gameplay, "id": self.listing["id"] if edit else f"{me.avatar['roleid']}_{int(now * 1000)}", "editTime": now}
         self.show()
+        self.remember()
         reply(OK)
+
+    def remember(self):
+        """In his history. One that says the same as an earlier one takes its place."""
+        import gate  # it has this module
+        me, new = self.session, dict(self.listing)
+        past = me.avatar.setdefault("listings", {})
+
+        def says(listing):
+            return {key: value for key, value in listing.items() if key not in ("id", "editTime")}
+        gone = [key for key, old in past.items() if key != new["id"] and says(old) == says(new)]
+        gone += sorted((key for key in past if key not in (*gone, new["id"])), key=lambda key: -past[key]["editTime"])[KEPT - 1:]
+        past[new["id"]] = new
+        for key in gone:
+            del past[key]
+            me.set_attr(me.avatar_id, [HISTORY, key], None)
+        me.set_attr(me.avatar_id, [HISTORY, new["id"]], new)
+        gate.DB.save()
 
     def end(self):
         if self.listing:
