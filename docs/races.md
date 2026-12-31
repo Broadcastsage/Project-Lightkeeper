@@ -85,6 +85,14 @@ of the race stays on the screen.
 `DressData.vehicleID` says what an item looks like. Everybody has 6000001 from the beginning (`Dress_vehicleBag`), as in the recordings. Each character
 rides his own; the server keeps it in `runtime/gate_db.json` (`sparrows`), and it counts in the open world as well.
 
+## Winter mines
+
+On 340501 the five Fallen mines use the positions in the level script and the 10 m radius from
+the mine prefab. Driving into one during the race slows the player without taking health.
+The local rules give a 30% speed penalty for two seconds and bring the mine back after 30 seconds.
+Overlapping mines cannot stack the penalty. Belts and mines expire independently.
+The client drives the bots and the server applies this penalty only to the player.
+
 ## Ours
 
 The names of the bots, the row of bottles and the Goblins on the other tracks, and that nothing hurts the player or his Sparrow during a race. A checkpoint
