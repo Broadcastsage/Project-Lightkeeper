@@ -86,12 +86,23 @@ The level supplies the portals and enemy positions. The trigger, window and enco
 are local rules. The guards use the current enemy faction and ordinary detritus drops.
 The original trigger and reward are unknown. Test with `python -I tools/test_legacy_room.py`.
 
+## Crystal reward room
+
+In solo Heroic, clear all the guards in SRMA and return to the square. The middle
+portal offers a further trip to SRMB while the current wave is active, for up to
+75 seconds. Enter near the centre of the room. Break the crystals for detritus.
+The return portal stays open and any crystals left in the room disappear on exit.
+
+The level has an entrance radar, the return portal and three sets of 16 reward crystals.
+The local server chooses one set randomly and treats each crystal as a regular cluster.
+The order of the rooms, trigger, timing, appearance and payout are local choices.
+The original handling of the six area radars is unknown.
+
 ## Not there yet
 
 - A third difficulty. It was begun (dungeons 320102 and 320103, `CombatSceneData` "legacy-3级", a clock with buff 1853), but no activity leads to it:
   all six in `ActivityRuleData` have `difficulty` 1 or 2, and all are in dungeon 320101. So the menu cannot offer it. Perks from the Chaotic Space.
-- The original size and payout of the SRMA encounter are unknown. SRMB has a portal and radar but no known encounter.
-- The clusters and enemies that the reward room has.
+- The original size and payout of the SRMA encounter are unknown. The original rules and any enemies in SRMB are unknown.
 - What the bosses do. The shields of the enemies ("Elemental Modifiers" in the menu) are in `docs/shields.md`.
 
 ## What the client does by itself
