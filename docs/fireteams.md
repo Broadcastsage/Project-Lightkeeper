@@ -42,7 +42,8 @@ it says otherwise, that is read from the client's own code (`Client/Component/Av
 | A listing in the finder | ends when the leader takes it back, when the fireteam is full, when they begin an activity, and when he has lost the connection. The next leader takes it over. Ours |
 | Requests to join a listing | arrive even if the leader has switched off requests in his settings; ours |
 | Who joins a listing while he is in another fireteam | leaves that one at once, not only when he is let in; ours |
-| The earlier listings that one has looked at (`teamRecruitmentHistory`), a listing in the chat, and a whole fireteam that joins another one (`RequestRecruitmentTeam`) | not there yet |
+| How many of his own earlier listings are in "Fireteam Finder History" | ten; ours. One that says the same as an earlier one takes its place |
+| A whole fireteam that joins another one (`RequestRecruitmentTeam`) | not there. The client has the call, but its JOIN buttons never use it: `OnClickBtnJoin` makes `_TeamEnterCallback` and passes only `_EnterCallback` on |
 | The settings for invitations and for requests to join | "Accept Fireteam Invites" and "Accept Fireteam Requests": All (0), Friends Only (1), Off (2), as the client names them (`UserSettingData` 156, 157). What a leader has chosen counts for his fireteam; ours |
 | Joining an activity that has begun (`joinAfterStart`) | who accepts goes into it at once, if there is room and it is open to him (`Strikes.open`, `docs/crew.md`). That he is not asked first is ours. PvP matches: [pvp.md](pvp.md). Hunts too. The others with a course of their own (`strikes.GAMES`), the Leviathan and Operation Cordon do not have it in the table, and the Legendary Campaign is for one player. There he joins the fireteam, and comes along the next time |
 | How long a place is kept | two minutes; ours |
@@ -146,6 +147,9 @@ for the lead for 10 (`MaxRequestLeaderTime`). Who rejects twice within 60 second
   While the window is open changes come as `SyncUpdateRecruitment(teamID, what is new, what is gone)` and `SyncDelRecruitment(teamID)`, until `CancelSyncRecruitment`. The filters work as in
   `GameplayUtil.UCheckRequestRecruitmentFilter`: activities by type, entrance and difficulty, language, voice and level.
 - **Joining:** `RequestRecruitment(teamID, uid of the leader, id of the listing)`. With `autoJoin` at once, else as a request to the leader. `SyncRecruitmentFull(activity)` tells all members that it is full.
+- **In the chat:** SHARE sends a chat message with the listing in its `extra` (`recruitData`), and the JOIN button of that message sends the same `RequestRecruitment`. Nothing else is needed.
+- **Fireteam Finder History** (the button is there when it has something in it) shows the player's own earlier listings: `Team_teamRecruitmentHistory`, `{id: listing}`, the newest first. "Post again"
+  sends `PostRecruitment({"templateID": id})` and nothing else, so the server takes the rest from the history. The pen opens the window for a new listing with everything filled in.
 
 | Codes of `UConst.TeamConst` | |
 |---|---|
