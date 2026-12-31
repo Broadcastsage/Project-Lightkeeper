@@ -23,7 +23,9 @@ A clan ("Pack") with its page, the Pack Hunt and the Post Benediction. Server: `
 | Post Benediction | a member gives a Light Crystal to another | the same, with the limits of `GuildWishCommonData` | |
 | Practice Range | after level 2 of the hangar | open with the clan ([training.md](training.md)) | there is no hangar yet |
 
-**Not there yet:** the hangar and its levels, the shop of the clan, its chat channel, challenges, wars, home, and sending a member away.
+**Not there yet:** the hangar and its levels, the shop of the clan, challenges, wars, home, and sending a member away.
+
+[Pack chat](social.md#chat) follows current membership. Ten messages count for the Chapter 6 Handbook.
 
 ## Passing the walls
 
