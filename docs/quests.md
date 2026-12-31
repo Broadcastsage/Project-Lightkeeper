@@ -515,7 +515,12 @@ the void to three altars. At each he defeats those who come, and then holds the 
 - The lines are `side_char_Ikora_quest03_01` and so on.
 - From the recording: the enemies and their groups, the order of the goals with their texts, the lines, the music, and when each comes.
   From the level script: the places. Ours: how near he has to come to a goal, and where he stands again after a fall.
-- Not there: the Phoenix itself, which flies ahead, the runes that light up, and stones that only appear when he comes.
+- Each of the three crossings has a four-point Phoenix trail (`OfflineDynamicTrack`).
+  Its positions match the four successive waypoints. Reaching the fight removes that trail.
+- The first two altars each have three glowing runes. Breaking all three can end the wait early.
+  The original local waits of 18 and 9 seconds also let the story continue. The runes use
+  their scripted effects and the health of a normal Thrall. Their health and this shortcut
+  are local choices. The stones still do not appear progressively.
 
 ## Testing quest progress
 
