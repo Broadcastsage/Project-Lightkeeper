@@ -1686,6 +1686,11 @@ class Handlers(fireteams.Handlers):
 
     cs_Gameplay__SetGamePlayWithRecruitment = cs_Gameplay__SetGamePlay
 
+    def cs_MovingWallResult(self, eid, out, *rest):
+        """Whether he got out of the small room of M11 (lethe.Room)."""
+        if self.acts.room:
+            self.acts.room.result(out)
+
     def cs_CrotaQTEStart(self, eid, *rest):
         """The screen of the clash with Crota is open (crota.Duel)."""
 

@@ -32,8 +32,8 @@ order = missions.staged(line, forms, spots)
 check("one boss in four stages: they come as A, B, C, D", "".join(key for *_, key in order) == "yABxCD", True)
 check("each at the turn of one of them", [one[:-1] for one in order] == [one[:-1] for one in line], True)
 check("two far away from each other are two bosses", missions.staged(line, forms, {**spots, "A": (99.0, 0.0, 0.0)}) == line, True)
-last = [step["enemies"][0][0] for step in missions.plan(604601) if "enemies" in step][-4:]
-check("so it is with the great sword at the end of M11", [kind[-6:] for kind in last] == ["Boss_A", "Boss_B", "Boss_C", "Boss_D"], True)
+last = [step for step in missions.plan(604601) if "enemies" in step][-1]
+check("the great sword at the end of M11 comes while Zauul lives (test_lethe.py)", [one[0][-6:] for _, (one,), _ in last["wards"]] == ["Boss_A", "Boss_B"], True)
 
 missing = {}
 for dungeon in missions.dungeons(missions.KINDS + missions.TEAMS):

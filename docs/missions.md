@@ -50,10 +50,7 @@ separate from that function. Shadowing it stopped all 84 generated courses in th
    `MonsterPrefab` describes them as "assembled 1" to "assembled 4" (AI `BT_Cabal_Machete_M11_S1` to `S4`). Its 17 pieces are weak spots in
    three groups (`MonsterWeakSpotData`, `M11_Machete_S1` to `S3`). There are also four small "shards" (`M11_Cabal_Gladiator_Cleaver_P1` to
    `P4`), and three platforms in the arena that can fall (`DestructibleFallingPlatform`). We do not have those yet.
-   The sword needs two things from the server (`server/lethe.py`). It is invisible until it gets a combat state
-   (`CombatState_curState`; `MonsterCombatStateData`, "other", "M11_machete"): "visible" shows the pieces apart, "mergeFinish" one blade.
-   And shots go through it until pieces are open (`WeakSpot_weakSpotData`, state 1): it has no other shape that can be hit. That a stage
-   opens the group of its number, and the last one all of them, is ours.
+   `server/lethe.py` makes its real course of that, from a recording (below).
    **The end of M13** (604701, `server/foretold.py`), the last mission of the main story. The names in the level script tell the order: in the arena
    Njorun's puppet with six groups of soldiers, left and right in turn; a portal into the Chalice; a first dream with something to take at its end; a second
    one with Harrow, eight more puppets and something to take; a way out with four groups; and in the arena the circle that is to bring Njorun
@@ -112,6 +109,56 @@ an entry under the name of the level in its `SceneLevelVisibleData`, with `state
 `Acts.show` in `server/courses.py`, the key `levels` of a step). Loading takes the client some seconds, so say it well before the player
 gets there. In a course the names are ours to know: the level scripts do not have them. They are in the memory of the client while it is
 in the map (`M10_10_Giant1`, ...; upper and lower case count).
+
+## The end of M11: Zauul, his sword and the rooms below
+
+`server/lethe.py`, tests `tools/test_lethe.py` and `tools/test_lethe_rooms.py`. From a recording of the live game (30 December 2026, client
+1.3.61482375, one player). Played with the client from Zauul's fight to the way out on 30 December 2026, one player, who was put from place to
+place and hurt Zauul through the server: the swords, the film, every hall, the shaft, the button, the small room (lost, and broken), the bridges
+and the return to Haven. Not played: the way there on foot, and two players.
+
+**The sword** is not a boss of its own: it comes while Zauul lives, and nothing hurts him until it is broken.
+
+| | Recorded |
+|---|---|
+| Around him | six Legionaries (`Wishseeker_Cabal_Legionary_SlugRifle_Normal`), there from the start |
+| Form A | he was stopped at 48.6 % of his health; ours: 50 % |
+| Form B | at 34.2 %; ours: 35 % |
+| It appears | combat state "visible" (`CombatState_curState`) 0.3 to 0.4 s after it has come. The six pieces of its group open (`WeakSpot_weakSpotData`, state 1) 1.6 to 1.7 s after it has come |
+| It is broken | with its sixth piece |
+| Two more Legionaries | at 26 % |
+| His end | he stops at 1 %, and is dead 2.7 s later. The last film begins 0.9 s after that |
+
+Form C came 0.3 s after the film had begun, became one blade ("mergeFinish") after 13.7 s, and the three platforms fell 5.6 s after that. The player was
+watching the film. Whether one can meet it by being slower is not known, and form D has not been seen: we have neither.
+
+**The rooms** are the folder "10_Final" of the level script. Their parts of the map are hidden until the server names them in `SceneLevelVisibleData`,
+and so are the walls of the small room: `10_final_c_01_small02` and `10_final_c_01_smalla` to `smalle`.
+
+| Seconds after the film | What | Where the player was |
+|---|---|---|
+| 0 | statues `a1` to `a3` (`Status_state` 256), door `a` (16). `10_final_a`, `_b` and `_c` are shown since the film began | respawn point 13 |
+| 28 | the statues move (512) | on their way up |
+| 34 | door `a` opens (192), `10_final_b_ets`, the statue of the next hall (2^44) | (1232, -259, 27) |
+| 51, 54, 56 | that statue: 2 x 2^44, 3 x 2^44, 4 x 2^44; a second later that and 512 | (1134, -247, 71), (1114, ..., 68), (1096, ..., 65) |
+| 60 | door `b` opens (32), everything of the next room is there | (1059, -246, 70) |
+| 74, 76 | the statue's platform moves, and then the walls, floor and ceiling, for 20 s | (1014, -382, 71) |
+| 101 | "Stay awake", a button (`InteractData` 210) | (983, -386, 73) |
+| 106 | he has used it: `M11RoomEnvController` (`Status_state` 2, `startTime`) makes it dark for 10 s | |
+| 116 | the small room: its walls are shown, the large one is hidden | respawn point 19 |
+| 121 | the walls come closer (`M11MovingWall`: `Status_state` 2, `startTime`) | |
+
+- The small room runs in the client. If the player does not get out, it says `MovingWallResult(False)` 24 s after `startTime`, again and again: the state
+  becomes 4, he dies 1.1 s later, and comes back to a new room that begins after 2 s. After the third blow it says `True` (21 s in the recording):
+  the state becomes 3, and 1.5 s later the small parts are hidden, and `10_final_c_02_large` and `_03_out` are shown.
+- He gets out with three punches of 3.5 s each. The client shows the button only within reach of the mark before the wall, and if he faces it. After
+  the third failure we let him out (ours): the client then needs 8 s to show how the walls break, and says `True`. The walls have to stay until then.
+- `M11MovingWall.Destroy` reports "expired IObject" when he leaves the map, since the walls were hidden before. The client catches it.
+- 10 s after that the large room sinks, for 10 s; then come the island and the first bridge. The second and third grow when he gets to their triggers.
+- The mission is won 42 s after he got out of the small room, behind the last launch pad.
+- What moves there (`MovingLevelEntity`, `MovingPlatformEntity`) gets `MovingEnt_state` 1 and `MovingEnt_curMovingDestPos`, and its place ten times a
+  second. Where to and how long is in the level script (`MovingEnt.destPositions`, `moveTotalTime`; `Acts.move`). A `MovingLevelEntity` also needs a
+  `controlName`, which only the live server knew.
 
 ## Lifts and moving platforms
 
