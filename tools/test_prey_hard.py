@@ -1,4 +1,5 @@
 """The hardest form of Morgran's Prey. python -I tools/test_prey_hard.py. Needs your own runtime/tables, see simfight.py."""
+import math
 import os
 import sys
 import unittest
@@ -291,6 +292,34 @@ class Hard(unittest.TestCase):
             self.prey.chosen, self.hard.hits = [mutator], {}
             with self.subTest(mutator=mutator, eid=eid, how=how):
                 self.assertAlmostEqual(self.hit(eid, weak, how), left)
+
+    def test_overlord_resistance(self):
+        self.prey.running, self.prey.chosen = True, [3245]
+        self.assertAlmostEqual(self.hit(OVERLORD), 9)
+        self.assertEqual(self.hit(BIG), 10)
+        guest = Mock(position=(42, 0, 0))
+        self.session.position = (41.9, 0, 0)
+        self.assertEqual(self.prey.harder(self.foes[BIG]), 1)
+        self.assertAlmostEqual(self.prey.harder(self.foes[BIG], guest), 0.8)
+        self.session.monsters[OVERLORD] = 0
+        self.assertEqual(self.prey.harder(self.foes[BIG], guest), 1)
+
+    def test_front_shield(self):
+        self.prey.running, self.prey.chosen = True, [3251]
+        self.session.position = (0, 0, 5)
+        self.assertEqual(self.hit(SMALL), 10)
+        self.assertEqual(self.hit(OVERLORD), 0)
+        self.assertEqual([self.hit(BIG) for _ in range(3)], [0, 0, 0])
+        self.prey.by = Mock(position=(0, 0, -1))
+        self.assertEqual(self.hit(BIG), 10)
+        self.foes[BIG].yaw = math.pi
+        self.assertEqual([self.hit(BIG) for _ in range(3)], [0, 0, 10])
+        self.now += 7.9
+        self.assertEqual(self.hit(BIG), 10)
+        self.now += 0.1
+        self.assertEqual(self.hit(BIG), 0)
+        self.hard.calm()
+        self.assertFalse(self.hard.fronts)
 
     def test_shell_and_phase(self):
         self.prey.running, self.prey.chosen = True, [3287]

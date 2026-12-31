@@ -38,7 +38,7 @@ DUEL, PHASE, OFFERING, HEAL, COATING, COMBUSTION, SHOCK, WOODEN, TINY, JOINT, PR
     3210, 3211, 3225, 3226, 3239, 3247, 3249, 3274, 3276, 3278, 3283, 3287, 3297, 3299, 3305)
 RULES = "Data.MutatorHardcoreConfData"  # the client only loads it in this form: Prepare has to ask for it
 ENTRANCE, HEROIC = 30011, 3000202  # ActivityRuleData.entranceID of the hardest form; the activity whose row lies below it for the client
-ANTI_HEAL = 3214
+ANTI_HEAL, CONDUCTION, FRONT = 3214, 3245, 3251
 HEALS = 0.5  # seconds between two parts of the healing of 3226: 2 % each time (table), and how often is ours
 GREAT = "Head", "Boss", "MiniBoss"  # MonsterRank: overlords and stronger ones
 
@@ -238,6 +238,7 @@ class Hard:
         self.hits, self.whole = {}, {}  # enemy -> hits (3239, 3247, 3287), when its shields are whole again (3239)
         self.phases, self.healed = {}, {}  # enemy -> since when nothing hurts it (3211), when it has healed itself (3226)
         self.grown = {}  # enemy -> how often it has grown (3206), and its health before
+        self.fronts = {}  # enemy -> interval since spawn, layers left on its frontal shield
         self.duels = {}  # enemy -> the session of the player whom it has chosen (3210)
 
     def seconds(self, number):
@@ -485,10 +486,30 @@ class Hard:
                     for part in range(int(numbers["duration"] / HEALS)):
                         self.prey.soon.append((now + HEALS * part, self.prey.mend, enemy.eid, numbers["ratio"]))
 
+    def guarded(self, enemy, now):
+        """One layer per hit from the forward half of the enemy. Restore the layers every cd from spawn."""
+        at = self.prey.by.position
+        if at is None:
+            return False
+        x, _, z = enemy.pos
+        if (at[0] - x) * math.sin(enemy.yaw) + (at[2] - z) * math.cos(enemy.yaw) <= 1e-6:
+            return False
+        eid, numbers = enemy.eid, prey.params(FRONT)
+        period = int((now - self.prey.born.get(eid, 0.0)) // numbers["cd"])
+        last, left = self.fronts.get(eid, (None, 0))
+        if period != last:
+            left = numbers["hpCnt"]
+        if not left:
+            return False
+        self.fronts[eid] = period, left - 1
+        return True
+
     def taken(self, monster, enemy, amount, weak, gun):
         """What is left of a hit of the player's."""
         now, kind = time.monotonic(), prey.tier(enemy.prefab_id)[1]
         hits, big, base = self.hits.get(monster, 0), kind in GREAT, kind == "Normal"
+        if amount > 0 and (big or kind == "Elite") and self.has(FRONT) and self.guarded(enemy, now):
+            return 0.0
         if not base and self.has(PHASE):  # after a hit nothing hurts it for 2 seconds, and then everything hurts it much more for one
             numbers = prey.params(PHASE)
             since = now - self.phases.get(monster, -math.inf)
@@ -511,6 +532,8 @@ class Hard:
                 self.whole[monster] = now + numbers["cd"]
         if self.has(SHOCK):
             amount *= 1 + prey.params(SHOCK)["ratioWeapon" if gun else "ratioSkill"]
+        if big and self.has(CONDUCTION):
+            amount *= 1 - prey.params(CONDUCTION)["ratio0"]
         if big and self.has(JOINT):
             numbers = prey.params(JOINT)
             alone = gun and not weak and not self.prey.near(monster, numbers["range"])
@@ -543,6 +566,11 @@ class Hard:
     def harder(self, who):
         """How much more the enemies hurt this player."""
         more, still = 1.0, who.feats.state == "standing"
+        if self.has(CONDUCTION) and who.position is not None:
+            numbers = prey.params(CONDUCTION)
+            near = self.session.nine.gifts.near(who.position, numbers["range"])
+            if any(enemy and great(enemy) for enemy in map(self.session.enemies.find, near)):
+                more *= 1 - numbers["ratio"]
         for mutator in WOODEN, WARRIOR:
             if self.has(mutator):
                 more *= 1 + prey.params(mutator)["stillRatio" if still else "moveRatio"]
