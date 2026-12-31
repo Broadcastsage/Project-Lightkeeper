@@ -20,6 +20,42 @@ def check(name, got, want):
     simfight.check(name, float(got), float(want))
 
 
+def handoff():
+    host, guest = simfight.session(), simfight.session()
+    guest.avatar_id = b"G" * 16
+    guest.arrived = True
+    host.crew.guests = [guest]
+    timers, changes = [], []
+    host.later = lambda seconds, step, call: timers.append((seconds, call))
+    host.set_props = lambda eid, props: changes.append(props["carryOwnerID"])
+    host.leviathan.buff = guest.leviathan.buff = lambda *args: None
+    cup = crota.Chalice(host, "cup")
+    cup.eid = b"cup"
+    cup.use(cup.eid, host)
+    cup.use(cup.eid, guest)
+    check("the Chalice must be full to pass it", cup.who is host and cup.light == 1, True)
+    for _ in range(crota.FULL - 1):
+        timers.pop()[1]()
+    delay, expire = timers.pop()
+    check("a teammate nearby has time to take it", delay, crota.PASS_TIME)
+    guest.position = (5.0, 0.0, 0.0)
+    cup.use(cup.eid, guest)
+    cup.use(cup.eid, host)
+    check("no handoff at range or to oneself", cup.who is host and not cup.lit, True)
+    guest.position = host.position
+    cup.use(cup.eid, guest)
+    expire()
+    check("only the giver is Enlightened", cup.lit == [host] and cup.who is guest and cup.light == 1, True)
+    check("the client sees the new carrier", changes[-1] == guest.avatar_id.decode(), True)
+    for _ in range(crota.FULL - 1):
+        timers.pop()[1]()
+    cup.use(cup.eid, host)
+    check("an Enlightened player cannot take it back", cup.who is guest and cup.light == crota.FULL, True)
+    timers.pop()[1]()
+    check("the second player keeps the normal fallback", cup.lit == [host, guest] and not cup.light, True)
+
+
+handoff()
 for dungeon in crota.CROSSING:
     plan, level = missions.plan(dungeon), missions.script(dungeon)
     home, yaw = missions.begin(dungeon)
@@ -208,6 +244,19 @@ for dungeon in crota.ABYSS:
     fresh.acts.over()
     timers.pop()()
     check("leaving cancels a pending fill", fresh.acts.altar is None and not timers and len(advances) == 5, True)
+    fresh.acts.begin(plan[stops[0]])
+    cup = fresh.acts.altar
+    fresh.acts.use(cup.eid)
+    for _ in range(crota.FULL - 1):
+        timers.pop()()
+    fresh.acts.use(cup.eid, other)
+    fresh.acts.begin(plan[stops[0] + 1])
+    for call in timers:
+        call()
+    timers.clear()
+    check("a handoff leaves the receiver carrying to the lamp", cup.who is other and cup.light == 1 and cup.lit == [fresh], True)
+    fresh.acts.begin({})
+    check("handoff lights one lamp and clears both buffs", len(advances) == 6 and counts[-1] == 1 and not cup.lit and not cup.light, True)
     timed = [step for step in plan if step.get("darkness")]
     check("fifteen crossings in darkness", len(timed), 15)
     fresh.acts.begin(timed[0])

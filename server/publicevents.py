@@ -336,6 +336,7 @@ class PublicEvents(frontlines.Fights):
         self.boxes = {}
         self.core_goal, self.markers, self.rocks, self.lifts = None, [], {}, {}
         self.points, self.targets = {}, {}
+        self.truck = None
 
     def arrive(self):
         self.clear()
@@ -357,7 +358,16 @@ class PublicEvents(frontlines.Fights):
     def takes_part(self):
         return self.status == JOINED
 
+    def park(self):
+        if self.truck:
+            fleet = self.session.platforms
+            if fleet.all.get(self.truck.eid) is self.truck:
+                del fleet.all[self.truck.eid]
+                self.session.remove_entity(self.truck.eid)
+            self.truck = None
+
     def unmark(self):
+        self.park()
         self.mark()
         for eid in self.rocks.values():
             self.session.remove_entity(eid)
@@ -447,6 +457,14 @@ class PublicEvents(frontlines.Fights):
         if status != self.status:
             self.status, self.took = status, self.took or status == JOINED
             self.session.set_props(self.session.avatar_id, {"PublicEvent_joinStatus": status})
+            if status != JOINED:
+                self.park()
+            elif self.row["eventID"] == "Gold_Robbery_NEW":
+                import lifts
+                route = lifts.cart(self.session, self.row["eventID"], "移动载具", time.time() - self.opens)
+                if route:
+                    self.truck, way, _ = route
+                    self.session.platforms.send(self.truck, 1, time.monotonic(), way)
 
     # ---- how it goes ----
     def hit(self, eid):
