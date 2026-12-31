@@ -93,6 +93,18 @@ against a character of level 1. Whether a lost duel gives anything is not known;
 
 With the mod of Osiris there is one card more, 10300. It is ours; see `osiris.md`.
 
+## Matchmaking and solo practice
+
+Use `8000101/1` in the activity launcher for a solo match with the starter-deck bot.
+This requires the normal Shadowshaper unlock and a legal selected deck. `8000101`
+still visits Wu Ming. The opponent selections in the launcher still lead to their characters.
+
+For the matching request of activity 8000101 the server pairs two single players on the
+existing READY screen. If nobody joins, it fills the second place with a bot. The activity
+rule allows AI, two camps and one player per camp. Ours uses the ordinary second difficulty
+for the bot. A full bot match uses the same completion rules as a human match because
+both play the two-camp mode. The original bot deck and reward eligibility are unverified.
+
 ## Private duels
 
 With both players online on the same local server, out of activities and with Shadowshaper unlocked,
@@ -110,4 +122,4 @@ Handbook distinguish the two-player mode. A recording of the native player invit
 
 ## Not there yet
 
-Native invitations, table and event duels, and matchmaking; the pictures for cards. Not every one of the 129 cards has been looked at in the game.
+Native invitations, table and event duels; the pictures for cards. Not every one of the 129 cards has been looked at in the game.
