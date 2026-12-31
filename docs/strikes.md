@@ -116,6 +116,14 @@ pending attack. The five-metre radius, fuse, damage falloff and chain reactions 
 approximation. The Shank sound and buff stay specific to that enemy. Thrall visuals and balance still need
 a client playthrough. Run `python -I tools/test_bursts.py` with prepared skills to check both families.
 
+In a shared mission the host runs an explosion even when a guest kills the enemy. The host owns the
+wave and checks for its last kill in `beaten`. Previously a guest killing the last Cursed Thrall or
+Exploder Shank could leave an empty wave waiting forever. The fuse also stays with the mission if
+the guest leaves. Public camps still use the camp owner. See `test_guest_kills_the_last_exploding_enemy`
+in `tools/test_crew.py`. In a two-client run of Crota (1050104), step 19 stalled when the guest killed
+the only enemy. Both players were alive and no enemies remained. With the fix the same guest kill
+advanced the team to step 20 in two seconds.
+
 ## The end
 
 `Dungeon.Succeed({...})` gives the result: the MVP, the time, and in `avatarInfo` the numbers of each player. They have the
