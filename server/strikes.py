@@ -903,7 +903,7 @@ class Strikes:
         if rules(gameplay).get("gameplayType") not in missions.SOLO_ROUTES:
             more.update(gameplayID=gameplay, isMatchEnter=True, matchData={"gameplayID": gameplay, "avatarData": {
                 **{one.avatar_id.decode(): one.strikes.card(gameplay) for one in sessions},
-                **{bot.avatar_id.decode(): bot.loading() for bot in (self.session.trove.coming.squad.here if self.session.trove.coming else ())}}})
+                **{bot.avatar_id.decode(): bot.loading() for bot in (self.session.trove.coming.squad.here if game(gameplay) == "trove" else ())}}})
         return more
 
     def open(self):
@@ -1108,7 +1108,7 @@ class Strikes:
                 "assistNum": 0, "plaqueID": 0, "talentNum": 1, "roleDressID": 0, "stickersData": {}, "skinColor": {},
                 "reliquaryDressID": 0,
                 # Without these the pages with the teams of Shifting Gates stay empty (TroveScorePopResProxy.setTeamInfo)
-                **({"id": self.session.avatar_id.decode(), "inSpace": True, "level": int(self.session.combat.level or 1)} if self.game is self.session.trove else {}), **more}
+                **({"id": self.session.avatar_id.decode(), "inSpace": True, "level": avatar.get("teamLevel", 1)} if self.game is self.session.trove else {}), **more}
 
     def dealt(self, enemy, damage):
         """The player has hurt an enemy."""

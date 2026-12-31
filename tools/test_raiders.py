@@ -172,6 +172,24 @@ class Raiders(unittest.TestCase):
         self.assertGreaterEqual(bot.trove.carried + bot.trove.stored, 10)
         self.assertFalse(a.rewards.ground or match.lying())
 
+    def test_the_first_player_goes(self):
+        """Nobody is the host here: the match goes on for the others, with all bots, and those of his fireteam play for themselves."""
+        match = self.match(2)
+        a, b = self.players
+        self.enters(a, "A1")
+        self.enters(b, "B1")
+        self.go(20)
+        a.trove.leave()  # as in gate.enter_space, by the door or for another activity
+        self.assertEqual(match.members(), [b])
+        self.players, before = [b], sum(match.stored.values())
+        self.go(200)
+        self.assertGreater(sum(match.stored.values()), before)
+        self.assertEqual(len(self.squad.here), 16)
+        self.assertTrue(all(bot.host is b for bot in self.squad.here))
+        mates = [bot for bot in self.squad.here if match.camps[bot] == match.camps[a]]
+        self.assertTrue(sum(bot.trove.stored + bot.trove.carried for bot in mates))
+        self.assertTrue(any(bot.trove.sector == "B" for bot in b.others.there(self.now).values() if getattr(bot, "bot", False)))
+
     def test_the_result(self):
         match = self.match()
         a, = self.players
