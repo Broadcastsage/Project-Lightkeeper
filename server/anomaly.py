@@ -105,14 +105,14 @@ class Fight:
             self.trial.join(session)
             for other in before:
                 if other not in self.sessions:  # he was the last one here
-                    self.trial.part(other)
+                    self.trial.leaves(other)
 
     def leave(self, one):
         self.here.remove(one)
         self.keeper = one
         if self.here:
             if self.trial:
-                self.trial.part(one.session)
+                self.trial.leaves(one.session)
             self.share(one)
 
     def share(self, one):

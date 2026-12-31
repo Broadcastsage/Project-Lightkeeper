@@ -115,7 +115,7 @@ class Trial:
             for key in self.arms:
                 session.trove.surprises.lay(key)
 
-    def part(self, session):
+    def leaves(self, session):
         """Somebody goes, and others go on."""
         for eid in self.copies.pop(session, {}).values():
             session.remove_entity(eid)
