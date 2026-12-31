@@ -43,7 +43,9 @@ def _install():
             if edges:  # it stays at the top left, whatever size the page gets
                 edges.setHorizontalEdge(1)
                 edges.setVerticalEdge(2)
-            found.append(self.CreateCommonWidget(Module.ComUIWidgetEnum.NewButton, WrapperNode(self, node, CUIWidget), cb=lambda *more, way=way: say({"turn": way})))
+            wrapped = WrapperNode(self, node, CUIWidget)
+            wrapped._uiFile = model._uiFile  # its look goes by the name of the file that it is from (ComUIButtonBase)
+            found.append(self.CreateCommonWidget(Module.ComUIWidgetEnum.NewButton, wrapped, cb=lambda *more, way=way: say({"turn": way})))
         label(found[0], "<")
         label(found[2], ">")
         self.lightkeeperPasses = found
